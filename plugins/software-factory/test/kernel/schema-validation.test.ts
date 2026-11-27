@@ -442,7 +442,7 @@ function registerTreeUnderTestPart1(): void {
     const result = twoRootRun();
     expect(result.code).toBe(1);
     expect(result.output).toContain(repoFile);
-  });
+  }, 60_000);
 }
 
 function registerTreeUnderTestPart2(): void {

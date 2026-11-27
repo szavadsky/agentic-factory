@@ -8,6 +8,7 @@ import { writePinGate } from "../../src/cli/commands/promote.js";
 import { parseCliArgs } from "../../src/cli/dispatch.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runGoal } from "../../src/kernel/launch.js";
+import { pinsRoot } from "../../src/kernel/pins-root.js";
 import {
   PIN_GATE_FILE,
   pinBuildOf,
@@ -238,6 +239,18 @@ describe("pin gate override flag", () => {
     ).toBe("owner ruling");
     expect(() => parseCliArgs(["run", "--pin-gate-override"])).toThrow(
       "--pin-gate-override requires a reason",
+    );
+  });
+});
+
+describe("pins root", () => {
+  it("defaults to the shared pins dir and keeps explicit values literal", () => {
+    const home = path.join(os.homedir(), ".local/share/factory/pins");
+    expect(pinsRoot({})).toBe(home);
+    expect(pinsRoot({ FACTORY_PIN_ROOT: "" })).toBe(home);
+    expect(pinsRoot({ FACTORY_PIN_ROOT: "  " })).toBe(path.resolve("  "));
+    expect(pinsRoot({ FACTORY_PIN_ROOT: "/srv/factory/pins" })).toBe(
+      "/srv/factory/pins",
     );
   });
 });

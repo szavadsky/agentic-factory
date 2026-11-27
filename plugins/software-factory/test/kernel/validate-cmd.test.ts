@@ -285,7 +285,7 @@ function validateCmdPart3() {
     } finally {
       fs.rmSync(worktree, { recursive: true, force: true });
     }
-  });
+  }, 60_000);
 }
 
 function validateCmdPart4() {

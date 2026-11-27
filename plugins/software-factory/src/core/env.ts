@@ -64,3 +64,16 @@ export function childEnv(
   }
   return { ...env, ...options.set };
 }
+
+/**
+ * Reads `env[name]`, falling back when it is unset or empty, like the shell's
+ * `${VAR:-default}` expansion.
+ */
+export function envOr(
+  env: Record<string, string | undefined>,
+  name: string,
+  fallback: string,
+): string {
+  const value = env[name];
+  return value === undefined || value === "" ? fallback : value;
+}

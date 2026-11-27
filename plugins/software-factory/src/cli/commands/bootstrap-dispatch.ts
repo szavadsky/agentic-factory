@@ -10,8 +10,8 @@
  * Follow-up round in the same session (same context, same agent):
  * SESSION=<id> MESSAGE="..." dispatch.sh <assignment>.
  *
- * Runtime imports are node builtins only, so the operator's checkout needs
- * no installed dependencies to launch a run.
+ * Runtime imports add no dependency (node builtins plus local modules), so the
+ * operator's checkout needs no installed dependencies to launch a run.
  */
 
 import fs from "node:fs";
@@ -19,6 +19,7 @@ import { spawnSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
+import { envOr } from "../../core/env.js";
 import { runSync } from "./promote.js";
 import type { DispatchOptions, LogSummary } from "./types.js";
 
@@ -82,18 +83,31 @@ function dispatchTarget(
   };
 }
 
-function logsDir(env: NodeJS.ProcessEnv): string {
+/** The event log dir: FACTORY_BOOTSTRAP_RUNS, default ~/.local/share/factory/bootstrap-runs. */
+export function logsDir(env: NodeJS.ProcessEnv): string {
   return path.resolve(
-    env.FACTORY_BOOTSTRAP_RUNS ??
+    envOr(
+      env,
+      "FACTORY_BOOTSTRAP_RUNS",
       path.join(os.homedir(), ".local/share/factory/bootstrap-runs"),
+    ),
   );
 }
 
-function slotDir(env: NodeJS.ProcessEnv): string {
+/** The free-tier slot dir: FACTORY_SLOT_DIR, default ~/.local/share/factory/slots. */
+export function slotDir(env: NodeJS.ProcessEnv): string {
   return path.resolve(
-    env.FACTORY_SLOT_DIR ??
+    envOr(
+      env,
+      "FACTORY_SLOT_DIR",
       path.join(os.homedir(), ".local/share/factory/slots"),
+    ),
   );
+}
+
+/** The harness run timeout: FACTORY_DISPATCH_TIMEOUT, default 3h. */
+export function dispatchTimeout(env: NodeJS.ProcessEnv): string {
+  return envOr(env, "FACTORY_DISPATCH_TIMEOUT", "3h");
 }
 
 function bootstrapAssignmentTemplatePath(wt: string): string {
@@ -235,7 +249,9 @@ export async function dispatchAssignment(
     env,
   });
 
-  const message = env.MESSAGE ?? assignmentMessage(name, wt);
+  // The shell's empty-means-unset rule: an empty MESSAGE falls back to the
+  // rendered assignment template.
+  const message = env.MESSAGE ? env.MESSAGE : assignmentMessage(name, wt);
   const status = runHarness({
     name,
     model,
@@ -279,7 +295,7 @@ function runHarness(opts: {
   if (opts.env.SESSION) cliArgs.push("-s", opts.env.SESSION);
   cliArgs.push(opts.message);
   const runArgs: string[] = [
-    opts.env.FACTORY_DISPATCH_TIMEOUT ?? "3h",
+    dispatchTimeout(opts.env),
     opts.binary,
     ...cliArgs,
   ];

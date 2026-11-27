@@ -9,14 +9,16 @@
  * lint and schema-validation. They are the package scripts `gates.sh all`
  * runs, so a branch that passes its task gate passes promote.
  *
- * Runtime imports are node builtins only: a promotion whose install failed
- * must still record its red gate, before zod or yaml exist in the pin.
+ * Runtime imports add no dependency (node builtins plus local modules): a
+ * promotion whose install failed must still record its red gate, before zod
+ * or yaml exist in the pin.
  */
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { envOr } from "../../core/env.js";
+import { pinsRoot } from "../../kernel/pins-root.js";
 import type { PinGate } from "../../kernel/preflight/types.js";
 import type { GateVerdicts, PromoteOptions, RunResult } from "./types.js";
 
@@ -93,10 +95,11 @@ function mustRun(
 
 /** Builds kept: FACTORY_PINS_KEPT, default 5. */
 function keptCount(env: NodeJS.ProcessEnv): number {
-  const kept = Number(env.FACTORY_PINS_KEPT ?? "5");
+  const raw = envOr(env, "FACTORY_PINS_KEPT", "5");
+  const kept = Number(raw);
   if (!Number.isInteger(kept) || kept < 0) {
     throw new PromoteError(
-      `FACTORY_PINS_KEPT must be a non-negative integer, got "${env.FACTORY_PINS_KEPT}"`,
+      `FACTORY_PINS_KEPT must be a non-negative integer, got "${raw}"`,
       2,
     );
   }
@@ -313,10 +316,7 @@ export function promotePin(opts: PromoteOptions): number {
     repo,
     env,
   ).stdout.trim();
-  const pins = path.resolve(
-    env.FACTORY_PIN_ROOT ??
-      path.join(os.homedir(), ".local/share/factory/pins"),
-  );
+  const pins = pinsRoot(env);
   const kept = keptCount(env);
   const build = path.join(pins, rev);
   fs.mkdirSync(pins, { recursive: true });

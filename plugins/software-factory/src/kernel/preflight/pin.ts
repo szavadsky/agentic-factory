@@ -6,11 +6,11 @@
  */
 
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import yaml from "yaml";
 import { z } from "zod";
 import { issueText } from "../findings.js";
+import { pinsRoot } from "../pins-root.js";
 import type { PinGate } from "./types.js";
 
 /** The record promote writes at the pin build's root. */
@@ -48,14 +48,6 @@ const VERDICT_KEYS: readonly PinGateVerdictKey[] = [
   "lint",
   "schemaValidation",
 ];
-
-/** The pins root promote writes under; a relocated root names it in FACTORY_PIN_ROOT. */
-export function pinsRoot(env: NodeJS.ProcessEnv = process.env): string {
-  return path.resolve(
-    env.FACTORY_PIN_ROOT ??
-      path.join(os.homedir(), ".local/share/factory/pins"),
-  );
-}
 
 /**
  * The pin build a package directory is, or undefined when it is no pin. A
