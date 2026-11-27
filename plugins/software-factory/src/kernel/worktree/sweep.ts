@@ -57,7 +57,7 @@ async function hasUncommittedWork(wt: string): Promise<boolean> {
 }
 
 async function removeWorktree(
-  runtime: KernelRuntime,
+  runtime: Pick<KernelRuntime, "paths" | "repo">,
   wt: string,
 ): Promise<void> {
   await reapGateProcesses(wt);
@@ -99,8 +99,11 @@ function taskSlug(entry: WorktreeEntry, prefix: string): string | undefined {
  * task worktrees of merged, finished or cancelled tasks and the merge scratch.
  * Parked and unmerged tasks keep theirs, as does a terminal task whose tree
  * has uncommitted work, and another goal's worktree is never ours to remove.
+ * Returns the absolute paths removed.
  */
-export async function sweepWorktrees(runtime: KernelRuntime): Promise<void> {
+export async function sweepWorktrees(
+  runtime: Pick<KernelRuntime, "paths" | "configs" | "repo" | "store">,
+): Promise<string[]> {
   const { repoRoot, goalCheckout } = runtime.paths;
   const root = path.resolve(repoRoot);
   const checkout = path.resolve(goalCheckout);
@@ -113,14 +116,14 @@ export async function sweepWorktrees(runtime: KernelRuntime): Promise<void> {
     runtime.configs.process.flows,
   );
   const listing = await git(repoRoot, ["worktree", "list", "--porcelain"]);
-  let removed = false;
+  const removed: string[] = [];
 
   for (const entry of parseWorktreeEntries(listing.stdout)) {
     const resolved = path.resolve(entry.path);
     if (isProtected(resolved, root, checkout)) continue;
     if (isScratch(entry, resolved, scratch, scratchName)) {
       await removeWorktree(runtime, resolved);
-      removed = true;
+      removed.push(resolved);
       continue;
     }
     const slug = taskSlug(entry, branchPrefix);
@@ -129,10 +132,11 @@ export async function sweepWorktrees(runtime: KernelRuntime): Promise<void> {
     if (status === undefined || !TERMINAL.has(status)) continue;
     if (await hasUncommittedWork(resolved)) continue;
     await removeWorktree(runtime, resolved);
-    removed = true;
+    removed.push(resolved);
   }
 
-  if (removed) {
+  if (removed.length > 0) {
     await git(repoRoot, ["worktree", "prune"], { allowFail: true });
   }
+  return removed;
 }

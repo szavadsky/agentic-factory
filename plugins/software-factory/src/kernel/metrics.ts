@@ -22,7 +22,7 @@ export {
   launchKindOf,
   rolesByStep,
 } from "./metrics/record.js";
+export { goalTotals } from "./metrics/goals.js";
 export { iterationMetrics } from "./metrics/iteration.js";
 export { medianMs, steerLatency, worstMs } from "./metrics/steers.js";
-export { totalsOf } from "./metrics/accumulate.js";
 export { writeMetrics } from "./metrics/write.js";

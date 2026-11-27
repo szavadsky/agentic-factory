@@ -1,4 +1,5 @@
 import path from "node:path";
+import yaml from "yaml";
 import {
   DASHBOARD_REL_PATH,
   renderDashboard,
@@ -7,11 +8,10 @@ import {
 import { derive } from "./derive.js";
 import {
   DEFAULT_ROLE_BY_STEP,
+  goalTotals,
   type GroupMetrics,
-  iterationMetrics,
   type MetricsTotals,
   rolesByStep,
-  totalsOf,
 } from "./metrics.js";
 import { loadPriceTable } from "./openrouter.js";
 import type { PriceTable } from "./pricing.js";
@@ -65,29 +65,6 @@ function taskCounts(tasks: StatusDocument["tasks"]): StatusTaskCounts {
     open: tasks.open.length,
     parked: tasks.parked.length,
   };
-}
-
-function goalTotals(
-  records: readonly StepRecord[],
-  roleByStep: Record<string, string>,
-  prices: PriceTable,
-  priceIds: Record<string, string> | undefined,
-): MetricsTotals {
-  const numbers = [...new Set(records.map((r) => r.iteration))]
-    .filter((n) => n > 0)
-    .sort((a, b) => a - b);
-  const iterations = numbers.map((n) =>
-    iterationMetrics(
-      n,
-      "in-progress",
-      [...records],
-      roleByStep,
-      0,
-      prices,
-      priceIds,
-    ),
-  );
-  return totalsOf(iterations);
 }
 
 /** One projection per group, keyed by name in sorted order. */
@@ -208,6 +185,10 @@ export function buildStatus(input: StatusInput): StatusDocument {
 
 export function renderStatus(status: StatusDocument): string {
   return `${JSON.stringify(status, null, 2)}\n`;
+}
+
+export function renderStatusYaml(status: StatusDocument): string {
+  return yaml.stringify(status);
 }
 
 /** Derives the snapshot from the goal's current task files and records. */

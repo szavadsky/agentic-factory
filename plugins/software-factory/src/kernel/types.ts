@@ -19,6 +19,7 @@ export {
   replySchema,
   stallRouteEntrySchema,
   steerAnswerSchema,
+  steerRouteSchema,
   steerRouteEntrySchema,
 } from "./types/outcome.js";
 export type {

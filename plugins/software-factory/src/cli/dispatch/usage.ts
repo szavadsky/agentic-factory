@@ -8,6 +8,8 @@ Commands:
   run                      Run bounded iterations of one goal
   canary                   Probe one harness/model combination with the canary turns
   status                   Show derived state, parked causes and the last summary
+  stats                    Report turns, tokens, cost and waste per goal
+  clean                    Remove disposable worktrees, temp files and old session runs
   records                  Query the goal's records by step, role, cause or iteration
   steer                    Drop a steering file into the goal inbox
   validate                 Validate one schema-enforced file with the gate's validators
@@ -20,6 +22,9 @@ Options:
   --goal <name>            Goal directory name under the repo's artifact root
   --out <path>             Output directory for \`schemas\` and \`prompts\`, file for \`variables\`
   --dry-run                Render without launching a turn (for \`prompts\`)
+  --json                   Print the machine-readable form where a command has one
+  --yaml                   Print the status snapshot as YAML (for \`status\`)
+  --log-level <level>      Lowest printed level: debug, info (default), warn, error, silent
   --help, -h               Show this help message
   --version, -v            Show version
 `;
@@ -60,11 +65,30 @@ policy the probe uses. Exit: 0 pass, 1 fail.
 `;
 
 const STATUS_USAGE = `
-factory status --repo <path> --goal <name> [--json]
+factory status --repo <path> --goal <name> [--json | --yaml]
 
 Prints the state derived from task files and records, every parked cause, and
-the path of the last iteration summary. --json prints status.json, the
-kernel's machine-readable snapshot written after each agent launch and finish.
+the path of the last iteration summary. --json prints status.json, the kernel's
+machine-readable snapshot written after each agent launch and finish; --yaml
+prints the same snapshot as YAML. status.schema.json, written by \`schemas\`,
+is the snapshot's published schema.
+`;
+
+const STATS_USAGE = `
+factory stats --repo <path> [--goal <name>] [--json]
+
+Reports turns, tokens, harness and list cost, unpriced turns and wasted turns
+per goal. Without --goal every goal under the repo's artifact root gets a row.
+--json prints the rows as JSON.
+`;
+
+const CLEAN_USAGE = `
+factory clean --repo <path> --goal <name> [--run-config <path>]
+
+Removes this goal's disposable worktrees (merged, finished and cancelled tasks,
+and the merge scratch), files the atomic writers left under its artifact folder,
+and session runs past run.sessions.keepRuns. Parked and unmerged worktrees stay,
+as does a worktree with uncommitted work. Refuses while the goal is running.
 `;
 
 const RECORDS_USAGE = `
@@ -124,10 +148,10 @@ const SCHEMAS_USAGE = `
 factory schemas --out <dir>
 
 Writes every kernel file schema as JSON Schema, one <name>.schema.json per
-artifact: task, outcome, qa, hold, class, infra, repo, run, process, gate and
-record. Creates the directory. Editors and the artifact LSP consume these
-files; the record schema is the shape factory records prints. Exit: 0 written,
-1 error.
+artifact: task, outcome, qa, hold, class, infra, repo, run, process, gate,
+status and record. Creates the directory. Editors and the artifact LSP
+consume these files; the record schema is the shape factory records prints.
+Exit: 0 written, 1 error.
 `;
 
 export function usageFor(command: string | undefined): string {
@@ -135,6 +159,8 @@ export function usageFor(command: string | undefined): string {
   if (command === "run") return RUN_USAGE;
   if (command === "canary") return CANARY_USAGE;
   if (command === "status") return STATUS_USAGE;
+  if (command === "stats") return STATS_USAGE;
+  if (command === "clean") return CLEAN_USAGE;
   if (command === "records") return RECORDS_USAGE;
   if (command === "steer") return STEER_USAGE;
   if (command === "validate") return VALIDATE_USAGE;

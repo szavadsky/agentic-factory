@@ -13,7 +13,9 @@ Run from `plugins/software-factory`; `--repo` is the target checkout.
 bun bin/factory.ts init    --repo <path> --goal <name> [--intent <file>]
 bun bin/factory.ts run     --repo <path> --goal <name> [--run-config <file>] [--iterations N]
 bun bin/factory.ts canary  --repo <path> <harness/model> [--bigger]
-bun bin/factory.ts status  --repo <path> --goal <name> [--json]
+bun bin/factory.ts status  --repo <path> --goal <name> [--json | --yaml]
+bun bin/factory.ts stats   --repo <path> [--goal <name>] [--json]
+bun bin/factory.ts clean   --repo <path> --goal <name> [--run-config <path>]
 bun bin/factory.ts records --repo <path> --goal <name> [--step <id>] [--role <role>]
                            [--cause <kind>] [--iteration <n>] [--json]
 bun bin/factory.ts steer   --repo <path> --goal <name> <file | ->
@@ -29,10 +31,13 @@ bun bin/factory.ts variables --out <file>
 | `canary` | Probes one harness/model combination through the same harness factory as `run` with the trivial and task prompts plus `--bigger`'s architect leg, in an isolated temp directory. Exit 0 pass, 1 fail. |
 | `status` | Derives goal state from task files and records, prints one line per task, every parked cause and the last summary path. Launches nothing. |
 | `status --json` | Prints `status.json`, the snapshot written after each agent launch and finish. Before the first launch it derives the same document. |
+| `status --yaml` | Prints the same snapshot as YAML. `status.schema.json` (from `factory schemas`) is its published schema. |
+| `stats` | Derives turns, tokens, harness and list cost, unpriced turns and wasted turns per goal. Without `--goal` it reports every goal under the artifact root; `--json` prints the rows as JSON. |
+| `clean` | Removes the goal's disposable worktrees (terminal tasks and the merge scratch), temp files the atomic writers left under its artifact folder, and session runs past `run.sessions.keepRuns`. Unmerged or dirty worktrees stay; a running goal refuses. |
 | `steer` | Writes a steer file into the mailbox inbox atomically. |
 | `validate` | Checks one schema-enforced file with the gate's validators: `tasks/*.md`, `class.yaml`, `outcome.yaml`, `mailbox/holds/*.yaml`, `repo.yaml`, `run.yaml`, `process.yaml`, `infra.yaml`. `--run-config` names the run config explicitly, including one not named `run.yaml`. A repo, process or run file also gets the non-model pre-flight checks (required aliases and chains, unregistered alias, fallback harnesses, quota pools, task types and trivial-flow follow-ups, portability edges, configured executables, writable roots outside the repo) — launches nothing. Exit 0 valid, 1 invalid or unknown kind. |
 | `records` | Queries the append-only step records by `--step`, `--role`, `--cause` kind and `--iteration`; prints YAML or a JSON array with `--json`. Includes an unfinished record whose turn started but did not end. |
-| `schemas` | Writes every kernel schema as JSON Schema (`task`, `outcome`, `qa`, `hold`, `class`, `infra`, `repo`, `run`, `process`, `gate`, `record`). |
+| `schemas` | Writes every kernel schema as JSON Schema (`task`, `outcome`, `qa`, `hold`, `class`, `infra`, `repo`, `run`, `process`, `gate`, `status`, `record`). |
 | `variables` | Renders `prompts/VARIABLES.md` from the typed prompt-variable descriptor. |
 
 `init` creates the goal directory under the configured artifact root

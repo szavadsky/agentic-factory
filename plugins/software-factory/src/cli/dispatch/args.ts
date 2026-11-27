@@ -1,5 +1,6 @@
 /** Argument parsing: flags, positive integers and the parsed shape. */
 
+import { isLogLevel, type LogLevel } from "../../core/logger.js";
 import type { ParsedArgs, ValueFlag } from "./types.js";
 
 function parsePositiveInt(flag: string, value: string | undefined): number {
@@ -21,6 +22,14 @@ function flagValue(
   if (arg.startsWith(`${flag}=`))
     return { value: arg.slice(flag.length + 1), next: index };
   return { value: args[index + 1] ?? "", next: index + 1 };
+}
+
+function parseLogLevel(value: string): LogLevel {
+  if (!isLogLevel(value))
+    throw new Error(
+      `--log-level requires one of: debug, info, warn, error, silent (got "${value}")`,
+    );
+  return value;
 }
 
 const VALUE_FLAGS: readonly ValueFlag[] = [
@@ -100,6 +109,12 @@ const VALUE_FLAGS: readonly ValueFlag[] = [
       result.out = value;
     },
   },
+  {
+    name: "--log-level",
+    apply: (result, value) => {
+      result.logLevel = parseLogLevel(value);
+    },
+  },
 ];
 
 /** Applies one value flag; returns the index of its consumed argument, or
@@ -134,6 +149,10 @@ function applyBooleanFlag(result: ParsedArgs, arg: string): boolean {
   }
   if (arg === "--dry-run") {
     result.dryRun = true;
+    return true;
+  }
+  if (arg === "--yaml") {
+    result.yaml = true;
     return true;
   }
   if (arg === "--bigger") {

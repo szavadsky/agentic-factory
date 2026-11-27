@@ -179,6 +179,15 @@ export function resolveRoots(
   };
 }
 
+/** The root every goal directory lives under; `clean` and `stats` list them there. */
+export function resolveArtifactRoot(
+  configs: ConfigBundle,
+  repoRoot: string,
+): string {
+  const roots = resolveRoots(configs, repoRoot);
+  return resolveArtifacts(configs, roots.repoRoot, roots.worktreeRoot).root;
+}
+
 export function resolveGoalPaths(
   configs: ConfigBundle,
   repoRoot: string,

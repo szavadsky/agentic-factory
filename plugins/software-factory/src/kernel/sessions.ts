@@ -95,6 +95,26 @@ async function directories(dir: string): Promise<string[]> {
 }
 
 /**
+ * Drops every launch run past `keepRuns`, newest first, and returns the removed
+ * directories. One run is always kept: a goal never loses its live launch.
+ */
+export async function pruneLaunchSessions(
+  sessionsRoot: string,
+  goal: string,
+  keepRuns: number,
+): Promise<string[]> {
+  const goalRoot = path.join(sessionsRoot, goal);
+  const names = (await directories(goalRoot)).sort().reverse();
+  const removed: string[] = [];
+  for (const name of names.slice(Math.max(1, keepRuns))) {
+    const dir = path.join(goalRoot, name);
+    await fs.promises.rm(dir, { recursive: true, force: true });
+    removed.push(dir);
+  }
+  return removed;
+}
+
+/**
  * `<sessions.dir>/<goal>/<launch-id>/`, newest first, only the last `keepRuns`
  * kept. A marker records which launch owns the transcripts and raw agent I/O.
  */
@@ -117,13 +137,7 @@ export async function createLaunchSessions(
     startedAt: now.toISOString(),
   });
 
-  const names = (await directories(goalRoot)).sort().reverse();
-  for (const name of names.slice(Math.max(1, keepRuns))) {
-    await fs.promises.rm(path.join(goalRoot, name), {
-      recursive: true,
-      force: true,
-    });
-  }
+  await pruneLaunchSessions(sessionsRoot, goal, keepRuns);
   return { launchId, dir };
 }
 

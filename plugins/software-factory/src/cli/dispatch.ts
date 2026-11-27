@@ -2,4 +2,4 @@
 
 export type { CliDeps } from "./dispatch/types.js";
 export { parseCliArgs } from "./dispatch/args.js";
-export { dispatch } from "./dispatch/commands.js";
+export { COMMAND_NAMES, dispatch } from "./dispatch/commands.js";

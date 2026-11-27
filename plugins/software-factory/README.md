@@ -31,7 +31,9 @@ bun bin/factory.ts init   --repo <path> --goal <name> [--intent <file>]
 bun bin/factory.ts run    --repo <path> --goal <name> --run-config <file> [--iterations N]
                           [--pin-gate-override <reason>]
 bun bin/factory.ts canary --repo <path> <harness/model> [--bigger]
-bun bin/factory.ts status --repo <path> --goal <name> [--json]
+bun bin/factory.ts status --repo <path> --goal <name> [--json | --yaml]
+bun bin/factory.ts stats  --repo <path> [--goal <name>] [--json]
+bun bin/factory.ts clean  --repo <path> --goal <name> [--run-config <path>]
 bun bin/factory.ts records --repo <path> --goal <name> [--step <id>] [--role <role>]
                           [--cause <kind>] [--iteration <n>] [--json]
 bun bin/factory.ts steer  --repo <path> --goal <name> <file | ->
@@ -53,7 +55,10 @@ record refuses the run before any goal write, and `--pin-gate-override
 `status` prints derived state and parked causes; `--json` prints `status.json`,
 the snapshot the kernel rewrites after each agent launch and finish, together
 with the static `dashboard.html` rendered beside it and the page's vendored
-`vendor/` assets;
+`vendor/` assets, and `--yaml` prints the same snapshot as YAML. `stats` reports
+turns, tokens, harness and list cost, unpriced turns and wasted turns per goal.
+`clean` removes a goal's disposable worktrees, atomic-write leftovers and
+session runs past `run.sessions.keepRuns`, and refuses while the goal runs.
 `records` queries the append-only step records by step, role, cause kind and
 iteration, printing YAML or, with `--json`, a JSON array. `steer` drops a file
 into the inbox atomically. `validate` checks one
@@ -65,7 +70,7 @@ process.yaml, infra.yaml) and, for a repo, process or run file, the non-model
 pre-flight checks without launching a harness or probing a model; exit 0 valid,
 1 invalid or unknown kind. `schemas`
 writes every kernel file schema as JSON Schema (`task`, `outcome`, `qa`, `hold`,
-`class`, `infra`, `repo`, `run`, `process`, `gate`, `record`) into `--out` for
+`class`, `infra`, `repo`, `run`, `process`, `gate`, `status`, `record`) into `--out` for
 editors and the artifact LSP. `variables`
 renders `prompts/VARIABLES.md` from the typed prompt-variable descriptor; the
 prompt tests fail when the committed file differs from that render.

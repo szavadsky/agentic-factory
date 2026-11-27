@@ -10,6 +10,7 @@ const FILES = [
   "record.schema.json",
   "repo.schema.json",
   "run.schema.json",
+  "status.schema.json",
   "task.schema.json",
 ];
 

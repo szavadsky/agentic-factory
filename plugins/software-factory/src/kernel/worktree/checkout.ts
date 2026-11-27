@@ -314,10 +314,12 @@ export async function prepareIntegrationCheckout(
   await followBase(runtime, landing.conflicts);
 }
 
+/** Removes the merge scratch; the path when a directory was there to remove. */
 export async function removeMergeScratch(
-  runtime: KernelRuntime,
-): Promise<void> {
+  runtime: Pick<KernelRuntime, "paths" | "repo">,
+): Promise<string | undefined> {
   const scratch = mergeScratchPath(runtime);
+  const existed = fs.existsSync(scratch);
   await reapGateProcesses(scratch);
   await runtime.repo.writeLock.runExclusive(async () => {
     await git(
@@ -331,6 +333,7 @@ export async function removeMergeScratch(
   });
   if (fs.existsSync(scratch))
     fs.rmSync(scratch, { recursive: true, force: true });
+  return existed ? scratch : undefined;
 }
 
 export async function resetMergeScratch(

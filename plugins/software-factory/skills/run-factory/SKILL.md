@@ -74,7 +74,15 @@ bun bin/factory.ts status --repo "$REPO" --goal demo --json
 - `status` — derived goal state, one line per task, every parked cause and the
   last summary path. It launches nothing.
 - `status --json` — prints `status.json`, the snapshot the kernel rewrites
-  after each agent launch and finish.
+  after each agent launch and finish; `status --yaml` prints the same snapshot
+  as YAML, and `factory schemas --out <dir>` publishes its schema.
+- `stats` — turns, tokens, harness and list cost, unpriced turns and wasted
+  turns per goal; without `--goal` it reports every goal under the artifact
+  root, and `--json` gives the rows as JSON.
+- `clean` — removes this goal's disposable worktrees (terminal tasks and the
+  merge scratch), atomic-write leftovers under its artifact folder, and
+  session runs past `run.sessions.keepRuns`. It refuses while the goal runs
+  and keeps unmerged or dirty worktrees.
 - Dashboard — `<artifact root>/<goal>/dashboard.html`, a static page rendered
   beside `status.json`. Pico CSS and Chart.js are vendored under `vendor/` and
   loaded locally; it leads with the PM's latest summary (or the kernel's

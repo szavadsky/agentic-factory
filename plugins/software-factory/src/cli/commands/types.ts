@@ -19,6 +19,8 @@ export interface StatusResult {
   goalDir: string;
   /** The status.json text `factory status --json` prints; set when asked. */
   statusJson?: string;
+  /** The same snapshot as YAML; set when `--yaml` asked for it. */
+  statusYaml?: string;
 }
 
 /** `factory records` filters; absent fields match every record. */
@@ -32,6 +34,7 @@ export interface RecordQuery {
 
 export interface StatusOptions {
   json?: boolean;
+  yaml?: boolean;
   /** Price cache and fetcher for a snapshot derived before the kernel ever ran. */
   priceSource?: PriceSource;
 }

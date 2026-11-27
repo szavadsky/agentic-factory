@@ -1,5 +1,6 @@
 /** The CLI's public argument and dependency shapes. */
 
+import type { LogLevel } from "../../core/logger-types.js";
 import type { Harness } from "../../harness/types.js";
 import type { HarnessFactory } from "../../kernel/launch.js";
 import type { ModelCatalog } from "../../kernel/preflight.js";
@@ -27,6 +28,10 @@ export interface ParsedArgs {
   cause?: string;
   /** Output directory for `factory schemas`. */
   out?: string;
+  /** `--yaml`: print the status snapshot as YAML. */
+  yaml?: boolean;
+  /** The lowest level the CLI prints; defaults to info. */
+  logLevel?: LogLevel;
   /** `factory status --json`: print the machine-readable snapshot. */
   json?: boolean;
   /** `factory prompts --dry-run`: render every prompt for the loaded config. */
