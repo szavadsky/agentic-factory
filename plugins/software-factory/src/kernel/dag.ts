@@ -31,6 +31,28 @@ export function dagEdges(flow: FlowDefinition): string[][] {
 }
 
 /**
+ * The normalized `after` closure of a step: every step it transitively
+ * depends on, including the step itself.
+ */
+export function dagUpstream(flow: FlowDefinition, id: string): Set<string> {
+  const agent = dagAgentSteps(flow);
+  const edges = dagEdges(flow);
+  const predecessors = new Map(agent.map((step, i) => [step.id, edges[i]!]));
+  const seen = new Set<string>([id]);
+  const pending = [id];
+  while (pending.length > 0) {
+    const current = pending.pop()!;
+    for (const pred of predecessors.get(current) ?? []) {
+      if (!seen.has(pred)) {
+        seen.add(pred);
+        pending.push(pred);
+      }
+    }
+  }
+  return seen;
+}
+
+/**
  * The topological ordering of a flow's agent steps: Kahn's algorithm with
  * list order as the tiebreak. A validated flow is a DAG, so this totally
  * orders its steps; ready steps keep sequential execution in list order.

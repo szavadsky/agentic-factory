@@ -97,6 +97,8 @@ export interface ReduceState {
   mergeFix: boolean;
   /** The last review's `changes` still awaits its answer. */
   changesPending: boolean;
+  /** The `changes` verdict that started the round: a DAG fix round replays only its upstream. */
+  fixSource?: { round: number; step: string };
   /** The fix before the next review answered by replies alone. */
   replyOnlyFix: boolean;
   gatesFailures: number;

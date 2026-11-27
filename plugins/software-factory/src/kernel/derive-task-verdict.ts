@@ -229,6 +229,7 @@ function applyChanges(
     return;
   }
   state.round = rec.round + 1;
+  state.fixSource = { round: state.round, step: rec.step };
   state.stepIndex = 0;
   state.phase = context.firstStep;
 }
@@ -248,6 +249,10 @@ export function startFixRound(
   state.phase = context.firstStep;
   state.changesPending = true;
   state.pendingChecks = null;
+  // A kernel step (decide) replays the whole flow, so it has no single fix source.
+  state.fixSource = context.flowIndex.has(rec.step)
+    ? { round: state.round, step: rec.step }
+    : undefined;
 }
 
 function phaseAfterStep(context: ReduceContext, index: number) {
