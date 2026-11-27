@@ -125,7 +125,7 @@ async function runPreparedLaunch(
       // This launch stopped before its first turn; the stored snapshot must
       // name that stop too, and settle on the goal branch like any other.
       await writeStatus(statusSource(runtime), statusStop(recovered));
-      await landStoreCommits(setup.paths);
+      await landStoreCommits(setup.paths, { store });
       return recovered;
     }
     // The artifact folder carries the schemas and one LSP config for editors
@@ -151,7 +151,7 @@ async function runPreparedLaunch(
     // The dashboard reads the stored snapshot, so the final stop is written
     // before the launch's writes settle on the goal branch.
     await writeStatus(statusSource(runtime), statusStop(result));
-    await landStoreCommits(setup.paths);
+    await landStoreCommits(setup.paths, { store });
     // Every end sweeps: an interrupted or bounded launch must not leave the
     // terminal trees the next launch would only clear after its pre-flight.
     await sweepWorktrees(runtime);

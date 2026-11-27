@@ -11,7 +11,11 @@ import {
   resolveCurrentCheckout,
   resolveGoalFollowTarget,
 } from "../goal-base.js";
-import { landStoreCommits } from "../store-backend.js";
+import {
+  hasStoreCommitTrailer,
+  landStoreCommitsWithReport,
+  type StorePickConflict,
+} from "../store-backend.js";
 import type { KernelRuntime } from "../types.js";
 import { goalWorktreeRoot, mergeScratchPath } from "./names.js";
 import { sweepWorktrees } from "./sweep.js";
@@ -153,6 +157,35 @@ export async function resetWorktreeToCommit(
   await git(cwd, ["clean", "-fd"]);
 }
 
+async function isStoreConflictFollow(
+  goalCheckout: string,
+  head: string,
+  base: string,
+  paths: readonly string[],
+  storeConflicts: readonly StorePickConflict[],
+): Promise<boolean> {
+  if (storeConflicts.length === 0) return false;
+  let onBase = false;
+  for (const conflict of storeConflicts) {
+    if (await isAncestor(goalCheckout, conflict.sha, base)) {
+      onBase = true;
+      break;
+    }
+  }
+  if (!onBase) return false;
+  const log = await git(
+    goalCheckout,
+    ["log", "--format=%B%x00", `${head}..${base}`],
+    { stripNewline: false, allowFail: true },
+  );
+  if (log.code === 0) {
+    const bodies = log.stdout.split("\0").filter((body) => body.trim() !== "");
+    if (bodies.length > 0 && bodies.every(hasStoreCommitTrailer)) return true;
+  }
+  const conflictPaths = new Set(storeConflicts.flatMap((c) => c.paths));
+  return paths.length > 0 && paths.every((p) => conflictPaths.has(p));
+}
+
 /**
  * Operator fixes on base never reach task worktrees unless the stable checkout
  * follows them. Fast-forward when the integration branch is behind; otherwise
@@ -160,7 +193,10 @@ export async function resetWorktreeToCommit(
  * integration commits. A conflict aborts the merge and leaves the ref where it
  * was, so the next launch tries again.
  */
-async function followBase(runtime: KernelRuntime): Promise<void> {
+async function followBase(
+  runtime: KernelRuntime,
+  storeConflicts: readonly StorePickConflict[] = [],
+): Promise<void> {
   const { goalCheckout, repoRoot, integrationBranch } = runtime.paths;
   const target = await resolveGoalFollowTarget(
     repoRoot,
@@ -182,8 +218,20 @@ async function followBase(runtime: KernelRuntime): Promise<void> {
       base,
       runtime.repo.identityEnv(),
     );
-    if (!attempt.ok)
+    if (!attempt.ok) {
+      if (
+        await isStoreConflictFollow(
+          goalCheckout,
+          head,
+          base,
+          attempt.paths,
+          storeConflicts,
+        )
+      ) {
+        return;
+      }
       throw new BaseFollowConflictError(baseBranch, attempt.paths);
+    }
   });
 }
 
@@ -260,8 +308,10 @@ export async function prepareIntegrationCheckout(
   await git(goalCheckout, ["clean", "-fd"]);
   // The goal branch receives the store's writes before it follows the base: a
   // store write lands on both heads, so the merge sees one content, not two.
-  await landStoreCommits(runtime.paths);
-  await followBase(runtime);
+  const landing = await landStoreCommitsWithReport(runtime.paths, {
+    store: runtime.store,
+  });
+  await followBase(runtime, landing.conflicts);
 }
 
 export async function removeMergeScratch(

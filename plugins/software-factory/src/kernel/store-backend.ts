@@ -4,7 +4,18 @@ import { git, GitError } from "../core/git/exec.js";
 import { hostOs } from "../core/os/index.js";
 import { porcelainStatus } from "../core/git/status.js";
 import { KeyedMutex } from "../core/mutex.js";
+import { makeCause } from "./cause.js";
 import { type ArtifactWriter, createFolderStore } from "./store.js";
+import type {
+  LandStoreOptions,
+  LandStoreResult,
+  StorePickConflict,
+} from "./store-backend-types.js";
+export type {
+  LandStoreOptions,
+  LandStoreResult,
+  StorePickConflict,
+} from "./store-backend-types.js";
 import type {
   ArtifactLocation,
   ArtifactStore,
@@ -260,19 +271,77 @@ async function pendingStoreCommits(
   return pending;
 }
 
+/** Step name for a store commit cherry-pick that conflicted during landing. */
+export const STORE_PICK_STEP = "store-pick";
+
+/** True when a commit message carries the store's attribution trailer. */
+export function hasStoreCommitTrailer(message: string): boolean {
+  const marker = `${STORE_COMMIT_TRAILER}: `;
+  return message.split("\n").some((line) => line.startsWith(marker));
+}
+
+function formatConflictDetail(conflict: StorePickConflict): string {
+  const target =
+    conflict.paths.length > 0
+      ? `in ${conflict.paths.join(", ")}`
+      : conflict.detail || "git reported no unmerged paths";
+  return `cherry-pick of store commit ${conflict.sha} conflicted ${target}; commit kept for repair`;
+}
+
+async function recordStorePickConflicts(
+  store: ArtifactStore | undefined,
+  iteration: number,
+  conflicts: readonly StorePickConflict[],
+): Promise<void> {
+  if (conflicts.length === 0) return;
+  const recorded = new Set(
+    store
+      ? (await store.listRecords())
+          .filter(
+            (r) =>
+              r.step === STORE_PICK_STEP &&
+              r.ok === false &&
+              r.commit !== undefined,
+          )
+          .map((r) => r.commit as string)
+      : [],
+  );
+  for (const conflict of conflicts) {
+    const detail = formatConflictDetail(conflict);
+    if (store && !recorded.has(conflict.sha)) {
+      await store.appendRecord(
+        {
+          iteration,
+          step: STORE_PICK_STEP,
+          round: 1,
+          actor: "script",
+          commit: conflict.sha,
+        },
+        { ok: false, cause: makeCause("conflict", detail) },
+      );
+      recorded.add(conflict.sha);
+      console.warn(`[factory] ${detail}`);
+    } else if (!store) {
+      console.warn(`[factory] ${detail}`);
+    }
+  }
+}
+
 /**
- * Lands the goal's store commits on the goal branch. `same-repo` writes every
- * artifact into the operator's checkout; the branch the integration owns is
- * where those writes become its history, replayed in order and attributed to
- * the store. A missing checkout or branch has nothing to land yet.
- *
- * A conflicting hunk resolves to the landing: a moved branch head keeps its
- * unrelated store work, and the live write is what settles on top of it.
+ * Lands the goal's store commits on the goal branch, returning both the SHAs
+ * that landed and any conflicting commits that were aborted and kept for repair.
  */
-export async function landStoreCommits(paths: GoalPaths): Promise<string[]> {
-  if (paths.artifacts.backend !== "same-repo") return [];
+export async function landStoreCommitsWithReport(
+  paths: GoalPaths,
+  opts?: LandStoreOptions,
+): Promise<LandStoreResult> {
+  if (paths.artifacts.backend !== "same-repo") {
+    return { landed: [], conflicts: [] };
+  }
   const checkout = paths.goalCheckout;
-  if (!fs.existsSync(path.join(checkout, ".git"))) return [];
+  if (!fs.existsSync(path.join(checkout, ".git"))) {
+    return { landed: [], conflicts: [] };
+  }
   const branch = await git(checkout, ["rev-parse", "--abbrev-ref", "HEAD"], {
     allowFail: true,
   });
@@ -285,39 +354,94 @@ export async function landStoreCommits(paths: GoalPaths): Promise<string[]> {
     );
   }
   const goal = path.basename(paths.goalDir);
-  return checkoutQueues.runExclusive(checkout, async () => {
+  const result = await checkoutQueues.runExclusive(checkout, async () => {
     const branchHead = await headOf(checkout);
     const source = await headOf(paths.repoRoot);
-    if (branchHead === null || source === null) return [];
-    const landed = await landedSources(checkout, branchHead);
+    if (branchHead === null || source === null) {
+      return { landed: [] as string[], conflicts: [] as StorePickConflict[] };
+    }
+    const landedSet = await landedSources(checkout, branchHead);
     const pending = await pendingStoreCommits(
       checkout,
       branchHead,
       source,
       goal,
-      landed,
+      landedSet,
     );
+    const landed: string[] = [];
+    const conflicts: StorePickConflict[] = [];
     for (const sha of pending) {
       const pick = await git(
         checkout,
         ["cherry-pick", "-x", "-X", "theirs", sha],
         { allowFail: true },
       );
-      if (pick.code === 0) continue;
-      if (/is now empty/i.test(pick.stderr)) {
-        await git(checkout, ["cherry-pick", "--skip"], { allowFail: true });
+      if (pick.code === 0) {
+        landed.push(sha);
         continue;
       }
-      await git(checkout, ["cherry-pick", "--abort"], { allowFail: true });
-      throw new GitError(
-        `cherry-pick ${sha}`,
-        pick.code,
-        pick.stderr,
-        pick.stdout,
+      if (/is now empty/i.test(pick.stderr)) {
+        await git(checkout, ["cherry-pick", "--skip"], { allowFail: true });
+        landed.push(sha);
+        continue;
+      }
+      const pickHead = await git(
+        checkout,
+        ["rev-parse", "--verify", "--quiet", "CHERRY_PICK_HEAD"],
+        { allowFail: true },
       );
+      const unmerged = await git(
+        checkout,
+        ["diff", "--name-only", "--diff-filter=U"],
+        { allowFail: true },
+      );
+      const conflictPaths = unmerged.stdout
+        .split("\n")
+        .map((p) => p.trim())
+        .filter(Boolean)
+        .sort();
+      await git(checkout, ["cherry-pick", "--abort"], { allowFail: true });
+      if (pickHead.code !== 0 && conflictPaths.length === 0) {
+        throw new GitError(
+          `cherry-pick ${sha}`,
+          pick.code,
+          pick.stderr,
+          pick.stdout,
+        );
+      }
+      conflicts.push({
+        sha,
+        paths: conflictPaths,
+        detail: (pick.stderr || pick.stdout).trim(),
+      });
     }
-    return pending;
+    return { landed, conflicts };
   });
+  await recordStorePickConflicts(
+    opts?.store,
+    opts?.iteration ?? 0,
+    result.conflicts,
+  );
+  return result;
+}
+
+/**
+ * Lands the goal's store commits on the goal branch. `same-repo` writes every
+ * artifact into the operator's checkout; the branch the integration owns is
+ * where those writes become its history, replayed in order and attributed to
+ * the store. A missing checkout or branch has nothing to land yet.
+ *
+ * A conflicting hunk resolves to the landing: a moved branch head keeps its
+ * unrelated store work, and the live write is what settles on top of it. A
+ * structural cherry-pick conflict is aborted, recorded, and skipped so the
+ * commit remains on the store branch for repair and the launch proceeds.
+ */
+export async function landStoreCommits(
+  paths: GoalPaths,
+  opts?: LandStoreOptions,
+): Promise<string[]> {
+  const result = await landStoreCommitsWithReport(paths, opts);
+  return result.landed;
 }
 
 /**

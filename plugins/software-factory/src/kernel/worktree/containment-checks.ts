@@ -2,7 +2,7 @@
 
 import { git } from "../../core/git/exec.js";
 import type { StatusEntry } from "../../core/git/status.js";
-import { STORE_COMMIT_TRAILER } from "../store-backend.js";
+import { hasStoreCommitTrailer } from "../store-backend.js";
 import { sealedRecordDirs } from "../store.js";
 import { makeCause } from "../cause.js";
 import type { KernelRuntime, StepRecord } from "../types.js";
@@ -150,8 +150,7 @@ function sameStatus(
 
 /** True when a commit body carries the store's attribution trailer. */
 function storeAuthored(message: string): boolean {
-  const marker = `${STORE_COMMIT_TRAILER}: `;
-  return message.split("\n").some((line) => line.startsWith(marker));
+  return hasStoreCommitTrailer(message);
 }
 
 /** True when the commit changes at least one path and every path is declared. */

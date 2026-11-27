@@ -10,6 +10,7 @@ import {
 } from "../../src/kernel/config.js";
 import {
   STORE_COMMIT_TRAILER,
+  STORE_PICK_STEP,
   createArtifactStore,
   isPrivateArtifact,
   landStoreCommits,
@@ -327,6 +328,65 @@ describe("artifact backend landing", () => {
       );
       // A second pass has nothing left to replay.
       expect(await landStoreCommits(paths)).toEqual([]);
+    } finally {
+      repo.cleanup();
+    }
+  }, 60_000);
+
+  it("records a conflicting store commit, keeps it, and lands subsequent commits", async () => {
+    const repo = createTmpRepo();
+    try {
+      repo.writeFile(
+        ".factory/repo.yaml",
+        "baseBranch: main\nartifactRoot: .factory/artifacts\nartifacts: { backend: same-repo }\n",
+      );
+      repo.writeFile(".factory/artifacts/demo/notes.txt", "initial\n");
+      repo.commit("factory config");
+      const paths = resolveGoalPaths(loadConfigs(repo.dir), repo.dir, "demo");
+      const store = createArtifactStore(paths, {});
+      fs.mkdirSync(path.dirname(paths.goalCheckout), { recursive: true });
+      const checkout = repo.createWorktree("factory/demo", paths.goalCheckout);
+      gitIn(checkout, ["rm", ".factory/artifacts/demo/notes.txt"]);
+      gitIn(checkout, ["commit", "-m", "remove notes on branch"]);
+
+      await store.writeFile("notes.txt", "conflicting store write\n");
+      const conflictingSha = repo.git(["rev-parse", "HEAD"]).stdout.trim();
+      await store.writeFile("other.txt", "clean store write\n");
+      const cleanSha = repo.git(["rev-parse", "HEAD"]).stdout.trim();
+
+      const landed = await landStoreCommits(paths, { store });
+      expect(landed).toContain(cleanSha);
+      expect(landed).not.toContain(conflictingSha);
+      expect(
+        fs.readFileSync(
+          path.join(checkout, ".factory/artifacts/demo/other.txt"),
+          "utf8",
+        ),
+      ).toBe("clean store write\n");
+      expect(
+        fs.existsSync(path.join(checkout, ".factory/artifacts/demo/notes.txt")),
+      ).toBe(false);
+      expect(gitIn(checkout, ["status", "--porcelain"])).toBe("");
+      expect(repo.git(["rev-list", "HEAD"]).stdout).toContain(conflictingSha);
+
+      const conflicts = (await store.listRecords()).filter(
+        (r) => r.step === STORE_PICK_STEP,
+      );
+      expect(conflicts).toHaveLength(1);
+      expect(conflicts[0]?.ok).toBe(false);
+      expect(conflicts[0]?.commit).toBe(conflictingSha);
+      expect(conflicts[0]?.cause?.kind).toBe("conflict");
+      expect(conflicts[0]?.cause?.detail).toContain(conflictingSha);
+      expect(conflicts[0]?.cause?.detail).toContain("notes.txt");
+
+      // A second pass lands the recorded store-pick commits without duplicating the record.
+      const followUp = await landStoreCommits(paths, { store });
+      expect(followUp).toHaveLength(2);
+      expect(await landStoreCommits(paths, { store })).toEqual([]);
+      expect(gitIn(checkout, ["status", "--porcelain"])).toBe("");
+      expect(
+        (await store.listRecords()).filter((r) => r.step === STORE_PICK_STEP),
+      ).toHaveLength(1);
     } finally {
       repo.cleanup();
     }
