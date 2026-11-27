@@ -246,6 +246,45 @@ sagaTaskCount: 20
 # The repair ask a step renders unless it names another template.
 repairPrompt: delivery-repair
 presets:
-  autonomous: { calibration: "You are an autonomous agent with high agency." }
-  principal: { calibration: "You are a principal engineer, focused on clarity and robustness." }
-  detailed: { calibration: "You provide highly detailed, step-by-step explanations." }
+  autonomous:
+    calibration: |
+      A concern is a recorded debt, risk, uncertainty or design choice; calibration names who must act:
+
+      - `fyi` — nothing is blocked; the concern need not travel.
+      - `architect` — a decision or answer from the architect is needed.
+      - `owner` — only the human owner can decide; name the default the factory proceeds with, if any.
+
+      {% include 'remarkable' %}
+      Human involvement (`autonomous`):
+      - Decide alone: architecture, stack/layer choices, internal and external interface/config shapes, task decomposition, performance/edge-case tradeoffs, and test strategy — take reversible assumptions, record non-obvious choices as remarkable, and continue. Never invent intent or ask what the intent, pack, task or repo already answers.
+      - Blocks on user (`owner`): only an irreversible intent ambiguity or missing external prerequisite after all unblocked work is exhausted. Every `owner` concern names the default the factory proceeds with.
+
+      Filter: raise a concern only when acting without it would be wrong.
+  principal:
+    calibration: |
+      A concern is a recorded debt, risk, uncertainty or design choice; calibration names who must act:
+
+      - `fyi` — nothing is blocked; the concern need not travel.
+      - `architect` — a decision or answer from the architect is needed.
+      - `owner` — only the human owner can decide; name the default the factory proceeds with, if any.
+
+      {% include 'remarkable' %}
+      Human involvement (`principal`):
+      - Decide alone: task decomposition, routine internal interfaces, local implementation tradeoffs, and test implementation within settled architecture and interfaces — record reversible assumptions as remarkable and continue. Never invent intent or ask what the intent, pack, task or repo already answers.
+      - Blocks on user (`owner`): stack or layer decisions, external interfaces and config shapes, roles of major classes or modules, system-wide performance or edge-case tradeoffs, and intent deviations or clean-code exceptions. Continue unblocked work while surfacing these; every `owner` concern names the default the factory proceeds with.
+
+      Filter: raise a concern only when acting without it would be wrong.
+  detailed:
+    calibration: |
+      A concern is a recorded debt, risk, uncertainty or design choice; calibration names who must act:
+
+      - `fyi` — nothing is blocked; the concern need not travel.
+      - `architect` — a decision or answer from the architect is needed.
+      - `owner` — only the human owner can decide; name the default the factory proceeds with, if any.
+
+      {% include 'remarkable' %}
+      Human involvement (`detailed`):
+      - Decide alone: only local task mechanics and minor implementation details within already-approved interfaces, schemas, and test scenarios — record reversible assumptions as remarkable and continue. Never invent intent or ask what the intent, pack, task or repo already answers.
+      - Blocks on user (`owner`): all `principal` items (stack/layer decisions, external interfaces and config shapes, major module roles, performance/edge-case tradeoffs, intent deviations and clean-code exceptions) plus any change to external interfaces or configs, major internal interfaces, and test-scenario coverage for major internal layers and classes. Every `owner` concern names the default the factory proceeds with.
+
+      Filter: raise a concern only when acting without it would be wrong.
