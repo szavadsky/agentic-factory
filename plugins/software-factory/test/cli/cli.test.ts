@@ -145,7 +145,7 @@ function registerCliDispatchPart2(): void {
   it("rejects unknown commands", () => expectUnknownCommands(["nope"]));
 
   it("rejects the removed commands as unknown", () =>
-    expectUnknownCommands(["benchmark", "canary"]));
+    expectUnknownCommands(["benchmark"]));
 
   it("rejects the removed --alias option as unknown", async () => {
     const originalErr = console.error;

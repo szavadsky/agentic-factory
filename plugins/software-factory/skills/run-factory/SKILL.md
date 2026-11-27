@@ -64,6 +64,9 @@ bun bin/factory.ts status --repo "$REPO" --goal demo --json
   `3` iteration limit or a promote stop, `130`/`143` signal. Exit `3` is normal
   for a bounded launch: relaunch the same command to continue (a promote stop
   first needs the named build promoted).
+- `factory canary <harness/model> [--bigger]` probes one combination through
+  the same harness factory as `run` before configuring it; exit `0` pass, `1`
+  fail.
 - One launch can run minutes to hours; redirect its output to a file.
 
 ## 4. Dashboard location

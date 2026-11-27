@@ -30,6 +30,7 @@ cd plugins/software-factory
 bun bin/factory.ts init   --repo <path> --goal <name> [--intent <file>]
 bun bin/factory.ts run    --repo <path> --goal <name> --run-config <file> [--iterations N]
                           [--pin-gate-override <reason>]
+bun bin/factory.ts canary --repo <path> <harness/model> [--bigger]
 bun bin/factory.ts status --repo <path> --goal <name> [--json]
 bun bin/factory.ts records --repo <path> --goal <name> [--step <id>] [--role <role>]
                           [--cause <kind>] [--iteration <n>] [--json]
@@ -42,14 +43,17 @@ bun bin/factory.ts prompts --dry-run --repo <path> [--out <dir>]
 
 `init` writes `.factory/repo.yaml` if missing, creates the goal directory and
 copies the intent (or writes a template). `run` pre-flights, takes the goal
-lock, recovers interrupted work and runs the iteration loop. A launch from a
-pin also reads that pin's `gate.yaml`: an absent, invalid or red record refuses
-the run before any goal write, and `--pin-gate-override <reason>` launches it
-anyway and records the reason in the run's records. `status` prints
-derived state and parked causes; `--json` prints `status.json`, the snapshot
-the kernel rewrites after each agent launch and finish, together with the
-static `dashboard.html` rendered beside it and the page's vendored `vendor/`
-assets;
+lock, recovers interrupted work and runs the iteration loop. `canary` probes
+one `<harness>/<model>` combination through the same harness factory a `run`
+launch uses — a trivial prompt, a standalone task, and with `--bigger` the
+bigger architect leg — in an isolated temp directory; exit 0 pass, 1 fail. A
+launch from a pin also reads that pin's `gate.yaml`: an absent, invalid or red
+record refuses the run before any goal write, and `--pin-gate-override
+<reason>` launches it anyway and records the reason in the run's records.
+`status` prints derived state and parked causes; `--json` prints `status.json`,
+the snapshot the kernel rewrites after each agent launch and finish, together
+with the static `dashboard.html` rendered beside it and the page's vendored
+`vendor/` assets;
 `records` queries the append-only step records by step, role, cause kind and
 iteration, printing YAML or, with `--json`, a JSON array. `steer` drops a file
 into the inbox atomically. `validate` checks one

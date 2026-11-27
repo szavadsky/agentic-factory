@@ -6,6 +6,7 @@ software-factory
 Commands:
   init                     Create the repo config, goal directory and intent
   run                      Run bounded iterations of one goal
+  canary                   Probe one harness/model combination with the canary turns
   status                   Show derived state, parked causes and the last summary
   records                  Query the goal's records by step, role, cause or iteration
   steer                    Drop a steering file into the goal inbox
@@ -43,6 +44,19 @@ Launching from a pin requires its gate.yaml to record an all-pass gate;
 reason in the run's records.
 State is derived from <artifactRoot>/<goal>/{tasks,records}; there is no state
 file. Exit: 0 done, 1 failure, 2 blocked, 3 iteration limit, 130/143 signal.
+`;
+
+const CANARY_USAGE = `
+factory canary <harness/model> [--bigger] [--run-config <path>]
+
+Probes one \`<harness>/<model>\` combination through the same harness
+factory a \`run\` launch uses: a trivial prompt, a standalone task, and
+with \`--bigger\` the bigger architect leg. The bare token \`bigger\` after
+the combination selects the same leg; any other trailing token is refused.
+The turns run in an isolated temp directory and never touch a goal checkout
+or artifact.
+\`--run-config <path>\` names the run config whose harnesses and session
+policy the probe uses. Exit: 0 pass, 1 fail.
 `;
 
 const STATUS_USAGE = `
@@ -119,6 +133,7 @@ files; the record schema is the shape factory records prints. Exit: 0 written,
 export function usageFor(command: string | undefined): string {
   if (command === "init") return INIT_USAGE;
   if (command === "run") return RUN_USAGE;
+  if (command === "canary") return CANARY_USAGE;
   if (command === "status") return STATUS_USAGE;
   if (command === "records") return RECORDS_USAGE;
   if (command === "steer") return STEER_USAGE;

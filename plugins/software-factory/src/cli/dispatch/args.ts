@@ -136,6 +136,10 @@ function applyBooleanFlag(result: ParsedArgs, arg: string): boolean {
     result.dryRun = true;
     return true;
   }
+  if (arg === "--bigger") {
+    result.bigger = true;
+    return true;
+  }
   return false;
 }
 
@@ -160,5 +164,6 @@ export function parseCliArgs(args: string[]): ParsedArgs {
   }
   result.command = positional[0];
   result.file = positional[1];
+  if (positional.length > 2) result.extra = positional.slice(2);
   return result;
 }

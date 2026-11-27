@@ -17,6 +17,8 @@ export interface ParsedArgs {
   pinGateOverride?: string;
   intent?: string;
   file?: string;
+  /** Positional arguments after the command's file, when any were given. */
+  extra?: string[];
   /** `factory validate` step override, `factory records --step <id>`. */
   step?: string;
   /** `factory records --role <role>`: the prompt a step ran as. */
@@ -29,6 +31,8 @@ export interface ParsedArgs {
   json?: boolean;
   /** `factory prompts --dry-run`: render every prompt for the loaded config. */
   dryRun?: boolean;
+  /** `factory canary --bigger`: add the bigger architect leg. */
+  bigger?: boolean;
   help: boolean;
   version: boolean;
 }

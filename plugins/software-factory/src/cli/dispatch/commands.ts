@@ -20,6 +20,7 @@ import {
   steerGoal,
   validateFile,
 } from "../commands.js";
+import { canaryCommand } from "../canary.js";
 import {
   createRealHarnesses,
   createRealModelCatalog,
@@ -224,6 +225,7 @@ function promptsCommand(parsed: ParsedArgs): number {
 
 const COMMANDS: Record<string, CommandHandler> = {
   run: runCommand,
+  canary: canaryCommand,
   init: initCommand,
   status: statusCommand,
   records: recordsCommand,
@@ -251,6 +253,7 @@ export async function dispatch(
     const known = [
       "init",
       "run",
+      "canary",
       "status",
       "records",
       "steer",

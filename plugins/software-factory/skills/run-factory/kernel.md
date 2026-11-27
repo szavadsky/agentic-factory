@@ -12,6 +12,7 @@ Run from `plugins/software-factory`; `--repo` is the target checkout.
 ```bash
 bun bin/factory.ts init    --repo <path> --goal <name> [--intent <file>]
 bun bin/factory.ts run     --repo <path> --goal <name> [--run-config <file>] [--iterations N]
+bun bin/factory.ts canary  --repo <path> <harness/model> [--bigger]
 bun bin/factory.ts status  --repo <path> --goal <name> [--json]
 bun bin/factory.ts records --repo <path> --goal <name> [--step <id>] [--role <role>]
                            [--cause <kind>] [--iteration <n>] [--json]
@@ -25,6 +26,7 @@ bun bin/factory.ts variables --out <file>
 | --- | --- |
 | `init` | Writes `.factory/repo.yaml` when missing, creates the goal layout, copies `--intent` to `<goal>/intent.md` or writes a template. Never overwrites an existing intent. |
 | `run` | Loads the three config layers, pre-flights, takes the goal lock, recovers interrupted records and stale worktrees, then alternates boundary consults with task dispatch for the iteration budget. |
+| `canary` | Probes one harness/model combination through the same harness factory as `run` with the trivial and task prompts plus `--bigger`'s architect leg, in an isolated temp directory. Exit 0 pass, 1 fail. |
 | `status` | Derives goal state from task files and records, prints one line per task, every parked cause and the last summary path. Launches nothing. |
 | `status --json` | Prints `status.json`, the snapshot written after each agent launch and finish. Before the first launch it derives the same document. |
 | `steer` | Writes a steer file into the mailbox inbox atomically. |
