@@ -128,7 +128,15 @@ function registerCliDispatchPart1(): void {
       ],
       ["status", ["[--json]"]],
       ["steer", ["<file | ->"]],
-      ["validate", ["[--step <id>]", "[--run-config <file>]", "[<file>]"]],
+      [
+        "validate",
+        [
+          "[--repo <path>]",
+          "[--step <id>]",
+          "[--run-config <file>]",
+          "[<file>]",
+        ],
+      ],
       ["schemas", ["--out <dir>"]],
       ["variables", ["--out <file>"]],
       ["prompts", ["--dry-run", "[--out <dir>]"]],

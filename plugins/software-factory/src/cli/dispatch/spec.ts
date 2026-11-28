@@ -450,7 +450,11 @@ at the next iteration boundary and answers in mailbox/outbox. A leading
   {
     name: "validate",
     summary: "Validate one schema-enforced file with the gate's validators",
-    options: [{ option: step }, { option: runConfig, value: "<file>" }],
+    options: [
+      { option: repo },
+      { option: step },
+      { option: runConfig, value: "<file>" },
+    ],
     positionals: "[<file>]",
     description: `Validates one schema-enforced file with the same validators as the
 schema-validation gate: tasks/*.md (with its directory's dependency graph and
