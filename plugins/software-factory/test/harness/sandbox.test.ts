@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { type RunProcessOptions, runProcess } from "../../src/core/proc.js";
-import { type SandboxCommand, turnSandbox } from "../../src/core/sandbox.js";
+import type { SandboxCommand } from "../../src/core/sandbox.js";
 import { createRealModelCatalog } from "../../src/cli/harnesses.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
 import { OmpHarness } from "../../src/harness/omp/harness.js";
@@ -88,18 +88,6 @@ function writeAcrossBinds(allowed: string, outside: string): string {
   ].join("; ");
 }
 
-/** Extracts `--bind <src> <dest>` pairs from wrapper args. */
-function boundDirs(args: readonly string[]): string[] {
-  const bound: string[] = [];
-  for (let i = 0; i < args.length; i += 1) {
-    if (args[i] === "--bind" && args[i + 1] !== undefined) {
-      bound.push(args[i + 1]!);
-      i += 2;
-    }
-  }
-  return bound;
-}
-
 /** A ready-speaking omp stub that checks its env and attempts rw/ro writes. */
 function fakeOmp(
   dir: string,
@@ -177,45 +165,6 @@ process.stdin.on("data", (chunk) => {
   );
   return binary;
 }
-
-describe("turnSandbox profile builder", () => {
-  it("derives deduplicated identity binds and never binds recordsRoot", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "turn-sandbox-"));
-    try {
-      await withScopedTmp(root, async (tmpDir) => {
-        const recordsRoot = path.join(root, "records");
-        const outcomeDir = path.join(recordsRoot, "demo", "00001-i1-task");
-        const cwd = path.join(root, "wt");
-        const sessionDir = path.join(root, "sessions");
-        const addDir = path.join(root, "goal");
-        const built = turnSandbox(
-          { binary: "/usr/bin/bwrap", args: ["--ro-bind", "/", "/"] },
-          {
-            cwd,
-            outcomeDir,
-            sessionDir,
-            extraRw: [addDir, cwd, "", "  ", "~/.omp"],
-          },
-        );
-        expect(built.binary).toBe("/usr/bin/bwrap");
-        expect(built.args.slice(0, 3)).toEqual(["--ro-bind", "/", "/"]);
-        const bound = boundDirs(built.args);
-        expect(bound).toEqual([
-          cwd,
-          outcomeDir,
-          sessionDir,
-          tmpDir,
-          addDir,
-          path.join(os.homedir(), ".omp"),
-        ]);
-        expect(bound).not.toContain(recordsRoot);
-        expect(bound).not.toContain(path.dirname(outcomeDir));
-      });
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true });
-    }
-  });
-});
 
 describe("RunProcessOptions.sandbox", () => {
   it.skipIf(!BWRAP)(
@@ -313,6 +262,7 @@ describe("per-turn harness and probe wrapping", () => {
             sessionDir,
             retention: "short",
             sandbox,
+            recordsRoot,
           });
           const res = await omp.turn({
             model: { id: "fake/m1" },
@@ -320,6 +270,7 @@ describe("per-turn harness and probe wrapping", () => {
             prompt: "hello",
             outcomePath: path.join(outcomeDir, "outcome.yaml"),
             addDirs: [addDir],
+            records: { root: recordsRoot, grant: false },
             onLive: () => {},
             timeouts: { idleMs: 10_000, wallMs: 30_000 },
           });
@@ -348,7 +299,12 @@ describe("per-turn harness and probe wrapping", () => {
 
           await omp.probe({ id: "fake/m1" });
           await omp.auth({ id: "fake/m1" });
-          const catalog = createRealModelCatalog({ omp: binary }, [], sandbox);
+          const catalog = createRealModelCatalog(
+            { omp: binary },
+            [],
+            sandbox,
+            recordsRoot,
+          );
           expect(await catalog("omp", "fake/m1")).toBe(true);
           const invocations = fs
             .readFileSync(log, "utf8")
@@ -368,6 +324,16 @@ describe("per-turn harness and probe wrapping", () => {
           expect(invocations.every((line) => line.includes(ompBind))).toBe(
             true,
           );
+          expect(
+            invocations.every((line) =>
+              line.includes(`--tmpfs ${recordsRoot}`),
+            ),
+          ).toBe(true);
+          expect(
+            invocations.every((line) =>
+              line.includes(`--remount-ro ${recordsRoot}`),
+            ),
+          ).toBe(true);
         });
       } finally {
         fs.rmSync(root, { recursive: true, force: true });
@@ -411,6 +377,7 @@ describe("per-turn harness and probe wrapping", () => {
               sessionDir,
               retention: "short",
               sandbox,
+              recordsRoot,
               acpx: {
                 agent,
                 usage: { command: "/session" },
@@ -424,6 +391,7 @@ describe("per-turn harness and probe wrapping", () => {
               prompt: "Say [[text:PONG]]",
               outcomePath: path.join(outcomeDir, "outcome.yaml"),
               addDirs: [path.dirname(stub.binary)],
+              records: { root: recordsRoot, grant: true },
               timeouts: { idleMs: 10_000, wallMs: 30_000 },
             });
             expect(turned.stop).toEqual({ kind: "done" });
@@ -437,7 +405,11 @@ describe("per-turn harness and probe wrapping", () => {
             const logText = fs.readFileSync(log, "utf8");
             expect(logText).toContain(`--bind ${outcomeDir} ${outcomeDir}`);
             expect(logText).toContain(`--bind ${agentState} ${agentState}`);
+            expect(logText).toContain(
+              `--ro-bind ${recordsRoot} ${recordsRoot}`,
+            );
             expect(logText).not.toContain(`--bind ${recordsRoot} `);
+            expect(logText).not.toContain(`--tmpfs ${recordsRoot}`);
 
             await harness.probe({ id: "fake-host/m1" });
             await harness.auth({ id: "fake-host/m1" });

@@ -13,6 +13,9 @@
 # machine. Bind it there: the shipped example binds it to a cheap model, never
 # to the architect's. The status review runs on the architect's own alias: it
 # is architect-level work, a separate turn on the same model.
+# The assessment reads the previous run's kernel records; every other turn
+# sees no records under that root.
+recordsGrant: [assess]
 architecture:
   flows:
     # The first consult of a goal has no previous launch; nothing to assess.

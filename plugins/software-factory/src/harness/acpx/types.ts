@@ -18,6 +18,8 @@ export interface AcpxHarnessOptions {
   envAllowlist?: readonly string[];
   /** Base sandbox profile; wrapped per turn via `turnSandbox`. */
   sandbox?: SandboxCommand;
+  /** Kernel records root; every child masks it unless the turn grants the step read access. */
+  recordsRoot?: string;
   retry?: Partial<RetryPolicy>;
   /** Provider cache TTL from `sessions.retention`; stamps every session this adapter returns. No default. */
   retention: CacheTtl;

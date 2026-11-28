@@ -123,7 +123,14 @@ export async function runAcpxTurn(
     resume,
     name: resume ?? freshName(runtime),
     attempts: [],
-    sandbox: acpxTurnSandbox(runtime, config, req.cwd, outcomeDir, extraRw),
+    sandbox: acpxTurnSandbox(
+      runtime,
+      config,
+      req.cwd,
+      outcomeDir,
+      extraRw,
+      req.records,
+    ),
   };
 
   // A resumed record may be gone (TTL, `sessions close`); acpx then answers

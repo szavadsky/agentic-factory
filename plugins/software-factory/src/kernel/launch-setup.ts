@@ -134,6 +134,7 @@ async function buildHarnesses(
   if (optionFindings.length > 0) throw new PreflightError(optionFindings);
   return opts.harnessFactory({
     sessionDir,
+    recordsRoot: setup.paths.recordsRoot,
     scouts: configs.run.scouts
       ? {
           id: configs.run.scouts.model,

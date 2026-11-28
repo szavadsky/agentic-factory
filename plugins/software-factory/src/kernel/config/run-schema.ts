@@ -27,6 +27,8 @@ export const processConfigSchema = z
     taskTypes: z.record(z.string(), taskTypeSchema).default({}),
     /** Named semaphores the process layer owns: flow steps and agents reference them. */
     semaphores: semaphoreDeclarationsSchema,
+    /** Step ids whose sandboxed turns read the kernel records root read-only; others see no records. */
+    recordsGrant: z.array(z.string().min(1)).default([]),
     boundary: boundarySchema,
     /** The goal-start step sequence: the branch first, the classifier, then extra steps. */
     ingestion: ingestionSchema.default(DEFAULT_INGESTION_STEPS),

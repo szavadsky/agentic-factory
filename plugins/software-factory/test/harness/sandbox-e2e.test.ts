@@ -29,6 +29,7 @@ const CUSTOM_TYPE_PROCESS = [
   "      - id: implement",
   "        prompt: implementer",
   "        alias: implementer",
+  "recordsGrant: [front]",
   "taskTypes:",
   "  feature:",
   "    flow: feature",
@@ -112,6 +113,7 @@ if (process.argv.includes("--version")) {
 if (process.argv.includes("token")) process.exit(0);
 
 const cwd = argValue("--cwd") || process.cwd();
+const seededRecord = path.join(${JSON.stringify(recordsRoot)}, "seeded", "record.yaml");
 if (process.env.FACTORY_SANDBOX_MARKER !== "wrapped") {
   throw new Error("expected FACTORY_SANDBOX_MARKER=wrapped");
 }
@@ -130,7 +132,23 @@ process.stdin.on("data", (chunk) => {
     if (req.type === "prompt") {
       prompted = true;
       const match = /[^\\s]+outcome\\.yaml/.exec(req.message);
+      const rawOutcomePath = match?.[0] ?? "";
       const outcomePath = match?.[0]?.replace(/^[^/]+/, "");
+      // Only a step named in process recordsGrant sees the seeded record.
+      let recordVisible = false;
+      try {
+        recordVisible = fs.readFileSync(seededRecord, "utf8").trim() === "seeded";
+      } catch {}
+      if (recordVisible !== rawOutcomePath.includes("-front-")) {
+        throw new Error("records visibility for " + rawOutcomePath + ": " + recordVisible);
+      }
+      // The seeded record is read-only even for the granted step.
+      try {
+        fs.appendFileSync(seededRecord, "tamper");
+        throw new Error("records write for " + rawOutcomePath);
+      } catch (err) {
+        if (err instanceof Error && err.message.startsWith("records write")) throw err;
+      }
       // Verify recordsRoot itself stays read-only inside the turn.
       let rootBlocked = false;
       try {
@@ -248,6 +266,13 @@ describe("sandboxed run leaves git and gates unwrapped", () => {
           goal.repo.dir,
           "demo",
         );
+        const seededRecord = path.join(
+          paths.recordsRoot,
+          "seeded",
+          "record.yaml",
+        );
+        fs.mkdirSync(path.dirname(seededRecord), { recursive: true });
+        fs.writeFileSync(seededRecord, "seeded\n");
         const ompBinary = fakeOmpForGoal(
           wrapperDir,
           goal.goalDir,

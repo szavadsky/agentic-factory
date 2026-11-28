@@ -25,6 +25,8 @@ export interface AcpxRuntime {
   envAllowlist?: readonly string[];
   /** Base sandbox profile; wrapped per turn via `turnSandbox`. */
   sandbox?: SandboxCommand;
+  /** Kernel records root; every child masks it unless the turn grants the step read access. */
+  recordsRoot?: string;
   /** Prompt child group pids by session name, for the liveness probe. */
   activePids?: Map<string, number>;
 }

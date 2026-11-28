@@ -43,6 +43,7 @@ export function createRealHarnesses(
   const harnesses: Record<string, Harness> = {
     [OMP_ID]: new OmpHarness({
       sessionDir: context.sessionDir,
+      recordsRoot: context.recordsRoot,
       subagentModel: context.scouts,
       retention: context.retention,
       binary: context.harnesses?.[OMP_ID]?.binary,
@@ -58,6 +59,7 @@ export function createRealHarnesses(
       id,
       binary: entry.binary,
       sessionDir: context.sessionDir,
+      recordsRoot: context.recordsRoot,
       retention: context.retention,
       acpx: entry.acpx,
       options: entry.options,
@@ -74,6 +76,7 @@ async function ompModels(
   binary: string,
   envAllowlist?: readonly string[],
   sandbox?: SandboxCommand,
+  recordsRoot?: string,
 ): Promise<Set<string>> {
   const res = await runProcess({
     cmd: [binary, "models", "--json"],
@@ -84,6 +87,7 @@ async function ompModels(
           cwd: process.cwd(),
           outcomeDir: "",
           sessionDir: "",
+          records: { root: recordsRoot ?? "", grant: false },
           extraRw: ensureSandboxDirs([path.join(os.homedir(), ".omp")]),
         })
       : undefined,
@@ -111,6 +115,7 @@ export function createRealModelCatalog(
   binaries: Record<string, string | undefined> = resolveHarnessBinaries(),
   envAllowlist?: readonly string[],
   sandbox?: SandboxCommand,
+  recordsRoot?: string,
 ): ModelCatalog {
   const cache = new Map<string, Promise<Set<string>>>();
   const models = (harness: string): Promise<Set<string>> => {
@@ -121,7 +126,7 @@ export function createRealModelCatalog(
       return Promise.reject(
         new Error(`harness "${harness}" binary is not available`),
       );
-    pending = ompModels(binary, envAllowlist, sandbox);
+    pending = ompModels(binary, envAllowlist, sandbox, recordsRoot);
     cache.set(harness, pending);
     pending.catch(() => cache.delete(harness));
     return pending;

@@ -126,10 +126,12 @@ export async function launchTurnRpc(
       resumeDir,
       resumeId,
       extraArgs,
-      runtime.sandboxFor(req.cwd, outcomeDir, [
-        ...extraDirs,
-        ...(resumeDir !== dirs.sessions ? [resumeDir] : []),
-      ]),
+      runtime.sandboxFor(
+        req.cwd,
+        outcomeDir,
+        [...extraDirs, ...(resumeDir !== dirs.sessions ? [resumeDir] : [])],
+        req.records,
+      ),
     );
     return { rpc, attempts, resumeDir };
   } catch (error) {
@@ -151,7 +153,7 @@ export async function launchTurnRpc(
         dirs.sessions,
         undefined,
         extraArgs,
-        runtime.sandboxFor(req.cwd, outcomeDir, extraDirs),
+        runtime.sandboxFor(req.cwd, outcomeDir, extraDirs, req.records),
       );
       return { rpc, attempts, resumeDir: dirs.sessions };
     } catch (retryError) {

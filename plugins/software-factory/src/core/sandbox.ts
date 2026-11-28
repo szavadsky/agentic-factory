@@ -32,7 +32,10 @@ export function ensureSandboxDirs(dirs: readonly string[]): string[] {
 /**
  * Derives a per-turn sandbox profile with identity `--bind` mounts for the
  * turn's working dir, outcome dir, launch session dir, TMPDIR and extra rw
- * paths (addDirs, per-harness state dirs). Never binds the records root.
+ * paths (addDirs, per-harness state dirs). The kernel records root is masked
+ * with `--tmpfs` unless this turn's step is granted it `--ro-bind`; either way
+ * the root stays read-only, and the turn's own record dir, which holds its
+ * outcome, is the one writable path re-bound inside it.
  */
 export function turnSandbox(
   base: SandboxCommand,
@@ -45,9 +48,42 @@ export function turnSandbox(
     os.tmpdir(),
     ...turn.extraRw,
   ]);
+  const recordsRoot = turn.records.root.trim()
+    ? path.resolve(expandHome(turn.records.root))
+    : "";
+  // bwrap creates neither a tmpfs nor a bind destination whose path is absent.
+  if (recordsRoot) fs.mkdirSync(recordsRoot, { recursive: true });
+  const outcomeDir = turn.outcomeDir.trim()
+    ? path.resolve(expandHome(turn.outcomeDir))
+    : "";
+  const outcomeRel =
+    recordsRoot === "" ? "" : path.relative(recordsRoot, outcomeDir);
+  const outcomeInside =
+    outcomeRel !== "" &&
+    !outcomeRel.startsWith("..") &&
+    !path.isAbsolute(outcomeRel);
+  const bind = (dir: string): string[] => ["--bind", dir, dir];
+  const earlyDirs = outcomeInside
+    ? rwDirs.filter((dir) => dir !== outcomeDir)
+    : rwDirs;
+  const lateBinds = outcomeInside ? bind(outcomeDir) : [];
+  // The mask follows every rw bind, so no ancestor bind can re-expose the root.
+  const recordsArgs =
+    recordsRoot === ""
+      ? []
+      : turn.records.grant
+        ? ["--ro-bind", recordsRoot, recordsRoot, ...lateBinds]
+        : [
+            "--tmpfs",
+            recordsRoot,
+            ...lateBinds,
+            // A tmpfs starts writable; the root itself must not be.
+            "--remount-ro",
+            recordsRoot,
+          ];
   return {
     binary: base.binary,
-    args: [...base.args, ...rwDirs.flatMap((dir) => ["--bind", dir, dir])],
+    args: [...base.args, ...earlyDirs.flatMap(bind), ...recordsArgs],
   };
 }
 

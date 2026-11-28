@@ -30,6 +30,7 @@ export class OmpRuntime {
   readonly options?: Record<string, unknown>;
   readonly envAllowlist: readonly string[];
   readonly sandbox?: SandboxCommand;
+  readonly recordsRoot?: string;
   readonly readyTimeoutMs: number;
   readonly retention: CacheTtl;
   /** Canonical artifact LSP config; when set, every turn cwd gets it and `--no-lsp` is dropped. */
@@ -44,6 +45,7 @@ export class OmpRuntime {
     this.options = opts.options;
     this.envAllowlist = opts.envAllowlist ?? [];
     this.sandbox = opts.sandbox;
+    this.recordsRoot = opts.recordsRoot;
     this.readyTimeoutMs = opts.readyTimeoutMs ?? 30_000;
     this.retention = opts.retention;
     this.lspConfig = opts.lspConfig;
@@ -54,6 +56,7 @@ export class OmpRuntime {
     cwd: string,
     outcomeDir = "",
     extraRw: readonly string[] = [],
+    records?: { root: string; grant: boolean },
   ): SandboxCommand | undefined {
     if (!this.sandbox) return undefined;
     const stateDirs = ensureSandboxDirs([path.join(os.homedir(), ".omp")]);
@@ -62,6 +65,7 @@ export class OmpRuntime {
       outcomeDir,
       sessionDir: this.sessionDir,
       extraRw: [...extraRw, ...stateDirs],
+      records: records ?? { root: this.recordsRoot ?? "", grant: false },
     });
   }
 

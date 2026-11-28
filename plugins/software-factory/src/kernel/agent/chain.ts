@@ -208,6 +208,11 @@ async function runChainTier(
       : {}),
     outcomePath,
     ...(addDirs ? { addDirs } : {}),
+    records: {
+      root: runtime.paths.recordsRoot,
+      grant:
+        runtime.configs.process.recordsGrant?.includes(spec.meta.step) ?? false,
+    },
     timeouts,
     opaque: turnOpaque(tier.opaque, spec.opaque),
     pool: tierPool(runtime, tier, call),

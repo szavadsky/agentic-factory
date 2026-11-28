@@ -35,8 +35,9 @@ function agentCommandHead(agent: string): string {
 
 /**
  * Builds the turn's sandbox profile for acpx: `~/.acpx`, any known or
- * configured nested-agent state dirs, plus the turn's cwd, outcome dir,
- * launch session dir, TMPDIR and extra rw paths.
+ * configured nested-agent state dirs, the kernel records root (masked unless
+ * the step is granted read-only access), plus the turn's cwd, outcome dir, launch
+ * session dir, TMPDIR and extra rw paths.
  */
 export function acpxTurnSandbox(
   runtime: AcpxRuntime,
@@ -44,6 +45,7 @@ export function acpxTurnSandbox(
   cwd: string,
   outcomeDir = "",
   extraRw: readonly string[] = [],
+  records?: { root: string; grant: boolean },
 ): SandboxCommand | undefined {
   if (!runtime.sandbox) return undefined;
   const head = agentCommandHead(config.agent);
@@ -58,5 +60,6 @@ export function acpxTurnSandbox(
     outcomeDir,
     sessionDir: runtime.sessionDir,
     extraRw: [...extraRw, ...stateDirs],
+    records: records ?? { root: runtime.recordsRoot ?? "", grant: false },
   });
 }

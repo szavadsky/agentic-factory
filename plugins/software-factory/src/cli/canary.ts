@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { logger } from "../core/logger.js";
 import type { Harness } from "../harness/types.js";
-import { loadConfigs } from "../kernel/config.js";
+import { loadConfigs, resolveRoots } from "../kernel/config.js";
 import type { HarnessFactoryContext } from "../kernel/launch.js";
 import type { ConfigBundle } from "../kernel/types.js";
 import type { CliDeps, ParsedArgs } from "./dispatch/types.js";
@@ -57,10 +57,13 @@ function canaryBigger(parsed: ParsedArgs): boolean {
 function canaryContext(
   configs: ConfigBundle,
   sessionDir: string,
+  repoRoot: string,
 ): HarnessFactoryContext {
   const run = configs.run;
+  const recordsRoot = resolveRoots(configs, repoRoot).recordsRoot;
   return {
     sessionDir,
+    recordsRoot,
     retention: run.sessions.retention,
     ...(run.harnesses ? { harnesses: run.harnesses } : {}),
     ...(run.envAllowlist ? { envAllowlist: run.envAllowlist } : {}),
@@ -80,6 +83,7 @@ function canaryContext(
 async function canaryHarnesses(
   configs: ConfigBundle,
   deps: CliDeps,
+  repoRoot: string,
 ): Promise<CanaryHarnessSet> {
   if (deps.harnesses) return { harnesses: deps.harnesses };
   const sessionDir = fs.mkdtempSync(
@@ -88,7 +92,7 @@ async function canaryHarnesses(
   try {
     const factory = deps.harnessFactory ?? createRealHarnesses;
     return {
-      harnesses: await factory(canaryContext(configs, sessionDir)),
+      harnesses: await factory(canaryContext(configs, sessionDir, repoRoot)),
       sessionDir,
     };
   } catch (err) {
@@ -143,7 +147,11 @@ export async function canaryCommand(
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "factory-canary-"));
   let sessionDir: string | undefined;
   try {
-    const built = await canaryHarnesses(configs, deps);
+    const built = await canaryHarnesses(
+      configs,
+      deps,
+      path.resolve(parsed.repo),
+    );
     sessionDir = built.sessionDir;
     const harness = built.harnesses[combination.harnessId];
     if (!harness) {

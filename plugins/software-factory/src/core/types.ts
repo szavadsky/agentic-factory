@@ -36,12 +36,19 @@ export interface SandboxCommand {
   args: readonly string[];
 }
 
+/** Records directory access for one sandboxed harness spawn. */
+export interface RecordsAccess {
+  root: string;
+  grant: boolean;
+}
+
 /** Host directories one sandboxed harness spawn needs read-write. */
 export interface TurnSandbox {
   cwd: string;
   outcomeDir: string;
   sessionDir: string;
   extraRw: readonly string[];
+  records: RecordsAccess;
 }
 
 /** Options one `runProcess` invocation accepts. */

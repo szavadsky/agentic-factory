@@ -217,6 +217,11 @@ export interface TurnRequest {
   outcomePath?: string;
   /** Extra host directories outside `cwd` the turn needs read-write (e.g. artifact goalDir). */
   addDirs?: string[];
+  /**
+   * Kernel records root and whether this step may read it; absent leaves the profile without a
+   * records mount.
+   */
+  records?: { root: string; grant: boolean };
   timeouts: { idleMs: number; wallMs: number };
   /**
    * Cancellation from the kernel (the wall bound fired). Adapters kill their

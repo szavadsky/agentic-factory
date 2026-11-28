@@ -158,6 +158,8 @@ export interface OmpHarnessOptions {
   envAllowlist?: readonly string[];
   /** Base sandbox profile; wrapped per turn via `turnSandbox`. */
   sandbox?: SandboxCommand;
+  /** Kernel records root masked from every child unless the turn grants it. */
+  recordsRoot?: string;
   readyTimeoutMs?: number;
   /**
    * Canonical artifact LSP config. When set, each turn installs it into the

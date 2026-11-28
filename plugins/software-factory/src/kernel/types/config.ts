@@ -159,6 +159,11 @@ export interface ProcessConfig {
   taskTypes: Record<string, TaskTypeDefinition>;
   /** Named semaphores this layer declares: flow-step and agent limits. */
   semaphores?: SemaphoreDeclaration[];
+  /**
+   * Step ids whose sandboxed turns read the kernel records root read-only;
+   * every other turn sees no records under it.
+   */
+  recordsGrant?: string[];
   /** Each kernel boundary step's prompt and alias; pre-flight requires these aliases. */
   boundary: Record<BoundaryStep, TurnSpec>;
   /** The goal-start step sequence: the branch first, the classifier, then extra steps. */

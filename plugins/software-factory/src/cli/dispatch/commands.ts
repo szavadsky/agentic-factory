@@ -10,6 +10,7 @@ import {
   loadConfigs,
   resolveArtifactRoot,
   resolveGoalPaths,
+  resolveRoots,
 } from "../../kernel/config.js";
 import type { LaunchResult } from "../../kernel/launch.js";
 import { runGoal } from "../../kernel/launch.js";
@@ -72,12 +73,13 @@ async function runCommand(parsed: ParsedArgs, deps: CliDeps): Promise<number> {
   // harness ids, so it is loaded here as well as in the launch.
   const needBinaries = deps.binaries === undefined && !injected;
   const needCatalog = deps.modelCatalog === undefined && !injected;
-  const runSettings =
+  const loadedConfigs =
     needBinaries || needCatalog
       ? loadConfigs(path.resolve(parsed.repo), {
           runConfigPath: parsed.runConfig,
-        }).run
+        })
       : undefined;
+  const runSettings = loadedConfigs?.run;
   const binaries =
     deps.binaries ??
     (needBinaries ? resolveHarnessBinaries(runSettings?.harnesses) : undefined);
@@ -103,6 +105,10 @@ async function runCommand(parsed: ParsedArgs, deps: CliDeps): Promise<number> {
             binaries,
             runSettings?.envAllowlist,
             runSettings?.sandbox,
+            loadedConfigs
+              ? resolveRoots(loadedConfigs, path.resolve(parsed.repo))
+                  .recordsRoot
+              : undefined,
           )
         : undefined),
     binaries,

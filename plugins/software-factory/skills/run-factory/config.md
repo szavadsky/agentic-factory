@@ -226,6 +226,8 @@ hierarchy:
   which the architect prompt reminds him to weigh a saga.
 - `presets` defines named calibration text; the run layer's `preset` selects
   one.
+- `recordsGrant` names step ids whose sandboxed turns read the kernel records
+  root read-only; every other turn sees no records under it.
 
 ## Run layer — `.factory/run.yaml` or `--run-config`
 
@@ -378,8 +380,11 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   runs harness probes through the same profile; `git` and gates run unwrapped,
   and `turnSandbox` derives writable binds for the turn (`cwd`, outcome dir,
   `addDirs`, `sessions.dir`, `TMPDIR` and per-harness state directories such as
-  `~/.omp` and `~/.acpx`), never binding `records.dir`. A run without the block
-  behaves as before; see [sandbox.md](sandbox.md).
+  `~/.omp` and `~/.acpx`); the kernel records root is masked from sandboxed
+  turns, and only step ids named in the process layer's `recordsGrant` get a
+  read-only bind to it while every other turn sees no records under it. A run
+  without the block behaves as before; see [sandbox.md](sandbox.md) for the
+  mask and grant.
 - `worktreeRoot` defaults to `../.factory-worktrees/<repo-id>` beside the
   checkout; `sessions.dir` defaults to `<worktreeRoot>/.sessions`; `records.dir`
   defaults to `<worktreeRoot>/.records`. All three must stay outside the repo

@@ -32,6 +32,8 @@ export interface HarnessFactoryContext {
   lsp?: { config: string };
   /** Base sandbox profile; adapters derive per-turn binds via `turnSandbox`. */
   sandbox?: SandboxCommand;
+  /** kernel records root every sandboxed child masks unless the turn grants it. */
+  recordsRoot?: string;
 }
 
 export type HarnessFactory = (

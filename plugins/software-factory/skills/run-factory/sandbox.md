@@ -25,18 +25,23 @@ sandbox:
 
 - `binary` is required; pre-flight refuses a missing or non-executable wrapper
   with `sandbox.binary`. `args` are the base flags; `turnSandbox` appends the
-  turn's identity `--bind` mounts, then `--`, then the harness argv.
+  turn's identity `--bind` mounts and masks the records root with `--tmpfs`
+  (read-only by default), or with `--ro-bind` for a step named in process
+  `recordsGrant`; the root itself is never writable, and the turn's own record
+  dir is retained for its outcome. It then appends `--` and the harness argv.
 - Per-turn writable binds derived by `turnSandbox`: the turn's `cwd`, its single
-  `outcomeDir` (never `records.dir` / `recordsRoot`), `addDirs` (such as
-  `goalDir` for boundary/PM/ingestion turns), the launch `sessionDir` (plus any
-  resumed prior `session.dir`), `TMPDIR`, and per-harness state directories.
+  `outcomeDir` (the turn's own record directory when records live under the
+  records root), `addDirs` (such as `goalDir` for boundary/PM/ingestion turns),
+  the launch `sessionDir` (plus any resumed prior `session.dir`), `TMPDIR`, and
+  per-harness state directories.
 - Harness state directories are bound automatically per harness: omp binds
   `~/.omp`; acpx binds `~/.acpx`, any matching entry from
   `config/acpx-state-dirs.json`, and any `acpx.stateDirs` configured on the
   harness entry.
-- `--unshare-all --share-net` keeps model APIs reachable; this is write
-  containment, not a read boundary. `--die-with-parent` prevents a dead
-  factory from orphaning a model-spending child.
+- `--unshare-all --share-net` keeps model APIs reachable; the records root is
+  additionally read-masked with `--tmpfs` by default and `--ro-bind` for a
+  `recordsGrant` step. `--die-with-parent` prevents a dead factory from
+  orphaning a model-spending child.
 - A run without a `sandbox` block behaves exactly as before; both
   configurations are covered by the test suite.
 

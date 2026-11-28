@@ -166,6 +166,7 @@ function runtimeOf(opts: AcpxHarnessOptions): AcpxRuntime {
     id: opts.id,
     command: resolveAcpxCommand(opts.binary),
     sessionDir: path.resolve(opts.sessionDir),
+    recordsRoot: opts.recordsRoot,
     envAllowlist: opts.envAllowlist,
     sandbox: opts.sandbox,
     retention: opts.retention,
