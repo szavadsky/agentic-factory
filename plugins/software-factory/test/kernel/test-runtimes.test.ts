@@ -67,7 +67,6 @@ function gateChecks(
       fingerprint: "fp",
       details: {
         roots: ["/wt"],
-        truncated: false,
         ...(testRuntimes ? { testRuntimes } : {}),
       },
     },
@@ -178,7 +177,7 @@ describe("testRuntimeComparison", () => {
         summary: "pass",
         output: "",
         fingerprint: "fp",
-        details: { roots: ["/wt"], truncated: false, testRuntimes },
+        details: { roots: ["/wt"], testRuntimes },
       },
     ];
     const records: StepRecord[] = [

@@ -185,7 +185,7 @@ const role: ValueOptionSpec = {
   type: "string",
   flag: "--role",
   value: "<role>",
-  description: "Prompt role a step ran as (`records`)",
+  description: "Current configured prompt role for the step (`records`)",
   apply: (result, value) => {
     if (!value.trim()) throw new Error("--role requires a role name");
     result.role = value;
@@ -431,8 +431,8 @@ as does a worktree with uncommitted work. Refuses while the goal is running.`,
       { option: json },
     ],
     description: `Prints the goal's append-only step records in append order, including a turn
-that started but has not ended. --step filters by step id, --role by the prompt
-the step ran as, --cause by the typed cause kind and --iteration by iteration.
+that started but has not ended. --step filters by step id, --role by the step's
+current configured prompt role, --cause by the typed cause kind and --iteration by iteration.
 Output is YAML; --json prints a JSON array. Exit: 0 printed, 1 error.`,
   },
   {

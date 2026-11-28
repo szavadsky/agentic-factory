@@ -24,11 +24,7 @@ import {
   gateSignatures,
   UNIDENTIFIED_GATE_FAILURE,
 } from "./gates-signatures.js";
-import type {
-  CappedGateOutput,
-  DeclaredGateRun,
-  GateLoad,
-} from "./gates-types.js";
+import type { DeclaredGateRun, GateLoad } from "./gates-types.js";
 import { resolveGates } from "./infra.js";
 import { semaphoresFor } from "./semaphores.js";
 import type { GateConfig, KernelRuntime } from "./types.js";
@@ -101,11 +97,13 @@ function gateSummary(
   return `exit ${res.code}`;
 }
 
-/** What the record keeps of one gate run: roots, capped output and findings. */
+/**
+ * What the record keeps of one gate run: roots, host load, findings, test
+ * runtimes and a failure kind.
+ */
 function gateDetails(
   gate: GateConfig,
   cwd: string,
-  capped: CappedGateOutput,
   findings: readonly Finding[],
   reportError: string | undefined,
   load: GateLoad,
@@ -114,7 +112,6 @@ function gateDetails(
 ): Record<string, unknown> {
   const details: Record<string, unknown> = {
     roots: [cwd],
-    truncated: capped.truncated,
     ...load,
   };
   if (res?.timedOut) {
@@ -234,7 +231,6 @@ async function runGateUnheld(
       details: gateDetails(
         gate,
         cwd,
-        capped,
         findings,
         reportError,
         load,

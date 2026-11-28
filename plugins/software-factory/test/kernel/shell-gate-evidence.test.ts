@@ -48,8 +48,8 @@ function testScriptExitsNonZero() {
       expect(isInfraCheck(run!)).toBe(false);
       expect(run!.details).toMatchObject({
         roots: [root],
-        truncated: false,
       });
+      expect(run!.details).not.toHaveProperty("truncated");
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

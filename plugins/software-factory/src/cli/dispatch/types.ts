@@ -28,7 +28,7 @@ export interface ParsedArgs {
   extra?: string[];
   /** `factory validate` step override, `factory records --step <id>`. */
   step?: string;
-  /** `factory records --role <role>`: the prompt a step ran as. */
+  /** `factory records --role <role>`: the step's current configured prompt role. */
   role?: string;
   /** `factory records --cause <kind>`: the record cause kind. */
   cause?: string;

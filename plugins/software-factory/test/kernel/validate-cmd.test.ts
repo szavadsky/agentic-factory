@@ -180,18 +180,28 @@ async function checksDebtClosedIdAgainstRecordPart2(
   expect(own.err).toContain("unknown debt id");
 }
 
+function expectedShellToken(word: string): string {
+  if (/^[A-Za-z0-9_@%+=:,./-]+$/.test(word)) return word;
+  return `"${word.replace(/([\\"$`!])/g, "\\$1")}"`;
+}
+
 function validateCmdPart1() {
   it("resolves to the running build's bin/factory.ts, absolute", () => {
     const bin = path.join(packageRoot, "bin", "factory.ts");
     expect(fs.existsSync(bin)).toBe(true);
-    expect(validateCmd()).toBe(`${process.execPath} ${bin} validate`);
+    expect(validateCmd()).toBe(
+      `${expectedShellToken(process.execPath)} ${bin} validate`,
+    );
     expect(path.isAbsolute(bin)).toBe(true);
   });
 
-  it("quotes a build path with spaces", () => {
+  it("quotes a build path or runtime path with spaces", () => {
     expect(validateCmd("/tmp/with space/bin/factory.ts")).toBe(
-      `${process.execPath} "/tmp/with space/bin/factory.ts" validate`,
+      `${expectedShellToken(process.execPath)} "/tmp/with space/bin/factory.ts" validate`,
     );
+    expect(
+      validateCmd("/tmp/with space/bin/factory.ts", "/tmp/my bun/bun"),
+    ).toBe('"/tmp/my bun/bun" "/tmp/with space/bin/factory.ts" validate');
   });
 
   it("fills every render as a default; an explicit var wins", () => {

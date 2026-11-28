@@ -67,14 +67,12 @@ export function normaliseRoots(line: string, roots: readonly string[]): string {
 /** What a gate producer knows about its own run but the signature reader cannot. */
 export function gateCheckMeta(check: CheckResult): GateCheckMeta {
   const details = check.details;
-  if (typeof details !== "object" || details === null)
-    return { roots: [], truncated: false };
-  const meta = details as { roots?: unknown; truncated?: unknown };
+  if (typeof details !== "object" || details === null) return { roots: [] };
+  const meta = details as { roots?: unknown };
   return {
     roots: Array.isArray(meta.roots)
       ? meta.roots.filter((root): root is string => typeof root === "string")
       : [],
-    truncated: meta.truncated === true,
   };
 }
 

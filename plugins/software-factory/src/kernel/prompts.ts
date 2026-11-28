@@ -242,8 +242,9 @@ function shellQuote(word: string): string {
  */
 export function validateCmd(
   binPath: string = path.join(packageRoot, "bin", "factory.ts"),
+  execPath: string = process.execPath,
 ): string {
-  return `${shellQuote(process.execPath)} ${shellQuote(binPath)} validate`;
+  return `${shellQuote(execPath)} ${shellQuote(binPath)} validate`;
 }
 
 /**

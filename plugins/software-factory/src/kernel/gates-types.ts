@@ -8,8 +8,6 @@ import type { ProcessResult } from "../core/proc.js";
 export interface GateCheckMeta {
   /** Absolute directories the gate ran from; their prefixes are not identity. */
   roots: string[];
-  /** The output is the tail of a longer report; its head is gone. */
-  truncated: boolean;
 }
 
 export interface CappedGateOutput {

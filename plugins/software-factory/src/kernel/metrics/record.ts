@@ -53,7 +53,7 @@ export const DEFAULT_ROLE_BY_STEP: Record<string, string> = {
   review: "reviewer",
 };
 
-/** The role a step ran as: its flow prompt, the built-in map, or its step id. */
+/** The step's current configured flow role, built-in map role, or its step id. */
 export function roleOf(
   record: StepRecord,
   roleByStep: Record<string, string>,

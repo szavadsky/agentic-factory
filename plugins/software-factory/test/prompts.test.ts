@@ -193,12 +193,7 @@ function promptsOutcomeExamplesNarrowing() {
 }
 
 function promptsOutcomeExamplesNested() {
-  it("renders every nested key in its field's example, so a dropped key fails", () => {
-    const examples = ROLE_EXPECTATIONS.map(
-      ([prompt, expectation]) => outcomeExamples(prompt, expectation).primary,
-    );
-    // `debtClosed` stays empty: an entry cites an ingest-assigned id, so a
-    // filled entry would fail `validate` in a record directory.
+  it("renders every nested key in each field's example, so a dropped key fails", () => {
     const nested: [string, { shape: Record<string, unknown> }][] = [
       ["concerns", concernSchema],
       ["steerAnswers", steerAnswerSchema],
@@ -214,17 +209,18 @@ function promptsOutcomeExamplesNested() {
       ["planReviewMarks", planReviewMarkSchema],
     ];
     for (const [field, schema] of nested) {
-      const matches = examples.filter((candidate) => field in candidate);
+      const matches = ROLE_EXPECTATIONS.flatMap(([p, exp]) => {
+        const o = outcomeExamples(p, exp).primary as Record<string, unknown>;
+        return field in o ? [[p, exp, o[field]] as const] : [];
+      });
       expect(matches.length, `${field} has no example`).toBeGreaterThan(0);
-      const text = matches
-        .map((candidate) =>
-          yaml.stringify((candidate as Record<string, unknown>)[field], {
-            lineWidth: 0,
-          }),
-        )
-        .join("\n");
-      for (const key of Object.keys(schema.shape)) {
-        expect(text, `${field} is missing nested key ${key}`).toContain(key);
+      for (const [prompt, exp, value] of matches) {
+        const text = yaml.stringify(value, { lineWidth: 0 });
+        for (const key of Object.keys(schema.shape)) {
+          if (key === "dismiss" && field === "concerns" && exp !== "review")
+            expect(text).not.toContain(key);
+          else expect(text, `${prompt} ${field} missing ${key}`).toContain(key);
+        }
       }
     }
   });

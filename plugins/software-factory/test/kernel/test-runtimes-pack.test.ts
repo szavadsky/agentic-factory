@@ -195,6 +195,53 @@ describe("test runtimes pack rendering", () => {
     expect(Object.keys(data.testRuntimes.goalStart.tests)).toHaveLength(25);
     expect(Object.keys(data.testRuntimes.current.tests)).toHaveLength(25);
   });
+
+  it("renders a removed row for a test present at goal start and absent now", () => {
+    const records = [
+      script(1, {
+        iteration: 0,
+        step: "baseline",
+        checks: [
+          {
+            name: "tests",
+            ok: true,
+            summary: "pass",
+            output: "",
+            fingerprint: "fp",
+            details: {
+              testRuntimes: {
+                "test/kept.test.ts > kept": 100,
+                "test/removed.test.ts > gone": 400,
+              },
+            },
+          },
+        ],
+      }),
+      script(2, {
+        iteration: 1,
+        slug: "t1",
+        step: "checks",
+        checks: [
+          {
+            name: "tests",
+            ok: true,
+            summary: "pass",
+            output: "",
+            fingerprint: "fp",
+            details: {
+              testRuntimes: { "test/kept.test.ts > kept": 120 },
+            },
+          },
+        ],
+      }),
+    ];
+    const pack = renderContextPack(
+      basePackInput(testRuntimeComparison(records)),
+    );
+    expect(pack).toContain(
+      "| test/removed.test.ts > gone | - | 400ms | removed |",
+    );
+  });
 });
 
 describe("boundary pack CTRF comparison", () => {
