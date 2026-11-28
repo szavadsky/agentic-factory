@@ -369,6 +369,7 @@ export function dryRunPrompts(
   const library = loadPrompts(configs.process, repoRoot, {
     aliases: configs.run.aliases,
     run: configs.run,
+    repo: configs.repo,
   });
   const vars = sampleVars(configs, repoRoot, library);
   const block = subarchitectBlock(library, vars);

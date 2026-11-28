@@ -125,8 +125,13 @@ are supplied by the library, never passed by turn code.
 
 - `factory variables --out <file>` regenerates `prompts/VARIABLES.md`, the
   per-prompt variable reference.
-- The process config's `promptsDir` shadows prompt files from a repo
-  directory.
+- Any prompt file is shadowed per fragment, most specific first: `calibration`
+  and `codingRules` text, the process config's `promptsDir`, the automatic
+  `<repo>/.factory/prompts`, then the shipped `prompts/`. See
+  [config.md](config.md#prompt-overrides-and-the-dry-run).
+- `factory prompts --dry-run [--repo <path>] [--out <dir>]` renders every
+  prompt the loaded config names without launching a turn, so a shadow or
+  calibration edit is visible before a launch.
 - `calibration` is the default calibration partial; the process config may
   replace its content per repo without changing the template.
 - Shared fragments (`scope`, `plan-read-only`, `task-size`, `outcome`,

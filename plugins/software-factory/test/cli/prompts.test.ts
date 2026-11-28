@@ -144,6 +144,111 @@ describe("factory prompts custom templates", () => {
   });
 });
 
+const CONFIG_GUIDE = path.resolve(
+  import.meta.dir,
+  "../../skills/run-factory/config.md",
+);
+
+/** The config guide's runnable commands, one argv per line, `$REPO` resolved. */
+function configGuideArgv(repo: string): string[][] {
+  const guide = fs.readFileSync(CONFIG_GUIDE, "utf8");
+  const block = guide.match(
+    /```bash run-factory-config-guide\n([\s\S]*?)\n```/,
+  );
+  if (!block) {
+    throw new Error("config.md has no run-factory-config-guide block");
+  }
+  return block[1]!
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => line.match(/"(?:[^"\\]|\\.)*"|\S+/g) ?? [])
+    .map((tokens) =>
+      tokens
+        .map((token) => (token.startsWith('"') ? token.slice(1, -1) : token))
+        .map((token) => token.replaceAll("$REPO", repo)),
+    );
+}
+
+/** Runs every command the config guide documents, as written. */
+async function runConfigGuide(repo: string): Promise<string[]> {
+  const renders: string[] = [];
+  for (const argv of configGuideArgv(repo)) {
+    expect(argv.slice(0, 3)).toEqual(["bun", "bin/factory.ts", "prompts"]);
+    const result = await runPrompts(argv.slice(3));
+    expect(result.code).toBe(0);
+    expect(result.err).toBe("");
+    renders.push(result.out);
+  }
+  return renders;
+}
+
+describe("factory prompts config guide", () => {
+  const PROCESS_SHADOW = "process dir implementer for {{task_path}}\n";
+  const REPO_SHADOW = "repo shadow implementer for {{task_path}}\n";
+  const RENDERS = ".factory/prompt-renders";
+
+  it("runs each documented command and prefers the process promptsDir", async () => {
+    write(".factory/process.yaml", "promptsDir: custom-prompts\n");
+    write("custom-prompts/implementer.md", PROCESS_SHADOW);
+    write(".factory/prompts/implementer.md", REPO_SHADOW);
+
+    const [stdoutRenders, writtenRenders] = await runConfigGuide(root);
+
+    expect(stdoutRenders).toContain("===== implementer =====");
+    expect(stdoutRenders).toContain("process dir implementer for ");
+    expect(stdoutRenders).not.toContain("repo shadow implementer");
+    expect(writtenRenders).toContain(
+      `prompts: ${CONFIGURED_PROMPTS.length} render(s)`,
+    );
+    const out = path.join(root, RENDERS);
+    expect(fs.readdirSync(out).sort()).toEqual(
+      CONFIGURED_PROMPTS.map((name) => `${name}.md`).sort(),
+    );
+    expect(fs.readFileSync(path.join(out, "implementer.md"), "utf8")).toContain(
+      "process dir implementer for ",
+    );
+  });
+
+  it("uses the automatic .factory/prompts shadow when no promptsDir is configured", async () => {
+    write(".factory/prompts/implementer.md", REPO_SHADOW);
+
+    const [stdoutRenders] = await runConfigGuide(root);
+
+    expect(stdoutRenders).toContain("===== implementer =====");
+    expect(stdoutRenders).toContain("repo shadow implementer for ");
+    expect(
+      fs.readFileSync(path.join(root, RENDERS, "implementer.md"), "utf8"),
+    ).toContain("repo shadow implementer for ");
+  });
+
+  it("renders the repo codingRules over promptsDir and .factory/prompts clean-code shadows", async () => {
+    const CODING_RULES = "CUSTOM REPO CODING RULES MARKER\n";
+    write(
+      ".factory/repo.yaml",
+      "baseBranch: main\ncodingRules: rules/custom.md\n",
+    );
+    write("rules/custom.md", CODING_RULES);
+    write(".factory/process.yaml", "promptsDir: custom-prompts\n");
+    write("custom-prompts/clean-code.md", "process dir clean-code\n");
+    write(".factory/prompts/clean-code.md", "repo shadow clean-code\n");
+
+    const [stdoutRenders] = await runConfigGuide(root);
+
+    expect(stdoutRenders).toContain("===== implementer =====");
+    expect(stdoutRenders).toContain(CODING_RULES);
+    expect(stdoutRenders).not.toContain("Repository conventions win");
+    expect(stdoutRenders).not.toContain("process dir clean-code");
+    expect(stdoutRenders).not.toContain("repo shadow clean-code");
+    const renderedImplementer = fs.readFileSync(
+      path.join(root, RENDERS, "implementer.md"),
+      "utf8",
+    );
+    expect(renderedImplementer).toContain(CODING_RULES);
+    expect(renderedImplementer).not.toContain("Repository conventions win");
+  });
+});
+
 /** The harness-facing subarchitect prompts, rendered by one dry-run. */
 async function dryRunSubarchitects(runConfig: string): Promise<{
   architect: string;

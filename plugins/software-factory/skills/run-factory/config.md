@@ -135,7 +135,9 @@ architecture:                    # plan review, before the PM derives tasks
   ahead of `front`.
 - `reminders` (default 1) bounds missing-outcome reminders; `repairPrompt`
   names the default missing-outcome template; `promptsDir` shadows prompt files
-  from a repo directory; `sagaTaskCount` (default 20) is the task count past
+  from a repo directory (see
+  [Prompt overrides and the dry run](#prompt-overrides-and-the-dry-run));
+  `sagaTaskCount` (default 20) is the task count past
   which the architect prompt reminds him to weigh a saga.
 - `presets` defines named calibration text; the run layer's `preset` selects
   one.
@@ -215,6 +217,38 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   (and an acpx entry's `options.env`) inherit from the factory.
 - `portability: [{ from, to }]` declares harness edges a session may resume
   across. `scouts.model` pins the omp architect's subagent model.
+
+## Prompt overrides and the dry run
+
+A prompt fragment resolves per file, most specific first:
+
+1. `calibration` text — the process config's `calibration`, or the run preset's
+   — and the repo's `codingRules` text, which replaces the `clean-code`
+   partial. Declared text wins over a file of the same name in any directory.
+2. The process config's `promptsDir`, resolved from the repo root.
+3. `<repo>/.factory/prompts` — the automatic shadow directory; it needs no
+   config, so shadowing one template never requires a process override.
+4. The shipped `prompts/` directory in the package.
+
+A fragment absent from a more specific layer falls through to the next, so a
+repo may shadow `implementer.md`, a shared partial such as `outcome.md`, or
+`calibration.md` and inherit the rest. `{% include %}` resolves through the
+same layers, so a shadow may include a shipped partial.
+
+`factory prompts --dry-run` renders every prompt the loaded config names with
+representative turn values — flows, boundary turns, the architecture flow, the
+hierarchy consult, repair asks and follow-ups — and launches nothing. Without
+`--out` it prints each render to stdout; with `--out` it writes one
+`<name>.md` per render under that directory. Run it after changing a shadow,
+`calibration` or `codingRules` to see the exact text before a launch:
+
+```bash run-factory-config-guide
+bun bin/factory.ts prompts --dry-run --repo "$REPO"
+bun bin/factory.ts prompts --dry-run --repo "$REPO" --out "$REPO/.factory/prompt-renders"
+```
+
+The dry run loads the three config layers, so `--run-config` selects the
+aliases and preset its renders use.
 
 ## Pre-flight
 
