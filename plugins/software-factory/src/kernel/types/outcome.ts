@@ -269,14 +269,23 @@ export const outcomeSchema = z.object({
   status: z
     .enum(["done", "blocked", "failed", "upscope"])
     .describe("upscope on task steps only"),
-  summary: z.string().describe("one paragraph"),
+  summary: z
+    .string()
+    .describe(
+      "what is achieved: what changed or what was found, with the evidence that shows it",
+    ),
   intentStatus: z
     .array(intentStatusEntrySchema)
     .optional()
     .describe(
       "architect step only: one entry per intent section — works, not built or friction — which the kernel writes to the dashboard's intent status",
     ),
-  concerns: z.array(concernSchema).default([]),
+  concerns: z
+    .array(concernSchema)
+    .default([])
+    .describe(
+      "what is of concern: each entry names one debt, risk, uncertainty or design choice and who must act",
+    ),
   // Parse-only: old records close debts and answer steers here, and no prompt
   // asks for a line; `debtClosed` and `steerAnswers` are the protocol. Kept
   // required because every delivery defaults it empty.

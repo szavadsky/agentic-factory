@@ -341,6 +341,21 @@ describe("role prompts", () => {
     const rendered = library().render("architect", ROLES.architect!);
     expect(rendered.startsWith("You are the architect")).toBe(true);
   });
+
+  it("asks every level for what is achieved and what is of concern", () => {
+    const lib = library();
+    for (const [role, vars] of Object.entries(ROLES)) {
+      const rendered = lib.render(role, vars);
+      expect(rendered, role).toContain("What is achieved goes in");
+      expect(rendered, role).toContain("What is of concern goes in");
+      expect(rendered, role).toContain("Calibrate by who acts");
+      expect(rendered, role).toContain(
+        "A concern set that is mostly `fyi` is a log the next stage stops reading",
+      );
+      // The filled example a level copies models a concern someone acts on.
+      expect(rendered, role).toContain("calibration: architect");
+    }
+  });
 });
 
 describe("task scope fragment", () => {
@@ -397,21 +412,21 @@ describe("preset snapshots", () => {
  * lower a ceiling when its prompt shrinks.
  */
 const ROLE_BYTE_BUDGETS: Record<string, number> = {
-  architect: 13004,
-  subarchitect: 11110,
-  front: 6618,
-  pm: 16516,
-  implementer: 7349,
-  qa: 8603,
-  reviewer: 9625,
-  digest: 4446,
-  steward: 4313,
-  intent: 3772,
-  "plan-checker": 8254,
-  "pack-preparer": 5393,
-  scout: 3570,
-  "review-architect": 12590,
-  "architect-review-return": 4749,
+  architect: 14079,
+  subarchitect: 12185,
+  front: 7693,
+  pm: 17591,
+  implementer: 8424,
+  qa: 9678,
+  reviewer: 10700,
+  digest: 5521,
+  steward: 5388,
+  intent: 4847,
+  "plan-checker": 9329,
+  "pack-preparer": 6468,
+  scout: 4645,
+  "review-architect": 13665,
+  "architect-review-return": 5824,
 };
 
 describe("prompt debloat budgets", () => {

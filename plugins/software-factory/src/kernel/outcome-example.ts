@@ -79,6 +79,9 @@ const SAMPLE_TEXT: Readonly<Record<string, string>> = {
 
 /** Enum leaves whose first value is not the illustrative one. */
 const SAMPLE_ENUM: Readonly<Record<string, string>> = {
+  // The example models a concern someone must act on; `fyi` is the enum's
+  // first value and would model noise in every prompt.
+  "concerns[].calibration": "architect",
   "packFullSections[]": "planCheck",
   "planCheck.followUps[].kind": "missing-dep",
   upscope: "no",
