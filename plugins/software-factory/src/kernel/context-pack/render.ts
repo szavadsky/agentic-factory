@@ -7,6 +7,7 @@ import type { PromptLibrary } from "../prompts.js";
 import { builtinPrompts } from "../prompts.js";
 import {
   appendAgedReady,
+  appendAssessment,
   appendBaseGates,
   appendCodeMap,
   appendDebts,
@@ -50,6 +51,11 @@ export function contextDataRelPath(iteration: number): string {
 /** Goal-relative path an iteration's guaranteed summary is written to. */
 export function summaryRelPath(iteration: number): string {
   return `iterations/${iteration}/summary.md`;
+}
+
+/** Goal-relative path an iteration's assessment is written to. */
+export function assessmentRelPath(iteration: number): string {
+  return `iterations/${iteration}/assessment.md`;
 }
 
 /** Goal-relative path one subarchitect's iteration status summary is written to. */
@@ -118,6 +124,9 @@ function fullSection(
       break;
     case "previousWaste":
       appendWaste(lines, input);
+      break;
+    case "assessment":
+      appendAssessment(lines, input);
       break;
     case "spikeProposals":
       appendSpikeProposals(lines, input, prompts);
@@ -315,6 +324,7 @@ export function renderContextData(input: ContextPackInput): string {
     planCheck: input.planCheck ?? null,
     planReview: input.planReview ?? null,
     previousWaste: input.previousWaste ?? null,
+    assessment: input.assessment ?? null,
     spikeProposals: input.spikeProposals ?? [],
     forwarded: input.forwarded,
     debts: input.debts,

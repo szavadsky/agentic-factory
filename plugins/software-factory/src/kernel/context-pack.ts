@@ -14,6 +14,7 @@ export {
   numberedPlanFindings,
 } from "./context-pack/plan-findings.js";
 export {
+  assessmentRelPath,
   contextDataRelPath,
   contextPackRelPath,
   epicContextPackRelPath,

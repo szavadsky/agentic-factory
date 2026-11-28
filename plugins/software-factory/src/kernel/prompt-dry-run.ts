@@ -221,6 +221,7 @@ function goalVars(goal: string): Record<string, string> {
     plan_path: path.join(goal, "plan.md"),
     checkout: path.join(goal, "checkout"),
     pack_path: path.join(goal, "pack.md"),
+    assessment_path: path.join(goal, "iterations", "1", "assessment.md"),
     digest_path: "",
     steers: "none",
     outcome_path: path.join(goal, "outcome.yaml"),

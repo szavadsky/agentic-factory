@@ -116,6 +116,8 @@ export interface ArchitectureFlowStep extends RepairSpec {
   prompt?: string;
   /** Run-config alias; required for a non-built-in step. */
   alias?: string;
+  /** The flow's pack preparer: its outcome lists the sections the script pastes whole. */
+  preparesPack?: boolean;
 }
 
 /**

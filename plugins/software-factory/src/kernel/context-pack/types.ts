@@ -152,6 +152,10 @@ export interface ContextPackInput {
   previousSummary?: string;
   /** The previous iteration summary's `## Waste` section, carried into the pack. */
   previousWaste?: string;
+  /** The previous-run assessor's report; the pack pastes it when the preparer lists the section. */
+  assessment?: string;
+  /** Absolute path of the assessment file the section names. */
+  assessmentPath?: string;
   /** Recurring waste at or above the configured threshold; each is a proposal, never a task. */
   spikeProposals?: WasteSpikeProposal[];
   digestPath?: string;

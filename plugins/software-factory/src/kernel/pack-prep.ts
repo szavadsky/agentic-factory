@@ -32,7 +32,7 @@ export function packPreparerOutcomeSchemaVar(): string {
 }
 
 /** The preparer's full sections; the outcome was parsed with the extended schema. */
-function fullSectionsOf(outcome: Outcome): PackSection[] {
+export function packFullSectionsOf(outcome: Outcome): PackSection[] {
   return (
     (outcome as Outcome & { packFullSections?: PackSection[] })
       .packFullSections ?? []
@@ -82,7 +82,7 @@ function evaluatePreparerResult(
   if (outcome.status !== "done") {
     return { failure: `turn declared ${outcome.status}: ${outcome.summary}` };
   }
-  return { fullSections: fullSectionsOf(outcome) };
+  return { fullSections: packFullSectionsOf(outcome) };
 }
 
 async function runPreparerAlias(

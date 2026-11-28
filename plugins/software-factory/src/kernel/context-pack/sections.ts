@@ -17,6 +17,7 @@ export const PACK_SECTIONS = [
   "planCheck",
   "planReview",
   "previousWaste",
+  "assessment",
   "spikeProposals",
   "forwarded",
   "debts",

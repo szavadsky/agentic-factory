@@ -148,7 +148,10 @@ data and returns the few sections to paste in full; every other section renders
 as its heading, one summary line and a pointer into the data. The script
 renders the iteration's index from that one renderer either way. When the
 preparer fails, it tries its alias fallback chain before the script renders
-every section whole and the fallback is recorded as a glitch.
+every section whole and the fallback is recorded as a glitch. A flow that names
+a `preparesPack` step replaces the boundary preparer — that step runs in the
+flow, writes the assessor's evidence, and its `packFullSections` re-renders the
+pack before the architect; no `packprep` turn runs.
 
 ## Flow execution
 

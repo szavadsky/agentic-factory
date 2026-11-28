@@ -9,7 +9,11 @@ import { git } from "../core/git/exec.js";
 import { logger } from "../core/logger.js";
 import { recordedGoalStart } from "./baseline.js";
 import { formatCause, makeCause } from "./cause.js";
-import { epicSummaryRelPath, type SpikeFinding } from "./context-pack.js";
+import {
+  assessmentRelPath,
+  epicSummaryRelPath,
+  type SpikeFinding,
+} from "./context-pack.js";
 import { openEpicTask } from "./derive.js";
 import { stepTarget } from "./flow-context.js";
 import {
@@ -49,6 +53,22 @@ export async function previousSummary(
   return text === null
     ? undefined
     : store.iterations.path(iteration, "summary.md");
+}
+
+/** The current iteration's assessor report, absent until its turn writes one. */
+export async function assessmentInput(
+  store: ArtifactStore,
+  iteration: number,
+): Promise<{ assessment?: string; assessmentPath?: string }> {
+  const assessment = await store.iterations.read(iteration, "assessment.md");
+  if (assessment === null || assessment.trim().length === 0) return {};
+  return {
+    assessment,
+    assessmentPath: store.pathOf({
+      area: "goal",
+      rel: assessmentRelPath(iteration),
+    }),
+  };
 }
 
 /** The previous summary's waste section, so the next consult's pack carries it. */

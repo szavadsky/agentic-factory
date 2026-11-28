@@ -15,10 +15,6 @@ What differs from [INTENT.md](INTENT.md) on `main` after goal `delta` landed (75
 - **[[InfraAgent]]** — *partial*. Ingestion only: `prompts/infra.md` writes `infra.yaml` (`src/kernel/ingestion.ts:261-273`). On an infra failure no agent runs: dispatch returns `infra` and the launch stops (`src/kernel/dispatch-end.ts:71,110,316`, `launch-goal.ts:58-65`); nothing decides infra vs really red, fixes config, or prescribes retry / ignore / fall back / stop task types / escalate in structured output. *[run]* 11 of 14 parks were tests-gate timeouts that only a config change (timeout or semaphore) would have prevented.
 - **[[GoalBranchAndSteward]]** — *differs*. The goal branch is cut from `repo.baseBranch`, set once at `goal init`, not from the repo's current branch at goal start (`src/cli/commands/goal.ts:47-56`, `src/kernel/worktree/checkout.ts:57-63,208`).
 
-### Architect, plan, checker
-
-- **[[BootstrapPreviousRunAssessor]]** — *partial*. `plugins/self-improve/prompts/assess-run.md` reads records, summaries, metrics and transcripts and writes `iterations/<n>/assessment.md`, appending one pointer line to the pack; it does not prepare the pack. Its record access is not a configured read-only grant (see [[KernelRecordsSeparation]]).
-
 ### Concerns
 
 - **[[ConcernsFunnel]]** — *missing* stage: the reviewer gets only its own earlier findings (`prior_findings`, `src/kernel/flow-context-vars.ts:116-126`), not the concerns of QA and the implementer, and has no field to dismiss one as immaterial (`src/kernel/types/outcome.ts:5-10,226-240`).

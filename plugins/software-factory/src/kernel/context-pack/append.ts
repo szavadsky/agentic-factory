@@ -22,6 +22,7 @@ export const SECTION_HEADINGS = {
   agedReady: "## Ready, no turn in the last segment",
   planCheck: "## Plan check (the evidence that summoned the architect)",
   previousWaste: "## Waste (previous iteration summary)",
+  assessment: "## Previous-run assessment",
   spikeProposals:
     "## Spike proposals (recurring waste at the configured threshold)",
   forwarded: "## Forwarded concerns (architect/owner)",
@@ -256,6 +257,18 @@ export function appendWaste(lines: string[], input: ContextPackInput): void {
     SECTION_HEADINGS.previousWaste,
     ...input.previousWaste.split("\n"),
   );
+}
+
+export function appendAssessment(
+  lines: string[],
+  input: ContextPackInput,
+): void {
+  const assessment = input.assessment?.trim();
+  if (!assessment) return;
+  lines.push("", SECTION_HEADINGS.assessment);
+  if (input.assessmentPath) lines.push(`- assessment: ${input.assessmentPath}`);
+  const body = assessment.replace(/^#\s+[^\n]*\n+/, "");
+  lines.push(...body.split("\n"));
 }
 
 /** The cause's wasted turns, named by the iteration that carried each. */

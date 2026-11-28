@@ -10,6 +10,7 @@ import path from "node:path";
 import { logger } from "../core/logger.js";
 import { recordedBaseGates } from "./baseline.js";
 import {
+  assessmentInput,
   expireSelfHolds,
   openRecords,
   ownedPlanText,
@@ -310,6 +311,7 @@ async function packInput(context: ConsultContext): Promise<ContextPackInput> {
       context.iteration - 1,
     ),
     previousWaste: await previousWaste(runtime.store, context.iteration - 1),
+    ...(await assessmentInput(runtime.store, context.iteration)),
     dataPath: runtime.store.pathOf({
       area: "goal",
       rel: contextDataRelPath(context.iteration),

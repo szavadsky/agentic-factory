@@ -145,32 +145,51 @@ function frontTurn(goalDir: string): FakeTurnHandler {
 }
 
 /**
- * The assess turn does what its prompt asks: it reads the prompt it is handed,
- * takes the context pack from it, and writes the assessment beside that pack
- * plus the pointer the architect will read. A wrong prompt or a pack-less
- * render fails the turn instead of silently writing to a guessed path.
+ * The assess turn does what its prompt asks: it reads the status data and
+ * assessment paths it is handed, writes the report, and returns the pack
+ * section list. A wrong prompt or a missing status render fails the turn
+ * instead of silently writing to a guessed path.
  */
 function assessTurn(): FakeTurnHandler {
   return (req, ctx) => {
     if (!req.prompt.includes("You are the previous-run assessment")) {
       throw new Error("assess turn did not receive the assessment prompt");
     }
-    const named = /^- Context pack: `([^`]+)`/m.exec(req.prompt);
-    if (!named) throw new Error("assessment prompt names no context pack");
-    const pack = named[1]!;
-    if (!fs.existsSync(pack)) {
-      throw new Error(`assessment prompt names a missing pack: ${pack}`);
+    if (!req.prompt.includes("packFullSections:")) {
+      throw new Error(
+        "assessment prompt does not ask for the pack section list",
+      );
     }
-    const assessment = path.join(path.dirname(pack), "assessment.md");
+    const data = /^- status data: `([^`]+)`/m.exec(req.prompt)?.[1];
+    if (!data) throw new Error("assessment prompt names no status data");
+    if (!fs.existsSync(data)) {
+      throw new Error(
+        `assessment prompt names a missing status data file: ${data}`,
+      );
+    }
+    const status: unknown = JSON.parse(fs.readFileSync(data, "utf8"));
+    if (
+      typeof status !== "object" ||
+      status === null ||
+      !("tasks" in status) ||
+      !Array.isArray(status.tasks)
+    ) {
+      throw new Error(`status data has no task array: ${data}`);
+    }
+    const assessment = /^- assessment: `([^`]+)`/m.exec(req.prompt)?.[1];
+    if (!assessment) {
+      throw new Error("assessment prompt names no assessment file");
+    }
     fs.writeFileSync(
       assessment,
-      "# Previous-run assessment\n\nFriction: none recorded.\n",
+      "# Previous-run assessment\n\nFriction: none recorded.\n\n## Attention\n\n- alpha — iterations/1/summary.md\n",
     );
-    fs.appendFileSync(
-      pack,
-      `\n## Previous-run assessment\n\n- assessment: ${assessment} — no friction recorded\n`,
+    ctx.writeOutcome(
+      outcome({
+        summary: "assessed the previous run",
+        packFullSections: ["assessment"],
+      }),
     );
-    ctx.writeOutcome(outcome({ summary: "assessed the previous run" }));
     return fakeTurnResult(req);
   };
 }
@@ -214,7 +233,7 @@ function architectTurn(
     const packText = fs.existsSync(pack) ? fs.readFileSync(pack, "utf8") : "";
     seen.assessmentInPack.set(
       iteration,
-      packText.includes("## Previous-run assessment"),
+      packText.includes("Friction: none recorded."),
     );
     const review = statusReviewOf(packText);
     seen.statusReviewInPack.set(iteration, review !== undefined);

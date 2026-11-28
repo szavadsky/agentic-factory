@@ -369,6 +369,7 @@ export const architectureFlowStepSchema = z
     repairPrompt: z.string().min(1).optional(),
     unfinishedPrompt: z.string().min(1).optional(),
     deliverable: z.string().min(1).optional(),
+    preparesPack: z.boolean().optional(),
   })
   .strict()
   .refine(
@@ -391,10 +392,11 @@ export const architectureFlowStepSchema = z
         step.alias === undefined &&
         step.repairPrompt === undefined &&
         step.unfinishedPrompt === undefined &&
-        step.deliverable === undefined),
+        step.deliverable === undefined &&
+        step.preparesPack === undefined),
     {
       message:
-        "a built-in architect flow step cannot name a prompt, alias, repair prompt, unfinished prompt or deliverable",
+        "a built-in architect flow step cannot name a prompt, alias, repair prompt, unfinished prompt, deliverable or pack preparation",
       path: ["id"],
     },
   );
@@ -427,7 +429,21 @@ export const architectureFlowSchema = z
   .refine((flow) => flow.steps.at(-1)?.id === "pm", {
     message: "an architect flow must end at the pm step",
     path: ["steps"],
-  });
+  })
+  .refine(
+    (flow) =>
+      flow.steps.filter((step) => step.preparesPack).length <= 1 &&
+      flow.steps.every(
+        (step, index) =>
+          !step.preparesPack ||
+          flow.steps.slice(index + 1).some((next) => next.id === "architect"),
+      ),
+    {
+      message:
+        "a flow names at most one pack-preparing step, before the architect",
+      path: ["steps"],
+    },
+  );
 
 /** A step list per launch reason; a reason no list names runs the initial flow. */
 export const architectureFlowsSchema = z

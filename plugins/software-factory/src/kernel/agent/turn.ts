@@ -34,7 +34,10 @@ import {
 import { wallTimeoutStop } from "./turn-timeout.js";
 
 function turnExtraOutcomeFields(spec: AgentTurnSpec): readonly string[] {
-  const fields = new Set(spec.extraOutcomeFields ?? []);
+  const fields = new Set([
+    ...(spec.exampleFields ?? []),
+    ...(spec.extraOutcomeFields ?? []),
+  ]);
   if (spec.vars.upscope_ask) fields.add("upscope");
   return [...fields];
 }

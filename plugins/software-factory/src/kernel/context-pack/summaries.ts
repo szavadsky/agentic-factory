@@ -95,6 +95,16 @@ function summarizePreviousWaste(input: ContextPackInput): string {
   return lines.length === 1 ? head : `${head} (${lines.length} lines)`;
 }
 
+function summarizeAssessment(input: ContextPackInput): string {
+  const lines = (input.assessment ?? "")
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0 && !line.startsWith("#"));
+  if (lines.length === 0) return "none";
+  const head = lines[0]!.replace(/^- /, "");
+  return lines.length === 1 ? head : `${head} (${lines.length} lines)`;
+}
+
 function summarizeSpikeProposals(input: ContextPackInput): string {
   const proposals = input.spikeProposals ?? [];
   return `${plural(proposals.length, "proposal", "proposals")}: ${proposals.map((p) => p.label).join(", ")}`;
@@ -175,6 +185,8 @@ export function sectionSummary(
       return summarizePlanReview(input);
     case "previousWaste":
       return summarizePreviousWaste(input);
+    case "assessment":
+      return summarizeAssessment(input);
     case "spikeProposals":
       return summarizeSpikeProposals(input);
     case "forwarded":

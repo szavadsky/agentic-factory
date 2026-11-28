@@ -14,6 +14,7 @@ import {
 } from "../../src/kernel/config.js";
 import { requiredAliases } from "../../src/kernel/preflight/checks.js";
 import { architectureFlowForReason } from "../../src/kernel/architect-flow.js";
+import { PACK_PREP_STEP } from "../../src/kernel/pack-prep.js";
 import type { ArchitectureFlow } from "../../src/kernel/types.js";
 import {
   MANIFEST,
@@ -225,6 +226,12 @@ function overlayTest(): void {
       const process = loadProcessConfig(repo.dir);
       expect(flowPromptFindings(process, processFile, repo.dir)).toEqual([]);
       expect(requiredAliases(process).has("assess")).toBe(true);
+      const evenAssess = architectureFlowForReason(
+        process,
+        "iteration-done",
+        2,
+      ).steps.find((step) => step.id === "assess");
+      expect(evenAssess).toMatchObject({ preparesPack: true });
       expect(stepIds(architectureFlowForReason(process, "initial", 1))).toEqual(
         ["architect", "planreview", "pm"],
       );
@@ -391,6 +398,8 @@ function assertAssessmentTurn(
   seen: LaunchVisibility,
 ): void {
   const started = readStarted(recordsDir);
+  // The assessor is the flow's pack preparer, so no separate step runs.
+  expect(started.some((record) => record.step === PACK_PREP_STEP)).toBe(false);
   const assessments = started.filter((record) => record.step === "assess");
   expect(assessments.map((record) => record.iteration)).toEqual([2, 3]);
   expect(assessments[0]!.seq).toBeLessThan(architectOf(started, 2).seq);
@@ -403,17 +412,26 @@ function assertAssessmentTurn(
       goalDir,
       `iterations/${iteration}/assessment.md`,
     );
+    const pack = fs.readFileSync(packFile(goalDir, iteration), "utf8");
+    const data = path.join(
+      goalDir,
+      `iterations/${iteration}/context-data.json`,
+    );
     expect(fs.readFileSync(assessment, "utf8")).toContain(
       "Previous-run assessment",
     );
-    expect(fs.readFileSync(packFile(goalDir, iteration), "utf8")).toContain(
-      `- assessment: ${assessment}`,
-    );
+    expect(pack).toContain(`- assessment: ${assessment}`);
+    expect(pack).toContain("Friction: none recorded.");
+    expect(pack).not.toContain("(#assessment)");
+    // The assessor's list collapses every section it did not name.
+    expect(pack).toContain(`- full: ${data} (#tasks)`);
   }
   const recorded = recordedOutcome(recordsDir, assessments[0]!) as {
     summary?: string;
+    packFullSections?: string[];
   };
   expect(recorded.summary).toContain("assessed the previous run");
+  expect(recorded.packFullSections).toEqual(["assessment"]);
 }
 
 /**

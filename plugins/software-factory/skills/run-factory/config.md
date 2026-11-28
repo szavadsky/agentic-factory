@@ -171,9 +171,12 @@ hierarchy:
   either iteration.
 - A flow step names the prompt it renders and the run-config alias it runs on,
   plus `deliverable`, `changeRequests`, `repairPrompt`, `unfinishedPrompt`,
-  `alternates: [alias…]` and `followUp` (`same-session` default, `de-novo`,
-  `different-model`). The retry and follow-up behavior is in
-  [kernel.md](kernel.md#flow-execution).
+  `alternates: [alias…]`, `preparesPack: true` and `followUp`
+  (`same-session` default, `de-novo`, `different-model`). `preparesPack: true`
+  makes the step the flow's pack preparer: its outcome's `packFullSections`
+  names the sections the script pastes whole, and the boundary's `packprep`
+  turn does not run for that flow, so the step must sit before the architect.
+  The retry and follow-up behavior is in [kernel.md](kernel.md#flow-execution).
 - `qa: true` makes the step an acceptance turn with its own verdict schema;
   `review: true` makes it a review turn. A `resolve` step runs only after a
   squash merge conflicts.
@@ -197,12 +200,13 @@ hierarchy:
   runs the `initial` flow, and the flow completes before the PM derives tasks.
   Built-in ids `architect`, `planreview` and `pm` run the kernel's stages and
   take no prompt, alias or repair fields; any other id runs one agent turn and
-  must name `prompt` and `alias`. Each alias
-  in `reviewers` gets one fresh read-only plan-review turn;
-  `architectReturn: on-technical-concerns` gives technical findings one
-  `planReturn` architect turn that edits the plan and marks them, and `never`
-  carries the findings to the next architect's pack instead. Findings never
-  block the iteration.
+  must name `prompt` and `alias`. Each alias in `reviewers` gets one fresh
+  read-only plan-review turn; `architectReturn: on-technical-concerns` gives
+  technical findings one `planReturn` architect turn that edits the plan and
+  marks them, and `never` carries the findings to the next architect's pack
+  instead. Findings never block the iteration. `preparesPack: true` marks the
+  flow's pack-preparing step, which replaces the boundary's `packprep` turn
+  for that flow.
 - `pm.steps` must name exactly one `derive`, which takes no turn fields; any
   other id runs one agent turn and must name `prompt` and `alias`.
 - `hierarchy.depth` is 1 (the default single architect) or 2 (one subarchitect

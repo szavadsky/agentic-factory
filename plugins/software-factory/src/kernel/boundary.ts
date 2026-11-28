@@ -7,7 +7,7 @@
  */
 export type { BoundaryOptions, BoundaryResult } from "./boundary-types.js";
 
-import { runArchitectureFlow } from "./architect-flow.js";
+import { architectureFlowFor, runArchitectureFlow } from "./architect-flow.js";
 import { runChecker } from "./boundary-checker.js";
 import {
   partitionSteers,
@@ -44,7 +44,11 @@ export async function runBoundary(
   await routeUnroutedSteers(context);
   if (hasStopFile(runtime)) return stopResult();
   await partitionSteers(context);
-  await writePack(context);
+  const flow = architectureFlowFor(context);
+  // The flow's preparer step renders the pack after its turn.
+  await writePack(context, {
+    prepare: !flow.steps.some((step) => step.preparesPack),
+  });
   if (hasStopFile(runtime)) return stopResult();
   return runArchitectureFlow(context);
 }
