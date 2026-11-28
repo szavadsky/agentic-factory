@@ -15,6 +15,7 @@
     "schema-validation": "bun src/schema-check.ts"
   },
   "dependencies": {
+    "@osdlc/file-lock": "^0.4.0",
     "ajv": "^8.20.0",
     "ajv-draft-04": "^1.0.0",
     "ctrf": "^0.6.0",

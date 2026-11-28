@@ -5,6 +5,7 @@ export interface LockData {
   pid: number;
   host: string;
   start: string;
+  startedAt?: string | null;
 }
 
 /** A held lock, and the release that removes it when this process still owns it. */

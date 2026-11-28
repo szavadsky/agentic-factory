@@ -1,6 +1,14 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import {
+  claimLock,
+  type HeldLock,
+  holderGone,
+  type LockContent,
+  processIdentity,
+  releaseLock,
+} from "@osdlc/file-lock";
 import { logger } from "../core/logger.js";
 import { hostOs } from "../core/os/index.js";
 import { repositoryId } from "../kernel/config.js";
@@ -15,6 +23,8 @@ export type {
   LockData,
   RunLockHandle,
 } from "./types.js";
+
+const CORRUPT_LOCK_GRACE_MS = 5_000;
 
 /**
  * Resolves the runtime directory outside the main repository checkout (§2, §7).
@@ -58,11 +68,54 @@ export function getRunLockPath(
   return path.join(runtimeDir, "locks", repositoryId(repoRoot), `${task}.lock`);
 }
 
-/**
- * Checks if a PID is currently alive on the host.
- */
-export function isProcessAlive(pid: number): boolean {
-  return hostOs().isProcessAlive(pid);
+const isHolderGone = holderGone<Partial<LockData>>(
+  (content) => [
+    {
+      pid: content.pid,
+      startedAt: content.startedAt ?? undefined,
+    },
+  ],
+  { alive: (pid) => hostOs().isProcessAlive(pid) },
+);
+
+function isOtherHostLock(content: Partial<LockData>): boolean {
+  return (
+    typeof content.host === "string" &&
+    content.host.length > 0 &&
+    content.host !== os.hostname()
+  );
+}
+
+/** Whether a held lock belongs to no live holder on this host and may be taken over. */
+function isHeldLockStale(held: HeldLock<Partial<LockData>>): boolean {
+  if (held.content === null) {
+    // Unparseable lock file: treat a brand-new file as pending creation.
+    return Date.now() - held.mtimeMs >= CORRUPT_LOCK_GRACE_MS;
+  }
+  if (isOtherHostLock(held.content)) {
+    return false;
+  }
+  return isHolderGone(held);
+}
+
+function parseLockObject(raw: string): LockContent<Partial<LockData>> | null {
+  try {
+    const value: unknown = JSON.parse(raw);
+    if (typeof value !== "object" || value === null || Array.isArray(value)) {
+      return null;
+    }
+    return value as LockContent<Partial<LockData>>;
+  } catch {
+    return null;
+  }
+}
+
+function stripToken(
+  content: LockContent<Partial<LockData>> | null,
+): LockData | undefined {
+  if (!content) return undefined;
+  const { token: _token, ...rest } = content;
+  return rest as LockData;
 }
 
 /**
@@ -74,127 +127,21 @@ export function isRunLockFree(
   opts?: { runtimeDir?: string; worktreeRoot?: string },
 ): { free: boolean; lockInfo?: LockData } {
   const lockPath = getRunLockPath(repoRoot, task, opts);
-  if (!fs.existsSync(lockPath)) {
+  try {
+    const stat = fs.lstatSync(lockPath);
+    if (!stat.isFile()) {
+      return { free: false };
+    }
+    const raw = fs.readFileSync(lockPath, "utf8");
+    const content = parseLockObject(raw);
+    if (content === null) {
+      return { free: true };
+    }
+    const lockInfo = stripToken(content);
+    const free = isHeldLockStale({ content, mtimeMs: stat.mtimeMs, raw });
+    return { free, lockInfo };
+  } catch {
     return { free: true };
-  }
-
-  try {
-    const content = fs.readFileSync(lockPath, "utf8");
-    const data = JSON.parse(content) as LockData;
-    if (data.host && data.host !== os.hostname()) {
-      return { free: false, lockInfo: data };
-    }
-    if (data.pid && isProcessAlive(data.pid)) {
-      return { free: false, lockInfo: data };
-    }
-    // Dead PID on same host allows takeover (§2)
-    return { free: true, lockInfo: data };
-  } catch {
-    // Corrupt or unparseable lock file is considered free/takeover
-    return { free: true };
-  }
-}
-
-/** Creates the lock file atomically; undefined when it already exists. */
-function createLockFile(
-  lockPath: string,
-  payloadStr: string,
-): RunLockHandle | undefined {
-  let fd: number | undefined;
-  try {
-    fd = fs.openSync(lockPath, "wx");
-    fs.writeSync(fd, payloadStr, 0, "utf8");
-    fs.closeSync(fd);
-    fd = undefined;
-    return createRunLockHandle(lockPath);
-  } catch (err) {
-    if (fd !== undefined) {
-      try {
-        fs.closeSync(fd);
-      } catch {}
-    }
-    if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
-    return undefined;
-  }
-}
-
-/** The existing lock and its stat, or that it could not be read at all. */
-function readExistingLock(lockPath: string): {
-  lock?: LockData;
-  stat?: fs.Stats;
-  unreadable?: boolean;
-} {
-  let stat: fs.Stats | undefined;
-  try {
-    stat = fs.statSync(lockPath);
-    const content = fs.readFileSync(lockPath, "utf8");
-    return { lock: JSON.parse(content) as LockData, stat };
-  } catch {
-    return { stat, unreadable: true };
-  }
-}
-
-/** Writes our payload under a temp name and renames it over the lock. */
-function replaceLockFile(
-  tmpLockPath: string,
-  lockPath: string,
-  payloadStr: string,
-): boolean {
-  try {
-    fs.writeFileSync(tmpLockPath, payloadStr, "utf8");
-    fs.renameSync(tmpLockPath, lockPath);
-    return true;
-  } catch {
-    try {
-      if (fs.existsSync(tmpLockPath)) fs.unlinkSync(tmpLockPath);
-    } catch {}
-    return false;
-  }
-}
-
-/** Whether the lock file now carries our payload. */
-function lockHoldsPayload(lockPath: string, payload: LockData): boolean {
-  try {
-    const verified = JSON.parse(fs.readFileSync(lockPath, "utf8")) as LockData;
-    return verified.pid === payload.pid && verified.host === payload.host;
-  } catch {
-    return false;
-  }
-}
-
-function clearTakeoverMarker(fd: number | undefined, marker: string): void {
-  if (fd === undefined) return;
-  try {
-    fs.closeSync(fd);
-    fs.unlinkSync(marker);
-  } catch {}
-}
-
-/** Takes over a stale lock behind an exclusive takeover marker. */
-function takeOverStaleLock(
-  lockDir: string,
-  task: string,
-  lockPath: string,
-  payloadStr: string,
-  payload: LockData,
-): boolean {
-  const takeoverMarker = path.join(lockDir, `${task}.lock.takeover`);
-  let takeoverFd: number | undefined;
-  try {
-    takeoverFd = fs.openSync(takeoverMarker, "wx");
-  } catch {
-    // Another takeover in progress
-    return false;
-  }
-  try {
-    const tmpLockPath = path.join(
-      lockDir,
-      `${task}.lock.takeover.${process.pid}.${Date.now()}`,
-    );
-    if (!replaceLockFile(tmpLockPath, lockPath, payloadStr)) return false;
-    return lockHoldsPayload(lockPath, payload);
-  } finally {
-    clearTakeoverMarker(takeoverFd, takeoverMarker);
   }
 }
 
@@ -242,8 +189,7 @@ function recordTakeover(
 
 /**
  * Attempts to acquire the exclusive run lock for a task (§2).
- * Uses atomic openSync with 'wx'. On EEXIST, inspects existing lock and takes over
- * via temp file rename if the PID is dead on the same host.
+ * Uses `@osdlc/file-lock` with process-start identity and race-safe stale takeover.
  * Returns a handle with `release()` on success, or `null` if held by a live process.
  */
 export function acquireRunLock(
@@ -252,63 +198,47 @@ export function acquireRunLock(
   opts?: AcquireRunLockOptions,
 ): RunLockHandle | null {
   const lockPath = getRunLockPath(repoRoot, task, opts);
-  const lockDir = path.dirname(lockPath);
-  fs.mkdirSync(lockDir, { recursive: true });
+  fs.mkdirSync(path.dirname(lockPath), { recursive: true });
 
+  const startedAt = processIdentity(process.pid);
   const payload: LockData = {
     pid: process.pid,
     host: os.hostname(),
     start: new Date().toISOString(),
+    ...(startedAt !== null ? { startedAt } : {}),
   };
-  const payloadStr = JSON.stringify(payload, null, 2);
 
-  // 1. Atomic creation via openSync with "wx"
-  const created = createLockFile(lockPath, payloadStr);
-  if (created) return created;
+  let tookOver = false;
+  let previousLock: LockData | undefined;
+  const claim = claimLock<Partial<LockData>>(lockPath, payload, {
+    isStale: (held) => {
+      const stale = isHeldLockStale(held);
+      if (stale) {
+        tookOver = true;
+        previousLock = stripToken(held.content);
+      }
+      return stale;
+    },
+  });
 
-  // 2. Lock already exists (EEXIST). Read and inspect existing lock.
-  const existing = readExistingLock(lockPath);
-  if (existing.unreadable) {
-    // Corrupt or unparseable lock file. If it was just created (< 5000 ms ago),
-    // treat it as a live/pending creation to prevent a race.
-    const mtimeMs = existing.stat?.mtimeMs ?? 0;
-    if (Date.now() - mtimeMs < 5000) return null;
-  }
-  const existingLock = existing.unreadable ? undefined : existing.lock;
-
-  // 3. Compare host: locks held by another host cannot be inspected locally
-  if (existingLock?.host && existingLock.host !== os.hostname()) {
+  if (!claim.ok) {
     return null;
   }
 
-  // 4. Check if PID is alive on this host
-  if (existingLock?.pid && isProcessAlive(existingLock.pid)) {
-    return null;
+  if (tookOver) {
+    recordTakeover(opts, task, previousLock, payload);
   }
 
-  // 5. Stale lock (dead PID on same host or corrupt file): take it over.
-  if (!takeOverStaleLock(lockDir, task, lockPath, payloadStr, payload)) {
-    return null;
-  }
-
-  // 6. Log takeover notice (§2)
-  recordTakeover(opts, task, existingLock, payload);
-
-  return createRunLockHandle(lockPath);
+  return createRunLockHandle(lockPath, claim.token);
 }
 
-function createRunLockHandle(lockPath: string): RunLockHandle {
+function createRunLockHandle(lockPath: string, token: string): RunLockHandle {
   let released = false;
   const release = () => {
     if (released) return;
     released = true;
     try {
-      if (fs.existsSync(lockPath)) {
-        const cur = JSON.parse(fs.readFileSync(lockPath, "utf8"));
-        if (cur.pid === process.pid && cur.host === os.hostname()) {
-          fs.unlinkSync(lockPath);
-        }
-      }
+      releaseLock(lockPath, token);
     } catch {
       // ignore
     }
