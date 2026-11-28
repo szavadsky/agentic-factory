@@ -33,32 +33,40 @@ A complete outcome for this step:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
     calibration: architect
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 \`\`\`
 
 The same outcome as the last fenced YAML block of your final message is also valid:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
     calibration: architect
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 \`\`\`
 
 - \`done\`: the requested work is complete. \`blocked\`: an input you cannot obtain is missing; name it and the stage that owns it. \`failed\`: attempted and did not complete; cite evidence.
@@ -92,38 +100,48 @@ A complete outcome for this step:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
     calibration: architect
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 replies:
   - finding: 1
-    reply: fixed in the code; the test covers it
+    reply: |-
+      fixed in the code; the test covers it
 \`\`\`
 
 The same outcome as the last fenced YAML block of your final message is also valid:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
     calibration: architect
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 replies:
   - finding: 1
-    reply: fixed in the code; the test covers it
+    reply: |-
+      fixed in the code; the test covers it
 \`\`\`
 
 - \`done\`: the requested work is complete. \`blocked\`: an input you cannot obtain is missing; name it and the stage that owns it. \`failed\`: attempted and did not complete; cite evidence.
@@ -167,32 +185,40 @@ A complete outcome for this step:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
     calibration: architect
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 \`\`\`
 
 The same outcome as the last fenced YAML block of your final message is also valid:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
     calibration: architect
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 \`\`\`
 
 - \`done\`: the requested work is complete. \`blocked\`: an input you cannot obtain is missing; name it and the stage that owns it. \`failed\`: attempted and did not complete; cite evidence.

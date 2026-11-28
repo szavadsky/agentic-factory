@@ -8,6 +8,8 @@ import { addUsage, reportsUsage } from "../../harness/usage.js";
 import { missingPlanFinding, snapshotPlan } from "../architect-session.js";
 import {
   OutcomeInvalidError,
+  fencedOutcome,
+  parseOutcome,
   readDeliveredOutcome,
   validateExpectation,
 } from "../outcome.js";
@@ -303,6 +305,20 @@ async function deliveredFindings(
   ];
 }
 
+/**
+ * The outcome a repair reply carried as its last fenced block. A file that
+ * still fails the contract the repair was asked about does not supersede it;
+ * the reply is the later answer to the same ask.
+ */
+function repairReplyOutcome(state: AgentTurnState): OutcomeSource | null {
+  const fenced = fencedOutcome(state.text);
+  if (fenced === null) return null;
+  return {
+    outcome: parseOutcome(fenced, state.spec.outcomeSchema ?? outcomeSchema),
+    source: "fenced",
+  };
+}
+
 export async function assessTurn(
   state: AgentTurnState,
   afterRepair: boolean,
@@ -315,6 +331,20 @@ export async function assessTurn(
     delivered = await readTurnOutcome(state);
     if (delivered) {
       state.findings = await deliveredFindings(state, delivered);
+      // The repaired file can still fail the contract it was asked to repair.
+      // A fenced outcome in the reply is the later answer, so it supersedes
+      // the file; without one the file remains the delivery.
+      if (
+        afterRepair &&
+        delivered.source === "file" &&
+        state.findings.length > 0
+      ) {
+        const reply = repairReplyOutcome(state);
+        if (reply !== null) {
+          delivered = reply;
+          state.findings = await deliveredFindings(state, delivered);
+        }
+      }
     } else {
       // Nothing at all was delivered: the ask may be the finish-the-task one.
       // A read that threw, or a delivered outcome the expectation rejects,
@@ -323,6 +353,8 @@ export async function assessTurn(
     }
   } catch (err) {
     if (!(err instanceof OutcomeInvalidError)) throw err;
+    delivered = null;
+    state.outcome = null;
     state.findings = err.findings;
   }
   if (state.findings.length === 0 && !delivered && !isHalted(state.stop)) {

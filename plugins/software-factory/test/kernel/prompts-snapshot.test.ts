@@ -416,21 +416,21 @@ describe("preset snapshots", () => {
  * lower a ceiling when its prompt shrinks.
  */
 const ROLE_BYTE_BUDGETS: Record<string, number> = {
-  architect: 14079,
-  subarchitect: 12185,
-  front: 7693,
-  pm: 17591,
-  implementer: 8424,
-  qa: 9678,
-  reviewer: 10700,
-  digest: 5521,
-  steward: 5388,
-  intent: 4847,
-  "plan-checker": 9329,
-  "pack-preparer": 6468,
-  scout: 4645,
-  "review-architect": 13665,
-  "architect-review-return": 5824,
+  architect: 14179,
+  subarchitect: 12249,
+  front: 7755,
+  pm: 17709,
+  implementer: 8505,
+  qa: 9750,
+  reviewer: 10763,
+  digest: 5581,
+  steward: 5452,
+  intent: 4911,
+  "plan-checker": 9459,
+  "pack-preparer": 5970,
+  scout: 4709,
+  "review-architect": 13809,
+  "architect-review-return": 5888,
 };
 
 describe("prompt debloat budgets", () => {
