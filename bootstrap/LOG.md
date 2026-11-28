@@ -965,3 +965,7 @@ Owner steers this window: plague RCA (4511bcdd, dispatched), sync+concern (9d849
 Landing gates: suite failed 416 before landing — environmental (stale node_modules in the worktree; `loglevel`, `@osdlc/file-lock` missing). `bun install` fixed it: 2769 tests, 0 fail; typecheck + lint (1059) + format (1059) green. Merged factory/full → factory-v3 → main.
 
 Run config prepared (not yet live): self-parallel.yaml — overall 3→5 with `agenticTurn` semaphore, `nParallelChecks` 1 (declared; gate attachment needs repo.yaml edit post-landing), `antigravity`/`opencode-free` 1; implementer omp sonnet-5-5 medium (agy dropped), qa/plan-checker fallback haiku-5-5 xhigh, steward haiku max, plan-checker muse max, escalation claude-code opus medium.
+
+## 2026-11-28 — promote fix (operator recovery)
+
+First promote of the i6b land went red on the new ci-workflow test: it throws when `.github/workflows/ci.yml` is absent, but pin exports carry the plugin subtree only. One-line fix per the sibling shell-lint precedent (`if (!file) return;`), worktree suite still green. Re-promoted: pin 5cf964168417, all gates pass, linked as current.
