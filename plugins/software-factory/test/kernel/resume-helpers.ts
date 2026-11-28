@@ -219,18 +219,6 @@ export function digestScoutTurn(
   };
 }
 
-/** Adds a role alias to the run config, e.g. the digest scout a resume needs. */
-export function addAlias(repo: TmpRepo, name: string, model: string): void {
-  const file = path.join(repo.dir, ".factory/run.yaml");
-  const text = fs.readFileSync(file, "utf8");
-  const next = text.replace(
-    "  steward: { harness: fake, model: fake-steward }",
-    `  steward: { harness: fake, model: fake-steward }\n  ${name}: { harness: fake, model: ${model} }`,
-  );
-  expect(next).not.toBe(text);
-  fs.writeFileSync(file, next, "utf8");
-}
-
 export async function drainedAfterAlpha(): Promise<{
   repo: TmpRepo;
   goalDir: string;
