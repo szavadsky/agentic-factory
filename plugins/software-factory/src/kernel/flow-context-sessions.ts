@@ -351,6 +351,7 @@ export function resumeNote(
     reason,
     branch: opts.branch ?? "",
     worktree: opts.worktree ?? "",
+    worktrees: opts.worktrees ?? "",
     session_cwd: opts.sessionCwd ?? "",
   });
   const lines = rendered

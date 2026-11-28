@@ -55,6 +55,19 @@ export function repoTaskWorktreePath(
   return path.join(root, repositoryId(paths.repoRoot));
 }
 
+/** The task slug a worktree path names; a sibling path shares the task's parent. */
+export function taskSlugForWorktree(
+  runtime: Pick<KernelRuntime, "paths" | "repoPaths">,
+  taskWorktree: string,
+): string {
+  if ((runtime.repoPaths?.length ?? 0) <= 1) return path.basename(taskWorktree);
+  const parent = path.dirname(path.resolve(taskWorktree));
+  const slug = path.basename(parent);
+  return path.resolve(taskWorktreesRoot(runtime, slug)) === parent
+    ? slug
+    : path.basename(taskWorktree);
+}
+
 /**
  * The manifest repo's task worktree: the combined parent for a one-repo
  * project, else its own directory under that parent. Singular callers read

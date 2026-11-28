@@ -65,6 +65,7 @@ export async function recordJudgedBase(
   tree: string,
   judged: StepRecord,
   checks: CheckResult[],
+  repo?: string,
 ): Promise<BaselineResult> {
   const ok = checks.every((check) => check.ok || isAdvisoryCheck(check));
   await store.appendRecord(
@@ -74,9 +75,16 @@ export async function recordJudgedBase(
       round: 1,
       actor: "script",
       base: target,
+      ...(repo === undefined ? {} : { repo }),
       startedAt: new Date().toISOString(),
     },
     { ok, checks, wallMs: 0, tree, reusedFrom: judged.seq },
   );
-  return { commit: target, ok, checks, fresh: false };
+  return {
+    commit: target,
+    ok,
+    checks,
+    fresh: false,
+    ...(repo === undefined ? {} : { repo }),
+  };
 }

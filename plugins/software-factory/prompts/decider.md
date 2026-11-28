@@ -42,7 +42,7 @@ The verdict applies to the branch as it stands; no further code from you is part
 ## This turn
 
 - task: `{{task_path}}`
-- worktree: `{{worktree}}` — run git with `git -C <worktree>`; cited paths are relative to it
+- worktree: `{{worktree}}` — run git with `git -C <worktree>`; cited paths are relative to it{% include 'repo-worktrees' %}
 - branch range: `{{base_hash}}..{{head_hash}}` — every commit the task branch carries
 - findings: `{{findings}}` — the last acceptance or red-check handoff; empty when none
 - prior findings: `{{prior_findings}}` — the last review's numbered summary and concerns; empty before the first review

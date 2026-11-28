@@ -67,6 +67,20 @@ export interface WorktreeState {
   entries: readonly StatusEntry[];
 }
 
+/** One repo's task worktree state; the path names the worktree the turn can write. */
+export interface RepoWorktreeState extends WorktreeState {
+  repoRoot: string;
+  path: string;
+}
+
+/** One repo's integration checkout and integration ref at the snapshot. */
+export interface RepoCheckoutState {
+  repoRoot: string;
+  path: string;
+  state: WorktreeState;
+  integration: string;
+}
+
 export interface ContainmentOptions {
   /**
    * Task turns check the goal artifacts and read merge records to explain a
@@ -77,6 +91,9 @@ export interface ContainmentOptions {
    */
   mode?: "task" | "boundary";
 }
+
+/** True when a head move is the store's landing or a merge already on file. */
+export type MoveExplained = (commit: string) => Promise<boolean>;
 
 export interface ContainmentSnapshot {
   branch: string;
@@ -93,4 +110,12 @@ export interface ContainmentSnapshot {
   root: WorktreeState;
   /** The integration checkout; the merge queue moves its HEAD legitimately. */
   checkout: WorktreeState;
+  /** Every repo's task worktree, the turn's own first; absent on pre-repo-set snapshots. */
+  worktrees?: readonly RepoWorktreeState[];
+  /** Every repo's main checkout, manifest repo first. */
+  roots?: readonly RepoWorktreeState[];
+  /** Every repo's existing integration checkout and ref, manifest repo first. */
+  checkouts?: readonly RepoCheckoutState[];
+  /** The combined parent outside its repo worktrees, when the project has several. */
+  combined?: { path: string; outside: ReadonlyMap<string, string> };
 }

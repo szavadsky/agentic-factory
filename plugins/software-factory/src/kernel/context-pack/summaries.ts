@@ -125,6 +125,11 @@ function summarizeInfra(input: ContextPackInput): string {
 function summarizeBaseGates(input: ContextPackInput): string {
   const base = input.baseGates;
   if (!base) return "not recorded";
+  if (base.repos && base.repos.length > 1) {
+    const green = base.repos.filter((repo) => repo.ok).length;
+    const red = base.repos.length - green;
+    return `${base.repos.length} repos: ${green} base ${green === 1 ? "run" : "runs"} green${red > 0 ? `, ${red} red before any task` : ""}`;
+  }
   if (base.ok) return `base ${short(base.commit)}: green`;
   const failing = base.checks.filter((check) => !check.ok).length;
   return `base ${short(base.commit)}: ${failing} pre-existing ${failing === 1 ? "failure" : "failures"}`;

@@ -30,7 +30,7 @@ Do not add a finding the reviewer did not raise. Do not re-review the whole diff
 
 {% include 'adjudicator-turn' -%}
 
-- worktree: `{{worktree}}` — read it with `git -C <worktree>`; every cited path is relative to it
+- worktree: `{{worktree}}` — read it with `git -C <worktree>`; every cited path is relative to it{% include 'repo-worktrees' %}
 - checks: `{{checks_result}}`
 - checks tree: `{{checks_tree}}`
 - checks log: `{{checks_log}}`

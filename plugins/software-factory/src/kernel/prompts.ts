@@ -395,6 +395,8 @@ export function loadPrompts(
       validate_cmd: validateCmd(),
       author: DEFAULT_PROMPT_AUTHOR,
       cleanliness_revision: "false",
+      // A one-repo project has no second worktree line; promptVars supplies the set.
+      worktrees: "",
       // A task with no environment notes renders none; promptVars supplies them per task.
       env_notes: "",
       prior_concerns: "",

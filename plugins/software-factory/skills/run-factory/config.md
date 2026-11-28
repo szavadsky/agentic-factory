@@ -100,9 +100,12 @@ parkRoutes:                                    # optional; the PM stall turn's p
   stay in the manifest repo. The manifest repo must list itself as a project.
   A task gets one worktree per project under
   `<worktreeRoot>/<goal>-tasks/<slug>/`, each project's worktree named by its
-  repository id, and its gates run once in that combined parent. A one-project
-  manifest keeps the single worktree, unchanged. Elements and attributes outside
-  the subset are config errors.
+  repository id, and its gates run once in that combined parent. Prompts name
+  every project's worktree, and containment refuses a change outside them.
+  Pre-flight checks every project's roots and base branch, and its base gates
+  run once per project against that project's `factory/<goal>` branch. A
+  one-project manifest keeps the single worktree and today's prompt, unchanged.
+  Elements and attributes outside the subset are config errors.
   Without a manifest the project is the one repo.
 - `artifacts` selects the store by backend name, not by path:
 

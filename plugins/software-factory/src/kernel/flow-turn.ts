@@ -130,6 +130,7 @@ function setResumeNote(run: StepRun, vars: Record<string, string>): void {
     vars.resume_note = resumeNote(run.runtime.prompts, "trivial", {
       branch: run.ensured.branch,
       worktree: run.ensured.path,
+      worktrees: vars.worktrees,
       sessionCwd: run.session.cwd,
     });
   } else if (run.relaunch) {

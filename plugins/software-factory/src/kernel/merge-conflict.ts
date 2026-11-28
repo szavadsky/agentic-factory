@@ -7,6 +7,7 @@ import { hasConflictMarkers, unmergedFiles } from "../core/git/merge.js";
 import { porcelainStatus } from "../core/git/status.js";
 import { formatBaseGates, recordedBaseGates } from "./baseline.js";
 import { gateCommandsText } from "./infra.js";
+import { repoWorktreesText } from "./prompt-worktrees.js";
 import type { PromptLibrary } from "./prompts.js";
 import { commitEdits, scriptMeta } from "./record.js";
 import type { KernelRuntime, RecordEnd, StepRecord } from "./types.js";
@@ -16,6 +17,7 @@ import {
   mergeRef,
   taskTreeTuple,
 } from "./worktree.js";
+import { taskSlugForWorktree } from "./worktree/names.js";
 import type {
   ConflictSnapshot,
   ResolvePreparation,
@@ -74,6 +76,10 @@ export function resolveVars(
   const base = recordedBaseGates(records);
   return {
     worktree,
+    worktrees: repoWorktreesText(
+      runtime,
+      taskSlugForWorktree(runtime, worktree),
+    ),
     branch,
     integration_head: head,
     conflicts: conflicts.join(", ") || "none",

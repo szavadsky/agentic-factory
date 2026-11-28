@@ -47,6 +47,8 @@ export type ResumeReason = "relaunch" | "fallback" | "trivial";
 export interface ResumeNoteOptions {
   branch?: string;
   worktree?: string;
+  /** Every repo's task worktree lines; empty on a one-repo project. */
+  worktrees?: string;
   sessionCwd?: string;
 }
 

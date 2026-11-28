@@ -90,6 +90,7 @@ function walkArtifacts(
   rel: string,
   files: Map<string, string>,
   extraIgnore?: ReadonlySet<string>,
+  includeDirs = false,
 ): void {
   const entries = readEntries(abs);
   if (!entries) return;
@@ -103,7 +104,8 @@ function walkArtifacts(
       continue;
     const childAbs = path.join(abs, entry.name);
     if (entry.isDirectory()) {
-      walkArtifacts(childAbs, childRel, files, extraIgnore);
+      if (includeDirs) files.set(childRel, "dir");
+      walkArtifacts(childAbs, childRel, files, extraIgnore, includeDirs);
     } else if (entry.isFile()) {
       const hash = fileHashOrUndefined(childAbs);
       if (hash !== undefined) files.set(childRel, hash);
@@ -115,10 +117,27 @@ function walkArtifacts(
 export function artifactState(
   dir: string,
   extraIgnore?: ReadonlySet<string>,
+  includeDirs = false,
 ): Map<string, string> {
   const files = new Map<string, string>();
-  walkArtifacts(dir, "", files, extraIgnore);
+  walkArtifacts(dir, "", files, extraIgnore, includeDirs);
   return files;
+}
+
+/**
+ * Hashes of the combined parent's files outside its repo worktrees. A
+ * multi-repo task's gate cwd is that parent, so a write beside the worktrees is
+ * outside every tree the turn may change.
+ */
+export function outsideWorktreesState(
+  combined: string,
+  worktrees: readonly string[],
+): Map<string, string> {
+  return artifactState(
+    combined,
+    new Set(worktrees.map((worktree) => path.basename(worktree))),
+    true,
+  );
 }
 
 /**
@@ -270,8 +289,9 @@ export async function appendContainmentIncident(
   taskWorktree: string,
   records: readonly StepRecord[] | undefined,
   cause: Cause,
+  taskSlug?: string,
 ): Promise<void> {
-  const slug = path.basename(taskWorktree);
+  const slug = taskSlug ?? path.basename(taskWorktree);
   const all = records ?? (await runtime.store.listRecords());
   const own = all.filter((r) => r.slug === slug);
   const latest = own.at(-1);

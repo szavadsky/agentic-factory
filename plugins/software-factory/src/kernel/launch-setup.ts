@@ -302,6 +302,7 @@ async function prepareRun(
     const checked = await preflight({
       configs: setup.configs,
       paths: setup.paths,
+      repoPaths: setup.repoPaths,
       store,
       harnesses: new Map(Object.entries(harnesses)),
       binaries: opts.binaries,

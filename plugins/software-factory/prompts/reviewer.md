@@ -12,5 +12,5 @@
 - checks: `{{checks_result}}`
 - checks tree: `{{checks_tree}}`
 - checks log: `{{checks_log}}`
-- worktree: `{{worktree}}` (run git as `git -C <worktree>`; cited paths are relative to it)
+- worktree: `{{worktree}}` (run git as `git -C <worktree>`; cited paths are relative to it){% include 'repo-worktrees' %}
 - outcome path: `{{outcome_path}}`

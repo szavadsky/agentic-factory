@@ -6,20 +6,24 @@ import { isAncestor } from "../core/git/commit.js";
 import { git } from "../core/git/exec.js";
 import { logger } from "../core/logger.js";
 import type { ProcessResult } from "../core/proc.js";
-import type { BaseGateState, BaselineResult } from "./baseline-types.js";
+import type { BaselineResult } from "./baseline-types.js";
+export {
+  BASE_GATES_NOT_RECORDED,
+  formatBaseGates,
+  preexistingRed,
+  recordedBaseGates,
+  recordedGoalStart,
+} from "./baseline-state.js";
+import { BASELINE_INFRA_STEP } from "./baseline-state.js";
 import {
   capGateOutput,
-  formatFailingChecks,
   type GateInfra,
-  gateFailureIdentities,
-  gateSignatureKey,
   gateTimeoutSec,
   isAdvisoryCheck,
   isInfraCheck,
   isStaleGateCheck,
   reapGateProcesses,
   runDeclaredGate,
-  UNIDENTIFIED_GATE_FAILURE,
 } from "./gates.js";
 import { gateLoadOf } from "./gate-load.js";
 import { resolveGates } from "./infra.js";
@@ -40,102 +44,6 @@ import type {
 } from "./types.js";
 
 export type { BaseGateState, BaselineResult } from "./baseline-types.js";
-
-/** Record step for a baseline that could not run: infra, never a red verdict. */
-const BASELINE_INFRA_STEP = "baseline-infra";
-
-/**
- * Pre-flight records one base run per commit. Everything that judges a task's
- * gates reads this: a failure already red on the base is not the task's. An
- * infra run marks the baseline untrustworthy (`baseline-infra`) so an older
- * red record cannot be inherited into tasks that start from a newer head.
- */
-export function recordedBaseGates(
-  records: readonly StepRecord[],
-): BaseGateState | undefined {
-  const latest = records
-    .filter(
-      (r) =>
-        (r.step === "baseline" || r.step === BASELINE_INFRA_STEP) &&
-        r.actor === "script" &&
-        r.endedAt &&
-        r.base,
-    )
-    .sort((a, b) => b.seq - a.seq)[0];
-  if (!latest || latest.step !== "baseline" || !latest.base || !latest.checks)
-    return undefined;
-  return {
-    commit: latest.base,
-    ok: latest.ok !== false,
-    checks: latest.checks,
-  };
-}
-
-/**
- * The base the earliest pre-flight run recorded, the commit the goal started from.
- * Later launches record their own heads, so only the earliest run is the goal start.
- */
-export function recordedGoalStart(
-  records: readonly StepRecord[],
-): string | undefined {
-  return records
-    .filter(
-      (r) =>
-        (r.step === "baseline" || r.step === BASELINE_INFRA_STEP) &&
-        r.actor === "script" &&
-        r.endedAt &&
-        r.base,
-    )
-    .sort((a, b) => a.seq - b.seq)[0]?.base;
-}
-
-/** What a prompt says when pre-flight recorded no trustworthy base run. */
-export const BASE_GATES_NOT_RECORDED = "not recorded";
-
-/**
- * The base tree's recorded gate result for a prompt: the commit and colour,
- * with the failing checks when red. `not recorded` is distinct from green — an
- * absent record cannot support a "pre-existing" claim, so the reviewer needs
- * that state named rather than rendered as a clean base.
- */
-export function formatBaseGates(base: BaseGateState | undefined): string {
-  if (!base) return BASE_GATES_NOT_RECORDED;
-  const commit = base.commit.slice(0, 10);
-  if (base.ok) return `base ${commit}: green`;
-  const failures = formatFailingChecks(base.checks);
-  return failures
-    ? `base ${commit} was red before any task (pre-existing):\n${failures}`
-    : `base ${commit}: red`;
-}
-
-/**
- * Inherited red, one key per failing identity. The identity is the finding
- * model's fingerprint when the base check named report failures, else the
- * output-line signature. A gate that was red on baseline suppresses only the
- * failures it already showed; a silent red gate offers only its name. Infra
- * checks were never a red verdict and contribute nothing, and stale checks
- * (recorded before run roots were stored) contribute nothing: their
- * basename-collapsed paths must never match a current run's below-root tail.
- */
-export function preexistingRed(base: BaseGateState | undefined): Set<string> {
-  const inherited = new Set<string>();
-  for (const check of base?.checks ?? []) {
-    if (
-      check.ok ||
-      isInfraCheck(check) ||
-      isAdvisoryCheck(check) ||
-      isStaleGateCheck(check)
-    )
-      continue;
-    const identities = gateFailureIdentities(check);
-    if (identities.size === 0) {
-      inherited.add(gateSignatureKey(check.name, UNIDENTIFIED_GATE_FAILURE));
-      continue;
-    }
-    for (const identity of identities) inherited.add(identity);
-  }
-  return inherited;
-}
 
 /** A check that could not run; `checkBase` refuses to record it as red. */
 function infra(
@@ -164,6 +72,7 @@ function infra(
 function baselineRecord(
   records: readonly StepRecord[],
   commit: string,
+  repo?: string,
 ): StepRecord | undefined {
   return records
     .filter(
@@ -171,7 +80,8 @@ function baselineRecord(
         r.step === "baseline" &&
         r.actor === "script" &&
         r.base === commit &&
-        r.endedAt,
+        r.endedAt &&
+        (repo === undefined ? r.repo === undefined : r.repo === repo),
     )
     .sort((a, b) => b.seq - a.seq)[0];
 }
@@ -303,13 +213,14 @@ function reusableBaseline(
   records: readonly StepRecord[],
   target: string,
   mergeFrom: string | undefined,
+  repo?: string,
 ): StepRecord | undefined {
   // A merge preview is a function of base too, so a record keyed by the
   // integration commit alone may predate the base it was gated with. A record
   // from before run roots were stored is stale: reusing it would collapse its
   // basename-only paths into current runs, so it is re-gated instead.
   if (mergeFrom) return undefined;
-  const found = baselineRecord(records, target);
+  const found = baselineRecord(records, target, repo);
   return found && (found.checks ?? []).some(isStaleGateCheck)
     ? undefined
     : found;
@@ -331,6 +242,7 @@ async function recordInfraBase(
   checks: CheckResult[],
   infraChecks: CheckResult[],
   wall: BaselineWall,
+  repo?: string,
 ): Promise<BaselineResult> {
   await store.appendRecord(
     {
@@ -339,6 +251,7 @@ async function recordInfraBase(
       round: 1,
       actor: "script",
       base: target,
+      ...(repo === undefined ? {} : { repo }),
       startedAt: wall.startedAt,
     },
     {
@@ -354,7 +267,14 @@ async function recordInfraBase(
       ...infraChecks.map((c) => `  ${c.name}: ${c.summary}`),
     ].join("\n"),
   );
-  return { commit: target, ok: false, checks, fresh: true, infra: true };
+  return {
+    commit: target,
+    ok: false,
+    checks,
+    fresh: true,
+    infra: true,
+    ...(repo === undefined ? {} : { repo }),
+  };
 }
 
 /** Records a base-gate run and warns once when it is red. */
@@ -364,6 +284,7 @@ async function recordBaseResult(
   described: string,
   checks: CheckResult[],
   wall: BaselineWall,
+  repo?: string,
 ): Promise<boolean> {
   const ok = checks.every((c) => c.ok || isAdvisoryCheck(c));
   const meta: RecordStart = {
@@ -372,6 +293,7 @@ async function recordBaseResult(
     round: 1,
     actor: "script",
     base: target,
+    ...(repo === undefined ? {} : { repo }),
     startedAt: wall.startedAt,
   };
   await store.appendRecord(meta, {
@@ -409,6 +331,7 @@ export async function checkBase(
   repoRoot: string,
   baseBranch: string,
   commit: string,
+  repo?: string,
 ): Promise<BaselineResult> {
   // Same naming as resolveGoalPaths: the goal's stable integration branch.
   const integrationBranch = `factory/${path.basename(store.goalDir)}`;
@@ -419,20 +342,25 @@ export async function checkBase(
     integrationBranch,
   );
   const records = await store.listRecords();
-  const existing = reusableBaseline(records, target, mergeFrom);
+  const scoped =
+    repo === undefined
+      ? records
+      : records.filter((r) => r.repo === undefined || r.repo === repo);
+  const existing = reusableBaseline(scoped, target, mergeFrom, repo);
   if (existing)
     return {
       commit: target,
       ok: existing.ok !== false,
       checks: existing.checks ?? [],
       fresh: false,
+      ...(repo === undefined ? {} : { repo }),
     };
 
   // A merge preview's tree is built in the scratch; only a committed target
   // names a tree another run can have judged.
   const tree = mergeFrom ? undefined : await commitTree(repoRoot, target);
   const judged =
-    tree === undefined ? undefined : judgedTree(records, tree, new Set());
+    tree === undefined ? undefined : judgedTree(scoped, tree, new Set());
   if (judged && tree !== undefined) {
     return await recordJudgedBase(
       store,
@@ -440,12 +368,14 @@ export async function checkBase(
       tree,
       judged.record,
       judged.checks,
+      repo,
     );
   }
 
+  const where = repo === undefined ? "" : ` in ${repo}`;
   const described = mergeFrom
-    ? `base "${targetBranch}" at ${target.slice(0, 8)} with "${baseBranch}" merged`
-    : `base "${targetBranch}" at ${target.slice(0, 8)}`;
+    ? `base "${targetBranch}" at ${target.slice(0, 8)} with "${baseBranch}" merged${where}`
+    : `base "${targetBranch}" at ${target.slice(0, 8)}${where}`;
   const gates = resolveGates(store.goalDir, configs.repo.gates);
   const dir = baselineScratchPath(configs, repoRoot, store.goalDir);
   const startedAt = new Date().toISOString();
@@ -472,9 +402,23 @@ export async function checkBase(
       checks,
       infraChecks,
       wall,
+      repo,
     );
-  const ok = await recordBaseResult(store, target, described, checks, wall);
-  return { commit: target, ok, checks, fresh: true };
+  const ok = await recordBaseResult(
+    store,
+    target,
+    described,
+    checks,
+    wall,
+    repo,
+  );
+  return {
+    commit: target,
+    ok,
+    checks,
+    fresh: true,
+    ...(repo === undefined ? {} : { repo }),
+  };
 }
 
 export async function resolveBaseCommit(

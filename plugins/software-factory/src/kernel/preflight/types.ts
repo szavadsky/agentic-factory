@@ -21,6 +21,8 @@ export type PinGate = z.infer<typeof pinGateSchema>;
 export interface PreflightInput {
   configs: ConfigBundle;
   paths: GoalPaths;
+  /** Every repo's goal paths; omitted means the one repo at `paths`. */
+  repoPaths?: readonly GoalPaths[];
   store: ArtifactStore;
   harnesses: ReadonlyMap<string, Harness>;
   /** Resolved harness executables; omitted skips the binary check. */
@@ -31,7 +33,10 @@ export interface PreflightInput {
 }
 
 export interface PreflightResult {
+  /** The manifest repo's base run; the first entry of `bases`. */
   base?: BaselineResult;
+  /** One base run per repo, manifest repo first; absent for a one-repo project. */
+  bases?: BaselineResult[];
   /** Legs pre-flight dropped because their auth probe failed; chain resolution never sees them. */
   deadAuth: DeadAuthLegs;
 }
@@ -58,6 +63,8 @@ export interface NonModelInput {
   harnesses?: ReadonlySet<string>;
   /** The repository roots; omitted skips the root checks. */
   roots?: GoalRoots;
+  /** Every repo's roots; each is checked like `roots`, for a manifest project. */
+  repoRoots?: readonly GoalRoots[];
   /** The goal's artifact store; omitted skips the task-file checks. */
   store?: ArtifactStore;
 }

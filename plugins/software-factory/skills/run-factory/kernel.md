@@ -87,9 +87,11 @@ it into the repository or a separate one). The goal name must be kebab-case.
    PM/steward. The architect owns `plan.md`.
 4. Dispatch runs each ready task's flow in its own worktree — one per repo for
    a manifest project — step by step, with real gates that run once over the
-   combined parent, and a squash merge into the goal's integration branch.
-   State comes from the task files plus the append-only records, so a crash
-   never needs a state repair.
+   combined parent, and a squash merge into the goal's integration branch. The
+   prompts name every repo's worktree, containment refuses a change outside
+   them, and pre-flight and the base gates cover every repo. State comes from
+   the task files plus the append-only records, so a crash never needs a state
+   repair.
 5. The iteration writes one `iterations/<n>/summary.md` and `metrics.yaml`, then
    `status.json` and `dashboard.html`. See [metrics.md](metrics.md) for what
    those report.

@@ -15,6 +15,8 @@ export const DECIDER_PAGE: PromptVariablesPage = {
     task_path:
       "path to the task file whose done-when the branch is judged against",
     worktree: "path to the task worktree holding the branch",
+    worktrees:
+      "every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project",
     base_hash:
       "commit hash before this task's first turn; the range spans every round",
     head_hash: "commit hash after the latest turn",

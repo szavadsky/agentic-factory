@@ -127,6 +127,7 @@ const ROLES: Record<string, Record<string, string>> = {
     front_pack: "/goal/iterations/3/context-pack.md",
     upscope_ask: "",
     worktree: "/worktrees/demo-tasks/alpha",
+    worktrees: "",
     resume_note: "",
     report_path: ".factory/spikes/alpha.md",
     env_notes: "",
@@ -141,6 +142,7 @@ const ROLES: Record<string, Record<string, string>> = {
   qa: {
     task_path: "/goal/tasks/alpha.md",
     worktree: "/worktrees/demo-tasks/alpha",
+    worktrees: "",
     base_hash: "abc1234",
     head_hash: "def5678",
     round: "1",
@@ -161,6 +163,7 @@ const ROLES: Record<string, Record<string, string>> = {
   reviewer: {
     task_path: "/goal/tasks/alpha.md",
     worktree: "/worktrees/demo-tasks/alpha",
+    worktrees: "",
     author: "implementer",
     base_hash: "abc1234",
     head_hash: "def5678",
@@ -191,6 +194,7 @@ const ROLES: Record<string, Record<string, string>> = {
   },
   steward: {
     worktree: "/worktrees/demo-tasks/alpha",
+    worktrees: "",
     branch: "factory-task/demo/alpha",
     integration_head: "abc1234def5678",
     conflicts: "conflict.txt",

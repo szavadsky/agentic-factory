@@ -259,6 +259,7 @@ function taskVars(
     task_path: path.join(goal, "tasks", "dry-run.md"),
     front_pack: "",
     worktree,
+    worktrees: "",
     resume_note: "",
     setup_command: configs.repo.setup.join(" && ") || "none",
     gate_commands:

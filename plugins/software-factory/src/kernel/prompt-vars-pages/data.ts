@@ -12,6 +12,8 @@ import type { PromptVariablesPage } from "./types.js";
 const QA_VARIABLES: Record<string, string> = {
   task_path: "path to the task file whose done-when this turn accepts",
   worktree: "path to the task worktree holding the gated tree",
+  worktrees:
+    "every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project",
   base_hash:
     "commit hash before this task's first turn; the range spans every round",
   head_hash: "commit hash after the latest turn",
@@ -21,7 +23,7 @@ const QA_VARIABLES: Record<string, string> = {
   last_call:
     "`true` when this QA turn is the step's last call: `qa.verdict changes` is refused",
   base_gates:
-    "the base tree's recorded gate result: commit plus `green`, the pre-existing failing checks, or `not recorded`",
+    "the base tree's recorded gate result: commit plus `green`, the pre-existing failing checks, or `not recorded`; one line per repo on a manifest project",
   checks_result:
     "latest checks record's failing-check text, or `pass` when green; `no checks run` without a checks record",
   checks_tree: "the checked tree's hash; `unknown` without a checks record",
@@ -231,6 +233,8 @@ export const PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
       front_pack:
         "path to the front's context pack for a front-classified trivial or task goal; empty string when no front classified this task",
       worktree: "path to the task worktree to edit",
+      worktrees:
+        "every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project",
       resume_note:
         "follow-up notice for a relaunched or trivial turn: the task branch and the resume fragment; empty string on a de-novo turn",
       report_path:
@@ -242,7 +246,7 @@ export const PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
       gate_commands:
         "configured compile/lint/test commands as `- id: command` lines; `none` when empty",
       base_gates:
-        "the base tree's recorded gate result: commit plus `green`, or the pre-existing failing checks; `not recorded` when pre-flight has no trustworthy base run",
+        "the base tree's recorded gate result: commit plus `green`, or the pre-existing failing checks; `not recorded` when pre-flight has no trustworthy base run; one line per repo on a manifest project",
       findings:
         "previous acceptance round's summary and findings for this task (QA or review), plus any legacy forward lines (summary first); gate failures when the latest record is red checks; empty string before the first acceptance. Each numbered finding is answered by a change, a reply or both",
       upscope_ask:
@@ -291,6 +295,8 @@ export const PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
         "the reviewed review's summary, concerns and forward lines; the only findings judged",
       base_gates: "the base tree's recorded gate result",
       worktree: "path to the task worktree holding the reviewed tree",
+      worktrees:
+        "every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project",
       checks_result:
         "latest checks text, or `pass` when green (renderer default)",
       checks_tree: "the checked tree's hash (renderer default)",
@@ -377,6 +383,8 @@ export const PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
     prompt: "steward",
     variables: {
       worktree: "path to the task worktree holding the conflicted merge",
+      worktrees:
+        "every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project",
       branch: "task branch the integration head merges into",
       integration_head: "integration head sha the branch must absorb",
       conflicts:
@@ -386,7 +394,7 @@ export const PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
       gate_commands:
         "configured gate commands as `- id: command` lines; `none` when empty",
       base_gates:
-        "the base tree's recorded gate result: commit plus `green`, the pre-existing failing checks, or `not recorded`",
+        "the base tree's recorded gate result: commit plus `green`, the pre-existing failing checks, or `not recorded`; one line per repo on a manifest project",
       outcome_path:
         "path where the outcome file must be written when the harness asks for a file",
       validate_cmd:

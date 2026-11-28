@@ -77,6 +77,7 @@ export const PROMPT_COMPOSITIONS: readonly PromptComposition[] = [
     partials: [
       "`cleanliness-revision`",
       "`implementer-body` (`task-scope`)",
+      "`repo-worktrees`",
       "`clean-code`",
       "`scope` (`plan-read-only`)",
       "`calibration`",
@@ -88,7 +89,7 @@ export const PROMPT_COMPOSITIONS: readonly PromptComposition[] = [
     partials: [
       "`implementer-body` (`task-scope`)",
       "`qa-acceptance`",
-      "`qa-turn`",
+      "`qa-turn` (`repo-worktrees`)",
     ],
   },
   {
@@ -97,7 +98,7 @@ export const PROMPT_COMPOSITIONS: readonly PromptComposition[] = [
       "`implementer-body` (`task-scope`)",
       "`browser-tests`",
       "`qa-acceptance`",
-      "`qa-turn`",
+      "`qa-turn` (`repo-worktrees`)",
     ],
   },
   {
@@ -106,6 +107,7 @@ export const PROMPT_COMPOSITIONS: readonly PromptComposition[] = [
       "`<author>-body` (`implementer-body` by default, with `task-scope`)",
       "`review-<author>` duties",
       "`review-<author>-turn` inputs",
+      "`repo-worktrees`",
       "`verdict`",
     ],
   },
@@ -133,7 +135,12 @@ export const PROMPT_COMPOSITIONS: readonly PromptComposition[] = [
   },
   {
     prompt: "steward",
-    partials: ["`clean-code`", "`calibration`", "`outcome`"],
+    partials: [
+      "`clean-code`",
+      "`calibration`",
+      "`outcome`",
+      "`repo-worktrees`",
+    ],
   },
   {
     prompt: "plan-checker",

@@ -42,6 +42,7 @@ import {
   launchCounts,
 } from "./review.js";
 import { spikeReportPath } from "./spike-report.js";
+import { repoWorktreesText } from "./prompt-worktrees.js";
 import type {
   FlowDefinition,
   KernelRuntime,
@@ -147,6 +148,7 @@ function commonVars(
     task_path: runtime.store.tasks.path(task.slug),
     cleanliness_revision: state?.cleanlinessRevision ? "true" : "false",
     worktree,
+    worktrees: repoWorktreesText(runtime, task.slug),
     // Where a spike commits its finding; empty for a development task and a
     // `nogit` task, whose product lives outside git.
     report_path:

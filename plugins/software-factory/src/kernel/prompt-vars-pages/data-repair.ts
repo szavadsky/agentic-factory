@@ -36,6 +36,8 @@ export const REPAIR_PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
       findings: "the missing or invalid findings as `- ` bullet lines",
       task_path: "path to the task file the turn must finish",
       worktree: "the worktree the turn must do the work in",
+      worktrees:
+        "every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project",
       outcome_path: "path where the outcome must be written",
       validate_cmd:
         "absolute `bun <build>/bin/factory.ts validate` for this launch; renderer default",
@@ -51,6 +53,8 @@ export const REPAIR_PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
     variables: {
       role: "the prompt (the role) whose turn left the work",
       worktree: "the worktree holding the branch's work",
+      worktrees:
+        "every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project",
       task_path: "path to the task file the work answers",
       base_hash: "commit hash the branch's work is judged from",
       head_hash: "commit hash the branch reached before the rescue call",

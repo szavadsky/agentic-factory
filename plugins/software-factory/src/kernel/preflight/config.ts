@@ -322,6 +322,7 @@ export async function baseBranchFindings(
   paths: GoalPaths,
   configs: ConfigBundle,
   files: ReturnType<typeof configFilePaths>,
+  scoped = false,
 ): Promise<{ findings: Finding[]; baseCommit?: string }> {
   const baseCommit = await resolveBaseCommit(
     paths.repoRoot,
@@ -333,7 +334,7 @@ export async function baseBranchFindings(
       {
         file: files.repo,
         key: "baseBranch",
-        message: `branch "${configs.repo.baseBranch}" does not exist`,
+        message: `branch "${configs.repo.baseBranch}" does not exist${scoped ? ` in ${paths.repoRoot}` : ""}`,
       },
     ],
   };

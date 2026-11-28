@@ -462,6 +462,22 @@ export function appendBaseGates(
     lines.push("- not recorded");
     return;
   }
+  if (base.repos && base.repos.length > 1) {
+    for (const repo of base.repos) {
+      const label = repo.repo || "manifest";
+      if (repo.ok) {
+        lines.push(`- repo ${label}: base ${short(repo.commit)}: green`);
+        continue;
+      }
+      lines.push(
+        `- repo ${label}: base ${short(repo.commit)} was red before any task (pre-existing; not a task finding):`,
+      );
+      for (const check of repo.checks.filter((c) => !c.ok)) {
+        lines.push(`  - ${check.name}: ${check.summary}`);
+      }
+    }
+    return;
+  }
   if (base.ok) {
     lines.push(`- base ${short(base.commit)}: green`);
     return;

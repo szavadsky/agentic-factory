@@ -85,6 +85,8 @@ export interface StepRecord {
   revision?: number;
   /** Integration head (or parked branch tip) the branch started from. */
   base?: string;
+  /** The repository this step's work is keyed to; absent for a one-repo project and pre-repo-set records. */
+  repo?: string;
   stop?: Stop;
   usage?: Usage;
   /** Priced tokens of this turn's session-end compaction, when the harness reported them. */
@@ -167,6 +169,8 @@ export interface RecordStart {
   /** The task revision this record belongs to; absent reads as 0. */
   revision?: number;
   base?: string;
+  /** The repository this step's work is keyed to; absent for a one-repo project and pre-repo-set records. */
+  repo?: string;
   /** The session this turn resumes, written before the turn runs so a hard death keeps it. */
   session?: SessionRef;
   /** Merge steps: the planned squash commit, written before the ref moves. */

@@ -179,6 +179,7 @@ const rawStepRecordSchema = z
     taskHash: z.string().optional(),
     revision: z.number().int().optional(),
     base: z.string().optional(),
+    repo: z.string().optional(),
     stop: stopSchema.optional(),
     usage: usageSchema.optional(),
     compactUsage: usageSchema.optional(),
