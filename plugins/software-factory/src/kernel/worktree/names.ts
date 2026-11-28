@@ -92,11 +92,26 @@ export function goalWorktreeRoot(
 }
 
 /**
- * The merge queue's scratch worktree: detached at the integration head, so a
- * squash commit can be gated without touching the stable goal checkout.
+ * The directory holding this goal's merge scratch worktrees. They are
+ * detached at the integration head, so a squash commit can be gated without
+ * touching the stable goal checkout.
  */
-export function mergeScratchPath(
+export function mergeScratchRoot(
   runtime: Pick<KernelRuntime, "paths">,
 ): string {
   return path.join(goalWorktreeRoot(runtime), `${goalName(runtime)}-merge`);
+}
+
+/**
+ * One repo's merge scratch worktree under the shared root: the root itself
+ * for a one-repo project, else its own directory keyed by repository id.
+ */
+export function mergeScratchPath(
+  runtime: Pick<KernelRuntime, "paths"> &
+    Partial<Pick<KernelRuntime, "repoPaths">>,
+  paths: GoalPaths = runtime.paths,
+): string {
+  const root = mergeScratchRoot(runtime);
+  if (!runtime.repoPaths || runtime.repoPaths.length <= 1) return root;
+  return path.join(root, repositoryId(paths.repoRoot));
 }

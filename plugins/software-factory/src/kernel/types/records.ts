@@ -30,6 +30,22 @@ export interface CicdPipelineRecord {
 }
 
 /**
+ * One git ref update a step declares before it makes it. The start record
+ * carries the plan; the end record carries the moves that stayed landed. An
+ * empty list marks a rolled-back journal resolved.
+ */
+export interface RefMovePlan {
+  /** Absolute root of the repository whose ref moves. */
+  repoRoot: string;
+  /** Full ref name, such as `refs/heads/main`. */
+  ref: string;
+  /** Integration head the ref held before the move; empty when it did not exist. */
+  from: string;
+  /** Planned squash commit to move the ref to; empty when the move deletes it. */
+  to: string;
+}
+
+/**
  * One append-only record, materialized from `records/<dir>/`: `started.yaml`
  * exists before a turn, `end.yaml` commits it and seals its files read-only,
  * `outcome.yaml` holds the agent's accepted outcome. Script steps have actor
@@ -93,6 +109,8 @@ export interface StepRecord {
   compactUsage?: Usage;
   session?: SessionRef;
   commit?: string;
+  /** Git ref moves this step declared and made, in plan order. */
+  refMoves?: RefMovePlan[];
   /** Spike finish only: `<commit>:<report path>`, the finding's one copy. */
   report?: string;
   /** Intent turn only: the unified diff the turn carried into the goal's intent. */
@@ -175,6 +193,8 @@ export interface RecordStart {
   session?: SessionRef;
   /** Merge steps: the planned squash commit, written before the ref moves. */
   commit?: string;
+  /** Git ref moves this step will make, declared before the first move. */
+  refMoves?: RefMovePlan[];
   /**
    * Goal-checkout paths this turn writes, declared before it starts so a task
    * settling beside it does not read the edit or its commit as its own.
@@ -212,6 +232,8 @@ export interface RecordEnd {
   /** Incident launches only: why this launch ran again. */
   launchKind?: LaunchKind;
   commit?: string;
+  /** Git ref moves this step committed, in plan order. */
+  refMoves?: RefMovePlan[];
   /** Spike finish only: `<commit>:<report path>`, the finding's one copy. */
   report?: string;
   /** Intent turn only: the unified diff the turn carried into the goal's intent. */

@@ -8,11 +8,14 @@ export {
   mergeRef,
   prepareIntegrationCheckout,
   removeMergeScratch,
+  removeMergeScratches,
+  repoFor,
   resetMergeScratch,
   resetWorktreeToCommit,
   treeSha,
 } from "./worktree/checkout.js";
 export {
+  mergeScratchRoot,
   repoTaskWorktreePath,
   taskBranchName,
   taskWorktreesRoot,

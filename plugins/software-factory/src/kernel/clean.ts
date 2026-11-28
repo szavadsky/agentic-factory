@@ -9,7 +9,7 @@ import type { CleanResult } from "./clean-types.js";
 import { loadConfigs, resolveGoalRepos } from "./config.js";
 import { pruneLaunchSessions } from "./sessions.js";
 import { createArtifactStore } from "./store-backend.js";
-import { removeMergeScratch } from "./worktree/checkout.js";
+import { removeMergeScratches } from "./worktree/checkout.js";
 import { sweepWorktrees } from "./worktree/sweep.js";
 
 /** The names the kernel's atomic writers leave behind; the store never commits them. */
@@ -49,7 +49,7 @@ async function removeTempArtifacts(
 }
 
 /**
- * Cleans one goal: the merge scratch, task worktrees of terminal tasks, temp
+ * Cleans one goal: the merge scratches, task worktrees of terminal tasks, temp
  * files the atomic writers left, and session runs past `keepRuns`. The goal
  * lock refuses while a launch runs; no unmerged or dirty worktree is touched.
  */
@@ -88,7 +88,7 @@ export async function cleanGoal(
       repos,
       store,
     };
-    const scratch = await removeMergeScratch(runtime);
+    const scratches = await removeMergeScratches(runtime);
     const worktrees = await sweepWorktrees(runtime);
     const tempFiles = (await removeTempArtifacts(paths.goalDir)).sort();
     const sessionRuns = await pruneLaunchSessions(
@@ -98,7 +98,7 @@ export async function cleanGoal(
     );
     return {
       goalDir: paths.goalDir,
-      worktrees: scratch === undefined ? worktrees : [scratch, ...worktrees],
+      worktrees: [...scratches, ...worktrees],
       tempFiles,
       sessionRuns,
     };

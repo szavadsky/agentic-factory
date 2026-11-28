@@ -119,6 +119,7 @@ export type {
   RecordEnd,
   RecordStart,
   RecordStore,
+  RefMovePlan,
   RepairAsk,
   StepRecord,
   TaskStore,

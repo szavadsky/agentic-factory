@@ -135,6 +135,13 @@ const workEditsSchema = z.object({
   removed: z.number().int(),
 });
 
+const refMoveSchema = z.object({
+  repoRoot: z.string(),
+  ref: z.string(),
+  from: z.string(),
+  to: z.string(),
+});
+
 const recordedConcernSchema = concernSchema.extend({
   /** The kernel's ingest id; agents never write one. */
   id: z.string().min(1).optional(),
@@ -185,6 +192,7 @@ const rawStepRecordSchema = z
     compactUsage: usageSchema.optional(),
     session: sessionRefSchema.optional(),
     commit: z.string().optional(),
+    refMoves: z.array(refMoveSchema).optional(),
     report: z.string().optional(),
     diff: z.string().optional(),
     checkoutWrites: z.array(z.string()).optional(),

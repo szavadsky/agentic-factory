@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { isAncestor } from "../../core/git/commit.js";
 import { GitError, git } from "../../core/git/exec.js";
+import type { Repo } from "../../core/git/repo.js";
 import { parseWorktreeList } from "../../core/git/status.js";
 import { reapGateProcesses } from "../gates.js";
 import {
@@ -17,9 +18,18 @@ import {
   type StorePickConflict,
 } from "../store-backend.js";
 import type { GoalPaths, KernelRuntime } from "../types.js";
-import { goalWorktreeRoot, mergeScratchPath } from "./names.js";
+import {
+  goalWorktreeRoot,
+  mergeScratchPath,
+  mergeScratchRoot,
+} from "./names.js";
 import { sweepWorktrees } from "./sweep.js";
 import type { MergeAttempt } from "./types.js";
+
+type RepoSetRuntime = Pick<KernelRuntime, "paths"> &
+  Partial<Pick<KernelRuntime, "repo" | "repos" | "repoPaths">> & {
+    repo: Repo;
+  };
 
 export async function integrationHead(
   runtime: Pick<KernelRuntime, "paths">,
@@ -42,6 +52,17 @@ export async function branchExists(
     },
   );
   return res.code === 0;
+}
+
+export function repoFor(
+  runtime: RepoSetRuntime,
+  paths: GoalPaths = runtime.paths,
+): Repo {
+  const index =
+    runtime.repoPaths?.findIndex(
+      (entry) => path.resolve(entry.repoRoot) === path.resolve(paths.repoRoot),
+    ) ?? -1;
+  return runtime.repos?.[index] ?? runtime.repo;
 }
 
 /** Tree of HEAD, the no-progress component of a committed step. */
@@ -298,7 +319,7 @@ export async function prepareIntegrationCheckout(
 ): Promise<void> {
   const { goalCheckout, integrationBranch } = runtime.paths;
   fs.mkdirSync(goalWorktreeRoot(runtime), { recursive: true });
-  await removeMergeScratch(runtime);
+  await removeMergeScratches(runtime);
   await sweepWorktrees(runtime);
   await ensureIntegrationCheckout(runtime, goalCheckout, integrationBranch);
   // A crashed merge must not leave staged or conflicted state for the next launch.
@@ -314,24 +335,39 @@ export async function prepareIntegrationCheckout(
 
 /** Removes the merge scratch; the path when a directory was there to remove. */
 export async function removeMergeScratch(
-  runtime: Pick<KernelRuntime, "paths" | "repo">,
+  runtime: RepoSetRuntime,
+  paths: GoalPaths = runtime.paths,
 ): Promise<string | undefined> {
-  const scratch = mergeScratchPath(runtime);
+  const scratch = mergeScratchPath(runtime, paths);
   const existed = fs.existsSync(scratch);
   await reapGateProcesses(scratch);
-  await runtime.repo.writeLock.runExclusive(async () => {
-    await git(
-      runtime.paths.repoRoot,
-      ["worktree", "remove", "--force", scratch],
-      { allowFail: true },
-    );
-    await git(runtime.paths.repoRoot, ["worktree", "prune"], {
+  await repoFor(runtime, paths).writeLock.runExclusive(async () => {
+    await git(paths.repoRoot, ["worktree", "remove", "--force", scratch], {
+      allowFail: true,
+    });
+    await git(paths.repoRoot, ["worktree", "prune"], {
       allowFail: true,
     });
   });
   if (fs.existsSync(scratch))
     fs.rmSync(scratch, { recursive: true, force: true });
   return existed ? scratch : undefined;
+}
+
+/** Removes every merge scratch and root; returns the paths that existed. */
+export async function removeMergeScratches(
+  runtime: RepoSetRuntime,
+): Promise<string[]> {
+  const entries = runtime.repoPaths?.length
+    ? runtime.repoPaths
+    : [runtime.paths];
+  const removed: string[] = [];
+  for (const entry of entries) {
+    const scratch = await removeMergeScratch(runtime, entry);
+    if (scratch !== undefined) removed.push(scratch);
+  }
+  fs.rmSync(mergeScratchRoot(runtime), { recursive: true, force: true });
+  return removed;
 }
 
 /**
@@ -341,15 +377,16 @@ export async function removeMergeScratch(
  * in a task worktree; tracked state is always the new head.
  */
 export async function resetMergeScratch(
-  runtime: KernelRuntime,
+  runtime: RepoSetRuntime,
   head: string,
+  paths: GoalPaths = runtime.paths,
 ): Promise<string> {
-  const scratch = mergeScratchPath(runtime);
+  const scratch = mergeScratchPath(runtime, paths);
   if (await resetScratchInPlace(scratch, head)) return scratch;
-  await removeMergeScratch(runtime);
+  await removeMergeScratch(runtime, paths);
   fs.mkdirSync(path.dirname(scratch), { recursive: true });
-  await runtime.repo.writeLock.runExclusive(() =>
-    git(runtime.paths.repoRoot, ["worktree", "add", "--detach", scratch, head]),
+  await repoFor(runtime, paths).writeLock.runExclusive(() =>
+    git(paths.repoRoot, ["worktree", "add", "--detach", scratch, head]),
   );
   return scratch;
 }

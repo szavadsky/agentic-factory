@@ -1,5 +1,6 @@
 /** The merge's gate checks, kept-gate reruns and landing a merged task. */
 
+import * as path from "node:path";
 import { ensureWorktreeSetup } from "../../core/checks/setup.js";
 import type { CheckResult } from "../../core/checks/types.js";
 import { preexistingRed, recordedBaseGates } from "../baseline.js";
@@ -29,23 +30,31 @@ import type {
 } from "../types.js";
 import { bySeq } from "../record.js";
 import {
-  headSha,
   headTreeTuple,
   integrationHead,
   mergeTreeTuple,
-  removeMergeScratch,
+  removeMergeScratches,
   resetMergeScratch,
 } from "../worktree.js";
 import {
+  causeOf,
   failMerge,
   IntegrationMovedError,
   judgedChecks,
-  recoverOpenMerge,
   refMove,
-  squashTaskBranch,
   syncCheckout,
 } from "./merge.js";
-import type { GoalHeadJudgement, MergeOptions, MergeResult } from "./types.js";
+import {
+  recoverOpenMerge,
+  rollbackRefMoves,
+  squashTaskBranches,
+} from "./landing.js";
+import type {
+  GoalHeadJudgement,
+  MergeOptions,
+  MergePlan,
+  MergeResult,
+} from "./types.js";
 
 /** The recorded green run for this tree, when the merge may reuse it. */
 function judgedMergeChecks(
@@ -96,7 +105,7 @@ async function settleMergeChecks(
   task: TaskFile,
   iteration: number,
   round: number,
-  scratch: string,
+  gateCwd: string,
   mergedTree: string,
   preexisting: ReadonlySet<string>,
   keptLand: boolean,
@@ -108,13 +117,13 @@ async function settleMergeChecks(
     architect: taskArchitect(task),
   };
   const gate = await startChecks(runtime.store, meta, { step: "merge-checks" });
-  let ran = await runGates(runtime, scratch);
+  let ran = await runGates(runtime, gateCwd);
   markInfraGates(ran);
   if (task.advisory) ran = advisoryChecks(ran);
   ran = await rerunMergeGates(
     runtime,
     meta,
-    scratch,
+    gateCwd,
     mergedTree,
     ran,
     preexisting,
@@ -124,7 +133,7 @@ async function settleMergeChecks(
     runtime,
     iteration,
     "merge-checks",
-    scratch,
+    gateCwd,
     ran,
     preexisting,
     { slug: task.slug, round, lock: false },
@@ -135,7 +144,7 @@ async function settleMergeChecks(
     tree: mergedTree,
   });
   if (adjudicated.infra || adjudicated.cancelled) {
-    await removeMergeScratch(runtime);
+    await removeMergeScratches(runtime);
     return {
       kind: "infra",
       ...(adjudicated.infra
@@ -168,34 +177,37 @@ async function mergeChecks(
   task: TaskFile,
   iteration: number,
   round: number,
-  scratch: string,
+  landing: MergePlan,
   records: StepRecord[],
   preexisting: ReadonlySet<string>,
   keptLand: boolean,
 ): Promise<MergeChecksOutcome> {
-  const mergedTree = await mergeTreeTuple(runtime, scratch);
+  const scratchByRepo = new Map(landing.scratches);
+  const mergedTree = await mergeTreeTuple(runtime, scratchByRepo);
   const judged = judgedMergeChecks(records, task.slug, mergedTree, preexisting);
   if (judged) return { kind: "ok", ...judged };
-  const setup = await ensureWorktreeSetup({
-    commands: runtime.configs.repo.setup,
-    cwd: scratch,
-  });
-  if (setup && !setup.ok) {
-    await failMerge(
-      runtime,
-      task,
-      iteration,
-      round,
-      makeCause("setup", setup.error ?? "unknown"),
-    );
-    return { kind: "failed" };
+  for (const scratch of landing.scratches.values()) {
+    const setup = await ensureWorktreeSetup({
+      commands: runtime.configs.repo.setup,
+      cwd: scratch,
+    });
+    if (setup && !setup.ok) {
+      await failMerge(
+        runtime,
+        task,
+        iteration,
+        round,
+        makeCause("setup", setup.error ?? "unknown"),
+      );
+      return { kind: "failed" };
+    }
   }
   return settleMergeChecks(
     runtime,
     task,
     iteration,
     round,
-    scratch,
+    landing.gateCwd,
     mergedTree,
     preexisting,
     keptLand,
@@ -207,41 +219,69 @@ async function mergeChecks(
  * worktree detached at the current integration head; the integration ref moves
  * only after green, and the stable goal checkout is synced afterwards.
  */
-/** Moves the integration ref to the gated squash commit and records the merge. */
+/** Moves integration refs to the gated squash commits and records the merge. */
 async function landMergedTask(
   runtime: KernelRuntime,
   task: TaskFile,
   iteration: number,
   round: number,
-  scratch: string,
-  head: string,
+  landing: MergePlan,
   checked: Extract<MergeChecksOutcome, { kind: "ok" }>,
 ): Promise<void> {
   const { checks, skipCause, testRuntimesFrom } = checked;
-  const commit = await headSha(scratch);
   const turn = await runtime.store.startRecord({
     ...scriptMeta(iteration, "merge", {
       slug: task.slug,
       round,
       architect: taskArchitect(task),
     }),
-    commit,
+    commit: landing.commit,
+    refMoves: landing.refMoves,
   });
   try {
-    await refMove(runtime, commit, head);
+    for (const move of landing.refMoves) {
+      const squash = landing.squashes.find(
+        (candidate) => candidate.paths.repoRoot === move.repoRoot,
+      );
+      if (!squash) {
+        throw new Error(`no squash found for ref move at ${move.repoRoot}`);
+      }
+      await refMove(runtime, move.to, move.from, squash.paths);
+    }
   } catch (err) {
-    if (!(err instanceof IntegrationMovedError)) throw err;
-    await removeMergeScratch(runtime);
+    const rollback = await rollbackRefMoves(runtime, landing.refMoves);
+    await removeMergeScratches(runtime);
+    for (const move of rollback.rolledBack) {
+      const squash = landing.squashes.find(
+        (candidate) => candidate.paths.repoRoot === move.repoRoot,
+      );
+      if (squash) await syncCheckout(runtime, move.from, squash.paths);
+    }
+    const failedRepos = rollback.conflicts.map((move) =>
+      path.basename(move.repoRoot),
+    );
+    const note = `; rolled back ${rollback.rolledBack.length} ref moves${
+      failedRepos.length > 0
+        ? `; could not roll back: ${failedRepos.join(", ")}`
+        : ""
+    }`;
     await turn.finish({
       ok: false,
-      cause: makeCause("integration-moved", err.detail),
+      cause:
+        err instanceof IntegrationMovedError
+          ? makeCause("integration-moved", `${err.detail}${note}`)
+          : makeCause("merge-failed", `${causeOf(err)}${note}`),
+      refMoves: [],
     });
     return;
   }
-  await syncCheckout(runtime, commit);
+  for (const squash of landing.squashes) {
+    await syncCheckout(runtime, squash.commit, squash.paths);
+  }
   await turn.finish({
     ok: true,
-    commit,
+    commit: landing.commit,
+    refMoves: landing.refMoves,
     checks,
     ...(skipCause ? { cause: skipCause } : {}),
     ...(testRuntimesFrom !== undefined ? { testRuntimesFrom } : {}),
@@ -269,16 +309,15 @@ export async function mergeTask(
       return {};
     }
 
-    const squashed = await squashTaskBranch(runtime, task, iteration, round);
-    if (!squashed) return {};
-    const { scratch } = squashed;
+    const landing = await squashTaskBranches(runtime, task, iteration, round);
+    if (!landing) return {};
     const preexisting = preexistingRed(recordedBaseGates(records));
     const checked = await mergeChecks(
       runtime,
       task,
       iteration,
       round,
-      scratch,
+      landing,
       records,
       preexisting,
       opts.keptLand === true,
@@ -287,15 +326,7 @@ export async function mergeTask(
     if (checked.kind === "infra") {
       return checked.cancelled ? { cancelled: true } : { infra: checked.infra };
     }
-    await landMergedTask(
-      runtime,
-      task,
-      iteration,
-      round,
-      scratch,
-      squashed.head,
-      checked,
-    );
+    await landMergedTask(runtime, task, iteration, round, landing, checked);
     return {};
   });
 }
@@ -313,7 +344,7 @@ async function rerunMergeGates(
     round: number;
     architect?: string;
   },
-  scratch: string,
+  gateCwd: string,
   tree: string,
   checks: CheckResult[],
   preexisting: ReadonlySet<string>,
@@ -326,7 +357,7 @@ async function rerunMergeGates(
     ...red.map((check) => check.name),
     ...timedOut.map((check) => check.name),
   ]);
-  return rerunGateSubset(runtime, scratch, tree, checks, targets, {
+  return rerunGateSubset(runtime, gateCwd, tree, checks, targets, {
     meta,
     replaceInfraFor: new Set(timedOut.map((check) => check.name)),
   });

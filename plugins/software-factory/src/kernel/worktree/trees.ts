@@ -90,18 +90,24 @@ export async function ensuredHeadTreeTuple(
 }
 
 /**
- * Per-repo tree tuple for merge-checks: repo 0's squashed scratch tree plus
- * every sibling repo's current integration head tree.
+ * Per-repo tree tuple for merge-checks, in manifest order. `scratches` maps
+ * changed repos' repo roots to their squashed scratch worktrees; a repo absent
+ * from it did not change and contributes its current integration head tree.
  */
 export async function mergeTreeTuple(
   runtime: RepoSetRuntime,
-  scratch: string,
+  scratches: ReadonlyMap<string, string>,
 ): Promise<string> {
   const repoPaths = runtimeRepoPaths(runtime);
-  const trees: string[] = [await treeSha(scratch)];
-  for (const paths of repoPaths.slice(1)) {
-    const head = await integrationHead(runtime, paths);
-    trees.push(await refTreeSha(paths.repoRoot, head));
+  const trees: string[] = [];
+  for (const paths of repoPaths) {
+    const scratch = scratches.get(paths.repoRoot);
+    if (scratch !== undefined) {
+      trees.push(await treeSha(scratch));
+    } else {
+      const head = await integrationHead(runtime, paths);
+      trees.push(await refTreeSha(paths.repoRoot, head));
+    }
   }
   return formatTreeTuple(trees);
 }

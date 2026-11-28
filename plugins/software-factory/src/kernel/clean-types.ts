@@ -2,7 +2,7 @@
 
 export interface CleanResult {
   goalDir: string;
-  /** Absolute worktree paths removed; the merge scratch is named first. */
+  /** Absolute worktree paths removed; the merge scratches are named first. */
   worktrees: string[];
   /** Goal-relative paths of temp files and directories removed. */
   tempFiles: string[];
