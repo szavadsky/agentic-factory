@@ -247,6 +247,16 @@ export function loadConfigs(
       message: `coding rules file not found: ${repo.codingRules}`,
     });
   }
+  if (
+    repo?.manifest !== undefined &&
+    !fs.existsSync(path.join(path.resolve(repoRoot), repo.manifest))
+  ) {
+    findings.push({
+      file: files.repo,
+      key: "manifest",
+      message: `repo manifest not found: ${repo.manifest}`,
+    });
+  }
   const processData = processLayer(files, findings);
   const run = runLayer(files.run, findings);
   if (processData && run?.preset && processData.presets) {

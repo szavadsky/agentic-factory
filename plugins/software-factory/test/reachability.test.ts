@@ -29,6 +29,8 @@ const ALLOWLIST: Record<string, string> = {
     "bootstrap entrypoint scripts/promote.ts runs from the tree, not imported by production",
   "src/cli/commands/bootstrap-dispatch.ts":
     "bootstrap entrypoint scripts/bootstrap-dispatch.ts runs from the tree, not imported by production",
+  "src/xml2js.d.ts":
+    "ambient typings for the untyped xml2js dependency; declares types only, never imported at runtime",
   "src/cli/commands/shakedown.ts":
     "bootstrap entrypoints scripts/shakedown-*.ts run from the tree, not imported by production",
 };

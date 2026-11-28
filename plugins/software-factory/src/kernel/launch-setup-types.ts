@@ -8,6 +8,7 @@ export interface LaunchSetup {
   repoRoot: string;
   configs: KernelRuntime["configs"];
   paths: KernelRuntime["paths"];
+  repoPaths: KernelRuntime["repoPaths"];
 }
 
 export interface PreparedLaunch {

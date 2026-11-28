@@ -17,7 +17,7 @@ import {
   configFilePaths,
   loadConfigs,
   packageRoot,
-  resolveGoalPaths,
+  resolveGoalRepos,
   resolveStopFile,
   toLimits,
 } from "./config.js";
@@ -48,7 +48,7 @@ import { installRunLogTee, openRunLog } from "./run-log.js";
 import { createLaunchSessions } from "./sessions.js";
 import { createDrainController, type DrainController } from "./signals.js";
 import { createArtifactStore } from "./store-backend.js";
-import type { KernelRuntime } from "./types.js";
+import type { KernelRuntime, RepoConfig } from "./types.js";
 import { BaseFollowConflictError } from "./worktree.js";
 import type { LaunchSetup, PreparedLaunch } from "./launch-setup-types.js";
 export type { PreparedLaunch } from "./launch-setup-types.js";
@@ -86,7 +86,7 @@ function resolveLaunch(opts: RunGoalOptions): LaunchSetup {
     onInfra: opts.onInfra,
     runConfigPath: opts.runConfigPath,
   });
-  const paths = resolveGoalPaths(configs, repoRoot, opts.goal);
+  const { paths, repoPaths } = resolveGoalRepos(configs, repoRoot, opts.goal);
   // First: everything below writes to disk, and a full tmp filesystem must
   // read as infrastructure loss, not as a failure of the work.
   const headroom = tmpHeadroom(
@@ -95,7 +95,7 @@ function resolveLaunch(opts: RunGoalOptions): LaunchSetup {
     toLimits(configs).minTmpFreeBytes ?? DEFAULT_MIN_TMP_FREE_BYTES,
   );
   if (!headroom.ok) throw new LaunchError(headroom.cause);
-  return { repoRoot, configs, paths };
+  return { repoRoot, configs, paths, repoPaths };
 }
 
 async function openStore(
@@ -154,6 +154,21 @@ async function buildHarnesses(
   });
 }
 
+/** One Repo per goal path, same order (the manifest repo first). */
+export function repoInstances(
+  repoPaths: KernelRuntime["repoPaths"],
+  identity: RepoConfig["identity"],
+): readonly Repo[] {
+  return repoPaths.map(
+    (entry) =>
+      new Repo({
+        mainRoot: entry.repoRoot,
+        worktreeRoot: entry.worktreeRoot,
+        identity,
+      }),
+  );
+}
+
 async function buildRuntime(
   opts: RunGoalOptions,
   setup: LaunchSetup,
@@ -161,15 +176,14 @@ async function buildRuntime(
   harnesses: Record<string, Harness>,
   checked: PreflightResult,
 ): Promise<KernelRuntime> {
-  const { repoRoot, configs, paths } = setup;
+  const { repoRoot, configs, paths, repoPaths } = setup;
+  const repos = repoInstances(repoPaths, configs.repo.identity);
   return {
     paths,
     configs,
-    repo: new Repo({
-      mainRoot: repoRoot,
-      worktreeRoot: paths.worktreeRoot,
-      identity: configs.repo.identity,
-    }),
+    repo: repos[0]!,
+    repos,
+    repoPaths,
     store,
     harnesses: new Map(Object.entries(harnesses)),
     prompts: loadPrompts(configs.process, repoRoot, {

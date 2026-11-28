@@ -125,6 +125,8 @@ export type ParkRoutes = Partial<Record<CauseKind, ParkRouteConfig>>;
 
 export interface RepoConfig {
   baseBranch: string;
+  /** Repo-relative repo XML manifest naming the project's repos; absent is the one-repo project. */
+  manifest?: string;
   /** Goal directories live at <repo>/<artifactRoot>/<goal> unless a backend names another root. */
   artifactRoot: string;
   /** How artifacts are stored; absent reads as the plain folder backend. */
@@ -407,7 +409,12 @@ export interface InfraHandlingState {
 export interface KernelRuntime {
   paths: GoalPaths;
   configs: ConfigBundle;
+  /** The manifest repo: its goal paths are `paths`, and it is `repos[0]` and `repoPaths[0]`. */
   repo: Repo;
+  /** Every repo the manifest names, the manifest repo first. */
+  repos: readonly Repo[];
+  /** Each repo's goal paths, aligned with `repos`; `repoPaths[0]` is `paths`. */
+  repoPaths: readonly GoalPaths[];
   store: ArtifactStore;
   harnesses: ReadonlyMap<string, Harness>;
   prompts: PromptLibrary;

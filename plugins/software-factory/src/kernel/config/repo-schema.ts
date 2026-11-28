@@ -92,6 +92,8 @@ const parkRouteSchema = z
 export const repoConfigSchema = z
   .object({
     baseBranch: z.string().min(1).default("main"),
+    /** Repo-relative path to a repo XML manifest; projects are checkouts beside the manifest repo. */
+    manifest: worktreePath("repo manifest").optional(),
     artifactRoot: z.string().min(1).default(".factory/artifacts"),
     /** Artifact backend by name; absent keeps the plain gitignored folder. */
     artifacts: z

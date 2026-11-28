@@ -271,14 +271,17 @@ export async function makeRuntime(
   const paths = resolveGoalPaths(configs, repo.dir, goal);
   const store = createArtifactStore(paths, configs.process.taskTypes);
   await store.ensureLayout();
+  const repoInstance = new Repo({
+    mainRoot: repo.dir,
+    worktreeRoot: paths.worktreeRoot,
+    identity: configs.repo.identity,
+  });
   const runtime: KernelRuntime = {
     paths,
     configs,
-    repo: new Repo({
-      mainRoot: repo.dir,
-      worktreeRoot: paths.worktreeRoot,
-      identity: configs.repo.identity,
-    }),
+    repo: repoInstance,
+    repos: [repoInstance],
+    repoPaths: [paths],
     store,
     harnesses: new Map(Object.entries(harnesses)),
     prompts: loadPrompts(configs.process, repo.dir, {

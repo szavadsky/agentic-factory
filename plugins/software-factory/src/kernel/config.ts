@@ -14,6 +14,7 @@ export {
   configFilePaths,
   processFilePath,
 } from "./config/load.js";
+export { resolveRepoManifest } from "./config/manifest.js";
 
 export { loadConfigs, loadProcessConfig, loadRunConfig } from "./config/run.js";
 export {
@@ -24,3 +25,4 @@ export {
   resolveStopFile,
   toLimits,
 } from "./config/paths.js";
+export { resolveGoalRepos } from "./config/repos.js";

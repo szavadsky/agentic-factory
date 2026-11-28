@@ -148,3 +148,8 @@ export type {
   RepoConfig,
   RunConfig,
 } from "./types/config.js";
+export type {
+  GoalRepoSet,
+  ManifestProject,
+  RepoManifest,
+} from "./types/repos.js";

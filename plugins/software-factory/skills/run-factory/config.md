@@ -14,6 +14,7 @@ commands and the gates every task branch runs.
 
 ```yaml
 baseBranch: main
+manifest: repos.xml      # optional; repo XML manifest naming the project's repos
 artifactRoot: .factory/artifacts
 identity: { name: Factory, email: factory@example.com }   # optional commit identity
 setup: [bun install]
@@ -93,6 +94,12 @@ parkRoutes:                                    # optional; the PM stall turn's p
   the PM's stall brief renders the repo's route for the park's cause, and a
   cause with no entry is the architect's (`leave`). The PM may choose any
   decision the park's records and branch support.
+- `manifest` names a repo XML file (the `manifest`/`remote`/`default`/`project`
+  subset) at a repo-relative path; projects are checkouts beside the manifest
+  repo and each gets the goal's `factory/<goal>` branch, while goal artifacts
+  stay in the manifest repo. The manifest repo must list itself as a project.
+  Elements and attributes outside the subset are config errors. Without a
+  manifest the project is the one repo.
 - `artifacts` selects the store by backend name, not by path:
 
   ```yaml
