@@ -43,16 +43,17 @@ Everything above **Mechanics** is intent: built and tested. **Mechanics** are de
 ## Actors
 
 - [[KernelCore]] The **kernel** (the script) is the key orchestration player, deterministic: it invokes harnesses with agents, reads and validates the structured artifacts agents prepare, checks user steers, executes the commands infra defines (setup, compile, lint, tests), commits and merges, and sets up and cleans worktrees. Parallel operations and rollbacks use git, git worktrees or a compatible faster alternative. Compact code is a goal, tests included — both size and run time.
-- [[ConfigurableArchitectFlow]] The **architect** (principal engineer) does only what a human architect does: turns intent into an actionable but directional plan — WHAT has to be done (subject to yet-unknowns) to bring the project to the state INTENT describes — building from scratch or evolving an existing codebase — without adding technical debt or quality issues, in roughly what order, with directional interfaces, key-algorithm direction, tradeoffs above task level, and how to act on concerns from engineers and steers from the user.
+- [[ConfigurableArchitectFlow]] The **architect flow** is a configurable flow of several agents, cheap and expensive, whose collective role is technical oversight of the project. It reports to the operator (human or agentic) the top-level remarkable concerns and traceable proof that the intent is implemented.
+    - Launched once per iteration, it depends on the reason for launch (initial, concerns, iteration done, steer, …) and covers context preparation, choosing the flow when several apply, the architect, subarchitects with their reviews, plan review, and extra agents (designer, security architect, functional safety, …). Code review is part of it (same context).
+- [[ArchitectRole]] At least one agent in the flow is a frontier model in the top technical oversight role; configuration may split the role across agents of the architect flow, and a saga splits it across subarchitects. The **architect** (principal engineer) does only what a human architect does: turns intent into an actionable but directional plan — WHAT has to be done (subject to yet-unknowns) to bring the project to the state INTENT describes — building from scratch or evolving an existing codebase — without adding technical debt or quality issues, in roughly what order, with directional interfaces, key-algorithm direction, tradeoffs above task level, and how to act on concerns from engineers and steers from the user.
     - Called with a prepared context pack; works agentically and subagentically — launching scouts/tasks and waiting for them is fine, with no limits. Subagents are the architect harness's own mechanism; the prompt stays generic (e.g. "explore with cheap subagents").
-    - Writes no code beyond key interfaces and no verbose documents: each architect produces one markdown plan, written for architect/reviewer friendliness and efficiency. Maintaining file schemas is not architect work.
-    - Unlike a human architect, an agentic one must build context (expensive), so it doubles as the high-level project reviewer — interfaces, key tests, edge-case handling, code compaction and readability of the net change since project start, not implementation details — and uses that to define the plan.
-    - The architect flow is launched once per iteration and is configurable: it depends on the reason for launch (initial, concerns, iteration done, steer, …) and covers context preparation, choosing the flow when several apply, the architect, subarchitects with their reviews, plan review, and extra agents (designer, security architect, functional safety, …). Code review is part of it (same context).
-- [[AdvisoryPlanReview]] The architect's plan is reviewed for impracticality, lack of clarity and rule violations — real bugs are not unusual even for task-tier reviewers. The reviewer's model (task tier or frontier) is set by config; its context is fresh. Plan review is part of the architecture flow in the factory config — e.g. several separate reviewers, or more than one architect turn when concerns are raised — and completes before the PM derives tasks.
+    - Writes no code beyond key interfaces and no verbose documents: each architect produces a markdown plan, plus the delivery status (see ArchTraceableDelivery), written for architect/reviewer friendliness and efficiency. Maintaining file schemas is not architect work.
+    - Unlike a human architect, an agentic one must build context (expensive), so it doubles as the high-level reviewer of the net change since project start — interfaces and edge-case handling, plus the project-type responsibilities under "Architect flow ownership" (for software: ArchClean, ArchCompact, ArchTest), not implementation details — and uses that to define the plan.
+- [[AdvisoryPlanReview]] In the default flow, the architect's output is reviewed for impracticality, lack of clarity and rule violations — real bugs are not unusual even for task-tier reviewers. The reviewer's model (task tier or frontier) is set by config; its context is fresh. Plan review is part of the architecture flow in the factory config — e.g. several separate reviewers, or more than one architect turn when concerns are raised — and completes before the PM derives tasks.
     - Findings: technical concerns and plan-and-dependencies notes. No last-call option (ship/park).
     - Advisory, not a veto: the author considers it across the full range — ignoring it on a factual judgement, clarifying or grounding the plan, or realizing "oops" and changing it. During self-improvement the architect samples whether the review was helpful (one issue caught earlier reduces work 10x).
     - Every review — plan or task — runs in a context different from the author's, even on a same-tier model.
-- [[PlanCompletenessChecker]] Once the plan exists, the **plan checker** — a task-level gatekeeper for the architect — decides whether the plan is complete or can still progress with net positive gain within the architect's technical direction. It verifies the plan's status against the repo, reading recorded gate results instead of running gates; it makes simple technical decisions on concerns and emits follow-up tasks (see ConcernsFunnel), which go back to execution, up to a configured number of rounds. The script calls it before every architect consult, also when nothing is parked, blocked or pending.
+- [[PlanCompletenessChecker]] Once the plan exists, the **plan checker** — a task-level gatekeeper for the architect — decides whether the plan is complete or can still progress with net positive gain within the architect's technical direction. It verifies the plan's status against the repo, reading recorded gate results instead of running gates; it makes simple technical decisions on concerns and emits follow-up tasks (see ConcernsFunnel), which go back to execution, up to a configured number of rounds. The script calls it before every architect consult, also when nothing is parked, blocked or pending. It judges plan items against the repo; intent coverage is the architect flow's delivery status (see ArchTraceableDelivery), neither the checker's nor the PM's concern.
 - [[PmAgent]] The **PM** is the orchestration paper-pusher, not technical and not a peer: it converts the plan into tasks in a DAG (see PlanToTaskReconciliation), owns artifacts, the DAG and the dispatch sets, moves and splits tasks beyond what mechanical orchestration handles, adds environment notes to task files (infra facts, known flakes, workarounds), repairs artifacts and figures out status when the kernel cannot, and triages steers. There is no PM/architect disagreement to resolve: the architect's intent governs.
 - [[GoalBranchAndSteward]] The goal branch `factory/<goal>` is cut from the repo's current branch at goal start into its own worktree; the user's checkout is never touched and the user keeps working. The goal branch may receive merges from outside the factory (user, operator); task branches are always cut from its tip. The **steward** is invoked when merges to it conflict or turn CI/CD red (see StewardMergeLadder). Self-build adds protection: the factory runs from the pinned build in a separate worktree (see BootstrapPinnedPromotion).
 - [[InfraAgent]] The **infra** agent runs in the ingestion flow and on infra failures.
@@ -71,36 +72,84 @@ Everything above **Mechanics** is intent: built and tested. **Mechanics** are de
     - The kernel launches a PM per top/sub architect, the task flows, plan checkers for the sub-intents applicable to the iteration, and the steward when needed. Steers propagate from the top PM to sub PMs (and sideways to their architects). Plan checkers run bottom-to-top.
     - Once pre-architect orchestration is exhausted, architects run in two passes: bottom-to-top finds what has been done and the gaps, follow-ups and debt; top-to-bottom defines what to do. The first iteration has only top-to-bottom, the last (done) only bottom-to-top, the ones in the middle both.
     - Architect and subarchitect prompts share their common portions — bounds, completeness check, plan format, granularity, debt and stop rules — as templating fragments. Each adds only what differs: its scope (goal or epic), whom it reports to, and launch-specific reminders.
-- [[SagaDepthAndLiveProof]] Hierarchy depth is bounded by config: one architect level is the norm, two the expected maximum. A subarchitect is split off only when the size/complexity of architecture context demands focus; until then the architect owns all planning and review down to task level. Untouched levels are not invoked. The split is the architect's call, prompt-based; past a configured number of tasks the prompt reminds him to consider a saga. Saga is proven with a live multi-epic goal.
+- [[SagaDepthAndLiveProof]] Hierarchy depth is bounded by config; two is the expected maximum. A subarchitect is split off only when the size/complexity of architecture context demands focus; until then the architect owns all planning and review down to task level. Untouched levels are not invoked. The split is the architect's call, prompt-based; past a configured number of tasks the prompt reminds him to consider a saga. Saga is proven with a live multi-epic goal.
 - [[SagaEscalationChain]] Strict chain: task-level concerns go to the architect responsible for that epic (epic→architect may be many-to-one). The subarchitect filters and consolidates escalations into one brief upward; implementers and reviewers never reach past their architect. The top architect (the goal's) is the root of the chain; at depth 1 it is the only architect.
     - Each subarchitect owns the status summary of its iteration. The architect register is maintained in the saga plan; the top architect may leave out an architect whose job is done.
-    - One script owns everything down to task level, task dispatch included — through a harness abstraction that knows each harness's capabilities and orchestrates the chain of architects accordingly (see OmpRpcAndAddressableSubarchitects). It does not drive every harness directly and uniformly.
+
+### Architect flow ownership
+
+- [[NotwithstandingModelCostOptimization]] The responsibilities below are allocated to one or more architect-grade models in the flow. Context preparation, fact discovery, etc. run on lower-grade models; reasoning and judgement on these responsibilities are always left to the architect. Task-tier deciders — the plan checker's simple technical decisions, the PM's park calls, reviewers, a task-tier plan reviewer (see ContextAndFocus) — act within the architect's direction; only the responsibilities below are reserved for architect grade.
+- [[ArchitecturalResponsibilitiesPrompt]] The requirements below are traced to the prompts and output shapes of the architect flow's agents.
+
+#### All projects
+
+- [[ArchDesign]] Decides what the delivery looks like (e.g. software layers, stack, report structure) within the scope of the intent and the project's constraints. Documents tradeoffs in the plan, and highlights tradeoffs, options and rationale in the plan and in the done remarks to the operator.
+- [[ArchPlanDeliveryAndMaintenance]] Produces and maintains the plan in two parts: the design — implementation flow, edge cases, architectural decomposition, milestones, scope, and blast radius during implementation — and per-milestone work bullets (see PlanToTaskReconciliation). It need not define exact tasks: the PM writes them from the bullets, and the relevant part of the design is carried into each task verbatim (see PlanToTaskReconciliation).
+- [[ArchTraceableDelivery]] Creates and maintains the **delivery status**: a markdown file beside the plan, one line per slug, read by the architect flow and the operator — not a PM or plan-checker concern. It maps each non-`ctxOnly` slug in the intent to at least one of:
+    - how it is already satisfied — key user-inspectable artifacts (front-facing interfaces, config files, test-case links with explanation);
+    - what is planned to satisfy it — telegraphically, the plan items addressing it (slugs and plan items are many-to-many: foundational layers and platform code trace many requirements);
+    - TBD, pending scope or uncertainty (spikes, foundational layers).
+    - A deterministic check flags unmapped slugs and planned entries naming plan items that no longer exist.
+    - In a saga, subarchitects own the rows of their epics' slugs: the top architect moves those rows into one delivery-status file per epic and leaves, for each moved slug, a summary row pointing at that file ("in <epic>: <status>"). The top architect summarizes; it does not maintain the moved rows.
+    - When the goal is declared done, every entry becomes how it is satisfied, plus the key decisions made.
+- [[ArchScopeFocus]] The architect stays aware of his scope and focus — codebase size, design complexity, etc. When the scope is large, he MUST use at least one of:
+    - define a subsystem/epic architect and use the saga flow (up to the configured recursion limit, default 1 — hierarchy depth 2, see SagaDepthAndLiveProof);
+    - list some slugs as TBD (a comma-separated list is enough), pending foundation layers or spike research.
+- [[UncertaintyHandling]] Where an uncertainty, open option, research question or PoC might materially change the tradeoff analysis, the architect leaves the affected slugs TBD: they do not merely depend on other tasks; they require the architect's adjudication.
+
+#### Software development projects
+
+A project-type prompt fragment, selected by the process config and shipped as the default for software delivery; the base architect prompt carries nothing software-specific (see DomainAgnosticFlows). The architect flow detects every needed improvement within the intent's scope and reflects it in the plan:
+
+- [[ArchClean]] Clean code.
+- [[ArchCompact]] Compact code, tests included; reuse opportunities.
+- [[ArchTest]] Tests: meaningful testing of observable behavior and of non-trivial internal behavior.
+- [[ArchStack]] Stack and CI/CD.
+- [[ArchFastCICD]] Scope of checks; optimizing checks and builds to avoid wasted time.
 
 ### Overall flow
 
-- [[ctxOnly:OverallFlowDiagram]] Idempotent state is stored so the run can restart at any time.
+- [[ctxOnly:OverallFlowDiagram]] Idempotent state is stored so the run can restart at any time. Steers, infra failures and launch bounds enter from the side; the architect flow is drawn separately below.
 ```mermaid
 flowchart TD
-    launch["launch"] --> preflight["pre-flight: config schemas, aliases"]
-    preflight --> recover["recover: relaunch agents stopped mid-flight with resume prompt; PM repairs unreadable YAML"]
+    launch(["launch"]) --> preflight["pre-flight: config schemas and consistency, alias and harness probes"]
+    preflight --> recover["recover: relaunch agents stopped mid-flight with a resume prompt; PM repairs unreadable artifacts"]
     recover --> isnew{"new goal?"}
     isnew -- "no: resume where stopped" --> waves
-    isnew -- yes --> ingest["ingestion flow: goal branch, triage, infra, context pack, code map, extra steps"]
+    isnew -- yes --> ingest["ingestion flow: goal branch and worktree, front triage and context pack, infra commands, scouts and slug annotation (bigger), extra steps"]
     ingest --> cls{"triage class"}
-    cls -- trivial --> trivial["front agent implements"] --> done(["done"])
-    cls -- task --> task["task flow: implement, QA, review"] --> merge1["merge"] --> done
-    task -- upscope --> arch
-    cls -- bigger --> arch["architect flow: pack, architect + subarchitects, plan review, architect return"]
-    arch --> pm["PM: plan to task files, DAG, waves"]
-    pm --> waves["waves: task flows in worktrees; gates keyed by tree; steers read between turns"]
-    waves --> steward["tasks merge one at a time as they pass; end of wave: steward only on conflicts or red goal branch"]
+    cls -- trivial --> trivial["front implements in the same session"] --> done(["done"])
+    cls -- task --> task["task flow: implement, QA, review"] -- "in scope" --> merge1["merge"] --> done
+    task -- "out of scope: upscope" --> arch
+    cls -- bigger --> arch[["architect flow"]]
+    arch -- "goal done / blocked on user" --> stop(["stop: remarkables and delivery status to the operator"])
+    arch -- continue --> pm["PM: plan to task files, DAG, dispatch sets"]
+    pm --> waves["waves: task flows in worktrees; branch sync before each turn; gates keyed by tree; concerns funnel up"]
+    waves --> steward["tasks merge one at a time as they pass; wave end: steward only on a conflict or a red goal branch"]
     steward --> left{"dispatchable work left?"}
     left -- yes --> waves
     left -- no --> parks["PM decides parks and blocking concerns"]
     parks --> checker{"plan checker"}
-    checker -- "progress: extra tasks" --> waves
+    checker -- "progress: follow-up tasks" --> waves
     checker -- "architect: next iteration" --> arch
-    arch -- "goal done / blocked on user" --> stop(["stop"])
+    steer[/"steer in the mailbox"/] --> triage["PM triage: task or spike, intent edit, hold for the architect, urgent drain"]
+    triage -- "task / spike" --> waves
+    triage -- "needs the architect" --> arch
+    infra[/"infra failure"/] --> infraag["infra agent: infra or really red; fix the cause or prescribe handling"] --> waves
+    bound[/"launch bound or stop file"/] --> drain["drain: no new dispatch; in-flight work finishes"] --> stop
+```
+```mermaid
+flowchart LR
+    reason{"launch reason: initial, concerns, iteration done, steer, relaunch"} --> prep["context prep, cheap: pack preparer or previous-run assessor"]
+    prep --> sr["optional: adversarial status review, architect-level"]
+    sr --> up["saga: subarchitects report bottom-up"]
+    up --> arch["architect: evaluate the repo against the intent; design and tradeoffs; plan; delivery status; done / blocked / continue"]
+    arch --> down["saga: subarchitects direct top-down"]
+    down --> rev["plan review: fresh context, advisory"]
+    rev -- "technical concerns" --> ret["architect return: mark findings, edit the plan"]
+    rev -- none --> pm(["PM derives tasks"])
+    ret --> pm
+    arch -- "done / blocked" --> stop(["stop"])
 ```
 - [[LaunchBoundsAndDrain]] A launch stops on: goal done | blocked on user | a launch bound — architect iterations, plan checker rounds, time, budget or subscription use | infra, unless launched to wait and retry | the stop file.
     - Launch bounds are launch arguments, with defaults in the local config. Optional per-iteration limits ($, subscription use, time) exist too.
@@ -119,8 +168,8 @@ flowchart TD
 - [[WaveScopeGuidance]] The architect predicts a reasonable scope per task — a prediction, not a fence. He does not prescribe which files to edit or LOC — a waste of his time, and the exact implementation may differ (upstream/downstream touch-ups). Specific references — a class, file, requirement, problem — are welcome in the plan. Within a wave, tasks have no logical dependencies and can reasonably run in parallel without likely substantial conflicts: adding to the same file is fine (the steward sorts it out); logical overlaps are undesirable. Between waves, tasks may depend on each other logically. Nothing enforces which files a task touches. Normal development.
 - [[StewardMergeLadder]] The script merges each task as soon as it passes, one at a time. At wave end the steward (merge agent) is involved only when a merge conflicted or the goal branch is red. It leaves the wave clean: merge, resolve conflicts, run CI/CD, fix the obvious, record concerns for the non-obvious, decide what to hold. DoD: branch state ready for the next wave; task status revised if unmerged. Tasks that did not merge are relaunched to port onto the new branch state. Conflicts are normal during development, sometimes logical (test failures). The steward is compacted at the end and relaunched as needed.
     - Merge ladder: the task-tier steward resolves trivial conflicts → the unresolvable goes to the architect with a pointer to the overall status plus the worktree and branch of the problematic item.
-- [[IdempotentCrashResume]] A launch after an interrupt (mid-iteration stop, quota, computer reboot) is a script relaunch: no architect, so no architect flow (no previous-run assessment); operator steers reach the PM as usual. If the resumed state is problematic, the script repairs it with an agentic PM turn and/or the plan checker, with a budget for extra retry.
-    - Relaunch is idempotent by the script: no agentic work moves files around between restarts. Agents stopped mid-flight are relaunched in their worktree with an extra prompt: "you were working on the task below, we had an unrelated technical problem, finish the task". The PM repairs artifacts the script cannot read (e.g. broken YAML).
+- [[IdempotentCrashResume]] A launch after an interrupt (mid-iteration stop, quota, computer reboot) is a resume: no architect, so no architect flow (no previous-run assessment); operator steers reach the PM as usual. If the resumed state is problematic, the script repairs it with an agentic PM turn and/or the plan checker, with a budget for extra retry.
+    - Resume is idempotent by the script: no agentic work moves files around between restarts. Agents stopped mid-flight are relaunched in their worktree with an extra prompt: "you were working on the task below, we had an unrelated technical problem, finish the task". The PM repairs artifacts the script cannot read (e.g. broken YAML).
 - [[DeliveryReminderEnforcement]] The kernel ensures every agent delivers. An agent that ends its turn without delivering is asked again, up to the configured number of reminders (default 1) — e.g. the architect: "You need to deliver. Specify actions, including spikes if needed to plan more, in the plan; or declare the goal done (if config allows it) or blocked, naming what must happen first." The ask is a prompt template from config; its shape depends on the agent.
     - A turn with no usage and no output is a technical glitch — retried or failed over; it spends no reminder and is never the task's failure.
 - [[ctxOnly:IterationRationale]] Why: too-tight scopes, no end-of-wave merging with repeat, and no plan status check before the architect cause rework and conflicts.
@@ -166,10 +215,11 @@ flowchart TD
 
 ### Schemas and plan
 
-- [[KernelSchemas]] The kernel reads and validates a fixed set of agent outputs: task file (`tasks/*.md` front matter), step outcome (`outcome.yaml`; QA has its own outcome schema), steer hold (`mailbox/holds/*.yaml`), triage class (`class.yaml`), infra commands and prescriptions (`infra.yaml`). The plan is markdown, no schema. Strict schema (tool/yield) only for small, simple outputs (see StructuredOutputChannels).
+- [[KernelSchemas]] The kernel reads and validates a fixed set of agent outputs: task file (`tasks/*.md` front matter), step outcome (`outcome.yaml`, one schema per role the kernel knows — architect, plan checker, plan review, PM, QA, review verdict, … — built as a hierarchy over a shared base, never copy-pasted; a step accepts only its role's fields), steer hold (`mailbox/holds/*.yaml`), triage class (`class.yaml`), infra commands and prescriptions (`infra.yaml`). The plan is markdown, no schema; the delivery status is markdown with a one-line-per-slug grammar the kernel checks (see ArchTraceableDelivery). Strict schema (tool/yield) only for small, simple outputs (see StructuredOutputChannels).
 - [[ArtifactValidationAndLsp]] Every agent that produces a schema-controlled file (PM, task reviewers, QA, …) has in its prompt a validation command (bun/npx, whatever) that checks what the kernel will check for that step, and LSP where the harness supports it. The kernel schemas are written out as JSON Schema, and one harness-agnostic LSP config for them is generated into the factory artifact folder — omp first, tested at least on omp. Every repair records its finding.
 - [[PlanToTaskReconciliation]] Plans are the architect's markdown, edited in place — never in flight; the architect owns them and never maintains schema-consistent files. A cheap PM turns the plan into task files, the DAG and the dispatch sets, interpreting the architect's bullet-point vision into a more formal shape — splitting and merging tasks as formalization requires. Never force whole-plan re-issue through a strict schema.
-    - A plan bullet carries what only the architect can say — what, why, done-when, plus interface or approach where he has a direction; the PM writes the rest.
+    - The plan has two parts: the design and the work bullets (see ArchPlanDeliveryAndMaintenance). A work bullet carries what only the architect can say — slug, what, why, done-when, plus interface or approach where he has a direction; the PM writes the rest of the task.
+    - Design text reaches a task mechanically: the PM names what to include with selectors (sed-like ranges over the plan), the kernel extracts it into the task, and the PM validates the result. The PM may add its own note as an exception (e.g. a link to a spike's output, a concern); it never paraphrases the design.
     - Tasks are named by short immutable slugs. Reconcile is deterministic where it can be (done tasks frozen, rework as a new slug, pending tasks re-read at dispatch); the PM resolves what determinism cannot — missing branches, misplaced artifacts, ambiguous mappings. Diffing only informs the (compacted) PM of plan changes on later iterations; the diff library is the implementer's choice (id-keyed matching if arrays are compared; microdiff is index-based and fails that).
     - A task leaves only by an explicit decision of its owner (amend, cancel, replace, split); the plan carries open work; history stays in records and summaries.
 
@@ -250,7 +300,7 @@ flowchart TD
 
 ### Observability
 
-- [[StatusAndDashboard]] The user sees status — intent-wise what works / is not yet built / has friction, plus mechanical/technical concerns. Easily accessible, understandable, clickable. Status is mechanical (derived by the kernel) plus the PM's summary, written on his turns.
+- [[StatusAndDashboard]] The user sees status — intent-wise per slug from the delivery status (satisfied / planned / TBD) and where there is friction, plus mechanical/technical concerns. Easily accessible, understandable, clickable. Status is mechanical (derived by the kernel), plus the PM's summary written on his turns, plus the architect flow's report to the operator — summary, tradeoff highlights, key decisions and top concerns — rendered into the iteration summary and the dashboard; no separate report.
     - A high-quality HTML dashboard (reputable JS/CSS frameworks to minimize organic code) efficiently presents mechanical status, costs and intent completion: either html/json files updated by the kernel at least after each agent launch or finish, or an HTTP server on localhost that supports parallel builds (e.g. different ports). As much "use", not build, as possible. Library files are vendored next to the dashboard in the artifact folder and linked locally. The dashboard reports what is available — tokens, turns, $ where reported; relative weights (see ModelEconomics) are for analysis.
 - [[UsageAndPriceTracking]] Measure work and usage where feasible and not burdensome: per-model token use (assume the prefix is cached when not reported separately), number of turns, and work done — edits, test runs, etc. Be realistic about what can be counted: ACP reports context used/size and an optional cumulative cost (`usage_update`); token splits stay harness-specific, and OpenCode Go does not report subscription costs. Exact cost accounting is not a goal beyond analysis during the self-improvement build, to make sure nothing is wasted; subscription subsidies, street pricing and local hosting alter the cost structure anyway. Where a price is needed, it comes from the harness or from OpenRouter, with a local cache; nothing is hardcoded. Reported cost misleads: the Claude subscription reports about list price while its real subsidy is ~30x, agy's is ~300x, and OpenCode Go sometimes reports 0, so a reported cost ratio is not a good indicator.
 - [[WastedTurnTracking]] A turn whose change is implemented and then rebutted after review/QA is NOT wasted — that is the accepted tax for quality, compactness and readability; fully rebutted reviews are accounted separately. A turn IS wasted when the implementer completely fails (tokens spent, nothing lands), the agent does the job but the structure fails it (protocol, containment, outcome channel), or flaky tests cause an incorrect rejection. Wasted turns are investigated by spikes and their root causes addressed.
@@ -259,7 +309,7 @@ flowchart TD
 - [[KernelCliCommands]] The kernel CLI is self-documented and covers whatever efficient operation requires: project status with schema-defined output (JSON/YAML), queries over kernel records, artifact cleanup, stats and cost extraction, log level, etc. It checks if config changed and reloads before each turn.
 - [[Traceability]] The intent given to the kernel is an `.md` file.
     - For bigger goals, each separately analyzable slice is marked with a unique slug — `[[SliceSlug]]`, or `[[ctxOnly:SliceSlug]]` for context — in a subsection heading or at the beginning of a paragraph. Missing annotation is noted during triage and the intent is edited in place (dedicated agent).
-    - The architect flow — the architect, the reviewer or dedicated agents, supported by a deterministic check/reminder — reviews delivery against what is required and writes a "status footnote to the plan": for each slug, either key user-inspectable artifacts (front-facing interfaces, config files, test-case links with explanation), or telegraphically how/what tasks address it (intent slugs and tasks are many-to-many: foundational layers and platform code trace many requirements), or TBD (spikes, foundational layers).
+    - The architect flow — the architect, the reviewer or dedicated agents — reviews delivery against each slug and maintains the delivery status (see ArchTraceableDelivery).
 
 ### Harnesses, quota and fallback
 
@@ -268,7 +318,7 @@ flowchart TD
 - [[AcpxDefaultAndAdapterPolicy]] Everything without a justified custom adapter goes through ACP, with acpx (headless ACP client, persistent sessions, embeddable runtime) as the generic access layer; reaching Claude Code and Codex through ACP adapters is fine. A custom adapter only when the harness offers substantially more than ACP exposes — omp is that case (RPC, yield, compaction, overlays). Never a bespoke CLI wrapper for what the protocol already covers.
     - acpx is the enabler of agnosticism: an acpx-compatible harness is added by configuration alone (acpx naming and opaque config), with no code change. Where acpx already supports a harness through a built-in adapter, an existing custom adapter needs a solid recorded justification — what it provides that acpx does not — or the harness moves to the generic acpx path.
     - A direct layer for an acpx harness (e.g. for native structured output in Claude Code and Codex) is built only on measured evidence that ACP loses something needed.
-- [[OmpRpcAndAddressableSubarchitects]] omp RPC (JSONL) is far more capable than ACP: compact, fork, subagent steering/IRC, host tools. Special-case it; with omp as the architecture harness, subarchitects can be subagents reachable through IRC — one strategy of the capability-aware layer, still owned by the script.
+- [[OmpRpcAndAddressableSubarchitects]] omp RPC (JSONL) is far more capable than ACP: compact, fork, subagent steering/IRC, host tools. Special-case it; with omp as the architecture harness, subarchitects can be subagents reachable through IRC — one strategy of the harness abstraction, which knows each harness's capabilities and orchestrates the chain of architects accordingly; the script still owns it.
     - A subarchitect on omp must be an explicitly defined agent, not an anonymous subagent call — a transient plugin whose prompt is rendered by the templating engine, carrying the tools to spawn scouts and tasks. Being defined makes it addressable: the script reaches it over IRC by agent name, steers it, and records its turns and spawns like any other step. Anonymous one-shot subagents give no handle, no steering, no record.
 - [[QuotaPoolExhaustion]] The factory is quota aware: a task bound to a subscription falls back to other providers per config, or is postponed. If the retry time can be extracted deterministically from the harness, it is used; if not, the pool stays exhausted for the retry interval set per subscription in the local config (e.g. 6h), then one probe.
     - Quota is a state of the subscription pool, not of an alias: once a pool answers "quota", every alias drawing on it treats it as exhausted until the configured retry. Subscriptions are named in the run configs; the exhausted state is kept per pool, across aliases and across launches.
@@ -322,7 +372,7 @@ flowchart TD
 
 - [[FactoryPluginDelivery]] The factory is a plugin with a skill "run factory": where to put the intent, how to configure, what to launch, what to see, where the user sees the HTML; kernel and config are skill resources. Harness agnostic: Claude Code plugin manifest format and SKILL.md skills.
 - [[PromptGuide]] The skill's config guide explains how to change prompts in config and overlay them (see PromptOverlay).
-- [[RootReadme]] A root `README.md`, absolute minimum: what it is, how to install, pointers to the skill and docs. The factory's own reference docs live in the skill's resource files, not in a long plugin README.
+- [[RootReadme]] A root `README.md`, absolute minimum: what it is, how to install, pointers to the skill and docs. The factory's own reference docs live in the skill's resource files, not in a long plugin README. Principles and their rationale live only in INTENT: no second principles document that can drift from it.
 - [[SelfImprovementPlugin]] The repo contains an extra self-improvement plugin: the bootstrap-specific, reusable part (flows) plus a skill for the self-improvement runner; machine-specific config (harnesses, subscriptions, folders, sandbox) only as an example.
 - [[RepoFactoryConfig]] The repo has its own factory config — commented, as an example (repo-specific layer).
 - [[ContributingDoc]] A minimum `CONTRIBUTING.md` — short, not bloated.
@@ -346,7 +396,7 @@ flowchart TD
     - ComputerUse: same as Normal, with an extra agent for browser tests.
     - trivial — one-off assignment requiring no review, e.g. rollback.
     - noqa\* — implementer + reviewer (docs only, no functional changes).
-- [[SelfBuildArchitectFlowRotation]] Rotate between architect flows: one where the architect owns overall status, and one where a separate dedicated agent (still architect-level) adversarially reviews status and the architect takes it as input and adjudicates.
+- [[SelfBuildArchitectFlowRotation]] Rotate between architect flows: one where the architect owns overall status, and one where separate dedicated agents (still architect-level) adversarially review the status and the codebase, and the architect takes their review as input and adjudicates.
 
 ## Mechanics
 
@@ -357,6 +407,8 @@ flowchart TD
 
 - **Goal**: one intent, one directory; relaunching the same directory is "the same goal".
 - **Launch**: one run of the script, within its bounds (see LaunchBoundsAndDrain).
+- **Resume / relaunch**: a resume continues an interrupted iteration with no architect (see IdempotentCrashResume); a relaunch is a new launch on an existing goal that starts at a boundary, where the architect's consult first reviews debt (see DoneCriteriaAndDebtTracking).
+- **Delivery status**: the architect flow's per-slug map of the intent to how it is satisfied, planned or TBD (see ArchTraceableDelivery).
 - **Iteration**: one architect plan and its implementation (see IterationAndCheckerLoops).
 - **Saga / epic / task**: a task is one implementer session's worth (a story) and the unit of worktree, review and merge; an epic is a coherent part owned by one architect — the unit of architecture context; a saga is a goal with several epics.
 - **Milestone**: a demoable, checkable achievement; the logical flow of development.

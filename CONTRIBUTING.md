@@ -2,7 +2,7 @@
 
 An agentic software factory: an orchestration layer above coding harnesses.
 The product lives in `plugins/software-factory` (TypeScript, Bun). Read
-`docs/ideology.md` before changing design, `INTENT.md` for the binding intent,
+`INTENT.md` — the binding intent and its rationale — before changing design,
 and `bootstrap/SELF-IMPROVE.md` for the operator runbook.
 
 ## Setup

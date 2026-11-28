@@ -10,6 +10,6 @@ The product is [plugins/software-factory](plugins/software-factory/README.md)
 [run-factory skill](plugins/software-factory/skills/run-factory/SKILL.md).
 
 - [docs/pitch.md](docs/pitch.md) — the problem and the actors.
-- [docs/ideology.md](docs/ideology.md) — the principles behind the design.
+- [INTENT.md](INTENT.md) — the binding intent and the principles behind the design.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — setup, gates and conventions.
 - [LICENSE](LICENSE) — MIT.
