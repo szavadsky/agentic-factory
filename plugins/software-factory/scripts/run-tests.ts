@@ -20,6 +20,7 @@ import path from "node:path";
 import {
   failedFiles,
   failedTests,
+  mergeJunitReports,
   parseJunit,
   type ParsedJunit,
 } from "../src/core/checks/junit.js";
@@ -80,6 +81,7 @@ interface RunResult {
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "factory-tests-"));
 const timingsPath = path.join(tmpDir, "timings.json");
+const retryJunitPath = path.join(tmpDir, "retry-junit.xml");
 /**
  * Where this run writes its JUnit report. A gate that declares
  * `format: { junit: ... }` passes the absolute path in the environment; the
@@ -153,10 +155,15 @@ function runBun(argv: string[]): Promise<RunResult> {
 
 /** The report the one retry wrote, so a flake that passed no longer reads red. */
 function rerunRed(red: readonly string[]): number | null {
-  fs.rmSync(junitPath, { force: true });
+  fs.rmSync(retryJunitPath, { force: true });
   return spawnSync(
     "bun",
-    ["test", "--reporter=junit", `--reporter-outfile=${junitPath}`, ...red],
+    [
+      "test",
+      "--reporter=junit",
+      `--reporter-outfile=${retryJunitPath}`,
+      ...red,
+    ],
     { stdio: "inherit", env: testEnv() },
   ).status;
 }
@@ -172,7 +179,20 @@ try {
         console.log(
           `tests gate: run red; re-running ${red.length} failed file(s) once: ${red.join(", ")}`,
         );
-        if (rerunRed(red) !== 0) {
+        const retryStatus = rerunRed(red);
+        if (fs.existsSync(retryJunitPath)) {
+          // A green retry must not drop the sweep's other tests; a still-red
+          // file is reported from its retry.
+          fs.writeFileSync(
+            junitPath,
+            mergeJunitReports(
+              fs.readFileSync(junitPath, "utf8"),
+              fs.readFileSync(retryJunitPath, "utf8"),
+              red,
+            ),
+          );
+        }
+        if (retryStatus !== 0) {
           failed = true;
           break;
         }

@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { parseJunit } from "../../src/core/checks/junit.js";
 
 const RUNNER = path.resolve(import.meta.dir, "../../scripts/run-tests.ts");
 const WALL = /^tests gate: wall \d+(?:\.\d+)?s \(/m;
@@ -150,6 +151,56 @@ describe("tests gate runner", () => {
       // The first run's report was red; the retry passed and replaced it, so a
       // kernel reading the declared path sees the gate's final colour.
       expect(fs.readFileSync(report, "utf8")).not.toContain("<failure");
+    } finally {
+      fs.rmSync(report, { force: true });
+    }
+  });
+
+  it("merges the retry's cases into the sweep report", () => {
+    fs.writeFileSync(path.join(root, "flaky-once.marker"), "once\n");
+    const report = path.join(root, "merged-junit.xml");
+    const merged = run(root, ["green.test.ts", "flaky.test.ts"], {
+      FACTORY_JUNIT_PATH: report,
+    });
+    try {
+      expect(merged.code).toBe(0);
+      expect(merged.output).toContain("re-running 1 failed file(s) once");
+      const xml = fs.readFileSync(report, "utf8");
+      expect(xml).toContain('file="green.test.ts"');
+      expect(xml).toContain('name="passes"');
+      expect(xml).toContain('file="flaky.test.ts"');
+      expect(xml.match(/name="fails once"/g) ?? []).toHaveLength(1);
+      expect(xml).not.toContain("<failure");
+      expect(xml).toContain('tests="2"');
+      expect(xml).toContain('failures="0"');
+    } finally {
+      fs.rmSync(report, { force: true });
+    }
+  });
+
+  it("takes a still-red file's cases from the retry and keeps the sweep's green tests", () => {
+    fs.writeFileSync(path.join(root, "flaky-once.marker"), "once\n");
+    const report = path.join(root, "still-red-junit.xml");
+    const stillRed = run(
+      root,
+      ["green.test.ts", "red.test.ts", "flaky.test.ts"],
+      {
+        FACTORY_JUNIT_PATH: report,
+      },
+    );
+    try {
+      expect(stillRed.code).not.toBe(0);
+      expect(stillRed.output).toContain("re-running 2 failed file(s) once");
+      const xml = fs.readFileSync(report, "utf8");
+      const cases = parseJunit(xml)
+        .cases.map((entry) => `${entry.file}:${entry.name}:${entry.status}`)
+        .sort();
+      expect(cases).toEqual([
+        "flaky.test.ts:fails once:pass",
+        "green.test.ts:passes:pass",
+        "red.test.ts:fails:fail",
+      ]);
+      expect(xml).toContain('failures="1"');
     } finally {
       fs.rmSync(report, { force: true });
     }
