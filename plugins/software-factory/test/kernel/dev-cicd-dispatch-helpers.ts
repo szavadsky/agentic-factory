@@ -110,3 +110,29 @@ export function handleStandardTaskStep(
   }
   return fakeTurnResult(req);
 }
+
+/** A focused tests runner that logs cwd, argv and the report path per call and exits by plan. */
+export function writeFocusedRunner(
+  repo: ReturnType<typeof setupFlowRepo>["repo"],
+  opts: { log: string; counter: string; mode: "green" | "red-first" | "red" },
+): void {
+  const exit =
+    opts.mode === "red"
+      ? "1"
+      : opts.mode === "red-first"
+        ? "runs === 0 ? 1 : 0"
+        : "0";
+  repo.writeFile(
+    "scripts/run-tests.ts",
+    [
+      'import fs from "node:fs";',
+      `const counter = ${JSON.stringify(opts.counter)};`,
+      `const log = ${JSON.stringify(opts.log)};`,
+      'const runs = fs.existsSync(counter) ? Number(fs.readFileSync(counter, "utf8")) : 0;',
+      "fs.writeFileSync(counter, String(runs + 1));",
+      'fs.appendFileSync(log, process.cwd() + "|" + process.argv.slice(2).join(",") + "|" + (process.env.FACTORY_JUNIT_PATH ?? "") + "\\n");',
+      `process.exit(${exit});`,
+    ].join("\n"),
+  );
+  repo.commit("add focused tests runner");
+}

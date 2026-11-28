@@ -113,7 +113,11 @@ export const repoConfigSchema = z
       .optional(),
     identity: identitySchema.optional(),
     setup: z.array(z.string().min(1)).default([]),
-    /** Commands the kernel runs when a dev turn raises a goal-branch CI/CD concern. */
+    /**
+     * Commands run on a dev-raised goal-branch CI/CD concern; absent, a
+     * `flaky` concern is re-run by the kernel in the raising worktree and a
+     * missing worktree or another kind stops the launch.
+     */
     devPipeline: z
       .union([
         z

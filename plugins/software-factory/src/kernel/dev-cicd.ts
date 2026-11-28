@@ -7,6 +7,7 @@ import {
   DEV_PIPELINE_STEP,
   type DevPipelineRunResult,
 } from "./dev-cicd-types.js";
+import { recoverFlakyConcern } from "./dev-cicd-flaky.js";
 import { fencedOutcome } from "./outcome.js";
 import { scriptMeta } from "./record.js";
 import {
@@ -219,9 +220,40 @@ export async function resolveConcernWorktree(
   return wt;
 }
 
+/** Runs the configured commands in order; the first failure names its command. */
+async function runPipelineCommands(
+  runtime: KernelRuntime,
+  commands: readonly string[],
+  worktree: string,
+  env: Record<string, string>,
+  timeoutSec: number,
+): Promise<{ outputs: string[] } | { error: string }> {
+  const outputs: string[] = [];
+  for (const cmd of commands) {
+    const res = await runProcess({
+      cmd,
+      cwd: worktree,
+      envAllowlist: runtime.configs.run.envAllowlist,
+      env,
+      timeoutSec,
+    });
+    if (res.stdout.trim().length > 0) outputs.push(res.stdout);
+    if (res.aborted) return { error: `devPipeline command aborted: ${cmd}` };
+    if (res.timedOut) return { error: `devPipeline command timed out: ${cmd}` };
+    if (res.code !== 0) {
+      const detail =
+        res.stderr.trim() || res.stdout.trim() || `exit ${res.code}`;
+      return { error: `devPipeline failed (${cmd}): ${detail}` };
+    }
+  }
+  return { outputs };
+}
+
 /**
  * Runs the configured `repo.devPipeline` commands inside the raising turn's
  * worktree and records the pipeline outcome back onto a `dev-pipeline` record.
+ * A `flaky` concern with no `repo.devPipeline` is re-run by the kernel in the
+ * raising worktree; green closes it and red routes it to the architect.
  */
 export async function runDevPipeline(
   runtime: KernelRuntime,
@@ -244,8 +276,8 @@ export async function runDevPipeline(
     return { record, ok: false, error: message };
   };
 
-  const commands = runtime.configs.repo.devPipeline;
-  if (!commands || commands.length === 0) {
+  const commands: readonly string[] = runtime.configs.repo.devPipeline ?? [];
+  if (commands.length === 0 && concern.kind !== "flaky") {
     return finishError(
       `repo.devPipeline is not configured to handle ${concern.kind} CI/CD concern on "${concern.slug}"`,
     );
@@ -266,6 +298,36 @@ export async function runDevPipeline(
   const timeoutSec = runtime.limits.turnMinutes
     ? runtime.limits.turnMinutes * 60
     : Math.ceil(DEFAULT_TIMEOUTS.wallMs / 1000);
+
+  const finishPipeline = async (
+    outcome: DevPipelineOutcome,
+    summary: string,
+  ): Promise<DevPipelineRunResult> => {
+    const record = await turn.finish({
+      ok: true,
+      wallMs: Math.max(0, Date.now() - startedAt),
+      cicdPipeline: {
+        concernSeq: concern.concernSeq,
+        kind: concern.kind,
+        outcome,
+        summary,
+        worktree,
+      },
+    });
+    return { record, ok: true, outcome };
+  };
+
+  if (commands.length === 0) {
+    const recovered = await recoverFlakyConcern(
+      runtime,
+      concern,
+      worktree,
+      timeoutSec,
+    );
+    if ("error" in recovered) return finishError(recovered.error);
+    return finishPipeline(recovered.outcome, recovered.summary);
+  }
+
   const env: Record<string, string> = {
     FACTORY_CICD_CONCERN_KIND: concern.kind,
     FACTORY_CICD_CONCERN_SUMMARY: concern.summary,
@@ -275,44 +337,22 @@ export async function runDevPipeline(
     FACTORY_CICD_OUTCOME_PATH: turn.outcomePath,
   };
 
-  const outputs: string[] = [];
-  for (const cmd of commands) {
-    const res = await runProcess({
-      cmd,
-      cwd: worktree,
-      envAllowlist: runtime.configs.run.envAllowlist,
-      env,
-      timeoutSec,
-    });
-    if (res.stdout.trim().length > 0) outputs.push(res.stdout);
-    if (res.aborted) {
-      return finishError(`devPipeline command aborted: ${cmd}`);
-    }
-    if (res.timedOut) {
-      return finishError(`devPipeline command timed out: ${cmd}`);
-    }
-    if (res.code !== 0) {
-      const detail =
-        res.stderr.trim() || res.stdout.trim() || `exit ${res.code}`;
-      return finishError(`devPipeline failed (${cmd}): ${detail}`);
-    }
-  }
+  const run = await runPipelineCommands(
+    runtime,
+    commands,
+    worktree,
+    env,
+    timeoutSec,
+  );
+  if ("error" in run) return finishError(run.error);
 
-  const parsed = parseDevPipelineOutput(outputs.join("\n"), turn.outcomePath);
+  const parsed = parseDevPipelineOutput(
+    run.outputs.join("\n"),
+    turn.outcomePath,
+  );
   if ("error" in parsed) {
     return finishError(parsed.error);
   }
 
-  const record = await turn.finish({
-    ok: true,
-    wallMs: Math.max(0, Date.now() - startedAt),
-    cicdPipeline: {
-      concernSeq: concern.concernSeq,
-      kind: concern.kind,
-      outcome: parsed.outcome,
-      summary: parsed.summary,
-      worktree,
-    },
-  });
-  return { record, ok: true, outcome: parsed.outcome };
+  return finishPipeline(parsed.outcome, parsed.summary);
 }
