@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { runGoal } from "../../src/kernel/launch.js";
-import { cleanup, makeGoal, outcome } from "./e2e-helpers.js";
+import { cleanup, makeGoal, outcome, storeOf } from "./e2e-helpers.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
 import { testPriceSource } from "../helpers/price-source.js";
@@ -67,11 +67,7 @@ async function sweepTasksQuarantinesMalformedPart2(
 ) {
   expect(fs.existsSync(path.join(goal.tasksDir, "unconfigured.md"))).toBe(true);
 
-  const records = await createFolderStore(
-    goal.goalDir,
-    undefined,
-    {},
-  ).listRecords();
+  const records = await storeOf(goal).listRecords();
   const quarantineRecord = records.find((r) => r.step === "task-quarantine");
   expect(quarantineRecord).toBeDefined();
   expect(quarantineRecord?.iteration).toBeGreaterThanOrEqual(1);
@@ -185,7 +181,13 @@ function registerTaskReadPurePart3(): void {
 
       // Verify no records appended
       expect(
-        await createFolderStore(goal.goalDir, undefined, {}).listRecords(),
+        await createFolderStore(
+          goal.goalDir,
+          undefined,
+          {},
+          undefined,
+          goal.recordsDir,
+        ).listRecords(),
       ).toEqual([]);
 
       // Verify files in place

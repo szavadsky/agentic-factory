@@ -295,6 +295,11 @@ export interface RunConfig {
   };
   sessions: { dir: string; keepRuns: number; retention: CacheTtl };
   /**
+   * Kernel records root; empty resolves to `<worktreeRoot>/.records`, and a
+   * configured root gets the repository id appended.
+   */
+  records: { dir: string };
+  /**
    * Quota-pool cooldown: a quota stop's stated reset sets the pool's skip
    * window, capped by `maxResetMinutes` when set; without a stated reset the
    * window is the pool's `perSubscription` entry, else `resetMinutes` (default
@@ -343,10 +348,14 @@ export interface GoalRoots {
   repoRoot: string;
   worktreeRoot: string;
   sessionsDir: string;
+  /** Kernel record root, outside the repository and the agents' artifact tree. */
+  recordsRoot: string;
 }
 
 export interface GoalPaths extends GoalRoots {
   goalDir: string;
+  /** Kernel record directory: <recordsRoot>/<goal>, never under goalDir. */
+  recordsDir: string;
   goalCheckout: string;
   integrationBranch: string;
   /** The resolved artifact backend and the root holding every goal. */

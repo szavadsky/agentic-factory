@@ -1,8 +1,6 @@
 /** The durable run log's paths. */
 
 export interface RunLog {
-  /** Goal-relative path the dashboard links. */
-  rel: string;
-  /** Absolute file the tee appends to. */
+  /** Absolute file the tee appends to, under the records root outside the goal tree. */
   path: string;
 }

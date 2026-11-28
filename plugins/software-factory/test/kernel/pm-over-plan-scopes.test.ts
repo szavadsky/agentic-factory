@@ -46,6 +46,7 @@ function runtimeFor(fake: FakeHarness, root: string): KernelRuntime {
       planCheckRounds: 2,
     },
     sessions: { dir: "", keepRuns: 1, retention: "short" },
+    records: { dir: "" },
   };
   return {
     paths: {
@@ -55,6 +56,8 @@ function runtimeFor(fake: FakeHarness, root: string): KernelRuntime {
       integrationBranch: "factory/g",
       worktreeRoot: root,
       sessionsDir: path.join(root, "sessions"),
+      recordsRoot: path.join(root, "goal", "records"),
+      recordsDir: path.join(root, "goal", "records"),
       artifacts: { backend: "folder", root },
     },
     configs: { repo, process, run },

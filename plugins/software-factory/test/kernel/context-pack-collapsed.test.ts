@@ -20,7 +20,6 @@ function sectionPackInput(): ContextPackInput {
     checkout: "/wt/sections",
     integrationBranch: "factory/sections",
     headHash: "abcdef1234567890",
-    recordsDir: "/goal/records",
     tasksDir: "/goal/tasks",
     dataPath: "/goal/iterations/2/context-data.json",
     tasks,

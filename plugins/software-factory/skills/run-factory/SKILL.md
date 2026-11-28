@@ -108,8 +108,10 @@ bun bin/factory.ts status --repo "$REPO" --goal demo --json
 - A steer whose file starts with `urgent: true` frontmatter is not answered by
   the PM: dispatch stops starting new work, in-flight tasks finish, and the next
   consult reads it as `[urgent]`.
-- Failed turn: open its `records/<n>-…/` directory (`started.yaml`, `end.yaml`,
-  `outcome.yaml`, logs) before relaunching.
+- Failed turn: open its `<recordsRoot>/<goal>/<n>-…/` directory
+  (`started.yaml`, `end.yaml`, `outcome.yaml`, with `<recordsRoot>` defaulting
+  to `<worktreeRoot>/.records`) and `<recordsRoot>/<goal>/logs/run-<launch>.log`
+  before relaunching, or query records with `factory records`.
 - `factory records [--step <id>] [--role <role>] [--cause <kind>] [--iteration <n>] [--json]`
   queries those records; YAML by default, `--json` for a JSON array.
 - `factory validate [--run-config <file>] [<file>]` checks one

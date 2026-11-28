@@ -5,7 +5,6 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { formatCause } from "../../src/kernel/cause.js";
 import { PLAN_REVIEW_STEP } from "../../src/kernel/plan-review.js";
-import { createFolderStore } from "../../src/kernel/store.js";
 import {
   cleanup,
   expectDispatch,
@@ -14,6 +13,7 @@ import {
   outcome,
   scriptDigest,
   stateOf,
+  storeOf,
   writePlan,
 } from "./e2e-helpers.js";
 import { workCalls } from "./fake-defaults.js";
@@ -234,11 +234,7 @@ function deliveryGuardPart1() {
       );
       expect(summary).toContain("status: blocked-by-user");
       expect(summary).toContain("plan.md does not exist");
-      const records = await createFolderStore(
-        goal.goalDir,
-        undefined,
-        {},
-      ).listRecords();
+      const records = await storeOf(goal).listRecords();
       expect(records.some((r) => r.step === "pm")).toBe(false);
     } finally {
       cleanup(goal);
@@ -275,11 +271,7 @@ function deliveryGuardPart2() {
       );
       expect(summary).toContain("status: blocked-by-user");
       expect(summary).toContain("is unchanged since the turn started");
-      const records = await createFolderStore(
-        goal.goalDir,
-        undefined,
-        {},
-      ).listRecords();
+      const records = await storeOf(goal).listRecords();
       expect(records.some((r) => r.step === "pm")).toBe(false);
     } finally {
       cleanup(goal);
@@ -300,11 +292,7 @@ function deliveryGuardPart3() {
       expect(harness.calls[1]!.prompt).toContain(
         "You are the front. Your turn did not deliver its class, task, and pack.",
       );
-      const records = await createFolderStore(
-        goal.goalDir,
-        undefined,
-        {},
-      ).listRecords();
+      const records = await storeOf(goal).listRecords();
       expect(records.filter((r) => r.step === "architect")).toEqual([]);
       const summary = fs.readFileSync(
         path.join(goal.goalDir, "iterations/1/summary.md"),
@@ -336,7 +324,7 @@ async function storesCompactedRefReDerivesAfterPart1(
   });
 
   await expectLaunch(3, goal.repo, first);
-  const store = createFolderStore(goal.goalDir, undefined, {});
+  const store = storeOf(goal);
   const records = await store.listRecords();
   const architect = records.find((r) => r.step === "architect");
   expect(architect?.session?.compacted).toBe(true);
@@ -456,7 +444,7 @@ function registerArchitectSessionContinuityPart2(): void {
     try {
       await launchFirstCrossHarnessArchitect(goal);
 
-      const store = createFolderStore(goal.goalDir, undefined, {});
+      const store = storeOf(goal);
       const prior = (await store.listRecords()).find(
         (r) => r.step === "architect",
       )?.session;

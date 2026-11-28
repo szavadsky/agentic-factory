@@ -261,7 +261,6 @@ function contextPaths(input: ContextPackInput) {
     headHash: input.headHash,
     goalStartHash: input.goalStartHash ?? null,
     lastIterationHash: input.lastIterationHash ?? null,
-    records: input.recordsDir,
     tasks: input.tasksDir,
     previousSummary: input.previousSummary ?? null,
     previousWaste: input.previousWaste ?? null,

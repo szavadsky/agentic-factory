@@ -8,6 +8,7 @@ import {
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
+import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
@@ -164,10 +165,17 @@ describe("CLI stop-file scenario", () => {
       expect(
         called.filter((c) => c.startsWith("a:") || c.startsWith("b:")),
       ).toEqual(["a:implement"]);
+      const recordsDir = resolveGoalPaths(
+        loadConfigs(repo.dir),
+        repo.dir,
+        "demo",
+      ).recordsDir;
       const records = await createFolderStore(
         goalDir,
         undefined,
         {},
+        undefined,
+        recordsDir,
       ).listRecords();
       const aRecords = records.filter(
         (r) =>

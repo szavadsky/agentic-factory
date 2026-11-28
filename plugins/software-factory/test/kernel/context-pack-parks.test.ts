@@ -38,7 +38,6 @@ function parkedPackInput(): ContextPackInput {
     checkout: "/wt/parks",
     integrationBranch: "factory/parks",
     headHash: "abcdef1234567890",
-    recordsDir: "/goal/records",
     tasksDir: "/goal/tasks",
     tasks: parked,
     state: derive(parked, records),

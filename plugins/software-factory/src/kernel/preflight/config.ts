@@ -276,7 +276,7 @@ export function aliasContext(
   };
 }
 
-/** Writable-root checks for the scratch worktree root and the sessions dir. */
+/** Writable-root checks for the scratch worktree root, the sessions dir and the records root. */
 export async function rootFindings(
   roots: GoalRoots,
   files: ReturnType<typeof configFilePaths>,
@@ -303,6 +303,17 @@ export async function rootFindings(
     roots.sessionsDir,
     roots.repoRoot,
     sessionsProblem,
+  );
+  const recordsProblem = inside(roots.recordsRoot, roots.repoRoot)
+    ? undefined
+    : await writable(roots.recordsRoot);
+  rootFinding(
+    findings,
+    files.run,
+    "records.dir",
+    roots.recordsRoot,
+    roots.repoRoot,
+    recordsProblem,
   );
   return findings;
 }

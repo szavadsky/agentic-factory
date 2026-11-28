@@ -6,6 +6,7 @@ import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import { derive } from "../../src/kernel/derive.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
+import { goalStore } from "./resume-helpers.js";
 import { expectLaunch } from "./e2e-helpers.js";
 
 const ARCHITECT_PLAN = `# Milestone 1 — files
@@ -227,10 +228,10 @@ async function expectDerivedFromRecordsOnly(
   const paths = resolveGoalPaths(configs, repo.dir, "demo");
   expect(paths.goalDir).toBe(goalDir);
   for (const entry of fs.readdirSync(goalDir)) {
-    if (entry === "tasks" || entry === "records") continue;
+    if (entry === "tasks") continue;
     fs.rmSync(path.join(goalDir, entry), { recursive: true, force: true });
   }
-  const stripped = createFolderStore(goalDir, undefined, {});
+  const stripped = goalStore(goalDir);
   const derivedAgain = derive(
     await stripped.listTasks(),
     await stripped.listRecords(),
@@ -245,14 +246,14 @@ async function runScenario(): Promise<void> {
     scriptPlanning(first, goalDir, path.join(goalDir, "tasks"));
     await expectLaunch(3, repo, first);
 
-    let store = createFolderStore(goalDir, undefined, {});
+    let store = goalStore(goalDir);
     await expectFirstLaunch(store, repo, goalDir);
 
     const second = newHarness();
     scriptSecondLaunch(second, goalDir);
     await expectLaunch(0, repo, second);
 
-    store = createFolderStore(goalDir, undefined, {});
+    store = goalStore(goalDir);
     await expectSecondLaunch(store, goalDir);
     const after = derive(await store.listTasks(), await store.listRecords());
 

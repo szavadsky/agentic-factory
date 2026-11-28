@@ -62,9 +62,8 @@ it into the repository or a separate one). The goal name must be kebab-case.
   epics/<epic>.md             # one plan per architect scope
   class.yaml                  # the front's classification
   infra.yaml                  # the infra turn's gates, speeds and observed status
-  records/                    # one directory per settled step and round
   mailbox/{inbox,processed,outbox,holds}/
-  iterations/<n>/{context-pack.md,summary.md,metrics.yaml,intent-status.json}
+  iterations/<n>/{context-pack.md,summary.md,metrics.yaml,intent-status.json,plan-bullets.json}
   vendor/{pico.min.css,chart.umd.min.js}
   metrics.yaml
   status.json                 # machine-readable snapshot
@@ -235,7 +234,18 @@ register and keeps today's single-architect flow.
 
 ## Records
 
-`records/<NNNNN>-i<iteration>[-<slug>]-<step>-r<round>/` holds
+The records root defaults to `<worktreeRoot>/.records` (outside the goal's
+artifact tree) and is never committed by a git backend:
+
+```
+<records root>/<goal>/
+  goal.yaml                # names the goal directory this record tree belongs to
+  <NNNNN>-i<iteration>[-<slug>]-<step>-r<round>/
+  logs/run-<launch>.log    # the launch console tee
+  plan-sessions/<n>.json   # PM resume handles, out of the artifact tree
+```
+
+Each `<NNNNN>-i<iteration>[-<slug>]-<step>-r<round>/` directory holds
 `started.yaml` (written before the turn), `end.yaml` (commits it and seals its
 files read-only) and `outcome.yaml` (the accepted agent outcome). Records are
 append-only and never rewritten. Read a failed turn's directory before

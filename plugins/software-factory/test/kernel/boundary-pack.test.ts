@@ -15,7 +15,6 @@ import {
 } from "../../src/kernel/context-pack.js";
 import { PACK_PREP_STEP } from "../../src/kernel/pack-prep.js";
 import { scriptMeta } from "../../src/kernel/record.js";
-import { createFolderStore } from "../../src/kernel/store.js";
 import {
   cleanup,
   launch,
@@ -23,6 +22,7 @@ import {
   outcome,
   scriptDigest,
   simpleTask,
+  storeOf,
   writePlan,
   writeTask,
 } from "./e2e-helpers.js";
@@ -110,7 +110,7 @@ async function listsStartedWithoutEndRecordsAsPart2(
 async function neverTruncatesStatusTableHundredPart1(
   goal: ReturnType<typeof makeGoal>,
 ) {
-  const store = createFolderStore(goal.goalDir, undefined, {});
+  const store = storeOf(goal);
   const slugs: string[] = [];
   for (let i = 0; i < 100; i++) {
     const slug = `bulk-${String(i).padStart(3, "0")}`;
@@ -138,11 +138,7 @@ async function neverTruncatesStatusTableHundredPart1(
 
   await launch(goal.repo, harness);
 
-  const records = await createFolderStore(
-    goal.goalDir,
-    undefined,
-    {},
-  ).listRecords();
+  const records = await storeOf(goal).listRecords();
   const architect = records.find((r) => r.step === "architect");
   expect(architect).toBeDefined();
   const pack = fs.readFileSync(
@@ -412,11 +408,7 @@ function registerBoundaryContextPackPart1(): void {
 
       await launch(goal.repo, harness);
 
-      const records = await createFolderStore(
-        goal.goalDir,
-        undefined,
-        {},
-      ).listRecords();
+      const records = await storeOf(goal).listRecords();
       const architect = records.find((r) => r.step === "architect");
       expect(architect).toBeDefined();
       const packPath = path.join(goal.goalDir, contextPackRelPath(1));

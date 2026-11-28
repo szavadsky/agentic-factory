@@ -48,7 +48,6 @@ function packInput(patch: Partial<ContextPackInput> = {}): ContextPackInput {
     headHash: HEAD,
     goalStartHash: GOAL_START,
     lastIterationHash: LAST_ITERATION,
-    recordsDir: "/goal/records",
     tasksDir: "/goal/tasks",
     tasks,
     state: derive(tasks, []),

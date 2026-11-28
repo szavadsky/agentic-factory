@@ -7,7 +7,7 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { createDrainController } from "../../src/kernel/signals.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { StepRecord } from "../../src/kernel/types.js";
-import { expectDispatch } from "./e2e-helpers.js";
+import { expectDispatch, recordsDirForGoal } from "./e2e-helpers.js";
 import { task } from "./helpers.js";
 import { ALPHA, RESUME_ASK, setupRepo, silenceWarn } from "./resume-helpers.js";
 import {
@@ -49,7 +49,13 @@ function commitRecords(records: readonly StepRecord[]): StepRecord[] {
 }
 
 async function recordsOf(goalDir: string): Promise<StepRecord[]> {
-  return await createFolderStore(goalDir, undefined, {}).listRecords();
+  return await createFolderStore(
+    goalDir,
+    undefined,
+    {},
+    undefined,
+    recordsDirForGoal(goalDir),
+  ).listRecords();
 }
 
 /** Exactly one unended agent turn: alpha's implement at round 1, iteration 1. */

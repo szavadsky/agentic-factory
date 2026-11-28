@@ -406,6 +406,7 @@ export interface ArtifactStore {
    * unchanged suite; kernel modules reach artifacts through the areas above.
    */
   readonly tasksDir: string;
+  /** Absolute kernel record directory; `createArtifactStore` keeps it outside `goalDir`. */
   readonly recordsDir: string;
   readonly mailboxDir: string;
   readonly iterationsDir: string;

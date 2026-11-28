@@ -72,6 +72,8 @@ async function typedStateOf(goal: E2EGoal): Promise<State> {
     goal.goalDir,
     undefined,
     configs.process.taskTypes,
+    undefined,
+    goal.recordsDir,
   );
   return derive(
     await store.listTasks(),
@@ -148,7 +150,13 @@ function approve(): FakeTurnHandler {
 }
 
 async function recordsOf(goal: E2EGoal) {
-  return createFolderStore(goal.goalDir, undefined, {}).listRecords();
+  return createFolderStore(
+    goal.goalDir,
+    undefined,
+    {},
+    undefined,
+    goal.recordsDir,
+  ).listRecords();
 }
 
 async function runFactFinder(goal: E2EGoal, file: string): Promise<void> {

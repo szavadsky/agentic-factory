@@ -2,6 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { resolveRoots } from "./config.js";
 import { frontClassTypesVar } from "./front.js";
 import { outcomeExampleVar } from "./outcome-example.js";
 import {
@@ -271,7 +272,9 @@ function taskVars(
 function recordVars(
   configs: ConfigBundle,
   goal: string,
+  recordsRoot: string,
 ): Record<string, string> {
+  const recordsDir = path.join(recordsRoot, path.basename(goal));
   return {
     finding_count: "1",
     technical_findings: "1. sample technical finding",
@@ -281,14 +284,14 @@ function recordVars(
       "- epic `dry-run` — agent `subarchitect`, name `subarchitect-1`",
     launch_id: "dry-run",
     goal_dir: goal,
-    records_dir: path.join(goal, "records"),
+    records_dir: recordsDir,
     transcripts_dir: path.join(goal, "transcripts"),
     class_types: frontClassTypesVar(configs.process.taskTypes),
     tasks_dir: path.join(goal, "tasks"),
     class_path: path.join(goal, "class.yaml"),
     plans: `- goal: ${path.join(goal, "plan.md")}`,
     existing_tasks: "none",
-    gate_record_path: path.join(goal, "records", "dry-run-checks"),
+    gate_record_path: path.join(recordsDir, "dry-run-checks"),
     repair: "",
     concerns: "none",
     holds_dir: path.join(goal, "mailbox", "holds"),
@@ -325,12 +328,13 @@ function sampleVars(
   library: ReturnType<typeof loadPrompts>,
 ): Record<string, string> {
   const artifacts = path.resolve(repoRoot, configs.repo.artifactRoot);
+  const roots = resolveRoots(configs, repoRoot);
   const goal = path.join(artifacts, "dry-run");
   const worktree = path.join(repoRoot, ".factory", "worktrees", "dry-run");
   return {
     ...goalVars(goal),
     ...taskVars(configs, goal, worktree),
-    ...recordVars(configs, goal),
+    ...recordVars(configs, goal, roots.recordsRoot),
     name: "dry-run",
     reason: "relaunch",
     session_cwd: worktree,

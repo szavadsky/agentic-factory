@@ -310,7 +310,13 @@ async function parksImplementerUpscopeRewritesClassPart1(
   await expectLaunch(3, goal.repo, first, 1);
   expect(implementerPrompt.length).toBeGreaterThan(0);
 
-  const store = createFolderStore(goal.goalDir, undefined, {});
+  const store = createFolderStore(
+    goal.goalDir,
+    undefined,
+    {},
+    undefined,
+    goal.recordsDir,
+  );
   const escalated = await stateOf(goal.goalDir);
   expect(escalated.tasks.solo!.status).toBe("parked");
   expect(causeText(escalated.tasks.solo!.cause)).toMatch(/^upscope: /);

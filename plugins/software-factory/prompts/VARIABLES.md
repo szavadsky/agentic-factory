@@ -315,8 +315,8 @@ The architect's one turn on the plan review's technical findings, before the PM 
 ## digest.md
 
 - `launch_id` — identifier of the previous launch being summarised
-- `goal_dir` — path to the goal directory (records, mailbox, iterations)
-- `records_dir` — path to the append-only step records, scoped to the named launch
+- `goal_dir` — path to the goal directory (tasks, mailbox, iterations)
+- `records_dir` — path to the kernel records, under the records root outside the goal directory
 - `transcripts_dir` — path to the session transcripts outside the repo
 - `digest_path` — path where the digest must be written; the script has already written the cost-and-turn table there
 - `outcome_path` — path where the outcome file must be written when the harness asks for a file

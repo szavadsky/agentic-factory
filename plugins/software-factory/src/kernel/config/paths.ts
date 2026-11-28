@@ -111,6 +111,13 @@ function isInside(child: string, parent: string): boolean {
   return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
 }
 
+/** True when `child` is `parent` or strictly below it; symlinks are not resolved. */
+function isAtOrInside(child: string, parent: string): boolean {
+  return (
+    path.resolve(child) === path.resolve(parent) || isInside(child, parent)
+  );
+}
+
 /**
  * A local path remote resolves against the repo; a scheme or scp-style remote
  * is passed through for git to handle.
@@ -170,9 +177,13 @@ export function resolveRoots(
     ? fromRoot(root, configs.run.worktreeRoot)
     : path.resolve(root, "..", ".factory-worktrees", path.basename(root));
   const worktreeRoot = path.join(baseRoot, repositoryId(root));
+  const recordsRoot = configs.run.records.dir
+    ? path.join(fromRoot(root, configs.run.records.dir), repositoryId(root))
+    : path.join(worktreeRoot, ".records");
   return {
     repoRoot: root,
     worktreeRoot,
+    recordsRoot,
     sessionsDir: configs.run.sessions.dir
       ? fromRoot(root, configs.run.sessions.dir)
       : path.join(worktreeRoot, ".sessions"),
@@ -204,9 +215,25 @@ export function resolveGoalPaths(
     roots.repoRoot,
     roots.worktreeRoot,
   );
+  const recordsDir = path.join(roots.recordsRoot, goal);
+  const goalDir = path.join(artifacts.root, goal);
+  if (isAtOrInside(roots.recordsRoot, roots.repoRoot)) {
+    throw new Error(
+      `records.dir "${roots.recordsRoot}" must be outside the repository`,
+    );
+  }
+  if (
+    isAtOrInside(recordsDir, goalDir) ||
+    isAtOrInside(roots.recordsRoot, artifacts.root)
+  ) {
+    throw new Error(
+      `records for goal "${goal}" must stay outside the goal and artifact trees`,
+    );
+  }
   return {
     ...roots,
-    goalDir: path.join(artifacts.root, goal),
+    goalDir,
+    recordsDir,
     goalCheckout:
       legacyCheckout(path.dirname(roots.worktreeRoot), goal, roots.repoRoot) ??
       path.join(roots.worktreeRoot, goal),

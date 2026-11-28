@@ -27,6 +27,7 @@ import {
   type LaunchResult,
   type RunGoalOptions,
 } from "./launch-types.js";
+import { migratePlanBulletSessions } from "./pm/plan-sessions.js";
 import {
   acpxOptionFindings,
   DEFAULT_MIN_TMP_FREE_BYTES,
@@ -264,6 +265,8 @@ async function prepareRun(
   if (refusal !== undefined && override === undefined)
     throw new LaunchError(refusal);
   const store = await openStore(opts, setup);
+  // Session handles move out of a pre-split goal.
+  await migratePlanBulletSessions(store);
   const sessions = await createLaunchSessions(
     setup.paths.sessionsDir,
     opts.goal,
@@ -272,7 +275,7 @@ async function prepareRun(
   );
   // The goal exists, so the launch's own file may: one log per launch, opened
   // before any line can print. A mistyped goal still creates nothing.
-  const runLog = openRunLog(setup.paths.goalDir, sessions.launchId);
+  const runLog = openRunLog(setup.paths.recordsDir, sessions.launchId);
   const closeRunLog = installRunLogTee(runLog);
   try {
     if (refusal !== undefined && override !== undefined)

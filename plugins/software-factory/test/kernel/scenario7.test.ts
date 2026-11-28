@@ -213,7 +213,13 @@ async function reReadsChangedPendingTaskKeepsPart1(
     fs.readFileSync(path.join(goal.goalDir, "tasks/alpha.md"), "utf8"),
   ).toBe(ALPHA);
 
-  const store = createFolderStore(goal.goalDir, undefined, {});
+  const store = createFolderStore(
+    goal.goalDir,
+    undefined,
+    {},
+    undefined,
+    goal.recordsDir,
+  );
   const records = await store.listRecords();
   // Dropping gamma's bullet says nothing: it stays open, with no cancel.
   expect(

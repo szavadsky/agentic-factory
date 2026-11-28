@@ -133,6 +133,7 @@ export async function makeBackendGoal(
   return {
     repo,
     goalDir: paths.goalDir,
+    recordsDir: paths.recordsDir,
     planPath: path.join(paths.goalDir, "plan.md"),
     tasksDir: path.join(paths.goalDir, "tasks"),
     temp,

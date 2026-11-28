@@ -9,7 +9,7 @@ import { type GoalMetrics, writeMetrics } from "../../src/kernel/metrics.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { Outcome } from "../../src/kernel/types.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
-import { expectDispatch } from "./e2e-helpers.js";
+import { expectDispatch, recordsDirForGoal } from "./e2e-helpers.js";
 import { rec, script, cause } from "./helpers.js";
 
 const PLAN = `# Milestone 1 — alpha
@@ -142,7 +142,13 @@ async function matchesUsageRecordsScriptedRunPart2(
     },
   );
 
-  const store = createFolderStore(goalDir, undefined, {});
+  const store = createFolderStore(
+    goalDir,
+    undefined,
+    {},
+    undefined,
+    recordsDirForGoal(goalDir),
+  );
   const records = await store.listRecords();
   const turns = records.filter(
     (r) => r.iteration === 1 && r.endedAt && r.actor === "agent",

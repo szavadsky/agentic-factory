@@ -82,7 +82,13 @@ function customTypeFront(goal: E2EGoal, type: string): FakeTurnHandler {
 }
 
 async function recordsOf(goal: E2EGoal) {
-  return createFolderStore(goal.goalDir, undefined, {}).listRecords();
+  return createFolderStore(
+    goal.goalDir,
+    undefined,
+    {},
+    undefined,
+    goal.recordsDir,
+  ).listRecords();
 }
 
 describe("front task type", () => {

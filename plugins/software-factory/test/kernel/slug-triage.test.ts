@@ -28,8 +28,14 @@ function intentPath(goalDir: string): string {
   return path.join(goalDir, "intent.md");
 }
 
-async function recordsOf(goalDir: string): Promise<StepRecord[]> {
-  return createFolderStore(goalDir, undefined, {}).listRecords();
+async function recordsOf(goal: E2EGoal): Promise<StepRecord[]> {
+  return createFolderStore(
+    goal.goalDir,
+    undefined,
+    {},
+    undefined,
+    goal.recordsDir,
+  ).listRecords();
 }
 
 /** The front's bigger classification: class and pack, never the intent. */
@@ -109,7 +115,7 @@ describe("front slug triage", () => {
           "utf8",
         ),
       ).toContain("no `[[Slug]]` annotations");
-      const records = await recordsOf(goal.goalDir);
+      const records = await recordsOf(goal);
       const front = records.find((record) => record.step === "front");
       const triage = records.find((record) => record.step === "intent");
       expect(triage?.slug).toBeUndefined();
@@ -145,7 +151,7 @@ describe("front slug triage", () => {
 
       await expectLaunch(0, goal.repo, harness);
 
-      const records = await recordsOf(goal.goalDir);
+      const records = await recordsOf(goal);
       expect(records.filter((record) => record.step === "intent")).toEqual([]);
       expect(
         harness.calls.map((call) => fakeTurnIdentity(call).step),

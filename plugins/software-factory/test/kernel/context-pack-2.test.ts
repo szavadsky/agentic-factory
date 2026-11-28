@@ -86,7 +86,6 @@ function contextPackFor(
     checkout: "/wt/demo",
     integrationBranch: "factory/demo",
     headHash: "abcdef1234567890",
-    recordsDir: "/goal/records",
     tasksDir: "/goal/tasks",
     tasks: epic ? chained.filter((task) => task.epic === epic) : chained,
     state,

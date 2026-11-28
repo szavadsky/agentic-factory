@@ -379,9 +379,12 @@ describe("artifact backend landing", () => {
       expect(conflicts[0]?.cause?.detail).toContain(conflictingSha);
       expect(conflicts[0]?.cause?.detail).toContain("notes.txt");
 
-      // A second pass lands the recorded store-pick commits without duplicating the record.
-      const followUp = await landStoreCommits(paths, { store });
-      expect(followUp).toHaveLength(2);
+      // Kernel records stay out of git, so re-running without new artifact writes lands nothing
+      // and duplicates no record; a subsequent artifact write lands normally.
+      expect(await landStoreCommits(paths, { store })).toEqual([]);
+      await store.writeFile("after.txt", "after conflict\n");
+      const afterSha = repo.git(["rev-parse", "HEAD"]).stdout.trim();
+      expect(await landStoreCommits(paths, { store })).toEqual([afterSha]);
       expect(await landStoreCommits(paths, { store })).toEqual([]);
       expect(gitIn(checkout, ["status", "--porcelain"])).toBe("");
       expect(

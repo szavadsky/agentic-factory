@@ -53,8 +53,14 @@ function pinDir(
   return build;
 }
 
-function recordsIn(goalDir: string): Promise<StepRecord[]> {
-  return createFolderStore(goalDir, undefined, {}).listRecords();
+function recordsIn(recordsDir: string): Promise<StepRecord[]> {
+  return createFolderStore(
+    path.dirname(recordsDir),
+    undefined,
+    {},
+    undefined,
+    recordsDir,
+  ).listRecords();
 }
 
 function doneHarness(): FakeHarness {
@@ -132,18 +138,15 @@ function runPin(
 }
 
 function overrideRecord(
-  goalDir: string,
+  recordsDir: string,
 ): { cause?: { detail?: string } } | undefined {
   return fs
-    .readdirSync(path.join(goalDir, "records"))
+    .readdirSync(recordsDir)
     .filter((name) => name.endsWith("-pin-gate-override-r1"))
     .map(
       (name) =>
         yaml.parse(
-          fs.readFileSync(
-            path.join(goalDir, "records", name, "end.yaml"),
-            "utf8",
-          ),
+          fs.readFileSync(path.join(recordsDir, name, "end.yaml"), "utf8"),
         ) as { cause?: { detail?: string } },
     )[0];
 }
@@ -340,7 +343,7 @@ describe("pin gate override record", () => {
       // The override carries the run past the red gate to a real outcome.
       expect(result.stop).toBe("done");
 
-      const records = await recordsIn(goal.goalDir);
+      const records = await recordsIn(goal.recordsDir);
       const override = records.find(
         (record) => record.step === "pin-gate-override",
       );
@@ -406,7 +409,7 @@ describe("pin gate override, the binary", () => {
       // after the override record proves the pin check was passed.
       expect(code).toBe(1);
       expect(err).toContain("pre-flight refused");
-      expect(overrideRecord(goal.goalDir)?.cause?.detail).toContain(
+      expect(overrideRecord(goal.recordsDir)?.cause?.detail).toContain(
         "known red snapshot test, owner promotion ruling",
       );
     } finally {

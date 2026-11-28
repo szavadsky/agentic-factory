@@ -6,7 +6,6 @@ import { dispatch } from "../../src/cli/dispatch.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { formatCause } from "../../src/kernel/cause.js";
 import type { GoalMetrics } from "../../src/kernel/metrics.js";
-import { createFolderStore } from "../../src/kernel/store.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import {
   cleanup,
@@ -14,8 +13,10 @@ import {
   optOutOfGates,
   outcome,
   scriptDigest,
+  recordsDirForGoal,
   scriptSteerRoutes,
   stateOf,
+  storeOf,
 } from "./e2e-helpers.js";
 import { causeText } from "./helpers.js";
 import { scriptStallLeave, whenTurn } from "./s2-helpers.js";
@@ -164,6 +165,7 @@ interface E2ECtx {
   goal: {
     repo: TmpRepo;
     goalDir: string;
+    recordsDir: string;
     planPath: string;
     tasksDir: string;
   };
@@ -186,6 +188,7 @@ async function e2eInit(ctx: E2ECtx): Promise<void> {
     {},
   );
   expect(initCode).toBe(0);
+  ctx.goal.recordsDir = recordsDirForGoal(ctx.goalDir)!;
   expect(fs.existsSync(path.join(ctx.repo.dir, ".factory/repo.yaml"))).toBe(
     true,
   );
@@ -368,11 +371,7 @@ async function expectLaunch2Merged(ctx: E2ECtx): Promise<void> {
 }
 /** The continuation reviewed from the integration head, not beta's tip. */
 async function expectLaunch2Continuation(ctx: E2ECtx): Promise<void> {
-  const records = await createFolderStore(
-    ctx.goalDir,
-    undefined,
-    {},
-  ).listRecords();
+  const records = await storeOf(ctx.goal).listRecords();
   expect(records.find((r) => r.slug === "beta" && r.step === "merge")).toBe(
     undefined,
   );
@@ -453,6 +452,7 @@ function registerCrossSliceE2EInitSteerAndThreeLaunchesThroughS2S3S4Part1(): voi
       goal: {
         repo,
         goalDir,
+        recordsDir: path.join(goalDir, "records"),
         planPath: path.join(goalDir, "plan.md"),
         tasksDir: path.join(goalDir, "tasks"),
       },

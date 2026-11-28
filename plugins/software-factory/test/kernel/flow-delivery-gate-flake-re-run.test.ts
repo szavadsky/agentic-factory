@@ -148,7 +148,13 @@ async function parksReviewUpscopeYesRewritesClassPart1(
   await expectLaunch(3, goal.repo, first, 1);
   expect(reviewPrompt).toContain("standalone task");
 
-  const store = createFolderStore(goal.goalDir, undefined, {});
+  const store = createFolderStore(
+    goal.goalDir,
+    undefined,
+    {},
+    undefined,
+    goal.recordsDir,
+  );
   const escalated = await stateOf(goal.goalDir);
   // The review approved the work and recorded the escalation park: the wave
   // end lands the green branch, so the next launch plans from landed state.

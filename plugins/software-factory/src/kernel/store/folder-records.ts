@@ -91,19 +91,6 @@ export function recordDirName(seq: number, meta: RecordStart): string {
   return `${String(seq).padStart(5, "0")}-i${meta.iteration}${slug}-${meta.step}-r${meta.round}`;
 }
 
-/**
- * Goal-relative directories of records whose `end.yaml` commits them. Their
- * files are history: a stale writer's path there is never a turn's breach.
- */
-export function sealedRecordDirs(records: readonly StepRecord[]): Set<string> {
-  const dirs = new Set<string>();
-  for (const record of records) {
-    if (record.endedAt !== undefined)
-      dirs.add(`records/${recordDirName(record.seq, record)}`);
-  }
-  return dirs;
-}
-
 /** The files the store owns in a record directory; nothing else is a record. */
 const RECORD_FILES = ["started.yaml", "outcome.yaml", "end.yaml"] as const;
 
@@ -217,22 +204,47 @@ export class FolderRecordStore extends FolderStoreCore {
     return path.join(this.recordsDir, recordDirName(record.seq, record));
   }
 
-  private async recordDirs(): Promise<RecordDir[]> {
-    let entries: fs.Dirent[];
+  /**
+   * Reads `this.recordsDir`, falling back read-only to `<goalDir>/records` when
+   * the records root has not been created yet (an unmigrated pre-split goal or
+   * fixture queried by `status`, `stats`, or `records`).
+   */
+  private async readRecordRoot(): Promise<{
+    dir: string;
+    entries: fs.Dirent[];
+  } | null> {
     try {
-      entries = await fs.promises.readdir(this.recordsDir, {
-        withFileTypes: true,
-      });
+      return {
+        dir: this.recordsDir,
+        entries: await fs.promises.readdir(this.recordsDir, {
+          withFileTypes: true,
+        }),
+      };
     } catch (err) {
-      if (isENOENT(err)) return [];
+      if (!isENOENT(err)) throw err;
+    }
+    const legacy = path.join(this.goalDir, "records");
+    if (path.resolve(legacy) === path.resolve(this.recordsDir)) return null;
+    try {
+      return {
+        dir: legacy,
+        entries: await fs.promises.readdir(legacy, { withFileTypes: true }),
+      };
+    } catch (err) {
+      if (isENOENT(err)) return null;
       throw err;
     }
-    return entries
+  }
+
+  private async recordDirs(): Promise<RecordDir[]> {
+    const root = await this.readRecordRoot();
+    if (!root) return [];
+    return root.entries
       .filter((entry) => entry.isDirectory())
       .map((entry) => entry.name)
       .sort()
       .map((name) => {
-        const dir = path.join(this.recordsDir, name);
+        const dir = path.join(root.dir, name);
         return {
           name,
           path: dir,
@@ -323,19 +335,12 @@ export class FolderRecordStore extends FolderStoreCore {
   }
 
   async listRecords(): Promise<StepRecord[]> {
-    let entries: fs.Dirent[];
-    try {
-      entries = await fs.promises.readdir(this.recordsDir, {
-        withFileTypes: true,
-      });
-    } catch (err) {
-      if (isENOENT(err)) return [];
-      throw err;
-    }
+    const root = await this.readRecordRoot();
+    if (!root) return [];
     const records: StepRecord[] = [];
-    for (const entry of entries) {
+    for (const entry of root.entries) {
       if (!entry.isDirectory()) continue;
-      const dir = path.join(this.recordsDir, entry.name);
+      const dir = path.join(root.dir, entry.name);
       const cached = sealedRecords.get(recordCacheKey(dir));
       if (cached) {
         records.push(cached);

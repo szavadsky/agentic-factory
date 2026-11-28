@@ -10,7 +10,6 @@ import {
 } from "../../src/harness/fake/index.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
-import { createFolderStore } from "../../src/kernel/store.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import {
   cleanup,
@@ -20,6 +19,7 @@ import {
   outcome,
   simpleTask,
   stateOf,
+  storeOf,
   writePlan,
   writeTask,
 } from "./e2e-helpers.js";
@@ -53,7 +53,7 @@ describe("steer dropped between the boundary read and dispatch start", () => {
     try {
       const harness = new FakeHarness({ id: "fake" });
       const steer = "Keep alpha unmerged until I answer.";
-      const store = createFolderStore(goal.goalDir, undefined, {});
+      const store = storeOf(goal);
 
       harness.script(async (req, ctx) => {
         writePlan(goal.goalDir, PLAN);
@@ -102,7 +102,7 @@ async function boundaryReadSteerPart1() {
   const goal = makeGoal();
   const harness = new FakeHarness({ id: "fake" });
   const steer = "Keep alpha unmerged until I answer.";
-  const store = createFolderStore(goal.goalDir, undefined, {});
+  const store = storeOf(goal);
   await store.ensureLayout();
   await postSteer(store, "s1", steer);
 
@@ -165,7 +165,7 @@ describe("steer dropped before launch", () => {
 
 async function idleIntentSteerPart1(goal: ReturnType<typeof makeGoal>) {
   const harness = new FakeHarness({ id: "fake" });
-  const store = createFolderStore(goal.goalDir, undefined, {});
+  const store = storeOf(goal);
   await store.ensureLayout();
   writePlan(
     goal.goalDir,

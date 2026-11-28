@@ -459,7 +459,13 @@ export function createArtifactStore(
 ): ArtifactStore {
   const location = paths.artifacts;
   if (location.backend === "folder") {
-    return createFolderStore(paths.goalDir, location.root, taskTypes);
+    return createFolderStore(
+      paths.goalDir,
+      location.root,
+      taskTypes,
+      undefined,
+      paths.recordsDir,
+    );
   }
   if (location.backend === "same-repo") {
     const relRoot = hostOs().repoPath(
@@ -472,6 +478,7 @@ export function createArtifactStore(
       new GitArtifactWriter(paths.repoRoot, relRoot, undefined, () =>
         prepareSameRepo(location.root),
       ),
+      paths.recordsDir,
     );
   }
   return createFolderStore(
@@ -481,5 +488,6 @@ export function createArtifactStore(
     new GitArtifactWriter(location.root, ".", location.remote, () =>
       prepareGitRepo(location),
     ),
+    paths.recordsDir,
   );
 }

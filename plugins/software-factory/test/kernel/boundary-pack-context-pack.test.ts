@@ -284,7 +284,13 @@ function registerBoundaryContextPackPart4(): void {
   it("lists legacy records whose end.yaml still carries packTruncated", async () => {
     const goal = makeGoal();
     try {
-      const store = createFolderStore(goal.goalDir, undefined, {});
+      const store = createFolderStore(
+        goal.goalDir,
+        undefined,
+        {},
+        undefined,
+        goal.recordsDir,
+      );
       const turn = await store.startRecord({
         iteration: 1,
         slug: "alpha",

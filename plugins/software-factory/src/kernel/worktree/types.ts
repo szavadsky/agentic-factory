@@ -51,14 +51,8 @@ export interface ContainmentOptions {
 
 export interface ContainmentSnapshot {
   branch: string;
-  /** Wall-clock start; a record spanning it may still write goal artifacts. */
+  /** Wall-clock start; stamps the snapshot for concurrent kernel writes. */
   at: string;
-  /** Record sequences open at the snapshot; their close is not the turn's write. */
-  inFlight: ReadonlySet<number>;
-  /** Highest record sequence the snapshot saw; higher ones opened after it did. */
-  maxSeq: number;
-  /** Record directories already sealed at the snapshot; their files are history. */
-  sealed: ReadonlySet<string>;
   /**
    * Every goal artifact except the operator's mailbox channels: path -> hash.
    * Empty in boundary mode, which skips the artifact state.

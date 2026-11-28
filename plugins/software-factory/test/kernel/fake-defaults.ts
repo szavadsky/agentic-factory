@@ -12,6 +12,7 @@ import { PACK_SECTIONS } from "../../src/kernel/context-pack.js";
 import { PACK_PREP_STEP } from "../../src/kernel/pack-prep.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import { PLAN_REVIEW_STEP } from "../../src/kernel/plan-review.js";
+import { goalDirOfOutcome } from "./helpers.js";
 
 const EMPTY = {
   status: "done" as const,
@@ -54,7 +55,7 @@ const digestFallback: FakeTurnHandler = (req, ctx) => {
 };
 
 const infraFallback: FakeTurnHandler = (req, ctx) => {
-  const goalDir = path.resolve(path.dirname(req.outcomePath!), "../..");
+  const goalDir = goalDirOfOutcome(req.outcomePath!);
   // Unrelated runs keep the configured gates; discovery is exercised by the
   // tests that script this step themselves.
   fs.writeFileSync(path.join(goalDir, INFRA_FILE), "gates: []\n");
@@ -63,7 +64,7 @@ const infraFallback: FakeTurnHandler = (req, ctx) => {
 };
 
 const scoutFallback: FakeTurnHandler = (req, ctx) => {
-  const goalDir = path.resolve(path.dirname(req.outcomePath!), "../..");
+  const goalDir = goalDirOfOutcome(req.outcomePath!);
   fs.writeFileSync(
     path.join(goalDir, CODE_MAP_FILE),
     "- src/ — fixture files\n- test/ — fixture tests\n",

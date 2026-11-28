@@ -50,13 +50,22 @@ flows:
         followUp: { mode: different-model, alias: reviewer }
 `;
 
+/** A records root beside the fixture, so the broken roots are only worktree/sessions. */
+function brokenRecordsRoot(root: string): string {
+  return path.join(path.dirname(root), `records-${path.basename(root)}`);
+}
+
 function writeBrokenFixture(root: string): void {
   writeFile(
     root,
     ".factory/repo.yaml",
     "baseBranch: main\nartifactRoot: .factory/artifacts\nsetup: []\ngates: []\n",
   );
-  writeFile(root, ".factory/run.yaml", BROKEN_RUN);
+  writeFile(
+    root,
+    ".factory/run.yaml",
+    `records: { dir: ${JSON.stringify(brokenRecordsRoot(root))} }\n${BROKEN_RUN}`,
+  );
   writeFile(root, ".factory/process.yaml", BROKEN_PROCESS);
 }
 
@@ -140,6 +149,7 @@ describe("factory validate: non-model pre-flight checks", () => {
       expect(result.err.split("\n").sort()).toEqual(
         brokenConfigFindings(root).sort(),
       );
+      fs.rmSync(brokenRecordsRoot(root), { recursive: true, force: true });
     }),
   );
 

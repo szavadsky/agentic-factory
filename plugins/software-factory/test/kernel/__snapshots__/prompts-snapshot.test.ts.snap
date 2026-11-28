@@ -1306,7 +1306,7 @@ exports[`role prompts renders digest from exactly its documented variables: dige
 
 ## Sources
 
-- The goal directory holds \`records/\` (append-only, one directory per settled step and round), \`mailbox/\` and \`iterations/\`.
+- Goal directory: \`mailbox/\`, \`iterations/\`. Records root \`/goal/records\`: one per settled step and round (append-only).
 - Transcripts: locate by path, sample, cite the path, never read whole.
 - No previous launch, or no records: write \`no previous launch\` to the digest path and stop.
 

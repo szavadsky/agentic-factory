@@ -89,9 +89,14 @@ function expectSameRepoLayout(goal: BackendGoal): void {
   const files = tracked(goal.repo);
   expect(files).toContain(".factory/artifacts/demo/tasks/alpha.md");
   expect(files).toContain(".factory/artifacts/demo/plan.md");
+  // Kernel records live in the records root, outside the committed tree.
   expect(files.some((file) => /records\/[^/]+\/end\.yaml$/.test(file))).toBe(
-    true,
+    false,
   );
+  expect(fs.existsSync(path.join(goal.goalDir, "records"))).toBe(false);
+  expect(
+    fs.readdirSync(goal.recordsDir).some((name) => /^\d{5}-/.test(name)),
+  ).toBe(true);
   expect(files).toContain(".factory/artifacts/demo/iterations/1/summary.md");
   expect(files).toContain(".factory/artifacts/demo/iterations/2/summary.md");
   expect(privateHits(files)).toEqual([]);
@@ -106,7 +111,7 @@ function expectSameRepoLayout(goal: BackendGoal): void {
     expect(branch).toContain(file);
   }
   expect(branch.some((file) => /records\/[^/]+\/end\.yaml$/.test(file))).toBe(
-    true,
+    false,
   );
   expect(privateHits(branch)).toEqual([]);
   expect(
@@ -130,6 +135,9 @@ function expectGitRepoLayout(goal: BackendGoal): void {
   expect(files).toContain("demo/plan.md");
   expect(
     files.some((file) => /demo\/records\/[^/]+\/end\.yaml$/.test(file)),
+  ).toBe(false);
+  expect(
+    fs.readdirSync(goal.recordsDir).some((name) => /^\d{5}-/.test(name)),
   ).toBe(true);
   expect(files).toContain("demo/iterations/1/summary.md");
   expect(files).toContain("demo/iterations/2/summary.md");
@@ -328,6 +336,9 @@ describe("KERNEL0 scenario over every artifact backend", () => {
         }
         expect(
           landed.some((file) => /records\/[^/]+\/end\.yaml$/.test(file)),
+        ).toBe(false);
+        expect(
+          fs.readdirSync(goal.recordsDir).some((name) => /^\d{5}-/.test(name)),
         ).toBe(true);
         // The relaunch reads what the first launch wrote and lands its own
         // last writes on the same branch.

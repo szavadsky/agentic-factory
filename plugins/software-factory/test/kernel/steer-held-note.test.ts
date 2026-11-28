@@ -46,10 +46,13 @@ function inboxExists(goal: ReturnType<typeof makeGoal>): boolean {
 }
 
 function post(goal: ReturnType<typeof makeGoal>, text: string): Promise<void> {
-  return createFolderStore(goal.goalDir, undefined, {}).mailbox.publish(
-    "s1.md",
-    text,
-  );
+  return createFolderStore(
+    goal.goalDir,
+    undefined,
+    {},
+    undefined,
+    goal.recordsDir,
+  ).mailbox.publish("s1.md", text);
 }
 
 /** First launch: the architect writes the plan and files two tasks. */

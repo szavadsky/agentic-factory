@@ -4,7 +4,6 @@ import path from "node:path";
 import { expectDispatch } from "./e2e-helpers.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive, FRONT_STOP_STEP } from "../../src/kernel/derive.js";
-import { createFolderStore } from "../../src/kernel/store.js";
 import { whenTurn } from "./s2-helpers.js";
 import {
   PLAN,
@@ -13,6 +12,7 @@ import {
   outcome,
   setupRepo,
   drainedAfterAlpha,
+  goalStore,
 } from "./resume-helpers.js";
 import { formatCause } from "../../src/kernel/cause.js";
 import { causeText } from "./helpers.js";
@@ -64,7 +64,7 @@ async function anIterationAllTasksTerminalGoesPart1(
     { harnesses: { fake: first } },
   );
 
-  const mid = createFolderStore(s.goalDir, undefined, {});
+  const mid = goalStore(s.goalDir);
   const midState = derive(await mid.listTasks(), await mid.listRecords());
   expect(midState.goal).toBe("active");
 
@@ -90,7 +90,7 @@ async function anIterationAllTasksTerminalGoesPart2(
     { harnesses: { fake: second } },
   );
 
-  const store = createFolderStore(s.goalDir, undefined, {});
+  const store = goalStore(s.goalDir);
   const records = await store.listRecords();
   const state = derive(await store.listTasks(), records);
   expect(state.goal).toBe("done");
@@ -131,7 +131,7 @@ function registerResumeGuardsFrontStopHoldsAndTerminalPart1(): void {
         { harnesses: { fake: second } },
       );
 
-      const store = createFolderStore(goalDir, undefined, {});
+      const store = goalStore(goalDir);
       const records = await store.listRecords();
       const state = derive(await store.listTasks(), records);
       expect(state.tasks.beta!.status).toBe("merged");
@@ -176,11 +176,7 @@ function registerResumeGuardsFrontStopHoldsAndTerminalPart2(): void {
         { harnesses: { fake: second } },
       );
 
-      const records = await createFolderStore(
-        goalDir,
-        undefined,
-        {},
-      ).listRecords();
+      const records = await goalStore(goalDir).listRecords();
       expect(
         records.filter(
           (r) =>

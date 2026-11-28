@@ -14,7 +14,13 @@ import {
 } from "../../src/kernel/mailbox.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { testPriceSource } from "../helpers/price-source.js";
-import { cleanup, expectDispatch, makeGoal, outcome } from "./e2e-helpers.js";
+import {
+  cleanup,
+  expectDispatch,
+  makeGoal,
+  outcome,
+  recordsDirForGoal,
+} from "./e2e-helpers.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
 import { drainedAfterAlpha } from "./resume-helpers.js";
 import { formatCause } from "../../src/kernel/cause.js";
@@ -60,7 +66,13 @@ describe("hold read pure", () => {
 async function runSweepsBothHoldsExactlyOnceOnlyPart1(
   goal: ReturnType<typeof makeGoal>,
 ) {
-  const store = createFolderStore(goal.goalDir, undefined, {});
+  const store = createFolderStore(
+    goal.goalDir,
+    undefined,
+    {},
+    undefined,
+    goal.recordsDir,
+  );
   const dir = holdsDir(store);
   writeHold(dir, "s1.yaml", MALFORMED);
   writeHold(dir, "s2.yaml", UNKNOWN_SLUG);
@@ -258,7 +270,13 @@ function registerHoldReadPurePart4(): void {
         { harnesses: { fake: second } },
       );
 
-      const store = createFolderStore(goalDir, undefined, {});
+      const store = createFolderStore(
+        goalDir,
+        undefined,
+        {},
+        undefined,
+        recordsDirForGoal(goalDir),
+      );
       const records = await store.listRecords();
       // Not a resume: the architect ran in a fresh iteration 2.
       expect(

@@ -4,7 +4,6 @@ import path from "node:path";
 import { git } from "../../core/git/exec.js";
 import type { StatusEntry } from "../../core/git/status.js";
 import { hasStoreCommitTrailer } from "../store-backend.js";
-import { sealedRecordDirs } from "../store.js";
 import { makeCause } from "../cause.js";
 import { stopFilePath } from "../launch-bounds.js";
 import type { KernelRuntime, StepRecord } from "../types.js";
@@ -19,7 +18,6 @@ import {
   artifactState,
   checkoutWritesAt,
   openCheckoutWrites,
-  recordsInFlight,
   statusOutsideArtifacts,
   statusWithoutPaths,
   steerTurnWroteDuring,
@@ -56,11 +54,7 @@ export async function containmentSnapshot(
     ["rev-parse", "--abbrev-ref", "HEAD"],
     { allowFail: true },
   );
-  // Records read before the stamp and the walk: a sibling close whose files
-  // land after the walk then still reads as open (in flight), never as a
-  // closed record whose concurrent write would be blamed on the turn.
   const boundary = opts.mode === "boundary";
-  const records = boundary ? [] : await runtime.store.listRecords();
   const at = new Date().toISOString();
   const artifacts = boundary
     ? new Map<string, string>()
@@ -71,9 +65,6 @@ export async function containmentSnapshot(
   return {
     branch: branch.stdout.trim(),
     at,
-    inFlight: recordsInFlight(records, at),
-    maxSeq: records.reduce((max, r) => Math.max(max, r.seq), 0),
-    sealed: sealedRecordDirs(records),
     artifacts,
     integration,
     root,
@@ -321,10 +312,6 @@ function changedArtifactBreaches(
   if (artifacts === undefined || records === undefined) return [];
   const changed = artifactBreaches(snapshot.artifacts, artifacts, {
     at: snapshot.at,
-    maxSeq: snapshot.maxSeq,
-    inFlight: snapshot.inFlight,
-    sealed: snapshot.sealed,
-    records,
     declared: runtime.store.declaredWrites(),
     steerActive: steerTurnWroteDuring(
       records,

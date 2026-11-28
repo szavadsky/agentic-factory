@@ -253,6 +253,7 @@ limits:
   concurrency: { overall: 3, perSubscription: { opencode-go: 2 }, perModel: {} }
   iterationUsd: 5
 sessions: { dir: ~/.local/share/factory/sessions, keepRuns: 5, retention: short }
+records: { dir: ~/.local/share/factory/records }
 quota: { resetMinutes: 300, maxResetMinutes: 1440, perSubscription: { opencode-go: 60 } }
 worktreeRoot: ~/.local/share/factory/worktrees
 lsp: true
@@ -375,8 +376,9 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   writable, plus per-harness state directories (`~/.omp`, `~/.acpx`, an agent's
   own); see [sandbox.md](sandbox.md).
 - `worktreeRoot` defaults to `../.factory-worktrees/<repo-id>` beside the
-  checkout; `sessions.dir` defaults to `<worktreeRoot>/.sessions`. Both must be
-  outside the repo and writable.
+  checkout; `sessions.dir` defaults to `<worktreeRoot>/.sessions`; `records.dir`
+  defaults to `<worktreeRoot>/.records`. All three must stay outside the repo
+  and writable, and `records.dir` must stay outside the goal and artifact trees.
 - Every child runs on a fixed base environment; only names in `envAllowlist`
   (and an acpx entry's `options.env`) inherit from the factory.
 - `portability: [{ from, to }]` declares harness edges a session may resume

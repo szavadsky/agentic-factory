@@ -14,7 +14,6 @@ import {
 } from "../../src/kernel/run-log.js";
 import { readStatus, writeStatus } from "../../src/kernel/status.js";
 import { createFolderStore } from "../../src/kernel/store.js";
-import { artifactState } from "../../src/kernel/worktree/containment-state.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { cleanup, makeGoal, outcome } from "./e2e-helpers.js";
 import { scriptKernelRoleFallbacks } from "./fake-defaults.js";
@@ -87,8 +86,8 @@ describe("console tee", () => {
       console.warn("second launch line");
       closeSecond();
 
-      expect(first.rel).toBe("logs/run-launch-one.log");
-      expect(second.rel).toBe("logs/run-launch-two.log");
+      expect(first.path).toBe(path.join(root, "logs", "run-launch-one.log"));
+      expect(second.path).toBe(path.join(root, "logs", "run-launch-two.log"));
       expect(fs.readdirSync(path.join(root, "logs")).sort()).toEqual([
         "run-launch-one.log",
         "run-launch-two.log",
@@ -118,24 +117,14 @@ describe("latest launch log", () => {
       fs.utimesSync(older, new Date(1_000_000), new Date(1_000_000));
       fs.utimesSync(newer, new Date(2_000_000), new Date(2_000_000));
 
-      expect(await latestRunLog(root)).toBe("logs/run-newer.log");
+      expect(await latestRunLog(root)).toBe(
+        path.join(root, "logs", "run-newer.log"),
+      );
       fs.utimesSync(newer, new Date(500_000), new Date(500_000));
-      expect(await latestRunLog(root)).toBe("logs/run-older.log");
+      expect(await latestRunLog(root)).toBe(
+        path.join(root, "logs", "run-older.log"),
+      );
       expect(await latestRunLog(path.join(root, "absent"))).toBeUndefined();
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true });
-    }
-  });
-
-  it("stays out of containment's artifact snapshot", () => {
-    const root = goalDir();
-    try {
-      fs.mkdirSync(path.join(root, "logs"), { recursive: true });
-      fs.writeFileSync(path.join(root, "logs", "run-launch.log"), "line\n");
-      fs.mkdirSync(path.join(root, "tasks"), { recursive: true });
-      fs.writeFileSync(path.join(root, "tasks", "one.md"), "slug: one\n");
-      const state = artifactState(root);
-      expect([...state.keys()]).toEqual(["tasks/one.md"]);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -240,9 +229,9 @@ function doneHarness(): FakeHarness {
   return harness;
 }
 
-function launchFiles(goalDir: string): string[] {
+function launchFiles(recordsDir: string): string[] {
   try {
-    return fs.readdirSync(path.join(goalDir, "logs")).sort();
+    return fs.readdirSync(path.join(recordsDir, "logs")).sort();
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
     throw err;
@@ -262,9 +251,9 @@ function launchGoal(goal: ReturnType<typeof makeGoal>, pin: string) {
 }
 
 /** Every line is stamped and each log carries the printed override warning. */
-function expectTimestampedLogs(goalDir: string, names: string[]): void {
+function expectTimestampedLogs(recordsDir: string, names: string[]): void {
   for (const name of names) {
-    const lines = content(path.join(goalDir, "logs", name))
+    const lines = content(path.join(recordsDir, "logs", name))
       .split("\n")
       .filter(Boolean);
     expect(lines.length).toBeGreaterThan(0);
@@ -283,7 +272,13 @@ function expectTimestampedLogs(goalDir: string, names: string[]): void {
 async function latestInStatus(
   goal: ReturnType<typeof makeGoal>,
 ): Promise<string | undefined> {
-  const store = createFolderStore(goal.goalDir, undefined, {});
+  const store = createFolderStore(
+    goal.goalDir,
+    undefined,
+    {},
+    undefined,
+    goal.recordsDir,
+  );
   await writeStatus({
     store,
     flows: {},
@@ -302,20 +297,21 @@ describe("launch run log", () => {
     const pin = redPin(root);
     try {
       expect((await launchGoal(goal, pin)).stop).toBe("done");
-      const first = launchFiles(goal.goalDir);
+      const first = launchFiles(goal.recordsDir);
       expect(first).toHaveLength(1);
 
       await Bun.sleep(10);
       expect((await launchGoal(goal, pin)).stop).toBe("done");
-      const both = launchFiles(goal.goalDir);
+      const both = launchFiles(goal.recordsDir);
       expect(both).toHaveLength(2);
       const second = both.find((name) => !first.includes(name));
       expect(second).toBeDefined();
-      expectTimestampedLogs(goal.goalDir, both);
+      expectTimestampedLogs(goal.recordsDir, both);
 
-      expect(await latestInStatus(goal)).toBe(`logs/${second}`);
+      const logPath = path.join(goal.recordsDir, "logs", second!);
+      expect(await latestInStatus(goal)).toBe(logPath);
       const dashboard = content(path.join(goal.goalDir, DASHBOARD_REL_PATH));
-      expect(dashboard).toContain(`href="logs/${second}"`);
+      expect(dashboard).toContain(`<code>${logPath}</code>`);
     } finally {
       cleanup(goal);
       fs.rmSync(root, { recursive: true, force: true });

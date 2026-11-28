@@ -399,7 +399,6 @@ export function intentChanges(opts: {
   records: readonly StepRecord[];
   steers: readonly Steer[];
   routes: Map<string, { route: SteerRoute }>;
-  recordsDir: string;
 }): IntentChange[] {
   const changes: IntentChange[] = [];
   for (const steer of [...opts.steers].sort((a, b) =>
@@ -411,7 +410,7 @@ export function intentChanges(opts: {
     const base = {
       steer: steer.id,
       relPath: steer.relPath,
-      record: path.join(opts.recordsDir, recordDirName(record.seq, record)),
+      record: recordDirName(record.seq, record),
     };
     changes.push(
       record.diff !== undefined

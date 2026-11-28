@@ -114,7 +114,13 @@ function trivialGoal(opts: {
 }
 
 async function recordsOf(goal: E2EGoal) {
-  return createFolderStore(goal.goalDir, undefined, {}).listRecords();
+  return createFolderStore(
+    goal.goalDir,
+    undefined,
+    {},
+    undefined,
+    goal.recordsDir,
+  ).listRecords();
 }
 
 describe("auth-dropped legs", () => {

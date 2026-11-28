@@ -247,7 +247,6 @@ export async function partitionSteers(context: ConsultContext): Promise<void> {
     records: context.records,
     steers: context.steers,
     routes,
-    recordsDir: context.runtime.store.recordsDir,
   });
   const epicOf = steerEpicOf(context.runtime, context.steers);
   for (const steer of context.steers) {
@@ -303,7 +302,6 @@ async function packInput(context: ConsultContext): Promise<ContextPackInput> {
     integrationBranch: runtime.paths.integrationBranch,
     headHash: await integrationHead(runtime),
     ...hashes,
-    recordsDir: runtime.store.pathOf({ area: "records" }),
     tasksDir: runtime.store.tasks.dir,
     previousSummary: await previousSummary(
       runtime.store,

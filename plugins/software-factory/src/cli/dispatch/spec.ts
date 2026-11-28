@@ -361,7 +361,7 @@ stop file (default <goal>/STOP) halts new agentic launches gracefully.
 Launching from a pin requires its gate.yaml to record an all-pass gate;
 --pin-gate-override <reason> launches a missing or red pin and records the
 reason in the run's records.
-State is derived from <artifactRoot>/<goal>/{tasks,records}; there is no state
+State is derived from <artifactRoot>/<goal>/tasks and <recordsRoot>/<goal> (default <worktreeRoot>/.records/<goal>); there is no state
 file. Exit: 0 done, 1 failure, 2 blocked, 3 launch bound / stop file / promote, 130/143 signal.`,
   },
   {

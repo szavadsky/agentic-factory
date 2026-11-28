@@ -15,7 +15,7 @@ function plural(count: number, singular: string, pluralWord: string): string {
 }
 
 function summarizePaths(input: ContextPackInput): string {
-  return `hashes: goal-start ${recordedHash(input.goalStartHash)}, last ${recordedHash(input.lastIterationHash)}, head ${short(input.headHash)}; intent, plan, checkout, records`;
+  return `hashes: goal-start ${recordedHash(input.goalStartHash)}, last ${recordedHash(input.lastIterationHash)}, head ${short(input.headHash)}; intent, plan, checkout`;
 }
 
 function summarizeTasks(input: ContextPackInput, view: ReportView): string {

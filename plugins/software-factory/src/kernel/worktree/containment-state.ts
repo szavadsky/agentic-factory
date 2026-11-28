@@ -60,11 +60,10 @@ const OPERATOR_CHANNELS = new Set([
 ]);
 
 /**
- * Goal-relative files and directories that are never artifacts: launch logs
- * and the operator's stop file may appear while a turn runs.
+ * Goal-relative files that are never artifacts: the operator's stop file may
+ * appear while a turn runs.
  */
-const PRIVATE_DIRS = new Set(["logs", "STOP"]);
-
+const PRIVATE_DIRS = new Set(["STOP"]);
 /** Directory entries, or undefined when the directory vanished. */
 function readEntries(abs: string): fs.Dirent[] | undefined {
   try {
@@ -120,32 +119,6 @@ export function artifactState(
   const files = new Map<string, string>();
   walkArtifacts(dir, "", files, extraIgnore);
   return files;
-}
-
-const RECORD_DIR = /^records\/(\d{5})-/;
-const RECORD_FILE = /^(records\/[^/]+)\//;
-
-/** The sequence encoded in a record's goal-relative path, if it names one. */
-function recordSeqOf(rel: string): number | undefined {
-  const match = RECORD_DIR.exec(rel);
-  return match?.[1] ? Number(match[1]) : undefined;
-}
-
-/** The record directory a goal-relative path lives in, if it names one. */
-function recordDirOf(rel: string): string | undefined {
-  return RECORD_FILE.exec(rel)?.[1];
-}
-
-/** Records that started before the snapshot and had not closed when it was taken. */
-export function recordsInFlight(
-  records: readonly StepRecord[],
-  at: string,
-): Set<number> {
-  return new Set(
-    records
-      .filter((r) => r.startedAt <= at && (!r.endedAt || r.endedAt >= at))
-      .map((r) => r.seq),
-  );
 }
 
 /**
@@ -254,43 +227,22 @@ function kernelDeclared(
 }
 
 /**
- * A turn may write only its own outcome file. A record directory that belongs
- * to a record the snapshot never saw (this turn's own included) or still open
- * at the snapshot is the script's or another turn's; a directory no record
- * explains, and a seen unsealed record's files, are the turn's write. A record
- * sealed at the snapshot is history and is never attributed. Unseen means a
- * higher sequence, never a later timestamp: a sibling that opens across the
- * snapshot's record read stamps before it but lands after.
+ * A goal-dir write is the kernel's only when declared, else the turn's. A
+ * steer turn owns the plan, intent, tasks and holds it edits, so those writes
+ * are not the task's while it is active.
  */
 export function artifactBreaches(
   before: ReadonlyMap<string, string>,
   after: ReadonlyMap<string, string>,
   opts: {
     at: string;
-    maxSeq: number;
-    inFlight: ReadonlySet<number>;
-    sealed: ReadonlySet<string>;
-    records: readonly StepRecord[];
     declared: readonly DeclaredWrite[];
     steerActive: boolean;
   },
 ): string[] {
-  const live = new Map<number, StepRecord>();
-  for (const record of opts.records) live.set(record.seq, record);
-  const ignored = (rel: string, hash: string | undefined): boolean => {
-    if (kernelDeclared(rel, hash, opts.declared, opts.at)) return true;
-    if (opts.steerActive && steerTurnOwned(rel)) return true;
-    const dir = recordDirOf(rel);
-    if (dir !== undefined && opts.sealed.has(dir)) return true;
-    const seq = recordSeqOf(rel);
-    if (seq === undefined) return false;
-    // The store allocates sequences under one lock, so a record the read
-    // missed has a higher sequence than every record it saw. It exists by
-    // check time; a forged directory names no record and still breaches.
-    if (seq > opts.maxSeq) return live.has(seq);
-    if (!live.has(seq)) return false;
-    return opts.inFlight.has(seq);
-  };
+  const ignored = (rel: string, hash: string | undefined): boolean =>
+    kernelDeclared(rel, hash, opts.declared, opts.at) ||
+    (opts.steerActive && steerTurnOwned(rel));
   const changed: string[] = [];
   for (const [rel, hash] of after) {
     if (ignored(rel, hash)) continue;

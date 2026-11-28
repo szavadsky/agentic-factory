@@ -341,7 +341,6 @@ function testEmptyDerivedStatusPack() {
     checkout: "/wt/empty",
     integrationBranch: "factory/empty",
     headHash: "0123456789abcdef",
-    recordsDir: "/goal/records",
     tasksDir: "/goal/tasks",
     tasks: [],
     state: derive([], []),
@@ -354,7 +353,8 @@ function testEmptyDerivedStatusPack() {
   expect(pack).toContain("- intent: /goal/intent.md");
   expect(pack).toContain("- plan (architect edits this): /goal/plan.md");
   expect(pack).toContain("- goal checkout: /wt/empty");
-  expect(pack).toContain("- records: /goal/records");
+  // Kernel records stay out of the agent-visible pack.
+  expect(pack).not.toContain("- records:");
   expect(pack).toContain("## Task status");
   expect(pack).toContain("| (none yet) |");
   expect(pack).toContain("## Debt register");
@@ -374,7 +374,6 @@ function sectionPackInput(): ContextPackInput {
     checkout: "/wt/demo",
     integrationBranch: "factory/demo",
     headHash: "0123456789abcdef",
-    recordsDir: "/goal/records",
     tasksDir: "/goal/tasks",
     dataPath: "/goal/iterations/2/context-data.json",
     tasks,

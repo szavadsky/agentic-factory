@@ -56,7 +56,9 @@ function makeRuntime(
       planCheckRounds: 2,
     },
     sessions: { dir: "", keepRuns: 1, retention: "short" },
+    records: { dir: "" },
   };
+  const recordsDir = path.join(root, ".records", "goal");
   return {
     paths: {
       repoRoot: root,
@@ -65,11 +67,19 @@ function makeRuntime(
       integrationBranch: "factory/g",
       worktreeRoot: root,
       sessionsDir: path.join(root, "sessions"),
+      recordsRoot: path.join(root, ".records"),
+      recordsDir,
       artifacts: { backend: "folder", root },
     },
     configs: { repo, process: processCfg, run },
     repo: new Repo({ mainRoot: root, worktreeRoot: root }),
-    store: createFolderStore(path.join(root, "goal"), undefined, {}),
+    store: createFolderStore(
+      path.join(root, "goal"),
+      undefined,
+      {},
+      undefined,
+      recordsDir,
+    ),
     harnesses: new Map([[harness.id, harness]]),
     prompts: loadPrompts(processCfg, root, {}),
     limits: {

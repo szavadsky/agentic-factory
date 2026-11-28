@@ -89,6 +89,7 @@ export interface FlowRepoOptions {
 export interface FlowRepo {
   repo: TmpRepo;
   goalDir: string;
+  recordsDir: string;
   goal: string;
 }
 
@@ -155,6 +156,11 @@ const DEFAULT_ALIASES: NonNullable<FlowRepoOptions["aliases"]> = {
   "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
   "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
 };
+
+/** The records root a goal resolves to under the test repository config. */
+function recordsDirOf(repo: TmpRepo, goal: string): string {
+  return resolveGoalPaths(loadConfigs(repo.dir), repo.dir, goal).recordsDir;
+}
 
 export function setupFlowRepo(opts: FlowRepoOptions = {}): FlowRepo {
   const goal = opts.goal ?? "demo";
@@ -245,7 +251,7 @@ export function setupFlowRepo(opts: FlowRepoOptions = {}): FlowRepo {
   if (typeof opts.classYaml === "string") {
     fs.writeFileSync(path.join(goalDir, "class.yaml"), opts.classYaml, "utf8");
   }
-  return { repo, goalDir, goal };
+  return { repo, goalDir, recordsDir: recordsDirOf(repo, goal), goal };
 }
 
 export async function makeRuntime(

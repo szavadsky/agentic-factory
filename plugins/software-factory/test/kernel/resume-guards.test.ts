@@ -7,7 +7,6 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
 import { createDrainController } from "../../src/kernel/signals.js";
-import { createFolderStore } from "../../src/kernel/store.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import {
   PLAN,
@@ -18,6 +17,7 @@ import {
   silenceWarn,
   drainedAfterAlpha,
   setLimits,
+  goalStore,
 } from "./resume-helpers.js";
 
 describe("resume guards — holds and budgets", () => {
@@ -101,7 +101,7 @@ async function anExhaustedUSDBudgetSendsRelaunchPart2(
     { harnesses: { fake: second } },
   );
 
-  const store = createFolderStore(s.goalDir, undefined, {});
+  const store = goalStore(s.goalDir);
   const records = await store.listRecords();
   expect(
     records.filter(
@@ -117,7 +117,7 @@ function registerResumeGuardsHoldsAndBudgetsPart1(): void {
   it("a goal hold sends the relaunch to the boundary instead of resuming", async () => {
     const { repo, goalDir } = await drainedAfterAlpha();
     try {
-      const store = createFolderStore(goalDir, undefined, {});
+      const store = goalStore(goalDir);
       await postSteer(store, "s1", "Hold the goal.");
       fs.mkdirSync(path.join(goalDir, "mailbox/holds"), { recursive: true });
       fs.writeFileSync(
@@ -147,15 +147,8 @@ function registerResumeGuardsHoldsAndBudgetsPart1(): void {
         { harnesses: { fake: second } },
       );
 
-      const records = await createFolderStore(
-        goalDir,
-        undefined,
-        {},
-      ).listRecords();
-      const state = derive(
-        await createFolderStore(goalDir, undefined, {}).listTasks(),
-        records,
-      );
+      const records = await goalStore(goalDir).listRecords();
+      const state = derive(await goalStore(goalDir).listTasks(), records);
       // Boundary ran for iteration 2; the hold drained dispatch, so beta
       // stayed ready instead of resuming in iteration 1.
       expect(
@@ -213,7 +206,7 @@ function registerResumeGuardsHoldsAndBudgetsPart2(): void {
         { harnesses: { fake: second } },
       );
 
-      const store = createFolderStore(goalDir, undefined, {});
+      const store = goalStore(goalDir);
       const records = await store.listRecords();
       expect(
         records.filter(
@@ -287,7 +280,7 @@ function registerResumeGuardsHoldsAndBudgetsPart4(): void {
         },
       );
 
-      const store = createFolderStore(goalDir, undefined, {});
+      const store = goalStore(goalDir);
       const records = await store.listRecords();
       expect(
         records.filter(

@@ -2,7 +2,7 @@ You are an evidence scout: distil the launch records into a digest. Facts only â
 
 ## Sources
 
-- The goal directory holds `records/` (append-only, one directory per settled step and round), `mailbox/` and `iterations/`.
+- Goal directory: `mailbox/`, `iterations/`. Records root `{{records_dir}}`: one per settled step and round (append-only).
 - Transcripts: locate by path, sample, cite the path, never read whole.
 - No previous launch, or no records: write `no previous launch` to the digest path and stop.
 

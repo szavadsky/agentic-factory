@@ -88,6 +88,7 @@ function runtimeForPart1() {
       planCheckRounds: 2,
     },
     sessions: { dir: "", keepRuns: 1, retention: "short" },
+    records: { dir: "" },
   };
 
   return { process, repo, run };
@@ -107,6 +108,8 @@ function runtimeForPart2(
       integrationBranch: "factory/g",
       worktreeRoot: root,
       sessionsDir: path.join(root, "sessions"),
+      recordsRoot: path.join(root, "goal", "records"),
+      recordsDir: path.join(root, "goal", "records"),
       artifacts: { backend: "folder", root },
     },
     configs: { repo, process, run },

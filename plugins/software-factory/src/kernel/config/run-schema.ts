@@ -300,6 +300,13 @@ export const runConfigSchema = z
       })
       .strict()
       .default(() => ({ dir: "", keepRuns: 5, retention: "short" as const })),
+    records: z
+      .object({
+        /** Empty resolves to <worktreeRoot>/.records, outside the repo. */
+        dir: z.string().default(""),
+      })
+      .strict()
+      .default(() => ({ dir: "" })),
     /**
      * Quota-pool cooldown. A quota stop's stated reset ("Resets in 130h") sets
      * the pool's cooldown, capped by `maxResetMinutes` when set; without a

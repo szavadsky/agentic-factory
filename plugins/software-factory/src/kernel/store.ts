@@ -4,10 +4,13 @@
  * `store/`.
  */
 export type { ArtifactWriter } from "./store/types.js";
-export { createFolderStore, readGoalFile } from "./store/folder.js";
+export {
+  createFolderStore,
+  readGoalFile,
+  recordsGoalDir,
+} from "./store/folder.js";
 export {
   recordDirName,
   sealRecord,
-  sealedRecordDirs,
   unsealRecord,
 } from "./store/folder-records.js";

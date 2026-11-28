@@ -81,7 +81,13 @@ function trivialImplementerTurn(file: string): FakeTurnHandler {
 }
 
 async function recordsOf(goal: E2EGoal) {
-  return createFolderStore(goal.goalDir, undefined, {}).listRecords();
+  return createFolderStore(
+    goal.goalDir,
+    undefined,
+    {},
+    undefined,
+    goal.recordsDir,
+  ).listRecords();
 }
 
 /** The `factory status` output, with console.log captured. */

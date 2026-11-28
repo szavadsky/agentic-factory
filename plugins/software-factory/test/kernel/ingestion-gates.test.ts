@@ -26,7 +26,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { task } from "./helpers.js";
+import { goalDirOfOutcome, task } from "./helpers.js";
 
 function trivialFront(
   goalDir: string,
@@ -107,7 +107,7 @@ function registersDiscoveredGate(): void {
       });
       harness.script(
         (req, ctx) => {
-          const dir = path.resolve(path.dirname(req.outcomePath!), "../..");
+          const dir = goalDirOfOutcome(req.outcomePath!);
           fs.writeFileSync(
             path.join(dir, INFRA_FILE),
             'gates:\n  - name: unit\n    command: "true"\n    speed: fast\n    status: green\n',
@@ -141,7 +141,7 @@ function registersLaunchRefusal(): void {
       const harness = new FakeHarness({ id: "fake" });
       harness.script(
         (req, ctx) => {
-          const goalDir = path.resolve(path.dirname(req.outcomePath!), "../..");
+          const goalDir = goalDirOfOutcome(req.outcomePath!);
           const pack = path.join(goalDir, contextPackRelPath(1));
           fs.mkdirSync(path.dirname(pack), { recursive: true });
           fs.writeFileSync(pack, "# Front pack\n", "utf8");

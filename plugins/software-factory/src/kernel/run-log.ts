@@ -1,31 +1,31 @@
 /**
  * The durable run log: one timestamped, append-only file per launch under the
- * goal's artifact directory. A tee copies the console's lines into it, so a
- * kill or a reboot keeps the evidence the operator already saw and never
- * replaces the console or a redirected stdout.
+ * goal's records root, outside the artifact tree. A tee copies the console's
+ * lines into it, so a kill or a reboot keeps the evidence the operator already
+ * saw and never replaces the console or a redirected stdout.
  */
 import fs from "node:fs";
 import path from "node:path";
 import { format } from "node:util";
 import type { RunLog } from "./run-log-types.js";
 
-/** Goal-relative directory of the launch logs; never artifact history. */
+/** Directory of the launch logs under the records root; never artifact history. */
 const RUN_LOG_DIR = "logs";
 const RUN_LOG_PREFIX = "run-";
 const RUN_LOG_SUFFIX = ".log";
 const RUN_LOG_NAME = /^run-[^/]+\.log$/;
 
-function runLogPath(goalDir: string, launchId: string): RunLog {
-  const rel = `${RUN_LOG_DIR}/${RUN_LOG_PREFIX}${launchId}${RUN_LOG_SUFFIX}`;
-  return { rel, path: path.join(goalDir, rel) };
+function runLogPath(recordsDir: string, launchId: string): RunLog {
+  const name = `${RUN_LOG_PREFIX}${launchId}${RUN_LOG_SUFFIX}`;
+  return { path: path.join(recordsDir, RUN_LOG_DIR, name) };
 }
 
 /**
  * Creates this launch's file. The id is stamped and random, so a relaunch adds
  * a file and no launch ever reuses or truncates another's.
  */
-export function openRunLog(goalDir: string, launchId: string): RunLog {
-  const log = runLogPath(goalDir, launchId);
+export function openRunLog(recordsDir: string, launchId: string): RunLog {
+  const log = runLogPath(recordsDir, launchId);
   fs.mkdirSync(path.dirname(log.path), { recursive: true });
   fs.appendFileSync(log.path, "");
   return log;
@@ -140,14 +140,14 @@ function newer(
 }
 
 /**
- * Goal-relative path of the newest launch log, by modification time. Absent
- * before the first launch and under an older kernel; never a guess from a
- * missing directory.
+ * Absolute path of the newest launch log, by modification time. Absent before
+ * the first launch and under an older kernel; never a guess from a missing
+ * directory.
  */
 export async function latestRunLog(
-  goalDir: string,
+  recordsDir: string,
 ): Promise<string | undefined> {
-  const dir = path.join(goalDir, RUN_LOG_DIR);
+  const dir = path.join(recordsDir, RUN_LOG_DIR);
   let names: string[];
   try {
     names = await fs.promises.readdir(dir);
@@ -162,5 +162,5 @@ export async function latestRunLog(
     if (mtimeMs === undefined) continue;
     latest = newer(latest, name, mtimeMs);
   }
-  return latest ? `${RUN_LOG_DIR}/${latest.name}` : undefined;
+  return latest ? path.join(dir, latest.name) : undefined;
 }

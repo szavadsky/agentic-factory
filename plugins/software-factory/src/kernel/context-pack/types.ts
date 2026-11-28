@@ -95,7 +95,7 @@ export interface IntentChange {
   steer: string;
   /** Goal-relative steer file, for the architect to read beside the diff. */
   relPath: string;
-  /** Absolute record directory of the intent turn. */
+  /** Record id of the intent turn (its directory name, not a path). */
   record: string;
   /** Unified diff the turn carried; absent when it carried nothing. */
   diff?: string;
@@ -147,7 +147,6 @@ export interface ContextPackInput {
    * absent in the first iteration.
    */
   lastIterationHash?: string;
-  recordsDir: string;
   tasksDir: string;
   previousSummary?: string;
   /** The previous iteration summary's `## Waste` section, carried into the pack. */

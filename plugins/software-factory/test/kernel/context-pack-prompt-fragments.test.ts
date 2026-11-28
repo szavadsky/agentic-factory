@@ -21,7 +21,6 @@ function packInput(): ContextPackInput {
     checkout: "/wt/demo",
     integrationBranch: "factory/demo",
     headHash: "abcdef1234567890",
-    recordsDir: "/goal/records",
     tasksDir: "/goal/tasks",
     tasks,
     fullSections: PACK_SECTIONS,

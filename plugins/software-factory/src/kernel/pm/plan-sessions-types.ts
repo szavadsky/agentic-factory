@@ -1,0 +1,23 @@
+/** Plan-bullet baseline and PM session handle shapes. */
+
+import type { SessionRef } from "../../harness/types.js";
+
+/** Per plan, the bullet block each slug was derived from, and the plan text. */
+export interface BulletBaseline {
+  plans: Record<string, Record<string, string>>;
+  texts?: Record<string, string>;
+}
+
+/** An older kernel's layout: sessions baselined alongside the plans, read once at migration. */
+export interface StoredBaseline extends BulletBaseline {
+  /** The goal PM's session, kept for baselines written before per-scope sessions. */
+  session?: SessionRef;
+  /** One compacted session per PM scope: the epic name, empty for the goal. */
+  sessions?: Record<string, SessionRef>;
+}
+
+/** PM session handles per scope, stored under the records root. */
+export interface PlanSessions {
+  session?: SessionRef;
+  sessions?: Record<string, SessionRef>;
+}

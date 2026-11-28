@@ -76,7 +76,6 @@ export function appendPaths(lines: string[], input: ContextPackInput): void {
     `- plan (architect edits this): ${input.planPath}`,
     `- goal checkout: ${input.checkout} (branch ${input.integrationBranch} at ${short(input.headHash)})`,
     `- hashes: goal-start ${recordedHash(input.goalStartHash)}, last iteration ${recordedHash(input.lastIterationHash)}, head ${short(input.headHash)}`,
-    `- records: ${input.recordsDir}`,
     `- previous iteration summary: ${input.previousSummary ?? "none"}`,
     `- previous-launch digest: ${input.digestPath ?? "none"}`,
     `- run config: ${input.runConfigPath ?? "none"}`,

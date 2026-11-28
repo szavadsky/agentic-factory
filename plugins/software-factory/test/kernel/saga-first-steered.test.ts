@@ -129,7 +129,13 @@ describe("saga first consult", () => {
             call.prompt.includes("epics/alpha.md"),
         ),
       ).toBe(true);
-      const store = createFolderStore(goal.goalDir, undefined, {});
+      const store = createFolderStore(
+        goal.goalDir,
+        undefined,
+        {},
+        undefined,
+        goal.recordsDir,
+      );
       const consults = (await store.listRecords()).filter(
         (record) =>
           record.step === "subarchitect" && record.architect === "alpha",

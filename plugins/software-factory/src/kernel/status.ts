@@ -207,7 +207,7 @@ export async function collectStatus(
     mailbox: await readStatusMailbox(source.store),
     ...(stop ? { stop } : {}),
     intentStatus: await readLatestIntentStatus(source.store, state.iteration),
-    runLog: await latestRunLog(source.store.goalDir),
+    runLog: await latestRunLog(source.store.recordsDir),
     roleByStep: rolesByStep(source.flows),
     prices: await loadPriceTable(source.priceSource),
     priceIds: source.priceIds,

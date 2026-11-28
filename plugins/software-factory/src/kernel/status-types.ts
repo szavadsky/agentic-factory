@@ -84,7 +84,7 @@ export interface StatusDocument {
   stop?: StatusStop;
   /** Latest intent-wise status an architect summary wrote; absent until one does. */
   intentStatus?: IntentStatusArtifact;
-  /** Goal-relative path of the latest launch log; absent before the first launch. */
+  /** Absolute path of the latest launch log, under the records root; absent before the first launch. */
   runLog?: string;
   cost: {
     harnessCostUsd: number | null;
@@ -118,7 +118,7 @@ export interface StatusInput {
   mailbox?: StatusMailbox;
   /** How the launch that wrote this snapshot stopped; absent while it runs. */
   stop?: StatusStop;
-  /** Goal-relative path of the latest launch log; absent before the first launch. */
+  /** Absolute path of the latest launch log, under the records root; absent before the first launch. */
   runLog?: string;
   records: readonly StepRecord[];
   /** Step id -> role; the process flows supply it at write time. */

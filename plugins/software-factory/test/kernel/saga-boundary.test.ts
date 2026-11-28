@@ -16,9 +16,9 @@ import {
   outcome,
   pmScopeOf,
   stateOf,
+  storeOf,
 } from "./e2e-helpers.js";
 import { causeText } from "./helpers.js";
-
 const PROCESS = "hierarchy:\n  depth: 2\n";
 
 const GOAL_PLAN = `# Milestone 1
@@ -487,7 +487,7 @@ function registerSagaBoundaryAtDepth2Part1(): void {
       // Two iterations end an active goal at the iteration limit.
       await expectLaunch(3, goal.repo, ctx.harness, 2);
 
-      const store = createFolderStore(goal.goalDir, undefined, {});
+      const store = storeOf(goal);
       const records = await store.listRecords();
       const state = await stateOf(goal.goalDir);
       expectBoundaryFirstIteration(ctx, records, state);

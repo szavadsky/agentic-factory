@@ -49,6 +49,7 @@ function runtimeFor(fake: FakeHarness, root: string): KernelRuntime {
       planCheckRounds: 2,
     },
     sessions: { dir: "", keepRuns: 1, retention: "short" },
+    records: { dir: "" },
   };
   return {
     paths: {
@@ -58,6 +59,8 @@ function runtimeFor(fake: FakeHarness, root: string): KernelRuntime {
       integrationBranch: "factory/g",
       worktreeRoot: root,
       sessionsDir: path.join(root, "sessions"),
+      recordsRoot: path.join(root, "goal", "records"),
+      recordsDir: path.join(root, "goal", "records"),
       artifacts: { backend: "folder", root },
     },
     configs: { repo, process, run },
@@ -150,7 +153,13 @@ async function blocksIterationEveryRungAsAliasPart1(
   expect(summary).toContain('depends on missing task "ghost"');
 
   const pm = (
-    await createFolderStore(goal.goalDir, undefined, {}).listRecords()
+    await createFolderStore(
+      goal.goalDir,
+      undefined,
+      {},
+      undefined,
+      goal.recordsDir,
+    ).listRecords()
   ).filter((record) => record.step === "pm");
 
   return { pm };
@@ -211,7 +220,13 @@ async function blocksEscalatedQuestionNoFurtherPart1(
   expect(fs.existsSync(path.join(goal.tasksDir, "b.md"))).toBe(false);
 
   const pm = (
-    await createFolderStore(goal.goalDir, undefined, {}).listRecords()
+    await createFolderStore(
+      goal.goalDir,
+      undefined,
+      {},
+      undefined,
+      goal.recordsDir,
+    ).listRecords()
   ).filter((record) => record.step === "pm");
 
   return { pm };

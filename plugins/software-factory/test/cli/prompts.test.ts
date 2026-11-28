@@ -30,6 +30,20 @@ async function runPrompts(args: string[]): Promise<{
   }
 }
 
+function render(out: string, name: string): string {
+  const marker = `===== ${name} =====`;
+  const start = out.indexOf(marker);
+  if (start === -1) {
+    throw new Error(`missing render marker: ${marker}`);
+  }
+  const bodyStart = out.indexOf("\n", start + marker.length);
+  if (bodyStart === -1) {
+    return "";
+  }
+  const next = out.indexOf("\n===== ", bodyStart);
+  return out.slice(bodyStart + 1, next === -1 ? out.length : next);
+}
+
 function write(relative: string, text: string): void {
   const file = path.join(root, relative);
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -130,6 +144,27 @@ describe("factory prompts --dry-run", () => {
 
     expect(result.code).toBe(1);
     expect(result.err).toContain("prompts requires --dry-run");
+  });
+});
+
+describe("factory prompts records paths", () => {
+  it("keeps the dry-run's records outside the artifact tree", async () => {
+    const result = await runPrompts(["--dry-run", "--repo", root]);
+
+    expect(result.code).toBe(0);
+    const digest = render(result.out, "digest");
+    const records = digest.match(/- records: `([^`]+)`/)?.[1] ?? "";
+
+    expect(records).not.toBe("");
+    expect(path.isAbsolute(records)).toBe(true);
+    expect(records.endsWith("/dry-run")).toBe(true);
+    expect(records.startsWith(`${root}/`)).toBe(false);
+    expect(records.startsWith(`${root}/.factory/artifacts/`)).toBe(false);
+
+    const checker = render(result.out, "plan-checker");
+    const gate = checker.match(/- last gate record: `([^`]+)`/)?.[1] ?? "";
+    expect(gate.endsWith("/dry-run/dry-run-checks")).toBe(true);
+    expect(gate.startsWith(`${root}/.factory/artifacts/`)).toBe(false);
   });
 });
 

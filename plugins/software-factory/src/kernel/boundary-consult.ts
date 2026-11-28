@@ -76,7 +76,6 @@ async function epicPackInput(
     integrationBranch: runtime.paths.integrationBranch,
     headHash: await integrationHead(runtime),
     ...(await recordedPackHashes(runtime.store, opts.records, opts.iteration)),
-    recordsDir: runtime.store.pathOf({ area: "records" }),
     tasksDir: runtime.store.tasks.dir,
     previousSummary: await previousEpicSummary(
       runtime.store,
