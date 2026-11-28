@@ -5,6 +5,8 @@
 
 export {
   concernSchema,
+  DEV_PIPELINE_OUTCOMES,
+  devPipelineOutcomeSchema,
   intentStatusEntrySchema,
   normalizeSlug,
   outcomeSchema,
@@ -24,6 +26,7 @@ export {
 } from "./types/outcome.js";
 export type {
   Concern,
+  DevPipelineOutcome,
   IntentStatusEntry,
   ConcernId,
   Outcome,
@@ -60,6 +63,7 @@ export type {
   CauseKind,
   EpicState,
   GoalStatus,
+  OpenDevCicdConcern,
   PendingSignal,
   ReportDebt,
   ReportTask,

@@ -4,6 +4,7 @@
  * the phase the caller acts on.
  */
 import { revisionStart, terminalFactFromRecords } from "./derive-task-facts.js";
+import { DEV_PIPELINE_STEP } from "./dev-cicd-types.js";
 import type {
   ReduceContext,
   ReduceState,
@@ -32,7 +33,13 @@ import type {
 } from "./types.js";
 
 /** Script records that never move the phase or count a turn. */
-const FREE_STEPS = new Set(["merge-checks", "debt", "setup", "pm-validate"]);
+const FREE_STEPS = new Set([
+  "merge-checks",
+  "debt",
+  "setup",
+  "pm-validate",
+  DEV_PIPELINE_STEP,
+]);
 
 /** One record's rule: commit/base-advance facts, script phases, or an agent turn. */
 function applyRecord(

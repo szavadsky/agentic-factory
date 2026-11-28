@@ -1,4 +1,5 @@
 import { makeCause } from "./cause.js";
+import { DEV_PIPELINE_RUNNING_KEY } from "./dev-cicd-types.js";
 import { DECIDE_STEP } from "./pending-signal.js";
 import { agentSteps } from "./review.js";
 import type {
@@ -145,15 +146,28 @@ export function next(
   if (state.terminal) {
     return [{ kind: "exit", reason: `goal ${state.goal}` }];
   }
+  const actions: Action[] = [];
+  if (
+    state.cicdConcern &&
+    state.cicdConcern.pipelineSeq === undefined &&
+    !running.has(DEV_PIPELINE_RUNNING_KEY)
+  ) {
+    actions.push({
+      kind: "dev-pipeline",
+      slug: state.cicdConcern.slug,
+      concernSeq: state.cicdConcern.concernSeq,
+    });
+  }
   const unblocks = blockedDependents(state.tasks);
   const ready = Object.keys(state.tasks).filter((slug) => {
     if (running.has(slug)) return false;
     const task = state.tasks[slug]!;
+    if (state.cicdConcern && task.kind !== "spike") return false;
     return !isTerminalStatus(task) && task.status === "ready";
   });
   ready.sort((a, b) => priority(a, b, state.tasks, unblocks));
-  const actions = ready.map((slug) =>
-    readyTaskAction(state.tasks[slug]!, slug, limits),
+  actions.push(
+    ...ready.map((slug) => readyTaskAction(state.tasks[slug]!, slug, limits)),
   );
   if (actions.length > 0) return actions;
   if (running.size > 0) return [];

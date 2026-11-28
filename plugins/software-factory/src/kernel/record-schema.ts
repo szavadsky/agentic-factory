@@ -7,7 +7,12 @@
 import { z } from "zod";
 import { CACHE_TTLS } from "../harness/types.js";
 import type { StepRecord } from "./types/records.js";
-import { concernSchema, outcomeSchema } from "./types/outcome.js";
+import {
+  cicdConcernKindSchema,
+  concernSchema,
+  devPipelineOutcomeSchema,
+  outcomeSchema,
+} from "./types/outcome.js";
 import { causeSchema } from "./types/state.js";
 
 const modelRefSchema = z.object({
@@ -110,6 +115,14 @@ const recordedOutcomeSchema = outcomeSchema.extend({
   concerns: z.array(recordedConcernSchema),
 });
 
+const cicdPipelineSchema = z.object({
+  concernSeq: z.number().int(),
+  kind: cicdConcernKindSchema,
+  outcome: devPipelineOutcomeSchema,
+  summary: z.string().min(1),
+  worktree: z.string().min(1),
+});
+
 /**
  * One record: its start fields, the settled fields `end.yaml` commits, and the
  * agent outcome. Strict: a key here that the store does not read is drift.
@@ -158,6 +171,7 @@ export const stepRecordSchema: z.ZodType<StepRecord> = z
     edits: workEditsSchema.optional(),
     testRuns: z.number().int().optional(),
     wallMs: z.number().int().optional(),
+    cicdPipeline: cicdPipelineSchema.optional(),
     outcome: recordedOutcomeSchema.optional(),
     ok: z.boolean().optional(),
     cause: causeSchema.optional(),

@@ -50,6 +50,9 @@ function previousConcerns(context: ConsultContext): boolean {
 /** Why this consult ran, read from this launch's own inputs. */
 function architectureReason(context: ConsultContext): ArchitectReason {
   if (context.opts.launchReason) return context.opts.launchReason;
+  if (context.opts.cicdArchitect || context.state.cicdConcern?.needsArchitect) {
+    return "concerns";
+  }
   if (context.forArchitect.length > 0) return "steer";
   if (context.opts.relaunch) return "relaunch";
   if (previousConcerns(context)) return "concerns";

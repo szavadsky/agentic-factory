@@ -33,6 +33,12 @@ import {
 } from "./chain.js";
 import { wallTimeoutStop } from "./turn-timeout.js";
 
+function turnExtraOutcomeFields(spec: AgentTurnSpec): readonly string[] {
+  const fields = new Set(spec.extraOutcomeFields ?? []);
+  if (spec.vars.upscope_ask) fields.add("upscope");
+  return [...fields];
+}
+
 /** Renders the first prompt and snapshots the plan it must compare against. */
 async function prepareTurn(
   runtime: KernelRuntime,
@@ -49,8 +55,7 @@ async function prepareTurn(
       spec.target.prompt,
       spec.expectation,
       spec.outcomeSchema ?? outcomeSchema,
-      // A turn asked the standalone scope question answers it in its outcome.
-      spec.vars.upscope_ask ? ["upscope"] : [],
+      turnExtraOutcomeFields(spec),
     ),
   });
   // The rendered step prompt is the cost driver; a repair ask is small and
@@ -367,7 +372,7 @@ function renderRepairPrompt(
       state.spec.target.prompt,
       state.spec.expectation,
       state.spec.outcomeSchema ?? outcomeSchema,
-      state.spec.vars.upscope_ask ? ["upscope"] : [],
+      turnExtraOutcomeFields(state.spec),
     ),
   };
   // The unfinished ask stands alone in a session that may not have survived:

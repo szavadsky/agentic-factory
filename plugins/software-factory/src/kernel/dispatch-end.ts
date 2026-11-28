@@ -273,7 +273,13 @@ function boundaryResult(
 ): DispatchResult {
   const heldCause = heldBoundaryCause(hold, snapshot);
   const planCheckFinding = planCheckCause(state);
-  const causes = [heldCause, planCheckFinding].filter(
+  const cicdFinding = snapshot.cicdConcern
+    ? makeCause(
+        "boundary",
+        `open CI/CD concern (${snapshot.cicdConcern.kind}): ${snapshot.cicdConcern.summary}`,
+      )
+    : undefined;
+  const causes = [heldCause, planCheckFinding, cicdFinding].filter(
     (cause): cause is Cause => cause !== undefined,
   );
   const cause =
@@ -365,6 +371,25 @@ async function maybeWaitForInfra(
   return undefined;
 }
 
+async function runRecoveryStages(
+  state: DispatchState,
+  snapshot: State,
+): Promise<Wave | undefined> {
+  if (!snapshot.cicdConcern) {
+    const steward = await runStewardStage(state);
+    if (steward !== undefined) return steward;
+  }
+  const stall = await runStallStage(state);
+  if (stall !== undefined) return stall;
+  if (!snapshot.cicdConcern) {
+    const kept = await runKeptLandStage(state);
+    if (kept !== undefined) return kept;
+    const planCheck = await runPlanCheckStage(state);
+    if (planCheck !== undefined) return planCheck;
+  }
+  return undefined;
+}
+
 /**
  * Nothing is running and no candidate started. A task seen at the read
  * snapshot may have settled meanwhile, so that re-derives first. A transient
@@ -389,6 +414,11 @@ export async function waveEnd(
     state.drain !== undefined || Boolean(state.opts.signals?.shouldStop());
   const waited = await maybeWaitForInfra(state, turnsUsed, draining);
   if (waited !== undefined) return waited;
+  if (state.cicdPipelineFailed !== undefined) {
+    return result(state, "infra", await freshTurns(state), {
+      cause: makeCause("error", state.cicdPipelineFailed),
+    });
+  }
   // The promote stop waits for the same quiet wave a drain does: its stop is
   // the operator's hand-back, not a reason to abandon an infra retry.
   const promote = promoteTasks(snapshot);
@@ -398,14 +428,8 @@ export async function waveEnd(
     if (state.infra.size > 0) return infraStopResult(state, turnsUsed);
     return drainedResult(state, turnsUsed);
   }
-  const steward = await runStewardStage(state);
-  if (steward !== undefined) return steward;
-  const stall = await runStallStage(state);
-  if (stall !== undefined) return stall;
-  const kept = await runKeptLandStage(state);
-  if (kept !== undefined) return kept;
-  const planCheck = await runPlanCheckStage(state);
-  if (planCheck !== undefined) return planCheck;
+  const recovered = await runRecoveryStages(state, snapshot);
+  if (recovered !== undefined) return recovered;
   const turns = await freshTurns(state);
   // The wave is over and its recovery ran: a remaining fault names the stop.
   if (state.infra.size > 0) return infraStopResult(state, turns);

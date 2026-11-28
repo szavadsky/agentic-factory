@@ -80,11 +80,12 @@ export async function prepareBoundary(
   let records = await runtime.store.listRecords();
   let state = derive(tasks, records, runtime.configs.process.flows);
   const iteration = opts.iteration ?? state.iteration + 1;
-  // R10: kept green branches land before the pack renders, so the pack shows
-  // the result and the PM plans from landed state. No new task, no agent turn.
-  await runKeptLand(runtime, iteration);
-  records = await runtime.store.listRecords();
-  state = derive(tasks, records, runtime.configs.process.flows);
+  // R10: kept green branches land before the pack renders unless CI/CD is broken.
+  if (!opts.cicdArchitect && !state.cicdConcern) {
+    await runKeptLand(runtime, iteration);
+    records = await runtime.store.listRecords();
+    state = derive(tasks, records, runtime.configs.process.flows);
+  }
   // A steer's hold must never gate the task its own route created.
   await expireSelfHolds(runtime, tasks, iteration);
   const plan = goalPlan(runtime.store.goalDir);
@@ -364,6 +365,7 @@ type PackGovernance = Pick<
   | "setup"
   | "gates"
   | "baseGates"
+  | "cicdConcern"
   | "testRuntimes"
   | "forwarded"
   | "debts"
@@ -384,6 +386,7 @@ async function packGovernance(
     setup: runtime.configs.repo.setup,
     gates: packGates(runtime.store.goalDir, runtime.configs.repo.gates),
     baseGates: recordedBaseGates(context.records),
+    cicdConcern: context.state.cicdConcern,
     ...(testRuntimes ? { testRuntimes } : {}),
     forwarded: forwardedConcerns(context.records, {
       tasks: context.tasks,

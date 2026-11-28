@@ -11,9 +11,23 @@ import type {
 } from "../../harness/types.js";
 import type { PlanFile, PlanScope } from "../plan-file.js";
 import type { LaunchKind, StepActor } from "./flow.js";
-import type { Outcome, RecordedOutcome } from "./outcome.js";
+import type {
+  CicdConcernKind,
+  DevPipelineOutcome,
+  Outcome,
+  RecordedOutcome,
+} from "./outcome.js";
 import type { Cause } from "./state.js";
 import type { TaskFile, TaskFileFinding } from "./tasks.js";
+
+/** Result recorded by the kernel's `dev-pipeline` script for a dev CI/CD concern. */
+export interface CicdPipelineRecord {
+  concernSeq: number;
+  kind: CicdConcernKind;
+  outcome: DevPipelineOutcome;
+  summary: string;
+  worktree: string;
+}
 
 /**
  * One append-only record, materialized from `records/<dir>/`: `started.yaml`
@@ -113,6 +127,8 @@ export interface StepRecord {
   testRuns?: number;
   /** Wall time in ms; checks/commit records stamp the gate/commit run itself. */
   wallMs?: number;
+  /** dev-pipeline records only: structured result reported back by the pipeline. */
+  cicdPipeline?: CicdPipelineRecord;
   outcome?: RecordedOutcome;
   ok?: boolean;
   cause?: Cause;
@@ -209,6 +225,7 @@ export interface RecordEnd {
   edits?: WorkEdits;
   testRuns?: number;
   wallMs?: number;
+  cicdPipeline?: CicdPipelineRecord;
   outcome?: Outcome;
   ok?: boolean;
   cause?: Cause;

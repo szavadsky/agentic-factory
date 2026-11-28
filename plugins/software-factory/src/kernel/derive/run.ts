@@ -1,6 +1,7 @@
 /** The derive entry point. */
 
 import { DEFAULT_FLOWS } from "../derive-task.js";
+import { openDevCicdConcern } from "../dev-cicd.js";
 import type {
   EpicState,
   FlowDefinition,
@@ -65,6 +66,7 @@ export function derive(
   closeEpics(epics, taskStates);
 
   const goal = settleGoal(sorted, epics);
+  const cicdConcern = openDevCicdConcern(tasks, sorted);
   // A decided iteration resumes only for the ready work its decision left. One
   // that died inside ingestion never reached its decision: the pass still owes
   // that iteration both the rest of the sequence and the boundary, so a
@@ -81,6 +83,7 @@ export function derive(
     iteration,
     terminal: goal !== "active",
     interrupted,
+    ...(cicdConcern ? { cicdConcern } : {}),
     tasks: taskStates,
     epics,
   };

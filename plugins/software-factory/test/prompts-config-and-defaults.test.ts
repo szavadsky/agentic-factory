@@ -272,6 +272,9 @@ describe("prompts: repair examples", () => {
       outcomeExampleVar("reviewer", "review", undefined, ["upscope"]),
     ).toContain("upscope: no");
     expect(outcomeExampleVar("implementer", "any")).toContain("replies:");
+    expect(
+      outcomeExampleVar("implementer", "any", undefined, ["cicdConcern"]),
+    ).toContain("cicdConcern:");
     expect(outcomeExampleVar("implementer", "any")).not.toContain(
       "steerRoutes:",
     );

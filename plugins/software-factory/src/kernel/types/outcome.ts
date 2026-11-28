@@ -202,6 +202,41 @@ export const planReviewMarkSchema = z.object({
 });
 export type PlanReviewMark = z.infer<typeof planReviewMarkSchema>;
 
+/** Categories of goal-branch CI/CD problems a dev turn can raise. */
+export const cicdConcernKindSchema = z.preprocess(
+  (val) => (val === "too slow" || val === "slow" ? "too-slow" : val),
+  z.enum(["failing", "too-slow", "flaky"]),
+);
+export type CicdConcernKind = z.infer<typeof cicdConcernKindSchema>;
+
+/** Structured goal-branch CI/CD concern raised by a development turn. */
+export const cicdConcernSchema = z
+  .object({
+    kind: cicdConcernKindSchema.describe("failing | too-slow | flaky"),
+    summary: z
+      .string()
+      .min(1)
+      .describe(
+        "what goal-branch CI/CD failure, slowness or flake was observed",
+      ),
+    evidence: z
+      .string()
+      .min(1)
+      .optional()
+      .describe("gate, command or log evidence showing the goal-branch issue"),
+  })
+  .strict();
+
+/** Closed outcome values reported by the kernel-dispatched dev pipeline. */
+export const DEV_PIPELINE_OUTCOMES = [
+  "ok",
+  "fixed",
+  "temporary workaround",
+  "architect design needed",
+] as const;
+export const devPipelineOutcomeSchema = z.enum(DEV_PIPELINE_OUTCOMES);
+export type DevPipelineOutcome = z.infer<typeof devPipelineOutcomeSchema>;
+
 /**
  * One architect adjudication of an adversarial status-review finding: the
  * finding's 1-based number, whether it stands, and the evidence that decides it.
@@ -369,6 +404,17 @@ export const outcomeSchema = z.object({
     .optional()
     .describe(
       "architect step only: one adjudication per adversarial status-review finding",
+    ),
+  cicdConcern: cicdConcernSchema
+    .optional()
+    .describe(
+      "dev turns only: structured goal-branch CI/CD concern (failing, too-slow or flaky)",
+    ),
+  resolveCicdConcern: z
+    .boolean()
+    .optional()
+    .describe(
+      "architect step only: set false to keep development dispatch blocked while design work runs",
     ),
 });
 

@@ -35,7 +35,7 @@ export async function runBoundary(
   const stopResult = () =>
     boundaryResult(context, "continue", { stoppedByFile: true });
   if (hasStopFile(runtime)) return stopResult();
-  const checked = await runChecker(context);
+  const checked = opts.cicdArchitect ? undefined : await runChecker(context);
   if (checked) return checked;
   if (hasStopFile(runtime)) return stopResult();
   await refreshAfterChecker(context);

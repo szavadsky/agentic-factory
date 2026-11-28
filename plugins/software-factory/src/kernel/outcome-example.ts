@@ -74,6 +74,8 @@ const SAMPLE_TEXT: Readonly<Record<string, string>> = {
   "planCheckRoutes[].slug": "alpha",
   "planCheckRoutes[].reason": "the follow-up retries the turn",
   "epicConsults[]": "alpha",
+  "cicdConcern.summary": "goal-branch CI workflow fails on tests gate",
+  "cicdConcern.evidence": "gh run view 1234 failed on unit tests",
   "qa.findings[]": "the done-when needs a failing case in test/prompts.test.ts",
 };
 
@@ -82,6 +84,7 @@ const SAMPLE_ENUM: Readonly<Record<string, string>> = {
   // The example models a concern someone must act on; `fyi` is the enum's
   // first value and would model noise in every prompt.
   "concerns[].calibration": "architect",
+  "cicdConcern.kind": "failing",
   "packFullSections[]": "planCheck",
   "planCheck.followUps[].kind": "missing-dep",
   upscope: "no",

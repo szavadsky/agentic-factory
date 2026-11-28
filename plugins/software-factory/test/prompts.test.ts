@@ -128,14 +128,14 @@ function promptsOutcomeExamplesValidity() {
 
 function promptsOutcomeExamplesCoverage() {
   it("renders every outcome field some step writes, so a new field cannot go missing", () => {
-    // `forward` is parse-only; `upscope` is ask-only, never in a default example.
     const written = Object.keys(outcomeSchema.shape).filter(
-      (field) => field !== "forward" && field !== "upscope",
+      (f) => !/^(forward|upscope|resolveCicdConcern)$/.test(f),
     );
     const rendered = new Set(
-      ROLE_EXPECTATIONS.flatMap(([prompt, expectation]) =>
-        Object.keys(outcomeExamples(prompt, expectation).primary),
-      ),
+      ROLE_EXPECTATIONS.flatMap(([p, e]) => {
+        const extra = p === "implementer" ? ["cicdConcern"] : [];
+        return Object.keys(outcomeExamples(p, e, undefined, extra).primary);
+      }),
     );
     expect(written.filter((field) => !rendered.has(field))).toEqual([]);
   });
@@ -234,11 +234,9 @@ function promptsOutcomeExamplesPart2() {
   it("renders both examples for every shipped flow step, and factory validate accepts them", async () => {
     const configs = loadConfigs(packageRoot);
     const renders = new Map(
-      dryRunPrompts(configs, packageRoot).map((render) => [
-        render.name,
-        render.text,
-      ]),
+      dryRunPrompts(configs, packageRoot).map((r) => [r.name, r.text]),
     );
+    expect(renders.get("implementer")).toContain("cicdConcern");
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "prompts-examples-"));
     try {
       for (const flow of Object.values(configs.process.flows)) {

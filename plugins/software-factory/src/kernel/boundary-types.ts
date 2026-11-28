@@ -50,6 +50,8 @@ export interface BoundaryOptions {
   digest?: boolean;
   /** Test seam; production derives the reason from the consult's own inputs. */
   launchReason?: ArchitectReason;
+  /** Mid-dispatch consult triggered by `dev-pipeline` reporting `architect design needed`. */
+  cicdArchitect?: boolean;
 }
 
 /** One architect turn's result, kept with the pre-turn snapshots it is judged against. */

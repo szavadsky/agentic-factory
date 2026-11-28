@@ -130,6 +130,8 @@ export interface RepoConfig {
   artifacts?: ArtifactBackendConfig;
   identity?: { name: string; email: string };
   setup: string[];
+  /** Commands the kernel runs when a dev turn raises a goal-branch CI/CD concern. */
+  devPipeline?: string[];
   gates: GateConfig[];
   /** Named semaphores this layer declares; names are global across layers. */
   semaphores?: SemaphoreDeclaration[];

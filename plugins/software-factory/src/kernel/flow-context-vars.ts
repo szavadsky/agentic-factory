@@ -226,7 +226,13 @@ export function promptVars(
   const upscopeAsk = lastAgent
     ? standaloneUpscopeAsk(runtime, task, records)
     : "";
-  const askFields = upscopeAsk !== "" ? ["upscope"] : [];
+  const askFields = [
+    ...(upscopeAsk !== "" ? ["upscope"] : []),
+    ...(task.kind === "development" &&
+    (step?.prompt ?? "implementer") === "implementer"
+      ? ["cicdConcern"]
+      : []),
+  ];
   return {
     ...commonVars(
       runtime,

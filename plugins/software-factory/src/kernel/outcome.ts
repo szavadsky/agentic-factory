@@ -237,6 +237,17 @@ function dismissFindings(
   return [];
 }
 
+/** Only architect steps may set `resolveCicdConcern`. */
+function resolveCicdFindings(
+  expectation: OutcomeExpectation,
+  outcome: Outcome,
+): string[] {
+  if (expectation === "architect" || outcome.resolveCicdConcern === undefined) {
+    return [];
+  }
+  return ["resolveCicdConcern is only allowed on architect steps"];
+}
+
 /** Per-step contract the schema alone cannot express. */
 export function validateExpectation(
   outcome: Outcome,
@@ -251,6 +262,7 @@ export function validateExpectation(
     ...qaFindings(field, outcome, lastCall),
     ...debtFindings(outcome, opts),
     ...dismissFindings(expectation, outcome),
+    ...resolveCicdFindings(expectation, outcome),
   ];
 }
 

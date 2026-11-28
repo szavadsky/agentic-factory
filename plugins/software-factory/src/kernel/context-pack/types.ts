@@ -7,6 +7,7 @@ import type { Steer } from "../mailbox.js";
 import type { WasteSpikeProposal } from "../metrics/types.js";
 import type { TestRuntimeComparison } from "../test-runtimes-types.js";
 import type {
+  OpenDevCicdConcern,
   PlanCheckEvidence,
   PlanReviewFinding,
   State,
@@ -179,6 +180,8 @@ export interface ContextPackInput {
   gates: PackGate[];
   /** Last recorded pre-flight base run; absent when it was skipped. */
   baseGates?: BaseGateState;
+  /** Open dev-raised CI/CD concern keeping development dispatch blocked. */
+  cicdConcern?: OpenDevCicdConcern;
   /** Recorded CTRF per-test runtime comparison (current vs goal start); absent without CTRF runs. */
   testRuntimes?: TestRuntimeComparison;
   forwarded: ForwardedConcern[];

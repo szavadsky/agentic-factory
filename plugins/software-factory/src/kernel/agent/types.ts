@@ -50,6 +50,11 @@ export interface AgentTurnSpec {
    */
   rescue?: (findings: readonly string[]) => Promise<string | null>;
   /**
+   * Task-scoped optional outcome fields to include in the step's filled
+   * example (e.g. `cicdConcern` on development implementer turns).
+   */
+  extraOutcomeFields?: readonly string[];
+  /**
    * The task type's output schema; defaults to the kernel outcome schema for
    * kernel turns and legacy tasks.
    */

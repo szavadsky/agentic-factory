@@ -4,6 +4,7 @@
  * `dispatch-{state,holds,start,poll,admit,end}.ts`.
  */
 import { answerSettledSpikeSteers } from "./boundary-spike.js";
+import { runBoundary } from "./boundary.js";
 import { makeCause } from "./cause.js";
 import { derive } from "./derive.js";
 import { admitAction, updateDrain } from "./dispatch-admit.js";
@@ -17,6 +18,7 @@ import type {
 } from "./dispatch-types.js";
 import { readInitialHolds, settledTurns } from "./dispatch-state.js";
 import { createSteerWatch, STEER_DEBOUNCE_MS } from "./dispatch-watch.js";
+import { hasStopFile, stopFileCause } from "./launch-bounds.js";
 import { scanInbox } from "./mailbox.js";
 import { next } from "./next.js";
 import { LiveSteerSessions } from "./sessions.js";
@@ -79,6 +81,101 @@ async function prepareDispatch(
 
 async function settleRunning(state: DispatchState): Promise<void> {
   await Promise.allSettled([...state.running.values()].map((r) => r.promise));
+}
+
+/**
+ * When `dev-pipeline` reports `architect design needed`, invokes the architect
+ * immediately without waiting for a free development slot or cancelling
+ * in-flight turns.
+ */
+async function maybeRunCicdArchitect(
+  state: DispatchState,
+  snapshot: import("./types.js").State,
+): Promise<DispatchResult | "continue" | undefined> {
+  const concern = snapshot.cicdConcern;
+  if (
+    !concern?.needsArchitect ||
+    concern.pipelineSeq === undefined ||
+    state.cicdArchitectHandledSeq === concern.pipelineSeq ||
+    state.cancelled ||
+    state.drain !== undefined ||
+    hasStopFile(state.runtime) ||
+    state.opts.signals?.shouldStop()
+  ) {
+    return undefined;
+  }
+  state.cicdArchitectHandledSeq = concern.pipelineSeq;
+  const boundary = await runBoundary(state.runtime, {
+    relaunch: false,
+    digest: false,
+    iteration: state.iteration,
+    cicdArchitect: true,
+    launchReason: "concerns",
+  });
+  for (const id of boundary.seenSteers) state.seenSteers.add(id);
+  const currentTurns = async () =>
+    settledTurns(await state.runtime.store.listRecords(), state.iteration);
+  if (boundary.stoppedByFile) {
+    await settleRunning(state);
+    return {
+      reason: "stop-file",
+      cause: stopFileCause(state.runtime),
+      turns: await currentTurns(),
+      taskTurnsStarted: state.taskTurnsStarted,
+      allReadyHeld: false,
+    };
+  }
+  if (boundary.stop) {
+    await settleRunning(state);
+    return {
+      reason: "infra",
+      cause: makeCause(
+        "boundary",
+        boundary.stop.details
+          ? `${boundary.stop.cause}: ${boundary.stop.details}`
+          : boundary.stop.cause,
+      ),
+      turns: await currentTurns(),
+      taskTurnsStarted: state.taskTurnsStarted,
+      allReadyHeld: false,
+    };
+  }
+  if (boundary.decision === "done" || boundary.decision === "blocked") {
+    await settleRunning(state);
+    return {
+      reason: "boundary",
+      cause: makeCause(
+        "boundary",
+        boundary.cause ?? `architect decided ${boundary.decision}`,
+      ),
+      turns: await currentTurns(),
+      taskTurnsStarted: state.taskTurnsStarted,
+      allReadyHeld: false,
+    };
+  }
+  return "continue";
+}
+
+async function runAdmitPass(
+  state: DispatchState,
+  stage: PollStage,
+  runningAtRead: ReadonlySet<string>,
+  watch: SteerWatch,
+): Promise<DispatchResult | "continue" | undefined> {
+  drainForPromote(state, stage.snapshot);
+  await admitWave(state, stage, runningAtRead);
+  const cicdArchitect = await maybeRunCicdArchitect(state, stage.snapshot);
+  if (cicdArchitect !== undefined) return cicdArchitect;
+  if (state.running.size > 0) {
+    // The watch's wake breaks the wait when a steer has sat long enough:
+    // the next pass claims it and runs its PM turn before these end.
+    await Promise.race([
+      ...state.running.values().map((r) => r.promise),
+      watch.wake(),
+    ]);
+    return "continue";
+  }
+  return undefined;
 }
 
 /** Waits out a debounced steer batch; the watch's own wake ends it early. */
@@ -240,6 +337,26 @@ async function admitWave(
  * honors the same debounce, so a pass holding an inside-window batch waits
  * the remainder out before it ends the wave.
  */
+async function awaitHeldWindow(
+  state: DispatchState,
+  heldMs: number | undefined,
+  heldSince: { value: number | undefined },
+  debounceMs: number,
+  watch: SteerWatch,
+): Promise<boolean> {
+  if (heldMs === undefined) {
+    heldSince.value = undefined;
+    return false;
+  }
+  heldSince.value ??= Date.now();
+  const left = 2 * debounceMs - (Date.now() - heldSince.value);
+  if (left > 0 && !state.cancelled && !state.opts.signals?.shouldStop()) {
+    await waitForBatch(Math.min(heldMs, left), watch);
+    return true;
+  }
+  return false;
+}
+
 export async function runDispatch(
   runtime: KernelRuntime,
   opts: DispatchOptions = {},
@@ -248,7 +365,7 @@ export async function runDispatch(
   if ("reason" in prepared) return prepared;
   const state = prepared;
   const debounceMs = runtime.limits.steerDebounceMs ?? STEER_DEBOUNCE_MS;
-  let heldSince: number | undefined;
+  const heldSince: { value: number | undefined } = { value: undefined };
   const watch = createSteerWatch(runtime.store, state.seenSteers, {
     ...(opts.steerWatchTickMs !== undefined
       ? { tickMs: opts.steerWatchTickMs }
@@ -273,33 +390,28 @@ export async function runDispatch(
       }
       const stage = await pollStage(state, read, watch);
       if ("reason" in stage) return stage;
-      // A ready promote task drains before admission: started turns finish, no
-      // unstarted work begins, and the wave end stops the launch.
-      drainForPromote(state, stage.snapshot);
-      await admitWave(state, stage, read.runningAtRead);
-      if (state.running.size > 0) {
-        // The watch's wake breaks the wait when a steer has sat long enough:
-        // the next pass claims it and runs its PM turn before these end.
-        await Promise.race([
-          ...state.running.values().map((r) => r.promise),
-          watch.wake(),
-        ]);
-        continue;
-      }
+      const postAdmit = await runAdmitPass(
+        state,
+        stage,
+        read.runningAtRead,
+        watch,
+      );
+      if (postAdmit === "continue") continue;
+      if (postAdmit !== undefined) return postAdmit;
       // Pending steers inside their debounce window keep the pass alive: the
       // batch gets its one claim and PM turn before the wave ends. A live
       // writer keeps restarting its window; the two-window cap ends the wait
       // instead of stalling the wave forever.
-      const heldMs = stage.polled.heldMs;
-      if (heldMs !== undefined) {
-        heldSince ??= Date.now();
-        const left = 2 * debounceMs - (Date.now() - heldSince);
-        if (left > 0 && !state.cancelled && !state.opts.signals?.shouldStop()) {
-          await waitForBatch(Math.min(heldMs, left), watch);
-          continue;
-        }
-      } else {
-        heldSince = undefined;
+      if (
+        await awaitHeldWindow(
+          state,
+          stage.polled.heldMs,
+          heldSince,
+          debounceMs,
+          watch,
+        )
+      ) {
+        continue;
       }
       const ended = await waveEnd(
         state,

@@ -6,6 +6,8 @@
 
 import type { Release } from "../core/semaphores-types.js";
 import { makeCause } from "./cause.js";
+import { runDevPipeline } from "./dev-cicd.js";
+import { DEV_PIPELINE_RUNNING_KEY } from "./dev-cicd-types.js";
 import {
   dispatchable,
   noteInfra,
@@ -276,6 +278,46 @@ function admitScript(
   startAction(state, action, taskState, task, false);
 }
 
+/** Dispatches the kernel's `dev-pipeline` in the raising turn's worktree. */
+function admitDevPipeline(
+  state: DispatchState,
+  tasks: TaskFile[],
+  snapshot: State,
+  runningAtRead: ReadonlySet<string>,
+): void {
+  const concern = snapshot.cicdConcern;
+  if (!concern || concern.pipelineSeq !== undefined) return;
+  if (
+    runningAtRead.has(DEV_PIPELINE_RUNNING_KEY) ||
+    state.running.has(DEV_PIPELINE_RUNNING_KEY)
+  ) {
+    return;
+  }
+  if (
+    state.cancelled ||
+    hasStopFile(state.runtime) ||
+    state.opts.signals?.shouldStop() ||
+    state.cicdPipelineFailed !== undefined
+  ) {
+    return;
+  }
+  const promise = runDevPipeline(state.runtime, state.iteration, concern, tasks)
+    .then((res) => {
+      if (!res.ok) {
+        state.cicdPipelineFailed = res.error ?? "dev-pipeline failed";
+      }
+    })
+    .catch((err) => {
+      const msg =
+        err instanceof Error && err.message ? err.message : String(err);
+      state.cicdPipelineFailed = `dev-pipeline crashed: ${msg}`;
+    })
+    .finally(() => {
+      state.running.delete(DEV_PIPELINE_RUNNING_KEY);
+    });
+  state.running.set(DEV_PIPELINE_RUNNING_KEY, { promise, agent: false });
+}
+
 /**
  * Admits one candidate. A slug already running (now or at the read snapshot) is
  * skipped; a cancelled dispatch or a frozen fault admits nothing new. A park
@@ -291,6 +333,10 @@ export async function admitAction(
   records: StepRecord[],
   runningAtRead: ReadonlySet<string>,
 ): Promise<void> {
+  if (action.kind === "dev-pipeline") {
+    admitDevPipeline(state, tasks, snapshot, runningAtRead);
+    return;
+  }
   if (runningAtRead.has(action.slug) || state.running.has(action.slug)) return;
   if (state.cancelled || !dispatchable(state, action.slug)) return;
   // A signal or stop file raised while a turn was awaited must refuse the next start.
@@ -301,6 +347,7 @@ export async function admitAction(
   }
   const task = tasks.find((candidate) => candidate.slug === action.slug);
   if (!task) throw new Error(`action names unknown task "${action.slug}"`);
+  if (snapshot.cicdConcern && task.kind !== "spike") return;
   const taskState = snapshot.tasks[action.slug]!;
   if (action.kind === "step") {
     admitStep(state, action, task, taskState, hold, turnsUsed, records);

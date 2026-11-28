@@ -103,6 +103,10 @@ export interface DispatchState {
   launchSeqAfter: number;
   /** The iteration's dollar brake, if configured. */
   usdLimit?: number;
+  /** Pipeline seq for which the architect has already been triggered this launch. */
+  cicdArchitectHandledSeq?: number;
+  /** Non-empty error when the kernel's `dev-pipeline` failed or lacked an outcome. */
+  cicdPipelineFailed?: string;
 }
 
 /** An inbox batch's debounce standing: how much pends and how long until it is due. */

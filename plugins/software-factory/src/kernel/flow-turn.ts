@@ -336,6 +336,9 @@ export async function runTurn(
     // Only the implement turn's branch carries the task's edits, so only it can
     // be rescued: a reviewer or QA turn has no work of its own to deliver for.
     ...(step.prompt === "implementer" ? { rescue: rescueAsk(run) } : {}),
+    ...(task.kind === "development" && step.prompt === "implementer"
+      ? { extraOutcomeFields: ["cicdConcern"] }
+      : {}),
     settle: settleTurn(run),
     // The launch's operator abort leaves the turn in flight: no settle, no end
     // record, so the relaunch seals it as an interruption and resumes it.

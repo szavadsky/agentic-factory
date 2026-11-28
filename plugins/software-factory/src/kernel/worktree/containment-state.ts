@@ -136,7 +136,9 @@ export function steerTurnWroteDuring(
       (r.step === "pm" ||
         r.step === "pm-validate" ||
         r.step === "steer-reconcile" ||
-        r.step === "intent") &&
+        r.step === "intent" ||
+        r.step === "architect" ||
+        r.step === "subarchitect") &&
       r.startedAt <= now &&
       (!r.endedAt || r.endedAt >= at),
   );

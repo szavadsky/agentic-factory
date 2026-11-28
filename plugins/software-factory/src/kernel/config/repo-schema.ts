@@ -111,6 +111,16 @@ export const repoConfigSchema = z
       .optional(),
     identity: identitySchema.optional(),
     setup: z.array(z.string().min(1)).default([]),
+    /** Commands the kernel runs when a dev turn raises a goal-branch CI/CD concern. */
+    devPipeline: z
+      .union([
+        z
+          .string()
+          .min(1)
+          .transform((command) => [command]),
+        z.array(z.string().min(1)),
+      ])
+      .optional(),
     gates: z.array(gateSchema).default([]),
     /** Named semaphores the repo layer owns: gate and CI-step limits. */
     semaphores: semaphoreDeclarationsSchema,

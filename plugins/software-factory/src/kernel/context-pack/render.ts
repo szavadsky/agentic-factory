@@ -178,7 +178,10 @@ function appendPackSection(
 ): void {
   const full = fullSection(section, input, view, deps, prompts);
   if (full.length === 0) return;
-  if (input.fullSections?.includes(section)) {
+  if (
+    input.fullSections?.includes(section) ||
+    (section === "infra" && input.cicdConcern)
+  ) {
     lines.push(...full);
     return;
   }
@@ -317,7 +320,11 @@ export function renderContextData(input: ContextPackInput): string {
     debts: input.debts,
     openRecords: input.openRecords ?? [],
     codeMap: input.codeMap ?? [],
-    infra: { setup: input.setup, gates: input.gates },
+    infra: {
+      setup: input.setup,
+      gates: input.gates,
+      ...(input.cicdConcern ? { cicdConcern: input.cicdConcern } : {}),
+    },
     baseGates: input.baseGates ?? null,
     testRuntimes: input.testRuntimes ?? null,
     steers,
