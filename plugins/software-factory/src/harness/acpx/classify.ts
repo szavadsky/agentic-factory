@@ -9,6 +9,14 @@ import type {
 
 export type { AcpxTurnClassificationInput } from "./types.js";
 
+const OVERFLOW =
+  /context (length|window)|maximum context|too many tokens|token limit|prompt is too long|overflow/i;
+
+// Only an outright quota statement latches a pool, so a reply that merely
+// mentions billing or an HTTP status does not.
+const ZERO_USAGE_QUOTA =
+  /free[- ]?(?:usage )?limit|usage limit|quota (?:exceeded|reached|exhausted)|insufficient (?:balance|quota|credits?)|billing (?:hard )?limit|out of credits|credit balance/i;
+
 function errorText(error: AcpxError): string {
   const data = error.data ?? {};
   return [
@@ -37,6 +45,10 @@ export function classifyErrorText(
   text: string,
   preferredDetails?: string,
 ): Stop | undefined {
+  // Overflow outranks quota and rate.
+  if (OVERFLOW.test(text)) {
+    return withDetails({ kind: "infra", cause: "overflow" }, text);
+  }
   if (
     /quota|insufficient balance|billing|usage limit|exceeded your/i.test(
       text,
@@ -63,13 +75,7 @@ export function classifyErrorText(
   ) {
     return withDetails({ kind: "infra", cause: "rate" }, text);
   }
-  if (
-    /context (length|window)|maximum context|too many tokens|token limit|prompt is too long|overflow/i.test(
-      text,
-    )
-  ) {
-    return withDetails({ kind: "infra", cause: "overflow" }, text);
-  }
+
   // Transport loss precedes refusal/abort: `ECONNREFUSED` and an aborted
   // socket carry those words without being a model refusal or a user cancel.
   if (isTransportFailure(text)) {
@@ -113,8 +119,19 @@ function classifyAcpxErrorBase(error: AcpxError): Stop {
 export function classifyZeroUsageTurn(summary: AcpxTurnSummary): Stop {
   const text = summary.text.trim();
   if (text) {
+    if (OVERFLOW.test(text)) {
+      return withDetails({ kind: "infra", cause: "overflow" }, text);
+    }
+    if (ZERO_USAGE_QUOTA.test(text)) {
+      return withDetails({ kind: "infra", cause: "quota" }, text);
+    }
     const fromText = classifyErrorText(text);
-    if (fromText) return fromText;
+    if (
+      fromText &&
+      !(fromText.kind === "infra" && fromText.cause === "quota")
+    ) {
+      return fromText;
+    }
   }
   if (summary.adapterError) {
     const fromAdapter = classifyAcpxError(summary.adapterError);

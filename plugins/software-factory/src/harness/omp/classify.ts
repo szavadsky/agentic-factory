@@ -30,7 +30,8 @@ const RATE =
 /**
  * Maps a provider error to the kernel's infra/task-side stop vocabulary.
  * HTTP 429 and free-tier limits are quota (LOG D8), even when the message also
- * says "rate limit"; the policy retries quota and rate alike.
+ * says "rate limit"; overflow outranks quota, and the policy retries quota and
+ * rate alike.
  */
 export function classifyOmpError(error: OmpPromptError | undefined): Stop {
   const text = [error?.message, error?.code].filter(Boolean).join(" ");
@@ -39,11 +40,11 @@ export function classifyOmpError(error: OmpPromptError | undefined): Stop {
   if (status === 401 || status === 403 || AUTH.test(text)) {
     return withDetails({ kind: "infra", cause: "auth" }, text);
   }
-  if (status === 429 || QUOTA.test(text)) {
-    return withDetails({ kind: "infra", cause: "quota" }, text);
-  }
   if (OVERFLOW.test(text)) {
     return withDetails({ kind: "infra", cause: "overflow" }, text);
+  }
+  if (status === 429 || QUOTA.test(text)) {
+    return withDetails({ kind: "infra", cause: "quota" }, text);
   }
   // A transport loss or the provider's own retryable flag is transient: the
   // retry policy backs off and fails over, never fails the task. It precedes
