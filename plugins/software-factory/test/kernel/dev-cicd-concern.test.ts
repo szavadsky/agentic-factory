@@ -1,13 +1,18 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, expect, it } from "bun:test";
 import { repoConfigSchema } from "../../src/kernel/config/repo-schema.js";
 import { derive } from "../../src/kernel/derive.js";
 import { openDevCicdConcern } from "../../src/kernel/dev-cicd.js";
+import { namedTestFiles } from "../../src/kernel/dev-cicd-flaky.js";
 import { DEV_PIPELINE_STEP } from "../../src/kernel/dev-cicd-types.js";
 import { next } from "../../src/kernel/next.js";
 import { parseOutcome, validateExpectation } from "../../src/kernel/outcome.js";
 import type {
   FlowDefinition,
   Limits,
+  OpenDevCicdConcern,
   StepRecord,
 } from "../../src/kernel/types.js";
 import { cause, rec, script, task } from "./helpers.js";
@@ -274,5 +279,35 @@ describe("dev CI/CD concern schemas and pure state", () => {
       new Set(),
     ).map((a) => ("slug" in a ? a.slug : a.kind));
     expect(unblockedSlugs).toContain("dev-2");
+  });
+
+  it("names only existing worktree-relative test files from a flaky concern", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-named-tests-"));
+    const outside = path.join(
+      root,
+      "..",
+      `${path.basename(root)}-escape.test.ts`,
+    );
+    try {
+      fs.mkdirSync(path.join(root, "test/kernel"), { recursive: true });
+      fs.writeFileSync(path.join(root, "test/kernel/real.test.ts"), "");
+      fs.writeFileSync(outside, "");
+      const concern = {
+        concernSeq: 1,
+        slug: "dev-1",
+        step: "implement",
+        kind: "flaky",
+        summary:
+          "test/kernel/real.test.ts and test/kernel/gone.test.ts flake under load",
+        evidence: `gh run view 42 named ${outside}`,
+        needsArchitect: false,
+      } satisfies OpenDevCicdConcern;
+      expect(namedTestFiles(concern, root)).toEqual([
+        "test/kernel/real.test.ts",
+      ]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+      fs.rmSync(outside, { force: true });
+    }
   });
 });

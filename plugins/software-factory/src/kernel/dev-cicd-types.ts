@@ -16,3 +16,9 @@ export interface DevPipelineRunResult {
   outcome?: DevPipelineOutcome;
   error?: string;
 }
+
+/** The outcome a kernel flaky re-run records: closing, or the architect route. */
+export interface FlakyRecovery {
+  outcome: DevPipelineOutcome;
+  summary: string;
+}
