@@ -1,6 +1,7 @@
 import yaml from "yaml";
 import { type ZodIssue, z } from "zod";
 import { deadDepFindings } from "./task-deps.js";
+import { splitTaskFrontmatter } from "./task-frontmatter.js";
 import type {
   FlowDefinition,
   State,
@@ -209,19 +210,13 @@ function resolveTaskType(
   };
 }
 
-/**
- * Parses one task file through `taskFrontmatterSchema`. The file name is
- * authoritative for the slug: a frontmatter slug that disagrees with it is a
- * validation finding, not a silent rename. A file naming a type takes its
- * flow and kind from that configured type; a legacy file declares them itself.
- */
 /** A task file's YAML frontmatter mapping and Markdown body. */
 function taskSections(
   text: string,
   fileSlug: string,
 ): { meta: Record<string, unknown>; body: string } {
-  const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(text);
-  if (!match) {
+  const sections = splitTaskFrontmatter(text);
+  if (!sections) {
     throw new TaskFileError(
       `task "${fileSlug}" has no --- frontmatter ---`,
       "malformed",
@@ -229,7 +224,7 @@ function taskSections(
   }
   let raw: unknown;
   try {
-    raw = yaml.parse(match[1] ?? "") ?? {};
+    raw = yaml.parse(sections.yaml) ?? {};
   } catch (err) {
     throw new TaskFileError(
       `task "${fileSlug}" frontmatter is not valid YAML: ${(err as Error).message}`,
@@ -242,9 +237,15 @@ function taskSections(
       "malformed",
     );
   }
-  return { meta: raw as Record<string, unknown>, body: match[2] ?? "" };
+  return { meta: raw as Record<string, unknown>, body: sections.body };
 }
 
+/**
+ * Parses one task file through `taskFrontmatterSchema`. The file name is
+ * authoritative for the slug: a frontmatter slug that disagrees with it is a
+ * validation finding, not a silent rename. A file naming a type takes its
+ * flow and kind from that configured type; a legacy file declares them itself.
+ */
 export function parseTaskFile(
   text: string,
   fileSlug: string,

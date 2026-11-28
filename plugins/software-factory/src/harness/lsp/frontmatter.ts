@@ -1,5 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
+import { isMap, isScalar, LineCounter, parseDocument } from "yaml";
+import { splitTaskFrontmatter } from "../../kernel/task-frontmatter.js";
 import { parseTaskFile } from "../../kernel/tasks.js";
 import type { LspDiagnostic } from "./types.js";
 
@@ -10,74 +12,65 @@ export type { LspDiagnostic } from "./types.js";
  * controlled, but the Markdown body is not YAML, so a YAML language server
  * validates the whole file as two documents and false-reports every body line.
  * This server validates the frontmatter with the kernel parser and speaks just
- * enough LSP for diagnostics on open, change and save.
+ * enough LSP for diagnostics on open, change and save. Key positions come from
+ * the YAML parser's AST, so every key the file declares is placeable.
  */
 
-interface FrontmatterBounds {
-  /** 0-based line of the first frontmatter line. */
-  start: number;
-  /** 0-based line of the closing fence (exclusive content end). */
-  end: number;
+interface FrontmatterLayout {
+  /** 0-based line of each top-level key the frontmatter declares. */
+  keyLines: Map<string, number>;
+  /** The line a diagnostic that names no declared key points at. */
+  fallback: number;
 }
 
-function frontmatterBounds(lines: string[]): FrontmatterBounds | undefined {
-  if (lines[0]?.trim() !== "---") return undefined;
-  for (let index = 1; index < lines.length; index++) {
-    if (lines[index]?.trim() === "---") return { start: 1, end: index };
+/** The key lines of one file's frontmatter, as the YAML parser reports them. */
+function frontmatterLayout(text: string): FrontmatterLayout {
+  const sections = splitTaskFrontmatter(text);
+  if (!sections) return { keyLines: new Map(), fallback: 0 };
+  const counter = new LineCounter();
+  const document = parseDocument(sections.yaml, { lineCounter: counter });
+  const keyLines = new Map<string, number>();
+  if (isMap(document.contents)) {
+    for (const pair of document.contents.items) {
+      const node = pair.key;
+      if (!isScalar(node)) continue;
+      const name = node.value;
+      if (typeof name !== "string") continue;
+      const offset = node.range?.[0];
+      // A duplicate key is a parse finding, so the first occurrence wins.
+      if (offset === undefined || keyLines.has(name)) continue;
+      keyLines.set(name, sections.line + counter.linePos(offset).line - 1);
+    }
   }
-  return undefined;
-}
-
-const TASK_KEYS = new Set([
-  "slug",
-  "title",
-  "kind",
-  "flow",
-  "deps",
-  "tier",
-  "revision",
-  "base",
-  "source",
-  "repairTurns",
-  "turnMinutes",
-]);
-
-function lineOf(
-  lines: string[],
-  bounds: FrontmatterBounds,
-  key: string,
-): number | undefined {
-  const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const pattern = new RegExp(`^${escaped}\\s*:`);
-  for (let index = bounds.start; index < bounds.end; index++) {
-    if (pattern.test(lines[index] ?? "")) return index;
-  }
-  return undefined;
+  return { keyLines, fallback: sections.line };
 }
 
 /**
- * The line a parser message points at: the first key the message names that
- * is also a frontmatter key, else the first frontmatter line.
+ * Findings the kernel phrases around the field rather than quoting it; the
+ * rest quote the field name, so any quoted token is a placement candidate.
  */
-function messageLine(
-  message: string,
-  lines: string[],
-  bounds: FrontmatterBounds | undefined,
-): number {
-  const fallback = bounds?.start ?? 0;
-  if (!bounds) return fallback;
-  const candidates: string[] = [];
-  if (/has kind "/.test(message)) candidates.push("kind");
-  if (/declares slug "/.test(message)) candidates.push("slug");
-  for (const match of message.matchAll(/"([^"]+)"/g)) {
-    if (match[1]) candidates.push(match[1]);
+const MESSAGE_KEYS: [RegExp, string][] = [
+  [/has kind "/, "kind"],
+  [/has no title/, "title"],
+  [/has type "/, "type"],
+  [/declares slug "/, "slug"],
+  [/frontmatter "after" is not accepted/, "after"],
+];
+
+/** The line a parser message points at: the key it names, else the block. */
+function messageLine(message: string, layout: FrontmatterLayout): number {
+  for (const [pattern, key] of MESSAGE_KEYS) {
+    if (pattern.test(message)) {
+      return layout.keyLines.get(key) ?? layout.fallback;
+    }
   }
-  for (const candidate of candidates) {
-    if (!TASK_KEYS.has(candidate)) continue;
-    const line = lineOf(lines, bounds, candidate);
+  for (const match of message.matchAll(/"([^"]+)"/g)) {
+    const key = match[1];
+    if (key === undefined) continue;
+    const line = layout.keyLines.get(key);
     if (line !== undefined) return line;
   }
-  return fallback;
+  return layout.fallback;
 }
 
 /**
@@ -88,8 +81,6 @@ export function taskFileDiagnostics(
   text: string,
   fileSlug: string,
 ): LspDiagnostic[] {
-  const lines = text.split(/\r?\n/);
-  const bounds = frontmatterBounds(lines);
   let failure: string | undefined;
   try {
     parseTaskFile(text, fileSlug);
@@ -97,7 +88,8 @@ export function taskFileDiagnostics(
     failure = (err as Error).message;
   }
   if (!failure) return [];
-  const line = messageLine(failure, lines, bounds);
+  const lines = text.split(/\r?\n/);
+  const line = messageLine(failure, frontmatterLayout(text));
   return [
     {
       range: {
