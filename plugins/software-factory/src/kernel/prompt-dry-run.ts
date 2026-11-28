@@ -51,49 +51,47 @@ export function pmFlowPromptNames(steps: readonly PmFlowStep[]): Set<string> {
   return names;
 }
 
+/** A step or turn's three prompt names: first ask, repair ask, unfinished ask. */
+interface PromptOwner {
+  prompt?: string;
+  repairPrompt?: string;
+  unfinishedPrompt?: string;
+}
+
+/** Visits every step and turn the config gives a prompt. */
+function eachPromptOwner(
+  configs: ConfigBundle,
+  visit: (owner: PromptOwner) => void,
+): void {
+  const { process } = configs;
+  for (const flow of [
+    ...Object.values(process.flows),
+    ...(process.architecture.flows ?? []),
+  ]) {
+    for (const step of flow.steps) visit(step);
+  }
+  for (const turn of Object.values(process.boundary)) visit(turn);
+  for (const owner of [
+    process.architecture.planReview,
+    process.architecture.planReturn,
+    process.hierarchy?.subarchitect,
+  ]) {
+    if (owner) visit(owner);
+  }
+  for (const step of process.pm?.steps ?? []) visit(step);
+}
+
 /**
  * Every prompt the config can render: flows, boundary turns, the architecture
  * flow, the PM flow, the hierarchy consult, the process repair default, and the
- * two blocks the steered hierarchy renders directly.
+ * blocks the flow renders directly.
  */
 export function promptNamesForConfig(configs: ConfigBundle): string[] {
-  const { process } = configs;
   const names = new Set<string>();
-  for (const flow of Object.values(process.flows)) {
-    for (const step of flow.steps) {
-      addPrompt(names, step.prompt, step.repairPrompt, step.unfinishedPrompt);
-    }
-  }
-  for (const turn of Object.values(process.boundary)) {
-    addPrompt(names, turn.prompt, turn.repairPrompt, turn.unfinishedPrompt);
-  }
-  addPrompt(
-    names,
-    process.architecture.planReview.prompt,
-    process.architecture.planReview.repairPrompt,
-    process.architecture.planReview.unfinishedPrompt,
+  eachPromptOwner(configs, (owner) =>
+    addPrompt(names, owner.prompt, owner.repairPrompt, owner.unfinishedPrompt),
   );
-  addPrompt(
-    names,
-    process.architecture.planReturn?.prompt,
-    process.architecture.planReturn?.repairPrompt,
-    process.architecture.planReturn?.unfinishedPrompt,
-  );
-  for (const name of architectureFlowPromptNames(
-    process.architecture.flows ?? [],
-  )) {
-    names.add(name);
-  }
-  for (const name of pmFlowPromptNames(process.pm?.steps ?? [])) {
-    names.add(name);
-  }
-  addPrompt(
-    names,
-    process.hierarchy?.subarchitect.prompt,
-    process.hierarchy?.subarchitect.repairPrompt,
-    process.hierarchy?.subarchitect.unfinishedPrompt,
-  );
-  names.add(process.repairPrompt ?? "delivery-repair");
+  names.add(configs.process.repairPrompt ?? "delivery-repair");
   // The flow renders the rescue ask and runtime fragments directly, not through a step's config key.
   names.add("rescue-turn");
   names.add("architect-subarchitects");
@@ -110,18 +108,23 @@ export function promptNamesForConfig(configs: ConfigBundle): string[] {
   return [...names].sort();
 }
 
-/** A step or turn's three prompt names: first ask, repair ask, unfinished ask. */
-interface PromptOwner {
-  prompt?: string;
-  repairPrompt?: string;
-  unfinishedPrompt?: string;
-}
-
 /** Whether this owner's first, repair or unfinished ask is the named render. */
 function ownsPrompt(owner: PromptOwner, name: string): boolean {
   return [owner.prompt, owner.repairPrompt, owner.unfinishedPrompt].includes(
     name,
   );
+}
+
+/** Every prompt a turn renders as its repair or no-outcome reminder ask. */
+function repairPromptNames(configs: ConfigBundle): Set<string> {
+  const names = new Set<string>([
+    configs.process.repairPrompt ?? "delivery-repair",
+  ]);
+  eachPromptOwner(configs, (owner) => {
+    if (owner.repairPrompt !== undefined) names.add(owner.repairPrompt);
+    if (owner.unfinishedPrompt !== undefined) names.add(owner.unfinishedPrompt);
+  });
+  return names;
 }
 
 /**
@@ -238,12 +241,16 @@ function sampledSubagents(configs: ConfigBundle): string {
   return configs.run.harnesses?.[alias.harness]?.acpx ? "none" : "steer";
 }
 
+const SAMPLE_OUTCOME_FINDING =
+  "- sample outcome finding from the failed attempt";
+
 function taskVars(
   configs: ConfigBundle,
   goal: string,
   worktree: string,
 ): Record<string, string> {
   return {
+    outcome_findings: SAMPLE_OUTCOME_FINDING,
     role: "implementer",
     deliverable: "outcome",
     findings: "1. sample finding from the previous acceptance round",
@@ -377,6 +384,7 @@ export function dryRunPrompts(
   });
   const vars = sampleVars(configs, repoRoot, library);
   const block = subarchitectBlock(library, vars);
+  const repairAsks = repairPromptNames(configs);
   return promptNamesForConfig(configs).map((name) => {
     const promptVars: Record<string, string> = { ...vars };
     for (const placeholder of library.placeholders(name)) {
@@ -385,6 +393,7 @@ export function dryRunPrompts(
       }
     }
     if (name === "architect") promptVars.subarchitect_block = block;
+    if (repairAsks.has(name)) promptVars.findings = SAMPLE_OUTCOME_FINDING;
     if (name === "architect-repair") {
       promptVars.role = "architect";
       promptVars.deliverable = "plan edit or stop decision";

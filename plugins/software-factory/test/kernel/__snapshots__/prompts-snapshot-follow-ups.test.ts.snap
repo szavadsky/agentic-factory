@@ -1,0 +1,206 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`follow-up asks in the dry-run renders the resume ask: resume 1`] = `
+"
+
+- branch: \`factory-task/dry-run\`
+  
+  
+- resume: assess status first, keep going
+  
+"
+`;
+
+exports[`follow-up asks in the dry-run renders the reminder ask: reminder 1`] = `
+"## Consider a saga
+
+This goal holds 24 tasks, past the configured 20. Weigh whether it is one plan or a saga: work that divides into layers runs as one epic per layer, each with its own plan and subarchitect at depth 2, the register in \`plan.md\` naming them. The split is your call; a goal that does not divide stays one plan.
+"
+`;
+
+exports[`follow-up asks in the dry-run renders the repair ask: repair 1`] = `
+"You are the implementer. Your turn did not deliver its outcome.
+
+- sample outcome finding from the failed attempt
+
+Write a corrected outcome to <repo>/.factory/artifacts/dry-run/outcome.yaml (YAML or JSON).
+
+## Outcome
+
+Write one outcome per turn to the outcome path named in the inputs. If you cannot write it, end your message with a fenced YAML block holding the same outcome; one parser reads one format, so do not mix formats or add prose beside it.
+
+A complete outcome for this step:
+
+\`\`\`yaml
+status: done
+summary: the requested work is complete and the gates pass
+concerns:
+  - kind: debt
+    calibration: architect
+    text: the retry path has no test without a live harness
+    evidence: test/prompts.test.ts
+debtClosed: []
+steerAnswers:
+  - steer: s1
+    answer: the API stays stable
+\`\`\`
+
+The same outcome as the last fenced YAML block of your final message is also valid:
+
+\`\`\`yaml
+status: done
+summary: the requested work is complete and the gates pass
+concerns:
+  - kind: debt
+    calibration: architect
+    text: the retry path has no test without a live harness
+    evidence: test/prompts.test.ts
+debtClosed: []
+steerAnswers:
+  - steer: s1
+    answer: the API stays stable
+\`\`\`
+
+- \`done\`: the requested work is complete. \`blocked\`: an input you cannot obtain is missing; name it and the stage that owns it. \`failed\`: attempted and did not complete; cite evidence.
+- \`summary\` states what is achieved: what changed or what was found, with the evidence that shows it — not what you intended or how. No restating the assignment.
+- \`concerns\` states what is of concern: each entry names one debt, risk, uncertainty or design choice and its calibration.
+- Report only verified facts; mark inference \`[INFERENCE]\` or drop it.
+- No files beyond those the step asks for; no extra narration.
+- Validate it before ending the turn: \`<validate_cmd> <file>\`.
+
+
+
+
+Correct only the outcome. Do not do other work.
+"
+`;
+
+exports[`follow-up asks in the dry-run renders the repair-unfinished ask: repair-unfinished 1`] = `
+"You are the implementer. Your turn settled no outcome and did not finish the task. Describing the work is not delivering it.
+
+Work in \`<repo>/.factory/worktrees/dry-run\` on the task at \`<repo>/.factory/artifacts/dry-run/tasks/dry-run.md\`. Read that task file now, make the edits its done-when asks for, run the gates, then deliver the outcome. Do the work in this session.
+
+- sample outcome finding from the failed attempt
+
+Deliver the outcome at \`<repo>/.factory/artifacts/dry-run/outcome.yaml\` (YAML or JSON).
+
+## Outcome
+
+Write one outcome per turn to the outcome path named in the inputs. If you cannot write it, end your message with a fenced YAML block holding the same outcome; one parser reads one format, so do not mix formats or add prose beside it.
+
+A complete outcome for this step:
+
+\`\`\`yaml
+status: done
+summary: the requested work is complete and the gates pass
+concerns:
+  - kind: debt
+    calibration: architect
+    text: the retry path has no test without a live harness
+    evidence: test/prompts.test.ts
+debtClosed: []
+steerAnswers:
+  - steer: s1
+    answer: the API stays stable
+replies:
+  - finding: 1
+    reply: fixed in the code; the test covers it
+\`\`\`
+
+The same outcome as the last fenced YAML block of your final message is also valid:
+
+\`\`\`yaml
+status: done
+summary: the requested work is complete and the gates pass
+concerns:
+  - kind: debt
+    calibration: architect
+    text: the retry path has no test without a live harness
+    evidence: test/prompts.test.ts
+debtClosed: []
+steerAnswers:
+  - steer: s1
+    answer: the API stays stable
+replies:
+  - finding: 1
+    reply: fixed in the code; the test covers it
+\`\`\`
+
+- \`done\`: the requested work is complete. \`blocked\`: an input you cannot obtain is missing; name it and the stage that owns it. \`failed\`: attempted and did not complete; cite evidence.
+- \`summary\` states what is achieved: what changed or what was found, with the evidence that shows it — not what you intended or how. No restating the assignment.
+- \`concerns\` states what is of concern: each entry names one debt, risk, uncertainty or design choice and its calibration.
+- Report only verified facts; mark inference \`[INFERENCE]\` or drop it.
+- No files beyond those the step asks for; no extra narration.
+- Validate it before ending the turn: \`<validate_cmd> <file>\`.
+
+
+
+"
+`;
+
+exports[`follow-up asks in the dry-run renders the last-call ask: last-call 1`] = `
+"This is the last call: make the gates green, or return \`blocked\`/\`failed\` with the cause.
+"
+`;
+
+exports[`follow-up asks in the dry-run renders the rescue ask: rescue 1`] = `
+"You are the implementer. Your turn left work on the branch but delivered no valid outcome, and its reminder did not recover one. Judge that work; do not repeat it.
+
+The work is in \`<repo>/.factory/worktrees/dry-run\`, against the task file at \`<repo>/.factory/artifacts/dry-run/tasks/dry-run.md\`. Read the task file first, then judge the range \`0000000..1111111\`: \`git diff 0000000\` and \`git status --short\` in that worktree show the branch's commits, its uncommitted edits and its untracked files.
+
+The outcome findings were:
+
+- sample outcome finding from the failed attempt
+
+The acceptance findings the task already carries:
+
+1. sample finding from the previous acceptance round
+
+Answer every numbered finding above with a change, a reply in \`replies\`, or both.
+The outcome file goes to \`<repo>/.factory/artifacts/dry-run/outcome.yaml\`. Report \`done\` only when the work meets the task's done-when; otherwise report \`failed\` naming what is missing, and never claim work the range does not show.
+
+## Outcome
+
+Write one outcome per turn to the outcome path named in the inputs. If you cannot write it, end your message with a fenced YAML block holding the same outcome; one parser reads one format, so do not mix formats or add prose beside it.
+
+A complete outcome for this step:
+
+\`\`\`yaml
+status: done
+summary: the requested work is complete and the gates pass
+concerns:
+  - kind: debt
+    calibration: architect
+    text: the retry path has no test without a live harness
+    evidence: test/prompts.test.ts
+debtClosed: []
+steerAnswers:
+  - steer: s1
+    answer: the API stays stable
+\`\`\`
+
+The same outcome as the last fenced YAML block of your final message is also valid:
+
+\`\`\`yaml
+status: done
+summary: the requested work is complete and the gates pass
+concerns:
+  - kind: debt
+    calibration: architect
+    text: the retry path has no test without a live harness
+    evidence: test/prompts.test.ts
+debtClosed: []
+steerAnswers:
+  - steer: s1
+    answer: the API stays stable
+\`\`\`
+
+- \`done\`: the requested work is complete. \`blocked\`: an input you cannot obtain is missing; name it and the stage that owns it. \`failed\`: attempted and did not complete; cite evidence.
+- \`summary\` states what is achieved: what changed or what was found, with the evidence that shows it — not what you intended or how. No restating the assignment.
+- \`concerns\` states what is of concern: each entry names one debt, risk, uncertainty or design choice and its calibration.
+- Report only verified facts; mark inference \`[INFERENCE]\` or drop it.
+- No files beyond those the step asks for; no extra narration.
+- Validate it before ending the turn: \`<validate_cmd> <file>\`.
+
+"
+`;

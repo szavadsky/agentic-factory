@@ -29,6 +29,11 @@ bun bin/factory.ts status --repo "$REPO" --goal demo
 - [optimization.md](skills/run-factory/optimization.md) — loop-based optimization goals on the shipped task types.
 - [docs/prompt-templates.md](docs/prompt-templates.md) — prompt rendering, fragments and `prompts --dry-run`.
 
+`prompts --dry-run` renders every prompt the loaded config names, follow-up
+asks included (resume, reminder, repair, last-call and rescue), to stdout or
+one `<name>.md` per render under `--out`, so shadows and config edits are
+visible before a run.
+
 ## Gates
 
 From the repository root:
