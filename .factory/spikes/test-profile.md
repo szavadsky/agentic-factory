@@ -209,6 +209,14 @@ Config verdict savings: ≈1s idle total. Value is fewer false breaks on default
   base gates → flake, not regression.
 - test/kernel/store-backends-operator-edit.test.ts failed under strace (64s, timing
   distortion), passes normally: timing-sensitive, noted, not a verdict input.
+- Acceptance gate rerun (550s wall, --parallel=10): 3 more load flakes on the unmodified
+  tree, all timing-sensitive, none a behavior failure. scenario8 "drains on the iteration
+  wall limit" and budget-drain "leaves dispatch unchanged when no limit is configured"
+  both passed on the gate's own rerun. steer-debounce "claims three steers…" failed its
+  wall-clock bound (droppedAt spread 5692ms vs DEBOUNCE_MS 4000,
+  test/kernel/steer-debounce.test.ts:70,142) while every behavior assertion in the same
+  test passed (one PM turn, all steers routed, all tasks merged). All three are
+  load-induced timing flakes for flake-hunt; no verdict input.
 
 ## 7. Savings rollup and M3b mapping
 
