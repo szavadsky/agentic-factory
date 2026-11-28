@@ -48,7 +48,7 @@ export function packPreparerAliases(
 ): string[] {
   const chain: string[] = [];
   const seen = new Set<string>();
-  const walk = (aliasName: string) => {
+  const walkAliasChain = (aliasName: string) => {
     if (seen.has(aliasName)) return;
     seen.add(aliasName);
     chain.push(aliasName);
@@ -56,11 +56,11 @@ export function packPreparerAliases(
     if (!aliasConfig) return;
     for (const fallback of aliasConfig.fallbacks ?? []) {
       if ("alias" in fallback) {
-        walk(fallback.alias);
+        walkAliasChain(fallback.alias);
       }
     }
   };
-  walk(rootAlias);
+  walkAliasChain(rootAlias);
   return chain;
 }
 

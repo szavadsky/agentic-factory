@@ -11,7 +11,8 @@ import {
   resumableSession,
   snapshotPlan,
 } from "./architect-session.js";
-import { infraCause, ownedPlanText, taskSnapshot } from "./boundary-context.js";
+import { ownedPlanText, taskSnapshot } from "./boundary-context.js";
+import { infraCause } from "./cause.js";
 import { boundaryResult } from "./boundary-state.js";
 import {
   collectSteered,

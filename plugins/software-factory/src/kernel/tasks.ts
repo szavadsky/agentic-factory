@@ -439,7 +439,7 @@ function cycleFindings(bySlug: ReadonlyMap<string, TaskFile>): string[] {
   const findings: string[] = [];
   const visiting = new Set<string>();
   const done = new Set<string>();
-  const walk = (slug: string, path: string[]): void => {
+  const walkTaskDeps = (slug: string, path: string[]): void => {
     if (done.has(slug)) return;
     if (visiting.has(slug)) {
       findings.push(`dependency cycle: ${[...path, slug].join(" -> ")}`);
@@ -447,12 +447,12 @@ function cycleFindings(bySlug: ReadonlyMap<string, TaskFile>): string[] {
     }
     visiting.add(slug);
     for (const dep of bySlug.get(slug)?.deps ?? []) {
-      if (bySlug.has(dep)) walk(dep, [...path, slug]);
+      if (bySlug.has(dep)) walkTaskDeps(dep, [...path, slug]);
     }
     visiting.delete(slug);
     done.add(slug);
   };
-  for (const slug of [...bySlug.keys()].sort()) walk(slug, []);
+  for (const slug of [...bySlug.keys()].sort()) walkTaskDeps(slug, []);
   return findings;
 }
 

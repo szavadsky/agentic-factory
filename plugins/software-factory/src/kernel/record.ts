@@ -18,6 +18,11 @@ import type {
 } from "./types.js";
 import type { GateFlake } from "./record-types.js";
 
+/** Record order: sequence, then start time when steps share a sequence. */
+export function bySeq(a: StepRecord, b: StepRecord): number {
+  return a.seq - b.seq || a.startedAt.localeCompare(b.startedAt);
+}
+
 export function scriptMeta(
   iteration: number,
   step: string,

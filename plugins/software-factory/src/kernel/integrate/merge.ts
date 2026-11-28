@@ -6,7 +6,7 @@ import { GitError, git } from "../../core/git/exec.js";
 import { unmergedFiles } from "../../core/git/merge.js";
 import { makeCause } from "../cause.js";
 import { newGateFailures } from "../gates.js";
-import { scriptMeta } from "../record.js";
+import { bySeq, scriptMeta } from "../record.js";
 import { taskArchitect } from "../tasks.js";
 import type {
   Cause,
@@ -22,10 +22,6 @@ import {
   resetMergeScratch,
   taskBranchName,
 } from "../worktree.js";
-
-export function bySeq(a: StepRecord, b: StepRecord): number {
-  return a.seq - b.seq || a.startedAt.localeCompare(b.startedAt);
-}
 
 export function causeOf(err: unknown): string {
   return err instanceof Error ? err.message : String(err);

@@ -81,7 +81,7 @@ function slowestFiles(
  * worker can leave one cut mid-element; both are failures the caller reports
  * from its own lines, not an exception out of the gate.
  */
-function readReport(): ParsedJunit | undefined {
+function readJunitReport(): ParsedJunit | undefined {
   if (!fs.existsSync(junitPath)) return undefined;
   try {
     return parseJunit(fs.readFileSync(junitPath, "utf8"));
@@ -196,7 +196,7 @@ try {
     if (interrupted) break;
     const result = await runBun(argv);
     if (result.signal !== null || result.code !== 0) {
-      const red = failedFiles(readReport());
+      const red = failedFiles(readJunitReport());
       if (red.length > 0) {
         console.log(
           `tests gate: run red; re-running ${red.length} failed file(s) once: ${red.join(", ")}`,
@@ -231,7 +231,7 @@ try {
       }
     }
   }
-  const report = readReport();
+  const report = readJunitReport();
   const wall = (performance.now() - started) / 1000;
   const slowest = slowestFiles(timingsPath, 5)
     .map(([file, ms]) => `${file} ${(ms / 1000).toFixed(1)}s`)

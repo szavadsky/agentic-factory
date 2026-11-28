@@ -163,7 +163,7 @@ async function frontTypeFindings(runtime: KernelRuntime): Promise<string[]> {
   return findings;
 }
 
-async function readTasks(runtime: KernelRuntime): Promise<TaskFile[]> {
+async function readFrontTasks(runtime: KernelRuntime): Promise<TaskFile[]> {
   const tasks: TaskFile[] = [];
   for (const [slug, text] of await runtime.store.tasks.texts()) {
     try {
@@ -189,7 +189,7 @@ async function validateFrontTasks(
   cls: FrontClass,
   state: State,
 ): Promise<void> {
-  const tasks = await readTasks(runtime);
+  const tasks = await readFrontTasks(runtime);
   const findings = validateTaskGraph(tasks, { status: taskStatuses(state) });
   if (findings.length > 0) {
     throw new FrontError(

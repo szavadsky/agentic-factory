@@ -2,6 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { isENOENT } from "../../core/fs.js";
 import { AsyncMutex } from "../../core/mutex.js";
 import {
   readText,
@@ -15,10 +16,6 @@ import type {
   TaskTypeDefinition,
 } from "../types.js";
 import type { ArtifactWriter } from "./types.js";
-
-export function isENOENT(err: unknown): boolean {
-  return (err as NodeJS.ErrnoException).code === "ENOENT";
-}
 
 /** Record areas that predate the shared records root; migrated on open. */
 const LEGACY_RECORD_AREA = "records" as const;

@@ -7,7 +7,8 @@
  */
 import { runAgentTurn } from "./agent.js";
 import { runArchitectStage } from "./boundary-architect.js";
-import { boundaryPassPlan, infraCause } from "./boundary-context.js";
+import { boundaryPassPlan } from "./boundary-context.js";
+import { infraCause } from "./cause.js";
 import { boundaryResult } from "./boundary-state.js";
 import type { BoundaryResult, ConsultContext } from "./boundary-types.js";
 import { indexDismissals, isConcernDismissed } from "./concern-dismissal.js";

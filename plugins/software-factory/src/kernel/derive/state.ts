@@ -37,7 +37,7 @@ function recordedDecision(rec: StepRecord): GoalDecision | undefined {
 const INGESTION_STEPS: ReadonlySet<string> = new Set(BUILTIN_INGESTION_IDS);
 
 /** A task turn: an agent turn on a slug; kernel and boundary steps name none. */
-function isTaskTurn(rec: StepRecord): boolean {
+function isAgentSlugTurn(rec: StepRecord): boolean {
   return rec.actor === "agent" && rec.slug !== undefined;
 }
 
@@ -54,7 +54,7 @@ export function ingestionInterrupted(
   const inIteration = sorted.filter((rec) => rec.iteration === iteration);
   if (inIteration.some((rec) => recordedDecision(rec) !== undefined))
     return false;
-  if (inIteration.some(isTaskTurn)) return false;
+  if (inIteration.some(isAgentSlugTurn)) return false;
   return inIteration.some(
     (rec) => rec.endedAt !== undefined && INGESTION_STEPS.has(rec.step),
   );

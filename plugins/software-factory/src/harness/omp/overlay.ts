@@ -14,7 +14,7 @@ const BUNDLED_SUBAGENTS = [
   "security-reviewer",
 ];
 
-function record(
+function optionRecord(
   value: unknown,
   name: string,
 ): Record<string, unknown> | undefined {
@@ -33,20 +33,20 @@ export function ompOverlay(opts: OmpOverlayOptions): Record<string, unknown> {
   // providers block copied into the harness entry. The copy keeps that entry
   // unchanged: it outlives the overlay and is serialized again on the next turn.
   const providers = {
-    ...(record(overlay.providers, "providers") ?? {}),
+    ...(optionRecord(overlay.providers, "providers") ?? {}),
   };
   providers.cacheRetention = opts.retention;
   overlay.providers = providers;
 
   if (opts.subagentModel) {
     overlay.task = {
-      ...record(overlay.task, "task"),
+      ...optionRecord(overlay.task, "task"),
       agentModelOverrides: Object.fromEntries(
         BUNDLED_SUBAGENTS.map((name) => [name, opts.subagentModel]),
       ),
     };
     overlay.modelRoles = {
-      ...record(overlay.modelRoles, "modelRoles"),
+      ...optionRecord(overlay.modelRoles, "modelRoles"),
       task: opts.subagentModel,
     };
   }

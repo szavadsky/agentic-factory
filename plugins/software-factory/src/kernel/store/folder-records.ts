@@ -2,6 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { isENOENT } from "../../core/fs.js";
 import { readYaml, writeYamlAtomic } from "../../core/records/io.js";
 import { readCause } from "../cause.js";
 import { keepsTestRuntimes, withoutTestRuntimes } from "../test-runtimes.js";
@@ -16,7 +17,7 @@ import type {
   TurnRecord,
 } from "../types.js";
 import { migrateStallRoutes } from "../types/outcome.js";
-import { FolderStoreCore, isENOENT } from "./folder-core.js";
+import { FolderStoreCore } from "./folder-core.js";
 
 const RECORD_DIR = /^(\d{5})-/;
 
@@ -89,6 +90,11 @@ function normalizeOutcome(raw: unknown, recordId: string): RecordedOutcome {
 export function recordDirName(seq: number, meta: RecordStart): string {
   const slug = meta.slug ? `-${meta.slug}` : "";
   return `${String(seq).padStart(5, "0")}-i${meta.iteration}${slug}-${meta.step}-r${meta.round}`;
+}
+
+/** One record's goal-relative directory. */
+export function recordPath(record: StepRecord): string {
+  return `records/${recordDirName(record.seq, record)}`;
 }
 
 /** The files the store owns in a record directory; nothing else is a record. */

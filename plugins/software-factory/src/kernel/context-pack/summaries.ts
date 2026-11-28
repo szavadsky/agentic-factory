@@ -14,7 +14,7 @@ function plural(count: number, singular: string, pluralWord: string): string {
   return `${count} ${count === 1 ? singular : pluralWord}`;
 }
 
-function summarizePaths(input: ContextPackInput): string {
+function summarizePathSection(input: ContextPackInput): string {
   return `hashes: goal-start ${recordedHash(input.goalStartHash)}, last ${recordedHash(input.lastIterationHash)}, head ${short(input.headHash)}; intent, plan, checkout`;
 }
 
@@ -160,7 +160,7 @@ export function sectionSummary(
 ): string {
   switch (section) {
     case "paths":
-      return summarizePaths(input);
+      return summarizePathSection(input);
     case "tasks":
       return summarizeTasks(input, view);
     case "parked":

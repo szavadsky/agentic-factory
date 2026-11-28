@@ -11,6 +11,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { z } from "zod";
+import { walkFiles } from "./core/files.js";
 import {
   fileFindings,
   runConfigFindings,
@@ -68,18 +69,6 @@ async function checkKind(
       flows: false,
     }),
   );
-}
-
-function walk(dir: string, predicate: (file: string) => boolean): string[] {
-  const found: string[] = [];
-  if (!fs.existsSync(dir)) return found;
-  const entries = fs.readdirSync(dir, { withFileTypes: true });
-  for (const entry of entries) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) found.push(...walk(full, predicate));
-    else if (entry.isFile() && predicate(full)) found.push(full);
-  }
-  return found;
 }
 
 /** Package-local schema-enforced files. */
@@ -152,7 +141,7 @@ async function validateArtifacts(
   }
 
   // Task files, grouped by their containing directory.
-  const taskFiles = walk(factoryDir, (file) =>
+  const taskFiles = walkFiles(factoryDir, (file) =>
     /\/tasks\/[^/]+\.md$/.test(file),
   );
   const taskDirs = [
@@ -177,7 +166,7 @@ async function validateArtifacts(
     { pattern: /\/outcome\.yaml$/, kind: "outcome" },
   ];
   for (const { pattern, kind, skipDot } of artifactChecks) {
-    for (const file of walk(
+    for (const file of walkFiles(
       factoryDir,
       (f) => pattern.test(f) && !(skipDot && path.basename(f).startsWith(".")),
     )) {

@@ -379,7 +379,7 @@ export async function carryIntentSteers(
   }
 }
 
-function failureText(record: StepRecord): string {
+function intentFailureText(record: StepRecord): string {
   if (record.outcome)
     return `${record.outcome.status}: ${record.outcome.summary}`;
   if (record.stop)
@@ -415,7 +415,7 @@ export function intentChanges(opts: {
     changes.push(
       record.diff !== undefined
         ? { ...base, diff: record.diff }
-        : { ...base, failure: failureText(record) },
+        : { ...base, failure: intentFailureText(record) },
     );
   }
   return changes;

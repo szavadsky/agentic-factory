@@ -6,7 +6,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { walkFiles } from "./files.js";
+import { walkFiles } from "../src/core/files.js";
 
 const CONDITIONAL_WORDS = new Set(["if", "elif", "case", "[", "[[", "test"]);
 const LOOP_WORDS = new Set(["for", "while", "until", "select"]);

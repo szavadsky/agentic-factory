@@ -3,7 +3,7 @@ import type { ParsedCase, ParsedJunit } from "./types.js";
 
 export type { ParsedCase, ParsedJunit } from "./types.js";
 
-function isNode(
+function isJunitNode(
   value: string | XML.Node | XML.Comment | XML.ProcessingInstruction,
 ): value is XML.Node {
   return typeof value === "object" && "name" in value;
@@ -14,14 +14,14 @@ function isFailure(node: XML.Node): boolean {
 }
 
 function caseStatus(node: XML.Node): ParsedCase["status"] {
-  return node.children.some((child) => isNode(child) && isFailure(child))
+  return node.children.some((child) => isJunitNode(child) && isFailure(child))
     ? "fail"
     : "pass";
 }
 
 function hasFailure(node: XML.Node): boolean {
   return node.children.some(
-    (child) => isNode(child) && (isFailure(child) || hasFailure(child)),
+    (child) => isJunitNode(child) && (isFailure(child) || hasFailure(child)),
   );
 }
 
@@ -46,7 +46,7 @@ function collectCases(
   }
   const file = node.attributes.file || inheritedFile;
   for (const child of node.children) {
-    if (isNode(child)) collectCases(child, file, cases);
+    if (isJunitNode(child)) collectCases(child, file, cases);
   }
 }
 
@@ -66,13 +66,14 @@ export function parseJunit(xml: string): ParsedJunit {
 function reportSuites(root: XML.Node): XML.Node[] {
   if (root.name === "testsuite") return [root];
   return root.children.filter(
-    (child): child is XML.Node => isNode(child) && child.name === "testsuite",
+    (child): child is XML.Node =>
+      isJunitNode(child) && child.name === "testsuite",
   );
 }
 
 function suiteCases(suite: XML.Node, cases: XML.Node[]): void {
   for (const child of suite.children) {
-    if (!isNode(child)) continue;
+    if (!isJunitNode(child)) continue;
     if (child.name === "testcase") cases.push(child);
     else suiteCases(child, cases);
   }
@@ -100,7 +101,9 @@ export function mergeJunitReports(
   let failures = 0;
   let skipped = 0;
   for (const c of cases) {
-    const names = new Set(c.children.filter(isNode).map((child) => child.name));
+    const names = new Set(
+      c.children.filter(isJunitNode).map((child) => child.name),
+    );
     if (names.has("failure") || names.has("error")) failures++;
     if (names.has("skipped")) skipped++;
   }

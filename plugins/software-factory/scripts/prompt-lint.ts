@@ -7,7 +7,7 @@ import {
   type PromptInventory,
   readPromptInventory,
 } from "./prompt-inventory.js";
-import { walkFiles } from "./files.js";
+import { walkFiles } from "../src/core/files.js";
 
 /** Shorter paragraphs are headings or list glue, not duplicated prose. */
 const MIN_PARAGRAPH_WORDS = 5;

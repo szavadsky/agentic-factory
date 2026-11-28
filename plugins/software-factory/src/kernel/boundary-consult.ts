@@ -15,10 +15,10 @@ import {
   snapshotPlan,
 } from "./architect-session.js";
 import { recordedBaseGates } from "./baseline.js";
+import { infraCause } from "./cause.js";
 import {
   discardForeignPlanWrites,
   epicPlan,
-  infraCause,
   openRecords,
   previousEpicSummary,
   recordedPackHashes,

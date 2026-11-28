@@ -32,6 +32,7 @@ import type {
   TaskFile,
   TaskState,
 } from "../types.js";
+import { bySeq } from "../record.js";
 import {
   headSha,
   integrationHead,

@@ -5,6 +5,7 @@ import path from "node:path";
 import { runProcess } from "../../core/proc.js";
 import { scrubSecrets } from "../details.js";
 import type { AuthProbe, ModelProbe, ModelRef } from "../types.js";
+import { acpxCommandLine } from "./command.js";
 import type { AcpxRunConfig } from "./config.js";
 import { classifyErrorText } from "./classify.js";
 import { acpxModel } from "./model.js";
@@ -26,10 +27,6 @@ interface ProbeProcessResult {
   aborted: boolean;
 }
 
-function commandLine(runtime: AcpxRuntime, args: string[]): string[] {
-  return [runtime.command.binary, ...runtime.command.prefix, ...args];
-}
-
 async function runProbeCommand(
   runtime: AcpxRuntime,
   config: AcpxRunConfig,
@@ -38,7 +35,7 @@ async function runProbeCommand(
   timeoutSec = PROBE_TIMEOUT_SEC,
 ): Promise<ProbeProcessResult> {
   const result = await runProcess({
-    cmd: commandLine(runtime, args),
+    cmd: acpxCommandLine(runtime, args),
     cwd,
     envAllowlist: runtime.envAllowlist,
     env: config.env,
@@ -59,11 +56,11 @@ async function runProbeCommand(
 function recordItems(parsed: unknown): Record<string, unknown>[] {
   if (Array.isArray(parsed)) {
     return parsed.flatMap((item) => {
-      const object = record(item);
+      const object = asRecord(item);
       return object ? [object] : [];
     });
   }
-  const object = record(parsed);
+  const object = asRecord(parsed);
   return object ? [object] : [];
 }
 
@@ -81,7 +78,7 @@ function records(text: string): Record<string, unknown>[] {
   return found;
 }
 
-function record(value: unknown): Record<string, unknown> | undefined {
+function asRecord(value: unknown): Record<string, unknown> | undefined {
   if (value === null || typeof value !== "object" || Array.isArray(value))
     return undefined;
   return value as Record<string, unknown>;
@@ -92,7 +89,7 @@ function collectMessages(value: unknown, out: string[]): void {
     for (const item of value) collectMessages(item, out);
     return;
   }
-  const object = record(value);
+  const object = asRecord(value);
   if (!object) return;
   for (const key of ["message", "details"]) {
     const text = object[key];
@@ -102,7 +99,7 @@ function collectMessages(value: unknown, out: string[]): void {
   if ("data" in object) collectMessages(object.data, out);
 }
 
-function failureText(result: ProbeProcessResult): string {
+function probeFailureText(result: ProbeProcessResult): string {
   const messages: string[] = [];
   collectMessages(records(result.stdout), messages);
   if (result.stderr.trim().length > 0) messages.push(result.stderr);
@@ -126,11 +123,11 @@ function didNotOfferModel(text: string): boolean {
 
 /** One config-option entry's values, including a nested level's. */
 function choiceValues(entry: unknown): string[] {
-  const choice = record(entry);
+  const choice = asRecord(entry);
   if (!choice) return [];
   const values = typeof choice.value === "string" ? [choice.value] : [];
   for (const nested of Array.isArray(choice.options) ? choice.options : []) {
-    const nestedChoice = record(nested);
+    const nestedChoice = asRecord(nested);
     if (nestedChoice && typeof nestedChoice.value === "string")
       values.push(nestedChoice.value);
   }
@@ -145,12 +142,12 @@ function optionValues(option: Record<string, unknown>): string[] {
 function configOptions(
   session: Record<string, unknown>,
 ): Record<string, unknown>[] {
-  const acpx = record(session.acpx);
+  const acpx = asRecord(session.acpx);
   if (!acpx || !Array.isArray(acpx.config_options)) {
     throw new Error("acpx session record carries no config options");
   }
   return acpx.config_options.flatMap((option) => {
-    const item = record(option);
+    const item = asRecord(option);
     return item ? [item] : [];
   });
 }
@@ -160,7 +157,7 @@ function failure(
   result: ProbeProcessResult,
   model?: string,
 ): Error {
-  const details = failureText(result) || `exit ${result.code ?? "none"}`;
+  const details = probeFailureText(result) || `exit ${result.code ?? "none"}`;
   const target = model === undefined ? "" : ` for model "${model}"`;
   return new Error(`acpx ${action}${target} failed: ${details}`);
 }
@@ -215,7 +212,7 @@ function rejectedCreate(
   context: ProbeContext,
   result: ProbeProcessResult,
 ): ModelProbe {
-  const text = failureText(result);
+  const text = probeFailureText(result);
   if (!didNotOfferModel(text)) {
     throw failure("sessions new", result, context.selection.id);
   }
@@ -317,7 +314,7 @@ function authRejected(
   result: ProbeProcessResult,
   model: string,
 ): AuthProbe | undefined {
-  const text = failureText(result);
+  const text = probeFailureText(result);
   const stop = classifyErrorText(text);
   if (stop?.kind !== "infra" || stop.cause !== "auth") return undefined;
   return {

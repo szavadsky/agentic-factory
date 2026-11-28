@@ -11,7 +11,7 @@ import {
 } from "../harness/types.js";
 import { makeCause } from "./cause.js";
 import { frontTarget, lastFrontRecord } from "./flow-context-front.js";
-import { bySeq, resumePriors } from "./flow-context-history.js";
+import { resumePriors } from "./flow-context-history.js";
 import { findStep, flowOf } from "./flow-context-step.js";
 import type {
   CompactionReview,
@@ -22,7 +22,7 @@ import type {
   TurnTarget,
 } from "./flow-types.js";
 import { DECIDE_STEP } from "./pending-signal.js";
-import { scriptMeta } from "./record.js";
+import { bySeq, scriptMeta } from "./record.js";
 import type { PromptLibrary } from "./prompts.js";
 import { sessionCacheHot } from "./sessions.js";
 import type {

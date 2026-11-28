@@ -11,9 +11,9 @@ import {
   recordedBaseGates,
 } from "./baseline.js";
 import { frontPack, standaloneUpscopeAsk } from "./flow-context-front.js";
+import { bySeq } from "./record.js";
 import {
   authorConcerns,
-  bySeq,
   countRedGateRequests,
   fixDispositions,
   lastAcceptance,

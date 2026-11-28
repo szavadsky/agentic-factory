@@ -234,7 +234,7 @@ async function readLoop(state: DispatchState): Promise<LoopRead> {
 }
 
 /** Answer the routed steers whose answer exists after the last pass. */
-async function answerSettledSteers(state: DispatchState): Promise<void> {
+async function answerSettledSteersAtStop(state: DispatchState): Promise<void> {
   const read = await readLoop(state);
   const scanned = await scanInbox(state.runtime.store, { settleMs: 0 });
   const answered = await answerStoredTaskSteers(
@@ -380,7 +380,7 @@ export async function runDispatch(
         await settleRunning(state);
         // A final settle must answer its spike steer before the launch stops:
         // a terminal goal never reaches the boundary that would answer it.
-        await answerSettledSteers(state);
+        await answerSettledSteersAtStop(state);
         return {
           reason: "terminal",
           turns: settledTurns(read.recordsBefore, state.iteration),
@@ -422,7 +422,7 @@ export async function runDispatch(
       if (ended === "continue") continue;
       // A terminal script step settles inside this wave, after the poll read;
       // answer its steer here because the wave may end without another pass.
-      await answerSettledSteers(state);
+      await answerSettledSteersAtStop(state);
       return ended;
     }
   } finally {

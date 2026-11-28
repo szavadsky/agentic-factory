@@ -2,6 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { isENOENT } from "../../core/fs.js";
 import { writeTextAtomic } from "../../core/records/io.js";
 import { makeCause } from "../cause.js";
 import { parseTaskFile, renderTaskFile, TaskFileError } from "../tasks.js";
@@ -12,7 +13,6 @@ import type {
   TaskStatus,
   TaskStore,
 } from "../types.js";
-import { isENOENT } from "./folder-core.js";
 import { FolderRecordStore } from "./folder-records.js";
 
 export class FolderTaskStore extends FolderRecordStore {

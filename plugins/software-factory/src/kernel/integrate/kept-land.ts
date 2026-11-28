@@ -14,7 +14,8 @@ import type {
   TaskState,
 } from "../types.js";
 import { branchExists, taskBranchName } from "../worktree.js";
-import { bySeq, causeOf } from "./merge.js";
+import { bySeq } from "../record.js";
+import { causeOf } from "./merge.js";
 import { mergeTask } from "./merge-checks.js";
 import type { KeptLandResult } from "./types.js";
 

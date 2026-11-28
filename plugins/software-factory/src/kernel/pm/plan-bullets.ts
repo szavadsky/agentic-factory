@@ -62,12 +62,12 @@ function history(status: TaskStatus): boolean {
   return status === "merged" || status === "finished" || status === "cancelled";
 }
 
-function normalize(text: string): string {
+function normalizeBullet(text: string): string {
   return text.trim().replace(/\s+/g, " ");
 }
 
 /** Every open task file, with the state a terminal status would hide it. */
-function openTasks(tasks: readonly TaskFile[], state: State): OpenTask[] {
+function planTaskRows(tasks: readonly TaskFile[], state: State): OpenTask[] {
   return tasks.map((task) => ({
     slug: task.slug,
     status: state.tasks[task.slug]?.status,
@@ -150,7 +150,7 @@ function bulletEdits(
         before: before.text,
         missing: true,
       });
-    } else if (normalize(now.text) !== normalize(before.text)) {
+    } else if (normalizeBullet(now.text) !== normalizeBullet(before.text)) {
       edits.push({
         slug: task.slug,
         plan: now.rel,
@@ -219,7 +219,7 @@ export async function planBulletEditFindings(
   state: State,
   plan?: string,
 ): Promise<PlanReviewFinding[]> {
-  const current = openTasks(tasks, state);
+  const current = planTaskRows(tasks, state);
   const plans = await readPlanTexts(runtime);
   const edits = bulletEdits(
     plans,

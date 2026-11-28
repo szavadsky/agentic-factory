@@ -149,7 +149,7 @@ export function flowStepFor(
 }
 
 /** A decision turn must decide. */
-function decisionFindings(
+function requiredDecisionFindings(
   field: string | undefined,
   outcome: Outcome,
 ): string[] {
@@ -257,7 +257,7 @@ export function validateExpectation(
   const field = expectationField(expectation);
   const lastCall = opts.lastCall === true;
   return [
-    ...decisionFindings(field, outcome),
+    ...requiredDecisionFindings(field, outcome),
     ...verdictFindings(field, outcome, lastCall),
     ...qaFindings(field, outcome, lastCall),
     ...debtFindings(outcome, opts),

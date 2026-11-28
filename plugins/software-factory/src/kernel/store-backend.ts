@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { isENOENT } from "../core/fs.js";
 import { git, GitError } from "../core/git/exec.js";
 import { hostOs } from "../core/os/index.js";
 import { porcelainStatus } from "../core/git/status.js";
@@ -65,10 +66,6 @@ export function isPrivateArtifact(rel: string): boolean {
     return true;
   if (parts.some((part) => part.endsWith(".tmp"))) return true;
   return PRIVATE_SUFFIX.test(rel);
-}
-
-function isENOENT(err: unknown): boolean {
-  return (err as NodeJS.ErrnoException).code === "ENOENT";
 }
 
 function chunks<T>(values: readonly T[], size: number): T[][] {

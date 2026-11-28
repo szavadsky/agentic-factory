@@ -4,8 +4,8 @@
  * the configured debounce has held, runs exactly one PM steer turn, and
  * re-reads the holds that turn may have rewritten against the tasks on disk.
  */
-import { infraCause } from "./boundary-context.js";
 import { answerSettledSpikeSteers } from "./boundary-spike.js";
+import { infraCause } from "./cause.js";
 import { openConcernIds } from "./context-pack/misc.js";
 import { activeHolds } from "./dispatch-holds.js";
 import type { DispatchState, SteerPoll, SteerWatch } from "./dispatch-types.js";

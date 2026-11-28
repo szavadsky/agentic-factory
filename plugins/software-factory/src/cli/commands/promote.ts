@@ -90,7 +90,7 @@ function runGate(
 }
 
 /** A failing system tool is a hard failure, as the shell's set -e made it. */
-function mustRun(
+function mustRunPromote(
   cmd: string,
   args: readonly string[],
   cwd: string,
@@ -317,7 +317,7 @@ function linkByGate(gate: PinGate, pins: string, build: string): boolean {
 export function promotePin(opts: PromoteOptions): number {
   const env: NodeJS.ProcessEnv = opts.env ?? process.env;
   const repo = path.resolve(opts.repo);
-  const rev = mustRun(
+  const rev = mustRunPromote(
     "git",
     ["rev-parse", "--short=12", opts.rev ?? "HEAD"],
     repo,

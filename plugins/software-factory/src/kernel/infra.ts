@@ -5,6 +5,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { oneLine } from "../core/text.js";
 import yaml from "yaml";
 import { z } from "zod";
 import { issueText } from "./findings.js";
@@ -159,11 +160,6 @@ export function gateCommandsText(
       })
       .join("\n") || "none"
   );
-}
-
-/** One-line notes: the pack is an index, and a note is never a file dump. */
-function oneLine(text: string): string {
-  return text.replace(/\s+/g, " ").trim();
 }
 
 /**

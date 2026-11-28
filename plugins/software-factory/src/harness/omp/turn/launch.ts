@@ -21,7 +21,7 @@ import { DEFAULT_TOOLS } from "../types.js";
 import type { OmpTurnOpaque } from "../types.js";
 import type { TurnLaunch } from "./types.js";
 
-function isInside(parent: string, child: string): boolean {
+function isWithinCwd(parent: string, child: string): boolean {
   const rel = path.relative(parent, child);
   return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
 }
@@ -55,7 +55,7 @@ function addOutcomeDir(
   outcomePath: string,
 ): void {
   const dir = path.dirname(path.resolve(cwd, outcomePath));
-  if (!isInside(cwd, dir)) addDirs.add(dir);
+  if (!isWithinCwd(cwd, dir)) addDirs.add(dir);
 }
 
 /** Launch args: tools, the system prompt, extra dirs and agent definitions. */

@@ -80,7 +80,7 @@ export function withoutTestRuntimes(checks: CheckResult[]): CheckResult[] {
 }
 
 /** Whether one record is a gate-producing script run that ended with checks. */
-function isGateRecord(rec: StepRecord): boolean {
+function hasGateChecks(rec: StepRecord): boolean {
   return (
     rec.actor === "script" &&
     rec.endedAt !== undefined &&
@@ -94,7 +94,7 @@ function isGateRecord(rec: StepRecord): boolean {
 export function recordTestRuntimes(
   rec: StepRecord,
 ): TestRuntimeRun | undefined {
-  if (!isGateRecord(rec)) return undefined;
+  if (!hasGateChecks(rec)) return undefined;
   const merged = new Map<string, number>();
   let found = false;
   for (const check of rec.checks ?? []) {

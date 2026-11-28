@@ -53,11 +53,6 @@ export async function recordFrontStop(
   });
 }
 
-/** The classified cause plus the scrubbed error tail, as the boundary reports it. */
-export function infraCause(stop: { cause: string; details?: string }): string {
-  return stop.details ? `${stop.cause}: ${stop.details}` : stop.cause;
-}
-
 /**
  * The iteration status follows the launch result, not the architect's claim.
  * A done refused for an open epic (derive stays active) reports in-progress,

@@ -115,7 +115,7 @@ export function evictStaleTmp(dir: string, minutes: number, keep = ""): void {
 }
 
 /** True for an existing directory; also the shell's `[ -d ]` test. */
-function isDirectory(target: string): boolean {
+function isExistingDir(target: string): boolean {
   return fs.statSync(target, { throwIfNoEntry: false })?.isDirectory() ?? false;
 }
 
@@ -159,7 +159,7 @@ function artifactCheckout(): string | undefined {
   const worktree = worktreeForBranch(listed.stdout, base);
   if (!worktree) return undefined;
   const artifacts = path.join(worktree, ".factory/artifacts");
-  return isDirectory(artifacts) ? worktree : undefined;
+  return isExistingDir(artifacts) ? worktree : undefined;
 }
 
 /** The artifact checkout, defaulted when the caller exported no root. */
@@ -167,7 +167,7 @@ function repoRoot(): string {
   const configured = process.env.FACTORY_REPO_ROOT;
   if (configured) return configured;
   const cwd = process.cwd();
-  if (isDirectory(path.join(cwd, ".factory/artifacts"))) return cwd;
+  if (isExistingDir(path.join(cwd, ".factory/artifacts"))) return cwd;
   return artifactCheckout() ?? cwd;
 }
 
@@ -199,7 +199,11 @@ function exportPackage(pkg: string, destination: string): void {
 }
 
 /** Runs one command in `cwd` with inherited stdio; returns its exit status. */
-function run(command: string, args: readonly string[], cwd: string): number {
+function runScript(
+  command: string,
+  args: readonly string[],
+  cwd: string,
+): number {
   const result = spawnSync(command, [...args], { cwd, stdio: "inherit" });
   if (result.error) {
     console.error(`gates: ${command}: ${result.error.message}`);
@@ -229,14 +233,14 @@ function main(): number {
       console.error("gates: no package.json in export");
       return 1;
     }
-    const installed = run(
+    const installed = runScript(
       "bun",
       ["install", "--frozen-lockfile", "--silent"],
       tmp,
     );
     if (installed !== 0) return installed;
     for (const script of scripts) {
-      const code = run("bun", ["run", script], tmp);
+      const code = runScript("bun", ["run", script], tmp);
       if (code !== 0) return code;
     }
     return 0;

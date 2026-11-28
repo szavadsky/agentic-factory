@@ -3,19 +3,15 @@
 import fs from "node:fs";
 import path from "node:path";
 import { loadConfigs, resolveGoalPaths } from "../../kernel/config.js";
-import { DEFAULT_ROLE_BY_STEP, rolesByStep } from "../../kernel/metrics.js";
+import {
+  DEFAULT_ROLE_BY_STEP,
+  roleOf,
+  rolesByStep,
+} from "../../kernel/metrics.js";
 import { createArtifactStore } from "../../kernel/store-backend.js";
 import type { StepRecord } from "../../kernel/types.js";
 import { causeKindSchema } from "../../kernel/types/state.js";
 import type { RecordQuery } from "./types.js";
-
-/** The role a step ran as: its flow prompt, the built-in map, or its step id. */
-function roleOf(
-  record: StepRecord,
-  roleByStep: Record<string, string>,
-): string {
-  return roleByStep[record.step] ?? record.step;
-}
 
 function causeFilter(value: string): string {
   const parsed = causeKindSchema.safeParse(value);

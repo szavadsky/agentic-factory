@@ -2,7 +2,12 @@ import { createHash } from "node:crypto";
 import { runAgentTurn } from "./agent.js";
 import { boundaryTarget, type TurnTarget } from "./flow-context.js";
 import { postSteer, type Steer, scanInbox } from "./mailbox.js";
-import { costText, DEFAULT_ROLE_BY_STEP, rolesByStep } from "./metrics.js";
+import {
+  costText,
+  DEFAULT_ROLE_BY_STEP,
+  roleOf,
+  rolesByStep,
+} from "./metrics.js";
 import { loadPriceTable } from "./openrouter.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
 import { type PriceTable, pricedRecord } from "./pricing.js";
@@ -18,10 +23,6 @@ interface RoleRow {
   costUsd: number;
   costKnown: boolean;
   unpricedTurns: number;
-}
-
-function roleOf(rec: StepRecord, roleByStep: Record<string, string>): string {
-  return roleByStep[rec.step] ?? rec.step;
 }
 
 /** Adds one past agent turn to its role/alias row. */

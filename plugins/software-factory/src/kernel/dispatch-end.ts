@@ -265,7 +265,7 @@ function drainedResult(state: DispatchState, turns: number): DispatchResult {
 }
 
 /** The boundary stop names remaining holds and plan-check findings. */
-function boundaryResult(
+function holdBoundaryResult(
   state: DispatchState,
   hold: ActiveHolds,
   snapshot: State,
@@ -434,5 +434,5 @@ export async function waveEnd(
   // The wave is over and its recovery ran: a remaining fault names the stop.
   if (state.infra.size > 0) return infraStopResult(state, turns);
   const end = await refreshedBoundaryView(state);
-  return boundaryResult(state, end.hold, end.snapshot, turns);
+  return holdBoundaryResult(state, end.hold, end.snapshot, turns);
 }

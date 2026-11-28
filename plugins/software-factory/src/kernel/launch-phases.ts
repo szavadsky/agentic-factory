@@ -4,7 +4,7 @@
  * and the iteration facts that decide whether the launch continues.
  */
 import { runBoundary } from "./boundary.js";
-import { formatCause, makeCause } from "./cause.js";
+import { formatCause, infraCause, makeCause } from "./cause.js";
 import { derive, hasArchitectDecision } from "./derive.js";
 import { postLaunchDigest } from "./digest.js";
 import { runDispatch } from "./dispatch.js";
@@ -18,7 +18,6 @@ import {
   stopFileCause,
 } from "./launch-bounds.js";
 import {
-  infraCause,
   openTasks,
   recordFrontStop,
   statusForIteration,
@@ -168,7 +167,7 @@ async function resumeFront(it: IterationRun): Promise<FrontResult> {
 }
 
 /** A front turn's stop is final for the launch: record its decision and report it. */
-async function runFrontTurn(it: IterationRun): Promise<FrontResult> {
+async function runFrontPhase(it: IterationRun): Promise<FrontResult> {
   const { runtime, store } = it.run;
   const front = await runFront(runtime, {
     iteration: it.iteration,
@@ -482,7 +481,7 @@ export async function runIteration(
   const decisionPhase = it.resume && it.resumePhase === "work";
   if (decisionPhase) await runResumeRepair(it);
   it.processedBefore = await processedSteers(it.run.store);
-  it.front = decisionPhase ? await resumeFront(it) : await runFrontTurn(it);
+  it.front = decisionPhase ? await resumeFront(it) : await runFrontPhase(it);
   if (
     it.front.action === "blocked" ||
     it.front.action === "infra" ||

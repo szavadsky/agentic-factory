@@ -11,6 +11,7 @@ export {
 } from "./store/folder.js";
 export {
   recordDirName,
+  recordPath,
   sealRecord,
   unsealRecord,
 } from "./store/folder-records.js";

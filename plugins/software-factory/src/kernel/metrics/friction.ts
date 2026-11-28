@@ -1,9 +1,10 @@
 /** Friction events the iteration's records show, each with its record and cost. */
 
+import { oneLine } from "../../core/text.js";
 import { formatCause } from "../cause.js";
 import { pricedRecord } from "../pricing.js";
 import type { PriceTable } from "../pricing.js";
-import { recordDirName } from "../store.js";
+import { recordPath } from "../store.js";
 import type { StepRecord, TaskFile } from "../types.js";
 import { hasFallbackHop } from "./record.js";
 import type { FrictionEntry, FrictionKind } from "./types.js";
@@ -14,17 +15,8 @@ interface FrictionCost {
   unpricedTurns: number;
 }
 
-function recordPath(rec: StepRecord): string {
-  return `records/${recordDirName(rec.seq, rec)}`;
-}
-
-/** One line: a cause may carry a multi-line reason. */
-function oneLine(text: string): string {
-  return text.replace(/\s+/g, " ").trim();
-}
-
 /** Sums the priced turns behind a friction; a turn with no price makes it partial. */
-function costOf(
+function frictionCost(
   records: readonly StepRecord[],
   prices: PriceTable,
   priceIds: Record<string, string> | undefined,
@@ -111,7 +103,7 @@ function parkEntry(
     kind,
     record: recordPath(rec),
     detail: `parked ${rec.slug ?? "a task"} — ${cause}`,
-    ...costOf(turnsBefore(records, rec), prices, priceIds),
+    ...frictionCost(turnsBefore(records, rec), prices, priceIds),
   };
 }
 
@@ -126,7 +118,7 @@ function mergeEntry(
     kind: "merge",
     record: recordPath(rec),
     detail: `merge failed for ${rec.slug ?? "a task"} — ${cause}`,
-    ...costOf(turnsBefore(records, rec), prices, priceIds),
+    ...frictionCost(turnsBefore(records, rec), prices, priceIds),
   };
 }
 
@@ -141,7 +133,7 @@ function keptLandEntry(
     kind: "kept branch",
     record: recordPath(rec),
     detail: `kept-branch landing ${rec.ok === true ? "landed" : "failed"} for ${rec.slug ?? "a task"} — ${cause}`,
-    ...costOf(turnsBefore(records, rec), prices, priceIds),
+    ...frictionCost(turnsBefore(records, rec), prices, priceIds),
   };
 }
 
@@ -160,7 +152,7 @@ function stalledSteerEntries(
       kind: "stalled steer",
       record: recordPath(rec),
       detail: `steer ${entry.steer} routed stall`,
-      ...costOf(routed ? [routed] : [], prices, priceIds),
+      ...frictionCost(routed ? [routed] : [], prices, priceIds),
     };
   });
 }
@@ -175,7 +167,7 @@ function fallbackEntry(
     kind: "fallback chain",
     record: recordPath(rec),
     detail: fallbackChain(rec),
-    ...costOf([rec], prices, priceIds),
+    ...frictionCost([rec], prices, priceIds),
   };
 }
 
@@ -189,7 +181,7 @@ function dispatchEntry(
     kind: "dispatch",
     record: recordPath(rec),
     detail: `launched again: ${rec.launchKind ?? "unknown"}`,
-    ...costOf([rec], prices, priceIds),
+    ...frictionCost([rec], prices, priceIds),
   };
 }
 

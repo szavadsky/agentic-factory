@@ -40,7 +40,7 @@ const problems = [
 ];
 for (const problem of problems) console.error(problem);
 
-function run(command: string, args: readonly string[]): number {
+function runBinary(command: string, args: readonly string[]): number {
   const result = spawnSync(command, [...args], {
     cwd: ROOT,
     stdio: "inherit",
@@ -49,8 +49,8 @@ function run(command: string, args: readonly string[]): number {
   return result.status ?? 1;
 }
 
-const report = run(path.join(BIN, "biome"), ["lint", "."]);
-const errors = run(path.join(BIN, "biome"), [
+const report = runBinary(path.join(BIN, "biome"), ["lint", "."]);
+const errors = runBinary(path.join(BIN, "biome"), [
   "lint",
   ".",
   "--diagnostic-level=error",
@@ -58,5 +58,5 @@ const errors = run(path.join(BIN, "biome"), [
 ]);
 if (report !== 0 || errors !== 0) process.exit(report || errors);
 
-const knip = run(path.join(BIN, "knip"), []);
+const knip = runBinary(path.join(BIN, "knip"), []);
 if (knip !== 0 || problems.length > 0) process.exit(1);

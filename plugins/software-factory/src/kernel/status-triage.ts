@@ -7,7 +7,7 @@ import path from "node:path";
 import { recordedConcernId } from "../core/concerns.js";
 import { openConcerns } from "./context-pack/misc.js";
 import { steerResponses } from "./mailbox/routes.js";
-import { recordDirName } from "./store.js";
+import { recordPath } from "./store.js";
 import type {
   ArtifactStore,
   Concern,
@@ -32,10 +32,6 @@ export type {
   SteerState,
 } from "./status-triage-types.js";
 
-function recordPath(record: StepRecord): string {
-  return `records/${recordDirName(record.seq, record)}`;
-}
-
 /** Every concern a record delivered, unfiltered (excluding review dismissal marks). */
 export function statusConcerns(
   records: readonly StepRecord[],
@@ -58,7 +54,7 @@ export function statusConcerns(
 }
 
 /** One open debt as the triage panel lists it. */
-function debtEntry(debt: ReportDebt): StatusOpenConcern {
+function statusDebtEntry(debt: ReportDebt): StatusOpenConcern {
   return {
     ...(debt.id ? { id: debt.id } : {}),
     kind: "debt",
@@ -106,7 +102,7 @@ export function openConcernEntries(
         : {}),
     }),
   );
-  return [...forwarded, ...debts.map(debtEntry)].sort(
+  return [...forwarded, ...debts.map(statusDebtEntry)].sort(
     (a, b) =>
       (a.record ?? "").localeCompare(b.record ?? "") ||
       a.text.localeCompare(b.text),

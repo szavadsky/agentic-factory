@@ -242,12 +242,12 @@ async function markTierQuota(
 }
 
 /** The worktree's HEAD and porcelain status before the first tier call. */
-interface WorktreeState {
+interface GitTreeState {
   head: string;
   status: string;
 }
 
-async function worktreeState(cwd: string): Promise<WorktreeState | undefined> {
+async function gitTreeState(cwd: string): Promise<GitTreeState | undefined> {
   const [head, status] = await Promise.all([
     git(cwd, ["rev-parse", "HEAD"], { allowFail: true }),
     git(cwd, ["status", "--porcelain"], { allowFail: true }),
@@ -266,11 +266,11 @@ async function worktreeState(cwd: string): Promise<WorktreeState | undefined> {
 async function worktreeEdited(
   cwd: string,
   base: string | undefined,
-  start: WorktreeState | undefined,
+  start: GitTreeState | undefined,
 ): Promise<boolean> {
   if (start === undefined) return false;
   if (start.status.trim() !== "") return true;
-  const current = await worktreeState(cwd);
+  const current = await gitTreeState(cwd);
   if (current === undefined) return false;
   if (current.head !== start.head || current.status !== start.status)
     return true;
@@ -377,7 +377,7 @@ export async function callChain(
   let tierAsk = ask;
   const startState =
     spec.target.tiers.length > fromIndex + 1
-      ? await worktreeState(spec.cwd)
+      ? await gitTreeState(spec.cwd)
       : undefined;
   const state: ChainState = {
     attempts: [],

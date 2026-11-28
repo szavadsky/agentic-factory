@@ -142,7 +142,7 @@ function publish(uri: string, diagnostics: LspDiagnostic[]): void {
   });
 }
 
-function validateFile(uri: string, text: string): void {
+function validateTaskDocument(uri: string, text: string): void {
   const file = filePath(uri);
   // An open with no text yet is not an invalid task; wait for content.
   if (!file || !isTaskFile(file) || text.trim() === "") {
@@ -214,13 +214,13 @@ function handleNotification(
   if (!uri) return;
   switch (method) {
     case "textDocument/didOpen":
-      validateFile(uri, document?.text ?? "");
+      validateTaskDocument(uri, document?.text ?? "");
       return;
     case "textDocument/didChange":
-      validateFile(uri, latestChangeText(params));
+      validateTaskDocument(uri, latestChangeText(params));
       return;
     case "textDocument/didSave":
-      validateFile(uri, savedText(params, uri));
+      validateTaskDocument(uri, savedText(params, uri));
       return;
     case "textDocument/didClose":
       publish(uri, []);

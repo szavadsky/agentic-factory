@@ -132,11 +132,6 @@ export function rungTrace(rungs: PmRung[]): string {
     .join("; ");
 }
 
-/** Today's infra cause: the classified cause plus the scrubbed error tail. */
-export function infraCause(stop: { cause: string; details?: string }): string {
-  return stop.details ? `${stop.cause}: ${stop.details}` : stop.cause;
-}
-
 export async function taskSnapshot(
   store: ArtifactStore,
 ): Promise<Map<string, string>> {

@@ -122,7 +122,7 @@ export function fallbackAliasFindings(
   file: string,
 ): Finding[] {
   const findings: Finding[] = [];
-  const walk = (name: string, path: readonly string[]): void => {
+  const walkFallbackChain = (name: string, path: readonly string[]): void => {
     for (const [index, fallback] of (
       aliases[name]!.fallbacks ?? []
     ).entries()) {
@@ -146,10 +146,10 @@ export function fallbackAliasFindings(
         });
         continue;
       }
-      walk(target, [...path, target]);
+      walkFallbackChain(target, [...path, target]);
     }
   };
-  for (const name of Object.keys(aliases)) walk(name, [name]);
+  for (const name of Object.keys(aliases)) walkFallbackChain(name, [name]);
   const unique = new Map<string, Finding>();
   for (const finding of findings) {
     unique.set(`${finding.key}\u0000${finding.message}`, finding);

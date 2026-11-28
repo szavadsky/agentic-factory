@@ -19,6 +19,8 @@ const ALLOWLIST: Record<string, string> = {
     "test double shapes: imported only by the fake harness, never by production code",
   "src/schema-check.ts":
     "standalone schema-validation entrypoint invoked by bun, not imported by production",
+  "src/core/files.ts":
+    "filesystem walker shared by the schema check and the lint scripts, not imported by production",
   "src/harness/lsp/frontmatter.ts":
     "standalone LSP entrypoint omp spawns by path, not imported by production",
   "src/harness/lsp/types.ts":

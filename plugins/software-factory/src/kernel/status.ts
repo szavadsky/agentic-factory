@@ -79,7 +79,7 @@ function byName<T>(
   );
 }
 
-function costOf(
+function groupCost(
   groups: Record<string, GroupMetrics>,
 ): Record<string, StatusCost> {
   return byName(groups, (entry) => ({
@@ -122,8 +122,8 @@ function costView(totals: MetricsTotals): StatusDocument["cost"] {
     unpricedTurns: totals.unpricedTurns,
     harnessCostPerMergedTask: totals.harnessCostPerMergedTask,
     listCostPerMergedTask: totals.listCostPerMergedTask,
-    byRole: costOf(totals.roles),
-    byModel: costOf(totals.models),
+    byRole: groupCost(totals.roles),
+    byModel: groupCost(totals.models),
   };
 }
 

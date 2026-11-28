@@ -416,4 +416,4 @@ function pmResult(
   return boundaryResult(context, "continue", { outcome });
 }
 
-import { infraCause } from "./boundary-context.js";
+import { infraCause } from "./cause.js";

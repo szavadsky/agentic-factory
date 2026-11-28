@@ -9,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import Ajv, { type ErrorObject } from "ajv";
 import schema from "../schemas/claude-plugin.json";
-import { walkFiles } from "./files.js";
+import { walkFiles } from "../src/core/files.js";
 
 /** The manifest path relative to the plugin root; tests use it instead of restating the fixed name. */
 export const MANIFEST = ".claude-plugin/plugin.json";

@@ -48,7 +48,7 @@ function failedParkCause(turn: StepRecord): ZeroEditParkCause {
 }
 
 /** The bucket a park belongs in, or undefined for a cause the rate leaves out. */
-function parkCause(
+function zeroEditParkCause(
   park: StepRecord,
   turn: StepRecord,
 ): ZeroEditParkCause | undefined {
@@ -88,7 +88,7 @@ export function zeroEditParkMetrics(
     const turn = lastImplementTurn(park, turns);
     if (turn === undefined) continue;
     if (turn.edits === undefined || turn.edits.files > 0) continue;
-    const cause = parkCause(park, turn);
+    const cause = zeroEditParkCause(park, turn);
     if (cause === undefined) continue;
     byCause[cause] += 1;
     parks += 1;

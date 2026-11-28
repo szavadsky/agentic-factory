@@ -7,6 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { format } from "node:util";
+import { isENOENT } from "../core/fs.js";
 import type { RunLog } from "./run-log-types.js";
 
 /** Directory of the launch logs under the records root; never artifact history. */
@@ -104,10 +105,6 @@ export function installRunLogTee(
     taps.delete(log.path);
     if (taps.size === 0) restoreConsole();
   };
-}
-
-function isENOENT(err: unknown): boolean {
-  return (err as NodeJS.ErrnoException).code === "ENOENT";
 }
 
 /** A candidate's modification time, or undefined when it is gone or not a file. */

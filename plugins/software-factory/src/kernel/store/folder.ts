@@ -2,6 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { isENOENT } from "../../core/fs.js";
 import { readText } from "../../core/records/io.js";
 import {
   existingPlans,
@@ -22,7 +23,6 @@ import type {
   TaskTypeDefinition,
 } from "../types.js";
 import type { ArtifactWriter } from "./types.js";
-import { isENOENT } from "./folder-core.js";
 import { FolderTaskStore } from "./folder-tasks.js";
 
 export { recordsGoalDir } from "./folder-core.js";

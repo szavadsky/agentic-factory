@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { acquireRunLock } from "../cli/lock.js";
+import { isENOENT } from "../core/fs.js";
 import { Repo } from "../core/git/repo.js";
 import type { CleanResult } from "./clean-types.js";
 import { loadConfigs, resolveGoalPaths } from "./config.js";
@@ -10,10 +11,6 @@ import { pruneLaunchSessions } from "./sessions.js";
 import { createArtifactStore } from "./store-backend.js";
 import { removeMergeScratch } from "./worktree/checkout.js";
 import { sweepWorktrees } from "./worktree/sweep.js";
-
-function isENOENT(err: unknown): boolean {
-  return (err as NodeJS.ErrnoException).code === "ENOENT";
-}
 
 /** The names the kernel's atomic writers leave behind; the store never commits them. */
 function isTempName(name: string): boolean {

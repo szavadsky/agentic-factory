@@ -20,6 +20,7 @@ export {
   costText,
   deriveLaunchKind,
   launchKindOf,
+  roleOf,
   rolesByStep,
 } from "./metrics/record.js";
 export { goalTotals } from "./metrics/goals.js";

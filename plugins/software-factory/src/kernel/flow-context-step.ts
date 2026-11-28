@@ -12,7 +12,8 @@ import {
   frontTaskClass,
   lastFrontRecord,
 } from "./flow-context-front.js";
-import { bySeq, resumePriors } from "./flow-context-history.js";
+import { resumePriors } from "./flow-context-history.js";
+import { bySeq } from "./record.js";
 import type { TurnTarget } from "./flow-types.js";
 import { repairFields, resolveTurn } from "./flow-context-targets.js";
 import { launchKindOf } from "./metrics.js";

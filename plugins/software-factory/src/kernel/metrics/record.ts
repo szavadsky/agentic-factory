@@ -53,6 +53,14 @@ export const DEFAULT_ROLE_BY_STEP: Record<string, string> = {
   review: "reviewer",
 };
 
+/** The role a step ran as: its flow prompt, the built-in map, or its step id. */
+export function roleOf(
+  record: StepRecord,
+  roleByStep: Record<string, string>,
+): string {
+  return roleByStep[record.step] ?? record.step;
+}
+
 /** Known zero stays $0.0000; unknown never does; a partial sum says so. */
 export function costText(
   costUsd: number | undefined,
@@ -126,7 +134,7 @@ function addTurn<T extends GroupMetrics>(
   if (launch) entry.launches[launch] += 1;
 }
 
-function emptyLaunches(): LaunchCounts {
+function emptyLaunchCounts(): LaunchCounts {
   return {
     glitch: 0,
     "change-request": 0,
@@ -147,7 +155,7 @@ export function emptyGroup(): Omit<GroupMetrics, "turns"> & { turns: number } {
     addedLines: 0,
     removedLines: 0,
     testRuns: 0,
-    launches: emptyLaunches(),
+    launches: emptyLaunchCounts(),
     waste: emptyWasteCounts(),
     rebuttedReviews: 0,
   };

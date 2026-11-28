@@ -12,7 +12,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { walkFiles } from "./files.js";
+import { walkFiles } from "../src/core/files.js";
 
 const TREE_SURFACES = ["README.md", "CONTRIBUTING.md", "docs"] as const;
 const PLUGIN_SURFACES = ["README.md", "skills", "docs"] as const;

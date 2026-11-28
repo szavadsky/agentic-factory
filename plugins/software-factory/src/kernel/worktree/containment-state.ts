@@ -75,7 +75,7 @@ function readEntries(abs: string): fs.Dirent[] | undefined {
 }
 
 /** A file's hash, or undefined when another writer removed it. */
-function fileHash(abs: string): string | undefined {
+function fileHashOrUndefined(abs: string): string | undefined {
   try {
     return createHash("sha256").update(fs.readFileSync(abs)).digest("hex");
   } catch (err) {
@@ -105,7 +105,7 @@ function walkArtifacts(
     if (entry.isDirectory()) {
       walkArtifacts(childAbs, childRel, files, extraIgnore);
     } else if (entry.isFile()) {
-      const hash = fileHash(childAbs);
+      const hash = fileHashOrUndefined(childAbs);
       if (hash !== undefined) files.set(childRel, hash);
     }
   }

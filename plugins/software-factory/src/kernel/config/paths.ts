@@ -101,7 +101,7 @@ function legacyCheckout(
 }
 
 /** True when `child` is strictly below `parent`; symlinks are not resolved. */
-function isInside(child: string, parent: string): boolean {
+function isWithinParent(child: string, parent: string): boolean {
   const rel = path.relative(parent, child);
   return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
 }
@@ -109,7 +109,8 @@ function isInside(child: string, parent: string): boolean {
 /** True when `child` is `parent` or strictly below it; symlinks are not resolved. */
 function isAtOrInside(child: string, parent: string): boolean {
   return (
-    path.resolve(child) === path.resolve(parent) || isInside(child, parent)
+    path.resolve(child) === path.resolve(parent) ||
+    isWithinParent(child, parent)
   );
 }
 
@@ -141,14 +142,14 @@ function resolveArtifacts(
       ? path.join(worktreeRoot, "artifacts")
       : configs.repo.artifactRoot;
   const location = fromRoot(root, configured.root ?? fallback);
-  if (configured.backend === "same-repo" && !isInside(location, root)) {
+  if (configured.backend === "same-repo" && !isWithinParent(location, root)) {
     throw new Error(
       `artifacts.root "${location}" must be inside the repository for the same-repo backend`,
     );
   }
   if (
     configured.backend === "git-repo" &&
-    (location === root || isInside(location, root))
+    (location === root || isWithinParent(location, root))
   ) {
     throw new Error(
       `artifacts.root "${location}" must be outside the repository for the git-repo backend`,

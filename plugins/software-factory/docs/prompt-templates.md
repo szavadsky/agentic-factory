@@ -51,4 +51,6 @@ a turn.
 The lint gate parses the same fragment inventory. It fails a fragment
 unreachable from any template a config, source or test names, and a paragraph
 duplicated or reworded across two fragments (`bun scripts/lint.ts`).
-The same gate also fails a helper body copied into two files under `src/` or `scripts/`.
+The same gate also fails a helper body copied into two files, and a helper
+name two files both define, under `src/` or `scripts/`; a script's `main` is
+its entry point, not a helper.

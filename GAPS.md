@@ -109,7 +109,6 @@ Goal `delta`: 1,061 records, 347 agent turns, 75 merged, 43.5 h wall.
 - **Size** — since `2773bd20`: source 56.7k → 60.5k lines, tests 109.9k → 120.0k; tests are 1.98× the source. The kernel is 82% of the source, 291 files; 14.5% of source lines are comments.
 - **The 500-line file cap splits files instead of shrinking them** *(inference)* — the ten largest files sit at 499–500 lines, the allowlist is empty, and 66 test files carry numbered or continuation names.
 - **Hand-rolled where a library exists** — line diff (`src/kernel/intent.ts`, 466 lines), run lock (`src/cli/lock.ts`, 321, see D4), CLI parsing (`src/cli/dispatch/args.ts`, 144), front matter (`src/harness/lsp/frontmatter.ts`, 280).
-- **Duplicates** — same-name helpers in several files (`walk`, `recordPath`, `bySeq` ×4; `oneLine`, `isTaskTurn`, `isENOENT`, `costOf` ×3). `scripts/duplicate-helpers.ts` catches only verbatim bodies of 100+ characters.
 - **Status rewrite** — every status write re-lists records and re-derives the goal (`src/kernel/status.ts:215-216`); prices load on the same path with no fetch timeout and no back-off (`src/kernel/openrouter.ts:136`).
 - **Repository** — `.git` is 122 MB; deleting `docs/runs` did not shrink history. The largest tracked file is the prompt snapshot (`test/kernel/__snapshots__/prompts-snapshot.test.ts.snap`, 230 KB).
 
