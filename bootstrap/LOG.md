@@ -979,3 +979,9 @@ Legs: implementer served on deepseek fallback all launch (preflight auth probe d
 ## 2026-11-28 — goal `full` extra launch 2: same infra stop, 0 merges
 
 Run: pin 3827cf091a28, self-parallel.yaml. 2747 records (+37). Stop=infra, IDENTICAL cause to L1: `repo.devPipeline is not configured to handle flaky CI/CD concern on "status-json-fresh-resume"; relaunch to retry`. Same failure twice → operator stopped per campaign rule, no auto-relaunch. Iteration 7 opened (architect plan, 51 pending incl. gates-hold-nparallelchecks, 10 parks); bootstrap legs: plan-check muse, digest/packprep pi-hy4, architect opus, plan-review muse-fallback (agy primary preflight-dropped — 3rd silent skip, covered by owner steer 79fe7274). No implementer wave ran, so the sonnet re-test is still open. 0 merges: journal-only landing, no promote.
+
+## 2026-11-28 — operator landing sweep (owner: land as much as you can, +promote)
+
+Surveyed ~60 factory-task/full/* branches. Nearly all landed already (0-ahead, or ahead-only by post-merge sync commits). Landed the two genuine residuals: no-delivery-finish spike reports (2 docs, flow-complete i5, merge never ran) and classify-errors residual (3 reviewed test timeouts; its behavior hunk already landed via classify-errors-resume — verified overflow-first order in tree). Rebase conflict (30s vs newer 60s timeout) resolved for HEAD. Gates: typecheck + lint + format green, validate-cmd file 12/12.
+
+Deliberately NOT landed: auth-probe + auth-probe-land (owner steer 79fe7274 contradicts the landed contract, architect hold); 4 mid-flow checks-r1 resumes (unreviewed — status-json-fresh, saga-holdback, slug-footnote, saga-live-runbook); 3 post-merge unreviewed tips (checks-runner-names, checker-despite-steer, assess-records-dir); records-split (landed via resume). Branches kept (owner order: never delete).
