@@ -600,12 +600,19 @@ resumed pass that starts no task turn and runs no boundary does not consume the
 `iterations` budget: the boundary runs next in the same launch.
 
 Pre-flight resolves every alias (and fallback) through the harness, checks the
-model list, the effort level, binaries, the base branch, and that
+model list, the effort level, auth, binaries, the base branch, and that
 session/worktree roots are writable and outside the repo. `effort` must be a
 level the harness probe reports for that model; a model that reports no effort
 negotiates none, so any configured level is refused and an absent one leaves
 the model default. An omp `@` alias answers with the union of catalogued
-levels plus `auto`.
+levels plus `auto`. Auth is probed per configured leg: omp reads the
+credential its `token` command resolves for a catalog model's provider (a
+chain alias, which has no catalog entry, gets one tool-less prompt), and acpx
+sends one tool-less prompt. A classified auth failure (or a probe that cannot
+answer) drops that leg from every chain so the launch serves on the remaining
+legs; the launch refuses only when an alias has no live leg left, and each
+dropped leg then keeps its `<key>.auth` finding. A quota, rate or timeout
+answer leaves the model check's verdict standing.
 
 `harnesses.<id>` binds an adapter (`acpx:`) or executable and carries
 `options` passed untouched: acpx reads `args`/`env` (pre-flight refuses an

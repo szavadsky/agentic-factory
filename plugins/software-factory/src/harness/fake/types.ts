@@ -1,6 +1,13 @@
 /** The scripted test harness's public shapes, held apart from its behavior. */
 
-import type { Caps, LiveAgents, TurnRequest, TurnResult } from "../types.js";
+import type {
+  AuthProbe,
+  Caps,
+  LiveAgents,
+  ModelRef,
+  TurnRequest,
+  TurnResult,
+} from "../types.js";
 
 export interface FakeHarnessOptions {
   id?: string;
@@ -10,6 +17,11 @@ export interface FakeHarnessOptions {
    * model; absent keeps the fake probe-less and pre-flight's static checks.
    */
   probe?: { effort: readonly string[] | null };
+  /**
+   * When given, the fake answers pre-flight's auth probe with this handler;
+   * absent keeps the fake auth-probe-less.
+   */
+  auth?: (model: ModelRef) => AuthProbe | Promise<AuthProbe>;
   /**
    * The live handle the fake offers to a request that asks for `onLive`; tests
    * use it to simulate children, spawns and steers.

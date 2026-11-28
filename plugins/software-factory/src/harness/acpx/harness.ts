@@ -2,6 +2,7 @@ import path from "node:path";
 import { promptGroupIsLive, waitForPromptGroupExit } from "./liveness.js";
 import { type RetryPolicy, runWithFallbacks } from "../fallback.js";
 import type {
+  AuthProbe,
   Caps,
   CompactResult,
   Harness,
@@ -14,7 +15,7 @@ import type {
 } from "../types.js";
 import { resolveAcpxCommand } from "./command.js";
 import { acpxArgs, acpxEnv } from "./options.js";
-import { probeAcpxModel } from "./probe.js";
+import { probeAcpxAuth, probeAcpxModel } from "./probe.js";
 import {
   type AcpxRuntime,
   readAcpxSessionUsage,
@@ -88,6 +89,11 @@ export class AcpxHarness implements Harness {
   /** Opens one no-prompt ACP session and reads that model's live options. */
   async probe(model: ModelRef): Promise<ModelProbe> {
     return await probeAcpxModel(this.runtime, this.runtime.acpx, model);
+  }
+
+  /** Probes whether the model's provider has usable credentials. */
+  async auth(model: ModelRef): Promise<AuthProbe> {
+    return await probeAcpxAuth(this.runtime, this.runtime.acpx, model);
   }
 
   /**

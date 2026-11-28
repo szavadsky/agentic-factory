@@ -163,6 +163,23 @@ export interface OmpHarnessOptions {
 
 export const OMP_ID = "omp";
 
+/** One `omp models --json` row the probe reads. */
+export interface OmpModelEntry {
+  provider?: string;
+  id?: string;
+  selector?: string;
+  thinking?: unknown;
+}
+
+/** Whether a catalog row is the configured model id, by selector, provider/id or id. */
+export function matchesOmpModel(entry: OmpModelEntry, id: string): boolean {
+  return (
+    entry.selector === id ||
+    `${entry.provider}/${entry.id}` === id ||
+    entry.id === id
+  );
+}
+
 /**
  * Whether a model id is an omp role/chain alias (`@free`) rather than a
  * catalogue selector. Aliases resolve inside omp's own chain: `models --json`

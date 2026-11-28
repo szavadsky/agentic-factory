@@ -128,6 +128,7 @@ export type {
   ArtifactLocation,
   ConfigBundle,
   ConfigFiles,
+  DeadAuthLegs,
   FallbackModelConfig,
   GateConfig,
   GoalPaths,

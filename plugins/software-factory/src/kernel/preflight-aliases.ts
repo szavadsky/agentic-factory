@@ -2,6 +2,6 @@
 
 export type { AliasContext, ModelCatalog } from "./preflight-aliases/types.js";
 export {
-  checkAlias,
+  resolveAliases,
   checkScouts,
 } from "./preflight-aliases/checks.js";

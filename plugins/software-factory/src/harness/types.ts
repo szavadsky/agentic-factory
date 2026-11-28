@@ -44,6 +44,15 @@ export interface ModelProbe {
   modelEffort?: string;
 }
 
+/**
+ * A harness's live answer about the credentials for one configured leg.
+ */
+export interface AuthProbe {
+  ok: boolean;
+  /** Scrubbed one-line harness text when not ok. */
+  details?: string;
+}
+
 export type Stop =
   | { kind: "done" }
   | { kind: "cancelled" }
@@ -273,6 +282,10 @@ export interface Harness {
   caps(model: ModelRef): Promise<Caps>;
   /** Live model/effort discovery for harnesses that only expose it in a session. */
   probe?(model: ModelRef): Promise<ModelProbe>;
+  /**
+   * Pre-flight probes each configured leg's credentials; absent skips the check.
+   */
+  auth?(model: ModelRef): Promise<AuthProbe>;
   turn(req: TurnRequest): Promise<TurnResult>;
   /**
    * Whether the harness's process for this session is still running. A turn

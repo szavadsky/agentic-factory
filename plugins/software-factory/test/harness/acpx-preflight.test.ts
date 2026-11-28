@@ -142,6 +142,8 @@ describe("acpx live pre-flight", () => {
   acpxLivePreFlightPart3();
   acpxLivePreFlightPart4();
   acpxLivePreFlightPart5();
+
+  acpxLivePreFlightPart6();
 });
 
 describe("acpx harness registry", () => {
@@ -320,6 +322,31 @@ function acpxLivePreFlightPart5() {
       await preflight(f.input);
       const create = sessionCalls(stub, "new")[0]!;
       expect(create[create.indexOf("--model") + 1]).toBe("model-a");
+    } finally {
+      f.repo.cleanup();
+    }
+  });
+}
+
+function acpxLivePreFlightPart6() {
+  it("refuses a leg whose live auth prompt is rejected", async () => {
+    const stub = createAcpxStub({
+      models: LIVE_MODELS,
+      errorAfterResult: { code: 401, message: "Unauthorized: expired api key" },
+      promptExitCode: 1,
+    });
+    const f = await fixture(runConfig(), stub);
+    try {
+      const err = await refusal(f.input);
+      expect(err.findings).toContainEqual(
+        expect.objectContaining({
+          file: expect.stringContaining(".factory/run-acpx.yaml"),
+          key: expect.stringMatching(/\.auth$/),
+          message: expect.stringContaining("auth probe failed"),
+        }),
+      );
+      expect(err.report).toContain("Unauthorized: expired api key");
+      expect(stub.sessionNames()).toEqual([]);
     } finally {
       f.repo.cleanup();
     }

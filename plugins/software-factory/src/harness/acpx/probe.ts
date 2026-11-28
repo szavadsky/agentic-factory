@@ -4,8 +4,9 @@ import os from "node:os";
 import path from "node:path";
 import { runProcess } from "../../core/proc.js";
 import { scrubSecrets } from "../details.js";
-import type { ModelProbe, ModelRef } from "../types.js";
+import type { AuthProbe, ModelProbe, ModelRef } from "../types.js";
 import type { AcpxRunConfig } from "./config.js";
+import { classifyErrorText } from "./classify.js";
 import { acpxModel } from "./model.js";
 import {
   acpxAgentSelection,
@@ -33,13 +34,14 @@ async function runProbeCommand(
   config: AcpxRunConfig,
   args: string[],
   cwd: string,
+  timeoutSec = PROBE_TIMEOUT_SEC,
 ): Promise<ProbeProcessResult> {
   const result = await runProcess({
     cmd: commandLine(runtime, args),
     cwd,
     envAllowlist: runtime.envAllowlist,
     env: config.env,
-    timeoutSec: PROBE_TIMEOUT_SEC,
+    timeoutSec,
     maxOutputBytes: MAX_OUTPUT_BYTES,
   });
   return {
@@ -286,6 +288,115 @@ async function removeCwd(cwd: string): Promise<unknown[]> {
   } catch (err) {
     return [err];
   }
+}
+
+/** The smallest prompt that still exercises the provider's credentials. */
+const AUTH_PROMPT = "Reply with the single word OK and do not call any tools.";
+/** A slow first token is inconclusive; it must not stall a launch for two minutes. */
+const AUTH_PROMPT_TIMEOUT_SEC = 30;
+
+/** The prompt command for the throwaway auth session. */
+function authPromptArgs(context: ProbeContext): string[] {
+  const verb = context.config.raw ? ["prompt"] : [];
+  return [
+    ...context.globals,
+    "--model",
+    context.selection.id,
+    ...context.agent,
+    ...verb,
+    "-s",
+    context.name,
+    AUTH_PROMPT,
+  ];
+}
+
+/** The auth refusal a probe process named, when it named one. */
+function authRejected(
+  result: ProbeProcessResult,
+  model: string,
+): AuthProbe | undefined {
+  const text = failureText(result);
+  const stop = classifyErrorText(text);
+  if (stop?.kind !== "infra" || stop.cause !== "auth") return undefined;
+  return {
+    ok: false,
+    details: stop.details ?? `auth rejected for model "${model}"`,
+  };
+}
+
+/**
+ * One minimal live prompt for an acpx model, proving its provider credentials.
+ * A timeout or a non-auth failure leaves auth unproven rather than refusing a
+ * leg the probe could not judge; only a classified auth error refuses it.
+ */
+export async function probeAcpxAuth(
+  runtime: AcpxRuntime,
+  config: AcpxRunConfig,
+  model: ModelRef,
+): Promise<AuthProbe> {
+  const selection = acpxModel(config, model);
+  const cwd = await fs.promises.mkdtemp(
+    path.join(os.tmpdir(), "preflight-acpx-auth-"),
+  );
+  const context: ProbeContext = {
+    runtime,
+    config,
+    selection,
+    globals: acpxGlobalArgs(config, cwd),
+    agent: acpxAgentSelection(config),
+    name: `${runtime.id}-preflight-auth-${randomUUID()}`,
+    cwd,
+  };
+  let created = false;
+  let outcome: AuthProbe | undefined;
+  let probeFailure: unknown;
+  try {
+    const create = await runProbeCommand(
+      runtime,
+      config,
+      createSessionArgs(context),
+      cwd,
+    );
+    if (create.aborted) throw new Error("acpx auth probe was aborted");
+    if (create.timedOut)
+      throw new Error("acpx auth probe timed out creating a session");
+    if (create.code !== 0) {
+      outcome = authRejected(create, selection.id);
+      if (!outcome) throw failure("sessions new", create, selection.id);
+    } else {
+      created = true;
+      const prompt = await runProbeCommand(
+        runtime,
+        config,
+        authPromptArgs(context),
+        cwd,
+        AUTH_PROMPT_TIMEOUT_SEC,
+      );
+      if (prompt.aborted) throw new Error("acpx auth probe was aborted");
+      outcome = prompt.timedOut
+        ? { ok: true }
+        : (authRejected(prompt, selection.id) ?? { ok: true });
+    }
+  } catch (err) {
+    probeFailure = err;
+  }
+
+  const cleanupFailures = created ? await closeSession(context) : [];
+  cleanupFailures.push(...(await removeCwd(cwd)));
+
+  const failures = [
+    ...(probeFailure === undefined ? [] : [probeFailure]),
+    ...cleanupFailures,
+  ];
+  if (failures.length === 1) throw failures[0];
+  if (failures.length > 1) {
+    throw new AggregateError(
+      failures,
+      "acpx auth probe and cleanup both failed",
+    );
+  }
+  if (!outcome) throw new Error("acpx auth probe returned no result");
+  return outcome;
 }
 
 /**

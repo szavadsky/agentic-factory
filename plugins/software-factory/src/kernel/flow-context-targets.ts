@@ -188,6 +188,15 @@ interface ChainTiers {
   tiers: ResolvedTier[];
 }
 
+/** Pre-flight found the leg's credentials dead so no chain carries it. */
+function deadAuth(
+  runtime: KernelRuntime,
+  harnessId: string,
+  modelId: string,
+): boolean {
+  return runtime.deadAuth?.get(harnessId)?.has(modelId) === true;
+}
+
 /** Adds one tier unless an earlier tier already names the same harness, model and effort. */
 function pushTier(
   runtime: KernelRuntime,
@@ -198,6 +207,7 @@ function pushTier(
   effort: string | undefined,
   subscription: string | undefined,
 ): void {
+  if (deadAuth(runtime, harnessId, modelId)) return;
   const key = `${harnessId}\u0000${modelId}\u0000${effort ?? ""}`;
   if (out.seen.has(key)) return;
   out.seen.add(key);
@@ -283,6 +293,10 @@ function resolveChain(
 ): ResolvedTier[] {
   const out: ChainTiers = { seen: new Set(), tiers: [] };
   collectTiers(runtime, aliasName, [aliasName], out);
+  if (out.tiers.length === 0)
+    throw new Error(
+      `alias "${aliasName}" has no live tier after dead-auth filtering`,
+    );
   return out.tiers;
 }
 

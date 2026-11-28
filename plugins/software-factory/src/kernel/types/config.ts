@@ -343,6 +343,12 @@ export interface GoalPaths extends GoalRoots {
   artifacts: ArtifactLocation;
 }
 
+/**
+ * Legs whose live auth probe failed or could not answer, keyed by harness id
+ * then model id; pre-flight drops them from every chain.
+ */
+export type DeadAuthLegs = ReadonlyMap<string, ReadonlySet<string>>;
+
 /** Everything a boundary or flow step needs; built once by the launch. */
 export interface KernelRuntime {
   paths: GoalPaths;
@@ -359,6 +365,11 @@ export interface KernelRuntime {
    * goal skips the pool before a stored reset and probes a due one once.
    */
   exhaustedPools: Map<string, PoolReset>;
+  /**
+   * Legs chain resolution drops because their live auth probe failed or could
+   * not answer.
+   */
+  deadAuth?: DeadAuthLegs;
   /** Price cache and fetcher; undefined means the shared cache plus network. */
   priceSource?: PriceSource;
 }

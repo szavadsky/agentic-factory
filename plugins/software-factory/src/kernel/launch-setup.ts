@@ -33,6 +33,7 @@ import {
   preflight,
   pinBuildOf,
   pinRefusal,
+  type PreflightResult,
   sandboxFindings,
   tmpHeadroom,
 } from "./preflight.js";
@@ -148,6 +149,7 @@ async function buildRuntime(
   setup: LaunchSetup,
   store: KernelRuntime["store"],
   harnesses: Record<string, Harness>,
+  checked: PreflightResult,
 ): Promise<KernelRuntime> {
   const { repoRoot, configs, paths } = setup;
   return {
@@ -167,6 +169,7 @@ async function buildRuntime(
     }),
     limits: toLimits(configs),
     exhaustedPools: await loadPoolResets(paths),
+    deadAuth: checked.deadAuth,
     priceSource: opts.priceSource,
   };
 }
@@ -261,7 +264,7 @@ async function prepareRun(
     if (refusal !== undefined && override !== undefined)
       await recordPinOverride(store, refusal, override);
     const harnesses = await buildHarnesses(opts, setup, sessions.dir);
-    await preflight({
+    const checked = await preflight({
       configs: setup.configs,
       paths: setup.paths,
       store,
@@ -270,7 +273,7 @@ async function prepareRun(
       catalog: opts.modelCatalog,
       baseGates: opts.baseGates,
     });
-    const runtime = await buildRuntime(opts, setup, store, harnesses);
+    const runtime = await buildRuntime(opts, setup, store, harnesses, checked);
     const { signals, uninstall, lock } = acquireLaunchLock(opts, setup);
     return {
       setup,

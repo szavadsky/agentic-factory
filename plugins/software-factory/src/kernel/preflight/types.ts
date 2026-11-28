@@ -10,6 +10,7 @@ import type {
   ArtifactStore,
   ConfigBundle,
   ConfigFiles,
+  DeadAuthLegs,
   GoalPaths,
   GoalRoots,
 } from "../types.js";
@@ -31,6 +32,8 @@ export interface PreflightInput {
 
 export interface PreflightResult {
   base?: BaselineResult;
+  /** Legs pre-flight dropped because their auth probe failed; chain resolution never sees them. */
+  deadAuth: DeadAuthLegs;
 }
 
 /**

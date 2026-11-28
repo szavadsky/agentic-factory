@@ -3,14 +3,9 @@
 import { checkBase, resolveBaseCommit } from "../baseline.js";
 import { configFilePaths } from "../config.js";
 import { resolveGoalFollowTarget } from "../goal-base.js";
-import { checkScouts } from "../preflight-aliases.js";
+import { checkScouts, resolveAliases } from "../preflight-aliases.js";
 import { PreflightError } from "./checks.js";
-import {
-  aliasContext,
-  baseBranchFindings,
-  resolveAliases,
-  uniqueFindings,
-} from "./config.js";
+import { aliasContext, baseBranchFindings, uniqueFindings } from "./config.js";
 import { launchBinaries, nonModelFindings } from "./non-model.js";
 import type { PreflightInput, PreflightResult } from "./types.js";
 
@@ -42,7 +37,7 @@ export async function preflight(
   const findings = [...nonModel.findings];
 
   const ctx = aliasContext(input, files, findings, nonModel.unavailable);
-  await resolveAliases(ctx, configs.run.aliases);
+  const deadAuth = await resolveAliases(ctx, configs.run.aliases);
   await checkScouts(ctx, configs);
 
   const base = await baseBranchFindings(paths, configs, files);
@@ -51,7 +46,7 @@ export async function preflight(
   const all = uniqueFindings(findings);
   if (all.length > 0) throw new PreflightError(all);
 
-  const result: PreflightResult = {};
+  const result: PreflightResult = { deadAuth };
   if (base.baseCommit && input.baseGates !== false) {
     const target = await resolveGoalFollowTarget(
       paths.repoRoot,
