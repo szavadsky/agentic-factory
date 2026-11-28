@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { dispatch } from "../../src/cli/dispatch.js";
+import { setLogLevel } from "../../src/core/logger.js";
 
 let root = "";
 
@@ -35,6 +36,7 @@ async function run(args: string[]): Promise<{
   } finally {
     console.log = originalLog;
     console.error = originalError;
+    setLogLevel("info");
   }
 }
 

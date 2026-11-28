@@ -7,6 +7,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { logger } from "../core/logger.js";
 import { recordedBaseGates } from "./baseline.js";
 import {
   expireSelfHolds,
@@ -274,7 +275,7 @@ async function readHoldsSafe(context: ConsultContext): Promise<Hold[]> {
   try {
     return (await readHolds(context.runtime.store)).holds;
   } catch (err) {
-    console.warn(
+    logger.warn(
       `[factory] pending-steer holds unreadable: ${(err as Error).message}`,
     );
     return [];

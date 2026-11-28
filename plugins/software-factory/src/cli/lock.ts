@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { logger } from "../core/logger.js";
 import { hostOs } from "../core/os/index.js";
 import { repositoryId } from "../kernel/config.js";
 import type {
@@ -228,7 +229,7 @@ function recordTakeover(
   previousLock: LockData | undefined,
   payload: LockData,
 ): void {
-  console.warn(
+  logger.warn(
     `[factory lock] Stale run lock for task "${task}" (PID ${previousLock?.pid ?? "unknown"} on host ${previousLock?.host ?? "unknown"}) taken over by PID ${process.pid}`,
   );
   if (opts?.onTakeover) {

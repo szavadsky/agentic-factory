@@ -4,6 +4,7 @@
  */
 
 import type { Release } from "../core/semaphores-types.js";
+import { logger } from "../core/logger.js";
 import { isTransientInfraCause } from "../harness/fallback.js";
 import { makeCause } from "./cause.js";
 import type { DispatchState, InfraFault } from "./dispatch-types.js";
@@ -69,7 +70,7 @@ async function recordCrash(
       },
     );
   } catch (storeErr) {
-    console.warn(
+    logger.warn(
       `[factory] recordCrash: failed to record crash for "${action.slug}": ${crashMessage(storeErr)}; original crash: ${message}`,
     );
   }

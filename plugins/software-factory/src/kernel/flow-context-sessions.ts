@@ -3,6 +3,7 @@
  * prior step's commit, and the front-session resume a trivial task depends on.
  */
 import path from "node:path";
+import { logger } from "../core/logger.js";
 import {
   type CompactResult,
   portable,
@@ -120,7 +121,7 @@ export async function followUpSession(
     if (blocker) fallback = blocker;
   }
   if (fallback !== undefined) {
-    console.warn(
+    logger.warn(
       `[factory] follow-up "${task.slug}" step "${stepId}" starts de novo: ` +
         fallback,
     );

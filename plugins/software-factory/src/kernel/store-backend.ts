@@ -4,6 +4,7 @@ import { git, GitError } from "../core/git/exec.js";
 import { hostOs } from "../core/os/index.js";
 import { porcelainStatus } from "../core/git/status.js";
 import { KeyedMutex } from "../core/mutex.js";
+import { logger } from "../core/logger.js";
 import { makeCause } from "./cause.js";
 import { type ArtifactWriter, createFolderStore } from "./store.js";
 import type {
@@ -324,9 +325,9 @@ async function recordStorePickConflicts(
         { ok: false, cause: makeCause("conflict", detail) },
       );
       recorded.add(conflict.sha);
-      console.warn(`[factory] ${detail}`);
+      logger.warn(`[factory] ${detail}`);
     } else if (!store) {
-      console.warn(`[factory] ${detail}`);
+      logger.warn(`[factory] ${detail}`);
     }
   }
 }

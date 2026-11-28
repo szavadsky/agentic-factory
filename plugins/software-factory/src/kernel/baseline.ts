@@ -4,6 +4,7 @@ import type { CheckResult } from "../core/checks/types.js";
 import { fingerprintText } from "../core/fingerprint.js";
 import { isAncestor } from "../core/git/commit.js";
 import { git } from "../core/git/exec.js";
+import { logger } from "../core/logger.js";
 import type { ProcessResult } from "../core/proc.js";
 import type { BaseGateState, BaselineResult } from "./baseline-types.js";
 import {
@@ -331,7 +332,7 @@ async function recordInfraBase(
       ...(wall.tree !== undefined ? { tree: wall.tree } : {}),
     },
   );
-  console.warn(
+  logger.warn(
     [
       `[factory] ${described} could not be checked; not recorded as red, retried next launch.`,
       ...infraChecks.map((c) => `  ${c.name}: ${c.summary}`),
@@ -365,7 +366,7 @@ async function recordBaseResult(
   });
   if (!ok) {
     const red = checks.filter((c) => !c.ok && !isAdvisoryCheck(c));
-    console.warn(
+    logger.warn(
       [
         `[factory] ${described} is red; recorded once, continuing.`,
         ...red.map((c) => `  ${c.name}: ${c.summary}`),

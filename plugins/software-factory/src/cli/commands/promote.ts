@@ -9,7 +9,7 @@
  * lint and schema-validation. They are the package scripts `gates.sh all`
  * runs, so a branch that passes its task gate passes promote.
  *
- * Runtime imports add no dependency (node builtins plus local modules): a
+ * Runtime imports add no dependency beyond the logger's loglevel sink: a
  * promotion whose install failed must still record its red gate, before zod
  * or yaml exist in the pin.
  */
@@ -18,6 +18,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { envOr } from "../../core/env.js";
+import { logger } from "../../core/logger.js";
 import { pinsRoot } from "../../kernel/pins-root.js";
 import type { PinGate } from "../../kernel/preflight/types.js";
 import type { GateVerdicts, PromoteOptions, RunResult } from "./types.js";
@@ -83,8 +84,8 @@ function runGate(
 ): string | undefined {
   const res = runSync(cmd, args, { cwd, env });
   if (res.code === 0) return undefined;
-  if (res.stdout) console.error(res.stdout.trimEnd());
-  if (res.stderr) console.error(res.stderr.trimEnd());
+  if (res.stdout) logger.error(res.stdout.trimEnd());
+  if (res.stderr) logger.error(res.stderr.trimEnd());
   return cmd;
 }
 
@@ -97,7 +98,7 @@ function mustRun(
 ): RunResult {
   const res = runSync(cmd, args, { cwd, env });
   if (res.code !== 0) {
-    if (res.stderr) console.error(res.stderr.trimEnd());
+    if (res.stderr) logger.error(res.stderr.trimEnd());
     throw new PromoteError(`${cmd} failed with exit ${res.code}`, res.code);
   }
   return res;
@@ -134,7 +135,7 @@ function archiveTo(
   if (res.error) throw new PromoteError(res.error.message, 127);
   if (res.status !== 0) {
     const err = res.stderr?.toString().trim();
-    if (err) console.error(err);
+    if (err) logger.error(err);
     throw new PromoteError("archive failed", res.status ?? 1);
   }
   const tar = spawnSync("tar", ["-x", "-C", dest], {
@@ -144,7 +145,7 @@ function archiveTo(
   });
   if (tar.status !== 0) {
     const err = tar.stderr?.toString().trim();
-    if (err) console.error(err);
+    if (err) logger.error(err);
     throw new PromoteError("archive failed", tar.status ?? 1);
   }
 }
@@ -273,7 +274,7 @@ export function writePinGate(
 /** Gates one package: install, then every declared gate. */
 function gatePkg(pkg: string, env: NodeJS.ProcessEnv): GateVerdicts {
   if (runGate("bun", ["install", "--frozen-lockfile", "--silent"], pkg, env)) {
-    console.error(`install failed in ${pkg}; the gate records what it can`);
+    logger.error(`install failed in ${pkg}; the gate records what it can`);
   }
   const verdicts: GateVerdicts = {
     typecheck: "pass",
@@ -295,11 +296,9 @@ function linkByGate(gate: PinGate, pins: string, build: string): boolean {
     const recorded = GATE_SCRIPTS.map(({ key }) => `${key}: ${gate[key]}`).join(
       ", ",
     );
-    console.error(
-      `pin gate red: ${build} (${recorded}); not linked as current`,
-    );
+    logger.error(`pin gate red: ${build} (${recorded}); not linked as current`);
     if (currentBuild(pins) === build) {
-      console.error(
+      logger.error(
         "current still points at this red pin; factory run refuses it until a green promote",
       );
     }
@@ -352,7 +351,7 @@ export function promotePin(opts: PromoteOptions): number {
     );
     prunePins(pins, kept, build, green ? build : currentBuild(pins));
     if (green) {
-      console.log(build);
+      logger.info(build);
       return 0;
     }
     return 1;

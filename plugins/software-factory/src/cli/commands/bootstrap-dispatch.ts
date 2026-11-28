@@ -10,8 +10,8 @@
  * Follow-up round in the same session (same context, same agent):
  * SESSION=<id> MESSAGE="..." dispatch.sh <assignment>.
  *
- * Runtime imports add no dependency (node builtins plus local modules), so the
- * operator's checkout needs no installed dependencies to launch a run.
+ * The logger's loglevel sink is the only package import; everything else is
+ * node builtins plus local modules.
  */
 
 import fs from "node:fs";
@@ -20,6 +20,7 @@ import os from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { envOr } from "../../core/env.js";
+import { logger } from "../../core/logger.js";
 import { runSync } from "./promote.js";
 import type { DispatchOptions, LogSummary } from "./types.js";
 
@@ -199,13 +200,13 @@ export function printSummary(
   log: string,
   sum: LogSummary,
 ): void {
-  console.log(`assignment=${name} model=${model} exit=${status} log=${log}`);
-  console.log(`session=${sum.session}`);
-  console.log(`steps=${sum.steps} tool_calls=${sum.toolCalls}`);
-  console.log("errors:");
-  for (const err of sum.errors.slice(-3)) console.log(JSON.stringify(err));
-  console.log("final text:");
-  console.log(sum.finalText.slice(0, 1500));
+  logger.info(`assignment=${name} model=${model} exit=${status} log=${log}`);
+  logger.info(`session=${sum.session}`);
+  logger.info(`steps=${sum.steps} tool_calls=${sum.toolCalls}`);
+  logger.info("errors:");
+  for (const err of sum.errors.slice(-3)) logger.info(JSON.stringify(err));
+  logger.info("final text:");
+  logger.info(sum.finalText.slice(0, 1500));
 }
 
 /**
@@ -219,7 +220,7 @@ export async function dispatchAssignment(
 ): Promise<number> {
   const env = opts.env ?? process.env;
   if (!opts.name) {
-    console.error("usage: dispatch.sh <assignment> [model]");
+    logger.error("usage: dispatch.sh <assignment> [model]");
     return 1;
   }
   const name = opts.name;

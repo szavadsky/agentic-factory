@@ -8,6 +8,7 @@ import {
   portable,
   type SessionRef,
 } from "../harness/types.js";
+import { logger } from "../core/logger.js";
 import { writeYamlAtomic } from "../core/records/io.js";
 import type { Steer } from "./mailbox.js";
 import type { KernelRuntime } from "./types.js";
@@ -59,7 +60,7 @@ export async function resumableRef(
 ): Promise<SessionRef | undefined> {
   const { harness, model } = target;
   const miss = (reason: string): undefined => {
-    console.warn(`[factory] ${who} starts de novo: ${reason}`);
+    logger.warn(`[factory] ${who} starts de novo: ${reason}`);
     return undefined;
   };
   let resume: boolean;
@@ -173,7 +174,7 @@ export class LiveSteerSessions {
     } catch (error) {
       // Injection is best effort: a harness that refuses it must not lose the
       // steer, so the watch announces it for the next PM turn instead.
-      console.warn(
+      logger.warn(
         `[factory] steer "${steer.id}" not injected into the live session: ${(error as Error).message}; queued for its next PM turn`,
       );
       return false;

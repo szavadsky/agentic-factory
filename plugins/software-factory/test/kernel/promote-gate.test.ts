@@ -42,6 +42,7 @@ const PROMOTE = treeFile("bootstrap/promote.sh");
 /** A repo whose package gates pass or fail with only bun builtins. */
 function fakeRepo(): TmpRepo {
   const repo = createTmpRepo();
+  repo.writeFile(".gitignore", "node_modules\n");
   repo.writeFile(
     "plugins/software-factory/package.json",
     `${JSON.stringify(
@@ -61,8 +62,8 @@ function fakeRepo(): TmpRepo {
       2,
     )}\n`,
   );
-  // The entry and logic are the same files the real script invokes; the
-  // module is node-builtins only, so the fake package needs no install.
+  // The entry, logic and logger are the same files the real script invokes;
+  // the fake package carries the logger's loglevel dependency below.
   repo.writeFile(
     "plugins/software-factory/scripts/promote.ts",
     fs.readFileSync(PROMOTE_ENTRY, "utf8"),
@@ -75,6 +76,12 @@ function fakeRepo(): TmpRepo {
     "plugins/software-factory/src/core/env.ts",
     fs.readFileSync(path.join(PACKAGE_ROOT, "src/core/env.ts"), "utf8"),
   );
+  for (const rel of ["src/core/logger.ts", "src/core/logger-types.ts"]) {
+    repo.writeFile(
+      `plugins/software-factory/${rel}`,
+      fs.readFileSync(path.join(PACKAGE_ROOT, rel), "utf8"),
+    );
+  }
   repo.writeFile(
     "plugins/software-factory/src/kernel/pins-root.ts",
     fs.readFileSync(path.join(PACKAGE_ROOT, "src/kernel/pins-root.ts"), "utf8"),
@@ -83,6 +90,13 @@ function fakeRepo(): TmpRepo {
   repo.writeFile("plugins/software-factory/test/tree.test.ts", TREE_TEST);
   repo.writeFile("bootstrap/promote.sh", fs.readFileSync(PROMOTE!, "utf8"));
   repo.commit("fake pin package");
+  // Untracked, so the archive carries no dependencies; the bootstrap entry
+  // still resolves the operator package's logger.
+  fs.symlinkSync(
+    path.join(PACKAGE_ROOT, "node_modules"),
+    path.join(repo.dir, "plugins/software-factory/node_modules"),
+    "dir",
+  );
   return repo;
 }
 

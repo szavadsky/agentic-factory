@@ -52,7 +52,7 @@ What differs from [INTENT.md](INTENT.md) on `main` after goal `delta` landed (75
 ### Observability
 
 - **[[KernelRecordsSeparation]]** — *missing*. Kernel records and agent artifacts share one goal directory — a step's `started.yaml` and `end.yaml` sit beside its `outcome.yaml` (`src/kernel/store/folder-records.ts:102,169-174`), and `records/` sits beside `plan.md`, `tasks/` and `mailbox/`. Nothing hides records from agents or the sandbox, and no record schema is published.
-- **[[KernelCliCommands]]** — *partial*. Commands: run, init, status, steer, validate, variables, schemas, prompts (`src/cli/dispatch/commands.ts:207-216`). No record query, artifact cleanup, log level, or stats/cost command; `status` has no schema and no YAML output (and see D14). No logger: console only.
+- **[[KernelCliCommands]]** — *partial*. Commands: run, init, status, steer, validate, variables, schemas, prompts (`src/cli/dispatch/commands.ts:207-216`). No record query, artifact cleanup, log level, or stats/cost command; `status` has no schema and no YAML output (and see D14).
 - **[[StatusAndDashboard]]** — *partial*. Intent completion is keyed by free-text section, not by slug, and only the architect reports it (`src/kernel/types/outcome.ts:206-212`, `summary/intent-status.ts:9-13`).
 - **[[TestRuntimeTracking]]** — *partial*. Checks carry `durationMs` and steps `wallMs` (`src/kernel/record.ts:70-82`, `src/core/checks/types.ts:97`); `testRuns` still counts checks. No per-test runtimes, no comparison with goal start, no invitation in the architect prompts.
 - **[[UsageAndPriceTracking]]** — *partial*. *[run]* 155 of 347 agent turns unpriced (118 pi/deepseek, 34 agy/gemini, 2 ernie, 1 other): $11.72 reported against $36.80 at list. Timed-out turns record zero usage (D12).
@@ -108,7 +108,7 @@ Goal `delta`: 1,061 records, 347 agent turns, 75 merged, 43.5 h wall.
 
 - **Size** — since `2773bd20`: source 56.7k → 60.5k lines, tests 109.9k → 120.0k; tests are 1.98× the source. The kernel is 82% of the source, 291 files; 14.5% of source lines are comments.
 - **The 500-line file cap splits files instead of shrinking them** *(inference)* — the ten largest files sit at 499–500 lines, the allowlist is empty, and 66 test files carry numbered or continuation names.
-- **Hand-rolled where a library exists** — line diff (`src/kernel/intent.ts`, 466 lines), run lock (`src/cli/lock.ts`, 321, see D4), CLI parsing (`src/cli/dispatch/args.ts`, 144), front matter (`src/harness/lsp/frontmatter.ts`, 280). No logger.
+- **Hand-rolled where a library exists** — line diff (`src/kernel/intent.ts`, 466 lines), run lock (`src/cli/lock.ts`, 321, see D4), CLI parsing (`src/cli/dispatch/args.ts`, 144), front matter (`src/harness/lsp/frontmatter.ts`, 280).
 - **Duplicates** — same-name helpers in several files (`walk`, `recordPath`, `bySeq` ×4; `oneLine`, `isTaskTurn`, `isENOENT`, `costOf` ×3). `scripts/duplicate-helpers.ts` catches only verbatim bodies of 100+ characters.
 - **Status rewrite** — every status write re-lists records and re-derives the goal (`src/kernel/status.ts:215-216`); prices load on the same path with no fetch timeout and no back-off (`src/kernel/openrouter.ts:136`).
 - **Repository** — `.git` is 122 MB; deleting `docs/runs` did not shrink history. The largest tracked file is the prompt snapshot (`test/kernel/__snapshots__/prompts-snapshot.test.ts.snap`, 230 KB).

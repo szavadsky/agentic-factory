@@ -7,6 +7,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { logger } from "../core/logger.js";
 import type { Harness } from "../harness/types.js";
 import { loadConfigs } from "../kernel/config.js";
 import type { HarnessFactoryContext } from "../kernel/launch.js";
@@ -150,10 +151,10 @@ export async function canaryCommand(
     const label = `${combination.harnessId}/${combination.modelId}`;
     const reason = await canaryTurns(harness, combination, bigger, cwd);
     if (reason) {
-      console.error(`canary ${label}: fail — ${reason}`);
+      logger.error(`canary ${label}: fail — ${reason}`);
       return 1;
     }
-    console.log(`canary ${label}: pass`);
+    logger.info(`canary ${label}: pass`);
     return 0;
   } finally {
     fs.rmSync(cwd, { recursive: true, force: true });

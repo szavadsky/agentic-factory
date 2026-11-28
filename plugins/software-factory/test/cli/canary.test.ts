@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import yaml from "yaml";
 import { dispatch } from "../../src/cli/dispatch.js";
+import { setLogLevel } from "../../src/core/logger.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import type { HarnessFactoryContext } from "../../src/kernel/launch.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
@@ -70,6 +71,7 @@ describe("factory canary", () => {
   registerCanaryFactory();
   registerCanaryBigger();
   registerCanaryFail();
+  registerCanaryLogLevel();
   registerCanaryRejections();
   registerCanaryHelp();
 });
@@ -180,6 +182,66 @@ function registerCanaryFail(): void {
       expect(result.err).toContain("canary trivial stopped with infra");
       expect(harness.calls).toHaveLength(1);
     } finally {
+      repo.cleanup();
+    }
+  });
+}
+
+function registerCanaryLogLevel(): void {
+  it("honors the log level for quiet passes and loud failures", async () => {
+    const repo = canaryRepo();
+    try {
+      const passing = passingHarness();
+      const defaultResult = await capture(() =>
+        dispatch(["canary", "--repo", repo.dir, "fake/fake-impl"], {
+          harnesses: { fake: passing },
+        }),
+      );
+      expect(defaultResult.code).toBe(0);
+      expect(defaultResult.out).toContain("canary fake/fake-impl: pass");
+
+      const quiet = passingHarness();
+      const quietResult = await capture(() =>
+        dispatch(
+          [
+            "canary",
+            "--repo",
+            repo.dir,
+            "fake/fake-impl",
+            "--log-level",
+            "error",
+          ],
+          { harnesses: { fake: quiet } },
+        ),
+      );
+      expect(quietResult.code).toBe(0);
+      expect(quietResult.out).toBe("");
+
+      const failing = new FakeHarness({ id: "fake" });
+      failing.script(
+        (req) =>
+          fakeTurnResult(req, {
+            stop: { kind: "infra", cause: "quota" },
+          }),
+        { fallback: true },
+      );
+      const failResult = await capture(() =>
+        dispatch(
+          [
+            "canary",
+            "--repo",
+            repo.dir,
+            "fake/fake-impl",
+            "--log-level",
+            "error",
+          ],
+          { harnesses: { fake: failing } },
+        ),
+      );
+      expect(failResult.code).toBe(1);
+      expect(failResult.err).toContain("canary fake/fake-impl: fail");
+    } finally {
+      setLogLevel("info");
       repo.cleanup();
     }
   });

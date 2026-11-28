@@ -5,6 +5,7 @@
  * returns the iteration's result or leaves the context ready for the next.
  */
 import { missingPlanFinding, snapshotPlan } from "./architect-session.js";
+import { logger } from "../core/logger.js";
 import { reconcileForeignPlans } from "./boundary-consult.js";
 import { rungTrace, snapshotDiff, taskSnapshot } from "./boundary-context.js";
 import { boundaryResult } from "./boundary-state.js";
@@ -358,7 +359,7 @@ async function releaseConcernMarks(context: ConsultContext): Promise<void> {
   try {
     ({ holds } = await readHolds(context.runtime.store));
   } catch (err) {
-    console.warn(
+    logger.warn(
       `[factory] holds unreadable for concern-mark release: ${(err as Error).message}`,
     );
     return;

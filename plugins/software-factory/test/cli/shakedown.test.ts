@@ -72,6 +72,7 @@ function fakePinDir(
 
 function seedRepo(): TmpRepo {
   const repo = createTmpRepo();
+  repo.writeFile(".gitignore", "node_modules\n");
   for (const pkgRel of [
     "scripts/shakedown-make-repo.ts",
     "scripts/shakedown-run.ts",
@@ -80,6 +81,8 @@ function seedRepo(): TmpRepo {
     "src/cli/commands/promote.ts",
     "src/cli/commands/types.ts",
     "src/core/env.ts",
+    "src/core/logger.ts",
+    "src/core/logger-types.ts",
     "src/kernel/pins-root.ts",
   ]) {
     repo.writeFile(
@@ -96,6 +99,13 @@ function seedRepo(): TmpRepo {
     repo.writeFile(treeRel, fs.readFileSync(file as string, "utf8"));
   }
   repo.commit("seed shakedown");
+  // Untracked: the shell faces run the TypeScript commands from this tree,
+  // which imports the package logger.
+  fs.symlinkSync(
+    path.join(PACKAGE_ROOT, "node_modules"),
+    path.join(repo.dir, "plugins/software-factory/node_modules"),
+    "dir",
+  );
   return repo;
 }
 

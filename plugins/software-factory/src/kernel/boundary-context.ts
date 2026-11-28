@@ -6,6 +6,7 @@
  */
 import fs from "node:fs";
 import { git } from "../core/git/exec.js";
+import { logger } from "../core/logger.js";
 import { recordedGoalStart } from "./baseline.js";
 import { formatCause, makeCause } from "./cause.js";
 import { epicSummaryRelPath, type SpikeFinding } from "./context-pack.js";
@@ -72,7 +73,7 @@ export async function recordedIterationHead(
   try {
     parsed = JSON.parse(text);
   } catch (err) {
-    console.warn(
+    logger.warn(
       `[factory] iteration ${iteration}: context-data.json is not valid JSON: ${(err as Error).message}`,
     );
     return undefined;
@@ -188,7 +189,7 @@ export async function expireSelfHolds(
   try {
     ({ holds } = await readHolds(runtime.store));
   } catch (err) {
-    console.warn(
+    logger.warn(
       `[factory] holds unreadable for self-hold expiry: ${(err as Error).message}`,
     );
     return;

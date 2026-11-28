@@ -14,6 +14,7 @@ import {
   taskDirFindings,
 } from "./cli/commands/validate-files.js";
 import type { ValidateKind } from "./cli/commands/types.js";
+import { logger } from "./core/logger.js";
 import {
   loadProcessConfig,
   processConfigSchema,
@@ -33,7 +34,7 @@ let taskConfig: Pick<ProcessConfig, "taskTypes" | "flows"> = {
 };
 
 function report(line: string): void {
-  console.error(line);
+  logger.error(line);
   failed = true;
 }
 
@@ -188,9 +189,9 @@ const scope =
   treeRoot === artifactRoot
     ? artifactRoot
     : `tree ${treeRoot}, artifacts ${artifactRoot}`;
-console.log(
+logger.info(
   `schema-check: ${checked} schema-enforced file(s) valid under ${scope}`,
 );
-for (const entry of missing) console.log(`schema-check: not present: ${entry}`);
+for (const entry of missing) logger.info(`schema-check: not present: ${entry}`);
 
 if (failed) process.exit(1);

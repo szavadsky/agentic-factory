@@ -1,3 +1,4 @@
+import { logger } from "../core/logger.js";
 import { terminateAllChildGroups } from "../core/shutdown.js";
 import type {
   DrainSignal,
@@ -24,7 +25,7 @@ export function createDrainController(
     interruptedBy ??= signal;
     if (count === 1) {
       draining = true;
-      console.warn(
+      logger.warn(
         "[factory] signal received: draining (no new dispatch; signal again to abort in-flight turns)",
       );
       return;
@@ -32,13 +33,13 @@ export function createDrainController(
     if (count === 2) {
       draining = true;
       aborted = true;
-      console.warn(
+      logger.warn(
         "[factory] second signal: aborting in-flight turns; they stay in flight for the relaunch",
       );
       void terminate(500);
       return;
     }
-    console.warn("[factory] third signal: forcing exit");
+    logger.warn("[factory] third signal: forcing exit");
     process.exit(signal === "SIGINT" ? 130 : 143);
   };
 

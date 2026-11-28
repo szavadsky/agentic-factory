@@ -10,6 +10,7 @@ import path from "node:path";
 import { acquireRunLock, type RunLockHandle } from "../cli/lock.js";
 import { Repo } from "../core/git/repo.js";
 import { runInSandbox } from "../core/sandbox.js";
+import { logger } from "../core/logger.js";
 import type { Harness } from "../harness/types.js";
 import { artifactLspConfigPath } from "./artifact-lsp.js";
 import { makeCause } from "./cause.js";
@@ -64,7 +65,7 @@ async function recordPinOverride(
   refusal: string,
   reason: string,
 ): Promise<void> {
-  console.warn(
+  logger.warn(
     `[factory] ${refusal}; launching on the recorded override: ${reason}`,
   );
   await store.appendRecord(scriptMeta(0, "pin-gate-override"), {
@@ -228,7 +229,7 @@ export async function recoverOrInfra(
     return undefined;
   } catch (err) {
     if (!(err instanceof BaseFollowConflictError)) throw err;
-    console.warn(`[factory] ${err.message}`);
+    logger.warn(`[factory] ${err.message}`);
     return {
       goal: opts.goal,
       iterations: 0,

@@ -4,6 +4,7 @@ import type { PlanCheckPack } from "./context-pack.js";
 import { formatOpenConcern, openConcerns } from "./context-pack.js";
 import { openEpicTask } from "./derive.js";
 import { boundaryTarget } from "./flow-context.js";
+import { logger } from "../core/logger.js";
 import { readHolds } from "./mailbox.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
 import { formatPlanList, planBullets } from "./plan-file.js";
@@ -248,7 +249,7 @@ async function heldByConcern(
       holds.filter((h) => h.slugs.length > 0).map((h) => [h.steer, h.slugs]),
     );
   } catch (err) {
-    console.warn(
+    logger.warn(
       `[factory] holds unreadable for plan-checker brief: ${(err as Error).message}`,
     );
     return new Map();

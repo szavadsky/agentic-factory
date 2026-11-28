@@ -7,6 +7,7 @@ import {
   outcomeSchema,
   type StepRecord,
 } from "./types.js";
+import { logger } from "../core/logger.js";
 import { prepareIntegrationCheckout } from "./worktree.js";
 
 interface SettledRecords {
@@ -118,7 +119,7 @@ export async function recoverLaunch(runtime: KernelRuntime): Promise<number> {
   await prepareIntegrationCheckout(runtime);
   await backfillSummaries(runtime);
   if (settled.closed > 0)
-    console.warn(
+    logger.warn(
       `[factory] recovery closed ${settled.closed} interrupted record(s): ${settled.adopted} adopted from a delivered outcome, ${settled.closed - settled.adopted} as infra: crash`,
     );
   return settled.closed;

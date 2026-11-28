@@ -51,6 +51,7 @@ function fakeBinDir(script: string): string {
 
 function seedRepo(): TmpRepo {
   const repo = createTmpRepo();
+  repo.writeFile(".gitignore", "node_modules\n");
   repo.writeFile(
     "plugins/software-factory/package.json",
     `${JSON.stringify({ name: "fake", private: true, type: "module" }, null, 2)}\n`,
@@ -76,6 +77,12 @@ function seedRepo(): TmpRepo {
     "plugins/software-factory/src/core/env.ts",
     fs.readFileSync(path.join(PACKAGE_ROOT, "src/core/env.ts"), "utf8"),
   );
+  for (const rel of ["src/core/logger.ts", "src/core/logger-types.ts"]) {
+    repo.writeFile(
+      `plugins/software-factory/${rel}`,
+      fs.readFileSync(path.join(PACKAGE_ROOT, rel), "utf8"),
+    );
+  }
   repo.writeFile(
     "plugins/software-factory/src/kernel/pins-root.ts",
     fs.readFileSync(path.join(PACKAGE_ROOT, "src/kernel/pins-root.ts"), "utf8"),
@@ -92,6 +99,11 @@ function seedRepo(): TmpRepo {
     fs.readFileSync(DISPATCH_SH as string, "utf8"),
   );
   repo.commit("seed");
+  fs.symlinkSync(
+    path.join(PACKAGE_ROOT, "node_modules"),
+    path.join(repo.dir, "plugins/software-factory/node_modules"),
+    "dir",
+  );
   repo.createBranch("factory-v3");
   return repo;
 }

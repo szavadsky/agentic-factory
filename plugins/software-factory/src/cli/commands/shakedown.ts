@@ -2,15 +2,15 @@
  * `bootstrap/shakedown/*.sh`'s body: create the green toy `kv` repository and
  * launch the shakedown goal from the pinned factory build.
  *
- * Runtime imports are node builtins (plus the sibling bootstrap helpers, which
- * use node builtins only), so the operator's checkout needs no installed
- * dependencies to launch a shakedown.
+ * Runtime imports add the logger's loglevel sink to node builtins and the
+ * sibling bootstrap helpers; everything else resolves locally.
  */
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { logger } from "../../core/logger.js";
 import { stampNow } from "./bootstrap-dispatch.js";
 import { runSync } from "./promote.js";
 import type { ShakedownMakeRepoOptions, ShakedownRunOptions } from "./types.js";
@@ -87,8 +87,8 @@ function mustRun(
   }
   const res = runSync(cmd, args, { cwd: opts.cwd, env: opts.env });
   if (res.code !== 0) {
-    if (res.stdout) console.error(res.stdout.trimEnd());
-    if (res.stderr) console.error(res.stderr.trimEnd());
+    if (res.stdout) logger.error(res.stdout.trimEnd());
+    if (res.stderr) logger.error(res.stderr.trimEnd());
     throw new ShakedownError(`${cmd} failed with exit ${res.code}`, res.code);
   }
 }
@@ -217,6 +217,6 @@ export function runShakedown(opts: ShakedownRunOptions): number {
     { cwd: shakedownDir, env, stdio: "inherit" },
   );
 
-  console.log(`target=${target} pin=${fs.realpathSync(pin)} run_exit=${code}`);
+  logger.info(`target=${target} pin=${fs.realpathSync(pin)} run_exit=${code}`);
   return code;
 }
