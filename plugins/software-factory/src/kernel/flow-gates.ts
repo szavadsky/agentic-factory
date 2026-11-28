@@ -6,8 +6,9 @@
 import type { CheckResult } from "../core/checks/types.js";
 import { commitAll } from "../core/git/commit.js";
 import { makeCause } from "./cause.js";
-import { runCleanlinessCheck } from "./cleanliness.js";
+import { CLEANLINESS_CHECK, runCleanlinessCheck } from "./cleanliness.js";
 import { firstBase, revisionBase } from "./flow-context.js";
+import { judgedTaskChecks } from "./gate-tree.js";
 import type { TaskActionResult, TaskGateRun } from "./flow-types.js";
 import {
   advisoryChecks,
@@ -79,9 +80,37 @@ async function rerunRedOrTimedOutGates(
 }
 
 /**
+ * The checks a gated tree carries: the declared gates plus the cleanliness
+ * check. Cleanliness reads the base and the integration head, which move
+ * independently of the tree, so it is re-run even when the gates are reused.
+ */
+async function taskChecksWithCleanliness(
+  runtime: KernelRuntime,
+  task: TaskFile,
+  worktree: string,
+  checks: CheckResult[],
+): Promise<CheckResult[]> {
+  const records = await runtime.store.listRecords();
+  const base =
+    revisionBase(records, task.slug, task.revision) ??
+    firstBase(records, task.slug) ??
+    "HEAD";
+  const cleanliness = await runCleanlinessCheck(
+    runtime,
+    worktree,
+    base,
+    await integrationHead(runtime),
+  );
+  if (!cleanliness.ok) checks.push(cleanliness);
+  return checks;
+}
+
+/**
  * Task gates with one flake/timeout re-run: a red gate re-runs once per tree
  * and a timed-out gate retries once before any fix turn or infra verdict.
- * Persistent timeouts and cannot-start failures route to the infra turn.
+ * Persistent timeouts and cannot-start failures route to the infra turn. An
+ * unchanged tree reuses its judged run: the same gates cannot say anything new
+ * about the same content.
  */
 export async function runTaskGates(
   runtime: KernelRuntime,
@@ -98,21 +127,17 @@ export async function runTaskGates(
 ): Promise<TaskGateRun> {
   const tree = await treeSha(worktree);
   const gate = await startChecks(runtime.store, meta);
-  let checks = await runGates(runtime, worktree);
-  markInfraGates(checks);
-
-  const gatesRecords = await runtime.store.listRecords();
-  const base =
-    revisionBase(gatesRecords, meta.slug, task.revision) ??
-    firstBase(gatesRecords, meta.slug) ??
-    "HEAD";
-  const cleanliness = await runCleanlinessCheck(
-    runtime,
-    worktree,
-    base,
-    await integrationHead(runtime),
-  );
-  if (!cleanliness.ok) checks.push(cleanliness);
+  const reused = judgedTaskChecks(prior, meta.slug, tree, preexisting);
+  let checks = reused
+    ? (reused.checks ?? []).filter((check) => check.name !== CLEANLINESS_CHECK)
+    : await runGates(runtime, worktree);
+  if (!reused) markInfraGates(checks);
+  checks = await taskChecksWithCleanliness(runtime, task, worktree, checks);
+  if (reused) {
+    if (task.advisory) checks = advisoryChecks(checks);
+    await finishChecks(gate, checks, { preexisting, tree, reusedFrom: reused });
+    return { checks };
+  }
 
   checks = await rerunRedOrTimedOutGates(
     runtime,

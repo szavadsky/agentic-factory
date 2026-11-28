@@ -336,15 +336,35 @@ export async function removeMergeScratch(
   return existed ? scratch : undefined;
 }
 
+/**
+ * The merge scratch survives a landing so its setup does: the next merge resets
+ * the same worktree in place, and `ensureWorktreeSetup` skips the install while
+ * the lockfile is unchanged. Untracked gate artifacts stay with it, as they do
+ * in a task worktree; tracked state is always the new head.
+ */
 export async function resetMergeScratch(
   runtime: KernelRuntime,
   head: string,
 ): Promise<string> {
   const scratch = mergeScratchPath(runtime);
+  if (await resetScratchInPlace(scratch, head)) return scratch;
   await removeMergeScratch(runtime);
   fs.mkdirSync(path.dirname(scratch), { recursive: true });
   await runtime.repo.writeLock.runExclusive(() =>
     git(runtime.paths.repoRoot, ["worktree", "add", "--detach", scratch, head]),
   );
   return scratch;
+}
+
+/** Resets a kept scratch to `head`; false when it is gone or no longer a worktree. */
+async function resetScratchInPlace(
+  scratch: string,
+  head: string,
+): Promise<boolean> {
+  if (!fs.existsSync(scratch)) return false;
+  await abortInFlightMerge(scratch);
+  const res = await git(scratch, ["reset", "--hard", head], {
+    allowFail: true,
+  });
+  return res.code === 0;
 }

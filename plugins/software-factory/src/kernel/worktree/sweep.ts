@@ -81,10 +81,10 @@ function isScratch(
   entry: WorktreeEntry,
   wt: string,
   scratch: string,
-  name: string,
+  names: ReadonlySet<string>,
 ): boolean {
   return (
-    wt === scratch || (entry.detached === true && path.basename(wt) === name)
+    wt === scratch || (entry.detached === true && names.has(path.basename(wt)))
   );
 }
 
@@ -109,19 +109,23 @@ export async function sweepWorktrees(
   const checkout = path.resolve(goalCheckout);
   const branchPrefix = `refs/heads/${taskBranchPrefix(runtime)}`;
   const scratch = path.resolve(mergeScratchPath(runtime));
-  const scratchName = `${goalName(runtime)}-merge`;
   const state = derive(
     await runtime.store.listTasks(),
     await runtime.store.listRecords(),
     runtime.configs.process.flows,
   );
+  // The baseline worktree is a setup cache while the goal runs; a finished
+  // goal has no next baseline to speed up.
+  const scratchNames = new Set([`${goalName(runtime)}-merge`]);
+  if (state.goal !== "active")
+    scratchNames.add(`${goalName(runtime)}-baseline`);
   const listing = await git(repoRoot, ["worktree", "list", "--porcelain"]);
   const removed: string[] = [];
 
   for (const entry of parseWorktreeEntries(listing.stdout)) {
     const resolved = path.resolve(entry.path);
     if (isProtected(resolved, root, checkout)) continue;
-    if (isScratch(entry, resolved, scratch, scratchName)) {
+    if (isScratch(entry, resolved, scratch, scratchNames)) {
       await removeWorktree(runtime, resolved);
       removed.push(resolved);
       continue;

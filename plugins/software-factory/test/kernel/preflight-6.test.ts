@@ -164,7 +164,8 @@ function registerPreFlightPart46(): void {
       expect(scratch.startsWith(path.resolve(f.repo.dir) + path.sep)).toBe(
         false,
       );
-      expect(fs.existsSync(scratch)).toBe(false);
+      // Kept rather than deleted: the next baseline reuses its setup.
+      expect(fs.existsSync(scratch)).toBe(true);
     } finally {
       if (previousTmp === undefined) delete process.env.TMPDIR;
       else process.env.TMPDIR = previousTmp;

@@ -1,15 +1,18 @@
 /** The merge's gate checks, kept-gate reruns and landing a merged task. */
 
-import { runWorktreeSetup } from "../../core/checks/setup.js";
+import { ensureWorktreeSetup } from "../../core/checks/setup.js";
 import type { CheckResult } from "../../core/checks/types.js";
 import { git } from "../../core/git/exec.js";
 import { preexistingRed, recordedBaseGates } from "../baseline.js";
 import { makeCause } from "../cause.js";
+import { CLEANLINESS_CHECK } from "../cleanliness.js";
+import { judgedTree } from "../gate-tree.js";
 import {
   advisoryChecks,
   isInfraCheck,
   newGateFailures,
   newRedChecks,
+  reapGateProcesses,
   runGates,
   stampAttribution,
 } from "../gates.js";
@@ -37,7 +40,6 @@ import {
   treeSha,
 } from "../worktree.js";
 import {
-  bySeq,
   failMerge,
   IntegrationMovedError,
   judgedChecks,
@@ -58,7 +60,10 @@ function judgedMergeChecks(
   const judged = judgedChecks(records, slug, mergedTree, preexisting);
   if (!judged) return undefined;
   return {
-    checks: judged.checks ?? [],
+    // Cleanliness reads the base and head, not the tree the merge reused.
+    checks: (judged.checks ?? []).filter(
+      (check) => check.name !== CLEANLINESS_CHECK,
+    ),
     skipCause: makeCause(
       "note",
       `skipped merge-checks: merged tree equals checked tree ${mergedTree}`,
@@ -158,11 +163,11 @@ async function mergeChecks(
   const mergedTree = await treeSha(scratch);
   const judged = judgedMergeChecks(records, task.slug, mergedTree, preexisting);
   if (judged) return { kind: "ok", ...judged };
-  const setup = await runWorktreeSetup({
+  const setup = await ensureWorktreeSetup({
     commands: runtime.configs.repo.setup,
     cwd: scratch,
   });
-  if (!setup.ok) {
+  if (setup && !setup.ok) {
     await failMerge(
       runtime,
       task,
@@ -221,7 +226,6 @@ async function landMergedTask(
     return;
   }
   await syncCheckout(runtime, commit);
-  await removeMergeScratch(runtime);
   await turn.finish(
     skipCause
       ? { ok: true, commit, checks, cause: skipCause }
@@ -316,41 +320,6 @@ async function rerunMergeGates(
 /** Record step of the gate run on the integration head itself. */
 const GOAL_HEAD_STEP = "goal-head";
 
-/** Whether a gate record judged its tree: green, or red for a reason of its own. */
-function judgedTree(
-  record: StepRecord,
-  preexisting: ReadonlySet<string>,
-): boolean {
-  if (!record.checks) return false;
-  return (
-    record.ok === true || newRedChecks(record.checks, preexisting).length > 0
-  );
-}
-
-/**
- * The last recorded gate run that already judged `tree`, for reuse. Tree
- * identity is the whole key: every gate record carries the tree it ran on (a
- * task's checks, a merge's gates, an earlier goal-head run), so an unchanged
- * head never runs the same gates twice. A run that stopped on infra judged
- * nothing and is not reused.
- */
-function judgedGoalHead(
-  records: readonly StepRecord[],
-  tree: string,
-  preexisting: ReadonlySet<string>,
-): StepRecord | undefined {
-  return records
-    .filter(
-      (record) =>
-        record.actor === "script" &&
-        record.tree === tree &&
-        record.endedAt !== undefined &&
-        judgedTree(record, preexisting),
-    )
-    .sort(bySeq)
-    .at(-1);
-}
-
 /**
  * The integration head's gate verdict — the one place head redness is
  * established. A task's merge-check judges a merged result that never landed,
@@ -369,11 +338,11 @@ async function runGoalHeadScratchChecks(
 ): Promise<GoalHeadJudgement | undefined> {
   const scratch = await resetMergeScratch(runtime, head);
   try {
-    const setup = await runWorktreeSetup({
+    const setup = await ensureWorktreeSetup({
       commands: runtime.configs.repo.setup,
       cwd: scratch,
     });
-    if (!setup.ok) {
+    if (setup && !setup.ok) {
       await runtime.store.appendRecord(scriptMeta(iteration, GOAL_HEAD_STEP), {
         ok: false,
         cause: makeCause("setup", setup.error ?? "unknown"),
@@ -407,7 +376,8 @@ async function runGoalHeadScratchChecks(
     const record = await finishChecks(turn, checks, { preexisting, tree });
     return { record, red: newRedChecks(checks, preexisting) };
   } finally {
-    await removeMergeScratch(runtime);
+    // Kept for the next merge's setup; its tracked state is reset per run.
+    await reapGateProcesses(scratch);
   }
 }
 
@@ -421,11 +391,11 @@ export async function judgeGoalHead(
     await git(runtime.paths.repoRoot, ["rev-parse", `${head}^{tree}`])
   ).stdout.trim();
   const preexisting = preexistingRed(recordedBaseGates(records));
-  const judged = judgedGoalHead(records, tree, preexisting);
+  const judged = judgedTree(records, tree, preexisting);
   if (judged)
     return {
-      record: judged,
-      red: newRedChecks(judged.checks ?? [], preexisting),
+      record: judged.record,
+      red: newRedChecks(judged.checks, preexisting),
     };
 
   return integrationExclusive(runtime, () =>

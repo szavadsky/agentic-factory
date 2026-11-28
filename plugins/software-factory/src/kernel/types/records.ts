@@ -93,6 +93,8 @@ export interface StepRecord {
   tree?: string;
   /** base-advance only: the integration head's tree at the advance. */
   headTree?: string;
+  /** Checks records only: the seq of the judged run whose gate results this record reuses. */
+  reusedFrom?: number;
   /**
    * Resolve only: tracked paths the turn changed outside the conflict set.
    * Non-empty sends the reviewable change through the flow's review step
@@ -192,6 +194,8 @@ export interface RecordEnd {
   tree?: string;
   /** base-advance only: the integration head's tree at the advance. */
   headTree?: string;
+  /** Checks records only: the seq of the judged run whose gate results this record reuses. */
+  reusedFrom?: number;
   /** Resolve only: paths the turn changed outside the conflict set. */
   outside?: string[];
   checks?: CheckResult[];

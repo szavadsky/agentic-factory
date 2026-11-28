@@ -58,6 +58,9 @@ export async function startChecks(
 /**
  * Closes a record opened by `startChecks` with the gate results and wall time.
  * `tree` stamps the gated tree so the flake re-run keys once per tree.
+ * `reusedFrom` marks a record that reuses a judged run's gate results instead
+ * of running gates: it stamps no wall and no test run, so metrics never charge
+ * the same gates twice.
  */
 export async function finishChecks(
   turn: {
@@ -65,18 +68,24 @@ export async function finishChecks(
     finish(end: RecordEnd): Promise<StepRecord>;
   },
   checks: CheckResult[],
-  opts: { preexisting?: ReadonlySet<string>; tree?: string } = {},
+  opts: {
+    preexisting?: ReadonlySet<string>;
+    tree?: string;
+    reusedFrom?: StepRecord;
+  } = {},
 ): Promise<StepRecord> {
   const started = Date.parse(turn.meta.startedAt);
   const wallMs = Number.isFinite(started)
     ? Math.max(0, Date.now() - started)
     : 0;
   const preexisting = opts.preexisting ?? new Set<string>();
+  const reused = opts.reusedFrom;
   return turn.finish({
     ok: newGateFailures(checks, preexisting).length === 0,
     checks: stampAttribution(checks, preexisting),
-    testRuns: checks.length,
-    wallMs,
+    testRuns: reused ? 0 : checks.length,
+    wallMs: reused ? 0 : wallMs,
+    ...(reused ? { reusedFrom: reused.seq } : {}),
     ...(opts.tree !== undefined ? { tree: opts.tree } : {}),
   });
 }

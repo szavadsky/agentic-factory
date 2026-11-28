@@ -1,13 +1,11 @@
-import fs from "node:fs";
 import path from "node:path";
-import { runWorktreeSetup } from "../core/checks/setup.js";
+import { ensureWorktreeSetup } from "../core/checks/setup.js";
 import type { CheckResult } from "../core/checks/types.js";
 import { fingerprintText } from "../core/fingerprint.js";
 import { isAncestor } from "../core/git/commit.js";
 import { git } from "../core/git/exec.js";
 import type { ProcessResult } from "../core/proc.js";
 import type { BaseGateState, BaselineResult } from "./baseline-types.js";
-import { resolveGoalPaths } from "./config.js";
 import {
   capGateOutput,
   formatFailingChecks,
@@ -23,6 +21,13 @@ import {
   UNIDENTIFIED_GATE_FAILURE,
 } from "./gates.js";
 import { resolveGates } from "./infra.js";
+import { judgedTree } from "./gate-tree.js";
+import {
+  baselineScratchPath,
+  commitTree,
+  recordJudgedBase,
+  resetBaselineWorktree,
+} from "./baseline-reuse.js";
 import { semaphoresFor } from "./semaphores.js";
 import type {
   ArtifactStore,
@@ -146,7 +151,7 @@ function infra(name: string, cause: string, output = ""): CheckResult {
 }
 
 function baselineRecord(
-  records: StepRecord[],
+  records: readonly StepRecord[],
   commit: string,
 ): StepRecord | undefined {
   return records
@@ -158,26 +163,6 @@ function baselineRecord(
         r.endedAt,
     )
     .sort((a, b) => b.seq - a.seq)[0];
-}
-
-/**
- * The scratch worktree lives under the run's runtime dir, which pre-flight
- * holds outside the repository. A gate that sweeps the ambient tmp prefix
- * (`os.tmpdir()/preflight-probe-*` — this package's own suite does) must not be
- * able to delete the worktree it runs in. The goal only shapes goalDir; the
- * worktree root is goal-independent.
- */
-function scratchPath(configs: ConfigBundle, repoRoot: string): string {
-  const worktreeRoot = resolveGoalPaths(
-    configs,
-    repoRoot,
-    "preflight",
-  ).worktreeRoot;
-  const runtimeDir = path.join(worktreeRoot, ".factory-runtime");
-  fs.mkdirSync(runtimeDir, { recursive: true });
-  const dir = fs.mkdtempSync(path.join(runtimeDir, "preflight-probe-"));
-  fs.rmSync(dir, { recursive: true, force: true });
-  return dir;
 }
 
 /** A gate's check; a timeout or unstartable command is infra, not a red tree. */
@@ -205,27 +190,20 @@ async function runBaseGates(
   configs: ConfigBundle,
   gates: readonly GateConfig[],
   repoRoot: string,
+  dir: string,
   commit: string,
   mergeFrom?: string,
 ): Promise<CheckResult[]> {
   if (gates.length === 0 && configs.repo.setup.length === 0) return [];
-  const dir = scratchPath(configs, repoRoot);
   const root = path.resolve(repoRoot);
   const semaphores = semaphoresFor(configs);
+  const ready = await resetBaselineWorktree(root, dir, commit);
+  if (!ready.ok) {
+    return [
+      infra("baseline", `could not create baseline worktree: ${ready.error}`),
+    ];
+  }
   try {
-    const added = await git(
-      root,
-      ["worktree", "add", "--detach", dir, commit],
-      { allowFail: true },
-    );
-    if (added.code !== 0) {
-      return [
-        infra(
-          "baseline",
-          `could not create baseline worktree: ${added.stderr.trim()}`,
-        ),
-      ];
-    }
     if (mergeFrom) {
       // The followBase merge tasks start from, staged but never committed: the
       // gates must see the tree the integration head gets after base is merged
@@ -246,11 +224,11 @@ async function runBaseGates(
         ];
       }
     }
-    const setup = await runWorktreeSetup({
+    const setup = await ensureWorktreeSetup({
       commands: configs.repo.setup,
       cwd: dir,
     });
-    if (!setup.ok) {
+    if (setup && !setup.ok) {
       return [infra("setup", setup.error ?? "setup failed")];
     }
     const checks: CheckResult[] = [];
@@ -261,24 +239,10 @@ async function runBaseGates(
     return checks;
   } finally {
     await reapGateProcesses(dir);
-    await git(root, ["worktree", "remove", "--force", dir], {
-      allowFail: true,
-    });
-    fs.rmSync(dir, { recursive: true, force: true });
+    // The worktree stays for the next baseline's setup reuse.
   }
 }
 
-/**
- * Runs the repo's setup + gates once on the head tasks start from, in a scratch
- * worktree. Tasks branch from the integration head, not from the base branch,
- * and recovery follows base into that head before dispatching: a fast-forward
- * when the integration only lags, a merge when it has diverged. The divergent
- * case is gated with that merge staged, so base's own red is not blamed on the
- * first task. A red base is recorded and warned about, never fatal; an existing
- * record for the same state means the result was already reported and is
- * reused. A run that could not execute is infra: it is warned about and never
- * cached as base-red.
- */
 /** The commit and branch the follow lands on, plus base when it must merge. */
 interface BaseTarget {
   target: string;
@@ -318,17 +282,17 @@ async function baseTarget(
 }
 
 /** The reusable baseline record for this target, or undefined when stale. */
-async function reusableBaseline(
-  store: ArtifactStore,
+function reusableBaseline(
+  records: readonly StepRecord[],
   target: string,
   mergeFrom: string | undefined,
-): Promise<StepRecord | undefined> {
+): StepRecord | undefined {
   // A merge preview is a function of base too, so a record keyed by the
   // integration commit alone may predate the base it was gated with. A record
   // from before run roots were stored is stale: reusing it would collapse its
   // basename-only paths into current runs, so it is re-gated instead.
   if (mergeFrom) return undefined;
-  const found = baselineRecord(await store.listRecords(), target);
+  const found = baselineRecord(records, target);
   return found && (found.checks ?? []).some(isStaleGateCheck)
     ? undefined
     : found;
@@ -338,6 +302,8 @@ async function reusableBaseline(
 interface BaselineWall {
   startedAt: string;
   wallMs: number;
+  /** The judged tree; absent for a merge preview, whose tree the scratch builds. */
+  tree?: string;
 }
 
 /** Records a baseline that could not run as infra and warns, never red. */
@@ -358,7 +324,12 @@ async function recordInfraBase(
       base: target,
       startedAt: wall.startedAt,
     },
-    { ok: false, checks, wallMs: wall.wallMs },
+    {
+      ok: false,
+      checks,
+      wallMs: wall.wallMs,
+      ...(wall.tree !== undefined ? { tree: wall.tree } : {}),
+    },
   );
   console.warn(
     [
@@ -386,7 +357,12 @@ async function recordBaseResult(
     base: target,
     startedAt: wall.startedAt,
   };
-  await store.appendRecord(meta, { ok, checks, wallMs: wall.wallMs });
+  await store.appendRecord(meta, {
+    ok,
+    checks,
+    wallMs: wall.wallMs,
+    ...(wall.tree !== undefined ? { tree: wall.tree } : {}),
+  });
   if (!ok) {
     const red = checks.filter((c) => !c.ok && !isAdvisoryCheck(c));
     console.warn(
@@ -400,15 +376,15 @@ async function recordBaseResult(
 }
 
 /**
- * Runs the repo's setup + gates once on the head tasks start from, in a scratch
+ * Runs the repo's setup + gates once on the head tasks start from, in a kept
  * worktree. Tasks branch from the integration head, not from the base branch,
  * and recovery follows base into that head before dispatching: a fast-forward
  * when the integration only lags, a merge when it has diverged. The divergent
  * case is gated with that merge staged, so base's own red is not blamed on the
  * first task. A red base is recorded and warned about, never fatal; an existing
  * record for the same state means the result was already reported and is
- * reused. A run that could not execute is infra: it is warned about and never
- * cached as base-red.
+ * reused, and a tree another run already judged reuses that verdict. A run that
+ * could not execute is infra: it is warned about and never cached as base-red.
  */
 export async function checkBase(
   configs: ConfigBundle,
@@ -425,7 +401,8 @@ export async function checkBase(
     commit,
     integrationBranch,
   );
-  const existing = await reusableBaseline(store, target, mergeFrom);
+  const records = await store.listRecords();
+  const existing = reusableBaseline(records, target, mergeFrom);
   if (existing)
     return {
       commit: target,
@@ -434,20 +411,41 @@ export async function checkBase(
       fresh: false,
     };
 
+  // A merge preview's tree is built in the scratch; only a committed target
+  // names a tree another run can have judged.
+  const tree = mergeFrom ? undefined : await commitTree(repoRoot, target);
+  const judged =
+    tree === undefined ? undefined : judgedTree(records, tree, new Set());
+  if (judged && tree !== undefined) {
+    return await recordJudgedBase(
+      store,
+      target,
+      tree,
+      judged.record,
+      judged.checks,
+    );
+  }
+
   const described = mergeFrom
     ? `base "${targetBranch}" at ${target.slice(0, 8)} with "${baseBranch}" merged`
     : `base "${targetBranch}" at ${target.slice(0, 8)}`;
   const gates = resolveGates(store.goalDir, configs.repo.gates);
+  const dir = baselineScratchPath(configs, repoRoot, store.goalDir);
   const startedAt = new Date().toISOString();
   const startedMs = Date.now();
   const checks = await runBaseGates(
     configs,
     gates,
     repoRoot,
+    dir,
     target,
     mergeFrom,
   );
-  const wall = { startedAt, wallMs: Math.max(0, Date.now() - startedMs) };
+  const wall: BaselineWall = {
+    startedAt,
+    wallMs: Math.max(0, Date.now() - startedMs),
+    ...(tree !== undefined ? { tree } : {}),
+  };
   const infraChecks = checks.filter(isInfraCheck);
   if (infraChecks.length > 0)
     return await recordInfraBase(

@@ -8,6 +8,9 @@ import yaml from "yaml";
 
 export const DEFAULT_MAX_FILE_SIZE_BYTES = 1048576; // 1 MB
 
+/** The kernel cleanliness check's name in a checks record. */
+export const CLEANLINESS_CHECK = "cleanliness";
+
 const STANDARD_SOURCE_EXTENSIONS = new Set([
   "ts",
   "tsx",
@@ -274,7 +277,7 @@ export async function runCleanlinessCheck(
 
   const ok = outputLines.length === 0;
   return {
-    name: "cleanliness",
+    name: CLEANLINESS_CHECK,
     ok,
     summary: ok ? "pass" : "failed",
     output: outputLines.join("\n") || "Clean",

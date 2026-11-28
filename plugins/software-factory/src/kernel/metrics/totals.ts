@@ -49,6 +49,9 @@ export function scriptTotals(
       if (rec.step === "commit") totals.commitWallMs += wallMsOf(rec);
       continue;
     }
+    // A reused verdict ran no gate: the judged run it reuses is the one that
+    // paid for the wall and the test runs.
+    if (rec.reusedFrom !== undefined) continue;
     totals.gateWallMs += wallMsOf(rec);
     totals.gateRuns += 1;
     const runs = rec.testRuns ?? rec.checks?.length ?? 0;

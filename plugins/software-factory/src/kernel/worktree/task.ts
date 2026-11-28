@@ -2,7 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { runWorktreeSetup } from "../../core/checks/setup.js";
+import { ensureWorktreeSetup } from "../../core/checks/setup.js";
 import type { SetupResult } from "../../core/checks/setup.js";
 import { git } from "../../core/git/exec.js";
 import { reapGateProcesses } from "../gates.js";
@@ -16,17 +16,6 @@ import {
   registeredWorktrees,
 } from "./checkout.js";
 import { taskBranchName, taskWorktreePath } from "./names.js";
-
-/**
- * Setup runs once per worktree, recorded in the worktree's git dir (outside the
- * tree, so it never enters a commit). A crash between `worktree add` and setup
- * therefore still runs setup before the first check.
- */
-async function setupMarker(cwd: string): Promise<string | null> {
-  const res = await git(cwd, ["rev-parse", "--git-dir"], { allowFail: true });
-  if (res.code !== 0) return null;
-  return path.join(path.resolve(cwd, res.stdout.trim()), "factory-setup-done");
-}
 
 /** Adds the task worktree and, for a continuation, merges the head into it. */
 async function createTaskWorktree(
@@ -73,25 +62,6 @@ async function createTaskWorktree(
     if (!attempt.ok) conflict = { paths: attempt.paths, head: current };
   });
   return { startPoint: current, conflict };
-}
-
-/** Runs the repo's setup commands once per worktree, unless its marker holds. */
-async function ensureSetup(
-  runtime: KernelRuntime,
-  wtPath: string,
-  created: boolean,
-): Promise<SetupResult | undefined> {
-  if (runtime.configs.repo.setup.length === 0) return undefined;
-  const marker = await setupMarker(wtPath);
-  if (!created && marker && fs.existsSync(marker)) return undefined;
-  const setup = await runWorktreeSetup({
-    commands: runtime.configs.repo.setup,
-    cwd: wtPath,
-  });
-  if (setup.ok && marker) {
-    fs.writeFileSync(marker, new Date().toISOString(), "utf8");
-  }
-  return setup;
 }
 
 /** The result for a task branch whose start point does not exist. */
@@ -164,7 +134,14 @@ export async function ensureTaskWorktree(
     created = true;
   }
 
-  const setup = await ensureSetup(runtime, wtPath, created);
+  // The marker lives in the worktree's git dir (outside the tree, so it never
+  // enters a commit) and is keyed by the commands and lockfile content: a
+  // crash between `worktree add` and setup still runs it, and a lockfile the
+  // branch changed re-runs it.
+  const setup = await ensureWorktreeSetup({
+    commands: runtime.configs.repo.setup,
+    cwd: wtPath,
+  });
   if (setup && !setup.ok) {
     if (conflict) await abortInFlightMerge(wtPath);
     return failedSetupWorktree(wtPath, branch, created, startPoint, setup);

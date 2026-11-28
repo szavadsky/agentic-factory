@@ -1,3 +1,7 @@
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { git } from "../git/exec.js";
 import { runProcess } from "../proc.js";
 import { tailCap } from "./types.js";
 import type { SetupResult } from "./types.js";
@@ -17,9 +21,10 @@ export type { SetupResult } from "./types.js";
  * worktree before running gates.
  *
  * Runs sequentially, stops at the first failure, and never throws: callers
- * decide whether an environment failure fails the merge/check. No caching —
- * setup commands are idempotent by contract, and a stale cache would validate
- * gates against dependencies that no longer match the tree.
+ * decide whether an environment failure fails the merge/check. This runner
+ * caches nothing itself; a caller that keeps its worktree between runs asks
+ * `ensureWorktreeSetup`, which skips the commands only when the worktree's
+ * lockfile and commands are unchanged.
  */
 export async function runWorktreeSetup(opts: {
   commands: string[];
@@ -69,4 +74,73 @@ export async function runWorktreeSetup(opts: {
   }
 
   return { ok: true, commands, ran, durationMs: Date.now() - start };
+}
+
+/** Dependency-manifest basenames (`bun.lock`, `package-lock.json`, `Cargo.lock`, ...). */
+const LOCKFILE = /^(?:.*[-.])?(?:lock|lockb)(?:\.[^/]*)?$/i;
+/** `go.sum` is the lockfile of the Go ecosystem. */
+const GO_SUM = /^go\.sum$/;
+
+/** The marker file in a worktree's git dir. */
+async function setupMarker(cwd: string): Promise<string | null> {
+  const res = await git(cwd, ["rev-parse", "--git-dir"], { allowFail: true });
+  if (res.code !== 0) return null;
+  return path.join(path.resolve(cwd, res.stdout.trim()), "factory-setup");
+}
+
+/** The setup fingerprint: the commands plus every tracked lockfile's content. */
+async function setupFingerprint(
+  cwd: string,
+  commands: readonly string[],
+): Promise<string | null> {
+  const listed = await git(cwd, ["ls-files", "-z"], { allowFail: true });
+  if (listed.code !== 0) return null;
+  const files = listed.stdout
+    .split("\0")
+    .filter((file) => {
+      const base = file.slice(file.lastIndexOf("/") + 1);
+      return LOCKFILE.test(base) || GO_SUM.test(base);
+    })
+    .sort();
+  const hash = createHash("sha256").update(commands.join("\0"));
+  if (files.length === 0) {
+    // No lockfile names the dependencies: any change may change the install.
+    const tree = await git(cwd, ["rev-parse", "HEAD^{tree}"], {
+      allowFail: true,
+    });
+    if (tree.code !== 0) return null;
+    return hash.update(`\0tree:${tree.stdout.trim()}`).digest("hex");
+  }
+  for (const file of files) {
+    hash.update(`\0${file}\0`).update(fs.readFileSync(path.join(cwd, file)));
+  }
+  return hash.digest("hex");
+}
+
+/**
+ * Runs the repo's setup commands unless this worktree already ran them under
+ * the same fingerprint. Returns the skipped-run `undefined`, or the run's own
+ * result; a failed run leaves no marker, so the next call tries again.
+ */
+export async function ensureWorktreeSetup(opts: {
+  commands: readonly string[];
+  cwd: string;
+}): Promise<SetupResult | undefined> {
+  const commands = opts.commands.filter((c) => c.trim().length > 0);
+  if (commands.length === 0) return undefined;
+  const marker = await setupMarker(opts.cwd);
+  const fingerprint = await setupFingerprint(opts.cwd, commands);
+  if (marker && fingerprint) {
+    try {
+      if (fs.readFileSync(marker, "utf8").trim() === fingerprint)
+        return undefined;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
+    }
+  }
+  const setup = await runWorktreeSetup({ commands, cwd: opts.cwd });
+  if (setup.ok && marker && fingerprint) {
+    fs.writeFileSync(marker, `${fingerprint}\n`, "utf8");
+  }
+  return setup;
 }

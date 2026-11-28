@@ -383,6 +383,7 @@ function registerGateFlakeReRunPart5(): void {
       expect(runs(red)).toBe(2);
       expect(runs(green)).toBe(1);
 
+      // A red tree re-runs its gates; only the flake retry is spent once.
       await driveAction(runtime, file, { kind: "checks", slug: "a" });
       expect(runs(red)).toBe(3);
       expect(runs(green)).toBe(2);
@@ -392,6 +393,7 @@ function registerGateFlakeReRunPart5(): void {
       fs.writeFileSync(path.join(ensured.path!, "a.txt"), "a\n", "utf8");
       await commitAll(runtime.repo, ensured.path!, "factory: test change");
 
+      // A new tree re-runs all gates and re-arms the red flake retry.
       await driveAction(runtime, file, { kind: "checks", slug: "a" });
       expect(runs(red)).toBe(5);
       expect(runs(green)).toBe(3);
@@ -402,6 +404,7 @@ function registerGateFlakeReRunPart5(): void {
       );
       expect(checks).toHaveLength(3);
       expect(checks[0]!.tree).toBe(checks[1]!.tree);
+      expect(checks[1]!.reusedFrom).toBeUndefined();
       expect(checks[2]!.tree).not.toBe(checks[0]!.tree);
       expect(
         records.filter((r) => r.slug === "a" && r.step === "gate-flake"),

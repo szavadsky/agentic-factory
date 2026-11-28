@@ -64,7 +64,7 @@ What differs from [INTENT.md](INTENT.md) on `main` after goal `delta` landed (75
 ### Harness, quota, gates
 
 - **[[SupportedHarnesses]]** — *partial*. Pre-flight checks effort per leg, fallbacks included (`src/kernel/preflight-aliases/models.ts:112-143`, `tiers.ts:7-30`); an auth probe was not found. A primary that fails without quota is not remembered (D3).
-- **[[TreeKeyedGateCache]]** — *partial*. Merge checks reuse a judged tree; task gates always run in full, and the baseline re-runs whenever the base moved (`src/kernel/flow-gates.ts:80-100,141`, `baseline.ts:320-332`). *[run]* 204 gate runs (143 task, 61 merge), median 178.5 s, 11.4 h in total; the suite (~128 s alone) hit the 300 s tests timeout (`.factory/repo.yaml:32`) in 26 records.
+- **[[TreeKeyedGateCache]]** — *partial*. A green task tree, the goal head, merge checks and the base tree reuse their judged run (`src/kernel/gate-tree.ts`, `baseline.ts`), and merge and baseline worktrees reuse their setup while the lockfile holds (`src/core/checks/setup.ts`). A red task tree still re-runs: the empty-fix deferral reads the next run to tell a deterministic red from a gate that flaked red and then cleared (`test/kernel/flow-review.test.ts`, the `m5-kept-land` replay). *[run]* 204 gate runs (143 task, 61 merge), median 178.5 s, 11.4 h in total; the suite (~128 s alone) hit the 300 s tests timeout (`.factory/repo.yaml:32`) in 26 records.
 - **[[DomainAgnosticFlows]]** — *partial*. Failure identity falls back to a bun/tsc line scanner (`src/kernel/gates-signatures.ts:6-14,185-234`); `bun` is named in `src/kernel/prompts.ts:230`.
 
 ### Workspace, OS, artifacts
@@ -114,7 +114,6 @@ Goal `delta`: 1,061 records, 347 agent turns, 75 merged, 43.5 h wall.
 - **Hand-rolled where a library exists** — line diff (`src/kernel/intent.ts`, 466 lines), run lock (`src/cli/lock.ts`, 321, see D4), CLI parsing (`src/cli/dispatch/args.ts`, 144), front matter (`src/harness/lsp/frontmatter.ts`, 280). No logger.
 - **Duplicates** — same-name helpers in several files (`walk`, `recordPath`, `bySeq` ×4; `oneLine`, `isTaskTurn`, `isENOENT`, `costOf` ×3). `scripts/duplicate-helpers.ts` catches only verbatim bodies of 100+ characters.
 - **Status rewrite** — every status write re-lists records and re-derives the goal (`src/kernel/status.ts:215-216`); prices load on the same path with no fetch timeout and no back-off (`src/kernel/openrouter.ts:136`).
-- **Merge setup** — every merge check and every baseline runs the full repo setup in its worktree (`src/kernel/integrate/merge-checks.ts:94`, `baseline.ts:248`).
 - **Repository** — `.git` is 122 MB; deleting `docs/runs` did not shrink history. The largest tracked file is the prompt snapshot (`test/kernel/__snapshots__/prompts-snapshot.test.ts.snap`, 230 KB).
 
 ## Not reviewed in depth
