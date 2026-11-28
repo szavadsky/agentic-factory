@@ -1,5 +1,4 @@
 import { describe, expect, it } from "bun:test";
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -10,11 +9,8 @@ import {
   validateCmd,
 } from "../../src/kernel/prompts.js";
 import type { ProcessConfig } from "../../src/kernel/types.js";
+import { runValidate } from "../helpers/validate.js";
 import { TEST_BOUNDARY } from "./helpers.js";
-
-// Each of these tests spawns 2-3 CLI processes, and a cold gate export can
-// take seconds per spawn, past bun's 5s default.
-const CLI_SPAWN_TEST_TIMEOUT_MS = 60_000;
 
 // The vars each production render site supplies (boundary, front, pm, digest,
 // promptVars): none passes validate_cmd, and none passes the reviewer's author;
@@ -125,7 +121,7 @@ describe("validate_cmd", () => {
   validateCmdPart4();
 });
 
-function checksDebtClosedIdAgainstRecordPart1(worktree: string) {
+async function checksDebtClosedIdAgainstRecordPart1(worktree: string) {
   const records = path.join(worktree, "goal", "records");
   const raise = path.join(records, "00001-i1-alpha-review-r1");
   fs.mkdirSync(raise, { recursive: true });
@@ -144,12 +140,7 @@ function checksDebtClosedIdAgainstRecordPart1(worktree: string) {
     "seq: 2\niteration: 1\nstep: architect\nround: 1\nactor: agent\n",
   );
   const outcome = path.join(close, "outcome.yaml");
-  const cmd = extractCommand(renderPrompt("architect"));
-  const run = () =>
-    spawnSync("sh", ["-c", `${cmd} "${outcome}"`], {
-      cwd: worktree,
-      encoding: "utf8",
-    });
+  const run = () => runValidate(outcome, ["--repo", worktree]);
   const closeWith = (id: string) =>
     fs.writeFileSync(
       outcome,
@@ -157,20 +148,20 @@ function checksDebtClosedIdAgainstRecordPart1(worktree: string) {
     );
 
   closeWith("00001-i1-alpha-review-r1#1");
-  const known = run();
-  expect(known.status).toBe(0);
-  expect(known.stdout).toContain("valid");
+  const known = await run();
+  expect(known.code).toBe(0);
+  expect(known.out).toContain("valid");
 
   closeWith("00001-i1-alpha-review-r1#2");
-  const unknown = run();
-  expect(unknown.status).not.toBe(0);
-  expect(unknown.stderr).toContain("unknown debt id");
+  const unknown = await run();
+  expect(unknown.code).not.toBe(0);
+  expect(unknown.err).toContain("unknown debt id");
 
   return { outcome, run };
 }
 
-function checksDebtClosedIdAgainstRecordPart2(
-  scope: ReturnType<typeof checksDebtClosedIdAgainstRecordPart1>,
+async function checksDebtClosedIdAgainstRecordPart2(
+  scope: Awaited<ReturnType<typeof checksDebtClosedIdAgainstRecordPart1>>,
 ) {
   const { outcome, run } = scope;
   fs.writeFileSync(
@@ -184,9 +175,9 @@ function checksDebtClosedIdAgainstRecordPart2(
       "",
     ].join("\n"),
   );
-  const own = run();
-  expect(own.status).not.toBe(0);
-  expect(own.stderr).toContain("unknown debt id");
+  const own = await run();
+  expect(own.code).not.toBe(0);
+  expect(own.err).toContain("unknown debt id");
 }
 
 function validateCmdPart1() {
@@ -237,108 +228,81 @@ function validateCmdPart1() {
 
 function validateCmdPart2() {
   for (const role of Object.keys(ROLES)) {
-    it(
-      `renders ${role} with a runnable validate command`,
-      () => {
-        const lib = library();
-        const placeholders = lib.placeholders(role);
-        expect(placeholders).toContain("validate_cmd");
-        const rendered = renderPrompt(role);
-        expect(rendered).not.toContain("factory validate");
-        expect(rendered).toContain(validateCmd());
-        if (role === "reviewer")
-          expect(rendered).toContain("You implement one task in one worktree.");
+    it(`renders ${role} with the build's validate command`, async () => {
+      const lib = library();
+      const placeholders = lib.placeholders(role);
+      expect(placeholders).toContain("validate_cmd");
+      const rendered = renderPrompt(role);
+      expect(rendered).not.toContain("factory validate");
+      expect(extractCommand(rendered)).toBe(validateCmd());
+      if (role === "reviewer")
+        expect(rendered).toContain("You implement one task in one worktree.");
 
-        const worktree = fs.mkdtempSync(
-          path.join(os.tmpdir(), "validate-cmd-wt-"),
-        );
-        try {
-          const good = path.join(worktree, "outcome.yaml");
-          const badDir = path.join(worktree, "bad");
-          fs.mkdirSync(badDir, { recursive: true });
-          const bad = path.join(badDir, "outcome.yaml");
-          fs.writeFileSync(good, VALID_OUTCOME);
-          fs.writeFileSync(bad, INVALID_OUTCOME);
+      const worktree = fs.mkdtempSync(
+        path.join(os.tmpdir(), "validate-cmd-wt-"),
+      );
+      try {
+        const good = path.join(worktree, "outcome.yaml");
+        const badDir = path.join(worktree, "bad");
+        fs.mkdirSync(badDir, { recursive: true });
+        const bad = path.join(badDir, "outcome.yaml");
+        fs.writeFileSync(good, VALID_OUTCOME);
+        fs.writeFileSync(bad, INVALID_OUTCOME);
 
-          const cmd = extractCommand(rendered);
-          const run = (file: string) =>
-            spawnSync("sh", ["-c", `${cmd} "${file}"`], {
-              cwd: worktree,
-              encoding: "utf8",
-            });
-          const valid = run(good);
-          expect(valid.status).toBe(0);
-          expect(valid.stdout).toContain("valid");
+        const valid = await runValidate(good, ["--repo", worktree]);
+        expect(valid.code).toBe(0);
+        expect(valid.out).toContain("valid");
 
-          const invalid = run(bad);
-          expect(invalid.status).not.toBe(0);
-          expect(invalid.stderr).toContain("summary");
-        } finally {
-          fs.rmSync(worktree, { recursive: true, force: true });
-        }
-      },
-      CLI_SPAWN_TEST_TIMEOUT_MS,
-    );
+        const invalid = await runValidate(bad, ["--repo", worktree]);
+        expect(invalid.code).not.toBe(0);
+        expect(invalid.err).toContain("summary");
+      } finally {
+        fs.rmSync(worktree, { recursive: true, force: true });
+      }
+    });
   }
 }
 
 function validateCmdPart3() {
-  it(
-    "checks a debtClosed id against the record tree beside the outcome",
-    () => {
-      const worktree = fs.mkdtempSync(
-        path.join(os.tmpdir(), "validate-cmd-debt-"),
-      );
-      try {
-        const scope1 = checksDebtClosedIdAgainstRecordPart1(worktree);
-        checksDebtClosedIdAgainstRecordPart2(scope1);
-      } finally {
-        fs.rmSync(worktree, { recursive: true, force: true });
-      }
-    },
-    CLI_SPAWN_TEST_TIMEOUT_MS,
-  );
+  it("checks a debtClosed id against the record tree beside the outcome", async () => {
+    const worktree = fs.mkdtempSync(
+      path.join(os.tmpdir(), "validate-cmd-debt-"),
+    );
+    try {
+      const scope1 = await checksDebtClosedIdAgainstRecordPart1(worktree);
+      await checksDebtClosedIdAgainstRecordPart2(scope1);
+    } finally {
+      fs.rmSync(worktree, { recursive: true, force: true });
+    }
+  });
 }
 
 function validateCmdPart4() {
-  it(
-    "checks a review record's outcome with the step from started.yaml",
-    () => {
-      const worktree = fs.mkdtempSync(
-        path.join(os.tmpdir(), "validate-cmd-record-"),
+  it("checks a review record's outcome with the step from started.yaml", async () => {
+    const worktree = fs.mkdtempSync(
+      path.join(os.tmpdir(), "validate-cmd-record-"),
+    );
+    try {
+      const record = path.join(worktree, "records", "00042-i1-alpha-review-r1");
+      fs.mkdirSync(record, { recursive: true });
+      fs.writeFileSync(
+        path.join(record, "started.yaml"),
+        "seq: 42\niteration: 1\nstep: review\nround: 1\nactor: agent\n",
       );
-      try {
-        const record = path.join(
-          worktree,
-          "records",
-          "00042-i1-alpha-review-r1",
-        );
-        fs.mkdirSync(record, { recursive: true });
-        fs.writeFileSync(
-          path.join(record, "started.yaml"),
-          "seq: 42\niteration: 1\nstep: review\nround: 1\nactor: agent\n",
-        );
-        const outcome = path.join(record, "outcome.yaml");
-        const cmd = extractCommand(renderPrompt("reviewer"));
-        const run = () =>
-          spawnSync("sh", ["-c", `${cmd} "${outcome}"`], {
-            cwd: worktree,
-            encoding: "utf8",
-          });
+      const outcome = path.join(record, "outcome.yaml");
+      const run = () => runValidate(outcome, ["--repo", worktree]);
 
-        fs.writeFileSync(outcome, VALID_OUTCOME);
-        const missing = run();
-        expect(missing.status).not.toBe(0);
-        expect(missing.stderr).toContain("verdict is required");
+      fs.writeFileSync(outcome, VALID_OUTCOME);
+      const missing = await run();
+      expect(missing.code).not.toBe(0);
+      expect(missing.err).toContain("verdict is required");
 
-        fs.writeFileSync(outcome, `${VALID_OUTCOME}verdict: approve\n`);
-        const valid = run();
-        expect(valid.status).toBe(0);
-        expect(valid.stdout).toContain("valid");
-      } finally {
-        fs.rmSync(worktree, { recursive: true, force: true });
-      }
-    },
-    CLI_SPAWN_TEST_TIMEOUT_MS,
-  );
+      fs.writeFileSync(outcome, `${VALID_OUTCOME}verdict: approve\n`);
+      const valid = await run();
+      expect(valid.code).toBe(0);
+      expect(valid.out).toContain("valid");
+    } finally {
+      fs.rmSync(worktree, { recursive: true, force: true });
+    }
+  });
 }
