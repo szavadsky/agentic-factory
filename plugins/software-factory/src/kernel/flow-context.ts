@@ -38,9 +38,11 @@ export {
   admittedTarget,
   architectureTarget,
   boundaryTarget,
+  latchFailedTier,
   noLiveTierCause,
   resolveTurn,
   subarchitectTarget,
+  tierFailed,
   tierIdentity,
   tierPoolKey,
 } from "./flow-context-targets.js";

@@ -67,6 +67,17 @@ export function planOwnerSelector(
     : (record) => record.step === "subarchitect" && record.architect === owner;
 }
 
+/** The latest ended agent session matching `select`, for target/resume alignment. */
+export function lastOwnerSession(
+  records: readonly StepRecord[],
+  select: (record: StepRecord) => boolean,
+): SessionRef | undefined {
+  return records
+    .filter((r) => select(r) && r.session && r.endedAt)
+    .sort((a, b) => a.seq - b.seq)
+    .at(-1)?.session;
+}
+
 /**
  * The session ref is re-derived from the last record the selector names, never
  * kept in memory: a relaunch reads it off disk. A first turn has no prior and
@@ -82,10 +93,7 @@ export async function resumableSession(
   target: Pick<TurnTarget, "harness" | "model">,
   who: string,
 ): Promise<SessionRef | undefined> {
-  const last = records
-    .filter((r) => select(r) && r.session && r.endedAt)
-    .sort((a, b) => a.seq - b.seq)
-    .at(-1);
-  if (!last?.session) return undefined;
-  return resumableRef(runtime, last.session, target, who);
+  const session = lastOwnerSession(records, select);
+  if (!session) return undefined;
+  return resumableRef(runtime, session, target, who);
 }

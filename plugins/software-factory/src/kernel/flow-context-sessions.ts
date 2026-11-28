@@ -10,7 +10,7 @@ import {
 } from "../harness/types.js";
 import { makeCause } from "./cause.js";
 import { frontTarget, lastFrontRecord } from "./flow-context-front.js";
-import { bySeq } from "./flow-context-history.js";
+import { bySeq, resumePriors } from "./flow-context-history.js";
 import { findStep, flowOf } from "./flow-context-step.js";
 import type {
   CompactionReview,
@@ -174,24 +174,6 @@ export async function deciderSession(
     reviewer ??
     followUpSession(runtime, task, target, DECIDE_STEP, meta, records, worktree)
   );
-}
-
-/** The step's ended agent sessions for this task, oldest first. */
-function resumePriors(
-  records: StepRecord[],
-  slug: string,
-  stepId: string,
-): StepRecord[] {
-  return records
-    .filter(
-      (r) =>
-        r.slug === slug &&
-        r.actor === "agent" &&
-        r.endedAt &&
-        r.session &&
-        r.step === stepId,
-    )
-    .sort(bySeq);
 }
 
 /** Why this target cannot resume the session, or undefined when it can. */

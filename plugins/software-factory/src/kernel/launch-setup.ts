@@ -175,6 +175,7 @@ async function buildRuntime(
     }),
     limits: toLimits(configs),
     exhaustedPools: await loadPoolResets(paths),
+    failedTiers: new Set(),
     deadAuth: checked.deadAuth,
     priceSource: opts.priceSource,
     now: opts.now,

@@ -11,8 +11,13 @@ import type {
 } from "../../harness/types.js";
 import { portable } from "../../harness/types.js";
 import { addUsage, zeroUsage } from "../../harness/usage.js";
-import { resumeNote, tierPoolKey } from "../flow-context.js";
 import { hasStopFile } from "../launch-bounds.js";
+import {
+  latchFailedTier,
+  resumeNote,
+  tierFailed,
+  tierPoolKey,
+} from "../flow-context.js";
 import {
   latchPool,
   markPoolExhausted,
@@ -415,6 +420,18 @@ export async function callChain(
   let result: TurnResult | undefined;
   for (;;) {
     const tier = spec.target.tiers[index]!;
+    // A concurrent turn may have latched this non-quota leg after target
+    // resolution; skip it when a fallback exists, unless resuming its session.
+    const keepsSession =
+      chainSession !== undefined && chainSession.harness === tier.harness.id;
+    if (
+      !keepsSession &&
+      tierFailed(runtime, tier) &&
+      index + 1 < spec.target.tiers.length
+    ) {
+      index += 1;
+      continue;
+    }
     // A latch refuses the call; one whose interval passed yields this leg the
     // pool's single probe, and the claim keeps every other leg off it.
     const call = takePoolCall(runtime.exhaustedPools, tierPoolKey(tier));
@@ -441,6 +458,9 @@ export async function callChain(
       hasStopFile(runtime)
     ) {
       break;
+    }
+    if (result.stop.cause !== "quota" && result.stop.cause !== "unavailable") {
+      latchFailedTier(runtime, tier);
     }
     index += 1;
     tierAsk = fallbackAsk(

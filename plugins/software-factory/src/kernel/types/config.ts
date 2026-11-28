@@ -376,6 +376,13 @@ export interface KernelRuntime {
    */
   exhaustedPools: Map<string, PoolReset>;
   /**
+   * Tier keys (`harness\0model\0effort`) latched by a non-quota infra failure
+   * during this launch. Per-launch only (never written to disk): later turns
+   * start on the fallback, while a resumed round still keeps the harness that
+   * owns its session.
+   */
+  failedTiers?: Set<string>;
+  /**
    * Legs chain resolution drops because their live auth probe failed or could
    * not answer.
    */

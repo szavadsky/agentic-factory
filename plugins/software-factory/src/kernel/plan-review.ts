@@ -1,6 +1,10 @@
 import type { SessionRef } from "../harness/types.js";
 import { runAgentTurn } from "./agent.js";
-import { planOwnerSelector, resumableSession } from "./architect-session.js";
+import {
+  lastOwnerSession,
+  planOwnerSelector,
+  resumableSession,
+} from "./architect-session.js";
 import { makeCause } from "./cause.js";
 import {
   formatPlanFinding,
@@ -321,12 +325,13 @@ function planReturnVars(
 async function planReturnSession(
   runtime: KernelRuntime,
   plan: PlanFile,
+  records: readonly StepRecord[],
   architect: string,
   target: ReturnType<typeof architectureTarget>,
 ): Promise<SessionRef | undefined> {
   return resumableSession(
     runtime,
-    await runtime.store.listRecords(),
+    records,
     planOwnerSelector(architect),
     target,
     `the plan return for "${plan.rel}"`,
@@ -338,14 +343,23 @@ export async function runArchitectReturn(
   opts: PlanReturnOptions,
 ): Promise<void> {
   const plan = opts.plan;
+  const architect = opts.architect ?? MAIN_ARCHITECT;
+  const records = await runtime.store.listRecords();
+  const priorSession = lastOwnerSession(records, planOwnerSelector(architect));
   const target = architectureTarget(
     runtime,
     "planReturn",
     runtime.configs.process.boundary.architect.alias,
+    priorSession,
   );
   const numbered = numberedPlanFindings(opts.findings);
-  const architect = opts.architect ?? MAIN_ARCHITECT;
-  const session = await planReturnSession(runtime, plan, architect, target);
+  const session = await planReturnSession(
+    runtime,
+    plan,
+    records,
+    architect,
+    target,
+  );
   const snapshot = await snapshotTurn(runtime, planSet(runtime, plan));
   const result = await runAgentTurn(runtime, {
     target,

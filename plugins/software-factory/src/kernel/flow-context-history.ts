@@ -14,6 +14,24 @@ export function bySeq(a: StepRecord, b: StepRecord): number {
   return a.seq - b.seq || a.startedAt.localeCompare(b.startedAt);
 }
 
+/** The step's ended agent sessions for this task, oldest first. */
+export function resumePriors(
+  records: readonly StepRecord[],
+  slug: string,
+  stepId: string,
+): StepRecord[] {
+  return records
+    .filter(
+      (r) =>
+        r.slug === slug &&
+        r.actor === "agent" &&
+        r.endedAt &&
+        r.session &&
+        r.step === stepId,
+    )
+    .sort(bySeq);
+}
+
 export function lastReview(
   records: StepRecord[],
   slug: string,

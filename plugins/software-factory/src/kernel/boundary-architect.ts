@@ -6,6 +6,7 @@
 import type { LiveAgents, SessionRef } from "../harness/types.js";
 import { runAgentTurn } from "./agent.js";
 import {
+  lastOwnerSession,
   planOwnerSelector,
   resumableSession,
   snapshotPlan,
@@ -45,8 +46,14 @@ async function architectTurn(
     { iteration: context.iteration, step: "architect" },
     () =>
       runAgentTurn(context.runtime, {
-        // Resolved per attempt: a quota death exhausts the alias.
-        target: boundaryTarget(context.runtime, "architect"),
+        // Resolved per attempt: a quota death exhausts the alias; a resumed
+        // session still keeps the harness that owns it.
+        target: boundaryTarget(
+          context.runtime,
+          "architect",
+          undefined,
+          session,
+        ),
         cwd: context.runtime.paths.goalCheckout,
         meta: {
           iteration: context.iteration,
@@ -224,7 +231,12 @@ export async function runArchitectStage(
   context: ConsultContext,
 ): Promise<ReturnType<typeof boundaryResult> | undefined> {
   const { runtime } = context;
-  const target = boundaryTarget(runtime, "architect");
+  const target = boundaryTarget(
+    runtime,
+    "architect",
+    undefined,
+    lastOwnerSession(context.records, planOwnerSelector(MAIN_ARCHITECT)),
+  );
   context.tasksBefore = await taskSnapshot(runtime.store);
   context.plansBefore = await snapshotPlans(
     runtime,

@@ -265,6 +265,7 @@ export async function makeRuntime(
     }),
     limits: toLimits(configs),
     exhaustedPools: new Map(),
+    failedTiers: new Set(),
     // Hermetic prices: the repo-local cache, never the network.
     priceSource: {
       cachePath: priceCachePath(repo.dir),
