@@ -25,6 +25,7 @@ import {
 } from "./flow-context.js";
 import { subarchitectDelivery } from "./hierarchy.js";
 import { runBoundaryTurn } from "./integration-lock.js";
+import { hasStopFile } from "./launch-bounds.js";
 import { architectIntentStatusFindings } from "./intent-slugs.js";
 import { formatSteers } from "./mailbox.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
@@ -168,7 +169,7 @@ async function architectTurnWithRetry(
   const stop = result.record.stop;
   const overflowTerminal = overflowOnResume(session, stop);
   const infraDied = stop?.kind === "infra" && !result.outcome?.decision;
-  if (!overflowTerminal && infraDied)
+  if (!overflowTerminal && infraDied && !hasStopFile(context.runtime))
     result = await architectTurn(context, undefined, steered, turn);
   return result;
 }

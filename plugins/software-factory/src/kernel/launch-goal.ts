@@ -8,6 +8,12 @@ import { writeArtifactLsp } from "./artifact-lsp.js";
 import { formatCause, makeCause } from "./cause.js";
 import { derive } from "./derive.js";
 import { runInSandbox } from "../core/sandbox.js";
+import {
+  hasStopFile,
+  launchStopOrBound,
+  stopFileCause,
+  waitForInfraRetry,
+} from "./launch-bounds.js";
 import { safeSummary } from "./launch-facts.js";
 import { prepareIteration, runIteration } from "./launch-phases.js";
 import { steersWaiting } from "./launch-resume.js";
@@ -22,9 +28,56 @@ import type { LaunchResult, RunGoalOptions } from "./launch-types.js";
 import type { State } from "./types.js";
 import { sweepWorktrees } from "./worktree.js";
 
+async function preIterationStop(run: GoalRun): Promise<boolean> {
+  if (run.signals.shouldStop()) return true;
+  const stopped = await launchStopOrBound({
+    runtime: run.runtime,
+    records: await run.store.listRecords(),
+    launchStartedAt: run.launchStartedAt,
+    launchSeqAfter: run.launchSeqAfter,
+  });
+  if (!stopped) return false;
+  run.ended = stopped.ended;
+  run.stopCause = stopped.cause;
+  return true;
+}
+
+async function handleInfraWait(run: GoalRun): Promise<boolean> {
+  if (
+    run.ended !== "infra" ||
+    run.runtime.configs.run.onInfra !== "wait-and-retry" ||
+    run.signals.shouldStop() ||
+    hasStopFile(run.runtime)
+  ) {
+    return false;
+  }
+  const waited = await waitForInfraRetry({
+    runtime: run.runtime,
+    signals: run.signals,
+    launchStartedAt: run.launchStartedAt,
+    sleep: run.sleep,
+  });
+  if (waited === "retry") {
+    run.ended = undefined;
+    run.stopCause = undefined;
+    return true;
+  }
+  if (waited === "stop-file") {
+    run.ended = "stop-file";
+    run.stopCause = stopFileCause(run.runtime);
+  } else if (waited === "wall") {
+    run.ended = "launch-bound";
+    run.stopCause = makeCause(
+      "budget",
+      `launch wall limit ${run.runtime.limits.launchWallMs}ms reached`,
+    );
+  }
+  return false;
+}
+
 async function runIterations(run: GoalRun): Promise<void> {
   while (run.loopIndex < run.runtime.limits.iterations) {
-    if (run.signals.shouldStop()) return;
+    if (await preIterationStop(run)) return;
     const before = derive(
       await run.store.listTasks(),
       await run.store.listRecords(),
@@ -48,7 +101,10 @@ async function runIterations(run: GoalRun): Promise<void> {
       );
       throw err;
     }
-    if (outcome === "stop") return;
+    if (outcome === "stop") {
+      if (await handleInfraWait(run)) continue;
+      return;
+    }
     if (outcome === "giveBack") run.iterations -= 1;
     else run.loopIndex += 1;
   }
@@ -62,6 +118,8 @@ function launchStop(run: GoalRun, state: State): LaunchResult["stop"] {
   if (run.ended === "promote") return "promote";
   if (state.goal === "done") return "done";
   if (state.goal === "blocked") return "blocked";
+  if (run.ended === "stop-file") return "stop-file";
+  if (run.ended === "launch-bound") return "launch-bound";
   return run.ended === "infra" ? "infra" : "iteration-limit";
 }
 
@@ -132,8 +190,13 @@ async function runPreparedLaunch(
     // and any harness rooted there; it is written before the first turn
     // snapshots goal artifacts, so containment never sees a launch write.
     await writeArtifactLsp(setup.paths.goalDir);
-    const relaunch = (await store.listRecords()).some(
+    const existingRecords = await store.listRecords();
+    const relaunch = existingRecords.some(
       (r) => r.iteration > 0 && r.step !== "task-quarantine",
+    );
+    const launchSeqAfter = existingRecords.reduce(
+      (max, r) => Math.max(max, r.seq),
+      0,
     );
     const run: GoalRun = {
       runtime,
@@ -143,6 +206,9 @@ async function runPreparedLaunch(
       iterations: 0,
       loopIndex: 0,
       resumeForcedOff: false,
+      launchStartedAt: (opts.now ?? Date.now)(),
+      launchSeqAfter,
+      sleep: opts.sleep,
       recoveredRecords: interrupted,
     };
     await runIterations(run);

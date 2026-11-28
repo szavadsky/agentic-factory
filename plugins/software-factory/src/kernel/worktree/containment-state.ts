@@ -60,10 +60,10 @@ const OPERATOR_CHANNELS = new Set([
 ]);
 
 /**
- * Goal-relative directories that are never artifacts: the kernel's launch logs
- * grow while a turn runs and are not its writes.
+ * Goal-relative files and directories that are never artifacts: launch logs
+ * and the operator's stop file may appear while a turn runs.
  */
-const PRIVATE_DIRS = new Set(["logs"]);
+const PRIVATE_DIRS = new Set(["logs", "STOP"]);
 
 /** Directory entries, or undefined when the directory vanished. */
 function readEntries(abs: string): fs.Dirent[] | undefined {
@@ -90,15 +90,21 @@ function walkArtifacts(
   abs: string,
   rel: string,
   files: Map<string, string>,
+  extraIgnore?: ReadonlySet<string>,
 ): void {
   const entries = readEntries(abs);
   if (!entries) return;
   for (const entry of entries) {
     const childRel = rel === "" ? entry.name : `${rel}/${entry.name}`;
-    if (OPERATOR_CHANNELS.has(childRel) || PRIVATE_DIRS.has(childRel)) continue;
+    if (
+      OPERATOR_CHANNELS.has(childRel) ||
+      PRIVATE_DIRS.has(childRel) ||
+      extraIgnore?.has(childRel)
+    )
+      continue;
     const childAbs = path.join(abs, entry.name);
     if (entry.isDirectory()) {
-      walkArtifacts(childAbs, childRel, files);
+      walkArtifacts(childAbs, childRel, files, extraIgnore);
     } else if (entry.isFile()) {
       const hash = fileHash(childAbs);
       if (hash !== undefined) files.set(childRel, hash);
@@ -107,9 +113,12 @@ function walkArtifacts(
 }
 
 /** Hashes of every goal artifact except the operator's mailbox channels. */
-export function artifactState(dir: string): Map<string, string> {
+export function artifactState(
+  dir: string,
+  extraIgnore?: ReadonlySet<string>,
+): Map<string, string> {
   const files = new Map<string, string>();
-  walkArtifacts(dir, "", files);
+  walkArtifacts(dir, "", files, extraIgnore);
   return files;
 }
 

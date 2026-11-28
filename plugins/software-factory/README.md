@@ -29,7 +29,9 @@ every section whole and the fallback is recorded as a glitch.
 cd plugins/software-factory
 bun bin/factory.ts init   --repo <path> --goal <name> [--intent <file>]
 bun bin/factory.ts run    --repo <path> --goal <name> --run-config <file> [--iterations N]
-                          [--pin-gate-override <reason>]
+                          [--plan-check-rounds N] [--wall-minutes M] [--usd N]
+                          [--subscription-use N] [--on-infra stop|wait-and-retry]
+                          [--stop-file <path>] [--pin-gate-override <reason>]
 bun bin/factory.ts canary --repo <path> <harness/model> [--bigger]
 bun bin/factory.ts status --repo <path> --goal <name> [--json | --yaml]
 bun bin/factory.ts stats  --repo <path> [--goal <name>] [--json]
@@ -79,11 +81,15 @@ prompt tests fail when the committed file differs from that render.
 one `<name>.md` per render under `--out`), so shadows and config edits are
 visible before a run.
 
-Exit codes for `run`: `0` goal done, `1` failure, `2` blocked, `3` iteration
-limit, `130`/`143` interrupted by SIGINT/SIGTERM. The first signal drains (no
-new dispatch, in-flight turns finish), the second aborts in-flight task turns
-and leaves them in flight for the relaunch (other turns still settle
-`cancelled` and record their partial usage).
+Exit codes for `run`: `0` goal done, `1` failure, `2` blocked, `3` launch
+bound, stop file, or promote barrier, `130`/`143` interrupted by SIGINT/SIGTERM.
+The first signal drains (no new dispatch, in-flight turns finish), the second
+aborts in-flight task turns and leaves them in flight for the relaunch (other
+turns still settle `cancelled` and record their partial usage). Creating the
+stop file (default `<goal>/STOP`, or `--stop-file`) stops any new agentic
+launches gracefully while allowing in-flight turns to finish. `--on-infra
+wait-and-retry` waits and retries infrastructure stops until recovery, a
+bound, or the stop file.
 
 ## Prompt templates
 

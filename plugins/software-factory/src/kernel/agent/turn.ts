@@ -14,6 +14,7 @@ import {
 import type { OutcomeSource } from "../outcome.js";
 import { outcomeExampleVar } from "../outcome-example.js";
 import { DEFAULT_TIMEOUTS, outcomeSchema } from "../types.js";
+import { hasStopFile } from "../launch-bounds.js";
 import type { KernelRuntime, RepairAsk, TurnRecord } from "../types.js";
 import type {
   AgentTurnSpec,
@@ -126,7 +127,12 @@ function absorbServed(
 /** A resumed session that overflowed retries once de novo. */
 export async function retryOverflow(state: AgentTurnState): Promise<void> {
   if (state.spec.interrupted?.()) return;
-  if (!state.spec.session || !overflowed(state.stop)) return;
+  if (
+    !state.spec.session ||
+    !overflowed(state.stop) ||
+    hasStopFile(state.runtime)
+  )
+    return;
   // A half-delivered outcome from the failed attempt is not the retry's.
   fs.rmSync(state.outcomePath, { force: true });
   const retry = await callChain(
@@ -379,7 +385,7 @@ function renderRepairPrompt(
 export async function rescueTurn(state: AgentTurnState): Promise<void> {
   if (state.spec.interrupted?.()) return;
   const rescue = state.spec.rescue;
-  if (rescue === undefined) return;
+  if (rescue === undefined || hasStopFile(state.runtime)) return;
   if (state.findings.length === 0 || isHalted(state.stop)) return;
   // The flow renders the ask from the turn's vars; the outcome path is the
   // record's, so the kernel supplies it to that render.
@@ -416,6 +422,7 @@ export async function repairLoop(state: AgentTurnState): Promise<void> {
   while (
     state.findings.length > 0 &&
     !isHalted(state.stop) &&
+    !hasStopFile(state.runtime) &&
     !state.spec.interrupted?.() &&
     state.repairs < state.maxRepairs
   ) {

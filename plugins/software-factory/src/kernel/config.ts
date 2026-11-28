@@ -21,5 +21,6 @@ export {
   resolveArtifactRoot,
   resolveGoalPaths,
   resolveRoots,
+  resolveStopFile,
   toLimits,
 } from "./config/paths.js";

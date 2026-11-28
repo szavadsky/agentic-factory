@@ -26,6 +26,7 @@ import {
   resolveGates,
 } from "./infra.js";
 import type { InfraAdjudicationResult } from "./infra-types.js";
+import { hasStopFile } from "./launch-bounds.js";
 import {
   runBoundaryTurn,
   runContainedBoundaryTurn,
@@ -368,7 +369,7 @@ export async function adjudicateInfraChecks(
   opts: { slug?: string; round?: number; lock: boolean },
 ): Promise<InfraAdjudicationResult> {
   const red = newGateFailures(checks, preexisting);
-  if (red.length === 0 || !red.every(isInfraCheck)) {
+  if (red.length === 0 || !red.every(isInfraCheck) || hasStopFile(runtime)) {
     return { checks };
   }
   const evidence = formatIncidentEvidence(runtime, source, worktree, red, opts);

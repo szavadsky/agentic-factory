@@ -39,6 +39,12 @@ export interface RunGoalOptions {
   repo: string;
   goal: string;
   iterations?: number;
+  planCheckRounds?: number;
+  wallMinutes?: number;
+  usd?: number;
+  subscriptionUse?: number;
+  onInfra?: "stop" | "wait-and-retry";
+  stopFile?: string;
   runConfigPath?: string;
   /** Inject ready harnesses (fake harness in tests); skips the factory. */
   harnesses?: Record<string, Harness>;
@@ -53,12 +59,20 @@ export interface RunGoalOptions {
   pinGateOverride?: string;
   /** Price cache and fetcher; undefined means the shared cache plus network. */
   priceSource?: PriceSource;
+  /** Test seam for wait-and-retry infra sleep. */
+  sleep?: (ms: number) => Promise<void>;
+  /** Launch-bound clock; defaults to Date.now. */
+  now?: () => number;
 }
+
+export type InfraWaitStop = "retry" | "stop-file" | "interrupted" | "wall";
 
 export type LaunchStop =
   | "done"
   | "blocked"
   | "iteration-limit"
+  | "launch-bound"
+  | "stop-file"
   | "promote"
   | "interrupted"
   | "infra";

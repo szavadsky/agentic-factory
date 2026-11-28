@@ -12,6 +12,7 @@ import type { BoundaryResult, ConsultContext } from "./boundary-types.js";
 import { makeCause } from "./cause.js";
 import { openConcernIds } from "./context-pack/misc.js";
 import { runBoundaryTurn } from "./integration-lock.js";
+import { hasStopFile } from "./launch-bounds.js";
 import {
   answerFromStoredRoute,
   expireHold,
@@ -273,6 +274,7 @@ export async function reviewChangedPlans(
   const ordered = [...epics, ...goal];
   const policy = context.runtime.configs.process.architecture.architectReturn;
   for (const entry of ordered) {
+    if (hasStopFile(context.runtime)) break;
     const review = await runBoundaryTurn(
       context.runtime,
       { iteration: context.iteration, step: PLAN_REVIEW_STEP },
@@ -294,7 +296,11 @@ export async function reviewChangedPlans(
       technical: [...(review.findings?.technical ?? []), ...kernel],
       planNotes: review.findings?.planNotes ?? [],
     };
-    if (findings.technical.length > 0 && policy === "on-technical-concerns") {
+    if (
+      findings.technical.length > 0 &&
+      policy === "on-technical-concerns" &&
+      !hasStopFile(context.runtime)
+    ) {
       await runBoundaryTurn(
         context.runtime,
         { iteration: context.iteration, step: PLAN_RETURN_STEP },

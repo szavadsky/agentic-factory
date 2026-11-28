@@ -3,6 +3,7 @@ import { runAgentTurn } from "../agent.js";
 import { resolveTurn } from "../flow-context.js";
 import { repairFields } from "../flow-context-targets.js";
 import { formatPlanList } from "../plan-file.js";
+import { hasStopFile } from "../launch-bounds.js";
 import type { KernelRuntime, PmFlowStep, State } from "../types.js";
 import { DEFAULT_PM_FLOW_STEPS } from "../types.js";
 import { NO_TURN_INPUTS, runPm } from "./ladder.js";
@@ -47,6 +48,7 @@ export async function runPmFlow(
 ): Promise<PmFlowRun> {
   let derived: PmRun | undefined;
   for (const step of pmFlowSteps(runtime)) {
+    if (hasStopFile(runtime)) break;
     if (step.id === DERIVE_STEP) {
       const pm = await runPm(runtime, opts);
       if (pm.status !== "done" && pm.status !== "architect") return pm;
@@ -135,6 +137,7 @@ export async function runScopedPmFlow(
   const rungs: PmRun["rungs"] = [];
   let lastDone: Extract<PmRun, { status: "done" }> | undefined;
   for (const scope of scopes) {
+    if (hasStopFile(runtime)) break;
     const run = await runPmFlow(runtime, { ...opts, scope });
     if (run.status === "done") {
       lastDone = run;

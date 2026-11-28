@@ -12,6 +12,12 @@ export interface ParsedArgs {
   repo: string;
   goal?: string;
   iterations?: number;
+  planCheckRounds?: number;
+  wallMinutes?: number;
+  usd?: number;
+  subscriptionUse?: number;
+  onInfra?: "stop" | "wait-and-retry";
+  stopFile?: string;
   /** `factory records --iteration <n>`: one iteration only. */
   iteration?: number;
   runConfig?: string;
@@ -51,6 +57,10 @@ export interface CliDeps {
   signals?: DrainController;
   /** Price cache and fetcher; undefined means the shared cache plus network. */
   priceSource?: PriceSource;
+  /** Test seam for wait-and-retry infra sleep. */
+  sleep?: (ms: number) => Promise<void>;
+  /** Test seam for the launch-bound clock. */
+  now?: () => number;
 }
 
 /** One value-taking CLI option and how its value lands in ParsedArgs. */

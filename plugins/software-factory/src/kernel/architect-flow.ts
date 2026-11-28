@@ -20,6 +20,7 @@ import { runConsults, runReportPass } from "./boundary-saga.js";
 import { resolveTurn } from "./flow-context.js";
 import { repairFields } from "./flow-context-targets.js";
 import { runBoundaryTurn } from "./integration-lock.js";
+import { hasStopFile } from "./launch-bounds.js";
 import { formatSteers } from "./mailbox.js";
 import { MAIN_ARCHITECT } from "./tasks.js";
 import type {
@@ -174,11 +175,12 @@ async function runArchitectAndTail(
   });
   const reported = await runReportPass(context);
   if (reported) return reported;
+  if (hasStopFile(context.runtime)) return undefined;
   const architect = await runArchitectStage(context);
   if (architect) return architect;
   const settled = await settleArchitectStage(context);
   if (settled) return settled;
-  if (!passPlan.direction) return undefined;
+  if (!passPlan.direction || hasStopFile(context.runtime)) return undefined;
   return runConsults(context);
 }
 
@@ -196,6 +198,14 @@ export async function runArchitectureFlow(
     context.iteration,
   );
   for (const step of flow.steps) {
+    if (hasStopFile(context.runtime)) {
+      return boundaryResult(context, "continue", {
+        stoppedByFile: true,
+        ...(context.architect?.outcome
+          ? { outcome: context.architect.outcome }
+          : {}),
+      });
+    }
     if (step.id === "architect") {
       const result = await runArchitectAndTail(context);
       if (result) return result;
@@ -210,6 +220,7 @@ export async function runArchitectureFlow(
     if (result) return result;
   }
   return boundaryResult(context, "continue", {
+    ...(hasStopFile(context.runtime) ? { stoppedByFile: true } : {}),
     ...(context.architect?.outcome
       ? { outcome: context.architect.outcome }
       : {}),

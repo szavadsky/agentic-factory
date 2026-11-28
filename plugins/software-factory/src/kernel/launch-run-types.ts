@@ -14,6 +14,13 @@ import type {
   StepRecord,
 } from "./types.js";
 
+export type LaunchEnded =
+  | "infra"
+  | "cancelled"
+  | "promote"
+  | "stop-file"
+  | "launch-bound";
+
 export interface GoalRun {
   runtime: KernelRuntime;
   signals: DrainController;
@@ -22,8 +29,11 @@ export interface GoalRun {
   iterations: number;
   loopIndex: number;
   resumeForcedOff: boolean;
+  launchStartedAt: number;
+  launchSeqAfter: number;
+  sleep?: (ms: number) => Promise<void>;
   lastSummary?: string;
-  ended?: "infra" | "cancelled" | "promote";
+  ended?: LaunchEnded;
   stopCause?: Cause;
   recoveredRecords: number;
 }
@@ -53,6 +63,6 @@ export interface IterationRun {
   humanInterventions: number;
   frontFinished: boolean;
   lastSummary?: string;
-  ended?: "infra" | "cancelled" | "promote";
+  ended?: LaunchEnded;
   stopCause?: Cause;
 }

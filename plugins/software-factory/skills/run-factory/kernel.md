@@ -12,6 +12,9 @@ Run from `plugins/software-factory`; `--repo` is the target checkout.
 ```bash
 bun bin/factory.ts init    --repo <path> --goal <name> [--intent <file>]
 bun bin/factory.ts run     --repo <path> --goal <name> [--run-config <file>] [--iterations N]
+                           [--plan-check-rounds N] [--wall-minutes M] [--usd N]
+                           [--subscription-use N] [--on-infra stop|wait-and-retry]
+                           [--stop-file <path>]
 bun bin/factory.ts canary  --repo <path> <harness/model> [--bigger]
 bun bin/factory.ts status  --repo <path> --goal <name> [--json | --yaml]
 bun bin/factory.ts stats   --repo <path> [--goal <name>] [--json]
@@ -124,13 +127,15 @@ finish and surfaces the steer as `[urgent]` at the next consult. A hold file in
 
 ## Exit codes and signals
 
-`run` exits `0` goal done, `1` failure, `2` blocked, `3` iteration limit or a
+`run` exits `0` goal done, `1` failure, `2` blocked, `3` launch bound, stop file, or
 promote stop, `130`/`143` interrupted by SIGINT/SIGTERM. The first signal
 drains: no new dispatch, in-flight turns finish. The second aborts in-flight
 task turns and leaves them in flight for the relaunch (other turns still
-settle `cancelled` and record their partial usage). A bounded launch ending in `3` is
-normal; relaunch the same command to continue. A promote stop names the goal
-build to promote: promote it, then relaunch the same command to continue.
+settle `cancelled` and record their partial usage). Creating the stop file
+(default `<goal>/STOP`) stops new agentic launches gracefully while in-flight
+turns finish. A bounded launch or stop-file pause ending in `3` is normal;
+relaunch the same command to continue. A promote stop names the goal build to
+promote: promote it, then relaunch the same command to continue.
 
 See [config.md](config.md) for the layers and [SKILL.md](SKILL.md) for the
 walkthrough.

@@ -29,6 +29,7 @@ import type {
  * the artifact folder cannot enter a backend's git history.
  */
 const PRIVATE_COMPONENTS = new Set(["sessions", "logs", "raw"]);
+const PRIVATE_BASENAMES = new Set(["STOP"]);
 const PRIVATE_SUFFIX = /\.(jsonl|log|tmp)$/;
 
 const GIT_REPO_IGNORE = [
@@ -37,6 +38,7 @@ const GIT_REPO_IGNORE = [
   "sessions/",
   "logs/",
   "raw/",
+  "STOP",
   "*.jsonl",
   "*.log",
   "*.tmp",
@@ -58,6 +60,8 @@ export const STORE_COMMIT_TRAILER = "Factory-Store-Commit";
 export function isPrivateArtifact(rel: string): boolean {
   const parts = hostOs().repoPathParts(rel);
   if (parts.some((part) => PRIVATE_COMPONENTS.has(part))) return true;
+  if (parts.length > 0 && PRIVATE_BASENAMES.has(parts[parts.length - 1]!))
+    return true;
   if (parts.some((part) => part.endsWith(".tmp"))) return true;
   return PRIVATE_SUFFIX.test(rel);
 }

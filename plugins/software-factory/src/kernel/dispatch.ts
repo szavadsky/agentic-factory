@@ -65,6 +65,8 @@ async function prepareDispatch(
     sleep:
       opts.sleep ??
       ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))),
+    launchStartedAt: opts.launchStartedAt ?? Date.now(),
+    launchSeqAfter: opts.launchSeqAfter ?? 0,
     usdLimit: runtime.limits.iterationUsd,
   };
   const failed = await readInitialHolds(

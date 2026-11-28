@@ -279,6 +279,12 @@ export interface Limits {
   iterationTurns?: number;
   iterationWallMs?: number;
   iterationUsd?: number;
+  /** Optional launch-level bounds: wall clock, USD and subscription calls. */
+  launchWallMs?: number;
+  usd?: number;
+  subscriptionUse?: number;
+  /** Wait interval in ms between retries in wait-and-retry infra mode. */
+  infraRetryMs?: number;
   /** Per-turn wall bound in minutes; caps the alias wall timeout. */
   turnMinutes?: number;
   /** Per-iteration wall bound in minutes; folds into `iterationWallMs`. */

@@ -215,6 +215,17 @@ export function resolveGoalPaths(
   };
 }
 
+export function resolveStopFile(
+  repoRoot: string,
+  goalDir: string,
+  cliStopFile?: string,
+  configStopFile?: string,
+): string {
+  if (cliStopFile) return path.resolve(expandHome(cliStopFile));
+  if (configStopFile) return fromRoot(repoRoot, configStopFile);
+  return path.join(goalDir, "STOP");
+}
+
 /**
  * Everything `next` and dispatch need from the three layers. The drain limits
  * are carried here, so no caller has to reach back into the config for them.
@@ -240,6 +251,16 @@ export function toLimits(configs: ConfigBundle): Limits {
           ? Math.round(runLimits.wallMinutes * 60_000)
           : undefined,
     iterationUsd: runLimits.iterationUsd,
+    ...(runLimits.wallMinutes !== undefined
+      ? { launchWallMs: Math.round(runLimits.wallMinutes * 60_000) }
+      : {}),
+    ...(runLimits.usd !== undefined ? { usd: runLimits.usd } : {}),
+    ...(runLimits.subscriptionUse !== undefined
+      ? { subscriptionUse: runLimits.subscriptionUse }
+      : {}),
+    ...(runLimits.infraRetrySeconds !== undefined
+      ? { infraRetryMs: Math.round(runLimits.infraRetrySeconds * 1000) }
+      : {}),
     ...(runLimits.turnMinutes !== undefined
       ? { turnMinutes: runLimits.turnMinutes }
       : {}),

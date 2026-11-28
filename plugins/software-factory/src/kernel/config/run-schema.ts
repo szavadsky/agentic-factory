@@ -237,11 +237,18 @@ export const limitsSchema = z
     parkAmends: z.number().int().nonnegative().optional(),
     /** Optional drain limits for one iteration. */
     turns: z.number().int().positive().optional(),
+    /** Optional launch wall bound in minutes (also bounds an iteration unless iterationMinutes is set). */
     wallMinutes: z.number().positive().optional(),
+    /** Optional launch USD bound across iterations. */
+    usd: z.number().positive().optional(),
     /** Optional USD brake: crossing it drains the iteration. */
     iterationUsd: z.number().positive().optional(),
+    /** Optional launch bound on subscription-backed agent calls. */
+    subscriptionUse: z.number().int().positive().optional(),
     turnMinutes: z.number().positive().optional(),
     iterationMinutes: z.number().positive().optional(),
+    /** Seconds between retries in wait-and-retry infra mode. */
+    infraRetrySeconds: z.number().positive().optional(),
     /**
      * How long a stable inbox steer waits before it interrupts a running turn,
      * in seconds; defaults to 60. The inbox is watched every few seconds, so a
@@ -335,5 +342,9 @@ export const runConfigSchema = z
         z.object({ from: z.string().min(1), to: z.string().min(1) }).strict(),
       )
       .default([]),
+    /** How a launch responds to an infrastructure stop: stop immediately, or wait and retry. */
+    onInfra: z.enum(["stop", "wait-and-retry"]).default("stop"),
+    /** Optional path to the graceful stop file; defaults to `<goal>/STOP`. */
+    stopFile: z.string().min(1).optional(),
   })
   .strict();

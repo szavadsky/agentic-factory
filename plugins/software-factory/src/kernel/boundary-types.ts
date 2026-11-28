@@ -26,6 +26,8 @@ export interface BoundaryResult {
   cause?: string;
   /** A PM rung ended on infrastructure: the launch ends as infra, never dispatches. */
   stop?: { cause: string; details?: string };
+  /** The operator's stop file halted the boundary before completion. */
+  stoppedByFile?: boolean;
   outcome?: Outcome;
   packPath?: string;
   /** Inbox steer ids the architect saw; dispatch must not steer them again. */

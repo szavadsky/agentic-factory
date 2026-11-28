@@ -85,6 +85,12 @@ async function runCommand(parsed: ParsedArgs, deps: CliDeps): Promise<number> {
     repo: parsed.repo,
     goal: parsed.goal,
     iterations: parsed.iterations,
+    planCheckRounds: parsed.planCheckRounds,
+    wallMinutes: parsed.wallMinutes,
+    usd: parsed.usd,
+    subscriptionUse: parsed.subscriptionUse,
+    onInfra: parsed.onInfra,
+    stopFile: parsed.stopFile,
     runConfigPath: parsed.runConfig,
     pinGateOverride: parsed.pinGateOverride,
     harnesses: deps.harnesses,
@@ -98,6 +104,8 @@ async function runCommand(parsed: ParsedArgs, deps: CliDeps): Promise<number> {
     binaries,
     signals: deps.signals,
     priceSource: deps.priceSource,
+    sleep: deps.sleep,
+    now: deps.now,
   });
   logger.info(
     [

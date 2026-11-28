@@ -17,7 +17,9 @@ import {
   writeDigest,
   writePack,
 } from "./boundary-stage.js";
+import { boundaryResult } from "./boundary-state.js";
 import type { BoundaryOptions, BoundaryResult } from "./boundary-types.js";
+import { hasStopFile } from "./launch-bounds.js";
 import type { KernelRuntime } from "./types.js";
 
 /**
@@ -30,12 +32,19 @@ export async function runBoundary(
   opts: BoundaryOptions,
 ): Promise<BoundaryResult> {
   const context = await prepareBoundary(runtime, opts);
+  const stopResult = () =>
+    boundaryResult(context, "continue", { stoppedByFile: true });
+  if (hasStopFile(runtime)) return stopResult();
   const checked = await runChecker(context);
   if (checked) return checked;
+  if (hasStopFile(runtime)) return stopResult();
   await refreshAfterChecker(context);
   await writeDigest(context);
+  if (hasStopFile(runtime)) return stopResult();
   await routeUnroutedSteers(context);
+  if (hasStopFile(runtime)) return stopResult();
   await partitionSteers(context);
   await writePack(context);
+  if (hasStopFile(runtime)) return stopResult();
   return runArchitectureFlow(context);
 }

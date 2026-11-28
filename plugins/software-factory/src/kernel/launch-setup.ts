@@ -18,6 +18,7 @@ import {
   loadConfigs,
   packageRoot,
   resolveGoalPaths,
+  resolveStopFile,
   toLimits,
 } from "./config.js";
 import { derive } from "./derive.js";
@@ -76,6 +77,11 @@ function resolveLaunch(opts: RunGoalOptions): LaunchSetup {
   const repoRoot = path.resolve(opts.repo);
   const configs = loadConfigs(repoRoot, {
     iterations: opts.iterations,
+    planCheckRounds: opts.planCheckRounds,
+    wallMinutes: opts.wallMinutes,
+    usd: opts.usd,
+    subscriptionUse: opts.subscriptionUse,
+    onInfra: opts.onInfra,
     runConfigPath: opts.runConfigPath,
   });
   const paths = resolveGoalPaths(configs, repoRoot, opts.goal);
@@ -171,6 +177,13 @@ async function buildRuntime(
     exhaustedPools: await loadPoolResets(paths),
     deadAuth: checked.deadAuth,
     priceSource: opts.priceSource,
+    now: opts.now,
+    stopFile: resolveStopFile(
+      repoRoot,
+      paths.goalDir,
+      opts.stopFile,
+      configs.run.stopFile,
+    ),
   };
 }
 

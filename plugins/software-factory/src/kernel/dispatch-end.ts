@@ -26,6 +26,11 @@ import { planCheckCause, settledTurns } from "./dispatch-state.js";
 import { executeTaskAction } from "./flow.js";
 import { runKeptLand } from "./integrate.js";
 import { runBoundaryTurn } from "./integration-lock.js";
+import {
+  hasStopFile,
+  stopFileCause,
+  waitForInfraRetry,
+} from "./launch-bounds.js";
 import { scanInbox } from "./mailbox.js";
 import {
   openWork,
@@ -302,11 +307,70 @@ async function refreshedBoundaryView(
   };
 }
 
+function infraStopResult(state: DispatchState, turns: number): DispatchResult {
+  const causes = [...state.infra.entries()].map(
+    ([slug, fault]) => `${slug}: ${fault.cause}`,
+  );
+  return result(state, "infra", turns, {
+    cause: makeCause("boundary", causes.join("; ")),
+  });
+}
+
+async function maybeWaitForInfra(
+  state: DispatchState,
+  turnsUsed: number,
+  draining: boolean,
+): Promise<Wave | undefined> {
+  const waiting = [...state.infra.values()].find(
+    (fault) => fault.retry && !fault.due,
+  );
+  if (waiting && !draining) {
+    await state.sleep(INFRA_REDISPATCH_DELAYS_MS[waiting.retries]!);
+    waiting.due = true;
+    waiting.retries += 1;
+    return "continue";
+  }
+  if (
+    state.infra.size === 0 ||
+    draining ||
+    state.runtime.configs.run.onInfra !== "wait-and-retry"
+  ) {
+    return undefined;
+  }
+  const waited = await waitForInfraRetry({
+    runtime: state.runtime,
+    signals: state.opts.signals,
+    launchStartedAt: state.launchStartedAt,
+    sleep: state.sleep,
+  });
+  if (waited === "retry") {
+    for (const fault of state.infra.values()) {
+      fault.due = true;
+      fault.retries += 1;
+    }
+    return "continue";
+  }
+  if (waited === "stop-file") {
+    return result(state, "stop-file", turnsUsed, {
+      cause: stopFileCause(state.runtime),
+    });
+  }
+  if (waited === "interrupted") return result(state, "cancelled", turnsUsed);
+  state.drain =
+    state.drain ??
+    makeCause(
+      "budget",
+      `launch wall limit ${state.runtime.limits.launchWallMs}ms reached`,
+    );
+  return undefined;
+}
+
 /**
  * Nothing is running and no candidate started. A task seen at the read
  * snapshot may have settled meanwhile, so that re-derives first. A transient
- * fault's backoff runs here; a drain ends normally once no infra remains; the
- * recovering stages (steward, stall PM, plan checker) then get their turns.
+ * fault's backoff runs here; a drain ends without recovering stages; when not
+ * draining, the recovering stages (steward, stall PM, plan checker) get their
+ * turns.
  */
 export async function waveEnd(
   state: DispatchState,
@@ -316,26 +380,24 @@ export async function waveEnd(
 ): Promise<Wave> {
   if (runningAtRead.size > 0) return "continue";
   if (state.cancelled) return result(state, "cancelled", turnsUsed);
-  const waiting = [...state.infra.values()].find(
-    (fault) => fault.retry && !fault.due,
-  );
-  if (
-    waiting &&
-    state.drain === undefined &&
-    !state.opts.signals?.shouldStop()
-  ) {
-    await state.sleep(INFRA_REDISPATCH_DELAYS_MS[waiting.retries]!);
-    waiting.due = true;
-    waiting.retries += 1;
-    return "continue";
+  if (hasStopFile(state.runtime)) {
+    return result(state, "stop-file", turnsUsed, {
+      cause: stopFileCause(state.runtime),
+    });
   }
+  const draining =
+    state.drain !== undefined || Boolean(state.opts.signals?.shouldStop());
+  const waited = await maybeWaitForInfra(state, turnsUsed, draining);
+  if (waited !== undefined) return waited;
   // The promote stop waits for the same quiet wave a drain does: its stop is
   // the operator's hand-back, not a reason to abandon an infra retry.
   const promote = promoteTasks(snapshot);
   if (promote.length > 0 && state.infra.size === 0)
     return await promoteResult(state, snapshot, promote, turnsUsed);
-  if (state.drain && state.infra.size === 0)
+  if (draining || state.drain !== undefined) {
+    if (state.infra.size > 0) return infraStopResult(state, turnsUsed);
     return drainedResult(state, turnsUsed);
+  }
   const steward = await runStewardStage(state);
   if (steward !== undefined) return steward;
   const stall = await runStallStage(state);
@@ -346,14 +408,7 @@ export async function waveEnd(
   if (planCheck !== undefined) return planCheck;
   const turns = await freshTurns(state);
   // The wave is over and its recovery ran: a remaining fault names the stop.
-  if (state.infra.size > 0) {
-    const causes = [...state.infra.entries()].map(
-      ([slug, fault]) => `${slug}: ${fault.cause}`,
-    );
-    return result(state, "infra", turns, {
-      cause: makeCause("boundary", causes.join("; ")),
-    });
-  }
+  if (state.infra.size > 0) return infraStopResult(state, turns);
   const end = await refreshedBoundaryView(state);
   return boundaryResult(state, end.hold, end.snapshot, turns);
 }

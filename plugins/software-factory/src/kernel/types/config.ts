@@ -276,12 +276,18 @@ export interface RunConfig {
     resumeAttempts?: number;
     turns?: number;
     wallMinutes?: number;
+    /** Optional launch USD bound across iterations. */
+    usd?: number;
     /** Optional USD brake: crossing it drains the iteration. */
     iterationUsd?: number;
+    /** Optional launch bound on subscription-backed agent calls. */
+    subscriptionUse?: number;
     /** Per-turn wall bound in minutes; caps the alias wall timeout. */
     turnMinutes?: number;
     /** Per-iteration wall bound in minutes; folds into `iterationWallMs`. */
     iterationMinutes?: number;
+    /** Seconds between retries in wait-and-retry infra mode. */
+    infraRetrySeconds?: number;
     /** Stable-window an inbox steer waits before it interrupts a running turn, in seconds. */
     steerDebounceSeconds?: number;
     /** Minimum free bytes in the temporary directory. */
@@ -308,6 +314,10 @@ export interface RunConfig {
   preset?: string;
   /** Directional harness edges across which a session may be resumed. */
   portability?: { from: string; to: string }[];
+  /** Launch infra mode: stop immediately or wait and retry. */
+  onInfra?: "stop" | "wait-and-retry";
+  /** Optional stop-file path override; defaults to `<goalDir>/STOP`. */
+  stopFile?: string;
 }
 
 /** Absolute paths of the three layers, for findings that must name the file. */
@@ -372,4 +382,8 @@ export interface KernelRuntime {
   deadAuth?: DeadAuthLegs;
   /** Price cache and fetcher; undefined means the shared cache plus network. */
   priceSource?: PriceSource;
+  /** Resolved stop-file path; absent defaults to `<goalDir>/STOP`. */
+  stopFile?: string;
+  /** Launch-bound clock; defaults to Date.now. */
+  now?: () => number;
 }

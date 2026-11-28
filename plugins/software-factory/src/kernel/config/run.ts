@@ -206,6 +206,17 @@ export function loadRunConfig(file: string): RunConfig {
   return run;
 }
 
+function applyConfigOverrides(run: RunConfig, opts: LoadConfigOptions): void {
+  if (opts.iterations !== undefined) run.limits.iterations = opts.iterations;
+  if (opts.planCheckRounds !== undefined)
+    run.limits.planCheckRounds = opts.planCheckRounds;
+  if (opts.wallMinutes !== undefined) run.limits.wallMinutes = opts.wallMinutes;
+  if (opts.usd !== undefined) run.limits.usd = opts.usd;
+  if (opts.subscriptionUse !== undefined)
+    run.limits.subscriptionUse = opts.subscriptionUse;
+  if (opts.onInfra !== undefined) run.onInfra = opts.onInfra;
+}
+
 /**
  * Loads the three layers into one report. Missing files take schema defaults;
  * a missing run config leaves aliases empty so pre-flight names the aliases
@@ -252,7 +263,7 @@ export function loadConfigs(
   }
   if (findings.length > 0) throw new ConfigError(findings);
 
-  if (opts.iterations !== undefined) run!.limits.iterations = opts.iterations;
+  applyConfigOverrides(run as RunConfig, opts);
   return {
     repo: repo as RepoConfig,
     process: processData as ProcessConfig,

@@ -60,10 +60,12 @@ bun bin/factory.ts status --repo "$REPO" --goal demo --json
 - `run` pre-flights (models, effort, fallbacks, binaries, roots, base gates),
   takes the goal lock, recovers interrupted records and stale worktrees, then
   alternates boundary consults with task dispatch.
-- `--iterations N` bounds the launch; exit `0` done, `1` failure, `2` blocked,
-  `3` iteration limit or a promote stop, `130`/`143` signal. Exit `3` is normal
-  for a bounded launch: relaunch the same command to continue (a promote stop
-  first needs the named build promoted).
+- `--iterations N`, `--plan-check-rounds N`, `--wall-minutes M`, `--usd N` and
+  `--subscription-use N` bound the launch (as do the run config's limits); exit
+  `0` done, `1` failure, `2` blocked, `3` launch bound, stop file, or a promote
+  stop, `130`/`143` signal. Exit `3` is normal for a bounded launch: relaunch
+  the same command to continue (a promote stop first needs the named build
+  promoted).
 - `factory canary <harness/model> [--bigger]` probes one combination through
   the same harness factory as `run` before configuring it; exit `0` pass, `1`
   fail.

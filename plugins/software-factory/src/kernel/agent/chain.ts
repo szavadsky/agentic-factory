@@ -12,6 +12,7 @@ import type {
 import { portable } from "../../harness/types.js";
 import { addUsage, zeroUsage } from "../../harness/usage.js";
 import { resumeNote, tierPoolKey } from "../flow-context.js";
+import { hasStopFile } from "../launch-bounds.js";
 import {
   latchPool,
   markPoolExhausted,
@@ -434,7 +435,11 @@ export async function callChain(
     );
     absorbChainCall(state, result, tier.harness.id);
     current = result.session;
-    if (result.stop.kind !== "infra" || index + 1 >= spec.target.tiers.length) {
+    if (
+      result.stop.kind !== "infra" ||
+      index + 1 >= spec.target.tiers.length ||
+      hasStopFile(runtime)
+    ) {
       break;
     }
     index += 1;

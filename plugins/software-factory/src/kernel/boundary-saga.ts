@@ -19,6 +19,7 @@ import { boundaryResult } from "./boundary-state.js";
 import type { BoundaryResult, ConsultContext } from "./boundary-types.js";
 import { answerEpicSteers } from "./boundary-tail.js";
 import { derive } from "./derive.js";
+import { hasStopFile } from "./launch-bounds.js";
 import { type EpicRow, subarchitectRows } from "./register.js";
 import type { StepRecord } from "./types.js";
 
@@ -128,6 +129,7 @@ export async function runReportPass(
   const planText = await ownedPlanText(runtime);
   const consults: EpicConsult[] = [];
   for (const row of reportEpics) {
+    if (hasStopFile(runtime)) return undefined;
     const step = await consultEpic(
       context,
       row.epic,
@@ -205,6 +207,7 @@ async function consultDirectionRows(
     deliveredEpics.add(delivered.epic);
   }
   for (const row of selected) {
+    if (hasStopFile(context.runtime)) break;
     // A steered child already ran this epic's consult inside the architect's
     // session; its record is on disk and its plan edit is the consult's.
     if (context.steeredDone?.has(row.epic)) continue;

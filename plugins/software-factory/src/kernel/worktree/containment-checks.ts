@@ -1,10 +1,12 @@
 /** Containment breaches: integration, store commits, outside writes and task branches. */
 
+import path from "node:path";
 import { git } from "../../core/git/exec.js";
 import type { StatusEntry } from "../../core/git/status.js";
 import { hasStoreCommitTrailer } from "../store-backend.js";
 import { sealedRecordDirs } from "../store.js";
 import { makeCause } from "../cause.js";
+import { stopFilePath } from "../launch-bounds.js";
 import type { KernelRuntime, StepRecord } from "../types.js";
 import type {
   ContainmentOptions,
@@ -33,6 +35,17 @@ import { integrationHead } from "./checkout.js";
  * not attributed here. The main checkout belongs to the operator and is out of
  * scope. Taken before the turn; the settle proves the rest equal.
  */
+function stopIgnoreSet(runtime: KernelRuntime): Set<string> | undefined {
+  const rel = path
+    .relative(runtime.paths.goalDir, stopFilePath(runtime))
+    .split(path.sep)
+    .join("/");
+  if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel)) {
+    return undefined;
+  }
+  return new Set([rel]);
+}
+
 export async function containmentSnapshot(
   runtime: KernelRuntime,
   taskWorktree: string,
@@ -51,7 +64,7 @@ export async function containmentSnapshot(
   const at = new Date().toISOString();
   const artifacts = boundary
     ? new Map<string, string>()
-    : artifactState(runtime.paths.goalDir);
+    : artifactState(runtime.paths.goalDir, stopIgnoreSet(runtime));
   const integration = await integrationHead(runtime);
   const root = await worktreeState(runtime.paths.repoRoot);
   const checkout = await worktreeState(runtime.paths.goalCheckout);
@@ -402,7 +415,9 @@ async function goalSurfaceBreaches(
 ): Promise<{ breaches: string[]; records: StepRecord[] }> {
   const checkout = await worktreeState(runtime.paths.goalCheckout);
   const integration = await integrationHead(runtime);
-  const artifacts = boundary ? undefined : artifactState(runtime.paths.goalDir);
+  const artifacts = boundary
+    ? undefined
+    : artifactState(runtime.paths.goalDir, stopIgnoreSet(runtime));
   const records = await runtime.store.listRecords();
   // A boundary turn holds the merge lock, so no merge can move the checkout
   // while it runs: a move only its own merge or intent record explains is the

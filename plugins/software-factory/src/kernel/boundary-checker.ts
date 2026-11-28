@@ -7,6 +7,7 @@ import { boundaryPassPlan } from "./boundary-context.js";
 import { boundaryResult } from "./boundary-state.js";
 import type { ConsultContext } from "./boundary-types.js";
 import { runBoundaryTurn } from "./integration-lock.js";
+import { hasStopFile } from "./launch-bounds.js";
 import {
   consultGate,
   PLAN_CHECK_STEP,
@@ -94,6 +95,7 @@ export async function runChecker(
     records: context.records,
   });
   for (const row of passPlan.checkerEpics) {
+    if (hasStopFile(runtime)) return undefined;
     if (gate(row.epic) !== "check") continue;
     const result = checkedResult(
       context,
@@ -101,6 +103,6 @@ export async function runChecker(
     );
     if (result) return result;
   }
-  if (gate() !== "check") return undefined;
+  if (hasStopFile(runtime) || gate() !== "check") return undefined;
   return checkedResult(context, await runCheckerRound(context, undefined));
 }

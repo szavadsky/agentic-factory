@@ -17,6 +17,21 @@ function parsePositiveInt(flag: string, value: string): number {
   return n;
 }
 
+function parsePositiveNumber(flag: string, value: string): number {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) {
+    throw new Error(`${flag} requires a positive number, got "${value}"`);
+  }
+  return n;
+}
+
+function parseOnInfra(value: string): "stop" | "wait-and-retry" {
+  if (value === "stop" || value === "wait-and-retry") return value;
+  throw new Error(
+    `--on-infra must be "stop" or "wait-and-retry", got "${value}"`,
+  );
+}
+
 const repo: ValueOptionSpec = {
   type: "string",
   flag: "--repo",
@@ -48,6 +63,67 @@ const iterations: ValueOptionSpec = {
   description: "Iterations this run may take (overrides the run config limit)",
   apply: (result, value) => {
     result.iterations = parsePositiveInt("--iterations", value);
+  },
+};
+
+const planCheckRounds: ValueOptionSpec = {
+  type: "string",
+  flag: "--plan-check-rounds",
+  value: "N",
+  description: "Plan-check rounds per plan (overrides the run config limit)",
+  apply: (result, value) => {
+    result.planCheckRounds = parsePositiveInt("--plan-check-rounds", value);
+  },
+};
+
+const wallMinutes: ValueOptionSpec = {
+  type: "string",
+  flag: "--wall-minutes",
+  value: "M",
+  description: "Launch wall-clock limit in minutes (overrides the run config)",
+  apply: (result, value) => {
+    result.wallMinutes = parsePositiveNumber("--wall-minutes", value);
+  },
+};
+
+const usd: ValueOptionSpec = {
+  type: "string",
+  flag: "--usd",
+  value: "N",
+  description: "Launch spend limit in dollars (overrides the run config)",
+  apply: (result, value) => {
+    result.usd = parsePositiveNumber("--usd", value);
+  },
+};
+
+const subscriptionUse: ValueOptionSpec = {
+  type: "string",
+  flag: "--subscription-use",
+  value: "N",
+  description: "Launches against subscription pools (overrides the run config)",
+  apply: (result, value) => {
+    result.subscriptionUse = parsePositiveInt("--subscription-use", value);
+  },
+};
+
+const onInfra: ValueOptionSpec = {
+  type: "string",
+  flag: "--on-infra",
+  value: "stop|wait-and-retry",
+  description: "Infrastructure stop handling (overrides the run config)",
+  apply: (result, value) => {
+    result.onInfra = parseOnInfra(value);
+  },
+};
+
+const stopFile: ValueOptionSpec = {
+  type: "string",
+  flag: "--stop-file",
+  value: "<path>",
+  description: "Stop file that halts new launches (default <goal>/STOP)",
+  apply: (result, value) => {
+    if (!value) throw new Error("--stop-file requires a path");
+    result.stopFile = value;
   },
 };
 
@@ -223,6 +299,12 @@ export const OPTIONS: readonly OptionSpec[] = [
   repo,
   goal,
   iterations,
+  planCheckRounds,
+  wallMinutes,
+  usd,
+  subscriptionUse,
+  onInfra,
+  stopFile,
   iteration,
   runConfig,
   pinGateOverride,
@@ -261,17 +343,26 @@ written. An existing intent is never overwritten.`,
       { option: repo, required: true },
       { option: goal, required: true },
       { option: iterations },
+      { option: planCheckRounds },
+      { option: wallMinutes },
+      { option: usd },
+      { option: subscriptionUse },
+      { option: onInfra },
+      { option: stopFile },
       { option: runConfig },
       { option: pinGateOverride },
     ],
     description: `Loads the three config layers, runs pre-flight (models, effort, fallbacks,
 binaries, roots, base gates), takes the goal lock, recovers interrupted records
 and stale worktrees, then alternates one architect boundary with task dispatch.
+Launch bounds (--iterations, --plan-check-rounds, --wall-minutes, --usd,
+--subscription-use) and --on-infra default from the run config; creating the
+stop file (default <goal>/STOP) halts new agentic launches gracefully.
 Launching from a pin requires its gate.yaml to record an all-pass gate;
 --pin-gate-override <reason> launches a missing or red pin and records the
 reason in the run's records.
 State is derived from <artifactRoot>/<goal>/{tasks,records}; there is no state
-file. Exit: 0 done, 1 failure, 2 blocked, 3 iteration limit, 130/143 signal.`,
+file. Exit: 0 done, 1 failure, 2 blocked, 3 launch bound / stop file / promote, 130/143 signal.`,
   },
   {
     name: "canary",

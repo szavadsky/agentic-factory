@@ -5,6 +5,7 @@ import { derive } from "../derive.js";
 import { revisionStart } from "../derive-task-facts.js";
 import { parkTask, taskMeta } from "../flow-meta.js";
 import { judgeGoalHead } from "../integrate.js";
+import { hasStopFile } from "../launch-bounds.js";
 import type { KernelRuntime, StepRecord, TaskFile } from "../types.js";
 import type {
   StewardCandidate,
@@ -87,6 +88,9 @@ async function runStewardCandidates(
   let session: SessionRef | undefined;
 
   for (const candidate of candidates) {
+    if (hasStopFile(runtime)) {
+      return cancelledResult(attemptedSlugs, landed, unmerged, dead);
+    }
     const slug = candidate.slug;
     const task = tasks.find((t) => t.slug === slug)!;
     const fresh = await runtime.store.listRecords();

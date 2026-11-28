@@ -38,6 +38,7 @@ import { packGates } from "./infra.js";
 import { contextCodeMap } from "./ingestion.js";
 import { runKeptLand } from "./integrate.js";
 import { runBoundaryTurn } from "./integration-lock.js";
+import { hasStopFile } from "./launch-bounds.js";
 import { carryIntentSteers, intentChanges } from "./intent.js";
 import {
   answerFromStoredRoute,
@@ -151,6 +152,7 @@ export async function routeUnroutedSteers(
     { iteration: context.iteration, step: "pm" },
     async () => {
       for (const group of steerScopeGroups(context.runtime, claim)) {
+        if (hasStopFile(context.runtime)) break;
         await runSteerPm(context.runtime, {
           iteration: context.iteration,
           state: context.state,

@@ -190,10 +190,12 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   block); only `short`/`long` give a hot window, so `auto` and `none` do not
   compact. The factory repository's `bootstrap/run/base.yaml` and
   `bootstrap/run/self.yaml` are complete examples.
-- `limits`: `iterations` (default 1), `concurrency`, `planCheckRounds`,
-  `resumeAttempts`, `parkAmends`, `turns`, `wallMinutes`, `iterationUsd`,
-  `turnMinutes`, `iterationMinutes`, `steerDebounceSeconds`,
-  `minTmpFreeBytes`.
+- `limits`: `iterations` (default 1), `concurrency`, `planCheckRounds` (default 2),
+  `resumeAttempts`, `parkAmends`, `turns`, `wallMinutes`, `usd`,
+  `iterationUsd`, `subscriptionUse`, `turnMinutes`, `iterationMinutes`,
+  `infraRetrySeconds`, `steerDebounceSeconds`, `minTmpFreeBytes`. `onInfra`
+  (`stop` default, or `wait-and-retry`) and `stopFile` (default `<goal>/STOP`)
+  configure launch infra handling and the graceful stop file.
 - `quota`: a quota stop's pool is latched until the provider-stated reset
   (capped by `maxResetMinutes`), or for the pool's `perSubscription` interval
   when the stop states none, else `resetMinutes` (default 300). The latches
