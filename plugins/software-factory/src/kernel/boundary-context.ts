@@ -297,6 +297,26 @@ export function epicJobDone(state: State, epic: string): boolean {
 }
 
 /**
+ * One epic's turn kind: `first` until a subarchitect consult for it has ended,
+ * then the top consult's `relaunch`/`boundary`. A register can name an epic
+ * whose first turn is due while the top architect is past its own first turn.
+ */
+export function epicTurnKind(
+  records: readonly StepRecord[],
+  epic: string,
+  relaunch: boolean | undefined,
+): "first" | "relaunch" | "boundary" {
+  const prior = records.some(
+    (record) =>
+      record.step === "subarchitect" &&
+      record.architect === epic &&
+      record.endedAt !== undefined,
+  );
+  if (!prior) return "first";
+  return relaunch ? "relaunch" : "boundary";
+}
+
+/**
  * The register as the boundary reads it. Depth 1 never reads one, so today's
  * single-architect goal is unchanged. History never blocks an edit: only an
  * open task naming an unknown or closed epic is a finding. Plan presence is

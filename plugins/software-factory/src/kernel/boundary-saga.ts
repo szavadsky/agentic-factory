@@ -11,6 +11,7 @@ import {
   boundaryPassPlan,
   epicJobDone,
   epicPlan,
+  epicTurnKind,
   ownedPlanText,
   parseRegister,
 } from "./boundary-context.js";
@@ -34,17 +35,7 @@ async function consultEpic(
   pass: "report" | "direction",
 ): Promise<ConsultStep> {
   const { runtime } = context;
-  const prior = records.some(
-    (record) =>
-      record.step === "subarchitect" &&
-      record.architect === epic &&
-      record.endedAt,
-  );
-  const epicTurn = !prior
-    ? "first"
-    : context.opts.relaunch
-      ? "relaunch"
-      : "boundary";
+  const epicTurn = epicTurnKind(records, epic, context.opts.relaunch);
   const packRel = await writeEpicPack(runtime, {
     iteration: context.iteration,
     epic,

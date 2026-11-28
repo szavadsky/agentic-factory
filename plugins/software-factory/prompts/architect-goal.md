@@ -21,7 +21,7 @@ Keep one register under `## Architect register` in `plan.md`, one bullet per epi
 Your top-down direction pass follows your turn. Name in `epicConsults` the subarchitect-owned epics that need new direction; only those are consulted, and an epic you leave out keeps its plan and reported brief. Omit the field to consult every active epic.
 {%- else %}
 
-This turn hosts live subarchitects: the script launches and steers every active epic with a prior turn before your turn ends, so `epicConsults` cannot hold one back. A chosen epic whose child did not deliver gets the written direction pass; an unnamed epic keeps the plan its child returned.
+This turn hosts live subarchitects: the script launches and steers every active epic, its first consult included, before your turn ends, so `epicConsults` cannot hold one back. A chosen epic whose child did not deliver gets the written direction pass; an unnamed epic keeps the plan its child returned.
 {%- endif %}
 {%- endif %}
 

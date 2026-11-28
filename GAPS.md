@@ -37,7 +37,6 @@ What differs from [INTENT.md](INTENT.md) on `main` after goal `delta` landed (75
 
 - **[[SagaArchitectPlanning]]** — *differs*. On a steer-capable harness the top architect's choice cannot hold back a steered epic: children start in its live session before its outcome exists (`src/kernel/boundary-steer.ts:98-120,201-235`, `prompts/architect-goal.md:24`).
 - **[[SagaArchitectPlanning]]** — *partial*. The top pack has a per-epic rollup line (status, decision, open tasks), not the epic summaries written to `iterations/N/epics/<epic>/summary.md` (`src/kernel/context-pack/append.ts:65-93`, `epic-summary.ts:100-125`).
-- **[[OmpRpcAndAddressableSubarchitects]]** — *partial*. An epic's first consult is never a steered omp child: `steeredRows` needs an earlier, ended subarchitect record (`src/kernel/boundary-steer.ts:98-120`).
 - **[[SagaDepthAndLiveProof]]** — *unproven*. Fake-harness tests only (`test/kernel/saga-e2e.test.ts` and siblings); no live multi-epic goal in `bootstrap/LOG.md`; depth 2 has never run live.
 
 ### Steers and launch

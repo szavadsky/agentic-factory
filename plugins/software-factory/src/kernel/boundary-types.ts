@@ -149,9 +149,9 @@ export interface SteeredConsult {
 }
 
 /**
- * The live host's contract: one named child per epic that already has a plan to
- * review, the architect prompt's launch block and the agent definition, and the
- * start/stop pairing around the owning turn.
+ * The live host's contract: one named child per active epic, a first consult
+ * included, the architect prompt's launch block and the agent definition, and
+ * the start/stop pairing around the owning turn.
  */
 export interface SteeredHosting {
   consults: SteeredConsult[];
