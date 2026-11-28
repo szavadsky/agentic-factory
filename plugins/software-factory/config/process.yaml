@@ -127,6 +127,25 @@ flows:
         prompt: steward
         alias: steward
     decide: { changeRequests: 2 }
+
+  # Docs-only delivery: implementer and reviewer, then resolve on merge
+  # conflicts, skipping QA.
+  noqa:
+    steps:
+      - id: implement
+        prompt: implementer
+        alias: implementer
+        alternates: [implementer-b]
+        unfinishedPrompt: unfinished-turn
+      - id: review
+        prompt: reviewer
+        alias: reviewer
+        review: true
+        changeRequests: 2
+        deliverable: verdict
+      - id: resolve
+        prompt: steward
+        alias: steward
 # The goal-start ingestion sequence: `branch` first, then the `front`
 # classifier, then extra prompt steps (e.g. a requirements agent) in list
 # order. `branch` and `front` take only their id; the front's prompt and alias
@@ -229,6 +248,11 @@ taskTypes:
     kind: development
     schema: outcome
     useWhen: a delivery that needs browser tests — implementer, a browser acceptance turn, then QA and review
+  noqa:
+    flow: noqa
+    kind: development
+    schema: outcome
+    useWhen: docs-only work with no functional changes — implementer and reviewer without QA, escalation allowed
   # A promote task is an operator barrier, not work: the kernel never runs its
   # flow, drains the launch when it becomes ready and stops for the operator.
   # The stop marks it finished, so a relaunch after promotion continues.

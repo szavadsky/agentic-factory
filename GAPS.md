@@ -27,7 +27,6 @@ What differs from [INTENT.md](INTENT.md) on `main` after goal `delta` landed (75
 - **[[AgenticParkAndKeptBranches]]** — *partial*. The kernel still parks by itself on all six signals: a gate that times out or cannot start (`src/kernel/derive-task-gates.ts:101-108`), a second crash or timeout of one step (`:293-320`), a second merge conflict (`:259-275`), a repeated-tree fingerprint (`derive-task-turn.ts:136-190`, `next.ts:63-76`), `changes` on the last call (`derive-task-verdict.ts:145-160`), an overflow that survives retry (`agent/price.ts:133-146`). *[run]* `per-agent-rounds` parked on the round limit after an `approve` verdict (`00333`).
 - **[[ReviewBoundsAndLaunchAccounting]]** — *partial*. Round counters are per step now (`src/kernel/derive-types.ts:74-78`); the decider has no bound of its own (D1).
 - **[[CiCdFailureAdjudication]]** — *partial*. A red gate goes to the `decide` step once fix rounds are spent (`src/kernel/derive-task-gates.ts:151-165,241-260`); merge gates of a normal landing get no re-run, only kept-branch landings do (`integrate/merge-checks.ts:118-132,247-272`). A timeout is parked as "gate could not start"; no agent decides whether it is infra or really red (D2).
-- **[[SelfBuildTaskFlowPresets]]** — *partial*. `poc` exists (`config/process.yaml:81-86,217-221`); `noqa` does not.
 
 ### Saga
 

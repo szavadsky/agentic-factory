@@ -162,6 +162,29 @@ describe("prompts: configured use-when", () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("renders the shipped noqa use-when to the planners and front", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "prompts-noqa-"));
+    try {
+      const configs = loadConfigs(root);
+      const renders = new Map(
+        dryRunPrompts(configs, root).map((render) => [
+          render.name,
+          render.text,
+        ]),
+      );
+      const expected = `noqa (flow: noqa, kind: development, schema: outcome, use when: ${configs.process.taskTypes.noqa!.useWhen})`;
+      for (const name of ["architect", "pm", "plan-checker", "front"]) {
+        expect(
+          renders.get(name),
+          `dry-run has no render for ${name}`,
+        ).toContain(expected);
+      }
+      expect(renders.get("front")).toContain("`noqa`");
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("prompts: schema defaults", () => {

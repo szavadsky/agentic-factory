@@ -278,6 +278,52 @@ function threeConfigLayersPart29() {
   });
 }
 
+function threeConfigLayersPart30() {
+  it("ships the noqa flow and task type for docs-only work without QA", () => {
+    const root = tmpRepo();
+    const configs = loadConfigs(root);
+    const flow = configs.process.flows.noqa!;
+    expect(flow.steps).toEqual([
+      {
+        id: "implement",
+        prompt: "implementer",
+        alias: "implementer",
+        alternates: ["implementer-b"],
+        unfinishedPrompt: "unfinished-turn",
+        review: false,
+        qa: false,
+      },
+      {
+        id: "review",
+        prompt: "reviewer",
+        alias: "reviewer",
+        review: true,
+        qa: false,
+        changeRequests: 2,
+        deliverable: "verdict",
+      },
+      {
+        id: "resolve",
+        prompt: "steward",
+        alias: "steward",
+        review: false,
+        qa: false,
+      },
+    ]);
+    expect(flow.steps.some((step) => step.qa)).toBe(false);
+    expect(configs.process.taskTypes.noqa).toMatchObject({
+      flow: "noqa",
+      kind: "development",
+      schema: "outcome",
+      nogit: false,
+      promote: false,
+    });
+    expect(configs.process.taskTypes.noqa!.useWhen).toContain("docs-only");
+    expect(configs.process.taskTypes.noqa!.useWhen).toContain("escalation");
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+}
+
 describe("three config layers", () => {
   threeConfigLayersPart23();
 
@@ -292,4 +338,6 @@ describe("three config layers", () => {
   threeConfigLayersPart28();
 
   threeConfigLayersPart29();
+
+  threeConfigLayersPart30();
 });

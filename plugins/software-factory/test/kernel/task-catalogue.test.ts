@@ -423,12 +423,70 @@ function registerPromote(): void {
   }, 120_000);
 }
 
+function scriptNoqa(goal: E2EGoal, packPath: string): FakeHarness {
+  const harness = new FakeHarness({ id: "fake" });
+  harness.script((req, ctx) => {
+    expect(req.prompt).toContain("You are the front");
+    expect(req.prompt).toContain("`noqa`");
+    fs.mkdirSync(path.dirname(packPath), { recursive: true });
+    fs.writeFileSync(packPath, "# Front pack\n", "utf8");
+    fs.writeFileSync(
+      path.join(goal.goalDir, "class.yaml"),
+      "class: task\nslug: docs\n",
+      "utf8",
+    );
+    writeTask(
+      goal.goalDir,
+      typedTask("docs", "noqa", "Update docs.\n\nDone when: docs are updated."),
+    );
+    ctx.writeOutcome(outcome({ summary: "classified the docs-only task" }));
+    return fakeTurnResult(req);
+  });
+  harness.script((req, ctx) => {
+    fs.writeFileSync(path.join(req.cwd!, "docs.md"), "docs\n", "utf8");
+    ctx.writeOutcome(outcome({ summary: "updated the docs" }));
+    return fakeTurnResult(req);
+  });
+  harness.script(approve());
+  return harness;
+}
+
+function registerNoqa(): void {
+  it("runs a noqa task through implement and review with no QA turn", async () => {
+    const goal = makeGoal({ classYaml: null });
+    try {
+      const packPath = path.join(goal.goalDir, contextPackRelPath(1));
+      const harness = scriptNoqa(goal, packPath);
+      await expectLaunch(0, goal.repo, harness, 3);
+      expect((await typedStateOf(goal)).tasks.docs!.status).toBe("merged");
+      const records = await recordsOf(goal);
+      expect(
+        records
+          .filter((r) => r.slug === "docs" && r.actor === "agent")
+          .map((r) => r.step),
+      ).toEqual(["implement", "review"]);
+      expect(
+        records.filter((r) => r.slug === "docs" && r.step === "qa"),
+      ).toEqual([]);
+      expect(
+        records.some(
+          (r) => r.slug === "docs" && r.step === "merge" && r.ok === true,
+        ),
+      ).toBe(true);
+    } finally {
+      cleanup(goal);
+    }
+  }, 90_000);
+}
+
 describe("task catalogue", () => {
   registerFactFinder();
 
   registerPoc();
 
   registerComputerUse();
+
+  registerNoqa();
 
   registerPromote();
 });

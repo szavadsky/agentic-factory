@@ -193,7 +193,8 @@ hierarchy:
 - `nogit: true` on a spike task type marks work whose product may live outside
   git: the task finishes without a committed report and never merges. The shipped
   `fact-finder` and `poc` types use it; `computer-use` is a development type
-  with an extra browser acceptance turn before QA.
+  with an extra browser acceptance turn before QA, and `noqa` is a development
+  type for docs-only work that skips QA.
 - `promote: true` on a spike task type makes it an operator barrier: no flow
   turn runs, the task's readiness drains the launch (in-flight turns finish,
   nothing new starts) and stops it so the operator promotes the goal build,

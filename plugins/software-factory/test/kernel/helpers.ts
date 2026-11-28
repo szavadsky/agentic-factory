@@ -135,6 +135,15 @@ export const SHIPPED_TASK_TYPES: Record<string, TaskTypeDefinition> = {
     useWhen:
       "a delivery that needs browser tests — implementer, a browser acceptance turn, then QA and review",
   },
+  noqa: {
+    flow: "noqa",
+    kind: "development",
+    schema: "outcome",
+    nogit: false,
+    promote: false,
+    useWhen:
+      "docs-only work with no functional changes — implementer and reviewer without QA, escalation allowed",
+  },
   promote: {
     flow: "spike",
     kind: "spike",
