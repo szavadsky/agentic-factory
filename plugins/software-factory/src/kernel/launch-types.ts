@@ -3,6 +3,7 @@
  * builds harnesses for it, and the result it stops with. The launch modules
  * share these types; `launch.ts` re-exports them as the public face.
  */
+import type { SandboxCommand } from "../core/sandbox.js";
 import type { CacheTtl, Harness, ModelRef } from "../harness/types.js";
 import type { PriceSource } from "./openrouter.js";
 import type { ModelCatalog } from "./preflight.js";
@@ -29,6 +30,10 @@ export interface HarnessFactoryContext {
   envAllowlist?: readonly string[];
   /** Artifact LSP enabled by the run config: the canonical config each omp turn installs. */
   lsp?: { config: string };
+  /** Base sandbox profile; adapters derive per-turn binds via `turnSandbox`. */
+  sandbox?: SandboxCommand;
+  /** kernel records root every sandboxed child masks unless the turn grants it. */
+  recordsRoot?: string;
 }
 
 export type HarnessFactory = (
@@ -39,6 +44,12 @@ export interface RunGoalOptions {
   repo: string;
   goal: string;
   iterations?: number;
+  planCheckRounds?: number;
+  wallMinutes?: number;
+  usd?: number;
+  subscriptionUse?: number;
+  onInfra?: "stop" | "wait-and-retry";
+  stopFile?: string;
   runConfigPath?: string;
   /** Inject ready harnesses (fake harness in tests); skips the factory. */
   harnesses?: Record<string, Harness>;
@@ -53,12 +64,20 @@ export interface RunGoalOptions {
   pinGateOverride?: string;
   /** Price cache and fetcher; undefined means the shared cache plus network. */
   priceSource?: PriceSource;
+  /** Test seam for wait-and-retry infra sleep. */
+  sleep?: (ms: number) => Promise<void>;
+  /** Launch-bound clock; defaults to Date.now. */
+  now?: () => number;
 }
+
+export type InfraWaitStop = "retry" | "stop-file" | "interrupted" | "wall";
 
 export type LaunchStop =
   | "done"
   | "blocked"
   | "iteration-limit"
+  | "launch-bound"
+  | "stop-file"
   | "promote"
   | "interrupted"
   | "infra";

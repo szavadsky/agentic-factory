@@ -354,3 +354,123 @@ describe("DAG steps around acceptance", () => {
   readyAfterAcceptanceTest();
   pendingChecksAfterAcceptanceTest();
 });
+
+function changeRoundScopeRecords(): {
+  flows: Record<string, FlowDefinition>;
+  limits: Limits;
+  draft: (seq: number, round?: number) => StepRecord;
+  docs: (seq: number, round?: number) => StepRecord;
+  check: (seq: number) => StepRecord;
+  review: (
+    seq: number,
+    verdict: "approve" | "changes",
+    round?: number,
+  ) => StepRecord;
+} {
+  // `docs` is listed first and never feeds the reviewer: a change request at
+  // `critique` replays only `draft`, its one upstream productive step.
+  const flowDef: FlowDefinition = {
+    dag: true,
+    steps: [
+      { id: "docs", prompt: "implementer", alias: "implementer", after: [] },
+      { id: "draft", prompt: "implementer", alias: "implementer", after: [] },
+      {
+        id: "critique",
+        prompt: "reviewer",
+        alias: "reviewer",
+        review: true,
+        changeRequests: 2,
+        after: ["draft"],
+      },
+    ],
+  };
+  const limits: Limits = {
+    flows: { scope: flowDef },
+    iterations: 1,
+    concurrency: { overall: 1, perSubscription: {}, perModel: {} },
+    planCheckRounds: 2,
+  };
+  const done = (seq: number, step: string, round = 1) =>
+    rec(seq, {
+      step,
+      round,
+      outcome: { status: "done", summary: "s", concerns: [], forward: [] },
+    });
+  return {
+    flows: { scope: flowDef },
+    limits,
+    draft: (seq, round) => done(seq, "draft", round),
+    docs: (seq, round) => done(seq, "docs", round),
+    check: (seq) => script(seq, { step: "checks", ok: true, checks: [] }),
+    review: (seq, verdict, round = 1) =>
+      rec(seq, {
+        step: "critique",
+        round,
+        outcome: {
+          status: "done",
+          summary: "review",
+          concerns: [],
+          forward: [],
+          verdict,
+        },
+      }),
+  };
+}
+
+function changeRoundScopeTest(): void {
+  it("replays only the steps upstream of the change request", () => {
+    const { flows, limits, draft, docs, check, review } =
+      changeRoundScopeRecords();
+    const changed = derive(
+      [task("a", { flow: "scope" })],
+      [docs(1), check(2), draft(3), check(4), review(5, "changes")],
+      flows,
+    );
+    // `docs` already ran and feeds nothing the reviewer judged; the fix round
+    // starts at draft, not at the first ready step of that branch.
+    expect(changed.tasks.a!.phase).toBe("draft");
+    expect(next(changed, limits, new Set())).toEqual([
+      { kind: "step", slug: "a", step: "draft", round: 2 },
+    ]);
+    const fixed = derive(
+      [task("a", { flow: "scope" })],
+      [
+        docs(1),
+        check(2),
+        draft(3),
+        check(4),
+        review(5, "changes"),
+        draft(6, 2),
+        check(7),
+      ],
+      flows,
+    );
+    // Draft's fix is gated, then the review re-judges; `docs` is not replayed.
+    expect(fixed.tasks.a!.phase).toBe("critique");
+    expect(next(fixed, limits, new Set())).toEqual([
+      { kind: "step", slug: "a", step: "critique", round: 2 },
+    ]);
+    const settled = derive(
+      [task("a", { flow: "scope" })],
+      [
+        docs(1),
+        check(2),
+        draft(3),
+        check(4),
+        review(5, "changes"),
+        draft(6, 2),
+        check(7),
+        review(8, "approve", 2),
+      ],
+      flows,
+    );
+    expect(settled.tasks.a!.phase).toBe("merge");
+    expect(next(settled, limits, new Set())).toEqual([
+      { kind: "merge", slug: "a" },
+    ]);
+  });
+}
+
+describe("DAG change-round scope", () => {
+  changeRoundScopeTest();
+});

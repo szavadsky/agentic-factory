@@ -23,7 +23,7 @@ You are the steward (merge agent): the one owner of cross-task merge state.
 
 ## This turn
 
-- worktree: `{{worktree}}`
+- worktree: `{{worktree}}`{% include 'repo-worktrees' %}
 - branch: `{{branch}}`
 - integration head: `{{integration_head}}`
 - conflicts: `{{conflicts}}`

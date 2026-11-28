@@ -1,6 +1,15 @@
 /** The scripted test harness's public shapes, held apart from its behavior. */
 
-import type { Caps, LiveAgents, TurnRequest, TurnResult } from "../types.js";
+import type {
+  AuthProbe,
+  Caps,
+  LiveAgents,
+  ModelRef,
+  TurnAttempt,
+  TurnRequest,
+  TurnResult,
+  Usage,
+} from "../types.js";
 
 export interface FakeHarnessOptions {
   id?: string;
@@ -10,6 +19,11 @@ export interface FakeHarnessOptions {
    * model; absent keeps the fake probe-less and pre-flight's static checks.
    */
   probe?: { effort: readonly string[] | null };
+  /**
+   * When given, the fake answers pre-flight's auth probe with this handler;
+   * absent keeps the fake auth-probe-less.
+   */
+  auth?: (model: ModelRef) => AuthProbe | Promise<AuthProbe>;
   /**
    * The live handle the fake offers to a request that asks for `onLive`; tests
    * use it to simulate children, spawns and steers.
@@ -22,6 +36,12 @@ export interface FakeTurnContext {
   n: number;
   /** Writes `value` as JSON to `req.outcomePath`; throws when the request has none. */
   writeOutcome(value: unknown): void;
+  /** Reports the active attempt's cumulative usage so far before the turn finishes. */
+  streamUsage(usage: Partial<Usage>, model?: ModelRef): void;
+  /** Streams a completed attempt (e.g. a retry or fallback) before the turn finishes. */
+  streamAttempt(
+    attempt: Omit<TurnAttempt, "usage"> & { usage?: Partial<Usage> },
+  ): void;
 }
 
 export type FakeTurnHandler = (

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
+  PACK_SECTIONS,
   renderContextData,
   renderContextPack,
 } from "../../src/kernel/context-pack.js";
@@ -84,6 +85,7 @@ async function carriesSummarySWasteSectionIntoPart1(
     gates: [],
     forwarded: [],
     debts: [],
+    fullSections: PACK_SECTIONS,
   };
   const pack = renderContextPack(input);
 

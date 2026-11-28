@@ -52,7 +52,7 @@ function cwdTable(primitives: OsPrimitives): Map<number, string> {
 }
 
 /** The process table, with cwds joined in when `lsof` reports them. */
-function processTable(primitives: OsPrimitives): OsProcess[] {
+function darwinProcessTable(primitives: OsPrimitives): OsProcess[] {
   let ps: string;
   try {
     ps = primitives.exec(PS, PS_ARGS);
@@ -69,7 +69,7 @@ function processTable(primitives: OsPrimitives): OsProcess[] {
 /** The macOS driver over injected primitives. */
 export function darwinOs(primitives: OsPrimitives): Os {
   return {
-    processes: () => processTable(primitives),
+    processes: () => darwinProcessTable(primitives),
     ...signalApi(primitives),
     ...pathApi(),
     // macOS has shipped bash at this path since 10.0; the default zsh is not

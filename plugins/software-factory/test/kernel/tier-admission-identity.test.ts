@@ -1,9 +1,18 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import {
+  FakeHarness,
+  fakeTurnIdentity,
+  fakeTurnResult,
+} from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
-import { stepTarget, tierIdentity } from "../../src/kernel/flow-context.js";
+import { runDispatch } from "../../src/kernel/dispatch.js";
+import {
+  latchFailedTier,
+  stepTarget,
+  tierIdentity,
+} from "../../src/kernel/flow-context.js";
 import {
   executeTaskAction,
   type TaskActionResult,
@@ -24,6 +33,8 @@ import {
   makeRuntime,
   outcome,
   setupFlowRepo,
+  twoPartyBarrier,
+  whenTurn,
   writeTask,
 } from "./s2-helpers.js";
 
@@ -244,10 +255,122 @@ function registerAdmittedLegPart3(): void {
   });
 }
 
+function registerAdmittedLegEffort(): void {
+  it("distinguishes tiers differing only by effort between admission and start", async () => {
+    const effortImplementer: AliasSpec = {
+      harness: "a",
+      model: "ma",
+      effort: "low",
+      fallbacks: [{ model: "ma", effort: "high" }],
+    };
+    const { repo, goal } = setupFlowRepo({
+      aliases: { ...BASE_ALIASES, implementer: effortImplementer },
+    });
+    const a = new FakeHarness({ id: "a" });
+    const b = new FakeHarness({ id: "b" });
+    const runtime = await makeRuntime(repo, goal, { a, b });
+    try {
+      const file = task("task", { flow: "just-implement" });
+      await writeTask(runtime, file);
+      latchFailedTier(runtime, {
+        harness: a,
+        model: { id: "ma" },
+        effort: "low",
+      });
+      const tier = admittedTier(
+        runtime,
+        file,
+        await derivedTask(runtime, file),
+      );
+      expect(tier).toEqual({
+        harness: "a",
+        model: { id: "ma", effort: "high" },
+      });
+      // Clearing the launch latch restores [low, high] before start.
+      runtime.failedTiers?.clear();
+      scriptImplement(a, "effort-high");
+
+      await startImplement(runtime, file, tier);
+
+      expect(a.calls).toHaveLength(1);
+      expect(a.calls[0]?.model).toEqual({ id: "ma", effort: "high" });
+      const record = await implementRecord(runtime);
+      expect(record?.model).toEqual({ id: "ma", effort: "high" });
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  });
+}
+
+function registerAdmitStepEndToEnd(): void {
+  it("routes a concurrent task via admitStep onto the fallback pool end-to-end", async () => {
+    const poolImplementer: AliasSpec = {
+      harness: "a",
+      model: "ma",
+      subscription: "pool-a",
+      fallbacks: [{ harness: "b", model: "mb", subscription: "pool-b" }],
+    };
+    const { repo, goal } = setupFlowRepo({
+      limits: {
+        concurrency: {
+          overall: 2,
+          perSubscription: { "pool-a": 1, "pool-b": 1 },
+        },
+      },
+      aliases: { ...BASE_ALIASES, implementer: poolImplementer },
+    });
+    const a = new FakeHarness({ id: "a" });
+    const b = new FakeHarness({ id: "b" });
+    const barrier = twoPartyBarrier(2_000);
+    const runImpl = async (
+      req: Parameters<FakeHarness["turn"]>[0],
+      ctx: Parameters<Parameters<FakeHarness["script"]>[0]>[1],
+    ) => {
+      await barrier();
+      fs.writeFileSync(
+        path.join(req.cwd!, `${path.basename(req.cwd!)}.txt`),
+        "done\n",
+        "utf8",
+      );
+      ctx.writeOutcome(outcome({ summary: "implemented" }));
+      return fakeTurnResult(req);
+    };
+    a.script(runImpl, { when: whenTurn({ step: "implement" }) });
+    b.script(runImpl, { when: whenTurn({ step: "implement" }) });
+    const runtime = await makeRuntime(repo, goal, { a, b });
+    try {
+      await writeTask(
+        runtime,
+        task("alpha", { flow: "just-implement", scope: ["alpha-area"] }),
+      );
+      await writeTask(
+        runtime,
+        task("beta", { flow: "just-implement", scope: ["beta-area"] }),
+      );
+
+      const result = await runDispatch(runtime, { iteration: 1 });
+
+      expect(result.reason).toBe("boundary");
+      expect(
+        a.calls.filter((call) => fakeTurnIdentity(call).step === "implement"),
+      ).toHaveLength(1);
+      expect(
+        b.calls.filter((call) => fakeTurnIdentity(call).step === "implement"),
+      ).toHaveLength(1);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+}
+
 describe("admitted tier identity", () => {
   registerAdmittedLegPart1();
 
   registerAdmittedLegPart2();
 
   registerAdmittedLegPart3();
+
+  registerAdmittedLegEffort();
+
+  registerAdmitStepEndToEnd();
 });

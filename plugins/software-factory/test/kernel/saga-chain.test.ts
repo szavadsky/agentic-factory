@@ -7,7 +7,6 @@ import {
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
-import { createFolderStore } from "../../src/kernel/store.js";
 import {
   cleanup,
   expectLaunch,
@@ -15,6 +14,7 @@ import {
   outcome,
   pmScopeOf,
   stateOf,
+  storeOf,
 } from "./e2e-helpers.js";
 
 const PROCESS = "hierarchy:\n  depth: 2\n";
@@ -389,7 +389,7 @@ function expectChainPacks(ctx: SagaChainCtx): void {
 
 /** The goal and both epics ended done, with both tasks merged. */
 async function expectChainState(ctx: SagaChainCtx): Promise<void> {
-  const store = createFolderStore(ctx.goal.goalDir, undefined, {});
+  const store = storeOf(ctx.goal);
   const records = await store.listRecords();
   const state = await stateOf(ctx.goal.goalDir);
   expect(state.goal).toBe("done");

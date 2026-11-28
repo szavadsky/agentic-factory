@@ -3,7 +3,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import yaml from "yaml";
-import { dispatch, parseCliArgs } from "../../src/cli/dispatch.js";
+import {
+  COMMAND_NAMES,
+  dispatch,
+  parseCliArgs,
+} from "../../src/cli/dispatch.js";
+import { COMMANDS, OPTIONS } from "../../src/cli/dispatch/spec.js";
 import {
   acquireRunLock,
   getRunLockPath,
@@ -110,6 +115,103 @@ function registerCliDispatchPart1(): void {
     }
   });
 
+  it("generates each command's help from its definitions", async () => {
+    const cases: Array<[string, string[]]> = [
+      ["init", ["--repo <path>", "--goal <name>", "[--intent <file>]"]],
+      [
+        "run",
+        [
+          "[--iterations N]",
+          "[--run-config <path>]",
+          "[--pin-gate-override <reason>]",
+        ],
+      ],
+      ["status", ["[--json]"]],
+      ["steer", ["<file | ->"]],
+      [
+        "validate",
+        [
+          "[--repo <path>]",
+          "[--step <id>]",
+          "[--run-config <file>]",
+          "[<file>]",
+        ],
+      ],
+      ["schemas", ["--out <dir>"]],
+      ["variables", ["--out <file>"]],
+      ["prompts", ["--dry-run", "[--out <dir>]"]],
+    ];
+    for (const [command, expected] of cases) {
+      const original = console.log;
+      const lines: string[] = [];
+      console.log = (msg: string) => lines.push(msg);
+      try {
+        expect(await dispatch([command, "--help"])).toBe(0);
+      } finally {
+        console.log = original;
+      }
+      const help = lines.join("\n");
+      expect(help).toContain(`factory ${command}`);
+      for (const text of expected) expect(help).toContain(text);
+    }
+  });
+
+  it("derives every help page from the command and option definitions", async () => {
+    const original = console.log;
+    const lines: string[] = [];
+    console.log = (...args: unknown[]) =>
+      lines.push(args.map(String).join(" "));
+    try {
+      expect(await dispatch([])).toBe(0);
+      const [commandList, optionList] = lines.join("\n").split("\nOptions:\n");
+      for (const command of COMMANDS) {
+        expect(commandList).toContain(command.name);
+        expect(commandList).toContain(command.summary);
+      }
+      for (const option of OPTIONS.filter((candidate) => candidate.global)) {
+        expect(optionList).toContain(option.flag);
+        expect(optionList).toContain(option.description);
+      }
+      for (const option of OPTIONS.filter((candidate) => !candidate.global)) {
+        expect(optionList).not.toContain(option.flag);
+      }
+
+      for (const command of COMMANDS) {
+        lines.length = 0;
+        expect(await dispatch([command.name, "--help"])).toBe(0);
+        const page = lines.join("\n");
+        expect(page).toContain(`factory ${command.name}`);
+        for (const { option } of command.options) {
+          expect(page).toContain(option.flag);
+          expect(page).toContain(option.description);
+        }
+      }
+    } finally {
+      console.log = original;
+    }
+  });
+
+  it("keeps command handlers and spec command names in sync", () => {
+    expect([...COMMAND_NAMES].sort()).toEqual(
+      COMMANDS.map((command) => command.name).sort(),
+    );
+  });
+
+  it("keeps an unknown command an error under --help", async () => {
+    const originalLog = console.log;
+    const originalErr = console.error;
+    const errors: string[] = [];
+    console.log = () => {};
+    console.error = (msg: string) => errors.push(msg);
+    try {
+      expect(await dispatch(["nope", "--help"])).toBe(1);
+      expect(errors.join("\n")).toContain('unknown command "nope"');
+    } finally {
+      console.log = originalLog;
+      console.error = originalErr;
+    }
+  });
+
   it("prints help when called without a command", async () => {
     const original = console.log;
     const lines: string[] = [];
@@ -145,7 +247,7 @@ function registerCliDispatchPart2(): void {
   it("rejects unknown commands", () => expectUnknownCommands(["nope"]));
 
   it("rejects the removed commands as unknown", () =>
-    expectUnknownCommands(["benchmark", "canary"]));
+    expectUnknownCommands(["benchmark"]));
 
   it("rejects the removed --alias option as unknown", async () => {
     const originalErr = console.error;

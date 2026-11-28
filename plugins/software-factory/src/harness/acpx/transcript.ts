@@ -228,9 +228,11 @@ export class AcpxTranscriptParser {
   private messageId?: string;
   private costUsd?: number;
   private readonly fields?: AcpxUsageFields;
+  private readonly onUsage?: (usage: Usage) => void;
 
-  constructor(fields?: AcpxUsageFields) {
+  constructor(fields?: AcpxUsageFields, onUsage?: (usage: Usage) => void) {
     this.fields = fields;
+    this.onUsage = onUsage;
   }
 
   feedLine(line: string): void {
@@ -274,6 +276,13 @@ export class AcpxTranscriptParser {
     return true;
   }
 
+  private emitUsage(): void {
+    if (!this.onUsage) return;
+    const usage = usageFromAcpxResult(this.promptResult?.usage, this.fields);
+    if (this.costUsd !== undefined) usage.costUsd = this.costUsd;
+    this.onUsage(usage);
+  }
+
   /** Applies one `session/update` notification's update and session id. */
   private feedUpdate(params: unknown): void {
     const notification = objectValue(params);
@@ -282,7 +291,10 @@ export class AcpxTranscriptParser {
       this.sessionId = notification.sessionId;
     if (update?.sessionUpdate === "usage_update") {
       const cost = usageUpdateCost(update);
-      if (cost !== undefined) this.costUsd = cost;
+      if (cost !== undefined) {
+        this.costUsd = cost;
+        this.emitUsage();
+      }
     }
     if (update?.sessionUpdate === "session_info_update") {
       const adapterErr = extractAdapterError(update);
@@ -304,6 +316,7 @@ export class AcpxTranscriptParser {
     this.promptResult = result;
     if (typeof result.sessionId === "string") this.sessionId = result.sessionId;
     this.flush();
+    if (result.usage !== undefined) this.emitUsage();
     return true;
   }
 

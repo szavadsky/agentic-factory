@@ -51,6 +51,7 @@ function fakeBinDir(script: string): string {
 
 function seedRepo(): TmpRepo {
   const repo = createTmpRepo();
+  repo.writeFile(".gitignore", "node_modules\n");
   repo.writeFile(
     "plugins/software-factory/package.json",
     `${JSON.stringify({ name: "fake", private: true, type: "module" }, null, 2)}\n`,
@@ -73,6 +74,20 @@ function seedRepo(): TmpRepo {
     ),
   );
   repo.writeFile(
+    "plugins/software-factory/src/core/env.ts",
+    fs.readFileSync(path.join(PACKAGE_ROOT, "src/core/env.ts"), "utf8"),
+  );
+  for (const rel of ["src/core/logger.ts", "src/core/logger-types.ts"]) {
+    repo.writeFile(
+      `plugins/software-factory/${rel}`,
+      fs.readFileSync(path.join(PACKAGE_ROOT, rel), "utf8"),
+    );
+  }
+  repo.writeFile(
+    "plugins/software-factory/src/kernel/pins-root.ts",
+    fs.readFileSync(path.join(PACKAGE_ROOT, "src/kernel/pins-root.ts"), "utf8"),
+  );
+  repo.writeFile(
     "plugins/software-factory/prompts/bootstrap-assignment.md",
     fs.readFileSync(
       path.join(PACKAGE_ROOT, "prompts/bootstrap-assignment.md"),
@@ -84,6 +99,11 @@ function seedRepo(): TmpRepo {
     fs.readFileSync(DISPATCH_SH as string, "utf8"),
   );
   repo.commit("seed");
+  fs.symlinkSync(
+    path.join(PACKAGE_ROOT, "node_modules"),
+    path.join(repo.dir, "plugins/software-factory/node_modules"),
+    "dir",
+  );
   repo.createBranch("factory-v3");
   return repo;
 }
@@ -248,6 +268,41 @@ describe("dispatch logic", () => {
       expect(out).toContain("exit=3");
       expect(out).toContain('"boom one"');
       expect(out).toContain('"boom two"');
+    } finally {
+      cleanupRun(s);
+    }
+  }, 60_000);
+
+  it("runs the rendered assignment template when MESSAGE is empty", async () => {
+    const s = setup(AGENTD_OK);
+    const argvLog = path.join(s.root, "argv-message.txt");
+    try {
+      expect(
+        await runIt(s, [], {
+          model: "custom/model",
+          extraEnv: { FACTORY_ARGV_LOG: argvLog, MESSAGE: "" },
+        }),
+      ).toBe(0);
+      const argv = fs.readFileSync(argvLog, "utf8");
+      expect(argv).toContain(`bootstrap/assignments/${s.name}.md`);
+      expect(argv).toContain(s.wt);
+    } finally {
+      cleanupRun(s);
+    }
+  }, 60_000);
+
+  it("adds no -s flag when SESSION is empty", async () => {
+    const s = setup(AGENTD_OK);
+    const argvLog = path.join(s.root, "argv-session.txt");
+    try {
+      expect(
+        await runIt(s, [], {
+          model: "custom/model",
+          extraEnv: { FACTORY_ARGV_LOG: argvLog, SESSION: "" },
+        }),
+      ).toBe(0);
+      const argv = fs.readFileSync(argvLog, "utf8").split("\n");
+      expect(argv).not.toContain("-s");
     } finally {
       cleanupRun(s);
     }

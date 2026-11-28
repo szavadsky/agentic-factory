@@ -1,6 +1,8 @@
 /** Running one acpx command and reading a session's usage. */
 
+import type { SandboxCommand } from "../../../core/sandbox.js";
 import type { SessionRef, Usage } from "../../types.js";
+import { acpxTurnSandbox } from "../sandbox.js";
 import { AcpxTranscriptParser } from "../transcript.js";
 import { usageFromAcpxSessionText } from "../usage.js";
 import type { AcpxConfig, AcpxRunConfig } from "../config.js";
@@ -25,6 +27,7 @@ export async function runAcpxCommand(
   ref: Pick<SessionRef, "id" | "cwd">,
   command: string,
   signal?: AbortSignal,
+  sandbox = acpxTurnSandbox(runtime, config, ref.cwd),
 ): Promise<AcpxCommandResult> {
   const globals = acpxGlobalArgs(config, ref.cwd);
   const selection = acpxAgentSelection(config);
@@ -42,6 +45,8 @@ export async function runAcpxCommand(
     parser,
     undefined,
     signal,
+    undefined,
+    sandbox,
   );
   return {
     summary: parser.result(),
@@ -63,10 +68,18 @@ export async function readAcpxSessionUsage(
   config: AcpxConfig,
   ref: Pick<SessionRef, "id" | "cwd">,
   signal?: AbortSignal,
+  sandbox?: SandboxCommand,
 ): Promise<Usage | undefined> {
   const command = config.usage?.command;
   if (!command) return undefined;
-  const result = await runAcpxCommand(runtime, config, ref, command, signal);
+  const result = await runAcpxCommand(
+    runtime,
+    config,
+    ref,
+    command,
+    signal,
+    sandbox,
+  );
   if (
     result.aborted ||
     result.timedOut ||

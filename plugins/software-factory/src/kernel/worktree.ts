@@ -8,13 +8,28 @@ export {
   mergeRef,
   prepareIntegrationCheckout,
   removeMergeScratch,
+  removeMergeScratches,
+  repoFor,
   resetMergeScratch,
   resetWorktreeToCommit,
   treeSha,
 } from "./worktree/checkout.js";
-export { taskBranchName } from "./worktree/names.js";
+export {
+  mergeScratchRoot,
+  repoTaskWorktreePath,
+  taskBranchName,
+  taskWorktreesRoot,
+} from "./worktree/names.js";
 export { sweepWorktrees } from "./worktree/sweep.js";
 export { ensureTaskWorktree, headSha } from "./worktree/task.js";
+export { syncBranch } from "./worktree/sync.js";
+export type { BranchSync } from "./worktree/types.js";
+export {
+  ensuredHeadTreeTuple,
+  headTreeTuple,
+  mergeTreeTuple,
+  taskTreeTuple,
+} from "./worktree/trees.js";
 export {
   containmentSnapshot,
   containmentViolation,

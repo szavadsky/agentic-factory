@@ -24,7 +24,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { task } from "./helpers.js";
+import { goalDirOfOutcome, task } from "./helpers.js";
 
 function extraYaml(): Record<string, unknown> {
   return {
@@ -280,7 +280,7 @@ function registersBiggerScout(): void {
       harness.script(
         (req, ctx) => {
           expect(req.prompt).toContain("You are the scout");
-          const goalDir = path.resolve(path.dirname(req.outcomePath!), "../..");
+          const goalDir = goalDirOfOutcome(req.outcomePath!);
           fs.writeFileSync(
             path.join(goalDir, CODE_MAP_FILE),
             "- src/kernel/ — 8 files\n- test/kernel/ — 6 files\n",

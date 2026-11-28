@@ -3,6 +3,7 @@
  * prior step's commit, and the front-session resume a trivial task depends on.
  */
 import path from "node:path";
+import { logger } from "../core/logger.js";
 import {
   type CompactResult,
   portable,
@@ -10,7 +11,7 @@ import {
 } from "../harness/types.js";
 import { makeCause } from "./cause.js";
 import { frontTarget, lastFrontRecord } from "./flow-context-front.js";
-import { bySeq } from "./flow-context-history.js";
+import { resumePriors } from "./flow-context-history.js";
 import { findStep, flowOf } from "./flow-context-step.js";
 import type {
   CompactionReview,
@@ -21,7 +22,7 @@ import type {
   TurnTarget,
 } from "./flow-types.js";
 import { DECIDE_STEP } from "./pending-signal.js";
-import { scriptMeta } from "./record.js";
+import { bySeq, scriptMeta } from "./record.js";
 import type { PromptLibrary } from "./prompts.js";
 import { sessionCacheHot } from "./sessions.js";
 import type {
@@ -120,7 +121,7 @@ export async function followUpSession(
     if (blocker) fallback = blocker;
   }
   if (fallback !== undefined) {
-    console.warn(
+    logger.warn(
       `[factory] follow-up "${task.slug}" step "${stepId}" starts de novo: ` +
         fallback,
     );
@@ -174,24 +175,6 @@ export async function deciderSession(
     reviewer ??
     followUpSession(runtime, task, target, DECIDE_STEP, meta, records, worktree)
   );
-}
-
-/** The step's ended agent sessions for this task, oldest first. */
-function resumePriors(
-  records: StepRecord[],
-  slug: string,
-  stepId: string,
-): StepRecord[] {
-  return records
-    .filter(
-      (r) =>
-        r.slug === slug &&
-        r.actor === "agent" &&
-        r.endedAt &&
-        r.session &&
-        r.step === stepId,
-    )
-    .sort(bySeq);
 }
 
 /** Why this target cannot resume the session, or undefined when it can. */
@@ -368,6 +351,7 @@ export function resumeNote(
     reason,
     branch: opts.branch ?? "",
     worktree: opts.worktree ?? "",
+    worktrees: opts.worktrees ?? "",
     session_cwd: opts.sessionCwd ?? "",
   });
   const lines = rendered

@@ -85,6 +85,8 @@ describe("goal branch cuts from current checkout without touching it", () => {
         paths.goalDir,
         undefined,
         {},
+        undefined,
+        paths.recordsDir,
       ).listRecords();
       const base = recordedBaseGates(records);
       expect(base?.commit).toBe(featureSha);

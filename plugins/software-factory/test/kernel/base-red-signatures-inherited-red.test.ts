@@ -35,13 +35,8 @@ function check(
 }
 
 /** A check as `runGates`/`runBaseGates` produce it: it knows the root it ran from. */
-function rooted(
-  name: string,
-  output: string,
-  root: string,
-  truncated = false,
-): CheckResult {
-  return check(name, output, { details: { roots: [root], truncated } });
+function rooted(name: string, output: string, root: string): CheckResult {
+  return check(name, output, { details: { roots: [root] } });
 }
 
 function base(checks: CheckResult[]): BaseGateState {
@@ -153,18 +148,10 @@ function registerInheritedRedIsMatchedPerSignatureNotPerGatePart7(): void {
     expect(first.output.length).toBeLessThanOrEqual(GATE_OUTPUT_CAP);
     expect(second.output).toBe(first.output);
 
-    const baseline = rooted(
-      "shell",
-      first.output,
-      "/base/scratch/probe",
-      first.truncated,
-    );
+    const baseline = rooted("shell", first.output, "/base/scratch/probe");
     const inherited = preexistingRed(base([baseline]));
     expect(
-      newGateFailures(
-        [rooted("shell", second.output, "/task/wt", second.truncated)],
-        inherited,
-      ),
+      newGateFailures([rooted("shell", second.output, "/task/wt")], inherited),
     ).toEqual([]);
 
     const extra = capGateOutput(
@@ -173,7 +160,7 @@ function registerInheritedRedIsMatchedPerSignatureNotPerGatePart7(): void {
     );
     expect(
       newGateFailures(
-        [rooted("shell", extra.output, "/task/wt", extra.truncated)],
+        [rooted("shell", extra.output, "/task/wt")],
         inherited,
       ).map((c) => c.name),
     ).toEqual(["shell"]);

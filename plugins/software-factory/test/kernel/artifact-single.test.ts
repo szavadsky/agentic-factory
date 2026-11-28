@@ -93,7 +93,13 @@ describe("artifact single location", () => {
 async function writesNoArtifactContentAtTwoPathsPart1(
   goal: ReturnType<typeof makeGoal>,
 ) {
-  const store = createFolderStore(goal.goalDir, undefined, {});
+  const store = createFolderStore(
+    goal.goalDir,
+    undefined,
+    {},
+    undefined,
+    goal.recordsDir,
+  );
   await store.ensureLayout();
   await postSteer(store, "s1", STEER);
 

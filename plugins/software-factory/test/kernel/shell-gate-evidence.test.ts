@@ -48,8 +48,8 @@ function testScriptExitsNonZero() {
       expect(isInfraCheck(run!)).toBe(false);
       expect(run!.details).toMatchObject({
         roots: [root],
-        truncated: false,
       });
+      expect(run!.details).not.toHaveProperty("truncated");
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -323,7 +323,11 @@ function testScriptGateTimeoutInfra() {
         (r) => r.slug === "hang-task" && r.step === "checks",
       );
       expect(checks?.ok).toBe(false);
-      expect(checks?.checks?.[0]?.details).toMatchObject({ kind: "infra" });
+      expect(checks?.checks?.[0]?.details).toMatchObject({
+        kind: "infra",
+        load: { start: expect.any(Number), end: expect.any(Number) },
+        runningGates: { start: expect.any(Number), end: expect.any(Number) },
+      });
       const state = derive(
         await runtime.store.listTasks(),
         records,

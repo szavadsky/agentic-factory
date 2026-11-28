@@ -1,21 +1,40 @@
-/** Plan-check deliverable validation: follow-up slugs in the plans, concern ids open. */
+/** Plan-check deliverable validation: follow-up slugs in the plans, concern ids open, in the goal records layout and outside it. */
 
 import fs from "node:fs";
 import path from "node:path";
 import { openConcernIds } from "../../kernel/context-pack.js";
 import { validatePlanCheck } from "../../kernel/plan-check.js";
 import { existingPlans, registeredPlans } from "../../kernel/plan-file.js";
-import { createFolderStore, recordDirName } from "../../kernel/store.js";
+import {
+  createFolderStore,
+  recordDirName,
+  recordsGoalDir,
+} from "../../kernel/store.js";
 import type { Outcome, ProcessConfig } from "../../kernel/types.js";
 
 /**
- * The plans a record outcome was delivered against. Records live at
- * `<goal>/records/<record>/outcome.yaml`; the goal plan's register names every
- * active plan. A file outside a goal layout has no plan to check against.
+ * The records and goal directories an outcome in a record directory belongs to.
+ * Outside a record directory (or when the records tree maps to no goal) returns
+ * undefined.
  */
-function recordPlans(abs: string): string[] {
+async function recordLocation(
+  abs: string,
+): Promise<{ recordsDir: string; goalDir: string } | undefined> {
   const recordDir = path.dirname(abs);
-  const goalDir = path.dirname(path.dirname(recordDir));
+  if (!fs.existsSync(path.join(recordDir, "started.yaml"))) return undefined;
+  const recordsDir = path.dirname(recordDir);
+  const goalDir = await recordsGoalDir(recordsDir);
+  if (!goalDir) return undefined;
+  return { recordsDir, goalDir };
+}
+
+/**
+ * The plans a record outcome was delivered against. Records live under
+ * `<goal>/records/<record>/outcome.yaml` (older layout) or
+ * `<recordsRoot>/<goal>/<record>/outcome.yaml`; the goal plan's register names
+ * every active plan. A file outside a record has no plan to check against.
+ */
+function recordPlans(goalDir: string): string[] {
   return existingPlans(registeredPlans(goalDir)).map((plan) =>
     fs.readFileSync(plan.path, "utf8"),
   );
@@ -28,14 +47,15 @@ function recordPlans(abs: string): string[] {
  */
 async function recordOpenConcernIds(
   abs: string,
+  location: { recordsDir: string; goalDir: string },
   process: ProcessConfig,
-): Promise<Set<string> | undefined> {
-  const recordsDir = path.dirname(path.dirname(abs));
-  if (path.basename(recordsDir) !== "records") return undefined;
+): Promise<Set<string>> {
   const store = createFolderStore(
-    path.dirname(recordsDir),
+    location.goalDir,
     undefined,
     process.taskTypes ?? {},
+    undefined,
+    location.recordsDir,
   );
   const [records, tasks] = await Promise.all([
     store.listRecords(),
@@ -56,11 +76,13 @@ export async function planCheckFindings(
   outcome: Outcome,
   process: ProcessConfig,
 ): Promise<string[]> {
-  const plans = recordPlans(abs);
+  const location = await recordLocation(abs);
+  if (!location) return [];
+  const plans = recordPlans(location.goalDir);
   if (plans.length === 0) return [];
   const open =
     (outcome.planCheck?.concerns?.length ?? 0) > 0
-      ? await recordOpenConcernIds(abs, process)
+      ? await recordOpenConcernIds(abs, location, process)
       : undefined;
   return validatePlanCheck(plans, outcome, open);
 }

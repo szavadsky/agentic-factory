@@ -5,6 +5,8 @@
 
 export {
   concernSchema,
+  DEV_PIPELINE_OUTCOMES,
+  devPipelineOutcomeSchema,
   intentStatusEntrySchema,
   normalizeSlug,
   outcomeSchema,
@@ -19,10 +21,12 @@ export {
   replySchema,
   stallRouteEntrySchema,
   steerAnswerSchema,
+  steerRouteSchema,
   steerRouteEntrySchema,
 } from "./types/outcome.js";
 export type {
   Concern,
+  DevPipelineOutcome,
   IntentStatusEntry,
   ConcernId,
   Outcome,
@@ -59,6 +63,7 @@ export type {
   CauseKind,
   EpicState,
   GoalStatus,
+  OpenDevCicdConcern,
   PendingSignal,
   ReportDebt,
   ReportTask,
@@ -114,6 +119,7 @@ export type {
   RecordEnd,
   RecordStart,
   RecordStore,
+  RefMovePlan,
   RepairAsk,
   StepRecord,
   TaskStore,
@@ -127,11 +133,15 @@ export type {
   ArtifactLocation,
   ConfigBundle,
   ConfigFiles,
+  DeadAuthLegs,
   FallbackModelConfig,
   GateConfig,
   GoalPaths,
   GoalRoots,
   HarnessConfig,
+  InfraIncidentApplication,
+  InfraHandlingState,
+  InfraIncidentSource,
   KernelRuntime,
   ParkRouteConfig,
   ParkRoutes,
@@ -139,3 +149,8 @@ export type {
   RepoConfig,
   RunConfig,
 } from "./types/config.js";
+export type {
+  GoalRepoSet,
+  ManifestProject,
+  RepoManifest,
+} from "./types/repos.js";

@@ -2,6 +2,7 @@
 
 import path from "node:path";
 import { steerResponses } from "../mailbox/routes.js";
+import { bySeq } from "../record.js";
 import type { ArtifactStore, StepRecord } from "../types.js";
 import type { SteerLatency, SteerLeg } from "./types.js";
 
@@ -28,12 +29,6 @@ function eventTime(rec: StepRecord): number | undefined {
   return Number.isFinite(at) ? at : undefined;
 }
 
-function bySeq(records: readonly StepRecord[]): StepRecord[] {
-  return [...records].sort(
-    (a, b) => a.seq - b.seq || a.startedAt.localeCompare(b.startedAt),
-  );
-}
-
 /** Steer ids a mailbox queue names; the extension is not part of a steer's id. */
 async function queueIds(
   store: ArtifactStore,
@@ -50,7 +45,7 @@ function routeTimes(records: readonly StepRecord[]): {
 } {
   const routes = new Map<string, number>();
   const answers = new Map<string, number>();
-  for (const rec of bySeq(records)) {
+  for (const rec of [...records].sort(bySeq)) {
     if (rec.step !== "steer-routes" || rec.actor !== "script") continue;
     const routed = rec.outcome?.steerRoutes;
     if (!routed) continue;
@@ -70,7 +65,7 @@ function answerTimes(
   ids: readonly string[],
 ): Map<string, number> {
   const answers = new Map<string, number>();
-  for (const rec of bySeq(records)) {
+  for (const rec of [...records].sort(bySeq)) {
     if (!rec.outcome) continue;
     const at = eventTime(rec);
     if (at === undefined) continue;

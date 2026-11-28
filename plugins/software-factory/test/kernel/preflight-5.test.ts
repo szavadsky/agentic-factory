@@ -47,7 +47,8 @@ async function fixture(
   const base = path.basename(repo.dir);
   const run = runYaml
     .replaceAll("WORKTREE_ROOT", `../${base}-wt`)
-    .replaceAll("SESSIONS_DIR", `../${base}-sessions`);
+    .replaceAll("SESSIONS_DIR", `../${base}-sessions`)
+    .replaceAll("RECORDS_DIR", `../${base}-records`);
   repo.writeFile(
     ".factory/repo.yaml",
     repoYaml ??
@@ -216,7 +217,7 @@ function registerPreFlightPart39(): void {
   it("refuses session and worktree roots inside the repository", async () => {
     const f = await fixture(
       RUN_HEAD_NO_HIGHEST +
-        "sessions: { dir: .factory/sessions, keepRuns: 2, retention: short }\nworktreeRoot: .factory/worktrees\n",
+        "sessions: { dir: .factory/sessions, keepRuns: 2, retention: short }\nworktreeRoot: .factory/worktrees\nrecords: { dir: RECORDS_DIR }\n",
     );
     try {
       const err = await refusal(f.input);

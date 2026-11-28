@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import os from "node:os";
 import path from "node:path";
-import { packageRoot } from "../../src/kernel/config.js";
+import { loadConfigs, packageRoot } from "../../src/kernel/config.js";
 import { outcomeExampleVar } from "../../src/kernel/outcome-example.js";
 import { packPreparerOutcomeSchemaVar } from "../../src/kernel/pack-prep.js";
 import {
@@ -127,6 +127,7 @@ const ROLES: Record<string, Record<string, string>> = {
     front_pack: "/goal/iterations/3/context-pack.md",
     upscope_ask: "",
     worktree: "/worktrees/demo-tasks/alpha",
+    worktrees: "",
     resume_note: "",
     report_path: ".factory/spikes/alpha.md",
     env_notes: "",
@@ -141,6 +142,7 @@ const ROLES: Record<string, Record<string, string>> = {
   qa: {
     task_path: "/goal/tasks/alpha.md",
     worktree: "/worktrees/demo-tasks/alpha",
+    worktrees: "",
     base_hash: "abc1234",
     head_hash: "def5678",
     round: "1",
@@ -161,6 +163,7 @@ const ROLES: Record<string, Record<string, string>> = {
   reviewer: {
     task_path: "/goal/tasks/alpha.md",
     worktree: "/worktrees/demo-tasks/alpha",
+    worktrees: "",
     author: "implementer",
     base_hash: "abc1234",
     head_hash: "def5678",
@@ -191,6 +194,7 @@ const ROLES: Record<string, Record<string, string>> = {
   },
   steward: {
     worktree: "/worktrees/demo-tasks/alpha",
+    worktrees: "",
     branch: "factory-task/demo/alpha",
     integration_head: "abc1234def5678",
     conflicts: "conflict.txt",
@@ -341,6 +345,21 @@ describe("role prompts", () => {
     const rendered = library().render("architect", ROLES.architect!);
     expect(rendered.startsWith("You are the architect")).toBe(true);
   });
+
+  it("asks every level for what is achieved and what is of concern", () => {
+    const lib = library();
+    for (const [role, vars] of Object.entries(ROLES)) {
+      const rendered = lib.render(role, vars);
+      expect(rendered, role).toContain("What is achieved goes in");
+      expect(rendered, role).toContain("What is of concern goes in");
+      expect(rendered, role).toContain("Calibrate by who acts");
+      expect(rendered, role).toContain(
+        "A concern set that is mostly `fyi` is a log the next stage stops reading",
+      );
+      // The filled example a level copies models a concern someone acts on.
+      expect(rendered, role).toContain("calibration: architect");
+    }
+  });
 });
 
 describe("task scope fragment", () => {
@@ -365,6 +384,7 @@ describe("task scope fragment", () => {
 });
 
 describe("preset snapshots", () => {
+  const shippedPresets = loadConfigs(packageRoot).process.presets;
   for (const preset of ["autonomous", "principal", "detailed"]) {
     for (const role of ["architect", "subarchitect", "pm"]) {
       it(`renders ${role} with ${preset} preset`, () => {
@@ -374,17 +394,16 @@ describe("preset snapshots", () => {
           boundary: TEST_BOUNDARY,
           architecture: TEST_ARCHITECTURE,
           reminders: 1,
-          presets: {
-            autonomous: { calibration: "AUTO" },
-            principal: { calibration: "PRINCIPAL" },
-            detailed: { calibration: "DETAILED" },
-          },
+          presets: shippedPresets,
         };
         const run: RunConfig = {
           preset,
         } as RunConfig;
         const lib = loadPrompts(process, os.tmpdir(), { run });
         const rendered = lib.render(role, ROLES[role]!);
+        expect(rendered).toContain("What is achieved goes in");
+        expect(rendered).toContain("Record one only for a real limitation");
+        expect(rendered).toContain(`Human involvement (\`${preset}\`):`);
         expect(rendered).toMatchSnapshot(`${role}-${preset}`);
       });
     }
@@ -397,21 +416,21 @@ describe("preset snapshots", () => {
  * lower a ceiling when its prompt shrinks.
  */
 const ROLE_BYTE_BUDGETS: Record<string, number> = {
-  architect: 13004,
-  subarchitect: 11110,
-  front: 6618,
-  pm: 16516,
-  implementer: 7349,
-  qa: 8603,
-  reviewer: 9625,
-  digest: 4446,
-  steward: 4313,
-  intent: 3772,
-  "plan-checker": 8254,
-  "pack-preparer": 5393,
-  scout: 3570,
-  "review-architect": 12590,
-  "architect-review-return": 4749,
+  architect: 14179,
+  subarchitect: 12249,
+  front: 7755,
+  pm: 17709,
+  implementer: 8505,
+  qa: 9750,
+  reviewer: 10763,
+  digest: 5581,
+  steward: 5452,
+  intent: 4911,
+  "plan-checker": 9459,
+  "pack-preparer": 5970,
+  scout: 4709,
+  "review-architect": 13809,
+  "architect-review-return": 5888,
 };
 
 describe("prompt debloat budgets", () => {

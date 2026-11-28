@@ -1,7 +1,23 @@
 /** Merge and kept-land result shapes. */
 
 import type { CheckResult } from "../../core/checks/types.js";
-import type { StepRecord } from "../types.js";
+import type { GoalPaths, RefMovePlan, StepRecord } from "../types.js";
+
+export interface MergeSquash {
+  paths: GoalPaths;
+  scratch: string;
+  head: string;
+  commit: string;
+}
+
+export interface MergePlan {
+  squashes: MergeSquash[];
+  /** Every repo's scratch by repo root; changed repos at their squash commits. */
+  scratches: ReadonlyMap<string, string>;
+  gateCwd: string;
+  refMoves: RefMovePlan[];
+  commit: string;
+}
 
 export interface MergeResult {
   infra?: { kind: "infra"; cause: string; details?: string };

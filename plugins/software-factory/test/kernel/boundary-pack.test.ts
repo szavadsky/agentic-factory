@@ -7,13 +7,14 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
+import { SECTION_HEADINGS } from "../../src/kernel/context-pack/append.js";
 import {
   contextDataRelPath,
   contextPackRelPath,
+  PACK_SECTIONS,
 } from "../../src/kernel/context-pack.js";
 import { PACK_PREP_STEP } from "../../src/kernel/pack-prep.js";
 import { scriptMeta } from "../../src/kernel/record.js";
-import { createFolderStore } from "../../src/kernel/store.js";
 import {
   cleanup,
   launch,
@@ -21,6 +22,7 @@ import {
   outcome,
   scriptDigest,
   simpleTask,
+  storeOf,
   writePlan,
   writeTask,
 } from "./e2e-helpers.js";
@@ -28,6 +30,7 @@ import { cause, causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
+  scriptPackPreparer,
   setupFlowRepo,
   whenTurn,
   writeTask as writeRuntimeTask,
@@ -76,6 +79,7 @@ async function listsStartedWithoutEndRecordsAsPart1(
     ctx.writeOutcome(outcome({ summary: "no tasks to file" }));
     return fakeTurnResult(req);
   });
+  scriptPackPreparer(harness, ["paths", "openRecords"]);
 
   const runPath = runtime.configs.files?.run;
   expect(runPath).toBe(path.join(repo.dir, ".factory/run.yaml"));
@@ -106,7 +110,7 @@ async function listsStartedWithoutEndRecordsAsPart2(
 async function neverTruncatesStatusTableHundredPart1(
   goal: ReturnType<typeof makeGoal>,
 ) {
-  const store = createFolderStore(goal.goalDir, undefined, {});
+  const store = storeOf(goal);
   const slugs: string[] = [];
   for (let i = 0; i < 100; i++) {
     const slug = `bulk-${String(i).padStart(3, "0")}`;
@@ -130,14 +134,11 @@ async function neverTruncatesStatusTableHundredPart1(
     ctx.writeOutcome(outcome({ summary: "no tasks to file" }));
     return fakeTurnResult(req);
   });
+  scriptPackPreparer(harness, PACK_SECTIONS);
 
   await launch(goal.repo, harness);
 
-  const records = await createFolderStore(
-    goal.goalDir,
-    undefined,
-    {},
-  ).listRecords();
+  const records = await storeOf(goal).listRecords();
   const architect = records.find((r) => r.step === "architect");
   expect(architect).toBeDefined();
   const pack = fs.readFileSync(
@@ -255,7 +256,7 @@ async function fallsBackScriptRenderRecordsGlitchPart2(
   );
 }
 
-async function hasPreparerReturnBriefsPart1(
+async function hasPreparerReturnFullSectionsPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
   goal: string,
 ) {
@@ -265,7 +266,6 @@ async function hasPreparerReturnBriefsPart1(
   fs.writeFileSync(path.join(runtime.store.goalDir, "plan.md"), PLAN, "utf8");
   const packRel = contextPackRelPath(2);
   const dataRel = contextDataRelPath(2);
-  const brief = "the code map names src/kernel only this iteration";
   const divergentPack = "# Prepared pack\n\n## Paths\n- plan: /goal/plan.md\n";
   const wasteRecord = "records/00001-i1-waste-turn-implement-r1";
   fs.mkdirSync(path.join(runtime.store.goalDir, "iterations/1"), {
@@ -295,8 +295,8 @@ async function hasPreparerReturnBriefsPart1(
       );
       ctx.writeOutcome(
         outcome({
-          summary: "prepared the briefs",
-          packBriefs: [{ section: "codeMap", summary: brief }],
+          summary: "prepared the full sections",
+          packFullSections: ["codeMap"],
         }),
       );
       return fakeTurnResult(req);
@@ -304,37 +304,35 @@ async function hasPreparerReturnBriefsPart1(
     { when: whenTurn({ step: PACK_PREP_STEP }) },
   );
 
-  return { harness, runtime, packRel, dataRel, brief, divergentPack, state };
+  return { harness, runtime, packRel, dataRel, divergentPack, state };
 }
 
-function expectBriefedPack(
+function expectPreparedPack(
   pack: string,
   scope: {
-    brief: string;
     dataPath: string;
     divergentPack: string;
-    planPath: string;
   },
 ): void {
   expect(pack).toContain("# Context pack — goal demo, iteration 2");
-  expect(pack).toContain("## Task status");
-  expect(pack).toContain(`- plan (architect edits this): ${scope.planPath}`);
-  expect(pack).toContain(`- ${scope.brief}`);
-  expect(pack).toContain(`- full: ${scope.dataPath} (#codeMap)`);
+  // The one listed section is pasted whole, so its pointer disappears.
+  expect(pack).toContain("## Code map (shallow; read paths directly)");
+  expect(pack).not.toContain("(#codeMap)");
+  // Every unlisted section keeps its summary and pointer.
+  expect(pack).toContain(`- full: ${scope.dataPath} (#paths)`);
+  expect(pack).toContain(`- full: ${scope.dataPath} (#tasks)`);
   expect(pack).not.toContain(scope.divergentPack);
 }
 
-async function hasPreparerReturnBriefsPart2(
-  scope: Awaited<ReturnType<typeof hasPreparerReturnBriefsPart1>>,
+async function hasPreparerReturnFullSectionsPart2(
+  scope: Awaited<ReturnType<typeof hasPreparerReturnFullSectionsPart1>>,
 ) {
-  const { harness, runtime, packRel, brief, divergentPack, state, dataRel } =
-    scope;
+  const { harness, runtime, packRel, divergentPack, state, dataRel } = scope;
   const dataPath = path.join(runtime.store.goalDir, dataRel);
-  const planPath = path.join(runtime.store.goalDir, "plan.md");
-  const expected = { brief, dataPath, divergentPack, planPath };
+  const expected = { dataPath, divergentPack };
   harness.script(
     (req, ctx) => {
-      expectBriefedPack(
+      expectPreparedPack(
         fs.readFileSync(path.join(runtime.store.goalDir, packRel), "utf8"),
         expected,
       );
@@ -366,11 +364,11 @@ async function hasPreparerReturnBriefsPart2(
     path.join(runtime.store.goalDir, packRel),
     "utf8",
   );
-  expectBriefedPack(pack, expected);
-  expect(pack).toContain("## Waste (previous iteration summary)");
+  expectPreparedPack(pack, expected);
+  expect(pack).toContain(`- full: ${dataPath} (#previousWaste)`);
   expect(state.prepPrompt).toContain("You prepare the context pack");
   expect(state.prepPrompt).toContain(dataPath);
-  expect(state.prepPrompt).toContain("packBriefs:");
+  expect(state.prepPrompt).toContain("packFullSections:");
   expect(state.prepPrompt).not.toContain("context pack to write");
   const records = await runtime.store.listRecords();
   const prep = records.find(
@@ -381,8 +379,8 @@ async function hasPreparerReturnBriefsPart2(
   return { ...scope, records, prep };
 }
 
-async function hasPreparerReturnBriefsPart3(
-  scope: Awaited<ReturnType<typeof hasPreparerReturnBriefsPart2>>,
+async function hasPreparerReturnFullSectionsPart3(
+  scope: Awaited<ReturnType<typeof hasPreparerReturnFullSectionsPart2>>,
 ) {
   const { prep, records } = scope;
   expect(prep?.outcome?.status).toBe("done");
@@ -410,11 +408,7 @@ function registerBoundaryContextPackPart1(): void {
 
       await launch(goal.repo, harness);
 
-      const records = await createFolderStore(
-        goal.goalDir,
-        undefined,
-        {},
-      ).listRecords();
+      const records = await storeOf(goal).listRecords();
       const architect = records.find((r) => r.step === "architect");
       expect(architect).toBeDefined();
       const packPath = path.join(goal.goalDir, contextPackRelPath(1));
@@ -439,12 +433,12 @@ function registerBoundaryContextPackPart1(): void {
 }
 
 function registerBoundaryContextPackPart2(): void {
-  it("renders the index the preparer briefed from the full status data", async () => {
+  it("renders the index the preparer prepared from the full status data", async () => {
     const { repo, goal } = setupFlowRepo();
     try {
-      const scope1 = await hasPreparerReturnBriefsPart1(repo, goal);
-      const scope2 = await hasPreparerReturnBriefsPart2(scope1);
-      await hasPreparerReturnBriefsPart3(scope2);
+      const scope1 = await hasPreparerReturnFullSectionsPart1(repo, goal);
+      const scope2 = await hasPreparerReturnFullSectionsPart2(scope1);
+      await hasPreparerReturnFullSectionsPart3(scope2);
     } finally {
       cleanupFlowRepo(repo);
     }

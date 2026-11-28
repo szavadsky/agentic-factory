@@ -1,7 +1,7 @@
 import { expect } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { expectDispatch } from "./e2e-helpers.js";
+import { expectDispatch, recordsDirForGoal } from "./e2e-helpers.js";
 import {
   FakeHarness,
   type FakeTurnHandler,
@@ -9,6 +9,8 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import type { TurnRequest } from "../../src/harness/types.js";
+import { createFolderStore } from "../../src/kernel/store.js";
+import type { ArtifactStore } from "../../src/kernel/types.js";
 import { createDrainController } from "../../src/kernel/signals.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 
@@ -95,6 +97,17 @@ export function setupRepo(): {
   );
   fs.writeFileSync(path.join(goalDir, "class.yaml"), "class: bigger\n", "utf8");
   return { repo, goalDir, taskDir: path.join(goalDir, "tasks") };
+}
+
+/** A goal store reading the records root the goal's run config resolves. */
+export function goalStore(goalDir: string): ArtifactStore {
+  return createFolderStore(
+    goalDir,
+    undefined,
+    {},
+    undefined,
+    recordsDirForGoal(goalDir),
+  );
 }
 
 export function silenceWarn(): () => void {
@@ -204,18 +217,6 @@ export function digestScoutTurn(
     ctx.writeOutcome(outcome({ summary: "digest scout done" }));
     return fakeTurnResult(req);
   };
-}
-
-/** Adds a role alias to the run config, e.g. the digest scout a resume needs. */
-export function addAlias(repo: TmpRepo, name: string, model: string): void {
-  const file = path.join(repo.dir, ".factory/run.yaml");
-  const text = fs.readFileSync(file, "utf8");
-  const next = text.replace(
-    "  steward: { harness: fake, model: fake-steward }",
-    `  steward: { harness: fake, model: fake-steward }\n  ${name}: { harness: fake, model: ${model} }`,
-  );
-  expect(next).not.toBe(text);
-  fs.writeFileSync(file, next, "utf8");
 }
 
 export async function drainedAfterAlpha(): Promise<{

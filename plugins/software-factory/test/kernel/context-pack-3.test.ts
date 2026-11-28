@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import {
   forwardedConcerns,
   goalDebtRecords,
+  PACK_SECTIONS,
   recordsForAudience,
   renderContextPack,
   shallowCodeMap,
@@ -72,7 +73,6 @@ function listsEveryOpenDebtIdDropsClosedOnePart2(
     checkout: "/wt/demo",
     integrationBranch: "factory/demo",
     headHash: "abcdef1234567890",
-    recordsDir: "/goal/records",
     tasksDir: "/goal/tasks",
     tasks,
     state: derive(tasks, records),
@@ -81,6 +81,7 @@ function listsEveryOpenDebtIdDropsClosedOnePart2(
     gates: [],
     forwarded: forwardedConcerns(records),
     debts,
+    fullSections: PACK_SECTIONS,
   });
   const register = pack.slice(pack.indexOf("## Debt register"));
   expect(register).toContain("own one by citing its id in a plan bullet");
@@ -158,7 +159,6 @@ function routesTaskDebtOnlyEpicSDebtPart2(
       checkout: "/wt/demo",
       integrationBranch: "factory/demo",
       headHash: "abcdef1234567890",
-      recordsDir: "/goal/records",
       tasksDir: "/goal/tasks",
       tasks: epic ? chained.filter((task) => task.epic === epic) : chained,
       state,
@@ -167,6 +167,7 @@ function routesTaskDebtOnlyEpicSDebtPart2(
       gates: [],
       forwarded: [],
       debts: debtsFor(epic),
+      fullSections: PACK_SECTIONS,
     });
 
   const top = packFor();
@@ -348,7 +349,6 @@ function keepsEveryTaskReviewDebtListedPart3(
       checkout: "/wt/demo",
       integrationBranch: "factory/demo",
       headHash: "abcdef1234567890",
-      recordsDir: "/goal/records",
       tasksDir: "/goal/tasks",
       tasks,
       state: derive(tasks, records),
@@ -357,6 +357,7 @@ function keepsEveryTaskReviewDebtListedPart3(
       gates: [],
       forwarded: forwardedConcerns(records),
       debts,
+      fullSections: PACK_SECTIONS,
     });
     return pack.slice(pack.indexOf("## Debt register"));
   };

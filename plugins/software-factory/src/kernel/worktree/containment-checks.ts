@@ -1,15 +1,17 @@
 /** Containment breaches: integration, store commits, outside writes and task branches. */
 
+import path from "node:path";
+import { repositoryId } from "../config/paths.js";
 import { git } from "../../core/git/exec.js";
-import type { StatusEntry } from "../../core/git/status.js";
-import { STORE_COMMIT_TRAILER } from "../store-backend.js";
-import { sealedRecordDirs } from "../store.js";
+import { hasStoreCommitTrailer } from "../store-backend.js";
 import { makeCause } from "../cause.js";
+import { stopFilePath } from "../launch-bounds.js";
 import type { KernelRuntime, StepRecord } from "../types.js";
 import type {
   ContainmentOptions,
   ContainmentSnapshot,
-  WorktreeState,
+  MoveExplained,
+  RepoWorktreeState,
 } from "./types.js";
 import {
   appendContainmentIncident,
@@ -17,14 +19,22 @@ import {
   artifactState,
   checkoutWritesAt,
   openCheckoutWrites,
-  recordsInFlight,
-  statusOutsideArtifacts,
-  statusWithoutPaths,
+  outsideWorktreesState,
   steerTurnWroteDuring,
   summarizePaths,
   worktreeState,
 } from "./containment-state.js";
 import { integrationHead } from "./checkout.js";
+import {
+  combinedOutsideBreaches,
+  integrationBreaches,
+  outsideBreaches,
+  repoCheckoutStates,
+  repoRootForWorktree,
+  repoRootStates,
+  taskWorktreeSet,
+} from "./containment-repos.js";
+import { taskSlugForWorktree } from "./names.js";
 
 /**
  * The worktree a turn runs in is the only place it may change (implementer.md).
@@ -33,125 +43,83 @@ import { integrationHead } from "./checkout.js";
  * not attributed here. The main checkout belongs to the operator and is out of
  * scope. Taken before the turn; the settle proves the rest equal.
  */
+function stopIgnoreSet(runtime: KernelRuntime): Set<string> | undefined {
+  const rel = path
+    .relative(runtime.paths.goalDir, stopFilePath(runtime))
+    .split(path.sep)
+    .join("/");
+  if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel)) {
+    return undefined;
+  }
+  return new Set([rel]);
+}
+
 export async function containmentSnapshot(
   runtime: KernelRuntime,
   taskWorktree: string,
   opts: ContainmentOptions = {},
 ): Promise<ContainmentSnapshot> {
-  const branch = await git(
-    taskWorktree,
-    ["rev-parse", "--abbrev-ref", "HEAD"],
-    { allowFail: true },
-  );
-  // Records read before the stamp and the walk: a sibling close whose files
-  // land after the walk then still reads as open (in flight), never as a
-  // closed record whose concurrent write would be blamed on the turn.
   const boundary = opts.mode === "boundary";
-  const records = boundary ? [] : await runtime.store.listRecords();
   const at = new Date().toISOString();
   const artifacts = boundary
     ? new Map<string, string>()
-    : artifactState(runtime.paths.goalDir);
-  const integration = await integrationHead(runtime);
-  const root = await worktreeState(runtime.paths.repoRoot);
-  const checkout = await worktreeState(runtime.paths.goalCheckout);
+    : artifactState(runtime.paths.goalDir, stopIgnoreSet(runtime));
+  const worktreePaths = taskWorktreeSet(runtime, taskWorktree);
+  const worktrees: RepoWorktreeState[] = [];
+  for (const worktree of worktreePaths) {
+    worktrees.push({
+      repoRoot: repoRootForWorktree(runtime, worktree),
+      path: worktree,
+      ...(await worktreeState(worktree)),
+    });
+  }
+  const primaryWorktree =
+    worktrees.find(
+      (worktree) => path.resolve(worktree.path) === path.resolve(taskWorktree),
+    ) ?? worktrees[0]!;
+  const roots = await repoRootStates(runtime);
+  const root =
+    roots.find(
+      (entry) =>
+        path.resolve(entry.repoRoot) === path.resolve(runtime.paths.repoRoot),
+    ) ?? roots[0]!;
+  const checkouts = await repoCheckoutStates(runtime);
+  const primaryCheckout =
+    checkouts.find(
+      (entry) =>
+        path.resolve(entry.path) === path.resolve(runtime.paths.goalCheckout),
+    ) ?? checkouts[0];
+  const combinedPath =
+    worktreePaths.length > 1 ? path.dirname(worktreePaths[0]!) : undefined;
   return {
-    branch: branch.stdout.trim(),
+    branch: primaryWorktree.branch,
     at,
-    inFlight: recordsInFlight(records, at),
-    maxSeq: records.reduce((max, r) => Math.max(max, r.seq), 0),
-    sealed: sealedRecordDirs(records),
     artifacts,
-    integration,
+    integration:
+      primaryCheckout?.integration ?? (await integrationHead(runtime)),
     root,
-    checkout,
+    checkout: primaryCheckout?.state ?? {
+      branch: "",
+      head: "",
+      entries: [],
+    },
+    worktrees,
+    roots,
+    checkouts,
+    ...(combinedPath === undefined
+      ? {}
+      : {
+          combined: {
+            path: combinedPath,
+            outside: outsideWorktreesState(combinedPath, worktreePaths),
+          },
+        }),
   };
-}
-
-/** True when a head move is the store's landing or a merge already on file. */
-type MoveExplained = (commit: string) => Promise<boolean>;
-
-/** Breaches for a checkout/integration head move no merge record explains. */
-async function integrationBreaches(
-  snapshot: ContainmentSnapshot,
-  checkout: WorktreeState,
-  integration: string,
-  mergeExplains: (commit: string) => boolean,
-  explained: MoveExplained,
-  goalCheckout: string,
-  writes: { before: ReadonlySet<string>; now: ReadonlySet<string> },
-): Promise<string[]> {
-  const breaches: string[] = [];
-  if (checkout.branch !== snapshot.checkout.branch) {
-    breaches.push(
-      `HEAD is on "${checkout.branch || "detached"}" in the integration checkout ${goalCheckout}`,
-    );
-    return breaches;
-  }
-  // An intent turn's declared source is not the task's write, so both the
-  // before and after status drop that exact entry before they are compared.
-  const status = statusWithoutPaths(checkout.entries, writes.now);
-  const beforeStatus = statusWithoutPaths(
-    snapshot.checkout.entries,
-    writes.before,
-  );
-  const moved = (commit: string) => mergeExplains(commit) || explained(commit);
-  if (checkout.head !== snapshot.checkout.head) {
-    const head = checkout.head.slice(0, 10);
-    if (!(await moved(checkout.head))) {
-      if (!sameStatus(status, beforeStatus)) {
-        breaches.push(
-          `integration branch moved outside the merge queue in ${goalCheckout}: HEAD is ${head}`,
-        );
-      } else {
-        breaches.push(
-          `commit on the integration checkout ${goalCheckout}: HEAD moved to ${head}`,
-        );
-      }
-    } else if (integration !== checkout.head && !(await moved(integration))) {
-      breaches.push(
-        `integration branch moved outside the merge queue: HEAD is ${integration.slice(0, 10)}`,
-      );
-    }
-    return breaches;
-  }
-  if (integration !== snapshot.integration) {
-    if (!(await moved(integration))) {
-      breaches.push(
-        `integration branch moved outside the merge queue: HEAD is ${integration.slice(0, 10)}`,
-      );
-    }
-    return breaches;
-  }
-  if (!sameStatus(status, beforeStatus)) {
-    breaches.push(`files changed outside the worktree in ${goalCheckout}`);
-  }
-  return breaches;
-}
-
-/** Two porcelain readings, compared entry for entry. */
-function sameStatus(
-  a: readonly StatusEntry[],
-  b: readonly StatusEntry[],
-): boolean {
-  return (
-    a.length === b.length &&
-    a.every((entry, i) => {
-      const other = b[i];
-      return (
-        other !== undefined &&
-        entry.code === other.code &&
-        entry.path === other.path &&
-        entry.from === other.from
-      );
-    })
-  );
 }
 
 /** True when a commit body carries the store's attribution trailer. */
 function storeAuthored(message: string): boolean {
-  const marker = `${STORE_COMMIT_TRAILER}: `;
-  return message.split("\n").some((line) => line.startsWith(marker));
+  return hasStoreCommitTrailer(message);
 }
 
 /** True when the commit changes at least one path and every path is declared. */
@@ -221,82 +189,40 @@ async function landingExplains(
   return seen > 0;
 }
 
-/**
- * True when every commit from the snapshot head to now is the store's own
- * write. A store commit stacked on an operator commit leaves that operator
- * commit in the range without the trailer, so the range is not exempt.
- */
-async function storeCommitsOnly(
-  repoRoot: string,
-  from: string,
-  to: string,
-): Promise<boolean> {
-  // A rewrite that leaves the snapshot head unreachable is never the store's.
-  const reachable = await git(
-    repoRoot,
-    ["merge-base", "--is-ancestor", from, to],
-    { allowFail: true },
-  );
-  if (reachable.code !== 0) return false;
-  const log = await git(
-    repoRoot,
-    ["log", "--format=%B%x00", `${from}..${to}`],
-    {
-      allowFail: true,
-    },
-  );
-  if (log.code !== 0) return false;
-  const commits = log.stdout.split("\0").filter((body) => body.trim() !== "");
-  return commits.length > 0 && commits.every(storeAuthored);
-}
-
-/** Operator moves in the repo root that a turn cannot have made. */
-async function outsideBreaches(
-  root: WorktreeState,
-  snapshot: ContainmentSnapshot,
-  runtime: KernelRuntime,
-): Promise<string[]> {
-  const outsideEntries = (state: WorktreeState) =>
-    statusOutsideArtifacts(
-      state.entries,
-      runtime.paths.repoRoot,
-      runtime.paths.artifacts.root,
-    );
-  // A same-repo artifact commit is the store's own write, not the operator's.
-  const storeCommit =
-    root.head !== snapshot.root.head &&
-    sameStatus(outsideEntries(root), outsideEntries(snapshot.root)) &&
-    (await storeCommitsOnly(
-      runtime.paths.repoRoot,
-      snapshot.root.head,
-      root.head,
-    ));
-  const outside: string[] = [];
-  if (!storeCommit && root.head !== snapshot.root.head) {
-    outside.push(`HEAD moved in ${runtime.paths.repoRoot}`);
-  }
-  if (!storeCommit && !sameStatus(root.entries, snapshot.root.entries)) {
-    outside.push(`files changed in ${runtime.paths.repoRoot}`);
-  }
-  return outside;
-}
-
-/** Text for the park cause when a turn left its worktree; undefined when contained. */
-/** The branch-identity breach, if the turn left its task branch. */
-async function taskBranchBreach(
+/** The branch-identity breaches, one per repo worktree that left its branch. */
+async function taskBranchBreaches(
   taskWorktree: string,
   expectedBranch: string,
   snapshot: ContainmentSnapshot,
-): Promise<string | undefined> {
-  const branch = await git(
-    taskWorktree,
-    ["rev-parse", "--abbrev-ref", "HEAD"],
-    { allowFail: true },
-  );
-  const now = branch.stdout.trim();
-  if (snapshot.branch === expectedBranch && now === expectedBranch)
-    return undefined;
-  return `HEAD is on "${now || "detached"}", not the task branch "${expectedBranch}"`;
+): Promise<string[]> {
+  const starts: RepoWorktreeState[] = snapshot.worktrees?.length
+    ? [...snapshot.worktrees]
+    : [
+        {
+          repoRoot: "",
+          path: taskWorktree,
+          branch: snapshot.branch,
+          head: "",
+          entries: [],
+        },
+      ];
+  const multiple = starts.length > 1;
+  const breaches: string[] = [];
+  for (const start of starts) {
+    const branch = await git(
+      start.path,
+      ["rev-parse", "--abbrev-ref", "HEAD"],
+      {
+        allowFail: true,
+      },
+    );
+    const now = branch.stdout.trim();
+    if (start.branch === expectedBranch && now === expectedBranch) continue;
+    breaches.push(
+      `HEAD is on "${now || "detached"}", not the task branch "${expectedBranch}"${multiple ? ` in ${start.path}` : ""}`,
+    );
+  }
+  return breaches;
 }
 
 /** Goal artifacts the turn wrote outside its worktree. */
@@ -309,10 +235,6 @@ function changedArtifactBreaches(
   if (artifacts === undefined || records === undefined) return [];
   const changed = artifactBreaches(snapshot.artifacts, artifacts, {
     at: snapshot.at,
-    maxSeq: snapshot.maxSeq,
-    inFlight: snapshot.inFlight,
-    sealed: snapshot.sealed,
-    records,
     declared: runtime.store.declaredWrites(),
     steerActive: steerTurnWroteDuring(
       records,
@@ -334,16 +256,20 @@ async function recordOutsideChanges(
   records: StepRecord[] | undefined,
   snapshot: ContainmentSnapshot,
 ): Promise<void> {
-  // The operator may commit or edit in the main checkout while a turn runs. The
+  // The operator may commit or edit in a main checkout while a turn runs. The
   // task cannot have made that change and must still merge; record it instead.
-  const root = await worktreeState(runtime.paths.repoRoot);
-  const outside = await outsideBreaches(root, snapshot, runtime);
+  const outside = await outsideBreaches(
+    await repoRootStates(runtime),
+    snapshot,
+    runtime,
+  );
   if (outside.length === 0) return;
   await appendContainmentIncident(
     runtime,
     taskWorktree,
     records,
     makeCause("outside-change", outside.join("; ")),
+    taskSlugForWorktree(runtime, taskWorktree),
   );
 }
 
@@ -355,7 +281,8 @@ async function recordOutsideChanges(
 function moveExplanations(
   runtime: KernelRuntime,
   records: StepRecord[] | undefined,
-  snapshot: ContainmentSnapshot,
+  from: string,
+  cwd: string,
   writes: ReadonlySet<string>,
 ): {
   mergeExplains: (commit: string) => boolean;
@@ -381,13 +308,7 @@ function moveExplanations(
   return {
     mergeExplains,
     explained: (commit) =>
-      landingExplains(
-        runtime.paths.goalCheckout,
-        snapshot.checkout.head,
-        commit,
-        recordedCommits,
-        writes,
-      ),
+      landingExplains(cwd, from, commit, recordedCommits, writes),
   };
 }
 
@@ -401,9 +322,10 @@ async function goalSurfaceBreaches(
   snapshot: ContainmentSnapshot,
   boundary: boolean,
 ): Promise<{ breaches: string[]; records: StepRecord[] }> {
-  const checkout = await worktreeState(runtime.paths.goalCheckout);
-  const integration = await integrationHead(runtime);
-  const artifacts = boundary ? undefined : artifactState(runtime.paths.goalDir);
+  const checkouts = await repoCheckoutStates(runtime);
+  const artifacts = boundary
+    ? undefined
+    : artifactState(runtime.paths.goalDir, stopIgnoreSet(runtime));
   const records = await runtime.store.listRecords();
   // A boundary turn holds the merge lock, so no merge can move the checkout
   // while it runs: a move only its own merge or intent record explains is the
@@ -412,31 +334,50 @@ async function goalSurfaceBreaches(
     before: checkoutWritesAt(records, snapshot.at),
     now: openCheckoutWrites(records, new Date().toISOString()),
   };
-  const { mergeExplains, explained } = moveExplanations(
-    runtime,
-    records,
-    snapshot,
-    writes.now,
-  );
   const breaches = await changedArtifactBreaches(
     runtime,
     snapshot,
     boundary ? undefined : records,
     artifacts,
   );
-  // The merge queue moves this checkout's HEAD and resets it; a move recorded
+  // The merge queue moves each checkout's HEAD and resets it; a move recorded
   // as a merge or the intent turn's commit is the queue's, not the turn's.
-  breaches.push(
-    ...(await integrationBreaches(
-      snapshot,
-      checkout,
-      integration,
-      mergeExplains,
-      explained,
-      runtime.paths.goalCheckout,
-      writes,
-    )),
-  );
+  for (const now of checkouts) {
+    const start =
+      snapshot.checkouts?.find(
+        (entry) => path.resolve(entry.path) === path.resolve(now.path),
+      ) ??
+      (path.resolve(now.path) === path.resolve(runtime.paths.goalCheckout)
+        ? {
+            repoRoot: now.repoRoot,
+            path: now.path,
+            state: snapshot.checkout,
+            integration: snapshot.integration,
+          }
+        : undefined);
+    if (!start) continue;
+    const { mergeExplains, explained } = moveExplanations(
+      runtime,
+      records,
+      start.state.head,
+      now.path,
+      writes.now,
+    );
+    const label =
+      path.resolve(now.path) === path.resolve(runtime.paths.goalCheckout)
+        ? ""
+        : `${repositoryId(now.repoRoot)}: `;
+    breaches.push(
+      ...(await integrationBreaches(
+        start,
+        now,
+        mergeExplains,
+        explained,
+        writes,
+        label,
+      )),
+    );
+  }
   return { breaches, records };
 }
 
@@ -447,13 +388,12 @@ export async function containmentViolation(
   snapshot: ContainmentSnapshot,
   opts: ContainmentOptions = {},
 ): Promise<string | undefined> {
-  const breaches: string[] = [];
-  const branchBreach = await taskBranchBreach(
+  const breaches = await taskBranchBreaches(
     taskWorktree,
     expectedBranch,
     snapshot,
   );
-  if (branchBreach) breaches.push(branchBreach);
+  breaches.push(...combinedOutsideBreaches(snapshot));
 
   const boundary = opts.mode === "boundary";
   const surface = await goalSurfaceBreaches(runtime, snapshot, boundary);

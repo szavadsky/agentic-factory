@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
+import { derive } from "../../src/kernel/derive.js";
+import { executeTaskAction } from "../../src/kernel/flow.js";
 import { Repo } from "../../src/core/git/repo.js";
 import {
   type FakeHarness,
@@ -13,7 +15,9 @@ import {
   resolveGoalPaths,
   toLimits,
 } from "../../src/kernel/config.js";
+import { loadInfraHandling } from "../../src/kernel/infra-handling.js";
 import { writePriceCache } from "../../src/kernel/openrouter.js";
+import { PACK_PREP_STEP } from "../../src/kernel/pack-prep.js";
 import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
 import type { PriceTable } from "../../src/kernel/pricing.js";
 import { loadPrompts } from "../../src/kernel/prompts.js";
@@ -88,6 +92,7 @@ export interface FlowRepoOptions {
 export interface FlowRepo {
   repo: TmpRepo;
   goalDir: string;
+  recordsDir: string;
   goal: string;
 }
 
@@ -104,6 +109,20 @@ export function outcome(patch: Record<string, unknown> = {}): Outcome {
     forward: [],
     ...patch,
   } as Outcome;
+}
+
+/** The pack preparer's only decision: the sections this iteration pastes whole. */
+export function scriptPackPreparer(
+  harness: FakeHarness,
+  fullSections: readonly string[],
+): void {
+  harness.script(
+    (req, ctx) => {
+      ctx.writeOutcome(outcome({ packFullSections: fullSections }));
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ step: PACK_PREP_STEP }) },
+  );
 }
 
 /**
@@ -140,6 +159,11 @@ const DEFAULT_ALIASES: NonNullable<FlowRepoOptions["aliases"]> = {
   "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
   "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
 };
+
+/** The records root a goal resolves to under the test repository config. */
+function recordsDirOf(repo: TmpRepo, goal: string): string {
+  return resolveGoalPaths(loadConfigs(repo.dir), repo.dir, goal).recordsDir;
+}
 
 export function setupFlowRepo(opts: FlowRepoOptions = {}): FlowRepo {
   const goal = opts.goal ?? "demo";
@@ -230,7 +254,7 @@ export function setupFlowRepo(opts: FlowRepoOptions = {}): FlowRepo {
   if (typeof opts.classYaml === "string") {
     fs.writeFileSync(path.join(goalDir, "class.yaml"), opts.classYaml, "utf8");
   }
-  return { repo, goalDir, goal };
+  return { repo, goalDir, recordsDir: recordsDirOf(repo, goal), goal };
 }
 
 export async function makeRuntime(
@@ -249,14 +273,17 @@ export async function makeRuntime(
   const paths = resolveGoalPaths(configs, repo.dir, goal);
   const store = createArtifactStore(paths, configs.process.taskTypes);
   await store.ensureLayout();
+  const repoInstance = new Repo({
+    mainRoot: repo.dir,
+    worktreeRoot: paths.worktreeRoot,
+    identity: configs.repo.identity,
+  });
   const runtime: KernelRuntime = {
     paths,
     configs,
-    repo: new Repo({
-      mainRoot: repo.dir,
-      worktreeRoot: paths.worktreeRoot,
-      identity: configs.repo.identity,
-    }),
+    repo: repoInstance,
+    repos: [repoInstance],
+    repoPaths: [paths],
     store,
     harnesses: new Map(Object.entries(harnesses)),
     prompts: loadPrompts(configs.process, repo.dir, {
@@ -265,6 +292,8 @@ export async function makeRuntime(
     }),
     limits: toLimits(configs),
     exhaustedPools: new Map(),
+    failedTiers: new Set(),
+    infraHandling: await loadInfraHandling(paths.recordsDir),
     // Hermetic prices: the repo-local cache, never the network.
     priceSource: {
       cachePath: priceCachePath(repo.dir),
@@ -282,6 +311,33 @@ export async function writeTask(
   task: TaskFile,
 ): Promise<void> {
   await runtime.store.writeTask(task);
+}
+
+/**
+ * Runs a task's productive flow steps the way dispatch would, without the wave
+ * end: tests that need the head to move after the task's checks drive these
+ * first, then land a concurrent change.
+ */
+export async function runTaskSteps(
+  runtime: KernelRuntime,
+  file: TaskFile,
+  steps: readonly string[] = ["implement", "qa", "review"],
+): Promise<void> {
+  for (const step of steps) {
+    const state = derive(
+      await runtime.store.listTasks(),
+      await runtime.store.listRecords(),
+      runtime.configs.process.flows,
+    ).tasks[file.slug];
+    if (!state) throw new Error(`no derived state for ${file.slug}`);
+    await executeTaskAction(
+      runtime,
+      file,
+      { kind: "step", slug: file.slug, step, round: state.round },
+      1,
+      state,
+    );
+  }
 }
 
 export function goalCheckout(repo: TmpRepo, goal: string): string {

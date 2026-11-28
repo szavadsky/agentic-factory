@@ -5,6 +5,7 @@ import { dispatch } from "../../src/cli/dispatch.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { createDrainController } from "../../src/kernel/signals.js";
 import { createFolderStore } from "../../src/kernel/store.js";
+import { recordsDirForGoal } from "./e2e-helpers.js";
 import { scriptKernelRoleFallbacks } from "./fake-defaults.js";
 import { whenTurn } from "./s2-helpers.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
@@ -180,7 +181,13 @@ async function drainsAfterFirstSignalRaisedInsidePart2(
 
   // The signaled turn finished and recorded: it was not cancelled, its
   // review ran, and its merge landed. No other task has a record.
-  const store = createFolderStore(s.goalDir, undefined, {});
+  const store = createFolderStore(
+    s.goalDir,
+    undefined,
+    {},
+    undefined,
+    recordsDirForGoal(s.goalDir),
+  );
   const records = await store.listRecords();
 
   return { ...scope, inFlight, records };

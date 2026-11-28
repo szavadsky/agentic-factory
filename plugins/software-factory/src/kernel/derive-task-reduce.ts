@@ -4,6 +4,7 @@
  * the phase the caller acts on.
  */
 import { revisionStart, terminalFactFromRecords } from "./derive-task-facts.js";
+import { DEV_PIPELINE_STEP } from "./dev-cicd-types.js";
 import type {
   ReduceContext,
   ReduceState,
@@ -13,12 +14,14 @@ import {
   applyChecks,
   applyMerge,
   applyScriptFailure,
+  applySyncConflict,
 } from "./derive-task-gates.js";
 import { settleDag } from "./derive-task-dag.js";
 import {
   createReduceState,
   recordLaunch,
   routeResolve,
+  settleDecideBound,
 } from "./derive-task-state.js";
 import { applyAgentTurn } from "./derive-task-turn.js";
 import { raiseBudgetSignal } from "./derive-task-verdict.js";
@@ -31,7 +34,13 @@ import type {
 } from "./types.js";
 
 /** Script records that never move the phase or count a turn. */
-const FREE_STEPS = new Set(["merge-checks", "debt", "setup", "pm-validate"]);
+const FREE_STEPS = new Set([
+  "merge-checks",
+  "debt",
+  "setup",
+  "pm-validate",
+  DEV_PIPELINE_STEP,
+]);
 
 /** One record's rule: commit/base-advance facts, script phases, or an agent turn. */
 function applyRecord(
@@ -59,6 +68,10 @@ function applyRecord(
     ) {
       state.creationAdvance = { tree: rec.tree, headTree: rec.headTree };
     }
+    return;
+  }
+  if (rec.step === "sync") {
+    applySyncConflict(context, state, rec);
     return;
   }
   if (rec.step === "checks") {
@@ -115,6 +128,7 @@ function finishReduction(
     turns: state.turns,
     started,
     verdict: state.verdict,
+    decideCalls: state.decideCalls,
     commit: state.commit,
     park: terminal ? undefined : state.park,
     gateFix: terminal ? undefined : state.gateFix || undefined,
@@ -163,8 +177,10 @@ export function reduceTask(
     // A record that settles the flow on an acceptance step past its own call
     // bound raises the signal before the next dispatch, never a kernel park.
     raiseBudgetSignal(context, state);
+    settleDecideBound(context, state);
   }
   settleDag(context, state, owned);
   raiseBudgetSignal(context, state);
+  settleDecideBound(context, state);
   return finishReduction(state, terminal, started);
 }

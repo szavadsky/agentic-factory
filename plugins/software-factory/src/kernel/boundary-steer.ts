@@ -11,7 +11,11 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type { LiveAgents, SessionRef, SubagentInfo } from "../harness/types.js";
 import { missingPlanFinding, snapshotPlan } from "./architect-session.js";
 import { writeEpicPack } from "./boundary-consult.js";
-import { epicJobDone, parseRegister } from "./boundary-context.js";
+import {
+  epicJobDone,
+  epicTurnKind,
+  parseRegister,
+} from "./boundary-context.js";
 import type {
   ConsultFailure,
   EpicConsult,
@@ -95,7 +99,7 @@ interface SteeredHostingOpts {
   steers: ReadonlyMap<string, readonly Steer[]>;
 }
 
-/** Epics with a finished subarchitect consult and no closed job yet. */
+/** Active subarchitect epics with no closed job yet, first consult included. */
 function steeredRows(opts: SteeredHostingOpts): EpicRow[] | undefined {
   if (!fs.existsSync(opts.goalPlanFile.path)) return undefined;
   let register: { epics: EpicRow[] };
@@ -108,13 +112,7 @@ function steeredRows(opts: SteeredHostingOpts): EpicRow[] | undefined {
     (row) =>
       row.closed === undefined &&
       row.architect === "subarchitect" &&
-      !epicJobDone(opts.state, row.epic) &&
-      opts.records.some(
-        (record) =>
-          record.step === "subarchitect" &&
-          record.architect === row.epic &&
-          record.endedAt,
-      ),
+      !epicJobDone(opts.state, row.epic),
   );
   return rows.length > 0 ? rows : undefined;
 }
@@ -128,6 +126,7 @@ async function steeredConsult(
   epic: string,
 ): Promise<SteeredConsult> {
   const plan = resolvePlan(runtime.store.goalDir, { kind: "epic", epic });
+  const turn = epicTurnKind(opts.records, epic, opts.turn === "relaunch");
   const outcomePath = path.join(outcomeDir, `i${opts.iteration}-${epic}.yaml`);
   fs.rmSync(outcomePath, { force: true });
   // A live child reads its own epic's pack, not the top pack: the steer that
@@ -137,7 +136,7 @@ async function steeredConsult(
     epic,
     goalPlanFile: opts.goalPlanFile,
     records: opts.records,
-    turn: opts.turn,
+    turn,
     pass: "direction",
     tasks: opts.tasks,
     state: opts.state,
@@ -146,7 +145,7 @@ async function steeredConsult(
     ...(opts.digestPath ? { digestPath: opts.digestPath } : {}),
   });
   const prompt = runtime.prompts.render(target.prompt, {
-    turn: opts.turn,
+    turn,
     pass: "direction",
     iteration: String(opts.iteration),
     epic,
@@ -188,9 +187,10 @@ function steeredHostingBlock(
 }
 
 /**
- * Prepares the steered consults for the epics that already have a plan to
- * review. A malformed register is left to the post-turn parse, which turns it
- * into a finding; no child is launched for epics whose job is already done.
+ * Prepares the steered consults for every active epic, whether its first
+ * consult is due or it has one behind it. A malformed register is left to the
+ * post-turn parse, which turns it into a finding; no child is launched for
+ * epics whose job is already done.
  */
 export async function steeredHosting(
   runtime: KernelRuntime,

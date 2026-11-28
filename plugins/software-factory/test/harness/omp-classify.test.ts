@@ -24,6 +24,7 @@ describe("classifyOmpError", () => {
   classifyOmpErrorPart1();
   classifyOmpErrorPart2();
   classifyOmpErrorPart3();
+  classifyOmpErrorD10Table();
 });
 
 describe("classifyOmpStopReason", () => {
@@ -304,5 +305,68 @@ function classifyOmpErrorPart3() {
       cause: "overflow",
       details: "context length exceeded token=[redacted]",
     });
+  });
+}
+
+function classifyOmpErrorD10Table() {
+  const cases: ReadonlyArray<{
+    label: string;
+    error: Parameters<typeof classifyOmpError>[0];
+    cause: "overflow" | "quota";
+  }> = [
+    {
+      label: "insufficient context window",
+      error: { message: "insufficient context window" },
+      cause: "overflow",
+    },
+    {
+      label: "insufficient context length",
+      error: { message: "insufficient context length" },
+      cause: "overflow",
+    },
+    {
+      label: "exceeded your context window",
+      error: { message: "exceeded your context window" },
+      cause: "overflow",
+    },
+    {
+      label: "exceeded your token limit",
+      error: { message: "exceeded your token limit" },
+      cause: "overflow",
+    },
+    {
+      label: "prompt is too long with insufficient",
+      error: { message: "prompt is too long: insufficient headroom" },
+      cause: "overflow",
+    },
+    {
+      label: "429 carrying context window overflow",
+      error: { httpStatus: 429, message: "insufficient context window" },
+      cause: "overflow",
+    },
+    {
+      label: "insufficient balance",
+      error: { message: "insufficient balance" },
+      cause: "quota",
+    },
+    {
+      label: "insufficient quota",
+      error: { message: "insufficient quota" },
+      cause: "quota",
+    },
+    {
+      label: "429 free usage limit",
+      error: { httpStatus: 429, message: "Free usage limit reached" },
+      cause: "quota",
+    },
+    {
+      label: "billing limit",
+      error: { message: "billing hard limit reached" },
+      cause: "quota",
+    },
+  ];
+
+  it.each(cases)("D10: classifies $label as $cause", ({ error, cause }) => {
+    expect(classifyOmpError(error)).toMatchObject({ kind: "infra", cause });
   });
 }

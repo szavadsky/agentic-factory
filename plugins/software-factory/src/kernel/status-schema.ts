@@ -1,0 +1,208 @@
+/**
+ * The published status snapshot schema: `status.json` and `factory status
+ * --json|--yaml` answer one document, and `factory schemas` exports this shape.
+ */
+
+import { z } from "zod";
+import type { StatusDocument } from "./status-types.js";
+import {
+  causeSchema,
+  intentStatusEntrySchema,
+  steerRouteSchema,
+} from "./types.js";
+
+const goalStatusSchema = z.enum(["active", "done", "blocked"]);
+const taskStatusSchema = z.enum([
+  "pending",
+  "ready",
+  "running",
+  "merged",
+  "finished",
+  "parked",
+  "cancelled",
+]);
+const taskKindSchema = z.enum(["development", "spike"]);
+const concernKindSchema = z.enum(["debt", "risk", "uncertainty", "choice"]);
+const calibrationSchema = z.enum(["fyi", "architect", "owner"]);
+const steerStateSchema = z.enum(["waiting", "routed", "answered", "processed"]);
+
+const taskSchema = z
+  .object({
+    slug: z.string(),
+    title: z.string(),
+    status: taskStatusSchema,
+    kind: taskKindSchema,
+    epic: z.string().optional(),
+    round: z.number().int(),
+    turns: z.number().int(),
+    commit: z.string().optional(),
+    cause: causeSchema.optional(),
+    supersededBy: z.string().optional(),
+    record: z.string().optional(),
+  })
+  .strict();
+
+const debtSchema = z
+  .object({
+    id: z.string().optional(),
+    text: z.string(),
+    evidence: z.string().optional(),
+    calibration: calibrationSchema,
+    source: z.string(),
+    iteration: z.number().int(),
+    record: z.string().optional(),
+  })
+  .strict();
+
+const concernSchema = z
+  .object({
+    id: z.string().optional(),
+    slug: z.string().optional(),
+    step: z.string(),
+    round: z.number().int(),
+    kind: concernKindSchema,
+    calibration: calibrationSchema,
+    text: z.string(),
+    evidence: z.string().optional(),
+    record: z.string(),
+  })
+  .strict();
+
+const openConcernSchema = z
+  .object({
+    id: z.string().optional(),
+    kind: concernKindSchema,
+    calibration: calibrationSchema,
+    text: z.string(),
+    evidence: z.string().optional(),
+    source: z.string(),
+    record: z.string().optional(),
+  })
+  .strict();
+
+const steerSchema = z
+  .object({
+    id: z.string(),
+    state: steerStateSchema,
+    route: steerRouteSchema.optional(),
+    answer: z.string().optional(),
+    record: z.string().optional(),
+  })
+  .strict();
+
+const costSchema = z
+  .object({
+    turns: z.number().int(),
+    tokens: z.number().int(),
+    harnessCostUsd: z.number().nullable(),
+    listCostUsd: z.number().nullable(),
+    unpricedTurns: z.number().int(),
+  })
+  .strict();
+
+const workSchema = z
+  .object({
+    turns: z.number().int(),
+    edits: z.number().int(),
+    addedLines: z.number().int(),
+    removedLines: z.number().int(),
+    testRuns: z.number().int(),
+  })
+  .strict();
+
+const summarySchema = z
+  .object({
+    source: z.enum(["pm", "mechanical"]),
+    text: z.string(),
+    iteration: z.number().int(),
+    record: z.string().optional(),
+  })
+  .strict();
+
+const tasksSchema = z
+  .object({
+    open: z.array(taskSchema),
+    merged: z.array(taskSchema),
+    finished: z.array(taskSchema),
+    parked: z.array(taskSchema),
+    superseded: z.array(taskSchema),
+    cancelled: z.array(taskSchema),
+  })
+  .strict();
+
+const distanceSchema = z
+  .object({
+    pending: z.array(z.string()),
+    parks: z.array(z.string()),
+    openDebt: z.array(debtSchema),
+  })
+  .strict();
+
+const costTotalSchema = z
+  .object({
+    harnessCostUsd: z.number().nullable(),
+    listCostUsd: z.number().nullable(),
+    harnessCostPerMergedTask: z.number().nullable(),
+    listCostPerMergedTask: z.number().nullable(),
+    unpricedTurns: z.number().int(),
+    byRole: z.record(z.string(), costSchema),
+    byModel: z.record(z.string(), costSchema),
+  })
+  .strict();
+
+const workTotalSchema = z
+  .object({
+    turns: z.number().int(),
+    edits: z.number().int(),
+    addedLines: z.number().int(),
+    removedLines: z.number().int(),
+    testRuns: z.number().int(),
+    byRole: z.record(z.string(), workSchema),
+    byModel: z.record(z.string(), workSchema),
+  })
+  .strict();
+
+const stopSchema = z
+  .object({
+    reason: z.enum([
+      "done",
+      "blocked",
+      "iteration-limit",
+      "promote",
+      "interrupted",
+      "infra",
+    ]),
+    cause: z.string().optional(),
+    interruptedBy: z.enum(["SIGINT", "SIGTERM"]).optional(),
+  })
+  .strict();
+
+const intentStatusSchema = z
+  .object({
+    iteration: z.number().int(),
+    sections: z.array(intentStatusEntrySchema),
+  })
+  .strict();
+
+/** The snapshot's published shape; `satisfies` keeps it aligned with the types. */
+export const statusSchema = z
+  .object({
+    goal: z.string(),
+    status: goalStatusSchema,
+    iteration: z.number().int(),
+    iterations: z.number().int(),
+    updatedAt: z.string(),
+    summary: summarySchema,
+    tasks: tasksSchema,
+    distance: distanceSchema,
+    concerns: z.array(concernSchema),
+    openConcerns: z.array(openConcernSchema),
+    steers: z.array(steerSchema),
+    stop: stopSchema.optional(),
+    intentStatus: intentStatusSchema.optional(),
+    runLog: z.string().optional(),
+    cost: costTotalSchema,
+    work: workTotalSchema,
+    epics: z.record(z.string(), z.array(z.string())).optional(),
+  })
+  .strict() satisfies z.ZodType<StatusDocument>;

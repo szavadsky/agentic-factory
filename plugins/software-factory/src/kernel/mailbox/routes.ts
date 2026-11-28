@@ -1,11 +1,8 @@
 /** Rendering steers, routes, provenance and PM answers. */
 
+import { escapeRegExp } from "../../core/text.js";
 import type { Outcome, SteerRoute, StepRecord } from "../types.js";
 import type { Steer } from "./types.js";
-
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
 
 /**
  * The answers to the pending steers: `steerAnswers` entries by steer id, and,

@@ -2,12 +2,15 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 
-const README = path.resolve(import.meta.dir, "../../README.md");
+const DOC = path.resolve(
+  import.meta.dir,
+  "../../skills/run-factory/optimization.md",
+);
 
-describe("README loop-based optimization section", () => {
+describe("loop-based optimization reference", () => {
   it("documents loop-based optimization with existing types, candidate spikes, architect selection, and cleanup tasks", () => {
-    const content = fs.readFileSync(README, "utf8");
-    const sectionIndex = content.indexOf("## Loop-based optimization");
+    const content = fs.readFileSync(DOC, "utf8");
+    const sectionIndex = content.indexOf("# Loop-based optimization");
     expect(sectionIndex).toBeGreaterThan(-1);
 
     const section = content.slice(sectionIndex);

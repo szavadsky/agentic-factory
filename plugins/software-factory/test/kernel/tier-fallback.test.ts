@@ -274,7 +274,7 @@ function registerAliasFallbackTiersPart5(): void {
 }
 
 function registerAliasFallbackTiersPart6(): void {
-  it("returns the last infra stop when every tier fails on transient error and retries the primary next", async () => {
+  it("returns the last infra stop when every tier fails and latches the primary for the launch", async () => {
     const t = await tierRuntime({
       harness: "a",
       model: "ma",
@@ -286,7 +286,6 @@ function registerAliasFallbackTiersPart6(): void {
       };
       t.a.scriptResult(timeoutStop);
       t.b.scriptResult(timeoutStop);
-      t.a.scriptResult(timeoutStop);
       t.b.scriptResult(timeoutStop);
 
       const spec = {
@@ -300,13 +299,13 @@ function registerAliasFallbackTiersPart6(): void {
       expect(first.record.stop).toEqual({ kind: "infra", cause: "timeout" });
       expect(t.runtime.exhaustedPools.size).toBe(0);
 
-      // Transient timeout sticks to nothing: the next turn restarts at the primary.
+      // Non-quota primary failure latches for the launch: the next turn starts on fallback.
       const second = await runAgentTurn(t.runtime, {
         ...spec,
         target: resolveTurn(t.runtime, "implementer", "implementer"),
       });
       expect(second.record.stop).toEqual({ kind: "infra", cause: "timeout" });
-      expect(t.a.calls).toHaveLength(2);
+      expect(t.a.calls).toHaveLength(1);
       expect(t.b.calls).toHaveLength(2);
     } finally {
       cleanupFlowRepo(t.repo);
@@ -315,7 +314,7 @@ function registerAliasFallbackTiersPart6(): void {
 }
 
 function registerAliasFallbackTiersPart7(): void {
-  it("leaves next turn starting at primary when primary stops on timeout, rate or crash and fallback delivers", async () => {
+  it("latches primary for the launch and starts next turn on fallback after timeout, rate or crash", async () => {
     for (const cause of ["timeout", "rate", "crash"] as const) {
       const t = await tierRuntime({
         harness: "a",
@@ -340,11 +339,11 @@ function registerAliasFallbackTiersPart7(): void {
         expect(first.outcome?.status).toBe("done");
         expect(t.runtime.exhaustedPools.size).toBe(0);
 
-        // Next turn must start at the primary harness/model
+        // Next turn in this launch starts at the fallback harness/model.
         const targetNext = resolveTurn(t.runtime, "implementer", "implementer");
-        expect(targetNext.harness.id).toBe("a");
-        expect(targetNext.model).toEqual({ id: "ma" });
-        expect(targetNext.tierOffset).toBe(0);
+        expect(targetNext.harness.id).toBe("b");
+        expect(targetNext.model).toEqual({ id: "mb" });
+        expect(targetNext.tierOffset).toBe(1);
       } finally {
         cleanupFlowRepo(t.repo);
       }

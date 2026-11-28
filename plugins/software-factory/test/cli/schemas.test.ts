@@ -46,9 +46,10 @@ function withTmp(fn: (root: string) => Promise<void>): () => Promise<void> {
 interface JsonSchema {
   $schema?: string;
   type?: string;
-  properties?: Record<string, { enum?: unknown[] }>;
+  properties?: Record<string, JsonSchema>;
   required?: string[];
   additionalProperties?: boolean;
+  enum?: unknown[];
 }
 
 const RUN_CONFIG_FIXTURES = path.resolve(
@@ -98,6 +99,25 @@ function expectKernelSchemaContent(out: string) {
   expect(gate.properties?.typecheck?.enum).toEqual(["pass", "fail"]);
   expect(gate.additionalProperties).toBe(false);
 
+  const status = JSON.parse(
+    fs.readFileSync(path.join(out, "status.schema.json"), "utf8"),
+  ) as JsonSchema;
+  expect(status.additionalProperties).toBe(false);
+  expect(status.required).toEqual(
+    expect.arrayContaining([
+      "goal",
+      "status",
+      "tasks",
+      "distance",
+      "cost",
+      "work",
+    ]),
+  );
+  expect(status.properties?.status?.enum).toEqual([
+    "active",
+    "done",
+    "blocked",
+  ]);
   const record = JSON.parse(
     fs.readFileSync(path.join(out, "record.schema.json"), "utf8"),
   ) as JsonSchema;

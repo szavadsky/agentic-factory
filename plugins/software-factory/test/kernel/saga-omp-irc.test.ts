@@ -8,7 +8,6 @@ import {
 } from "../../src/harness/fake/index.js";
 import type { Caps, LiveAgents } from "../../src/harness/types.js";
 import { subarchitectDelivery } from "../../src/kernel/hierarchy.js";
-import { createFolderStore } from "../../src/kernel/store.js";
 import {
   cleanup,
   expectLaunch,
@@ -16,6 +15,7 @@ import {
   outcome,
   pmScopeOf,
   stateOf,
+  storeOf,
 } from "./e2e-helpers.js";
 import {
   ALPHA_PLAN,
@@ -364,7 +364,7 @@ function expectIrcSteered(ctx: SagaIrcCtx): void {
 
 /** Each epic's consult records carry the report, then the live child. */
 async function expectIrcConsultAndState(ctx: SagaIrcCtx): Promise<void> {
-  const store = createFolderStore(ctx.goal.goalDir, undefined, {});
+  const store = storeOf(ctx.goal);
   const records = await store.listRecords();
   for (const [epic, session] of [
     ["alpha", ctx.alphaChildFile],

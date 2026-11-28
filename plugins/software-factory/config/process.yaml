@@ -44,6 +44,9 @@ flows:
       - id: resolve
         prompt: steward
         alias: steward
+    # The decide turn's own bound: every decide call counts, so an approve
+    # that re-queues a red merge stops at the last call.
+    decide: { changeRequests: 2 }
   just-implement:
     steps:
       - id: implement
@@ -123,6 +126,26 @@ flows:
       - id: resolve
         prompt: steward
         alias: steward
+    decide: { changeRequests: 2 }
+
+  # Docs-only delivery: implementer and reviewer, then resolve on merge
+  # conflicts, skipping QA.
+  noqa:
+    steps:
+      - id: implement
+        prompt: implementer
+        alias: implementer
+        alternates: [implementer-b]
+        unfinishedPrompt: unfinished-turn
+      - id: review
+        prompt: reviewer
+        alias: reviewer
+        review: true
+        changeRequests: 2
+        deliverable: verdict
+      - id: resolve
+        prompt: steward
+        alias: steward
 # The goal-start ingestion sequence: `branch` first, then the `front`
 # classifier, then extra prompt steps (e.g. a requirements agent) in list
 # order. `branch` and `front` take only their id; the front's prompt and alias
@@ -154,7 +177,7 @@ boundary:
   digest: { prompt: digest, alias: digest }
   front: { prompt: front, alias: pm, deliverable: "class, task, and pack" }
   intent: { prompt: intent, alias: intent, deliverable: "intent edit" }
-  packprep: { prompt: pack-preparer, alias: pack-preparer, deliverable: "pack briefs" }
+  packprep: { prompt: pack-preparer, alias: pack-preparer, deliverable: "pack section list" }
   plancheck: { prompt: plan-checker, alias: plan-checker, deliverable: "plan verdict" }
   pm: { prompt: pm, alias: pm, deliverable: "task files" }
   steward: { prompt: steward, alias: steward, deliverable: merge resolution }
@@ -225,6 +248,11 @@ taskTypes:
     kind: development
     schema: outcome
     useWhen: a delivery that needs browser tests — implementer, a browser acceptance turn, then QA and review
+  noqa:
+    flow: noqa
+    kind: development
+    schema: outcome
+    useWhen: docs-only work with no functional changes — implementer and reviewer without QA, escalation allowed
   # A promote task is an operator barrier, not work: the kernel never runs its
   # flow, drains the launch when it becomes ready and stops for the operator.
   # The stop marks it finished, so a relaunch after promotion continues.
@@ -246,6 +274,18 @@ sagaTaskCount: 20
 # The repair ask a step renders unless it names another template.
 repairPrompt: delivery-repair
 presets:
-  autonomous: { calibration: "You are an autonomous agent with high agency." }
-  principal: { calibration: "You are a principal engineer, focused on clarity and robustness." }
-  detailed: { calibration: "You provide highly detailed, step-by-step explanations." }
+  autonomous:
+    calibration: |
+      Human involvement (`autonomous`):
+      - Decide alone: architecture, stack/layer choices, internal and external interface/config shapes, task decomposition, performance/edge-case tradeoffs, and test strategy — take reversible assumptions, record non-obvious choices as remarkable, and continue. Never invent intent or ask what the intent, pack, task or repo already answers.
+      - Blocks on user (`owner`): only an irreversible intent ambiguity or missing external prerequisite after all unblocked work is exhausted. Every `owner` concern names the default the factory proceeds with.
+  principal:
+    calibration: |
+      Human involvement (`principal`):
+      - Decide alone: task decomposition, routine internal interfaces, local implementation tradeoffs, and test implementation within settled architecture and interfaces — record reversible assumptions as remarkable and continue. Never invent intent or ask what the intent, pack, task or repo already answers.
+      - Blocks on user (`owner`): stack or layer decisions, external interfaces and config shapes, roles of major classes or modules, system-wide performance or edge-case tradeoffs, and intent deviations or clean-code exceptions. Continue unblocked work while surfacing these; every `owner` concern names the default the factory proceeds with.
+  detailed:
+    calibration: |
+      Human involvement (`detailed`):
+      - Decide alone: only local task mechanics and minor implementation details within already-approved interfaces, schemas, and test scenarios — record reversible assumptions as remarkable and continue. Never invent intent or ask what the intent, pack, task or repo already answers.
+      - Blocks on user (`owner`): all `principal` items (stack/layer decisions, external interfaces and config shapes, major module roles, performance/edge-case tradeoffs, intent deviations and clean-code exceptions) plus any change to external interfaces or configs, major internal interfaces, and test-scenario coverage for major internal layers and classes. Every `owner` concern names the default the factory proceeds with.

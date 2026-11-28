@@ -2,10 +2,11 @@
 
 import path from "node:path";
 import { runProcess } from "../../../core/proc.js";
+import type { SandboxCommand } from "../../../core/sandbox.js";
 import { exitWithDetails, lastNonBannerLine } from "../../details.js";
 import type { Stop, TurnRequest } from "../../types.js";
 import { classifyAcpxError, isNoSessionError } from "../classify.js";
-import { resolveRawAgentCommand } from "../command.js";
+import { acpxCommandLine, resolveRawAgentCommand } from "../command.js";
 import { acpxErrors } from "../transcript.js";
 import type { AcpxConfig, AcpxRunConfig, AcpxTurnOpaque } from "../config.js";
 import type { AcpxRuntime, SetupFailure } from "./types.js";
@@ -17,10 +18,6 @@ export const COMMAND_TIMEOUTS: TurnRequest["timeouts"] = {
   idleMs: 120_000,
   wallMs: 180_000,
 };
-
-function commandLine(runtime: AcpxRuntime, args: string[]): string[] {
-  return [runtime.command.binary, ...runtime.command.prefix, ...args];
-}
 
 export function turnConfig(
   runtime: AcpxRuntime,
@@ -64,12 +61,14 @@ export async function runSetup(
   args: string[],
   cwd: string,
   signal?: AbortSignal,
+  sandbox?: SandboxCommand,
 ): Promise<SetupFailure | undefined> {
   const result = await runProcess({
-    cmd: commandLine(runtime, args),
+    cmd: acpxCommandLine(runtime, args),
     cwd,
     envAllowlist: runtime.envAllowlist,
     env: config.env,
+    sandbox,
     timeoutSec: SETUP_TIMEOUT_SEC,
     maxOutputBytes: 4 * 1024 * 1024,
     signal,

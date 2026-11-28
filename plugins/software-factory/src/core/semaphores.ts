@@ -41,6 +41,11 @@ export class Semaphores {
     return this.inUse.get(name) ?? 0;
   }
 
+  /** Configured maximum for `name`, or undefined if it is not declared. */
+  public limit(name: string): number | undefined {
+    return this.max.get(name);
+  }
+
   /** Takes every distinct name's count without waiting, or nothing at all. */
   public tryAcquire(names: readonly string[]): Release | undefined {
     return this.take(this.distinct(names));

@@ -18,10 +18,12 @@ import {
   collectStatus,
   readStatus,
   renderStatus,
+  renderStatusYaml,
 } from "../../kernel/status.js";
 import { createArtifactStore } from "../../kernel/store-backend.js";
 import type { ArtifactStore, ConfigBundle } from "../../kernel/types.js";
 import type { PriceSource } from "../../kernel/openrouter.js";
+import type { StatusDocument } from "../../kernel/status-types.js";
 import type {
   InitResult,
   StatusOptions,
@@ -98,6 +100,8 @@ export async function statusGoal(
   goal: string,
   opts: StatusOptions = {},
 ): Promise<StatusResult> {
+  if (opts.json && opts.yaml)
+    throw new Error("status takes either --json or --yaml, not both");
   const repoRoot = path.resolve(repo);
   const configs = loadConfigs(repoRoot);
   const paths = resolveGoalPaths(configs, repoRoot, goal);
@@ -126,12 +130,16 @@ export async function statusGoal(
   const statusJson = opts.json
     ? await statusTextFor(store, configs, opts.priceSource)
     : undefined;
+  const statusYaml = opts.yaml
+    ? await statusYamlFor(store, configs, opts.priceSource)
+    : undefined;
   return {
     goal,
     state,
     lastSummary,
     goalDir: paths.goalDir,
     ...(statusJson !== undefined ? { statusJson } : {}),
+    ...(statusYaml !== undefined ? { statusYaml } : {}),
   };
 }
 
@@ -146,14 +154,33 @@ async function statusTextFor(
 ): Promise<string> {
   const stored = await readStatus(store);
   if (stored !== null) return stored;
-  return renderStatus(
-    await collectStatus({
-      store,
-      flows: configs.process.flows,
-      priceIds: configs.run.priceIds,
-      priceSource,
-    }),
-  );
+  return renderStatus(await deriveStatus(store, configs, priceSource));
+}
+
+/** The stored snapshot's YAML form, or the one derived now when none exists. */
+async function statusYamlFor(
+  store: ArtifactStore,
+  configs: ConfigBundle,
+  priceSource: PriceSource | undefined,
+): Promise<string> {
+  const stored = await readStatus(store);
+  if (stored !== null)
+    return renderStatusYaml(JSON.parse(stored) as StatusDocument);
+  return renderStatusYaml(await deriveStatus(store, configs, priceSource));
+}
+
+/** The snapshot without a stored copy: the same derivation a launch writes. */
+function deriveStatus(
+  store: ArtifactStore,
+  configs: ConfigBundle,
+  priceSource: PriceSource | undefined,
+): Promise<StatusDocument> {
+  return collectStatus({
+    store,
+    flows: configs.process.flows,
+    priceIds: configs.run.priceIds,
+    priceSource,
+  });
 }
 
 export async function readSteerSource(file: string): Promise<SteerSource> {

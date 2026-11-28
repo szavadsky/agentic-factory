@@ -11,6 +11,7 @@ import {
   formatOpenConcern,
   forwardedConcerns,
   openConcerns,
+  PACK_SECTIONS,
   renderContextPack,
 } from "../../src/kernel/context-pack.js";
 import { derive, openDebts } from "../../src/kernel/derive.js";
@@ -201,7 +202,6 @@ function packFor(records: StepRecord[]): string {
     checkout: "/wt/demo",
     integrationBranch: "factory/demo",
     headHash: "abcdef1234567890",
-    recordsDir: "/goal/records",
     tasksDir: "/goal/tasks",
     tasks,
     state: derive(tasks, records),
@@ -210,6 +210,7 @@ function packFor(records: StepRecord[]): string {
     gates: [],
     forwarded: forwardedConcerns(records),
     debts: openDebts(records),
+    fullSections: PACK_SECTIONS,
   });
 }
 

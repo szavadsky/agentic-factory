@@ -9,6 +9,8 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { walkFiles } from "../src/core/files.js";
+import { escapeRegExp } from "../src/core/text.js";
 
 const OMP_ADAPTER = path.join("src", "harness", "omp");
 
@@ -39,23 +41,10 @@ function isExcluded(rel: string): boolean {
   return false;
 }
 
-function walk(dir: string, out: string[] = []): string[] {
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const full = path.join(dir, entry.name);
-    if (entry.isDirectory()) walk(full, out);
-    else if (entry.isFile() && full.endsWith(".ts")) out.push(full);
-  }
-  return out;
-}
-
-function escapeRegex(s: string): string {
-  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 function patternFor(names: string[]): RegExp {
   return new RegExp(
     names
-      .map((n) => `(?<![A-Za-z0-9])${escapeRegex(n)}(?![A-Za-z0-9])`)
+      .map((n) => `(?<![A-Za-z0-9])${escapeRegExp(n)}(?![A-Za-z0-9])`)
       .join("|"),
     "i",
   );
@@ -78,8 +67,9 @@ function scanFile(pkg: string, file: string, pattern: RegExp): number {
 function scan(pkg: string, pattern: RegExp): number {
   let hits = 0;
   for (const root of [path.join(pkg, "src"), path.join(pkg, "test")]) {
-    if (!fs.existsSync(root)) continue;
-    for (const file of walk(root)) hits += scanFile(pkg, file, pattern);
+    for (const file of walkFiles(root, (file) => file.endsWith(".ts"))) {
+      hits += scanFile(pkg, file, pattern);
+    }
   }
   return hits;
 }

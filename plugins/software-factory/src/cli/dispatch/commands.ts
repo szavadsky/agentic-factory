@@ -1,17 +1,29 @@
 /** The command table and the process exit codes each command returns. */
 
+import fs from "node:fs";
 import path from "node:path";
+import { logger, setLogLevel } from "../../core/logger.js";
 import yaml from "yaml";
 import { formatCause } from "../../kernel/cause.js";
-import { loadConfigs } from "../../kernel/config.js";
+import { cleanGoal } from "../../kernel/clean.js";
+import {
+  loadConfigs,
+  resolveArtifactRoot,
+  resolveGoalPaths,
+  resolveRoots,
+} from "../../kernel/config.js";
 import type { LaunchResult } from "../../kernel/launch.js";
 import { runGoal } from "../../kernel/launch.js";
+import { loadPriceTable } from "../../kernel/openrouter.js";
 import {
   dryRunPrompts,
   writePromptRenders,
 } from "../../kernel/prompt-dry-run.js";
 import { writePromptVariables } from "../../kernel/prompt-vars.js";
 import { writeKernelSchemas } from "../../kernel/schemas.js";
+import { collectGoalStats } from "../../kernel/stats.js";
+import type { GoalStats } from "../../kernel/stats-types.js";
+import { createArtifactStore } from "../../kernel/store-backend.js";
 import {
   initGoal,
   queryRecords,
@@ -20,6 +32,7 @@ import {
   steerGoal,
   validateFile,
 } from "../commands.js";
+import { canaryCommand } from "../canary.js";
 import {
   createRealHarnesses,
   createRealModelCatalog,
@@ -39,7 +52,7 @@ function exitCode(result: LaunchResult): number {
 }
 
 function printStatus(out: Awaited<ReturnType<typeof statusGoal>>): void {
-  console.log(
+  logger.info(
     `goal ${out.goal}: ${out.state.goal} (iteration ${out.state.iteration})`,
   );
   for (const slug of Object.keys(out.state.tasks).sort()) {
@@ -47,9 +60,9 @@ function printStatus(out: Awaited<ReturnType<typeof statusGoal>>): void {
     if (task === undefined) continue;
     const commit = task.commit ? ` (commit ${task.commit.slice(0, 8)})` : "";
     const cause = task.cause ? ` — ${formatCause(task.cause)}` : "";
-    console.log(`  ${slug}: ${task.status}${commit}${cause}`);
+    logger.info(`  ${slug}: ${task.status}${commit}${cause}`);
   }
-  console.log(`last summary: ${out.lastSummary ?? "none"}`);
+  logger.info(`last summary: ${out.lastSummary ?? "none"}`);
 }
 
 async function runCommand(parsed: ParsedArgs, deps: CliDeps): Promise<number> {
@@ -60,12 +73,13 @@ async function runCommand(parsed: ParsedArgs, deps: CliDeps): Promise<number> {
   // harness ids, so it is loaded here as well as in the launch.
   const needBinaries = deps.binaries === undefined && !injected;
   const needCatalog = deps.modelCatalog === undefined && !injected;
-  const runSettings =
+  const loadedConfigs =
     needBinaries || needCatalog
       ? loadConfigs(path.resolve(parsed.repo), {
           runConfigPath: parsed.runConfig,
-        }).run
+        })
       : undefined;
+  const runSettings = loadedConfigs?.run;
   const binaries =
     deps.binaries ??
     (needBinaries ? resolveHarnessBinaries(runSettings?.harnesses) : undefined);
@@ -73,6 +87,12 @@ async function runCommand(parsed: ParsedArgs, deps: CliDeps): Promise<number> {
     repo: parsed.repo,
     goal: parsed.goal,
     iterations: parsed.iterations,
+    planCheckRounds: parsed.planCheckRounds,
+    wallMinutes: parsed.wallMinutes,
+    usd: parsed.usd,
+    subscriptionUse: parsed.subscriptionUse,
+    onInfra: parsed.onInfra,
+    stopFile: parsed.stopFile,
     runConfigPath: parsed.runConfig,
     pinGateOverride: parsed.pinGateOverride,
     harnesses: deps.harnesses,
@@ -81,13 +101,23 @@ async function runCommand(parsed: ParsedArgs, deps: CliDeps): Promise<number> {
     modelCatalog:
       deps.modelCatalog ??
       (needCatalog
-        ? createRealModelCatalog(binaries, runSettings?.envAllowlist)
+        ? createRealModelCatalog(
+            binaries,
+            runSettings?.envAllowlist,
+            runSettings?.sandbox,
+            loadedConfigs
+              ? resolveRoots(loadedConfigs, path.resolve(parsed.repo))
+                  .recordsRoot
+              : undefined,
+          )
         : undefined),
     binaries,
     signals: deps.signals,
     priceSource: deps.priceSource,
+    sleep: deps.sleep,
+    now: deps.now,
   });
-  console.log(
+  logger.info(
     [
       `goal ${result.goal}: ${result.state.goal}, ${result.iterations} iteration(s), stop=${result.stop}`,
       result.cause ? `cause: ${result.cause}` : undefined,
@@ -110,17 +140,17 @@ async function initCommand(parsed: ParsedArgs): Promise<number> {
     goal: parsed.goal,
     intent: parsed.intent,
   });
-  console.log(`goal: ${result.goalDir}`);
-  console.log(
+  logger.info(`goal: ${result.goalDir}`);
+  logger.info(
     `repo config: ${result.repoConfig} (${result.repoConfigCreated ? "created" : "existing"})`,
   );
-  console.log(
+  logger.info(
     `intent: ${result.intentPath} (${result.intentCreated ? "created" : "existing"})`,
   );
   return 0;
 }
 
-/** `status`: print the goal's status, as JSON when asked. */
+/** `status`: print the goal's status, as JSON or YAML when asked. */
 async function statusCommand(
   parsed: ParsedArgs,
   deps: CliDeps,
@@ -128,10 +158,113 @@ async function statusCommand(
   if (!parsed.goal) throw new Error("status requires --goal <name>");
   const status = await statusGoal(parsed.repo, parsed.goal, {
     json: parsed.json,
+    yaml: parsed.yaml,
     priceSource: deps.priceSource,
   });
-  if (status.statusJson !== undefined) console.log(status.statusJson);
+  if (status.statusJson !== undefined) logger.info(status.statusJson);
+  else if (status.statusYaml !== undefined) logger.info(status.statusYaml);
   else printStatus(status);
+  return 0;
+}
+
+/** Directories under the artifact root that carry a goal intent. */
+function goalNames(artifactRoot: string): string[] {
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(artifactRoot, { withFileTypes: true });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw err;
+  }
+  return entries
+    .filter(
+      (entry) =>
+        entry.isDirectory() &&
+        /^[a-z0-9][a-z0-9-]*$/.test(entry.name) &&
+        fs.existsSync(path.join(artifactRoot, entry.name, "intent.md")),
+    )
+    .map((entry) => entry.name)
+    .sort();
+}
+
+/** One human stats row; the JSON form carries the same fields. */
+function statsLine(stats: GoalStats): string {
+  const money = (value: number | null): string =>
+    value === null ? "unknown" : `$${value.toFixed(4)}`;
+  const wasteReasons = Object.entries(stats.waste.counts)
+    .filter(([, count]) => count > 0)
+    .map(([reason, count]) => `${reason} ${count}`)
+    .join(", ");
+  const waste =
+    wasteReasons === ""
+      ? `waste ${stats.waste.turns} turn(s)`
+      : `waste ${stats.waste.turns} turn(s) (${wasteReasons})`;
+  return [
+    `${stats.goal}: ${stats.status}, iteration ${stats.iteration}`,
+    `${stats.turns} turn(s)`,
+    `${stats.tokens} token(s)`,
+    `harness ${money(stats.cost.harnessCostUsd)}`,
+    `list ${money(stats.cost.listCostUsd)}`,
+    `${stats.cost.unpricedTurns} unpriced turn(s)`,
+    waste,
+  ].join(", ");
+}
+
+/** `stats`: one spend/waste row per goal, or the rows as JSON. */
+async function statsCommand(
+  parsed: ParsedArgs,
+  deps: CliDeps,
+): Promise<number> {
+  const repoRoot = path.resolve(parsed.repo);
+  const configs = loadConfigs(repoRoot, { runConfigPath: parsed.runConfig });
+  const artifactRoot = resolveArtifactRoot(configs, repoRoot);
+  const names = parsed.goal ? [parsed.goal] : goalNames(artifactRoot);
+  // Resolve every directory before the price load: a typo fails without I/O.
+  const targets = names.map((goal) => {
+    const paths = resolveGoalPaths(configs, repoRoot, goal);
+    if (!fs.existsSync(paths.goalDir)) {
+      throw new Error(`goal "${goal}" has no directory at ${paths.goalDir}`);
+    }
+    return paths;
+  });
+  if (targets.length === 0) {
+    if (parsed.json) logger.info("[]");
+    else logger.info(`stats: no goals under ${artifactRoot}`);
+    return 0;
+  }
+  const prices = await loadPriceTable(deps.priceSource);
+  const rows: GoalStats[] = [];
+  for (const paths of targets) {
+    const store = createArtifactStore(paths, configs.process.taskTypes);
+    rows.push(
+      await collectGoalStats({
+        store,
+        flows: configs.process.flows,
+        priceIds: configs.run.priceIds,
+        prices,
+      }),
+    );
+  }
+  if (parsed.json) {
+    logger.info(JSON.stringify(rows, null, 2));
+    return 0;
+  }
+  for (const row of rows) logger.info(statsLine(row));
+  return 0;
+}
+
+/** `clean`: remove this goal's disposable worktrees, temp files and old sessions. */
+async function cleanCommand(parsed: ParsedArgs): Promise<number> {
+  if (!parsed.goal) throw new Error("clean requires --goal <name>");
+  const result = await cleanGoal(parsed.repo, parsed.goal, parsed.runConfig);
+  for (const worktree of result.worktrees)
+    logger.info(`removed worktree: ${worktree}`);
+  for (const temp of result.tempFiles) logger.info(`removed temp: ${temp}`);
+  for (const run of result.sessionRuns)
+    logger.info(`removed session run: ${run}`);
+  logger.info(
+    `clean: ${result.worktrees.length} worktree(s), ${result.tempFiles.length} temp file(s), ${result.sessionRuns.length} session run(s) removed under ${result.goalDir}`,
+  );
   return 0;
 }
 
@@ -147,7 +280,7 @@ async function recordsCommand(parsed: ParsedArgs): Promise<number> {
   const text = parsed.json
     ? JSON.stringify(records, null, 2)
     : yaml.stringify(records);
-  console.log(text.trimEnd());
+  logger.info(text.trimEnd());
   return 0;
 }
 
@@ -160,7 +293,7 @@ async function steerCommand(parsed: ParsedArgs): Promise<number> {
     parsed.goal,
     await readSteerSource(parsed.file),
   );
-  console.log(`steer: ${path}`);
+  logger.info(`steer: ${path}`);
   return 0;
 }
 
@@ -172,28 +305,28 @@ async function validateCommand(parsed: ParsedArgs): Promise<number> {
     repo: parsed.repo,
     runConfig: parsed.runConfig,
   });
-  for (const finding of result.findings) console.error(finding);
+  for (const finding of result.findings) logger.error(finding);
   if (result.findings.length > 0) return 1;
   if (result.stepIndependent)
-    console.log(
+    logger.info(
       `${file}: no --step and no started.yaml: step-independent checks only`,
     );
-  console.log(`${file}: valid`);
+  logger.info(`${file}: valid`);
   return 0;
 }
 
 function variablesCommand(parsed: ParsedArgs): number {
   if (!parsed.out) throw new Error("variables requires --out <file>");
   const written = writePromptVariables(parsed.out);
-  console.log(`variables: ${written}`);
+  logger.info(`variables: ${written}`);
   return 0;
 }
 
 function schemasCommand(parsed: ParsedArgs): number {
   if (!parsed.out) throw new Error("schemas requires --out <dir>");
   const written = writeKernelSchemas(parsed.out);
-  for (const file of written) console.log(file);
-  console.log(
+  for (const file of written) logger.info(file);
+  logger.info(
     `schemas: ${written.length} kernel schema(s) written to ${path.resolve(parsed.out)}`,
   );
   return 0;
@@ -209,14 +342,14 @@ function promptsCommand(parsed: ParsedArgs): number {
   const renders = dryRunPrompts(config, repoRoot);
   if (parsed.out) {
     const written = writePromptRenders(renders, parsed.out);
-    for (const file of written) console.log(file);
-    console.log(
+    for (const file of written) logger.info(file);
+    logger.info(
       `prompts: ${written.length} render(s) written to ${path.resolve(parsed.out)}`,
     );
   } else {
     for (const render of renders) {
-      console.log(`===== ${render.name} =====`);
-      console.log(render.text);
+      logger.info(`===== ${render.name} =====`);
+      logger.info(render.text);
     }
   }
   return 0;
@@ -224,8 +357,11 @@ function promptsCommand(parsed: ParsedArgs): number {
 
 const COMMANDS: Record<string, CommandHandler> = {
   run: runCommand,
+  canary: canaryCommand,
   init: initCommand,
   status: statusCommand,
+  stats: statsCommand,
+  clean: cleanCommand,
   records: recordsCommand,
   steer: steerCommand,
   validate: validateCommand,
@@ -233,6 +369,9 @@ const COMMANDS: Record<string, CommandHandler> = {
   schemas: schemasCommand,
   prompts: promptsCommand,
 };
+
+/** Every command the dispatcher accepts; the usage test holds the text to it. */
+export const COMMAND_NAMES: readonly string[] = Object.keys(COMMANDS);
 
 /** Main dispatch entrypoint; each command maps to one kernel or mailbox call. */
 export async function dispatch(
@@ -243,44 +382,37 @@ export async function dispatch(
   try {
     parsed = parseCliArgs(args);
   } catch (err) {
-    console.error(`Error: ${(err as Error).message}`);
+    // A malformed invocation cannot name a level yet; report it at the default.
+    setLogLevel("info");
+    logger.error(`Error: ${(err as Error).message}`);
     return 1;
   }
+  setLogLevel(parsed.logLevel ?? "info");
 
   if (parsed.help) {
-    const known = [
-      "init",
-      "run",
-      "status",
-      "records",
-      "steer",
-      "validate",
-      "schemas",
-      "variables",
-      "prompts",
-    ];
-    if (!parsed.command || known.includes(parsed.command)) {
-      console.log(usageFor(parsed.command));
+    const usage = usageFor(parsed.command);
+    if (usage !== undefined) {
+      logger.info(usage);
       return 0;
     }
   }
   if (parsed.version) {
-    console.log("software-factory 0.1.0");
+    logger.info("software-factory 0.1.0");
     return 0;
   }
   if (!parsed.command) {
-    console.log(ROOT_USAGE);
+    logger.info(ROOT_USAGE);
     return 0;
   }
 
   try {
     const handler = COMMANDS[parsed.command];
     if (handler) return await handler(parsed, deps);
-    console.error(`Error: unknown command "${parsed.command}"`);
-    console.log(ROOT_USAGE);
+    logger.error(`Error: unknown command "${parsed.command}"`);
+    logger.info(ROOT_USAGE);
     return 1;
   } catch (err) {
-    console.error(`Error: ${(err as Error).message}`);
+    logger.error(`Error: ${(err as Error).message}`);
     return 1;
   }
 }

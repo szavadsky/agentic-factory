@@ -1,7 +1,7 @@
 import { countOutcomeRepairs } from "../harness/usage.js";
 import { formatCause, stopDetail } from "./cause.js";
 import { isGlitchTurn } from "./glitch.js";
-import { recordDirName } from "./store.js";
+import { recordPath } from "./store.js";
 import { KERNEL_STEPS } from "./types.js";
 import type { Cause, CauseKind, StepRecord } from "./types.js";
 import { isQuotaStop, quotaStopsOf } from "./waste-quota.js";
@@ -81,10 +81,6 @@ function isAgentTurn(rec: StepRecord): boolean {
   return rec.actor === "agent" && rec.endedAt !== undefined;
 }
 
-function recordPath(rec: StepRecord): string {
-  return `records/${recordDirName(rec.seq, rec)}`;
-}
-
 /** One line, so a long model summary never breaks the section or the pack. */
 function summaryLine(text: string, max = 160): string {
   const line = text.replace(/\s+/g, " ").trim();
@@ -92,7 +88,7 @@ function summaryLine(text: string, max = 160): string {
 }
 
 /** A task-flow turn: not a boundary role and not a review carrying a verdict. */
-function isTaskTurn(rec: StepRecord, role: string): boolean {
+function isFlowWorkTurn(rec: StepRecord, role: string): boolean {
   return (
     !(KERNEL_STEPS as readonly string[]).includes(rec.step) &&
     !/review/i.test(role) &&
@@ -221,7 +217,7 @@ function zeroDiffFix(
   turn: StepRecord,
   role: string,
 ): Candidate | undefined {
-  if (!isTaskTurn(turn, role) || turn.edits?.files !== 0) return undefined;
+  if (!isFlowWorkTurn(turn, role) || turn.edits?.files !== 0) return undefined;
   const before = gateBeforeFix(ordered, turn);
   if (!before || before.ok !== false) return undefined;
   const gate = before.step as "checks" | "merge-checks";
@@ -253,7 +249,7 @@ function parkCandidate(
   if (!rule) return undefined;
   const turn = turnForPark(ordered, park);
   if (!turn || isQuotaStop(turn)) return undefined;
-  if (rule.productiveOnly && !isTaskTurn(turn, roleOf(turn.step))) {
+  if (rule.productiveOnly && !isFlowWorkTurn(turn, roleOf(turn.step))) {
     return undefined;
   }
   return {
@@ -303,7 +299,7 @@ function ownCandidate(rec: StepRecord, role: string): Candidate | undefined {
     };
   }
   if (
-    isTaskTurn(rec, role) &&
+    isFlowWorkTurn(rec, role) &&
     (rec.outcome?.status === "failed" || rec.outcome?.status === "blocked")
   ) {
     return {

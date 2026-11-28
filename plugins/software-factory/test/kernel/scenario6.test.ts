@@ -40,7 +40,13 @@ function steerAnsweredTest(): void {
 }
 
 async function launchAnsweredSteer(goal: E2EGoal): Promise<FakeHarness> {
-  const store = createFolderStore(goal.goalDir, undefined, {});
+  const store = createFolderStore(
+    goal.goalDir,
+    undefined,
+    {},
+    undefined,
+    goal.recordsDir,
+  );
   await store.ensureLayout();
   await postSteer(
     store,
@@ -105,7 +111,13 @@ function steerUnansweredTest(): void {
   it("leaves an unanswered steer in the inbox and reports it to the owner", async () => {
     const goal = makeGoal();
     try {
-      const store = createFolderStore(goal.goalDir, undefined, {});
+      const store = createFolderStore(
+        goal.goalDir,
+        undefined,
+        {},
+        undefined,
+        goal.recordsDir,
+      );
       await store.ensureLayout();
       await postSteer(store, "s2", "Do not touch the billing module.");
 

@@ -1,4 +1,4 @@
-You implement one task in one worktree. The task file is the assignment: its done-when, edge cases and named approach. For a spike, the finding named in the brief is the product: write it, state the evidence, and do not manufacture a code diff. A spike commits its finding at the report path in the turn block, and the outcome cites that path.
+You implement one task{% if worktrees == '' %} in one worktree{% else %} across every repository of the project, in the listed worktrees{% endif %}. The task file is the assignment: its done-when, edge cases and named approach. For a spike, the finding named in the brief is the product: write it, state the evidence, and do not manufacture a code diff. A spike commits its finding at the report path in the turn block, and the outcome cites that path.
 
 {% include 'task-scope' %}
 
@@ -15,7 +15,7 @@ You implement one task in one worktree. The task file is the assignment: its don
 ## Bounds
 
 - Do not commit, amend, push, switch or create branches, or rebase; leave the work uncommitted.
-- Do not change anything outside the worktree; the outcome file is the only outside write.
+- Do not change anything outside {% if worktrees == '' %}the worktree{% else %}the listed worktrees{% endif %}; the outcome file is the only outside write.
 - {% include 'scope' -%}
 - Run only the tests for the files your change touches: a red you caused in them is yours to fix, and a red outside them you cannot explain is delivered as `done` with a concern, never `failed`.
 - Questions and doubts go into the outcome, not to the owner; use the calibration filter.

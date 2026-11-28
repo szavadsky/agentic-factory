@@ -7,6 +7,7 @@ import { makeCause } from "./cause.js";
 import { advancePendingChecks } from "./derive-task-gates.js";
 import type { ReduceContext, ReduceState } from "./derive-types.js";
 import { applyAnswer, startFixRound } from "./derive-task-verdict.js";
+import { isLastDecideCall } from "./pending-signal.js";
 import type { CauseKind, StepRecord } from "./types.js";
 
 /**
@@ -57,6 +58,8 @@ export function applyDecideTurn(
 ): void {
   const signal = state.pendingSignal;
   const resume = state.signalResume;
+  const lastCall = isLastDecideCall(context.flow, state.decideCalls);
+  state.decideCalls += 1;
   state.pendingSignal = null;
   state.signalResume = null;
   if (!signal) return;
@@ -78,6 +81,14 @@ export function applyDecideTurn(
     return;
   }
   if (verdict === "changes") {
+    if (lastCall) {
+      state.park = makeCause(
+        "invalid-outcome",
+        `changes on the last decide call: ${outcome.summary ?? "no summary"}`,
+      );
+      state.phase = "parked";
+      return;
+    }
     if (signal.kind === "gates") {
       grantGateFix(context, state, resume);
       return;

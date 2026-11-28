@@ -1,7 +1,12 @@
 /** What the front turn hands the launch: its action and the reason for a stop. */
 
 /** What the launch does after the front turn (or after reading an existing class). */
-export type FrontAction = "boundary" | "dispatch" | "blocked" | "infra";
+export type FrontAction =
+  | "boundary"
+  | "dispatch"
+  | "blocked"
+  | "infra"
+  | "stop-file";
 
 export interface FrontResult {
   action: FrontAction;

@@ -17,7 +17,7 @@ const DEFAULT_RESUME_ATTEMPTS = 2;
 const kernelSteps: ReadonlySet<string> = new Set(KERNEL_STEPS);
 
 /** A task turn: an agent turn on a task slug outside the boundary roles. */
-function isTaskTurn(record: StepRecord): boolean {
+function isResumableTaskTurn(record: StepRecord): boolean {
   return (
     record.actor === "agent" &&
     record.slug !== undefined &&
@@ -32,7 +32,7 @@ function isTaskTurn(record: StepRecord): boolean {
  */
 function isProgress(record: StepRecord): boolean {
   return (
-    isTaskTurn(record) ||
+    isResumableTaskTurn(record) ||
     (record.actor === "agent" && record.step === "architect")
   );
 }

@@ -1,0 +1,88 @@
+/**
+ * The pre-check and pre-turn branch sync: merge the goal head into the task
+ * branch, record the kernel advance, and hand a conflict to the one extra dev
+ * turn instead of parking.
+ */
+
+import { makeCause } from "./cause.js";
+import { recordBaseAdvance } from "./flow-meta.js";
+import type { TaskMeta, TaskSync } from "./flow-types.js";
+import { scriptMeta } from "./record.js";
+import type { KernelRuntime } from "./types.js";
+import {
+  type BranchSync,
+  type EnsuredWorktree,
+  ensuredHeadTreeTuple,
+  headSha,
+  headTreeTuple,
+  syncBranch,
+  taskTreeTuple,
+} from "./worktree.js";
+
+/**
+ * A worktree to sync; `repos` and `startPoint` let a creation advance record
+ * the heads it merged.
+ */
+type SyncTarget = Pick<EnsuredWorktree, "path"> &
+  Partial<Pick<EnsuredWorktree, "repos" | "startPoint">>;
+
+async function recordAdvance(
+  runtime: KernelRuntime,
+  meta: TaskMeta,
+  target: SyncTarget,
+  sync: BranchSync,
+): Promise<void> {
+  const headTree =
+    sync.kind === "current" && target.startPoint !== undefined
+      ? await ensuredHeadTreeTuple(runtime, {
+          startPoint: target.startPoint,
+          repos: target.repos,
+        })
+      : await headTreeTuple(runtime, sync.head);
+  await recordBaseAdvance(
+    runtime,
+    meta,
+    await headSha(target.path),
+    await taskTreeTuple(runtime, meta.slug, target.path),
+    headTree,
+  );
+}
+
+/**
+ * Syncs one task worktree to the goal head. `recordCurrent` also records a
+ * base advance when the head is already contained: the creation merge and a
+ * revision's first turn advance the branch without a turn, and the next empty
+ * turn needs that tree as its baseline.
+ */
+export async function syncTaskBranch(
+  runtime: KernelRuntime,
+  meta: TaskMeta,
+  target: SyncTarget,
+  opts: { recordCurrent?: boolean } = {},
+): Promise<TaskSync> {
+  const sync: BranchSync = await syncBranch(runtime, target.path);
+  if (sync.kind === "dirty") return { kind: "skipped" };
+  if (sync.kind === "conflict")
+    return { kind: "conflict", head: sync.head, paths: sync.paths };
+  if (sync.kind === "merged" || opts.recordCurrent === true)
+    await recordAdvance(runtime, meta, target, sync);
+  return { kind: "ready", head: sync.head, merged: sync.kind === "merged" };
+}
+
+/** Records the conflict the extra dev turn resolves, naming every path. */
+export async function recordSyncConflict(
+  runtime: KernelRuntime,
+  meta: TaskMeta,
+  paths: readonly string[],
+): Promise<void> {
+  const named = paths.join(", ") || "git reported no unmerged paths";
+  await runtime.store.appendRecord(
+    scriptMeta(meta.iteration, "sync", {
+      slug: meta.slug,
+      round: meta.round,
+      revision: meta.revision,
+      ...(meta.architect ? { architect: meta.architect } : {}),
+    }),
+    { ok: false, cause: makeCause("base-conflict", named) },
+  );
+}

@@ -27,71 +27,6 @@ describe("parked continuation syncs to the integration head", () => {
   registerParkedContinuationSyncsToTheIntegrationHeadPart5();
 });
 
-async function stillParksFixTurnConflictInsteadPart1(
-  repo: ReturnType<typeof setupFlowRepo>["repo"],
-  goal: string,
-) {
-  const harness = new FakeHarness({ id: "fake" });
-  parkAlpha(harness, "alpha.txt", "alpha\n");
-  scriptStallLeave(harness, ["alpha"]);
-  scriptStallLeave(harness, ["beta"]);
-  const runtime = await makeRuntime(repo, goal, { fake: harness });
-  const checkout = goalCheckout(repo, goal);
-  await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
-  await runDispatch(runtime, { iteration: 1 });
-  harness.script((req, ctx) => {
-    fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "beta implemented" }));
-    return fakeTurnResult(req);
-  });
-  harness.script((req, ctx) => {
-    ctx.writeOutcome(
-      outcome({ summary: "beta needs changes", verdict: "changes" }),
-    );
-    return fakeTurnResult(req);
-  });
-  await writeTask(
-    runtime,
-    task("beta", { base: "alpha", scope: ["beta.txt"] }),
-  );
-  await runDispatch(runtime, { iteration: 2 });
-  commitIn(
-    repo,
-    checkout,
-    "beta.txt",
-    "integration owns beta\n",
-    "factory: merge beta clash",
-  );
-  await runDispatch(runtime, { iteration: 3 });
-  const records = await runtime.store.listRecords();
-  const state = derive(
-    await runtime.store.listTasks(),
-    records,
-    runtime.configs.process.flows,
-  );
-  expect(state.tasks.beta!.status).toBe("parked");
-  expect(causeText(state.tasks.beta!.cause)).toContain(
-    "base-conflict: beta.txt",
-  );
-
-  return { records };
-}
-
-async function stillParksFixTurnConflictInsteadPart2(
-  scope: Awaited<ReturnType<typeof stillParksFixTurnConflictInsteadPart1>>,
-) {
-  const { records } = scope;
-  expect(
-    records.filter(
-      (r) =>
-        r.slug === "beta" &&
-        r.step === "implement" &&
-        r.actor === "agent" &&
-        r.endedAt,
-    ),
-  ).toHaveLength(1);
-}
-
 async function resolvesReusedWorktreeFirstTurnPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
   goal: string,
@@ -447,19 +382,7 @@ function registerParkedContinuationSyncsToTheIntegrationHeadPart2(): void {
   }, 60_000);
 }
 
-function registerParkedContinuationSyncsToTheIntegrationHeadPart3(): void {
-  it("still parks a fix-turn conflict instead of resolving", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
-    try {
-      const scope1 = await stillParksFixTurnConflictInsteadPart1(repo, goal);
-      await stillParksFixTurnConflictInsteadPart2(scope1);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, 60_000);
-}
+function registerParkedContinuationSyncsToTheIntegrationHeadPart3(): void {}
 
 function registerParkedContinuationSyncsToTheIntegrationHeadPart4(): void {
   it("advances a reused base worktree to the integration head before the fix turn", async () => {

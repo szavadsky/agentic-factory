@@ -11,7 +11,6 @@ import {
   createDrainController,
   type DrainController,
 } from "../../src/kernel/signals.js";
-import { createFolderStore } from "../../src/kernel/store.js";
 import {
   cleanup,
   DEFAULT_RUN_YAML,
@@ -22,6 +21,7 @@ import {
   outcome,
   pmScopeOf,
   stateOf,
+  storeOf,
 } from "./e2e-helpers.js";
 import {
   approver,
@@ -336,11 +336,7 @@ async function expectSagaDone(ctx: SagaE2ECtx): Promise<void> {
   const plan = fs.readFileSync(goal.planPath, "utf8");
   expect(plan.match(/closed i2: merged/g)).toHaveLength(2);
 
-  const records = await createFolderStore(
-    goal.goalDir,
-    undefined,
-    {},
-  ).listRecords();
+  const records = await storeOf(goal).listRecords();
   const loser = sharedLoser(records);
   expect(
     fs.readFileSync(path.join(goal.tasksDir, `${loser}.md`), "utf8"),

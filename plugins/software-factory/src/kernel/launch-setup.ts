@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { acquireRunLock, type RunLockHandle } from "../cli/lock.js";
 import { Repo } from "../core/git/repo.js";
-import { runInSandbox } from "../core/sandbox.js";
+import { logger } from "../core/logger.js";
 import type { Harness } from "../harness/types.js";
 import { artifactLspConfigPath } from "./artifact-lsp.js";
 import { makeCause } from "./cause.js";
@@ -17,15 +17,18 @@ import {
   configFilePaths,
   loadConfigs,
   packageRoot,
-  resolveGoalPaths,
+  resolveGoalRepos,
+  resolveStopFile,
   toLimits,
 } from "./config.js";
 import { derive } from "./derive.js";
+import { loadInfraHandling } from "./infra-handling.js";
 import {
   LaunchError,
   type LaunchResult,
   type RunGoalOptions,
 } from "./launch-types.js";
+import { migratePlanBulletSessions } from "./pm/plan-sessions.js";
 import {
   acpxOptionFindings,
   DEFAULT_MIN_TMP_FREE_BYTES,
@@ -33,6 +36,7 @@ import {
   preflight,
   pinBuildOf,
   pinRefusal,
+  type PreflightResult,
   sandboxFindings,
   tmpHeadroom,
 } from "./preflight.js";
@@ -44,7 +48,7 @@ import { installRunLogTee, openRunLog } from "./run-log.js";
 import { createLaunchSessions } from "./sessions.js";
 import { createDrainController, type DrainController } from "./signals.js";
 import { createArtifactStore } from "./store-backend.js";
-import type { KernelRuntime } from "./types.js";
+import type { KernelRuntime, RepoConfig } from "./types.js";
 import { BaseFollowConflictError } from "./worktree.js";
 import type { LaunchSetup, PreparedLaunch } from "./launch-setup-types.js";
 export type { PreparedLaunch } from "./launch-setup-types.js";
@@ -61,7 +65,7 @@ async function recordPinOverride(
   refusal: string,
   reason: string,
 ): Promise<void> {
-  console.warn(
+  logger.warn(
     `[factory] ${refusal}; launching on the recorded override: ${reason}`,
   );
   await store.appendRecord(scriptMeta(0, "pin-gate-override"), {
@@ -75,9 +79,14 @@ function resolveLaunch(opts: RunGoalOptions): LaunchSetup {
   const repoRoot = path.resolve(opts.repo);
   const configs = loadConfigs(repoRoot, {
     iterations: opts.iterations,
+    planCheckRounds: opts.planCheckRounds,
+    wallMinutes: opts.wallMinutes,
+    usd: opts.usd,
+    subscriptionUse: opts.subscriptionUse,
+    onInfra: opts.onInfra,
     runConfigPath: opts.runConfigPath,
   });
-  const paths = resolveGoalPaths(configs, repoRoot, opts.goal);
+  const { paths, repoPaths } = resolveGoalRepos(configs, repoRoot, opts.goal);
   // First: everything below writes to disk, and a full tmp filesystem must
   // read as infrastructure loss, not as a failure of the work.
   const headroom = tmpHeadroom(
@@ -86,7 +95,7 @@ function resolveLaunch(opts: RunGoalOptions): LaunchSetup {
     toLimits(configs).minTmpFreeBytes ?? DEFAULT_MIN_TMP_FREE_BYTES,
   );
   if (!headroom.ok) throw new LaunchError(headroom.cause);
-  return { repoRoot, configs, paths };
+  return { repoRoot, configs, paths, repoPaths };
 }
 
 async function openStore(
@@ -126,6 +135,7 @@ async function buildHarnesses(
   if (optionFindings.length > 0) throw new PreflightError(optionFindings);
   return opts.harnessFactory({
     sessionDir,
+    recordsRoot: setup.paths.recordsRoot,
     scouts: configs.run.scouts
       ? {
           id: configs.run.scouts.model,
@@ -140,7 +150,23 @@ async function buildHarnesses(
     ...(configs.run.lsp
       ? { lsp: { config: artifactLspConfigPath(setup.paths.goalDir) } }
       : {}),
+    ...(configs.run.sandbox ? { sandbox: configs.run.sandbox } : {}),
   });
+}
+
+/** One Repo per goal path, same order (the manifest repo first). */
+export function repoInstances(
+  repoPaths: KernelRuntime["repoPaths"],
+  identity: RepoConfig["identity"],
+): readonly Repo[] {
+  return repoPaths.map(
+    (entry) =>
+      new Repo({
+        mainRoot: entry.repoRoot,
+        worktreeRoot: entry.worktreeRoot,
+        identity,
+      }),
+  );
 }
 
 async function buildRuntime(
@@ -148,16 +174,16 @@ async function buildRuntime(
   setup: LaunchSetup,
   store: KernelRuntime["store"],
   harnesses: Record<string, Harness>,
+  checked: PreflightResult,
 ): Promise<KernelRuntime> {
-  const { repoRoot, configs, paths } = setup;
+  const { repoRoot, configs, paths, repoPaths } = setup;
+  const repos = repoInstances(repoPaths, configs.repo.identity);
   return {
     paths,
     configs,
-    repo: new Repo({
-      mainRoot: repoRoot,
-      worktreeRoot: paths.worktreeRoot,
-      identity: configs.repo.identity,
-    }),
+    repo: repos[0]!,
+    repos,
+    repoPaths,
     store,
     harnesses: new Map(Object.entries(harnesses)),
     prompts: loadPrompts(configs.process, repoRoot, {
@@ -167,7 +193,17 @@ async function buildRuntime(
     }),
     limits: toLimits(configs),
     exhaustedPools: await loadPoolResets(paths),
+    failedTiers: new Set(),
+    infraHandling: await loadInfraHandling(paths.recordsDir),
+    deadAuth: checked.deadAuth,
     priceSource: opts.priceSource,
+    now: opts.now,
+    stopFile: resolveStopFile(
+      repoRoot,
+      paths.goalDir,
+      opts.stopFile,
+      configs.run.stopFile,
+    ),
   };
 }
 
@@ -210,7 +246,7 @@ export async function recoverOrInfra(
     return undefined;
   } catch (err) {
     if (!(err instanceof BaseFollowConflictError)) throw err;
-    console.warn(`[factory] ${err.message}`);
+    logger.warn(`[factory] ${err.message}`);
     return {
       goal: opts.goal,
       iterations: 0,
@@ -234,10 +270,10 @@ export async function prepareLaunch(
   const files = setup.configs.files ?? configFilePaths(setup.repoRoot);
   const sandboxProblems = sandboxFindings(setup.configs, files.run);
   if (sandboxProblems.length > 0) throw new PreflightError(sandboxProblems);
-  return runInSandbox(setup.configs.run.sandbox, () => prepareRun(opts, setup));
+  return prepareRun(opts, setup);
 }
 
-/** Pre-flight and launch setup, inside the sandbox once its binary is present. */
+/** Pre-flight and launch setup; harness probes run through the configured sandbox. */
 async function prepareRun(
   opts: RunGoalOptions,
   setup: LaunchSetup,
@@ -247,6 +283,8 @@ async function prepareRun(
   if (refusal !== undefined && override === undefined)
     throw new LaunchError(refusal);
   const store = await openStore(opts, setup);
+  // Session handles move out of a pre-split goal.
+  await migratePlanBulletSessions(store);
   const sessions = await createLaunchSessions(
     setup.paths.sessionsDir,
     opts.goal,
@@ -255,22 +293,23 @@ async function prepareRun(
   );
   // The goal exists, so the launch's own file may: one log per launch, opened
   // before any line can print. A mistyped goal still creates nothing.
-  const runLog = openRunLog(setup.paths.goalDir, sessions.launchId);
+  const runLog = openRunLog(setup.paths.recordsDir, sessions.launchId);
   const closeRunLog = installRunLogTee(runLog);
   try {
     if (refusal !== undefined && override !== undefined)
       await recordPinOverride(store, refusal, override);
     const harnesses = await buildHarnesses(opts, setup, sessions.dir);
-    await preflight({
+    const checked = await preflight({
       configs: setup.configs,
       paths: setup.paths,
+      repoPaths: setup.repoPaths,
       store,
       harnesses: new Map(Object.entries(harnesses)),
       binaries: opts.binaries,
       catalog: opts.modelCatalog,
       baseGates: opts.baseGates,
     });
-    const runtime = await buildRuntime(opts, setup, store, harnesses);
+    const runtime = await buildRuntime(opts, setup, store, harnesses, checked);
     const { signals, uninstall, lock } = acquireLaunchLock(opts, setup);
     return {
       setup,

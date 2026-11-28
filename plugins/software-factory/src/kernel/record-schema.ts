@@ -5,10 +5,35 @@
  */
 
 import { z } from "zod";
-import { CACHE_TTLS } from "../harness/types.js";
-import type { StepRecord } from "./types/records.js";
-import { concernSchema, outcomeSchema } from "./types/outcome.js";
+import type { CheckResult } from "../core/checks/types.js";
+import {
+  CACHE_TTLS,
+  type ServedUsage,
+  type SessionRef,
+  type Stop,
+  type TurnAttempt,
+  type Usage,
+} from "../harness/types.js";
+import type { StepRecord, WorkEdits } from "./types/records.js";
+import {
+  cicdConcernKindSchema,
+  concernSchema,
+  devPipelineOutcomeSchema,
+  outcomeSchema,
+} from "./types/outcome.js";
 import { causeSchema } from "./types/state.js";
+
+/** Evaluates to `true` only when `Inferred` covers every key of `Target` (including optional) and admits no unretired extra keys. */
+type AssertTrue<T extends true> = T;
+type ExactKeys<Target, Inferred, Extra extends PropertyKey = never> = [
+  Exclude<keyof Target, keyof Inferred>,
+  Exclude<keyof Inferred, keyof Target | Extra>,
+] extends [never, never]
+  ? true
+  : [
+      missing: Exclude<keyof Target, keyof Inferred>,
+      extra: Exclude<keyof Inferred, keyof Target | Extra>,
+    ];
 
 const modelRefSchema = z.object({
   id: z.string().min(1),
@@ -51,10 +76,19 @@ const stopSchema = z.discriminatedUnion("kind", [
       "timeout",
       "unavailable",
       "glitch",
+      "protocol",
     ]),
     details: z.string().optional(),
   }),
 ]);
+type _ExactStop = AssertTrue<
+  [
+    Exclude<Stop, z.infer<typeof stopSchema>>,
+    Exclude<z.infer<typeof stopSchema>, Stop>,
+  ] extends [never, never]
+    ? true
+    : false
+>;
 
 const sessionRefSchema = z.object({
   harness: z.string().min(1),
@@ -101,6 +135,13 @@ const workEditsSchema = z.object({
   removed: z.number().int(),
 });
 
+const refMoveSchema = z.object({
+  repoRoot: z.string(),
+  ref: z.string(),
+  from: z.string(),
+  to: z.string(),
+});
+
 const recordedConcernSchema = concernSchema.extend({
   /** The kernel's ingest id; agents never write one. */
   id: z.string().min(1).optional(),
@@ -110,11 +151,19 @@ const recordedOutcomeSchema = outcomeSchema.extend({
   concerns: z.array(recordedConcernSchema),
 });
 
+const cicdPipelineSchema = z.object({
+  concernSeq: z.number().int(),
+  kind: cicdConcernKindSchema,
+  outcome: devPipelineOutcomeSchema,
+  summary: z.string().min(1),
+  worktree: z.string().min(1),
+});
+
 /**
  * One record: its start fields, the settled fields `end.yaml` commits, and the
  * agent outcome. Strict: a key here that the store does not read is drift.
  */
-export const stepRecordSchema: z.ZodType<StepRecord> = z
+const rawStepRecordSchema = z
   .object({
     seq: z.number().int(),
     iteration: z.number().int(),
@@ -137,11 +186,13 @@ export const stepRecordSchema: z.ZodType<StepRecord> = z
     taskHash: z.string().optional(),
     revision: z.number().int().optional(),
     base: z.string().optional(),
+    repo: z.string().optional(),
     stop: stopSchema.optional(),
     usage: usageSchema.optional(),
     compactUsage: usageSchema.optional(),
     session: sessionRefSchema.optional(),
     commit: z.string().optional(),
+    refMoves: z.array(refMoveSchema).optional(),
     report: z.string().optional(),
     diff: z.string().optional(),
     checkoutWrites: z.array(z.string()).optional(),
@@ -154,9 +205,12 @@ export const stepRecordSchema: z.ZodType<StepRecord> = z
     headTree: z.string().optional(),
     outside: z.array(z.string()).optional(),
     checks: z.array(checkResultSchema).optional(),
+    reusedFrom: z.number().int().optional(),
+    testRuntimesFrom: z.number().int().optional(),
     edits: workEditsSchema.optional(),
     testRuns: z.number().int().optional(),
     wallMs: z.number().int().optional(),
+    cicdPipeline: cicdPipelineSchema.optional(),
     outcome: recordedOutcomeSchema.optional(),
     ok: z.boolean().optional(),
     cause: causeSchema.optional(),
@@ -164,3 +218,25 @@ export const stepRecordSchema: z.ZodType<StepRecord> = z
     endedAt: z.string().optional(),
   })
   .strict();
+
+export const stepRecordSchema: z.ZodType<StepRecord> = rawStepRecordSchema;
+
+type _ExactUsage = AssertTrue<ExactKeys<Usage, z.infer<typeof usageSchema>>>;
+type _ExactSession = AssertTrue<
+  ExactKeys<SessionRef, z.infer<typeof sessionRefSchema>>
+>;
+type _ExactAttempt = AssertTrue<
+  ExactKeys<TurnAttempt, z.infer<typeof turnAttemptSchema>>
+>;
+type _ExactServed = AssertTrue<
+  ExactKeys<ServedUsage, z.infer<typeof servedUsageSchema>>
+>;
+type _ExactCheck = AssertTrue<
+  ExactKeys<CheckResult, z.infer<typeof checkResultSchema>>
+>;
+type _ExactEdits = AssertTrue<
+  ExactKeys<WorkEdits, z.infer<typeof workEditsSchema>>
+>;
+type _ExactStepRecord = AssertTrue<
+  ExactKeys<StepRecord, z.infer<typeof rawStepRecordSchema>, "packTruncated">
+>;

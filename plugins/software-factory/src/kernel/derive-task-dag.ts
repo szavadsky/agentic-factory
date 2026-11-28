@@ -2,9 +2,10 @@
  * Crossing a DAG flow in derive. The turn rules still own the verdict-routed
  * phases (a `changes` loop, its gate fix, a park); a DAG flow only needs one
  * more rule: the phase after a productive turn is the next ready step, and
- * when every step has completed it is the pending checks at the tail.
+ * when every step has completed it is the pending checks at the tail. A
+ * change-request round replays only the request's upstream.
  */
-import { firstReadyStep } from "./dag.js";
+import { dagUpstream, firstReadyStep } from "./dag.js";
 import type { ReduceContext, ReduceState } from "./derive-types.js";
 import { agentSteps, isAdjudicatorStep, isVerdictStep } from "./review.js";
 import type { StepRecord } from "./types.js";
@@ -14,10 +15,13 @@ import type { StepRecord } from "./types.js";
  * an ended agent turn of a step that the flow owns and that is not an
  * adjudicator or `resolve`. A `changes` loop or a fix round re-completes the
  * productive steps, so the round recorded is the turn's; it is the stamp a
- * successor's `after` edges test against.
+ * successor's `after` edges test against. In a change-request round, a step
+ * outside the request's upstream cone is stamped at the current round, so the
+ * walk treats it as settled and never replays it.
  */
 function completedRounds(
   context: ReduceContext,
+  state: ReduceState,
   recs: readonly StepRecord[],
 ): Map<string, number> {
   const out = new Map<string, number>();
@@ -33,7 +37,32 @@ function completedRounds(
     if (isAdjudicatorStep(step)) continue;
     out.set(rec.step, rec.round);
   }
+  const scope = fixScope(context, state);
+  if (!scope) return out;
+  for (const [step, round] of out) {
+    if (round < state.round && !scope.has(step)) out.set(step, state.round);
+  }
   return out;
+}
+
+/**
+ * The upstream cone of the step whose `changes` started this round, or
+ * undefined when the round is not a change round (`state.fixSource` absent,
+ * from another round, or a kernel step outside the flow). Only that cone
+ * replays; a branch outside it is stamped settled at the current round.
+ */
+function fixScope(
+  context: ReduceContext,
+  state: ReduceState,
+): ReadonlySet<string> | undefined {
+  const source = state.fixSource;
+  if (
+    !source ||
+    source.round !== state.round ||
+    !context.flowIndex.has(source.step)
+  )
+    return undefined;
+  return dagUpstream(context.flow, source.step);
 }
 
 /**
@@ -65,7 +94,7 @@ function readyStep(
 ): ReturnType<typeof firstReadyStep> {
   return firstReadyStep(
     context.flow,
-    completedRounds(context, recs),
+    completedRounds(context, state, recs),
     state.round,
   );
 }
@@ -73,7 +102,7 @@ function readyStep(
 /**
  * The fix-round root: gated by the same ready rule as a plain round, so a
  * DAG's fix round starts at its first ready step rather than its first list
- * step.
+ * step. Only the request's upstream replays.
  */
 function settleDagChanges(
   context: ReduceContext,

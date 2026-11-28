@@ -26,6 +26,7 @@ import {
   stateOf,
   scriptImplementApprove,
   implementThenLand,
+  mergeFixThenLand,
 } from "./continuation-helpers.js";
 import { formatCause } from "../../src/kernel/cause.js";
 
@@ -64,6 +65,7 @@ async function skipsBaseAnotherTaskContinuesPart1(
   );
   writePlan(runtime, ["kept-base", "kept-next"]);
   await implementThenLand(runtime, file, ["implement", "review"], repo);
+  await mergeFixThenLand(runtime, file, repo);
 
   expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
     "boundary",
@@ -113,6 +115,7 @@ async function landsWhenWaveEndReRunFlipsRedGatePart1(
   await writeTask(runtime, file);
   writePlan(runtime, ["kept-flip"]);
   await implementThenLand(runtime, file, ["implement", "review"], repo);
+  await mergeFixThenLand(runtime, file, repo);
 
   expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
     "boundary",
@@ -175,6 +178,7 @@ async function landsJustImplementBranchGreenPart1(
   await writeTask(runtime, file);
   writePlan(runtime, ["kept-simple"]);
   await implementThenLand(runtime, file, ["implement"], repo);
+  await mergeFixThenLand(runtime, file, repo);
 
   expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
     "boundary",
@@ -248,6 +252,7 @@ function registerKeptLandPart1(): void {
       await writeTask(runtime, file);
       writePlan(runtime, ["kept-void"]);
       await implementThenLand(runtime, file, ["implement", "review"], repo);
+      await mergeFixThenLand(runtime, file, repo);
 
       expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
         "boundary",

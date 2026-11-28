@@ -103,6 +103,15 @@ export interface AcpxStubOptions {
   modelBehaviors?: Record<string, AcpxStubBehavior>;
   /** Prompt-phase child writes its environment here as JSON; env-filter tests read it. */
   envFile?: string;
+  /**
+   * Nested agent the stub spawns once per prompt, like acpx spawning its
+   * adapter inside the sandbox.
+   */
+  nestedAgent?: {
+    binary: string;
+    args?: string[];
+    env?: Record<string, string>;
+  };
 }
 
 export function createAcpxStub(opts: AcpxStubOptions = {}): AcpxStub {
@@ -115,6 +124,7 @@ export function createAcpxStub(opts: AcpxStubOptions = {}): AcpxStub {
   const script = `#!/usr/bin/env bun
 import fs from "node:fs";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 
 const args = process.argv.slice(2);
 const logPath = ${JSON.stringify(logPath)};
@@ -353,6 +363,21 @@ if (prompt === "/compact") {
   chunk("Compaction completed.\\nTokens before: 55832", "msg_compact");
   emit({ jsonrpc: "2.0", id: 7, result: { stopReason: "end_turn" } });
   process.exit(0);
+}
+
+const nestedAgent = ${js.nestedAgentJs};
+if (nestedAgent) {
+  const nested = spawnSync(nestedAgent.binary, nestedAgent.args ?? [], {
+    env: { ...process.env, ...(nestedAgent.env ?? {}) },
+    stdio: "inherit",
+  });
+  if (nested.error) {
+    fs.writeSync(2, "nested agent spawn failed: " + String(nested.error) + "\\n");
+    process.exit(1);
+  }
+  if (nested.status !== 0) {
+    process.exit(nested.status ?? 1);
+  }
 }
 
 if (promptDelayMs > 0) {

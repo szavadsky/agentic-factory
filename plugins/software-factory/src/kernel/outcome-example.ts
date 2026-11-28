@@ -4,12 +4,12 @@
  * alternative, so the agent copies a working shape instead of interpreting a
  * skeleton. Every value comes from the same schema `factory validate` reads.
  */
-import yaml from "yaml";
+import { Document, isMap, isScalar, isSeq, Scalar } from "yaml";
 import { z } from "zod";
 import { type JsonNode, resolveNode } from "./json-schema.js";
 import { expectationField, type OutcomeExpectation } from "./outcome.js";
-import { type Outcome, outcomeSchema } from "./types.js";
 import type { OutcomeExamples } from "./outcome-example-types.js";
+import { type Outcome, outcomeSchema } from "./types.js";
 
 /** The unconditional outcome fields every turn delivers. */
 const BASE_OUTCOME_FIELDS = [
@@ -35,7 +35,7 @@ const PROMPT_OUTCOME_FIELDS: Record<string, string[]> = {
   ],
   "architect-review-return": ["planReviewMarks"],
   implementer: ["replies"],
-  "pack-preparer": ["packBriefs"],
+  "pack-preparer": ["packFullSections"],
   pm: ["steerRoutes", "stallRoutes", "planCheckRoutes"],
   "plan-checker": ["planCheck"],
   "review-architect": ["planReview"],
@@ -54,7 +54,6 @@ const SAMPLE_TEXT: Readonly<Record<string, string>> = {
   "replies[].reply": "fixed in the code; the test covers it",
   "statusReviewAnswers[].answer":
     "the task merged in iteration 2; record 00042 carries the review verdict",
-  "packBriefs[].summary": "the checker's follow-ups all landed; no plan change",
   "steerRoutes[].steer": "s1",
   "steerRoutes[].answer": "the API stays stable",
   "stallRoutes[].slug": "alpha",
@@ -75,11 +74,18 @@ const SAMPLE_TEXT: Readonly<Record<string, string>> = {
   "planCheckRoutes[].slug": "alpha",
   "planCheckRoutes[].reason": "the follow-up retries the turn",
   "epicConsults[]": "alpha",
+  "cicdConcern.summary": "goal-branch CI workflow fails on tests gate",
+  "cicdConcern.evidence": "gh run view 1234 failed on unit tests",
   "qa.findings[]": "the done-when needs a failing case in test/prompts.test.ts",
 };
 
 /** Enum leaves whose first value is not the illustrative one. */
 const SAMPLE_ENUM: Readonly<Record<string, string>> = {
+  // The example models a concern someone must act on; `fyi` is the enum's
+  // first value and would model noise in every prompt.
+  "concerns[].calibration": "architect",
+  "cicdConcern.kind": "failing",
+  "packFullSections[]": "planCheck",
   "planCheck.followUps[].kind": "missing-dep",
   upscope: "no",
 };
@@ -90,6 +96,43 @@ const SAMPLE_ENUM: Readonly<Record<string, string>> = {
  * The key stays visible; the entry prose is in plan-rules.
  */
 const EMPTY_SAMPLE_ARRAYS: ReadonlySet<string> = new Set(["debtClosed"]);
+
+/**
+ * Leaf keys whose strings are prose: every one renders as a block scalar, so
+ * an unquoted colon in free text can never read as a nested mapping when an
+ * agent copies the example. Enums, slugs and ids stay plain.
+ */
+const PROSE_FIELDS: ReadonlySet<string> = new Set([
+  "answer",
+  "evidence",
+  "finding",
+  "findings",
+  "note",
+  "planLine",
+  "reason",
+  "reply",
+  "summary",
+  "text",
+]);
+
+/** Marks every string at a prose leaf as a literal block scalar. */
+function markProse(node: unknown, prose: boolean): void {
+  if (isScalar(node)) {
+    if (prose && typeof node.value === "string") {
+      node.type = Scalar.BLOCK_LITERAL;
+    }
+    return;
+  }
+  if (isSeq(node)) {
+    for (const item of node.items) markProse(item, prose);
+    return;
+  }
+  if (!isMap(node)) return;
+  for (const pair of node.items) {
+    const key = isScalar(pair.key) ? String(pair.key.value) : undefined;
+    markProse(pair.value, key !== undefined && PROSE_FIELDS.has(key));
+  }
+}
 
 interface JsonRoot extends JsonNode {
   $defs?: Record<string, JsonNode>;
@@ -244,7 +287,9 @@ function validatedSample(
 }
 
 function fence(outcome: Outcome): string {
-  return `\`\`\`yaml\n${yaml.stringify(outcome, { lineWidth: 0 }).trimEnd()}\n\`\`\``;
+  const doc = new Document(outcome);
+  markProse(doc.contents, false);
+  return `\`\`\`yaml\n${doc.toString({ lineWidth: 0 }).trimEnd()}\n\`\`\``;
 }
 
 /** The alternative's label: another gated value, or the fenced-block channel. */

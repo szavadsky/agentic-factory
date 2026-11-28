@@ -1,7 +1,13 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { runProcess } from "../../core/proc.js";
+import {
+  ensureSandboxDirs,
+  type SandboxCommand,
+  turnSandbox,
+} from "../../core/sandbox.js";
 import { installLspConfig } from "./lsp.js";
 import type { ModelRef } from "../types.js";
 import { writeOmpOverlay } from "./overlay.js";
@@ -23,6 +29,8 @@ export class OmpRuntime {
   readonly subagentModel?: string;
   readonly options?: Record<string, unknown>;
   readonly envAllowlist: readonly string[];
+  readonly sandbox?: SandboxCommand;
+  readonly recordsRoot?: string;
   readonly readyTimeoutMs: number;
   readonly retention: CacheTtl;
   /** Canonical artifact LSP config; when set, every turn cwd gets it and `--no-lsp` is dropped. */
@@ -36,9 +44,29 @@ export class OmpRuntime {
     this.subagentModel = selectorOf(opts.subagentModel);
     this.options = opts.options;
     this.envAllowlist = opts.envAllowlist ?? [];
+    this.sandbox = opts.sandbox;
+    this.recordsRoot = opts.recordsRoot;
     this.readyTimeoutMs = opts.readyTimeoutMs ?? 30_000;
     this.retention = opts.retention;
     this.lspConfig = opts.lspConfig;
+  }
+
+  /** Derives the per-turn sandbox profile with `~/.omp` and any turn rw binds. */
+  sandboxFor(
+    cwd: string,
+    outcomeDir = "",
+    extraRw: readonly string[] = [],
+    records?: { root: string; grant: boolean },
+  ): SandboxCommand | undefined {
+    if (!this.sandbox) return undefined;
+    const stateDirs = ensureSandboxDirs([path.join(os.homedir(), ".omp")]);
+    return turnSandbox(this.sandbox, {
+      cwd,
+      outcomeDir,
+      sessionDir: this.sessionDir,
+      extraRw: [...extraRw, ...stateDirs],
+      records: records ?? { root: this.recordsRoot ?? "", grant: false },
+    });
   }
 
   models(): Promise<any[]> {
@@ -48,6 +76,7 @@ export class OmpRuntime {
           cmd: [this.binary, "models", "--json"],
           cwd: process.cwd(),
           envAllowlist: this.envAllowlist,
+          sandbox: this.sandboxFor(process.cwd()),
           timeoutSec: 60,
           maxOutputBytes: 4 * 1024 * 1024,
         });
@@ -79,6 +108,7 @@ export class OmpRuntime {
           cmd: [this.binary, "--version"],
           cwd: process.cwd(),
           envAllowlist: this.envAllowlist,
+          sandbox: this.sandboxFor(process.cwd()),
           timeoutSec: 10,
           maxOutputBytes: 64 * 1024,
         }).catch(() => undefined);
@@ -151,6 +181,7 @@ export class OmpRuntime {
     sessionsDir: string,
     resumeId: string | undefined,
     extraArgs: string[],
+    sandbox?: SandboxCommand,
   ): Promise<OmpRpc> {
     if (this.lspConfig) await installLspConfig(cwd, this.lspConfig);
     const args = [
@@ -176,6 +207,7 @@ export class OmpRuntime {
         args,
         cwd,
         envAllowlist: this.envAllowlist,
+        sandbox,
       },
       this.readyTimeoutMs,
     );

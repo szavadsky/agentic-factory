@@ -1,5 +1,6 @@
 /** The acpx turn's public runtime shape and its internal turn state. */
 
+import type { SandboxCommand } from "../../../core/sandbox.js";
 import type {
   AdapterTurnResult,
   CacheTtl,
@@ -22,6 +23,10 @@ export interface AcpxRuntime {
   sessionDir: string;
   /** Run-config names this runtime's children may inherit on top of the base set. */
   envAllowlist?: readonly string[];
+  /** Base sandbox profile; wrapped per turn via `turnSandbox`. */
+  sandbox?: SandboxCommand;
+  /** Kernel records root; every child masks it unless the turn grants the step read access. */
+  recordsRoot?: string;
   /** Prompt child group pids by session name, for the liveness probe. */
   activePids?: Map<string, number>;
 }
@@ -66,6 +71,7 @@ export interface AcpxTurnContext {
   resume: string | undefined;
   name: string;
   attempts: TurnAttempt[];
+  sandbox?: SandboxCommand;
 }
 
 export interface UsageMeasurement {

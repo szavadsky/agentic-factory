@@ -13,7 +13,7 @@ import {
 } from "../src/cli/commands/bootstrap-dispatch.js";
 
 /** The git toplevel of the checkout this script runs from. */
-function repoRoot(): string {
+function gitToplevel(): string {
   const res = spawnSync("git", ["rev-parse", "--show-toplevel"], {
     cwd: path.join(path.dirname(import.meta.path), ".."),
     encoding: "utf8",
@@ -26,7 +26,7 @@ function repoRoot(): string {
 
 if (import.meta.main) {
   dispatchAssignment({
-    root: repoRoot(),
+    root: gitToplevel(),
     name: process.argv[2],
     model: process.argv[3],
   })

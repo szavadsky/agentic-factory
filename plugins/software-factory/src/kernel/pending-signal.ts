@@ -1,5 +1,6 @@
 /** The mechanical-signal vocabulary, and the kernel turn that decides it. */
 import type { FlowDefinition, FlowStep } from "./types.js";
+import { DEFAULT_CHANGE_REQUESTS } from "./review.js";
 
 /** The record step and phase of one decide turn. */
 export const DECIDE_STEP = "decide";
@@ -17,7 +18,26 @@ export function decideStep(flow: FlowDefinition): FlowStep {
     alias: review?.alias ?? "reviewer",
     review: true,
     deliverable: "verdict",
+    changeRequests: decideChangeRequestBound(flow),
   };
+}
+
+/** The configured change request bound for decide turns. */
+export function decideChangeRequestBound(flow: FlowDefinition): number {
+  return flow.decide?.changeRequests ?? DEFAULT_CHANGE_REQUESTS;
+}
+
+/** The total calls a decide turn may make. */
+export function decideCallLimit(flow: FlowDefinition): number {
+  return decideChangeRequestBound(flow) + 1;
+}
+
+/** Whether the prior calls exhaust the bound; every call counts, approve included. */
+export function isLastDecideCall(
+  flow: FlowDefinition,
+  priorCalls: number,
+): boolean {
+  return priorCalls >= decideChangeRequestBound(flow);
 }
 
 export function isDecideStep(step: FlowStep | string | undefined): boolean {

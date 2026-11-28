@@ -4,13 +4,13 @@ import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
-import { createFolderStore } from "../../src/kernel/store.js";
 import { expectDispatch } from "./e2e-helpers.js";
 import {
   drainedAfterAlpha,
   outcome,
   silenceWarn,
   turnsBeforeFirstTask,
+  goalStore,
 } from "./resume-helpers.js";
 import { formatCause } from "../../src/kernel/cause.js";
 import { causeText } from "./helpers.js";
@@ -106,7 +106,7 @@ async function aHealthyResumeRecordsAttemptWhenPart1(
     harnesses: { fake: second },
   });
 
-  const store = createFolderStore(goalDir, undefined, {});
+  const store = goalStore(goalDir);
   const records = await store.listRecords();
   const resumes = records.filter((r) => r.step === "resume");
   expect(resumes).toHaveLength(1);
@@ -144,7 +144,7 @@ async function deltaStateRefusesResumeCauseRunsPart1(
   goalDir: string,
   repo: Awaited<ReturnType<typeof drainedAfterAlpha>>["repo"],
 ) {
-  const store = createFolderStore(goalDir, undefined, {});
+  const store = goalStore(goalDir);
   // Delta's stuck state: iteration 1 interrupted with beta ready, beta
   // held by a pending steer, and the iteration's latest plan-check is
   // architect.

@@ -6,12 +6,16 @@ import { Repo } from "../../src/core/git/repo.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { countOutcomeRepairs } from "../../src/harness/usage.js";
 import { OUTCOME_SETTLE_MS, runAgentTurn } from "../../src/kernel/agent.js";
-import { renderContextPack } from "../../src/kernel/context-pack.js";
+import {
+  PACK_SECTIONS,
+  renderContextPack,
+} from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
 import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
 import { loadPrompts } from "../../src/kernel/prompts.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type {
+  GoalPaths,
   KernelRuntime,
   ProcessConfig,
   RepoConfig,
@@ -74,7 +78,6 @@ function packFixture(): string {
     checkout: "/wt",
     integrationBranch: "factory/demo",
     headHash: "abcdef1234567890",
-    recordsDir: "/g/records",
     tasksDir: "/g/tasks",
     tasks,
     state: derive(tasks, []),
@@ -83,6 +86,7 @@ function packFixture(): string {
     gates: [{ id: "test", command: "bun test" }],
     forwarded: [],
     debts: [],
+    fullSections: PACK_SECTIONS,
   });
 }
 
@@ -169,6 +173,7 @@ function runtimeForPart1() {
       planCheckRounds: 2,
     },
     sessions: { dir: "", keepRuns: 1, retention: "short" },
+    records: { dir: "" },
   };
 
   return { process, repo, run };
@@ -180,18 +185,24 @@ function runtimeForPart2(
   scope: ReturnType<typeof runtimeForPart1>,
 ): KernelRuntime {
   const { repo, process, run } = scope;
+  const paths: GoalPaths = {
+    repoRoot: root,
+    goalDir: path.join(root, "goal"),
+    goalCheckout: root,
+    integrationBranch: "factory/g",
+    worktreeRoot: root,
+    sessionsDir: path.join(root, "sessions"),
+    recordsRoot: path.join(root, "goal", "records"),
+    recordsDir: path.join(root, "goal", "records"),
+    artifacts: { backend: "folder", root },
+  };
+  const repoInstance = new Repo({ mainRoot: root, worktreeRoot: root });
   return {
-    paths: {
-      repoRoot: root,
-      goalDir: path.join(root, "goal"),
-      goalCheckout: root,
-      integrationBranch: "factory/g",
-      worktreeRoot: root,
-      sessionsDir: path.join(root, "sessions"),
-      artifacts: { backend: "folder", root },
-    },
+    paths,
     configs: { repo, process, run },
-    repo: new Repo({ mainRoot: root, worktreeRoot: root }),
+    repo: repoInstance,
+    repos: [repoInstance],
+    repoPaths: [paths],
     store: createFolderStore(path.join(root, "goal"), undefined, {}),
     harnesses: new Map([["fake", fake]]),
     prompts: loadPrompts(process, root, {}),

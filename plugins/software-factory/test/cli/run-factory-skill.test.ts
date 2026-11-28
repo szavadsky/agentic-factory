@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { dispatch } from "../../src/cli/dispatch.js";
+import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import type { CliDeps } from "../../src/cli/dispatch.js";
 import { testPriceSource } from "../helpers/price-source.js";
@@ -311,6 +312,20 @@ describe("run-factory plugin manifest", () => {
   });
 });
 
+/** The goal layout after init: agent artifacts in the goal, records outside it. */
+function expectFreshLayout(repo: TmpRepo, goalDir: string): void {
+  for (const dir of ["tasks", "mailbox/inbox", "iterations"]) {
+    expect(fs.existsSync(path.join(goalDir, dir))).toBe(true);
+  }
+  const recordsDir = resolveGoalPaths(
+    loadConfigs(repo.dir),
+    repo.dir,
+    "demo",
+  ).recordsDir;
+  expect(fs.existsSync(path.join(goalDir, "records"))).toBe(false);
+  expect(fs.existsSync(recordsDir)).toBe(true);
+}
+
 async function runsSkillWalkthroughFromFreshPart1(
   repo: TmpRepo,
   deps: () => CliDeps,
@@ -328,9 +343,7 @@ async function runsSkillWalkthroughFromFreshPart1(
   expect(fs.readFileSync(path.join(goalDir, "intent.md"), "utf8")).toContain(
     "Create alpha.txt",
   );
-  for (const dir of ["tasks", "records", "mailbox/inbox", "iterations"]) {
-    expect(fs.existsSync(path.join(goalDir, dir))).toBe(true);
-  }
+  expectFreshLayout(repo, goalDir);
 
   const steer = runs.find((run) => run.args[0] === "steer")!;
   expect(steer.result.code).toBe(0);

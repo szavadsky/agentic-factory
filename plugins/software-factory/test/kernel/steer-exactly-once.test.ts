@@ -38,14 +38,8 @@ import {
   writePlan,
 } from "./steer-helpers.js";
 
-const PLAN = [
-  "# Milestone 1",
-  "",
-  "## alpha",
-  "Create alpha.txt.",
-  "Done when: alpha.txt exists.",
-  "",
-].join("\n");
+const PLAN =
+  "# Milestone 1\n\n## alpha\nCreate alpha.txt.\nDone when: alpha.txt exists.\n";
 
 const INBOX = "mailbox/inbox/s1.md";
 const OUTBOX = "mailbox/outbox/steer-s1.md";
@@ -242,18 +236,21 @@ function relaunchAnswersOneSteerOnce(): void {
           .filter((file) => file === "steer-s1.md"),
       ).toHaveLength(1);
 
-      const store = createFolderStore(goal.goalDir, undefined, {});
-      const records = await store.listRecords();
+      const records = await createFolderStore(
+        goal.goalDir,
+        undefined,
+        {},
+        undefined,
+        goal.recordsDir,
+      ).listRecords();
       expect(
-        records.filter(
-          (record) => record.step === "pm" && record.actor === "agent",
-        ),
+        records.filter((r) => r.step === "pm" && r.actor === "agent"),
       ).toHaveLength(1);
       expect(
         records.filter(
-          (record) =>
-            record.step === "steer-routes" &&
-            record.outcome?.steerRoutes?.some((entry) => entry.steer === "s1"),
+          (r) =>
+            r.step === "steer-routes" &&
+            r.outcome?.steerRoutes?.some((e) => e.steer === "s1"),
         ),
       ).toHaveLength(1);
     } finally {

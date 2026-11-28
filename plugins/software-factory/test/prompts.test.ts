@@ -128,14 +128,14 @@ function promptsOutcomeExamplesValidity() {
 
 function promptsOutcomeExamplesCoverage() {
   it("renders every outcome field some step writes, so a new field cannot go missing", () => {
-    // `forward` is parse-only; `upscope` is ask-only, never in a default example.
     const written = Object.keys(outcomeSchema.shape).filter(
-      (field) => field !== "forward" && field !== "upscope",
+      (f) => !/^(forward|upscope|resolveCicdConcern)$/.test(f),
     );
     const rendered = new Set(
-      ROLE_EXPECTATIONS.flatMap(([prompt, expectation]) =>
-        Object.keys(outcomeExamples(prompt, expectation).primary),
-      ),
+      ROLE_EXPECTATIONS.flatMap(([p, e]) => {
+        const extra = p === "implementer" ? ["cicdConcern"] : [];
+        return Object.keys(outcomeExamples(p, e, undefined, extra).primary);
+      }),
     );
     expect(written.filter((field) => !rendered.has(field))).toEqual([]);
   });
@@ -193,12 +193,7 @@ function promptsOutcomeExamplesNarrowing() {
 }
 
 function promptsOutcomeExamplesNested() {
-  it("renders every nested key in its field's example, so a dropped key fails", () => {
-    const examples = ROLE_EXPECTATIONS.map(
-      ([prompt, expectation]) => outcomeExamples(prompt, expectation).primary,
-    );
-    // `debtClosed` stays empty: an entry cites an ingest-assigned id, so a
-    // filled entry would fail `validate` in a record directory.
+  it("renders every nested key in each field's example, so a dropped key fails", () => {
     const nested: [string, { shape: Record<string, unknown> }][] = [
       ["concerns", concernSchema],
       ["steerAnswers", steerAnswerSchema],
@@ -214,17 +209,18 @@ function promptsOutcomeExamplesNested() {
       ["planReviewMarks", planReviewMarkSchema],
     ];
     for (const [field, schema] of nested) {
-      const matches = examples.filter((candidate) => field in candidate);
+      const matches = ROLE_EXPECTATIONS.flatMap(([p, exp]) => {
+        const o = outcomeExamples(p, exp).primary as Record<string, unknown>;
+        return field in o ? [[p, exp, o[field]] as const] : [];
+      });
       expect(matches.length, `${field} has no example`).toBeGreaterThan(0);
-      const text = matches
-        .map((candidate) =>
-          yaml.stringify((candidate as Record<string, unknown>)[field], {
-            lineWidth: 0,
-          }),
-        )
-        .join("\n");
-      for (const key of Object.keys(schema.shape)) {
-        expect(text, `${field} is missing nested key ${key}`).toContain(key);
+      for (const [prompt, exp, value] of matches) {
+        const text = yaml.stringify(value, { lineWidth: 0 });
+        for (const key of Object.keys(schema.shape)) {
+          if (key === "dismiss" && field === "concerns" && exp !== "review")
+            expect(text).not.toContain(key);
+          else expect(text, `${prompt} ${field} missing ${key}`).toContain(key);
+        }
       }
     }
   });
@@ -234,11 +230,9 @@ function promptsOutcomeExamplesPart2() {
   it("renders both examples for every shipped flow step, and factory validate accepts them", async () => {
     const configs = loadConfigs(packageRoot);
     const renders = new Map(
-      dryRunPrompts(configs, packageRoot).map((render) => [
-        render.name,
-        render.text,
-      ]),
+      dryRunPrompts(configs, packageRoot).map((r) => [r.name, r.text]),
     );
+    expect(renders.get("implementer")).toContain("cicdConcern");
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "prompts-examples-"));
     try {
       for (const flow of Object.values(configs.process.flows)) {

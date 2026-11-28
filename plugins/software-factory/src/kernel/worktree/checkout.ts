@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { isAncestor } from "../../core/git/commit.js";
 import { GitError, git } from "../../core/git/exec.js";
+import type { Repo } from "../../core/git/repo.js";
 import { parseWorktreeList } from "../../core/git/status.js";
 import { reapGateProcesses } from "../gates.js";
 import {
@@ -11,32 +12,57 @@ import {
   resolveCurrentCheckout,
   resolveGoalFollowTarget,
 } from "../goal-base.js";
-import { landStoreCommits } from "../store-backend.js";
-import type { KernelRuntime } from "../types.js";
-import { goalWorktreeRoot, mergeScratchPath } from "./names.js";
+import {
+  hasStoreCommitTrailer,
+  landStoreCommitsWithReport,
+  type StorePickConflict,
+} from "../store-backend.js";
+import type { GoalPaths, KernelRuntime } from "../types.js";
+import {
+  goalWorktreeRoot,
+  mergeScratchPath,
+  mergeScratchRoot,
+} from "./names.js";
 import { sweepWorktrees } from "./sweep.js";
 import type { MergeAttempt } from "./types.js";
 
-export async function integrationHead(runtime: KernelRuntime): Promise<string> {
-  const res = await git(runtime.paths.repoRoot, [
-    "rev-parse",
-    runtime.paths.integrationBranch,
-  ]);
+type RepoSetRuntime = Pick<KernelRuntime, "paths"> &
+  Partial<Pick<KernelRuntime, "repo" | "repos" | "repoPaths">> & {
+    repo: Repo;
+  };
+
+export async function integrationHead(
+  runtime: Pick<KernelRuntime, "paths">,
+  paths: GoalPaths = runtime.paths,
+): Promise<string> {
+  const res = await git(paths.repoRoot, ["rev-parse", paths.integrationBranch]);
   return res.stdout.trim();
 }
 
 export async function branchExists(
   runtime: KernelRuntime,
   branch: string,
+  paths: GoalPaths = runtime.paths,
 ): Promise<boolean> {
   const res = await git(
-    runtime.paths.repoRoot,
+    paths.repoRoot,
     ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`],
     {
       allowFail: true,
     },
   );
   return res.code === 0;
+}
+
+export function repoFor(
+  runtime: RepoSetRuntime,
+  paths: GoalPaths = runtime.paths,
+): Repo {
+  const index =
+    runtime.repoPaths?.findIndex(
+      (entry) => path.resolve(entry.repoRoot) === path.resolve(paths.repoRoot),
+    ) ?? -1;
+  return runtime.repos?.[index] ?? runtime.repo;
 }
 
 /** Tree of HEAD, the no-progress component of a committed step. */
@@ -47,12 +73,9 @@ export async function treeSha(cwd: string): Promise<string> {
 
 export async function registeredWorktrees(
   runtime: KernelRuntime,
+  paths: GoalPaths = runtime.paths,
 ): Promise<string[]> {
-  const res = await git(runtime.paths.repoRoot, [
-    "worktree",
-    "list",
-    "--porcelain",
-  ]);
+  const res = await git(paths.repoRoot, ["worktree", "list", "--porcelain"]);
   return parseWorktreeList(res.stdout);
 }
 
@@ -153,6 +176,35 @@ export async function resetWorktreeToCommit(
   await git(cwd, ["clean", "-fd"]);
 }
 
+async function isStoreConflictFollow(
+  goalCheckout: string,
+  head: string,
+  base: string,
+  paths: readonly string[],
+  storeConflicts: readonly StorePickConflict[],
+): Promise<boolean> {
+  if (storeConflicts.length === 0) return false;
+  let onBase = false;
+  for (const conflict of storeConflicts) {
+    if (await isAncestor(goalCheckout, conflict.sha, base)) {
+      onBase = true;
+      break;
+    }
+  }
+  if (!onBase) return false;
+  const log = await git(
+    goalCheckout,
+    ["log", "--format=%B%x00", `${head}..${base}`],
+    { stripNewline: false, allowFail: true },
+  );
+  if (log.code === 0) {
+    const bodies = log.stdout.split("\0").filter((body) => body.trim() !== "");
+    if (bodies.length > 0 && bodies.every(hasStoreCommitTrailer)) return true;
+  }
+  const conflictPaths = new Set(storeConflicts.flatMap((c) => c.paths));
+  return paths.length > 0 && paths.every((p) => conflictPaths.has(p));
+}
+
 /**
  * Operator fixes on base never reach task worktrees unless the stable checkout
  * follows them. Fast-forward when the integration branch is behind; otherwise
@@ -160,7 +212,10 @@ export async function resetWorktreeToCommit(
  * integration commits. A conflict aborts the merge and leaves the ref where it
  * was, so the next launch tries again.
  */
-async function followBase(runtime: KernelRuntime): Promise<void> {
+async function followBase(
+  runtime: KernelRuntime,
+  storeConflicts: readonly StorePickConflict[] = [],
+): Promise<void> {
   const { goalCheckout, repoRoot, integrationBranch } = runtime.paths;
   const target = await resolveGoalFollowTarget(
     repoRoot,
@@ -182,8 +237,20 @@ async function followBase(runtime: KernelRuntime): Promise<void> {
       base,
       runtime.repo.identityEnv(),
     );
-    if (!attempt.ok)
+    if (!attempt.ok) {
+      if (
+        await isStoreConflictFollow(
+          goalCheckout,
+          head,
+          base,
+          attempt.paths,
+          storeConflicts,
+        )
+      ) {
+        return;
+      }
       throw new BaseFollowConflictError(baseBranch, attempt.paths);
+    }
   });
 }
 
@@ -252,7 +319,7 @@ export async function prepareIntegrationCheckout(
 ): Promise<void> {
   const { goalCheckout, integrationBranch } = runtime.paths;
   fs.mkdirSync(goalWorktreeRoot(runtime), { recursive: true });
-  await removeMergeScratch(runtime);
+  await removeMergeScratches(runtime);
   await sweepWorktrees(runtime);
   await ensureIntegrationCheckout(runtime, goalCheckout, integrationBranch);
   // A crashed merge must not leave staged or conflicted state for the next launch.
@@ -260,38 +327,79 @@ export async function prepareIntegrationCheckout(
   await git(goalCheckout, ["clean", "-fd"]);
   // The goal branch receives the store's writes before it follows the base: a
   // store write lands on both heads, so the merge sees one content, not two.
-  await landStoreCommits(runtime.paths);
-  await followBase(runtime);
+  const landing = await landStoreCommitsWithReport(runtime.paths, {
+    store: runtime.store,
+  });
+  await followBase(runtime, landing.conflicts);
 }
 
+/** Removes the merge scratch; the path when a directory was there to remove. */
 export async function removeMergeScratch(
-  runtime: KernelRuntime,
-): Promise<void> {
-  const scratch = mergeScratchPath(runtime);
+  runtime: RepoSetRuntime,
+  paths: GoalPaths = runtime.paths,
+): Promise<string | undefined> {
+  const scratch = mergeScratchPath(runtime, paths);
+  const existed = fs.existsSync(scratch);
   await reapGateProcesses(scratch);
-  await runtime.repo.writeLock.runExclusive(async () => {
-    await git(
-      runtime.paths.repoRoot,
-      ["worktree", "remove", "--force", scratch],
-      { allowFail: true },
-    );
-    await git(runtime.paths.repoRoot, ["worktree", "prune"], {
+  await repoFor(runtime, paths).writeLock.runExclusive(async () => {
+    await git(paths.repoRoot, ["worktree", "remove", "--force", scratch], {
+      allowFail: true,
+    });
+    await git(paths.repoRoot, ["worktree", "prune"], {
       allowFail: true,
     });
   });
   if (fs.existsSync(scratch))
     fs.rmSync(scratch, { recursive: true, force: true });
+  return existed ? scratch : undefined;
 }
 
+/** Removes every merge scratch and root; returns the paths that existed. */
+export async function removeMergeScratches(
+  runtime: RepoSetRuntime,
+): Promise<string[]> {
+  const entries = runtime.repoPaths?.length
+    ? runtime.repoPaths
+    : [runtime.paths];
+  const removed: string[] = [];
+  for (const entry of entries) {
+    const scratch = await removeMergeScratch(runtime, entry);
+    if (scratch !== undefined) removed.push(scratch);
+  }
+  fs.rmSync(mergeScratchRoot(runtime), { recursive: true, force: true });
+  return removed;
+}
+
+/**
+ * The merge scratch survives a landing so its setup does: the next merge resets
+ * the same worktree in place, and `ensureWorktreeSetup` skips the install while
+ * the lockfile is unchanged. Untracked gate artifacts stay with it, as they do
+ * in a task worktree; tracked state is always the new head.
+ */
 export async function resetMergeScratch(
-  runtime: KernelRuntime,
+  runtime: RepoSetRuntime,
   head: string,
+  paths: GoalPaths = runtime.paths,
 ): Promise<string> {
-  const scratch = mergeScratchPath(runtime);
-  await removeMergeScratch(runtime);
+  const scratch = mergeScratchPath(runtime, paths);
+  if (await resetScratchInPlace(scratch, head)) return scratch;
+  await removeMergeScratch(runtime, paths);
   fs.mkdirSync(path.dirname(scratch), { recursive: true });
-  await runtime.repo.writeLock.runExclusive(() =>
-    git(runtime.paths.repoRoot, ["worktree", "add", "--detach", scratch, head]),
+  await repoFor(runtime, paths).writeLock.runExclusive(() =>
+    git(paths.repoRoot, ["worktree", "add", "--detach", scratch, head]),
   );
   return scratch;
+}
+
+/** Resets a kept scratch to `head`; false when it is gone or no longer a worktree. */
+async function resetScratchInPlace(
+  scratch: string,
+  head: string,
+): Promise<boolean> {
+  if (!fs.existsSync(scratch)) return false;
+  await abortInFlightMerge(scratch);
+  const res = await git(scratch, ["reset", "--hard", head], {
+    allowFail: true,
+  });
+  return res.code === 0;
 }

@@ -9,7 +9,6 @@ import {
 } from "../../src/harness/fake/index.js";
 import { recoverLaunch } from "../../src/kernel/recovery.js";
 import { runIngestionSteps } from "../../src/kernel/ingestion.js";
-import { createFolderStore } from "../../src/kernel/store.js";
 import {
   DEFAULT_RUN_YAML,
   cleanup,
@@ -18,10 +17,11 @@ import {
   makeGoal,
   outcome,
   simpleTask,
+  storeOf,
   writePlan,
   writeTask,
 } from "./e2e-helpers.js";
-import { recordStart } from "./helpers.js";
+import { goalDirOfOutcome, recordStart } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -58,7 +58,7 @@ type FlowRuntime = Awaited<ReturnType<typeof makeRuntime>>;
 
 /** The classifier for a goal with no class yet: a bigger goal with a pack. */
 const biggerFront: FakeTurnHandler = (req, ctx) => {
-  const goalDir = path.resolve(path.dirname(req.outcomePath!), "../..");
+  const goalDir = goalDirOfOutcome(req.outcomePath!);
   const pack = path.join(goalDir, "iterations/1/context-pack.md");
   fs.mkdirSync(path.dirname(pack), { recursive: true });
   fs.writeFileSync(pack, "# Front pack\n", "utf8");
@@ -88,7 +88,7 @@ async function killDuringScout(goal: Goal): Promise<void> {
   first.script(biggerFront, { when: whenTurn({ step: "front" }) });
   first.script(
     (req, ctx) => {
-      const goalDir = path.resolve(path.dirname(req.outcomePath!), "../..");
+      const goalDir = goalDirOfOutcome(req.outcomePath!);
       fs.writeFileSync(
         path.join(goalDir, "code-map.md"),
         "- src — two files\n",
@@ -103,7 +103,7 @@ async function killDuringScout(goal: Goal): Promise<void> {
   await expectDispatch(1, ["run", "--repo", goal.repo.dir, "--goal", "demo"], {
     harnesses: { fake: first },
   });
-  const store = createFolderStore(goal.goalDir, undefined, {});
+  const store = storeOf(goal);
   const orphan = (await store.listRecords()).find(
     (record) => record.step === "scout",
   );
@@ -151,7 +151,7 @@ async function expectIngestionResumed(
   goal: Goal,
   second: FakeHarness,
 ): Promise<void> {
-  const store = createFolderStore(goal.goalDir, undefined, {});
+  const store = storeOf(goal);
   const records = await store.listRecords();
   const scouts = records.filter((record) => record.step === "scout");
   expect(scouts).toHaveLength(1);
@@ -210,7 +210,7 @@ describe("crash inside ingestion", () => {
 /** The front path's classifier: writes the class, its one task and its pack, then dies. */
 function taskFrontCrash(slug: string): FakeTurnHandler {
   return (req, ctx) => {
-    const goalDir = path.resolve(path.dirname(req.outcomePath!), "../..");
+    const goalDir = goalDirOfOutcome(req.outcomePath!);
     const pack = path.join(goalDir, "iterations/1/context-pack.md");
     fs.mkdirSync(path.dirname(pack), { recursive: true });
     fs.writeFileSync(pack, "# Front pack\n", "utf8");
@@ -263,7 +263,7 @@ describe("crash in a front path", () => {
         },
       );
 
-      const store = createFolderStore(goal.goalDir, undefined, {});
+      const store = storeOf(goal);
       const records = await store.listRecords();
       const frontStops = records.filter(
         (record) => record.step === "front-stop",

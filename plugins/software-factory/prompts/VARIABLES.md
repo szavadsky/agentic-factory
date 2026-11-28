@@ -10,14 +10,14 @@ Template syntax: [LiquidJS](https://liquidjs.com), strict mode (unknown variable
 - `infra` — `plan-read-only`, `calibration`, `outcome`
 - `intent` — `calibration`, `outcome`
 - `pm` — `task-scope`, `task-size`, `plan-read-only`, `spike-report-general`, `calibration`, `outcome`, `task-frontmatter`
-- `implementer` — `cleanliness-revision`, `implementer-body` (`task-scope`), `clean-code`, `scope` (`plan-read-only`), `calibration`, `outcome`
-- `qa` — `implementer-body` (`task-scope`), `qa-acceptance`, `qa-turn`
-- `browser-qa` — `implementer-body` (`task-scope`), `browser-tests`, `qa-acceptance`, `qa-turn`
-- `reviewer` — `<author>-body` (`implementer-body` by default, with `task-scope`), `review-<author>` duties, `review-<author>-turn` inputs, `verdict`
+- `implementer` — `cleanliness-revision`, `implementer-body` (`task-scope`), `repo-worktrees`, `clean-code`, `scope` (`plan-read-only`), `calibration`, `outcome`
+- `qa` — `implementer-body` (`task-scope`), `qa-acceptance`, `qa-turn` (`repo-worktrees`)
+- `browser-qa` — `implementer-body` (`task-scope`), `browser-tests`, `qa-acceptance`, `qa-turn` (`repo-worktrees`)
+- `reviewer` — `<author>-body` (`implementer-body` by default, with `task-scope`), `review-<author>` duties, `review-<author>-turn` inputs, `repo-worktrees`, `verdict`
 - `review-architect` — `architect-assignment` (`architect-bounds`), `architect-body` (`architect-turn`, `plan-standard` (`plan-history`, `task-scope`, `task-size`), `architect-scope` (`plan-rules`, `calibration`)), `finding-standards`, `outcome`
 - `architect-review-return` — `architect-assignment`, `plan-review-marks`, `calibration`, `outcome`
 - `digest` — `calibration`, `outcome`
-- `steward` — `clean-code`, `calibration`, `outcome`
+- `steward` — `clean-code`, `calibration`, `outcome`, `repo-worktrees`
 - `plan-checker` — `calibration`, `outcome`
 - `pack-preparer` — `calibration`, `outcome`
 - `scout` — `plan-read-only`, `calibration`, `outcome`
@@ -46,7 +46,7 @@ Renderer defaults live outside any `This turn` block and the renderer supplies t
 - `task_types` — configured task types with their flow, kind, output schema, nogit/promote flags and use-when; renderer default
 - `tiers` — run-config alias names; renderer default
 - `depth` — `2` renders the architect register; `1` (renderer default) leaves it out
-- `subarchitect_block` — the rendered launch block naming each live subarchitect with its agent id and spawn name; empty when the harness cannot steer or no epic has a plan to review
+- `subarchitect_block` — the rendered launch block naming each live subarchitect with its agent id and spawn name; empty when the harness cannot steer or the register names no active epic
 - `saga_reminder` — the rendered consider-a-saga block, naming the goal's task count and the configured `sagaTaskCount`; empty at or below the threshold and when none is configured
 
 ## architect-subarchitects.md
@@ -146,12 +146,13 @@ The turn's record carries the unified diff of the edit; the next architect pack 
 - `cleanliness_revision` — `true` when this turn is a cleanliness revision turn; selects `cleanliness-revision`
 - `front_pack` — path to the front's context pack for a front-classified trivial or task goal; empty string when no front classified this task
 - `worktree` — path to the task worktree to edit
+- `worktrees` — every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project
 - `resume_note` — follow-up notice for a relaunched or trivial turn: the task branch and the resume fragment; empty string on a de-novo turn
 - `report_path` — repo-relative path a spike commits its finding to (`.factory/spikes/<slug>.md`); empty on a development task and on a `nogit` task, whose product lives outside git; when set, it also opens the prompt with the commit-first sentence
 - `env_notes` — the task file's environment notes as `- ` bullet lines (infra facts, known flakes, workarounds); empty string when the task has none
 - `setup_command` — worktree bootstrap command (dependencies etc.); `none` when not needed
 - `gate_commands` — configured compile/lint/test commands as `- id: command` lines; `none` when empty
-- `base_gates` — the base tree's recorded gate result: commit plus `green`, or the pre-existing failing checks; `not recorded` when pre-flight has no trustworthy base run
+- `base_gates` — the base tree's recorded gate result: commit plus `green`, or the pre-existing failing checks; `not recorded` when pre-flight has no trustworthy base run; one line per repo on a manifest project
 - `findings` — previous acceptance round's summary and findings for this task (QA or review), plus any legacy forward lines (summary first); gate failures when the latest record is red checks; empty string before the first acceptance. Each numbered finding is answered by a change, a reply or both
 - `upscope_ask` — escalation ask for this turn when it is the last agent of a reviewer-less standalone task, answered as `upscope: yes|no`; empty otherwise
 - `outcome_path` — path where the outcome file must be written when the harness asks for a file
@@ -168,12 +169,13 @@ The QA step's acceptance prompt: the implementer's Work, Bounds and Code standar
 
 - `task_path` — path to the task file whose done-when this turn accepts
 - `worktree` — path to the task worktree holding the gated tree
+- `worktrees` — every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project
 - `base_hash` — commit hash before this task's first turn; the range spans every round
 - `head_hash` — commit hash after the latest turn
 - `round` — 1-based call of this QA step's own change-request budget
 - `max_rounds` — this QA step's total acceptance calls: its change-request bound plus the last call
 - `last_call` — `true` when this QA turn is the step's last call: `qa.verdict changes` is refused
-- `base_gates` — the base tree's recorded gate result: commit plus `green`, the pre-existing failing checks, or `not recorded`
+- `base_gates` — the base tree's recorded gate result: commit plus `green`, the pre-existing failing checks, or `not recorded`; one line per repo on a manifest project
 - `checks_result` — latest checks record's failing-check text, or `pass` when green; `no checks run` without a checks record
 - `checks_tree` — the checked tree's hash; `unknown` without a checks record
 - `checks_log` — the checks record's directory; `unknown` without a checks record
@@ -191,12 +193,13 @@ The browser-test acceptance prompt: the QA body plus one browser-surface turn be
 
 - `task_path` — path to the task file whose done-when this turn accepts
 - `worktree` — path to the task worktree holding the gated tree
+- `worktrees` — every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project
 - `base_hash` — commit hash before this task's first turn; the range spans every round
 - `head_hash` — commit hash after the latest turn
 - `round` — 1-based call of this QA step's own change-request budget
 - `max_rounds` — this QA step's total acceptance calls: its change-request bound plus the last call
 - `last_call` — `true` when this QA turn is the step's last call: `qa.verdict changes` is refused
-- `base_gates` — the base tree's recorded gate result: commit plus `green`, the pre-existing failing checks, or `not recorded`
+- `base_gates` — the base tree's recorded gate result: commit plus `green`, the pre-existing failing checks, or `not recorded`; one line per repo on a manifest project
 - `checks_result` — latest checks record's failing-check text, or `pass` when green; `no checks run` without a checks record
 - `checks_tree` — the checked tree's hash; `unknown` without a checks record
 - `checks_log` — the checks record's directory; `unknown` without a checks record
@@ -210,11 +213,13 @@ The browser-test acceptance prompt: the QA body plus one browser-surface turn be
 
 ## decider.md
 
-The decide turn's prompt: a mechanical signal (an empty diff, a spent round bound, red gates that survived their fixes, a crash, an overflow, a repeated tree, a merge that would not settle) stopped the task and the kernel raised it instead of parking. The decider reads the signal, the branch, the checks log and the prior findings, then answers through its outcome verdict: approve continues past the stopped point, retries the stopped step or the landing, and ships (accepting a red on a gates signal), changes grants the next fix round or fix budget, reject parks. It reuses the reviewer alias and session.
+The decide turn's prompt: a mechanical signal (an empty diff, a spent round bound, red gates that survived their fixes, a crash, an overflow, a repeated tree, a merge that would not settle) stopped the task and the kernel raised it instead of parking. The decider reads the signal, the branch, the checks log and the prior findings, then answers through its outcome verdict: approve continues past the stopped point, retries the stopped step or the landing, and ships (accepting a red on a gates signal), changes grants the next fix round or fix budget, reject parks. It reuses the reviewer alias and session. The last call (`last_call`) refuses `changes`; the `decide.changeRequests` flow budget governs how many change rounds remain.
 
+- `last_call` — `true` when this decide turn is the decider's last call: `changes` is refused
 - `pending_signal` — the raised signal as `<kind>: <evidence>`; the sentence the kernel would have parked with
 - `task_path` — path to the task file whose done-when the branch is judged against
 - `worktree` — path to the task worktree holding the branch
+- `worktrees` — every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project
 - `base_hash` — commit hash before this task's first turn; the range spans every round
 - `head_hash` — commit hash after the latest turn
 - `findings` — the latest acceptance or red-check handoff; empty when none
@@ -231,6 +236,7 @@ The decide turn's prompt: a mechanical signal (an empty diff, a spent round boun
 `reviewer.md` is the shared reviewer composition for task reviews: an author-neutral intro, the author's body, the duties partial named by `author`, the verdict sentence, and the turn block common to every review. The task reviewer renders it with `author: implementer`, which selects `implementer-body`, `review-implementer` and `review-implementer-turn`. All turn variables stay in the final `## This turn` block.
 
 - `worktree` — task worktree for a task review; goal checkout for a plan review
+- `worktrees` — every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project
 - `author` — role whose body the reviewer includes (`implementer` by default); renderer default
 - `checks_result` — latest checks record's failing-check text, or `pass` when green; `no checks run` when the render has no checks record (renderer default)
 - `checks_tree` — the checked tree's hash; `unknown` without a checks record (renderer default)
@@ -256,7 +262,7 @@ The ship-or-park decision, included by `review-implementer.md` on the last call.
 - `head_hash` — commit hash after the latest implementer turn
 - `round` — 1-based review round of this step's own change-request budget
 - `max_rounds` — this review step's total review calls: its change-request bound plus the last call
-- `base_gates` — the base tree's recorded gate result, and the only evidence a red gate predates the task: commit plus `green`, the pre-existing failing checks, or `not recorded`; a claimed pre-existing failure is a finding unless this record lists it
+- `base_gates` — the base tree's recorded gate result, and the only evidence a red gate predates the task: commit plus `green`, the pre-existing failing checks, or `not recorded`; a claimed pre-existing failure is a finding unless this record lists it; one line per repo on a manifest project
 - `prior_findings` — previous round's numbered summary and concerns, plus any legacy forward lines (summary first); empty string in round 1
 - `prior_concerns` — undismissed concerns raised by implementer and QA turns on this task; empty string when none
 - `upscope_ask` — escalation ask for the last agent of a standalone task, answered as `upscope: yes|no` alongside its outcome; empty unless this review is that agent
@@ -273,6 +279,7 @@ The review-adjudication prompt: a step after a review re-judges that review's `c
 - `findings` — the reviewed review's summary, concerns and forward lines; the only findings judged
 - `base_gates` — the base tree's recorded gate result
 - `worktree` — path to the task worktree holding the reviewed tree
+- `worktrees` — every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project
 - `checks_result` — latest checks text, or `pass` when green (renderer default)
 - `checks_tree` — the checked tree's hash (renderer default)
 - `checks_log` — the checks record's directory (renderer default)
@@ -315,8 +322,8 @@ The architect's one turn on the plan review's technical findings, before the PM 
 ## digest.md
 
 - `launch_id` — identifier of the previous launch being summarised
-- `goal_dir` — path to the goal directory (records, mailbox, iterations)
-- `records_dir` — path to the append-only step records, scoped to the named launch
+- `goal_dir` — path to the goal directory (tasks, mailbox, iterations)
+- `records_dir` — path to the kernel records, under the records root outside the goal directory
 - `transcripts_dir` — path to the session transcripts outside the repo
 - `digest_path` — path where the digest must be written; the script has already written the cost-and-turn table there
 - `outcome_path` — path where the outcome file must be written when the harness asks for a file
@@ -328,12 +335,13 @@ The digest scout appends loops, failures and interventions; it does not restate 
 ## steward.md
 
 - `worktree` — path to the task worktree holding the conflicted merge
+- `worktrees` — every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project
 - `branch` — task branch the integration head merges into
 - `integration_head` — integration head sha the branch must absorb
 - `conflicts` — conflicted files, comma-separated; `none` when the merge needs no resolution
 - `gate_log_path` — path to the gate log of the red this branch must repair (the goal head's run when the head is red, else the branch's red merged result); `none` when the merge needs no gate repair
 - `gate_commands` — configured gate commands as `- id: command` lines; `none` when empty
-- `base_gates` — the base tree's recorded gate result: commit plus `green`, the pre-existing failing checks, or `not recorded`
+- `base_gates` — the base tree's recorded gate result: commit plus `green`, the pre-existing failing checks, or `not recorded`; one line per repo on a manifest project
 - `outcome_path` — path where the outcome file must be written when the harness asks for a file
 - `validate_cmd` — absolute `bun <build>/bin/factory.ts validate` for this launch; renderer default
 - `outcome_schema` — outcome examples from the kernel schema; renderer default
@@ -358,13 +366,13 @@ The flow's `resolve` step renders this same prompt with the same variables: the 
 ## pack-preparer.md
 
 - `iteration` — 1-based iteration number of this launch
-- `context_data_path` — the script's full derived status for this iteration as JSON; the preparer reads it and returns the sections to brief
+- `context_data_path` — the script's full derived status for this iteration as JSON; the preparer reads it and returns the sections to paste in full
 - `intent_path` — path to the goal's `intent.md`; a pointer, never pasted
 - `plan_path` — path to the current plan; a pointer, never pasted
 - `checkout` — path to the stable goal checkout (integration worktree)
 - `outcome_path` — path where the outcome file must be written when the harness asks for a file
 - `validate_cmd` — absolute `bun <build>/bin/factory.ts validate` for this launch; renderer default
-- `outcome_schema` — outcome examples from the kernel schema plus this turn's `packBriefs`; the turn supplies it
+- `outcome_schema` — outcome examples from the kernel schema plus this turn's `packFullSections`; the turn supplies it
 
 ## scout.md
 
@@ -414,19 +422,22 @@ The finish-the-task ask, named by a step's `unfinishedPrompt`. The kernel sends 
 - `findings` — the missing or invalid findings as `- ` bullet lines
 - `task_path` — path to the task file the turn must finish
 - `worktree` — the worktree the turn must do the work in
+- `worktrees` — every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project
 - `outcome_path` — path where the outcome must be written
 - `validate_cmd` — absolute `bun <build>/bin/factory.ts validate` for this launch; renderer default
 - `outcome_schema` — outcome examples from the kernel schema, narrowed to the fields this turn delivers; supplied by the repair ask
 
 ## rescue-turn.md
 
-The fresh-session ask the flow renders when an implement turn left work on its branch but delivered no valid outcome after its reminders. The kernel sends it once, without a session, so the ask stands alone: it names the task, the worktree and the diff range the new turn must judge, then the outcome findings the hook passed and the acceptance findings from the turn's own vars that `replies` must answer. It is not a role prompt: it is rendered directly by the flow, never included by another prompt.
+The fresh-session ask the flow renders when an implement turn left work on its branch but delivered no valid outcome after its reminders. The kernel sends it once, without a session, so the ask stands alone: it names the task, the worktree and the diff range the new turn must judge; it runs and may close the one call a failing check names before its verdict, then the outcome findings the hook passed and the acceptance findings from the turn's own vars that `replies` must answer. It is not a role prompt: it is rendered directly by the flow, never included by another prompt.
 
 - `role` — the prompt (the role) whose turn left the work
 - `worktree` — the worktree holding the branch's work
+- `worktrees` — every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project
 - `task_path` — path to the task file the work answers
 - `base_hash` — commit hash the branch's work is judged from
 - `head_hash` — commit hash the branch reached before the rescue call
+- `gate_commands` — configured check commands as `- id: command` lines; `none` when empty
 - `outcome_findings` — the surviving outcome findings the kernel passed to the hook, as `- ` bullet lines
 - `findings` — the acceptance findings the turn already answers, as the implementer's vars render them; empty when none
 - `outcome_path` — path where the outcome must be written
@@ -494,6 +505,7 @@ The mid-turn message injected into a live PM steer turn when another steer arriv
 - `reason` — `relaunch` after an interruption, `fallback` for a tier that continues edited work, `trivial` in the front's session
 - `session_cwd` — directory the resumed session's tools run in; trivial turns only
 - `worktree` — absolute worktree a trivial turn must use; trivial turns only
+- `worktrees` — every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project
 
 ## saga-reminder.md
 

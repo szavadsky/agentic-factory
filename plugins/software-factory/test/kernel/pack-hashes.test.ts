@@ -4,18 +4,20 @@ import os from "node:os";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { recordedGoalStart } from "../../src/kernel/baseline.js";
+import { runBoundary } from "../../src/kernel/boundary.js";
 import {
   recordedIterationHead,
   recordedPackHashes,
 } from "../../src/kernel/boundary-context.js";
-import { runBoundary } from "../../src/kernel/boundary.js";
 import {
   type ContextPackInput,
   contextPackRelPath,
+  PACK_SECTIONS,
   renderContextData,
   renderContextPack,
 } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
+import { PACK_PREP_STEP } from "../../src/kernel/pack-prep.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { integrationHead } from "../../src/kernel/worktree.js";
@@ -46,7 +48,6 @@ function packInput(patch: Partial<ContextPackInput> = {}): ContextPackInput {
     headHash: HEAD,
     goalStartHash: GOAL_START,
     lastIterationHash: LAST_ITERATION,
-    recordsDir: "/goal/records",
     tasksDir: "/goal/tasks",
     tasks,
     state: derive(tasks, []),
@@ -55,6 +56,7 @@ function packInput(patch: Partial<ContextPackInput> = {}): ContextPackInput {
     gates: [],
     forwarded: [],
     debts: [],
+    fullSections: PACK_SECTIONS,
     ...patch,
   };
 }
@@ -250,6 +252,15 @@ async function boundaryPackFromRecords() {
     JSON.stringify({ paths: { headHash: LAST_ITERATION } }),
   );
   scriptArchitectAndPm(harness, runtime);
+  harness.script(
+    (req, ctx) => {
+      ctx.writeOutcome(
+        outcome({ summary: "pasted the paths", packFullSections: ["paths"] }),
+      );
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ step: PACK_PREP_STEP }) },
+  );
   const head = await integrationHead(runtime);
   const boundary = await runBoundary(runtime, {
     relaunch: false,

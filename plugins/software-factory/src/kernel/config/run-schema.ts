@@ -27,6 +27,8 @@ export const processConfigSchema = z
     taskTypes: z.record(z.string(), taskTypeSchema).default({}),
     /** Named semaphores the process layer owns: flow steps and agents reference them. */
     semaphores: semaphoreDeclarationsSchema,
+    /** Step ids whose sandboxed turns read the kernel records root read-only; others see no records. */
+    recordsGrant: z.array(z.string().min(1)).default([]),
     boundary: boundarySchema,
     /** The goal-start step sequence: the branch first, the classifier, then extra steps. */
     ingestion: ingestionSchema.default(DEFAULT_INGESTION_STEPS),
@@ -51,13 +53,18 @@ export const processConfigSchema = z
     /** Wasted turns of one cause across iterations that call for a spike; defaults to 2. */
     wasteSpikeThreshold: z.number().int().positive().optional(),
     calibration: z.string().optional(),
+    /**
+     * Process-layer prompt overlay dir; beats shipped prompts, loses to the
+     * repo's `.factory/prompts/` and the run `promptsDir`. Relative paths
+     * resolve from the repo root.
+     */
     promptsDir: z.string().min(1).optional(),
     presets: z
       .record(
         z.string(),
         z
           .object({
-            calibration: z.string().min(1),
+            calibration: z.string().optional(),
           })
           .strict(),
       )
@@ -200,7 +207,7 @@ export const harnessEntrySchema = z
     "acpx compaction enabled needs acpx.compact: true",
   );
 
-/** The whole-run process wrapper; `args` precede the command after `--`. */
+/** Base sandbox wrapper for harness spawns; per-turn binds follow before `--`. */
 export const sandboxSchema = z
   .object({
     binary: z.string().min(1),
@@ -237,11 +244,18 @@ export const limitsSchema = z
     parkAmends: z.number().int().nonnegative().optional(),
     /** Optional drain limits for one iteration. */
     turns: z.number().int().positive().optional(),
+    /** Optional launch wall bound in minutes (also bounds an iteration unless iterationMinutes is set). */
     wallMinutes: z.number().positive().optional(),
+    /** Optional launch USD bound across iterations. */
+    usd: z.number().positive().optional(),
     /** Optional USD brake: crossing it drains the iteration. */
     iterationUsd: z.number().positive().optional(),
+    /** Optional launch bound on subscription-backed agent calls. */
+    subscriptionUse: z.number().int().positive().optional(),
     turnMinutes: z.number().positive().optional(),
     iterationMinutes: z.number().positive().optional(),
+    /** Seconds between retries in wait-and-retry infra mode. */
+    infraRetrySeconds: z.number().positive().optional(),
     /**
      * How long a stable inbox steer waits before it interrupts a running turn,
      * in seconds; defaults to 60. The inbox is watched every few seconds, so a
@@ -260,7 +274,7 @@ export const limitsSchema = z
 export const runConfigSchema = z
   .object({
     aliases: z.record(z.string(), aliasSchema).default({}),
-    /** One process-level wrapper for every child this run starts. */
+    /** Base sandbox wrapper applied per turn to harness spawns; git and gates run unwrapped. */
     sandbox: sandboxSchema.optional(),
     /** Harness id -> adapter binding; a harness id is a config name. */
     harnesses: z.record(z.string(), harnessEntrySchema).default({}),
@@ -293,6 +307,13 @@ export const runConfigSchema = z
       })
       .strict()
       .default(() => ({ dir: "", keepRuns: 5, retention: "short" as const })),
+    records: z
+      .object({
+        /** Empty resolves to <worktreeRoot>/.records, outside the repo. */
+        dir: z.string().default(""),
+      })
+      .strict()
+      .default(() => ({ dir: "" })),
     /**
      * Quota-pool cooldown. A quota stop's stated reset ("Resets in 130h") sets
      * the pool's cooldown, capped by `maxResetMinutes` when set; without a
@@ -329,11 +350,21 @@ export const runConfigSchema = z
       .strict()
       .optional(),
     preset: z.string().min(1).optional(),
+    /**
+     * Run-layer prompt overlay dir; a same-named file wins over the repo's
+     * `.factory/prompts/` and the process `promptsDir`. Relative paths resolve
+     * from the repo root.
+     */
+    promptsDir: z.string().min(1).optional(),
     /** Directional harness edges across which a session may be resumed. */
     portability: z
       .array(
         z.object({ from: z.string().min(1), to: z.string().min(1) }).strict(),
       )
       .default([]),
+    /** How a launch responds to an infrastructure stop: stop immediately, or wait and retry. */
+    onInfra: z.enum(["stop", "wait-and-retry"]).default("stop"),
+    /** Optional path to the graceful stop file; defaults to `<goal>/STOP`. */
+    stopFile: z.string().min(1).optional(),
   })
   .strict();

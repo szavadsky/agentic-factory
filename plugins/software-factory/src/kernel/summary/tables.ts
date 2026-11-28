@@ -267,6 +267,18 @@ export function baseGateLines(
   base: ReturnType<typeof recordedBaseGates>,
 ): string[] {
   if (!base) return ["- not recorded"];
+  if (base.repos && base.repos.length > 1) {
+    return base.repos.flatMap((repo) => {
+      const label = repo.repo || "manifest";
+      if (repo.ok) return [`- ${label}: ${shortHash(repo.commit)}: green`];
+      return [
+        `- ${label}: ${shortHash(repo.commit)} was red before any task (pre-existing; not attributed to tasks):`,
+        ...repo.checks
+          .filter((c) => !c.ok)
+          .map((c) => `  - ${c.name}: ${c.summary}`),
+      ];
+    });
+  }
   if (base.ok) return [`- ${shortHash(base.commit)}: green`];
   return [
     `- ${shortHash(base.commit)} was red before any task (pre-existing; not attributed to tasks):`,

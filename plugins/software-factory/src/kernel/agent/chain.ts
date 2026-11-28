@@ -1,5 +1,6 @@
 /** Pack measurement, fallback chains and opaque-turn delivery. */
 
+import path from "node:path";
 import { git } from "../../core/git/exec.js";
 import type {
   PoolLatch,
@@ -11,7 +12,13 @@ import type {
 } from "../../harness/types.js";
 import { portable } from "../../harness/types.js";
 import { addUsage, zeroUsage } from "../../harness/usage.js";
-import { resumeNote, tierPoolKey } from "../flow-context.js";
+import { hasStopFile } from "../launch-bounds.js";
+import {
+  latchFailedTier,
+  resumeNote,
+  tierFailed,
+  tierPoolKey,
+} from "../flow-context.js";
 import {
   latchPool,
   markPoolExhausted,
@@ -27,6 +34,7 @@ import { semaphoresFor, turnSemaphoreNames } from "../semaphores.js";
 import type { KernelRuntime } from "../types.js";
 import { absorbChainCall, chainOutcome } from "./chain-result.js";
 import type { AgentTurnSpec, ChainResult, ChainState, Tier } from "./types.js";
+import { turnWithTimeout } from "./turn-timeout.js";
 
 /**
  * Bound on the detector's one settle re-read of the outcome path: a tool
@@ -89,62 +97,6 @@ export function missingOutcomeFinding(
   return deliverable === "outcome"
     ? base
     : `${base} (missing deliverable: ${deliverable})`;
-}
-
-/** The stop the kernel reports when the turn's wall bound fires. */
-export function wallTimeoutStop(wallMs: number): Stop {
-  return {
-    kind: "infra",
-    cause: "timeout",
-    details: `wall clock ${wallMs}ms exceeded`,
-  };
-}
-
-/**
- * One agent step: outcome path in the prompt (LOG D6), file first, fenced-block
- * fallback, up to `reminders` same-session repair turns, then an invalid
- * outcome is `failed`. The end record is written only after `settle`
- * (mechanical commit), so a crash leaves an orphan that `derive` redispatches.
- */
-async function turnWithTimeout(
-  harness: import("../../harness/types.js").Harness,
-  request: import("../../harness/types.js").TurnRequest,
-): Promise<import("../../harness/types.js").TurnResult> {
-  const wallMs = request.timeouts.wallMs;
-  // The kernel owns the wall bound: when it fires, the harness child is
-  // aborted so it cannot write past the bound, and the race resolves with the
-  // synthesized timeout. A turn that resolves first is never aborted.
-  const controller = new AbortController();
-  const req = { ...request, signal: controller.signal };
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeoutResult: import("../../harness/types.js").TurnResult = {
-    stop: wallTimeoutStop(wallMs),
-    text: "",
-    usage: {
-      in: 0,
-      cacheRead: 0,
-      cacheWrite5m: 0,
-      cacheWrite1h: 0,
-      out: 0,
-      reasoningOut: 0,
-    },
-    session: request.session,
-    model: request.model,
-    attempts: [],
-  };
-  const timeoutPromise = new Promise<
-    import("../../harness/types.js").TurnResult
-  >((resolve) => {
-    timer = setTimeout(() => {
-      controller.abort();
-      resolve(timeoutResult);
-    }, wallMs);
-  });
-  try {
-    return await Promise.race([harness.turn(req), timeoutPromise]);
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
 }
 
 /**
@@ -218,6 +170,21 @@ function tierPool(
   };
 }
 
+/** Goal-checkout turns (boundary, PM, ingestion) write artifacts into `goalDir`. */
+function goalCheckoutAddDirs(
+  runtime: KernelRuntime,
+  cwd: string,
+): string[] | undefined {
+  if (path.resolve(cwd) !== path.resolve(runtime.paths.goalCheckout)) {
+    return undefined;
+  }
+  const goalDir = path.resolve(runtime.store.goalDir);
+  const rel = path.relative(path.resolve(cwd), goalDir);
+  return rel !== "" && (rel.startsWith("..") || path.isAbsolute(rel))
+    ? [goalDir]
+    : undefined;
+}
+
 /** One tier runs one harness call; a session crosses only when portable. */
 async function runChainTier(
   runtime: KernelRuntime,
@@ -229,6 +196,7 @@ async function runChainTier(
   outcomePath: string,
   timeouts: { idleMs: number; wallMs: number },
 ): Promise<TurnResult> {
+  const addDirs = goalCheckoutAddDirs(runtime, spec.cwd);
   return turnWithTimeout(tier.harness, {
     model: tier.model,
     ...(tier.effort ? { effort: tier.effort } : {}),
@@ -239,6 +207,12 @@ async function runChainTier(
       ? { session: current }
       : {}),
     outcomePath,
+    ...(addDirs ? { addDirs } : {}),
+    records: {
+      root: runtime.paths.recordsRoot,
+      grant:
+        runtime.configs.process.recordsGrant?.includes(spec.meta.step) ?? false,
+    },
     timeouts,
     opaque: turnOpaque(tier.opaque, spec.opaque),
     pool: tierPool(runtime, tier, call),
@@ -268,12 +242,12 @@ async function markTierQuota(
 }
 
 /** The worktree's HEAD and porcelain status before the first tier call. */
-interface WorktreeState {
+interface GitTreeState {
   head: string;
   status: string;
 }
 
-async function worktreeState(cwd: string): Promise<WorktreeState | undefined> {
+async function gitTreeState(cwd: string): Promise<GitTreeState | undefined> {
   const [head, status] = await Promise.all([
     git(cwd, ["rev-parse", "HEAD"], { allowFail: true }),
     git(cwd, ["status", "--porcelain"], { allowFail: true }),
@@ -292,11 +266,11 @@ async function worktreeState(cwd: string): Promise<WorktreeState | undefined> {
 async function worktreeEdited(
   cwd: string,
   base: string | undefined,
-  start: WorktreeState | undefined,
+  start: GitTreeState | undefined,
 ): Promise<boolean> {
   if (start === undefined) return false;
   if (start.status.trim() !== "") return true;
-  const current = await worktreeState(cwd);
+  const current = await gitTreeState(cwd);
   if (current === undefined) return false;
   if (current.head !== start.head || current.status !== start.status)
     return true;
@@ -403,7 +377,7 @@ export async function callChain(
   let tierAsk = ask;
   const startState =
     spec.target.tiers.length > fromIndex + 1
-      ? await worktreeState(spec.cwd)
+      ? await gitTreeState(spec.cwd)
       : undefined;
   const state: ChainState = {
     attempts: [],
@@ -414,6 +388,18 @@ export async function callChain(
   let result: TurnResult | undefined;
   for (;;) {
     const tier = spec.target.tiers[index]!;
+    // A concurrent turn may have latched this non-quota leg after target
+    // resolution; skip it when a fallback exists, unless resuming its session.
+    const keepsSession =
+      chainSession !== undefined && chainSession.harness === tier.harness.id;
+    if (
+      !keepsSession &&
+      tierFailed(runtime, tier) &&
+      index + 1 < spec.target.tiers.length
+    ) {
+      index += 1;
+      continue;
+    }
     // A latch refuses the call; one whose interval passed yields this leg the
     // pool's single probe, and the claim keeps every other leg off it.
     const call = takePoolCall(runtime.exhaustedPools, tierPoolKey(tier));
@@ -434,8 +420,15 @@ export async function callChain(
     );
     absorbChainCall(state, result, tier.harness.id);
     current = result.session;
-    if (result.stop.kind !== "infra" || index + 1 >= spec.target.tiers.length) {
+    if (
+      result.stop.kind !== "infra" ||
+      index + 1 >= spec.target.tiers.length ||
+      hasStopFile(runtime)
+    ) {
       break;
+    }
+    if (result.stop.cause !== "quota" && result.stop.cause !== "unavailable") {
+      latchFailedTier(runtime, tier);
     }
     index += 1;
     tierAsk = fallbackAsk(

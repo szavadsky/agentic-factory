@@ -31,3 +31,11 @@ export function resolveRawAgentBinary(agent: string): string {
   if (head.includes("/")) return head;
   return Bun.which(head) ?? head;
 }
+
+/** The argv an acpx process runs: its binary, the configured prefix, then args. */
+export function acpxCommandLine(
+  runtime: { command: AcpxCommand },
+  args: string[],
+): string[] {
+  return [runtime.command.binary, ...runtime.command.prefix, ...args];
+}

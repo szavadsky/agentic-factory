@@ -6,11 +6,13 @@
 import type { LiveAgents, SessionRef } from "../harness/types.js";
 import { runAgentTurn } from "./agent.js";
 import {
+  lastOwnerSession,
   planOwnerSelector,
   resumableSession,
   snapshotPlan,
 } from "./architect-session.js";
-import { infraCause, ownedPlanText, taskSnapshot } from "./boundary-context.js";
+import { ownedPlanText, taskSnapshot } from "./boundary-context.js";
+import { infraCause } from "./cause.js";
 import { boundaryResult } from "./boundary-state.js";
 import {
   collectSteered,
@@ -25,6 +27,7 @@ import {
 } from "./flow-context.js";
 import { subarchitectDelivery } from "./hierarchy.js";
 import { runBoundaryTurn } from "./integration-lock.js";
+import { hasStopFile } from "./launch-bounds.js";
 import { architectIntentStatusFindings } from "./intent-slugs.js";
 import { formatSteers } from "./mailbox.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
@@ -44,8 +47,14 @@ async function architectTurn(
     { iteration: context.iteration, step: "architect" },
     () =>
       runAgentTurn(context.runtime, {
-        // Resolved per attempt: a quota death exhausts the alias.
-        target: boundaryTarget(context.runtime, "architect"),
+        // Resolved per attempt: a quota death exhausts the alias; a resumed
+        // session still keeps the harness that owns it.
+        target: boundaryTarget(
+          context.runtime,
+          "architect",
+          undefined,
+          session,
+        ),
         cwd: context.runtime.paths.goalCheckout,
         meta: {
           iteration: context.iteration,
@@ -168,7 +177,7 @@ async function architectTurnWithRetry(
   const stop = result.record.stop;
   const overflowTerminal = overflowOnResume(session, stop);
   const infraDied = stop?.kind === "infra" && !result.outcome?.decision;
-  if (!overflowTerminal && infraDied)
+  if (!overflowTerminal && infraDied && !hasStopFile(context.runtime))
     result = await architectTurn(context, undefined, steered, turn);
   return result;
 }
@@ -223,7 +232,12 @@ export async function runArchitectStage(
   context: ConsultContext,
 ): Promise<ReturnType<typeof boundaryResult> | undefined> {
   const { runtime } = context;
-  const target = boundaryTarget(runtime, "architect");
+  const target = boundaryTarget(
+    runtime,
+    "architect",
+    undefined,
+    lastOwnerSession(context.records, planOwnerSelector(MAIN_ARCHITECT)),
+  );
   context.tasksBefore = await taskSnapshot(runtime.store);
   context.plansBefore = await snapshotPlans(
     runtime,

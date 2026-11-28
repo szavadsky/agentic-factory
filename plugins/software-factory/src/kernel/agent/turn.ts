@@ -8,12 +8,15 @@ import { addUsage, reportsUsage } from "../../harness/usage.js";
 import { missingPlanFinding, snapshotPlan } from "../architect-session.js";
 import {
   OutcomeInvalidError,
+  fencedOutcome,
+  parseOutcome,
   readDeliveredOutcome,
   validateExpectation,
 } from "../outcome.js";
 import type { OutcomeSource } from "../outcome.js";
 import { outcomeExampleVar } from "../outcome-example.js";
 import { DEFAULT_TIMEOUTS, outcomeSchema } from "../types.js";
+import { hasStopFile } from "../launch-bounds.js";
 import type { KernelRuntime, RepairAsk, TurnRecord } from "../types.js";
 import type {
   AgentTurnSpec,
@@ -29,8 +32,17 @@ import {
   mergeServed,
   missingOutcomeFinding,
   overflowed,
-  wallTimeoutStop,
 } from "./chain.js";
+import { wallTimeoutStop } from "./turn-timeout.js";
+
+function turnExtraOutcomeFields(spec: AgentTurnSpec): readonly string[] {
+  const fields = new Set([
+    ...(spec.exampleFields ?? []),
+    ...(spec.extraOutcomeFields ?? []),
+  ]);
+  if (spec.vars.upscope_ask) fields.add("upscope");
+  return [...fields];
+}
 
 /** Renders the first prompt and snapshots the plan it must compare against. */
 async function prepareTurn(
@@ -48,8 +60,7 @@ async function prepareTurn(
       spec.target.prompt,
       spec.expectation,
       spec.outcomeSchema ?? outcomeSchema,
-      // A turn asked the standalone scope question answers it in its outcome.
-      spec.vars.upscope_ask ? ["upscope"] : [],
+      turnExtraOutcomeFields(spec),
     ),
   });
   // The rendered step prompt is the cost driver; a repair ask is small and
@@ -125,7 +136,13 @@ function absorbServed(
 
 /** A resumed session that overflowed retries once de novo. */
 export async function retryOverflow(state: AgentTurnState): Promise<void> {
-  if (!state.spec.session || !overflowed(state.stop)) return;
+  if (state.spec.interrupted?.()) return;
+  if (
+    !state.spec.session ||
+    !overflowed(state.stop) ||
+    hasStopFile(state.runtime)
+  )
+    return;
   // A half-delivered outcome from the failed attempt is not the retry's.
   fs.rmSync(state.outcomePath, { force: true });
   const retry = await callChain(
@@ -288,6 +305,20 @@ async function deliveredFindings(
   ];
 }
 
+/**
+ * The outcome a repair reply carried as its last fenced block. A file that
+ * still fails the contract the repair was asked about does not supersede it;
+ * the reply is the later answer to the same ask.
+ */
+function repairReplyOutcome(state: AgentTurnState): OutcomeSource | null {
+  const fenced = fencedOutcome(state.text);
+  if (fenced === null) return null;
+  return {
+    outcome: parseOutcome(fenced, state.spec.outcomeSchema ?? outcomeSchema),
+    source: "fenced",
+  };
+}
+
 export async function assessTurn(
   state: AgentTurnState,
   afterRepair: boolean,
@@ -300,6 +331,20 @@ export async function assessTurn(
     delivered = await readTurnOutcome(state);
     if (delivered) {
       state.findings = await deliveredFindings(state, delivered);
+      // The repaired file can still fail the contract it was asked to repair.
+      // A fenced outcome in the reply is the later answer, so it supersedes
+      // the file; without one the file remains the delivery.
+      if (
+        afterRepair &&
+        delivered.source === "file" &&
+        state.findings.length > 0
+      ) {
+        const reply = repairReplyOutcome(state);
+        if (reply !== null) {
+          delivered = reply;
+          state.findings = await deliveredFindings(state, delivered);
+        }
+      }
     } else {
       // Nothing at all was delivered: the ask may be the finish-the-task one.
       // A read that threw, or a delivered outcome the expectation rejects,
@@ -308,6 +353,8 @@ export async function assessTurn(
     }
   } catch (err) {
     if (!(err instanceof OutcomeInvalidError)) throw err;
+    delivered = null;
+    state.outcome = null;
     state.findings = err.findings;
   }
   if (state.findings.length === 0 && !delivered && !isHalted(state.stop)) {
@@ -360,7 +407,7 @@ function renderRepairPrompt(
       state.spec.target.prompt,
       state.spec.expectation,
       state.spec.outcomeSchema ?? outcomeSchema,
-      state.spec.vars.upscope_ask ? ["upscope"] : [],
+      turnExtraOutcomeFields(state.spec),
     ),
   };
   // The unfinished ask stands alone in a session that may not have survived:
@@ -376,8 +423,9 @@ function renderRepairPrompt(
  * implement turns only, since only their branch carries the task's edits.
  */
 export async function rescueTurn(state: AgentTurnState): Promise<void> {
+  if (state.spec.interrupted?.()) return;
   const rescue = state.spec.rescue;
-  if (rescue === undefined) return;
+  if (rescue === undefined || hasStopFile(state.runtime)) return;
   if (state.findings.length === 0 || isHalted(state.stop)) return;
   // The flow renders the ask from the turn's vars; the outcome path is the
   // record's, so the kernel supplies it to that render.
@@ -414,6 +462,8 @@ export async function repairLoop(state: AgentTurnState): Promise<void> {
   while (
     state.findings.length > 0 &&
     !isHalted(state.stop) &&
+    !hasStopFile(state.runtime) &&
+    !state.spec.interrupted?.() &&
     state.repairs < state.maxRepairs
   ) {
     state.repairFindings.push(...state.findings);

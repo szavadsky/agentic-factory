@@ -3,6 +3,7 @@
  * failures to a resumable infra turn, returning either a `red` verdict
  * (unstamped so normal gate adjudication runs) or an `infra` verdict stop.
  */
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import type { CheckResult } from "../core/checks/types.js";
 import type { InfraCause, SessionRef } from "../harness/types.js";
@@ -11,8 +12,15 @@ import { resumableSession } from "./architect-session.js";
 import { formatStop } from "./cause.js";
 import { resolveTurn } from "./flow-context-targets.js";
 import type { TurnTarget } from "./flow-types.js";
+import { gateLoadNote } from "./gate-load.js";
 import { isInfraCheck, newGateFailures, runGates } from "./gates.js";
 import { gateFlakeTests } from "./gates.js";
+import { applyInfraHandling } from "./infra-handling.js";
+import {
+  clearInfraStamps,
+  isTimeoutGate,
+  markInfraGates,
+} from "./infra-gates.js";
 import { appendGateFlake } from "./record.js";
 import {
   gateCommandsText,
@@ -25,75 +33,12 @@ import {
   resolveGates,
 } from "./infra.js";
 import type { InfraAdjudicationResult } from "./infra-types.js";
+import { hasStopFile } from "./launch-bounds.js";
 import {
   runBoundaryTurn,
   runContainedBoundaryTurn,
 } from "./integration-lock.js";
 import type { KernelRuntime, Outcome, StepRecord } from "./types.js";
-
-/** True when a failing check timed out under the kernel's wall clock. */
-export function isTimeoutGate(check: {
-  ok: boolean;
-  summary: string;
-}): boolean {
-  return !check.ok && check.summary.toLowerCase().includes("timed out");
-}
-
-/**
- * Infra gate evidence the kernel itself owns: the gate's own wall timeout and
- * the shell's cannot-execute codes. Gate output is not evidence — a failing
- * task may print anything, so output is never consulted.
- */
-export function isInfraGate(check: {
-  ok: boolean;
-  summary: string;
-  details?: unknown;
-}): boolean {
-  if (check.ok) return false;
-  if (isTimeoutGate(check)) return true;
-  if (/exit 12[67]/.test(check.summary)) return true;
-  if (
-    typeof check.details === "object" &&
-    check.details !== null &&
-    (check.details as { kind?: unknown }).kind === "infra"
-  )
-    return true;
-  return false;
-}
-
-/** Stamps timed-out and unstartable gates as infra before adjudication or finish. */
-export function markInfraGates(checks: CheckResult[]): void {
-  for (const check of checks) {
-    if (!check.ok && isInfraGate(check)) {
-      check.details = {
-        ...(typeof check.details === "object" && check.details
-          ? check.details
-          : {}),
-        kind: "infra",
-      };
-    }
-  }
-}
-
-/** Strips any infra stamp so a `red` verdict enters normal gate adjudication. */
-function clearInfraStamp(check: CheckResult): CheckResult {
-  const details =
-    typeof check.details === "object" && check.details !== null
-      ? { ...(check.details as Record<string, unknown>) }
-      : {};
-  delete details.kind;
-  details.verdict = "red";
-  return { ...check, details };
-}
-
-function clearInfraStamps(
-  checks: readonly CheckResult[],
-  targets: ReadonlySet<string>,
-): CheckResult[] {
-  return checks.map((check) =>
-    targets.has(check.name) ? clearInfraStamp(check) : check,
-  );
-}
 
 function infraTurnTarget(runtime: KernelRuntime): TurnTarget {
   const step = runtime.configs.process.ingestion?.find(
@@ -170,8 +115,9 @@ function formatIncidentEvidence(
     const kind = isTimeoutGate(check)
       ? "timed out twice"
       : "could not start / infra failure";
+    const note = gateLoadNote(check.details);
     const lines = [
-      `- gate \`${check.name}\`${command ? ` (\`${command}\`)` : ""}: ${check.summary} (${kind})`,
+      `- gate \`${check.name}\`${command ? ` (\`${command}\`)` : ""}: ${check.summary} (${kind}${note ? `; ${note}` : ""})`,
     ];
     if (check.output.trim()) {
       lines.push(`  output:\n${check.output.trim()}`);
@@ -213,6 +159,14 @@ async function runContainedInfraTurn(
     : runContainedBoundaryTurn(runtime, meta, turn);
 }
 
+/** The bytes the infra turn left, for containment's content-bound excuse. */
+function infraFileHash(goalDir: string): string | null {
+  const file = infraPath(goalDir);
+  return fs.existsSync(file)
+    ? createHash("sha256").update(fs.readFileSync(file)).digest("hex")
+    : null;
+}
+
 async function runInfraIncidentTurn(
   runtime: KernelRuntime,
   iteration: number,
@@ -240,29 +194,23 @@ async function runInfraIncidentTurn(
         validate: validateInfraIncident(runtime),
       }),
     );
-  let result = await call(session, baseRound);
-  const stop = result.record.stop;
-  const lostResume =
-    session !== undefined &&
-    !result.outcome &&
-    stop?.kind === "infra" &&
-    stop.cause !== "overflow";
-  if (lostResume) {
-    result = await call(undefined, baseRound + 1);
+  const write = runtime.store.declareGoalWrite(INFRA_FILE);
+  try {
+    let result = await call(session, baseRound);
+    const stop = result.record.stop;
+    const lostResume =
+      session !== undefined &&
+      !result.outcome &&
+      stop?.kind === "infra" &&
+      stop.cause !== "overflow";
+    if (lostResume) {
+      result = await call(undefined, baseRound + 1);
+    }
+    return result;
+  } finally {
+    write.endedAt = new Date().toISOString();
+    write.sha256 = infraFileHash(runtime.store.goalDir);
   }
-  return result;
-}
-
-function infraStopCause(checks: readonly CheckResult[]): InfraCause {
-  return checks.some(isTimeoutGate) ? "timeout" : "crash";
-}
-
-function infraStopDetails(
-  checks: readonly CheckResult[],
-  handling: string,
-): string {
-  const names = checks.map((c) => `${c.name} (${c.summary})`).join(", ");
-  return `infra verdict (${handling}): ${names}`;
 }
 
 function turnFailureCause(
@@ -353,7 +301,7 @@ export async function adjudicateInfraChecks(
   opts: { slug?: string; round?: number; lock: boolean },
 ): Promise<InfraAdjudicationResult> {
   const red = newGateFailures(checks, preexisting);
-  if (red.length === 0 || !red.every(isInfraCheck)) {
+  if (red.length === 0 || !red.every(isInfraCheck) || hasStopFile(runtime)) {
     return { checks };
   }
   const evidence = formatIncidentEvidence(runtime, source, worktree, red, opts);
@@ -395,12 +343,20 @@ export async function adjudicateInfraChecks(
       incident,
     };
   }
-  return {
+  const handled = await applyInfraHandling({
+    runtime,
+    iteration,
+    source,
+    ...(opts.slug !== undefined ? { slug: opts.slug } : {}),
+    worktree,
     checks,
+    red,
     incident,
-    infra: {
-      cause: infraStopCause(red),
-      details: infraStopDetails(red, incident.handling ?? "escalate"),
-    },
+    preexisting,
+  });
+  return {
+    checks: handled.checks,
+    incident,
+    ...(handled.infra ? { infra: handled.infra } : {}),
   };
 }

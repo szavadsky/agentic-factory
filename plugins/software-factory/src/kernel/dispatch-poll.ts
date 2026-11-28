@@ -4,12 +4,13 @@
  * the configured debounce has held, runs exactly one PM steer turn, and
  * re-reads the holds that turn may have rewritten against the tasks on disk.
  */
-import { infraCause } from "./boundary-context.js";
 import { answerSettledSpikeSteers } from "./boundary-spike.js";
+import { infraCause } from "./cause.js";
 import { openConcernIds } from "./context-pack/misc.js";
 import { activeHolds } from "./dispatch-holds.js";
 import type { DispatchState, SteerPoll, SteerWatch } from "./dispatch-types.js";
 import { runBoundaryTurn } from "./integration-lock.js";
+import { hasStopFile } from "./launch-bounds.js";
 import {
   answerFromStoredRoute,
   collectSteerRoutes,
@@ -194,7 +195,7 @@ export async function pollSteers(
   const openConcerns = openConcernIds(records, tasks);
   const hold = activeHolds(state.holds, pending, openConcerns);
   const urgent = steers.find((steer) => steer.urgent)?.id;
-  if (state.cancelled) {
+  if (state.cancelled || hasStopFile(state.runtime)) {
     return { hold, steerTurn: false, ...(urgent ? { urgent } : {}) };
   }
   // Urgency is the owner's exception: no PM turn, no claim. The steer stays

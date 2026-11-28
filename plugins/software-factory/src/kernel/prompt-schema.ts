@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { oneLine } from "../core/text.js";
 import { type JsonNode, resolveNode } from "./json-schema.js";
 import { taskFrontmatterSchema } from "./tasks.js";
 import type { TaskTypeDefinition } from "./types.js";
@@ -9,10 +10,6 @@ import type { TaskTypeDefinition } from "./types.js";
  * `z.toJSONSchema` — the same zod schemas the validators use, so a field the
  * skeleton drops is a renderer bug the tests catch, never prompt drift.
  */
-
-function oneLine(text: string): string {
-  return text.replace(/\s+/g, " ").trim();
-}
 
 function scalarFallback(type: string | undefined): string {
   if (type === "integer" || type === "number") return "0";
@@ -168,23 +165,23 @@ export function renderSkeleton(
 }
 
 /**
- * What a prompt author writes: a type is required and owns flow/kind, so the
- * legacy fields stay out of the skeleton even though the parser still reads
- * them from old files.
+ * The `task_frontmatter` prompt variable: the fenced frontmatter skeleton. A
+ * type is required and owns flow/kind, so the legacy fields stay out of the
+ * skeleton even though the parser still reads them from old files. Computed
+ * lazily so a circular import from `tasks.ts` never hits `taskFrontmatterSchema`
+ * before initialization.
  */
-const authoredTaskFrontmatterSchema = taskFrontmatterSchema
-  .omit({ kind: true, flow: true })
-  .extend({
-    type: z
-      .string()
-      .min(1)
-      .describe(
-        "one of the configured task types; it supplies flow, kind and schema",
-      ),
-  });
-
-/** The `task_frontmatter` prompt variable: the fenced frontmatter skeleton. */
 export function taskFrontmatterVar(): string {
+  const authoredTaskFrontmatterSchema = taskFrontmatterSchema
+    .omit({ kind: true, flow: true })
+    .extend({
+      type: z
+        .string()
+        .min(1)
+        .describe(
+          "one of the configured task types; it supplies flow, kind and schema",
+        ),
+    });
   return `\`\`\`yaml\n${renderSkeleton(authoredTaskFrontmatterSchema)}\n\`\`\``;
 }
 

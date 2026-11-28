@@ -1,7 +1,7 @@
 ## This turn
 
 - task: `{{task_path}}`
-- worktree: `{{worktree}}` — every path you cite is relative to it
+- worktree: `{{worktree}}` — every path you cite is relative to it{% include 'repo-worktrees' %}
 - diff range: `{{base_hash}}..{{head_hash}}`
 - round: `{{round}}` of `{{max_rounds}}`
 - base gates: {{base_gates}} — pre-existing red evidence for a claimed failure

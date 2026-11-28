@@ -51,10 +51,14 @@ cp "$PLUGIN/prompts/status-review.md" "$REPO/.factory/prompts/status-review.md"
   default and only restates `architecture.flows` with the previous-run
   assessment first. On the first consult of a goal (`initial`) it runs
   nothing extra. Every later consult (`concerns`, `iteration-done`, `steer`,
-  `relaunch`) runs `assess-run` before the architect; the flows rotate by
-  iteration parity, so odd iterations also run the adversarial architect-level
-  `status-review` agent between the assessment and the architect, and the
-  architect answers each of its numbered findings in `statusReviewAnswers`.
+  `relaunch`) runs `assess-run` before the architect. `assess-run` writes the
+  assessment and prepares the pack the architect reads; its step carries
+  `preparesPack: true` and returns the pack sections the script pastes whole,
+  so the boundary's separate pack-preparer turn does not run. The flows rotate
+  by iteration parity, so odd iterations also run the adversarial
+  architect-level `status-review` agent between the assessment and the
+  architect, and the architect answers each of its numbered findings in
+  `statusReviewAnswers`.
 - The overlay names the `assess` alias; the run layer binds it. Add it to the
   self-run's run config, on a cheap model — the assessment is evidence work,
   never the architect's model. The rest of the run layer stays yours:

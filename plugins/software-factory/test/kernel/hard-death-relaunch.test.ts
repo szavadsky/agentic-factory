@@ -15,6 +15,7 @@ import {
   scriptInterruptedFirstLaunch,
   silenceWarn,
   RESUME_ASK,
+  goalStore,
 } from "./resume-helpers.js";
 
 /** A repo override that proves the fragment is rendered from config. */
@@ -187,7 +188,7 @@ async function hardDeathRelaunch(
     ["run", "--repo", repo.dir, "--goal", "demo", "--iterations", "3"],
     { harnesses: { fake: second } },
   );
-  const store = createFolderStore(goalDir, undefined, {});
+  const store = goalStore(goalDir);
   return { store, records: await store.listRecords(), prompt };
 }
 

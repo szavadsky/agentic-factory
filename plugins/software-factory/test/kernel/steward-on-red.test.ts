@@ -193,10 +193,11 @@ async function redHeadAssert(
     "check.txt vanished from the merged result",
   );
   expect(gateLogOf(prompts[0]!)).toBe(headLog);
+  // The branch synced the head's own red before its checks, so the last red
+  // the steward sees is the task check that surfaced the head, not a merge
+  // check: the steward still reads the head's log, not that record.
   const lastRed = records
-    .filter(
-      (r) => r.slug === "alpha" && r.step === "merge-checks" && r.ok === false,
-    )
+    .filter((r) => r.slug === "alpha" && r.step === "checks" && r.ok === false)
     .sort((a, b) => a.seq - b.seq)
     .at(-1)!;
   expect(lastRed.seq).toBeLessThan(judged[0]!.seq);

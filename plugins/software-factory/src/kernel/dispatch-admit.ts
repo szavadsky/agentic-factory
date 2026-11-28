@@ -6,6 +6,8 @@
 
 import type { Release } from "../core/semaphores-types.js";
 import { makeCause } from "./cause.js";
+import { runDevPipeline } from "./dev-cicd.js";
+import { DEV_PIPELINE_RUNNING_KEY } from "./dev-cicd-types.js";
 import {
   dispatchable,
   noteInfra,
@@ -26,6 +28,11 @@ import {
   type ResolvedTier,
   type TurnTarget,
 } from "./flow-context.js";
+import {
+  hasStopFile,
+  launchBoundCause,
+  stopFileCause,
+} from "./launch-bounds.js";
 import { loadPriceTable } from "./openrouter.js";
 import { semaphoresFor, turnSemaphoreNames } from "./semaphores.js";
 import type {
@@ -36,7 +43,7 @@ import type {
   TaskState,
 } from "./types.js";
 
-/** Sets the iteration's drain cause on the first limit, urgent steer or goal hold. */
+/** Sets the iteration's drain cause on the first limit, stop file, urgent steer or goal hold. */
 export async function updateDrain(
   state: DispatchState,
   polled: SteerPoll,
@@ -44,17 +51,23 @@ export async function updateDrain(
   turnsUsed: number,
 ): Promise<void> {
   if (state.drain || state.cancelled) return;
-  const elapsedMs = Date.now() - iterationStart(records, state.iteration);
-  const iterationWallMs = state.runtime.limits.iterationWallMs;
   if (polled.urgent !== undefined) {
     // An urgent steer ends the iteration early: started work runs to the end,
     // nothing new starts, and the next consult sees the steer.
     state.drain = makeCause("steer", `${polled.urgent} marked urgent`);
-  } else if (polled.hold.goal !== undefined) {
+    return;
+  }
+  if (polled.hold.goal !== undefined) {
     // A goal hold is a drain with a name: started tasks run their flow to the
     // end, nothing new starts, and the architect sees the remainder.
     state.drain = makeCause("steer", `${polled.hold.goal} goal hold`);
-  } else if (
+    return;
+  }
+  if (hasStopFile(state.runtime)) {
+    state.drain = stopFileCause(state.runtime);
+    return;
+  }
+  if (
     state.runtime.limits.iterationTurns !== undefined &&
     turnsUsed >= state.runtime.limits.iterationTurns
   ) {
@@ -62,16 +75,38 @@ export async function updateDrain(
       "boundary",
       `iteration turn limit ${state.runtime.limits.iterationTurns} reached`,
     );
-  } else if (iterationWallMs !== undefined && elapsedMs >= iterationWallMs) {
+    return;
+  }
+  const needPrices =
+    state.runtime.limits.usd !== undefined || state.usdLimit !== undefined;
+  const prices = needPrices
+    ? await loadPriceTable(state.runtime.priceSource)
+    : undefined;
+  const launchBound = await launchBoundCause({
+    runtime: state.runtime,
+    records,
+    launchStartedAt: state.launchStartedAt,
+    launchSeqAfter: state.launchSeqAfter,
+    prices,
+  });
+  if (launchBound) {
+    state.drain = launchBound;
+    return;
+  }
+  const elapsedMs = Date.now() - iterationStart(records, state.iteration);
+  const iterationWallMs = state.runtime.limits.iterationWallMs;
+  if (iterationWallMs !== undefined && elapsedMs >= iterationWallMs) {
     state.drain = makeCause(
       "boundary",
       `iteration wall limit ${iterationWallMs}ms reached`,
     );
-  } else if (state.usdLimit !== undefined) {
+    return;
+  }
+  if (state.usdLimit !== undefined && prices !== undefined) {
     const spent = iterationSpend(
       records,
       state.iteration,
-      await loadPriceTable(state.runtime.priceSource),
+      prices,
       state.runtime.configs.run.priceIds,
     );
     if (spent >= state.usdLimit) {
@@ -189,6 +224,7 @@ function admitStep(
   turnsUsed: number,
   records: StepRecord[],
 ): void {
+  if (hasStopFile(state.runtime)) return;
   if (!drainAllows(state, action.slug)) return;
   if (!holdAllows(state, action.slug, hold)) return;
   if (!turnAllows(state, turnsUsed)) return;
@@ -242,6 +278,46 @@ function admitScript(
   startAction(state, action, taskState, task, false);
 }
 
+/** Dispatches the kernel's `dev-pipeline` in the raising turn's worktree. */
+function admitDevPipeline(
+  state: DispatchState,
+  tasks: TaskFile[],
+  snapshot: State,
+  runningAtRead: ReadonlySet<string>,
+): void {
+  const concern = snapshot.cicdConcern;
+  if (!concern || concern.pipelineSeq !== undefined) return;
+  if (
+    runningAtRead.has(DEV_PIPELINE_RUNNING_KEY) ||
+    state.running.has(DEV_PIPELINE_RUNNING_KEY)
+  ) {
+    return;
+  }
+  if (
+    state.cancelled ||
+    hasStopFile(state.runtime) ||
+    state.opts.signals?.shouldStop() ||
+    state.cicdPipelineFailed !== undefined
+  ) {
+    return;
+  }
+  const promise = runDevPipeline(state.runtime, state.iteration, concern, tasks)
+    .then((res) => {
+      if (!res.ok) {
+        state.cicdPipelineFailed = res.error ?? "dev-pipeline failed";
+      }
+    })
+    .catch((err) => {
+      const msg =
+        err instanceof Error && err.message ? err.message : String(err);
+      state.cicdPipelineFailed = `dev-pipeline crashed: ${msg}`;
+    })
+    .finally(() => {
+      state.running.delete(DEV_PIPELINE_RUNNING_KEY);
+    });
+  state.running.set(DEV_PIPELINE_RUNNING_KEY, { promise, agent: false });
+}
+
 /**
  * Admits one candidate. A slug already running (now or at the read snapshot) is
  * skipped; a cancelled dispatch or a frozen fault admits nothing new. A park
@@ -257,14 +333,21 @@ export async function admitAction(
   records: StepRecord[],
   runningAtRead: ReadonlySet<string>,
 ): Promise<void> {
+  if (action.kind === "dev-pipeline") {
+    admitDevPipeline(state, tasks, snapshot, runningAtRead);
+    return;
+  }
   if (runningAtRead.has(action.slug) || state.running.has(action.slug)) return;
   if (state.cancelled || !dispatchable(state, action.slug)) return;
-  // A signal raised while a turn was awaited must refuse the next start.
+  // A signal or stop file raised while a turn was awaited must refuse the next start.
   if (state.drain === undefined && state.opts.signals?.shouldStop()) {
     state.drain = makeCause("boundary", "signal: drain requested");
+  } else if (state.drain === undefined && hasStopFile(state.runtime)) {
+    state.drain = stopFileCause(state.runtime);
   }
   const task = tasks.find((candidate) => candidate.slug === action.slug);
   if (!task) throw new Error(`action names unknown task "${action.slug}"`);
+  if (snapshot.cicdConcern && task.kind !== "spike") return;
   const taskState = snapshot.tasks[action.slug]!;
   if (action.kind === "step") {
     admitStep(state, action, task, taskState, hold, turnsUsed, records);

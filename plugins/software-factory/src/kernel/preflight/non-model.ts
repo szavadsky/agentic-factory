@@ -93,8 +93,15 @@ const NON_MODEL_CHECKS: readonly NonModelCheck[] = [
   {
     id: "roots",
     async run(input, result) {
-      if (!input.roots) return;
-      result.findings.push(...(await rootFindings(input.roots, input.files)));
+      const roots = [input.roots, ...(input.repoRoots ?? [])].filter(
+        (entry): entry is NonNullable<typeof entry> => entry !== undefined,
+      );
+      const seen = new Set<string>();
+      for (const entry of roots) {
+        if (seen.has(entry.repoRoot)) continue;
+        seen.add(entry.repoRoot);
+        result.findings.push(...(await rootFindings(entry, input.files)));
+      }
     },
   },
   {

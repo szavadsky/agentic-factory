@@ -33,9 +33,10 @@ Three layers, merged and validated with one report naming file and key:
   `.factory/run.yaml`; `--run-config` or `FACTORY_RUN_CONFIG` selects another.
 - Worktree and session roots belong to the run layer and must be outside the
   repo; pre-flight refuses a root inside it.
-- The whole factory is assumed to run inside a sandbox:
-  [sandbox.md](sandbox.md). A run config's `sandbox` block wraps every child
-  in one process-level wrapper and pre-flight checks its binary.
+- Harness turns can run inside a per-turn sandbox: [sandbox.md](sandbox.md). A
+  run config's `sandbox` block wraps harness spawns (pre-flight probes included)
+  with per-turn writable binds while leaving `git` and gates unwrapped;
+  pre-flight checks its binary.
 
 ## 3. Launch
 
@@ -60,10 +61,15 @@ bun bin/factory.ts status --repo "$REPO" --goal demo --json
 - `run` pre-flights (models, effort, fallbacks, binaries, roots, base gates),
   takes the goal lock, recovers interrupted records and stale worktrees, then
   alternates boundary consults with task dispatch.
-- `--iterations N` bounds the launch; exit `0` done, `1` failure, `2` blocked,
-  `3` iteration limit or a promote stop, `130`/`143` signal. Exit `3` is normal
-  for a bounded launch: relaunch the same command to continue (a promote stop
-  first needs the named build promoted).
+- `--iterations N`, `--plan-check-rounds N`, `--wall-minutes M`, `--usd N` and
+  `--subscription-use N` bound the launch (as do the run config's limits); exit
+  `0` done, `1` failure, `2` blocked, `3` launch bound, stop file, or a promote
+  stop, `130`/`143` signal. Exit `3` is normal for a bounded launch: relaunch
+  the same command to continue (a promote stop first needs the named build
+  promoted).
+- `factory canary <harness/model> [--bigger]` probes one combination through
+  the same harness factory as `run` before configuring it; exit `0` pass, `1`
+  fail.
 - One launch can run minutes to hours; redirect its output to a file.
 
 ## 4. Dashboard location
@@ -71,7 +77,15 @@ bun bin/factory.ts status --repo "$REPO" --goal demo --json
 - `status` — derived goal state, one line per task, every parked cause and the
   last summary path. It launches nothing.
 - `status --json` — prints `status.json`, the snapshot the kernel rewrites
-  after each agent launch and finish.
+  after each agent launch and finish; `status --yaml` prints the same snapshot
+  as YAML, and `factory schemas --out <dir>` publishes its schema.
+- `stats` — turns, tokens, harness and list cost, unpriced turns and wasted
+  turns per goal; without `--goal` it reports every goal under the artifact
+  root, and `--json` gives the rows as JSON.
+- `clean` — removes this goal's disposable worktrees (terminal tasks and the
+  merge scratch), atomic-write leftovers under its artifact folder, and
+  session runs past `run.sessions.keepRuns`. It refuses while the goal runs
+  and keeps unmerged or dirty worktrees.
 - Dashboard — `<artifact root>/<goal>/dashboard.html`, a static page rendered
   beside `status.json`. Pico CSS and Chart.js are vendored under `vendor/` and
   loaded locally; it leads with the PM's latest summary (or the kernel's
@@ -80,7 +94,9 @@ bun bin/factory.ts status --repo "$REPO" --goal demo --json
   refresh it; it updates only when the kernel writes a snapshot.
 - Iteration record — `<artifact root>/<goal>/iterations/<n>/summary.md` and
   `metrics.yaml`.
-- [kernel.md](kernel.md) — command surface, goal layout, records, exit codes.
+- [kernel.md](kernel.md) — command surface, goal layout, records, steering, exit codes.
+- [metrics.md](metrics.md) — the iteration summary and what its metrics report.
+- [optimization.md](optimization.md) — loop-based optimization goals on the shipped task types.
 
 ## 5. Steers
 
@@ -93,8 +109,10 @@ bun bin/factory.ts status --repo "$REPO" --goal demo --json
 - A steer whose file starts with `urgent: true` frontmatter is not answered by
   the PM: dispatch stops starting new work, in-flight tasks finish, and the next
   consult reads it as `[urgent]`.
-- Failed turn: open its `records/<n>-…/` directory (`started.yaml`, `end.yaml`,
-  `outcome.yaml`, logs) before relaunching.
+- Failed turn: open its `<recordsRoot>/<goal>/<n>-…/` directory
+  (`started.yaml`, `end.yaml`, `outcome.yaml`, with `<recordsRoot>` defaulting
+  to `<worktreeRoot>/.records`) and `<recordsRoot>/<goal>/logs/run-<launch>.log`
+  before relaunching, or query records with `factory records`.
 - `factory records [--step <id>] [--role <role>] [--cause <kind>] [--iteration <n>] [--json]`
   queries those records; YAML by default, `--json` for a JSON array.
 - `factory validate [--run-config <file>] [<file>]` checks one
@@ -112,10 +130,18 @@ are supplied by the library, never passed by turn code.
 
 - `factory variables --out <file>` regenerates `prompts/VARIABLES.md`, the
   per-prompt variable reference.
-- The process config's `promptsDir` shadows prompt files from a repo
-  directory.
-- `calibration` is the default calibration partial; the process config may
-  replace its content per repo without changing the template.
+- Prompt files are overlaid per file, most specific first: the run config's
+  `promptsDir`, the repo's `.factory/prompts/`, the process config's
+  `promptsDir`, then the shipped `prompts/`. Relative `promptsDir` paths
+  resolve from the repo root. See
+  [config.md](config.md#prompt-overrides-and-the-dry-run).
+- `factory prompts --dry-run [--repo <path>] [--out <dir>]` renders every
+  prompt the loaded config names without launching a turn, so a shadow,
+  calibration or `codingRules` edit is visible before a launch.
+- `calibration` is the default calibration partial; the process config's
+  `calibration` replaces it and the run's selected `preset` appends its
+  criteria to it, without changing the template. Repo `codingRules`
+  replaces `clean-code` the same way; a higher-layer file beats either.
 - Shared fragments (`scope`, `plan-read-only`, `task-size`, `outcome`,
   `task-frontmatter`, `clean-code`, `finding-standards`) exist once and are
   included by every prompt that needs them.

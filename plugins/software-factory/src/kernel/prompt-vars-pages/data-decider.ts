@@ -6,13 +6,17 @@ export const DECIDER_PAGE: PromptVariablesPage = {
   file: "decider.md",
   prompt: "decider",
   intro:
-    "The decide turn's prompt: a mechanical signal (an empty diff, a spent round bound, red gates that survived their fixes, a crash, an overflow, a repeated tree, a merge that would not settle) stopped the task and the kernel raised it instead of parking. The decider reads the signal, the branch, the checks log and the prior findings, then answers through its outcome verdict: approve continues past the stopped point, retries the stopped step or the landing, and ships (accepting a red on a gates signal), changes grants the next fix round or fix budget, reject parks. It reuses the reviewer alias and session.",
+    "The decide turn's prompt: a mechanical signal (an empty diff, a spent round bound, red gates that survived their fixes, a crash, an overflow, a repeated tree, a merge that would not settle) stopped the task and the kernel raised it instead of parking. The decider reads the signal, the branch, the checks log and the prior findings, then answers through its outcome verdict: approve continues past the stopped point, retries the stopped step or the landing, and ships (accepting a red on a gates signal), changes grants the next fix round or fix budget, reject parks. It reuses the reviewer alias and session. The last call (`last_call`) refuses `changes`; the `decide.changeRequests` flow budget governs how many change rounds remain.",
   variables: {
+    last_call:
+      "`true` when this decide turn is the decider's last call: `changes` is refused",
     pending_signal:
       "the raised signal as `<kind>: <evidence>`; the sentence the kernel would have parked with",
     task_path:
       "path to the task file whose done-when the branch is judged against",
     worktree: "path to the task worktree holding the branch",
+    worktrees:
+      "every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project",
     base_hash:
       "commit hash before this task's first turn; the range spans every round",
     head_hash: "commit hash after the latest turn",

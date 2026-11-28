@@ -116,6 +116,8 @@ export interface ArchitectureFlowStep extends RepairSpec {
   prompt?: string;
   /** Run-config alias; required for a non-built-in step. */
   alias?: string;
+  /** The flow's pack preparer: its outcome lists the sections the script pastes whole. */
+  preparesPack?: boolean;
 }
 
 /**
@@ -254,8 +256,16 @@ export interface FollowUp {
   keepSession?: boolean;
 }
 
+/** The decide turn's own change-request budget. */
+export interface DecideBudget {
+  /** Change requests the decide turn may issue before its call is the last one. */
+  changeRequests: number;
+}
+
 export interface FlowDefinition {
   steps: FlowStep[];
+  /** The kernel raises the decide turn, so its bound is flow config, not a step. */
+  decide?: DecideBudget;
   /**
    * Flow-shape flag the loader sets: a config that names any `after` edge.
    * Derive and gate dispatch only branch on it; a plain listing keeps the
@@ -279,6 +289,12 @@ export interface Limits {
   iterationTurns?: number;
   iterationWallMs?: number;
   iterationUsd?: number;
+  /** Optional launch-level bounds: wall clock, USD and subscription calls. */
+  launchWallMs?: number;
+  usd?: number;
+  subscriptionUse?: number;
+  /** Wait interval in ms between retries in wait-and-retry infra mode. */
+  infraRetryMs?: number;
   /** Per-turn wall bound in minutes; caps the alias wall timeout. */
   turnMinutes?: number;
   /** Per-iteration wall bound in minutes; folds into `iterationWallMs`. */

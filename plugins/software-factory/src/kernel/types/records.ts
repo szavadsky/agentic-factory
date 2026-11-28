@@ -11,9 +11,39 @@ import type {
 } from "../../harness/types.js";
 import type { PlanFile, PlanScope } from "../plan-file.js";
 import type { LaunchKind, StepActor } from "./flow.js";
-import type { Outcome, RecordedOutcome } from "./outcome.js";
+import type {
+  CicdConcernKind,
+  DevPipelineOutcome,
+  Outcome,
+  RecordedOutcome,
+} from "./outcome.js";
 import type { Cause } from "./state.js";
 import type { TaskFile, TaskFileFinding } from "./tasks.js";
+
+/** Result recorded by the kernel's `dev-pipeline` script for a dev CI/CD concern. */
+export interface CicdPipelineRecord {
+  concernSeq: number;
+  kind: CicdConcernKind;
+  outcome: DevPipelineOutcome;
+  summary: string;
+  worktree: string;
+}
+
+/**
+ * One git ref update a step declares before it makes it. The start record
+ * carries the plan; the end record carries the moves that stayed landed. An
+ * empty list marks a rolled-back journal resolved.
+ */
+export interface RefMovePlan {
+  /** Absolute root of the repository whose ref moves. */
+  repoRoot: string;
+  /** Full ref name, such as `refs/heads/main`. */
+  ref: string;
+  /** Integration head the ref held before the move; empty when it did not exist. */
+  from: string;
+  /** Planned squash commit to move the ref to; empty when the move deletes it. */
+  to: string;
+}
 
 /**
  * One append-only record, materialized from `records/<dir>/`: `started.yaml`
@@ -71,12 +101,16 @@ export interface StepRecord {
   revision?: number;
   /** Integration head (or parked branch tip) the branch started from. */
   base?: string;
+  /** The repository this step's work is keyed to; absent for a one-repo project and pre-repo-set records. */
+  repo?: string;
   stop?: Stop;
   usage?: Usage;
   /** Priced tokens of this turn's session-end compaction, when the harness reported them. */
   compactUsage?: Usage;
   session?: SessionRef;
   commit?: string;
+  /** Git ref moves this step declared and made, in plan order. */
+  refMoves?: RefMovePlan[];
   /** Spike finish only: `<commit>:<report path>`, the finding's one copy. */
   report?: string;
   /** Intent turn only: the unified diff the turn carried into the goal's intent. */
@@ -93,6 +127,8 @@ export interface StepRecord {
   tree?: string;
   /** base-advance only: the integration head's tree at the advance. */
   headTree?: string;
+  /** Checks records only: the seq of the judged run whose gate results this record reuses. */
+  reusedFrom?: number;
   /**
    * Resolve only: tracked paths the turn changed outside the conflict set.
    * Non-empty sends the reviewable change through the flow's review step
@@ -100,12 +136,19 @@ export interface StepRecord {
    */
   outside?: string[];
   checks?: CheckResult[];
+  /**
+   * Merge records only: seq of the gate record whose per-test runtimes this
+   * landing reports. The map itself is not copied.
+   */
+  testRuntimesFrom?: number;
   /** Files and lines the turn's commit changed, measured at commit time. */
   edits?: WorkEdits;
   /** Gates run by this record; checks records only. */
   testRuns?: number;
   /** Wall time in ms; checks/commit records stamp the gate/commit run itself. */
   wallMs?: number;
+  /** dev-pipeline records only: structured result reported back by the pipeline. */
+  cicdPipeline?: CicdPipelineRecord;
   outcome?: RecordedOutcome;
   ok?: boolean;
   cause?: Cause;
@@ -144,10 +187,14 @@ export interface RecordStart {
   /** The task revision this record belongs to; absent reads as 0. */
   revision?: number;
   base?: string;
+  /** The repository this step's work is keyed to; absent for a one-repo project and pre-repo-set records. */
+  repo?: string;
   /** The session this turn resumes, written before the turn runs so a hard death keeps it. */
   session?: SessionRef;
   /** Merge steps: the planned squash commit, written before the ref moves. */
   commit?: string;
+  /** Git ref moves this step will make, declared before the first move. */
+  refMoves?: RefMovePlan[];
   /**
    * Goal-checkout paths this turn writes, declared before it starts so a task
    * settling beside it does not read the edit or its commit as its own.
@@ -185,6 +232,8 @@ export interface RecordEnd {
   /** Incident launches only: why this launch ran again. */
   launchKind?: LaunchKind;
   commit?: string;
+  /** Git ref moves this step committed, in plan order. */
+  refMoves?: RefMovePlan[];
   /** Spike finish only: `<commit>:<report path>`, the finding's one copy. */
   report?: string;
   /** Intent turn only: the unified diff the turn carried into the goal's intent. */
@@ -192,12 +241,17 @@ export interface RecordEnd {
   tree?: string;
   /** base-advance only: the integration head's tree at the advance. */
   headTree?: string;
+  /** Checks records only: the seq of the judged run whose gate results this record reuses. */
+  reusedFrom?: number;
   /** Resolve only: paths the turn changed outside the conflict set. */
   outside?: string[];
   checks?: CheckResult[];
+  /** Merge records only; see `StepRecord.testRuntimesFrom`. */
+  testRuntimesFrom?: number;
   edits?: WorkEdits;
   testRuns?: number;
   wallMs?: number;
+  cicdPipeline?: CicdPipelineRecord;
   outcome?: Outcome;
   ok?: boolean;
   cause?: Cause;
@@ -214,15 +268,22 @@ export interface TurnRecord {
 }
 
 /**
- * One kernel write under the goal dir, declared before its bytes land. The
- * kernel's store is the declaration point: a goal artifact change the ledger
- * does not explain belongs to the turn in flight, never to the kernel.
+ * One write under the goal dir, declared before its bytes land: either the
+ * kernel's own write or a turn deliverable the kernel claims. The kernel's
+ * store is the declaration point: a goal artifact change the ledger does not
+ * explain belongs to the turn in flight, never to the kernel.
  */
 export interface DeclaredWrite {
   /** Goal-relative path with `/` separators. */
   rel: string;
   /** When the write settled; absent while it is in flight at the check. */
   endedAt?: string;
+  /**
+   * sha256 of the bytes the write left at its path; null when it left none,
+   * which excuses no file. Absent for the kernel's own writes, whose declared
+   * path explains the window on its own.
+   */
+  sha256?: string | null;
 }
 
 /** The directory a goal artifact lives in; `goal` owns the files no sub-store does. */
@@ -319,6 +380,7 @@ export type IterationFile =
   | "context-data.json"
   | "summary.md"
   | "digest.md"
+  | "assessment.md"
   | "intent-status.json"
   | "metrics.yaml"
   | "plan-bullets.json";
@@ -388,6 +450,7 @@ export interface ArtifactStore {
    * unchanged suite; kernel modules reach artifacts through the areas above.
    */
   readonly tasksDir: string;
+  /** Absolute kernel record directory; `createArtifactStore` keeps it outside `goalDir`. */
   readonly recordsDir: string;
   readonly mailboxDir: string;
   readonly iterationsDir: string;
@@ -396,6 +459,13 @@ export interface ArtifactStore {
   readFile(rel: string): Promise<string | null>;
   /** Goal-relative write; declares the path in the kernel write ledger. */
   writeFile(rel: string, text: string): Promise<void>;
+  /**
+   * The kernel's claim on a goal path a turn on its behalf will write (the
+   * infra turn's `infra.yaml`), so a sibling task turn's containment does not
+   * charge it. The caller stamps `endedAt`, and for a content-bound claim the
+   * `sha256` of what the turn left.
+   */
+  declareGoalWrite(rel: string): DeclaredWrite;
   /** Goal-relative directory listing, sorted; empty when absent. */
   listDir(rel: string): Promise<string[]>;
   listTasks(): Promise<TaskFile[]>;

@@ -50,10 +50,17 @@ export interface AgentTurnSpec {
    */
   rescue?: (findings: readonly string[]) => Promise<string | null>;
   /**
+   * Task-scoped optional outcome fields to include in the step's filled
+   * example (e.g. `cicdConcern` on development implementer turns).
+   */
+  extraOutcomeFields?: readonly string[];
+  /**
    * The task type's output schema; defaults to the kernel outcome schema for
    * kernel turns and legacy tasks.
    */
   outcomeSchema?: z.ZodType<Outcome>;
+  /** Outcome fields beyond the base shape whose filled example the prompt shows. */
+  exampleFields?: readonly string[];
   /** Review steps only: the last call refuses a `changes` verdict. */
   lastCall?: boolean;
   session?: SessionRef;
@@ -79,6 +86,12 @@ export interface AgentTurnSpec {
     session: SessionRef | undefined,
   ) => Promise<RecordEnd>;
   /**
+   * The operator aborted the launch: the turn is never settled. `finalizeTurn`
+   * skips the settle and the end record, leaving the turn in flight for the
+   * relaunch to seal as an interruption and resume.
+   */
+  interrupted?: () => boolean;
+  /**
    * Sleeps out the detector's one settle re-read of the outcome path. Tests
    * inject a recorder instead of waiting.
    */
@@ -87,9 +100,14 @@ export interface AgentTurnSpec {
 
 export interface AgentTurnResult {
   record: StepRecord;
-  /** Absent when an infra/refusal/cancelled stop ended the turn before delivery. */
+  /**
+   * Absent when an infra/refusal/cancelled stop ended the turn before delivery,
+   * and on an operator-aborted turn, whose delivered result is dropped with it.
+   */
   outcome?: Outcome;
   text: string;
+  /** The operator aborted the launch: no settle ran and no end record exists. */
+  unsettled?: true;
 }
 
 export type Tier = TurnTarget["tiers"][number];

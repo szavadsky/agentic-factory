@@ -38,6 +38,8 @@ gates:
     # task checks, so 300 killed green runs (two timeouts, 75 of 392 files
     # unstarted). 900 is the kernel default.
     timeoutSec: 900
+    # at most two run at once across worktrees, and the CPU share follows that cap
+    semaphores: [tests-gate]
     # the machine report the kernel reads to name failed cases on base too
     format:
       junit: .cache/gate/junit.xml  # run-tests.ts writes it here (FACTORY_JUNIT_PATH); missing or empty is red
@@ -67,6 +69,11 @@ gates:
     # environment exported to the command, with each directory created per worktree
     env:
       TMPDIR: .cache/gate  # this gate's own scratch root, never shared with another worktree
+
+# task checks, merge checks and baselines all hold it while their tests run
+semaphores:
+  - name: tests-gate
+    max: 2
 
 # the per-cause default the PM's stall turn reads before it decides a park; the
 # PM may choose any decision the park's records and branch support, and a cause

@@ -9,6 +9,7 @@ import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
 import { loadPrompts } from "../../src/kernel/prompts.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type {
+  GoalPaths,
   KernelRuntime,
   ProcessConfig,
   RepoConfig,
@@ -179,6 +180,7 @@ function runtimeForPart1() {
       planCheckRounds: 2,
     },
     sessions: { dir: "", keepRuns: 1, retention: "short" },
+    records: { dir: "" },
   };
 
   return { process, repo, run };
@@ -190,18 +192,24 @@ function runtimeForPart2(
   scope: ReturnType<typeof runtimeForPart1>,
 ): KernelRuntime {
   const { repo, process, run } = scope;
+  const paths: GoalPaths = {
+    repoRoot: root,
+    goalDir: path.join(root, "goal"),
+    goalCheckout: root,
+    integrationBranch: "factory/g",
+    worktreeRoot: root,
+    sessionsDir: path.join(root, "sessions"),
+    recordsRoot: path.join(root, "goal", "records"),
+    recordsDir: path.join(root, "goal", "records"),
+    artifacts: { backend: "folder", root },
+  };
+  const repoInstance = new Repo({ mainRoot: root, worktreeRoot: root });
   return {
-    paths: {
-      repoRoot: root,
-      goalDir: path.join(root, "goal"),
-      goalCheckout: root,
-      integrationBranch: "factory/g",
-      worktreeRoot: root,
-      sessionsDir: path.join(root, "sessions"),
-      artifacts: { backend: "folder", root },
-    },
+    paths,
     configs: { repo, process, run },
-    repo: new Repo({ mainRoot: root, worktreeRoot: root }),
+    repo: repoInstance,
+    repos: [repoInstance],
+    repoPaths: [paths],
     store: createFolderStore(path.join(root, "goal"), undefined, {}),
     harnesses: new Map([["fake", fake]]),
     prompts: loadPrompts(process, root, {}),

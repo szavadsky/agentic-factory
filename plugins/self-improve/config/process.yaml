@@ -1,7 +1,8 @@
 # Self-improvement process overlay: copy this file to the target repo's
 # `.factory/process.yaml`. Everything it does not name is the package default;
-# its differences are the previous-run assessment and the adversarial status
-# review, both configured agents that run before the architect.
+# its differences are the previous-run assessment, which also prepares the
+# flow's pack, and the adversarial status review, both configured agents that
+# run before the architect.
 #
 # Two architect flows rotate by iteration parity. Even iterations keep the
 # architect's ownership of the goal's status; odd iterations put the
@@ -13,6 +14,9 @@
 # machine. Bind it there: the shipped example binds it to a cheap model, never
 # to the architect's. The status review runs on the architect's own alias: it
 # is architect-level work, a separate turn on the same model.
+# The assessment reads the previous run's kernel records and prepares the
+# flow's pack; every other turn sees no records under that root.
+recordsGrant: [assess]
 architecture:
   flows:
     # The first consult of a goal has no previous launch; nothing to assess.
@@ -21,30 +25,34 @@ architecture:
         - id: architect
         - id: planreview
         - id: pm
-    # Every later consult reads the run that ended first. The step is a plain
-    # agent turn on `assess-run`, so a committed run's friction and waste reach
-    # the architect through the assessment it leaves beside the context pack.
-    # Even iterations stop there: the architect owns the status it reports.
+    # Every later consult reads the run that ended first. The assessor writes
+    # the assessment and returns the pack sections the script pastes whole, so
+    # no separate pack-preparer turn runs; a committed run's friction and waste
+    # reach the architect through that assessment. Even iterations stop there:
+    # the architect owns the status it reports.
     - when: [concerns, iteration-done, steer, relaunch]
       parity: even
       steps:
         - id: assess
           prompt: assess-run
           alias: assess
-          deliverable: "previous-run assessment"
+          deliverable: "previous-run assessment and pack section list"
+          preparesPack: true
         - id: architect
         - id: planreview
         - id: pm
-    # Odd iterations add the adversarial review: a separate architect-level
-    # agent tests the previous status claims against the records and the plan;
-    # the architect answers every finding in its outcome before it plans.
+    # Odd iterations add the adversarial status review: a separate
+    # architect-level agent tests the previous status claims against the
+    # records and the plan; the architect answers every finding in its outcome
+    # before it plans.
     - when: [concerns, iteration-done, steer, relaunch]
       parity: odd
       steps:
         - id: assess
           prompt: assess-run
           alias: assess
-          deliverable: "previous-run assessment"
+          deliverable: "previous-run assessment and pack section list"
+          preparesPack: true
         - id: statusreview
           prompt: status-review
           alias: architect

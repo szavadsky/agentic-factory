@@ -7,7 +7,7 @@
  */
 export type { BoundaryOptions, BoundaryResult } from "./boundary-types.js";
 
-import { runArchitectureFlow } from "./architect-flow.js";
+import { architectureFlowFor, runArchitectureFlow } from "./architect-flow.js";
 import { runChecker } from "./boundary-checker.js";
 import {
   partitionSteers,
@@ -17,7 +17,9 @@ import {
   writeDigest,
   writePack,
 } from "./boundary-stage.js";
+import { boundaryResult } from "./boundary-state.js";
 import type { BoundaryOptions, BoundaryResult } from "./boundary-types.js";
+import { hasStopFile } from "./launch-bounds.js";
 import type { KernelRuntime } from "./types.js";
 
 /**
@@ -30,12 +32,23 @@ export async function runBoundary(
   opts: BoundaryOptions,
 ): Promise<BoundaryResult> {
   const context = await prepareBoundary(runtime, opts);
-  const checked = await runChecker(context);
+  const stopResult = () =>
+    boundaryResult(context, "continue", { stoppedByFile: true });
+  if (hasStopFile(runtime)) return stopResult();
+  const checked = opts.cicdArchitect ? undefined : await runChecker(context);
   if (checked) return checked;
+  if (hasStopFile(runtime)) return stopResult();
   await refreshAfterChecker(context);
   await writeDigest(context);
+  if (hasStopFile(runtime)) return stopResult();
   await routeUnroutedSteers(context);
+  if (hasStopFile(runtime)) return stopResult();
   await partitionSteers(context);
-  await writePack(context);
+  const flow = architectureFlowFor(context);
+  // The flow's preparer step renders the pack after its turn.
+  await writePack(context, {
+    prepare: !flow.steps.some((step) => step.preparesPack),
+  });
+  if (hasStopFile(runtime)) return stopResult();
   return runArchitectureFlow(context);
 }

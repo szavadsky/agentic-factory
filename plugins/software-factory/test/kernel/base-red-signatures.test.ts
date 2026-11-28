@@ -31,13 +31,8 @@ function check(
 }
 
 /** A check as `runGates`/`runBaseGates` produce it: it knows the root it ran from. */
-function rooted(
-  name: string,
-  output: string,
-  root: string,
-  truncated = false,
-): CheckResult {
-  return check(name, output, { details: { roots: [root], truncated } });
+function rooted(name: string, output: string, root: string): CheckResult {
+  return check(name, output, { details: { roots: [root] } });
 }
 
 function base(checks: CheckResult[]): BaseGateState {

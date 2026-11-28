@@ -11,6 +11,10 @@ describe("named counting semaphores", () => {
       { name: "other", max: 2 },
     ]);
 
+    expect(semaphores.limit("shared")).toBe(1);
+    expect(semaphores.limit("other")).toBe(2);
+    expect(semaphores.limit("missing")).toBeUndefined();
+
     const release = await semaphores.acquire([
       "shared",
       "other",

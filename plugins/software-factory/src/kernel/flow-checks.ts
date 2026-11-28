@@ -1,37 +1,17 @@
 /**
- * The `checks` action: open the task worktree, refuse a conflicted or
- * still-merging branch, record a recreated continuation's baseline, then run
- * the task gates. It never turns an agent.
+ * The `checks` action: merge the goal head into the task branch, then run the
+ * task gates. A conflicting merge hands the flow one extra dev turn instead of
+ * parking; a red gate on the merged tree stays the normal fix turn's job. It
+ * never turns an agent.
  */
 
-import { unmergedFiles } from "../core/git/merge.js";
 import { preexistingRed, recordedBaseGates } from "./baseline.js";
-import { makeCause } from "./cause.js";
 import { runTaskGates } from "./flow-gates.js";
-import { parkTask, recordBaseAdvance, taskMeta } from "./flow-meta.js";
+import { taskMeta } from "./flow-meta.js";
+import { recordSyncConflict, syncTaskBranch } from "./flow-sync.js";
 import type { TaskActionResult } from "./flow-state.js";
 import { openTaskWorktree } from "./flow-worktree.js";
-import { abortMerge, mergeHeadSha } from "./merge-conflict.js";
 import type { KernelRuntime, TaskFile, TaskState } from "./types.js";
-import { headSha, treeSha } from "./worktree.js";
-
-async function parkBaseConflict(
-  runtime: KernelRuntime,
-  task: TaskFile,
-  state: TaskState,
-  iteration: number,
-  worktree: string,
-  paths: string[],
-): Promise<TaskActionResult> {
-  const named = paths.join(", ") || "git reported no unmerged paths";
-  await abortMerge(worktree);
-  await parkTask(
-    runtime,
-    taskMeta(task, state, iteration),
-    makeCause("base-conflict", named),
-  );
-  return {};
-}
 
 export async function runChecks(
   runtime: KernelRuntime,
@@ -42,42 +22,25 @@ export async function runChecks(
   const opened = await openTaskWorktree(runtime, task, state, iteration);
   if ("result" in opened) return opened.result;
   const ensured = opened.ensured;
-  if (ensured.mergeConflict) {
-    return parkBaseConflict(
-      runtime,
-      task,
-      state,
-      iteration,
-      ensured.path,
-      ensured.mergeConflict.paths,
-    );
-  }
-  if (task.base && (await mergeHeadSha(ensured.path))) {
-    return parkBaseConflict(
-      runtime,
-      task,
-      state,
-      iteration,
-      ensured.path,
-      await unmergedFiles(ensured.path),
-    );
-  }
-  if (task.base && ensured.created) {
-    // A recreated continuation worktree re-merged the head (see flow-step);
-    // the next fix turn still needs the post-advance baseline.
-    await recordBaseAdvance(
-      runtime,
-      taskMeta(task, state, iteration),
-      await headSha(ensured.path),
-      await treeSha(ensured.path),
-    );
+  const meta = taskMeta(task, state, iteration);
+  // A `nogit` type delivers outside git: there is no branch to keep current.
+  if (!task.nogit) {
+    // A continuation's creation merge is also an advance with no turn of its
+    // own, so its record is written even when the head is already contained.
+    const synced = await syncTaskBranch(runtime, meta, ensured, {
+      recordCurrent: task.base !== undefined && ensured.created,
+    });
+    if (synced.kind === "conflict") {
+      await recordSyncConflict(runtime, meta, synced.paths);
+      return {};
+    }
   }
   const prior = await runtime.store.listRecords();
   const preexisting = preexistingRed(recordedBaseGates(prior));
   const gated = await runTaskGates(
     runtime,
     task,
-    taskMeta(task, state, iteration),
+    meta,
     ensured.path,
     preexisting,
     prior,

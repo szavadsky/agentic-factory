@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { z } from "zod";
 import {
   expectationForStep,
   fencedOutcome,
@@ -10,7 +11,9 @@ import {
   readDeliveredOutcome,
   validateExpectation,
 } from "../../src/kernel/outcome.js";
+import { outcomeExamples } from "../../src/kernel/outcome-example.js";
 import { qaOutcomeSchema } from "../../src/kernel/qa.js";
+import { outcomeSchema } from "../../src/kernel/types.js";
 
 describe("outcome delivery", () => {
   registerOutcomeDeliveryPart1();
@@ -306,3 +309,29 @@ function registerOutcomeDeliveryPart7(): void {
     );
   });
 }
+
+describe("outcome schema asks", () => {
+  it("states what is achieved and what is of concern on every outcome", () => {
+    const json = z.toJSONSchema(outcomeSchema) as {
+      properties: Record<string, { description?: string }>;
+    };
+    expect(json.properties.summary?.description).toContain("what is achieved");
+    expect(json.properties.concerns?.description).toContain(
+      "what is of concern",
+    );
+  });
+
+  it("models a calibrated concern in every level's example, never the fyi default", () => {
+    for (const [prompt, expectation] of [
+      ["implementer", "any"],
+      ["reviewer", "review"],
+      ["qa", "qa"],
+      ["architect", "architect"],
+      ["pm", "any"],
+    ] as const) {
+      const schema = expectation === "qa" ? qaOutcomeSchema : outcomeSchema;
+      const example = outcomeExamples(prompt, expectation, schema).primary;
+      expect(example.concerns[0]?.calibration, prompt).toBe("architect");
+    }
+  });
+});

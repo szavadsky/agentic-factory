@@ -1,6 +1,6 @@
 /** The status paragraph status.json and the dashboard lead with. */
 
-import { recordDirName } from "./store.js";
+import { recordPath } from "./store.js";
 import type { GoalStatus, StepRecord } from "./types.js";
 import type {
   StatusSummary,
@@ -10,10 +10,6 @@ export type {
   StatusSummary,
   StatusTaskCounts,
 } from "./status-summary-types.js";
-
-function recordPath(record: StepRecord): string {
-  return `records/${recordDirName(record.seq, record)}`;
-}
 
 /** The latest PM turn that wrote a non-empty summary; a later empty turn keeps the last one written. */
 export function latestPmSummary(

@@ -8,6 +8,7 @@ import { writePinGate } from "../../src/cli/commands/promote.js";
 import { parseCliArgs } from "../../src/cli/dispatch.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runGoal } from "../../src/kernel/launch.js";
+import { pinsRoot } from "../../src/kernel/pins-root.js";
 import {
   PIN_GATE_FILE,
   pinBuildOf,
@@ -52,8 +53,14 @@ function pinDir(
   return build;
 }
 
-function recordsIn(goalDir: string): Promise<StepRecord[]> {
-  return createFolderStore(goalDir, undefined, {}).listRecords();
+function recordsIn(recordsDir: string): Promise<StepRecord[]> {
+  return createFolderStore(
+    path.dirname(recordsDir),
+    undefined,
+    {},
+    undefined,
+    recordsDir,
+  ).listRecords();
 }
 
 function doneHarness(): FakeHarness {
@@ -131,18 +138,15 @@ function runPin(
 }
 
 function overrideRecord(
-  goalDir: string,
+  recordsDir: string,
 ): { cause?: { detail?: string } } | undefined {
   return fs
-    .readdirSync(path.join(goalDir, "records"))
+    .readdirSync(recordsDir)
     .filter((name) => name.endsWith("-pin-gate-override-r1"))
     .map(
       (name) =>
         yaml.parse(
-          fs.readFileSync(
-            path.join(goalDir, "records", name, "end.yaml"),
-            "utf8",
-          ),
+          fs.readFileSync(path.join(recordsDir, name, "end.yaml"), "utf8"),
         ) as { cause?: { detail?: string } },
     )[0];
 }
@@ -242,6 +246,18 @@ describe("pin gate override flag", () => {
   });
 });
 
+describe("pins root", () => {
+  it("defaults to the shared pins dir and keeps explicit values literal", () => {
+    const home = path.join(os.homedir(), ".local/share/factory/pins");
+    expect(pinsRoot({})).toBe(home);
+    expect(pinsRoot({ FACTORY_PIN_ROOT: "" })).toBe(home);
+    expect(pinsRoot({ FACTORY_PIN_ROOT: "  " })).toBe(path.resolve("  "));
+    expect(pinsRoot({ FACTORY_PIN_ROOT: "/srv/factory/pins" })).toBe(
+      "/srv/factory/pins",
+    );
+  });
+});
+
 describe("pin build detection", () => {
   it("recognises a build only in the pins root or beside current", () => {
     const root = tmpDir("factory-pin-detect-");
@@ -327,7 +343,7 @@ describe("pin gate override record", () => {
       // The override carries the run past the red gate to a real outcome.
       expect(result.stop).toBe("done");
 
-      const records = await recordsIn(goal.goalDir);
+      const records = await recordsIn(goal.recordsDir);
       const override = records.find(
         (record) => record.step === "pin-gate-override",
       );
@@ -393,7 +409,7 @@ describe("pin gate override, the binary", () => {
       // after the override record proves the pin check was passed.
       expect(code).toBe(1);
       expect(err).toContain("pre-flight refused");
-      expect(overrideRecord(goal.goalDir)?.cause?.detail).toContain(
+      expect(overrideRecord(goal.recordsDir)?.cause?.detail).toContain(
         "known red snapshot test, owner promotion ruling",
       );
     } finally {

@@ -1,7 +1,7 @@
 /** The one derived view every report renderer reads: tasks, their groups and distance. */
 
 import { materialOpenDebts, type OpenDebt } from "./derive.js";
-import { recordDirName } from "./store.js";
+import { recordPath } from "./store.js";
 import type {
   ReportDebt,
   ReportTask,
@@ -54,9 +54,7 @@ function taskRows(input: ReportViewInput): ReportTask[] {
         commit: derived?.commit,
         cause: derived?.cause,
         supersededBy: derived?.supersededBy,
-        record: record
-          ? `records/${recordDirName(record.seq, record)}`
-          : undefined,
+        record: record ? recordPath(record) : undefined,
       };
     });
 }
@@ -79,7 +77,7 @@ function taskGroups(tasks: readonly ReportTask[]): ReportTaskGroups {
 }
 
 /** One open debt as the reports name it, with the record its id names. */
-function debtEntry(debt: OpenDebt): ReportDebt {
+function reportDebtEntry(debt: OpenDebt): ReportDebt {
   const dir = debt.id?.slice(0, debt.id.indexOf("#"));
   return {
     id: debt.id,
@@ -102,7 +100,7 @@ export function reportView(input: ReportViewInput): ReportView {
     distance: {
       pending: groups.pending.map((task) => task.slug),
       parks: groups.parked.map((task) => task.slug),
-      openDebt: materialOpenDebts(input.records ?? []).map(debtEntry),
+      openDebt: materialOpenDebts(input.records ?? []).map(reportDebtEntry),
     },
   };
 }

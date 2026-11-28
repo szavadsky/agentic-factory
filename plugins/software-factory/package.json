@@ -15,12 +15,15 @@
     "schema-validation": "bun src/schema-check.ts"
   },
   "dependencies": {
+    "@osdlc/file-lock": "^0.4.0",
     "ajv": "^8.20.0",
     "ajv-draft-04": "^1.0.0",
     "ctrf": "^0.6.0",
     "diff": "^9.0.0",
     "junit-to-ctrf": "^0.2.0",
     "liquidjs": "^10.30.1",
+    "loglevel": "^1.9.2",
+    "xml2js": "^0.6.2",
     "yaml": "^2.9.1",
     "zod": "^4.6.7"
   },

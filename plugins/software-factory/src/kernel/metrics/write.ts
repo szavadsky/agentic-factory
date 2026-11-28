@@ -9,7 +9,7 @@ import { steerLatency } from "./steers.js";
 import { totalsOf } from "./accumulate.js";
 
 /** Every iteration number the records name, plus the one being written, sorted. */
-function iterationNumbers(input: MetricsInput): number[] {
+function metricsIterations(input: MetricsInput): number[] {
   const numbers = new Set<number>([input.iteration]);
   for (const rec of input.records) {
     if (rec.iteration > 0) numbers.add(rec.iteration);
@@ -72,7 +72,7 @@ export async function writeMetrics(
   // unknown to the metric, never silently unchanged.
   const tasks = await store.listTasks();
   const steers = await steerLatency(store, input.records);
-  const iterations = iterationNumbers(input).map((n) =>
+  const iterations = metricsIterations(input).map((n) =>
     iterationEntry(n, input, old, roleByStep, tasks),
   );
   const metrics: GoalMetrics = {

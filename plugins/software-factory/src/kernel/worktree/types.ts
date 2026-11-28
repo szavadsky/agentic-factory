@@ -5,7 +5,19 @@ import type { StatusEntry } from "../../core/git/status.js";
 
 export type MergeAttempt = { ok: true } | { ok: false; paths: string[] };
 
-export interface EnsuredWorktree {
+/**
+ * What merging the goal head into a task branch found: the branch already
+ * contains the head, a clean merge moved it, the tree is dirty, or the merge
+ * conflicts and stays in flight.
+ */
+export type BranchSync =
+  | { kind: "current"; head: string; commit: string }
+  | { kind: "merged"; head: string; commit: string }
+  | { kind: "dirty"; head: string; commit: string }
+  | { kind: "conflict"; head: string; paths: string[] };
+
+/** One worktree as created or reused: its branch, base and setup outcome. */
+export interface WorktreeOutcome {
   path: string;
   branch: string;
   created: boolean;
@@ -17,6 +29,23 @@ export interface EnsuredWorktree {
    * first turn to resolve. `head` is the integration head the merge attempted.
    */
   mergeConflict?: { paths: string[]; head: string };
+}
+
+/** One repo's task worktree under the task's combined parent. */
+export interface TaskRepoWorktree extends WorktreeOutcome {
+  /** The repository that owns this worktree. */
+  repoRoot: string;
+}
+
+/**
+ * A task's worktree per repo of the project, the manifest repo first. The
+ * singular fields alias `repos[0]`, so a one-repo project keeps today's shape.
+ */
+export interface EnsuredWorktree extends WorktreeOutcome {
+  /** Every repo's worktree of the task, manifest repo first. */
+  repos: readonly TaskRepoWorktree[];
+  /** The combined parent holding them: the cwd gates run in once per run. */
+  combinedPath: string;
 }
 
 /**
@@ -38,6 +67,20 @@ export interface WorktreeState {
   entries: readonly StatusEntry[];
 }
 
+/** One repo's task worktree state; the path names the worktree the turn can write. */
+export interface RepoWorktreeState extends WorktreeState {
+  repoRoot: string;
+  path: string;
+}
+
+/** One repo's integration checkout and integration ref at the snapshot. */
+export interface RepoCheckoutState {
+  repoRoot: string;
+  path: string;
+  state: WorktreeState;
+  integration: string;
+}
+
 export interface ContainmentOptions {
   /**
    * Task turns check the goal artifacts and read merge records to explain a
@@ -49,16 +92,13 @@ export interface ContainmentOptions {
   mode?: "task" | "boundary";
 }
 
+/** True when a head move is the store's landing or a merge already on file. */
+export type MoveExplained = (commit: string) => Promise<boolean>;
+
 export interface ContainmentSnapshot {
   branch: string;
-  /** Wall-clock start; a record spanning it may still write goal artifacts. */
+  /** Wall-clock start; stamps the snapshot for concurrent kernel writes. */
   at: string;
-  /** Record sequences open at the snapshot; their close is not the turn's write. */
-  inFlight: ReadonlySet<number>;
-  /** Highest record sequence the snapshot saw; higher ones opened after it did. */
-  maxSeq: number;
-  /** Record directories already sealed at the snapshot; their files are history. */
-  sealed: ReadonlySet<string>;
   /**
    * Every goal artifact except the operator's mailbox channels: path -> hash.
    * Empty in boundary mode, which skips the artifact state.
@@ -70,4 +110,12 @@ export interface ContainmentSnapshot {
   root: WorktreeState;
   /** The integration checkout; the merge queue moves its HEAD legitimately. */
   checkout: WorktreeState;
+  /** Every repo's task worktree, the turn's own first; absent on pre-repo-set snapshots. */
+  worktrees?: readonly RepoWorktreeState[];
+  /** Every repo's main checkout, manifest repo first. */
+  roots?: readonly RepoWorktreeState[];
+  /** Every repo's existing integration checkout and ref, manifest repo first. */
+  checkouts?: readonly RepoCheckoutState[];
+  /** The combined parent outside its repo worktrees, when the project has several. */
+  combined?: { path: string; outside: ReadonlyMap<string, string> };
 }

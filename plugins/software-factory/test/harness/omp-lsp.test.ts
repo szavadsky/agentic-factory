@@ -306,7 +306,10 @@ function ompArtifactLSPSession() {
       fs.writeFileSync(path.join(goalDir, "class.yaml"), "class: bigger\n");
       const outcomePath = path.join(recordDir, "outcome.yaml");
       fs.writeFileSync(outcomePath, "status: banana\nsummary: hi\n");
-      const { config } = await writeArtifactLsp(goalDir);
+      const { config } = await writeArtifactLsp(
+        goalDir,
+        path.join(goalDir, "records"),
+      );
       const f = fixture(config);
       let client: YamlLspClient | undefined;
       try {

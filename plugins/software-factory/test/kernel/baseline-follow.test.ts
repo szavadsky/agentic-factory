@@ -250,7 +250,7 @@ function registerInheritedRedCap(): void {
       summary: "exit 1",
       output: cappedBaseline.output,
       fingerprint: "base",
-      details: { roots: [baselineRoot], truncated: cappedBaseline.truncated },
+      details: { roots: [baselineRoot] },
     };
     const taskCheck: CheckResult = {
       name: "tests",
@@ -258,7 +258,7 @@ function registerInheritedRedCap(): void {
       summary: "exit 1",
       output: cappedTask.output,
       fingerprint: "task",
-      details: { roots: [taskRoot], truncated: cappedTask.truncated },
+      details: { roots: [taskRoot] },
     };
     const baseSignatures = [...gateSignatures(baseCheck)];
     expect(baseSignatures.length).toBeGreaterThan(0);
@@ -293,7 +293,7 @@ function registerInheritedRedNoDetails(): void {
       summary: "exit 1",
       output: "cannot read /tmp/factory-gates.abc123/notes.txt",
       fingerprint: "task",
-      details: { roots: ["/task/root"], truncated: false },
+      details: { roots: ["/task/root"] },
     };
     expect([...gateSignatures(task)]).toEqual([
       "line: cannot read <root>/notes.txt",

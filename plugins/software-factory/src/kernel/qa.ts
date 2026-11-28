@@ -1,4 +1,4 @@
-import { recordDirName } from "./store.js";
+import { recordPath } from "./store.js";
 import { quotes as sameFinding } from "./text-match.js";
 import { type Outcome, outcomeSchema, type StepRecord } from "./types.js";
 import {
@@ -179,7 +179,7 @@ function addQaCatch(
     acc.sample.push({
       task,
       finding,
-      record: `records/${recordDirName(rec.seq, rec)}`,
+      record: recordPath(rec),
       round: rec.round,
       alsoCaughtBy: source,
     });

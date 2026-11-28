@@ -351,3 +351,42 @@ function infraDetail(stop: StepRecord["stop"]): string {
   if (!stop || stop.kind !== "infra") return "infra";
   return `${stop.cause}${stop.details ? `: ${stop.details}` : ""}`;
 }
+
+/**
+ * A pre-check or pre-turn sync conflict hands the flow one extra dev turn
+ * instead of parking: the merge stays in flight in the same worktree, the
+ * phase restarts at the first productive step, and the flow re-gates and
+ * re-reviews the merged tree after that turn. A decide signal is paused so
+ * the extra turn runs first; its turn's end restores the signal.
+ */
+export function applySyncConflict(
+  context: ReduceContext,
+  state: ReduceState,
+  rec: StepRecord,
+): void {
+  const cause = rec.cause;
+  if (rec.ok !== false || cause?.kind !== "base-conflict") return;
+  if (state.terminal || state.park) return;
+  if (state.pendingSignal?.kind === "conflict") {
+    // The extra turn resolves the very merge this signal raised; its normal
+    // continuation is the signal's own resume, not another decide call.
+    state.pendingSignal = null;
+    state.signalResume = null;
+  } else if (state.pendingSignal && state.syncSignal === undefined) {
+    state.syncSignal = {
+      signal: state.pendingSignal,
+      resume: state.signalResume,
+    };
+    state.pendingSignal = null;
+    state.signalResume = null;
+  }
+  state.gateFix = true;
+  state.gateLastCall = false;
+  state.gateFailure = cause.detail;
+  state.gateRed = undefined;
+  state.mergeFix = false;
+  state.changesPending = false;
+  state.pendingChecks = null;
+  state.stepIndex = 0;
+  state.phase = context.firstStep;
+}

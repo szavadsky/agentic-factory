@@ -8,14 +8,15 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
+import { SECTION_HEADINGS } from "../../src/kernel/context-pack/append.js";
 import {
   type ContextPackInput,
   contextDataRelPath,
   contextPackRelPath,
-  PACK_BRIEF_SUMMARY_MAX,
+  PACK_SECTION_SUMMARY_MAX,
+  PACK_SECTIONS,
   renderContextPack,
 } from "../../src/kernel/context-pack.js";
-import { SECTION_HEADINGS } from "../../src/kernel/context-pack/append.js";
 import { derive } from "../../src/kernel/derive.js";
 import { PACK_PREP_STEP } from "../../src/kernel/pack-prep.js";
 import { scriptMeta } from "../../src/kernel/record.js";
@@ -104,10 +105,8 @@ function scriptFallbackPreparer(harness: FakeHarness) {
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
-          summary: "backup selected the briefs",
-          packBriefs: [
-            { section: "codeMap", summary: "only src/kernel changed" },
-          ],
+          summary: "backup selected the full sections",
+          packFullSections: ["codeMap"],
         }),
       );
       return fakeTurnResult(req);
@@ -156,11 +155,11 @@ async function runFallbackSuccessTest() {
       path.join(runtime.store.goalDir, packRel),
       "utf8",
     );
-    expect(pack).toContain("- only src/kernel changed");
+    expect(pack).toContain("## Code map (shallow; read paths directly)");
+    expect(pack).not.toContain("(#codeMap)");
     expect(pack).toContain(
-      `- full: ${path.join(runtime.store.goalDir, contextDataRelPath(2))} (#codeMap)`,
+      `- full: ${path.join(runtime.store.goalDir, contextDataRelPath(2))} (#tasks)`,
     );
-    expect(pack).toContain("## Task status");
     await verifyAliasFallbackRecords(runtime);
   } finally {
     cleanupFlowRepo(repo);
@@ -334,6 +333,7 @@ async function runNoPastedBodiesTest() {
 
 function testEmptyDerivedStatusPack() {
   const pack = renderContextPack({
+    fullSections: PACK_SECTIONS,
     goal: "empty-status-demo",
     iteration: 1,
     intentPath: "/goal/intent.md",
@@ -341,7 +341,6 @@ function testEmptyDerivedStatusPack() {
     checkout: "/wt/empty",
     integrationBranch: "factory/empty",
     headHash: "0123456789abcdef",
-    recordsDir: "/goal/records",
     tasksDir: "/goal/tasks",
     tasks: [],
     state: derive([], []),
@@ -354,7 +353,8 @@ function testEmptyDerivedStatusPack() {
   expect(pack).toContain("- intent: /goal/intent.md");
   expect(pack).toContain("- plan (architect edits this): /goal/plan.md");
   expect(pack).toContain("- goal checkout: /wt/empty");
-  expect(pack).toContain("- records: /goal/records");
+  // Kernel records stay out of the agent-visible pack.
+  expect(pack).not.toContain("- records:");
   expect(pack).toContain("## Task status");
   expect(pack).toContain("| (none yet) |");
   expect(pack).toContain("## Debt register");
@@ -363,18 +363,17 @@ function testEmptyDerivedStatusPack() {
   expect(pack).toContain("- none");
 }
 
-/** A pack input with every briefable section populated. */
-function briefPackInput(): ContextPackInput {
+/** A pack input with every section populated. */
+function sectionPackInput(): ContextPackInput {
   const tasks = [task("alpha")];
   return {
-    goal: "brief-demo",
+    goal: "section-demo",
     iteration: 2,
     intentPath: "/goal/intent.md",
     planPath: "/goal/plan.md",
     checkout: "/wt/demo",
     integrationBranch: "factory/demo",
     headHash: "0123456789abcdef",
-    recordsDir: "/goal/records",
     tasksDir: "/goal/tasks",
     dataPath: "/goal/iterations/2/context-data.json",
     tasks,
@@ -396,76 +395,69 @@ function briefPackInput(): ContextPackInput {
   };
 }
 
-/** The pack split at section boundaries, so a brief can be compared block by block. */
+/** The pack split at section boundaries, so two renders can be compared block by block. */
 function sectionBlocks(pack: string): Map<string, string> {
   return new Map(
     pack.split("\n\n").map((block) => [block.split("\n")[0]!, block]),
   );
 }
 
-describe("pack briefs", () => {
-  it("renders every section a brief does not name exactly as the fallback", () => {
-    const input = briefPackInput();
-    const fallback = sectionBlocks(renderContextPack(input));
-    const briefed = sectionBlocks(
-      renderContextPack({
-        ...input,
-        briefs: [
-          { section: "planCheck", summary: "stale check, no new evidence" },
-        ],
-      }),
+describe("collapsed pack sections", () => {
+  it("renders every section the preparer does not list as a link", () => {
+    const input = sectionPackInput();
+    const collapsed = sectionBlocks(renderContextPack(input));
+    const expanded = sectionBlocks(
+      renderContextPack({ ...input, fullSections: ["planCheck"] }),
     );
-    expect([...briefed.keys()]).toEqual([...fallback.keys()]);
-    for (const [title, block] of fallback) {
+    expect([...expanded.keys()]).toEqual([...collapsed.keys()]);
+    for (const [title, block] of collapsed) {
       if (title === SECTION_HEADINGS.planCheck) continue;
-      expect(briefed.get(title)).toBe(block);
+      expect(expanded.get(title)).toBe(block);
     }
-    expect(briefed.get(SECTION_HEADINGS.planCheck)).toContain(
-      "- stale check, no new evidence",
+    expect(collapsed.get(SECTION_HEADINGS.planCheck)).toContain(
+      `- full: ${input.dataPath} (#planCheck)`,
     );
-    expect(fallback.get(SECTION_HEADINGS.planCheck)).toContain(
+    expect(collapsed.get(SECTION_HEADINGS.planCheck)).not.toContain(
+      "- alpha (missing): no task file",
+    );
+    expect(expanded.get(SECTION_HEADINGS.planCheck)).toContain(
       "- alpha (missing): no task file",
     );
   });
 
-  it("caps a long brief but never drops its pointer", () => {
-    const input = briefPackInput();
+  it("caps a long summary but never drops its pointer", () => {
+    const input = sectionPackInput();
     const summary = "detail ".repeat(60).trim();
     const pack = renderContextPack({
       ...input,
-      briefs: [{ section: "planCheck", summary }],
+      previousWaste: `- ${summary}`,
     });
-    expect(pack).toContain(`- full: ${input.dataPath} (#planCheck)`);
-    const briefLine = pack
+    expect(pack).toContain(`- full: ${input.dataPath} (#previousWaste)`);
+    const summaryLine = pack
       .split("\n")
       .find((line) => line.startsWith("- detail"));
-    expect(briefLine?.endsWith("…")).toBe(true);
-    expect(briefLine!.length).toBeLessThanOrEqual(PACK_BRIEF_SUMMARY_MAX + 2);
+    expect(summaryLine?.endsWith("…")).toBe(true);
+    expect(summaryLine!.length).toBeLessThanOrEqual(
+      PACK_SECTION_SUMMARY_MAX + 2,
+    );
     expect(pack).not.toContain(summary);
   });
 });
 
-describe("pack brief pointers", () => {
-  it("leaves an absent section absent rather than briefing nothing", () => {
-    const input = briefPackInput();
-    const pack = renderContextPack({
-      ...input,
-      planCheck: undefined,
-      briefs: [{ section: "planCheck", summary: "nothing to say" }],
-    });
+describe("collapsed pack pointers", () => {
+  it("leaves an absent section absent rather than linking nothing", () => {
+    const input = sectionPackInput();
+    const pack = renderContextPack({ ...input, planCheck: undefined });
     expect(pack).not.toContain(SECTION_HEADINGS.planCheck);
     expect(pack).not.toContain("(#planCheck)");
   });
 
-  it("refuses a brief when the input names no pointer", () => {
-    const input = briefPackInput();
+  it("refuses a collapsed section when the input names no pointer", () => {
+    const input = sectionPackInput();
     delete input.dataPath;
-    expect(() =>
-      renderContextPack({
-        ...input,
-        briefs: [{ section: "planCheck", summary: "no pointer" }],
-      }),
-    ).toThrow("needs the status data path");
+    expect(() => renderContextPack(input)).toThrow(
+      "needs the status data path",
+    );
   });
 });
 

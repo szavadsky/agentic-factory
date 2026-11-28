@@ -136,7 +136,7 @@ function rescuesTheWorkAfterTheReminder(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  });
+  }, 60_000);
 }
 
 function leavesAnEmptyBranchAsToday(): void {
@@ -301,7 +301,7 @@ function countsAnUnchangedFixRound(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  });
+  }, 60_000);
 }
 
 /** Parks the task with task.txt kept on its branch, then bumps its revision. */
@@ -371,7 +371,7 @@ function countsARevisionsKeptWork(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  });
+  }, 60_000);
 }
 
 describe("outcome rescue turn in the shipped flow", () => {

@@ -4,9 +4,12 @@ import os from "node:os";
 import path from "node:path";
 import { runProcess } from "../../core/proc.js";
 import { scrubSecrets } from "../details.js";
-import type { ModelProbe, ModelRef } from "../types.js";
+import type { AuthProbe, ModelProbe, ModelRef } from "../types.js";
+import { acpxCommandLine } from "./command.js";
 import type { AcpxRunConfig } from "./config.js";
+import { classifyErrorText } from "./classify.js";
 import { acpxModel } from "./model.js";
+import { acpxTurnSandbox } from "./sandbox.js";
 import {
   acpxAgentSelection,
   acpxGlobalArgs,
@@ -24,22 +27,20 @@ interface ProbeProcessResult {
   aborted: boolean;
 }
 
-function commandLine(runtime: AcpxRuntime, args: string[]): string[] {
-  return [runtime.command.binary, ...runtime.command.prefix, ...args];
-}
-
 async function runProbeCommand(
   runtime: AcpxRuntime,
   config: AcpxRunConfig,
   args: string[],
   cwd: string,
+  timeoutSec = PROBE_TIMEOUT_SEC,
 ): Promise<ProbeProcessResult> {
   const result = await runProcess({
-    cmd: commandLine(runtime, args),
+    cmd: acpxCommandLine(runtime, args),
     cwd,
     envAllowlist: runtime.envAllowlist,
     env: config.env,
-    timeoutSec: PROBE_TIMEOUT_SEC,
+    sandbox: acpxTurnSandbox(runtime, config, cwd),
+    timeoutSec,
     maxOutputBytes: MAX_OUTPUT_BYTES,
   });
   return {
@@ -55,11 +56,11 @@ async function runProbeCommand(
 function recordItems(parsed: unknown): Record<string, unknown>[] {
   if (Array.isArray(parsed)) {
     return parsed.flatMap((item) => {
-      const object = record(item);
+      const object = asRecord(item);
       return object ? [object] : [];
     });
   }
-  const object = record(parsed);
+  const object = asRecord(parsed);
   return object ? [object] : [];
 }
 
@@ -77,7 +78,7 @@ function records(text: string): Record<string, unknown>[] {
   return found;
 }
 
-function record(value: unknown): Record<string, unknown> | undefined {
+function asRecord(value: unknown): Record<string, unknown> | undefined {
   if (value === null || typeof value !== "object" || Array.isArray(value))
     return undefined;
   return value as Record<string, unknown>;
@@ -88,7 +89,7 @@ function collectMessages(value: unknown, out: string[]): void {
     for (const item of value) collectMessages(item, out);
     return;
   }
-  const object = record(value);
+  const object = asRecord(value);
   if (!object) return;
   for (const key of ["message", "details"]) {
     const text = object[key];
@@ -98,7 +99,7 @@ function collectMessages(value: unknown, out: string[]): void {
   if ("data" in object) collectMessages(object.data, out);
 }
 
-function failureText(result: ProbeProcessResult): string {
+function probeFailureText(result: ProbeProcessResult): string {
   const messages: string[] = [];
   collectMessages(records(result.stdout), messages);
   if (result.stderr.trim().length > 0) messages.push(result.stderr);
@@ -122,11 +123,11 @@ function didNotOfferModel(text: string): boolean {
 
 /** One config-option entry's values, including a nested level's. */
 function choiceValues(entry: unknown): string[] {
-  const choice = record(entry);
+  const choice = asRecord(entry);
   if (!choice) return [];
   const values = typeof choice.value === "string" ? [choice.value] : [];
   for (const nested of Array.isArray(choice.options) ? choice.options : []) {
-    const nestedChoice = record(nested);
+    const nestedChoice = asRecord(nested);
     if (nestedChoice && typeof nestedChoice.value === "string")
       values.push(nestedChoice.value);
   }
@@ -141,12 +142,12 @@ function optionValues(option: Record<string, unknown>): string[] {
 function configOptions(
   session: Record<string, unknown>,
 ): Record<string, unknown>[] {
-  const acpx = record(session.acpx);
+  const acpx = asRecord(session.acpx);
   if (!acpx || !Array.isArray(acpx.config_options)) {
     throw new Error("acpx session record carries no config options");
   }
   return acpx.config_options.flatMap((option) => {
-    const item = record(option);
+    const item = asRecord(option);
     return item ? [item] : [];
   });
 }
@@ -156,7 +157,7 @@ function failure(
   result: ProbeProcessResult,
   model?: string,
 ): Error {
-  const details = failureText(result) || `exit ${result.code ?? "none"}`;
+  const details = probeFailureText(result) || `exit ${result.code ?? "none"}`;
   const target = model === undefined ? "" : ` for model "${model}"`;
   return new Error(`acpx ${action}${target} failed: ${details}`);
 }
@@ -211,7 +212,7 @@ function rejectedCreate(
   context: ProbeContext,
   result: ProbeProcessResult,
 ): ModelProbe {
-  const text = failureText(result);
+  const text = probeFailureText(result);
   if (!didNotOfferModel(text)) {
     throw failure("sessions new", result, context.selection.id);
   }
@@ -286,6 +287,115 @@ async function removeCwd(cwd: string): Promise<unknown[]> {
   } catch (err) {
     return [err];
   }
+}
+
+/** The smallest prompt that still exercises the provider's credentials. */
+const AUTH_PROMPT = "Reply with the single word OK and do not call any tools.";
+/** A slow first token is inconclusive; it must not stall a launch for two minutes. */
+const AUTH_PROMPT_TIMEOUT_SEC = 30;
+
+/** The prompt command for the throwaway auth session. */
+function authPromptArgs(context: ProbeContext): string[] {
+  const verb = context.config.raw ? ["prompt"] : [];
+  return [
+    ...context.globals,
+    "--model",
+    context.selection.id,
+    ...context.agent,
+    ...verb,
+    "-s",
+    context.name,
+    AUTH_PROMPT,
+  ];
+}
+
+/** The auth refusal a probe process named, when it named one. */
+function authRejected(
+  result: ProbeProcessResult,
+  model: string,
+): AuthProbe | undefined {
+  const text = probeFailureText(result);
+  const stop = classifyErrorText(text);
+  if (stop?.kind !== "infra" || stop.cause !== "auth") return undefined;
+  return {
+    ok: false,
+    details: stop.details ?? `auth rejected for model "${model}"`,
+  };
+}
+
+/**
+ * One minimal live prompt for an acpx model, proving its provider credentials.
+ * A timeout or a non-auth failure leaves auth unproven rather than refusing a
+ * leg the probe could not judge; only a classified auth error refuses it.
+ */
+export async function probeAcpxAuth(
+  runtime: AcpxRuntime,
+  config: AcpxRunConfig,
+  model: ModelRef,
+): Promise<AuthProbe> {
+  const selection = acpxModel(config, model);
+  const cwd = await fs.promises.mkdtemp(
+    path.join(os.tmpdir(), "preflight-acpx-auth-"),
+  );
+  const context: ProbeContext = {
+    runtime,
+    config,
+    selection,
+    globals: acpxGlobalArgs(config, cwd),
+    agent: acpxAgentSelection(config),
+    name: `${runtime.id}-preflight-auth-${randomUUID()}`,
+    cwd,
+  };
+  let created = false;
+  let outcome: AuthProbe | undefined;
+  let probeFailure: unknown;
+  try {
+    const create = await runProbeCommand(
+      runtime,
+      config,
+      createSessionArgs(context),
+      cwd,
+    );
+    if (create.aborted) throw new Error("acpx auth probe was aborted");
+    if (create.timedOut)
+      throw new Error("acpx auth probe timed out creating a session");
+    if (create.code !== 0) {
+      outcome = authRejected(create, selection.id);
+      if (!outcome) throw failure("sessions new", create, selection.id);
+    } else {
+      created = true;
+      const prompt = await runProbeCommand(
+        runtime,
+        config,
+        authPromptArgs(context),
+        cwd,
+        AUTH_PROMPT_TIMEOUT_SEC,
+      );
+      if (prompt.aborted) throw new Error("acpx auth probe was aborted");
+      outcome = prompt.timedOut
+        ? { ok: true }
+        : (authRejected(prompt, selection.id) ?? { ok: true });
+    }
+  } catch (err) {
+    probeFailure = err;
+  }
+
+  const cleanupFailures = created ? await closeSession(context) : [];
+  cleanupFailures.push(...(await removeCwd(cwd)));
+
+  const failures = [
+    ...(probeFailure === undefined ? [] : [probeFailure]),
+    ...cleanupFailures,
+  ];
+  if (failures.length === 1) throw failures[0];
+  if (failures.length > 1) {
+    throw new AggregateError(
+      failures,
+      "acpx auth probe and cleanup both failed",
+    );
+  }
+  if (!outcome) throw new Error("acpx auth probe returned no result");
+  return outcome;
 }
 
 /**

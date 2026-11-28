@@ -55,6 +55,24 @@ function gateRuntime(
   } as unknown as KernelRuntime;
 }
 
+function gateChecks(
+  testRuntimes?: Record<string, number>,
+): StepRecord["checks"] {
+  return [
+    {
+      name: "tests",
+      ok: true,
+      summary: "pass",
+      output: "",
+      fingerprint: "fp",
+      details: {
+        roots: ["/wt"],
+        ...(testRuntimes ? { testRuntimes } : {}),
+      },
+    },
+  ];
+}
+
 describe("ctrfTestRuntimes", () => {
   it("tracks only passing tests, normalizes worktree file paths, and disambiguates duplicates", () => {
     const report = makeCtrfReport([
@@ -159,7 +177,7 @@ describe("testRuntimeComparison", () => {
         summary: "pass",
         output: "",
         fingerprint: "fp",
-        details: { roots: ["/wt"], truncated: false, testRuntimes },
+        details: { roots: ["/wt"], testRuntimes },
       },
     ];
     const records: StepRecord[] = [
@@ -239,5 +257,90 @@ describe("testRuntimeComparison", () => {
         deltaMs: null,
       },
     ]);
+  });
+
+  it("resolves a merge record's run through its testRuntimesFrom reference", () => {
+    const records: StepRecord[] = [
+      script(1, {
+        iteration: 0,
+        step: "baseline",
+        checks: gateChecks({ "a.test.ts > a": 100 }),
+      }),
+      script(2, {
+        iteration: 1,
+        slug: "t1",
+        step: "merge-checks",
+        checks: gateChecks({ "a.test.ts > a": 140 }),
+      }),
+      script(3, {
+        iteration: 1,
+        slug: "t1",
+        step: "merge",
+        testRuntimesFrom: 2,
+        checks: gateChecks(),
+      }),
+    ];
+
+    expect(recordTestRuntimes(records[2] as StepRecord)).toBeUndefined();
+    const comparison = testRuntimeComparison(records);
+    expect(comparison?.current).toEqual({
+      seq: 3,
+      iteration: 1,
+      step: "merge",
+      totalMs: 140,
+      testCount: 1,
+      tests: { "a.test.ts > a": 140 },
+    });
+    expect(comparison?.deltaMs).toBe(40);
+  });
+
+  it("reads a legacy merge record with its own copied map as current", () => {
+    const records: StepRecord[] = [
+      script(1, {
+        iteration: 0,
+        step: "baseline",
+        checks: gateChecks({ "a.test.ts > a": 100 }),
+      }),
+      script(2, {
+        iteration: 1,
+        slug: "t1",
+        step: "merge",
+        checks: gateChecks({ "a.test.ts > a": 140 }),
+      }),
+    ];
+
+    const comparison = testRuntimeComparison(records);
+    expect(comparison?.current?.seq).toBe(2);
+    expect(comparison?.current?.step).toBe("merge");
+    expect(comparison?.current?.tests).toEqual({ "a.test.ts > a": 140 });
+    expect(comparison?.deltaMs).toBe(40);
+  });
+
+  it("leaves current null when the referenced record kept no map", () => {
+    const records: StepRecord[] = [
+      script(1, {
+        iteration: 0,
+        step: "baseline",
+        checks: gateChecks({ "a.test.ts > a": 100 }),
+      }),
+      script(2, {
+        iteration: 1,
+        slug: "t1",
+        step: "checks",
+        checks: gateChecks(),
+      }),
+      script(3, {
+        iteration: 1,
+        slug: "t1",
+        step: "merge",
+        testRuntimesFrom: 2,
+        checks: gateChecks(),
+      }),
+    ];
+
+    const comparison = testRuntimeComparison(records);
+    expect(comparison?.goalStart.seq).toBe(1);
+    expect(comparison?.current).toBeNull();
+    expect(comparison?.rows).toEqual([]);
   });
 });

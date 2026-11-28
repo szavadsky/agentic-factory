@@ -1,13 +1,18 @@
-/** Creating and ensuring a task's worktree. */
+/** Creating and ensuring a task's worktree in every repo of the project. */
 
 import fs from "node:fs";
 import path from "node:path";
-import { runWorktreeSetup } from "../../core/checks/setup.js";
+import { ensureWorktreeSetup } from "../../core/checks/setup.js";
 import type { SetupResult } from "../../core/checks/setup.js";
 import { git } from "../../core/git/exec.js";
+import type { Repo } from "../../core/git/repo.js";
 import { reapGateProcesses } from "../gates.js";
-import type { KernelRuntime, TaskFile } from "../types.js";
-import type { EnsuredWorktree, WorktreeCreation } from "./types.js";
+import type { GoalPaths, KernelRuntime, TaskFile } from "../types.js";
+import type {
+  EnsuredWorktree,
+  TaskRepoWorktree,
+  WorktreeCreation,
+} from "./types.js";
 import {
   abortInFlightMerge,
   branchExists,
@@ -15,23 +20,18 @@ import {
   mergeRef,
   registeredWorktrees,
 } from "./checkout.js";
-import { taskBranchName, taskWorktreePath } from "./names.js";
+import {
+  repoTaskWorktreePath,
+  taskBranchName,
+  taskWorktreesRoot,
+} from "./names.js";
 
-/**
- * Setup runs once per worktree, recorded in the worktree's git dir (outside the
- * tree, so it never enters a commit). A crash between `worktree add` and setup
- * therefore still runs setup before the first check.
- */
-async function setupMarker(cwd: string): Promise<string | null> {
-  const res = await git(cwd, ["rev-parse", "--git-dir"], { allowFail: true });
-  if (res.code !== 0) return null;
-  return path.join(path.resolve(cwd, res.stdout.trim()), "factory-setup-done");
-}
-
-/** Adds the task worktree and, for a continuation, merges the head into it. */
-async function createTaskWorktree(
+/** Adds one repo's task worktree and, for a continuation, merges the head into it. */
+async function createRepoWorktree(
   runtime: KernelRuntime,
   task: TaskFile,
+  repo: Repo,
+  paths: GoalPaths,
   wtPath: string,
   branch: string,
   startSha: string,
@@ -44,11 +44,11 @@ async function createTaskWorktree(
   fs.mkdirSync(path.dirname(wtPath), { recursive: true });
   let current = startPoint;
   let conflict: WorktreeCreation["conflict"];
-  await runtime.repo.writeLock.runExclusive(async () => {
-    if (await branchExists(runtime, branch)) {
-      await git(runtime.paths.repoRoot, ["worktree", "add", wtPath, branch]);
+  await repo.writeLock.runExclusive(async () => {
+    if (await branchExists(runtime, branch, paths)) {
+      await git(paths.repoRoot, ["worktree", "add", wtPath, branch]);
     } else {
-      await git(runtime.paths.repoRoot, [
+      await git(paths.repoRoot, [
         "worktree",
         "add",
         "-b",
@@ -61,46 +61,24 @@ async function createTaskWorktree(
     // The parked branch is never rewritten: only this continuation branch moves.
     // A conflict stays in progress for the first turn to resolve instead of
     // parking before it; the caller decides (first turn resolves, later parks).
-    current = await integrationHead(runtime);
-    const attempt = await mergeRef(
-      wtPath,
-      current,
-      runtime.repo.identityEnv(),
-      {
-        leaveConflict: true,
-      },
-    );
+    current = await integrationHead(runtime, paths);
+    const attempt = await mergeRef(wtPath, current, repo.identityEnv(), {
+      leaveConflict: true,
+    });
     if (!attempt.ok) conflict = { paths: attempt.paths, head: current };
   });
   return { startPoint: current, conflict };
 }
 
-/** Runs the repo's setup commands once per worktree, unless its marker holds. */
-async function ensureSetup(
-  runtime: KernelRuntime,
-  wtPath: string,
-  created: boolean,
-): Promise<SetupResult | undefined> {
-  if (runtime.configs.repo.setup.length === 0) return undefined;
-  const marker = await setupMarker(wtPath);
-  if (!created && marker && fs.existsSync(marker)) return undefined;
-  const setup = await runWorktreeSetup({
-    commands: runtime.configs.repo.setup,
-    cwd: wtPath,
-  });
-  if (setup.ok && marker) {
-    fs.writeFileSync(marker, new Date().toISOString(), "utf8");
-  }
-  return setup;
-}
-
-/** The result for a task branch whose start point does not exist. */
+/** The result for a repo whose task branch does not start from an existing branch. */
 function missingBranchWorktree(
+  repoRoot: string,
   wtPath: string,
   branch: string,
   branchPoint: string,
-): EnsuredWorktree {
+): TaskRepoWorktree {
   return {
+    repoRoot,
     path: wtPath,
     branch,
     created: false,
@@ -111,13 +89,15 @@ function missingBranchWorktree(
 
 /** The result for a created worktree whose setup failed. */
 function failedSetupWorktree(
+  repoRoot: string,
   wtPath: string,
   branch: string,
   created: boolean,
   startPoint: string,
   setup: SetupResult,
-): EnsuredWorktree {
+): TaskRepoWorktree {
   return {
+    repoRoot,
     path: wtPath,
     branch,
     created,
@@ -127,33 +107,38 @@ function failedSetupWorktree(
   };
 }
 
-export async function ensureTaskWorktree(
+/** Ensures one repo's worktree and runs the setup commands in it. */
+async function ensureRepoWorktree(
   runtime: KernelRuntime,
   task: TaskFile,
-): Promise<EnsuredWorktree> {
+  repo: Repo,
+  paths: GoalPaths,
+): Promise<TaskRepoWorktree> {
   const branch = taskBranchName(runtime, task.slug);
-  const wtPath = taskWorktreePath(runtime, task.slug);
+  const wtPath = repoTaskWorktreePath(runtime, task.slug, paths);
   const branchPoint = task.base
     ? taskBranchName(runtime, task.base)
-    : runtime.paths.integrationBranch;
+    : paths.integrationBranch;
 
-  const branchPointExists = await branchExists(runtime, branchPoint);
+  const branchPointExists = await branchExists(runtime, branchPoint, paths);
   if (!branchPointExists)
-    return missingBranchWorktree(wtPath, branch, branchPoint);
+    return missingBranchWorktree(paths.repoRoot, wtPath, branch, branchPoint);
   const startSha = (
-    await git(runtime.paths.repoRoot, ["rev-parse", branchPoint])
+    await git(paths.repoRoot, ["rev-parse", branchPoint])
   ).stdout.trim();
-  let startPoint = task.base ? await integrationHead(runtime) : startSha;
+  let startPoint = task.base ? await integrationHead(runtime, paths) : startSha;
 
-  const registered = (await registeredWorktrees(runtime)).map((p) =>
+  const registered = (await registeredWorktrees(runtime, paths)).map((p) =>
     path.resolve(p),
   );
   let created = false;
   let conflict: WorktreeCreation["conflict"];
   if (!registered.includes(path.resolve(wtPath))) {
-    const worktree = await createTaskWorktree(
+    const worktree = await createRepoWorktree(
       runtime,
       task,
+      repo,
+      paths,
       wtPath,
       branch,
       startSha,
@@ -164,18 +149,60 @@ export async function ensureTaskWorktree(
     created = true;
   }
 
-  const setup = await ensureSetup(runtime, wtPath, created);
+  // The marker lives in the worktree's git dir (outside the tree, so it never
+  // enters a commit) and is keyed by the commands and lockfile content: a
+  // crash between `worktree add` and setup still runs it, and a lockfile the
+  // branch changed re-runs it.
+  const setup = await ensureWorktreeSetup({
+    commands: runtime.configs.repo.setup,
+    cwd: wtPath,
+  });
   if (setup && !setup.ok) {
     if (conflict) await abortInFlightMerge(wtPath);
-    return failedSetupWorktree(wtPath, branch, created, startPoint, setup);
+    return failedSetupWorktree(
+      paths.repoRoot,
+      wtPath,
+      branch,
+      created,
+      startPoint,
+      setup,
+    );
   }
   return {
+    repoRoot: paths.repoRoot,
     path: wtPath,
     branch,
     created,
     startPoint,
     setup,
     ...(conflict ? { mergeConflict: conflict } : {}),
+  };
+}
+
+/**
+ * Ensures one worktree per repo under the task's combined parent. Every repo
+ * runs its setup; the singular fields alias the manifest repo's entry, so the
+ * one-repo case keeps today's shape, and `combinedPath` is the gate cwd.
+ */
+export async function ensureTaskWorktree(
+  runtime: KernelRuntime,
+  task: TaskFile,
+): Promise<EnsuredWorktree> {
+  const repos: TaskRepoWorktree[] = [];
+  for (const [index, paths] of runtime.repoPaths.entries()) {
+    repos.push(
+      await ensureRepoWorktree(runtime, task, runtime.repos[index]!, paths),
+    );
+  }
+  const primary = repos[0]!;
+  const failedSetup = repos.find((entry) => entry.setup && !entry.setup.ok);
+  const error = repos.find((entry) => entry.error !== undefined)?.error;
+  return {
+    ...primary,
+    ...(error === undefined ? {} : { error }),
+    ...(failedSetup?.setup ? { setup: failedSetup.setup } : {}),
+    repos,
+    combinedPath: taskWorktreesRoot(runtime, task.slug),
   };
 }
 

@@ -206,6 +206,20 @@ describe("factory records", () => {
       }
       expect(failures).toEqual([]);
       expect(records.length).toBe(9);
+
+      // Optional record fields and protocol infra stops must stay accepted.
+      expect(
+        validator.safeParse({
+          seq: 10,
+          iteration: 2,
+          step: "checks",
+          round: 1,
+          actor: "script",
+          reusedFrom: 7,
+          stop: { kind: "infra", cause: "protocol", details: "bad frame" },
+          startedAt: new Date(0).toISOString(),
+        }).success,
+      ).toBe(true);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -237,12 +251,15 @@ describe("factory records", () => {
     );
   });
 
-  it("documents the filters in help", async () => {
+  it("documents the filters in help without overstating historical roles", async () => {
     const result = await capture(() => dispatch(["records", "--help"]));
     expect(result.code).toBe(0);
     expect(result.out).toContain(
       "factory records --repo <path> --goal <name> [--step <id>] [--role <role>]",
     );
     expect(result.out).toContain("[--cause <kind>] [--iteration <n>] [--json]");
+    expect(result.out).toContain("current configured prompt role");
+    expect(result.out).not.toContain("prompt the step ran as");
+    expect(result.out).not.toContain("role a step ran as");
   });
 });

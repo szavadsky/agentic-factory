@@ -4,6 +4,7 @@ import path from "node:path";
 import yaml from "yaml";
 import { dispatch } from "../../src/cli/dispatch.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
@@ -168,7 +169,10 @@ async function initializesSteersRunsReportsClosesPart1(
     "Create alpha.txt",
   );
   expect(fs.existsSync(path.join(goalDir, "tasks"))).toBe(true);
-  expect(fs.existsSync(path.join(goalDir, "records"))).toBe(true);
+  const paths = resolveGoalPaths(loadConfigs(repo.dir), repo.dir, "demo");
+  expect(fs.existsSync(path.join(goalDir, "records"))).toBe(false);
+  expect(fs.existsSync(paths.recordsDir)).toBe(true);
+  expect(fs.existsSync(path.join(paths.recordsDir, "goal.yaml"))).toBe(true);
   // This goal is a bigger one: the class file stands in for the front
   // consult, so the launch still reaches the architect boundary.
   fs.writeFileSync(path.join(goalDir, "class.yaml"), "class: bigger\n", "utf8");
@@ -320,7 +324,18 @@ async function initializesSteersRunsReportsClosesPart4(
   expect(finalStatus.out).toContain("goal demo: done (iteration 2)");
   expect(finalStatus.out).toContain("iterations/2/summary.md");
 
-  const store = createFolderStore(goalDir, undefined, {});
+  const recordsDir = resolveGoalPaths(
+    loadConfigs(repo.dir),
+    repo.dir,
+    "demo",
+  ).recordsDir;
+  const store = createFolderStore(
+    goalDir,
+    undefined,
+    {},
+    undefined,
+    recordsDir,
+  );
   expect(
     (await store.listRecords()).filter(
       (r) => r.step === "merge" && r.ok === true,

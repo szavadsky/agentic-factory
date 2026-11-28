@@ -1,5 +1,6 @@
 import { runAgentTurn } from "./agent.js";
 import { formatStop } from "./cause.js";
+import { hasStopFile } from "./launch-bounds.js";
 import {
   type FrontClass,
   FrontClassError,
@@ -162,7 +163,7 @@ async function frontTypeFindings(runtime: KernelRuntime): Promise<string[]> {
   return findings;
 }
 
-async function readTasks(runtime: KernelRuntime): Promise<TaskFile[]> {
+async function readFrontTasks(runtime: KernelRuntime): Promise<TaskFile[]> {
   const tasks: TaskFile[] = [];
   for (const [slug, text] of await runtime.store.tasks.texts()) {
     try {
@@ -188,7 +189,7 @@ async function validateFrontTasks(
   cls: FrontClass,
   state: State,
 ): Promise<void> {
-  const tasks = await readTasks(runtime);
+  const tasks = await readFrontTasks(runtime);
   const findings = validateTaskGraph(tasks, { status: taskStatuses(state) });
   if (findings.length > 0) {
     throw new FrontError(
@@ -366,6 +367,7 @@ async function resumeClassified(
   opts: FrontRunOptions,
   existing: FrontClass,
 ): Promise<FrontResult> {
+  if (hasStopFile(runtime)) return { action: "stop-file" };
   // A pre-written class is not a front classification: only a goal an earlier
   // front turn classified gets its triage retried.
   if (existing.class === "bigger" && (await frontClassified(runtime))) {
@@ -373,6 +375,7 @@ async function resumeClassified(
     if (triage) return triage;
   }
   const resumed = await runIngestionSteps(runtime, opts.iteration, true);
+  if (hasStopFile(runtime)) return { action: "stop-file" };
   if (resumed.cause) return ingestionStop(resumed);
   return await resultFor(runtime, existing, {
     ran: false,
@@ -386,6 +389,7 @@ async function classifyFront(
   runtime: KernelRuntime,
   opts: FrontRunOptions,
 ): Promise<FrontResult> {
+  if (hasStopFile(runtime)) return { action: "stop-file" };
   const target = frontTarget(runtime);
   // The front writes its pack; the script owns the directory so the agent
   // never has to create a path outside the goal artifacts.
@@ -398,6 +402,7 @@ async function classifyFront(
     rel: CODE_MAP_FILE,
   });
   const before = await runIngestionSteps(runtime, opts.iteration);
+  if (hasStopFile(runtime)) return { action: "stop-file" };
   if (before.cause) return ingestionStop(before);
   const result = await runFrontTurn(
     runtime,
@@ -416,6 +421,7 @@ async function classifyFront(
       step: "front",
     };
   }
+  if (hasStopFile(runtime)) return { action: "stop-file" };
   // The bigger goal's intent gets its slug annotations before any later step
   // reads it; the front's pack only notes the gap.
   if (cls.class === "bigger") {
@@ -423,6 +429,7 @@ async function classifyFront(
     if (triage) return triage;
   }
   const after = await runIngestionSteps(runtime, opts.iteration, true);
+  if (hasStopFile(runtime)) return { action: "stop-file" };
   if (after.cause) return ingestionStop(after);
   // The infra step runs after the front in the shipped sequence: put the gates
   // and their observed status into the pack the architect reads next.

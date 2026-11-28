@@ -279,6 +279,24 @@ function checkCleanlinessJustification(
   }
 }
 
+/**
+ * A pre-turn sync conflict pauses a decide signal so its one extra dev turn
+ * runs first. That turn's end restores the signal and its resume point; the
+ * gate-fix bookkeeping the conflict added goes away with it.
+ */
+function restoreSyncSignal(
+  context: ReduceContext,
+  state: ReduceState,
+  rec: StepRecord,
+): void {
+  if (state.syncSignal === undefined || rec.step !== context.firstStep) return;
+  state.pendingSignal = state.syncSignal.signal;
+  state.signalResume = state.syncSignal.resume;
+  state.syncSignal = undefined;
+  state.gateFix = false;
+  state.gateLastCall = false;
+}
+
 /** A counted turn's step rules: stop statuses, empty diff, then its step kind. */
 function applyFlowStepTurn(
   context: ReduceContext,
@@ -296,6 +314,8 @@ function applyFlowStepTurn(
   state.calls[rec.step] = (state.calls[rec.step] ?? 0) + 1;
   state.commit = rec.commit ?? state.commit;
   if (checkTerminalStatus(state, rec)) return;
+
+  restoreSyncSignal(context, state, rec);
 
   const idx = context.flowIndex.get(rec.step)!;
   const step = context.steps[idx]!;

@@ -9,6 +9,7 @@ export interface DispatchResult {
   reason:
     | "boundary"
     | "drained"
+    | "stop-file"
     | "promote"
     | "terminal"
     | "infra"
@@ -42,6 +43,10 @@ export interface DispatchOptions {
    * inject a recorder instead of waiting.
    */
   sleep?: (ms: number) => Promise<void>;
+  /** Launch start epoch ms, for launch-level wall bounds. */
+  launchStartedAt?: number;
+  /** Record sequence watermark at launch start, for launch-level spend/use bounds. */
+  launchSeqAfter?: number;
   /**
    * The inbox watch's timer cadence, in milliseconds; defaults to
    * `STEER_WATCH_TICK_MS`. Its stable window is the run's
@@ -92,8 +97,16 @@ export interface DispatchState {
   /** The running PM turn a due steer is injected into instead of a new turn. */
   liveSteers: LiveSteerSessions;
   sleep: (ms: number) => Promise<void>;
+  /** Launch start epoch ms, for launch-level wall bounds. */
+  launchStartedAt: number;
+  /** Record sequence watermark at launch start, for launch-level spend/use bounds. */
+  launchSeqAfter: number;
   /** The iteration's dollar brake, if configured. */
   usdLimit?: number;
+  /** Pipeline seq for which the architect has already been triggered this launch. */
+  cicdArchitectHandledSeq?: number;
+  /** Non-empty error when the kernel's `dev-pipeline` failed or lacked an outcome. */
+  cicdPipelineFailed?: string;
 }
 
 /** An inbox batch's debounce standing: how much pends and how long until it is due. */

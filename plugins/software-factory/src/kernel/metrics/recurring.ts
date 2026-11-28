@@ -1,6 +1,7 @@
 /** Recurring waste read from the goal's metrics: the next pack's spike proposals. */
 
 import yaml from "yaml";
+import { logger } from "../../core/logger.js";
 import type { ArtifactStore } from "../types.js";
 import { WASTE_REASON_LABEL, WASTE_REASONS } from "../waste.js";
 import type {
@@ -55,7 +56,7 @@ export async function readWasteMetrics(
       ? (parsed as { iterations?: unknown }).iterations
       : undefined;
   if (!Array.isArray(iterations) || !iterations.every(isIterationWaste)) {
-    console.warn(
+    logger.warn(
       `[factory] ${store.pathOf({ area: "goal", rel: "metrics.yaml" })} is not factory metrics; no spike proposals`,
     );
     return undefined;
