@@ -6,6 +6,7 @@ import type { TurnResult } from "../../src/harness/types.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { TIMEOUT_SETTLE_GRACE_MS } from "../../src/kernel/flow.js";
+import { pricedRecord } from "../../src/kernel/pricing.js";
 import { ensureTaskWorktree, treeSha } from "../../src/kernel/worktree.js";
 import { task, causeText } from "./helpers.js";
 import {
@@ -24,6 +25,7 @@ describe("turn failures — outcome, crash and wall-clock handling", () => {
   turnFailuresOutcomeCrashWallClockPart2();
   turnFailuresOutcomeCrashWallClockPart3();
   turnFailuresOutcomeCrashWallClockPart4();
+  turnFailuresOutcomeCrashWallClockPart5();
 });
 
 async function timesOutNeverResolvingHarnessAfterPart1(
@@ -254,6 +256,59 @@ function turnFailuresOutcomeCrashWallClockPart4() {
       const result = await runDispatch(runtime, { iteration: 1 });
       expect(result.reason).toBe("boundary");
       expect(seen?.wallMs).toBe(5 * 60_000);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+}
+
+function turnFailuresOutcomeCrashWallClockPart5() {
+  it("records streamed usage and attempts when a hanging turn is killed at the wall bound", async () => {
+    const { repo, goal } = setupFlowRepo({
+      limits: { turnMinutes: 0.0005, concurrency: { overall: 1 } },
+    });
+    try {
+      const harness = new FakeHarness({ id: "fake" });
+      harness.script((req, ctx) => {
+        ctx.streamAttempt({
+          model: req.model,
+          stop: { kind: "infra", cause: "rate" },
+          usage: { in: 100, out: 25, costUsd: 0.01 },
+        });
+        ctx.streamUsage({ in: 250, out: 60, cacheRead: 40, costUsd: 0.03 });
+        return new Promise<TurnResult>(() => {});
+      });
+      const runtime = await makeRuntime(repo, goal, { fake: harness });
+      await writeTask(runtime, task("a", { scope: ["a.txt"] }));
+
+      const result = await runDispatch(runtime, { iteration: 1 });
+      expect(result.reason).toBe("infra");
+      const records = await runtime.store.listRecords();
+      const turn = records.find((r) => r.slug === "a" && r.actor === "agent");
+      expect(turn?.stop?.kind).toBe("infra");
+      if (turn?.stop?.kind === "infra") {
+        expect(turn.stop.cause).toBe("timeout");
+      }
+      expect(turn?.usage?.in).toBe(250);
+      expect(turn?.usage?.out).toBe(60);
+      expect(turn?.usage?.cacheRead).toBe(40);
+      expect(turn?.usage?.costUsd).toBe(0.03);
+      expect(turn?.attempts).toHaveLength(2);
+      expect(turn?.attempts?.[0]).toMatchObject({
+        harness: "fake",
+        stop: { kind: "infra", cause: "rate" },
+        usage: { in: 100, out: 25, costUsd: 0.01 },
+      });
+      expect(turn?.attempts?.[1]).toMatchObject({
+        harness: "fake",
+        stop: { kind: "infra", cause: "timeout" },
+        usage: { in: 250, out: 60, cacheRead: 40, costUsd: 0.03 },
+      });
+      const total = pricedRecord(turn!, {});
+      expect(total.usage.in).toBe(350);
+      expect(total.usage.out).toBe(85);
+      expect(total.usage.cacheRead).toBe(40);
+      expect(total.usage.costUsd).toBeCloseTo(0.04, 10);
     } finally {
       cleanupFlowRepo(repo);
     }

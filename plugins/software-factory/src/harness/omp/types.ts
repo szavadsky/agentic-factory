@@ -1,3 +1,4 @@
+import type { SandboxCommand } from "../../core/sandbox.js";
 import type { RetryPolicy } from "../fallback.js";
 import type { CacheTtl, ModelRef, Usage } from "../types.js";
 
@@ -120,6 +121,8 @@ export interface OmpRpcOptions {
   cwd: string;
   /** Names the run config allows this child to inherit. */
   envAllowlist?: readonly string[];
+  /** Per-spawn sandbox wrapper; absent runs unwrapped. */
+  sandbox?: SandboxCommand;
   /** Called for every retained frame; used for idle timers and usage fallback. */
   onFrame?: (frame: any) => void;
   maxStderrBytes?: number;
@@ -153,6 +156,10 @@ export interface OmpHarnessOptions {
   options?: Record<string, unknown>;
   /** Run-config names this harness's children may inherit on top of the base set. */
   envAllowlist?: readonly string[];
+  /** Base sandbox profile; wrapped per turn via `turnSandbox`. */
+  sandbox?: SandboxCommand;
+  /** Kernel records root masked from every child unless the turn grants it. */
+  recordsRoot?: string;
   readyTimeoutMs?: number;
   /**
    * Canonical artifact LSP config. When set, each turn installs it into the
@@ -162,6 +169,23 @@ export interface OmpHarnessOptions {
 }
 
 export const OMP_ID = "omp";
+
+/** One `omp models --json` row the probe reads. */
+export interface OmpModelEntry {
+  provider?: string;
+  id?: string;
+  selector?: string;
+  thinking?: unknown;
+}
+
+/** Whether a catalog row is the configured model id, by selector, provider/id or id. */
+export function matchesOmpModel(entry: OmpModelEntry, id: string): boolean {
+  return (
+    entry.selector === id ||
+    `${entry.provider}/${entry.id}` === id ||
+    entry.id === id
+  );
+}
 
 /**
  * Whether a model id is an omp role/chain alias (`@free`) rather than a

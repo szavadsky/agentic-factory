@@ -10,7 +10,7 @@ import { derive } from "../../src/kernel/derive.js";
 import { spikeReportPath } from "../../src/kernel/spike-report.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { Cause, Outcome } from "../../src/kernel/types.js";
-import { expectDispatch } from "./e2e-helpers.js";
+import { expectDispatch, recordsDirForGoal } from "./e2e-helpers.js";
 import { whenTurn } from "./s2-helpers.js";
 import { cause } from "./helpers.js";
 import {
@@ -331,7 +331,13 @@ async function deltaI5GoalPart1(liveFinding: boolean) {
     writeTask("beta", { base: "gone", deps: ["gamma"] });
   }
 
-  const store = createFolderStore(s.goalDir, undefined, {});
+  const store = createFolderStore(
+    s.goalDir,
+    undefined,
+    {},
+    undefined,
+    recordsDirForGoal(s.goalDir),
+  );
   const script = (
     iteration: number,
     step: string,

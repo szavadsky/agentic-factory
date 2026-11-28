@@ -40,14 +40,17 @@ async function runtimeFor(repo: TmpRepo, goal: string): Promise<KernelRuntime> {
     {},
   );
   await store.ensureLayout();
+  const repoInstance = new Repo({
+    mainRoot: repo.dir,
+    worktreeRoot: paths.worktreeRoot,
+    identity: configs.repo.identity,
+  });
   return {
     paths,
     configs,
-    repo: new Repo({
-      mainRoot: repo.dir,
-      worktreeRoot: paths.worktreeRoot,
-      identity: configs.repo.identity,
-    }),
+    repo: repoInstance,
+    repos: [repoInstance],
+    repoPaths: [paths],
     store,
     harnesses: new Map<string, Harness>(),
     prompts: loadPrompts(configs.process, repo.dir, {}),

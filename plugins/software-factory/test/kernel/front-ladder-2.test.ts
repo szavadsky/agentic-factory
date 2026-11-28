@@ -53,7 +53,13 @@ function trivialFront(goal: E2EGoal, slug: string): FakeTurnHandler {
 }
 
 async function recordsOf(goal: E2EGoal) {
-  return createFolderStore(goal.goalDir, undefined, {}).listRecords();
+  return createFolderStore(
+    goal.goalDir,
+    undefined,
+    {},
+    undefined,
+    goal.recordsDir,
+  ).listRecords();
 }
 
 /** Asserts the pending steer bypassed front and implement for the architect. */

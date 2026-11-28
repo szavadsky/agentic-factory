@@ -3,7 +3,13 @@
 import { z } from "zod";
 import type { ModelRef } from "../../harness/types.js";
 import type { GoalDecision, TaskKind, TaskPhase, TaskStatus } from "./tasks.js";
-import type { Concern, ConcernId, ReviewVerdict } from "./outcome.js";
+import type {
+  CicdConcernKind,
+  Concern,
+  ConcernId,
+  DevPipelineOutcome,
+  ReviewVerdict,
+} from "./outcome.js";
 
 /**
  * A park or failure cause, closed by `kind`: the kernel switches on it and
@@ -77,6 +83,8 @@ export interface TaskState {
   epic?: string;
   /** The task's dependency edges, copied so dispatch can order ready work. */
   deps?: readonly string[];
+  /** The parked slug this task continues; its first turn carries the kept branch. */
+  base?: string;
   cause?: Cause;
   /** Agent turns spent on this slug, a spend fact only: no bound reads it. */
   turns: number;
@@ -105,6 +113,8 @@ export interface TaskState {
   gateFix?: boolean;
   /** True when this gate-fix turn is the last allowed fix turn before red gates park. */
   gateLastCall?: boolean;
+  /** decide calls this revision ended; the dispatch last-call flag reads it. */
+  decideCalls?: number;
   /** True when a cleanliness hit earns one revision follow-up turn before review. */
   cleanlinessRevision?: boolean;
   /** True when the author justified a cleanliness hit to advance to review. */
@@ -187,6 +197,23 @@ export interface EpicState {
   done: boolean;
 }
 
+/** An open goal-branch CI/CD concern blocking development dispatch until closed. */
+export interface OpenDevCicdConcern {
+  /** Seq of the ended development record that raised this concern. */
+  concernSeq: number;
+  slug: string;
+  step: string;
+  kind: CicdConcernKind;
+  summary: string;
+  evidence?: string;
+  /** Seq of the ended dev-pipeline record for this concern, if it has run. */
+  pipelineSeq?: number;
+  pipelineOutcome?: DevPipelineOutcome;
+  pipelineSummary?: string;
+  /** True when dev-pipeline reported `architect design needed` and waits for architect design. */
+  needsArchitect: boolean;
+}
+
 export interface State {
   goal: GoalStatus;
   /** Highest iteration seen in records; 0 before the first boundary turn. */
@@ -198,6 +225,8 @@ export interface State {
    * it.
    */
   interrupted: boolean;
+  /** Present while a dev-raised CI/CD concern keeps development dispatch blocked. */
+  cicdConcern?: OpenDevCicdConcern;
   tasks: Record<string, TaskState>;
   /** Every epic the task files and subarchitect records name. */
   epics: Record<string, EpicState>;
@@ -225,6 +254,7 @@ export type Action =
       /** Dispatch holds this turn's semaphore counts; the turn must not take them again. */
       semaphoresHeld?: boolean;
     }
+  | { kind: "dev-pipeline"; slug: string; concernSeq: number }
   | { kind: "checks"; slug: string }
   | { kind: "merge"; slug: string }
   | { kind: "finish"; slug: string }

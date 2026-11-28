@@ -4,7 +4,7 @@
  * and the iteration facts that decide whether the launch continues.
  */
 import { runBoundary } from "./boundary.js";
-import { formatCause, makeCause } from "./cause.js";
+import { formatCause, infraCause, makeCause } from "./cause.js";
 import { derive, hasArchitectDecision } from "./derive.js";
 import { postLaunchDigest } from "./digest.js";
 import { runDispatch } from "./dispatch.js";
@@ -13,7 +13,11 @@ import { type FrontResult, runFront } from "./front.js";
 import { InfraError, missingGateCause } from "./infra.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import {
-  infraCause,
+  hasStopFile,
+  launchStopOrBound,
+  stopFileCause,
+} from "./launch-bounds.js";
+import {
   openTasks,
   recordFrontStop,
   statusForIteration,
@@ -163,7 +167,7 @@ async function resumeFront(it: IterationRun): Promise<FrontResult> {
 }
 
 /** A front turn's stop is final for the launch: record its decision and report it. */
-async function runFrontTurn(it: IterationRun): Promise<FrontResult> {
+async function runFrontPhase(it: IterationRun): Promise<FrontResult> {
   const { runtime, store } = it.run;
   const front = await runFront(runtime, {
     iteration: it.iteration,
@@ -197,13 +201,34 @@ async function runFrontTurn(it: IterationRun): Promise<FrontResult> {
     it.ended = "infra";
     it.stopCause = makeCause("boundary", cause);
   }
+  if (front.action === "stop-file") {
+    it.ended = "stop-file";
+    it.stopCause = stopFileCause(runtime);
+  }
   return front;
+}
+
+async function stopForBoundOrFile(
+  it: IterationRun,
+  records?: readonly import("./types.js").StepRecord[],
+): Promise<boolean> {
+  const stopped = await launchStopOrBound({
+    runtime: it.run.runtime,
+    records: records ?? (await it.run.store.listRecords()),
+    launchStartedAt: it.run.launchStartedAt,
+    launchSeqAfter: it.run.launchSeqAfter,
+  });
+  if (!stopped) return false;
+  it.ended = stopped.ended;
+  it.stopCause = stopped.cause;
+  return true;
 }
 
 /** The architect turn, when the front sent the iteration to the boundary. */
 async function runBoundaryStage(it: IterationRun): Promise<void> {
   if (it.front.action !== "boundary") return;
   const { runtime } = it.run;
+  if (await stopForBoundOrFile(it)) return;
   it.boundary = await runBoundary(runtime, {
     relaunch:
       it.run.relaunch && it.run.loopIndex === 0 && !it.run.resumeForcedOff,
@@ -224,6 +249,9 @@ async function runBoundaryStage(it: IterationRun): Promise<void> {
       "boundary",
       `infrastructure stop during iteration ${it.iteration}: ${infraCause(it.boundary.stop)}; relaunch to retry`,
     );
+  } else if (it.boundary.stoppedByFile || hasStopFile(runtime)) {
+    it.ended = "stop-file";
+    it.stopCause = stopFileCause(runtime);
   }
 }
 
@@ -254,10 +282,14 @@ async function runDispatchStage(it: IterationRun): Promise<void> {
     it.stopCause = it.dispatchCause;
     return;
   }
+  if (await stopForBoundOrFile(it)) return;
   it.dispatched = await runDispatch(it.run.runtime, {
     iteration: it.iteration,
     seenSteers: it.seenSteers,
     signals: it.run.signals,
+    launchStartedAt: it.run.launchStartedAt,
+    launchSeqAfter: it.run.launchSeqAfter,
+    sleep: it.run.sleep,
   });
   it.dispatchCause = it.dispatched.cause;
   if (it.dispatched.reason === "promote") {
@@ -265,6 +297,11 @@ async function runDispatchStage(it: IterationRun): Promise<void> {
     // goal build before the relaunch; nothing else in this launch runs.
     it.ended = "promote";
     it.stopCause = it.dispatched.cause;
+    return;
+  }
+  if (it.dispatched.reason === "stop-file") {
+    it.ended = "stop-file";
+    it.stopCause = it.dispatched.cause ?? stopFileCause(it.run.runtime);
     return;
   }
   if (it.dispatched.reason !== "infra" && it.dispatched.reason !== "cancelled")
@@ -377,9 +414,19 @@ async function settleIteration(
   it: IterationRun,
 ): Promise<"continue" | "stop" | "giveBack"> {
   const { runtime, store, signals } = it.run;
+  const records = await store.listRecords();
+  if (
+    !it.ended &&
+    it.decision === "continue" &&
+    !it.frontFinished &&
+    (await stopForBoundOrFile(it, records)) &&
+    it.ended === "launch-bound"
+  ) {
+    it.dispatchCause = it.dispatchCause ?? it.stopCause;
+  }
   const afterStop = derive(
     await store.listTasks(),
-    await store.listRecords(),
+    records,
     runtime.configs.process.flows,
   );
   const stopped = it.ended !== undefined;
@@ -434,8 +481,12 @@ export async function runIteration(
   const decisionPhase = it.resume && it.resumePhase === "work";
   if (decisionPhase) await runResumeRepair(it);
   it.processedBefore = await processedSteers(it.run.store);
-  it.front = decisionPhase ? await resumeFront(it) : await runFrontTurn(it);
-  if (it.front.action === "blocked" || it.front.action === "infra")
+  it.front = decisionPhase ? await resumeFront(it) : await runFrontPhase(it);
+  if (
+    it.front.action === "blocked" ||
+    it.front.action === "infra" ||
+    it.front.action === "stop-file"
+  )
     return stopIteration(it);
   if (it.resume) it.seenSteers = await resumeSeenSteers(it);
   await runBoundaryStage(it);

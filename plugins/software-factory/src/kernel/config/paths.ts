@@ -5,6 +5,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { z } from "zod";
+import { expandHome } from "../../core/env.js";
+export { expandHome } from "../../core/env.js";
 import type {
   ArtifactBackendConfig,
   ArtifactLocation,
@@ -14,13 +16,6 @@ import type {
   Limits,
 } from "../types.js";
 import { DEFAULT_PARK_AMENDS, limitsSchema } from "./run-schema.js";
-
-export function expandHome(value: string): string {
-  if (value === "~") return os.homedir();
-  if (value.startsWith("~/") || value.startsWith("~\\"))
-    return path.join(os.homedir(), value.slice(2));
-  return value;
-}
 
 function fromRoot(root: string, value: string): string {
   return path.resolve(root, expandHome(value));
@@ -106,9 +101,17 @@ function legacyCheckout(
 }
 
 /** True when `child` is strictly below `parent`; symlinks are not resolved. */
-function isInside(child: string, parent: string): boolean {
+function isWithinParent(child: string, parent: string): boolean {
   const rel = path.relative(parent, child);
   return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
+}
+
+/** True when `child` is `parent` or strictly below it; symlinks are not resolved. */
+function isAtOrInside(child: string, parent: string): boolean {
+  return (
+    path.resolve(child) === path.resolve(parent) ||
+    isWithinParent(child, parent)
+  );
 }
 
 /**
@@ -139,14 +142,14 @@ function resolveArtifacts(
       ? path.join(worktreeRoot, "artifacts")
       : configs.repo.artifactRoot;
   const location = fromRoot(root, configured.root ?? fallback);
-  if (configured.backend === "same-repo" && !isInside(location, root)) {
+  if (configured.backend === "same-repo" && !isWithinParent(location, root)) {
     throw new Error(
       `artifacts.root "${location}" must be inside the repository for the same-repo backend`,
     );
   }
   if (
     configured.backend === "git-repo" &&
-    (location === root || isInside(location, root))
+    (location === root || isWithinParent(location, root))
   ) {
     throw new Error(
       `artifacts.root "${location}" must be outside the repository for the git-repo backend`,
@@ -170,13 +173,26 @@ export function resolveRoots(
     ? fromRoot(root, configs.run.worktreeRoot)
     : path.resolve(root, "..", ".factory-worktrees", path.basename(root));
   const worktreeRoot = path.join(baseRoot, repositoryId(root));
+  const recordsRoot = configs.run.records.dir
+    ? path.join(fromRoot(root, configs.run.records.dir), repositoryId(root))
+    : path.join(worktreeRoot, ".records");
   return {
     repoRoot: root,
     worktreeRoot,
+    recordsRoot,
     sessionsDir: configs.run.sessions.dir
       ? fromRoot(root, configs.run.sessions.dir)
       : path.join(worktreeRoot, ".sessions"),
   };
+}
+
+/** The root every goal directory lives under; `clean` and `stats` list them there. */
+export function resolveArtifactRoot(
+  configs: ConfigBundle,
+  repoRoot: string,
+): string {
+  const roots = resolveRoots(configs, repoRoot);
+  return resolveArtifacts(configs, roots.repoRoot, roots.worktreeRoot).root;
 }
 
 export function resolveGoalPaths(
@@ -195,15 +211,42 @@ export function resolveGoalPaths(
     roots.repoRoot,
     roots.worktreeRoot,
   );
+  const recordsDir = path.join(roots.recordsRoot, goal);
+  const goalDir = path.join(artifacts.root, goal);
+  if (isAtOrInside(roots.recordsRoot, roots.repoRoot)) {
+    throw new Error(
+      `records.dir "${roots.recordsRoot}" must be outside the repository`,
+    );
+  }
+  if (
+    isAtOrInside(recordsDir, goalDir) ||
+    isAtOrInside(roots.recordsRoot, artifacts.root)
+  ) {
+    throw new Error(
+      `records for goal "${goal}" must stay outside the goal and artifact trees`,
+    );
+  }
   return {
     ...roots,
-    goalDir: path.join(artifacts.root, goal),
+    goalDir,
+    recordsDir,
     goalCheckout:
       legacyCheckout(path.dirname(roots.worktreeRoot), goal, roots.repoRoot) ??
       path.join(roots.worktreeRoot, goal),
     integrationBranch: `factory/${goal}`,
     artifacts,
   };
+}
+
+export function resolveStopFile(
+  repoRoot: string,
+  goalDir: string,
+  cliStopFile?: string,
+  configStopFile?: string,
+): string {
+  if (cliStopFile) return path.resolve(expandHome(cliStopFile));
+  if (configStopFile) return fromRoot(repoRoot, configStopFile);
+  return path.join(goalDir, "STOP");
 }
 
 /**
@@ -231,6 +274,16 @@ export function toLimits(configs: ConfigBundle): Limits {
           ? Math.round(runLimits.wallMinutes * 60_000)
           : undefined,
     iterationUsd: runLimits.iterationUsd,
+    ...(runLimits.wallMinutes !== undefined
+      ? { launchWallMs: Math.round(runLimits.wallMinutes * 60_000) }
+      : {}),
+    ...(runLimits.usd !== undefined ? { usd: runLimits.usd } : {}),
+    ...(runLimits.subscriptionUse !== undefined
+      ? { subscriptionUse: runLimits.subscriptionUse }
+      : {}),
+    ...(runLimits.infraRetrySeconds !== undefined
+      ? { infraRetryMs: Math.round(runLimits.infraRetrySeconds * 1000) }
+      : {}),
     ...(runLimits.turnMinutes !== undefined
       ? { turnMinutes: runLimits.turnMinutes }
       : {}),

@@ -6,9 +6,14 @@
  */
 import fs from "node:fs";
 import { git } from "../core/git/exec.js";
+import { logger } from "../core/logger.js";
 import { recordedGoalStart } from "./baseline.js";
 import { formatCause, makeCause } from "./cause.js";
-import { epicSummaryRelPath, type SpikeFinding } from "./context-pack.js";
+import {
+  assessmentRelPath,
+  epicSummaryRelPath,
+  type SpikeFinding,
+} from "./context-pack.js";
 import { openEpicTask } from "./derive.js";
 import { stepTarget } from "./flow-context.js";
 import {
@@ -50,6 +55,22 @@ export async function previousSummary(
     : store.iterations.path(iteration, "summary.md");
 }
 
+/** The current iteration's assessor report, absent until its turn writes one. */
+export async function assessmentInput(
+  store: ArtifactStore,
+  iteration: number,
+): Promise<{ assessment?: string; assessmentPath?: string }> {
+  const assessment = await store.iterations.read(iteration, "assessment.md");
+  if (assessment === null || assessment.trim().length === 0) return {};
+  return {
+    assessment,
+    assessmentPath: store.pathOf({
+      area: "goal",
+      rel: assessmentRelPath(iteration),
+    }),
+  };
+}
+
 /** The previous summary's waste section, so the next consult's pack carries it. */
 export async function previousWaste(
   store: ArtifactStore,
@@ -72,7 +93,7 @@ export async function recordedIterationHead(
   try {
     parsed = JSON.parse(text);
   } catch (err) {
-    console.warn(
+    logger.warn(
       `[factory] iteration ${iteration}: context-data.json is not valid JSON: ${(err as Error).message}`,
     );
     return undefined;
@@ -131,11 +152,6 @@ export function rungTrace(rungs: PmRung[]): string {
     .join("; ");
 }
 
-/** Today's infra cause: the classified cause plus the scrubbed error tail. */
-export function infraCause(stop: { cause: string; details?: string }): string {
-  return stop.details ? `${stop.cause}: ${stop.details}` : stop.cause;
-}
-
 export async function taskSnapshot(
   store: ArtifactStore,
 ): Promise<Map<string, string>> {
@@ -188,7 +204,7 @@ export async function expireSelfHolds(
   try {
     ({ holds } = await readHolds(runtime.store));
   } catch (err) {
-    console.warn(
+    logger.warn(
       `[factory] holds unreadable for self-hold expiry: ${(err as Error).message}`,
     );
     return;
@@ -294,6 +310,26 @@ export function epicPlan(goalDir: string, epic: string): PlanFile {
  */
 export function epicJobDone(state: State, epic: string): boolean {
   return state.epics[epic]?.done === true;
+}
+
+/**
+ * One epic's turn kind: `first` until a subarchitect consult for it has ended,
+ * then the top consult's `relaunch`/`boundary`. A register can name an epic
+ * whose first turn is due while the top architect is past its own first turn.
+ */
+export function epicTurnKind(
+  records: readonly StepRecord[],
+  epic: string,
+  relaunch: boolean | undefined,
+): "first" | "relaunch" | "boundary" {
+  const prior = records.some(
+    (record) =>
+      record.step === "subarchitect" &&
+      record.architect === epic &&
+      record.endedAt !== undefined,
+  );
+  if (!prior) return "first";
+  return relaunch ? "relaunch" : "boundary";
 }
 
 /**

@@ -1,4 +1,4 @@
-/** Filesystem walking shared by the lint checks. */
+/** Filesystem walking shared by the schema check and the lint scripts. */
 
 import fs from "node:fs";
 import path from "node:path";

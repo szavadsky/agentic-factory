@@ -8,6 +8,7 @@ import {
   startFrontmatterServer,
   taskFileDiagnostics,
 } from "../../src/harness/lsp/frontmatter.js";
+import { taskFrontmatterSchema } from "../../src/kernel/tasks.js";
 
 const VALID = `---
 slug: demo
@@ -58,6 +59,129 @@ describe("task file frontmatter diagnostics", () => {
     expect(diagnostics).toHaveLength(1);
     expect(diagnostics[0]!.message).toContain("slugs are immutable");
     expect(diagnostics[0]!.range.start.line).toBe(1);
+  });
+});
+
+type TaskKey = keyof typeof taskFrontmatterSchema.shape;
+
+/** A valid value for every key that can stand beside its legacy siblings. */
+const VALID_VALUES: Record<Exclude<TaskKey, "type">, string> = {
+  slug: "demo",
+  title: "Demo task",
+  kind: "task",
+  flow: "implement-review",
+  deps: "[]",
+  epic: "epic-one",
+  tier: "default",
+  revision: "0",
+  base: "other.task",
+  source: "plan",
+  envNotes: '["bun install needs the network"]',
+  repairTurns: "0",
+  turnMinutes: "10",
+  advisory: "false",
+};
+
+const INVALID_VALUES: Record<TaskKey, string> = {
+  slug: '""',
+  title: '""',
+  type: '""',
+  kind: "banana",
+  flow: '""',
+  deps: "nope",
+  epic: '""',
+  tier: '""',
+  revision: "-1",
+  base: '""',
+  source: "3",
+  envNotes: "nope",
+  repairTurns: "-1",
+  turnMinutes: "0",
+  advisory: "3",
+};
+
+/** A task file whose one invalid key sits at `line`, beside every other key. */
+function taskWithInvalid(key: TaskKey): { text: string; line: number } {
+  const keys = (Object.keys(taskFrontmatterSchema.shape) as TaskKey[]).filter(
+    (name) => name === key || name !== "type",
+  );
+  const entries = keys.map((name) => {
+    const value =
+      name === key
+        ? INVALID_VALUES[key]
+        : VALID_VALUES[name as Exclude<TaskKey, "type">];
+    return `${name}: ${value}`;
+  });
+  return {
+    text: ["---", ...entries, "---", "", "Body."].join("\n"),
+    line: 1 + keys.indexOf(key),
+  };
+}
+
+describe("task key placement", () => {
+  for (const key of Object.keys(taskFrontmatterSchema.shape) as TaskKey[]) {
+    it(`places a malformed "${key}" on its own line`, () => {
+      const { text, line } = taskWithInvalid(key);
+      const diagnostics = taskFileDiagnostics(text, "demo");
+      expect(diagnostics).toHaveLength(1);
+      expect(diagnostics[0]!.message).toContain(key);
+      expect(diagnostics[0]!.range.start.line).toBe(line);
+    });
+  }
+
+  it("places an undeclared key's diagnostic on that key", () => {
+    const text = [
+      "---",
+      "slug: demo",
+      "title: Demo task",
+      "kind: task",
+      "flow: implement-review",
+      "envNote: typo",
+      "---",
+      "",
+      "Body.",
+    ].join("\n");
+    const diagnostics = taskFileDiagnostics(text, "demo");
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]!.message).toContain('"envNote"');
+    expect(diagnostics[0]!.range.start.line).toBe(5);
+  });
+
+  it("keeps key positions after a multi-line block scalar", () => {
+    const text = [
+      "---",
+      "slug: demo",
+      "title: Demo task",
+      "kind: task",
+      "flow: implement-review",
+      "source: |",
+      "  line one",
+      "  line two",
+      "envNotes: nope",
+      "---",
+      "",
+      "Body.",
+    ].join("\n");
+    const diagnostics = taskFileDiagnostics(text, "demo");
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]!.range.start.line).toBe(8);
+  });
+
+  it("keeps key positions on CRLF files", () => {
+    const text = [
+      "---",
+      "slug: demo",
+      "title: Demo task",
+      "kind: task",
+      "flow: implement-review",
+      "envNotes: nope",
+      "---",
+      "",
+      "Body.",
+    ].join("\r\n");
+    const diagnostics = taskFileDiagnostics(text, "demo");
+    expect(diagnostics).toHaveLength(1);
+    expect(diagnostics[0]!.range.start.line).toBe(5);
   });
 });
 

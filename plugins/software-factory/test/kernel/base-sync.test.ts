@@ -292,14 +292,13 @@ function registerParkedContinuationSyncsToTheIntegrationHeadPart1(): void {
 }
 
 function registerParkedContinuationSyncsToTheIntegrationHeadPart2(): void {
-  it("stamps the architect on a checks-created base conflict", async () => {
+  it("hands a checks-created conflict to one extra dev turn, architect stamped", async () => {
     const { repo, goal } = setupFlowRepo({
       limits: { concurrency: { overall: 1 } },
     });
     try {
-      const runtime = await makeRuntime(repo, goal, {
-        fake: new FakeHarness({ id: "fake" }),
-      });
+      const harness = new FakeHarness({ id: "fake" });
+      const runtime = await makeRuntime(repo, goal, { fake: harness });
       const checkout = goalCheckout(repo, goal);
       repo.git(["checkout", "-b", "factory-task/demo/alpha", "main"], {
         cwd: repo.dir,
@@ -335,11 +334,18 @@ function registerParkedContinuationSyncsToTheIntegrationHeadPart2(): void {
         state,
       );
 
-      const park = (await runtime.store.listRecords()).find(
-        (record) => record.slug === "beta" && record.step === "park",
+      const records = await runtime.store.listRecords();
+      const sync = records.find(
+        (record) => record.slug === "beta" && record.step === "sync",
       );
-      expect(park?.cause?.kind).toBe("base-conflict");
-      expect(park?.architect).toBe("auth");
+      expect(sync?.cause?.kind).toBe("base-conflict");
+      expect(sync?.cause?.detail).toContain("clash.txt");
+      expect(sync?.architect).toBe("auth");
+      expect(
+        records.find(
+          (record) => record.slug === "beta" && record.step === "park",
+        ),
+      ).toBeUndefined();
     } finally {
       cleanupFlowRepo(repo);
     }

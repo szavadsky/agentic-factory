@@ -1,0 +1,112 @@
+import fs from "node:fs";
+import path from "node:path";
+import yaml from "yaml";
+import {
+  type FakeTurnHandler,
+  fakeTurnResult,
+} from "../../src/harness/fake/index.js";
+import type { KernelRuntime } from "../../src/kernel/types.js";
+import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
+import { task } from "./helpers.js";
+import { outcome, setupFlowRepo } from "./s2-helpers.js";
+
+export function deferred(): { promise: Promise<void>; resolve: () => void } {
+  let resolve!: () => void;
+  const promise = new Promise<void>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
+
+export function setDevPipeline(
+  repo: ReturnType<typeof setupFlowRepo>["repo"],
+  commands: string | string[],
+): void {
+  const repoYamlPath = path.join(repo.dir, ".factory", "repo.yaml");
+  const current = yaml.parse(fs.readFileSync(repoYamlPath, "utf8")) as Record<
+    string,
+    unknown
+  >;
+  current.devPipeline = commands;
+  repo.writeFile(".factory/repo.yaml", yaml.stringify(current));
+  repo.commit("configure devPipeline");
+}
+
+export function writePipelineScript(
+  repo: ReturnType<typeof setupFlowRepo>["repo"],
+  scriptBody: string,
+): string {
+  const scriptPath = path.join(repo.dir, ".factory", "run-dev-pipeline.sh");
+  fs.writeFileSync(
+    scriptPath,
+    `#!/usr/bin/env bash\nset -euo pipefail\n${scriptBody}\n`,
+    { mode: 0o755 },
+  );
+  repo.commit("add dev pipeline script");
+  return `bash ${JSON.stringify(scriptPath)}`;
+}
+
+export async function seedCommittedTask(
+  repo: ReturnType<typeof setupFlowRepo>["repo"],
+  runtime: KernelRuntime,
+  slug: string,
+): Promise<{ commit: string; tree: string }> {
+  const wt = await ensureTaskWorktree(runtime, task(slug));
+  if (wt.error) throw new Error(wt.error);
+  fs.writeFileSync(path.join(wt.path, `${slug}.txt`), `${slug}\n`, "utf8");
+  repo.git(["add", "-A"], { cwd: wt.path });
+  repo.git(["commit", "-m", `${slug} work`], { cwd: wt.path });
+  return {
+    commit: repo.git(["rev-parse", "HEAD"], { cwd: wt.path }).stdout.trim(),
+    tree: repo
+      .git(["rev-parse", "HEAD^{tree}"], { cwd: wt.path })
+      .stdout.trim(),
+  };
+}
+
+export async function seedConcernRaise(
+  repo: ReturnType<typeof setupFlowRepo>["repo"],
+  runtime: KernelRuntime,
+  slug: string,
+  cicdConcern: { kind: "failing" | "flaky" | "too-slow"; summary: string },
+): Promise<void> {
+  const { commit, tree } = await seedCommittedTask(repo, runtime, slug);
+  await runtime.store.appendRecord(
+    {
+      iteration: 1,
+      slug,
+      step: "implement",
+      round: 1,
+      actor: "agent",
+      alias: "implementer",
+      model: { id: "fake" },
+    },
+    {
+      stop: { kind: "done" },
+      commit,
+      tree,
+      outcome: outcome({ summary: `CI ${cicdConcern.kind}`, cicdConcern }),
+    },
+  );
+}
+
+export function handleStandardTaskStep(
+  req: Parameters<FakeTurnHandler>[0],
+  ctx: Parameters<FakeTurnHandler>[1],
+  slug: string,
+  step: string,
+): ReturnType<typeof fakeTurnResult> {
+  if (step === "implement") {
+    fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
+    ctx.writeOutcome(outcome({ summary: `${slug} implemented` }));
+  } else if (step === "qa") {
+    ctx.writeOutcome(
+      outcome({ summary: `${slug} qa`, qa: { verdict: "accept" } }),
+    );
+  } else {
+    ctx.writeOutcome(
+      outcome({ summary: `${slug} approved`, verdict: "approve" }),
+    );
+  }
+  return fakeTurnResult(req);
+}

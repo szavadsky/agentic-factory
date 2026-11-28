@@ -13,6 +13,7 @@ import { scriptMeta } from "./record.js";
 import { statusSource, writeStatus } from "./status.js";
 import { writeIterationSummary } from "./summary.js";
 import type { Cause, GoalDecision, KernelRuntime, State } from "./types.js";
+import type { LaunchEnded } from "./launch-run-types.js";
 
 /** Tasks a front path dispatched that did not land, as `slug status`. */
 export function unfinishedTasks(state: State): string[] {
@@ -52,11 +53,6 @@ export async function recordFrontStop(
   });
 }
 
-/** The classified cause plus the scrubbed error tail, as the boundary reports it. */
-export function infraCause(stop: { cause: string; details?: string }): string {
-  return stop.details ? `${stop.cause}: ${stop.details}` : stop.cause;
-}
-
 /**
  * The iteration status follows the launch result, not the architect's claim.
  * A done refused for an open epic (derive stays active) reports in-progress,
@@ -66,15 +62,20 @@ export function infraCause(stop: { cause: string; details?: string }): string {
  */
 export function statusForIteration(opts: {
   decision: GoalDecision;
-  ended: "infra" | "cancelled" | "promote" | undefined;
+  ended: LaunchEnded | undefined;
   stopped: boolean;
   signalsStopped: boolean;
   goal: State["goal"];
 }): "goal-met" | "in-progress" | "blocked-by-user" | "stopped-with-debt" {
   if (opts.ended === "infra") return "stopped-with-debt";
-  // A promote stop hands the build to the operator; it is neither debt nor a
-  // signal, and the goal continues once the operator promotes and relaunches.
-  if (opts.ended === "promote") return "in-progress";
+  // A promote, stop-file or launch-bound stop ends gracefully; the goal continues on relaunch.
+  if (
+    opts.ended === "promote" ||
+    opts.ended === "stop-file" ||
+    opts.ended === "launch-bound"
+  ) {
+    return opts.goal === "done" ? "goal-met" : "in-progress";
+  }
   if (opts.signalsStopped || opts.stopped) return "stopped-with-debt";
   if (opts.decision === "done")
     return opts.goal === "done" ? "goal-met" : "in-progress";

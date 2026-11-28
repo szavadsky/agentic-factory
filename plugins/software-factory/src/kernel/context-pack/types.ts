@@ -1,26 +1,23 @@
 /** The context pack's input and the packs it renders. */
 
-import type { z } from "zod";
 import type { BaseGateState } from "../baseline.js";
 import type { OpenDebt } from "../derive.js";
 import type { PackGate } from "../infra.js";
 import type { Steer } from "../mailbox.js";
 import type { WasteSpikeProposal } from "../metrics/types.js";
 import type { TestRuntimeComparison } from "../test-runtimes-types.js";
-import type { PACK_SECTIONS, packBriefSchema } from "./sections.js";
 import type {
+  OpenDevCicdConcern,
   PlanCheckEvidence,
   PlanReviewFinding,
   State,
   StepRecord,
   TaskFile,
 } from "../types.js";
+import type { PACK_SECTIONS } from "./sections.js";
 
-/** One index section the preparer may brief; every other section renders whole. */
+/** One pack section key; unlisted sections render as summary-plus-link by default. */
 export type PackSection = (typeof PACK_SECTIONS)[number];
-
-/** One section the preparer judged better as a brief; the script places it. */
-export type PackBrief = z.infer<typeof packBriefSchema>;
 
 export interface ForwardedConcern {
   /** Stable identity: the hold file the PM's mark writes and the pack line share it. */
@@ -99,7 +96,7 @@ export interface IntentChange {
   steer: string;
   /** Goal-relative steer file, for the architect to read beside the diff. */
   relPath: string;
-  /** Absolute record directory of the intent turn. */
+  /** Record id of the intent turn (its directory name, not a path). */
   record: string;
   /** Unified diff the turn carried; absent when it carried nothing. */
   diff?: string;
@@ -151,11 +148,14 @@ export interface ContextPackInput {
    * absent in the first iteration.
    */
   lastIterationHash?: string;
-  recordsDir: string;
   tasksDir: string;
   previousSummary?: string;
   /** The previous iteration summary's `## Waste` section, carried into the pack. */
   previousWaste?: string;
+  /** The previous-run assessor's report; the pack pastes it when the preparer lists the section. */
+  assessment?: string;
+  /** Absolute path of the assessment file the section names. */
+  assessmentPath?: string;
   /** Recurring waste at or above the configured threshold; each is a proposal, never a task. */
   spikeProposals?: WasteSpikeProposal[];
   digestPath?: string;
@@ -184,6 +184,8 @@ export interface ContextPackInput {
   gates: PackGate[];
   /** Last recorded pre-flight base run; absent when it was skipped. */
   baseGates?: BaseGateState;
+  /** Open dev-raised CI/CD concern keeping development dispatch blocked. */
+  cicdConcern?: OpenDevCicdConcern;
   /** Recorded CTRF per-test runtime comparison (current vs goal start); absent without CTRF runs. */
   testRuntimes?: TestRuntimeComparison;
   forwarded: ForwardedConcern[];
@@ -201,11 +203,11 @@ export interface ContextPackInput {
   agedReady?: ReadyAgingTask[];
   /**
    * Absolute path of the derived status JSON the pack renders from; the
-   * pointer a briefed section names.
+   * pointer a collapsed section names.
    */
   dataPath?: string;
-  /** Sections the preparer judged better as a pointer and one line. */
-  briefs?: PackBrief[];
+  /** Sections to paste in full; every unlisted section renders as summary plus link. */
+  fullSections?: readonly PackSection[];
 }
 
 export interface AgingContext {

@@ -2,8 +2,14 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { isENOENT } from "../../core/fs.js";
 import { AsyncMutex } from "../../core/mutex.js";
-import { readText, writeTextAtomic } from "../../core/records/io.js";
+import {
+  readText,
+  readYaml,
+  writeTextAtomic,
+  writeYamlAtomic,
+} from "../../core/records/io.js";
 import type {
   ArtifactRef,
   DeclaredWrite,
@@ -11,14 +17,132 @@ import type {
 } from "../types.js";
 import type { ArtifactWriter } from "./types.js";
 
-export function isENOENT(err: unknown): boolean {
-  return (err as NodeJS.ErrnoException).code === "ENOENT";
+/** Record areas that predate the shared records root; migrated on open. */
+const LEGACY_RECORD_AREA = "records" as const;
+const LEGACY_LOG_AREA = "logs" as const;
+
+/** Marker naming the goal a records directory belongs to. */
+const RECORDS_GOAL_FILE = "goal.yaml";
+
+/** True when the path exists; false only for ENOENT. */
+async function exists(file: string): Promise<boolean> {
+  try {
+    await fs.promises.access(file);
+    return true;
+  } catch (err) {
+    if (isENOENT(err)) return false;
+    throw err;
+  }
+}
+
+/** True when the path exists and is a directory; false only for ENOENT. */
+async function isDirectory(file: string): Promise<boolean> {
+  try {
+    return (await fs.promises.stat(file)).isDirectory();
+  } catch (err) {
+    if (isENOENT(err)) return false;
+    throw err;
+  }
+}
+
+/** Removes a file or directory tree; an absent path is not an error. */
+async function removePath(file: string): Promise<void> {
+  await fs.promises.rm(file, { recursive: true, force: true });
+}
+
+/** The entries of a directory, or undefined when it is already gone. */
+async function readArea(dir: string): Promise<fs.Dirent[] | undefined> {
+  try {
+    return await fs.promises.readdir(dir, { withFileTypes: true });
+  } catch (err) {
+    if (isENOENT(err)) return undefined;
+    throw err;
+  }
+}
+
+/** Moves one path, copying across filesystems (EXDEV). */
+async function movePath(source: string, target: string): Promise<void> {
+  try {
+    await fs.promises.rename(source, target);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "EXDEV") throw err;
+    await fs.promises.cp(source, target, { recursive: true });
+    await removePath(source);
+  }
+}
+
+/** One entry of an area migration: recurse on a shared directory, else target wins. */
+async function migrateEntry(
+  source: string,
+  target: string,
+  isDir: boolean,
+): Promise<void> {
+  if (isDir && (await isDirectory(target))) {
+    await migrateArea(source, target);
+    return;
+  }
+  if (await exists(target)) {
+    await removePath(source);
+    return;
+  }
+  await movePath(source, target);
+}
+
+/** Drops an emptied migration source. */
+async function removeEmptyDir(dir: string): Promise<void> {
+  try {
+    await fs.promises.rmdir(dir);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "ENOTEMPTY") throw err;
+  }
+}
+
+/**
+ * Moves the contents of `from` onto `to`, entry by entry, then drops `from`
+ * once it is empty. An existing target wins: the legacy entry is removed
+ * rather than merged.
+ */
+async function migrateArea(from: string, to: string): Promise<void> {
+  if (path.resolve(from) === path.resolve(to)) return;
+  const entries = await readArea(from);
+  if (entries === undefined) return;
+  await fs.promises.mkdir(to, { recursive: true });
+  for (const entry of entries) {
+    await migrateEntry(
+      path.join(from, entry.name),
+      path.join(to, entry.name),
+      entry.isDirectory(),
+    );
+  }
+  await removeEmptyDir(from);
+}
+
+/**
+ * Resolves the goal directory a records directory belongs to. The marker
+ * written at layout time wins; an older layout without one falls back to the
+ * parent of a directory named `records`.
+ */
+export async function recordsGoalDir(
+  recordsDir: string,
+): Promise<string | undefined> {
+  const marker = path.join(recordsDir, RECORDS_GOAL_FILE);
+  if (await exists(marker)) {
+    const doc = (await readYaml(marker)) as { goalDir?: unknown };
+    if (typeof doc?.goalDir !== "string") {
+      throw new Error(`Malformed ${RECORDS_GOAL_FILE} in ${recordsDir}`);
+    }
+    return doc.goalDir;
+  }
+  return path.basename(recordsDir) === LEGACY_RECORD_AREA
+    ? path.dirname(recordsDir)
+    : undefined;
 }
 
 /** Subclasses add one artifact area each; the final class installs them all. */
 export abstract class FolderStoreCore {
   readonly goalDir: string;
   readonly tasksDir: string;
+  /** Kernel record directory; outside the goal's artifact tree. */
   readonly recordsDir: string;
   readonly mailboxDir: string;
   readonly iterationsDir: string;
@@ -37,11 +161,12 @@ export abstract class FolderStoreCore {
     goalDir: string,
     artifactRoot: string | undefined,
     taskTypes: Record<string, TaskTypeDefinition>,
+    recordsDir: string | undefined,
     writer?: ArtifactWriter,
   ) {
     this.goalDir = goalDir;
     this.tasksDir = path.join(goalDir, "tasks");
-    this.recordsDir = path.join(goalDir, "records");
+    this.recordsDir = recordsDir ?? path.join(goalDir, "records");
     this.mailboxDir = path.join(goalDir, "mailbox");
     this.iterationsDir = path.join(goalDir, "iterations");
     this.artifactRoot = artifactRoot;
@@ -78,6 +203,7 @@ export abstract class FolderStoreCore {
 
   async ensureLayout(): Promise<void> {
     await this.writer?.prepare();
+    await this.migrateLegacyAreas();
     await Promise.all([
       fs.promises.mkdir(this.tasksDir, { recursive: true }),
       fs.promises.mkdir(this.recordsDir, { recursive: true }),
@@ -92,8 +218,36 @@ export abstract class FolderStoreCore {
       }),
       fs.promises.mkdir(this.iterationsDir, { recursive: true }),
     ]);
+    // Name the goal in the records root so `factory validate` can resolve an
+    // outcome path back to its goal without walking the artifact tree.
+    await writeYamlAtomic(path.join(this.recordsDir, RECORDS_GOAL_FILE), {
+      goal: path.basename(this.goalDir),
+      goalDir: this.goalDir,
+    });
     await this.ensureArtifactIgnore();
     await this.persist();
+  }
+
+  /**
+   * Older layouts kept record and log areas beside the goal. Move each under
+   * the records root so a store opened on an old goal finds its history in the
+   * new place.
+   */
+  private async migrateLegacyAreas(): Promise<void> {
+    if (
+      path.resolve(this.recordsDir) ===
+      path.resolve(path.join(this.goalDir, LEGACY_RECORD_AREA))
+    ) {
+      return;
+    }
+    await migrateArea(
+      path.join(this.goalDir, LEGACY_RECORD_AREA),
+      this.recordsDir,
+    );
+    await migrateArea(
+      path.join(this.goalDir, LEGACY_LOG_AREA),
+      path.join(this.recordsDir, LEGACY_LOG_AREA),
+    );
   }
 
   /**
@@ -133,6 +287,14 @@ export abstract class FolderStoreCore {
 
   declaredWrites(): readonly DeclaredWrite[] {
     return this.writes;
+  }
+
+  /**
+   * A goal-dir write a turn will make on the kernel's behalf; see
+   * `ArtifactStore.declareGoalWrite`.
+   */
+  declareGoalWrite(rel: string): DeclaredWrite {
+    return this.declare(rel);
   }
 
   async writeFile(rel: string, text: string): Promise<void> {

@@ -4,11 +4,11 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { expectDispatch } from "./e2e-helpers.js";
+import { goalStore } from "./resume-helpers.js";
 import type { FakeTurnContext } from "../../src/harness/fake/index.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import type { TurnRequest } from "../../src/harness/types.js";
 import { createDrainController } from "../../src/kernel/signals.js";
-import { createFolderStore } from "../../src/kernel/store.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { workCalls } from "./fake-defaults.js";
 
@@ -151,7 +151,7 @@ function registerSignalPolicyPart2(): void {
       );
       expect(workCalls(harness)).toHaveLength(2);
 
-      const store = createFolderStore(s.goalDir, undefined, {});
+      const store = goalStore(s.goalDir);
       const metrics = yaml.parse((await store.readFile("metrics.yaml"))!) as {
         iterations: Array<{ status: string }>;
       };
@@ -192,7 +192,7 @@ function registerSignalPolicyPart3(): void {
         },
       );
 
-      const store = createFolderStore(s.goalDir, undefined, {});
+      const store = goalStore(s.goalDir);
       const records = await store.listRecords();
       const interrupted = records.find((r) => r.step === "architect");
       expect(interrupted?.stop?.kind).toBe("cancelled");

@@ -97,22 +97,30 @@ export function attemptedThisWave(
  * the steward is the remaining repair route for a red or conflicting branch.
  */
 function keptLandOwnsTip(own: readonly StepRecord[]): boolean {
-  const tip = own.filter((r) => r.actor === "agent" && r.commit).at(-1)?.commit;
-  if (tip === undefined) return false;
+  // A pre-check or pre-turn sync records its merge as a base advance; that
+  // kernel commit is not agent work, so it neither becomes the tip nor voids
+  // an approve of the commit below it.
+  const advances = new Set(
+    own
+      .filter((r) => r.step === "base-advance" && r.commit)
+      .map((r) => r.commit!),
+  );
+  const tipIndex = own.findLastIndex(
+    (r) =>
+      r.actor === "agent" &&
+      r.commit !== undefined &&
+      r.outcome?.verdict === undefined &&
+      !advances.has(r.commit),
+  );
+  if (tipIndex < 0) return false;
+  const tip = own[tipIndex]!.commit;
   const approved = own
     .filter((r) => r.actor === "agent" && r.outcome?.verdict === "approve")
     .at(-1);
   if (approved) return approved.commit === tip;
-  const tipIndex = own.findLastIndex(
-    (r) =>
-      r.actor === "agent" &&
-      r.commit === tip &&
-      // A verdict turn (a review, or the decider the kernel raises) reads the
-      // tip; it never moves it, so green checks between the code turn and the
-      // verdict still cover the branch.
-      r.outcome?.verdict === undefined,
-  );
-  if (tipIndex < 0) return false;
+  // A verdict turn (a review, or the decider the kernel raises) reads the
+  // tip; it never moves it, so green checks between the code turn and the
+  // verdict still cover the branch.
   return own
     .slice(tipIndex + 1)
     .some((r) => r.step === "checks" && r.ok === true);

@@ -8,8 +8,6 @@ import type { ProcessResult } from "../core/proc.js";
 export interface GateCheckMeta {
   /** Absolute directories the gate ran from; their prefixes are not identity. */
   roots: string[];
-  /** The output is the tail of a longer report; its head is gone. */
-  truncated: boolean;
 }
 
 export interface CappedGateOutput {
@@ -18,10 +16,32 @@ export interface CappedGateOutput {
   truncated: boolean;
 }
 
+/** One sampled value at a gate's start and at its end. */
+export interface GateLoadSpan {
+  start: number;
+  end: number;
+}
+
+/** What a gate record keeps of the host it ran on. */
+export interface GateLoad {
+  /** Host 1-minute load average when the command started and ended. */
+  load: GateLoadSpan;
+  /** Gate commands running here at its start and end, the gate itself included. */
+  runningGates: GateLoadSpan;
+}
+
+/** One gate command's result and the host pressure sampled around it. */
+export interface GateCommandRun {
+  result: ProcessResult;
+  load: GateLoad;
+}
+
 /** A check that could not run; the baseline never records one as red. */
 export interface GateInfra {
   kind: "infra";
   cause: string;
+  load?: GateLoadSpan;
+  runningGates?: GateLoadSpan;
 }
 
 /** One gate's declared artifacts, already read and root-normalised by the caller. */

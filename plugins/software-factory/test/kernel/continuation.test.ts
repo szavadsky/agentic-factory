@@ -29,6 +29,7 @@ import {
   stateOf,
   scriptImplementApprove,
   implementThenLand,
+  mergeFixThenLand,
 } from "./continuation-helpers.js";
 
 describe("parked continuation", () => {
@@ -71,6 +72,7 @@ async function landsFlakeParkedKeptBranchNoNewPart1(
   await writeTask(runtime, file);
   writePlan(runtime, ["kept-flake"]);
   await implementThenLand(runtime, file, ["implement", "review"], repo);
+  await mergeFixThenLand(runtime, file, repo);
 
   expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
     "boundary",
@@ -311,6 +313,7 @@ async function handsRedKeptBranchToStewardPart1(
   await writeTask(runtime, file);
   writePlan(runtime, ["kept-red"]);
   await implementThenLand(runtime, file, ["implement", "review"], repo);
+  await mergeFixThenLand(runtime, file, repo);
 
   expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
     "boundary",

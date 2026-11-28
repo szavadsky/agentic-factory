@@ -5,7 +5,7 @@
  * verdict, the steered hosting contract and a boundary turn's meta.
  */
 import type { LiveAgents, SubagentInfo } from "../harness/types.js";
-import type { PackBrief } from "./context-pack/types.js";
+import type { PackSection } from "./context-pack/types.js";
 import type { IntentChange } from "./context-pack.js";
 import type { Steer } from "./mailbox.js";
 import type { PlanFile } from "./plan-file.js";
@@ -26,6 +26,8 @@ export interface BoundaryResult {
   cause?: string;
   /** A PM rung ended on infrastructure: the launch ends as infra, never dispatches. */
   stop?: { cause: string; details?: string };
+  /** The operator's stop file halted the boundary before completion. */
+  stoppedByFile?: boolean;
   outcome?: Outcome;
   packPath?: string;
   /** Inbox steer ids the architect saw; dispatch must not steer them again. */
@@ -48,6 +50,8 @@ export interface BoundaryOptions {
   digest?: boolean;
   /** Test seam; production derives the reason from the consult's own inputs. */
   launchReason?: ArchitectReason;
+  /** Mid-dispatch consult triggered by `dev-pipeline` reporting `architect design needed`. */
+  cicdArchitect?: boolean;
 }
 
 /** One architect turn's result, kept with the pre-turn snapshots it is judged against. */
@@ -76,8 +80,8 @@ export interface ConsultContext {
   intentChanges?: IntentChange[];
   digestPath?: string;
   packRel?: string;
-  /** The preparer's briefs, reused when the report pass re-renders the pack. */
-  packBriefs?: PackBrief[];
+  /** The preparer's full sections, reused when the report pass re-renders the pack. */
+  packFullSections?: PackSection[];
   /** Files and plans the architect turn must not have touched or written. */
   tasksBefore?: Map<string, string>;
   plansBefore?: PlanSnapshot[];
@@ -147,9 +151,9 @@ export interface SteeredConsult {
 }
 
 /**
- * The live host's contract: one named child per epic that already has a plan to
- * review, the architect prompt's launch block and the agent definition, and the
- * start/stop pairing around the owning turn.
+ * The live host's contract: one named child per active epic, a first consult
+ * included, the architect prompt's launch block and the agent definition, and
+ * the start/stop pairing around the owning turn.
  */
 export interface SteeredHosting {
   consults: SteeredConsult[];

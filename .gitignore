@@ -216,4 +216,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
-.factory/
+# Factory state (artifacts, runtime scratch) stays out of git; a spike report
+# is repository content and commits without force-add.
+.factory/*
+!.factory/spikes/
+.factory/spikes/*
+!.factory/spikes/*.md

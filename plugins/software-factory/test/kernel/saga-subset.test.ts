@@ -260,7 +260,13 @@ describe("saga direction subset at depth 2", () => {
       // Both epics stay open, so two iterations end at the iteration limit.
       await expectLaunch(3, goal.repo, ctx.harness, 2);
 
-      const store = createFolderStore(goal.goalDir, undefined, {});
+      const store = createFolderStore(
+        goal.goalDir,
+        undefined,
+        {},
+        undefined,
+        goal.recordsDir,
+      );
       const records = await store.listRecords();
       // Both report upward; only the named beta takes the direction pass.
       expect(passTrace(records, 2)).toEqual([

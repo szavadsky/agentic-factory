@@ -6,12 +6,12 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
-import { createFolderStore } from "../../src/kernel/store.js";
 import {
   cleanup,
   launch,
   makeGoal,
   outcome,
+  storeOf,
   writePlan,
 } from "./e2e-helpers.js";
 import { causeText, task } from "./helpers.js";
@@ -138,11 +138,7 @@ describe("boundary turn containment", () => {
 
       await launch(goal.repo, harness);
 
-      const records = await createFolderStore(
-        goal.goalDir,
-        undefined,
-        {},
-      ).listRecords();
+      const records = await storeOf(goal).listRecords();
       const breach = records.filter((record) => record.step === "containment");
       expect(breach).toHaveLength(1);
       expect(breach[0]?.ok).toBe(false);

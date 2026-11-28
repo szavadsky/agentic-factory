@@ -1,5 +1,6 @@
 /** Constants and predicates shared by the debt and state reducers. */
 
+import { bySeq } from "../record.js";
 import type { StepRecord, TaskFile, TaskState, TaskStatus } from "../types.js";
 
 /**
@@ -170,8 +171,4 @@ export function supersedingContinuation(
     if (landing !== undefined) return landing;
   }
   return undefined;
-}
-
-export function bySeq(a: StepRecord, b: StepRecord): number {
-  return a.seq - b.seq || a.startedAt.localeCompare(b.startedAt);
 }

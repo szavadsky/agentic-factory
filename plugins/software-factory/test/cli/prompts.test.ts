@@ -3,6 +3,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { dispatch } from "../../src/cli/dispatch.js";
+import { loadConfigs, resolveRoots } from "../../src/kernel/config.js";
+import { treeFile } from "../helpers/run-configs.js";
 
 let root: string;
 
@@ -28,6 +30,20 @@ async function runPrompts(args: string[]): Promise<{
     console.log = originalLog;
     console.error = originalError;
   }
+}
+
+function render(out: string, name: string): string {
+  const marker = `===== ${name} =====`;
+  const start = out.indexOf(marker);
+  if (start === -1) {
+    throw new Error(`missing render marker: ${marker}`);
+  }
+  const bodyStart = out.indexOf("\n", start + marker.length);
+  if (bodyStart === -1) {
+    return "";
+  }
+  const next = out.indexOf("\n===== ", bodyStart);
+  return out.slice(bodyStart + 1, next === -1 ? out.length : next);
 }
 
 function write(relative: string, text: string): void {
@@ -133,6 +149,54 @@ describe("factory prompts --dry-run", () => {
   });
 });
 
+describe("factory prompts records paths", () => {
+  it("keeps the dry-run's records outside the artifact tree", async () => {
+    const result = await runPrompts(["--dry-run", "--repo", root]);
+
+    expect(result.code).toBe(0);
+    const digest = render(result.out, "digest");
+    const records = digest.match(/- records: `([^`]+)`/)?.[1] ?? "";
+
+    expect(records).not.toBe("");
+    expect(path.isAbsolute(records)).toBe(true);
+    expect(records.endsWith("/dry-run")).toBe(true);
+    expect(records.startsWith(`${root}/`)).toBe(false);
+    expect(records.startsWith(`${root}/.factory/artifacts/`)).toBe(false);
+
+    const checker = render(result.out, "plan-checker");
+    const gate = checker.match(/- last gate record: `([^`]+)`/)?.[1] ?? "";
+    expect(gate.endsWith("/dry-run/dry-run-checks")).toBe(true);
+    expect(gate.startsWith(`${root}/.factory/artifacts/`)).toBe(false);
+  });
+
+  it("renders the self-improve assessor against the records root", async () => {
+    const pluginDir = treeFile("plugins/self-improve");
+    if (pluginDir === undefined)
+      throw new Error("tree carries no self-improve plugin");
+    write(
+      ".factory/process.yaml",
+      fs.readFileSync(path.join(pluginDir, "config/process.yaml"), "utf8"),
+    );
+    for (const prompt of ["assess-run.md", "status-review.md"]) {
+      write(
+        `.factory/prompts/${prompt}`,
+        fs.readFileSync(path.join(pluginDir, "prompts", prompt), "utf8"),
+      );
+    }
+
+    const result = await runPrompts(["--dry-run", "--repo", root]);
+
+    expect(result.code, result.err).toBe(0);
+    const assessRun = render(result.out, "assess-run");
+    const records = assessRun.match(/- records: `([^`]+)`/)?.[1] ?? "";
+
+    expect(records).toBe(
+      path.join(resolveRoots(loadConfigs(root), root).recordsRoot, "dry-run"),
+    );
+    expect(assessRun).not.toContain("`records/");
+  });
+});
+
 describe("factory prompts custom templates", () => {
   it("renders a custom template with a custom value", async () => {
     write(".factory/prompts/implementer.md", "custom {{custom_value}}\n");
@@ -141,6 +205,111 @@ describe("factory prompts custom templates", () => {
 
     expect(result.code).toBe(0);
     expect(result.out).toContain("custom dry-run custom_value");
+  });
+});
+
+const CONFIG_GUIDE = path.resolve(
+  import.meta.dir,
+  "../../skills/run-factory/config.md",
+);
+
+/** The config guide's runnable commands, one argv per line, `$REPO` resolved. */
+function configGuideArgv(repo: string): string[][] {
+  const guide = fs.readFileSync(CONFIG_GUIDE, "utf8");
+  const block = guide.match(
+    /```bash run-factory-config-guide\n([\s\S]*?)\n```/,
+  );
+  if (!block) {
+    throw new Error("config.md has no run-factory-config-guide block");
+  }
+  return block[1]!
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => line.match(/"(?:[^"\\]|\\.)*"|\S+/g) ?? [])
+    .map((tokens) =>
+      tokens
+        .map((token) => (token.startsWith('"') ? token.slice(1, -1) : token))
+        .map((token) => token.replaceAll("$REPO", repo)),
+    );
+}
+
+/** Runs every command the config guide documents, as written. */
+async function runConfigGuide(repo: string): Promise<string[]> {
+  const renders: string[] = [];
+  for (const argv of configGuideArgv(repo)) {
+    expect(argv.slice(0, 3)).toEqual(["bun", "bin/factory.ts", "prompts"]);
+    const result = await runPrompts(argv.slice(3));
+    expect(result.code).toBe(0);
+    expect(result.err).toBe("");
+    renders.push(result.out);
+  }
+  return renders;
+}
+
+describe("factory prompts config guide", () => {
+  const PROCESS_SHADOW = "process dir implementer for {{task_path}}\n";
+  const REPO_SHADOW = "repo shadow implementer for {{task_path}}\n";
+  const RENDERS = ".factory/prompt-renders";
+
+  it("runs each documented command and prefers the repo shadow over the process promptsDir", async () => {
+    write(".factory/process.yaml", "promptsDir: custom-prompts\n");
+    write("custom-prompts/implementer.md", PROCESS_SHADOW);
+    write(".factory/prompts/implementer.md", REPO_SHADOW);
+
+    const [stdoutRenders, writtenRenders] = await runConfigGuide(root);
+
+    expect(stdoutRenders).toContain("===== implementer =====");
+    expect(stdoutRenders).toContain("repo shadow implementer for ");
+    expect(stdoutRenders).not.toContain("process dir implementer for ");
+    expect(writtenRenders).toContain(
+      `prompts: ${CONFIGURED_PROMPTS.length} render(s)`,
+    );
+    const out = path.join(root, RENDERS);
+    expect(fs.readdirSync(out).sort()).toEqual(
+      CONFIGURED_PROMPTS.map((name) => `${name}.md`).sort(),
+    );
+    expect(fs.readFileSync(path.join(out, "implementer.md"), "utf8")).toContain(
+      "repo shadow implementer for ",
+    );
+  });
+
+  it("uses the automatic .factory/prompts shadow when no promptsDir is configured", async () => {
+    write(".factory/prompts/implementer.md", REPO_SHADOW);
+
+    const [stdoutRenders] = await runConfigGuide(root);
+
+    expect(stdoutRenders).toContain("===== implementer =====");
+    expect(stdoutRenders).toContain("repo shadow implementer for ");
+    expect(
+      fs.readFileSync(path.join(root, RENDERS, "implementer.md"), "utf8"),
+    ).toContain("repo shadow implementer for ");
+  });
+
+  it("renders the repo codingRules over promptsDir and .factory/prompts clean-code shadows", async () => {
+    const CODING_RULES = "CUSTOM REPO CODING RULES MARKER\n";
+    write(
+      ".factory/repo.yaml",
+      "baseBranch: main\ncodingRules: rules/custom.md\n",
+    );
+    write("rules/custom.md", CODING_RULES);
+    write(".factory/process.yaml", "promptsDir: custom-prompts\n");
+    write("custom-prompts/clean-code.md", "process dir clean-code\n");
+    write(".factory/prompts/clean-code.md", "repo shadow clean-code\n");
+
+    const [stdoutRenders] = await runConfigGuide(root);
+
+    expect(stdoutRenders).toContain("===== implementer =====");
+    expect(stdoutRenders).toContain(CODING_RULES);
+    expect(stdoutRenders).not.toContain("Repository conventions win");
+    expect(stdoutRenders).not.toContain("process dir clean-code");
+    expect(stdoutRenders).not.toContain("repo shadow clean-code");
+    const renderedImplementer = fs.readFileSync(
+      path.join(root, RENDERS, "implementer.md"),
+      "utf8",
+    );
+    expect(renderedImplementer).toContain(CODING_RULES);
+    expect(renderedImplementer).not.toContain("Repository conventions win");
   });
 });
 

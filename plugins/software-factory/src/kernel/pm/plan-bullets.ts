@@ -14,27 +14,28 @@ import {
   type TaskFile,
   type TaskStatus,
 } from "../types.js";
+import {
+  type BulletBaseline,
+  type PlanSessions,
+  type StoredBaseline,
+} from "./plan-sessions-types.js";
+import {
+  iterationNumbers,
+  latestPlanSessions,
+  legacySessions,
+  parseBaseline,
+  readPlanSessions,
+  writePlanSessions,
+  PLAN_BULLET_FILE,
+} from "./plan-sessions.js";
 import { pmScopeKey } from "./scope.js";
 import type { PmScope } from "./types.js";
-
-/** The iteration file a derive turn writes its plan texts to. */
-const PLAN_BULLET_FILE = "plan-bullets.json";
 
 /** One plan's current text. Only plans a derive turn reads are baselined. */
 interface PlanText {
   /** Goal-relative path: `plan.md` or `epics/<epic>.md`. */
   rel: string;
   text: string;
-}
-
-/** Per plan, the bullet block each slug was derived from, the plan text and the session. */
-interface BulletBaseline {
-  plans: Record<string, Record<string, string>>;
-  texts?: Record<string, string>;
-  /** The goal PM's session, kept for baselines written before per-scope sessions. */
-  session?: SessionRef;
-  /** One compacted session per PM scope: the epic name, empty for the goal. */
-  sessions?: Record<string, SessionRef>;
 }
 
 /** A task file that exists; a terminal `status` makes its bullet history. */
@@ -61,12 +62,12 @@ function history(status: TaskStatus): boolean {
   return status === "merged" || status === "finished" || status === "cancelled";
 }
 
-function normalize(text: string): string {
+function normalizeBullet(text: string): string {
   return text.trim().replace(/\s+/g, " ");
 }
 
 /** Every open task file, with the state a terminal status would hide it. */
-function openTasks(tasks: readonly TaskFile[], state: State): OpenTask[] {
+function planTaskRows(tasks: readonly TaskFile[], state: State): OpenTask[] {
   return tasks.map((task) => ({
     slug: task.slug,
     status: state.tasks[task.slug]?.status,
@@ -149,7 +150,7 @@ function bulletEdits(
         before: before.text,
         missing: true,
       });
-    } else if (normalize(now.text) !== normalize(before.text)) {
+    } else if (normalizeBullet(now.text) !== normalizeBullet(before.text)) {
       edits.push({
         slug: task.slug,
         plan: now.rel,
@@ -218,7 +219,7 @@ export async function planBulletEditFindings(
   state: State,
   plan?: string,
 ): Promise<PlanReviewFinding[]> {
-  const current = openTasks(tasks, state);
+  const current = planTaskRows(tasks, state);
   const plans = await readPlanTexts(runtime);
   const edits = bulletEdits(
     plans,
@@ -238,31 +239,10 @@ export async function planBulletEditFindings(
   ];
 }
 
-function parseBaseline(text: string): BulletBaseline {
-  const raw: unknown = JSON.parse(text);
-  if (
-    typeof raw !== "object" ||
-    raw === null ||
-    !("plans" in raw) ||
-    typeof raw.plans !== "object" ||
-    raw.plans === null
-  ) {
-    throw new Error(`${PLAN_BULLET_FILE}: expected an object with plans`);
-  }
-  return raw as BulletBaseline;
-}
-
-function iterationNumbers(names: readonly string[]): number[] {
-  return names
-    .filter((name) => /^\d+$/.test(name))
-    .map(Number)
-    .sort((a, b) => b - a);
-}
-
 /** The newest baseline; null before the first derive turn wrote one. */
 async function latestBulletBaseline(
   runtime: KernelRuntime,
-): Promise<BulletBaseline | null> {
+): Promise<StoredBaseline | null> {
   for (const iteration of iterationNumbers(
     await runtime.store.listDir("iterations"),
   )) {
@@ -276,7 +256,7 @@ async function latestBulletBaseline(
 }
 
 /** A baseline's plan texts; an older baseline without them rebuilds from bullets. */
-function baselinePlans(baseline: BulletBaseline): PlanText[] {
+function baselinePlans(baseline: StoredBaseline): PlanText[] {
   if (baseline.texts) {
     return Object.entries(baseline.texts).map(([rel, text]) => ({ rel, text }));
   }
@@ -311,11 +291,14 @@ export async function previousPlanBaseline(
     );
     if (text === null) continue;
     const baseline = parseBaseline(text);
+    const sessions =
+      (await readPlanSessions(runtime.store, iteration)) ??
+      legacySessions(baseline);
     return {
       iteration,
       plans: baselinePlans(baseline),
-      ...(baseline.session ? { session: baseline.session } : {}),
-      ...(baseline.sessions ? { sessions: baseline.sessions } : {}),
+      ...(sessions?.session ? { session: sessions.session } : {}),
+      ...(sessions?.sessions ? { sessions: sessions.sessions } : {}),
     };
   }
   return null;
@@ -376,6 +359,7 @@ export async function storePlanBulletBaseline(
   scope: PmScope = { kind: "goal" },
 ): Promise<void> {
   const previous = await latestBulletBaseline(runtime);
+  const previousSessions = await latestPlanSessions(runtime.store);
   const keep = new Map(
     bulletEdits(plans, tasks, previous).map((edit) => [
       edit.slug,
@@ -384,9 +368,10 @@ export async function storePlanBulletBaseline(
   );
   // One saga runs one PM per epic plus the top, so each PM updates only its
   // own plan's bullets and session; the other scopes' entries are preserved.
-  const baseline = mergeBaseline(
+  const { baseline, sessions } = mergeBaseline(
     runtime,
     previous,
+    previousSessions,
     baselineOf(plans, keep, previous),
     plans,
     session,
@@ -397,17 +382,21 @@ export async function storePlanBulletBaseline(
     PLAN_BULLET_FILE,
     `${JSON.stringify(baseline, null, 2)}\n`,
   );
+  if (Object.keys(sessions).length > 0) {
+    await writePlanSessions(runtime.store, iteration, sessions);
+  }
 }
 
 /** This scope's fresh entries merged over the previous baseline, pruned to plans on disk. */
 function mergeBaseline(
   runtime: KernelRuntime,
   previous: BulletBaseline | null,
+  previousSessions: PlanSessions | null,
   fresh: BulletBaseline,
   plans: readonly PlanText[],
   session: SessionRef | undefined,
   scope: PmScope,
-): BulletBaseline {
+): { baseline: BulletBaseline; sessions: PlanSessions } {
   const onDisk = new Set(
     runtime.store.plans.filesOnDisk().map((plan) => plan.rel),
   );
@@ -426,10 +415,19 @@ function mergeBaseline(
     ...Object.fromEntries(plans.map((plan) => [plan.rel, plan.text])),
   };
   if (Object.keys(texts).length > 0) merged.texts = texts;
-  const sessions = { ...(previous?.sessions ?? {}) };
-  if (session) sessions[pmScopeKey(scope)] = session;
-  if (Object.keys(sessions).length > 0) merged.sessions = sessions;
-  const goalSession = sessions[""];
-  if (goalSession) merged.session = goalSession;
-  return merged;
+  const sessions: PlanSessions = {
+    ...(previousSessions?.session ? { session: previousSessions.session } : {}),
+    ...(previousSessions?.sessions
+      ? { sessions: previousSessions.sessions }
+      : {}),
+  };
+  if (session) {
+    sessions.sessions = {
+      ...(sessions.sessions ?? {}),
+      [pmScopeKey(scope)]: session,
+    };
+  }
+  const goalSession = sessions.sessions?.[""];
+  if (goalSession) sessions.session = goalSession;
+  return { baseline: merged, sessions };
 }

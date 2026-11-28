@@ -77,6 +77,8 @@ export const FRAGMENT_PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
       session_cwd:
         "directory the resumed session's tools run in; trivial turns only",
       worktree: "absolute worktree a trivial turn must use; trivial turns only",
+      worktrees:
+        "every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project",
     },
   },
   {

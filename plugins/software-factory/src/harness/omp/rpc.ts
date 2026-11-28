@@ -7,6 +7,7 @@ import {
   unregisterChildGroup,
 } from "../../core/shutdown.js";
 import { stopDetails } from "../details.js";
+import { logger } from "../../core/logger.js";
 import { OmpRpcExit, OmpRpcProtocol, OmpRpcTimeout } from "./errors.js";
 import type { OmpRpcOptions } from "./types.js";
 
@@ -52,7 +53,7 @@ export class OmpRpc {
   constructor(opts: OmpRpcOptions) {
     this.opts = opts;
     this.maxStderrBytes = opts.maxStderrBytes ?? 64 * 1024;
-    const command = sandboxedSpec(opts.binary, opts.args);
+    const command = sandboxedSpec(opts.binary, opts.args, opts.sandbox);
     this.child = spawn(command.executable, command.args, {
       cwd: opts.cwd,
       detached: true,
@@ -249,7 +250,7 @@ export class OmpRpc {
       `omp RPC protocol fault (${problem}): ${stopDetails(line)}`,
     );
     this.fault = fault;
-    console.error(`[omp] ${fault.message}`);
+    logger.error(`[omp] ${fault.message}`);
     this.rejectWaiters(fault);
   }
 

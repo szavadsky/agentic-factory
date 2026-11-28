@@ -8,10 +8,11 @@ import {
   repoConfigSchema,
   resolveGoalPaths,
 } from "../../src/kernel/config.js";
+import { isPrivateArtifact } from "../../src/core/git/private-artifacts.js";
 import {
   STORE_COMMIT_TRAILER,
+  STORE_PICK_STEP,
   createArtifactStore,
-  isPrivateArtifact,
   landStoreCommits,
 } from "../../src/kernel/store-backend.js";
 import type { ArtifactBackend } from "../../src/kernel/types.js";
@@ -153,7 +154,9 @@ describe("artifact backend writes", () => {
       "logs/kernel.log",
       "raw/prompt.txt",
       "iterations/1/transcript.jsonl",
+      "iterations/1/stream.ndjson",
       "tasks/.tmp/partial",
+      "STOP",
     ]) {
       expect(isPrivateArtifact(rel)).toBe(true);
     }
@@ -327,6 +330,68 @@ describe("artifact backend landing", () => {
       );
       // A second pass has nothing left to replay.
       expect(await landStoreCommits(paths)).toEqual([]);
+    } finally {
+      repo.cleanup();
+    }
+  }, 60_000);
+
+  it("records a conflicting store commit, keeps it, and lands subsequent commits", async () => {
+    const repo = createTmpRepo();
+    try {
+      repo.writeFile(
+        ".factory/repo.yaml",
+        "baseBranch: main\nartifactRoot: .factory/artifacts\nartifacts: { backend: same-repo }\n",
+      );
+      repo.writeFile(".factory/artifacts/demo/notes.txt", "initial\n");
+      repo.commit("factory config");
+      const paths = resolveGoalPaths(loadConfigs(repo.dir), repo.dir, "demo");
+      const store = createArtifactStore(paths, {});
+      fs.mkdirSync(path.dirname(paths.goalCheckout), { recursive: true });
+      const checkout = repo.createWorktree("factory/demo", paths.goalCheckout);
+      gitIn(checkout, ["rm", ".factory/artifacts/demo/notes.txt"]);
+      gitIn(checkout, ["commit", "-m", "remove notes on branch"]);
+
+      await store.writeFile("notes.txt", "conflicting store write\n");
+      const conflictingSha = repo.git(["rev-parse", "HEAD"]).stdout.trim();
+      await store.writeFile("other.txt", "clean store write\n");
+      const cleanSha = repo.git(["rev-parse", "HEAD"]).stdout.trim();
+
+      const landed = await landStoreCommits(paths, { store });
+      expect(landed).toContain(cleanSha);
+      expect(landed).not.toContain(conflictingSha);
+      expect(
+        fs.readFileSync(
+          path.join(checkout, ".factory/artifacts/demo/other.txt"),
+          "utf8",
+        ),
+      ).toBe("clean store write\n");
+      expect(
+        fs.existsSync(path.join(checkout, ".factory/artifacts/demo/notes.txt")),
+      ).toBe(false);
+      expect(gitIn(checkout, ["status", "--porcelain"])).toBe("");
+      expect(repo.git(["rev-list", "HEAD"]).stdout).toContain(conflictingSha);
+
+      const conflicts = (await store.listRecords()).filter(
+        (r) => r.step === STORE_PICK_STEP,
+      );
+      expect(conflicts).toHaveLength(1);
+      expect(conflicts[0]?.ok).toBe(false);
+      expect(conflicts[0]?.commit).toBe(conflictingSha);
+      expect(conflicts[0]?.cause?.kind).toBe("conflict");
+      expect(conflicts[0]?.cause?.detail).toContain(conflictingSha);
+      expect(conflicts[0]?.cause?.detail).toContain("notes.txt");
+
+      // Kernel records stay out of git, so re-running without new artifact writes lands nothing
+      // and duplicates no record; a subsequent artifact write lands normally.
+      expect(await landStoreCommits(paths, { store })).toEqual([]);
+      await store.writeFile("after.txt", "after conflict\n");
+      const afterSha = repo.git(["rev-parse", "HEAD"]).stdout.trim();
+      expect(await landStoreCommits(paths, { store })).toEqual([afterSha]);
+      expect(await landStoreCommits(paths, { store })).toEqual([]);
+      expect(gitIn(checkout, ["status", "--porcelain"])).toBe("");
+      expect(
+        (await store.listRecords()).filter((r) => r.step === STORE_PICK_STEP),
+      ).toHaveLength(1);
     } finally {
       repo.cleanup();
     }

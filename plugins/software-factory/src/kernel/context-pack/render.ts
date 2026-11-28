@@ -2,35 +2,41 @@
 
 import { makeCause } from "../cause.js";
 import { reportView } from "../report-view.js";
-import type { ContextPackInput, PackSection } from "./types.js";
 import type { ReportView, TaskFile } from "../types.js";
 import type { PromptLibrary } from "../prompts.js";
 import { builtinPrompts } from "../prompts.js";
 import {
   appendAgedReady,
+  appendAssessment,
   appendBaseGates,
   appendCodeMap,
   appendDebts,
   appendForwarded,
   appendInfra,
-  appendIntentChanges,
   appendOpenRecords,
+  appendPaths,
   appendPlanCheck,
   appendPlanReview,
-  appendPmAnswers,
   appendSection,
-  appendSpikeFindings,
-  appendSpikeProposals,
-  appendSteers,
-  appendTaskFiles,
   appendTaskStatus,
   appendTestRuntimes,
   appendWaste,
   parkedLines,
   pendingLines,
+  appendSpikeProposals,
   sectionHeading,
-  short,
+  SECTION_HEADINGS,
 } from "./append.js";
+import {
+  appendIntentChanges,
+  appendPmAnswers,
+  appendSpikeFindings,
+  appendSteers,
+  appendTaskFiles,
+} from "./append-lists.js";
+import { PACK_SECTIONS } from "./sections.js";
+import { sectionSummary } from "./summaries.js";
+import type { ContextPackInput, PackSection } from "./types.js";
 
 /** Goal-relative path the boundary renders an iteration's pack to. */
 export function contextPackRelPath(iteration: number): string {
@@ -47,6 +53,11 @@ export function summaryRelPath(iteration: number): string {
   return `iterations/${iteration}/summary.md`;
 }
 
+/** Goal-relative path an iteration's assessment is written to. */
+export function assessmentRelPath(iteration: number): string {
+  return `iterations/${iteration}/assessment.md`;
+}
+
 /** Goal-relative path one subarchitect's iteration status summary is written to. */
 export function epicSummaryRelPath(iteration: number, epic: string): string {
   return `iterations/${iteration}/epics/${epic}/summary.md`;
@@ -60,51 +71,138 @@ export function epicContextPackRelPath(
   return `iterations/${iteration}/epics/${epic}/context-pack.md`;
 }
 
-/** Short hash, or "not recorded" when the pack input has no hash. */
-function recordedHash(hash: string | undefined): string {
-  return hash ? short(hash) : "not recorded";
-}
-
 /**
- * The longest one-line brief the index prints. A cap shortens the text only;
- * the pointer line that follows it always renders.
+ * The longest one-line summary a collapsed section prints. A cap shortens the
+ * text only; the pointer line that follows it always renders.
  */
-export const PACK_BRIEF_SUMMARY_MAX = 280;
+export const PACK_SECTION_SUMMARY_MAX = 280;
 
 function cappedSummary(summary: string): string {
   const text = summary.trim().replace(/\s+/g, " ");
-  if (text.length <= PACK_BRIEF_SUMMARY_MAX) return text;
-  return `${text.slice(0, PACK_BRIEF_SUMMARY_MAX - 1)}…`;
+  if (text.length <= PACK_SECTION_SUMMARY_MAX) return text;
+  return `${text.slice(0, PACK_SECTION_SUMMARY_MAX - 1)}…`;
+}
+
+/** One section's whole body, exactly as a full-section render prints it. */
+function fullSection(
+  section: PackSection,
+  input: ContextPackInput,
+  view: ReportView,
+  deps: ReadonlyMap<string, readonly string[]>,
+  prompts: PromptLibrary,
+): string[] {
+  const lines: string[] = [];
+  switch (section) {
+    case "paths":
+      appendPaths(lines, input);
+      break;
+    case "tasks":
+      appendTaskStatus(lines, input, view.tasks, deps);
+      break;
+    case "parked":
+      appendSection(
+        lines,
+        sectionHeading("parked", prompts),
+        parkedLines(view.groups.parked),
+      );
+      break;
+    case "pending":
+      appendSection(
+        lines,
+        SECTION_HEADINGS.pending,
+        pendingLines(input.state, view.groups.pending, deps),
+      );
+      break;
+    case "agedReady":
+      appendAgedReady(lines, input);
+      break;
+    case "planCheck":
+      appendPlanCheck(lines, input);
+      break;
+    case "planReview":
+      appendPlanReview(lines, input, prompts);
+      break;
+    case "previousWaste":
+      appendWaste(lines, input);
+      break;
+    case "assessment":
+      appendAssessment(lines, input);
+      break;
+    case "spikeProposals":
+      appendSpikeProposals(lines, input, prompts);
+      break;
+    case "forwarded":
+      appendForwarded(lines, input);
+      break;
+    case "debts":
+      appendDebts(lines, input, prompts);
+      break;
+    case "openRecords":
+      appendOpenRecords(lines, input);
+      break;
+    case "codeMap":
+      appendCodeMap(lines, input, prompts);
+      break;
+    case "infra":
+      appendInfra(lines, input);
+      break;
+    case "baseGates":
+      appendBaseGates(lines, input);
+      break;
+    case "testRuntimes":
+      appendTestRuntimes(lines, input);
+      break;
+    case "steers":
+      appendSteers(lines, input);
+      break;
+    case "pmAnswers":
+      appendPmAnswers(lines, input);
+      break;
+    case "intentChanges":
+      appendIntentChanges(lines, input);
+      break;
+    case "spikeFindings":
+      appendSpikeFindings(lines, input);
+      break;
+    case "taskFiles":
+      appendTaskFiles(lines, input);
+      break;
+  }
+  return lines;
 }
 
 /**
- * Appends one section whole, or — when the preparer briefed it — its heading,
- * the preparer's one-line summary and the pointer to the full status data.
- * A section the input would not render stays absent rather than becoming an
- * empty brief.
+ * Appends one section whole when the preparer listed it, else its heading, a
+ * deterministic one-line summary and the pointer to the full status data. A
+ * section the input would not render stays absent rather than becoming an
+ * empty link.
  */
-function appendWholeOrBrief(
+function appendPackSection(
   lines: string[],
   section: PackSection,
   input: ContextPackInput,
+  view: ReportView,
+  deps: ReadonlyMap<string, readonly string[]>,
   prompts: PromptLibrary,
-  append: (out: string[]) => void,
 ): void {
-  const brief = input.briefs?.find((entry) => entry.section === section);
-  if (!brief) {
-    append(lines);
+  const full = fullSection(section, input, view, deps, prompts);
+  if (full.length === 0) return;
+  if (
+    input.fullSections?.includes(section) ||
+    (section === "infra" && input.cicdConcern)
+  ) {
+    lines.push(...full);
     return;
   }
-  const full: string[] = [];
-  append(full);
-  if (full.length === 0) return;
   if (!input.dataPath) {
-    throw new Error(`pack brief for \`${section}\` needs the status data path`);
+    throw new Error(
+      `collapsed pack section \`${section}\` needs the status data path`,
+    );
   }
   lines.push(
     "",
     sectionHeading(section, prompts),
-    `- ${cappedSummary(brief.summary)}`,
+    `- ${cappedSummary(sectionSummary(section, input, view, deps))}`,
     `- full: ${input.dataPath} (#${section})`,
   );
 }
@@ -114,10 +212,8 @@ function appendWholeOrBrief(
  * rounds, infra commands and paths the architect can drill into. The render
  * reads no clock; volatile admission facts (a pending hold, a pool's reset
  * time) arrive through the input, so the same input renders the same pack.
- * One renderer for every pack: a section the preparer briefed renders its
- * heading, one line and a pointer, and every other section renders whole.
- * Uncapped: the status table and every pointer section render whole unless a
- * brief replaces them, and a capped summary never drops its pointer.
+ * One renderer for every pack: a section the preparer listed renders whole,
+ * every other section renders its heading, one summary line and a pointer.
  * Instruction-bearing headings render from prompt fragments through the
  * library; the built-in library is the fallback.
  */
@@ -130,33 +226,9 @@ export function renderContextPack(
   const epicScope = input.epic ? `, epic \`${input.epic}\`` : "";
   const lines: string[] = [
     `# Context pack — goal ${input.goal}${epicScope}, iteration ${input.iteration}`,
-    "",
-    "## Paths",
-    `- intent: ${input.intentPath}`,
-    `- plan (architect edits this): ${input.planPath}`,
-    `- goal checkout: ${input.checkout} (branch ${input.integrationBranch} at ${short(input.headHash)})`,
-    `- hashes: goal-start ${recordedHash(input.goalStartHash)}, last iteration ${recordedHash(input.lastIterationHash)}, head ${short(input.headHash)}`,
-    `- records: ${input.recordsDir}`,
-    `- previous iteration summary: ${input.previousSummary ?? "none"}`,
-    `- previous-launch digest: ${input.digestPath ?? "none"}`,
-    `- run config: ${input.runConfigPath ?? "none"}`,
-    "",
-    "## Task status",
-    "| slug | status | kind | round | turns | deps | commit |",
-    "|---|---|---|---|---|---|---|",
   ];
-  appendTaskStatus(lines, input, view.tasks, deps);
-  appendSection(
-    lines,
-    prompts.render("pack-parked-by-cause", {}).trimEnd(),
-    parkedLines(view.groups.parked),
-  );
-  appendSection(
-    lines,
-    "## Pending",
-    pendingLines(input.state, view.groups.pending, deps),
-  );
-  appendIndexBody(lines, input, prompts);
+  for (const section of PACK_SECTIONS)
+    appendPackSection(lines, section, input, view, deps, prompts);
   return `${lines.join("\n")}\n`;
 }
 
@@ -173,43 +245,6 @@ function packView(input: ContextPackInput): ReportView {
 /** Task deps by slug: the row carries the status, the file carries what it waits on. */
 function taskDeps(tasks: readonly TaskFile[]): Map<string, readonly string[]> {
   return new Map(tasks.map((task) => [task.slug, task.deps]));
-}
-
-/** Everything after the status table: whole unless the preparer briefed it. */
-function appendIndexBody(
-  lines: string[],
-  input: ContextPackInput,
-  prompts: PromptLibrary,
-): void {
-  appendAgedReady(lines, input);
-  appendWholeOrBrief(lines, "planCheck", input, prompts, (out) =>
-    appendPlanCheck(out, input),
-  );
-  appendWholeOrBrief(lines, "planReview", input, prompts, (out) =>
-    appendPlanReview(out, input, prompts),
-  );
-  appendWaste(lines, input);
-  appendSpikeProposals(lines, input, prompts);
-  appendWholeOrBrief(lines, "forwarded", input, prompts, (out) =>
-    appendForwarded(out, input),
-  );
-  appendDebts(lines, input, prompts);
-  appendOpenRecords(lines, input);
-  appendWholeOrBrief(lines, "codeMap", input, prompts, (out) =>
-    appendCodeMap(out, input, prompts),
-  );
-  appendInfra(lines, input);
-  appendBaseGates(lines, input);
-  appendTestRuntimes(lines, input);
-  appendSteers(lines, input);
-  appendWholeOrBrief(lines, "pmAnswers", input, prompts, (out) =>
-    appendPmAnswers(out, input),
-  );
-  appendIntentChanges(lines, input);
-  appendWholeOrBrief(lines, "spikeFindings", input, prompts, (out) =>
-    appendSpikeFindings(out, input),
-  );
-  appendTaskFiles(lines, input);
 }
 
 /** Steers with the hold that blocks them, when one does. */
@@ -238,7 +273,6 @@ function contextPaths(input: ContextPackInput) {
     headHash: input.headHash,
     goalStartHash: input.goalStartHash ?? null,
     lastIterationHash: input.lastIterationHash ?? null,
-    records: input.recordsDir,
     tasks: input.tasksDir,
     previousSummary: input.previousSummary ?? null,
     previousWaste: input.previousWaste ?? null,
@@ -249,9 +283,9 @@ function contextPaths(input: ContextPackInput) {
 
 /**
  * The derived state behind the pack as JSON: every task, hold, debt and
- * pointer, with no cap. The pack preparer reads it and returns the sections it
- * judges better as a brief; the render above places them and consumes the same
- * input. Every brief's pointer names this file and its section.
+ * pointer, with no cap. The pack preparer reads it and returns the sections to
+ * paste in full; every collapsed section's pointer names this file and its
+ * section.
  */
 export function renderContextData(input: ContextPackInput): string {
   const view = packView(input);
@@ -289,16 +323,23 @@ export function renderContextData(input: ContextPackInput): string {
     agedReady: input.agedReady ?? null,
     planCheck: input.planCheck ?? null,
     planReview: input.planReview ?? null,
+    previousWaste: input.previousWaste ?? null,
+    assessment: input.assessment ?? null,
     spikeProposals: input.spikeProposals ?? [],
     forwarded: input.forwarded,
     debts: input.debts,
     openRecords: input.openRecords ?? [],
     codeMap: input.codeMap ?? [],
-    infra: { setup: input.setup, gates: input.gates },
+    infra: {
+      setup: input.setup,
+      gates: input.gates,
+      ...(input.cicdConcern ? { cicdConcern: input.cicdConcern } : {}),
+    },
     baseGates: input.baseGates ?? null,
     testRuntimes: input.testRuntimes ?? null,
     steers,
     pmAnswers: input.pmAnswers ?? [],
+    intentChanges: input.intentChanges ?? [],
     spikeFindings: [...(input.spikeFindings ?? [])].sort((a, b) =>
       a.slug.localeCompare(b.slug),
     ),

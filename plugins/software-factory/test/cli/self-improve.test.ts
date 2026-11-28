@@ -7,11 +7,14 @@ import { flowPromptFindings } from "../../src/cli/commands/validate-prompt-findi
 import { schemaFindings } from "../../src/cli/commands/validate-files.js";
 import { type CliDeps, dispatch } from "../../src/cli/dispatch.js";
 import {
+  loadConfigs,
   loadProcessConfig,
   processOverrideSchema,
+  resolveGoalPaths,
 } from "../../src/kernel/config.js";
 import { requiredAliases } from "../../src/kernel/preflight/checks.js";
 import { architectureFlowForReason } from "../../src/kernel/architect-flow.js";
+import { PACK_PREP_STEP } from "../../src/kernel/pack-prep.js";
 import type { ArchitectureFlow } from "../../src/kernel/types.js";
 import {
   MANIFEST,
@@ -89,8 +92,7 @@ interface Started {
 }
 
 /** Every settled step's own start record, as the record store holds it. */
-function readStarted(goalDir: string): Started[] {
-  const recordsDir = path.join(goalDir, "records");
+function readStarted(recordsDir: string): Started[] {
   return fs
     .readdirSync(recordsDir)
     .sort()
@@ -224,6 +226,12 @@ function overlayTest(): void {
       const process = loadProcessConfig(repo.dir);
       expect(flowPromptFindings(process, processFile, repo.dir)).toEqual([]);
       expect(requiredAliases(process).has("assess")).toBe(true);
+      const evenAssess = architectureFlowForReason(
+        process,
+        "iteration-done",
+        2,
+      ).steps.find((step) => step.id === "assess");
+      expect(evenAssess).toMatchObject({ preparesPack: true });
       expect(stepIds(architectureFlowForReason(process, "initial", 1))).toEqual(
         ["architect", "planreview", "pm"],
       );
@@ -308,8 +316,13 @@ async function runsRotatingFlows(): Promise<void> {
       const result = await captured(() => dispatch(args, deps()));
       expect(result.code, `launch ${launch}: ${result.out}`).toBe(3);
     }
-    assertAssessmentTurn(goalDir, seen);
-    assertFlowRotation(goalDir, seen);
+    const recordsDir = resolveGoalPaths(
+      loadConfigs(repo.dir),
+      repo.dir,
+      "demo",
+    ).recordsDir;
+    assertAssessmentTurn(goalDir, recordsDir, seen);
+    assertFlowRotation(goalDir, recordsDir, seen);
   } finally {
     repo.cleanup();
   }
@@ -372,18 +385,21 @@ function architectOf(started: Started[], iteration: number): Started {
   return architect;
 }
 
-function recordedOutcome(goalDir: string, record: Started): unknown {
+function recordedOutcome(recordsDir: string, record: Started): unknown {
   return yaml.parse(
-    fs.readFileSync(
-      path.join(goalDir, "records", record.dir, "outcome.yaml"),
-      "utf8",
-    ),
+    fs.readFileSync(path.join(recordsDir, record.dir, "outcome.yaml"), "utf8"),
   );
 }
 
 /** Every post-initial consult assesses; the first has no previous run. */
-function assertAssessmentTurn(goalDir: string, seen: LaunchVisibility): void {
-  const started = readStarted(goalDir);
+function assertAssessmentTurn(
+  goalDir: string,
+  recordsDir: string,
+  seen: LaunchVisibility,
+): void {
+  const started = readStarted(recordsDir);
+  // The assessor is the flow's pack preparer, so no separate step runs.
+  expect(started.some((record) => record.step === PACK_PREP_STEP)).toBe(false);
   const assessments = started.filter((record) => record.step === "assess");
   expect(assessments.map((record) => record.iteration)).toEqual([2, 3]);
   expect(assessments[0]!.seq).toBeLessThan(architectOf(started, 2).seq);
@@ -396,17 +412,26 @@ function assertAssessmentTurn(goalDir: string, seen: LaunchVisibility): void {
       goalDir,
       `iterations/${iteration}/assessment.md`,
     );
+    const pack = fs.readFileSync(packFile(goalDir, iteration), "utf8");
+    const data = path.join(
+      goalDir,
+      `iterations/${iteration}/context-data.json`,
+    );
     expect(fs.readFileSync(assessment, "utf8")).toContain(
       "Previous-run assessment",
     );
-    expect(fs.readFileSync(packFile(goalDir, iteration), "utf8")).toContain(
-      `- assessment: ${assessment}`,
-    );
+    expect(pack).toContain(`- assessment: ${assessment}`);
+    expect(pack).toContain("Friction: none recorded.");
+    expect(pack).not.toContain("(#assessment)");
+    // The assessor's list collapses every section it did not name.
+    expect(pack).toContain(`- full: ${data} (#tasks)`);
   }
-  const recorded = recordedOutcome(goalDir, assessments[0]!) as {
+  const recorded = recordedOutcome(recordsDir, assessments[0]!) as {
     summary?: string;
+    packFullSections?: string[];
   };
   expect(recorded.summary).toContain("assessed the previous run");
+  expect(recorded.packFullSections).toEqual(["assessment"]);
 }
 
 /**
@@ -414,8 +439,12 @@ function assertAssessmentTurn(goalDir: string, seen: LaunchVisibility): void {
  * ownership; the odd iteration reviews it first and the architect answers every
  * number the review delivered.
  */
-function assertFlowRotation(goalDir: string, seen: LaunchVisibility): void {
-  const started = readStarted(goalDir);
+function assertFlowRotation(
+  goalDir: string,
+  recordsDir: string,
+  seen: LaunchVisibility,
+): void {
+  const started = readStarted(recordsDir);
   const initial = flowSteps(started, 1);
   expect(initial).toContain("architect");
   expect(initial).not.toContain("assess");
@@ -444,7 +473,7 @@ function assertFlowRotation(goalDir: string, seen: LaunchVisibility): void {
   );
 
   const answers = (
-    recordedOutcome(goalDir, architectOf(started, 3)) as {
+    recordedOutcome(recordsDir, architectOf(started, 3)) as {
       statusReviewAnswers?: { finding: number; adjudication: string }[];
     }
   ).statusReviewAnswers;
@@ -456,7 +485,7 @@ function assertFlowRotation(goalDir: string, seen: LaunchVisibility): void {
   );
   expect(
     (
-      recordedOutcome(goalDir, architectOf(started, 2)) as Record<
+      recordedOutcome(recordsDir, architectOf(started, 2)) as Record<
         string,
         unknown
       >

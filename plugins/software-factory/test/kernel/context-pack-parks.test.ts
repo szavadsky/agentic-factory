@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import {
   type ContextPackInput,
+  PACK_SECTIONS,
   renderContextData,
   renderContextPack,
 } from "../../src/kernel/context-pack.js";
@@ -37,7 +38,6 @@ function parkedPackInput(): ContextPackInput {
     checkout: "/wt/parks",
     integrationBranch: "factory/parks",
     headHash: "abcdef1234567890",
-    recordsDir: "/goal/records",
     tasksDir: "/goal/tasks",
     tasks: parked,
     state: derive(parked, records),
@@ -60,7 +60,7 @@ function packSection(pack: string, heading: string): string {
 describe("pack park section", () => {
   it("hides a park retired by a base continuation from the markdown and the data", () => {
     const input = parkedPackInput();
-    const pack = renderContextPack(input);
+    const pack = renderContextPack({ ...input, fullSections: PACK_SECTIONS });
     const data = JSON.parse(renderContextData(input));
 
     expect(
@@ -75,10 +75,27 @@ describe("pack park section", () => {
   });
 
   it("counts a retired park out of its epic's open tasks", () => {
-    const pack = renderContextPack(parkedPackInput());
+    const pack = renderContextPack({
+      ...parkedPackInput(),
+      fullSections: PACK_SECTIONS,
+    });
 
     expect(pack).toContain(
       "- `auth`: done — subarchitect no turn; 0 of 2 tasks open",
     );
+  });
+
+  it("names only the live park in a collapsed pack's park summary", () => {
+    const pack = renderContextPack({
+      ...parkedPackInput(),
+      dataPath: "/goal/data.json",
+    });
+    expect(
+      packSection(
+        pack,
+        "## Parked by cause (terminal; continue via a new slug)",
+      ),
+    ).toBe("\n- 1 parked task: live\n- full: /goal/data.json (#parked)\n");
+    expect(pack).not.toContain("round limit");
   });
 });

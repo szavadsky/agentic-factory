@@ -20,10 +20,12 @@ import { withKernelRoleFallbacks } from "./fake-defaults.js";
 
 let root: string;
 let goalDir: string;
+let recordsDir: string;
 
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), "artifact-lsp-"));
   goalDir = path.join(root, ".factory", "artifacts", "demo");
+  recordsDir = path.join(root, ".records", "demo");
   fs.mkdirSync(path.join(goalDir, "tasks"), { recursive: true });
   fs.writeFileSync(path.join(goalDir, "class.yaml"), "class: bigger\n");
   fs.writeFileSync(
@@ -124,7 +126,7 @@ describe("launch provisioning", () => {
 });
 
 async function writesEveryKernelSchemaOneConfigPart1() {
-  const written = await writeArtifactLsp(goalDir);
+  const written = await writeArtifactLsp(goalDir, recordsDir);
 
   expect(fs.readdirSync(path.join(goalDir, "schemas")).sort()).toEqual(
     kernelSchemaFiles(),
@@ -152,13 +154,12 @@ async function writesEveryKernelSchemaOneConfigPart1() {
     expect(fs.existsSync(schema)).toBe(true);
     expect(globs).toHaveLength(1);
     expect(path.isAbsolute(globs[0]!)).toBe(true);
-    expect(globs[0]!.startsWith(goalDir)).toBe(true);
   }
   const byName = Object.fromEntries(
     entries.map(([schema, globs]) => [path.basename(schema), globs[0]]),
   );
   expect(byName["outcome.schema.json"]).toBe(
-    path.join(goalDir, "records/**/outcome.yaml"),
+    path.join(recordsDir, "**/outcome.yaml"),
   );
 
   return { config, yaml, byName };
@@ -194,15 +195,17 @@ function artifactLSPPart1() {
   });
 
   it("writes identical content when the launch repeats", async () => {
-    await writeArtifactLsp(goalDir);
+    await writeArtifactLsp(goalDir, recordsDir);
     const first = fs.readFileSync(artifactLspConfigPath(goalDir), "utf8");
-    await writeArtifactLsp(goalDir);
+    await writeArtifactLsp(goalDir, recordsDir);
     expect(fs.readFileSync(artifactLspConfigPath(goalDir), "utf8")).toBe(first);
-    expect(artifactLspConfig(goalDir)).toEqual(artifactLspConfig(goalDir));
+    expect(artifactLspConfig(goalDir, recordsDir)).toEqual(
+      artifactLspConfig(goalDir, recordsDir),
+    );
   });
 
   it("installs the canonical config into the turn cwd, byte-identical", async () => {
-    const { config } = await writeArtifactLsp(goalDir);
+    const { config } = await writeArtifactLsp(goalDir, recordsDir);
     const cwd = path.join(root, "task-worktree");
     fs.mkdirSync(cwd, { recursive: true });
 
@@ -224,7 +227,7 @@ function artifactLSPPart1() {
 
 function artifactLSPPart2() {
   it("refuses to overwrite a tracked .omp/.lsp.json", async () => {
-    const { config } = await writeArtifactLsp(goalDir);
+    const { config } = await writeArtifactLsp(goalDir, recordsDir);
     const cwd = path.join(root, "tracked-worktree");
     fs.mkdirSync(path.join(cwd, ".omp"), { recursive: true });
     fs.writeFileSync(path.join(cwd, ".omp", ".lsp.json"), "user config\n");

@@ -21,7 +21,7 @@ import { DEFAULT_TOOLS } from "../types.js";
 import type { OmpTurnOpaque } from "../types.js";
 import type { TurnLaunch } from "./types.js";
 
-function isInside(parent: string, child: string): boolean {
+function isWithinCwd(parent: string, child: string): boolean {
   const rel = path.relative(parent, child);
   return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
 }
@@ -55,7 +55,7 @@ function addOutcomeDir(
   outcomePath: string,
 ): void {
   const dir = path.dirname(path.resolve(cwd, outcomePath));
-  if (!isInside(cwd, dir)) addDirs.add(dir);
+  if (!isWithinCwd(cwd, dir)) addDirs.add(dir);
 }
 
 /** Launch args: tools, the system prompt, extra dirs and agent definitions. */
@@ -74,6 +74,8 @@ export function turnArgs(
     );
   }
   const addDirs = new Set<string>(opaque.addDirs ?? []);
+  for (const dir of req.addDirs ?? [])
+    addOutcomeDir(addDirs, req.cwd, path.join(dir, "_"));
   if (req.outcomePath) addOutcomeDir(addDirs, req.cwd, req.outcomePath);
   for (const dir of addDirs) extraArgs.push("--add-dir", dir);
   if (opaque.agents !== undefined && opaque.agents.length > 0) {
@@ -111,6 +113,11 @@ export async function launchTurnRpc(
   if (resume && req.session?.dir && fs.existsSync(req.session.dir)) {
     resumeDir = req.session.dir;
   }
+  const opaque = (req.opaque ?? {}) as OmpTurnOpaque;
+  const outcomeDir = req.outcomePath
+    ? path.dirname(path.resolve(req.cwd, req.outcomePath))
+    : "";
+  const extraDirs = [...(req.addDirs ?? []), ...(opaque.addDirs ?? [])];
   try {
     const rpc = await runtime.launch(
       model,
@@ -119,13 +126,25 @@ export async function launchTurnRpc(
       resumeDir,
       resumeId,
       extraArgs,
+      runtime.sandboxFor(
+        req.cwd,
+        outcomeDir,
+        [...extraDirs, ...(resumeDir !== dirs.sessions ? [resumeDir] : [])],
+        req.records,
+      ),
     );
     return { rpc, attempts, resumeDir };
   } catch (error) {
     if (!resumeId || !isLostResume(error)) {
       return { error, attempts, resumeDir };
     }
-    attempts.push({ model, stop: launchFailure(error), usage: zeroUsage() });
+    const lostAttempt: TurnAttempt = {
+      model,
+      stop: launchFailure(error),
+      usage: zeroUsage(),
+    };
+    attempts.push(lostAttempt);
+    req.onAttempt?.(lostAttempt);
     try {
       const rpc = await runtime.launch(
         model,
@@ -134,6 +153,7 @@ export async function launchTurnRpc(
         dirs.sessions,
         undefined,
         extraArgs,
+        runtime.sandboxFor(req.cwd, outcomeDir, extraDirs, req.records),
       );
       return { rpc, attempts, resumeDir: dirs.sessions };
     } catch (retryError) {

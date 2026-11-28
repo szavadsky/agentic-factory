@@ -10,6 +10,8 @@ export const REVIEWER_PROMPT_PAGES: readonly PromptVariablesPage[] = [
     variables: {
       worktree:
         "task worktree for a task review; goal checkout for a plan review",
+      worktrees:
+        "every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project",
       author:
         "role whose body the reviewer includes (`implementer` by default); renderer default",
       checks_result:
@@ -56,7 +58,7 @@ export const REVIEWER_PROMPT_PAGES: readonly PromptVariablesPage[] = [
       max_rounds:
         "this review step's total review calls: its change-request bound plus the last call",
       base_gates:
-        "the base tree's recorded gate result, and the only evidence a red gate predates the task: commit plus `green`, the pre-existing failing checks, or `not recorded`; a claimed pre-existing failure is a finding unless this record lists it",
+        "the base tree's recorded gate result, and the only evidence a red gate predates the task: commit plus `green`, the pre-existing failing checks, or `not recorded`; a claimed pre-existing failure is a finding unless this record lists it; one line per repo on a manifest project",
       prior_findings:
         "previous round's numbered summary and concerns, plus any legacy forward lines (summary first); empty string in round 1",
       prior_concerns:

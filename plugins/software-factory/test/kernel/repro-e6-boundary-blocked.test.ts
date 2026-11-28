@@ -77,7 +77,13 @@ async function seedResumableSession(goal: E2EGoal): Promise<SessionRef> {
   });
   await expectLaunch(3, goal.repo, harness);
   const architect = (
-    await createFolderStore(goal.goalDir, undefined, {}).listRecords()
+    await createFolderStore(
+      goal.goalDir,
+      undefined,
+      {},
+      undefined,
+      goal.recordsDir,
+    ).listRecords()
   )
     .filter((record) => record.step === "architect")
     .at(-1);
@@ -205,7 +211,13 @@ function registerE6InvertedAnArchitectInfraDeathIsInfraNotBlockedByUserPart3(): 
       expect(summary).not.toContain("blocked-by-user");
       expect(summary).not.toContain("stopped-with-debt");
       const architect = (
-        await createFolderStore(goal.goalDir, undefined, {}).listRecords()
+        await createFolderStore(
+          goal.goalDir,
+          undefined,
+          {},
+          undefined,
+          goal.recordsDir,
+        ).listRecords()
       ).filter((record) => record.step === "architect");
       expect(architect).toHaveLength(3);
       expect(architect.at(-1)?.outcome?.decision).toBe("continue");

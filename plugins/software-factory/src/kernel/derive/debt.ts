@@ -3,7 +3,7 @@
 import { indexDismissals, isConcernDismissed } from "../concern-dismissal.js";
 import type { ConcernId, RecordedConcern, StepRecord } from "../types.js";
 import type { OpenDebt } from "./types.js";
-import { bySeq } from "./shared.js";
+import { bySeq } from "../record.js";
 import { quotes } from "../text-match.js";
 
 function normalizeDebtText(text: string): string {

@@ -188,6 +188,8 @@ const STOP_LABEL: Record<string, string> = {
   done: "done",
   blocked: "blocked",
   "iteration-limit": "iteration limit",
+  "launch-bound": "launch bound",
+  "stop-file": "stop file",
   promote: "awaiting promotion",
   interrupted: "interrupted",
   infra: "infrastructure stop",

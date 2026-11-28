@@ -3,7 +3,7 @@
 import { spawn } from "node:child_process";
 import { childEnv } from "../../../core/env.js";
 import { hostOs } from "../../../core/os/index.js";
-import { sandboxedSpec } from "../../../core/sandbox.js";
+import { type SandboxCommand, sandboxedSpec } from "../../../core/sandbox.js";
 import {
   isChildGroupAlive,
   registerChildGroup,
@@ -60,6 +60,7 @@ class PromptProcessRun {
     private readonly signal: AbortSignal | undefined,
     private readonly resolve: (result: PromptProcessResult) => void,
     private readonly sessionName?: string,
+    private readonly sandbox?: SandboxCommand,
   ) {
     this.opened = openTranscript(transcriptPath);
     this.transcript = this.opened.transcript;
@@ -90,10 +91,11 @@ class PromptProcessRun {
 
   private spawnChild(): boolean {
     try {
-      const command = sandboxedSpec(this.runtime.command.binary, [
-        ...this.runtime.command.prefix,
-        ...this.args,
-      ]);
+      const command = sandboxedSpec(
+        this.runtime.command.binary,
+        [...this.runtime.command.prefix, ...this.args],
+        this.sandbox,
+      );
       this.child = spawn(command.executable, command.args, {
         cwd: this.cwd,
         detached: true,
@@ -257,6 +259,7 @@ export function runPromptProcess(
   transcriptPath: string | undefined,
   signal?: AbortSignal,
   sessionName?: string,
+  sandbox?: SandboxCommand,
 ): Promise<PromptProcessResult> {
   if (signal?.aborted) {
     return Promise.resolve({
@@ -279,6 +282,7 @@ export function runPromptProcess(
       signal,
       resolve,
       sessionName,
+      sandbox,
     ).start();
   });
 }

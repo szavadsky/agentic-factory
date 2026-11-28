@@ -300,5 +300,43 @@ describe("kernel parks route to an agent", () => {
     expect(fixed.park).toBeUndefined();
     expect(fixed.phase).toBe("implement");
     expect(fixed.round).toBe(2);
+
+    const parked = reduceTask(
+      task("a"),
+      [...records, decide(2, "reject")],
+      FLOW,
+    );
+    expect(parked.pendingSignal).toBeUndefined();
+    expect(parked.phase).toBe("parked");
+    expect(parked.park).toEqual({
+      kind: "overflow",
+      detail: expect.stringContaining("the decider rejected: decided reject"),
+    });
+  });
+
+  it("raises the conflict signal when a merge conflicts and the flow has no resolve step", () => {
+    const records = [
+      implement(1, 1, { tree: "tree-1", commit: "c1", base: "c0" }),
+      checks(2),
+      review(3, "approve"),
+      mergeConflict(4),
+    ];
+    const signalled = reduceTask(task("a"), records, FLOW);
+    expect(signalled.phase).toBe(DECIDE_STEP);
+    expect(signalled.park).toBeUndefined();
+    expect(signalled.pendingSignal).toEqual({
+      kind: "conflict",
+      evidence:
+        "the merge conflicted and the flow has no resolve step: task.txt",
+    });
+
+    const retried = reduceTask(
+      task("a"),
+      [...records, decide(5, "approve")],
+      FLOW,
+    );
+    expect(retried.pendingSignal).toBeUndefined();
+    expect(retried.park).toBeUndefined();
+    expect(retried.phase).toBe("merge");
   });
 });

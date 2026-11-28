@@ -1,5 +1,6 @@
 /** Pricing and closing the turn's record. */
 
+import fs from "node:fs";
 import type { ModelRef, TurnResult } from "../../harness/types.js";
 import { launchKindOf } from "../metrics.js";
 import { loadPriceTable } from "../openrouter.js";
@@ -105,9 +106,20 @@ function turnRecordEnd(
   };
 }
 
+/**
+ * An aborted turn is never settled: no settle and no end record, so the
+ * relaunch resumes it. A delivered outcome file is dropped with it, since a
+ * leftover file would otherwise rehydrate as the unended record's result.
+ */
+function unsettledTurn(state: AgentTurnState): AgentTurnResult {
+  fs.rmSync(state.outcomePath, { force: true });
+  return { record: state.started.meta, text: state.text, unsettled: true };
+}
+
 export async function finalizeTurn(
   state: AgentTurnState,
 ): Promise<AgentTurnResult> {
+  if (state.spec.interrupted?.()) return unsettledTurn(state);
   const halted = isHalted(state.stop);
   if (state.findings.length > 0 && !halted) {
     if (state.findings.length > 0 || !state.outcome) {
@@ -126,7 +138,9 @@ export async function finalizeTurn(
         state.session,
       )
     : {};
+  if (state.spec.interrupted?.()) return unsettledTurn(state);
   const pricing = await priceTurn(state, settled);
+  if (state.spec.interrupted?.()) return unsettledTurn(state);
   const record = await state.started.finish(
     turnRecordEnd(state, settled, pricing),
   );

@@ -1,4 +1,5 @@
 import path from "node:path";
+import yaml from "yaml";
 import {
   DASHBOARD_REL_PATH,
   renderDashboard,
@@ -7,11 +8,10 @@ import {
 import { derive } from "./derive.js";
 import {
   DEFAULT_ROLE_BY_STEP,
+  goalTotals,
   type GroupMetrics,
-  iterationMetrics,
   type MetricsTotals,
   rolesByStep,
-  totalsOf,
 } from "./metrics.js";
 import { loadPriceTable } from "./openrouter.js";
 import type { PriceTable } from "./pricing.js";
@@ -67,29 +67,6 @@ function taskCounts(tasks: StatusDocument["tasks"]): StatusTaskCounts {
   };
 }
 
-function goalTotals(
-  records: readonly StepRecord[],
-  roleByStep: Record<string, string>,
-  prices: PriceTable,
-  priceIds: Record<string, string> | undefined,
-): MetricsTotals {
-  const numbers = [...new Set(records.map((r) => r.iteration))]
-    .filter((n) => n > 0)
-    .sort((a, b) => a - b);
-  const iterations = numbers.map((n) =>
-    iterationMetrics(
-      n,
-      "in-progress",
-      [...records],
-      roleByStep,
-      0,
-      prices,
-      priceIds,
-    ),
-  );
-  return totalsOf(iterations);
-}
-
 /** One projection per group, keyed by name in sorted order. */
 function byName<T>(
   groups: Record<string, GroupMetrics>,
@@ -102,7 +79,7 @@ function byName<T>(
   );
 }
 
-function costOf(
+function groupCost(
   groups: Record<string, GroupMetrics>,
 ): Record<string, StatusCost> {
   return byName(groups, (entry) => ({
@@ -145,8 +122,8 @@ function costView(totals: MetricsTotals): StatusDocument["cost"] {
     unpricedTurns: totals.unpricedTurns,
     harnessCostPerMergedTask: totals.harnessCostPerMergedTask,
     listCostPerMergedTask: totals.listCostPerMergedTask,
-    byRole: costOf(totals.roles),
-    byModel: costOf(totals.models),
+    byRole: groupCost(totals.roles),
+    byModel: groupCost(totals.models),
   };
 }
 
@@ -210,6 +187,10 @@ export function renderStatus(status: StatusDocument): string {
   return `${JSON.stringify(status, null, 2)}\n`;
 }
 
+export function renderStatusYaml(status: StatusDocument): string {
+  return yaml.stringify(status);
+}
+
 /** Derives the snapshot from the goal's current task files and records. */
 export async function collectStatus(
   source: StatusSource,
@@ -226,7 +207,7 @@ export async function collectStatus(
     mailbox: await readStatusMailbox(source.store),
     ...(stop ? { stop } : {}),
     intentStatus: await readLatestIntentStatus(source.store, state.iteration),
-    runLog: await latestRunLog(source.store.goalDir),
+    runLog: await latestRunLog(source.store.recordsDir),
     roleByStep: rolesByStep(source.flows),
     prices: await loadPriceTable(source.priceSource),
     priceIds: source.priceIds,

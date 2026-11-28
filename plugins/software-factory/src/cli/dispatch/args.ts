@@ -1,142 +1,63 @@
-/** Argument parsing: flags, positive integers and the parsed shape. */
+/** Argument parsing: the option table, node:util's parseArgs and the parsed shape. */
 
-import type { ParsedArgs, ValueFlag } from "./types.js";
+import { parseArgs } from "node:util";
+import { OPTIONS } from "./spec.js";
+import type { OptionSpec, ParsedArgs } from "./types.js";
 
-function parsePositiveInt(flag: string, value: string | undefined): number {
-  const n = Number(value);
-  if (!Number.isInteger(n) || n <= 0) {
-    throw new Error(
-      `${flag} requires a positive integer, got "${value ?? ""}"`,
-    );
-  }
-  return n;
+/** parseArgs rejects an explicit undefined short alias, so omit it. */
+function parseConfig(option: OptionSpec) {
+  const short = option.short === undefined ? {} : { short: option.short };
+  return option.type === "string"
+    ? { type: "string" as const, ...short }
+    : { type: "boolean" as const, ...short };
 }
 
-function flagValue(
-  arg: string,
-  flag: string,
-  args: string[],
-  index: number,
-): { value: string; next: number } {
-  if (arg.startsWith(`${flag}=`))
-    return { value: arg.slice(flag.length + 1), next: index };
-  return { value: args[index + 1] ?? "", next: index + 1 };
+/** parseArgs configs keyed by the long flag without its leading dashes. */
+const PARSE_OPTIONS = Object.fromEntries(
+  OPTIONS.map((option) => [option.flag.slice(2), parseConfig(option)]),
+);
+
+function unknownOption(message: string): Error | undefined {
+  const match = /Unknown option '([^']+)'/.exec(message);
+  return match === null ? undefined : new Error(`unknown option "${match[1]}"`);
 }
 
-const VALUE_FLAGS: readonly ValueFlag[] = [
-  {
-    name: "--repo",
-    apply: (result, value) => {
-      if (!value) throw new Error("--repo requires a path");
-      result.repo = value;
-    },
-  },
-  {
-    name: "--goal",
-    apply: (result, value) => {
-      if (!value) throw new Error("--goal requires a name");
-      result.goal = value;
-    },
-  },
-  {
-    name: "--iterations",
-    apply: (result, value) => {
-      result.iterations = parsePositiveInt("--iterations", value);
-    },
-  },
-  {
-    name: "--iteration",
-    apply: (result, value) => {
-      result.iteration = parsePositiveInt("--iteration", value);
-    },
-  },
-  {
-    name: "--run-config",
-    apply: (result, value) => {
-      if (!value) throw new Error("--run-config requires a path");
-      result.runConfig = value;
-    },
-  },
-  {
-    name: "--pin-gate-override",
-    apply: (result, value) => {
-      if (!value.trim())
-        throw new Error("--pin-gate-override requires a reason");
-      result.pinGateOverride = value.trim();
-    },
-  },
-  {
-    name: "--intent",
-    apply: (result, value) => {
-      if (!value) throw new Error("--intent requires a file");
-      result.intent = value;
-    },
-  },
-  {
-    name: "--step",
-    apply: (result, value) => {
-      if (!value) throw new Error("--step requires a step id");
-      result.step = value;
-    },
-  },
-  {
-    name: "--role",
-    apply: (result, value) => {
-      if (!value.trim()) throw new Error("--role requires a role name");
-      result.role = value;
-    },
-  },
-  {
-    name: "--cause",
-    apply: (result, value) => {
-      if (!value.trim()) throw new Error("--cause requires a cause kind");
-      result.cause = value;
-    },
-  },
-  {
-    name: "--out",
-    apply: (result, value) => {
-      if (!value) throw new Error("--out requires a path");
-      result.out = value;
-    },
-  },
-];
-
-/** Applies one value flag; returns the index of its consumed argument, or
- * undefined when the option is unknown. */
-function applyValueFlag(
-  result: ParsedArgs,
-  arg: string,
-  args: string[],
-  index: number,
-): number | undefined {
-  const flag = VALUE_FLAGS.find(
-    ({ name }) => arg === name || arg.startsWith(`${name}=`),
-  );
-  if (!flag) return undefined;
-  const parsed = flagValue(arg, flag.name, args, index);
-  flag.apply(result, parsed.value);
-  return parsed.next;
+/** parseArgs rejects a missing or ambiguous value before the option's own
+ * check runs; replay it with an empty value so each flag keeps one wording. */
+function missingValue(message: string, result: ParsedArgs): Error | undefined {
+  const flag = /Option '(--[^' ]+)/.exec(message)?.[1];
+  const option = OPTIONS.find((candidate) => candidate.flag === flag);
+  if (option?.type !== "string") return undefined;
+  try {
+    option.apply(result, "");
+  } catch (invalid) {
+    return invalid instanceof Error ? invalid : new Error(String(invalid));
+  }
+  return undefined;
 }
 
-function applyBooleanFlag(result: ParsedArgs, arg: string): boolean {
-  if (arg === "--help" || arg === "-h") {
-    result.help = true;
-    return true;
+function parseError(error: unknown, result: ParsedArgs): Error {
+  if (!(error instanceof Error)) return new Error(String(error));
+  const code = (error as NodeJS.ErrnoException).code;
+  const translated =
+    code === "ERR_PARSE_ARGS_UNKNOWN_OPTION"
+      ? unknownOption(error.message)
+      : code === "ERR_PARSE_ARGS_INVALID_OPTION_VALUE"
+        ? missingValue(error.message, result)
+        : undefined;
+  return translated ?? error;
+}
+
+function parsedArgs(args: string[], result: ParsedArgs) {
+  try {
+    return parseArgs({
+      args,
+      options: PARSE_OPTIONS,
+      allowPositionals: true,
+    });
+  } catch (error) {
+    throw parseError(error, result);
   }
-  if (arg === "--version" || arg === "-v") {
-    result.version = true;
-    return true;
-  }
-  if (arg === "--json") {
-    result.json = true;
-    return true;
-  }
-  if (arg === "--dry-run") {
-    result.dryRun = true;
-    return true;
-  }
-  return false;
 }
 
 export function parseCliArgs(args: string[]): ParsedArgs {
@@ -145,20 +66,16 @@ export function parseCliArgs(args: string[]): ParsedArgs {
     help: false,
     version: false,
   };
-  const positional: string[] = [];
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i];
-    if (!arg) continue;
-    if (applyBooleanFlag(result, arg)) continue;
-    if (arg === "-" || !arg.startsWith("-")) {
-      positional.push(arg);
-    } else {
-      const next = applyValueFlag(result, arg, args, i);
-      if (next === undefined) throw new Error(`unknown option "${arg}"`);
-      i = next;
-    }
+  const parsed = parsedArgs(args, result);
+  for (const option of OPTIONS) {
+    const value = parsed.values[option.flag.slice(2)];
+    if (value === undefined) continue;
+    if (option.type === "string") option.apply(result, String(value));
+    else option.apply(result);
   }
-  result.command = positional[0];
-  result.file = positional[1];
+  const [command, file, ...extra] = parsed.positionals;
+  result.command = command;
+  result.file = file;
+  if (extra.length > 0) result.extra = extra;
   return result;
 }

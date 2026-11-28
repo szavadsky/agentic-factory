@@ -67,6 +67,11 @@ bun run schema-validation  # bun src/schema-check.ts
 
 `bun test` runs the whole suite directly.
 
+Lint also runs the repository checks: the plugin manifest, prompt fragments and
+prose, duplicate helpers, the interface lint, file size, and the doc-link check
+over the root README, `CONTRIBUTING.md`, `docs/` and every plugin's README,
+`skills/` and `docs/`.
+
 Typecheck, tests, format, lint and schema-validation all run green at head.
 Lint gates only on errors: warnings do not gate until `lint-warnings` raises
 the fixed rules to error. A red the recorded base gates do not list is yours
@@ -88,4 +93,9 @@ Repository conventions win over generic guidance. In this repo:
 - Gates are the repo's own: `gates.sh` above, plus the `.factory/repo.yaml`
   gate list. Document existing commands; do not invent new gates.
 - Do not edit inside a running factory launch (`bootstrap/RUN-SELF.md`).
+- No real harness, model or subscription names in `src/` or `test/`:
+  `scripts/real-names-gate.ts` checks them against `config/real-names.json`, the
+  omp adapter is the only exempt directory, and verified adapter behaviours
+  live in `config/acpx-verify.md`. The price-source API endpoint is not a name
+  and is never listed.
 - Sessions, transcripts and run records never enter git.

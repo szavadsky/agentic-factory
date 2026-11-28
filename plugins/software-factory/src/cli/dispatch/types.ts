@@ -1,5 +1,6 @@
 /** The CLI's public argument and dependency shapes. */
 
+import type { LogLevel } from "../../core/logger-types.js";
 import type { Harness } from "../../harness/types.js";
 import type { HarnessFactory } from "../../kernel/launch.js";
 import type { ModelCatalog } from "../../kernel/preflight.js";
@@ -11,24 +12,38 @@ export interface ParsedArgs {
   repo: string;
   goal?: string;
   iterations?: number;
+  planCheckRounds?: number;
+  wallMinutes?: number;
+  usd?: number;
+  subscriptionUse?: number;
+  onInfra?: "stop" | "wait-and-retry";
+  stopFile?: string;
   /** `factory records --iteration <n>`: one iteration only. */
   iteration?: number;
   runConfig?: string;
   pinGateOverride?: string;
   intent?: string;
   file?: string;
+  /** Positional arguments after the command's file, when any were given. */
+  extra?: string[];
   /** `factory validate` step override, `factory records --step <id>`. */
   step?: string;
-  /** `factory records --role <role>`: the prompt a step ran as. */
+  /** `factory records --role <role>`: the step's current configured prompt role. */
   role?: string;
   /** `factory records --cause <kind>`: the record cause kind. */
   cause?: string;
   /** Output directory for `factory schemas`. */
   out?: string;
-  /** `factory status --json`: print the machine-readable snapshot. */
+  /** `--yaml`: print the status snapshot as YAML. */
+  yaml?: boolean;
+  /** The lowest level the CLI prints; defaults to info. */
+  logLevel?: LogLevel;
+  /** `factory status --json` prints status.json; `factory records --json` prints a JSON array. */
   json?: boolean;
   /** `factory prompts --dry-run`: render every prompt for the loaded config. */
   dryRun?: boolean;
+  /** `factory canary --bigger`: add the bigger architect leg. */
+  bigger?: boolean;
   help: boolean;
   version: boolean;
 }
@@ -42,11 +57,61 @@ export interface CliDeps {
   signals?: DrainController;
   /** Price cache and fetcher; undefined means the shared cache plus network. */
   priceSource?: PriceSource;
+  /** Test seam for wait-and-retry infra sleep. */
+  sleep?: (ms: number) => Promise<void>;
+  /** Test seam for the launch-bound clock. */
+  now?: () => number;
 }
 
-export interface ValueFlag {
-  name: string;
+/** One value-taking CLI option and how its value lands in ParsedArgs. */
+export interface ValueOptionSpec {
+  type: "string";
+  /** Long flag including its dashes, e.g. `--repo`. */
+  flag: string;
+  /** Single-letter alias without its dash. */
+  short?: string;
+  /** Placeholder shown in usage, e.g. `<path>`. */
+  value: string;
+  /** One line in the generated Options block. */
+  description: string;
+  /** Listed in the root Options block. */
+  global?: boolean;
+  /** Writes the value or throws the user-facing error for a bad one. */
   apply: (result: ParsedArgs, value: string) => void;
+}
+
+/** One boolean CLI option: a flag that carries no value. */
+export interface BooleanOptionSpec {
+  type: "boolean";
+  flag: string;
+  short?: string;
+  value?: never;
+  description: string;
+  global?: boolean;
+  apply: (result: ParsedArgs) => void;
+}
+
+export type OptionSpec = ValueOptionSpec | BooleanOptionSpec;
+
+/** A command's use of one option. */
+export interface CommandOption {
+  option: OptionSpec;
+  /** Placeholder for this command when it differs, e.g. `<file>`. */
+  value?: string;
+  /** Rendered without brackets in the command's synopsis. */
+  required?: boolean;
+}
+
+/** One CLI command: its summaries, accepted options and help paragraph. */
+export interface CommandSpec {
+  name: string;
+  /** One line in the root command list. */
+  summary: string;
+  options: readonly CommandOption[];
+  /** Positional syntax shown after the command name, e.g. `<file | ->`. */
+  positionals?: string;
+  /** Help paragraph under the synopsis. */
+  description: string;
 }
 
 export type CommandHandler = (

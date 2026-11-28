@@ -5,6 +5,7 @@
  * returns the iteration's result or leaves the context ready for the next.
  */
 import { missingPlanFinding, snapshotPlan } from "./architect-session.js";
+import { logger } from "../core/logger.js";
 import { reconcileForeignPlans } from "./boundary-consult.js";
 import { rungTrace, snapshotDiff, taskSnapshot } from "./boundary-context.js";
 import { boundaryResult } from "./boundary-state.js";
@@ -12,6 +13,7 @@ import type { BoundaryResult, ConsultContext } from "./boundary-types.js";
 import { makeCause } from "./cause.js";
 import { openConcernIds } from "./context-pack/misc.js";
 import { runBoundaryTurn } from "./integration-lock.js";
+import { hasStopFile } from "./launch-bounds.js";
 import {
   answerFromStoredRoute,
   expireHold,
@@ -273,6 +275,7 @@ export async function reviewChangedPlans(
   const ordered = [...epics, ...goal];
   const policy = context.runtime.configs.process.architecture.architectReturn;
   for (const entry of ordered) {
+    if (hasStopFile(context.runtime)) break;
     const review = await runBoundaryTurn(
       context.runtime,
       { iteration: context.iteration, step: PLAN_REVIEW_STEP },
@@ -294,7 +297,11 @@ export async function reviewChangedPlans(
       technical: [...(review.findings?.technical ?? []), ...kernel],
       planNotes: review.findings?.planNotes ?? [],
     };
-    if (findings.technical.length > 0 && policy === "on-technical-concerns") {
+    if (
+      findings.technical.length > 0 &&
+      policy === "on-technical-concerns" &&
+      !hasStopFile(context.runtime)
+    ) {
       await runBoundaryTurn(
         context.runtime,
         { iteration: context.iteration, step: PLAN_RETURN_STEP },
@@ -352,7 +359,7 @@ async function releaseConcernMarks(context: ConsultContext): Promise<void> {
   try {
     ({ holds } = await readHolds(context.runtime.store));
   } catch (err) {
-    console.warn(
+    logger.warn(
       `[factory] holds unreadable for concern-mark release: ${(err as Error).message}`,
     );
     return;
@@ -409,4 +416,4 @@ function pmResult(
   return boundaryResult(context, "continue", { outcome });
 }
 
-import { infraCause } from "./boundary-context.js";
+import { infraCause } from "./cause.js";

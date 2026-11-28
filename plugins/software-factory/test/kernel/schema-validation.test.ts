@@ -1,35 +1,30 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { schemaCheck } from "../../src/schema-check.js";
 import { runValidate } from "../helpers/validate.js";
 
 const PACKAGE_ROOT = path.join(import.meta.dir, "..", "..");
-const SCRIPT = path.join(PACKAGE_ROOT, "src", "schema-check.ts");
 
 interface Run {
   code: number;
   output: string;
 }
 
-function run(cwd: string, env: Record<string, string | undefined>): Run {
-  const merged: Record<string, string> = {};
-  for (const [key, value] of Object.entries(process.env)) {
-    if (value !== undefined) merged[key] = value;
-  }
-  for (const [key, value] of Object.entries(env)) {
-    if (value === undefined) delete merged[key];
-    else merged[key] = value;
-  }
-  const result = spawnSync("bun", [SCRIPT], {
-    cwd,
-    encoding: "utf8",
-    env: merged,
+async function run(
+  cwd: string,
+  env: Record<string, string | undefined>,
+): Promise<Run> {
+  const result = await schemaCheck({
+    packageRoot: cwd,
+    artifactRoot: env.FACTORY_REPO_ROOT,
+    treeRoot: env.FACTORY_TREE_ROOT,
+    runConfig: env.FACTORY_RUN_CONFIG,
   });
   return {
-    code: result.status ?? -1,
-    output: `${result.stdout ?? ""}${result.stderr ?? ""}`,
+    code: result.code,
+    output: [...result.out, ...result.err].join("\n"),
   };
 }
 
@@ -110,7 +105,7 @@ function freshCase(mutate?: () => void): void {
   mutate?.();
 }
 
-function validRun(): Run {
+async function validRun(): Promise<Run> {
   return run(PACKAGE_ROOT, {
     FACTORY_REPO_ROOT: root,
     // Unset: the tree root falls back to the artifact checkout, so the
@@ -143,7 +138,7 @@ describe("schema validation: one check list", () => {
         ),
       );
     });
-    const gate = validRun();
+    const gate = await validRun();
     expect(gate.code).toBe(1);
     const gateFinding = gate.output
       .split("\n")
@@ -206,7 +201,9 @@ function freshTwoRoots(options?: {
   options?.artifactsMutate?.();
 }
 
-function twoRootRun(extra?: Record<string, string | undefined>): Run {
+async function twoRootRun(
+  extra?: Record<string, string | undefined>,
+): Promise<Run> {
   return run(PACKAGE_ROOT, {
     FACTORY_REPO_ROOT: artifacts,
     FACTORY_TREE_ROOT: tree,
@@ -230,41 +227,41 @@ describe("tree under test", () => {
 });
 
 function schemaValidationPart1() {
-  it("passes a fully valid repo tree", () => {
+  it("passes a fully valid repo tree", async () => {
     freshCase();
-    const result = validRun();
+    const result = await validRun();
     expect(result.code).toBe(0);
     // Seven files: package process.yaml, repo/run config, task, class, hold
     // and outcome. noteChecked increments only after the schema accepts one.
     expect(result.output).toContain("7 schema-enforced file(s) valid");
   });
 
-  it("passes a task file that names a configured type", () => {
+  it("passes a task file that names a configured type", async () => {
     freshCase(() =>
       write(".factory/artifacts/demo/tasks/demo.task.md", TYPED_TASK),
     );
-    const result = validRun();
+    const result = await validRun();
     expect(result.code).toBe(0);
     expect(result.output).toContain("7 schema-enforced file(s) valid");
   });
 
-  it("fails on an invalid repo config and names the file", () => {
+  it("fails on an invalid repo config and names the file", async () => {
     freshCase(() => write(".factory/repo.yaml", "baseBranch: 42\n"));
-    const result = validRun();
+    const result = await validRun();
     expect(result.code).toBe(1);
     expect(result.output).toContain(factory("repo.yaml"));
   });
 
-  it("fails on an invalid run config and names the file", () => {
+  it("fails on an invalid run config and names the file", async () => {
     freshCase(() => write(".factory/run.yaml", "aliases: 7\n"));
-    const result = validRun();
+    const result = await validRun();
     expect(result.code).toBe(1);
     expect(result.output).toContain(factory("run.yaml"));
   });
 
-  it("does not read the tree's bootstrap run library", () => {
+  it("does not read the tree's bootstrap run library", async () => {
     freshCase(() => write("bootstrap/run/broken.yaml", "aliases: 7\n"));
-    const result = validRun();
+    const result = await validRun();
     expect(result.code).toBe(0);
     expect(result.output).not.toContain(
       path.join(root, "bootstrap", "run", "broken.yaml"),
@@ -273,9 +270,9 @@ function schemaValidationPart1() {
 }
 
 function schemaValidationPart2() {
-  it("fails on an invalid FACTORY_RUN_CONFIG and names it", () => {
+  it("fails on an invalid FACTORY_RUN_CONFIG and names it", async () => {
     freshCase(() => write("ops/current.yaml", "aliases: 7\n"));
-    const result = run(PACKAGE_ROOT, {
+    const result = await run(PACKAGE_ROOT, {
       FACTORY_REPO_ROOT: root,
       FACTORY_TREE_ROOT: undefined,
       FACTORY_RUN_CONFIG: path.join(root, "ops", "current.yaml"),
@@ -284,19 +281,19 @@ function schemaValidationPart2() {
     expect(result.output).toContain(path.join(root, "ops", "current.yaml"));
   });
 
-  it("fails on a task file whose slug does not match its name", () => {
+  it("fails on a task file whose slug does not match its name", async () => {
     freshCase(() =>
       write(
         ".factory/artifacts/demo/tasks/demo.task.md",
         VALID_TASK.replace("slug: demo.task", "slug: other.task"),
       ),
     );
-    const result = validRun();
+    const result = await validRun();
     expect(result.code).toBe(1);
     expect(result.output).toContain(path.join(root, ".factory", "artifacts"));
   });
 
-  it("fails on a dependency cycle across task files", () => {
+  it("fails on a dependency cycle across task files", async () => {
     freshCase(() => {
       write(
         ".factory/artifacts/demo/tasks/demo.task.md",
@@ -310,30 +307,30 @@ function schemaValidationPart2() {
         ),
       );
     });
-    const result = validRun();
+    const result = await validRun();
     expect(result.code).toBe(1);
     expect(result.output).toContain("dependency cycle");
   });
 }
 
 function schemaValidationPart3() {
-  it("fails on an invalid class.yaml and names the file", () => {
+  it("fails on an invalid class.yaml and names the file", async () => {
     freshCase(() =>
       write(".factory/artifacts/demo/class.yaml", "class: huge\n"),
     );
-    const result = validRun();
+    const result = await validRun();
     expect(result.code).toBe(1);
     expect(result.output).toContain(factory("artifacts/demo/class.yaml"));
   });
 
-  it("fails on an invalid outcome and names the file", () => {
+  it("fails on an invalid outcome and names the file", async () => {
     freshCase(() =>
       write(
         ".factory/artifacts/demo/records/00001-i1-demo.task-implement-r1/outcome.yaml",
         "status: shipped\n",
       ),
     );
-    const result = validRun();
+    const result = await validRun();
     expect(result.code).toBe(1);
     expect(result.output).toContain(
       factory(
@@ -342,14 +339,14 @@ function schemaValidationPart3() {
     );
   });
 
-  it("fails on an invalid hold file and names it", () => {
+  it("fails on an invalid hold file and names it", async () => {
     freshCase(() =>
       write(
         ".factory/artifacts/demo/mailbox/holds/steer-1.yaml",
         "slugs: demo.task\ngoal: false\n",
       ),
     );
-    const result = validRun();
+    const result = await validRun();
     expect(result.code).toBe(1);
     expect(result.output).toContain(
       factory("artifacts/demo/mailbox/holds/steer-1.yaml"),
@@ -358,38 +355,38 @@ function schemaValidationPart3() {
 }
 
 function schemaValidationInfra() {
-  it("passes a valid infra.yaml the infra turn wrote", () => {
+  it("passes a valid infra.yaml the infra turn wrote", async () => {
     freshCase(() =>
       write(
         ".factory/artifacts/demo/infra.yaml",
         'gates:\n  - { name: unit, command: "bun test", speed: fast, status: green }\n',
       ),
     );
-    const result = validRun();
+    const result = await validRun();
     expect(result.code).toBe(0);
     expect(result.output).toContain("8 schema-enforced file(s) valid");
   });
 
-  it("fails on an invalid infra.yaml and names the file", () => {
+  it("fails on an invalid infra.yaml and names the file", async () => {
     freshCase(() =>
       write(
         ".factory/artifacts/demo/infra.yaml",
         'gates:\n  - { name: unit, command: "bun test", speed: medium, status: green }\n',
       ),
     );
-    const result = validRun();
+    const result = await validRun();
     expect(result.code).toBe(1);
     expect(result.output).toContain(factory("artifacts/demo/infra.yaml"));
   });
 }
 
 function schemaValidationPart4() {
-  it("fails on an invalid package-local process.yaml and names it", () => {
+  it("fails on an invalid package-local process.yaml and names it", async () => {
     const pkg = fs.mkdtempSync(path.join(os.tmpdir(), "schema-pkg-"));
     try {
       fs.mkdirSync(path.join(pkg, "config"), { recursive: true });
       fs.writeFileSync(path.join(pkg, "config", "process.yaml"), "flows: 3\n");
-      const result = run(pkg, {
+      const result = await run(pkg, {
         FACTORY_REPO_ROOT: pkg,
         FACTORY_TREE_ROOT: undefined,
         FACTORY_RUN_CONFIG: undefined,
@@ -401,52 +398,52 @@ function schemaValidationPart4() {
     }
   });
 
-  it("notes absent repo-level files without failing", () => {
+  it("notes absent repo-level files without failing", async () => {
     fs.rmSync(path.join(root, ".factory"), { recursive: true, force: true });
-    const result = validRun();
+    const result = await validRun();
     expect(result.code).toBe(0);
     expect(result.output).toContain("not present");
   });
 }
 
 function registerTreeUnderTestPart1(): void {
-  it("ignores the artifact checkout's unmigrated tree-owned files", () => {
+  it("ignores the artifact checkout's unmigrated tree-owned files", async () => {
     freshTwoRoots();
-    const result = twoRootRun();
+    const result = await twoRootRun();
     expect(result.code).toBe(0);
     expect(result.output).toContain(tree);
     expect(result.output).toContain(artifacts);
   });
 
-  it("fails on a stale key in the tree's run config, naming the file", () => {
+  it("fails on a stale key in the tree's run config, naming the file", async () => {
     const stale = path.join(tree, ".factory", "run.yaml");
     freshTwoRoots({
       treeMutate: () =>
         writeInto(tree, ".factory/run.yaml", "aliases: {}\ndroppedKey: 1\n"),
     });
-    const result = twoRootRun();
+    const result = await twoRootRun();
     expect(result.code).toBe(1);
     expect(result.output).toContain(stale);
   });
 
-  it("validates the repo config from the tree", () => {
+  it("validates the repo config from the tree", async () => {
     // The artifact checkout's invalid repo.yaml is ignored ...
     freshTwoRoots();
-    expect(twoRootRun().code).toBe(0);
+    expect((await twoRootRun()).code).toBe(0);
     // ... while the tree's invalid repo.yaml fails, naming the tree file.
     const repoFile = path.join(tree, ".factory", "repo.yaml");
     freshTwoRoots({
       treeMutate: () =>
         writeInto(tree, ".factory/repo.yaml", "baseBranch: 42\n"),
     });
-    const result = twoRootRun();
+    const result = await twoRootRun();
     expect(result.code).toBe(1);
     expect(result.output).toContain(repoFile);
-  });
+  }, 60_000);
 }
 
 function registerTreeUnderTestPart2(): void {
-  it("still validates tasks and outcomes from the artifact checkout", () => {
+  it("still validates tasks and outcomes from the artifact checkout", async () => {
     freshTwoRoots({
       artifactsMutate: () =>
         writeInto(
@@ -455,18 +452,18 @@ function registerTreeUnderTestPart2(): void {
           "status: shipped\n",
         ),
     });
-    const result = twoRootRun();
+    const result = await twoRootRun();
     expect(result.code).toBe(1);
     expect(result.output).toContain(
       path.join(artifacts, ".factory", "artifacts"),
     );
   });
 
-  it("resolves a relative FACTORY_RUN_CONFIG under the tree", () => {
+  it("resolves a relative FACTORY_RUN_CONFIG under the tree", async () => {
     freshTwoRoots({
       treeMutate: () => writeInto(tree, "ops/current.yaml", "aliases: 7\n"),
     });
-    const result = twoRootRun({ FACTORY_RUN_CONFIG: "ops/current.yaml" });
+    const result = await twoRootRun({ FACTORY_RUN_CONFIG: "ops/current.yaml" });
     expect(result.code).toBe(1);
     expect(result.output).toContain(path.join(tree, "ops", "current.yaml"));
   });

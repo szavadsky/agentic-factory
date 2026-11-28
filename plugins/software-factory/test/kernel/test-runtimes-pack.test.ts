@@ -8,18 +8,20 @@ import { runBoundary } from "../../src/kernel/boundary.js";
 import { packageRoot } from "../../src/kernel/config.js";
 import {
   contextPackRelPath,
+  PACK_SECTIONS,
   renderContextData,
   renderContextPack,
 } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runGates } from "../../src/kernel/gates.js";
 import { outcomeExampleVar } from "../../src/kernel/outcome-example.js";
+import { PACK_PREP_STEP } from "../../src/kernel/pack-prep.js";
 import { tierNamesVar } from "../../src/kernel/prompt-schema.js";
 import { loadPromptLibrary } from "../../src/kernel/prompts.js";
 import { finishChecks, startChecks } from "../../src/kernel/record.js";
 import { testRuntimeComparison } from "../../src/kernel/test-runtimes.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
-import { TEST_TASK_TYPES_VAR, script, task } from "./helpers.js";
+import { script, TEST_TASK_TYPES_VAR, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -80,7 +82,6 @@ function basePackInput(
     checkout: "/wt/demo",
     integrationBranch: "factory/demo",
     headHash: "abcdef1234567890",
-    recordsDir: "/goal/records",
     tasksDir: "/goal/tasks",
     tasks,
     state: derive(tasks, []),
@@ -90,6 +91,7 @@ function basePackInput(
     ...(testRuntimes ? { testRuntimes } : {}),
     forwarded: [],
     debts: [],
+    fullSections: PACK_SECTIONS,
   };
 }
 
@@ -193,6 +195,53 @@ describe("test runtimes pack rendering", () => {
     expect(Object.keys(data.testRuntimes.goalStart.tests)).toHaveLength(25);
     expect(Object.keys(data.testRuntimes.current.tests)).toHaveLength(25);
   });
+
+  it("renders a removed row for a test present at goal start and absent now", () => {
+    const records = [
+      script(1, {
+        iteration: 0,
+        step: "baseline",
+        checks: [
+          {
+            name: "tests",
+            ok: true,
+            summary: "pass",
+            output: "",
+            fingerprint: "fp",
+            details: {
+              testRuntimes: {
+                "test/kept.test.ts > kept": 100,
+                "test/removed.test.ts > gone": 400,
+              },
+            },
+          },
+        ],
+      }),
+      script(2, {
+        iteration: 1,
+        slug: "t1",
+        step: "checks",
+        checks: [
+          {
+            name: "tests",
+            ok: true,
+            summary: "pass",
+            output: "",
+            fingerprint: "fp",
+            details: {
+              testRuntimes: { "test/kept.test.ts > kept": 120 },
+            },
+          },
+        ],
+      }),
+    ];
+    const pack = renderContextPack(
+      basePackInput(testRuntimeComparison(records)),
+    );
+    expect(pack).toContain(
+      "| test/removed.test.ts > gone | - | 400ms | removed |",
+    );
+  });
 });
 
 describe("boundary pack CTRF comparison", () => {
@@ -275,11 +324,11 @@ describe("boundary pack CTRF comparison", () => {
           workB,
         );
         if (!curCheck) throw new Error("expected curCheck");
-        const turn = await startChecks(runtime.store, {
-          iteration: 1,
-          slug: "alpha",
-          round: 1,
-        });
+        const turn = await startChecks(
+          runtime.store,
+          { iteration: 1, slug: "alpha", round: 1 },
+          { step: "merge-checks" },
+        );
         await finishChecks(turn, [curCheck]);
       } finally {
         fs.rmSync(workA, { recursive: true, force: true });
@@ -306,6 +355,18 @@ describe("boundary pack CTRF comparison", () => {
           return fakeTurnResult(req);
         },
         { when: whenTurn({ step: "pm" }) },
+      );
+      harness.script(
+        (req, ctx) => {
+          ctx.writeOutcome(
+            outcome({
+              summary: "pasted the runtimes",
+              packFullSections: ["testRuntimes"],
+            }),
+          );
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: PACK_PREP_STEP }) },
       );
 
       await runBoundary(runtime, { relaunch: false, iteration: 2 });

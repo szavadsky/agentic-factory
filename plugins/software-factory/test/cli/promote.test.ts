@@ -178,6 +178,31 @@ describe("promote prunes old builds", () => {
   }, 60_000);
 });
 
+describe("promote treats an empty environment as unset", () => {
+  it("keeps five builds when FACTORY_PINS_KEPT is empty", async () => {
+    const repo = fakeRepo();
+    const pins = fs.mkdtempSync(path.join(os.tmpdir(), "factory-promote-"));
+    try {
+      for (let i = 0; i < 6; i++) {
+        repo.writeFile(`marker-${i}.txt`, `${i}\n`);
+        repo.commit(`commit ${i}`);
+        // An empty kept value must fall back to the default of 5, not 0.
+        expect(await runPromote(repo, pins, "")).toBe(0);
+      }
+      const builds = fs
+        .readdirSync(pins)
+        .filter((name) => name !== "current" && !name.startsWith("."));
+      expect(builds.length).toBe(5);
+      expect(
+        pinRefusal(fs.realpathSync(path.join(pins, "current"))),
+      ).toBeUndefined();
+    } finally {
+      repo.cleanup();
+      fs.rmSync(pins, { recursive: true, force: true });
+    }
+  }, 60_000);
+});
+
 describe("promote runs every declared gate", () => {
   it("keeps a format-red tree off current and records the red gate", async () => {
     const repo = fakeRepo();

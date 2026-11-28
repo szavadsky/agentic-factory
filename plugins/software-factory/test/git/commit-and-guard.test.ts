@@ -4,9 +4,20 @@ import os from "node:os";
 import path from "node:path";
 import { commitAll, isAncestor } from "../../src/core/git/commit.js";
 import { git } from "../../src/core/git/exec.js";
+import { PrivateArtifactError } from "../../src/core/git/private-artifacts.js";
 import { installLspConfig } from "../../src/harness/omp/lsp.js";
 import { Repo } from "../../src/core/git/repo.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
+
+const SEEDED_TRANSCRIPT = "docs/leak/transcript.jsonl";
+
+const PRIVATE_SEEDS = [
+  "sessions/launch/raw.jsonl",
+  "logs/kernel.log",
+  "raw/prompt.txt",
+  "iterations/1/transcript.jsonl",
+  "iterations/1/stream.ndjson",
+] as const;
 
 describe("Git commit and revision inspection (§7)", () => {
   let tmpRepo: TmpRepo;
@@ -40,6 +51,22 @@ describe("Git commit and revision inspection (§7)", () => {
 
   it("isAncestor distinguishes older from newer commits", async () => {
     await isAncestorOrdering(tmpRepo, repo);
+  });
+
+  it("refuses a seeded transcript outside the store", async () => {
+    await refusesSeededTranscript(tmpRepo, repo);
+  });
+
+  it("refuses sessions, logs and raw agent I/O wherever they are seeded", async () => {
+    await refusesEveryPrivateKind(tmpRepo, repo);
+  });
+
+  it("still commits the deletion of a private file already in history", async () => {
+    await deletesAPrivateFileAlreadyInHistory(tmpRepo, repo);
+  });
+
+  it("does not refuse a pathspec commit with an unstaged transcript", async () => {
+    await commitsGivenPathsOnly(tmpRepo, repo);
   });
 });
 
@@ -102,4 +129,96 @@ async function isAncestorOrdering(tmpRepo: TmpRepo, repo: Repo): Promise<void> {
 
   expect(await isAncestor(tmpRepo.dir, head1, sha2)).toBe(true);
   expect(await isAncestor(tmpRepo.dir, sha2, head1)).toBe(false);
+}
+
+/** A transcript seeded in the worktree never lands, and the real work still can. */
+async function refusesSeededTranscript(
+  tmpRepo: TmpRepo,
+  repo: Repo,
+): Promise<void> {
+  const head = (await git(tmpRepo.dir, ["rev-parse", "HEAD"])).stdout.trim();
+  tmpRepo.writeFile(SEEDED_TRANSCRIPT, '{"type":"session"}\n');
+  tmpRepo.writeFile("task.txt", "work\n");
+
+  const refusal = await commitAll(repo, tmpRepo.dir, "factory: task").then(
+    () => undefined,
+    (err: unknown) => err,
+  );
+  expect(refusal).toBeInstanceOf(PrivateArtifactError);
+  expect((refusal as Error).message).toContain(SEEDED_TRANSCRIPT);
+
+  // No commit landed, so the transcript never reached history.
+  expect((await git(tmpRepo.dir, ["rev-parse", "HEAD"])).stdout.trim()).toBe(
+    head,
+  );
+  const history = (
+    await git(tmpRepo.dir, ["log", "--all", "--name-only", "--format="])
+  ).stdout;
+  expect(history).not.toContain(SEEDED_TRANSCRIPT);
+
+  // Dropping the file clears the refusal; the real work commits alone.
+  fs.rmSync(path.join(tmpRepo.dir, SEEDED_TRANSCRIPT));
+  const sha = await commitAll(repo, tmpRepo.dir, "factory: task");
+  expect(sha).toBeString();
+  const committed = (
+    await git(tmpRepo.dir, ["show", "--name-only", "--format=", sha!])
+  ).stdout;
+  expect(committed).toContain("task.txt");
+  expect(committed).not.toContain(SEEDED_TRANSCRIPT);
+}
+
+/** Every category the rule names refuses a commit, at any repo path. */
+async function refusesEveryPrivateKind(
+  tmpRepo: TmpRepo,
+  repo: Repo,
+): Promise<void> {
+  for (const rel of PRIVATE_SEEDS) {
+    tmpRepo.writeFile(rel, "raw agent io\n");
+    await expect(
+      commitAll(repo, tmpRepo.dir, `factory: ${rel}`),
+    ).rejects.toThrow(rel);
+    fs.rmSync(path.join(tmpRepo.dir, rel));
+  }
+}
+
+/** A transcript already in history stays removable: the refusal is not a trap. */
+async function deletesAPrivateFileAlreadyInHistory(
+  tmpRepo: TmpRepo,
+  repo: Repo,
+): Promise<void> {
+  const rel = "docs/legacy-transcript.jsonl";
+  tmpRepo.writeFile(rel, '{"type":"session"}\n');
+  // Seed history the way a pre-guard commit left it.
+  tmpRepo.commit("legacy: raw io");
+  fs.rmSync(path.join(tmpRepo.dir, rel));
+
+  const sha = await commitAll(repo, tmpRepo.dir, "factory: drop the archive");
+  expect(sha).toBeString();
+  const committed = (
+    await git(tmpRepo.dir, ["show", "--name-only", "--format=", sha!])
+  ).stdout;
+  expect(committed).toContain(rel);
+}
+
+/** `paths` stages only what it names: an unstaged transcript is not the commit's. */
+async function commitsGivenPathsOnly(
+  tmpRepo: TmpRepo,
+  repo: Repo,
+): Promise<void> {
+  tmpRepo.writeFile(SEEDED_TRANSCRIPT, '{"type":"session"}\n');
+  tmpRepo.writeFile("notes.md", "# notes\n");
+
+  const sha = await commitAll(repo, tmpRepo.dir, "factory: intent change", {
+    paths: ["notes.md"],
+  });
+  expect(sha).toBeString();
+  const committed = (
+    await git(tmpRepo.dir, ["show", "--name-only", "--format=", sha!])
+  ).stdout;
+  expect(committed).toContain("notes.md");
+  expect(committed).not.toContain(SEEDED_TRANSCRIPT);
+  const status = (
+    await git(tmpRepo.dir, ["status", "--porcelain", "--untracked-files=all"])
+  ).stdout;
+  expect(status).toContain(`?? ${SEEDED_TRANSCRIPT}`);
 }

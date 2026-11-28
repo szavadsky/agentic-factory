@@ -287,7 +287,13 @@ function expectScopedTasks(goal: ReturnType<typeof makeGoal>): void {
 async function expectPmScopes(
   goal: ReturnType<typeof makeGoal>,
 ): Promise<void> {
-  const store = createFolderStore(goal.goalDir, undefined, {});
+  const store = createFolderStore(
+    goal.goalDir,
+    undefined,
+    {},
+    undefined,
+    goal.recordsDir,
+  );
   const pms = (await store.listRecords()).filter(
     (record) => record.step === "pm",
   );

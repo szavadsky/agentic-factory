@@ -429,4 +429,66 @@ describe("pre-flight", () => {
   registerPreFlightPart17();
 
   registerPreFlightPart18();
+
+  registerPreFlightPart19();
+
+  registerPreFlightPart20();
 });
+
+function registerPreFlightPart19(): void {
+  it("refuses the launch when the role's only leg fails auth", async () => {
+    const f = await fixture();
+    try {
+      const fake = new FakeHarness({
+        id: "fake",
+        probe: { effort: ["low", "high", "max"] },
+        auth: (model) =>
+          model.id === "impl-b"
+            ? { ok: false, details: "401 Unauthorized: invalid api key" }
+            : { ok: true },
+      });
+      const harnesses = new Map(f.input.harnesses);
+      harnesses.set("fake", fake);
+      const err = await refusal({ ...f.input, harnesses });
+      expect(err.findings).toContainEqual({
+        file: path.join(f.repo.dir, ".factory", "run.yaml"),
+        key: "aliases.implementer-b.auth",
+        message:
+          'auth probe failed for model "impl-b" on harness "fake": 401 Unauthorized: invalid api key',
+      });
+      expect(err.findings.filter((x) => x.key.endsWith(".auth"))).toHaveLength(
+        1,
+      );
+      expect(fake.calls).toEqual([]);
+    } finally {
+      f.repo.cleanup();
+    }
+  });
+}
+
+function registerPreFlightPart20(): void {
+  it("drops a fallback leg whose auth fails and keeps the live primary", async () => {
+    const f = await fixture();
+    try {
+      const pm = f.configs.run.aliases.pm;
+      if (!pm) throw new Error("fixture has no pm alias");
+      pm.fallbacks = [{ model: "pm-backup" }];
+      const fake = new FakeHarness({
+        id: "fake",
+        probe: { effort: ["low", "high", "max"] },
+        auth: (model) =>
+          model.id === "pm-backup"
+            ? { ok: false, details: "expired credential" }
+            : { ok: true },
+      });
+      const harnesses = new Map(f.input.harnesses);
+      harnesses.set("fake", fake);
+      const result = await preflight({ ...f.input, harnesses });
+      expect(result.deadAuth.get("fake")?.has("pm-backup")).toBe(true);
+      expect(result.deadAuth.get("fake")?.has("pm")).toBe(false);
+      expect(fake.calls).toEqual([]);
+    } finally {
+      f.repo.cleanup();
+    }
+  });
+}

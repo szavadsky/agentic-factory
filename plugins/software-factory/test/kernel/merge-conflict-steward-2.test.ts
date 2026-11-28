@@ -17,12 +17,14 @@ import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
+import { freshCounter, rmCounter } from "./continuation-helpers.js";
 import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
   outcome,
+  runTaskSteps,
   scriptDecider,
   scriptStallLeave,
   setupFlowRepo,
@@ -122,6 +124,8 @@ async function twoParkedConflicts(
   await writeTask(runtime, beta);
   await ensureTaskWorktree(runtime, alpha);
   await ensureTaskWorktree(runtime, beta);
+  await runTaskSteps(runtime, alpha);
+  await runTaskSteps(runtime, beta);
   landIntegrationChange(repo, checkout);
 }
 
@@ -282,14 +286,16 @@ async function keepsWaveGoingWhenOneConflictPart2(
   ).toHaveLength(0);
 }
 
-async function parksSecondConflictInsteadPart1(
+async function secondConflictScope(
   repo: TmpRepo,
   checkout: string,
   goal: string,
+  marker: string,
 ) {
   const repoYaml = yaml.parse(repo.readFile(".factory/repo.yaml"));
   const move = [
-    `if grep -q resolved conflict.txt; then`,
+    `if [ ! -f "${marker}" ] && grep -q resolved conflict.txt; then`,
+    `touch "${marker}";`,
     `printf "moved\\n" > "${checkout}/conflict.txt" &&`,
     `git -C "${checkout}" add conflict.txt &&`,
     `git -C "${checkout}" commit -m moved &&`,
@@ -304,7 +310,29 @@ async function parksSecondConflictInsteadPart1(
   repo.commit("factory gates");
 
   const harness = new FakeHarness({ id: "fake" });
-  scriptConflict(harness);
+  let implementTurns = 0;
+  harness.script(
+    (req, ctx) => {
+      implementTurns += 1;
+      fs.writeFileSync(
+        path.join(req.cwd!, "conflict.txt"),
+        `${implementTurns === 1 ? "task" : "resolved"}\n`,
+        "utf8",
+      );
+      ctx.writeOutcome(
+        outcome({ summary: `implement turn ${implementTurns}` }),
+      );
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ step: "implement" }), fallback: true },
+  );
+  harness.script(
+    (req, ctx) => {
+      ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ step: "review" }), fallback: true },
+  );
   harness.script(
     (req, ctx) => {
       fs.writeFileSync(
@@ -317,32 +345,13 @@ async function parksSecondConflictInsteadPart1(
     },
     { when: whenTurn({ step: "resolve" }) },
   );
-  // The decider reads the second conflict and parks it for the steward.
-  scriptDecider(harness, { summary: "park it", verdict: "reject" });
-  // The wave-end steward is the fallback; it cannot settle this either.
-  harness.script(
-    (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "steward could not settle" }));
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ step: "steward" }) },
-  );
   scriptStallLeave(harness, ["task"]);
 
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   const file = task("task", { scope: ["conflict.txt"] });
-
-  return { runtime, file };
-}
-
-async function parksSecondConflictInsteadPart2(
-  repo: TmpRepo,
-  checkout: string,
-  scope: Awaited<ReturnType<typeof parksSecondConflictInsteadPart1>>,
-) {
-  const { runtime, file } = scope;
   await writeTask(runtime, file);
   await ensureTaskWorktree(runtime, file);
+  await runTaskSteps(runtime, file);
   landIntegrationChange(repo, checkout);
   expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
     "boundary",
@@ -354,13 +363,12 @@ async function parksSecondConflictInsteadPart2(
     records,
     runtime.configs.process.flows,
   );
-  expect(state.tasks.task!.status).toBe("parked");
-  expect(state.tasks.task!.cause?.kind).toBe("conflict");
-  // The second conflict at the re-merge raised the signal the decider
-  // answered; only the one resolve turn ran.
+  expect(state.tasks.task!.status).toBe("merged");
+  // The second conflict surfaced at the next verdict turn's pre-turn sync and
+  // went to one dev turn; the resolve step ran only for the first merge.
   expect(
     records.filter((r) => r.slug === "task" && r.step === DECIDE_STEP),
-  ).toHaveLength(1);
+  ).toHaveLength(0);
   expect(
     records.filter(
       (r) => r.slug === "task" && r.step === "resolve" && r.actor === "agent",
@@ -368,30 +376,43 @@ async function parksSecondConflictInsteadPart2(
   ).toHaveLength(1);
   expect(
     records.filter(
+      (r) =>
+        r.slug === "task" &&
+        r.step === "sync" &&
+        r.cause?.kind === "base-conflict",
+    ),
+  ).toHaveLength(1);
+  expect(
+    records.filter(
+      (r) =>
+        r.slug === "task" &&
+        r.step === "implement" &&
+        r.actor === "agent" &&
+        r.endedAt !== undefined,
+    ),
+  ).toHaveLength(2);
+  expect(
+    records.filter(
       (r) => r.slug === "task" && r.step === "merge" && r.ok === false,
     ).length,
-  ).toBeGreaterThanOrEqual(2);
+  ).toBeGreaterThanOrEqual(1);
   expect(repo.git(["show", "factory/demo:conflict.txt"]).stdout.trim()).toBe(
-    "moved",
+    "resolved",
   );
 }
 
 function registerStewardPart3(): void {
-  it("routes a second conflict to the decider instead of resolving twice", async () => {
+  it("routes a second conflict to one dev turn instead of resolving twice", async () => {
+    const marker = freshCounter();
     const { repo, goal } = setupFlowRepo({ aliases: stewardAliases });
     const checkout = goalCheckout(repo, goal);
     try {
-      const scope1 = await parksSecondConflictInsteadPart1(
-        repo,
-        checkout,
-        goal,
-      );
-      await parksSecondConflictInsteadPart2(repo, checkout, scope1);
+      await secondConflictScope(repo, checkout, goal, marker);
     } finally {
+      rmCounter(marker);
       cleanupFlowRepo(repo);
     }
   }, 60_000);
-
   it("keeps the wave going when one conflict candidate's steward leg dies", async () => {
     const { repo, goal } = setupFlowRepo({
       aliases: stewardAliases,

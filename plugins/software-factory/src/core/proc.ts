@@ -5,25 +5,13 @@ import { childEnv } from "./env.js";
 import { hostOs } from "./os/index.js";
 import { sandboxedSpec } from "./sandbox.js";
 import { registerChildGroup, unregisterChildGroup } from "./shutdown.js";
-import type { ProcessResult } from "./types.js";
+import type {
+  ProcessResult,
+  RunProcessOptions,
+  SandboxCommand,
+} from "./types.js";
 
-export type { ProcessResult } from "./types.js";
-
-interface RunProcessOptions {
-  cmd: string | string[];
-  cwd: string;
-  /** Names the run config allows this child to inherit; `env` values land regardless. */
-  envAllowlist?: readonly string[];
-  env?: Record<string, string>;
-  timeoutSec?: number;
-  maxOutputBytes?: number;
-  /** Written then closed; without it stdin closes at once. */
-  stdin?: string;
-  /** Aborts the child (group SIGTERM, then SIGKILL) and resolves with `aborted`. */
-  signal?: AbortSignal;
-  /** Receives the child's pid once its process group exists; not on spawn failure. */
-  onSpawn?: (pid: number) => void;
-}
+export type { ProcessResult, RunProcessOptions } from "./types.js";
 
 /** Grace period after process exit (or timeout kill) for stdio to flush. */
 const STREAM_GRACE_MS = 100;
@@ -118,14 +106,15 @@ function killGroupNow(child: ReturnType<typeof spawn>): void {
 /** The spawn spec for a string shell command or an argument array. */
 function commandSpec(
   cmd: string | string[],
+  sandbox?: SandboxCommand,
 ): { executable: string; args: string[] } | { error: string } {
   if (typeof cmd === "string") {
     const shell = hostOs().shell(cmd);
-    return sandboxedSpec(shell.executable, shell.args);
+    return sandboxedSpec(shell.executable, shell.args, sandbox);
   }
   const [executable, ...args] = cmd;
   if (executable === undefined) return { error: "Empty command array" };
-  return sandboxedSpec(executable, args);
+  return sandboxedSpec(executable, args, sandbox);
 }
 
 /** The child environment: TMPDIR overrides plus the run config's allowlist. */
@@ -402,7 +391,7 @@ export function runProcess(options: RunProcessOptions): Promise<ProcessResult> {
       durationMs: 0,
     });
   }
-  const spec = commandSpec(options.cmd);
+  const spec = commandSpec(options.cmd, options.sandbox);
   if ("error" in spec) {
     return Promise.resolve({
       code: 1,

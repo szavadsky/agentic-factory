@@ -2,7 +2,7 @@
  * Turn targeting: the alias chain (fallbacks, quota pools) and the
  * kernel/architecture boundary targets resolved from process config.
  */
-import type { Harness, ModelRef } from "../harness/types.js";
+import type { Harness, ModelRef, SessionRef } from "../harness/types.js";
 import type { ResolvedTier, TurnTarget } from "./flow-types.js";
 import { poolExhausted } from "./quota-pools.js";
 import type {
@@ -25,6 +25,35 @@ export function tierPoolKey(tier: {
     typeof tier.harness === "string" ? tier.harness : tier.harness.id;
   const modelId = typeof tier.model === "string" ? tier.model : tier.model.id;
   return `${harnessId}+${modelId}`;
+}
+
+/** Unique key for one tier leg (harness, model, effort), used for dedup and launch latching. */
+export function tierKey(tier: {
+  harness: Harness | string;
+  model: ModelRef | string;
+  effort?: string;
+}): string {
+  const harnessId =
+    typeof tier.harness === "string" ? tier.harness : tier.harness.id;
+  const modelId = typeof tier.model === "string" ? tier.model : tier.model.id;
+  return `${harnessId}\u0000${modelId}\u0000${tier.effort ?? ""}`;
+}
+
+/** Whether a non-quota failure already latched this tier leg for the current launch. */
+export function tierFailed(
+  runtime: KernelRuntime,
+  tier: Pick<ResolvedTier, "harness" | "model" | "effort">,
+): boolean {
+  return runtime.failedTiers?.has(tierKey(tier)) ?? false;
+}
+
+/** Latches one failed tier leg in memory for the current launch only. */
+export function latchFailedTier(
+  runtime: KernelRuntime,
+  tier: Pick<ResolvedTier, "harness" | "model" | "effort">,
+): void {
+  if (!runtime.failedTiers) runtime.failedTiers = new Set();
+  runtime.failedTiers.add(tierKey(tier));
 }
 
 /** The identity admission stores for one resolved tier: its harness, model and pool. */
@@ -144,6 +173,60 @@ export function noLiveTierCause(
   return `alias "${aliasName}" has no live tier: its quota pools are exhausted (${pools.join("; ")})`;
 }
 
+/** Most specific tier matching the session's harness, preferring model/effort match. */
+function findSessionTier(
+  tiers: readonly ResolvedTier[],
+  session: SessionRef,
+): ResolvedTier | undefined {
+  return (
+    tiers.find(
+      (tier) =>
+        tier.harness.id === session.harness &&
+        tier.model.id === session.model.id &&
+        (tier.effort ?? "") === (session.model.effort ?? ""),
+    ) ??
+    tiers.find(
+      (tier) =>
+        tier.harness.id === session.harness &&
+        tier.model.id === session.model.id,
+    ) ??
+    tiers.find((tier) => tier.harness.id === session.harness)
+  );
+}
+
+/**
+ * Selects live tiers for a turn: drops quota-exhausted pools first, then skips
+ * tiers latched by non-quota failures in this launch (keeping at least one live
+ * tier), and on a resumed round starts on the tier whose harness owns `session`.
+ */
+function selectChainTiers(
+  runtime: KernelRuntime,
+  chain: readonly ResolvedTier[],
+  session?: SessionRef,
+): { tiers: ResolvedTier[]; exhausted: boolean } {
+  const available = chain.filter(
+    (tier) => !poolExhausted(runtime.exhaustedPools, tierPoolKey(tier)),
+  );
+  if (available.length === 0) return { tiers: [], exhausted: true };
+  const unlatched = available.filter((tier) => !tierFailed(runtime, tier));
+  const live = unlatched.length > 0 ? unlatched : available;
+  if (!session) return { tiers: live, exhausted: false };
+  const inLive = findSessionTier(live, session);
+  if (inLive !== undefined) {
+    return { tiers: live.slice(live.indexOf(inLive)), exhausted: false };
+  }
+  const inAvailable = findSessionTier(available, session);
+  if (inAvailable === undefined) return { tiers: live, exhausted: false };
+  const matchIndex = chain.indexOf(inAvailable);
+  return {
+    tiers: [
+      inAvailable,
+      ...live.filter((tier) => chain.indexOf(tier) > matchIndex),
+    ],
+    exhausted: false,
+  };
+}
+
 /**
  * A turn target on a named alias. `resolveTurn` takes the prompt from the
  * configured step; callers that already hold it use this directly.
@@ -152,6 +235,7 @@ function targetForAlias(
   runtime: KernelRuntime,
   prompt: string,
   aliasName: string,
+  session?: SessionRef,
 ): TurnTarget {
   const alias = runtime.configs.run.aliases[aliasName];
   if (!alias)
@@ -159,11 +243,8 @@ function targetForAlias(
       `run config has no alias "${aliasName}" (needed by prompt "${prompt}")`,
     );
   const chain = resolveChain(runtime, aliasName);
-  const available = chain.filter(
-    (tier) => !poolExhausted(runtime.exhaustedPools, tierPoolKey(tier)),
-  );
-  const exhausted = available.length === 0;
-  const first = available[0] ?? chain[chain.length - 1]!;
+  const { tiers, exhausted } = selectChainTiers(runtime, chain, session);
+  const first = tiers[0] ?? chain[chain.length - 1]!;
   const offset = exhausted ? chain.length : chain.indexOf(first);
   return {
     prompt,
@@ -172,7 +253,7 @@ function targetForAlias(
     model: first.model,
     effort: first.effort,
     subscription: first.subscription,
-    tiers: available,
+    tiers,
     tierOffset: offset,
     timeouts: alias.timeouts,
     opaque: first.opaque,
@@ -188,6 +269,15 @@ interface ChainTiers {
   tiers: ResolvedTier[];
 }
 
+/** Pre-flight found the leg's credentials dead so no chain carries it. */
+function deadAuth(
+  runtime: KernelRuntime,
+  harnessId: string,
+  modelId: string,
+): boolean {
+  return runtime.deadAuth?.get(harnessId)?.has(modelId) === true;
+}
+
 /** Adds one tier unless an earlier tier already names the same harness, model and effort. */
 function pushTier(
   runtime: KernelRuntime,
@@ -198,7 +288,8 @@ function pushTier(
   effort: string | undefined,
   subscription: string | undefined,
 ): void {
-  const key = `${harnessId}\u0000${modelId}\u0000${effort ?? ""}`;
+  if (deadAuth(runtime, harnessId, modelId)) return;
+  const key = tierKey({ harness: harnessId, model: modelId, effort });
   if (out.seen.has(key)) return;
   out.seen.add(key);
   const harness = runtime.harnesses.get(harnessId);
@@ -283,6 +374,10 @@ function resolveChain(
 ): ResolvedTier[] {
   const out: ChainTiers = { seen: new Set(), tiers: [] };
   collectTiers(runtime, aliasName, [aliasName], out);
+  if (out.tiers.length === 0)
+    throw new Error(
+      `alias "${aliasName}" has no live tier after dead-auth filtering`,
+    );
   return out.tiers;
 }
 
@@ -296,10 +391,11 @@ export function resolveTurn(
   prompt: string,
   aliasName: string,
   aliasOverride?: string,
+  session?: SessionRef,
 ): TurnTarget {
   const override =
     aliasOverride && aliasOverride !== "default" ? aliasOverride : undefined;
-  return targetForAlias(runtime, prompt, override ?? aliasName);
+  return targetForAlias(runtime, prompt, override ?? aliasName, session);
 }
 
 /** A step's repair ask; absent fields stay absent so the kernel default applies. */
@@ -318,11 +414,12 @@ export function boundaryTarget(
   runtime: KernelRuntime,
   step: BoundaryStep,
   aliasOverride?: string,
+  session?: SessionRef,
 ): TurnTarget {
   const spec: TurnSpec | undefined = runtime.configs.process.boundary[step];
   if (!spec) throw new Error(`process config has no boundary step "${step}"`);
   return {
-    ...resolveTurn(runtime, spec.prompt, spec.alias, aliasOverride),
+    ...resolveTurn(runtime, spec.prompt, spec.alias, aliasOverride, session),
     ...repairFields(spec),
   };
 }
@@ -332,7 +429,10 @@ export function boundaryTarget(
  * architect boundary step's alias, so depth 2 needs no second run-config
  * alias. A missing prompt is a config defect, never a silent depth-1 turn.
  */
-export function subarchitectTarget(runtime: KernelRuntime): TurnTarget {
+export function subarchitectTarget(
+  runtime: KernelRuntime,
+  session?: SessionRef,
+): TurnTarget {
   const spec = runtime.configs.process.hierarchy?.subarchitect;
   if (!spec)
     throw new Error(
@@ -344,6 +444,7 @@ export function subarchitectTarget(runtime: KernelRuntime): TurnTarget {
       spec.prompt,
       runtime.configs.process.boundary.architect.alias,
       undefined,
+      session,
     ),
     ...repairFields(spec),
   };
@@ -358,12 +459,13 @@ export function architectureTarget(
   runtime: KernelRuntime,
   turn: "planReview" | "planReturn",
   alias: string,
+  session?: SessionRef,
 ): TurnTarget {
   const spec = runtime.configs.process.architecture[turn];
   if (!spec)
     throw new Error(`process config has no architecture ${turn} prompt`);
   return {
-    ...resolveTurn(runtime, spec.prompt, alias, undefined),
+    ...resolveTurn(runtime, spec.prompt, alias, undefined, session),
     ...repairFields(spec),
   };
 }

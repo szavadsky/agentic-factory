@@ -11,7 +11,6 @@ import { processFilePath, type configFilePaths } from "../config.js";
 import type { Finding } from "../findings.js";
 import { outcomeSchemaFor, outcomeSchemaNames } from "../outcome-schemas.js";
 import type { AliasContext } from "../preflight-aliases.js";
-import { checkAlias } from "../preflight-aliases.js";
 import { mergeSemaphoreDeclarations } from "../semaphores.js";
 import type {
   AliasConfig,
@@ -273,19 +272,11 @@ export function aliasContext(
     unavailable,
     modelCache: new Map(),
     probeCache: new Map(),
+    authCache: new Map(),
   };
 }
 
-export async function resolveAliases(
-  ctx: AliasContext,
-  aliases: Record<string, AliasConfig>,
-): Promise<void> {
-  for (const [name, alias] of Object.entries(aliases)) {
-    await checkAlias(ctx, name, alias);
-  }
-}
-
-/** Writable-root checks for the scratch worktree root and the sessions dir. */
+/** Writable-root checks for the scratch worktree root, the sessions dir and the records root. */
 export async function rootFindings(
   roots: GoalRoots,
   files: ReturnType<typeof configFilePaths>,
@@ -313,6 +304,17 @@ export async function rootFindings(
     roots.repoRoot,
     sessionsProblem,
   );
+  const recordsProblem = inside(roots.recordsRoot, roots.repoRoot)
+    ? undefined
+    : await writable(roots.recordsRoot);
+  rootFinding(
+    findings,
+    files.run,
+    "records.dir",
+    roots.recordsRoot,
+    roots.repoRoot,
+    recordsProblem,
+  );
   return findings;
 }
 
@@ -320,6 +322,7 @@ export async function baseBranchFindings(
   paths: GoalPaths,
   configs: ConfigBundle,
   files: ReturnType<typeof configFilePaths>,
+  scoped = false,
 ): Promise<{ findings: Finding[]; baseCommit?: string }> {
   const baseCommit = await resolveBaseCommit(
     paths.repoRoot,
@@ -331,7 +334,7 @@ export async function baseBranchFindings(
       {
         file: files.repo,
         key: "baseBranch",
-        message: `branch "${configs.repo.baseBranch}" does not exist`,
+        message: `branch "${configs.repo.baseBranch}" does not exist${scoped ? ` in ${paths.repoRoot}` : ""}`,
       },
     ],
   };

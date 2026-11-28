@@ -3,7 +3,7 @@ import type { ParsedCase, ParsedJunit } from "./types.js";
 
 export type { ParsedCase, ParsedJunit } from "./types.js";
 
-function isNode(
+function isJunitNode(
   value: string | XML.Node | XML.Comment | XML.ProcessingInstruction,
 ): value is XML.Node {
   return typeof value === "object" && "name" in value;
@@ -14,14 +14,14 @@ function isFailure(node: XML.Node): boolean {
 }
 
 function caseStatus(node: XML.Node): ParsedCase["status"] {
-  return node.children.some((child) => isNode(child) && isFailure(child))
+  return node.children.some((child) => isJunitNode(child) && isFailure(child))
     ? "fail"
     : "pass";
 }
 
 function hasFailure(node: XML.Node): boolean {
   return node.children.some(
-    (child) => isNode(child) && (isFailure(child) || hasFailure(child)),
+    (child) => isJunitNode(child) && (isFailure(child) || hasFailure(child)),
   );
 }
 
@@ -46,7 +46,7 @@ function collectCases(
   }
   const file = node.attributes.file || inheritedFile;
   for (const child of node.children) {
-    if (isNode(child)) collectCases(child, file, cases);
+    if (isJunitNode(child)) collectCases(child, file, cases);
   }
 }
 
@@ -60,6 +60,72 @@ export function parseJunit(xml: string): ParsedJunit {
   const cases: ParsedCase[] = [];
   collectCases(root, undefined, cases);
   return { cases, suiteFailed: hasFailure(root) };
+}
+
+/** The suite elements a report holds: bun wraps one per file in testsuites. */
+function reportSuites(root: XML.Node): XML.Node[] {
+  if (root.name === "testsuite") return [root];
+  return root.children.filter(
+    (child): child is XML.Node =>
+      isJunitNode(child) && child.name === "testsuite",
+  );
+}
+
+function suiteCases(suite: XML.Node, cases: XML.Node[]): void {
+  for (const child of suite.children) {
+    if (!isJunitNode(child)) continue;
+    if (child.name === "testcase") cases.push(child);
+    else suiteCases(child, cases);
+  }
+}
+
+/**
+ * Merges a sweep report with the retry report: the suites of the retried files
+ * are replaced by the retry's, and the root totals are recomputed.
+ */
+export function mergeJunitReports(
+  sweepXml: string,
+  retryXml: string,
+  replaced: readonly string[],
+): string {
+  const sweep = XML.parse(sweepXml, { compact: false });
+  const retry = XML.parse(retryXml, { compact: false });
+  const replacedFiles = new Set(replaced);
+  const kept = reportSuites(sweep).filter((suite) => {
+    const file = suite.attributes.file ?? suite.attributes.name;
+    return file === undefined || !replacedFiles.has(file);
+  });
+  const suites = [...kept, ...reportSuites(retry)];
+  const cases: XML.Node[] = [];
+  for (const suite of suites) suiteCases(suite, cases);
+  let failures = 0;
+  let skipped = 0;
+  for (const c of cases) {
+    const names = new Set(
+      c.children.filter(isJunitNode).map((child) => child.name),
+    );
+    if (names.has("failure") || names.has("error")) failures++;
+    if (names.has("skipped")) skipped++;
+  }
+  let assertions = 0;
+  let time = 0;
+  for (const suite of suites) {
+    assertions += Number(suite.attributes.assertions ?? 0);
+    time += Number(suite.attributes.time ?? 0);
+  }
+  const root: XML.Node = {
+    name: "testsuites",
+    attributes: {
+      ...sweep.attributes,
+      tests: String(cases.length),
+      assertions: String(assertions),
+      failures: String(failures),
+      skipped: String(skipped),
+      time: String(time),
+    },
+    children: suites.flatMap((suite) => ["\n  ", suite]),
+  };
+  return `<?xml version="1.0" encoding="UTF-8"?>\n${XML.stringify(root, null, 2)}\n`;
 }
 
 /** Files whose cases failed, in report order; empty when no report was read. */

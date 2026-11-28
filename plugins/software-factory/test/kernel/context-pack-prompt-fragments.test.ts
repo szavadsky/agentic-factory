@@ -2,6 +2,7 @@ import path from "node:path";
 import { describe, expect, it } from "bun:test";
 import {
   type ContextPackInput,
+  PACK_SECTIONS,
   renderContextPack,
 } from "../../src/kernel/context-pack.js";
 import { packageRoot } from "../../src/kernel/config.js";
@@ -20,9 +21,9 @@ function packInput(): ContextPackInput {
     checkout: "/wt/demo",
     integrationBranch: "factory/demo",
     headHash: "abcdef1234567890",
-    recordsDir: "/goal/records",
     tasksDir: "/goal/tasks",
     tasks,
+    fullSections: PACK_SECTIONS,
     state: derive(tasks, []),
     steers: [],
     setup: [],
@@ -82,5 +83,25 @@ describe("context pack prompt fragments", () => {
     expect(pack).not.toContain(
       "## Debt register (open debt-kind concerns; own one by citing its id in a plan bullet, or close it with `debtClosed: [{id, reason}]`)",
     );
+  });
+
+  it("renders a collapsed section's heading through the supplied prompt library", () => {
+    const library = loadPromptLibrary({
+      builtinDir: path.join(packageRoot, "prompts"),
+      overrides: { "pack-debt-register": "## Custom debt register" },
+    });
+    const pack = renderContextPack(
+      {
+        ...packInput(),
+        dataPath: "/goal/data.json",
+        fullSections: PACK_SECTIONS.filter((section) => section !== "debts"),
+      },
+      library,
+    );
+    expect(pack).toContain("## Custom debt register");
+    expect(pack).not.toContain(
+      "## Debt register (open debt-kind concerns; own one by citing its id in a plan bullet, or close it with `debtClosed: [{id, reason}]`)",
+    );
+    expect(pack).toContain("(#debts)");
   });
 });

@@ -12,6 +12,7 @@
       "test/**",
       "prompts/**",
       "!prompts/subarchitect-agent.md",
+      "!prompts/repo-worktrees.md",
       "scripts/**",
       "*.json",
       "*.ts",

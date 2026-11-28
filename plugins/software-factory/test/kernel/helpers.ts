@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import path from "node:path";
+import yaml from "yaml";
 import { formatCause, readCause } from "../../src/kernel/cause.js";
 import { frontClassTypesVar } from "../../src/kernel/front.js";
 import { taskTypesVar } from "../../src/kernel/prompt-schema.js";
@@ -11,6 +14,23 @@ import type {
   TaskTypeDefinition,
   TurnSpec,
 } from "../../src/kernel/types.js";
+
+/**
+ * The goal directory behind a turn's outcome path. The records marker written
+ * at layout time names it; an older `<goal>/records/<record>/` layout falls
+ * back to the records directory's parent.
+ */
+export function goalDirOfOutcome(outcomePath: string): string {
+  const recordsDir = path.dirname(path.dirname(outcomePath));
+  const marker = path.join(recordsDir, "goal.yaml");
+  if (fs.existsSync(marker)) {
+    const doc = yaml.parse(fs.readFileSync(marker, "utf8")) as {
+      goalDir?: unknown;
+    };
+    if (typeof doc?.goalDir === "string") return doc.goalDir;
+  }
+  return path.dirname(recordsDir);
+}
 
 /**
  * A typed cause fixture from the text a record would carry: the same mapping
@@ -46,7 +66,7 @@ export const TEST_BOUNDARY: Record<BoundaryStep, TurnSpec> = {
   packprep: {
     prompt: "pack-preparer",
     alias: "pack-preparer",
-    deliverable: "pack briefs",
+    deliverable: "pack section list",
   },
   plancheck: {
     prompt: "plan-checker",
@@ -114,6 +134,15 @@ export const SHIPPED_TASK_TYPES: Record<string, TaskTypeDefinition> = {
     promote: false,
     useWhen:
       "a delivery that needs browser tests — implementer, a browser acceptance turn, then QA and review",
+  },
+  noqa: {
+    flow: "noqa",
+    kind: "development",
+    schema: "outcome",
+    nogit: false,
+    promote: false,
+    useWhen:
+      "docs-only work with no functional changes — implementer and reviewer without QA, escalation allowed",
   },
   promote: {
     flow: "spike",

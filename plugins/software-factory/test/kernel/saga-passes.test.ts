@@ -405,7 +405,13 @@ function registerSagaPassOrder(): void {
 
       await expectLaunch(0, goal.repo, ctx.harness, 3);
 
-      const store = createFolderStore(goal.goalDir, undefined, {});
+      const store = createFolderStore(
+        goal.goalDir,
+        undefined,
+        {},
+        undefined,
+        goal.recordsDir,
+      );
       const records = await store.listRecords();
       // First: top-down only. Middle: checkers and reports bottom-to-top, the
       // top turn, then the top's chosen subset downward. Done: no direction.

@@ -6,14 +6,27 @@
 import { recordedConcernId } from "../core/concerns.js";
 import { indexDismissals, isConcernDismissed } from "./concern-dismissal.js";
 import { DECIDE_STEP } from "./pending-signal.js";
-import { formatFixDispositions } from "./record.js";
+import { bySeq, formatFixDispositions } from "./record.js";
 import { isVerdictStep } from "./review.js";
 import type { FlowDefinition, StepRecord, TaskState } from "./types.js";
 
-export function bySeq(a: StepRecord, b: StepRecord): number {
-  return a.seq - b.seq || a.startedAt.localeCompare(b.startedAt);
+/** The step's ended agent sessions for this task, oldest first. */
+export function resumePriors(
+  records: readonly StepRecord[],
+  slug: string,
+  stepId: string,
+): StepRecord[] {
+  return records
+    .filter(
+      (r) =>
+        r.slug === slug &&
+        r.actor === "agent" &&
+        r.endedAt &&
+        r.session &&
+        r.step === stepId,
+    )
+    .sort(bySeq);
 }
-
 export function lastReview(
   records: StepRecord[],
   slug: string,

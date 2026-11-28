@@ -1,0 +1,175 @@
+import { describe, expect, it } from "bun:test";
+import fs from "node:fs";
+import path from "node:path";
+import {
+  FakeHarness,
+  type FakeTurnHandler,
+  fakeTurnResult,
+} from "../../src/harness/fake/index.js";
+import { derive } from "../../src/kernel/derive.js";
+import type { ArtifactStore, KernelRuntime } from "../../src/kernel/types.js";
+import { expectDispatch } from "./e2e-helpers.js";
+import {
+  digestScoutTurn,
+  digestSteerId,
+  goalStore,
+  outcome,
+  queueDigestSteer,
+} from "./resume-helpers.js";
+import {
+  checkerTurn,
+  interruptedAfterAlpha,
+  queueTask,
+} from "./resume-repair-helpers.js";
+import { whenTurn } from "./s2-helpers.js";
+
+/** The digest-steer turn that files beta-2 and repoints gamma's dep. */
+function digestRepairHandler(
+  taskDir: string,
+  onPrompt: (req: Parameters<FakeTurnHandler>[0]) => void,
+): FakeTurnHandler {
+  return (req, ctx) => {
+    onPrompt(req);
+    const id = digestSteerId(req);
+    fs.writeFileSync(
+      path.join(taskDir, "beta-2.md"),
+      [
+        "---",
+        "slug: beta-2",
+        "title: Create beta",
+        "kind: task",
+        "flow: implement-review",
+        "deps: []",
+        "scope: [beta.txt]",
+        `source: "steer: ${id}"`,
+        "---",
+        "",
+        "Create beta.txt. This continues the quarantined beta file.",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    const gamma = fs.readFileSync(path.join(taskDir, "gamma.md"), "utf8");
+    fs.writeFileSync(
+      path.join(taskDir, "gamma.md"),
+      gamma.replace("deps: [beta]", "deps: [beta-2]"),
+      "utf8",
+    );
+    ctx.writeOutcome(
+      outcome({
+        summary: `digest steer ${id}: beta's file was quarantined`,
+        steerRoutes: [
+          {
+            steer: id,
+            route: "task",
+            answer: "beta-2 continues beta; gamma now waits on beta-2",
+          },
+        ],
+      }),
+    );
+    return fakeTurnResult(req);
+  };
+}
+
+/** Queues the repaired resume: digest steer, digest scout, tasks, done. */
+function scriptRepairSecondLaunch(
+  second: FakeHarness,
+  taskDir: string,
+  goalDir: string,
+  onPmDigest: (saw: boolean) => void,
+): void {
+  queueDigestSteer(
+    second,
+    digestRepairHandler(taskDir, (req) => {
+      onPmDigest(req.prompt.includes("digest-scout-marker"));
+    }),
+  );
+  second.script(digestScoutTurn(goalDir, 1), {
+    when: whenTurn({ step: "digest" }),
+  });
+  queueTask(second, "beta-2", "beta.txt");
+  queueTask(second, "gamma", "gamma.txt");
+  queueTask(second, "delta", "delta.txt");
+  second.script(checkerTurn("architect"), {
+    when: whenTurn({ step: "plancheck" }),
+  });
+  second.script((req, ctx) => {
+    ctx.writeOutcome(outcome({ summary: "goal met", decision: "done" }));
+    return fakeTurnResult(req);
+  });
+}
+
+/** Asserts the repaired resume kept one PM repair turn and landed everything. */
+async function expectRepairedResume(
+  store: ArtifactStore,
+  records: Awaited<ReturnType<KernelRuntime["store"]["listRecords"]>>,
+  state: ReturnType<typeof derive>,
+  pmSawDigest: boolean,
+): Promise<void> {
+  // The resume ran the digest and handed it to the PM; no architect turn
+  // joined the resumed iteration.
+  expect(pmSawDigest).toBe(true);
+  expect(
+    records.filter((r) => r.step === "digest" && r.iteration === 1),
+  ).toHaveLength(1);
+  expect(
+    records.filter(
+      (r) => r.actor === "agent" && r.step === "architect" && r.iteration === 1,
+    ).length,
+  ).toBe(1);
+  // One PM repair turn (the digest steer turn) on top of the first launch's
+  // derive PM turn. The checker runs before the architect consult even
+  // though no open work remained.
+  expect(
+    records.filter(
+      (r) => r.actor === "agent" && r.step === "pm" && r.iteration === 1,
+    ),
+  ).toHaveLength(2);
+  const repair = records.find(
+    (r) => r.step === "steer-routes" && r.iteration === 1,
+  );
+  expect(repair).toBeDefined();
+  expect(records.filter((r) => r.step === "plancheck")).toHaveLength(1);
+  // Dispatch continued: the repaired continuation and its dependents landed.
+  expect(state.tasks["beta-2"]!.status).toBe("merged");
+  expect(state.tasks.gamma!.status).toBe("merged");
+  expect(state.tasks.delta!.status).toBe("merged");
+  expect(state.tasks.beta).toBeUndefined();
+  expect((await store.readTask("beta-2"))!.source).toMatch(/^steer: digest-1-/);
+  expect((await store.readTask("gamma"))!.deps).toEqual(["beta-2"]);
+  expect(state.goal).toBe("done");
+}
+
+describe("resume repair — nothing dispatchable", () => {
+  it("repairs a damaged task file with one PM turn and dispatch continues", async () => {
+    const { repo, goalDir, taskDir } = await interruptedAfterAlpha();
+    try {
+      // A damaged task file: the store quarantines beta at launch, so gamma's
+      // dep can never land and the resumed iteration has nothing dispatchable.
+      fs.writeFileSync(
+        path.join(taskDir, "beta.md"),
+        "not a task file\n",
+        "utf8",
+      );
+
+      const second = new FakeHarness({ id: "fake" });
+      let pmSawDigest = false;
+      scriptRepairSecondLaunch(second, taskDir, goalDir, (saw) => {
+        pmSawDigest = saw;
+      });
+
+      await expectDispatch(
+        0,
+        ["run", "--repo", repo.dir, "--goal", "demo", "--iterations", "3"],
+        { harnesses: { fake: second } },
+      );
+
+      const store = goalStore(goalDir);
+      const records = await store.listRecords();
+      const state = derive(await store.listTasks(), records);
+      await expectRepairedResume(store, records, state, pmSawDigest);
+    } finally {
+      repo.cleanup();
+    }
+  }, 120_000);
+});

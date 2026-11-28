@@ -174,6 +174,30 @@ describe("duplicate helper check", () => {
     expect(problems[0]).toContain("src/beta.ts");
   });
 
+  it("reports the same helper name when the bodies differ", () => {
+    write(
+      "src/alpha.ts",
+      "export const copied = (value: number): number => value + 1;\n",
+    );
+    write(
+      "src/beta.ts",
+      "export const copied = (value: string): string => value.trim();\n",
+    );
+
+    const problems = duplicateHelperProblems(root);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain('duplicated helper name "copied"');
+    expect(problems[0]).toContain("src/alpha.ts");
+    expect(problems[0]).toContain("src/beta.ts");
+  });
+
+  it("does not report a script entry point", () => {
+    write("scripts/alpha.ts", "function main(): number {\n  return 0;\n}\n");
+    write("scripts/beta.ts", "function main(): number {\n  return 1;\n}\n");
+
+    expect(duplicateHelperProblems(root)).toEqual([]);
+  });
+
   it("leaves distinct helpers alone", () => {
     write(
       "src/alpha.ts",
@@ -204,6 +228,34 @@ describe("lint gate", () => {
     expect(output).toContain("duplicated paragraph across");
     expect(output).toContain("alpha.md");
     expect(output).toContain("beta.md");
+  });
+
+  it("fails on a helper name two source files both define", () => {
+    stubBinaries();
+    write(
+      MANIFEST,
+      JSON.stringify({ name: "demo-plugin", skills: "./skills/" }),
+    );
+    write(
+      "skills/run-factory/SKILL.md",
+      "---\nname: run-factory\ndescription: Run it.\n---\n",
+    );
+    write(
+      "src/alpha.ts",
+      "export function copied(value: number): number {\n  return value + 1;\n}\n",
+    );
+    write(
+      "src/beta.ts",
+      "export function copied(value: number): number {\n  return value - 1;\n}\n",
+    );
+
+    const result = runLint();
+    const output = `${result.stdout}${result.stderr}`;
+
+    expect(result.status).toBe(1);
+    expect(output).toContain('duplicated helper name "copied"');
+    expect(output).toContain("src/alpha.ts");
+    expect(output).toContain("src/beta.ts");
   });
 
   it("passes when the prompt inventory and the source are clean", () => {

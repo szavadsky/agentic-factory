@@ -12,7 +12,7 @@ import type {
   SignalResume,
   TerminalFact,
 } from "./derive-types.js";
-import { DECIDE_STEP } from "./pending-signal.js";
+import { DECIDE_STEP, decideCallLimit } from "./pending-signal.js";
 import { countLaunch, emptyLaunches, isAcceptanceStep } from "./review.js";
 import type { FlowStep, PendingSignal, StepRecord } from "./types.js";
 
@@ -44,6 +44,7 @@ export function createReduceState(
     creationAdvance: null,
     seenCountedTurn: false,
     turns: 0,
+    decideCalls: 0,
     resolveRan: false,
     pendingSignal: null,
     signalResume: null,
@@ -113,4 +114,25 @@ export function raisePendingSignal(
   state.pendingSignal = signal;
   state.signalResume = resume;
   state.phase = DECIDE_STEP;
+}
+
+/**
+ * Bounds the decide turn: once the decider has spent its call limit and the
+ * signal is still pending, park instead of letting the turn repeat forever.
+ */
+export function settleDecideBound(
+  context: ReduceContext,
+  state: ReduceState,
+): void {
+  const signal = state.pendingSignal;
+  if (!signal || state.park || state.terminal) return;
+  const limit = decideCallLimit(context.flow);
+  if (state.decideCalls < limit) return;
+  state.park = makeCause(
+    signal.kind,
+    `${signal.evidence}; the decider spent its ${limit} calls`,
+  );
+  state.pendingSignal = null;
+  state.signalResume = null;
+  state.phase = "parked";
 }

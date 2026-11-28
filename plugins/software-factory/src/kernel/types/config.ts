@@ -23,6 +23,7 @@ import type { StallDecision } from "./outcome.js";
 import type { ArtifactStore } from "./records.js";
 import type { CauseKind } from "./state.js";
 import type { TaskTypeDefinition } from "./tasks.js";
+import type { InfraHandling } from "../infra-types.js";
 
 /** A repo-declared regex over a gate log for a tool that emits no report. */
 export interface GateRegex {
@@ -124,12 +125,16 @@ export type ParkRoutes = Partial<Record<CauseKind, ParkRouteConfig>>;
 
 export interface RepoConfig {
   baseBranch: string;
+  /** Repo-relative repo XML manifest naming the project's repos; absent is the one-repo project. */
+  manifest?: string;
   /** Goal directories live at <repo>/<artifactRoot>/<goal> unless a backend names another root. */
   artifactRoot: string;
   /** How artifacts are stored; absent reads as the plain folder backend. */
   artifacts?: ArtifactBackendConfig;
   identity?: { name: string; email: string };
   setup: string[];
+  /** Commands the kernel runs when a dev turn raises a goal-branch CI/CD concern. */
+  devPipeline?: string[];
   gates: GateConfig[];
   /** Named semaphores this layer declares; names are global across layers. */
   semaphores?: SemaphoreDeclaration[];
@@ -159,6 +164,11 @@ export interface ProcessConfig {
   taskTypes: Record<string, TaskTypeDefinition>;
   /** Named semaphores this layer declares: flow-step and agent limits. */
   semaphores?: SemaphoreDeclaration[];
+  /**
+   * Step ids whose sandboxed turns read the kernel records root read-only;
+   * every other turn sees no records under it.
+   */
+  recordsGrant?: string[];
   /** Each kernel boundary step's prompt and alias; pre-flight requires these aliases. */
   boundary: Record<BoundaryStep, TurnSpec>;
   /** The goal-start step sequence: the branch first, the classifier, then extra steps. */
@@ -178,8 +188,9 @@ export interface ProcessConfig {
   /** Wasted turns of one cause across iterations at or above which the pack proposes a spike; defaults to 2. */
   wasteSpikeThreshold?: number;
   calibration?: string;
+  /** Process-layer prompt overlay dir; relative paths resolve from the repo root. */
   promptsDir?: string;
-  presets?: Record<string, { calibration: string }>;
+  presets?: Record<string, { calibration?: string }>;
 }
 
 /** One fallback tier: another alias's whole ladder, or a model with its own effort (never inherited). */
@@ -251,7 +262,7 @@ export interface HarnessConfig {
 
 export interface RunConfig {
   aliases: Record<string, AliasConfig>;
-  /** One predefined process-level wrapper every child of this run starts in. */
+  /** Base sandbox wrapper applied per turn to harness spawns; git and gates run unwrapped. */
   sandbox?: SandboxCommand;
   /** Harness id -> adapter binding, binary override or opaque options. */
   harnesses?: Record<string, HarnessConfig>;
@@ -276,18 +287,29 @@ export interface RunConfig {
     resumeAttempts?: number;
     turns?: number;
     wallMinutes?: number;
+    /** Optional launch USD bound across iterations. */
+    usd?: number;
     /** Optional USD brake: crossing it drains the iteration. */
     iterationUsd?: number;
+    /** Optional launch bound on subscription-backed agent calls. */
+    subscriptionUse?: number;
     /** Per-turn wall bound in minutes; caps the alias wall timeout. */
     turnMinutes?: number;
     /** Per-iteration wall bound in minutes; folds into `iterationWallMs`. */
     iterationMinutes?: number;
+    /** Seconds between retries in wait-and-retry infra mode. */
+    infraRetrySeconds?: number;
     /** Stable-window an inbox steer waits before it interrupts a running turn, in seconds. */
     steerDebounceSeconds?: number;
     /** Minimum free bytes in the temporary directory. */
     minTmpFreeBytes?: number;
   };
   sessions: { dir: string; keepRuns: number; retention: CacheTtl };
+  /**
+   * Kernel records root; empty resolves to `<worktreeRoot>/.records`, and a
+   * configured root gets the repository id appended.
+   */
+  records: { dir: string };
   /**
    * Quota-pool cooldown: a quota stop's stated reset sets the pool's skip
    * window, capped by `maxResetMinutes` when set; without a stated reset the
@@ -306,8 +328,14 @@ export interface RunConfig {
   /** Cheap model pinned for architect subagents. */
   scouts?: { model: string; effort?: string };
   preset?: string;
+  /** Run-layer prompt overlay dir; relative paths resolve from the repo root. */
+  promptsDir?: string;
   /** Directional harness edges across which a session may be resumed. */
   portability?: { from: string; to: string }[];
+  /** Launch infra mode: stop immediately or wait and retry. */
+  onInfra?: "stop" | "wait-and-retry";
+  /** Optional stop-file path override; defaults to `<goalDir>/STOP`. */
+  stopFile?: string;
 }
 
 /** Absolute paths of the three layers, for findings that must name the file. */
@@ -333,21 +361,63 @@ export interface GoalRoots {
   repoRoot: string;
   worktreeRoot: string;
   sessionsDir: string;
+  /** Kernel record root, outside the repository and the agents' artifact tree. */
+  recordsRoot: string;
 }
 
 export interface GoalPaths extends GoalRoots {
   goalDir: string;
+  /** Kernel record directory: <recordsRoot>/<goal>, never under goalDir. */
+  recordsDir: string;
   goalCheckout: string;
   integrationBranch: string;
   /** The resolved artifact backend and the root holding every goal. */
   artifacts: ArtifactLocation;
 }
 
+/**
+ * Legs whose live auth probe failed or could not answer, keyed by harness id
+ * then model id; pre-flight drops them from every chain.
+ */
+export type DeadAuthLegs = ReadonlyMap<string, ReadonlySet<string>>;
+
+/** The adjudication surfaces an infra incident can come from. */
+export type InfraIncidentSource = "checks" | "merge-checks" | "goal-head";
+
+/** One infra incident whose prescribed handling the kernel already executed. */
+export interface InfraIncidentApplication {
+  /** Source, slug, gate names and cause: the same incident keeps this id. */
+  id: string;
+  handling: InfraHandling;
+  source: InfraIncidentSource;
+  slug?: string;
+  gates: string[];
+  cause: string;
+  at: string;
+}
+
+/**
+ * The goal's infra handling state, kept under the kernel records root: an
+ * incident that already spent its handling escalates on its next occurrence,
+ * `ignore` keeps its gates advisory for the rest of the goal, and
+ * `stop-task-types` keeps its types out of dispatch.
+ */
+export interface InfraHandlingState {
+  incidents: InfraIncidentApplication[];
+  advisoryGates: Set<string>;
+  blockedTaskTypes: Set<string>;
+}
+
 /** Everything a boundary or flow step needs; built once by the launch. */
 export interface KernelRuntime {
   paths: GoalPaths;
   configs: ConfigBundle;
+  /** The manifest repo: its goal paths are `paths`, and it is `repos[0]` and `repoPaths[0]`. */
   repo: Repo;
+  /** Every repo the manifest names, the manifest repo first. */
+  repos: readonly Repo[];
+  /** Each repo's goal paths, aligned with `repos`; `repoPaths[0]` is `paths`. */
+  repoPaths: readonly GoalPaths[];
   store: ArtifactStore;
   harnesses: ReadonlyMap<string, Harness>;
   prompts: PromptLibrary;
@@ -359,6 +429,27 @@ export interface KernelRuntime {
    * goal skips the pool before a stored reset and probes a due one once.
    */
   exhaustedPools: Map<string, PoolReset>;
+  /**
+   * Tier keys (`harness\0model\0effort`) latched by a non-quota infra failure
+   * during this launch. Per-launch only (never written to disk): later turns
+   * start on the fallback, while a resumed round still keeps the harness that
+   * owns its session.
+   */
+  failedTiers?: Set<string>;
+  /**
+   * Persisted goal-scoped infra decisions: spent incidents, advisory gates and
+   * blocked task types; absent before a handling state exists.
+   */
+  infraHandling?: InfraHandlingState;
+  /**
+   * Legs chain resolution drops because their live auth probe failed or could
+   * not answer.
+   */
+  deadAuth?: DeadAuthLegs;
   /** Price cache and fetcher; undefined means the shared cache plus network. */
   priceSource?: PriceSource;
+  /** Resolved stop-file path; absent defaults to `<goalDir>/STOP`. */
+  stopFile?: string;
+  /** Launch-bound clock; defaults to Date.now. */
+  now?: () => number;
 }

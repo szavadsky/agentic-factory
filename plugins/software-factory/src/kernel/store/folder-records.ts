@@ -2,8 +2,10 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { isENOENT } from "../../core/fs.js";
 import { readYaml, writeYamlAtomic } from "../../core/records/io.js";
 import { readCause } from "../cause.js";
+import { keepsTestRuntimes, withoutTestRuntimes } from "../test-runtimes.js";
 import type {
   RecordDir,
   RecordedOutcome,
@@ -15,7 +17,7 @@ import type {
   TurnRecord,
 } from "../types.js";
 import { migrateStallRoutes } from "../types/outcome.js";
-import { FolderStoreCore, isENOENT } from "./folder-core.js";
+import { FolderStoreCore } from "./folder-core.js";
 
 const RECORD_DIR = /^(\d{5})-/;
 
@@ -90,17 +92,9 @@ export function recordDirName(seq: number, meta: RecordStart): string {
   return `${String(seq).padStart(5, "0")}-i${meta.iteration}${slug}-${meta.step}-r${meta.round}`;
 }
 
-/**
- * Goal-relative directories of records whose `end.yaml` commits them. Their
- * files are history: a stale writer's path there is never a turn's breach.
- */
-export function sealedRecordDirs(records: readonly StepRecord[]): Set<string> {
-  const dirs = new Set<string>();
-  for (const record of records) {
-    if (record.endedAt !== undefined)
-      dirs.add(`records/${recordDirName(record.seq, record)}`);
-  }
-  return dirs;
+/** One record's goal-relative directory. */
+export function recordPath(record: StepRecord): string {
+  return `records/${recordDirName(record.seq, record)}`;
 }
 
 /** The files the store owns in a record directory; nothing else is a record. */
@@ -216,22 +210,47 @@ export class FolderRecordStore extends FolderStoreCore {
     return path.join(this.recordsDir, recordDirName(record.seq, record));
   }
 
-  private async recordDirs(): Promise<RecordDir[]> {
-    let entries: fs.Dirent[];
+  /**
+   * Reads `this.recordsDir`, falling back read-only to `<goalDir>/records` when
+   * the records root has not been created yet (an unmigrated pre-split goal or
+   * fixture queried by `status`, `stats`, or `records`).
+   */
+  private async readRecordRoot(): Promise<{
+    dir: string;
+    entries: fs.Dirent[];
+  } | null> {
     try {
-      entries = await fs.promises.readdir(this.recordsDir, {
-        withFileTypes: true,
-      });
+      return {
+        dir: this.recordsDir,
+        entries: await fs.promises.readdir(this.recordsDir, {
+          withFileTypes: true,
+        }),
+      };
     } catch (err) {
-      if (isENOENT(err)) return [];
+      if (!isENOENT(err)) throw err;
+    }
+    const legacy = path.join(this.goalDir, "records");
+    if (path.resolve(legacy) === path.resolve(this.recordsDir)) return null;
+    try {
+      return {
+        dir: legacy,
+        entries: await fs.promises.readdir(legacy, { withFileTypes: true }),
+      };
+    } catch (err) {
+      if (isENOENT(err)) return null;
       throw err;
     }
-    return entries
+  }
+
+  private async recordDirs(): Promise<RecordDir[]> {
+    const root = await this.readRecordRoot();
+    if (!root) return [];
+    return root.entries
       .filter((entry) => entry.isDirectory())
       .map((entry) => entry.name)
       .sort()
       .map((name) => {
-        const dir = path.join(this.recordsDir, name);
+        const dir = path.join(root.dir, name);
         return {
           name,
           path: dir,
@@ -289,9 +308,15 @@ export class FolderRecordStore extends FolderStoreCore {
     const finish = async (end: RecordEnd): Promise<StepRecord> => {
       // A kernel-owned rewrite reopens a sealed record and seals it again.
       await unsealRecord(dir);
+      // Per-test runtime maps are kept only for steps that run tests.
+      const settledEnd =
+        keepsTestRuntimes(started.step) || !end.checks
+          ? end
+          : { ...end, checks: withoutTestRuntimes(end.checks) };
       try {
-        if (end.outcome) await writeYamlAtomic(outcomePath, end.outcome);
-        const ended = { ...end, endedAt: new Date().toISOString() };
+        if (settledEnd.outcome)
+          await writeYamlAtomic(outcomePath, settledEnd.outcome);
+        const ended = { ...settledEnd, endedAt: new Date().toISOString() };
         await writeYamlAtomic(path.join(dir, "end.yaml"), ended);
         return { ...started, ...ended };
       } finally {
@@ -316,19 +341,12 @@ export class FolderRecordStore extends FolderStoreCore {
   }
 
   async listRecords(): Promise<StepRecord[]> {
-    let entries: fs.Dirent[];
-    try {
-      entries = await fs.promises.readdir(this.recordsDir, {
-        withFileTypes: true,
-      });
-    } catch (err) {
-      if (isENOENT(err)) return [];
-      throw err;
-    }
+    const root = await this.readRecordRoot();
+    if (!root) return [];
     const records: StepRecord[] = [];
-    for (const entry of entries) {
+    for (const entry of root.entries) {
       if (!entry.isDirectory()) continue;
-      const dir = path.join(this.recordsDir, entry.name);
+      const dir = path.join(root.dir, entry.name);
       const cached = sealedRecords.get(recordCacheKey(dir));
       if (cached) {
         records.push(cached);

@@ -141,6 +141,19 @@ async function prepareMerge(
     allowFail: true,
   });
   if (merge.code === 0) {
+    const inFlight = await git(
+      wtPath,
+      ["rev-parse", "--verify", "--quiet", "MERGE_HEAD"],
+      { allowFail: true },
+    );
+    if (inFlight.code !== 0) {
+      // The branch already contains the head a pre-check sync merged: a
+      // conflict candidate is already merged, while a red-after-merge
+      // candidate still hands its branch to the repair turn.
+      if (candidate.kind === "red-after-merge")
+        return { before, conflicts: [] };
+      return { before, result: { ok: true, agentTurn: false, session } };
+    }
     const committed = await commitMerge(runtime, task, wtPath);
     if (!committed.ok) {
       await abortMerge(wtPath);

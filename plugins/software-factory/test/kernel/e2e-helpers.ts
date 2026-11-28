@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { dispatch } from "../../src/cli/dispatch.js";
+import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import {
   FakeHarness,
   type FakeTurnHandler,
@@ -12,7 +13,7 @@ import {
 import { derive } from "../../src/kernel/derive.js";
 import type { PriceSource } from "../../src/kernel/openrouter.js";
 import { createFolderStore } from "../../src/kernel/store.js";
-import type { State } from "../../src/kernel/types.js";
+import type { ArtifactStore, State } from "../../src/kernel/types.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { scriptKernelRoleFallbacks } from "./fake-defaults.js";
@@ -20,6 +21,7 @@ import { scriptKernelRoleFallbacks } from "./fake-defaults.js";
 export interface E2EGoal {
   repo: TmpRepo;
   goalDir: string;
+  recordsDir: string;
   planPath: string;
   tasksDir: string;
 }
@@ -88,9 +90,15 @@ export function makeGoal(opts: GoalOptions = {}): E2EGoal {
       "utf8",
     );
   }
+  const recordsDir = resolveGoalPaths(
+    loadConfigs(repo.dir),
+    repo.dir,
+    "demo",
+  ).recordsDir;
   return {
     repo,
     goalDir,
+    recordsDir,
     planPath: path.join(goalDir, "plan.md"),
     tasksDir: path.join(goalDir, "tasks"),
   };
@@ -203,6 +211,41 @@ export function pmScopeOf(
   return match?.[1] ?? "goal";
 }
 
+/** A goal store reading the records root the goal fixture resolved. */
+export function storeOf(goal: E2EGoal): ArtifactStore {
+  return createFolderStore(
+    goal.goalDir,
+    undefined,
+    {},
+    undefined,
+    goal.recordsDir,
+  );
+}
+
+/** The records root a goal directory resolves to under its repository config. */
+export function recordsDirForGoal(goalDir: string): string | undefined {
+  let dir = path.resolve(goalDir);
+  while (true) {
+    if (
+      fs.existsSync(path.join(dir, ".factory", "repo.yaml")) ||
+      fs.existsSync(path.join(dir, ".git"))
+    ) {
+      try {
+        return resolveGoalPaths(
+          loadConfigs(dir),
+          dir,
+          path.basename(path.resolve(goalDir)),
+        ).recordsDir;
+      } catch {
+        return undefined;
+      }
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) return undefined;
+    dir = parent;
+  }
+}
+
 export function cleanup(goal: E2EGoal): void {
   const worktreeRoot = path.resolve(
     goal.repo.dir,
@@ -214,8 +257,17 @@ export function cleanup(goal: E2EGoal): void {
   fs.rmSync(worktreeRoot, { recursive: true, force: true });
 }
 
-export async function stateOf(goalDir: string): Promise<State> {
-  const store = createFolderStore(goalDir, undefined, {});
+export async function stateOf(
+  goalDir: string,
+  recordsDir?: string,
+): Promise<State> {
+  const store = createFolderStore(
+    goalDir,
+    undefined,
+    {},
+    undefined,
+    recordsDir ?? recordsDirForGoal(goalDir),
+  );
   return derive(await store.listTasks(), await store.listRecords());
 }
 

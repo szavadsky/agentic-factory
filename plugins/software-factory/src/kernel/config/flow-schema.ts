@@ -2,7 +2,6 @@
 
 import { z } from "zod";
 import { dagEdges } from "../dag.js";
-
 import type {
   ArchitectureFlow,
   BoundaryStep,
@@ -16,6 +15,7 @@ import {
   BUILTIN_INGESTION_IDS,
   FLOW_PARITIES,
 } from "../types.js";
+import { followUpSchema } from "./follow-up-schema.js";
 
 const ingestionClassSchema = z.enum(["trivial", "task", "bigger"]);
 
@@ -111,32 +111,6 @@ export const turnSchema = z
   })
   .strict();
 
-export const followUpSchema = z
-  .object({
-    mode: z
-      .enum(["same-session", "de-novo", "different-model"])
-      .default("same-session"),
-    alias: z.string().min(1).optional(),
-    /** Resume the step's last session across a model switch when portable. */
-    keepSession: z.boolean().optional(),
-  })
-  .strict()
-  .refine(
-    (followUp) => followUp.mode !== "different-model" || !!followUp.alias,
-    {
-      message: "a different-model follow-up needs an alias",
-      path: ["alias"],
-    },
-  )
-  .refine(
-    (followUp) =>
-      followUp.keepSession === undefined || followUp.mode === "different-model",
-    {
-      message: "keepSession needs a different-model follow-up",
-      path: ["keepSession"],
-    },
-  );
-
 /** One flow step; `review` marks the step that consumes a review round. */
 export const flowStepSchema = z
   .object({
@@ -210,10 +184,19 @@ export const flowStepSchema = z
 /** Step ids the flow vocabulary reserves; never usable as `after` targets. */
 const RESERVED_STEP_IDS = new Set(["checks", "decide", "resolve"]);
 
+/** The decide turn's own budget: change requests it honors before its last call; absent defaults to two. */
+const decideSchema = z
+  .object({
+    changeRequests: z.number().int().nonnegative(),
+  })
+  .strict();
+
 /** A flow's raw shape: the step list every refinement reads. */
 const flowBaseSchema = z
   .object({
     steps: z.array(flowStepSchema).min(1),
+    /** Flow-level decide bound; absent leaves each step's own limit in place. */
+    decide: decideSchema.optional(),
   })
   .strict();
 
@@ -386,6 +369,7 @@ export const architectureFlowStepSchema = z
     repairPrompt: z.string().min(1).optional(),
     unfinishedPrompt: z.string().min(1).optional(),
     deliverable: z.string().min(1).optional(),
+    preparesPack: z.boolean().optional(),
   })
   .strict()
   .refine(
@@ -408,10 +392,11 @@ export const architectureFlowStepSchema = z
         step.alias === undefined &&
         step.repairPrompt === undefined &&
         step.unfinishedPrompt === undefined &&
-        step.deliverable === undefined),
+        step.deliverable === undefined &&
+        step.preparesPack === undefined),
     {
       message:
-        "a built-in architect flow step cannot name a prompt, alias, repair prompt, unfinished prompt or deliverable",
+        "a built-in architect flow step cannot name a prompt, alias, repair prompt, unfinished prompt, deliverable or pack preparation",
       path: ["id"],
     },
   );
@@ -444,7 +429,21 @@ export const architectureFlowSchema = z
   .refine((flow) => flow.steps.at(-1)?.id === "pm", {
     message: "an architect flow must end at the pm step",
     path: ["steps"],
-  });
+  })
+  .refine(
+    (flow) =>
+      flow.steps.filter((step) => step.preparesPack).length <= 1 &&
+      flow.steps.every(
+        (step, index) =>
+          !step.preparesPack ||
+          flow.steps.slice(index + 1).some((next) => next.id === "architect"),
+      ),
+    {
+      message:
+        "a flow names at most one pack-preparing step, before the architect",
+      path: ["steps"],
+    },
+  );
 
 /** A step list per launch reason; a reason no list names runs the initial flow. */
 export const architectureFlowsSchema = z

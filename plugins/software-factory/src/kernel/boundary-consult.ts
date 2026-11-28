@@ -8,16 +8,17 @@ import path from "node:path";
 import type { SessionRef } from "../harness/types.js";
 import { runAgentTurn } from "./agent.js";
 import {
+  lastOwnerSession,
   missingPlanFinding,
   planOwnerSelector,
   resumableSession,
   snapshotPlan,
 } from "./architect-session.js";
 import { recordedBaseGates } from "./baseline.js";
+import { infraCause } from "./cause.js";
 import {
   discardForeignPlanWrites,
   epicPlan,
-  infraCause,
   openRecords,
   previousEpicSummary,
   recordedPackHashes,
@@ -37,6 +38,7 @@ import {
   type ContextPackInput,
   epicContextPackRelPath,
   forwardedConcerns,
+  PACK_SECTIONS,
   recordsForAudience,
   renderContextPack,
 } from "./context-pack.js";
@@ -74,7 +76,6 @@ async function epicPackInput(
     integrationBranch: runtime.paths.integrationBranch,
     headHash: await integrationHead(runtime),
     ...(await recordedPackHashes(runtime.store, opts.records, opts.iteration)),
-    recordsDir: runtime.store.pathOf({ area: "records" }),
     tasksDir: runtime.store.tasks.dir,
     previousSummary: await previousEpicSummary(
       runtime.store,
@@ -125,7 +126,14 @@ export async function writeEpicPack(
     openForEpic,
   );
   const rel = epicContextPackRelPath(opts.iteration, opts.epic);
-  await runtime.store.writeFile(rel, renderContextPack(input, runtime.prompts));
+  // No preparer runs for an epic pack: keep every section whole.
+  await runtime.store.writeFile(
+    rel,
+    renderContextPack(
+      { ...input, fullSections: PACK_SECTIONS },
+      runtime.prompts,
+    ),
+  );
   return rel;
 }
 
@@ -181,7 +189,7 @@ async function runSubarchitectTurn(
   plan: PlanFile,
   session: SessionRef | undefined,
 ) {
-  const target = subarchitectTarget(runtime);
+  const target = subarchitectTarget(runtime, session);
   return runBoundaryTurn(
     runtime,
     { iteration: opts.iteration, step: "subarchitect" },
@@ -300,7 +308,10 @@ export async function runEpicConsult(
   opts: EpicConsultOptions,
 ): Promise<{ consult?: EpicConsult; failure?: ConsultFailure }> {
   const plan = epicPlan(runtime.store.goalDir, opts.epic);
-  const target = subarchitectTarget(runtime);
+  const target = subarchitectTarget(
+    runtime,
+    lastOwnerSession(opts.records, planOwnerSelector(opts.epic)),
+  );
   const setup = await prepareConsult(runtime, opts, plan, target);
   const result = await runSubarchitectTurn(runtime, opts, plan, setup.session);
   await reconcileForeignPlans(

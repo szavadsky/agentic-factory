@@ -18,18 +18,31 @@ export function removeAtFileEnd(remove: () => void): () => void {
   };
 }
 
-afterAll(() => {
-  const removers = [...pending];
-  pending.clear();
-  const failures: unknown[] = [];
-  for (const remove of removers) {
-    try {
-      remove();
-    } catch (err) {
-      failures.push(err);
+// Standalone fixtures can import the helpers in this module without running
+// under `bun test`. Bun then rejects the `afterAll` registration because it is
+// outside of the test runner; ignore only that error and rethrow everything
+// else.
+try {
+  afterAll(() => {
+    const removers = [...pending];
+    pending.clear();
+    const failures: unknown[] = [];
+    for (const remove of removers) {
+      try {
+        remove();
+      } catch (err) {
+        failures.push(err);
+      }
     }
+    if (failures.length > 0) {
+      throw new AggregateError(failures, "temp cleanup failed");
+    }
+  });
+} catch (err) {
+  if (
+    !(err instanceof Error) ||
+    !err.message.includes("outside of the test runner")
+  ) {
+    throw err;
   }
-  if (failures.length > 0) {
-    throw new AggregateError(failures, "temp cleanup failed");
-  }
-});
+}

@@ -26,6 +26,7 @@ interface StubJsonOptions {
   sessionInfoErrorJs: string;
   modelBehaviorsJs: string;
   envFileJs: string;
+  nestedAgentJs: string;
 }
 
 /** Encodes the stub options once for the generated script. */
@@ -50,5 +51,6 @@ export function stubJsonOptions(opts: AcpxStubOptions): StubJsonOptions {
     sessionInfoErrorJs: jsonOr(opts.sessionInfoError, null),
     modelBehaviorsJs: jsonOr(opts.modelBehaviors, null),
     envFileJs: jsonOr(opts.envFile, null),
+    nestedAgentJs: jsonOr(opts.nestedAgent, null),
   };
 }

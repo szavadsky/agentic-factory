@@ -23,6 +23,7 @@ import {
   readInfraRaw,
 } from "./infra.js";
 import { runBoundaryTurn } from "./integration-lock.js";
+import { hasStopFile } from "./launch-bounds.js";
 import { scriptMeta } from "./record.js";
 import type {
   IngestionStepConfig,
@@ -336,6 +337,7 @@ async function runStepList(
 ): Promise<StepListRun> {
   let current = records;
   for (const step of steps) {
+    if (hasStopFile(runtime)) return { records: current };
     if (isStepFinished(step, current, runtime)) continue;
     const {
       cause,

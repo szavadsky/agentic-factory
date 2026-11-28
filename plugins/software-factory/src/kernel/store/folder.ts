@@ -2,6 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { isENOENT } from "../../core/fs.js";
 import { readText } from "../../core/records/io.js";
 import {
   existingPlans,
@@ -22,8 +23,9 @@ import type {
   TaskTypeDefinition,
 } from "../types.js";
 import type { ArtifactWriter } from "./types.js";
-import { isENOENT } from "./folder-core.js";
 import { FolderTaskStore } from "./folder-tasks.js";
+
+export { recordsGoalDir } from "./folder-core.js";
 
 class FolderStore extends FolderTaskStore implements ArtifactStore {
   readonly records: RecordStore;
@@ -36,9 +38,10 @@ class FolderStore extends FolderTaskStore implements ArtifactStore {
     goalDir: string,
     artifactRoot: string | undefined,
     taskTypes: Record<string, TaskTypeDefinition>,
+    recordsDir: string | undefined,
     writer?: ArtifactWriter,
   ) {
-    super(goalDir, artifactRoot, taskTypes, writer);
+    super(goalDir, artifactRoot, taskTypes, recordsDir, writer);
     this.records = this.recordArea();
     this.tasks = this.taskArea();
     this.plans = this.planArea();
@@ -188,12 +191,17 @@ export async function readGoalFile(
   }
 }
 
-/** `artifactRoot` (the goal's parent) receives a `.gitignore` so records stay out of git. */
+/**
+ * `artifactRoot` (the goal's parent) receives a `.gitignore` so goal artifacts
+ * stay out of git; kernel records live under the records root outside the repo.
+ * `recordsDir`, when given, overrides the store's goal-relative `records` area.
+ */
 export function createFolderStore(
   goalDir: string,
   artifactRoot: string | undefined,
   taskTypes: Record<string, TaskTypeDefinition>,
   writer?: ArtifactWriter,
+  recordsDir?: string,
 ): ArtifactStore {
-  return new FolderStore(goalDir, artifactRoot, taskTypes, writer);
+  return new FolderStore(goalDir, artifactRoot, taskTypes, recordsDir, writer);
 }

@@ -1,0 +1,210 @@
+import { describe, expect, it } from "bun:test";
+import fs from "node:fs";
+import path from "node:path";
+import {
+  FakeHarness,
+  type FakeTurnHandler,
+  fakeTurnResult,
+} from "../../src/harness/fake/index.js";
+import { contextPackRelPath } from "../../src/kernel/context-pack.js";
+import { runGoal } from "../../src/kernel/launch.js";
+import { PreflightError } from "../../src/kernel/preflight.js";
+import { createFolderStore } from "../../src/kernel/store.js";
+import { testPriceSource } from "../helpers/price-source.js";
+import {
+  cleanup,
+  type E2EGoal,
+  expectLaunch,
+  makeGoal,
+  outcome,
+  simpleTask,
+  writeTask,
+} from "./e2e-helpers.js";
+
+const FRONT_ALIASES = [
+  "  architect: { harness: fake, model: fake-architect }",
+  "  pm: { harness: fake, model: fake-pm }",
+  "  digest: { harness: fake, model: fake-digest }",
+  "  implementer: { harness: fake, model: fake-impl }",
+  "  implementer-b: { harness: fake, model: fake-impl-b }",
+  "  researcher: { harness: fake, model: fake-research }",
+  "  reviewer: { harness: fake, model: fake-review }",
+  "  qa: { harness: fake, model: fake-qa }",
+  "  steward: { harness: fake, model: fake-steward }",
+  "  plan-checker: { harness: fake, model: fake-check }",
+  "  intent: { harness: fake, model: fake-intent }",
+  "  plan-reviewer: { harness: fake, model: fake-plan-review }",
+  "  pack-preparer: { harness: fake, model: fake-pack-prep }",
+];
+
+/** A run config whose front alias has a `fake-front` primary and optional fallback. */
+function runConfig(fallback?: { model: string } | { alias: string }): string {
+  const aliasFallback =
+    fallback && "alias" in fallback ? fallback.alias : undefined;
+  const fallbackEntry = fallback
+    ? "model" in fallback
+      ? `      - model: ${fallback.model}`
+      : `      - alias: ${fallback.alias}`
+    : undefined;
+  return [
+    "aliases:",
+    "  front:",
+    "    harness: fake",
+    "    model: fake-front",
+    ...(fallbackEntry ? ["    fallbacks:", fallbackEntry] : []),
+    ...(aliasFallback
+      ? [`  ${aliasFallback}: { harness: fake, model: fake-front-backup }`]
+      : []),
+    ...FRONT_ALIASES,
+    "limits: { iterations: 1, concurrency: { overall: 1 } }",
+    "",
+  ].join("\n");
+}
+
+/** A fake harness whose auth probe answers dead for one model. */
+function harness(deadModel: string): FakeHarness {
+  return new FakeHarness({
+    id: "fake",
+    auth: (model) =>
+      model.id === deadModel
+        ? { ok: false, details: "401 Unauthorized: invalid api key" }
+        : { ok: true },
+  });
+}
+
+/** The front turn that classifies the goal trivial and writes its one task. */
+function trivialFront(goal: E2EGoal): FakeTurnHandler {
+  return (req, ctx) => {
+    const pack = path.join(goal.goalDir, contextPackRelPath(1));
+    fs.mkdirSync(path.dirname(pack), { recursive: true });
+    fs.writeFileSync(pack, "# Front pack\n", "utf8");
+    fs.writeFileSync(
+      path.join(goal.goalDir, "class.yaml"),
+      "class: trivial\nslug: tiny\n",
+      "utf8",
+    );
+    writeTask(
+      goal.goalDir,
+      simpleTask("tiny", "tiny.txt", { flow: "just-implement" }),
+    );
+    ctx.writeOutcome(outcome({ summary: "classified trivial" }));
+    return fakeTurnResult(req);
+  };
+}
+
+/** The trivial implement turn: the file goes to the worktree the prompt names. */
+function trivialImplement(): FakeTurnHandler {
+  return (req, ctx) => {
+    const match = /- worktree: `([^`]+)`/.exec(req.prompt);
+    if (!match?.[1]) throw new Error("implement prompt names no worktree");
+    fs.writeFileSync(path.join(match[1], "tiny.txt"), "tiny\n", "utf8");
+    ctx.writeOutcome(outcome({ summary: "tiny.txt created" }));
+    return fakeTurnResult(req);
+  };
+}
+
+function trivialGoal(opts: {
+  fallback?: { model: string } | { alias: string };
+}): E2EGoal {
+  return makeGoal({
+    classYaml: null,
+    runYaml: runConfig(opts.fallback),
+    processYaml: "boundary:\n  front: { prompt: front, alias: front }\n",
+  });
+}
+
+async function recordsOf(goal: E2EGoal) {
+  return createFolderStore(
+    goal.goalDir,
+    undefined,
+    {},
+    undefined,
+    goal.recordsDir,
+  ).listRecords();
+}
+
+describe("auth-dropped legs", () => {
+  it("drops a dead fallback leg and serves the launch on the primary", async () => {
+    const goal = trivialGoal({ fallback: { model: "fake-front-backup" } });
+    try {
+      const fake = harness("fake-front-backup");
+      fake.script(trivialFront(goal));
+      fake.script(trivialImplement());
+
+      await expectLaunch(0, goal.repo, fake, 3);
+
+      const records = await recordsOf(goal);
+      const front = records.find((r) => r.step === "front");
+      const implement = records.find((r) => r.slug === "tiny");
+      expect(front?.model?.id).toBe("fake-front");
+      expect(implement?.model?.id).toBe("fake-front");
+      expect(fake.calls.map((call) => call.model.id)).not.toContain(
+        "fake-front-backup",
+      );
+    } finally {
+      cleanup(goal);
+    }
+  }, 30_000);
+
+  it("drops a dead primary and serves the launch on the fallback", async () => {
+    const goal = trivialGoal({ fallback: { model: "fake-front-backup" } });
+    try {
+      const fake = harness("fake-front");
+      fake.script(trivialFront(goal));
+      fake.script(trivialImplement());
+
+      await expectLaunch(0, goal.repo, fake, 3);
+
+      const records = await recordsOf(goal);
+      const front = records.find((r) => r.step === "front");
+      const implement = records.find((r) => r.slug === "tiny");
+      expect(front?.model?.id).toBe("fake-front-backup");
+      expect(implement?.model?.id).toBe("fake-front-backup");
+      expect(fake.calls.map((call) => call.model.id)).not.toContain(
+        "fake-front",
+      );
+    } finally {
+      cleanup(goal);
+    }
+  }, 30_000);
+
+  it("follows a fallback alias when the primary's auth is dead", async () => {
+    const goal = trivialGoal({ fallback: { alias: "front-backup" } });
+    try {
+      const fake = harness("fake-front");
+      fake.script(trivialFront(goal));
+      fake.script(trivialImplement());
+
+      await expectLaunch(0, goal.repo, fake, 3);
+
+      const records = await recordsOf(goal);
+      const front = records.find((r) => r.step === "front");
+      const implement = records.find((r) => r.slug === "tiny");
+      expect(front?.model?.id).toBe("fake-front-backup");
+      expect(implement?.model?.id).toBe("fake-front-backup");
+    } finally {
+      cleanup(goal);
+    }
+  }, 30_000);
+
+  it("refuses the launch when the role's only leg fails auth", async () => {
+    const goal = trivialGoal({});
+    try {
+      const fake = harness("fake-front");
+      const failed = await runGoal({
+        repo: goal.repo.dir,
+        goal: "demo",
+        iterations: 1,
+        harnesses: { fake },
+        priceSource: testPriceSource(goal.repo.dir),
+      }).catch((err) => err);
+      expect(failed).toBeInstanceOf(PreflightError);
+      expect((failed as PreflightError).findings).toContainEqual(
+        expect.objectContaining({ key: "aliases.front.auth" }),
+      );
+      expect(fake.calls).toEqual([]);
+    } finally {
+      cleanup(goal);
+    }
+  }, 60_000);
+});

@@ -1,0 +1,180 @@
+import { describe, expect, it } from "bun:test";
+import fs from "node:fs";
+import path from "node:path";
+import {
+  FakeHarness,
+  fakeTurnIdentity,
+  fakeTurnResult,
+} from "../../src/harness/fake/index.js";
+import { runBoundary } from "../../src/kernel/boundary.js";
+import {
+  cleanupFlowRepo,
+  makeRuntime,
+  outcome,
+  setupFlowRepo,
+  whenTurn,
+} from "./s2-helpers.js";
+
+const INTENT = "# Goal\n\n- [[KernelCore]] The kernel works.\n";
+
+const GOAL_PLAN = `# Milestone 1
+
+## Architect register
+
+- epic \`alpha\` | architect \`subarchitect\` | plan \`epics/alpha.md\` | scope \`alpha.txt\` | opened i1 | active
+`;
+
+describe("architect and subarchitect turn validate callbacks", () => {
+  it("repairs an architect outcome whose intentStatus names an unknown slug", async () => {
+    const { repo, goal, goalDir } = setupFlowRepo();
+    try {
+      fs.writeFileSync(path.join(goalDir, "intent.md"), INTENT, "utf8");
+      const harness = new FakeHarness({ id: "fake" });
+      const runtime = await makeRuntime(repo, goal, { fake: harness });
+      let archCalls = 0;
+      const prompts: string[] = [];
+
+      harness.script(
+        (req, ctx) => {
+          archCalls += 1;
+          prompts.push(req.prompt);
+          if (archCalls === 1) {
+            fs.writeFileSync(
+              runtime.store.plans.path,
+              "# Milestone 1\n\n## t1\nPlan.\n",
+              "utf8",
+            );
+            ctx.writeOutcome(
+              outcome({
+                summary: "bad slug",
+                decision: "continue",
+                intentStatus: [{ slug: "Nope", status: "works" }],
+              }),
+            );
+          } else {
+            ctx.writeOutcome(
+              outcome({
+                summary: "valid slug",
+                decision: "continue",
+                intentStatus: [{ slug: "KernelCore", status: "works" }],
+              }),
+            );
+          }
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "architect" }), fallback: true },
+      );
+
+      harness.script(
+        (req, ctx) => {
+          ctx.writeOutcome(outcome({ summary: "no tasks" }));
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "pm" }), fallback: true },
+      );
+
+      const boundary = await runBoundary(runtime, { relaunch: false });
+      expect(boundary.decision).toBe("continue");
+      expect(archCalls).toBe(2);
+      expect(prompts[1]).toContain(
+        'unknown intent slug "Nope": no [[Nope]] annotation in intent.md',
+      );
+      const record = (await runtime.store.listRecords()).find(
+        (r) => r.step === "architect",
+      );
+      expect(record?.repairFindings).toEqual([
+        'unknown intent slug "Nope": no [[Nope]] annotation in intent.md',
+      ]);
+      expect(record?.repairFindingsResolved).toBe(true);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  });
+
+  it("repairs a subarchitect outcome whose intentStatus names an unknown slug", async () => {
+    const { repo, goal, goalDir } = setupFlowRepo({
+      process: { hierarchy: { depth: 2 } },
+    });
+    try {
+      fs.writeFileSync(path.join(goalDir, "intent.md"), INTENT, "utf8");
+      const harness = new FakeHarness({ id: "fake" });
+      const runtime = await makeRuntime(repo, goal, { fake: harness });
+      let subCalls = 0;
+      const subPrompts: string[] = [];
+
+      harness.script(
+        (req, ctx) => {
+          fs.writeFileSync(runtime.store.plans.path, GOAL_PLAN, "utf8");
+          ctx.writeOutcome(
+            outcome({
+              summary: "registered alpha",
+              decision: "continue",
+              intentStatus: [{ slug: "KernelCore", status: "works" }],
+            }),
+          );
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "architect" }), fallback: true },
+      );
+      harness.script(
+        (req, ctx) => {
+          subCalls += 1;
+          subPrompts.push(req.prompt);
+          const epicPlan = path.join(runtime.store.goalDir, "epics/alpha.md");
+          if (subCalls === 1) {
+            fs.mkdirSync(path.dirname(epicPlan), { recursive: true });
+            fs.writeFileSync(
+              epicPlan,
+              "# Epic alpha\n\n## a1\nPlan.\n",
+              "utf8",
+            );
+            ctx.writeOutcome(
+              outcome({
+                summary: "bad subarchitect slug",
+                decision: "continue",
+                intentStatus: [{ slug: "MissingEpicSlug", status: "works" }],
+              }),
+            );
+          } else {
+            ctx.writeOutcome(
+              outcome({
+                summary: "valid subarchitect slug",
+                decision: "continue",
+                intentStatus: [{ slug: "KernelCore", status: "works" }],
+              }),
+            );
+          }
+          return fakeTurnResult(req);
+        },
+        {
+          when: (req) => fakeTurnIdentity(req).step === "subarchitect",
+          fallback: true,
+        },
+      );
+
+      harness.script(
+        (req, ctx) => {
+          ctx.writeOutcome(outcome({ summary: "no tasks" }));
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "pm" }), fallback: true },
+      );
+
+      const boundary = await runBoundary(runtime, { relaunch: false });
+      expect(boundary.decision).toBe("continue");
+      expect(subCalls).toBe(2);
+      expect(subPrompts[1]).toContain(
+        'unknown intent slug "MissingEpicSlug": no [[MissingEpicSlug]] annotation in intent.md',
+      );
+      const record = (await runtime.store.listRecords()).find(
+        (r) => r.step === "subarchitect",
+      );
+      expect(record?.repairFindings).toEqual([
+        'unknown intent slug "MissingEpicSlug": no [[MissingEpicSlug]] annotation in intent.md',
+      ]);
+      expect(record?.repairFindingsResolved).toBe(true);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  });
+});

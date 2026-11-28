@@ -60,11 +60,10 @@ const OPERATOR_CHANNELS = new Set([
 ]);
 
 /**
- * Goal-relative directories that are never artifacts: the kernel's launch logs
- * grow while a turn runs and are not its writes.
+ * Goal-relative files that are never artifacts: the operator's stop file may
+ * appear while a turn runs.
  */
-const PRIVATE_DIRS = new Set(["logs"]);
-
+const PRIVATE_DIRS = new Set(["STOP"]);
 /** Directory entries, or undefined when the directory vanished. */
 function readEntries(abs: string): fs.Dirent[] | undefined {
   try {
@@ -76,7 +75,7 @@ function readEntries(abs: string): fs.Dirent[] | undefined {
 }
 
 /** A file's hash, or undefined when another writer removed it. */
-function fileHash(abs: string): string | undefined {
+function fileHashOrUndefined(abs: string): string | undefined {
   try {
     return createHash("sha256").update(fs.readFileSync(abs)).digest("hex");
   } catch (err) {
@@ -90,52 +89,54 @@ function walkArtifacts(
   abs: string,
   rel: string,
   files: Map<string, string>,
+  extraIgnore?: ReadonlySet<string>,
+  includeDirs = false,
 ): void {
   const entries = readEntries(abs);
   if (!entries) return;
   for (const entry of entries) {
     const childRel = rel === "" ? entry.name : `${rel}/${entry.name}`;
-    if (OPERATOR_CHANNELS.has(childRel) || PRIVATE_DIRS.has(childRel)) continue;
+    if (
+      OPERATOR_CHANNELS.has(childRel) ||
+      PRIVATE_DIRS.has(childRel) ||
+      extraIgnore?.has(childRel)
+    )
+      continue;
     const childAbs = path.join(abs, entry.name);
     if (entry.isDirectory()) {
-      walkArtifacts(childAbs, childRel, files);
+      if (includeDirs) files.set(childRel, "dir");
+      walkArtifacts(childAbs, childRel, files, extraIgnore, includeDirs);
     } else if (entry.isFile()) {
-      const hash = fileHash(childAbs);
+      const hash = fileHashOrUndefined(childAbs);
       if (hash !== undefined) files.set(childRel, hash);
     }
   }
 }
 
 /** Hashes of every goal artifact except the operator's mailbox channels. */
-export function artifactState(dir: string): Map<string, string> {
+export function artifactState(
+  dir: string,
+  extraIgnore?: ReadonlySet<string>,
+  includeDirs = false,
+): Map<string, string> {
   const files = new Map<string, string>();
-  walkArtifacts(dir, "", files);
+  walkArtifacts(dir, "", files, extraIgnore, includeDirs);
   return files;
 }
 
-const RECORD_DIR = /^records\/(\d{5})-/;
-const RECORD_FILE = /^(records\/[^/]+)\//;
-
-/** The sequence encoded in a record's goal-relative path, if it names one. */
-function recordSeqOf(rel: string): number | undefined {
-  const match = RECORD_DIR.exec(rel);
-  return match?.[1] ? Number(match[1]) : undefined;
-}
-
-/** The record directory a goal-relative path lives in, if it names one. */
-function recordDirOf(rel: string): string | undefined {
-  return RECORD_FILE.exec(rel)?.[1];
-}
-
-/** Records that started before the snapshot and had not closed when it was taken. */
-export function recordsInFlight(
-  records: readonly StepRecord[],
-  at: string,
-): Set<number> {
-  return new Set(
-    records
-      .filter((r) => r.startedAt <= at && (!r.endedAt || r.endedAt >= at))
-      .map((r) => r.seq),
+/**
+ * Hashes of the combined parent's files outside its repo worktrees. A
+ * multi-repo task's gate cwd is that parent, so a write beside the worktrees is
+ * outside every tree the turn may change.
+ */
+export function outsideWorktreesState(
+  combined: string,
+  worktrees: readonly string[],
+): Map<string, string> {
+  return artifactState(
+    combined,
+    new Set(worktrees.map((worktree) => path.basename(worktree))),
+    true,
   );
 }
 
@@ -154,7 +155,9 @@ export function steerTurnWroteDuring(
       (r.step === "pm" ||
         r.step === "pm-validate" ||
         r.step === "steer-reconcile" ||
-        r.step === "intent") &&
+        r.step === "intent" ||
+        r.step === "architect" ||
+        r.step === "subarchitect") &&
       r.startedAt <= now &&
       (!r.endedAt || r.endedAt >= at),
   );
@@ -216,72 +219,61 @@ function steerTurnOwned(rel: string): boolean {
 }
 
 /**
- * A kernel write is declared before its bytes land. It explains a change only
- * when its bytes landed at or after the snapshot: one that finished before the
- * turn started is already in the before state, so a later change to the same
- * path is the turn's. A write still in flight at the check has no end yet and
- * is the kernel's half-written file. The atomic writer leaves its temporary
+ * The kernel declares a write before its bytes land, whether its own or a turn
+ * deliverable it claims (`infra.yaml`). It explains a change only when its
+ * bytes landed at or after the snapshot: one that finished before the turn
+ * started is already in the before state, so a later change to the same path
+ * is the turn's. An ended content-bound declaration explains only the exact
+ * bytes it left; a declaration without a hash explains the declared path,
+ * including while it is in flight. The atomic writer leaves its temporary
  * sibling beside the target; both names are the declared path.
  */
 function kernelDeclared(
   rel: string,
+  hash: string | undefined,
   writes: readonly DeclaredWrite[],
   at: string,
 ): boolean {
-  return writes.some(
-    (write) =>
-      (write.endedAt === undefined || write.endedAt >= at) &&
-      (write.rel === rel || rel.startsWith(`${write.rel}.tmp.`)),
-  );
+  return writes.some((write) => {
+    if (write.endedAt !== undefined && write.endedAt < at) return false;
+    if (write.rel === rel) {
+      // A hash-bound claim explains the path while in flight, then only the
+      // exact bytes it left; null left none, so it excuses no file.
+      if (write.endedAt === undefined || write.sha256 === undefined)
+        return true;
+      return write.sha256 !== null && write.sha256 === hash;
+    }
+    return rel.startsWith(`${write.rel}.tmp.`);
+  });
 }
 
 /**
- * A turn may write only its own outcome file. A record directory that belongs
- * to a record the snapshot never saw (this turn's own included) or still open
- * at the snapshot is the script's or another turn's; a directory no record
- * explains, and a seen unsealed record's files, are the turn's write. A record
- * sealed at the snapshot is history and is never attributed. Unseen means a
- * higher sequence, never a later timestamp: a sibling that opens across the
- * snapshot's record read stamps before it but lands after.
+ * A goal-dir write is the kernel's only when declared, else the turn's. A
+ * steer turn owns the plan, intent, tasks and holds it edits, so those writes
+ * are not the task's while it is active.
  */
 export function artifactBreaches(
   before: ReadonlyMap<string, string>,
   after: ReadonlyMap<string, string>,
   opts: {
     at: string;
-    maxSeq: number;
-    inFlight: ReadonlySet<number>;
-    sealed: ReadonlySet<string>;
-    records: readonly StepRecord[];
     declared: readonly DeclaredWrite[];
     steerActive: boolean;
   },
 ): string[] {
-  const live = new Map<number, StepRecord>();
-  for (const record of opts.records) live.set(record.seq, record);
-  const ignored = (rel: string): boolean => {
-    if (kernelDeclared(rel, opts.declared, opts.at)) return true;
-    if (opts.steerActive && steerTurnOwned(rel)) return true;
-    const dir = recordDirOf(rel);
-    if (dir !== undefined && opts.sealed.has(dir)) return true;
-    const seq = recordSeqOf(rel);
-    if (seq === undefined) return false;
-    // The store allocates sequences under one lock, so a record the read
-    // missed has a higher sequence than every record it saw. It exists by
-    // check time; a forged directory names no record and still breaches.
-    if (seq > opts.maxSeq) return live.has(seq);
-    if (!live.has(seq)) return false;
-    return opts.inFlight.has(seq);
-  };
+  const ignored = (rel: string, hash: string | undefined): boolean =>
+    kernelDeclared(rel, hash, opts.declared, opts.at) ||
+    (opts.steerActive && steerTurnOwned(rel));
   const changed: string[] = [];
   for (const [rel, hash] of after) {
-    if (ignored(rel)) continue;
+    if (ignored(rel, hash)) continue;
     const previous = before.get(rel);
     if (previous === undefined) changed.push(`created ${rel}`);
     else if (previous !== hash) changed.push(`changed ${rel}`);
   }
   for (const rel of before.keys()) {
-    if (!after.has(rel) && !ignored(rel)) changed.push(`removed ${rel}`);
+    if (!after.has(rel) && !ignored(rel, undefined))
+      changed.push(`removed ${rel}`);
   }
   return changed;
 }
@@ -297,8 +289,9 @@ export async function appendContainmentIncident(
   taskWorktree: string,
   records: readonly StepRecord[] | undefined,
   cause: Cause,
+  taskSlug?: string,
 ): Promise<void> {
-  const slug = path.basename(taskWorktree);
+  const slug = taskSlug ?? path.basename(taskWorktree);
   const all = records ?? (await runtime.store.listRecords());
   const own = all.filter((r) => r.slug === slug);
   const latest = own.at(-1);

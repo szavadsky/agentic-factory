@@ -3,6 +3,7 @@ import type { RetryPolicy } from "../fallback.js";
 import { runWithFallbacks } from "../fallback.js";
 import type {
   Caps,
+  AuthProbe,
   CompactResult,
   Harness,
   ModelProbe,
@@ -13,8 +14,15 @@ import type {
   TurnResult,
 } from "../types.js";
 import { actualModel, OmpRuntime } from "./runtime.js";
+import { probeOmpAuth } from "./auth.js";
 import { runOmpTurn } from "./turn.js";
-import { isOmpAlias, OMP_ID, type OmpHarnessOptions } from "./types.js";
+import {
+  isOmpAlias,
+  matchesOmpModel,
+  OMP_ID,
+  type OmpHarnessOptions,
+  type OmpModelEntry,
+} from "./types.js";
 
 export type { OmpHarnessOptions } from "./types.js";
 
@@ -46,7 +54,7 @@ export class OmpHarness implements Harness {
   async probe(model: ModelRef): Promise<ModelProbe> {
     const models = await this.runtime.models();
     if (isOmpAlias(model.id)) return aliasProbe(models);
-    const found = models.find((entry) => matchesId(entry, model.id));
+    const found = models.find((entry) => matchesOmpModel(entry, model.id));
     if (found) return foundProbe(found);
     const selectors = new Set<string>();
     for (const entry of models) {
@@ -62,12 +70,17 @@ export class OmpHarness implements Harness {
     };
   }
 
+  async auth(model: ModelRef): Promise<AuthProbe> {
+    return await probeOmpAuth(this.runtime, model);
+  }
+
   async turn(req: TurnRequest): Promise<TurnResult> {
     const result = await runWithFallbacks({
       primary: req.model,
       fallbacks: req.fallbacks,
       retry: this.retry,
       pool: req.pool,
+      onAttempt: req.onAttempt,
       run: async (model) => {
         const value = await runOmpTurn(this.runtime, req, model);
         return {
@@ -98,6 +111,11 @@ export class OmpHarness implements Harness {
       home,
       ref.id,
       [],
+      this.runtime.sandboxFor(
+        ref.cwd,
+        "",
+        home !== dirs.sessions ? [home] : [],
+      ),
     );
     try {
       const response = await rpc.request("compact", {}, 180_000);
@@ -124,15 +142,7 @@ export class OmpHarness implements Harness {
   }
 }
 
-type ModelEntry = Awaited<ReturnType<OmpRuntime["models"]>>[number];
-
-function matchesId(entry: ModelEntry, id: string): boolean {
-  return (
-    entry.selector === id ||
-    `${entry.provider}/${entry.id}` === id ||
-    entry.id === id
-  );
-}
+type ModelEntry = OmpModelEntry;
 
 /**
  * An alias's effort surface from the CLI alone: `models --json` has no

@@ -115,6 +115,7 @@ async function runModelAttempts<T>(
   attempts: TurnAttempt[],
   sleep: (ms: number) => Promise<void>,
   pool: PoolLatch | undefined,
+  onAttempt?: (attempt: TurnAttempt) => void,
 ): Promise<AttemptOutput<T>> {
   let quotaRetries = 0;
   let previous: AttemptOutput<T> | undefined;
@@ -127,7 +128,13 @@ async function runModelAttempts<T>(
     }
     const outcome = await run(model);
     attempts.push(...(outcome.attempts ?? []));
-    attempts.push({ model, stop: outcome.stop, usage: outcome.usage });
+    const attempt: TurnAttempt = {
+      model,
+      stop: outcome.stop,
+      usage: outcome.usage,
+    };
+    attempts.push(attempt);
+    onAttempt?.(attempt);
     previous = outcome;
     if (outcome.stop.kind !== "infra") return outcome;
 
@@ -167,6 +174,8 @@ export async function runWithFallbacks<T>(opts: {
   sleep?: (ms: number) => Promise<void>;
   /** The tier's pool: read before every retry and fallback, latched on a final quota stop. */
   pool?: PoolLatch;
+  /** Emits each completed attempt before the next retry or fallback begins. */
+  onAttempt?: (attempt: TurnAttempt) => void;
 }): Promise<FallbackResult<T>> {
   const policy = { ...DEFAULT_RETRY_POLICY, ...opts.retry };
   const sleep =
@@ -193,6 +202,7 @@ export async function runWithFallbacks<T>(opts: {
       attempts,
       sleep,
       opts.pool,
+      opts.onAttempt,
     );
     last = { outcome, model };
     if (outcome.stop.kind !== "infra") return { outcome, attempts };

@@ -11,10 +11,8 @@ import {
   resolveGoalPaths,
 } from "../../src/kernel/config.js";
 import { derive } from "../../src/kernel/derive.js";
-import {
-  createArtifactStore,
-  isPrivateArtifact,
-} from "../../src/kernel/store-backend.js";
+import { isPrivateArtifact } from "../../src/core/git/private-artifacts.js";
+import { createArtifactStore } from "../../src/kernel/store-backend.js";
 import type { ArtifactBackend, GoalPaths } from "../../src/kernel/types.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import {
@@ -133,6 +131,7 @@ export async function makeBackendGoal(
   return {
     repo,
     goalDir: paths.goalDir,
+    recordsDir: paths.recordsDir,
     planPath: path.join(paths.goalDir, "plan.md"),
     tasksDir: path.join(paths.goalDir, "tasks"),
     temp,

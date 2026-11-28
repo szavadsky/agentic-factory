@@ -1,6 +1,7 @@
 import type { LiveAgents, SessionRef } from "../../harness/types.js";
 import { type AgentTurnResult, runAgentTurn } from "../agent.js";
 import { formatStop, makeCause } from "../cause.js";
+import { hasStopFile } from "../launch-bounds.js";
 import {
   boundaryTarget,
   compactSession,
@@ -177,6 +178,7 @@ export async function runPm(
   let failure: string[] = [];
 
   for (const [index, rung] of rungSteps(runtime).entries()) {
+    if (hasStopFile(runtime)) break;
     const target = boundaryTarget(runtime, "pm", rung.alias);
     const result = await runPmTurn(
       runtime,

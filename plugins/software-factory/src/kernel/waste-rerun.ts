@@ -5,14 +5,10 @@
  */
 
 import { isInfraCheck } from "./gates-normalise.js";
-import { recordDirName } from "./store.js";
+import { recordPath } from "./store.js";
 import type { StepRecord } from "./types.js";
 import type { RerunWaste } from "./waste-rerun-types.js";
 export type { RerunWaste } from "./waste-rerun-types.js";
-
-function recordPath(rec: StepRecord): string {
-  return `records/${recordDirName(rec.seq, rec)}`;
-}
 
 /** The closest checks or merge-checks record before a park on the same slug. */
 function gateBeforePark(

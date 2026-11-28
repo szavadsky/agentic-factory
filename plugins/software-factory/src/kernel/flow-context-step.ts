@@ -4,10 +4,16 @@
  * repeated failure escalates to.
  */
 
+import type { SessionRef } from "../harness/types.js";
 import { DECIDE_STEP, decideStep, isDecideStep } from "./pending-signal.js";
 import { isRecoveryCrash } from "./recovery-seal.js";
-import { frontTarget, frontTaskClass } from "./flow-context-front.js";
-import { bySeq } from "./flow-context-history.js";
+import {
+  frontTarget,
+  frontTaskClass,
+  lastFrontRecord,
+} from "./flow-context-front.js";
+import { resumePriors } from "./flow-context-history.js";
+import { bySeq } from "./record.js";
 import type { TurnTarget } from "./flow-types.js";
 import { repairFields, resolveTurn } from "./flow-context-targets.js";
 import { launchKindOf } from "./metrics.js";
@@ -223,6 +229,62 @@ function alternateAlias(step: FlowStep, position: number): string | undefined {
   return alternates[Math.min(position, alternates.length) - 1];
 }
 
+/** Prior session a resumed trivial implement turn continues, if any. */
+function trivialPriorSession(
+  runtime: KernelRuntime,
+  task: TaskFile,
+  state: TaskState,
+  stepId: string,
+  records: readonly StepRecord[],
+): SessionRef | undefined {
+  const flow = flowOf(runtime, task);
+  const frontAlias = runtime.configs.process.boundary.front.alias;
+  const own = isFixTurn(flow, state, stepId)
+    ? records
+        .filter(
+          (r) =>
+            r.slug === task.slug &&
+            r.actor === "agent" &&
+            r.endedAt &&
+            r.session &&
+            r.alias === frontAlias,
+        )
+        .sort(bySeq)
+        .at(-1)?.session
+    : undefined;
+  return own ?? lastFrontRecord(records)?.session;
+}
+
+/** Prior session a resumed non-trivial step round continues on `alias`, if any. */
+function stepPriorSession(
+  task: TaskFile,
+  state: TaskState,
+  step: FlowStep,
+  flow: FlowDefinition,
+  alias: string,
+  records: readonly StepRecord[],
+): SessionRef | undefined {
+  const isDecide = isDecideStep(step);
+  const resumes =
+    isDecide ||
+    isAcceptanceStep(step) ||
+    isRelaunchStep(records, task.slug, step.id, task.revision) ||
+    isFixTurn(flow, state, step.id);
+  if (!resumes) return undefined;
+  const followUp = step.followUp ?? { mode: "same-session" };
+  if (followUp.mode === "de-novo") return undefined;
+  if (followUp.mode === "different-model" && followUp.keepSession !== true) {
+    return undefined;
+  }
+  const forStep = (id: string) =>
+    resumePriors(records, task.slug, id)
+      .filter((r) => r.alias === alias)
+      .at(-1)?.session;
+  if (!isDecide) return forStep(step.id);
+  const review = flow.steps.find((s) => s.review === true);
+  return (review ? forStep(review.id) : undefined) ?? forStep(DECIDE_STEP);
+}
+
 export function stepTarget(
   runtime: KernelRuntime,
   task: TaskFile,
@@ -234,8 +296,9 @@ export function stepTarget(
     // The front's alias and model run the turn, but the prompt stays the
     // implementer's: the prompt names the role, not the agent's history.
     const turn = stepTurn(runtime, task, state, stepId);
+    const session = trivialPriorSession(runtime, task, state, stepId, records);
     return {
-      ...frontTarget(runtime),
+      ...frontTarget(runtime, session),
       ...repairFields(turn),
       prompt: turn.prompt,
     };
@@ -252,13 +315,19 @@ export function stepTarget(
   // producer, alternate or not.
   const alias =
     turn.alias === step.alias ? (alternate ?? turn.alias) : turn.alias;
+  const tierOverride = isVerdictStep(step) ? undefined : task.tier;
+  const effectiveAlias =
+    tierOverride && tierOverride !== "default" ? tierOverride : alias;
+  const session = stepPriorSession(
+    task,
+    state,
+    step,
+    flow,
+    effectiveAlias,
+    records,
+  );
   return {
-    ...resolveTurn(
-      runtime,
-      turn.prompt,
-      alias,
-      isVerdictStep(step) ? undefined : task.tier,
-    ),
+    ...resolveTurn(runtime, turn.prompt, alias, tierOverride, session),
     ...repairFields(turn),
   };
 }

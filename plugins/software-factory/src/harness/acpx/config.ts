@@ -58,6 +58,8 @@ export const acpxConfigSchema = z
     compact: z.boolean().optional(),
     effort: acpxEffortSchema.optional(),
     usage: acpxUsageSchema.optional(),
+    /** Extra writable state directories this agent needs inside a sandbox. */
+    stateDirs: z.array(z.string().min(1)).optional(),
   })
   .strict();
 

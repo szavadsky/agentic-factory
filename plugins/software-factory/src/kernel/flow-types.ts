@@ -9,6 +9,7 @@ import type {
   TurnRequest,
 } from "../harness/types.js";
 import type { ConflictSnapshot } from "./merge-conflict.js";
+import type { DrainController } from "./signals.js";
 import type {
   AdmittedTier,
   Cause,
@@ -46,6 +47,8 @@ export type ResumeReason = "relaunch" | "fallback" | "trivial";
 export interface ResumeNoteOptions {
   branch?: string;
   worktree?: string;
+  /** Every repo's task worktree lines; empty on a one-repo project. */
+  worktrees?: string;
   sessionCwd?: string;
 }
 
@@ -101,6 +104,12 @@ export interface TaskMeta {
   architect?: string;
 }
 
+/** The pre-check/pre-turn sync result: ready, skipped on a dirty tree, or a conflict. */
+export type TaskSync =
+  | { kind: "ready"; head: string; merged: boolean }
+  | { kind: "skipped" }
+  | { kind: "conflict"; head: string; paths: string[] };
+
 export interface TaskActionResult {
   /** The classified fault, unflattened so dispatch can judge its cause. */
   infra?: { cause: InfraCause; details?: string };
@@ -119,6 +128,8 @@ type TurnTimeouts = NonNullable<TurnRequest["timeouts"]>;
 /** The mutable progress of one step's preparation; helpers fill it in phases. */
 export interface StepRun {
   runtime: KernelRuntime;
+  /** The launch's drain controller: an aborted turn is never settled. */
+  signals?: DrainController;
   task: TaskFile;
   state: TaskState;
   iteration: number;

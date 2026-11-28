@@ -7,8 +7,10 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { logger } from "../core/logger.js";
 import { recordedBaseGates } from "./baseline.js";
 import {
+  assessmentInput,
   expireSelfHolds,
   openRecords,
   ownedPlanText,
@@ -26,6 +28,7 @@ import {
   contextDataRelPath,
   forwardedConcerns,
   goalDebtRecords,
+  PACK_SECTIONS,
   type PlanReviewPack,
   readyAging,
   renderContextData,
@@ -38,6 +41,7 @@ import { packGates } from "./infra.js";
 import { contextCodeMap } from "./ingestion.js";
 import { runKeptLand } from "./integrate.js";
 import { runBoundaryTurn } from "./integration-lock.js";
+import { hasStopFile } from "./launch-bounds.js";
 import { carryIntentSteers, intentChanges } from "./intent.js";
 import {
   answerFromStoredRoute,
@@ -77,11 +81,12 @@ export async function prepareBoundary(
   let records = await runtime.store.listRecords();
   let state = derive(tasks, records, runtime.configs.process.flows);
   const iteration = opts.iteration ?? state.iteration + 1;
-  // R10: kept green branches land before the pack renders, so the pack shows
-  // the result and the PM plans from landed state. No new task, no agent turn.
-  await runKeptLand(runtime, iteration);
-  records = await runtime.store.listRecords();
-  state = derive(tasks, records, runtime.configs.process.flows);
+  // R10: kept green branches land before the pack renders unless CI/CD is broken.
+  if (!opts.cicdArchitect && !state.cicdConcern) {
+    await runKeptLand(runtime, iteration);
+    records = await runtime.store.listRecords();
+    state = derive(tasks, records, runtime.configs.process.flows);
+  }
   // A steer's hold must never gate the task its own route created.
   await expireSelfHolds(runtime, tasks, iteration);
   const plan = goalPlan(runtime.store.goalDir);
@@ -151,6 +156,7 @@ export async function routeUnroutedSteers(
     { iteration: context.iteration, step: "pm" },
     async () => {
       for (const group of steerScopeGroups(context.runtime, claim)) {
+        if (hasStopFile(context.runtime)) break;
         await runSteerPm(context.runtime, {
           iteration: context.iteration,
           state: context.state,
@@ -244,7 +250,6 @@ export async function partitionSteers(context: ConsultContext): Promise<void> {
     records: context.records,
     steers: context.steers,
     routes,
-    recordsDir: context.runtime.store.recordsDir,
   });
   const epicOf = steerEpicOf(context.runtime, context.steers);
   for (const steer of context.steers) {
@@ -272,7 +277,7 @@ async function readHoldsSafe(context: ConsultContext): Promise<Hold[]> {
   try {
     return (await readHolds(context.runtime.store)).holds;
   } catch (err) {
-    console.warn(
+    logger.warn(
       `[factory] pending-steer holds unreadable: ${(err as Error).message}`,
     );
     return [];
@@ -300,13 +305,13 @@ async function packInput(context: ConsultContext): Promise<ContextPackInput> {
     integrationBranch: runtime.paths.integrationBranch,
     headHash: await integrationHead(runtime),
     ...hashes,
-    recordsDir: runtime.store.pathOf({ area: "records" }),
     tasksDir: runtime.store.tasks.dir,
     previousSummary: await previousSummary(
       runtime.store,
       context.iteration - 1,
     ),
     previousWaste: await previousWaste(runtime.store, context.iteration - 1),
+    ...(await assessmentInput(runtime.store, context.iteration)),
     dataPath: runtime.store.pathOf({
       area: "goal",
       rel: contextDataRelPath(context.iteration),
@@ -362,6 +367,7 @@ type PackGovernance = Pick<
   | "setup"
   | "gates"
   | "baseGates"
+  | "cicdConcern"
   | "testRuntimes"
   | "forwarded"
   | "debts"
@@ -382,6 +388,7 @@ async function packGovernance(
     setup: runtime.configs.repo.setup,
     gates: packGates(runtime.store.goalDir, runtime.configs.repo.gates),
     baseGates: recordedBaseGates(context.records),
+    cicdConcern: context.state.cicdConcern,
     ...(testRuntimes ? { testRuntimes } : {}),
     forwarded: forwardedConcerns(context.records, {
       tasks: context.tasks,
@@ -422,10 +429,10 @@ async function planReviewWithKernel(
 }
 
 /**
- * Renders the pack: one script render, briefed where the preparer decided. A
- * refresh after the bottom-up report pass skips the preparer: its one turn
- * already ran on the pre-report pack, and the reports must reach the top
- * architect before its turn, not spend a second prep turn.
+ * Renders the pack: one script render, with the sections the preparer listed
+ * pasted whole. A refresh after the bottom-up report pass skips the preparer:
+ * its one turn already ran on the pre-report pack, and the reports must reach
+ * the top architect before its turn, not spend a second prep turn.
  */
 export async function writePack(
   context: ConsultContext,
@@ -441,8 +448,8 @@ export async function writePack(
     renderContextData(input),
   );
   // After the first iteration a cheap agent reads the full status and returns
-  // the sections it judges better as a pointer and one line. The script
-  // renders the single index either way; the preparer never authors it.
+  // the few sections to paste in full. The script renders the single index
+  // either way; the preparer never authors it.
   const preparer =
     opts.prepare !== false && context.iteration > 1
       ? await runBoundaryTurn(
@@ -455,20 +462,21 @@ export async function writePack(
             }),
         )
       : undefined;
-  const briefs =
+  // A successful preparer names the few sections to paste; every other
+  // section collapses to a summary and a pointer. No preparer (iteration 1,
+  // a refresh without one, or a failed turn) keeps the whole pack, the safe
+  // fallback when nothing judged which sections the architect needs.
+  const fullSections =
     opts.prepare === false
-      ? context.packBriefs
-      : preparer && "briefs" in preparer
-        ? preparer.briefs
-        : undefined;
-  if (opts.prepare !== false && preparer && "briefs" in preparer)
-    context.packBriefs = preparer.briefs;
+      ? (context.packFullSections ?? PACK_SECTIONS)
+      : preparer && "fullSections" in preparer
+        ? preparer.fullSections
+        : PACK_SECTIONS;
+  if (opts.prepare !== false && preparer && "fullSections" in preparer)
+    context.packFullSections = preparer.fullSections;
   await runtime.store.writeFile(
     context.packRel!,
-    renderContextPack(
-      { ...input, ...(briefs ? { briefs } : {}) },
-      context.runtime.prompts,
-    ),
+    renderContextPack({ ...input, fullSections }, context.runtime.prompts),
   );
   if (preparer !== undefined && "failure" in preparer)
     await recordPackFallback(context, preparer.failure);

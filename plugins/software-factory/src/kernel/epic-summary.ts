@@ -1,3 +1,4 @@
+import { oneLine } from "../core/text.js";
 import { epicSummaryRelPath, type EpicSummaryRef } from "./context-pack.js";
 import { reportView } from "./report-view.js";
 import type {
@@ -31,11 +32,6 @@ function epicConcernLines(record: StepRecord): string[] {
         concern.evidence ? ` (${concern.evidence})` : ""
       }`,
   );
-}
-
-/** One line: whitespace collapsed, ends trimmed. */
-function oneLine(text: string): string {
-  return text.trim().replace(/\s+/g, " ");
 }
 
 /**

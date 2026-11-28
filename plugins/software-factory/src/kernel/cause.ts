@@ -5,6 +5,11 @@ import {
   causeSchema,
 } from "./types.js";
 
+/** An infra stop's cause plus its scrubbed error tail: `cause: details`. */
+export function infraCause(stop: { cause: string; details?: string }): string {
+  return stop.details ? `${stop.cause}: ${stop.details}` : stop.cause;
+}
+
 /** One typed cause, for producers that must name their kind explicitly. */
 export function makeCause(kind: CauseKind, detail: string): Cause {
   return { kind, detail };

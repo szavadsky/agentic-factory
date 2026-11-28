@@ -149,7 +149,7 @@ export function flowStepFor(
 }
 
 /** A decision turn must decide. */
-function decisionFindings(
+function requiredDecisionFindings(
   field: string | undefined,
   outcome: Outcome,
 ): string[] {
@@ -237,6 +237,17 @@ function dismissFindings(
   return [];
 }
 
+/** Only architect steps may set `resolveCicdConcern`. */
+function resolveCicdFindings(
+  expectation: OutcomeExpectation,
+  outcome: Outcome,
+): string[] {
+  if (expectation === "architect" || outcome.resolveCicdConcern === undefined) {
+    return [];
+  }
+  return ["resolveCicdConcern is only allowed on architect steps"];
+}
+
 /** Per-step contract the schema alone cannot express. */
 export function validateExpectation(
   outcome: Outcome,
@@ -246,11 +257,12 @@ export function validateExpectation(
   const field = expectationField(expectation);
   const lastCall = opts.lastCall === true;
   return [
-    ...decisionFindings(field, outcome),
+    ...requiredDecisionFindings(field, outcome),
     ...verdictFindings(field, outcome, lastCall),
     ...qaFindings(field, outcome, lastCall),
     ...debtFindings(outcome, opts),
     ...dismissFindings(expectation, outcome),
+    ...resolveCicdFindings(expectation, outcome),
   ];
 }
 

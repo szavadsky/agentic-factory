@@ -6,7 +6,7 @@ import { derive } from "../../src/kernel/derive.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { State, StepRecord } from "../../src/kernel/types.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
-import { expectLaunch } from "./e2e-helpers.js";
+import { expectLaunch, recordsDirForGoal } from "./e2e-helpers.js";
 
 const PLAN = `# Milestone 1 — alpha
 
@@ -141,7 +141,13 @@ function done(harness: FakeHarness): FakeHarness {
 async function stateOf(
   goalDir: string,
 ): Promise<{ state: State; records: StepRecord[] }> {
-  const store = createFolderStore(goalDir, undefined, {});
+  const store = createFolderStore(
+    goalDir,
+    undefined,
+    {},
+    undefined,
+    recordsDirForGoal(goalDir),
+  );
   const records = await store.listRecords();
   return { state: derive(await store.listTasks(), records), records };
 }

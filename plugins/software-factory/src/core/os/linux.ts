@@ -28,7 +28,7 @@ function processCwd(primitives: OsPrimitives, pid: number): string | undefined {
 }
 
 /** Every process the kernel exposes, with its cwd when that link is readable. */
-function processTable(primitives: OsPrimitives): OsProcess[] {
+function linuxProcessTable(primitives: OsPrimitives): OsProcess[] {
   let entries: string[];
   try {
     entries = primitives.listDir("/proc");
@@ -58,7 +58,7 @@ function processTable(primitives: OsPrimitives): OsProcess[] {
 /** The Linux driver over injected primitives. */
 export function linuxOs(primitives: OsPrimitives): Os {
   return {
-    processes: () => processTable(primitives),
+    processes: () => linuxProcessTable(primitives),
     ...signalApi(primitives),
     ...pathApi(),
     shell: (command) => ({ executable: "bash", args: ["-c", command] }),

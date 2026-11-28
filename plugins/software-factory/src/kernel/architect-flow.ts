@@ -7,8 +7,10 @@
  */
 import { runAgentTurn } from "./agent.js";
 import { runArchitectStage } from "./boundary-architect.js";
-import { boundaryPassPlan, infraCause } from "./boundary-context.js";
+import { boundaryPassPlan } from "./boundary-context.js";
+import { infraCause } from "./cause.js";
 import { boundaryResult } from "./boundary-state.js";
+import { writePack } from "./boundary-stage.js";
 import type { BoundaryResult, ConsultContext } from "./boundary-types.js";
 import { indexDismissals, isConcernDismissed } from "./concern-dismissal.js";
 import {
@@ -17,10 +19,13 @@ import {
   settleArchitectStage,
 } from "./boundary-tail.js";
 import { runConsults, runReportPass } from "./boundary-saga.js";
+import { assessmentRelPath, contextDataRelPath } from "./context-pack.js";
 import { resolveTurn } from "./flow-context.js";
 import { repairFields } from "./flow-context-targets.js";
 import { runBoundaryTurn } from "./integration-lock.js";
+import { hasStopFile } from "./launch-bounds.js";
 import { formatSteers } from "./mailbox.js";
+import { packFullSectionsOf, packPreparerOutcomeSchema } from "./pack-prep.js";
 import { MAIN_ARCHITECT } from "./tasks.js";
 import type {
   ArchitectReason,
@@ -49,6 +54,9 @@ function previousConcerns(context: ConsultContext): boolean {
 /** Why this consult ran, read from this launch's own inputs. */
 function architectureReason(context: ConsultContext): ArchitectReason {
   if (context.opts.launchReason) return context.opts.launchReason;
+  if (context.opts.cicdArchitect || context.state.cicdConcern?.needsArchitect) {
+    return "concerns";
+  }
   if (context.forArchitect.length > 0) return "steer";
   if (context.opts.relaunch) return "relaunch";
   if (previousConcerns(context)) return "concerns";
@@ -91,6 +99,15 @@ export function architectureFlowForReason(
   return selected;
 }
 
+/** The flow this consult's own inputs select. */
+export function architectureFlowFor(context: ConsultContext): ArchitectureFlow {
+  return architectureFlowForReason(
+    context.runtime.configs.process,
+    architectureReason(context),
+    context.iteration,
+  );
+}
+
 /** One custom step's variables: the same boundary facts the architect reads. */
 function customStepVars(context: ConsultContext): Record<string, string> {
   const { runtime } = context;
@@ -98,11 +115,20 @@ function customStepVars(context: ConsultContext): Record<string, string> {
     turn: "boundary",
     iteration: String(context.iteration),
     intent_path: runtime.store.pathOf({ area: "goal", rel: "intent.md" }),
+    records_dir: runtime.store.pathOf({ area: "records" }),
     plan_path: context.plan.path,
     checkout: runtime.paths.goalCheckout,
     pack_path: runtime.store.pathOf({
       area: "goal",
       rel: context.packRel!,
+    }),
+    context_data_path: runtime.store.pathOf({
+      area: "goal",
+      rel: contextDataRelPath(context.iteration),
+    }),
+    assessment_path: runtime.store.pathOf({
+      area: "goal",
+      rel: assessmentRelPath(context.iteration),
     }),
     digest_path: context.digestPath ?? "",
     steers: formatSteers(context.forArchitect),
@@ -129,6 +155,7 @@ async function runCustomStep(
   step: ArchitectureFlowStep,
 ): Promise<BoundaryResult | undefined> {
   const { runtime } = context;
+  const preparesPack = step.preparesPack === true;
   const result = await runBoundaryTurn(
     runtime,
     { iteration: context.iteration, step: step.id },
@@ -147,11 +174,21 @@ async function runCustomStep(
         },
         vars: customStepVars(context),
         expectation: "any",
+        ...(preparesPack
+          ? {
+              outcomeSchema: packPreparerOutcomeSchema,
+              exampleFields: ["packFullSections"],
+            }
+          : {}),
       }),
   );
   const stop = result.record.stop;
   if (stop?.kind === "infra" && !result.outcome) {
     return customStepInfraBlocked(context, step, stop);
+  }
+  if (preparesPack && result.outcome?.status === "done") {
+    context.packFullSections = packFullSectionsOf(result.outcome);
+    await writePack(context, { prepare: false });
   }
   return undefined;
 }
@@ -174,11 +211,12 @@ async function runArchitectAndTail(
   });
   const reported = await runReportPass(context);
   if (reported) return reported;
+  if (hasStopFile(context.runtime)) return undefined;
   const architect = await runArchitectStage(context);
   if (architect) return architect;
   const settled = await settleArchitectStage(context);
   if (settled) return settled;
-  if (!passPlan.direction) return undefined;
+  if (!passPlan.direction || hasStopFile(context.runtime)) return undefined;
   return runConsults(context);
 }
 
@@ -190,12 +228,16 @@ async function runArchitectAndTail(
 export async function runArchitectureFlow(
   context: ConsultContext,
 ): Promise<BoundaryResult> {
-  const flow = architectureFlowForReason(
-    context.runtime.configs.process,
-    architectureReason(context),
-    context.iteration,
-  );
+  const flow = architectureFlowFor(context);
   for (const step of flow.steps) {
+    if (hasStopFile(context.runtime)) {
+      return boundaryResult(context, "continue", {
+        stoppedByFile: true,
+        ...(context.architect?.outcome
+          ? { outcome: context.architect.outcome }
+          : {}),
+      });
+    }
     if (step.id === "architect") {
       const result = await runArchitectAndTail(context);
       if (result) return result;
@@ -210,6 +252,7 @@ export async function runArchitectureFlow(
     if (result) return result;
   }
   return boundaryResult(context, "continue", {
+    ...(hasStopFile(context.runtime) ? { stoppedByFile: true } : {}),
     ...(context.architect?.outcome
       ? { outcome: context.architect.outcome }
       : {}),

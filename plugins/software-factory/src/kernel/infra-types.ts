@@ -23,7 +23,7 @@ const infraIncidentFixSchema = z
   })
   .strict();
 
-const infraIncidentHandlingSchema = z.enum([
+export const infraIncidentHandlingSchema = z.enum([
   "retry",
   "ignore",
   "fallback",
@@ -31,6 +31,8 @@ const infraIncidentHandlingSchema = z.enum([
   "stop",
   "escalate",
 ]);
+
+export type InfraHandling = z.infer<typeof infraIncidentHandlingSchema>;
 
 export const infraIncidentSchema = z
   .object({
@@ -58,7 +60,7 @@ export const infraIncidentSchema = z
   });
 
 export type InfraGate = z.infer<typeof infraGateSchema>;
-type InfraIncident = z.infer<typeof infraIncidentSchema>;
+export type InfraIncident = z.infer<typeof infraIncidentSchema>;
 export type InfraReport = {
   gates: InfraGate[];
   incident?: InfraIncident;

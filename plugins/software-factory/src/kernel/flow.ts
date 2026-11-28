@@ -11,6 +11,7 @@ import { taskMeta } from "./flow-meta.js";
 import type { TaskActionResult } from "./flow-state.js";
 import { runStep } from "./flow-step.js";
 import { type MergeResult, mergeTask } from "./integrate.js";
+import type { DrainController } from "./signals.js";
 import { appendFinish, appendPark } from "./record.js";
 import type { Action, KernelRuntime, TaskFile, TaskState } from "./types.js";
 
@@ -24,6 +25,7 @@ export async function executeTaskAction(
   action: Action,
   iteration: number,
   state: TaskState,
+  signals?: DrainController,
 ): Promise<TaskActionResult | MergeResult> {
   if (action.kind === "step") {
     const flow = flowOf(runtime, task);
@@ -36,6 +38,7 @@ export async function executeTaskAction(
       step,
       flow,
       tier: action.tier,
+      signals,
       semaphoresHeld: action.semaphoresHeld,
     });
   }

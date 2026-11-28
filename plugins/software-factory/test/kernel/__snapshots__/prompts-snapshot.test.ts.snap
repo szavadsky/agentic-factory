@@ -130,11 +130,17 @@ A spike's done-when is "the report answers <question>", never a records path. A 
 
 A concern is a recorded debt, risk, uncertainty or design choice; calibration names who must act:
 
-- \`fyi\` — nothing is blocked; the concern need not travel.
-- \`architect\` — a decision or answer from the architect is needed.
+- \`fyi\` — nothing is blocked and no one acts; the concern need not travel. Record one only for a real limitation worth keeping on file, never for a turn's own success or a second telling of the summary.
+- \`architect\` — a decision or answer from the architect is needed. When in doubt, this is the calibration.
 - \`owner\` — only the human owner can decide; name the default the factory proceeds with, if any.
 
+Calibrate by who acts, not by how notable the remark feels: name the action and the actor, and drop the entry when neither exists. A concern set that is mostly \`fyi\` is a log the next stage stops reading, and the blocking entries in it are buried.
+
 A remarkable is anything different from or additive to the plan worth reporting — a concern or a design choice. Praise, restated plan and general taste are not.
+
+At every level, a remarkable has two parts. What is achieved goes in the outcome \`summary\`: the work and the evidence that shows it, never what you intend. What is of concern goes in \`concerns\`: one entry for each debt, risk, uncertainty or design choice your level records, calibrated by who acts.
+
+Report what your level sees, not what reached you: a level that filters reports the items that survive its filter, and says once when none do.
 
 Autonomy: take a reversible assumption, record it as a remarkable, continue. It never authorizes inventing intent; it covers reversible decisions in your remit. Never ask what the intent, pack, task or repo already answers. Only an \`owner\`-calibrated question blocks the goal. Every question carries the default you would proceed with.
 
@@ -150,21 +156,26 @@ A complete outcome for this step:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 intentStatus:
   - slug: KernelCore
     section: KernelCore
     status: works
-    note: every flow step renders a filled outcome example
+    note: |-
+      every flow step renders a filled outcome example
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 decision: continue
 epicConsults:
   - alpha
@@ -174,28 +185,34 @@ planReviewMarks:
 statusReviewAnswers:
   - finding: 1
     adjudication: upheld
-    answer: the task merged in iteration 2; record 00042 carries the review verdict
+    answer: |-
+      the task merged in iteration 2; record 00042 carries the review verdict
 \`\`\`
 
 The other decision is also valid:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 intentStatus:
   - slug: KernelCore
     section: KernelCore
     status: works
-    note: every flow step renders a filled outcome example
+    note: |-
+      every flow step renders a filled outcome example
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 decision: done
 epicConsults:
   - alpha
@@ -205,11 +222,13 @@ planReviewMarks:
 statusReviewAnswers:
   - finding: 1
     adjudication: upheld
-    answer: the task merged in iteration 2; record 00042 carries the review verdict
+    answer: |-
+      the task merged in iteration 2; record 00042 carries the review verdict
 \`\`\`
 
 - \`done\`: the requested work is complete. \`blocked\`: an input you cannot obtain is missing; name it and the stage that owns it. \`failed\`: attempted and did not complete; cite evidence.
-- Summary says what changed or was found, not what you intended or how. No restating the assignment.
+- \`summary\` states what is achieved: what changed or what was found, with the evidence that shows it — not what you intended or how. No restating the assignment.
+- \`concerns\` states what is of concern: each entry names one debt, risk, uncertainty or design choice and its calibration.
 - Report only verified facts; mark inference \`[INFERENCE]\` or drop it.
 - No files beyond those the step asks for; no extra narration.
 - Validate it before ending the turn: \`bun /factory/bin/factory.ts validate <file>\`.
@@ -357,11 +376,17 @@ A spike's done-when is "the report answers <question>", never a records path. A 
 
 A concern is a recorded debt, risk, uncertainty or design choice; calibration names who must act:
 
-- \`fyi\` — nothing is blocked; the concern need not travel.
-- \`architect\` — a decision or answer from the architect is needed.
+- \`fyi\` — nothing is blocked and no one acts; the concern need not travel. Record one only for a real limitation worth keeping on file, never for a turn's own success or a second telling of the summary.
+- \`architect\` — a decision or answer from the architect is needed. When in doubt, this is the calibration.
 - \`owner\` — only the human owner can decide; name the default the factory proceeds with, if any.
 
+Calibrate by who acts, not by how notable the remark feels: name the action and the actor, and drop the entry when neither exists. A concern set that is mostly \`fyi\` is a log the next stage stops reading, and the blocking entries in it are buried.
+
 A remarkable is anything different from or additive to the plan worth reporting — a concern or a design choice. Praise, restated plan and general taste are not.
+
+At every level, a remarkable has two parts. What is achieved goes in the outcome \`summary\`: the work and the evidence that shows it, never what you intend. What is of concern goes in \`concerns\`: one entry for each debt, risk, uncertainty or design choice your level records, calibrated by who acts.
+
+Report what your level sees, not what reached you: a level that filters reports the items that survive its filter, and says once when none do.
 
 Autonomy: take a reversible assumption, record it as a remarkable, continue. It never authorizes inventing intent; it covers reversible decisions in your remit. Never ask what the intent, pack, task or repo already answers. Only an \`owner\`-calibrated question blocks the goal. Every question carries the default you would proceed with.
 
@@ -377,16 +402,20 @@ A complete outcome for this step:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 decision: continue
 \`\`\`
 
@@ -394,21 +423,26 @@ The other decision is also valid:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 decision: done
 \`\`\`
 
 - \`done\`: the requested work is complete. \`blocked\`: an input you cannot obtain is missing; name it and the stage that owns it. \`failed\`: attempted and did not complete; cite evidence.
-- Summary says what changed or was found, not what you intended or how. No restating the assignment.
+- \`summary\` states what is achieved: what changed or what was found, with the evidence that shows it — not what you intended or how. No restating the assignment.
+- \`concerns\` states what is of concern: each entry names one debt, risk, uncertainty or design choice and its calibration.
 - Report only verified facts; mark inference \`[INFERENCE]\` or drop it.
 - No files beyond those the step asks for; no extra narration.
 - Validate it before ending the turn: \`bun /factory/bin/factory.ts validate <file>\`.
@@ -495,11 +529,17 @@ Write only \`class.yaml\`, the one task file, the pack and the outcome. Never ch
 
 A concern is a recorded debt, risk, uncertainty or design choice; calibration names who must act:
 
-- \`fyi\` — nothing is blocked; the concern need not travel.
-- \`architect\` — a decision or answer from the architect is needed.
+- \`fyi\` — nothing is blocked and no one acts; the concern need not travel. Record one only for a real limitation worth keeping on file, never for a turn's own success or a second telling of the summary.
+- \`architect\` — a decision or answer from the architect is needed. When in doubt, this is the calibration.
 - \`owner\` — only the human owner can decide; name the default the factory proceeds with, if any.
 
+Calibrate by who acts, not by how notable the remark feels: name the action and the actor, and drop the entry when neither exists. A concern set that is mostly \`fyi\` is a log the next stage stops reading, and the blocking entries in it are buried.
+
 A remarkable is anything different from or additive to the plan worth reporting — a concern or a design choice. Praise, restated plan and general taste are not.
+
+At every level, a remarkable has two parts. What is achieved goes in the outcome \`summary\`: the work and the evidence that shows it, never what you intend. What is of concern goes in \`concerns\`: one entry for each debt, risk, uncertainty or design choice your level records, calibrated by who acts.
+
+Report what your level sees, not what reached you: a level that filters reports the items that survive its filter, and says once when none do.
 
 Autonomy: take a reversible assumption, record it as a remarkable, continue. It never authorizes inventing intent; it covers reversible decisions in your remit. Never ask what the intent, pack, task or repo already answers. Only an \`owner\`-calibrated question blocks the goal. Every question carries the default you would proceed with.
 
@@ -514,36 +554,45 @@ A complete outcome for this step:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 \`\`\`
 
 The same outcome as the last fenced YAML block of your final message is also valid:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 \`\`\`
 
 - \`done\`: the requested work is complete. \`blocked\`: an input you cannot obtain is missing; name it and the stage that owns it. \`failed\`: attempted and did not complete; cite evidence.
-- Summary says what changed or was found, not what you intended or how. No restating the assignment.
+- \`summary\` states what is achieved: what changed or what was found, with the evidence that shows it — not what you intended or how. No restating the assignment.
+- \`concerns\` states what is of concern: each entry names one debt, risk, uncertainty or design choice and its calibration.
 - Report only verified facts; mark inference \`[INFERENCE]\` or drop it.
 - No files beyond those the step asks for; no extra narration.
 - Validate it before ending the turn: \`bun /factory/bin/factory.ts validate <file>\`.
@@ -709,11 +758,17 @@ The outcome file is the only other file you may write. Concerns are entries in t
 
 A concern is a recorded debt, risk, uncertainty or design choice; calibration names who must act:
 
-- \`fyi\` — nothing is blocked; the concern need not travel.
-- \`architect\` — a decision or answer from the architect is needed.
+- \`fyi\` — nothing is blocked and no one acts; the concern need not travel. Record one only for a real limitation worth keeping on file, never for a turn's own success or a second telling of the summary.
+- \`architect\` — a decision or answer from the architect is needed. When in doubt, this is the calibration.
 - \`owner\` — only the human owner can decide; name the default the factory proceeds with, if any.
 
+Calibrate by who acts, not by how notable the remark feels: name the action and the actor, and drop the entry when neither exists. A concern set that is mostly \`fyi\` is a log the next stage stops reading, and the blocking entries in it are buried.
+
 A remarkable is anything different from or additive to the plan worth reporting — a concern or a design choice. Praise, restated plan and general taste are not.
+
+At every level, a remarkable has two parts. What is achieved goes in the outcome \`summary\`: the work and the evidence that shows it, never what you intend. What is of concern goes in \`concerns\`: one entry for each debt, risk, uncertainty or design choice your level records, calibrated by who acts.
+
+Report what your level sees, not what reached you: a level that filters reports the items that survive its filter, and says once when none do.
 
 Autonomy: take a reversible assumption, record it as a remarkable, continue. It never authorizes inventing intent; it covers reversible decisions in your remit. Never ask what the intent, pack, task or repo already answers. Only an \`owner\`-calibrated question blocks the goal. Every question carries the default you would proceed with.
 
@@ -728,60 +783,75 @@ A complete outcome for this step:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 steerRoutes:
   - steer: s1
     route: task
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 stallRoutes:
   - slug: alpha
     action: amend
-    reason: the parked cause no longer applies
+    reason: |-
+      the parked cause no longer applies
 planCheckRoutes:
   - slug: alpha
     action: continue
-    reason: the follow-up retries the turn
+    reason: |-
+      the follow-up retries the turn
 \`\`\`
 
 The same outcome as the last fenced YAML block of your final message is also valid:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 steerRoutes:
   - steer: s1
     route: task
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 stallRoutes:
   - slug: alpha
     action: amend
-    reason: the parked cause no longer applies
+    reason: |-
+      the parked cause no longer applies
 planCheckRoutes:
   - slug: alpha
     action: continue
-    reason: the follow-up retries the turn
+    reason: |-
+      the follow-up retries the turn
 \`\`\`
 
 - \`done\`: the requested work is complete. \`blocked\`: an input you cannot obtain is missing; name it and the stage that owns it. \`failed\`: attempted and did not complete; cite evidence.
-- Summary says what changed or was found, not what you intended or how. No restating the assignment.
+- \`summary\` states what is achieved: what changed or what was found, with the evidence that shows it — not what you intended or how. No restating the assignment.
+- \`concerns\` states what is of concern: each entry names one debt, risk, uncertainty or design choice and its calibration.
 - Report only verified facts; mark inference \`[INFERENCE]\` or drop it.
 - No files beyond those the step asks for; no extra narration.
 - Validate it before ending the turn: \`bun /factory/bin/factory.ts validate <file>\`.
@@ -867,11 +937,17 @@ A class changes only by escalation.
 
 A concern is a recorded debt, risk, uncertainty or design choice; calibration names who must act:
 
-- \`fyi\` — nothing is blocked; the concern need not travel.
-- \`architect\` — a decision or answer from the architect is needed.
+- \`fyi\` — nothing is blocked and no one acts; the concern need not travel. Record one only for a real limitation worth keeping on file, never for a turn's own success or a second telling of the summary.
+- \`architect\` — a decision or answer from the architect is needed. When in doubt, this is the calibration.
 - \`owner\` — only the human owner can decide; name the default the factory proceeds with, if any.
 
+Calibrate by who acts, not by how notable the remark feels: name the action and the actor, and drop the entry when neither exists. A concern set that is mostly \`fyi\` is a log the next stage stops reading, and the blocking entries in it are buried.
+
 A remarkable is anything different from or additive to the plan worth reporting — a concern or a design choice. Praise, restated plan and general taste are not.
+
+At every level, a remarkable has two parts. What is achieved goes in the outcome \`summary\`: the work and the evidence that shows it, never what you intend. What is of concern goes in \`concerns\`: one entry for each debt, risk, uncertainty or design choice your level records, calibrated by who acts.
+
+Report what your level sees, not what reached you: a level that filters reports the items that survive its filter, and says once when none do.
 
 Autonomy: take a reversible assumption, record it as a remarkable, continue. It never authorizes inventing intent; it covers reversible decisions in your remit. Never ask what the intent, pack, task or repo already answers. Only an \`owner\`-calibrated question blocks the goal. Every question carries the default you would proceed with.
 
@@ -886,42 +962,53 @@ A complete outcome for this step:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 replies:
   - finding: 1
-    reply: fixed in the code; the test covers it
+    reply: |-
+      fixed in the code; the test covers it
 \`\`\`
 
 The same outcome as the last fenced YAML block of your final message is also valid:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 replies:
   - finding: 1
-    reply: fixed in the code; the test covers it
+    reply: |-
+      fixed in the code; the test covers it
 \`\`\`
 
 - \`done\`: the requested work is complete. \`blocked\`: an input you cannot obtain is missing; name it and the stage that owns it. \`failed\`: attempted and did not complete; cite evidence.
-- Summary says what changed or was found, not what you intended or how. No restating the assignment.
+- \`summary\` states what is achieved: what changed or what was found, with the evidence that shows it — not what you intended or how. No restating the assignment.
+- \`concerns\` states what is of concern: each entry names one debt, risk, uncertainty or design choice and its calibration.
 - Report only verified facts; mark inference \`[INFERENCE]\` or drop it.
 - No files beyond those the step asks for; no extra narration.
 - Validate it before ending the turn: \`bun /factory/bin/factory.ts validate <file>\`.
@@ -988,11 +1075,17 @@ A class changes only by escalation.
 
 A concern is a recorded debt, risk, uncertainty or design choice; calibration names who must act:
 
-- \`fyi\` — nothing is blocked; the concern need not travel.
-- \`architect\` — a decision or answer from the architect is needed.
+- \`fyi\` — nothing is blocked and no one acts; the concern need not travel. Record one only for a real limitation worth keeping on file, never for a turn's own success or a second telling of the summary.
+- \`architect\` — a decision or answer from the architect is needed. When in doubt, this is the calibration.
 - \`owner\` — only the human owner can decide; name the default the factory proceeds with, if any.
 
+Calibrate by who acts, not by how notable the remark feels: name the action and the actor, and drop the entry when neither exists. A concern set that is mostly \`fyi\` is a log the next stage stops reading, and the blocking entries in it are buried.
+
 A remarkable is anything different from or additive to the plan worth reporting — a concern or a design choice. Praise, restated plan and general taste are not.
+
+At every level, a remarkable has two parts. What is achieved goes in the outcome \`summary\`: the work and the evidence that shows it, never what you intend. What is of concern goes in \`concerns\`: one entry for each debt, risk, uncertainty or design choice your level records, calibrated by who acts.
+
+Report what your level sees, not what reached you: a level that filters reports the items that survive its filter, and says once when none do.
 
 Autonomy: take a reversible assumption, record it as a remarkable, continue. It never authorizes inventing intent; it covers reversible decisions in your remit. Never ask what the intent, pack, task or repo already answers. Only an \`owner\`-calibrated question blocks the goal. Every question carries the default you would proceed with.
 
@@ -1007,16 +1100,20 @@ A complete outcome for this step:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 qa:
   verdict: accept
   findings: []
@@ -1026,24 +1123,30 @@ The other QA verdict is also valid:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 qa:
   verdict: changes
   findings:
-    - the done-when needs a failing case in test/prompts.test.ts
+    - |-
+      the done-when needs a failing case in test/prompts.test.ts
 \`\`\`
 
 - \`done\`: the requested work is complete. \`blocked\`: an input you cannot obtain is missing; name it and the stage that owns it. \`failed\`: attempted and did not complete; cite evidence.
-- Summary says what changed or was found, not what you intended or how. No restating the assignment.
+- \`summary\` states what is achieved: what changed or what was found, with the evidence that shows it — not what you intended or how. No restating the assignment.
+- \`concerns\` states what is of concern: each entry names one debt, risk, uncertainty or design choice and its calibration.
 - Report only verified facts; mark inference \`[INFERENCE]\` or drop it.
 - No files beyond those the step asks for; no extra narration.
 - Validate it before ending the turn: \`bun /factory/bin/factory.ts validate <file>\`.
@@ -1144,11 +1247,17 @@ A class changes only by escalation.
 
 A concern is a recorded debt, risk, uncertainty or design choice; calibration names who must act:
 
-- \`fyi\` — nothing is blocked; the concern need not travel.
-- \`architect\` — a decision or answer from the architect is needed.
+- \`fyi\` — nothing is blocked and no one acts; the concern need not travel. Record one only for a real limitation worth keeping on file, never for a turn's own success or a second telling of the summary.
+- \`architect\` — a decision or answer from the architect is needed. When in doubt, this is the calibration.
 - \`owner\` — only the human owner can decide; name the default the factory proceeds with, if any.
 
+Calibrate by who acts, not by how notable the remark feels: name the action and the actor, and drop the entry when neither exists. A concern set that is mostly \`fyi\` is a log the next stage stops reading, and the blocking entries in it are buried.
+
 A remarkable is anything different from or additive to the plan worth reporting — a concern or a design choice. Praise, restated plan and general taste are not.
+
+At every level, a remarkable has two parts. What is achieved goes in the outcome \`summary\`: the work and the evidence that shows it, never what you intend. What is of concern goes in \`concerns\`: one entry for each debt, risk, uncertainty or design choice your level records, calibrated by who acts.
+
+Report what your level sees, not what reached you: a level that filters reports the items that survive its filter, and says once when none do.
 
 Autonomy: take a reversible assumption, record it as a remarkable, continue. It never authorizes inventing intent; it covers reversible decisions in your remit. Never ask what the intent, pack, task or repo already answers. Only an \`owner\`-calibrated question blocks the goal. Every question carries the default you would proceed with.
 
@@ -1163,17 +1272,21 @@ A complete outcome for this step:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
     dismiss: immaterial
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 verdict: approve
 \`\`\`
 
@@ -1181,22 +1294,27 @@ The other verdict is also valid:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
     dismiss: immaterial
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 verdict: changes
 \`\`\`
 
 - \`done\`: the requested work is complete. \`blocked\`: an input you cannot obtain is missing; name it and the stage that owns it. \`failed\`: attempted and did not complete; cite evidence.
-- Summary says what changed or was found, not what you intended or how. No restating the assignment.
+- \`summary\` states what is achieved: what changed or what was found, with the evidence that shows it — not what you intended or how. No restating the assignment.
+- \`concerns\` states what is of concern: each entry names one debt, risk, uncertainty or design choice and its calibration.
 - Report only verified facts; mark inference \`[INFERENCE]\` or drop it.
 - No files beyond those the step asks for; no extra narration.
 - Validate it before ending the turn: \`bun /factory/bin/factory.ts validate <file>\`.
@@ -1257,7 +1375,7 @@ exports[`role prompts renders digest from exactly its documented variables: dige
 
 ## Sources
 
-- The goal directory holds \`records/\` (append-only, one directory per settled step and round), \`mailbox/\` and \`iterations/\`.
+- Goal directory: \`mailbox/\`, \`iterations/\`. Records root \`/goal/records\`: one per settled step and round (append-only).
 - Transcripts: locate by path, sample, cite the path, never read whole.
 - No previous launch, or no records: write \`no previous launch\` to the digest path and stop.
 
@@ -1284,11 +1402,17 @@ One digest, at most 80 lines, at the digest path. Keep the cost-and-turn table a
 
 A concern is a recorded debt, risk, uncertainty or design choice; calibration names who must act:
 
-- \`fyi\` — nothing is blocked; the concern need not travel.
-- \`architect\` — a decision or answer from the architect is needed.
+- \`fyi\` — nothing is blocked and no one acts; the concern need not travel. Record one only for a real limitation worth keeping on file, never for a turn's own success or a second telling of the summary.
+- \`architect\` — a decision or answer from the architect is needed. When in doubt, this is the calibration.
 - \`owner\` — only the human owner can decide; name the default the factory proceeds with, if any.
 
+Calibrate by who acts, not by how notable the remark feels: name the action and the actor, and drop the entry when neither exists. A concern set that is mostly \`fyi\` is a log the next stage stops reading, and the blocking entries in it are buried.
+
 A remarkable is anything different from or additive to the plan worth reporting — a concern or a design choice. Praise, restated plan and general taste are not.
+
+At every level, a remarkable has two parts. What is achieved goes in the outcome \`summary\`: the work and the evidence that shows it, never what you intend. What is of concern goes in \`concerns\`: one entry for each debt, risk, uncertainty or design choice your level records, calibrated by who acts.
+
+Report what your level sees, not what reached you: a level that filters reports the items that survive its filter, and says once when none do.
 
 Autonomy: take a reversible assumption, record it as a remarkable, continue. It never authorizes inventing intent; it covers reversible decisions in your remit. Never ask what the intent, pack, task or repo already answers. Only an \`owner\`-calibrated question blocks the goal. Every question carries the default you would proceed with.
 
@@ -1303,36 +1427,45 @@ A complete outcome for this step:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 \`\`\`
 
 The same outcome as the last fenced YAML block of your final message is also valid:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 \`\`\`
 
 - \`done\`: the requested work is complete. \`blocked\`: an input you cannot obtain is missing; name it and the stage that owns it. \`failed\`: attempted and did not complete; cite evidence.
-- Summary says what changed or was found, not what you intended or how. No restating the assignment.
+- \`summary\` states what is achieved: what changed or what was found, with the evidence that shows it — not what you intended or how. No restating the assignment.
+- \`concerns\` states what is of concern: each entry names one debt, risk, uncertainty or design choice and its calibration.
 - Report only verified facts; mark inference \`[INFERENCE]\` or drop it.
 - No files beyond those the step asks for; no extra narration.
 - Validate it before ending the turn: \`bun /factory/bin/factory.ts validate <file>\`.
@@ -1378,11 +1511,17 @@ exports[`role prompts renders steward from exactly its documented variables: ste
 
 A concern is a recorded debt, risk, uncertainty or design choice; calibration names who must act:
 
-- \`fyi\` — nothing is blocked; the concern need not travel.
-- \`architect\` — a decision or answer from the architect is needed.
+- \`fyi\` — nothing is blocked and no one acts; the concern need not travel. Record one only for a real limitation worth keeping on file, never for a turn's own success or a second telling of the summary.
+- \`architect\` — a decision or answer from the architect is needed. When in doubt, this is the calibration.
 - \`owner\` — only the human owner can decide; name the default the factory proceeds with, if any.
 
+Calibrate by who acts, not by how notable the remark feels: name the action and the actor, and drop the entry when neither exists. A concern set that is mostly \`fyi\` is a log the next stage stops reading, and the blocking entries in it are buried.
+
 A remarkable is anything different from or additive to the plan worth reporting — a concern or a design choice. Praise, restated plan and general taste are not.
+
+At every level, a remarkable has two parts. What is achieved goes in the outcome \`summary\`: the work and the evidence that shows it, never what you intend. What is of concern goes in \`concerns\`: one entry for each debt, risk, uncertainty or design choice your level records, calibrated by who acts.
+
+Report what your level sees, not what reached you: a level that filters reports the items that survive its filter, and says once when none do.
 
 Autonomy: take a reversible assumption, record it as a remarkable, continue. It never authorizes inventing intent; it covers reversible decisions in your remit. Never ask what the intent, pack, task or repo already answers. Only an \`owner\`-calibrated question blocks the goal. Every question carries the default you would proceed with.
 
@@ -1397,36 +1536,45 @@ A complete outcome for this step:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 \`\`\`
 
 The same outcome as the last fenced YAML block of your final message is also valid:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 \`\`\`
 
 - \`done\`: the requested work is complete. \`blocked\`: an input you cannot obtain is missing; name it and the stage that owns it. \`failed\`: attempted and did not complete; cite evidence.
-- Summary says what changed or was found, not what you intended or how. No restating the assignment.
+- \`summary\` states what is achieved: what changed or what was found, with the evidence that shows it — not what you intended or how. No restating the assignment.
+- \`concerns\` states what is of concern: each entry names one debt, risk, uncertainty or design choice and its calibration.
 - Report only verified facts; mark inference \`[INFERENCE]\` or drop it.
 - No files beyond those the step asks for; no extra narration.
 - Validate it before ending the turn: \`bun /factory/bin/factory.ts validate <file>\`.
@@ -1465,11 +1613,17 @@ Write the whole edited file at the intent path; it is prose, not a schema. Then 
 
 A concern is a recorded debt, risk, uncertainty or design choice; calibration names who must act:
 
-- \`fyi\` — nothing is blocked; the concern need not travel.
-- \`architect\` — a decision or answer from the architect is needed.
+- \`fyi\` — nothing is blocked and no one acts; the concern need not travel. Record one only for a real limitation worth keeping on file, never for a turn's own success or a second telling of the summary.
+- \`architect\` — a decision or answer from the architect is needed. When in doubt, this is the calibration.
 - \`owner\` — only the human owner can decide; name the default the factory proceeds with, if any.
 
+Calibrate by who acts, not by how notable the remark feels: name the action and the actor, and drop the entry when neither exists. A concern set that is mostly \`fyi\` is a log the next stage stops reading, and the blocking entries in it are buried.
+
 A remarkable is anything different from or additive to the plan worth reporting — a concern or a design choice. Praise, restated plan and general taste are not.
+
+At every level, a remarkable has two parts. What is achieved goes in the outcome \`summary\`: the work and the evidence that shows it, never what you intend. What is of concern goes in \`concerns\`: one entry for each debt, risk, uncertainty or design choice your level records, calibrated by who acts.
+
+Report what your level sees, not what reached you: a level that filters reports the items that survive its filter, and says once when none do.
 
 Autonomy: take a reversible assumption, record it as a remarkable, continue. It never authorizes inventing intent; it covers reversible decisions in your remit. Never ask what the intent, pack, task or repo already answers. Only an \`owner\`-calibrated question blocks the goal. Every question carries the default you would proceed with.
 
@@ -1484,36 +1638,45 @@ A complete outcome for this step:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 \`\`\`
 
 The same outcome as the last fenced YAML block of your final message is also valid:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 \`\`\`
 
 - \`done\`: the requested work is complete. \`blocked\`: an input you cannot obtain is missing; name it and the stage that owns it. \`failed\`: attempted and did not complete; cite evidence.
-- Summary says what changed or was found, not what you intended or how. No restating the assignment.
+- \`summary\` states what is achieved: what changed or what was found, with the evidence that shows it — not what you intended or how. No restating the assignment.
+- \`concerns\` states what is of concern: each entry names one debt, risk, uncertainty or design choice and its calibration.
 - Report only verified facts; mark inference \`[INFERENCE]\` or drop it.
 - No files beyond those the step asks for; no extra narration.
 - Validate it before ending the turn: \`bun /factory/bin/factory.ts validate <file>\`.
@@ -1580,11 +1743,17 @@ Treat every self-report as an unproven claim: "done", "works", "0 defects" need 
 
 A concern is a recorded debt, risk, uncertainty or design choice; calibration names who must act:
 
-- \`fyi\` — nothing is blocked; the concern need not travel.
-- \`architect\` — a decision or answer from the architect is needed.
+- \`fyi\` — nothing is blocked and no one acts; the concern need not travel. Record one only for a real limitation worth keeping on file, never for a turn's own success or a second telling of the summary.
+- \`architect\` — a decision or answer from the architect is needed. When in doubt, this is the calibration.
 - \`owner\` — only the human owner can decide; name the default the factory proceeds with, if any.
 
+Calibrate by who acts, not by how notable the remark feels: name the action and the actor, and drop the entry when neither exists. A concern set that is mostly \`fyi\` is a log the next stage stops reading, and the blocking entries in it are buried.
+
 A remarkable is anything different from or additive to the plan worth reporting — a concern or a design choice. Praise, restated plan and general taste are not.
+
+At every level, a remarkable has two parts. What is achieved goes in the outcome \`summary\`: the work and the evidence that shows it, never what you intend. What is of concern goes in \`concerns\`: one entry for each debt, risk, uncertainty or design choice your level records, calibrated by who acts.
+
+Report what your level sees, not what reached you: a level that filters reports the items that survive its filter, and says once when none do.
 
 Autonomy: take a reversible assumption, record it as a remarkable, continue. It never authorizes inventing intent; it covers reversible decisions in your remit. Never ask what the intent, pack, task or repo already answers. Only an \`owner\`-calibrated question blocks the goal. Every question carries the default you would proceed with.
 
@@ -1599,68 +1768,83 @@ A complete outcome for this step:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 planCheck:
   verdict: progress
   evidence:
     - item: outcome-examples
       status: done
-      evidence: test/prompts.test.ts
+      evidence: |-
+        test/prompts.test.ts
   followUps:
     - kind: missing-dep
       slug: alpha
       dep: beta
-      reason: dependency beta is parked
+      reason: |-
+        dependency beta is parked
   concerns:
     - id: example id
       action: resolve
       slug: example slug
-      reason: example reason
+      reason: |-
+        example reason
 \`\`\`
 
 The same outcome as the last fenced YAML block of your final message is also valid:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 planCheck:
   verdict: progress
   evidence:
     - item: outcome-examples
       status: done
-      evidence: test/prompts.test.ts
+      evidence: |-
+        test/prompts.test.ts
   followUps:
     - kind: missing-dep
       slug: alpha
       dep: beta
-      reason: dependency beta is parked
+      reason: |-
+        dependency beta is parked
   concerns:
     - id: example id
       action: resolve
       slug: example slug
-      reason: example reason
+      reason: |-
+        example reason
 \`\`\`
 
 - \`done\`: the requested work is complete. \`blocked\`: an input you cannot obtain is missing; name it and the stage that owns it. \`failed\`: attempted and did not complete; cite evidence.
-- Summary says what changed or was found, not what you intended or how. No restating the assignment.
+- \`summary\` states what is achieved: what changed or what was found, with the evidence that shows it — not what you intended or how. No restating the assignment.
+- \`concerns\` states what is of concern: each entry names one debt, risk, uncertainty or design choice and its calibration.
 - Report only verified facts; mark inference \`[INFERENCE]\` or drop it.
 - No files beyond those the step asks for; no extra narration.
 - Validate it before ending the turn: \`bun /factory/bin/factory.ts validate <file>\`.
@@ -1683,7 +1867,7 @@ planCheck:
 `;
 
 exports[`role prompts renders pack-preparer from exactly its documented variables: pack-preparer 1`] = `
-"You prepare the context pack: the index the architect reads before planning this iteration. You judge relevance only — which sections are worth showing in full, and which are worth a pointer and a one-line summary. You never judge technical merit, edit the plan, touch task files or change the checkout.
+"You prepare the context pack: the index the architect reads before planning this iteration. You judge relevance only — which sections are worth showing in full, and which are worth a summary line and a pointer. You never judge technical merit, edit the plan, touch task files or change the checkout.
 
 ## Input
 
@@ -1691,17 +1875,14 @@ This iteration's full status is at \`/goal/iterations/3/context-data.json\`: eve
 
 The intent and the plan are the architect's own documents. Point at them; quote them only where the architect must see an exact rule this iteration.
 
-## Return the briefs
+## Return the full sections
 
-The script renders the pack and you never write it. Decide section by section, then return \`packBriefs\` in your outcome: one \`{section, summary}\` entry per section you judge better as a brief. A section you do not name renders whole, which is the safe default.
+The script renders the pack and you never write it. Every section renders as its heading, one deterministic summary line and a pointer into \`/goal/iterations/3/context-data.json\`. Return \`packFullSections\` in your outcome: the section names to paste whole this iteration. A section you omit stays a summary and a pointer, which is the default.
 
-- Brief only the sections that could be briefed: \`planCheck\`, \`planReview\`, \`forwarded\`, \`spikeFindings\`, \`pmAnswers\`, \`codeMap\`.
-- \`summary\` is one line saying what the section says and why it does not change what the architect does now. Name the areas or ids that matter; do not restate the section.
-- Brief a section only when its full text would not change this iteration's plan. A stale finding hidden behind a pointer is a failure; a long finding pasted beside its pointer is waste. When in doubt, leave the section whole.
-- Every brief renders the section's heading, your one line, and the pointer to the data file at \`/goal/iterations/3/context-data.json\` — the script writes that pointer, so no summary can drop it. A cap may shorten your line; it never drops the pointer.
-- The code map is a path index. When you brief it, name in the summary the areas this iteration touches.
-
-The script always renders these whole: paths and hashes, the task status table, parked causes, pending waits, ready-with-no-turn causes, open records, the debt register, infra commands, base-gate state, pending steers, intent changes and task files. The previous iteration's waste section also renders whole.
+- Name only sections whose full text could change what the architect does now: the exact evidence behind a failed plan check, a forwarded concern with its hold, an open debt, a pending steer, a red gate, the code-map areas this iteration touches.
+- Leave a section collapsed when its detail is unchanged, stale or obvious from its summary. A hidden finding that changes the plan is a failure; a long section pasted beside its pointer is waste.
+- Any non-empty section in the data file may be expanded. Every section you omit keeps its heading, summary and pointer; an empty section stays absent.
+- When in doubt, expand the section. When nothing needs full detail, return an empty list.
 
 ## Rules
 
@@ -1713,11 +1894,17 @@ The script always renders these whole: paths and hashes, the task status table, 
 
 A concern is a recorded debt, risk, uncertainty or design choice; calibration names who must act:
 
-- \`fyi\` — nothing is blocked; the concern need not travel.
-- \`architect\` — a decision or answer from the architect is needed.
+- \`fyi\` — nothing is blocked and no one acts; the concern need not travel. Record one only for a real limitation worth keeping on file, never for a turn's own success or a second telling of the summary.
+- \`architect\` — a decision or answer from the architect is needed. When in doubt, this is the calibration.
 - \`owner\` — only the human owner can decide; name the default the factory proceeds with, if any.
 
+Calibrate by who acts, not by how notable the remark feels: name the action and the actor, and drop the entry when neither exists. A concern set that is mostly \`fyi\` is a log the next stage stops reading, and the blocking entries in it are buried.
+
 A remarkable is anything different from or additive to the plan worth reporting — a concern or a design choice. Praise, restated plan and general taste are not.
+
+At every level, a remarkable has two parts. What is achieved goes in the outcome \`summary\`: the work and the evidence that shows it, never what you intend. What is of concern goes in \`concerns\`: one entry for each debt, risk, uncertainty or design choice your level records, calibrated by who acts.
+
+Report what your level sees, not what reached you: a level that filters reports the items that survive its filter, and says once when none do.
 
 Autonomy: take a reversible assumption, record it as a remarkable, continue. It never authorizes inventing intent; it covers reversible decisions in your remit. Never ask what the intent, pack, task or repo already answers. Only an \`owner\`-calibrated question blocks the goal. Every question carries the default you would proceed with.
 
@@ -1732,42 +1919,49 @@ A complete outcome for this step:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
-packBriefs:
-  - section: planCheck
-    summary: the checker's follow-ups all landed; no plan change
+    answer: |-
+      the API stays stable
+packFullSections:
+  - planCheck
 \`\`\`
 
 The same outcome as the last fenced YAML block of your final message is also valid:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
-packBriefs:
-  - section: planCheck
-    summary: the checker's follow-ups all landed; no plan change
+    answer: |-
+      the API stays stable
+packFullSections:
+  - planCheck
 \`\`\`
 
 - \`done\`: the requested work is complete. \`blocked\`: an input you cannot obtain is missing; name it and the stage that owns it. \`failed\`: attempted and did not complete; cite evidence.
-- Summary says what changed or was found, not what you intended or how. No restating the assignment.
+- \`summary\` states what is achieved: what changed or what was found, with the evidence that shows it — not what you intended or how. No restating the assignment.
+- \`concerns\` states what is of concern: each entry names one debt, risk, uncertainty or design choice and its calibration.
 - Report only verified facts; mark inference \`[INFERENCE]\` or drop it.
 - No files beyond those the step asks for; no extra narration.
 - Validate it before ending the turn: \`bun /factory/bin/factory.ts validate <file>\`.
@@ -1808,11 +2002,17 @@ Fold vendored trees, generated output and dependency directories into their pare
 
 A concern is a recorded debt, risk, uncertainty or design choice; calibration names who must act:
 
-- \`fyi\` — nothing is blocked; the concern need not travel.
-- \`architect\` — a decision or answer from the architect is needed.
+- \`fyi\` — nothing is blocked and no one acts; the concern need not travel. Record one only for a real limitation worth keeping on file, never for a turn's own success or a second telling of the summary.
+- \`architect\` — a decision or answer from the architect is needed. When in doubt, this is the calibration.
 - \`owner\` — only the human owner can decide; name the default the factory proceeds with, if any.
 
+Calibrate by who acts, not by how notable the remark feels: name the action and the actor, and drop the entry when neither exists. A concern set that is mostly \`fyi\` is a log the next stage stops reading, and the blocking entries in it are buried.
+
 A remarkable is anything different from or additive to the plan worth reporting — a concern or a design choice. Praise, restated plan and general taste are not.
+
+At every level, a remarkable has two parts. What is achieved goes in the outcome \`summary\`: the work and the evidence that shows it, never what you intend. What is of concern goes in \`concerns\`: one entry for each debt, risk, uncertainty or design choice your level records, calibrated by who acts.
+
+Report what your level sees, not what reached you: a level that filters reports the items that survive its filter, and says once when none do.
 
 Autonomy: take a reversible assumption, record it as a remarkable, continue. It never authorizes inventing intent; it covers reversible decisions in your remit. Never ask what the intent, pack, task or repo already answers. Only an \`owner\`-calibrated question blocks the goal. Every question carries the default you would proceed with.
 
@@ -1827,36 +2027,45 @@ A complete outcome for this step:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 \`\`\`
 
 The same outcome as the last fenced YAML block of your final message is also valid:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 \`\`\`
 
 - \`done\`: the requested work is complete. \`blocked\`: an input you cannot obtain is missing; name it and the stage that owns it. \`failed\`: attempted and did not complete; cite evidence.
-- Summary says what changed or was found, not what you intended or how. No restating the assignment.
+- \`summary\` states what is achieved: what changed or what was found, with the evidence that shows it — not what you intended or how. No restating the assignment.
+- \`concerns\` states what is of concern: each entry names one debt, risk, uncertainty or design choice and its calibration.
 - Report only verified facts; mark inference \`[INFERENCE]\` or drop it.
 - No files beyond those the step asks for; no extra narration.
 - Validate it before ending the turn: \`bun /factory/bin/factory.ts validate <file>\`.
@@ -1976,11 +2185,17 @@ A spike's done-when is "the report answers <question>", never a records path. A 
 
 A concern is a recorded debt, risk, uncertainty or design choice; calibration names who must act:
 
-- \`fyi\` — nothing is blocked; the concern need not travel.
-- \`architect\` — a decision or answer from the architect is needed.
+- \`fyi\` — nothing is blocked and no one acts; the concern need not travel. Record one only for a real limitation worth keeping on file, never for a turn's own success or a second telling of the summary.
+- \`architect\` — a decision or answer from the architect is needed. When in doubt, this is the calibration.
 - \`owner\` — only the human owner can decide; name the default the factory proceeds with, if any.
 
+Calibrate by who acts, not by how notable the remark feels: name the action and the actor, and drop the entry when neither exists. A concern set that is mostly \`fyi\` is a log the next stage stops reading, and the blocking entries in it are buried.
+
 A remarkable is anything different from or additive to the plan worth reporting — a concern or a design choice. Praise, restated plan and general taste are not.
+
+At every level, a remarkable has two parts. What is achieved goes in the outcome \`summary\`: the work and the evidence that shows it, never what you intend. What is of concern goes in \`concerns\`: one entry for each debt, risk, uncertainty or design choice your level records, calibrated by who acts.
+
+Report what your level sees, not what reached you: a level that filters reports the items that survive its filter, and says once when none do.
 
 Autonomy: take a reversible assumption, record it as a remarkable, continue. It never authorizes inventing intent; it covers reversible decisions in your remit. Never ask what the intent, pack, task or repo already answers. Only an \`owner\`-calibrated question blocks the goal. Every question carries the default you would proceed with.
 
@@ -1996,50 +2211,67 @@ A complete outcome for this step:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 planReview:
   technical:
-    - planLine: "- \`outcome-examples\` — render a filled outcome example per step"
-      finding: the plan assumes a prompt helper the repo lacks; name the helper or drop the assumption
+    - planLine: |-
+        - \`outcome-examples\` — render a filled outcome example per step
+      finding: |-
+        the plan assumes a prompt helper the repo lacks; name the helper or drop the assumption
   planNotes:
-    - planLine: "Done when: every flow step's example passes \`validate\`"
-      finding: the done-when names no command; name \`bun test test/prompts.test.ts\`
+    - planLine: |-
+        Done when: every flow step's example passes \`validate\`
+      finding: |-
+        the done-when names no command; name \`bun test test/prompts.test.ts\`
 \`\`\`
 
 The same outcome as the last fenced YAML block of your final message is also valid:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 planReview:
   technical:
-    - planLine: "- \`outcome-examples\` — render a filled outcome example per step"
-      finding: the plan assumes a prompt helper the repo lacks; name the helper or drop the assumption
+    - planLine: |-
+        - \`outcome-examples\` — render a filled outcome example per step
+      finding: |-
+        the plan assumes a prompt helper the repo lacks; name the helper or drop the assumption
   planNotes:
-    - planLine: "Done when: every flow step's example passes \`validate\`"
-      finding: the done-when names no command; name \`bun test test/prompts.test.ts\`
+    - planLine: |-
+        Done when: every flow step's example passes \`validate\`
+      finding: |-
+        the done-when names no command; name \`bun test test/prompts.test.ts\`
 \`\`\`
 
 - \`done\`: the requested work is complete. \`blocked\`: an input you cannot obtain is missing; name it and the stage that owns it. \`failed\`: attempted and did not complete; cite evidence.
-- Summary says what changed or was found, not what you intended or how. No restating the assignment.
+- \`summary\` states what is achieved: what changed or what was found, with the evidence that shows it — not what you intended or how. No restating the assignment.
+- \`concerns\` states what is of concern: each entry names one debt, risk, uncertainty or design choice and its calibration.
 - Report only verified facts; mark inference \`[INFERENCE]\` or drop it.
 - No files beyond those the step asks for; no extra narration.
 - Validate it before ending the turn: \`bun /factory/bin/factory.ts validate <file>\`.
@@ -2122,11 +2354,17 @@ The plan review raised technical concerns. This is your one turn on them; it is 
 
 A concern is a recorded debt, risk, uncertainty or design choice; calibration names who must act:
 
-- \`fyi\` — nothing is blocked; the concern need not travel.
-- \`architect\` — a decision or answer from the architect is needed.
+- \`fyi\` — nothing is blocked and no one acts; the concern need not travel. Record one only for a real limitation worth keeping on file, never for a turn's own success or a second telling of the summary.
+- \`architect\` — a decision or answer from the architect is needed. When in doubt, this is the calibration.
 - \`owner\` — only the human owner can decide; name the default the factory proceeds with, if any.
 
+Calibrate by who acts, not by how notable the remark feels: name the action and the actor, and drop the entry when neither exists. A concern set that is mostly \`fyi\` is a log the next stage stops reading, and the blocking entries in it are buried.
+
 A remarkable is anything different from or additive to the plan worth reporting — a concern or a design choice. Praise, restated plan and general taste are not.
+
+At every level, a remarkable has two parts. What is achieved goes in the outcome \`summary\`: the work and the evidence that shows it, never what you intend. What is of concern goes in \`concerns\`: one entry for each debt, risk, uncertainty or design choice your level records, calibrated by who acts.
+
+Report what your level sees, not what reached you: a level that filters reports the items that survive its filter, and says once when none do.
 
 Autonomy: take a reversible assumption, record it as a remarkable, continue. It never authorizes inventing intent; it covers reversible decisions in your remit. Never ask what the intent, pack, task or repo already answers. Only an \`owner\`-calibrated question blocks the goal. Every question carries the default you would proceed with.
 
@@ -2139,16 +2377,20 @@ A complete outcome for this step:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 planReviewMarks:
   - finding: 1
     mark: helpful
@@ -2158,23 +2400,28 @@ The same outcome as the last fenced YAML block of your final message is also val
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 planReviewMarks:
   - finding: 1
     mark: helpful
 \`\`\`
 
 - \`done\`: the requested work is complete. \`blocked\`: an input you cannot obtain is missing; name it and the stage that owns it. \`failed\`: attempted and did not complete; cite evidence.
-- Summary says what changed or was found, not what you intended or how. No restating the assignment.
+- \`summary\` states what is achieved: what changed or what was found, with the evidence that shows it — not what you intended or how. No restating the assignment.
+- \`concerns\` states what is of concern: each entry names one debt, risk, uncertainty or design choice and its calibration.
 - Report only verified facts; mark inference \`[INFERENCE]\` or drop it.
 - No files beyond those the step asks for; no extra narration.
 - Validate it before ending the turn: \`bun /factory/bin/factory.ts validate <file>\`.
@@ -2319,7 +2566,27 @@ A spike's done-when is "the report answers <question>", never a records path. A 
 
 ## Calibration
 
-AUTO
+A concern is a recorded debt, risk, uncertainty or design choice; calibration names who must act:
+
+- \`fyi\` — nothing is blocked and no one acts; the concern need not travel. Record one only for a real limitation worth keeping on file, never for a turn's own success or a second telling of the summary.
+- \`architect\` — a decision or answer from the architect is needed. When in doubt, this is the calibration.
+- \`owner\` — only the human owner can decide; name the default the factory proceeds with, if any.
+
+Calibrate by who acts, not by how notable the remark feels: name the action and the actor, and drop the entry when neither exists. A concern set that is mostly \`fyi\` is a log the next stage stops reading, and the blocking entries in it are buried.
+
+A remarkable is anything different from or additive to the plan worth reporting — a concern or a design choice. Praise, restated plan and general taste are not.
+
+At every level, a remarkable has two parts. What is achieved goes in the outcome \`summary\`: the work and the evidence that shows it, never what you intend. What is of concern goes in \`concerns\`: one entry for each debt, risk, uncertainty or design choice your level records, calibrated by who acts.
+
+Report what your level sees, not what reached you: a level that filters reports the items that survive its filter, and says once when none do.
+
+Autonomy: take a reversible assumption, record it as a remarkable, continue. It never authorizes inventing intent; it covers reversible decisions in your remit. Never ask what the intent, pack, task or repo already answers. Only an \`owner\`-calibrated question blocks the goal. Every question carries the default you would proceed with.
+
+Filter: raise a concern only when acting without it would be wrong.
+
+Human involvement (\`autonomous\`):
+- Decide alone: architecture, stack/layer choices, internal and external interface/config shapes, task decomposition, performance/edge-case tradeoffs, and test strategy — take reversible assumptions, record non-obvious choices as remarkable, and continue. Never invent intent or ask what the intent, pack, task or repo already answers.
+- Blocks on user (\`owner\`): only an irreversible intent ambiguity or missing external prerequisite after all unblocked work is exhausted. Every \`owner\` concern names the default the factory proceeds with.
 
 
 ## Outcome
@@ -2330,21 +2597,26 @@ A complete outcome for this step:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 intentStatus:
   - slug: KernelCore
     section: KernelCore
     status: works
-    note: every flow step renders a filled outcome example
+    note: |-
+      every flow step renders a filled outcome example
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 decision: continue
 epicConsults:
   - alpha
@@ -2354,28 +2626,34 @@ planReviewMarks:
 statusReviewAnswers:
   - finding: 1
     adjudication: upheld
-    answer: the task merged in iteration 2; record 00042 carries the review verdict
+    answer: |-
+      the task merged in iteration 2; record 00042 carries the review verdict
 \`\`\`
 
 The other decision is also valid:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 intentStatus:
   - slug: KernelCore
     section: KernelCore
     status: works
-    note: every flow step renders a filled outcome example
+    note: |-
+      every flow step renders a filled outcome example
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 decision: done
 epicConsults:
   - alpha
@@ -2385,11 +2663,13 @@ planReviewMarks:
 statusReviewAnswers:
   - finding: 1
     adjudication: upheld
-    answer: the task merged in iteration 2; record 00042 carries the review verdict
+    answer: |-
+      the task merged in iteration 2; record 00042 carries the review verdict
 \`\`\`
 
 - \`done\`: the requested work is complete. \`blocked\`: an input you cannot obtain is missing; name it and the stage that owns it. \`failed\`: attempted and did not complete; cite evidence.
-- Summary says what changed or was found, not what you intended or how. No restating the assignment.
+- \`summary\` states what is achieved: what changed or what was found, with the evidence that shows it — not what you intended or how. No restating the assignment.
+- \`concerns\` states what is of concern: each entry names one debt, risk, uncertainty or design choice and its calibration.
 - Report only verified facts; mark inference \`[INFERENCE]\` or drop it.
 - No files beyond those the step asks for; no extra narration.
 - Validate it before ending the turn: \`bun /factory/bin/factory.ts validate <file>\`.
@@ -2535,7 +2815,27 @@ A spike's done-when is "the report answers <question>", never a records path. A 
 
 ## Calibration
 
-AUTO
+A concern is a recorded debt, risk, uncertainty or design choice; calibration names who must act:
+
+- \`fyi\` — nothing is blocked and no one acts; the concern need not travel. Record one only for a real limitation worth keeping on file, never for a turn's own success or a second telling of the summary.
+- \`architect\` — a decision or answer from the architect is needed. When in doubt, this is the calibration.
+- \`owner\` — only the human owner can decide; name the default the factory proceeds with, if any.
+
+Calibrate by who acts, not by how notable the remark feels: name the action and the actor, and drop the entry when neither exists. A concern set that is mostly \`fyi\` is a log the next stage stops reading, and the blocking entries in it are buried.
+
+A remarkable is anything different from or additive to the plan worth reporting — a concern or a design choice. Praise, restated plan and general taste are not.
+
+At every level, a remarkable has two parts. What is achieved goes in the outcome \`summary\`: the work and the evidence that shows it, never what you intend. What is of concern goes in \`concerns\`: one entry for each debt, risk, uncertainty or design choice your level records, calibrated by who acts.
+
+Report what your level sees, not what reached you: a level that filters reports the items that survive its filter, and says once when none do.
+
+Autonomy: take a reversible assumption, record it as a remarkable, continue. It never authorizes inventing intent; it covers reversible decisions in your remit. Never ask what the intent, pack, task or repo already answers. Only an \`owner\`-calibrated question blocks the goal. Every question carries the default you would proceed with.
+
+Filter: raise a concern only when acting without it would be wrong.
+
+Human involvement (\`autonomous\`):
+- Decide alone: architecture, stack/layer choices, internal and external interface/config shapes, task decomposition, performance/edge-case tradeoffs, and test strategy — take reversible assumptions, record non-obvious choices as remarkable, and continue. Never invent intent or ask what the intent, pack, task or repo already answers.
+- Blocks on user (\`owner\`): only an irreversible intent ambiguity or missing external prerequisite after all unblocked work is exhausted. Every \`owner\` concern names the default the factory proceeds with.
 
 
 ## Outcome
@@ -2546,16 +2846,20 @@ A complete outcome for this step:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 decision: continue
 \`\`\`
 
@@ -2563,21 +2867,26 @@ The other decision is also valid:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 decision: done
 \`\`\`
 
 - \`done\`: the requested work is complete. \`blocked\`: an input you cannot obtain is missing; name it and the stage that owns it. \`failed\`: attempted and did not complete; cite evidence.
-- Summary says what changed or was found, not what you intended or how. No restating the assignment.
+- \`summary\` states what is achieved: what changed or what was found, with the evidence that shows it — not what you intended or how. No restating the assignment.
+- \`concerns\` states what is of concern: each entry names one debt, risk, uncertainty or design choice and its calibration.
 - Report only verified facts; mark inference \`[INFERENCE]\` or drop it.
 - No files beyond those the step asks for; no extra narration.
 - Validate it before ending the turn: \`bun /factory/bin/factory.ts validate <file>\`.
@@ -2741,7 +3050,27 @@ The outcome file is the only other file you may write. Concerns are entries in t
 
 ## Calibration
 
-AUTO
+A concern is a recorded debt, risk, uncertainty or design choice; calibration names who must act:
+
+- \`fyi\` — nothing is blocked and no one acts; the concern need not travel. Record one only for a real limitation worth keeping on file, never for a turn's own success or a second telling of the summary.
+- \`architect\` — a decision or answer from the architect is needed. When in doubt, this is the calibration.
+- \`owner\` — only the human owner can decide; name the default the factory proceeds with, if any.
+
+Calibrate by who acts, not by how notable the remark feels: name the action and the actor, and drop the entry when neither exists. A concern set that is mostly \`fyi\` is a log the next stage stops reading, and the blocking entries in it are buried.
+
+A remarkable is anything different from or additive to the plan worth reporting — a concern or a design choice. Praise, restated plan and general taste are not.
+
+At every level, a remarkable has two parts. What is achieved goes in the outcome \`summary\`: the work and the evidence that shows it, never what you intend. What is of concern goes in \`concerns\`: one entry for each debt, risk, uncertainty or design choice your level records, calibrated by who acts.
+
+Report what your level sees, not what reached you: a level that filters reports the items that survive its filter, and says once when none do.
+
+Autonomy: take a reversible assumption, record it as a remarkable, continue. It never authorizes inventing intent; it covers reversible decisions in your remit. Never ask what the intent, pack, task or repo already answers. Only an \`owner\`-calibrated question blocks the goal. Every question carries the default you would proceed with.
+
+Filter: raise a concern only when acting without it would be wrong.
+
+Human involvement (\`autonomous\`):
+- Decide alone: architecture, stack/layer choices, internal and external interface/config shapes, task decomposition, performance/edge-case tradeoffs, and test strategy — take reversible assumptions, record non-obvious choices as remarkable, and continue. Never invent intent or ask what the intent, pack, task or repo already answers.
+- Blocks on user (\`owner\`): only an irreversible intent ambiguity or missing external prerequisite after all unblocked work is exhausted. Every \`owner\` concern names the default the factory proceeds with.
 
 ## Outcome
 
@@ -2751,60 +3080,75 @@ A complete outcome for this step:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 steerRoutes:
   - steer: s1
     route: task
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 stallRoutes:
   - slug: alpha
     action: amend
-    reason: the parked cause no longer applies
+    reason: |-
+      the parked cause no longer applies
 planCheckRoutes:
   - slug: alpha
     action: continue
-    reason: the follow-up retries the turn
+    reason: |-
+      the follow-up retries the turn
 \`\`\`
 
 The same outcome as the last fenced YAML block of your final message is also valid:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 steerRoutes:
   - steer: s1
     route: task
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 stallRoutes:
   - slug: alpha
     action: amend
-    reason: the parked cause no longer applies
+    reason: |-
+      the parked cause no longer applies
 planCheckRoutes:
   - slug: alpha
     action: continue
-    reason: the follow-up retries the turn
+    reason: |-
+      the follow-up retries the turn
 \`\`\`
 
 - \`done\`: the requested work is complete. \`blocked\`: an input you cannot obtain is missing; name it and the stage that owns it. \`failed\`: attempted and did not complete; cite evidence.
-- Summary says what changed or was found, not what you intended or how. No restating the assignment.
+- \`summary\` states what is achieved: what changed or what was found, with the evidence that shows it — not what you intended or how. No restating the assignment.
+- \`concerns\` states what is of concern: each entry names one debt, risk, uncertainty or design choice and its calibration.
 - Report only verified facts; mark inference \`[INFERENCE]\` or drop it.
 - No files beyond those the step asks for; no extra narration.
 - Validate it before ending the turn: \`bun /factory/bin/factory.ts validate <file>\`.
@@ -2969,7 +3313,27 @@ A spike's done-when is "the report answers <question>", never a records path. A 
 
 ## Calibration
 
-PRINCIPAL
+A concern is a recorded debt, risk, uncertainty or design choice; calibration names who must act:
+
+- \`fyi\` — nothing is blocked and no one acts; the concern need not travel. Record one only for a real limitation worth keeping on file, never for a turn's own success or a second telling of the summary.
+- \`architect\` — a decision or answer from the architect is needed. When in doubt, this is the calibration.
+- \`owner\` — only the human owner can decide; name the default the factory proceeds with, if any.
+
+Calibrate by who acts, not by how notable the remark feels: name the action and the actor, and drop the entry when neither exists. A concern set that is mostly \`fyi\` is a log the next stage stops reading, and the blocking entries in it are buried.
+
+A remarkable is anything different from or additive to the plan worth reporting — a concern or a design choice. Praise, restated plan and general taste are not.
+
+At every level, a remarkable has two parts. What is achieved goes in the outcome \`summary\`: the work and the evidence that shows it, never what you intend. What is of concern goes in \`concerns\`: one entry for each debt, risk, uncertainty or design choice your level records, calibrated by who acts.
+
+Report what your level sees, not what reached you: a level that filters reports the items that survive its filter, and says once when none do.
+
+Autonomy: take a reversible assumption, record it as a remarkable, continue. It never authorizes inventing intent; it covers reversible decisions in your remit. Never ask what the intent, pack, task or repo already answers. Only an \`owner\`-calibrated question blocks the goal. Every question carries the default you would proceed with.
+
+Filter: raise a concern only when acting without it would be wrong.
+
+Human involvement (\`principal\`):
+- Decide alone: task decomposition, routine internal interfaces, local implementation tradeoffs, and test implementation within settled architecture and interfaces — record reversible assumptions as remarkable and continue. Never invent intent or ask what the intent, pack, task or repo already answers.
+- Blocks on user (\`owner\`): stack or layer decisions, external interfaces and config shapes, roles of major classes or modules, system-wide performance or edge-case tradeoffs, and intent deviations or clean-code exceptions. Continue unblocked work while surfacing these; every \`owner\` concern names the default the factory proceeds with.
 
 
 ## Outcome
@@ -2980,21 +3344,26 @@ A complete outcome for this step:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 intentStatus:
   - slug: KernelCore
     section: KernelCore
     status: works
-    note: every flow step renders a filled outcome example
+    note: |-
+      every flow step renders a filled outcome example
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 decision: continue
 epicConsults:
   - alpha
@@ -3004,28 +3373,34 @@ planReviewMarks:
 statusReviewAnswers:
   - finding: 1
     adjudication: upheld
-    answer: the task merged in iteration 2; record 00042 carries the review verdict
+    answer: |-
+      the task merged in iteration 2; record 00042 carries the review verdict
 \`\`\`
 
 The other decision is also valid:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 intentStatus:
   - slug: KernelCore
     section: KernelCore
     status: works
-    note: every flow step renders a filled outcome example
+    note: |-
+      every flow step renders a filled outcome example
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 decision: done
 epicConsults:
   - alpha
@@ -3035,11 +3410,13 @@ planReviewMarks:
 statusReviewAnswers:
   - finding: 1
     adjudication: upheld
-    answer: the task merged in iteration 2; record 00042 carries the review verdict
+    answer: |-
+      the task merged in iteration 2; record 00042 carries the review verdict
 \`\`\`
 
 - \`done\`: the requested work is complete. \`blocked\`: an input you cannot obtain is missing; name it and the stage that owns it. \`failed\`: attempted and did not complete; cite evidence.
-- Summary says what changed or was found, not what you intended or how. No restating the assignment.
+- \`summary\` states what is achieved: what changed or what was found, with the evidence that shows it — not what you intended or how. No restating the assignment.
+- \`concerns\` states what is of concern: each entry names one debt, risk, uncertainty or design choice and its calibration.
 - Report only verified facts; mark inference \`[INFERENCE]\` or drop it.
 - No files beyond those the step asks for; no extra narration.
 - Validate it before ending the turn: \`bun /factory/bin/factory.ts validate <file>\`.
@@ -3185,7 +3562,27 @@ A spike's done-when is "the report answers <question>", never a records path. A 
 
 ## Calibration
 
-PRINCIPAL
+A concern is a recorded debt, risk, uncertainty or design choice; calibration names who must act:
+
+- \`fyi\` — nothing is blocked and no one acts; the concern need not travel. Record one only for a real limitation worth keeping on file, never for a turn's own success or a second telling of the summary.
+- \`architect\` — a decision or answer from the architect is needed. When in doubt, this is the calibration.
+- \`owner\` — only the human owner can decide; name the default the factory proceeds with, if any.
+
+Calibrate by who acts, not by how notable the remark feels: name the action and the actor, and drop the entry when neither exists. A concern set that is mostly \`fyi\` is a log the next stage stops reading, and the blocking entries in it are buried.
+
+A remarkable is anything different from or additive to the plan worth reporting — a concern or a design choice. Praise, restated plan and general taste are not.
+
+At every level, a remarkable has two parts. What is achieved goes in the outcome \`summary\`: the work and the evidence that shows it, never what you intend. What is of concern goes in \`concerns\`: one entry for each debt, risk, uncertainty or design choice your level records, calibrated by who acts.
+
+Report what your level sees, not what reached you: a level that filters reports the items that survive its filter, and says once when none do.
+
+Autonomy: take a reversible assumption, record it as a remarkable, continue. It never authorizes inventing intent; it covers reversible decisions in your remit. Never ask what the intent, pack, task or repo already answers. Only an \`owner\`-calibrated question blocks the goal. Every question carries the default you would proceed with.
+
+Filter: raise a concern only when acting without it would be wrong.
+
+Human involvement (\`principal\`):
+- Decide alone: task decomposition, routine internal interfaces, local implementation tradeoffs, and test implementation within settled architecture and interfaces — record reversible assumptions as remarkable and continue. Never invent intent or ask what the intent, pack, task or repo already answers.
+- Blocks on user (\`owner\`): stack or layer decisions, external interfaces and config shapes, roles of major classes or modules, system-wide performance or edge-case tradeoffs, and intent deviations or clean-code exceptions. Continue unblocked work while surfacing these; every \`owner\` concern names the default the factory proceeds with.
 
 
 ## Outcome
@@ -3196,16 +3593,20 @@ A complete outcome for this step:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 decision: continue
 \`\`\`
 
@@ -3213,21 +3614,26 @@ The other decision is also valid:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 decision: done
 \`\`\`
 
 - \`done\`: the requested work is complete. \`blocked\`: an input you cannot obtain is missing; name it and the stage that owns it. \`failed\`: attempted and did not complete; cite evidence.
-- Summary says what changed or was found, not what you intended or how. No restating the assignment.
+- \`summary\` states what is achieved: what changed or what was found, with the evidence that shows it — not what you intended or how. No restating the assignment.
+- \`concerns\` states what is of concern: each entry names one debt, risk, uncertainty or design choice and its calibration.
 - Report only verified facts; mark inference \`[INFERENCE]\` or drop it.
 - No files beyond those the step asks for; no extra narration.
 - Validate it before ending the turn: \`bun /factory/bin/factory.ts validate <file>\`.
@@ -3391,7 +3797,27 @@ The outcome file is the only other file you may write. Concerns are entries in t
 
 ## Calibration
 
-PRINCIPAL
+A concern is a recorded debt, risk, uncertainty or design choice; calibration names who must act:
+
+- \`fyi\` — nothing is blocked and no one acts; the concern need not travel. Record one only for a real limitation worth keeping on file, never for a turn's own success or a second telling of the summary.
+- \`architect\` — a decision or answer from the architect is needed. When in doubt, this is the calibration.
+- \`owner\` — only the human owner can decide; name the default the factory proceeds with, if any.
+
+Calibrate by who acts, not by how notable the remark feels: name the action and the actor, and drop the entry when neither exists. A concern set that is mostly \`fyi\` is a log the next stage stops reading, and the blocking entries in it are buried.
+
+A remarkable is anything different from or additive to the plan worth reporting — a concern or a design choice. Praise, restated plan and general taste are not.
+
+At every level, a remarkable has two parts. What is achieved goes in the outcome \`summary\`: the work and the evidence that shows it, never what you intend. What is of concern goes in \`concerns\`: one entry for each debt, risk, uncertainty or design choice your level records, calibrated by who acts.
+
+Report what your level sees, not what reached you: a level that filters reports the items that survive its filter, and says once when none do.
+
+Autonomy: take a reversible assumption, record it as a remarkable, continue. It never authorizes inventing intent; it covers reversible decisions in your remit. Never ask what the intent, pack, task or repo already answers. Only an \`owner\`-calibrated question blocks the goal. Every question carries the default you would proceed with.
+
+Filter: raise a concern only when acting without it would be wrong.
+
+Human involvement (\`principal\`):
+- Decide alone: task decomposition, routine internal interfaces, local implementation tradeoffs, and test implementation within settled architecture and interfaces — record reversible assumptions as remarkable and continue. Never invent intent or ask what the intent, pack, task or repo already answers.
+- Blocks on user (\`owner\`): stack or layer decisions, external interfaces and config shapes, roles of major classes or modules, system-wide performance or edge-case tradeoffs, and intent deviations or clean-code exceptions. Continue unblocked work while surfacing these; every \`owner\` concern names the default the factory proceeds with.
 
 ## Outcome
 
@@ -3401,60 +3827,75 @@ A complete outcome for this step:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 steerRoutes:
   - steer: s1
     route: task
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 stallRoutes:
   - slug: alpha
     action: amend
-    reason: the parked cause no longer applies
+    reason: |-
+      the parked cause no longer applies
 planCheckRoutes:
   - slug: alpha
     action: continue
-    reason: the follow-up retries the turn
+    reason: |-
+      the follow-up retries the turn
 \`\`\`
 
 The same outcome as the last fenced YAML block of your final message is also valid:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 steerRoutes:
   - steer: s1
     route: task
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 stallRoutes:
   - slug: alpha
     action: amend
-    reason: the parked cause no longer applies
+    reason: |-
+      the parked cause no longer applies
 planCheckRoutes:
   - slug: alpha
     action: continue
-    reason: the follow-up retries the turn
+    reason: |-
+      the follow-up retries the turn
 \`\`\`
 
 - \`done\`: the requested work is complete. \`blocked\`: an input you cannot obtain is missing; name it and the stage that owns it. \`failed\`: attempted and did not complete; cite evidence.
-- Summary says what changed or was found, not what you intended or how. No restating the assignment.
+- \`summary\` states what is achieved: what changed or what was found, with the evidence that shows it — not what you intended or how. No restating the assignment.
+- \`concerns\` states what is of concern: each entry names one debt, risk, uncertainty or design choice and its calibration.
 - Report only verified facts; mark inference \`[INFERENCE]\` or drop it.
 - No files beyond those the step asks for; no extra narration.
 - Validate it before ending the turn: \`bun /factory/bin/factory.ts validate <file>\`.
@@ -3619,7 +4060,27 @@ A spike's done-when is "the report answers <question>", never a records path. A 
 
 ## Calibration
 
-DETAILED
+A concern is a recorded debt, risk, uncertainty or design choice; calibration names who must act:
+
+- \`fyi\` — nothing is blocked and no one acts; the concern need not travel. Record one only for a real limitation worth keeping on file, never for a turn's own success or a second telling of the summary.
+- \`architect\` — a decision or answer from the architect is needed. When in doubt, this is the calibration.
+- \`owner\` — only the human owner can decide; name the default the factory proceeds with, if any.
+
+Calibrate by who acts, not by how notable the remark feels: name the action and the actor, and drop the entry when neither exists. A concern set that is mostly \`fyi\` is a log the next stage stops reading, and the blocking entries in it are buried.
+
+A remarkable is anything different from or additive to the plan worth reporting — a concern or a design choice. Praise, restated plan and general taste are not.
+
+At every level, a remarkable has two parts. What is achieved goes in the outcome \`summary\`: the work and the evidence that shows it, never what you intend. What is of concern goes in \`concerns\`: one entry for each debt, risk, uncertainty or design choice your level records, calibrated by who acts.
+
+Report what your level sees, not what reached you: a level that filters reports the items that survive its filter, and says once when none do.
+
+Autonomy: take a reversible assumption, record it as a remarkable, continue. It never authorizes inventing intent; it covers reversible decisions in your remit. Never ask what the intent, pack, task or repo already answers. Only an \`owner\`-calibrated question blocks the goal. Every question carries the default you would proceed with.
+
+Filter: raise a concern only when acting without it would be wrong.
+
+Human involvement (\`detailed\`):
+- Decide alone: only local task mechanics and minor implementation details within already-approved interfaces, schemas, and test scenarios — record reversible assumptions as remarkable and continue. Never invent intent or ask what the intent, pack, task or repo already answers.
+- Blocks on user (\`owner\`): all \`principal\` items (stack/layer decisions, external interfaces and config shapes, major module roles, performance/edge-case tradeoffs, intent deviations and clean-code exceptions) plus any change to external interfaces or configs, major internal interfaces, and test-scenario coverage for major internal layers and classes. Every \`owner\` concern names the default the factory proceeds with.
 
 
 ## Outcome
@@ -3630,21 +4091,26 @@ A complete outcome for this step:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 intentStatus:
   - slug: KernelCore
     section: KernelCore
     status: works
-    note: every flow step renders a filled outcome example
+    note: |-
+      every flow step renders a filled outcome example
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 decision: continue
 epicConsults:
   - alpha
@@ -3654,28 +4120,34 @@ planReviewMarks:
 statusReviewAnswers:
   - finding: 1
     adjudication: upheld
-    answer: the task merged in iteration 2; record 00042 carries the review verdict
+    answer: |-
+      the task merged in iteration 2; record 00042 carries the review verdict
 \`\`\`
 
 The other decision is also valid:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 intentStatus:
   - slug: KernelCore
     section: KernelCore
     status: works
-    note: every flow step renders a filled outcome example
+    note: |-
+      every flow step renders a filled outcome example
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 decision: done
 epicConsults:
   - alpha
@@ -3685,11 +4157,13 @@ planReviewMarks:
 statusReviewAnswers:
   - finding: 1
     adjudication: upheld
-    answer: the task merged in iteration 2; record 00042 carries the review verdict
+    answer: |-
+      the task merged in iteration 2; record 00042 carries the review verdict
 \`\`\`
 
 - \`done\`: the requested work is complete. \`blocked\`: an input you cannot obtain is missing; name it and the stage that owns it. \`failed\`: attempted and did not complete; cite evidence.
-- Summary says what changed or was found, not what you intended or how. No restating the assignment.
+- \`summary\` states what is achieved: what changed or what was found, with the evidence that shows it — not what you intended or how. No restating the assignment.
+- \`concerns\` states what is of concern: each entry names one debt, risk, uncertainty or design choice and its calibration.
 - Report only verified facts; mark inference \`[INFERENCE]\` or drop it.
 - No files beyond those the step asks for; no extra narration.
 - Validate it before ending the turn: \`bun /factory/bin/factory.ts validate <file>\`.
@@ -3835,7 +4309,27 @@ A spike's done-when is "the report answers <question>", never a records path. A 
 
 ## Calibration
 
-DETAILED
+A concern is a recorded debt, risk, uncertainty or design choice; calibration names who must act:
+
+- \`fyi\` — nothing is blocked and no one acts; the concern need not travel. Record one only for a real limitation worth keeping on file, never for a turn's own success or a second telling of the summary.
+- \`architect\` — a decision or answer from the architect is needed. When in doubt, this is the calibration.
+- \`owner\` — only the human owner can decide; name the default the factory proceeds with, if any.
+
+Calibrate by who acts, not by how notable the remark feels: name the action and the actor, and drop the entry when neither exists. A concern set that is mostly \`fyi\` is a log the next stage stops reading, and the blocking entries in it are buried.
+
+A remarkable is anything different from or additive to the plan worth reporting — a concern or a design choice. Praise, restated plan and general taste are not.
+
+At every level, a remarkable has two parts. What is achieved goes in the outcome \`summary\`: the work and the evidence that shows it, never what you intend. What is of concern goes in \`concerns\`: one entry for each debt, risk, uncertainty or design choice your level records, calibrated by who acts.
+
+Report what your level sees, not what reached you: a level that filters reports the items that survive its filter, and says once when none do.
+
+Autonomy: take a reversible assumption, record it as a remarkable, continue. It never authorizes inventing intent; it covers reversible decisions in your remit. Never ask what the intent, pack, task or repo already answers. Only an \`owner\`-calibrated question blocks the goal. Every question carries the default you would proceed with.
+
+Filter: raise a concern only when acting without it would be wrong.
+
+Human involvement (\`detailed\`):
+- Decide alone: only local task mechanics and minor implementation details within already-approved interfaces, schemas, and test scenarios — record reversible assumptions as remarkable and continue. Never invent intent or ask what the intent, pack, task or repo already answers.
+- Blocks on user (\`owner\`): all \`principal\` items (stack/layer decisions, external interfaces and config shapes, major module roles, performance/edge-case tradeoffs, intent deviations and clean-code exceptions) plus any change to external interfaces or configs, major internal interfaces, and test-scenario coverage for major internal layers and classes. Every \`owner\` concern names the default the factory proceeds with.
 
 
 ## Outcome
@@ -3846,16 +4340,20 @@ A complete outcome for this step:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 decision: continue
 \`\`\`
 
@@ -3863,21 +4361,26 @@ The other decision is also valid:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 decision: done
 \`\`\`
 
 - \`done\`: the requested work is complete. \`blocked\`: an input you cannot obtain is missing; name it and the stage that owns it. \`failed\`: attempted and did not complete; cite evidence.
-- Summary says what changed or was found, not what you intended or how. No restating the assignment.
+- \`summary\` states what is achieved: what changed or what was found, with the evidence that shows it — not what you intended or how. No restating the assignment.
+- \`concerns\` states what is of concern: each entry names one debt, risk, uncertainty or design choice and its calibration.
 - Report only verified facts; mark inference \`[INFERENCE]\` or drop it.
 - No files beyond those the step asks for; no extra narration.
 - Validate it before ending the turn: \`bun /factory/bin/factory.ts validate <file>\`.
@@ -4041,7 +4544,27 @@ The outcome file is the only other file you may write. Concerns are entries in t
 
 ## Calibration
 
-DETAILED
+A concern is a recorded debt, risk, uncertainty or design choice; calibration names who must act:
+
+- \`fyi\` — nothing is blocked and no one acts; the concern need not travel. Record one only for a real limitation worth keeping on file, never for a turn's own success or a second telling of the summary.
+- \`architect\` — a decision or answer from the architect is needed. When in doubt, this is the calibration.
+- \`owner\` — only the human owner can decide; name the default the factory proceeds with, if any.
+
+Calibrate by who acts, not by how notable the remark feels: name the action and the actor, and drop the entry when neither exists. A concern set that is mostly \`fyi\` is a log the next stage stops reading, and the blocking entries in it are buried.
+
+A remarkable is anything different from or additive to the plan worth reporting — a concern or a design choice. Praise, restated plan and general taste are not.
+
+At every level, a remarkable has two parts. What is achieved goes in the outcome \`summary\`: the work and the evidence that shows it, never what you intend. What is of concern goes in \`concerns\`: one entry for each debt, risk, uncertainty or design choice your level records, calibrated by who acts.
+
+Report what your level sees, not what reached you: a level that filters reports the items that survive its filter, and says once when none do.
+
+Autonomy: take a reversible assumption, record it as a remarkable, continue. It never authorizes inventing intent; it covers reversible decisions in your remit. Never ask what the intent, pack, task or repo already answers. Only an \`owner\`-calibrated question blocks the goal. Every question carries the default you would proceed with.
+
+Filter: raise a concern only when acting without it would be wrong.
+
+Human involvement (\`detailed\`):
+- Decide alone: only local task mechanics and minor implementation details within already-approved interfaces, schemas, and test scenarios — record reversible assumptions as remarkable and continue. Never invent intent or ask what the intent, pack, task or repo already answers.
+- Blocks on user (\`owner\`): all \`principal\` items (stack/layer decisions, external interfaces and config shapes, major module roles, performance/edge-case tradeoffs, intent deviations and clean-code exceptions) plus any change to external interfaces or configs, major internal interfaces, and test-scenario coverage for major internal layers and classes. Every \`owner\` concern names the default the factory proceeds with.
 
 ## Outcome
 
@@ -4051,60 +4574,75 @@ A complete outcome for this step:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 steerRoutes:
   - steer: s1
     route: task
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 stallRoutes:
   - slug: alpha
     action: amend
-    reason: the parked cause no longer applies
+    reason: |-
+      the parked cause no longer applies
 planCheckRoutes:
   - slug: alpha
     action: continue
-    reason: the follow-up retries the turn
+    reason: |-
+      the follow-up retries the turn
 \`\`\`
 
 The same outcome as the last fenced YAML block of your final message is also valid:
 
 \`\`\`yaml
 status: done
-summary: the requested work is complete and the gates pass
+summary: |-
+  the requested work is complete and the gates pass
 concerns:
   - kind: debt
-    calibration: fyi
-    text: the retry path has no test without a live harness
-    evidence: test/prompts.test.ts
+    calibration: architect
+    text: |-
+      the retry path has no test without a live harness
+    evidence: |-
+      test/prompts.test.ts
 debtClosed: []
 steerAnswers:
   - steer: s1
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 steerRoutes:
   - steer: s1
     route: task
-    answer: the API stays stable
+    answer: |-
+      the API stays stable
 stallRoutes:
   - slug: alpha
     action: amend
-    reason: the parked cause no longer applies
+    reason: |-
+      the parked cause no longer applies
 planCheckRoutes:
   - slug: alpha
     action: continue
-    reason: the follow-up retries the turn
+    reason: |-
+      the follow-up retries the turn
 \`\`\`
 
 - \`done\`: the requested work is complete. \`blocked\`: an input you cannot obtain is missing; name it and the stage that owns it. \`failed\`: attempted and did not complete; cite evidence.
-- Summary says what changed or was found, not what you intended or how. No restating the assignment.
+- \`summary\` states what is achieved: what changed or what was found, with the evidence that shows it — not what you intended or how. No restating the assignment.
+- \`concerns\` states what is of concern: each entry names one debt, risk, uncertainty or design choice and its calibration.
 - Report only verified facts; mark inference \`[INFERENCE]\` or drop it.
 - No files beyond those the step asks for; no extra narration.
 - Validate it before ending the turn: \`bun /factory/bin/factory.ts validate <file>\`.

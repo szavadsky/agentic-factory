@@ -1,4 +1,11 @@
+import os from "node:os";
+import path from "node:path";
 import { runProcess } from "../core/proc.js";
+import {
+  ensureSandboxDirs,
+  type SandboxCommand,
+  turnSandbox,
+} from "../core/sandbox.js";
 import {
   resolveAcpxCommand,
   resolveRawAgentBinary,
@@ -36,12 +43,14 @@ export function createRealHarnesses(
   const harnesses: Record<string, Harness> = {
     [OMP_ID]: new OmpHarness({
       sessionDir: context.sessionDir,
+      recordsRoot: context.recordsRoot,
       subagentModel: context.scouts,
       retention: context.retention,
       binary: context.harnesses?.[OMP_ID]?.binary,
       lspConfig: context.lsp?.config,
       options: context.harnesses?.[OMP_ID]?.options,
       envAllowlist: context.envAllowlist,
+      sandbox: context.sandbox,
     }),
   };
   for (const [id, entry] of Object.entries(context.harnesses ?? {})) {
@@ -50,10 +59,12 @@ export function createRealHarnesses(
       id,
       binary: entry.binary,
       sessionDir: context.sessionDir,
+      recordsRoot: context.recordsRoot,
       retention: context.retention,
       acpx: entry.acpx,
       options: entry.options,
       envAllowlist: context.envAllowlist,
+      sandbox: context.sandbox,
     });
   }
   return harnesses;
@@ -64,11 +75,22 @@ const MODEL_TIMEOUT_SEC = 60;
 async function ompModels(
   binary: string,
   envAllowlist?: readonly string[],
+  sandbox?: SandboxCommand,
+  recordsRoot?: string,
 ): Promise<Set<string>> {
   const res = await runProcess({
     cmd: [binary, "models", "--json"],
     cwd: process.cwd(),
     envAllowlist,
+    sandbox: sandbox
+      ? turnSandbox(sandbox, {
+          cwd: process.cwd(),
+          outcomeDir: "",
+          sessionDir: "",
+          records: { root: recordsRoot ?? "", grant: false },
+          extraRw: ensureSandboxDirs([path.join(os.homedir(), ".omp")]),
+        })
+      : undefined,
     timeoutSec: MODEL_TIMEOUT_SEC,
     maxOutputBytes: 4 * 1024 * 1024,
   });
@@ -92,6 +114,8 @@ async function ompModels(
 export function createRealModelCatalog(
   binaries: Record<string, string | undefined> = resolveHarnessBinaries(),
   envAllowlist?: readonly string[],
+  sandbox?: SandboxCommand,
+  recordsRoot?: string,
 ): ModelCatalog {
   const cache = new Map<string, Promise<Set<string>>>();
   const models = (harness: string): Promise<Set<string>> => {
@@ -102,7 +126,7 @@ export function createRealModelCatalog(
       return Promise.reject(
         new Error(`harness "${harness}" binary is not available`),
       );
-    pending = ompModels(binary, envAllowlist);
+    pending = ompModels(binary, envAllowlist, sandbox, recordsRoot);
     cache.set(harness, pending);
     pending.catch(() => cache.delete(harness));
     return pending;

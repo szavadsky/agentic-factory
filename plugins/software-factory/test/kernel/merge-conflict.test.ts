@@ -5,6 +5,7 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
+import type { KernelRuntime, TaskFile } from "../../src/kernel/types.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { task, cause } from "./helpers.js";
 import {
@@ -12,6 +13,7 @@ import {
   goalCheckout,
   makeRuntime,
   outcome,
+  runTaskSteps,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
@@ -99,6 +101,7 @@ function registerMergeConflictsPart1(): void {
       const file = task("task", { scope: ["conflict.txt"] });
       await writeTask(runtime, file);
       await ensureTaskWorktree(runtime, file);
+      await runTaskSteps(runtime, file);
       landIntegrationChange(repo, checkout);
       const result = await runDispatch(runtime, { iteration: 1 });
       expect(result.reason).toBe("infra");
@@ -148,6 +151,7 @@ function registerMergeConflictsPart2(): void {
       const file = task("task", { scope: ["conflict.txt"] });
       await writeTask(runtime, file);
       await ensureTaskWorktree(runtime, file);
+      await runTaskSteps(runtime, file);
       landIntegrationChange(repo, checkout);
       expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
         "boundary",
@@ -194,6 +198,7 @@ function registerMergeConflictsPart3(): void {
       const file = task("task", { scope: ["conflict.txt"] });
       await writeTask(runtime, file);
       await ensureTaskWorktree(runtime, file);
+      await runTaskSteps(runtime, file);
       landIntegrationChange(repo, checkout);
       const result = await runDispatch(runtime, { iteration: 1 });
       expect(result.reason).toBe("boundary");

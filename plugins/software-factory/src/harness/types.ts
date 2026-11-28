@@ -44,6 +44,15 @@ export interface ModelProbe {
   modelEffort?: string;
 }
 
+/**
+ * A harness's live answer about the credentials for one configured leg.
+ */
+export interface AuthProbe {
+  ok: boolean;
+  /** Scrubbed one-line harness text when not ok. */
+  details?: string;
+}
+
 export type Stop =
   | { kind: "done" }
   | { kind: "cancelled" }
@@ -206,6 +215,13 @@ export interface TurnRequest {
   pool?: PoolLatch;
   /** Where a harness without native structured output expects the agent to write its outcome. */
   outcomePath?: string;
+  /** Extra host directories outside `cwd` the turn needs read-write (e.g. artifact goalDir). */
+  addDirs?: string[];
+  /**
+   * Kernel records root and whether this step may read it; absent leaves the profile without a
+   * records mount.
+   */
+  records?: { root: string; grant: boolean };
   timeouts: { idleMs: number; wallMs: number };
   /**
    * Cancellation from the kernel (the wall bound fired). Adapters kill their
@@ -221,6 +237,18 @@ export interface TurnRequest {
    * harness that cannot steer never calls it.
    */
   onLive?: (agents: LiveAgents) => void;
+  /**
+   * Streamed usage from the active attempt while the turn is running. Each
+   * call reports the active attempt's cumulative usage so far; a completed
+   * attempt reported through `onAttempt` resets it for the next attempt.
+   */
+  onUsage?: (usage: Usage, model?: ModelRef) => void;
+  /**
+   * Streamed completed attempt (e.g. a retry or fallback hop) reported before
+   * the turn returns, so a wall-bounded abort keeps earlier attempts alongside
+   * the active one's streamed usage.
+   */
+  onAttempt?: (attempt: TurnAttempt) => void;
 }
 
 export type TurnResult = {
@@ -273,6 +301,10 @@ export interface Harness {
   caps(model: ModelRef): Promise<Caps>;
   /** Live model/effort discovery for harnesses that only expose it in a session. */
   probe?(model: ModelRef): Promise<ModelProbe>;
+  /**
+   * Pre-flight probes each configured leg's credentials; absent skips the check.
+   */
+  auth?(model: ModelRef): Promise<AuthProbe>;
   turn(req: TurnRequest): Promise<TurnResult>;
   /**
    * Whether the harness's process for this session is still running. A turn

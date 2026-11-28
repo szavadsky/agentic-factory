@@ -35,7 +35,10 @@ export function frontmatterServerScript(): string {
  * YAML artifacts, and the frontmatter server covers task files, whose
  * Markdown body yamlls would validate as a second YAML document.
  */
-export function artifactLspConfig(goalDir: string): Record<string, unknown> {
+export function artifactLspConfig(
+  goalDir: string,
+  recordsDir: string,
+): Record<string, unknown> {
   const dir = path.resolve(goalDir);
   const schemas = path.join(dir, "schemas");
   const yamlServer = yamlLspBinary() ?? YAML_LSP_BINARY;
@@ -56,7 +59,7 @@ export function artifactLspConfig(goalDir: string): Record<string, unknown> {
             schemaStore: { enable: false },
             schemas: {
               [path.join(schemas, "outcome.schema.json")]: [
-                path.join(dir, "records/**/outcome.yaml"),
+                path.join(recordsDir, "**/outcome.yaml"),
               ],
               [path.join(schemas, "hold.schema.json")]: [
                 path.join(dir, "mailbox/holds/*.yaml"),
@@ -83,14 +86,19 @@ export function artifactLspConfig(goalDir: string): Record<string, unknown> {
   };
 }
 
-/** Writes the schemas and the canonical config into the goal's artifact folder. */
+/** Writes the schemas and the canonical config into the goal's artifact folder, scoping outcome validation to `recordsDir`. */
 export async function writeArtifactLsp(
   goalDir: string,
+  recordsDir: string,
 ): Promise<ArtifactLspFiles> {
   const dir = path.resolve(goalDir);
   const schemas = writeKernelSchemas(path.join(dir, "schemas"));
   const config = artifactLspConfigPath(dir);
-  const content = `${JSON.stringify(artifactLspConfig(dir), null, 2)}\n`;
+  const content = `${JSON.stringify(
+    artifactLspConfig(dir, recordsDir),
+    null,
+    2,
+  )}\n`;
   await writeTextAtomic(config, content);
   return { config, schemas };
 }

@@ -1,0 +1,276 @@
+/** Repo-set containment: per-worktree, per-root and per-checkout state and breaches. */
+
+import fs from "node:fs";
+import path from "node:path";
+import { git } from "../../core/git/exec.js";
+import type { StatusEntry } from "../../core/git/status.js";
+import { hasStoreCommitTrailer } from "../store-backend.js";
+import type { KernelRuntime } from "../types.js";
+import {
+  outsideWorktreesState,
+  statusOutsideArtifacts,
+  statusWithoutPaths,
+  summarizePaths,
+  worktreeState,
+} from "./containment-state.js";
+import {
+  repoTaskWorktreePath,
+  taskSlugForWorktree,
+  taskWorktreesRoot,
+} from "./names.js";
+import type {
+  ContainmentSnapshot,
+  MoveExplained,
+  RepoCheckoutState,
+  RepoWorktreeState,
+  WorktreeState,
+} from "./types.js";
+
+/** Every repo's task worktree for the task the passed worktree belongs to. */
+export function taskWorktreeSet(
+  runtime: KernelRuntime,
+  taskWorktree: string,
+): string[] {
+  if (runtime.repoPaths.length <= 1) return [taskWorktree];
+  const slug = taskSlugForWorktree(runtime, taskWorktree);
+  const expected = runtime.repoPaths.map((paths) =>
+    repoTaskWorktreePath(runtime, slug, paths),
+  );
+  return expected.some(
+    (candidate) => path.resolve(candidate) === path.resolve(taskWorktree),
+  )
+    ? expected
+    : [taskWorktree];
+}
+
+/** The repository that owns one task worktree, `runtime.paths` as the fallback. */
+export function repoRootForWorktree(
+  runtime: KernelRuntime,
+  taskWorktree: string,
+): string {
+  const slug = taskSlugForWorktree(runtime, taskWorktree);
+  const resolved = path.resolve(taskWorktree);
+  return (
+    runtime.repoPaths.find(
+      (paths) =>
+        path.resolve(repoTaskWorktreePath(runtime, slug, paths)) === resolved,
+    )?.repoRoot ?? runtime.paths.repoRoot
+  );
+}
+
+/** The integration ref of one repo, empty when the branch does not exist yet. */
+async function repoIntegrationHead(
+  runtime: KernelRuntime,
+  paths: KernelRuntime["paths"],
+): Promise<string> {
+  const res = await git(
+    paths.repoRoot,
+    ["rev-parse", "--verify", "--quiet", paths.integrationBranch],
+    { allowFail: true },
+  );
+  return res.code === 0 ? res.stdout.trim() : "";
+}
+
+/** Every repo's main checkout; the manifest repo first. */
+export async function repoRootStates(
+  runtime: KernelRuntime,
+): Promise<RepoWorktreeState[]> {
+  const states: RepoWorktreeState[] = [];
+  for (const paths of runtime.repoPaths) {
+    states.push({
+      repoRoot: paths.repoRoot,
+      path: paths.repoRoot,
+      ...(await worktreeState(paths.repoRoot)),
+    });
+  }
+  return states;
+}
+
+/** Every existing repo integration checkout and its ref; the manifest repo first. */
+export async function repoCheckoutStates(
+  runtime: KernelRuntime,
+): Promise<RepoCheckoutState[]> {
+  const states: RepoCheckoutState[] = [];
+  for (const paths of runtime.repoPaths) {
+    if (!fs.existsSync(paths.goalCheckout)) continue;
+    states.push({
+      repoRoot: paths.repoRoot,
+      path: paths.goalCheckout,
+      state: await worktreeState(paths.goalCheckout),
+      integration: await repoIntegrationHead(runtime, paths),
+    });
+  }
+  return states;
+}
+
+/** True when every commit from the snapshot head to now is the store's own write. */
+async function storeCommitsOnly(
+  repoRoot: string,
+  from: string,
+  to: string,
+): Promise<boolean> {
+  // A rewrite that leaves the snapshot head unreachable is never the store's.
+  const reachable = await git(
+    repoRoot,
+    ["merge-base", "--is-ancestor", from, to],
+    { allowFail: true },
+  );
+  if (reachable.code !== 0) return false;
+  const log = await git(
+    repoRoot,
+    ["log", "--format=%B%x00", `${from}..${to}`],
+    {
+      allowFail: true,
+    },
+  );
+  if (log.code !== 0) return false;
+  const commits = log.stdout.split("\0").filter((body) => body.trim() !== "");
+  return commits.length > 0 && commits.every(hasStoreCommitTrailer);
+}
+
+/** The snapshot's main-checkout state for one repo. */
+function rootStart(
+  snapshot: ContainmentSnapshot,
+  runtime: KernelRuntime,
+  repoRoot: string,
+): RepoWorktreeState | undefined {
+  const found = snapshot.roots?.find(
+    (entry) => path.resolve(entry.repoRoot) === path.resolve(repoRoot),
+  );
+  if (found) return found;
+  return path.resolve(repoRoot) === path.resolve(runtime.paths.repoRoot)
+    ? { repoRoot, path: repoRoot, ...snapshot.root }
+    : undefined;
+}
+
+/** Operator moves in any repo root that a turn cannot have made. */
+export async function outsideBreaches(
+  roots: readonly RepoWorktreeState[],
+  snapshot: ContainmentSnapshot,
+  runtime: KernelRuntime,
+): Promise<string[]> {
+  const outside: string[] = [];
+  for (const root of roots) {
+    const start = rootStart(snapshot, runtime, root.repoRoot);
+    if (!start) continue;
+    const outsideEntries = (state: WorktreeState) =>
+      statusOutsideArtifacts(
+        state.entries,
+        root.repoRoot,
+        runtime.paths.artifacts.root,
+      );
+    // A same-repo artifact commit is the store's own write, not the operator's.
+    const storeCommit =
+      root.head !== start.head &&
+      sameStatus(outsideEntries(root), outsideEntries(start)) &&
+      (await storeCommitsOnly(root.repoRoot, start.head, root.head));
+    if (!storeCommit && root.head !== start.head) {
+      outside.push(`HEAD moved in ${root.repoRoot}`);
+    }
+    if (!storeCommit && !sameStatus(root.entries, start.entries)) {
+      outside.push(`files changed in ${root.repoRoot}`);
+    }
+  }
+  return outside;
+}
+
+/** Content changes under the combined parent outside every repo worktree. */
+export function combinedOutsideBreaches(
+  snapshot: ContainmentSnapshot,
+): string[] {
+  if (!snapshot.combined) return [];
+  const now = outsideWorktreesState(
+    snapshot.combined.path,
+    snapshot.worktrees?.map((worktree) => worktree.path) ?? [],
+  );
+  const changed: string[] = [];
+  for (const [rel, hash] of now) {
+    const previous = snapshot.combined.outside.get(rel);
+    if (previous === undefined) changed.push(`created ${rel}`);
+    else if (previous !== hash) changed.push(`changed ${rel}`);
+  }
+  for (const rel of snapshot.combined.outside.keys()) {
+    if (!now.has(rel)) changed.push(`removed ${rel}`);
+  }
+  return changed.length === 0
+    ? []
+    : [
+        `files changed outside the repo worktrees in ${snapshot.combined.path}: ${summarizePaths(changed)}`,
+      ];
+}
+
+/** Breaches for one repo's checkout/integration head move no record explains. */
+export async function integrationBreaches(
+  start: RepoCheckoutState,
+  now: RepoCheckoutState,
+  mergeExplains: (commit: string) => boolean,
+  explained: MoveExplained,
+  writes: { before: ReadonlySet<string>; now: ReadonlySet<string> },
+  label = "",
+): Promise<string[]> {
+  const breaches: string[] = [];
+  if (now.state.branch !== start.state.branch) {
+    breaches.push(
+      `${label}HEAD is on "${now.state.branch || "detached"}" in the integration checkout ${now.path}`,
+    );
+    return breaches;
+  }
+  // An intent turn's declared source is not the task's write, so both the
+  // before and after status drop that exact entry before they are compared.
+  const status = statusWithoutPaths(now.state.entries, writes.now);
+  const beforeStatus = statusWithoutPaths(start.state.entries, writes.before);
+  const moved = (commit: string) => mergeExplains(commit) || explained(commit);
+  if (now.state.head !== start.state.head) {
+    const head = now.state.head.slice(0, 10);
+    if (!(await moved(now.state.head))) {
+      if (!sameStatus(status, beforeStatus)) {
+        breaches.push(
+          `${label}integration branch moved outside the merge queue in ${now.path}: HEAD is ${head}`,
+        );
+      } else {
+        breaches.push(
+          `${label}commit on the integration checkout ${now.path}: HEAD moved to ${head}`,
+        );
+      }
+    } else if (
+      now.integration !== now.state.head &&
+      !(await moved(now.integration))
+    ) {
+      breaches.push(
+        `${label}integration branch moved outside the merge queue: HEAD is ${now.integration.slice(0, 10)}`,
+      );
+    }
+    return breaches;
+  }
+  if (now.integration !== start.integration) {
+    if (!(await moved(now.integration))) {
+      breaches.push(
+        `${label}integration branch moved outside the merge queue: HEAD is ${now.integration.slice(0, 10)}`,
+      );
+    }
+    return breaches;
+  }
+  if (!sameStatus(status, beforeStatus)) {
+    breaches.push(`${label}files changed outside the worktree in ${now.path}`);
+  }
+  return breaches;
+}
+
+/** Two porcelain readings, compared entry for entry. */
+function sameStatus(
+  a: readonly StatusEntry[],
+  b: readonly StatusEntry[],
+): boolean {
+  return (
+    a.length === b.length &&
+    a.every((entry, i) => {
+      const other = b[i];
+      return (
+        other !== undefined &&
+        entry.code === other.code &&
+        entry.path === other.path &&
+        entry.from === other.from
+      );
+    })
+  );
+}

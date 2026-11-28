@@ -9,7 +9,9 @@ import {
 } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
+import { executeTaskAction } from "../../src/kernel/flow.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
+import type { KernelRuntime, TaskFile } from "../../src/kernel/types.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { task, cause, causeText } from "./helpers.js";
 import { commitIn, parkAlpha } from "./base-sync-helpers.js";
@@ -51,6 +53,27 @@ function landIntegrationChange(repo: TmpRepo, checkout: string): void {
   repo.git(["commit", "-m", "concurrent integration change"], {
     cwd: checkout,
   });
+}
+
+/** Runs one of the task's agent steps the way dispatch would. */
+async function runTaskStep(
+  runtime: KernelRuntime,
+  file: TaskFile,
+  step: string,
+): Promise<void> {
+  const state = derive(
+    await runtime.store.listTasks(),
+    await runtime.store.listRecords(),
+    runtime.configs.process.flows,
+  ).tasks[file.slug];
+  if (!state) throw new Error(`no derived state for ${file.slug}`);
+  await executeTaskAction(
+    runtime,
+    file,
+    { kind: "step", slug: file.slug, step, round: state.round },
+    1,
+    state,
+  );
 }
 
 /** A resolve turn that writes `text` over the conflicted file. */
@@ -99,6 +122,8 @@ async function parksRedGateAfterFlowResolvePart1(
   const file = task("task", { scope: ["conflict.txt"] });
   await writeTask(runtime, file);
   await ensureTaskWorktree(runtime, file);
+  await runTaskStep(runtime, file, "implement");
+  await runTaskStep(runtime, file, "review");
   landIntegrationChange(repo, checkout);
   expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
     "boundary",
@@ -269,6 +294,8 @@ async function sendsResolveTurnSOutsideChangesPart2(
   const { runtime, file, probe } = scope;
   await writeTask(runtime, file);
   await ensureTaskWorktree(runtime, file);
+  await runTaskStep(runtime, file, "implement");
+  await runTaskStep(runtime, file, "review");
   landIntegrationChange(repo, checkout);
   expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
     "boundary",

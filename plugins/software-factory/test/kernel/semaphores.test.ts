@@ -6,7 +6,8 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
-import { runGates } from "../../src/kernel/gates.js";
+import { GATE_CPUS_ENV, gateCpusEnv } from "../../src/kernel/gates-cpus.js";
+import { runDeclaredGate, runGates } from "../../src/kernel/gates.js";
 import { nonModelFindings } from "../../src/kernel/preflight.js";
 import { semaphoresFor } from "../../src/kernel/semaphores.js";
 import { task } from "./helpers.js";
@@ -18,6 +19,8 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { Semaphores } from "../../src/core/semaphores.js";
+import type { GateConfig, KernelRuntime } from "../../src/kernel/types.js";
 
 const SHARED = "shared";
 
@@ -316,4 +319,145 @@ describe("named semaphore dispatch", () => {
   registerGateTurnOverlap();
   registerFallbackTier();
   registerDeclarationFindings();
+});
+
+const TESTS_GATE = "tests-gate";
+
+/** Three task worktrees whose checks contend for one admission count. */
+function taskWorktrees(root: string): string[] {
+  return [0, 1, 2].map((index) => {
+    const dir = path.join(root, `wt-${index}`);
+    fs.mkdirSync(dir, { recursive: true });
+    return dir;
+  });
+}
+
+/** The runtime shape runGates reads: one declared gate and its semaphore. */
+function admissionRuntime(
+  root: string,
+  gate: GateConfig,
+  max: number,
+): KernelRuntime {
+  return {
+    paths: { repoRoot: root },
+    store: { goalDir: root },
+    configs: {
+      repo: { gates: [gate], semaphores: [{ name: TESTS_GATE, max }] },
+    },
+  } as unknown as KernelRuntime;
+}
+
+/** The CPU share the kernel exports to a gate holding `max`. */
+function expectedCpus(max: number): string {
+  return String(Math.max(1, Math.floor(os.cpus().length / max)));
+}
+
+function registerGateAdmission(): void {
+  it("shares CPUs by the largest max among held semaphores and skips empty holds", () => {
+    const semaphores = new Semaphores([
+      { name: TESTS_GATE, max: 2 },
+      { name: "lint-gate", max: 4 },
+    ]);
+
+    expect(gateCpusEnv([TESTS_GATE, "lint-gate"], semaphores)).toEqual({
+      [GATE_CPUS_ENV]: expectedCpus(4),
+    });
+    expect(gateCpusEnv([], semaphores)).toBeUndefined();
+  });
+
+  it("runs three task gates two at a time under max 2, each with its CPU share", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "gate-admission-"));
+    const log = path.join(root, "order.log");
+    const command = [
+      `printf 'start %s\\n' "$FACTORY_GATE_CPUS" >> ${shellQuote(log)}`,
+      "sleep 0.5",
+      `printf 'end\\n' >> ${shellQuote(log)}`,
+    ].join("; ");
+    const runtime = admissionRuntime(
+      root,
+      {
+        id: "tests",
+        command,
+        serial: [],
+        semaphores: [TESTS_GATE],
+        env: { TMPDIR: ".cache/gate" },
+      },
+      2,
+    );
+    try {
+      const runs = await Promise.all(
+        taskWorktrees(root).map((dir) => runGates(runtime, dir)),
+      );
+      expect(runs.flat().map((check) => check.ok)).toEqual([true, true, true]);
+
+      let running = 0;
+      let peak = 0;
+      const shares = new Set<string>();
+      for (const line of fs.readFileSync(log, "utf8").trim().split("\n")) {
+        const [event, share] = line.split(" ");
+        if (event === "end") running--;
+        else {
+          running++;
+          peak = Math.max(peak, running);
+          if (share !== undefined) shares.add(share);
+        }
+      }
+      expect(running).toBe(0);
+      expect(peak).toBe(2);
+      expect([...shares]).toEqual([expectedCpus(2)]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("starts a gate's timeout after its count, so a long queue still passes", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "gate-queue-"));
+    const runtime = admissionRuntime(
+      root,
+      {
+        id: "tests",
+        command: "sleep 0.3",
+        serial: [],
+        semaphores: [TESTS_GATE],
+        timeoutSec: 0.5,
+      },
+      1,
+    );
+    try {
+      const started = performance.now();
+      const runs = await Promise.all(
+        taskWorktrees(root).map((dir) => runGates(runtime, dir)),
+      );
+      const wallSec = (performance.now() - started) / 1000;
+      expect(runs.flat().map((check) => check.ok)).toEqual([true, true, true]);
+      // The last gate queued two commands — longer than its own wall — before
+      // its timer began; its command alone fits the wall.
+      expect(wallSec).toBeGreaterThan(0.6);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("exports no CPU share to a gate that holds no semaphore", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gate-no-share-"));
+    try {
+      const { res } = await runDeclaredGate(
+        dir,
+        {
+          id: "plain",
+          command: "printf '%s' \"${FACTORY_GATE_CPUS-unset}\"",
+          serial: [],
+        },
+        dir,
+        new Semaphores([{ name: TESTS_GATE, max: 2 }]),
+      );
+      expect(res.stdout).toBe("unset");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
+describe("semaphore gate admission", () => {
+  registerGateAdmission();
 });

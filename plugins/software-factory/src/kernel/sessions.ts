@@ -8,6 +8,7 @@ import {
   portable,
   type SessionRef,
 } from "../harness/types.js";
+import { logger } from "../core/logger.js";
 import { writeYamlAtomic } from "../core/records/io.js";
 import type { Steer } from "./mailbox.js";
 import type { KernelRuntime } from "./types.js";
@@ -59,7 +60,7 @@ export async function resumableRef(
 ): Promise<SessionRef | undefined> {
   const { harness, model } = target;
   const miss = (reason: string): undefined => {
-    console.warn(`[factory] ${who} starts de novo: ${reason}`);
+    logger.warn(`[factory] ${who} starts de novo: ${reason}`);
     return undefined;
   };
   let resume: boolean;
@@ -95,6 +96,26 @@ async function directories(dir: string): Promise<string[]> {
 }
 
 /**
+ * Drops every launch run past `keepRuns`, newest first, and returns the removed
+ * directories. One run is always kept: a goal never loses its live launch.
+ */
+export async function pruneLaunchSessions(
+  sessionsRoot: string,
+  goal: string,
+  keepRuns: number,
+): Promise<string[]> {
+  const goalRoot = path.join(sessionsRoot, goal);
+  const names = (await directories(goalRoot)).sort().reverse();
+  const removed: string[] = [];
+  for (const name of names.slice(Math.max(1, keepRuns))) {
+    const dir = path.join(goalRoot, name);
+    await fs.promises.rm(dir, { recursive: true, force: true });
+    removed.push(dir);
+  }
+  return removed;
+}
+
+/**
  * `<sessions.dir>/<goal>/<launch-id>/`, newest first, only the last `keepRuns`
  * kept. A marker records which launch owns the transcripts and raw agent I/O.
  */
@@ -117,13 +138,7 @@ export async function createLaunchSessions(
     startedAt: now.toISOString(),
   });
 
-  const names = (await directories(goalRoot)).sort().reverse();
-  for (const name of names.slice(Math.max(1, keepRuns))) {
-    await fs.promises.rm(path.join(goalRoot, name), {
-      recursive: true,
-      force: true,
-    });
-  }
+  await pruneLaunchSessions(sessionsRoot, goal, keepRuns);
   return { launchId, dir };
 }
 
@@ -159,7 +174,7 @@ export class LiveSteerSessions {
     } catch (error) {
       // Injection is best effort: a harness that refuses it must not lose the
       // steer, so the watch announces it for the next PM turn instead.
-      console.warn(
+      logger.warn(
         `[factory] steer "${steer.id}" not injected into the live session: ${(error as Error).message}; queued for its next PM turn`,
       );
       return false;

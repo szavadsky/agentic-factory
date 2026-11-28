@@ -11,6 +11,7 @@ import { infraSchema } from "./infra.js";
 import { holdFileSchema } from "./mailbox.js";
 import { pinGateSchema } from "./preflight/pin.js";
 import { qaOutcomeSchema } from "./qa.js";
+import { statusSchema } from "./status-schema.js";
 import { stepRecordSchema } from "./record-schema.js";
 import { taskFrontmatterSchema } from "./tasks.js";
 import { outcomeSchema } from "./types.js";
@@ -83,7 +84,7 @@ function runLayerSchema(): JsonNode {
 /**
  * Every file shape the kernel owns, by the artifact name the file carries.
  * The schema-validation gate enforces the authored subset: `run` is an
- * unresolved layer while `record` is kernel-written history.
+ * unresolved layer while `record` and `status` are kernel-written history.
  * `gate` is the pin's own record, outside any repo, so it is validated only
  * when a launch reads it.
  */
@@ -98,6 +99,7 @@ const kernelSchemas = {
   repo: () => inputSchema(repoConfigSchema),
   run: runLayerSchema,
   process: () => inputSchema(processOverrideSchema),
+  status: () => inputSchema(statusSchema), // the status.json snapshot
   record: () => inputSchema(stepRecordSchema),
 } satisfies Record<string, () => JsonNode>;
 

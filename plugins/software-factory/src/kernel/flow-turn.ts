@@ -30,7 +30,7 @@ import {
   unresolvedResolve,
 } from "./merge-conflict.js";
 import { taskOutcomeSchema } from "./outcome-schemas.js";
-import { isDecideStep } from "./pending-signal.js";
+import { isDecideStep, isLastDecideCall } from "./pending-signal.js";
 import { qaOutcomeSchema } from "./qa.js";
 import {
   isAcceptanceStep,
@@ -43,8 +43,9 @@ import type { StepRecord } from "./types.js";
 import {
   containmentViolation,
   headSha,
+  headTreeTuple,
   resetWorktreeToCommit,
-  treeSha,
+  taskTreeTuple,
 } from "./worktree.js";
 
 /** The prompt vars: the step's facts, the resolve ask, the range and the last-call lines. */
@@ -100,14 +101,17 @@ async function setRangeVars(run: StepRun, vars: Record<string, string>) {
 /** The acceptance's round budget and last-call flag, or the gate fix's last call. */
 function setLastCallVars(run: StepRun, vars: Record<string, string>): void {
   const { step, state } = run;
-  // The decide turn carries no last call: every verdict stays available.
-  const acceptance = isAcceptanceStep(step) && !isDecideStep(step);
+  // The decide turn's last call closes the verdicts; a review turn's counts
+  // its change requests.
+  const acceptance = isAcceptanceStep(step);
   run.lastCall =
     acceptance &&
-    isLastReviewCall(
-      step,
-      launchCounts(state.launches, step.id).changeRequests,
-    );
+    (isDecideStep(step)
+      ? isLastDecideCall(run.flow, state.decideCalls ?? 0)
+      : isLastReviewCall(
+          step,
+          launchCounts(state.launches, step.id).changeRequests,
+        ));
   if (acceptance) {
     vars.max_rounds = String(reviewRoundLimit(step));
     vars.last_call = String(run.lastCall);
@@ -126,6 +130,7 @@ function setResumeNote(run: StepRun, vars: Record<string, string>): void {
     vars.resume_note = resumeNote(run.runtime.prompts, "trivial", {
       branch: run.ensured.branch,
       worktree: run.ensured.path,
+      worktrees: vars.worktrees,
       sessionCwd: run.session.cwd,
     });
   } else if (run.relaunch) {
@@ -248,18 +253,24 @@ async function commitTurn(
 
 /** The settle hook: containment, the merge or commit, and session compaction. */
 function settleTurn(run: StepRun) {
+  const interrupted = () => run.signals?.aborted === true;
   return async (
     _record: StepRecord,
     outcome: StepRecord["outcome"],
     live: SessionRef | undefined,
   ) => {
+    // An operator abort settles nothing: the turn stays in flight for the
+    // relaunch, so its partial tree is neither committed nor parked.
+    if (interrupted()) return {};
     // A timeout commits nothing: the orphan still owns the tree, and `git add
     // -A` would sweep its half-written files into an attributed commit.
     if (run.tracked!.timedOut()) return {};
     const breach = await containmentBreach(run);
+    if (interrupted()) return {};
     if (breach) return { ok: false, cause: makeCause("containment", breach) };
     if (run.resolve) return finishResolveMerge(run);
     if (run.pendingResolve && !(await stagePendingMerge(run))) return {};
+    if (interrupted()) return {};
     return commitTurn(run, outcome, live);
   };
 }
@@ -327,7 +338,13 @@ export async function runTurn(
     // Only the implement turn's branch carries the task's edits, so only it can
     // be rescued: a reviewer or QA turn has no work of its own to deliver for.
     ...(step.prompt === "implementer" ? { rescue: rescueAsk(run) } : {}),
+    ...(task.kind === "development" && step.prompt === "implementer"
+      ? { extraOutcomeFields: ["cicdConcern"] }
+      : {}),
     settle: settleTurn(run),
+    // The launch's operator abort leaves the turn in flight: no settle, no end
+    // record, so the relaunch seals it as an interruption and resumes it.
+    interrupted: () => run.signals?.aborted === true,
   });
 }
 
@@ -416,7 +433,11 @@ async function pendingMergeLanded(run: StepRun): Promise<boolean> {
 
 async function recordPendingAdvance(run: StepRun): Promise<void> {
   const commit = await headSha(run.ensured.path);
-  const tree = await treeSha(run.ensured.path);
+  const tree = await taskTreeTuple(
+    run.runtime,
+    run.task.slug,
+    run.ensured.path,
+  );
   const needsHeadTree =
     run.resolveIsCreation ||
     run.resolveIsFirstTurn ||
@@ -427,12 +448,7 @@ async function recordPendingAdvance(run: StepRun): Promise<void> {
         rec.endedAt,
     );
   const headTree = needsHeadTree
-    ? (
-        await git(run.runtime.paths.repoRoot, [
-          "rev-parse",
-          `${run.pendingResolve!.head}^{tree}`,
-        ])
-      ).stdout.trim()
+    ? await headTreeTuple(run.runtime, run.pendingResolve!.head)
     : undefined;
   await recordBaseAdvance(
     run.runtime,

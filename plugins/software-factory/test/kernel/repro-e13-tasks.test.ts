@@ -49,7 +49,13 @@ describe("E13: a half-written task file does not wedge the launch", () => {
         ),
       ).toContain("half-written");
       const report = (
-        await createFolderStore(goal.goalDir, undefined, {}).listRecords()
+        await createFolderStore(
+          goal.goalDir,
+          undefined,
+          {},
+          undefined,
+          goal.recordsDir,
+        ).listRecords()
       ).find((record) => record.step === "task-quarantine");
       expect(report?.ok).toBe(false);
       expect(causeText(report?.cause)).toContain(

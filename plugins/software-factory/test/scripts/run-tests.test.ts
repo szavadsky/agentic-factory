@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { parseJunit } from "../../src/core/checks/junit.js";
 
 const RUNNER = path.resolve(import.meta.dir, "../../scripts/run-tests.ts");
 const WALL = /^tests gate: wall \d+(?:\.\d+)?s \(/m;
@@ -23,7 +24,8 @@ function run(
   // runner must not inherit it or the outer gate's report is overwritten.
   const baseEnv = { ...process.env };
   delete baseEnv.FACTORY_JUNIT_PATH;
-  const result = spawnSync("bun", [RUNNER, ...patterns], {
+  delete baseEnv.FACTORY_GATE_CPUS;
+  const result = spawnSync(process.execPath, [RUNNER, ...patterns], {
     cwd,
     encoding: "utf8",
     env: { ...baseEnv, ...env },
@@ -155,11 +157,171 @@ describe("tests gate runner", () => {
     }
   });
 
+  it("merges the retry's cases into the sweep report", () => {
+    fs.writeFileSync(path.join(root, "flaky-once.marker"), "once\n");
+    const report = path.join(root, "merged-junit.xml");
+    const merged = run(root, ["green.test.ts", "flaky.test.ts"], {
+      FACTORY_JUNIT_PATH: report,
+    });
+    try {
+      expect(merged.code).toBe(0);
+      expect(merged.output).toContain("re-running 1 failed file(s) once");
+      const xml = fs.readFileSync(report, "utf8");
+      expect(xml).toContain('file="green.test.ts"');
+      expect(xml).toContain('name="passes"');
+      expect(xml).toContain('file="flaky.test.ts"');
+      expect(xml.match(/name="fails once"/g) ?? []).toHaveLength(1);
+      expect(xml).not.toContain("<failure");
+      expect(xml).toContain('tests="2"');
+      expect(xml).toContain('failures="0"');
+    } finally {
+      fs.rmSync(report, { force: true });
+    }
+  });
+
+  it("takes a still-red file's cases from the retry and keeps the sweep's green tests", () => {
+    fs.writeFileSync(path.join(root, "flaky-once.marker"), "once\n");
+    const report = path.join(root, "still-red-junit.xml");
+    const stillRed = run(
+      root,
+      ["green.test.ts", "red.test.ts", "flaky.test.ts"],
+      {
+        FACTORY_JUNIT_PATH: report,
+      },
+    );
+    try {
+      expect(stillRed.code).not.toBe(0);
+      expect(stillRed.output).toContain("re-running 2 failed file(s) once");
+      const xml = fs.readFileSync(report, "utf8");
+      const cases = parseJunit(xml)
+        .cases.map((entry) => `${entry.file}:${entry.name}:${entry.status}`)
+        .sort();
+      expect(cases).toEqual([
+        "flaky.test.ts:fails once:pass",
+        "green.test.ts:passes:pass",
+        "red.test.ts:fails:fail",
+      ]);
+      expect(xml).toContain('failures="1"');
+    } finally {
+      fs.rmSync(report, { force: true });
+    }
+  });
+
   it("runs a test file that no pattern names when the gate sweeps", () => {
     const sweep = run(path.join(root, "sweep"), []);
     expect(sweep.code).toBe(0);
     expect(sweep.output).toContain("1 pass");
     expect(sweep.output).toContain("only.test.ts");
     expectCapturedWall(sweep, true);
+  });
+});
+
+/**
+ * A `bun` stand-in on PATH: it records its argv, answers the sweep red and the
+ * retry green, and writes the JUnit report each run was asked for.
+ */
+function writeBunShim(dir: string): void {
+  const shim = path.join(dir, "bun");
+  fs.writeFileSync(
+    shim,
+    `#!/bin/sh
+outfile=""
+for arg in "$@"; do
+  case "$arg" in
+    --reporter-outfile=*) outfile="\${arg#--reporter-outfile=}" ;;
+  esac
+done
+printf '%s\\n' "$*" >> "$SHIM_LOG"
+if [ "$(wc -l < "$SHIM_LOG")" -eq 1 ]; then
+  failures=1
+  failure='<failure message="boom">boom</failure>'
+  status=1
+else
+  failures=0
+  failure=''
+  status=0
+fi
+printf '<?xml version="1.0" encoding="UTF-8"?>\\n<testsuites>\\n  <testsuite name="fake.test.ts" file="fake.test.ts" tests="1" failures="%s">\\n    <testcase name="fails" file="fake.test.ts">%s</testcase>\\n  </testsuite>\\n</testsuites>\\n' "$failures" "$failure" > "$outfile"
+exit "$status"
+`,
+    { mode: 0o755 },
+  );
+}
+
+describe("tests gate worker share", () => {
+  const shimEnv = (
+    dir: string,
+    log: string,
+    cpus?: string,
+  ): Record<string, string> => {
+    const env: Record<string, string> = {
+      PATH: `${dir}${path.delimiter}${process.env.PATH ?? ""}`,
+      SHIM_LOG: log,
+      FACTORY_JUNIT_PATH: path.join(dir, "junit.xml"),
+    };
+    if (cpus !== undefined) env.FACTORY_GATE_CPUS = cpus;
+    return env;
+  };
+
+  it("spawns the sweep and the retry with the exported worker count, capped at 12", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "run-tests-shim-"));
+    try {
+      writeBunShim(dir);
+
+      const exported = path.join(dir, "exported.log");
+      const shared = run(root, ["fake.test.ts"], shimEnv(dir, exported, "3"));
+      expect(shared.code).toBe(0);
+      expect(shared.output).toContain("re-running 1 failed file(s) once");
+      const calls = fs.readFileSync(exported, "utf8").trim().split("\n");
+      expect(calls).toHaveLength(2);
+      for (const call of calls) expect(call).toContain("--parallel=3");
+
+      const capped = path.join(dir, "capped.log");
+      const cappedRun = run(root, ["fake.test.ts"], shimEnv(dir, capped, "99"));
+      expect(cappedRun.code).toBe(0);
+      const cappedCalls = fs.readFileSync(capped, "utf8").trim().split("\n");
+      expect(cappedCalls).toHaveLength(2);
+      for (const call of cappedCalls) expect(call).toContain("--parallel=12");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("sweeps without forwarding a file and uses the exported worker count", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "run-tests-shim-"));
+    try {
+      writeBunShim(dir);
+      const log = path.join(dir, "sweep.log");
+      const swept = run(root, [], shimEnv(dir, log, "5"));
+      expect(swept.code).toBe(0);
+      expect(swept.output).toContain("re-running 1 failed file(s) once");
+      const calls = fs.readFileSync(log, "utf8").trim().split("\n");
+      expect(calls).toHaveLength(2);
+      expect(calls[0]).not.toContain(".test.ts");
+      for (const call of calls) expect(call).toContain("--parallel=5");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("falls back to the CPU-bound worker share for missing or invalid exports", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "run-tests-shim-"));
+    const parallel = Math.min(12, os.cpus().length);
+    try {
+      writeBunShim(dir);
+      for (const [index, cpus] of [undefined, "0", "abc"].entries()) {
+        const log = path.join(dir, `fallback-${index}.log`);
+        const result = run(root, [], shimEnv(dir, log, cpus));
+        expect(result.code).toBe(0);
+        expect(result.output).toContain("re-running 1 failed file(s) once");
+        const calls = fs.readFileSync(log, "utf8").trim().split("\n");
+        expect(calls).toHaveLength(2);
+        for (const call of calls) {
+          expect(call).toContain(`--parallel=${parallel}`);
+        }
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

@@ -20,21 +20,41 @@ import path from "node:path";
 import {
   failedFiles,
   failedTests,
+  mergeJunitReports,
   parseJunit,
   type ParsedJunit,
 } from "../src/core/checks/junit.js";
+import { GATE_CPUS_ENV } from "../src/kernel/gates-cpus.js";
 
 /**
- * Parallel test workers. Scales with CPU count but caps at 12: each worker
- * holds a test repo in tmp, so more workers than that exhausts small tmpfs.
+ * The CPU budget exported by an outer gate, when it is a positive integer.
  */
-const WORKERS = Math.min(12, os.cpus().length);
+function exportedWorkers(): number | undefined {
+  const raw = process.env[GATE_CPUS_ENV];
+  if (raw === undefined) return undefined;
+  const workers = Number(raw);
+  return Number.isSafeInteger(workers) && workers > 0 ? workers : undefined;
+}
+
+/**
+ * Parallel test workers. Follows the gate's exported CPU budget or the host
+ * CPU count, but caps at 12: each worker holds a test repo in tmp, so more
+ * workers than that exhausts small tmpfs.
+ */
+const WORKERS = Math.min(12, exportedWorkers() ?? os.cpus().length);
 
 /**
  * Files that run with `--parallel=1` ahead of the parallel sweep because they
  * race under parallel isolation. Empty: every file runs in the sweep.
  */
 const SERIAL: readonly string[] = [];
+
+/**
+ * The host runs several worktrees' gates at once, and spawn-heavy tests exceed
+ * bun's 5s default under that load (observed 5010ms kills while the same files
+ * pass alone).
+ */
+const TEST_TIMEOUT_MS = 20_000;
 
 interface FileTimings {
   version: number;
@@ -61,7 +81,7 @@ function slowestFiles(
  * worker can leave one cut mid-element; both are failures the caller reports
  * from its own lines, not an exception out of the gate.
  */
-function readReport(): ParsedJunit | undefined {
+function readJunitReport(): ParsedJunit | undefined {
   if (!fs.existsSync(junitPath)) return undefined;
   try {
     return parseJunit(fs.readFileSync(junitPath, "utf8"));
@@ -80,6 +100,7 @@ interface RunResult {
 
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "factory-tests-"));
 const timingsPath = path.join(tmpDir, "timings.json");
+const retryJunitPath = path.join(tmpDir, "retry-junit.xml");
 /**
  * Where this run writes its JUnit report. A gate that declares
  * `format: { junit: ... }` passes the absolute path in the environment; the
@@ -138,6 +159,7 @@ function runBun(argv: string[]): Promise<RunResult> {
         "--update-timings",
         "--reporter=junit",
         `--reporter-outfile=${junitPath}`,
+        `--timeout=${TEST_TIMEOUT_MS}`,
         ...argv,
       ],
       { stdio: "inherit", env: testEnv() },
@@ -153,10 +175,17 @@ function runBun(argv: string[]): Promise<RunResult> {
 
 /** The report the one retry wrote, so a flake that passed no longer reads red. */
 function rerunRed(red: readonly string[]): number | null {
-  fs.rmSync(junitPath, { force: true });
+  fs.rmSync(retryJunitPath, { force: true });
   return spawnSync(
     "bun",
-    ["test", "--reporter=junit", `--reporter-outfile=${junitPath}`, ...red],
+    [
+      "test",
+      "--reporter=junit",
+      `--reporter-outfile=${retryJunitPath}`,
+      `--timeout=${TEST_TIMEOUT_MS}`,
+      `--parallel=${WORKERS}`,
+      ...red,
+    ],
     { stdio: "inherit", env: testEnv() },
   ).status;
 }
@@ -167,12 +196,25 @@ try {
     if (interrupted) break;
     const result = await runBun(argv);
     if (result.signal !== null || result.code !== 0) {
-      const red = failedFiles(readReport());
+      const red = failedFiles(readJunitReport());
       if (red.length > 0) {
         console.log(
           `tests gate: run red; re-running ${red.length} failed file(s) once: ${red.join(", ")}`,
         );
-        if (rerunRed(red) !== 0) {
+        const retryStatus = rerunRed(red);
+        if (fs.existsSync(retryJunitPath)) {
+          // A green retry must not drop the sweep's other tests; a still-red
+          // file is reported from its retry.
+          fs.writeFileSync(
+            junitPath,
+            mergeJunitReports(
+              fs.readFileSync(junitPath, "utf8"),
+              fs.readFileSync(retryJunitPath, "utf8"),
+              red,
+            ),
+          );
+        }
+        if (retryStatus !== 0) {
           failed = true;
           break;
         }
@@ -189,7 +231,7 @@ try {
       }
     }
   }
-  const report = readReport();
+  const report = readJunitReport();
   const wall = (performance.now() - started) / 1000;
   const slowest = slowestFiles(timingsPath, 5)
     .map(([file, ms]) => `${file} ${(ms / 1000).toFixed(1)}s`)

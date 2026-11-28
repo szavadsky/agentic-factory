@@ -6,7 +6,6 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
 import { createDrainController } from "../../src/kernel/signals.js";
-import { createFolderStore } from "../../src/kernel/store.js";
 import { whenTurn } from "./s2-helpers.js";
 import {
   PLAN,
@@ -18,6 +17,7 @@ import {
   scriptInterruptedFirstLaunch,
   RESUME_ASK,
   turnsBeforeFirstTask,
+  goalStore,
 } from "./resume-helpers.js";
 
 describe("resume iteration — SIGINT mid-dispatch", () => {
@@ -82,7 +82,7 @@ async function finishesInterruptedIterationPart1(
     signals: controller,
   });
 
-  const store1 = createFolderStore(goalDir, undefined, {});
+  const store1 = goalStore(goalDir);
   const state1 = derive(await store1.listTasks(), await store1.listRecords());
   expect(state1.tasks.alpha!.status).toBe("merged");
   expect(state1.tasks.beta!.status).toBe("ready");
@@ -128,7 +128,7 @@ async function finishesInterruptedIterationPart2(
     },
   );
 
-  const store2 = createFolderStore(goalDir, undefined, {});
+  const store2 = goalStore(goalDir);
   const records2 = await store2.listRecords();
   const state2 = derive(await store2.listTasks(), records2);
   expect(state2.goal).toBe("done");
@@ -188,7 +188,7 @@ async function givesUnclaimedSteerPMSteerTurnPart1(
 
   // Dropped after the dying pass boundary read it: never claimed by the
   // architect, never given a PM steer turn in the dying pass.
-  const inbox = createFolderStore(goalDir, undefined, {});
+  const inbox = goalStore(goalDir);
   await postSteer(inbox, "s1", "Please note beta for later.");
   const pmBefore = (await inbox.listRecords()).filter(
     (r) => r.actor === "agent" && r.step === "pm" && r.iteration === 1,
@@ -241,7 +241,7 @@ async function givesUnclaimedSteerPMSteerTurnPart2(
     { harnesses: { fake: second } },
   );
 
-  const store2 = createFolderStore(goalDir, undefined, {});
+  const store2 = goalStore(goalDir);
   const records2 = await store2.listRecords();
   const state2 = derive(await store2.listTasks(), records2);
   expect(state2.tasks.beta!.status).toBe("merged");

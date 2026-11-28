@@ -31,7 +31,7 @@ import {
   isLastReviewCall,
   launchesBefore,
 } from "../../kernel/review.js";
-import { createFolderStore } from "../../kernel/store.js";
+import { createFolderStore, recordsGoalDir } from "../../kernel/store.js";
 import type {
   ConfigBundle,
   ConfigFiles,
@@ -132,9 +132,22 @@ function startedMeta(
 }
 
 /**
+ * The records directory an outcome's record lives in: the parent of the
+ * record directory, when `started.yaml` sits beside the outcome. Undefined
+ * for an outcome outside a record.
+ */
+function outcomeRecordsDir(abs: string): string | undefined {
+  const recordDir = path.dirname(abs);
+  return fs.existsSync(path.join(recordDir, "started.yaml"))
+    ? path.dirname(recordDir)
+    : undefined;
+}
+
+/**
  * The record facts an outcome is judged with: the record beside it, and the
  * acceptance call's own step launch count. Reads the records tree once so
- * `debtClosed` ids and the step's earlier launches share it.
+ * `debtClosed` ids and the step's earlier launches share it, in both the
+ * repo's `records` layout and a goal's {@link recordsGoalDir} layout.
  */
 async function recordFacts(
   abs: string,
@@ -144,21 +157,23 @@ async function recordFacts(
   hasDebt: boolean,
   process: ProcessConfig,
 ) {
-  const recordsDir = path.dirname(path.dirname(abs));
+  const recordsDir = outcomeRecordsDir(abs);
   const recordId = path.basename(path.dirname(abs));
   const acceptance =
     started?.step === step &&
     stepConfig !== undefined &&
     isAcceptanceStep(stepConfig);
-  const needsRecords =
-    path.basename(recordsDir) === "records" && (hasDebt || acceptance);
-  const records = needsRecords
-    ? await createFolderStore(
-        path.dirname(recordsDir),
-        undefined,
-        process.taskTypes ?? {},
-      ).listRecords()
-    : undefined;
+  const goalDir = recordsDir ? await recordsGoalDir(recordsDir) : undefined;
+  const records =
+    recordsDir !== undefined && (hasDebt || acceptance)
+      ? await createFolderStore(
+          goalDir ?? path.dirname(recordsDir),
+          undefined,
+          process.taskTypes ?? {},
+          undefined,
+          recordsDir,
+        ).listRecords()
+      : undefined;
   const lastCall =
     acceptance && started !== undefined && stepConfig !== undefined
       ? isLastReviewCall(
@@ -170,14 +185,12 @@ async function recordFacts(
 }
 
 /**
- * The goal directory an outcome's record belongs to, for
- * `<goal>/records/<record>/outcome.yaml`; undefined for any other file.
+ * The goal directory an outcome's record belongs to, in both the legacy
+ * `<goal>/records/<record>/outcome.yaml` layout and `<recordsRoot>/<goal>/...`.
  */
-function recordGoalDir(abs: string): string | undefined {
-  const recordDir = path.dirname(abs);
-  const recordsDir = path.dirname(recordDir);
-  if (path.basename(recordsDir) !== "records") return undefined;
-  return path.dirname(recordsDir);
+async function recordGoalDir(abs: string): Promise<string | undefined> {
+  const recordsDir = outcomeRecordsDir(abs);
+  return recordsDir ? await recordsGoalDir(recordsDir) : undefined;
 }
 
 function hasFactoryConfig(dir: string): boolean {
@@ -260,12 +273,15 @@ async function outcomeResult(
       ...(records ? { records, excludeRecordId: recordId } : {}),
     });
     if (expectation === "architect") {
-      const goalDir = recordGoalDir(abs);
-      if (goalDir) {
+      const recordsDir = outcomeRecordsDir(abs);
+      const goalDir = await recordGoalDir(abs);
+      if (goalDir && recordsDir) {
         const store = createFolderStore(
           goalDir,
           undefined,
           process.taskTypes ?? {},
+          undefined,
+          recordsDir,
         );
         delivery.push(
           ...(await architectIntentStatusFindings(store, outcome, {

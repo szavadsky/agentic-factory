@@ -112,6 +112,18 @@ export function scriptImplementApprove(
  * checked tree and the merge gates run instead of being skipped. The landing
  * happens between turns: a commit during a turn is a containment refusal.
  */
+/** Lands another commit on the goal head under the task branch. */
+export async function landConcurrent(
+  runtime: KernelRuntime,
+  repo: TmpRepo,
+  name = "concurrent.txt",
+): Promise<void> {
+  const checkout = runtime.paths.goalCheckout;
+  fs.writeFileSync(path.join(checkout, name), `${name}\n`, "utf8");
+  repo.git(["add", name], { cwd: checkout });
+  repo.git(["commit", "-m", `concurrent landing ${name}`], { cwd: checkout });
+}
+
 export async function implementThenLand(
   runtime: KernelRuntime,
   file: TaskFile,
@@ -123,12 +135,36 @@ export async function implementThenLand(
     const action: Action = { kind: "step", slug: file.slug, step, round: 1 };
     await executeTaskAction(runtime, file, action, 1, state.tasks[file.slug]!);
   }
-  const checkout = runtime.paths.goalCheckout;
-  fs.writeFileSync(
-    path.join(checkout, "concurrent.txt"),
-    "concurrent.txt\n",
-    "utf8",
+  await landConcurrent(runtime, repo);
+}
+
+/**
+ * Drives the first red merge and its gate-fix turn, then lands another
+ * commit on the goal head. The next merge judges a tree the fix turn's checks
+ * did not see, which is the wave-end kept-land case a pre-turn sync cannot
+ * absorb.
+ */
+export async function mergeFixThenLand(
+  runtime: KernelRuntime,
+  file: TaskFile,
+  repo: TmpRepo,
+  later = "concurrent-later.txt",
+): Promise<void> {
+  const before = await stateOf(runtime);
+  await executeTaskAction(
+    runtime,
+    file,
+    { kind: "merge", slug: file.slug },
+    1,
+    before.tasks[file.slug]!,
   );
-  repo.git(["add", "concurrent.txt"], { cwd: checkout });
-  repo.git(["commit", "-m", "concurrent landing"], { cwd: checkout });
+  const fix = (await stateOf(runtime)).tasks[file.slug]!;
+  await executeTaskAction(
+    runtime,
+    file,
+    { kind: "step", slug: file.slug, step: fix.phase, round: fix.round },
+    1,
+    fix,
+  );
+  await landConcurrent(runtime, repo, later);
 }

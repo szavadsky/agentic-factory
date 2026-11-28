@@ -2,8 +2,14 @@
 
 import { randomUUID } from "node:crypto";
 import path from "node:path";
-import type { ModelRef, SessionRef, Stop, TurnRequest } from "../../types.js";
-import { zeroUsage } from "../../usage.js";
+import type {
+  ModelRef,
+  SessionRef,
+  Stop,
+  TurnAttempt,
+  TurnRequest,
+} from "../../types.js";
+import { reportsUsage, zeroUsage } from "../../usage.js";
 import {
   classifyAcpxTurn,
   classifyZeroUsageTurn,
@@ -68,11 +74,13 @@ function setupOutcome(
   canRetryDeNovo: boolean,
 ): AttemptOutcome {
   if (failure.noSession && canRetryDeNovo) {
-    context.attempts.push({
+    const lostAttempt: TurnAttempt = {
       model: context.model,
       stop: failure.stop,
       usage: zeroUsage(),
-    });
+    };
+    context.attempts.push(lostAttempt);
+    context.req.onAttempt?.(lostAttempt);
     return { retry: true };
   }
   return {
@@ -100,6 +108,7 @@ export async function createSession(
     [...context.base, "sessions", "new", "--name", context.name],
     context.req.cwd,
     context.req.signal,
+    context.sandbox,
   );
   return failure ? setupOutcome(context, failure, canRetryDeNovo) : undefined;
 }
@@ -128,6 +137,7 @@ export async function applyEffort(
     set,
     context.req.cwd,
     context.req.signal,
+    context.sandbox,
   );
   return failure ? setupOutcome(context, failure, canRetryDeNovo) : undefined;
 }
@@ -213,6 +223,7 @@ export async function measureUsage(
     context.config,
     session,
     context.req.signal,
+    context.sandbox,
   );
   if (!cumulative) return { ...unchanged, usageMeasured: false };
   const previous = resumed ? context.req.session?.cumulativeUsage : undefined;
@@ -232,8 +243,15 @@ export async function measureUsage(
 /** Runs the prompt process and parses what it streamed. */
 export async function runPromptPhase(
   context: AcpxTurnContext,
+  resumed: boolean,
 ): Promise<PromptPhase> {
-  const parser = new AcpxTranscriptParser(context.config.usage?.fields);
+  const parser = new AcpxTranscriptParser(
+    context.config.usage?.fields,
+    (usage) => {
+      if (resumed) delete usage.costUsd;
+      if (reportsUsage(usage)) context.req.onUsage?.(usage, context.model);
+    },
+  );
   const processResult = await runPromptProcess(
     context.runtime,
     context.config,
@@ -248,6 +266,7 @@ export async function runPromptPhase(
     ),
     context.req.signal,
     context.name,
+    context.sandbox,
   );
   if (processResult.transcriptError) {
     throw new Error(
@@ -270,11 +289,13 @@ export function recordLostAttempt(
   canRetryDeNovo: boolean,
 ): boolean {
   if (!canRetryDeNovo || processResult.aborted) return false;
-  context.attempts.push({
+  const lostAttempt: TurnAttempt = {
     model: context.model,
     stop: classifyProcess(processResult, summary),
     usage: summary.usage,
-  });
+  };
+  context.attempts.push(lostAttempt);
+  context.req.onAttempt?.(lostAttempt);
   return true;
 }
 

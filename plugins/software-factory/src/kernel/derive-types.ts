@@ -33,6 +33,8 @@ export interface TaskReduction {
   gateLastCall?: boolean;
   cleanlinessRevision?: boolean;
   cleanlinessJustified?: boolean;
+  /** Decide calls this revision already ended. */
+  decideCalls: number;
   pendingSignal?: PendingSignal;
 }
 
@@ -97,6 +99,8 @@ export interface ReduceState {
   mergeFix: boolean;
   /** The last review's `changes` still awaits its answer. */
   changesPending: boolean;
+  /** The `changes` verdict that started the round: a DAG fix round replays only its upstream. */
+  fixSource?: { round: number; step: string };
   /** The fix before the next review answered by replies alone. */
   replyOnlyFix: boolean;
   gatesFailures: number;
@@ -114,9 +118,13 @@ export interface ReduceState {
   pendingSignal: PendingSignal | null;
   /** Where the signal stopped the flow; its decide turn's approve resumes there. */
   signalResume: SignalResume | null;
+  /** The decide signal a pre-turn sync conflict paused; the extra dev turn's end restores it. */
+  syncSignal?: { signal: PendingSignal; resume: SignalResume | null };
   seen: Map<string, { step: string; round: number }>;
   lastInfraStep?: string;
   infraRepeatCount: number;
+  /** Decide calls this revision already ended. */
+  decideCalls: number;
 }
 
 /** A gate fix that changed nothing and defers to the checks that follow it. */

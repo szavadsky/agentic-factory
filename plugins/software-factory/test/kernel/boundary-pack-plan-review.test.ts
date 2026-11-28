@@ -18,6 +18,7 @@ import { rec } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
+  scriptPackPreparer,
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
@@ -138,6 +139,7 @@ async function runsFreshPlanReviewAfterArchitectPart3(
     );
     return fakeTurnResult(req);
   });
+  scriptPackPreparer(harness, ["planReview"]);
   const second = await runBoundary(runtime, {
     relaunch: false,
     iteration: 2,

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type {
+  AuthProbe,
   Caps,
   CompactResult,
   Harness,
@@ -123,6 +124,11 @@ export class FakeHarness implements Harness {
    * pre-flight's static checks apply. Tests may reassign it.
    */
   public probe?: (model: ModelRef) => Promise<ModelProbe>;
+  /**
+   * The fake's auth probe, answering through the constructor's handler; absent
+   * keeps the fake auth-probe-less. Tests may reassign it.
+   */
+  public auth?: (model: ModelRef) => Promise<AuthProbe>;
   private readonly capsConfig: Caps;
   private readonly handlers: {
     handler: FakeTurnHandler;
@@ -146,6 +152,8 @@ export class FakeHarness implements Harness {
         effort: probeEffort,
       });
     }
+    const auth = opts.auth;
+    if (auth) this.auth = async (model) => await auth(model);
     this.capsConfig = {
       ...DEFAULT_FAKE_CAPS,
       ...opts.caps,
@@ -252,6 +260,17 @@ export class FakeHarness implements Harness {
     const outcome = await entry.handler(req, {
       n,
       writeOutcome: (value) => this.writeOutcome(req, value),
+      streamUsage: (usage, model) => {
+        req.onUsage?.({ ...emptyUsage(), ...usage }, model ?? req.model);
+      },
+      streamAttempt: (attempt) => {
+        req.onAttempt?.({
+          model: attempt.model,
+          stop: attempt.stop,
+          usage: { ...emptyUsage(), ...attempt.usage },
+          ...(attempt.harness ? { harness: attempt.harness } : {}),
+        });
+      },
     });
     const session = this.resolveSession(req, outcome);
     return {

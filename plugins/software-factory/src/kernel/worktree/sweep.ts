@@ -1,11 +1,12 @@
-/** Removes this goal's disposable worktrees and merge scratch under every registered root. */
+/** Removes this goal's disposable worktrees and merge scratch under every registered repo. */
 
 import fs from "node:fs";
 import path from "node:path";
+import type { Repo } from "../../core/git/repo.js";
 import { git } from "../../core/git/exec.js";
 import { derive } from "../derive.js";
 import { reapGateProcesses } from "../gates.js";
-import type { KernelRuntime, TaskStatus } from "../types.js";
+import type { GoalPaths, KernelRuntime, TaskStatus } from "../types.js";
 import { goalName, mergeScratchPath, taskBranchPrefix } from "./names.js";
 
 interface WorktreeEntry {
@@ -57,12 +58,13 @@ async function hasUncommittedWork(wt: string): Promise<boolean> {
 }
 
 async function removeWorktree(
-  runtime: KernelRuntime,
+  repo: Repo,
+  repoRoot: string,
   wt: string,
 ): Promise<void> {
   await reapGateProcesses(wt);
-  await runtime.repo.writeLock.runExclusive(async () => {
-    await git(runtime.paths.repoRoot, ["worktree", "remove", "--force", wt], {
+  await repo.writeLock.runExclusive(async () => {
+    await git(repoRoot, ["worktree", "remove", "--force", wt], {
       allowFail: true,
     });
   });
@@ -81,10 +83,10 @@ function isScratch(
   entry: WorktreeEntry,
   wt: string,
   scratch: string,
-  name: string,
+  names: ReadonlySet<string>,
 ): boolean {
   return (
-    wt === scratch || (entry.detached === true && path.basename(wt) === name)
+    wt === scratch || (entry.detached === true && names.has(path.basename(wt)))
   );
 }
 
@@ -94,33 +96,38 @@ function taskSlug(entry: WorktreeEntry, prefix: string): string | undefined {
     : undefined;
 }
 
+type SweepState = {
+  tasks: ReturnType<typeof derive>["tasks"];
+  goal: ReturnType<typeof derive>["goal"];
+};
+
 /**
- * Sweeps this goal's disposable worktrees wherever git has them registered:
- * task worktrees of merged, finished or cancelled tasks and the merge scratch.
- * Parked and unmerged tasks keep theirs, as does a terminal task whose tree
- * has uncommitted work, and another goal's worktree is never ours to remove.
+ * Sweeps one repo: its task worktrees of terminal tasks and, for the manifest
+ * repo, the merge scratch. Returns the absolute paths removed.
  */
-export async function sweepWorktrees(runtime: KernelRuntime): Promise<void> {
-  const { repoRoot, goalCheckout } = runtime.paths;
-  const root = path.resolve(repoRoot);
-  const checkout = path.resolve(goalCheckout);
-  const branchPrefix = `refs/heads/${taskBranchPrefix(runtime)}`;
-  const scratch = path.resolve(mergeScratchPath(runtime));
-  const scratchName = `${goalName(runtime)}-merge`;
-  const state = derive(
-    await runtime.store.listTasks(),
-    await runtime.store.listRecords(),
-    runtime.configs.process.flows,
-  );
-  const listing = await git(repoRoot, ["worktree", "list", "--porcelain"]);
-  let removed = false;
+async function sweepRepo(
+  repo: Repo,
+  paths: GoalPaths,
+  state: SweepState,
+  branchPrefix: string,
+  scratch: string,
+  scratchNames: ReadonlySet<string>,
+): Promise<string[]> {
+  const root = path.resolve(paths.repoRoot);
+  const checkout = path.resolve(paths.goalCheckout);
+  const listing = await git(paths.repoRoot, [
+    "worktree",
+    "list",
+    "--porcelain",
+  ]);
+  const removed: string[] = [];
 
   for (const entry of parseWorktreeEntries(listing.stdout)) {
     const resolved = path.resolve(entry.path);
     if (isProtected(resolved, root, checkout)) continue;
-    if (isScratch(entry, resolved, scratch, scratchName)) {
-      await removeWorktree(runtime, resolved);
-      removed = true;
+    if (scratch !== "" && isScratch(entry, resolved, scratch, scratchNames)) {
+      await removeWorktree(repo, paths.repoRoot, resolved);
+      removed.push(resolved);
       continue;
     }
     const slug = taskSlug(entry, branchPrefix);
@@ -128,11 +135,56 @@ export async function sweepWorktrees(runtime: KernelRuntime): Promise<void> {
     const status = state.tasks[slug]?.status;
     if (status === undefined || !TERMINAL.has(status)) continue;
     if (await hasUncommittedWork(resolved)) continue;
-    await removeWorktree(runtime, resolved);
-    removed = true;
+    await removeWorktree(repo, paths.repoRoot, resolved);
+    removed.push(resolved);
   }
 
-  if (removed) {
-    await git(repoRoot, ["worktree", "prune"], { allowFail: true });
+  if (removed.length > 0) {
+    await git(paths.repoRoot, ["worktree", "prune"], { allowFail: true });
   }
+  return removed;
+}
+
+/**
+ * Sweeps this goal's disposable worktrees wherever git has them registered, in
+ * every repo of the project: task worktrees of merged, finished or cancelled
+ * tasks and the manifest repo's merge scratch. Parked and unmerged tasks keep
+ * theirs, as does a terminal task whose tree has uncommitted work, and another
+ * goal's worktree is never ours to remove. Returns the absolute paths removed.
+ */
+export async function sweepWorktrees(
+  runtime: Pick<
+    KernelRuntime,
+    "paths" | "configs" | "repo" | "repos" | "repoPaths" | "store"
+  >,
+): Promise<string[]> {
+  const state: SweepState = derive(
+    await runtime.store.listTasks(),
+    await runtime.store.listRecords(),
+    runtime.configs.process.flows,
+  );
+  // The baseline worktree is a setup cache while the goal runs; a finished
+  // goal has no next baseline to speed up.
+  const scratchNames = new Set([`${goalName(runtime)}-merge`]);
+  if (state.goal !== "active")
+    scratchNames.add(`${goalName(runtime)}-baseline`);
+  const scratch = path.resolve(mergeScratchPath(runtime));
+  const branchPrefix = `refs/heads/${taskBranchPrefix(runtime)}`;
+  const removed: string[] = [];
+  for (const [index, paths] of runtime.repoPaths.entries()) {
+    const repo = runtime.repos[index] ?? runtime.repo;
+    // Only the manifest repo owns the merge and baseline scratch.
+    const scratchForRepo = index === 0 ? scratch : "";
+    removed.push(
+      ...(await sweepRepo(
+        repo,
+        paths,
+        state,
+        branchPrefix,
+        scratchForRepo,
+        scratchNames,
+      )),
+    );
+  }
+  return removed;
 }

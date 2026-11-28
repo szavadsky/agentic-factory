@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { escapeRegExp } from "../core/text.js";
 import type { CheckResult } from "../core/checks/types.js";
 import type { ParsedCase, ParsedJunit } from "../core/checks/junit.js";
 import {
@@ -28,10 +29,6 @@ export const ANSI = new RegExp("\\u001b\\[[0-9;]*m", "g");
 export const ABSOLUTE_PATH = /(?<![\w:/])\/(?:[^\s:'"()/]+\/)+[^\s:'"()/]+/g;
 /** Stateless membership test for the pattern above (`/g` makes `.test` stateful). */
 const ABSOLUTE_PATH_TEST = new RegExp(ABSOLUTE_PATH.source);
-
-function escapeRegExp(text: string): string {
-  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
 
 /**
  * The task worktree, the baseline scratch worktree and the gate export temp dir
@@ -70,14 +67,12 @@ export function normaliseRoots(line: string, roots: readonly string[]): string {
 /** What a gate producer knows about its own run but the signature reader cannot. */
 export function gateCheckMeta(check: CheckResult): GateCheckMeta {
   const details = check.details;
-  if (typeof details !== "object" || details === null)
-    return { roots: [], truncated: false };
-  const meta = details as { roots?: unknown; truncated?: unknown };
+  if (typeof details !== "object" || details === null) return { roots: [] };
+  const meta = details as { roots?: unknown };
   return {
     roots: Array.isArray(meta.roots)
       ? meta.roots.filter((root): root is string => typeof root === "string")
       : [],
-    truncated: meta.truncated === true,
   };
 }
 
@@ -281,7 +276,7 @@ export function gateReportPaths(gate: GateConfig, cwd: string) {
   };
 }
 
-function readReport(
+function readGateReport(
   file: string,
   label: string,
 ): { text?: string; error?: string } {
@@ -311,7 +306,7 @@ export function readGateReports(cwd: string, gate: GateConfig): GateReports {
   ] as const) {
     const file = paths[kind];
     if (!file) continue;
-    const report = readReport(file, label);
+    const report = readGateReport(file, label);
     if (report.error) error ??= report.error;
     else if (report.text !== undefined) contents[kind] = report.text;
   }

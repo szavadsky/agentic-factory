@@ -3,5 +3,10 @@
   "ignoreExportsUsedInFile": true,
   "ignore": ["vendor/**"],
   "ignoreBinaries": ["tool-w", "tool-x", "tool-y", "tool-z"],
-  "entry": ["scripts/promote.ts", "scripts/bootstrap-dispatch.ts"]
+  "entry": [
+    "scripts/promote.ts",
+    "scripts/bootstrap-dispatch.ts",
+    "scripts/shakedown-make-repo.ts",
+    "scripts/shakedown-run.ts"
+  ]
 }

@@ -4,8 +4,9 @@
  */
 import fs from "node:fs";
 import yaml from "yaml";
+import type { SessionRef } from "../harness/types.js";
 import { issueText } from "./findings.js";
-import { bySeq } from "./flow-context-history.js";
+import { bySeq } from "./record.js";
 import { boundaryTarget } from "./flow-context-targets.js";
 import { classSchema, type FrontClass, type TurnTarget } from "./flow-types.js";
 import type { KernelRuntime, StepRecord, TaskFile } from "./types.js";
@@ -46,11 +47,16 @@ export function readFrontClass(runtime: KernelRuntime): FrontClass | null {
 }
 
 /** The front's configured boundary target. */
-export function frontTarget(runtime: KernelRuntime): TurnTarget {
-  return boundaryTarget(runtime, "front");
+export function frontTarget(
+  runtime: KernelRuntime,
+  session?: SessionRef,
+): TurnTarget {
+  return boundaryTarget(runtime, "front", undefined, session);
 }
 
-export function lastFrontRecord(records: StepRecord[]): StepRecord | undefined {
+export function lastFrontRecord(
+  records: readonly StepRecord[],
+): StepRecord | undefined {
   return records
     .filter((r) => r.step === "front" && r.actor === "agent" && r.endedAt)
     .sort(bySeq)
