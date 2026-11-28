@@ -53,6 +53,11 @@ export const processConfigSchema = z
     /** Wasted turns of one cause across iterations that call for a spike; defaults to 2. */
     wasteSpikeThreshold: z.number().int().positive().optional(),
     calibration: z.string().optional(),
+    /**
+     * Process-layer prompt overlay dir; beats shipped prompts, loses to the
+     * repo's `.factory/prompts/` and the run `promptsDir`. Relative paths
+     * resolve from the repo root.
+     */
     promptsDir: z.string().min(1).optional(),
     presets: z
       .record(
@@ -345,6 +350,12 @@ export const runConfigSchema = z
       .strict()
       .optional(),
     preset: z.string().min(1).optional(),
+    /**
+     * Run-layer prompt overlay dir; a same-named file wins over the repo's
+     * `.factory/prompts/` and the process `promptsDir`. Relative paths resolve
+     * from the repo root.
+     */
+    promptsDir: z.string().min(1).optional(),
     /** Directional harness edges across which a session may be resumed. */
     portability: z
       .array(

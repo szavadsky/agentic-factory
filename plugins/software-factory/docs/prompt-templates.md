@@ -8,8 +8,24 @@ Templates run in strict mode: an unknown variable or filter is a render error.
 `{% include 'partial-name' %}` inlines `prompts/partial-name.md`; an
 `{% include variable %}` whose name is assigned in the template is resolved at
 render time (the reviewer chooses `<author>-body`, `review-<author>` and
-`review-<author>-turn` this way). A repo may shadow any template by writing the
-same name under `.factory/prompts/`; the built-in stays the fallback.
+`review-<author>-turn` this way).
+
+## Layer precedence
+
+Every template, partials included, is overlaid per file. Lookup stops at the
+first layer with `<name>.md`; the most specific layer wins:
+
+1. the run config's `promptsDir`
+2. the repo's `.factory/prompts/`
+3. the process config's `promptsDir`
+4. the shipped `prompts/`
+
+`promptsDir` is a field of the layer that owns it: the process config names the
+process layer's directory and the run config names the run layer's. Relative
+paths resolve from the repo root. Within one layer, configuration text wins
+over a same-named file in that layer's directory: process `calibration` or the
+run's selected `preset` replaces `calibration.md`, and repo `codingRules`
+replaces `clean-code.md`; a higher layer's file still beats them.
 
 ## Example
 
@@ -44,9 +60,9 @@ The command loads the repo, process and run layers, renders every prompt the
 config names (flows, boundary turns, the architecture flow, the hierarchy
 consult, the follow-up asks (resume, reminder, repair, last-call and rescue)
 and the steered-hierarchy blocks), and writes one
-`<name>.md` per render. Without `--out` the same renders go to stdout. A repo
-shadow or a process-config calibration change is visible here without launching
-a turn.
+`<name>.md` per render. Without `--out` the same renders go to stdout.
+A shadow in any layer or a calibration/`codingRules` change is visible here
+without launching a turn.
 
 The lint gate parses the same fragment inventory. It fails a fragment
 unreachable from any template a config, source or test names, and a paragraph

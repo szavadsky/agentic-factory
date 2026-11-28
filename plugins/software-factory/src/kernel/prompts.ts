@@ -3,6 +3,7 @@ import path from "node:path";
 import { type FS, Liquid } from "liquidjs";
 import { BASE_GATES_NOT_RECORDED } from "./baseline.js";
 import { packageRoot } from "./config.js";
+import { expandHome } from "./config/paths.js";
 import { outcomeExampleVar } from "./outcome-example.js";
 import {
   taskFrontmatterVar,
@@ -15,9 +16,9 @@ export type { PromptLibrary } from "./prompts-types.js";
 
 /**
  * Prompt templates render through LiquidJS in strict mode: an unknown variable
- * or filter is a render error. Templates live in the package `prompts/` dir; a
- * repo may shadow any template under `.factory/prompts/` and replace the
- * calibration partial with process-config text.
+ * or filter is a render error. Templates live in the package `prompts/` dir;
+ * templates are overlaid per file from the run, repo and process layers;
+ * `loadPrompts` describes the order.
  */
 
 function resolveWithExt(dir: string, file: string, ext: string): string {
@@ -85,6 +86,41 @@ function loadFragment(
     }
   }
   throw new Error(`Prompt fragment "${fragment}" not found`);
+}
+
+/** A configured overlay directory; `~` and relative paths follow run-config paths. */
+function overlayDir(
+  repoRoot: string,
+  configured: string | undefined,
+): string | undefined {
+  return configured === undefined
+    ? undefined
+    : path.resolve(repoRoot, expandHome(configured));
+}
+
+/** One overlay rank, most specific first: a directory and its config text. */
+interface PromptOverlayLayer {
+  dir?: string;
+  overrides: Record<string, string>;
+}
+
+/**
+ * A lower layer's config text applies only when no higher layer supplies the
+ * same fragment. A same-layer directory file loses to the layer's own text.
+ */
+function higherLayerSupplies(
+  layers: readonly PromptOverlayLayer[],
+  rank: number,
+  name: string,
+): boolean {
+  return layers
+    .slice(0, rank)
+    .some(
+      (layer) =>
+        layer.overrides[name] !== undefined ||
+        (layer.dir !== undefined &&
+          fs.existsSync(resolveWithExt(layer.dir, name, ".md"))),
+    );
 }
 
 /**
@@ -270,13 +306,16 @@ const HIERARCHY_DEFAULTS = {
   saga_reminder: "",
 } as const;
 /**
- * Templates live in the package `prompts/` dir; a repo may shadow any
- * template under `.factory/prompts/` and replace the calibration partial with
- * process-config text. Schema and config names render as launch-wide defaults
- * so turn code never passes them: the outcome and task-frontmatter skeletons
- * from the kernel schemas, task type names from the process config, tier names
- * from the run-config aliases, and the checks and base-gate handoffs for
- * renders whose turn carries no record.
+ * Templates live in the package `prompts/` dir. Every template can be overlaid
+ * per file; the most specific layer wins: the run config's `promptsDir`, the
+ * repo's `.factory/prompts/`, the process config's `promptsDir`, then the
+ * shipped templates. Process calibration, the run's selected preset and the
+ * repo's `codingRules` replace their fragment within their own layer, so a
+ * higher layer's file beats them. Schema and config names render as
+ * launch-wide defaults so turn code never passes them: the outcome and
+ * task-frontmatter skeletons from the kernel schemas, task type names from the
+ * process config, tier names from the run-config aliases, and the checks and
+ * base-gate handoffs for renders whose turn carries no record.
  */
 export function loadPrompts(
   process: ProcessConfig,
@@ -288,19 +327,32 @@ export function loadPrompts(
   },
 ): PromptLibrary {
   const { aliases, run, repo } = options ?? {};
-  const overrideDirs: string[] = [];
-  if (process.promptsDir)
-    overrideDirs.push(path.resolve(repoRoot, process.promptsDir));
-  overrideDirs.push(path.join(repoRoot, ".factory", "prompts"));
-  const overrides: Record<string, string> = {};
-
-  let calibration = process.calibration;
   const preset = run?.preset;
-  if (preset && process.presets && process.presets[preset]) {
-    calibration = process.presets[preset].calibration;
-  }
+  const runCalibration =
+    preset && process.presets?.[preset]
+      ? process.presets[preset].calibration
+      : undefined;
+  const processCalibration =
+    runCalibration === undefined ? process.calibration : undefined;
 
-  if (calibration !== undefined) overrides.calibration = calibration;
+  // Most specific first: run, repo, process, then the shipped templates.
+  const runLayer: PromptOverlayLayer = {
+    dir: overlayDir(repoRoot, run?.promptsDir),
+    overrides:
+      runCalibration === undefined ? {} : { calibration: runCalibration },
+  };
+  const repoLayer: PromptOverlayLayer = {
+    dir: path.join(repoRoot, ".factory", "prompts"),
+    overrides: {},
+  };
+  const processLayer: PromptOverlayLayer = {
+    dir: overlayDir(repoRoot, process.promptsDir),
+    overrides:
+      processCalibration === undefined
+        ? {}
+        : { calibration: processCalibration },
+  };
+  const layers = [runLayer, repoLayer, processLayer];
   if (repo?.codingRules !== undefined) {
     const codingRulesPath = path.resolve(repoRoot, repo.codingRules);
     if (!fs.existsSync(codingRulesPath)) {
@@ -308,7 +360,19 @@ export function loadPrompts(
         `coding rules file not found: ${repo.codingRules} (resolved to ${codingRulesPath})`,
       );
     }
-    overrides["clean-code"] = fs.readFileSync(codingRulesPath, "utf8");
+    repoLayer.overrides["clean-code"] = fs.readFileSync(
+      codingRulesPath,
+      "utf8",
+    );
+  }
+  const overrideDirs = layers.flatMap((layer) =>
+    layer.dir === undefined ? [] : [layer.dir],
+  );
+  const overrides: Record<string, string> = {};
+  for (const [rank, layer] of layers.entries()) {
+    for (const [name, text] of Object.entries(layer.overrides)) {
+      if (!higherLayerSupplies(layers, rank, name)) overrides[name] = text;
+    }
   }
   return loadPromptLibrary({
     builtinDir: path.join(packageRoot, "prompts"),

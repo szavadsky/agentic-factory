@@ -252,7 +252,7 @@ describe("factory prompts config guide", () => {
   const REPO_SHADOW = "repo shadow implementer for {{task_path}}\n";
   const RENDERS = ".factory/prompt-renders";
 
-  it("runs each documented command and prefers the process promptsDir", async () => {
+  it("runs each documented command and prefers the repo shadow over the process promptsDir", async () => {
     write(".factory/process.yaml", "promptsDir: custom-prompts\n");
     write("custom-prompts/implementer.md", PROCESS_SHADOW);
     write(".factory/prompts/implementer.md", REPO_SHADOW);
@@ -260,8 +260,8 @@ describe("factory prompts config guide", () => {
     const [stdoutRenders, writtenRenders] = await runConfigGuide(root);
 
     expect(stdoutRenders).toContain("===== implementer =====");
-    expect(stdoutRenders).toContain("process dir implementer for ");
-    expect(stdoutRenders).not.toContain("repo shadow implementer");
+    expect(stdoutRenders).toContain("repo shadow implementer for ");
+    expect(stdoutRenders).not.toContain("process dir implementer for ");
     expect(writtenRenders).toContain(
       `prompts: ${CONFIGURED_PROMPTS.length} render(s)`,
     );
@@ -270,7 +270,7 @@ describe("factory prompts config guide", () => {
       CONFIGURED_PROMPTS.map((name) => `${name}.md`).sort(),
     );
     expect(fs.readFileSync(path.join(out, "implementer.md"), "utf8")).toContain(
-      "process dir implementer for ",
+      "repo shadow implementer for ",
     );
   });
 

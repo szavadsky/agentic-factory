@@ -188,6 +188,7 @@ export interface ProcessConfig {
   /** Wasted turns of one cause across iterations at or above which the pack proposes a spike; defaults to 2. */
   wasteSpikeThreshold?: number;
   calibration?: string;
+  /** Process-layer prompt overlay dir; relative paths resolve from the repo root. */
   promptsDir?: string;
   presets?: Record<string, { calibration: string }>;
 }
@@ -327,6 +328,8 @@ export interface RunConfig {
   /** Cheap model pinned for architect subagents. */
   scouts?: { model: string; effort?: string };
   preset?: string;
+  /** Run-layer prompt overlay dir; relative paths resolve from the repo root. */
+  promptsDir?: string;
   /** Directional harness edges across which a session may be resumed. */
   portability?: { from: string; to: string }[];
   /** Launch infra mode: stop immediately or wait and retry. */

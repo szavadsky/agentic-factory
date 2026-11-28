@@ -231,8 +231,8 @@ hierarchy:
   `prompt` on its `alias` (default `pm`) and must name a `prompt`;
   `deliverable` names what the turn produces.
 - `reminders` (default 1) bounds missing-outcome reminders; `repairPrompt`
-  names the default missing-outcome template; `promptsDir` shadows prompt files
-  from a repo directory (see
+  names the default missing-outcome template; `promptsDir` names the process
+  layer's prompt overlay directory, repo-relative like the run layer's (see
   [Prompt overrides and the dry run](#prompt-overrides-and-the-dry-run));
   `sagaTaskCount` (default 20) is the task count past
   which the architect prompt reminds him to weigh a saga.
@@ -274,6 +274,7 @@ sessions: { dir: ~/.local/share/factory/sessions, keepRuns: 5, retention: short 
 records: { dir: ~/.local/share/factory/records }
 quota: { resetMinutes: 300, maxResetMinutes: 1440, perSubscription: { opencode-go: 60 } }
 worktreeRoot: ~/.local/share/factory/worktrees
+promptsDir: ~/.local/share/factory/prompts        # run-layer prompt overlays
 lsp: true
 priceIds: { opencode/beam-free: reflection/beam-1.0-501b-a23b }
 envAllowlist: [ANTHROPIC_API_KEY]
@@ -401,6 +402,12 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   checkout; `sessions.dir` defaults to `<worktreeRoot>/.sessions`; `records.dir`
   defaults to `<worktreeRoot>/.records`. All three must stay outside the repo
   and writable, and `records.dir` must stay outside the goal and artifact trees.
+- `promptsDir` names the run layer's prompt overlay directory. Prompt lookup is
+  per file, most specific first: run `promptsDir`, `<repo>/.factory/prompts`,
+  process `promptsDir`, shipped `prompts/`. Relative paths resolve from the
+  repo root; within a layer, declared text (`preset` calibration, process
+  `calibration`, repo `codingRules`) beats a same-named file in that layer and
+  loses to a higher layer's file.
 - Every child runs on a fixed base environment; only names in `envAllowlist`
   (and an acpx entry's `options.env`) inherit from the factory.
 - `portability: [{ from, to }]` declares harness edges a session may resume
@@ -410,13 +417,19 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
 
 A prompt fragment resolves per file, most specific first:
 
-1. `calibration` text — the process config's `calibration`, or the run preset's
-   — and the repo's `codingRules` text, which replaces the `clean-code`
-   partial. Declared text wins over a file of the same name in any directory.
-2. The process config's `promptsDir`, resolved from the repo root.
-3. `<repo>/.factory/prompts` — the automatic shadow directory; it needs no
-   config, so shadowing one template never requires a process override.
+1. The run layer's `promptsDir`, with the run preset's `calibration` text
+   taking precedence over a same-named file in that layer.
+2. `<repo>/.factory/prompts` — the automatic shadow directory; it needs no
+   config, so shadowing one template never requires a process override. The
+   repo's `codingRules` text replaces the `clean-code` partial and takes
+   precedence over a same-named file in that layer.
+3. The process config's `promptsDir`, resolved from the repo root, with the
+   process config's `calibration` text taking precedence over a same-named
+   file in that layer.
 4. The shipped `prompts/` directory in the package.
+
+Within a layer, declared text beats a same-named file; across layers, a higher
+layer's file beats a lower layer's declared text.
 
 A fragment absent from a more specific layer falls through to the next, so a
 repo may shadow `implementer.md`, a shared partial such as `outcome.md`, or
