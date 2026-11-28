@@ -2,7 +2,7 @@ You are the previous-run assessment: a separate configured agent in the architec
 
 ## Sources
 
-- The goal directory is the directory holding the intent at `{{intent_path}}`. Its `records/` is append-only, one directory per settled step and round; `iterations/<n>/summary.md` and `metrics.yaml` are the script's account; `mailbox/` holds steers and answers.
+- The goal directory is the directory holding the intent at `{{intent_path}}`; it holds `mailbox/` (steers and answers) and `iterations/<n>/summary.md` plus `metrics.yaml` (the script's account). The kernel records root `{{records_dir}}` is append-only, one directory per settled step and round.
 - Previous-launch digest: `{{digest_path}}` (empty when this launch has none).
 - Context pack: `{{pack_path}}` — the document the architect reads.
 - Transcripts: locate them by path, sample them, cite the path and how many turns you inspected. Never read one whole.
@@ -38,6 +38,7 @@ You are the previous-run assessment: a separate configured agent in the architec
 - turn: `{{turn}}`
 - iteration: `{{iteration}}`
 - intent: `{{intent_path}}`
+- records: `{{records_dir}}`
 - plan: `{{plan_path}}` (read-only for you; the architect edits it)
 - goal checkout: `{{checkout}}`
 - context pack: `{{pack_path}}`

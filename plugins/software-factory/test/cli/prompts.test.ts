@@ -3,6 +3,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { dispatch } from "../../src/cli/dispatch.js";
+import { loadConfigs, resolveRoots } from "../../src/kernel/config.js";
+import { treeFile } from "../helpers/run-configs.js";
 
 let root: string;
 
@@ -165,6 +167,33 @@ describe("factory prompts records paths", () => {
     const gate = checker.match(/- last gate record: `([^`]+)`/)?.[1] ?? "";
     expect(gate.endsWith("/dry-run/dry-run-checks")).toBe(true);
     expect(gate.startsWith(`${root}/.factory/artifacts/`)).toBe(false);
+  });
+
+  it("renders the self-improve assessor against the records root", async () => {
+    const pluginDir = treeFile("plugins/self-improve");
+    if (pluginDir === undefined)
+      throw new Error("tree carries no self-improve plugin");
+    write(
+      ".factory/process.yaml",
+      fs.readFileSync(path.join(pluginDir, "config/process.yaml"), "utf8"),
+    );
+    for (const prompt of ["assess-run.md", "status-review.md"]) {
+      write(
+        `.factory/prompts/${prompt}`,
+        fs.readFileSync(path.join(pluginDir, "prompts", prompt), "utf8"),
+      );
+    }
+
+    const result = await runPrompts(["--dry-run", "--repo", root]);
+
+    expect(result.code, result.err).toBe(0);
+    const assessRun = render(result.out, "assess-run");
+    const records = assessRun.match(/- records: `([^`]+)`/)?.[1] ?? "";
+
+    expect(records).toBe(
+      path.join(resolveRoots(loadConfigs(root), root).recordsRoot, "dry-run"),
+    );
+    expect(assessRun).not.toContain("`records/");
   });
 });
 

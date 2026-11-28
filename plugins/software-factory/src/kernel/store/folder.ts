@@ -192,7 +192,8 @@ export async function readGoalFile(
 }
 
 /**
- * `artifactRoot` (the goal's parent) receives a `.gitignore` so records stay out of git.
+ * `artifactRoot` (the goal's parent) receives a `.gitignore` so goal artifacts
+ * stay out of git; kernel records live under the records root outside the repo.
  * `recordsDir`, when given, overrides the store's goal-relative `records` area.
  */
 export function createFolderStore(

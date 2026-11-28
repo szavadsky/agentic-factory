@@ -99,6 +99,7 @@ function customStepVars(context: ConsultContext): Record<string, string> {
     turn: "boundary",
     iteration: String(context.iteration),
     intent_path: runtime.store.pathOf({ area: "goal", rel: "intent.md" }),
+    records_dir: runtime.store.pathOf({ area: "records" }),
     plan_path: context.plan.path,
     checkout: runtime.paths.goalCheckout,
     pack_path: runtime.store.pathOf({
