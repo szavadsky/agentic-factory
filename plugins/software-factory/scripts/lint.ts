@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
+import { checkDocLinks } from "./doc-links.js";
 import { duplicateHelperProblems } from "./duplicate-helpers.js";
 import { interfaceLintProblems } from "./interface-lint.js";
 import { pluginManifestProblems } from "./plugin-manifest.js";
@@ -21,6 +22,7 @@ const problems = [
   ...duplicateHelperProblems(ROOT),
   ...interfaceLintProblems(ROOT),
   ...pluginManifestProblems(ROOT),
+  ...checkDocLinks(ROOT),
 ];
 for (const problem of problems) console.error(problem);
 

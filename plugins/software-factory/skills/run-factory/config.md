@@ -25,7 +25,10 @@ gates:
     command: ./scripts/integration-tests
     format: { ctrf: reports/ctrf.json }        # standard test report
     serial: [database]                         # gates naming a mutex never overlap
+    semaphores: [integration]                  # semaphores held for the whole command
     env: { TMPDIR: .cache/gate }               # per-worktree scratch directory
+semaphores:
+  - { name: integration, max: 1 }              # named limits shared by gates and turns
 cleanliness:                                   # optional
   maxFileSizeBytes: 1048576
   allowedExtensions: [ts, json, md]
@@ -39,14 +42,48 @@ parkRoutes:                                    # optional; the PM stall turn's p
 
 - Gate `env` values are worktree-relative directories; the kernel creates them
   and exports absolute paths, so two worktrees never share one.
+- Gate runs in different worktrees run in parallel. A gate waits only for the
+  mutexes it names in `serial`, and same-named gates serialize across one
+  repository's worktrees: two worktrees naming the same mutex wait for each
+  other, two repositories never wait, and a gate that names none never waits.
 - `format` names the report the command writes (`junit`, `ctrf` or `sarif`);
   missing, empty or unreadable is red; `format.junit` is exported as
   `FACTORY_JUNIT_PATH`; a tool with no report uses a declared `regex` list, and
   `noise` lists regex patterns for runner lines ignored by the log fallback.
+  Findings survive assertion values and timings: a report failure the base did
+  not record is the task's, even under an already-red gate, and a gate that
+  names no report finding keeps its output-line signatures. Every report
+  normalises to check, tool, file, line, rule, severity, message and
+  fingerprint. `ctrf` is validated by the `ctrf` reference implementation,
+  `junit` is converted with `junit-to-ctrf`, `sarif` is validated against the
+  OASIS 2.1.0 schema, and `regex` reads named `file`, `line`, `rule`,
+  `severity` and `message` groups (the whole match is the message when none is
+  named). A test report's red summary names its failing findings; a gate with
+  no report still works by its exit code and log.
+- `advisory: true` on a gate records and shows its red with its log but never
+  blocks: it opens no fix round, parks nothing and leaves the merge and goal
+  head green. A task file's `advisory: true` makes every check of that task
+  advisory the same way; the reviewer and steward still read the red, and only
+  the kernel's blocking rules skip it.
+- `cleanliness` checks run by default without repo config to catch large
+  files, disallowed or new extensions, and temp/weights/huge outputs. A hit
+  sends the author one revision follow-up with three exits: clean the files,
+  add them to `.gitignore`, or list them under `cleanliness.allowedFiles`. The
+  follow-up is never repeated; a kept file's reason goes to the reviewer, and
+  `cleanliness.maxFileSizeBytes`/`allowedExtensions` tighten the thresholds.
+- `codingRules` names a repo-relative Markdown file that replaces the factory
+  default `clean-code` partial in the implementer, QA, reviewer, steward and
+  adjudicator prompts. Absent renders the default; present replaces rather
+  than appends; a missing file is a config error, and the path cannot escape
+  the repo.
 - Gates run once on the base; a red base is recorded and warned once, not fatal.
 - With no `gates` configured, the goal's `infra.yaml` (written by the shipped
   `infra` ingestion step) supplies the commands the task runs; a configured gate
-  always wins, and the infra turn's observed red/flaky status is advisory.
+  always wins. Each discovered gate names a command, `speed: fast | slow`, the
+  observed `status` (`green`, `yellow`, `red`) and optional `flaky`/`notes`;
+  discovery fills an empty repo config only, and the observed status is
+  advisory — the kernel runs the command and judges the tree — and reaches the
+  first context pack before the architect's turn.
 - A launch that resolves no gate stops before dispatch with that cause; set
   `requireGates: false` on the repo layer when the repository intentionally runs
   none.
@@ -65,12 +102,17 @@ parkRoutes:                                    # optional; the PM stall turn's p
     remote: ../factory-artifacts.git # git-repo only: local path or URL
   ```
 
-  `folder` keeps a plain, gitignored directory. `same-repo` requires a root
-  inside the repo and commits every kernel write to the main checkout's branch,
-  so artifacts never sit unmerged on a task branch. `git-repo` keeps a separate
-  repository (default root `<worktreeRoot>/artifacts`, outside the repo),
-  clones `remote` when absent, and commits and pushes every write. Both git
-  backends never commit sessions, logs or raw agent I/O.
+  `folder` keeps a plain, gitignored directory and writes a `*` `.gitignore`
+  when it sits inside the repo. `same-repo` requires a root inside the repo
+  that the repository does not ignore, and commits every kernel write to the
+  main checkout's branch, so artifacts never sit unmerged on a task branch;
+  the store replaces its own folder `.gitignore` and commits nothing under
+  `sessions/`, `logs/`, `raw/` or a `.jsonl`/`.log`/`.tmp` name. `git-repo`
+  keeps a separate repository (default root `<worktreeRoot>/artifacts`,
+  outside the repo), clones `remote` when absent, and commits and pushes every
+  write; a local bare repository needs no network. A same-repo root must be
+  inside the repository and a git-repo root outside it, so one repository never
+  absorbs the other's history.
 
 ## Process layer — `config/process.yaml` and `.factory/process.yaml`
 
@@ -92,10 +134,20 @@ taskTypes:
   # An operator barrier: no flow turn runs; its readiness drains the launch and
   # stops it so the operator promotes the build before dependent work starts.
   promote: { flow: spike, kind: spike, schema: outcome, nogit: true, promote: true, useWhen: "a landed batch needs a build promotion before the work depending on it starts" }
+ingestion:                       # the goal-start step sequence, in list order
+  - { id: branch }               # records the goal branch the launch created
+  - { id: front }                # the classifier; exactly one
+  - { id: infra, prompt: infra, alias: pm, deliverable: gate commands and status }
+  - { id: scout, prompt: scout, alias: pm, deliverable: code map, when: [bigger] }
 boundary:                        # kernel turns outside any task flow
   architect: { prompt: architect, alias: architect, repairPrompt: architect-repair, deliverable: "plan edit or stop decision" }
+  digest: { prompt: digest, alias: digest }
   front: { prompt: front, alias: pm, deliverable: "class, task, and pack" }
+  intent: { prompt: intent, alias: intent, deliverable: "intent edit" }
+  packprep: { prompt: pack-preparer, alias: pack-preparer, deliverable: "pack section list" }
+  plancheck: { prompt: plan-checker, alias: plan-checker, deliverable: "plan verdict" }
   pm: { prompt: pm, alias: pm, deliverable: "task files" }
+  steward: { prompt: steward, alias: steward, deliverable: "merge resolution" }
 architecture:                    # plan review, before the PM derives tasks
   planReview: { prompt: review-architect, deliverable: "plan-review findings" }
   reviewers: [plan-reviewer]
@@ -105,15 +157,22 @@ architecture:                    # plan review, before the PM derives tasks
     - { when: [initial], steps: [{ id: architect }, { id: planreview }, { id: pm }] }
     - { when: [concerns, iteration-done, steer, relaunch], parity: even, steps: [...] }
     - { when: [concerns, iteration-done, steer, relaunch], parity: odd, steps: [...] }
+pm:
+  steps: [{ id: derive }]        # exactly one derive; any other id runs one agent turn
+hierarchy:
+  depth: 1                       # 2 makes the plan.md epic register live
+  subarchitect: { prompt: subarchitect, repairPrompt: architect-repair, deliverable: "epic plan edit or stop decision" }
 ```
 
 - An `architecture.flows` entry may name `parity: even` or `parity: odd`; among
   the entries naming the same launch reason, the parity-matching one wins, so
   two consult flows alternate by iteration. An entry without a parity runs on
   either iteration.
-- A flow step names the prompt it renders and the run-config alias it runs on.
-  `alternates: [alias…]` changes the model after a failure-kind launch;
-  `followUp` chooses `same-session` (default), `de-novo` or `different-model`.
+- A flow step names the prompt it renders and the run-config alias it runs on,
+  plus `deliverable`, `changeRequests`, `repairPrompt`, `unfinishedPrompt`,
+  `alternates: [alias…]` and `followUp` (`same-session` default, `de-novo`,
+  `different-model`). The retry and follow-up behavior is in
+  [kernel.md](kernel.md#flow-execution).
 - `qa: true` makes the step an acceptance turn with its own verdict schema;
   `review: true` makes it a review turn. A `resolve` step runs only after a
   squash merge conflicts.
@@ -129,10 +188,32 @@ architecture:                    # plan review, before the PM derives tasks
   never merges.
 - `boundary` and `architecture` name the kernel turns. Every boundary step is
   required in the merged layer; the package default supplies them.
+- `architecture.flows` holds one step list per launch reason (`initial`,
+  `concerns`, `iteration-done`, `steer`, `relaunch`); a reason no list names
+  runs the `initial` flow, and the flow completes before the PM derives tasks.
+  Built-in ids `architect`, `planreview` and `pm` run the kernel's stages and
+  take no prompt, alias or repair fields; any other id runs one agent turn and
+  must name `prompt` and `alias`. Each alias
+  in `reviewers` gets one fresh read-only plan-review turn;
+  `architectReturn: on-technical-concerns` gives technical findings one
+  `planReturn` architect turn that edits the plan and marks them, and `never`
+  carries the findings to the next architect's pack instead. Findings never
+  block the iteration.
+- `pm.steps` must name exactly one `derive`, which takes no turn fields; any
+  other id runs one agent turn and must name `prompt` and `alias`.
+- `hierarchy.depth` is 1 (the default single architect) or 2 (one subarchitect
+  per epic, with the live `plan.md` register); `subarchitect` names the per-epic
+  turn. See [kernel.md](kernel.md#hierarchy) for the boundary passes.
 - `ingestion` names the goal-start sequence: `branch` first, exactly one
   `front`, then configured agent steps such as the shipped `infra` (gate
   discovery and status) and `scout` (`when: [bigger]`); `when` cannot appear
-  ahead of `front`.
+  ahead of `front`. A bigger goal's unannotated intent gets one intent-agent
+  turn before those agent steps: the front notes the missing `[[Slug]]`
+  annotations for the intent turn, and the intent agent adds them in place without
+  changing the intent's wording, so the architect's per-slug `intentStatus`
+  validates against the intent. Any other id runs one agent turn with its
+  `prompt` on its `alias` (default `pm`) and must name a `prompt`;
+  `deliverable` names what the turn produces.
 - `reminders` (default 1) bounds missing-outcome reminders; `repairPrompt`
   names the default missing-outcome template; `promptsDir` shadows prompt files
   from a repo directory (see
@@ -156,13 +237,19 @@ aliases:
   implementer-b: { harness: omp, model: opencode-go/deepseek-v4.1-flash, effort: max }
 harnesses:
   opencode:
+    semaphore: opencode                              # this harness's own live sessions
     acpx: { agent: opencode acp, raw: true, compact: true, usage: { cache: true } }
     compaction: { enabled: true }
   omp:
     options: { defaultThinkingLevel: low, memory: { backend: off } }
     compaction: { enabled: true }
+semaphores:
+  - { name: all-turns, max: 3 }
+  - { name: opencode-go, max: 2 }
+  - { name: opencode, max: 2 }
 limits:
   iterations: 1
+  overallSemaphore: all-turns
   concurrency: { overall: 3, perSubscription: { opencode-go: 2 }, perModel: {} }
   iterationUsd: 5
 sessions: { dir: ~/.local/share/factory/sessions, keepRuns: 5, retention: short }
@@ -182,8 +269,27 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   `timeouts`; a fallback may name another alias. A role's fallback chain walks
   the subscriptions whose roles fit it; architecture is the exception and falls
   back only within its own subscription.
+- `escalateTo` names the PM's next rung: an unusable PM turn gets a fresh retry
+  on the same alias, and after two failed turns the ladder climbs to the
+  escalation alias, which may stop with one question for the architect. The
+  untouched task graph is validated before the first rung, so a finding the
+  graph already raised fails no rung; without `escalateTo` the iteration blocks
+  with every rung in the summary.
+- A fallback tier either names its own model, harness, effort and quota pool,
+  or names another alias (`{ alias: backup }`) and reuses that alias's ladder,
+  each tier keeping its own pool. A tier that changes the primary's harness or
+  model cannot inherit the alias's subscription: it names its own
+  `subscription`, sets `sharesPool: true`, or keys its pool as `harness+model`.
+  A turn that lands on a tier keeps the launch on it; admission remembers the
+  chosen leg by identity rather than position, so a chain reordered by a pool
+  latching in between still runs that leg, and a turn whose admitted leg itself
+  latched moves to the next live leg after it.
 - `harnesses.<id>` binds an `acpx:` adapter or an executable and passes
-  `options` untouched. Every harness entry must declare `compaction`; its
+  `options` untouched: acpx reads `args`/`env` (pre-flight refuses an `args`
+  that is not a string array or an `env` that is not a string-to-string map),
+  and omp merges the keys into its launch overlay, where `sessions.retention`
+  owns `providers.cacheRetention`. Every harness entry must declare
+  `compaction`; its
   `enabled` flag turns session compaction on or off for that harness; disabling
   it requires a `reason`, an acpx harness that enables it needs
   `acpx.compact: true`, and `reviewIterations: [1, 2]` limits review compaction
@@ -192,18 +298,73 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   block); only `short`/`long` give a hot window, so `auto` and `none` do not
   compact. The factory repository's `bootstrap/run/base.yaml` and
   `bootstrap/run/self.yaml` are complete examples.
+- `lsp: true` enables artifact diagnostics where the harness supports them.
+  Launch writes every kernel schema and one omp LSP config into the goal's
+  artifact folder (`.factory/artifacts/<goal>/schemas/` and
+  `.factory/artifacts/<goal>/.omp/lsp.json`). On omp every turn installs that
+  config into its own cwd (`<cwd>/.omp/.lsp.json`, added to the clone's
+  `.git/info/exclude` and never committed) and omp runs without `--no-lsp`;
+  `yaml-language-server` must be on PATH, and pre-flight refuses the launch
+  when it is not. The config maps YAML artifacts (`outcome.yaml`, hold files,
+  `class.yaml`) to their schemas and sends task files to a bundled frontmatter
+  server, because a YAML server would parse a task's Markdown body as a second
+  document. Harnesses without an LSP surface (opencode, pi, codex) ignore the
+  flag and keep the validation command.
 - `limits`: `iterations` (default 1), `concurrency`, `planCheckRounds` (default 2),
   `resumeAttempts`, `parkAmends`, `turns`, `wallMinutes`, `usd`,
   `iterationUsd`, `subscriptionUse`, `turnMinutes`, `iterationMinutes`,
   `infraRetrySeconds`, `steerDebounceSeconds`, `minTmpFreeBytes`. `onInfra`
   (`stop` default, or `wait-and-retry`) and `stopFile` (default `<goal>/STOP`)
   configure launch infra handling and the graceful stop file.
+- `limits.iterationUsd` drains dispatch once the iteration's priced spend
+  reaches it: no new task starts, started tasks finish their remaining steps
+  and merge, and the summary records the cause and how many turns the brake
+  could not price.
+- `limits.parkAmends` (default 1) bounds how many times one parked slug may be
+  amended in a single iteration; the PM's stall brief lists the amends already
+  spent (`amends: <used> of <limit>`), and at the limit the park must be
+  replaced, split, cancelled or left for the architect.
+- `semaphores`: named semaphores bound what runs at once. Each layer declares the
+  ones it owns as `{ name, max }` (`semaphores` in `.factory/repo.yaml`, the
+  process config and the run config); names are global, so any layer references
+  another's and a name declared twice must agree on its `max`. A gate holds the
+  names in its `semaphores` list for its whole command; a flow step's turns hold
+  the names in its `semaphores` list around their harness calls, a harness entry
+  holds the name in its `semaphore`, and an alias drawing on a subscription
+  holds the semaphore declared under that subscription's name. A turn whose
+  step, subscription and harness name one semaphore still takes one count;
+  dispatch admits a turn whose fallback-chain tier has every semaphore free and
+  falls back to the next tier when one is taken. `limits.overallSemaphore` names
+  the semaphore every turn holds on top of the concurrency block. A reference to
+  an undeclared name, or two layers declaring one name with different maxes, is
+  a pre-flight finding.
 - `quota`: a quota stop's pool is latched until the provider-stated reset
   (capped by `maxResetMinutes`), or for the pool's `perSubscription` interval
   when the stop states none, else `resetMinutes` (default 300). The latches
   live in `<sessions.dir>/quota-pools.yaml`, outside every goal directory, so
-  another goal on this machine skips the same pool; a pool whose interval
-  passes is probed once, and a serving probe frees it.
+  another goal on this machine skips the same pool; the latch is visible in
+  memory before the store write. A pool whose interval passes is probed once,
+  and a serving probe frees it; a quota stop again on the retry latches. A
+  quota stop is final for the pool: a stated wait inside the retry window
+  (`maxDelayMs`, 8 s) sleeps in full and retries once, and a stop naming no
+  wait or one beyond the window latches at once after one call. An alias whose
+  every tier is exhausted makes no call and defers its work under a cause
+  naming the dead pools and their reset times.
+- `prices` maps a model id to USD per million tokens: `input`, `cachedInput`,
+  `output` and `reasoning`, all four required. A turn costs its harness's
+  non-zero figure, else the table's row; every agent record also carries the
+  table-only list-price equivalent (for subscriptions that under-report) and
+  the original harness figure. A model absent from the table is unpriced —
+  unknown, never `$0`; a free model is a known `$0` only through an explicit
+  all-zero entry; a turn whose harness returns no token counters records zero
+  counters with `tokensReported: false`, so replay reads it as unreported rather
+  than a measured zero and keeps the turn unpriced even with a table entry. Matching drops a
+  provider segment the harness adds, an effort suffix the adapter keeps, and a
+  free-tier spelling; a bare model name also matches a row by its suffix, and
+  `priceIds` maps a harness id to the exact row when matching cannot resolve, so
+  a stale mapping stays unpriced. A resumed turn whose harness did not split
+  the cache prices its input at the cached rate, the unreported split being the
+  cached prefix.
 - `sandbox` names one process-level wrapper for every child the run starts,
   pre-flight included (`binary`, plus `args` passed before `--` and the child's
   argv). Pre-flight refuses a missing binary; a run without the block behaves
@@ -253,10 +414,22 @@ aliases and preset its renders use.
 ## Pre-flight
 
 `run` resolves every alias and fallback through its harness and checks the
-model list, effort level, binaries, base branch, writable roots outside the
-repo, the free space on `TMPDIR` (`limits.minTmpFreeBytes`, default 2 GiB) and
+model list, effort level, auth, binaries, base branch, writable roots outside
+the repo, the free space on `TMPDIR` (`limits.minTmpFreeBytes`, default 2 GiB) and
 the base gates. A failure is reported before any session, lock or record is
-written.
+written; a shortfall in `TMPDIR` exits 1 naming the directory, the free bytes
+and `operator: purge <tmpdir>`. `effort` must be a level the harness probe
+reports for that model; a model that reports no effort negotiates none, so any
+configured level is refused and an absent one leaves the model default. An omp
+`@` alias answers with the union of catalogued levels plus `auto`. Auth is
+probed per configured leg: omp reads the credential its `token` command
+resolves for a catalog model's provider (a chain alias, which has no catalog
+entry, gets one tool-less prompt), and acpx sends one tool-less prompt. A
+classified auth failure (or a probe that cannot answer) drops that leg from
+every chain so the launch serves on the remaining legs; the launch refuses only
+when an alias has no live leg left, and each dropped leg then keeps its
+`<key>.auth` finding. A quota, rate or timeout answer leaves the model check's
+verdict standing.
 
 See [SKILL.md](SKILL.md) for the run walkthrough and [kernel.md](kernel.md) for
 what the commands do.

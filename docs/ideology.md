@@ -146,4 +146,4 @@ It refuses to be a process that mistakes ceremony for progress.
 
 ## Glossary
 
-All terms — goal, launch, iteration, task, epic, saga, spike, wave, concern, remarkable, context pack — are used as defined in the [manifesto glossary](../manifesto.md#n19-glossary--decided); this document does not restate them.
+All terms — goal, launch, iteration, task, epic, saga, spike, wave, concern, remarkable, context pack — are used as defined in the [intent glossary](../INTENT.md); this document does not restate them.

@@ -93,7 +93,9 @@ bun bin/factory.ts status --repo "$REPO" --goal demo --json
   refresh it; it updates only when the kernel writes a snapshot.
 - Iteration record — `<artifact root>/<goal>/iterations/<n>/summary.md` and
   `metrics.yaml`.
-- [kernel.md](kernel.md) — command surface, goal layout, records, exit codes.
+- [kernel.md](kernel.md) — command surface, goal layout, records, steering, exit codes.
+- [metrics.md](metrics.md) — the iteration summary and what its metrics report.
+- [optimization.md](optimization.md) — loop-based optimization goals on the shipped task types.
 
 ## 5. Steers
 

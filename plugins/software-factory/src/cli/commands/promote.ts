@@ -24,13 +24,22 @@ import type { GateVerdicts, PromoteOptions, RunResult } from "./types.js";
 
 export type { GateVerdicts, PromoteOptions, RunResult } from "./types.js";
 
-/** Tree paths the suite and the schema gate read: the rev's copy, never the operator's. */
+/**
+ * Tree paths the suite, the schema gate and the doc-link gate read: the rev's
+ * copy, never the operator's.
+ */
 const PROMOTE_TREE_PATHS: readonly string[] = [
   ".factory/repo.yaml",
   "bootstrap/run",
   "bootstrap/promote.sh",
   "bootstrap/dispatch.sh",
   "plugins/self-improve",
+  "plugins/software-factory",
+  "README.md",
+  "CONTRIBUTING.md",
+  "LICENSE",
+  "INTENT.md",
+  "docs",
 ];
 
 /** A hard promote failure; the entry maps it to this exit code. */
@@ -159,7 +168,8 @@ function treePathsAt(
 /**
  * The pin package to gate: an existing pin is this rev's clean export
  * already, so it is re-gated in place; otherwise the rev's package is
- * exported into the scratch dir and docs are dropped.
+ * exported into the scratch dir. The package keeps its docs so the doc-link
+ * gate can check them.
  */
 function resolvePkg(
   repo: string,
@@ -171,10 +181,7 @@ function resolvePkg(
     return { pkg: build, fresh: false };
   }
   archiveTo(repo, rev, ["plugins/software-factory"], tmp);
-  const pkg = path.join(tmp, "plugins/software-factory");
-  // Run baselines are large and not part of the executable.
-  fs.rmSync(path.join(pkg, "docs"), { recursive: true, force: true });
-  return { pkg, fresh: true };
+  return { pkg: path.join(tmp, "plugins/software-factory"), fresh: true };
 }
 
 /** The build `pins/current` points at, or undefined when there is none. */

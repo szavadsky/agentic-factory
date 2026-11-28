@@ -10,21 +10,22 @@ surface is the schema set (`factory schemas`), not a config key.
 Run from `plugins/software-factory`; `--repo` is the target checkout.
 
 ```bash
-bun bin/factory.ts init    --repo <path> --goal <name> [--intent <file>]
-bun bin/factory.ts run     --repo <path> --goal <name> [--run-config <file>] [--iterations N]
-                           [--plan-check-rounds N] [--wall-minutes M] [--usd N]
-                           [--subscription-use N] [--on-infra stop|wait-and-retry]
-                           [--stop-file <path>]
-bun bin/factory.ts canary  --repo <path> <harness/model> [--bigger]
-bun bin/factory.ts status  --repo <path> --goal <name> [--json | --yaml]
-bun bin/factory.ts stats   --repo <path> [--goal <name>] [--json]
-bun bin/factory.ts clean   --repo <path> --goal <name> [--run-config <path>]
-bun bin/factory.ts records --repo <path> --goal <name> [--step <id>] [--role <role>]
-                           [--cause <kind>] [--iteration <n>] [--json]
-bun bin/factory.ts steer   --repo <path> --goal <name> <file | ->
+bun bin/factory.ts init      --repo <path> --goal <name> [--intent <file>]
+bun bin/factory.ts run       --repo <path> --goal <name> [--run-config <file>] [--iterations N]
+                             [--plan-check-rounds N] [--wall-minutes M] [--usd N]
+                             [--subscription-use N] [--on-infra stop|wait-and-retry]
+                             [--stop-file <path>] [--pin-gate-override <reason>]
+bun bin/factory.ts canary    --repo <path> <harness/model> [--bigger]
+bun bin/factory.ts status    --repo <path> --goal <name> [--json | --yaml]
+bun bin/factory.ts stats     --repo <path> [--goal <name>] [--json]
+bun bin/factory.ts clean     --repo <path> --goal <name> [--run-config <path>]
+bun bin/factory.ts records   --repo <path> --goal <name> [--step <id>] [--role <role>]
+                             [--cause <kind>] [--iteration <n>] [--json]
+bun bin/factory.ts steer     --repo <path> --goal <name> <file | ->
 bun bin/factory.ts validate [--step <id>] [--run-config <file>] [<file>]
-bun bin/factory.ts schemas --out <dir>
+bun bin/factory.ts schemas  --out <dir>
 bun bin/factory.ts variables --out <file>
+bun bin/factory.ts prompts  --dry-run --repo <path> [--out <dir>]
 ```
 
 | Command | Does |
@@ -40,8 +41,14 @@ bun bin/factory.ts variables --out <file>
 | `steer` | Writes a steer file into the mailbox inbox atomically. |
 | `validate` | Checks one schema-enforced file with the gate's validators: `tasks/*.md`, `class.yaml`, `outcome.yaml`, `mailbox/holds/*.yaml`, `repo.yaml`, `run.yaml`, `process.yaml`, `infra.yaml`. `--run-config` names the run config explicitly, including one not named `run.yaml`. A repo, process or run file also gets the non-model pre-flight checks (required aliases and chains, unregistered alias, fallback harnesses, quota pools, task types and trivial-flow follow-ups, portability edges, configured executables, writable roots outside the repo) — launches nothing. Exit 0 valid, 1 invalid or unknown kind. |
 | `records` | Queries the append-only step records by `--step`, `--role`, `--cause` kind and `--iteration`; prints YAML or a JSON array with `--json`. Includes an unfinished record whose turn started but did not end. |
-| `schemas` | Writes every kernel schema as JSON Schema (`task`, `outcome`, `qa`, `hold`, `class`, `infra`, `repo`, `run`, `process`, `gate`, `status`, `record`). |
-| `variables` | Renders `prompts/VARIABLES.md` from the typed prompt-variable descriptor. |
+| `schemas` | Writes every kernel schema as JSON Schema (`task`, `outcome`, `qa`, `hold`, `class`, `infra`, `repo`, `run`, `process`, `gate`, `status`, `record`) for editors and the artifact LSP. |
+| `variables` | Renders `prompts/VARIABLES.md` from the typed prompt-variable descriptor; the prompt tests fail when the committed file differs from the render. |
+| `prompts --dry-run` | Renders every prompt the loaded config names to stdout, or one file per render under `--out`, so shadows and config edits are visible before a run. |
+
+A launch from a pin also reads that pin's `gate.yaml`: an absent, invalid or
+red record refuses the run before any goal write, and
+`--pin-gate-override <reason>` launches it anyway and records the reason in the
+run's records.
 
 `init` creates the goal directory under the configured artifact root
 (`.factory/artifacts` by default; the repo config's `artifacts.backend` may move
@@ -56,7 +63,7 @@ it into the repository or a separate one). The goal name must be kebab-case.
   class.yaml                  # the front's classification
   infra.yaml                  # the infra turn's gates, speeds and observed status
   records/                    # one directory per settled step and round
-  mailbox/{inbox,processed,outbox}/
+  mailbox/{inbox,processed,outbox,holds}/
   iterations/<n>/{context-pack.md,summary.md,metrics.yaml,intent-status.json}
   vendor/{pico.min.css,chart.umd.min.js}
   metrics.yaml
@@ -66,8 +73,9 @@ it into the repository or a separate one). The goal name must be kebab-case.
 
 ## Iteration lifecycle
 
-1. Pre-flight resolves aliases, fallbacks, models, efforts, binaries, the base
-   branch, the roots and the base gates. Nothing is written before it passes.
+1. Pre-flight resolves aliases, fallbacks, models, efforts, auth, binaries, the
+   base branch, the roots and the base gates. Nothing is written before it
+   passes.
 2. The goal lock admits one launch per goal. An interrupted iteration resumes
    as a recorded attempt, bounded by `limits.resumeAttempts`; a pass that died
    inside ingestion adopts the outcome its turn delivered once the step's
@@ -83,11 +91,202 @@ it into the repository or a separate one). The goal name must be kebab-case.
    from the task files plus the append-only records, so a crash never needs a
    state repair.
 5. The iteration writes one `iterations/<n>/summary.md` and `metrics.yaml`, then
-   `status.json` and `dashboard.html`.
+   `status.json` and `dashboard.html`. See [metrics.md](metrics.md) for what
+   those report.
 
 A `done` decision closes the goal only when no open task or debt remains;
 otherwise the state stays active and the next launch continues. A `blocked`
 decision parks the goal until a steer arrives.
+
+## Resume
+
+A relaunch into an interrupted iteration resumes it as a recorded attempt (a
+`resume` script record) bounded by `limits.resumeAttempts` (default 2). It
+refuses, with a `resume-refused` record naming the cause, when attempts are
+spent, the previous resume started no task turn or architect ruling, the
+iteration's latest plan-check is `architect`, every ready task is held by a
+pending steer, a hold file is unreadable, or a goal hold or iteration brake
+stands. A refused resume goes straight to the boundary at the next iteration.
+
+An iteration that died before its decision — inside the ingestion sequence —
+also resumes in place: a step whose turn already wrote a valid outcome and its
+promised artifact (the front's class, the scout's code map) is adopted with it,
+so the completed steps are not rerun, a done outcome the step never backed is
+sealed a crash and reruns, the adopted turn is priced as unpriced (its usage
+died with the process), and the boundary runs in that same iteration. A clean
+resume is script-only: dispatch starts from the records with no digest and no PM
+turn first. A problematic resume — a task file the scan quarantined, or a task
+graph finding the script cannot derive away — gets the digest and one PM repair
+turn before dispatch. An architect route (a stall waits for the architect too)
+or an underivable graph finding from that repair turn runs the boundary before
+dispatch in the same iteration, and that ruling counts as the pass's progress. A
+resumed pass that starts no task turn and runs no boundary does not consume the
+`iterations` budget: the boundary runs next in the same launch.
+
+## Boundary, parks and concern judgment
+
+An iteration is one architect consult plus the task dispatch it starts. When
+open work remains, the boundary runs the plan checker first: a `progress`
+verdict resumes dispatch without a consult, bounded by
+`limits.planCheckRounds`; the consult runs on `architect`, when nothing is open,
+or when the bound is hit.
+
+When the dispatch set runs out with fresh parks, the PM decides each one in the
+same iteration — amend on its kept branch with the park's evidence, replace,
+split, cancel, or leave for the architect — whether or not the wave merged
+anything. An amended task reruns on its kept branch, after merging a moved head
+in its first turn, and on its step's next alternate.
+
+The wave-end turn also marks the open concerns it has not judged: a concern
+that makes the remaining work wasteful leaves a hold naming the tasks it
+withholds, and one that blocks nothing keeps an empty hold and reaches the
+architect unchanged. The mark is a `mailbox/holds/<concern-id>.yaml` file, so a
+judged concern is never asked twice and a concern's hold lapses when no record
+raises it any more.
+
+After the first iteration a pack-preparer turn reads the script's full status
+data and returns the few sections to paste in full; every other section renders
+as its heading, one summary line and a pointer into the data. The script
+renders the iteration's index from that one renderer either way. When the
+preparer fails, it tries its alias fallback chain before the script renders
+every section whole and the fallback is recorded as a glitch.
+
+## Flow execution
+
+A step may name `repairPrompt` (the template its in-session repair ask renders)
+and `deliverable` (the product the ask and the missing-outcome finding name;
+default `outcome`, or `verdict` on an acceptance step). It may also name
+`unfinishedPrompt`, the ask sent when the turn settles no outcome at all (it
+explored or planned instead of finishing); the shipped implement step of every
+flow names `unfinished-turn`, and a step that names none keeps the outcome-only
+repair. A `qa: true` step carries its own outcome schema (`qa: {verdict: accept
+| changes, findings}`) and acceptance duty; QA and the reviewer share the
+acceptance round, so a QA change request costs the same round budget as a
+review's. QA's own test and script edits are gated again before the reviewer
+reads the tree.
+
+The `resolve` step is outside the normal agent sequence: a squash merge that
+conflicts runs one turn that merges the head into the task branch and resolves
+it, then the task checks and the merge retries. A second conflict parks, the
+wave-end steward remains the fallback, and a resolution that changed files
+outside the conflict set goes through QA and review before it lands. The
+wave-end steward runs when a merge conflicts or when the goal branch is red: a
+parked branch whose last merged result ran red is a red-after-merge candidate —
+its turn receives the red gate log and repairs the merged result on that branch,
+then the merge queue re-runs its gates. A branch the kept-land pass can still
+land (its approve covers the tip, or its review-less flow's checks are green)
+stays with kept-land until its wave-end attempt; kept-land runs there first and
+at the boundary last, and a branch that attempt cannot land — a conflict or a
+red — is the steward's on the same pass. A step that names no `repairPrompt`
+renders the process-level `repairPrompt` (default `delivery-repair`). The
+architect names `architect-repair` because its ask also requires the plan edit
+on disk; the default template then carries no role branch.
+
+A flow step may name `alternates: [<alias>…]` to change the model on retry: the
+step's alias runs first, and after each failure-kind launch — no outcome after
+the reminders, an agent-declared `failed`/`blocked`, or fix rounds exhausted on
+red gates — the next attempt at that step runs on the next alternate, staying on
+the last one once the list is spent. The position is derived from the step
+records, so an amend or a relaunch lands on the same alternate; a turn that
+delivered after its reminder did not fail. An alternate resolves its own
+fallbacks and quota pool, and a task `tier` still escalates the producer.
+
+A step may name `followUp` to decide how its later turn follows the one it
+repairs — the productive step's fix turn, or a review round after the first.
+`same-session` (the default) continues the step's own compacted session on its
+alias; `de-novo` starts fresh; `different-model` runs the later turn on `alias`
+without a session, or with `keepSession: true` continues the step's compacted
+session across the switch when the portability graph admits it (the same
+harness always, another harness only along a declared edge). The prompt stays
+the step's: the retry changes the model, not the role. Pre-flight refuses
+`followUp` on a step of the trivial flow (`just-implement`): a trivial task
+implements in the front's session, so the step never follows up.
+
+The kernel adds one technical finding of its own: an in-place edit to the bullet
+of a task whose file already exists. A task file is immutable outside amend, so
+the finding names the one sanctioned fix — `cancelled:` plus a new slug, or a
+`base` continuation — instead of letting the edit drop. The derive turn stores
+each plan's bullets in `iterations/<n>/plan-bullets.json`; the comparison
+catches a bullet or any of its nested lines. New, merged, cancelled and
+unchanged bullets are not findings.
+
+### Hierarchy
+
+`hierarchy.depth: 2` makes the architect register in `plan.md` live: one bullet
+per epic (`- epic \`auth\` | architect \`subarchitect\` | plan \`epics/auth.md\` |
+scope \`src/auth/**\` | opened i7 | active`). The boundary checks the active
+epics bottom-to-top and then the goal, runs the bottom-up subarchitect report
+pass, the main architect's turn, then the top-down direction pass for the epics
+it names in `epicConsults` — each consult on the architect alias with its own
+epic plan and its own resumable, compacted session — then a plan review for
+every changed plan, then the PM. A first iteration runs only the top-down pass;
+a done iteration only the bottom-up pass. An epic with a prior plan is steered
+on a harness whose caps advertise `subagents: steer` (omp with the subagent RPC
+surface): the main architect launches it as a named child of its own session,
+the script sends the consult over IRC, and the child's context is compacted
+before the next launch revives it by name. A steer harness launches and steers
+every active epic before the top's choice exists, so `epicConsults` names only
+the written direction turns for chosen epics whose child did not deliver. Every
+other harness, and a new epic's first consult, runs the separate written turn. A
+subarchitect whose last decision was `done` and whose epic has no open task is
+left out until a task reopens it. Each subarchitect's outcome paragraph is
+written to `iterations/<n>/epics/<epic>/summary.md`. Depth 1 never parses the
+register and keeps today's single-architect flow.
+
+## Records
+
+`records/<NNNNN>-i<iteration>[-<slug>]-<step>-r<round>/` holds
+`started.yaml` (written before the turn), `end.yaml` (commits it and seals its
+files read-only) and `outcome.yaml` (the accepted agent outcome). Records are
+append-only and never rewritten. Read a failed turn's directory before
+relaunching; `end.yaml` names its stop and usage. `factory records` filters the
+merged view by step, role, cause kind and iteration; `factory schemas` publishes
+that shape as `record.schema.json`.
+
+## Steering
+
+`factory steer --repo <path> --goal demo notes.md` (or `-` for stdin) puts the
+file in `mailbox/inbox/` without a partial-file window. Dispatch watches the
+inbox on its own five-second timer, independent of the turns it runs, so a
+steer that arrives during a long turn gets its one PM steer turn before that
+turn ends: a steer is announced once its content has held for
+`limits.steerDebounceSeconds` (default 60); the configured debounce gates every
+dispatch pass, so a pass with a steer inside its window waits the remainder out.
+Everything announced together gets one turn, and a steer that arrives before the
+goal has a plan waits for the plan, because the PM routes nothing without one. A steer that arrives while
+nothing is in flight takes the same PM turn at the next boundary, before the
+architect: the PM answers it, writes its task or spike, routes it to the intent
+agent, or hands it to the architect. An `intent` route is carried into
+`intent.md` first, and the architect's pack shows the diff and the steer record.
+A steer the PM cannot route reaches the architect, who marks it processed and
+writes its answer to `mailbox/outbox/steer-<id>.md`.
+
+A steer whose file starts with `urgent: true` frontmatter is the exception: it
+is not answered by the PM. Dispatch stops starting new work, in-flight tasks
+finish, and the next iteration's architect consult reads the steer with the flag
+shown as `[urgent]`. The frontmatter block is not part of the steer text.
+
+A steer whose frontmatter names `epic: <name>` belongs to that epic: only its
+epic's PM routes it, only its epic's architect reads it, and the top PM and
+architect never see it. The epic must be active in the architect register; a
+name outside it leaves the steer goal-level.
+
+```markdown
+---
+epic: auth
+---
+Keep the auth interface steady.
+```
+
+```markdown
+---
+urgent: true
+---
+Stop the rollout and consult me.
+```
+
+A hold file in `mailbox/holds/` parks the named task until it is resolved or
+removed.
 
 ## Status and dashboard
 
@@ -107,24 +306,6 @@ decision parks the goal until a steer arrives.
 - `status` text is the quick read; `--json` is for editors, scripts and the
   dashboard's data source. Both derive from the same records.
 
-## Records
-
-`records/<NNNNN>-i<iteration>[-<slug>]-<step>-r<round>/` holds
-`started.yaml` (written before the turn), `end.yaml` (commits it and seals its
-files read-only) and `outcome.yaml` (the accepted agent outcome). Records are
-append-only and never rewritten. Read a failed turn's directory before
-relaunching; `end.yaml` names its stop and usage. `factory records` filters the
-merged view by step, role, cause kind and iteration; `factory schemas` publishes
-that shape as `record.schema.json`.
-
-Steering is the mailbox. The architect reads `mailbox/inbox/` at a boundary,
-moves the file to `mailbox/processed/` and writes its answer to
-`mailbox/outbox/steer-<id>.md`. `epic: <name>` frontmatter scopes the steer to
-an active register epic: its PM routes it and its architect answers it, never
-the top's. `urgent: true` frontmatter drains new dispatch, lets in-flight tasks
-finish and surfaces the steer as `[urgent]` at the next consult. A hold file in
-`mailbox/holds/` parks the named task until it is resolved or removed.
-
 ## Exit codes and signals
 
 `run` exits `0` goal done, `1` failure, `2` blocked, `3` launch bound, stop file, or
@@ -137,5 +318,5 @@ turns finish. A bounded launch or stop-file pause ending in `3` is normal;
 relaunch the same command to continue. A promote stop names the goal build to
 promote: promote it, then relaunch the same command to continue.
 
-See [config.md](config.md) for the layers and [SKILL.md](SKILL.md) for the
-walkthrough.
+See [config.md](config.md) for the layers, [metrics.md](metrics.md) for the
+iteration summary and [SKILL.md](SKILL.md) for the walkthrough.
