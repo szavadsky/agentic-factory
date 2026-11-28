@@ -125,6 +125,7 @@ function absorbServed(
 
 /** A resumed session that overflowed retries once de novo. */
 export async function retryOverflow(state: AgentTurnState): Promise<void> {
+  if (state.spec.interrupted?.()) return;
   if (!state.spec.session || !overflowed(state.stop)) return;
   // A half-delivered outcome from the failed attempt is not the retry's.
   fs.rmSync(state.outcomePath, { force: true });
@@ -376,6 +377,7 @@ function renderRepairPrompt(
  * implement turns only, since only their branch carries the task's edits.
  */
 export async function rescueTurn(state: AgentTurnState): Promise<void> {
+  if (state.spec.interrupted?.()) return;
   const rescue = state.spec.rescue;
   if (rescue === undefined) return;
   if (state.findings.length === 0 || isHalted(state.stop)) return;
@@ -414,6 +416,7 @@ export async function repairLoop(state: AgentTurnState): Promise<void> {
   while (
     state.findings.length > 0 &&
     !isHalted(state.stop) &&
+    !state.spec.interrupted?.() &&
     state.repairs < state.maxRepairs
   ) {
     state.repairFindings.push(...state.findings);

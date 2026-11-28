@@ -127,7 +127,8 @@ finish and surfaces the steer as `[urgent]` at the next consult. A hold file in
 `run` exits `0` goal done, `1` failure, `2` blocked, `3` iteration limit or a
 promote stop, `130`/`143` interrupted by SIGINT/SIGTERM. The first signal
 drains: no new dispatch, in-flight turns finish. The second aborts in-flight
-turns and records their partial usage. A bounded launch ending in `3` is
+task turns and leaves them in flight for the relaunch (other turns still
+settle `cancelled` and record their partial usage). A bounded launch ending in `3` is
 normal; relaunch the same command to continue. A promote stop names the goal
 build to promote: promote it, then relaunch the same command to continue.
 

@@ -248,18 +248,24 @@ async function commitTurn(
 
 /** The settle hook: containment, the merge or commit, and session compaction. */
 function settleTurn(run: StepRun) {
+  const interrupted = () => run.signals?.aborted === true;
   return async (
     _record: StepRecord,
     outcome: StepRecord["outcome"],
     live: SessionRef | undefined,
   ) => {
+    // An operator abort settles nothing: the turn stays in flight for the
+    // relaunch, so its partial tree is neither committed nor parked.
+    if (interrupted()) return {};
     // A timeout commits nothing: the orphan still owns the tree, and `git add
     // -A` would sweep its half-written files into an attributed commit.
     if (run.tracked!.timedOut()) return {};
     const breach = await containmentBreach(run);
+    if (interrupted()) return {};
     if (breach) return { ok: false, cause: makeCause("containment", breach) };
     if (run.resolve) return finishResolveMerge(run);
     if (run.pendingResolve && !(await stagePendingMerge(run))) return {};
+    if (interrupted()) return {};
     return commitTurn(run, outcome, live);
   };
 }
@@ -328,6 +334,9 @@ export async function runTurn(
     // be rescued: a reviewer or QA turn has no work of its own to deliver for.
     ...(step.prompt === "implementer" ? { rescue: rescueAsk(run) } : {}),
     settle: settleTurn(run),
+    // The launch's operator abort leaves the turn in flight: no settle, no end
+    // record, so the relaunch seals it as an interruption and resumes it.
+    interrupted: () => run.signals?.aborted === true,
   });
 }
 

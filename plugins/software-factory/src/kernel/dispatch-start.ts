@@ -129,6 +129,7 @@ async function executeAndRecord(
       action,
       state.iteration,
       taskState,
+      state.opts.signals,
     );
     settleEnded(state, action.slug, agentStop(result));
   } catch (err) {

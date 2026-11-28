@@ -79,6 +79,12 @@ export interface AgentTurnSpec {
     session: SessionRef | undefined,
   ) => Promise<RecordEnd>;
   /**
+   * The operator aborted the launch: the turn is never settled. `finalizeTurn`
+   * skips the settle and the end record, leaving the turn in flight for the
+   * relaunch to seal as an interruption and resume.
+   */
+  interrupted?: () => boolean;
+  /**
    * Sleeps out the detector's one settle re-read of the outcome path. Tests
    * inject a recorder instead of waiting.
    */
@@ -87,9 +93,14 @@ export interface AgentTurnSpec {
 
 export interface AgentTurnResult {
   record: StepRecord;
-  /** Absent when an infra/refusal/cancelled stop ended the turn before delivery. */
+  /**
+   * Absent when an infra/refusal/cancelled stop ended the turn before delivery,
+   * and on an operator-aborted turn, whose delivered result is dropped with it.
+   */
   outcome?: Outcome;
   text: string;
+  /** The operator aborted the launch: no settle ran and no end record exists. */
+  unsettled?: true;
 }
 
 export type Tier = TurnTarget["tiers"][number];

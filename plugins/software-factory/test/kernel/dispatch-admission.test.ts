@@ -114,7 +114,7 @@ function registerDispatchAdmissionPart5(): void {
 }
 
 function registerDispatchAdmissionPart6(): void {
-  it("keeps the second signal a hard stop: the aborted turn returns cancelled and nothing else starts", async () => {
+  it("keeps the second signal a hard stop: the aborted turn stays in flight and nothing else starts", async () => {
     const { repo, goal } = setupFlowRepo({
       limits: { concurrency: { overall: 1 } },
     });
@@ -152,10 +152,10 @@ function registerDispatchAdmissionPart6(): void {
       expect(state.tasks.a!.status).not.toBe("merged");
       expect(state.tasks.b!.status).toBe("ready");
       expect(records.filter((r) => r.slug === "b")).toEqual([]);
+      // Never settled; interrupt-relaunch.test.ts covers the stop and commit.
       expect(
-        records.find((r) => r.slug === "a" && r.step === "implement")?.stop
-          ?.kind,
-      ).toBe("cancelled");
+        records.find((r) => r.slug === "a" && r.step === "implement")?.endedAt,
+      ).toBeUndefined();
     } finally {
       console.warn = originalWarn;
       cleanupFlowRepo(repo);

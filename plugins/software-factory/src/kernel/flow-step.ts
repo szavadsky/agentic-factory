@@ -27,6 +27,7 @@ import {
 import { openTaskWorktree } from "./flow-worktree.js";
 import { abortMerge, mergeHeadSha, prepareResolve } from "./merge-conflict.js";
 import { isDecideStep } from "./pending-signal.js";
+import type { DrainController } from "./signals.js";
 import { isAcceptanceStep, isVerdictStep } from "./review.js";
 import type {
   AdmittedTier,
@@ -53,13 +54,24 @@ interface StepDeps {
   iteration: number;
   /** The leg admission chose; absent is the alias's primary. */
   tier?: AdmittedTier;
+  /** The launch's drain controller, so an operator abort can leave the turn in flight. */
+  signals?: DrainController;
   /** Dispatch already holds this turn's semaphore counts. */
   semaphoresHeld?: boolean;
 }
 
 async function openStep(deps: StepDeps): Promise<StepRun | TaskActionResult> {
-  const { runtime, task, state, iteration, step, flow, tier, semaphoresHeld } =
-    deps;
+  const {
+    runtime,
+    task,
+    state,
+    iteration,
+    step,
+    flow,
+    tier,
+    signals,
+    semaphoresHeld,
+  } = deps;
   const records = await runtime.store.listRecords();
   const opened = await openTaskWorktree(runtime, task, state, iteration);
   if ("result" in opened) return opened.result;
@@ -68,6 +80,7 @@ async function openStep(deps: StepDeps): Promise<StepRun | TaskActionResult> {
   const relaunch = isRelaunchStep(records, task.slug, step.id, task.revision);
   return {
     runtime,
+    signals,
     task,
     state,
     iteration,
@@ -361,6 +374,9 @@ export async function runStep(deps: StepDeps): Promise<TaskActionResult> {
   run.startHead = await headSha(run.ensured.path);
   const target = trackedTarget(run);
   const result = await runTurn(run, target);
+  // An operator-aborted turn is never settled: the record stays in flight and
+  // the relaunch resumes it, so no merge, commit or gate runs here.
+  if (result.unsettled) return { cancelled: true };
   const settled = await settleAfterTurn(run, result);
   if (settled) return settled;
   return handleStepResult(

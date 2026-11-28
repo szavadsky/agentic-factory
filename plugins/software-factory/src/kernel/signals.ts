@@ -7,8 +7,8 @@ import type {
 export type { DrainController, DrainSignal } from "./signals-types.js";
 
 /**
- * SIGINT/SIGTERM policy: first drains, second aborts and lets the in-flight
- * harness turn return its partial usage into the end record, third force-exits.
+ * SIGINT/SIGTERM policy: first drains, second aborts and leaves in-flight task
+ * turns unsettled for the relaunch, third force-exits.
  */
 export function createDrainController(
   terminate: Terminator = terminateAllChildGroups,
@@ -33,7 +33,7 @@ export function createDrainController(
       draining = true;
       aborted = true;
       console.warn(
-        "[factory] second signal: aborting in-flight turns; partial usage will be recorded",
+        "[factory] second signal: aborting in-flight turns; they stay in flight for the relaunch",
       );
       void terminate(500);
       return;

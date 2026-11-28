@@ -81,8 +81,9 @@ visible before a run.
 
 Exit codes for `run`: `0` goal done, `1` failure, `2` blocked, `3` iteration
 limit, `130`/`143` interrupted by SIGINT/SIGTERM. The first signal drains (no
-new dispatch, in-flight turns finish), the second aborts in-flight turns and
-records their partial usage.
+new dispatch, in-flight turns finish), the second aborts in-flight task turns
+and leaves them in flight for the relaunch (other turns still settle
+`cancelled` and record their partial usage).
 
 ## Prompt templates
 

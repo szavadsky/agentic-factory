@@ -9,6 +9,7 @@ import type {
   TurnRequest,
 } from "../harness/types.js";
 import type { ConflictSnapshot } from "./merge-conflict.js";
+import type { DrainController } from "./signals.js";
 import type {
   AdmittedTier,
   Cause,
@@ -119,6 +120,8 @@ type TurnTimeouts = NonNullable<TurnRequest["timeouts"]>;
 /** The mutable progress of one step's preparation; helpers fill it in phases. */
 export interface StepRun {
   runtime: KernelRuntime;
+  /** The launch's drain controller: an aborted turn is never settled. */
+  signals?: DrainController;
   task: TaskFile;
   state: TaskState;
   iteration: number;
