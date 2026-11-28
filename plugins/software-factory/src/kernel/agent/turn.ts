@@ -30,8 +30,8 @@ import {
   mergeServed,
   missingOutcomeFinding,
   overflowed,
-  wallTimeoutStop,
 } from "./chain.js";
+import { wallTimeoutStop } from "./turn-timeout.js";
 
 /** Renders the first prompt and snapshots the plan it must compare against. */
 async function prepareTurn(

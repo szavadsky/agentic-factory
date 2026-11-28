@@ -230,6 +230,18 @@ export interface TurnRequest {
    * harness that cannot steer never calls it.
    */
   onLive?: (agents: LiveAgents) => void;
+  /**
+   * Streamed usage from the active attempt while the turn is running. Each
+   * call reports the active attempt's cumulative usage so far; a completed
+   * attempt reported through `onAttempt` resets it for the next attempt.
+   */
+  onUsage?: (usage: Usage, model?: ModelRef) => void;
+  /**
+   * Streamed completed attempt (e.g. a retry or fallback hop) reported before
+   * the turn returns, so a wall-bounded abort keeps earlier attempts alongside
+   * the active one's streamed usage.
+   */
+  onAttempt?: (attempt: TurnAttempt) => void;
 }
 
 export type TurnResult = {

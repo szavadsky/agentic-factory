@@ -260,6 +260,17 @@ export class FakeHarness implements Harness {
     const outcome = await entry.handler(req, {
       n,
       writeOutcome: (value) => this.writeOutcome(req, value),
+      streamUsage: (usage, model) => {
+        req.onUsage?.({ ...emptyUsage(), ...usage }, model ?? req.model);
+      },
+      streamAttempt: (attempt) => {
+        req.onAttempt?.({
+          model: attempt.model,
+          stop: attempt.stop,
+          usage: { ...emptyUsage(), ...attempt.usage },
+          ...(attempt.harness ? { harness: attempt.harness } : {}),
+        });
+      },
     });
     const session = this.resolveSession(req, outcome);
     return {

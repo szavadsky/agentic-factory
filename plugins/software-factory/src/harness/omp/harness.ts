@@ -80,6 +80,7 @@ export class OmpHarness implements Harness {
       fallbacks: req.fallbacks,
       retry: this.retry,
       pool: req.pool,
+      onAttempt: req.onAttempt,
       run: async (model) => {
         const value = await runOmpTurn(this.runtime, req, model);
         return {

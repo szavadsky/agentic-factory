@@ -6,12 +6,12 @@ import type {
   TurnAttempt,
   TurnRequest,
 } from "../../types.js";
-import { zeroUsage } from "../../usage.js";
+import { addUsage, reportsUsage, zeroUsage } from "../../usage.js";
 import type { OmpRpc } from "../rpc.js";
 import type { OmpRuntime } from "../runtime.js";
 import { OMP_ID } from "../types.js";
 import type { OmpTurnOpaque } from "../types.js";
-import { textOfContent } from "../usage.js";
+import { textOfContent, usageFromMessage } from "../usage.js";
 import type { OmpStats } from "../usage.js";
 import { assertOmpSessionCwd, awaitPrompt, finishOmpTurn } from "./finish.js";
 import type { LaunchState } from "./types.js";
@@ -38,6 +38,7 @@ class OmpTurnRun {
   private attempts: TurnAttempt[] | undefined;
   private finished = false;
   private lastModelEventAtMs: number | undefined;
+  private streamedUsage = zeroUsage();
 
   constructor(
     private readonly runtime: OmpRuntime,
@@ -173,6 +174,15 @@ class OmpTurnRun {
     this.resetIdle();
     if (frame.type !== "message_end") return;
     const message = frame.message ?? {};
+    if (message.role === "assistant" && message.usage) {
+      this.streamedUsage = addUsage(
+        this.streamedUsage,
+        usageFromMessage(message.usage),
+      );
+      if (reportsUsage(this.streamedUsage)) {
+        this.req.onUsage?.(this.streamedUsage, this.model);
+      }
+    }
     const text = textOfContent(message.content);
     this.retainedFrames.push({
       type: "message_end",

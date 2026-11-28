@@ -125,7 +125,13 @@ export async function launchTurnRpc(
     if (!resumeId || !isLostResume(error)) {
       return { error, attempts, resumeDir };
     }
-    attempts.push({ model, stop: launchFailure(error), usage: zeroUsage() });
+    const lostAttempt: TurnAttempt = {
+      model,
+      stop: launchFailure(error),
+      usage: zeroUsage(),
+    };
+    attempts.push(lostAttempt);
+    req.onAttempt?.(lostAttempt);
     try {
       const rpc = await runtime.launch(
         model,

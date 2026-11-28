@@ -33,8 +33,11 @@ async function runAttempt(
   const effort = await applyEffort(context, canRetryDeNovo);
   if (effort) return effort;
 
-  const { processResult, summary, lost } = await runPromptPhase(context);
   const resumed = context.resume !== undefined && attempt === 0;
+  const { processResult, summary, lost } = await runPromptPhase(
+    context,
+    resumed,
+  );
   // ACP `usage_update.cost` is cumulative for the session, so a resumed one
   // already carries earlier turns. Only a fresh session's figure is this
   // turn's spend; a resumed turn leaves cost to the price table.

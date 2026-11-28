@@ -313,4 +313,28 @@ function fakeHarnessKernelContractPart8() {
     expect(err?.message).toContain('slug "beta"');
     expect(err?.message).toContain('step "review"');
   });
+
+  it("streams usage and completed attempts through TurnRequest callbacks", async () => {
+    const harness = new FakeHarness();
+    const seenUsage: unknown[] = [];
+    const seenAttempts: unknown[] = [];
+    harness.script((req, ctx) => {
+      ctx.streamAttempt({
+        model,
+        stop: { kind: "infra", cause: "rate" },
+        usage: { in: 5, out: 2 },
+      });
+      ctx.streamUsage({ in: 10, out: 4 });
+      return fakeTurnResult(req);
+    });
+
+    await harness.turn(
+      request({
+        onUsage: (usage) => seenUsage.push(usage),
+        onAttempt: (attempt) => seenAttempts.push(attempt),
+      }),
+    );
+    expect(seenAttempts).toHaveLength(1);
+    expect(seenUsage).toHaveLength(1);
+  });
 }

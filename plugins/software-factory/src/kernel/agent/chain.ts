@@ -33,6 +33,7 @@ import { semaphoresFor, turnSemaphoreNames } from "../semaphores.js";
 import type { KernelRuntime } from "../types.js";
 import { absorbChainCall, chainOutcome } from "./chain-result.js";
 import type { AgentTurnSpec, ChainResult, ChainState, Tier } from "./types.js";
+import { turnWithTimeout } from "./turn-timeout.js";
 
 /**
  * Bound on the detector's one settle re-read of the outcome path: a tool
@@ -95,62 +96,6 @@ export function missingOutcomeFinding(
   return deliverable === "outcome"
     ? base
     : `${base} (missing deliverable: ${deliverable})`;
-}
-
-/** The stop the kernel reports when the turn's wall bound fires. */
-export function wallTimeoutStop(wallMs: number): Stop {
-  return {
-    kind: "infra",
-    cause: "timeout",
-    details: `wall clock ${wallMs}ms exceeded`,
-  };
-}
-
-/**
- * One agent step: outcome path in the prompt (LOG D6), file first, fenced-block
- * fallback, up to `reminders` same-session repair turns, then an invalid
- * outcome is `failed`. The end record is written only after `settle`
- * (mechanical commit), so a crash leaves an orphan that `derive` redispatches.
- */
-async function turnWithTimeout(
-  harness: import("../../harness/types.js").Harness,
-  request: import("../../harness/types.js").TurnRequest,
-): Promise<import("../../harness/types.js").TurnResult> {
-  const wallMs = request.timeouts.wallMs;
-  // The kernel owns the wall bound: when it fires, the harness child is
-  // aborted so it cannot write past the bound, and the race resolves with the
-  // synthesized timeout. A turn that resolves first is never aborted.
-  const controller = new AbortController();
-  const req = { ...request, signal: controller.signal };
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeoutResult: import("../../harness/types.js").TurnResult = {
-    stop: wallTimeoutStop(wallMs),
-    text: "",
-    usage: {
-      in: 0,
-      cacheRead: 0,
-      cacheWrite5m: 0,
-      cacheWrite1h: 0,
-      out: 0,
-      reasoningOut: 0,
-    },
-    session: request.session,
-    model: request.model,
-    attempts: [],
-  };
-  const timeoutPromise = new Promise<
-    import("../../harness/types.js").TurnResult
-  >((resolve) => {
-    timer = setTimeout(() => {
-      controller.abort();
-      resolve(timeoutResult);
-    }, wallMs);
-  });
-  try {
-    return await Promise.race([harness.turn(req), timeoutPromise]);
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
 }
 
 /**

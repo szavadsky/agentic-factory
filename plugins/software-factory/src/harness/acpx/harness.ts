@@ -70,6 +70,7 @@ export class AcpxHarness implements Harness {
       fallbacks: req.fallbacks,
       retry: this.retry,
       pool: req.pool,
+      onAttempt: req.onAttempt,
       run: async (model) => {
         const value = await runAcpxTurn(this.runtime, req, model);
         return {

@@ -5,8 +5,10 @@ import type {
   Caps,
   LiveAgents,
   ModelRef,
+  TurnAttempt,
   TurnRequest,
   TurnResult,
+  Usage,
 } from "../types.js";
 
 export interface FakeHarnessOptions {
@@ -34,6 +36,12 @@ export interface FakeTurnContext {
   n: number;
   /** Writes `value` as JSON to `req.outcomePath`; throws when the request has none. */
   writeOutcome(value: unknown): void;
+  /** Reports the active attempt's cumulative usage so far before the turn finishes. */
+  streamUsage(usage: Partial<Usage>, model?: ModelRef): void;
+  /** Streams a completed attempt (e.g. a retry or fallback) before the turn finishes. */
+  streamAttempt(
+    attempt: Omit<TurnAttempt, "usage"> & { usage?: Partial<Usage> },
+  ): void;
 }
 
 export type FakeTurnHandler = (
