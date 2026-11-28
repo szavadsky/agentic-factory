@@ -42,13 +42,13 @@ export function flakeRedTimes(counter: string, reds: number): string {
 }
 
 /**
- * A merge-gate body that reds the two dispatch merge runs, then stays
- * green. Dispatch allows one gate fix: the first red sends the fix, the
- * second parks, and the boundary re-run sees green. A single red no longer
- * parks — a deferred empty fix with green checks carries on to merge.
+ * A merge-gate body that reds the two dispatch merge runs (two gate runs each:
+ * initial plus the normal-landing flake retry), then stays green. Dispatch
+ * allows one gate fix: the first red merge sends the fix, the second parks,
+ * and the boundary re-run sees green.
  */
-export function flakeRedTwice(counter: string): string {
-  return flakeRedTimes(counter, 2);
+export function flakeRedDispatch(counter: string): string {
+  return flakeRedTimes(counter, 4);
 }
 
 export function planFor(slugs: string[]): string {

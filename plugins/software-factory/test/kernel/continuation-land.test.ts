@@ -20,7 +20,7 @@ import {
   rmCounter,
   mergeOnlyGate,
   flakeRedTimes,
-  flakeRedTwice,
+  flakeRedDispatch,
   writePlan,
   scriptContinueBoundary,
   stateOf,
@@ -238,7 +238,7 @@ function registerKeptLandPart1(): void {
       gates: [
         {
           id: "unit",
-          command: mergeOnlyGate("kept-void", flakeRedTwice(counter)),
+          command: mergeOnlyGate("kept-void", flakeRedDispatch(counter)),
         },
       ],
     });
@@ -293,7 +293,7 @@ function registerKeptLandPart2(): void {
       gates: [
         {
           id: "unit",
-          command: mergeOnlyGate("kept-simple", flakeRedTwice(counter)),
+          command: mergeOnlyGate("kept-simple", flakeRedDispatch(counter)),
         },
       ],
     });
@@ -313,7 +313,7 @@ function registerKeptLandPart2(): void {
       gates: [
         {
           id: "unit",
-          command: mergeOnlyGate("kept-base", flakeRedTwice(counter)),
+          command: mergeOnlyGate("kept-base", flakeRedDispatch(counter)),
         },
       ],
     });
@@ -335,7 +335,7 @@ function registerKeptLandPart3(): void {
       gates: [
         {
           id: "unit",
-          command: mergeOnlyGate("kept-flip", flakeRedTimes(counter, 3)),
+          command: mergeOnlyGate("kept-flip", flakeRedTimes(counter, 5)),
         },
       ],
     });
@@ -357,7 +357,7 @@ function registerKeptLandPart4(): void {
       gates: [
         {
           id: "unit",
-          command: mergeOnlyGate("kept-skip", flakeRedTwice(counter)),
+          command: mergeOnlyGate("kept-skip", flakeRedDispatch(counter)),
         },
       ],
     });
