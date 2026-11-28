@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { INFRA_FILE } from "../../src/kernel/infra.js";
 import { CODE_MAP_FILE } from "../../src/kernel/ingestion.js";
+import { PACK_SECTIONS } from "../../src/kernel/context-pack.js";
 import { PACK_PREP_STEP } from "../../src/kernel/pack-prep.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import { PLAN_REVIEW_STEP } from "../../src/kernel/plan-review.js";
@@ -40,8 +41,10 @@ const planReviewFallback: FakeTurnHandler = (req, ctx) => {
   return fakeTurnResult(req);
 };
 
+// Tests focused on other turns keep the whole pack; the pack tests script
+// this step themselves to exercise the collapsed default.
 const packPrepFallback: FakeTurnHandler = (req, ctx) => {
-  ctx.writeOutcome(EMPTY);
+  ctx.writeOutcome({ ...EMPTY, packFullSections: PACK_SECTIONS });
   return fakeTurnResult(req);
 };
 

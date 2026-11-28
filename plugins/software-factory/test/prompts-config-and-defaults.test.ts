@@ -4,10 +4,10 @@ import os from "node:os";
 import path from "node:path";
 import { loadConfigs } from "../src/kernel/config.js";
 import { FRONT_TRIVIAL_FLOW, frontClassTypesVar } from "../src/kernel/front.js";
-import { taskTypesVar, tierNamesVar } from "../src/kernel/prompt-schema.js";
 import { outcomeExampleVar } from "../src/kernel/outcome-example.js";
 import { packPreparerOutcomeSchema } from "../src/kernel/pack-prep.js";
 import { dryRunPrompts } from "../src/kernel/prompt-dry-run.js";
+import { taskTypesVar, tierNamesVar } from "../src/kernel/prompt-schema.js";
 import { loadPrompts } from "../src/kernel/prompts.js";
 import type { ProcessConfig } from "../src/kernel/types.js";
 import { TEST_BOUNDARY } from "./kernel/helpers.js";
@@ -277,7 +277,7 @@ describe("prompts: repair examples", () => {
     );
     expect(
       outcomeExampleVar("pack-preparer", "any", packPreparerOutcomeSchema),
-    ).toContain("packBriefs:");
+    ).toContain("packFullSections:");
     expect(outcomeExampleVar("architect", "architect")).toContain(
       "planReviewMarks:",
     );

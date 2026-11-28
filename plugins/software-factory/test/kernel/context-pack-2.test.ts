@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { recordedConcernId } from "../../src/core/concerns.js";
 import {
   forwardedConcerns,
+  PACK_SECTIONS,
   renderContextPack,
 } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
@@ -98,6 +99,7 @@ function contextPackFor(
     }),
     debts: [],
     holds,
+    fullSections: PACK_SECTIONS,
   });
 }
 

@@ -7,6 +7,7 @@ import { runBoundary } from "../../src/kernel/boundary.js";
 import {
   contextDataRelPath,
   contextPackRelPath,
+  PACK_SECTIONS,
   renderContextData,
   renderContextPack,
 } from "../../src/kernel/context-pack.js";
@@ -240,6 +241,7 @@ function packInput(proposals: ReturnType<typeof wasteSpikeProposals>) {
     forwarded: [],
     debts: [],
     spikeProposals: proposals,
+    fullSections: PACK_SECTIONS,
   };
 }
 

@@ -8,8 +8,8 @@ import yaml from "yaml";
 import { z } from "zod";
 import { type JsonNode, resolveNode } from "./json-schema.js";
 import { expectationField, type OutcomeExpectation } from "./outcome.js";
-import { type Outcome, outcomeSchema } from "./types.js";
 import type { OutcomeExamples } from "./outcome-example-types.js";
+import { type Outcome, outcomeSchema } from "./types.js";
 
 /** The unconditional outcome fields every turn delivers. */
 const BASE_OUTCOME_FIELDS = [
@@ -35,7 +35,7 @@ const PROMPT_OUTCOME_FIELDS: Record<string, string[]> = {
   ],
   "architect-review-return": ["planReviewMarks"],
   implementer: ["replies"],
-  "pack-preparer": ["packBriefs"],
+  "pack-preparer": ["packFullSections"],
   pm: ["steerRoutes", "stallRoutes", "planCheckRoutes"],
   "plan-checker": ["planCheck"],
   "review-architect": ["planReview"],
@@ -54,7 +54,6 @@ const SAMPLE_TEXT: Readonly<Record<string, string>> = {
   "replies[].reply": "fixed in the code; the test covers it",
   "statusReviewAnswers[].answer":
     "the task merged in iteration 2; record 00042 carries the review verdict",
-  "packBriefs[].summary": "the checker's follow-ups all landed; no plan change",
   "steerRoutes[].steer": "s1",
   "steerRoutes[].answer": "the API stays stable",
   "stallRoutes[].slug": "alpha",
@@ -80,6 +79,7 @@ const SAMPLE_TEXT: Readonly<Record<string, string>> = {
 
 /** Enum leaves whose first value is not the illustrative one. */
 const SAMPLE_ENUM: Readonly<Record<string, string>> = {
+  "packFullSections[]": "planCheck",
   "planCheck.followUps[].kind": "missing-dep",
   upscope: "no",
 };

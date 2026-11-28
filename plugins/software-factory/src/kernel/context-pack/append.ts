@@ -4,42 +4,83 @@ import { formatCause } from "../cause.js";
 import { openEpicTask } from "../derive.js";
 import type { OpenDebt } from "../derive.js";
 import { renderInfraSection } from "../infra.js";
-import { spikeReportPath } from "../spike-report.js";
 import type { WasteSpikeProposal } from "../metrics/types.js";
 import type { ReportTask, State } from "../types.js";
+import { formatPlanFinding, numberedPlanFindings } from "./plan-findings.js";
 import type {
   ContextPackInput,
   ForwardedConcern,
   PackSection,
 } from "./types.js";
-import { formatPlanFinding, numberedPlanFindings } from "./plan-findings.js";
 import type { PromptLibrary } from "../prompts.js";
 
-/** Headings that carry no prompt text; planReview and codeMap render theirs. */
+/** The headings a full section and its collapsed link share, so only the body differs. */
 export const SECTION_HEADINGS = {
+  paths: "## Paths",
+  tasks: "## Task status",
+  pending: "## Pending",
+  agedReady: "## Ready, no turn in the last segment",
   planCheck: "## Plan check (the evidence that summoned the architect)",
+  previousWaste: "## Waste (previous iteration summary)",
+  spikeProposals:
+    "## Spike proposals (recurring waste at the configured threshold)",
   forwarded: "## Forwarded concerns (architect/owner)",
-  spikeFindings: "## Spike findings",
+  openRecords: "## Open records (started, no end)",
+  infra: "## Infra",
+  baseGates: "## Base gates",
+  testRuntimes: "## Test runtimes (current vs goal start)",
+  steers: "## Pending steers",
   pmAnswers: "## PM steer answers",
+  intentChanges:
+    "## Intent changes (carried by the intent agent; the plan follows the diff)",
+  spikeFindings: "## Spike findings",
+  taskFiles: "## Task files",
 } as const satisfies Record<
-  Exclude<PackSection, "planReview" | "codeMap">,
+  Exclude<PackSection, "planReview" | "codeMap" | "parked" | "debts">,
   string
 >;
 
-/** The section heading: two sections carry instruction text from prompt fragments. */
+/** The heading for every pack section; instruction-bearing ones render from prompts. */
 export function sectionHeading(
   section: PackSection,
   prompts: PromptLibrary,
 ): string {
-  if (section === "planReview")
-    return prompts.render("pack-plan-review", {}).trimEnd();
-  if (section === "codeMap")
-    return prompts.render("pack-code-map", {}).trimEnd();
-  return SECTION_HEADINGS[section];
+  switch (section) {
+    case "planReview":
+      return prompts.render("pack-plan-review", {}).trimEnd();
+    case "codeMap":
+      return prompts.render("pack-code-map", {}).trimEnd();
+    case "parked":
+      return prompts.render("pack-parked-by-cause", {}).trimEnd();
+    case "debts":
+      return prompts.render("pack-debt-register", {}).trimEnd();
+    default:
+      return SECTION_HEADINGS[section];
+  }
 }
 
 export function short(hash: string | undefined): string {
   return hash ? hash.slice(0, 10) : "-";
+}
+
+/** Short hash, or "not recorded" when the pack input has no hash. */
+export function recordedHash(hash: string | undefined): string {
+  return hash ? short(hash) : "not recorded";
+}
+
+export function appendPaths(lines: string[], input: ContextPackInput): void {
+  lines.push(
+    "",
+    SECTION_HEADINGS.paths,
+    `- intent: ${input.intentPath}`,
+    `- plan (architect edits this): ${input.planPath}`,
+    `- goal checkout: ${input.checkout} (branch ${input.integrationBranch} at ${short(input.headHash)})`,
+    `- hashes: goal-start ${recordedHash(input.goalStartHash)}, last iteration ${recordedHash(input.lastIterationHash)}, head ${short(input.headHash)}`,
+    `- records: ${input.recordsDir}`,
+    `- previous iteration summary: ${input.previousSummary ?? "none"}`,
+    `- previous-launch digest: ${input.digestPath ?? "none"}`,
+    `- run config: ${input.runConfigPath ?? "none"}`,
+  );
 }
 
 function formatForwarded(
@@ -101,12 +142,17 @@ export function appendTaskStatus(
   rows: readonly ReportTask[],
   deps: ReadonlyMap<string, readonly string[]>,
 ): void {
+  lines.push(
+    "",
+    SECTION_HEADINGS.tasks,
+    "| slug | status | kind | round | turns | deps | commit |",
+    "|---|---|---|---|---|---|---|",
+  );
   for (const row of rows)
     lines.push(
       `| ${row.slug} | ${row.status} | ${row.kind} | ${row.round} | ${row.turns} | ${(deps.get(row.slug) ?? []).join(",") || "-"} | ${short(row.commit)} |`,
     );
   if (rows.length === 0) lines.push("| (none yet) | | | | | | |");
-
   const epicNames = Object.keys(input.state.epics)
     .filter((name) => input.epic === undefined || name === input.epic)
     .sort();
@@ -144,7 +190,7 @@ export function appendAgedReady(
   input: ContextPackInput,
 ): void {
   if (input.agedReady === undefined) return;
-  lines.push("", "## Ready, no turn in the last segment");
+  lines.push("", SECTION_HEADINGS.agedReady);
   if (input.agedReady.length === 0) {
     lines.push("- none");
     return;
@@ -208,7 +254,7 @@ export function appendWaste(lines: string[], input: ContextPackInput): void {
   if (!input.previousWaste) return;
   lines.push(
     "",
-    "## Waste (previous iteration summary)",
+    SECTION_HEADINGS.previousWaste,
     ...input.previousWaste.split("\n"),
   );
 }
@@ -225,17 +271,13 @@ function proposalWasteText(proposal: {
   return `${proposal.count} wasted turn${proposal.count === 1 ? "" : "s"} in ${places}`;
 }
 
-/** The section's first line; the script writes it, so no pack can drop it. */
-const SPIKE_PROPOSALS_HEADING =
-  "## Spike proposals (recurring waste at the configured threshold)";
-
-/** The section naming recurring waste at the threshold; no pack can drop it. */
+/** The full section naming recurring waste at the configured threshold. */
 function spikeProposalsSection(
   proposals: readonly WasteSpikeProposal[],
   prompts: PromptLibrary,
 ): string {
   const lines = [
-    SPIKE_PROPOSALS_HEADING,
+    SECTION_HEADINGS.spikeProposals,
     prompts.render("pack-spike-proposals", {}).trimEnd(),
   ];
   for (const proposal of proposals) {
@@ -256,7 +298,6 @@ export function appendSpikeProposals(
   if (proposals.length === 0) return;
   lines.push("", spikeProposalsSection(proposals, prompts));
 }
-
 /**
  * The forwarded concerns. A concern the wave-end PM marked blocking carries
  * the tasks its hold withholds; one it passed on renders unchanged.
@@ -282,7 +323,7 @@ export function appendDebts(
   input: ContextPackInput,
   prompts: PromptLibrary,
 ): void {
-  lines.push("", prompts.render("pack-debt-register", {}).trimEnd());
+  lines.push("", sectionHeading("debts", prompts));
   if (input.debts.length === 0) {
     lines.push("- none open");
     return;
@@ -294,7 +335,7 @@ export function appendOpenRecords(
   lines: string[],
   input: ContextPackInput,
 ): void {
-  lines.push("", "## Open records (started, no end)");
+  lines.push("", SECTION_HEADINGS.openRecords);
   if (!input.openRecords || input.openRecords.length === 0) {
     lines.push("- none");
     return;
@@ -318,17 +359,17 @@ export function appendInfra(lines: string[], input: ContextPackInput): void {
 
 const TEST_RUNTIME_ROW_CAP = 20;
 
-function formatDurationMs(ms: number): string {
+export function formatDurationMs(ms: number): string {
   return ms < 1000 ? `${Math.round(ms)}ms` : `${(ms / 1000).toFixed(2)}s`;
 }
 
-function formatDeltaMs(deltaMs: number): string {
+export function formatDeltaMs(deltaMs: number): string {
   if (deltaMs > 0) return `+${formatDurationMs(deltaMs)}`;
   if (deltaMs < 0) return `-${formatDurationMs(-deltaMs)}`;
   return "0ms";
 }
 
-function pluralTests(count: number): string {
+export function pluralTests(count: number): string {
   return `${count} ${count === 1 ? "test" : "tests"}`;
 }
 
@@ -342,7 +383,7 @@ export function appendTestRuntimes(
 ): void {
   const comparison = input.testRuntimes;
   if (!comparison) return;
-  lines.push("", "## Test runtimes (current vs goal start)");
+  lines.push("", SECTION_HEADINGS.testRuntimes);
   const { goalStart, current, deltaMs, deltaPct, rows } = comparison;
   if (!current) {
     lines.push(
@@ -385,7 +426,7 @@ export function appendBaseGates(
   lines: string[],
   input: ContextPackInput,
 ): void {
-  lines.push("", "## Base gates");
+  lines.push("", SECTION_HEADINGS.baseGates);
   const base = input.baseGates;
   if (!base) {
     lines.push("- not recorded");
@@ -400,88 +441,5 @@ export function appendBaseGates(
   );
   for (const check of base.checks.filter((c) => !c.ok)) {
     lines.push(`  - ${check.name}: ${check.summary}`);
-  }
-}
-
-export function appendSteers(lines: string[], input: ContextPackInput): void {
-  lines.push("", "## Pending steers");
-  if (input.steers.length === 0) {
-    lines.push("- none");
-    return;
-  }
-  const heldBySteer = new Map(
-    (input.holds ?? []).map((hold) => [hold.steer, hold]),
-  );
-  for (const steer of input.steers) {
-    lines.push(
-      `- ${steer.id}: ${steer.relPath}${steer.urgent ? " (urgent)" : ""}`,
-    );
-    const hold = heldBySteer.get(steer.id);
-    if (hold?.goal) lines.push("  - holds: goal");
-    else if (hold && hold.slugs.length > 0) {
-      lines.push(`  - holds: ${[...hold.slugs].sort().join(", ")}`);
-    }
-  }
-}
-
-export function appendPmAnswers(
-  lines: string[],
-  input: ContextPackInput,
-): void {
-  lines.push("", SECTION_HEADINGS.pmAnswers);
-  lines.push(
-    input.pmAnswers && input.pmAnswers.length > 0
-      ? input.pmAnswers.join("\n")
-      : "- none",
-  );
-}
-
-export function appendIntentChanges(
-  lines: string[],
-  input: ContextPackInput,
-): void {
-  if (!input.intentChanges || input.intentChanges.length === 0) return;
-  lines.push(
-    "",
-    "## Intent changes (carried by the intent agent; the plan follows the diff)",
-  );
-  for (const change of input.intentChanges) {
-    lines.push(
-      `- ${change.steer} (${change.relPath}) — intent turn ${change.record}`,
-    );
-    if (change.diff !== undefined) {
-      lines.push("", "```diff", ...change.diff.split("\n"), "```");
-    } else {
-      lines.push(
-        `  - not carried: ${change.failure ?? "no outcome recorded"}; the steer still needs the architect`,
-      );
-    }
-  }
-}
-
-export function appendSpikeFindings(
-  lines: string[],
-  input: ContextPackInput,
-): void {
-  if (!input.spikeFindings || input.spikeFindings.length === 0) return;
-  lines.push("", SECTION_HEADINGS.spikeFindings);
-  for (const { slug, finding } of [...input.spikeFindings].sort((a, b) =>
-    a.slug.localeCompare(b.slug),
-  )) {
-    lines.push(
-      `- ${slug}: ${spikeReportPath(slug)} (${Buffer.byteLength(finding, "utf8")} bytes)`,
-    );
-  }
-}
-
-export function appendTaskFiles(
-  lines: string[],
-  input: ContextPackInput,
-): void {
-  lines.push("", "## Task files");
-  for (const task of [...input.tasks].sort((a, b) =>
-    a.slug.localeCompare(b.slug),
-  )) {
-    lines.push(`- ${task.slug}: ${input.tasksDir}/${task.slug}.md`);
   }
 }

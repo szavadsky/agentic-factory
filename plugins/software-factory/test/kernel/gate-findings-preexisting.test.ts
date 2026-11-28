@@ -11,6 +11,7 @@ import {
 } from "../../src/kernel/baseline.js";
 import {
   type ContextPackInput,
+  PACK_SECTIONS,
   renderContextPack,
 } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
@@ -298,6 +299,7 @@ function packInput(baseGates: BaseGateState): ContextPackInput {
     baseGates,
     forwarded: [],
     debts: [],
+    fullSections: PACK_SECTIONS,
   };
 }
 

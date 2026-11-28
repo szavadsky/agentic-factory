@@ -1,39 +1,42 @@
 import { z } from "zod";
 import { runAgentTurn } from "./agent.js";
-import type { PackBrief } from "./context-pack/types.js";
-import { packBriefSchema } from "./context-pack/sections.js";
+import { packSectionSchema } from "./context-pack/sections.js";
+import type { PackSection } from "./context-pack/types.js";
 import { boundaryTarget } from "./flow-context.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
 import { outcomeExampleVar } from "./outcome-example.js";
+import type { PackPreparerReport } from "./pack-prep-types.js";
 import type { KernelRuntime, Outcome } from "./types.js";
 import { outcomeSchema } from "./types.js";
-import type { PackPreparerReport } from "./pack-prep-types.js";
 
 /** Agent step of the pack-preparer boundary turn; slug-less, outside task turn counts. */
 export const PACK_PREP_STEP = "packprep";
 
 /**
- * The pack-preparer's outcome: the kernel shape plus the sections it judged
- * better as a pointer and one line. The script renders the pack from these
- * briefs; the turn writes no pack.
+ * The pack-preparer's outcome: the kernel shape plus the sections to paste in
+ * full. Every other section renders as a one-line summary and a pointer; the
+ * turn writes no pack.
  */
 export const packPreparerOutcomeSchema = outcomeSchema.extend({
-  packBriefs: z
-    .array(packBriefSchema)
+  packFullSections: z
+    .array(packSectionSchema)
     .optional()
     .describe(
-      "one entry per index section to name with a pointer and this one-line summary; a section you omit renders whole",
+      "sections to paste in full this iteration; every section you omit renders as a one-line summary plus a pointer to the data file",
     ),
 });
 
-/** The `outcome_schema` example for a pack-preparer turn, including its `packBriefs`. */
+/** The `outcome_schema` example for a pack-preparer turn, including its `packFullSections`. */
 export function packPreparerOutcomeSchemaVar(): string {
   return outcomeExampleVar("pack-preparer", "any", packPreparerOutcomeSchema);
 }
 
-/** The preparer's briefs; the agent's outcome was parsed with the extended schema. */
-function briefsOf(outcome: Outcome): PackBrief[] {
-  return (outcome as Outcome & { packBriefs?: PackBrief[] }).packBriefs ?? [];
+/** The preparer's full sections; the outcome was parsed with the extended schema. */
+function fullSectionsOf(outcome: Outcome): PackSection[] {
+  return (
+    (outcome as Outcome & { packFullSections?: PackSection[] })
+      .packFullSections ?? []
+  );
 }
 
 /**
@@ -79,7 +82,7 @@ function evaluatePreparerResult(
   if (outcome.status !== "done") {
     return { failure: `turn declared ${outcome.status}: ${outcome.summary}` };
   }
-  return { briefs: briefsOf(outcome) };
+  return { fullSections: fullSectionsOf(outcome) };
 }
 
 async function runPreparerAlias(
@@ -112,7 +115,7 @@ async function runPreparerAlias(
 
 /**
  * One pack-preparer turn: the cheap agent reads the script's derived status
- * data and returns the sections it judges better as a pointer and one line.
+ * data and returns the sections the architect needs pasted in full.
  * The preparer tries its alias fallback chain from run config; every failure
  * advances to the next alias. If all fail, the failure is returned so the
  * boundary can record the glitch and render every section whole.
@@ -127,7 +130,7 @@ export async function runPackPreparer(
 
   for (let i = 0; i < aliases.length; i++) {
     const report = await runPreparerAlias(runtime, opts, aliases[i]!, i + 1);
-    if ("briefs" in report) return report;
+    if ("fullSections" in report) return report;
     lastFailure = report.failure;
   }
   return { failure: lastFailure };

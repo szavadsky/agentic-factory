@@ -1,13 +1,11 @@
 /** The context pack's input and the packs it renders. */
 
-import type { z } from "zod";
 import type { BaseGateState } from "../baseline.js";
 import type { OpenDebt } from "../derive.js";
 import type { PackGate } from "../infra.js";
 import type { Steer } from "../mailbox.js";
 import type { WasteSpikeProposal } from "../metrics/types.js";
 import type { TestRuntimeComparison } from "../test-runtimes-types.js";
-import type { PACK_SECTIONS, packBriefSchema } from "./sections.js";
 import type {
   PlanCheckEvidence,
   PlanReviewFinding,
@@ -15,12 +13,10 @@ import type {
   StepRecord,
   TaskFile,
 } from "../types.js";
+import type { PACK_SECTIONS } from "./sections.js";
 
-/** One index section the preparer may brief; every other section renders whole. */
+/** One pack section key; unlisted sections render as summary-plus-link by default. */
 export type PackSection = (typeof PACK_SECTIONS)[number];
-
-/** One section the preparer judged better as a brief; the script places it. */
-export type PackBrief = z.infer<typeof packBriefSchema>;
 
 export interface ForwardedConcern {
   /** Stable identity: the hold file the PM's mark writes and the pack line share it. */
@@ -201,11 +197,11 @@ export interface ContextPackInput {
   agedReady?: ReadyAgingTask[];
   /**
    * Absolute path of the derived status JSON the pack renders from; the
-   * pointer a briefed section names.
+   * pointer a collapsed section names.
    */
   dataPath?: string;
-  /** Sections the preparer judged better as a pointer and one line. */
-  briefs?: PackBrief[];
+  /** Sections to paste in full; every unlisted section renders as summary plus link. */
+  fullSections?: readonly PackSection[];
 }
 
 export interface AgingContext {

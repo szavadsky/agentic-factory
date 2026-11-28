@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import {
   forwardedConcerns,
   goalDebtRecords,
+  PACK_SECTIONS,
   recordsForAudience,
   renderContextPack,
   shallowCodeMap,
@@ -81,6 +82,7 @@ function listsEveryOpenDebtIdDropsClosedOnePart2(
     gates: [],
     forwarded: forwardedConcerns(records),
     debts,
+    fullSections: PACK_SECTIONS,
   });
   const register = pack.slice(pack.indexOf("## Debt register"));
   expect(register).toContain("own one by citing its id in a plan bullet");
@@ -167,6 +169,7 @@ function routesTaskDebtOnlyEpicSDebtPart2(
       gates: [],
       forwarded: [],
       debts: debtsFor(epic),
+      fullSections: PACK_SECTIONS,
     });
 
   const top = packFor();
@@ -357,6 +360,7 @@ function keepsEveryTaskReviewDebtListedPart3(
       gates: [],
       forwarded: forwardedConcerns(records),
       debts,
+      fullSections: PACK_SECTIONS,
     });
     return pack.slice(pack.indexOf("## Debt register"));
   };

@@ -26,6 +26,7 @@ import {
   contextDataRelPath,
   forwardedConcerns,
   goalDebtRecords,
+  PACK_SECTIONS,
   type PlanReviewPack,
   readyAging,
   renderContextData,
@@ -424,10 +425,10 @@ async function planReviewWithKernel(
 }
 
 /**
- * Renders the pack: one script render, briefed where the preparer decided. A
- * refresh after the bottom-up report pass skips the preparer: its one turn
- * already ran on the pre-report pack, and the reports must reach the top
- * architect before its turn, not spend a second prep turn.
+ * Renders the pack: one script render, with the sections the preparer listed
+ * pasted whole. A refresh after the bottom-up report pass skips the preparer:
+ * its one turn already ran on the pre-report pack, and the reports must reach
+ * the top architect before its turn, not spend a second prep turn.
  */
 export async function writePack(
   context: ConsultContext,
@@ -443,8 +444,8 @@ export async function writePack(
     renderContextData(input),
   );
   // After the first iteration a cheap agent reads the full status and returns
-  // the sections it judges better as a pointer and one line. The script
-  // renders the single index either way; the preparer never authors it.
+  // the few sections to paste in full. The script renders the single index
+  // either way; the preparer never authors it.
   const preparer =
     opts.prepare !== false && context.iteration > 1
       ? await runBoundaryTurn(
@@ -457,20 +458,21 @@ export async function writePack(
             }),
         )
       : undefined;
-  const briefs =
+  // A successful preparer names the few sections to paste; every other
+  // section collapses to a summary and a pointer. No preparer (iteration 1,
+  // a refresh without one, or a failed turn) keeps the whole pack, the safe
+  // fallback when nothing judged which sections the architect needs.
+  const fullSections =
     opts.prepare === false
-      ? context.packBriefs
-      : preparer && "briefs" in preparer
-        ? preparer.briefs
-        : undefined;
-  if (opts.prepare !== false && preparer && "briefs" in preparer)
-    context.packBriefs = preparer.briefs;
+      ? (context.packFullSections ?? PACK_SECTIONS)
+      : preparer && "fullSections" in preparer
+        ? preparer.fullSections
+        : PACK_SECTIONS;
+  if (opts.prepare !== false && preparer && "fullSections" in preparer)
+    context.packFullSections = preparer.fullSections;
   await runtime.store.writeFile(
     context.packRel!,
-    renderContextPack(
-      { ...input, ...(briefs ? { briefs } : {}) },
-      context.runtime.prompts,
-    ),
+    renderContextPack({ ...input, fullSections }, context.runtime.prompts),
   );
   if (preparer !== undefined && "failure" in preparer)
     await recordPackFallback(context, preparer.failure);

@@ -6,7 +6,10 @@ import { Repo } from "../../src/core/git/repo.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { countOutcomeRepairs } from "../../src/harness/usage.js";
 import { OUTCOME_SETTLE_MS, runAgentTurn } from "../../src/kernel/agent.js";
-import { renderContextPack } from "../../src/kernel/context-pack.js";
+import {
+  PACK_SECTIONS,
+  renderContextPack,
+} from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
 import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
 import { loadPrompts } from "../../src/kernel/prompts.js";
@@ -83,6 +86,7 @@ function packFixture(): string {
     gates: [{ id: "test", command: "bun test" }],
     forwarded: [],
     debts: [],
+    fullSections: PACK_SECTIONS,
   });
 }
 

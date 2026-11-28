@@ -5,7 +5,7 @@
  * verdict, the steered hosting contract and a boundary turn's meta.
  */
 import type { LiveAgents, SubagentInfo } from "../harness/types.js";
-import type { PackBrief } from "./context-pack/types.js";
+import type { PackSection } from "./context-pack/types.js";
 import type { IntentChange } from "./context-pack.js";
 import type { Steer } from "./mailbox.js";
 import type { PlanFile } from "./plan-file.js";
@@ -78,8 +78,8 @@ export interface ConsultContext {
   intentChanges?: IntentChange[];
   digestPath?: string;
   packRel?: string;
-  /** The preparer's briefs, reused when the report pass re-renders the pack. */
-  packBriefs?: PackBrief[];
+  /** The preparer's full sections, reused when the report pass re-renders the pack. */
+  packFullSections?: PackSection[];
   /** Files and plans the architect turn must not have touched or written. */
   tasksBefore?: Map<string, string>;
   plansBefore?: PlanSnapshot[];

@@ -38,6 +38,7 @@ import {
   type ContextPackInput,
   epicContextPackRelPath,
   forwardedConcerns,
+  PACK_SECTIONS,
   recordsForAudience,
   renderContextPack,
 } from "./context-pack.js";
@@ -126,7 +127,14 @@ export async function writeEpicPack(
     openForEpic,
   );
   const rel = epicContextPackRelPath(opts.iteration, opts.epic);
-  await runtime.store.writeFile(rel, renderContextPack(input, runtime.prompts));
+  // No preparer runs for an epic pack: keep every section whole.
+  await runtime.store.writeFile(
+    rel,
+    renderContextPack(
+      { ...input, fullSections: PACK_SECTIONS },
+      runtime.prompts,
+    ),
+  );
   return rel;
 }
 

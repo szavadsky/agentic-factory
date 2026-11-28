@@ -37,6 +37,13 @@ const WORKERS = Math.min(12, os.cpus().length);
  */
 const SERIAL: readonly string[] = [];
 
+/**
+ * The host runs several worktrees' gates at once, and spawn-heavy tests exceed
+ * bun's 5s default under that load (observed 5010ms kills while the same files
+ * pass alone).
+ */
+const TEST_TIMEOUT_MS = 20_000;
+
 interface FileTimings {
   version: number;
   files: Record<string, number>;
@@ -140,6 +147,7 @@ function runBun(argv: string[]): Promise<RunResult> {
         "--update-timings",
         "--reporter=junit",
         `--reporter-outfile=${junitPath}`,
+        `--timeout=${TEST_TIMEOUT_MS}`,
         ...argv,
       ],
       { stdio: "inherit", env: testEnv() },
@@ -162,6 +170,7 @@ function rerunRed(red: readonly string[]): number | null {
       "test",
       "--reporter=junit",
       `--reporter-outfile=${retryJunitPath}`,
+      `--timeout=${TEST_TIMEOUT_MS}`,
       ...red,
     ],
     { stdio: "inherit", env: testEnv() },

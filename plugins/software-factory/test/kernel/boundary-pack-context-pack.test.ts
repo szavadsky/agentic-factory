@@ -13,6 +13,7 @@ import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
+  scriptPackPreparer,
   setupFlowRepo,
   whenTurn,
   writeTask as writeRuntimeTask,
@@ -74,6 +75,7 @@ async function namesReadySpikeHeldByOwnSteerAtPart1(
     return fakeTurnResult(req);
   });
 
+  scriptPackPreparer(harness, ["agedReady"]);
   const boundary = await runBoundary(runtime, { relaunch: false });
   expect(boundary.iteration).toBe(2);
 
@@ -136,6 +138,7 @@ async function dropsOwnedDebtFromPackArchitectPart1(
     ctx.writeOutcome(outcome({ summary: "no new tasks" }));
     return fakeTurnResult(req);
   });
+  scriptPackPreparer(harness, ["debts"]);
 
   const boundary = await runBoundary(runtime, { relaunch: false });
 
@@ -243,6 +246,7 @@ async function escalatesFinishedEpicDebtToGoalPart1(
     },
     { when: whenTurn({ step: "architect" }) },
   );
+  scriptPackPreparer(harness, ["debts"]);
   const boundary = await runBoundary(runtime, { relaunch: false });
 
   return { runtime, boundary, debtId, debtText };
@@ -385,6 +389,7 @@ describe("boundary ready aging", () => {
         return fakeTurnResult(req);
       });
 
+      scriptPackPreparer(harness, ["agedReady"]);
       const boundary = await runBoundary(runtime, { relaunch: false });
       expect(boundary.iteration).toBe(2);
       const pack = fs.readFileSync(

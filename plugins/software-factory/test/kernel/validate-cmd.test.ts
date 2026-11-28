@@ -12,6 +12,10 @@ import {
 import type { ProcessConfig } from "../../src/kernel/types.js";
 import { TEST_BOUNDARY } from "./helpers.js";
 
+// Each of these tests spawns 2-3 CLI processes, and a cold gate export can
+// take seconds per spawn, past bun's 5s default.
+const CLI_SPAWN_TEST_TIMEOUT_MS = 60_000;
+
 // The vars each production render site supplies (boundary, front, pm, digest,
 // promptVars): none passes validate_cmd, and none passes the reviewer's author;
 // the renderer defaults fill both.
@@ -233,92 +237,108 @@ function validateCmdPart1() {
 
 function validateCmdPart2() {
   for (const role of Object.keys(ROLES)) {
-    it(`renders ${role} with a runnable validate command`, () => {
-      const lib = library();
-      const placeholders = lib.placeholders(role);
-      expect(placeholders).toContain("validate_cmd");
-      const rendered = renderPrompt(role);
-      expect(rendered).not.toContain("factory validate");
-      expect(rendered).toContain(validateCmd());
-      if (role === "reviewer")
-        expect(rendered).toContain("You implement one task in one worktree.");
+    it(
+      `renders ${role} with a runnable validate command`,
+      () => {
+        const lib = library();
+        const placeholders = lib.placeholders(role);
+        expect(placeholders).toContain("validate_cmd");
+        const rendered = renderPrompt(role);
+        expect(rendered).not.toContain("factory validate");
+        expect(rendered).toContain(validateCmd());
+        if (role === "reviewer")
+          expect(rendered).toContain("You implement one task in one worktree.");
 
-      const worktree = fs.mkdtempSync(
-        path.join(os.tmpdir(), "validate-cmd-wt-"),
-      );
-      try {
-        const good = path.join(worktree, "outcome.yaml");
-        const badDir = path.join(worktree, "bad");
-        fs.mkdirSync(badDir, { recursive: true });
-        const bad = path.join(badDir, "outcome.yaml");
-        fs.writeFileSync(good, VALID_OUTCOME);
-        fs.writeFileSync(bad, INVALID_OUTCOME);
+        const worktree = fs.mkdtempSync(
+          path.join(os.tmpdir(), "validate-cmd-wt-"),
+        );
+        try {
+          const good = path.join(worktree, "outcome.yaml");
+          const badDir = path.join(worktree, "bad");
+          fs.mkdirSync(badDir, { recursive: true });
+          const bad = path.join(badDir, "outcome.yaml");
+          fs.writeFileSync(good, VALID_OUTCOME);
+          fs.writeFileSync(bad, INVALID_OUTCOME);
 
-        const cmd = extractCommand(rendered);
-        const run = (file: string) =>
-          spawnSync("sh", ["-c", `${cmd} "${file}"`], {
-            cwd: worktree,
-            encoding: "utf8",
-          });
-        const valid = run(good);
-        expect(valid.status).toBe(0);
-        expect(valid.stdout).toContain("valid");
+          const cmd = extractCommand(rendered);
+          const run = (file: string) =>
+            spawnSync("sh", ["-c", `${cmd} "${file}"`], {
+              cwd: worktree,
+              encoding: "utf8",
+            });
+          const valid = run(good);
+          expect(valid.status).toBe(0);
+          expect(valid.stdout).toContain("valid");
 
-        const invalid = run(bad);
-        expect(invalid.status).not.toBe(0);
-        expect(invalid.stderr).toContain("summary");
-      } finally {
-        fs.rmSync(worktree, { recursive: true, force: true });
-      }
-    }, 60_000);
+          const invalid = run(bad);
+          expect(invalid.status).not.toBe(0);
+          expect(invalid.stderr).toContain("summary");
+        } finally {
+          fs.rmSync(worktree, { recursive: true, force: true });
+        }
+      },
+      CLI_SPAWN_TEST_TIMEOUT_MS,
+    );
   }
 }
 
 function validateCmdPart3() {
-  it("checks a debtClosed id against the record tree beside the outcome", () => {
-    const worktree = fs.mkdtempSync(
-      path.join(os.tmpdir(), "validate-cmd-debt-"),
-    );
-    try {
-      const scope1 = checksDebtClosedIdAgainstRecordPart1(worktree);
-      checksDebtClosedIdAgainstRecordPart2(scope1);
-    } finally {
-      fs.rmSync(worktree, { recursive: true, force: true });
-    }
-  }, 60_000);
+  it(
+    "checks a debtClosed id against the record tree beside the outcome",
+    () => {
+      const worktree = fs.mkdtempSync(
+        path.join(os.tmpdir(), "validate-cmd-debt-"),
+      );
+      try {
+        const scope1 = checksDebtClosedIdAgainstRecordPart1(worktree);
+        checksDebtClosedIdAgainstRecordPart2(scope1);
+      } finally {
+        fs.rmSync(worktree, { recursive: true, force: true });
+      }
+    },
+    CLI_SPAWN_TEST_TIMEOUT_MS,
+  );
 }
 
 function validateCmdPart4() {
-  it("checks a review record's outcome with the step from started.yaml", () => {
-    const worktree = fs.mkdtempSync(
-      path.join(os.tmpdir(), "validate-cmd-record-"),
-    );
-    try {
-      const record = path.join(worktree, "records", "00042-i1-alpha-review-r1");
-      fs.mkdirSync(record, { recursive: true });
-      fs.writeFileSync(
-        path.join(record, "started.yaml"),
-        "seq: 42\niteration: 1\nstep: review\nround: 1\nactor: agent\n",
+  it(
+    "checks a review record's outcome with the step from started.yaml",
+    () => {
+      const worktree = fs.mkdtempSync(
+        path.join(os.tmpdir(), "validate-cmd-record-"),
       );
-      const outcome = path.join(record, "outcome.yaml");
-      const cmd = extractCommand(renderPrompt("reviewer"));
-      const run = () =>
-        spawnSync("sh", ["-c", `${cmd} "${outcome}"`], {
-          cwd: worktree,
-          encoding: "utf8",
-        });
+      try {
+        const record = path.join(
+          worktree,
+          "records",
+          "00042-i1-alpha-review-r1",
+        );
+        fs.mkdirSync(record, { recursive: true });
+        fs.writeFileSync(
+          path.join(record, "started.yaml"),
+          "seq: 42\niteration: 1\nstep: review\nround: 1\nactor: agent\n",
+        );
+        const outcome = path.join(record, "outcome.yaml");
+        const cmd = extractCommand(renderPrompt("reviewer"));
+        const run = () =>
+          spawnSync("sh", ["-c", `${cmd} "${outcome}"`], {
+            cwd: worktree,
+            encoding: "utf8",
+          });
 
-      fs.writeFileSync(outcome, VALID_OUTCOME);
-      const missing = run();
-      expect(missing.status).not.toBe(0);
-      expect(missing.stderr).toContain("verdict is required");
+        fs.writeFileSync(outcome, VALID_OUTCOME);
+        const missing = run();
+        expect(missing.status).not.toBe(0);
+        expect(missing.stderr).toContain("verdict is required");
 
-      fs.writeFileSync(outcome, `${VALID_OUTCOME}verdict: approve\n`);
-      const valid = run();
-      expect(valid.status).toBe(0);
-      expect(valid.stdout).toContain("valid");
-    } finally {
-      fs.rmSync(worktree, { recursive: true, force: true });
-    }
-  }, 60_000);
+        fs.writeFileSync(outcome, `${VALID_OUTCOME}verdict: approve\n`);
+        const valid = run();
+        expect(valid.status).toBe(0);
+        expect(valid.stdout).toContain("valid");
+      } finally {
+        fs.rmSync(worktree, { recursive: true, force: true });
+      }
+    },
+    CLI_SPAWN_TEST_TIMEOUT_MS,
+  );
 }

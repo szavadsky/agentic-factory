@@ -4,6 +4,7 @@ import path from "node:path";
 import yaml from "yaml";
 import { dispatch } from "../../src/cli/dispatch.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import { formatCause } from "../../src/kernel/cause.js";
 import type { GoalMetrics } from "../../src/kernel/metrics.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
@@ -16,9 +17,8 @@ import {
   scriptSteerRoutes,
   stateOf,
 } from "./e2e-helpers.js";
-import { scriptStallLeave, whenTurn } from "./s2-helpers.js";
-import { formatCause } from "../../src/kernel/cause.js";
 import { causeText } from "./helpers.js";
+import { scriptStallLeave, whenTurn } from "./s2-helpers.js";
 
 const PLAN_1 = `# Milestone 1
 
@@ -171,7 +171,6 @@ interface E2ECtx {
   betaTip: string;
   integrationBefore: string;
 }
-
 /** Writes the run config and intent, then inits the goal through the CLI. */
 async function e2eInit(ctx: E2ECtx): Promise<void> {
   ctx.repo.writeFile(".factory/run.yaml", runYaml(ctx.repo.dir));
@@ -367,7 +366,6 @@ async function expectLaunch2Merged(ctx: E2ECtx): Promise<void> {
     "gamma",
   );
 }
-
 /** The continuation reviewed from the integration head, not beta's tip. */
 async function expectLaunch2Continuation(ctx: E2ECtx): Promise<void> {
   const records = await createFolderStore(
@@ -384,7 +382,6 @@ async function expectLaunch2Continuation(ctx: E2ECtx): Promise<void> {
   expect(continuation?.base).toBe(ctx.integrationBefore);
   expect(continuation?.base).not.toBe(ctx.betaTip);
 }
-
 /** The steer was consumed into processed, answered in outbox and summarized. */
 async function expectLaunch2Steer(ctx: E2ECtx): Promise<void> {
   const pack = fs.readFileSync(

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
+import { formatCause } from "../../src/kernel/cause.js";
 import { PLAN_REVIEW_STEP } from "../../src/kernel/plan-review.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import {
@@ -15,15 +16,15 @@ import {
   stateOf,
   writePlan,
 } from "./e2e-helpers.js";
+import { workCalls } from "./fake-defaults.js";
+import { causeText } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
+  scriptPackPreparer,
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
-import { formatCause } from "../../src/kernel/cause.js";
-import { workCalls } from "./fake-defaults.js";
-import { causeText } from "./helpers.js";
 
 const PLAN = `# Milestone 1
 
@@ -347,6 +348,7 @@ async function storesCompactedRefReDerivesAfterPart1(
 
   const second = new FakeHarness({ id: "fake" });
   scriptDigest(second, goal.goalDir, 2);
+  scriptPackPreparer(second, ["paths"]);
   let seenSession: string | undefined;
   second.script((req, ctx) => {
     seenSession = req.session?.id;

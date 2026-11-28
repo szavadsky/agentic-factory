@@ -46,7 +46,7 @@ export const TEST_BOUNDARY: Record<BoundaryStep, TurnSpec> = {
   packprep: {
     prompt: "pack-preparer",
     alias: "pack-preparer",
-    deliverable: "pack briefs",
+    deliverable: "pack section list",
   },
   plancheck: {
     prompt: "plan-checker",

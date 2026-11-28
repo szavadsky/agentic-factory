@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import {
+  PACK_SECTIONS,
   readyAging,
   renderContextPack,
 } from "../../src/kernel/context-pack.js";
@@ -29,6 +30,7 @@ function registerContextPackPart8(): void {
       gates: [],
       forwarded: [],
       debts: [],
+      fullSections: PACK_SECTIONS,
     });
     expect(pack).toContain(
       "## Spike findings\n- probe: .factory/spikes/probe.md (22 bytes)\n",
@@ -163,6 +165,7 @@ function registerContextPackPart13(): void {
       gates: [],
       forwarded: [],
       debts: [],
+      fullSections: PACK_SECTIONS,
     };
     expect(renderContextPack(base)).not.toContain(
       "## Ready, no turn in the last segment",

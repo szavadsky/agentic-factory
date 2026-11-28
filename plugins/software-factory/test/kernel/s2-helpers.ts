@@ -14,6 +14,7 @@ import {
   toLimits,
 } from "../../src/kernel/config.js";
 import { writePriceCache } from "../../src/kernel/openrouter.js";
+import { PACK_PREP_STEP } from "../../src/kernel/pack-prep.js";
 import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
 import type { PriceTable } from "../../src/kernel/pricing.js";
 import { loadPrompts } from "../../src/kernel/prompts.js";
@@ -104,6 +105,20 @@ export function outcome(patch: Record<string, unknown> = {}): Outcome {
     forward: [],
     ...patch,
   } as Outcome;
+}
+
+/** The pack preparer's only decision: the sections this iteration pastes whole. */
+export function scriptPackPreparer(
+  harness: FakeHarness,
+  fullSections: readonly string[],
+): void {
+  harness.script(
+    (req, ctx) => {
+      ctx.writeOutcome(outcome({ packFullSections: fullSections }));
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ step: PACK_PREP_STEP }) },
+  );
 }
 
 /**
