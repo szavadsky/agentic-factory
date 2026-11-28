@@ -13,6 +13,7 @@ import {
   resolveGoalPaths,
   toLimits,
 } from "../../src/kernel/config.js";
+import { loadInfraHandling } from "../../src/kernel/infra-handling.js";
 import { writePriceCache } from "../../src/kernel/openrouter.js";
 import { PACK_PREP_STEP } from "../../src/kernel/pack-prep.js";
 import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
@@ -287,6 +288,7 @@ export async function makeRuntime(
     limits: toLimits(configs),
     exhaustedPools: new Map(),
     failedTiers: new Set(),
+    infraHandling: await loadInfraHandling(paths.recordsDir),
     // Hermetic prices: the repo-local cache, never the network.
     priceSource: {
       cachePath: priceCachePath(repo.dir),

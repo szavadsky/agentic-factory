@@ -18,11 +18,12 @@ import type {
 } from "./dispatch-types.js";
 import { readInitialHolds, settledTurns } from "./dispatch-state.js";
 import { createSteerWatch, STEER_DEBOUNCE_MS } from "./dispatch-watch.js";
+import { taskTypeBlocked } from "./infra-handling.js";
 import { hasStopFile, stopFileCause } from "./launch-bounds.js";
 import { scanInbox } from "./mailbox.js";
 import { next } from "./next.js";
 import { LiveSteerSessions } from "./sessions.js";
-import type { Action, KernelRuntime } from "./types.js";
+import type { Action, KernelRuntime, TaskFile } from "./types.js";
 
 export { INFRA_REDISPATCH_DELAYS_MS } from "./dispatch-start.js";
 export type { DispatchOptions, DispatchResult } from "./dispatch-types.js";
@@ -293,6 +294,16 @@ async function pollStage(
   return { polled, records, turnsUsed, tasks, snapshot };
 }
 
+/** Whether `stop-task-types` took the action's task type out of dispatch. */
+function typeBlocked(
+  state: DispatchState,
+  tasks: readonly TaskFile[],
+  slug: string,
+): boolean {
+  const task = tasks.find((candidate) => candidate.slug === slug);
+  return task !== undefined && taskTypeBlocked(state.runtime, task);
+}
+
 /** Every proposed action is offered to admission once, in `next` order. */
 async function admitWave(
   state: DispatchState,
@@ -305,7 +316,9 @@ async function admitWave(
     runningAtRead,
   ).filter(
     (action): action is Action & { slug: string } =>
-      action.kind !== "boundary" && action.kind !== "exit",
+      action.kind !== "boundary" &&
+      action.kind !== "exit" &&
+      !typeBlocked(state, stage.tasks, action.slug),
   );
   for (const action of candidates) {
     await admitAction(

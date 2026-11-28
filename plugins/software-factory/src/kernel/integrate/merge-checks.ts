@@ -16,12 +16,8 @@ import {
   runGates,
   stampAttribution,
 } from "../gates.js";
-import {
-  adjudicateInfraChecks,
-  isTimeoutGate,
-  markInfraGates,
-  rerunGateSubset,
-} from "../infra-verdict.js";
+import { isTimeoutGate, markInfraGates } from "../infra-gates.js";
+import { adjudicateInfraChecks, rerunGateSubset } from "../infra-verdict.js";
 import { integrationExclusive } from "../integration-lock.js";
 import { finishChecks, scriptMeta, startChecks } from "../record.js";
 import { taskArchitect } from "../tasks.js";

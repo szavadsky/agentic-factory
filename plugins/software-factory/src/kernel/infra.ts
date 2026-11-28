@@ -87,10 +87,19 @@ function discoveredGates(report: InfraReport): GateConfig[] {
 export function resolveGates(
   goalDir: string,
   configured: readonly GateConfig[],
+  advisory?: ReadonlySet<string>,
 ): readonly GateConfig[] {
-  if (configured.length > 0) return configured;
-  const report = readInfra(goalDir);
-  return report ? discoveredGates(report) : [];
+  let gates: readonly GateConfig[] = configured;
+  if (gates.length === 0) {
+    const report = readInfra(goalDir);
+    gates = report ? discoveredGates(report) : [];
+  }
+  if (!advisory || advisory.size === 0) return gates;
+  return gates.map((gate) =>
+    advisory.has(gate.id) && gate.advisory !== true
+      ? { ...gate, advisory: true }
+      : gate,
+  );
 }
 
 /**

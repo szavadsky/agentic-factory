@@ -16,12 +16,8 @@ import {
   newGateFailures,
   runGates,
 } from "./gates.js";
-import {
-  adjudicateInfraChecks,
-  isTimeoutGate,
-  markInfraGates,
-  rerunGateSubset,
-} from "./infra-verdict.js";
+import { adjudicateInfraChecks, rerunGateSubset } from "./infra-verdict.js";
+import { isTimeoutGate, markInfraGates } from "./infra-gates.js";
 import { appendPark, finishChecks, scriptMeta, startChecks } from "./record.js";
 import { checkSpikeReport } from "./spike-report.js";
 import type { Cause, KernelRuntime, StepRecord, TaskFile } from "./types.js";

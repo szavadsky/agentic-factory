@@ -258,6 +258,7 @@ export async function runGates(
   const declared = resolveGates(
     runtime.store.goalDir,
     runtime.configs.repo.gates,
+    runtime.infraHandling?.advisoryGates,
   );
   const gates =
     only === undefined

@@ -22,6 +22,7 @@ import {
   toLimits,
 } from "./config.js";
 import { derive } from "./derive.js";
+import { loadInfraHandling } from "./infra-handling.js";
 import {
   LaunchError,
   type LaunchResult,
@@ -179,6 +180,7 @@ async function buildRuntime(
     limits: toLimits(configs),
     exhaustedPools: await loadPoolResets(paths),
     failedTiers: new Set(),
+    infraHandling: await loadInfraHandling(paths.recordsDir),
     deadAuth: checked.deadAuth,
     priceSource: opts.priceSource,
     now: opts.now,
