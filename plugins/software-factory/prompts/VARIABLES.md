@@ -429,7 +429,7 @@ The finish-the-task ask, named by a step's `unfinishedPrompt`. The kernel sends 
 
 ## rescue-turn.md
 
-The fresh-session ask the flow renders when an implement turn left work on its branch but delivered no valid outcome after its reminders. The kernel sends it once, without a session, so the ask stands alone: it names the task, the worktree and the diff range the new turn must judge, then the outcome findings the hook passed and the acceptance findings from the turn's own vars that `replies` must answer. It is not a role prompt: it is rendered directly by the flow, never included by another prompt.
+The fresh-session ask the flow renders when an implement turn left work on its branch but delivered no valid outcome after its reminders. The kernel sends it once, without a session, so the ask stands alone: it names the task, the worktree and the diff range the new turn must judge; it runs and may close the one call a failing check names before its verdict, then the outcome findings the hook passed and the acceptance findings from the turn's own vars that `replies` must answer. It is not a role prompt: it is rendered directly by the flow, never included by another prompt.
 
 - `role` — the prompt (the role) whose turn left the work
 - `worktree` — the worktree holding the branch's work
@@ -437,6 +437,7 @@ The fresh-session ask the flow renders when an implement turn left work on its b
 - `task_path` — path to the task file the work answers
 - `base_hash` — commit hash the branch's work is judged from
 - `head_hash` — commit hash the branch reached before the rescue call
+- `gate_commands` — configured check commands as `- id: command` lines; `none` when empty
 - `outcome_findings` — the surviving outcome findings the kernel passed to the hook, as `- ` bullet lines
 - `findings` — the acceptance findings the turn already answers, as the implementer's vars render them; empty when none
 - `outcome_path` — path where the outcome must be written

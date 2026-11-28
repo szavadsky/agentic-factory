@@ -166,6 +166,14 @@ exports[`follow-up asks in the dry-run renders the rescue ask: rescue 1`] = `
 
 The work is in \`<repo>/.factory/worktrees/dry-run\`, against the task file at \`<repo>/.factory/artifacts/dry-run/tasks/dry-run.md\`. Read the task file first, then judge the range \`0000000..1111111\`: \`git diff 0000000\` and \`git status --short\` in that worktree show the branch's commits, its uncommitted edits and its untracked files.
 
+## Bounded finish
+
+The gate commands:
+
+none
+
+Before your verdict, run the check that covers the task's done-when. When it fails on a small gap and its output names the one call that closes it, make exactly that edit, re-run the same check, and report \`done\` only when the re-run is green and the rest of the done-when holds. Anything larger or unclear — a gap the output does not reduce to one named call — is \`failed\`, naming what is missing, and so is a re-run that stays red. That one call is the rescue's only edit: this stays a judgment, not a second implement turn.
+
 The outcome findings were:
 
 - sample outcome finding from the failed attempt
