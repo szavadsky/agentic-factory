@@ -64,7 +64,7 @@ export const processConfigSchema = z
         z.string(),
         z
           .object({
-            calibration: z.string().min(1),
+            calibration: z.string().optional(),
           })
           .strict(),
       )

@@ -139,9 +139,9 @@ are supplied by the library, never passed by turn code.
   prompt the loaded config names without launching a turn, so a shadow,
   calibration or `codingRules` edit is visible before a launch.
 - `calibration` is the default calibration partial; the process config's
-  `calibration` or the run's selected `preset` replaces it without changing the
-  template. Repo `codingRules` replaces `clean-code` the same way; a
-  higher-layer file beats either.
+  `calibration` replaces it and the run's selected `preset` appends its
+  criteria to it, without changing the template. Repo `codingRules`
+  replaces `clean-code` the same way; a higher-layer file beats either.
 - Shared fragments (`scope`, `plan-read-only`, `task-size`, `outcome`,
   `task-frontmatter`, `clean-code`, `finding-standards`) exist once and are
   included by every prompt that needs them.

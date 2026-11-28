@@ -23,9 +23,10 @@ first layer with `<name>.md`; the most specific layer wins:
 `promptsDir` is a field of the layer that owns it: the process config names the
 process layer's directory and the run config names the run layer's. Relative
 paths resolve from the repo root. Within one layer, configuration text wins
-over a same-named file in that layer's directory: process `calibration` or the
-run's selected `preset` replaces `calibration.md`, and repo `codingRules`
-replaces `clean-code.md`; a higher layer's file still beats them.
+over a same-named file in that layer's directory: process `calibration` replaces
+`calibration.md` and repo `codingRules` replaces `clean-code.md`; a higher
+layer's file still beats them. The run's selected `preset` appends its criteria
+to the resolved calibration rather than replacing it.
 
 ## Example
 

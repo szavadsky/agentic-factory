@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import os from "node:os";
 import path from "node:path";
-import { packageRoot } from "../../src/kernel/config.js";
+import { loadConfigs, packageRoot } from "../../src/kernel/config.js";
 import { outcomeExampleVar } from "../../src/kernel/outcome-example.js";
 import { packPreparerOutcomeSchemaVar } from "../../src/kernel/pack-prep.js";
 import {
@@ -380,6 +380,7 @@ describe("task scope fragment", () => {
 });
 
 describe("preset snapshots", () => {
+  const shippedPresets = loadConfigs(packageRoot).process.presets;
   for (const preset of ["autonomous", "principal", "detailed"]) {
     for (const role of ["architect", "subarchitect", "pm"]) {
       it(`renders ${role} with ${preset} preset`, () => {
@@ -389,17 +390,16 @@ describe("preset snapshots", () => {
           boundary: TEST_BOUNDARY,
           architecture: TEST_ARCHITECTURE,
           reminders: 1,
-          presets: {
-            autonomous: { calibration: "AUTO" },
-            principal: { calibration: "PRINCIPAL" },
-            detailed: { calibration: "DETAILED" },
-          },
+          presets: shippedPresets,
         };
         const run: RunConfig = {
           preset,
         } as RunConfig;
         const lib = loadPrompts(process, os.tmpdir(), { run });
         const rendered = lib.render(role, ROLES[role]!);
+        expect(rendered).toContain("What is achieved goes in");
+        expect(rendered).toContain("Record one only for a real limitation");
+        expect(rendered).toContain(`Human involvement (\`${preset}\`):`);
         expect(rendered).toMatchSnapshot(`${role}-${preset}`);
       });
     }

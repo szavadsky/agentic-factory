@@ -16,8 +16,9 @@ export type { PromptLibrary } from "./prompts-types.js";
 
 /**
  * Prompt templates render through LiquidJS in strict mode: an unknown variable
- * or filter is a render error. Templates live in the package `prompts/` dir;
- * templates are overlaid per file from the run, repo and process layers;
+ * or filter is a render error. Templates live in the package `prompts/` dir
+ * and are overlaid per file from the run, repo and process layers; an active
+ * preset's calibration criteria append to the resolved calibration contract.
  * `loadPrompts` describes the order.
  */
 
@@ -309,9 +310,10 @@ const HIERARCHY_DEFAULTS = {
  * Templates live in the package `prompts/` dir. Every template can be overlaid
  * per file; the most specific layer wins: the run config's `promptsDir`, the
  * repo's `.factory/prompts/`, the process config's `promptsDir`, then the
- * shipped templates. Process calibration, the run's selected preset and the
- * repo's `codingRules` replace their fragment within their own layer, so a
- * higher layer's file beats them. Schema and config names render as
+ * shipped templates. Process calibration and the repo's `codingRules` replace
+ * their fragment within their own layer, so a higher layer's file beats them;
+ * an active preset's calibration criteria append to the resolved calibration.
+ * Schema and config names render as
  * launch-wide defaults so turn code never passes them: the outcome and
  * task-frontmatter skeletons from the kernel schemas, task type names from the
  * process config, tier names from the run-config aliases, and the checks and
@@ -327,19 +329,16 @@ export function loadPrompts(
   },
 ): PromptLibrary {
   const { aliases, run, repo } = options ?? {};
+  const builtinDir = path.join(packageRoot, "prompts");
   const preset = run?.preset;
-  const runCalibration =
-    preset && process.presets?.[preset]
-      ? process.presets[preset].calibration
-      : undefined;
-  const processCalibration =
-    runCalibration === undefined ? process.calibration : undefined;
+  const presetCalibration = preset
+    ? process.presets?.[preset]?.calibration?.trim()
+    : undefined;
 
   // Most specific first: run, repo, process, then the shipped templates.
   const runLayer: PromptOverlayLayer = {
     dir: overlayDir(repoRoot, run?.promptsDir),
-    overrides:
-      runCalibration === undefined ? {} : { calibration: runCalibration },
+    overrides: {},
   };
   const repoLayer: PromptOverlayLayer = {
     dir: path.join(repoRoot, ".factory", "prompts"),
@@ -348,9 +347,9 @@ export function loadPrompts(
   const processLayer: PromptOverlayLayer = {
     dir: overlayDir(repoRoot, process.promptsDir),
     overrides:
-      processCalibration === undefined
+      process.calibration === undefined
         ? {}
-        : { calibration: processCalibration },
+        : { calibration: process.calibration },
   };
   const layers = [runLayer, repoLayer, processLayer];
   if (repo?.codingRules !== undefined) {
@@ -374,8 +373,18 @@ export function loadPrompts(
       if (!higherLayerSupplies(layers, rank, name)) overrides[name] = text;
     }
   }
+  if (presetCalibration) {
+    const roots = [...overrideDirs, builtinDir];
+    const base = (
+      overrides.calibration ??
+      loadFragment(layeredFs(roots, overrides), roots, "calibration").text
+    ).trimEnd();
+    overrides.calibration = base
+      ? `${base}\n\n${presetCalibration}`
+      : presetCalibration;
+  }
   return loadPromptLibrary({
-    builtinDir: path.join(packageRoot, "prompts"),
+    builtinDir,
     overrideDirs,
     overrides,
     // Round 1 has no fix to judge; promptVars overrides this with the current

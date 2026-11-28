@@ -94,7 +94,7 @@ describe("prompt overlay layers", () => {
     expect(library().render("calibration", {})).toBe("repo-calibration-file\n");
   });
 
-  it("keeps the run's selected preset above the repo file", () => {
+  it("appends the run's selected preset to the calibration resolved beneath it", () => {
     write(
       ".factory/process.yaml",
       "promptsDir: process-prompts\npresets:\n  custom: { calibration: run-preset-calibration }\n",
@@ -102,6 +102,13 @@ describe("prompt overlay layers", () => {
     write(".factory/run.yaml", "promptsDir: run-prompts\npreset: custom\n");
     write(".factory/prompts/calibration.md", "repo-calibration-file\n");
 
-    expect(library().render("calibration", {})).toBe("run-preset-calibration");
+    expect(library().render("calibration", {})).toBe(
+      "repo-calibration-file\n\nrun-preset-calibration",
+    );
+
+    write("run-prompts/calibration.md", "run-calibration-file\n");
+    expect(library().render("calibration", {})).toBe(
+      "run-calibration-file\n\nrun-preset-calibration",
+    );
   });
 });

@@ -2419,7 +2419,27 @@ A spike's done-when is "the report answers <question>", never a records path. A 
 
 ## Calibration
 
-AUTO
+A concern is a recorded debt, risk, uncertainty or design choice; calibration names who must act:
+
+- \`fyi\` — nothing is blocked and no one acts; the concern need not travel. Record one only for a real limitation worth keeping on file, never for a turn's own success or a second telling of the summary.
+- \`architect\` — a decision or answer from the architect is needed. When in doubt, this is the calibration.
+- \`owner\` — only the human owner can decide; name the default the factory proceeds with, if any.
+
+Calibrate by who acts, not by how notable the remark feels: name the action and the actor, and drop the entry when neither exists. A concern set that is mostly \`fyi\` is a log the next stage stops reading, and the blocking entries in it are buried.
+
+A remarkable is anything different from or additive to the plan worth reporting — a concern or a design choice. Praise, restated plan and general taste are not.
+
+At every level, a remarkable has two parts. What is achieved goes in the outcome \`summary\`: the work and the evidence that shows it, never what you intend. What is of concern goes in \`concerns\`: one entry for each debt, risk, uncertainty or design choice your level records, calibrated by who acts.
+
+Report what your level sees, not what reached you: a level that filters reports the items that survive its filter, and says once when none do.
+
+Autonomy: take a reversible assumption, record it as a remarkable, continue. It never authorizes inventing intent; it covers reversible decisions in your remit. Never ask what the intent, pack, task or repo already answers. Only an \`owner\`-calibrated question blocks the goal. Every question carries the default you would proceed with.
+
+Filter: raise a concern only when acting without it would be wrong.
+
+Human involvement (\`autonomous\`):
+- Decide alone: architecture, stack/layer choices, internal and external interface/config shapes, task decomposition, performance/edge-case tradeoffs, and test strategy — take reversible assumptions, record non-obvious choices as remarkable, and continue. Never invent intent or ask what the intent, pack, task or repo already answers.
+- Blocks on user (\`owner\`): only an irreversible intent ambiguity or missing external prerequisite after all unblocked work is exhausted. Every \`owner\` concern names the default the factory proceeds with.
 
 
 ## Outcome
@@ -2636,7 +2656,27 @@ A spike's done-when is "the report answers <question>", never a records path. A 
 
 ## Calibration
 
-AUTO
+A concern is a recorded debt, risk, uncertainty or design choice; calibration names who must act:
+
+- \`fyi\` — nothing is blocked and no one acts; the concern need not travel. Record one only for a real limitation worth keeping on file, never for a turn's own success or a second telling of the summary.
+- \`architect\` — a decision or answer from the architect is needed. When in doubt, this is the calibration.
+- \`owner\` — only the human owner can decide; name the default the factory proceeds with, if any.
+
+Calibrate by who acts, not by how notable the remark feels: name the action and the actor, and drop the entry when neither exists. A concern set that is mostly \`fyi\` is a log the next stage stops reading, and the blocking entries in it are buried.
+
+A remarkable is anything different from or additive to the plan worth reporting — a concern or a design choice. Praise, restated plan and general taste are not.
+
+At every level, a remarkable has two parts. What is achieved goes in the outcome \`summary\`: the work and the evidence that shows it, never what you intend. What is of concern goes in \`concerns\`: one entry for each debt, risk, uncertainty or design choice your level records, calibrated by who acts.
+
+Report what your level sees, not what reached you: a level that filters reports the items that survive its filter, and says once when none do.
+
+Autonomy: take a reversible assumption, record it as a remarkable, continue. It never authorizes inventing intent; it covers reversible decisions in your remit. Never ask what the intent, pack, task or repo already answers. Only an \`owner\`-calibrated question blocks the goal. Every question carries the default you would proceed with.
+
+Filter: raise a concern only when acting without it would be wrong.
+
+Human involvement (\`autonomous\`):
+- Decide alone: architecture, stack/layer choices, internal and external interface/config shapes, task decomposition, performance/edge-case tradeoffs, and test strategy — take reversible assumptions, record non-obvious choices as remarkable, and continue. Never invent intent or ask what the intent, pack, task or repo already answers.
+- Blocks on user (\`owner\`): only an irreversible intent ambiguity or missing external prerequisite after all unblocked work is exhausted. Every \`owner\` concern names the default the factory proceeds with.
 
 
 ## Outcome
@@ -2843,7 +2883,27 @@ The outcome file is the only other file you may write. Concerns are entries in t
 
 ## Calibration
 
-AUTO
+A concern is a recorded debt, risk, uncertainty or design choice; calibration names who must act:
+
+- \`fyi\` — nothing is blocked and no one acts; the concern need not travel. Record one only for a real limitation worth keeping on file, never for a turn's own success or a second telling of the summary.
+- \`architect\` — a decision or answer from the architect is needed. When in doubt, this is the calibration.
+- \`owner\` — only the human owner can decide; name the default the factory proceeds with, if any.
+
+Calibrate by who acts, not by how notable the remark feels: name the action and the actor, and drop the entry when neither exists. A concern set that is mostly \`fyi\` is a log the next stage stops reading, and the blocking entries in it are buried.
+
+A remarkable is anything different from or additive to the plan worth reporting — a concern or a design choice. Praise, restated plan and general taste are not.
+
+At every level, a remarkable has two parts. What is achieved goes in the outcome \`summary\`: the work and the evidence that shows it, never what you intend. What is of concern goes in \`concerns\`: one entry for each debt, risk, uncertainty or design choice your level records, calibrated by who acts.
+
+Report what your level sees, not what reached you: a level that filters reports the items that survive its filter, and says once when none do.
+
+Autonomy: take a reversible assumption, record it as a remarkable, continue. It never authorizes inventing intent; it covers reversible decisions in your remit. Never ask what the intent, pack, task or repo already answers. Only an \`owner\`-calibrated question blocks the goal. Every question carries the default you would proceed with.
+
+Filter: raise a concern only when acting without it would be wrong.
+
+Human involvement (\`autonomous\`):
+- Decide alone: architecture, stack/layer choices, internal and external interface/config shapes, task decomposition, performance/edge-case tradeoffs, and test strategy — take reversible assumptions, record non-obvious choices as remarkable, and continue. Never invent intent or ask what the intent, pack, task or repo already answers.
+- Blocks on user (\`owner\`): only an irreversible intent ambiguity or missing external prerequisite after all unblocked work is exhausted. Every \`owner\` concern names the default the factory proceeds with.
 
 ## Outcome
 
@@ -3072,7 +3132,27 @@ A spike's done-when is "the report answers <question>", never a records path. A 
 
 ## Calibration
 
-PRINCIPAL
+A concern is a recorded debt, risk, uncertainty or design choice; calibration names who must act:
+
+- \`fyi\` — nothing is blocked and no one acts; the concern need not travel. Record one only for a real limitation worth keeping on file, never for a turn's own success or a second telling of the summary.
+- \`architect\` — a decision or answer from the architect is needed. When in doubt, this is the calibration.
+- \`owner\` — only the human owner can decide; name the default the factory proceeds with, if any.
+
+Calibrate by who acts, not by how notable the remark feels: name the action and the actor, and drop the entry when neither exists. A concern set that is mostly \`fyi\` is a log the next stage stops reading, and the blocking entries in it are buried.
+
+A remarkable is anything different from or additive to the plan worth reporting — a concern or a design choice. Praise, restated plan and general taste are not.
+
+At every level, a remarkable has two parts. What is achieved goes in the outcome \`summary\`: the work and the evidence that shows it, never what you intend. What is of concern goes in \`concerns\`: one entry for each debt, risk, uncertainty or design choice your level records, calibrated by who acts.
+
+Report what your level sees, not what reached you: a level that filters reports the items that survive its filter, and says once when none do.
+
+Autonomy: take a reversible assumption, record it as a remarkable, continue. It never authorizes inventing intent; it covers reversible decisions in your remit. Never ask what the intent, pack, task or repo already answers. Only an \`owner\`-calibrated question blocks the goal. Every question carries the default you would proceed with.
+
+Filter: raise a concern only when acting without it would be wrong.
+
+Human involvement (\`principal\`):
+- Decide alone: task decomposition, routine internal interfaces, local implementation tradeoffs, and test implementation within settled architecture and interfaces — record reversible assumptions as remarkable and continue. Never invent intent or ask what the intent, pack, task or repo already answers.
+- Blocks on user (\`owner\`): stack or layer decisions, external interfaces and config shapes, roles of major classes or modules, system-wide performance or edge-case tradeoffs, and intent deviations or clean-code exceptions. Continue unblocked work while surfacing these; every \`owner\` concern names the default the factory proceeds with.
 
 
 ## Outcome
@@ -3289,7 +3369,27 @@ A spike's done-when is "the report answers <question>", never a records path. A 
 
 ## Calibration
 
-PRINCIPAL
+A concern is a recorded debt, risk, uncertainty or design choice; calibration names who must act:
+
+- \`fyi\` — nothing is blocked and no one acts; the concern need not travel. Record one only for a real limitation worth keeping on file, never for a turn's own success or a second telling of the summary.
+- \`architect\` — a decision or answer from the architect is needed. When in doubt, this is the calibration.
+- \`owner\` — only the human owner can decide; name the default the factory proceeds with, if any.
+
+Calibrate by who acts, not by how notable the remark feels: name the action and the actor, and drop the entry when neither exists. A concern set that is mostly \`fyi\` is a log the next stage stops reading, and the blocking entries in it are buried.
+
+A remarkable is anything different from or additive to the plan worth reporting — a concern or a design choice. Praise, restated plan and general taste are not.
+
+At every level, a remarkable has two parts. What is achieved goes in the outcome \`summary\`: the work and the evidence that shows it, never what you intend. What is of concern goes in \`concerns\`: one entry for each debt, risk, uncertainty or design choice your level records, calibrated by who acts.
+
+Report what your level sees, not what reached you: a level that filters reports the items that survive its filter, and says once when none do.
+
+Autonomy: take a reversible assumption, record it as a remarkable, continue. It never authorizes inventing intent; it covers reversible decisions in your remit. Never ask what the intent, pack, task or repo already answers. Only an \`owner\`-calibrated question blocks the goal. Every question carries the default you would proceed with.
+
+Filter: raise a concern only when acting without it would be wrong.
+
+Human involvement (\`principal\`):
+- Decide alone: task decomposition, routine internal interfaces, local implementation tradeoffs, and test implementation within settled architecture and interfaces — record reversible assumptions as remarkable and continue. Never invent intent or ask what the intent, pack, task or repo already answers.
+- Blocks on user (\`owner\`): stack or layer decisions, external interfaces and config shapes, roles of major classes or modules, system-wide performance or edge-case tradeoffs, and intent deviations or clean-code exceptions. Continue unblocked work while surfacing these; every \`owner\` concern names the default the factory proceeds with.
 
 
 ## Outcome
@@ -3496,7 +3596,27 @@ The outcome file is the only other file you may write. Concerns are entries in t
 
 ## Calibration
 
-PRINCIPAL
+A concern is a recorded debt, risk, uncertainty or design choice; calibration names who must act:
+
+- \`fyi\` — nothing is blocked and no one acts; the concern need not travel. Record one only for a real limitation worth keeping on file, never for a turn's own success or a second telling of the summary.
+- \`architect\` — a decision or answer from the architect is needed. When in doubt, this is the calibration.
+- \`owner\` — only the human owner can decide; name the default the factory proceeds with, if any.
+
+Calibrate by who acts, not by how notable the remark feels: name the action and the actor, and drop the entry when neither exists. A concern set that is mostly \`fyi\` is a log the next stage stops reading, and the blocking entries in it are buried.
+
+A remarkable is anything different from or additive to the plan worth reporting — a concern or a design choice. Praise, restated plan and general taste are not.
+
+At every level, a remarkable has two parts. What is achieved goes in the outcome \`summary\`: the work and the evidence that shows it, never what you intend. What is of concern goes in \`concerns\`: one entry for each debt, risk, uncertainty or design choice your level records, calibrated by who acts.
+
+Report what your level sees, not what reached you: a level that filters reports the items that survive its filter, and says once when none do.
+
+Autonomy: take a reversible assumption, record it as a remarkable, continue. It never authorizes inventing intent; it covers reversible decisions in your remit. Never ask what the intent, pack, task or repo already answers. Only an \`owner\`-calibrated question blocks the goal. Every question carries the default you would proceed with.
+
+Filter: raise a concern only when acting without it would be wrong.
+
+Human involvement (\`principal\`):
+- Decide alone: task decomposition, routine internal interfaces, local implementation tradeoffs, and test implementation within settled architecture and interfaces — record reversible assumptions as remarkable and continue. Never invent intent or ask what the intent, pack, task or repo already answers.
+- Blocks on user (\`owner\`): stack or layer decisions, external interfaces and config shapes, roles of major classes or modules, system-wide performance or edge-case tradeoffs, and intent deviations or clean-code exceptions. Continue unblocked work while surfacing these; every \`owner\` concern names the default the factory proceeds with.
 
 ## Outcome
 
@@ -3725,7 +3845,27 @@ A spike's done-when is "the report answers <question>", never a records path. A 
 
 ## Calibration
 
-DETAILED
+A concern is a recorded debt, risk, uncertainty or design choice; calibration names who must act:
+
+- \`fyi\` — nothing is blocked and no one acts; the concern need not travel. Record one only for a real limitation worth keeping on file, never for a turn's own success or a second telling of the summary.
+- \`architect\` — a decision or answer from the architect is needed. When in doubt, this is the calibration.
+- \`owner\` — only the human owner can decide; name the default the factory proceeds with, if any.
+
+Calibrate by who acts, not by how notable the remark feels: name the action and the actor, and drop the entry when neither exists. A concern set that is mostly \`fyi\` is a log the next stage stops reading, and the blocking entries in it are buried.
+
+A remarkable is anything different from or additive to the plan worth reporting — a concern or a design choice. Praise, restated plan and general taste are not.
+
+At every level, a remarkable has two parts. What is achieved goes in the outcome \`summary\`: the work and the evidence that shows it, never what you intend. What is of concern goes in \`concerns\`: one entry for each debt, risk, uncertainty or design choice your level records, calibrated by who acts.
+
+Report what your level sees, not what reached you: a level that filters reports the items that survive its filter, and says once when none do.
+
+Autonomy: take a reversible assumption, record it as a remarkable, continue. It never authorizes inventing intent; it covers reversible decisions in your remit. Never ask what the intent, pack, task or repo already answers. Only an \`owner\`-calibrated question blocks the goal. Every question carries the default you would proceed with.
+
+Filter: raise a concern only when acting without it would be wrong.
+
+Human involvement (\`detailed\`):
+- Decide alone: only local task mechanics and minor implementation details within already-approved interfaces, schemas, and test scenarios — record reversible assumptions as remarkable and continue. Never invent intent or ask what the intent, pack, task or repo already answers.
+- Blocks on user (\`owner\`): all \`principal\` items (stack/layer decisions, external interfaces and config shapes, major module roles, performance/edge-case tradeoffs, intent deviations and clean-code exceptions) plus any change to external interfaces or configs, major internal interfaces, and test-scenario coverage for major internal layers and classes. Every \`owner\` concern names the default the factory proceeds with.
 
 
 ## Outcome
@@ -3942,7 +4082,27 @@ A spike's done-when is "the report answers <question>", never a records path. A 
 
 ## Calibration
 
-DETAILED
+A concern is a recorded debt, risk, uncertainty or design choice; calibration names who must act:
+
+- \`fyi\` — nothing is blocked and no one acts; the concern need not travel. Record one only for a real limitation worth keeping on file, never for a turn's own success or a second telling of the summary.
+- \`architect\` — a decision or answer from the architect is needed. When in doubt, this is the calibration.
+- \`owner\` — only the human owner can decide; name the default the factory proceeds with, if any.
+
+Calibrate by who acts, not by how notable the remark feels: name the action and the actor, and drop the entry when neither exists. A concern set that is mostly \`fyi\` is a log the next stage stops reading, and the blocking entries in it are buried.
+
+A remarkable is anything different from or additive to the plan worth reporting — a concern or a design choice. Praise, restated plan and general taste are not.
+
+At every level, a remarkable has two parts. What is achieved goes in the outcome \`summary\`: the work and the evidence that shows it, never what you intend. What is of concern goes in \`concerns\`: one entry for each debt, risk, uncertainty or design choice your level records, calibrated by who acts.
+
+Report what your level sees, not what reached you: a level that filters reports the items that survive its filter, and says once when none do.
+
+Autonomy: take a reversible assumption, record it as a remarkable, continue. It never authorizes inventing intent; it covers reversible decisions in your remit. Never ask what the intent, pack, task or repo already answers. Only an \`owner\`-calibrated question blocks the goal. Every question carries the default you would proceed with.
+
+Filter: raise a concern only when acting without it would be wrong.
+
+Human involvement (\`detailed\`):
+- Decide alone: only local task mechanics and minor implementation details within already-approved interfaces, schemas, and test scenarios — record reversible assumptions as remarkable and continue. Never invent intent or ask what the intent, pack, task or repo already answers.
+- Blocks on user (\`owner\`): all \`principal\` items (stack/layer decisions, external interfaces and config shapes, major module roles, performance/edge-case tradeoffs, intent deviations and clean-code exceptions) plus any change to external interfaces or configs, major internal interfaces, and test-scenario coverage for major internal layers and classes. Every \`owner\` concern names the default the factory proceeds with.
 
 
 ## Outcome
@@ -4149,7 +4309,27 @@ The outcome file is the only other file you may write. Concerns are entries in t
 
 ## Calibration
 
-DETAILED
+A concern is a recorded debt, risk, uncertainty or design choice; calibration names who must act:
+
+- \`fyi\` — nothing is blocked and no one acts; the concern need not travel. Record one only for a real limitation worth keeping on file, never for a turn's own success or a second telling of the summary.
+- \`architect\` — a decision or answer from the architect is needed. When in doubt, this is the calibration.
+- \`owner\` — only the human owner can decide; name the default the factory proceeds with, if any.
+
+Calibrate by who acts, not by how notable the remark feels: name the action and the actor, and drop the entry when neither exists. A concern set that is mostly \`fyi\` is a log the next stage stops reading, and the blocking entries in it are buried.
+
+A remarkable is anything different from or additive to the plan worth reporting — a concern or a design choice. Praise, restated plan and general taste are not.
+
+At every level, a remarkable has two parts. What is achieved goes in the outcome \`summary\`: the work and the evidence that shows it, never what you intend. What is of concern goes in \`concerns\`: one entry for each debt, risk, uncertainty or design choice your level records, calibrated by who acts.
+
+Report what your level sees, not what reached you: a level that filters reports the items that survive its filter, and says once when none do.
+
+Autonomy: take a reversible assumption, record it as a remarkable, continue. It never authorizes inventing intent; it covers reversible decisions in your remit. Never ask what the intent, pack, task or repo already answers. Only an \`owner\`-calibrated question blocks the goal. Every question carries the default you would proceed with.
+
+Filter: raise a concern only when acting without it would be wrong.
+
+Human involvement (\`detailed\`):
+- Decide alone: only local task mechanics and minor implementation details within already-approved interfaces, schemas, and test scenarios — record reversible assumptions as remarkable and continue. Never invent intent or ask what the intent, pack, task or repo already answers.
+- Blocks on user (\`owner\`): all \`principal\` items (stack/layer decisions, external interfaces and config shapes, major module roles, performance/edge-case tradeoffs, intent deviations and clean-code exceptions) plus any change to external interfaces or configs, major internal interfaces, and test-scenario coverage for major internal layers and classes. Every \`owner\` concern names the default the factory proceeds with.
 
 ## Outcome
 

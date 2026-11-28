@@ -240,8 +240,8 @@ hierarchy:
   [Prompt overrides and the dry run](#prompt-overrides-and-the-dry-run));
   `sagaTaskCount` (default 20) is the task count past
   which the architect prompt reminds him to weigh a saga.
-- `presets` defines named calibration text; the run layer's `preset` selects
-  one.
+- `presets` defines named calibration criteria appended to the shared
+  calibration contract; the run layer's `preset` selects one.
 - `recordsGrant` names step ids whose sandboxed turns read the kernel records
   root read-only; every other turn sees no records under it.
 
@@ -409,9 +409,9 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
 - `promptsDir` names the run layer's prompt overlay directory. Prompt lookup is
   per file, most specific first: run `promptsDir`, `<repo>/.factory/prompts`,
   process `promptsDir`, shipped `prompts/`. Relative paths resolve from the
-  repo root; within a layer, declared text (`preset` calibration, process
-  `calibration`, repo `codingRules`) beats a same-named file in that layer and
-  loses to a higher layer's file.
+  repo root; within a layer, the process `calibration` and repo `codingRules`
+  text beat a same-named file in that layer and lose to a higher layer's file.
+  An active preset's `calibration` appends to the resolved calibration.
 - Every child runs on a fixed base environment; only names in `envAllowlist`
   (and an acpx entry's `options.env`) inherit from the factory.
 - `portability: [{ from, to }]` declares harness edges a session may resume
@@ -421,19 +421,21 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
 
 A prompt fragment resolves per file, most specific first:
 
-1. The run layer's `promptsDir`, with the run preset's `calibration` text
-   taking precedence over a same-named file in that layer.
+1. The run layer's `promptsDir`, resolved from the repo root. An active run
+   preset's `calibration` (when non-empty) appends to the calibration
+   resolved from all four layers, so the shared contract is written once and
+   the preset adds only its criteria.
 2. `<repo>/.factory/prompts` — the automatic shadow directory; it needs no
    config, so shadowing one template never requires a process override. The
-   repo's `codingRules` text replaces the `clean-code` partial and takes
-   precedence over a same-named file in that layer.
-3. The process config's `promptsDir`, resolved from the repo root, with the
-   process config's `calibration` text taking precedence over a same-named
-   file in that layer.
+   repo's `codingRules` text replaces the `clean-code` partial within this
+   layer.
+3. The process config's `promptsDir`, resolved from the repo root. Its
+   `calibration` text replaces the `calibration` partial within this layer.
 4. The shipped `prompts/` directory in the package.
 
 Within a layer, declared text beats a same-named file; across layers, a higher
-layer's file beats a lower layer's declared text.
+layer's file beats a lower layer's declared text; the run preset's calibration
+appends to the resolved text instead of competing with it.
 
 A fragment absent from a more specific layer falls through to the next, so a
 repo may shadow `implementer.md`, a shared partial such as `outcome.md`, or

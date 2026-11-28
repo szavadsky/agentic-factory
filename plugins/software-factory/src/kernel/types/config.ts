@@ -190,7 +190,7 @@ export interface ProcessConfig {
   calibration?: string;
   /** Process-layer prompt overlay dir; relative paths resolve from the repo root. */
   promptsDir?: string;
-  presets?: Record<string, { calibration: string }>;
+  presets?: Record<string, { calibration?: string }>;
 }
 
 /** One fallback tier: another alias's whole ladder, or a model with its own effort (never inherited). */
