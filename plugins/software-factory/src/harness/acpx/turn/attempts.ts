@@ -108,6 +108,7 @@ export async function createSession(
     [...context.base, "sessions", "new", "--name", context.name],
     context.req.cwd,
     context.req.signal,
+    context.sandbox,
   );
   return failure ? setupOutcome(context, failure, canRetryDeNovo) : undefined;
 }
@@ -136,6 +137,7 @@ export async function applyEffort(
     set,
     context.req.cwd,
     context.req.signal,
+    context.sandbox,
   );
   return failure ? setupOutcome(context, failure, canRetryDeNovo) : undefined;
 }
@@ -221,6 +223,7 @@ export async function measureUsage(
     context.config,
     session,
     context.req.signal,
+    context.sandbox,
   );
   if (!cumulative) return { ...unchanged, usageMeasured: false };
   const previous = resumed ? context.req.session?.cumulativeUsage : undefined;
@@ -263,6 +266,7 @@ export async function runPromptPhase(
     ),
     context.req.signal,
     context.name,
+    context.sandbox,
   );
   if (processResult.transcriptError) {
     throw new Error(

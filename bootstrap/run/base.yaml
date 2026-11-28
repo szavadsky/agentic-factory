@@ -141,9 +141,9 @@ worktreeRoot: ~/.local/share/factory/worktrees
 
 lsp: true
 
-# One process-level sandbox for every child this run starts. Machine paths are
-# operator-specific, so the example stays commented: bind the checkout,
-# worktreeRoot, sessions.dir and TMPDIR writable, and keep model APIs reachable.
+# Base sandbox wrapper applied per turn to harness spawns (git and gates run
+# unwrapped; turnSandbox appends cwd, outcome dir, addDirs, sessionDir, TMPDIR
+# and per-harness state dirs, never recordsRoot).
 # sandbox:
 #   binary: /usr/bin/bwrap
 #   args:
@@ -157,6 +157,3 @@ lsp: true
 #     - --unshare-all
 #     - --share-net
 #     - --die-with-parent
-#     - --bind
-#     - /home/operator/.local/share/factory/worktrees
-#     - /home/operator/.local/share/factory/worktrees

@@ -1,11 +1,13 @@
 /** The acpx turn run: attempt loop and its outcome. */
 
+import path from "node:path";
 import type {
   AdapterTurnResult,
   ModelRef,
   Stop,
   TurnRequest,
 } from "../../types.js";
+import { acpxTurnSandbox } from "../sandbox.js";
 import type { AcpxRuntime, AcpxTurnContext, AttemptOutcome } from "./types.js";
 import {
   applyEffort,
@@ -98,6 +100,17 @@ export async function runAcpxTurn(
   const resume = resumeId(runtime, req);
   const globals = acpxGlobalArgs(config, req.cwd);
   const selection = acpxAgentSelection(config);
+  const outcomeDir = req.outcomePath
+    ? path.dirname(path.resolve(req.cwd, req.outcomePath))
+    : "";
+  const opaqueAddDirs = Array.isArray(
+    (req.opaque as { addDirs?: unknown } | undefined)?.addDirs,
+  )
+    ? ((req.opaque as { addDirs: unknown[] }).addDirs.filter(
+        (dir): dir is string => typeof dir === "string",
+      ) as string[])
+    : [];
+  const extraRw = [...(req.addDirs ?? []), ...opaqueAddDirs];
   const context: AcpxTurnContext = {
     runtime,
     config,
@@ -110,6 +123,7 @@ export async function runAcpxTurn(
     resume,
     name: resume ?? freshName(runtime),
     attempts: [],
+    sandbox: acpxTurnSandbox(runtime, config, req.cwd, outcomeDir, extraRw),
   };
 
   // A resumed record may be gone (TTL, `sessions close`); acpx then answers

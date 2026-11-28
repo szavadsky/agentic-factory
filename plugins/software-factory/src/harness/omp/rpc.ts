@@ -53,7 +53,7 @@ export class OmpRpc {
   constructor(opts: OmpRpcOptions) {
     this.opts = opts;
     this.maxStderrBytes = opts.maxStderrBytes ?? 64 * 1024;
-    const command = sandboxedSpec(opts.binary, opts.args);
+    const command = sandboxedSpec(opts.binary, opts.args, opts.sandbox);
     this.child = spawn(command.executable, command.args, {
       cwd: opts.cwd,
       detached: true,

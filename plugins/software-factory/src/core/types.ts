@@ -28,12 +28,37 @@ export interface ProcessResult {
 }
 
 /**
- * One process-level wrapper for a whole run. `args` are the wrapper's own
- * flags (for bwrap: namespace and bind arguments); the wrapped command
- * follows a `--` separator, so a wrapper that takes its program after `--`
- * accepts every child the run starts.
+ * One sandbox wrapper: `binary` plus its leading flags (for bwrap: namespace
+ * and mount arguments). The wrapped command follows `--`.
  */
 export interface SandboxCommand {
   binary: string;
   args: readonly string[];
+}
+
+/** Host directories one sandboxed harness spawn needs read-write. */
+export interface TurnSandbox {
+  cwd: string;
+  outcomeDir: string;
+  sessionDir: string;
+  extraRw: readonly string[];
+}
+
+/** Options one `runProcess` invocation accepts. */
+export interface RunProcessOptions {
+  cmd: string | string[];
+  cwd: string;
+  /** Names the run config allows this child to inherit; `env` values land regardless. */
+  envAllowlist?: readonly string[];
+  env?: Record<string, string>;
+  timeoutSec?: number;
+  maxOutputBytes?: number;
+  /** Written then closed; without it stdin closes at once. */
+  stdin?: string;
+  /** Aborts the child (group SIGTERM, then SIGKILL) and resolves with `aborted`. */
+  signal?: AbortSignal;
+  /** Receives the child's pid once its process group exists; not on spawn failure. */
+  onSpawn?: (pid: number) => void;
+  /** Per-spawn sandbox wrapper; absent means unwrapped. */
+  sandbox?: SandboxCommand;
 }

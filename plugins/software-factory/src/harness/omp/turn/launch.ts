@@ -74,6 +74,8 @@ export function turnArgs(
     );
   }
   const addDirs = new Set<string>(opaque.addDirs ?? []);
+  for (const dir of req.addDirs ?? [])
+    addOutcomeDir(addDirs, req.cwd, path.join(dir, "_"));
   if (req.outcomePath) addOutcomeDir(addDirs, req.cwd, req.outcomePath);
   for (const dir of addDirs) extraArgs.push("--add-dir", dir);
   if (opaque.agents !== undefined && opaque.agents.length > 0) {
@@ -111,6 +113,11 @@ export async function launchTurnRpc(
   if (resume && req.session?.dir && fs.existsSync(req.session.dir)) {
     resumeDir = req.session.dir;
   }
+  const opaque = (req.opaque ?? {}) as OmpTurnOpaque;
+  const outcomeDir = req.outcomePath
+    ? path.dirname(path.resolve(req.cwd, req.outcomePath))
+    : "";
+  const extraDirs = [...(req.addDirs ?? []), ...(opaque.addDirs ?? [])];
   try {
     const rpc = await runtime.launch(
       model,
@@ -119,6 +126,10 @@ export async function launchTurnRpc(
       resumeDir,
       resumeId,
       extraArgs,
+      runtime.sandboxFor(req.cwd, outcomeDir, [
+        ...extraDirs,
+        ...(resumeDir !== dirs.sessions ? [resumeDir] : []),
+      ]),
     );
     return { rpc, attempts, resumeDir };
   } catch (error) {
@@ -140,6 +151,7 @@ export async function launchTurnRpc(
         dirs.sessions,
         undefined,
         extraArgs,
+        runtime.sandboxFor(req.cwd, outcomeDir, extraDirs),
       );
       return { rpc, attempts, resumeDir: dirs.sessions };
     } catch (retryError) {

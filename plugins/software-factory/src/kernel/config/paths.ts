@@ -5,6 +5,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { z } from "zod";
+import { expandHome } from "../../core/env.js";
+export { expandHome } from "../../core/env.js";
 import type {
   ArtifactBackendConfig,
   ArtifactLocation,
@@ -14,13 +16,6 @@ import type {
   Limits,
 } from "../types.js";
 import { DEFAULT_PARK_AMENDS, limitsSchema } from "./run-schema.js";
-
-export function expandHome(value: string): string {
-  if (value === "~") return os.homedir();
-  if (value.startsWith("~/") || value.startsWith("~\\"))
-    return path.join(os.homedir(), value.slice(2));
-  return value;
-}
 
 function fromRoot(root: string, value: string): string {
   return path.resolve(root, expandHome(value));

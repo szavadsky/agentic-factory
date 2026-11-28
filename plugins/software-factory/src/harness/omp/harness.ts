@@ -111,6 +111,11 @@ export class OmpHarness implements Harness {
       home,
       ref.id,
       [],
+      this.runtime.sandboxFor(
+        ref.cwd,
+        "",
+        home !== dirs.sessions ? [home] : [],
+      ),
     );
     try {
       const response = await rpc.request("compact", {}, 180_000);

@@ -200,7 +200,7 @@ export const harnessEntrySchema = z
     "acpx compaction enabled needs acpx.compact: true",
   );
 
-/** The whole-run process wrapper; `args` precede the command after `--`. */
+/** Base sandbox wrapper for harness spawns; per-turn binds follow before `--`. */
 export const sandboxSchema = z
   .object({
     binary: z.string().min(1),
@@ -267,7 +267,7 @@ export const limitsSchema = z
 export const runConfigSchema = z
   .object({
     aliases: z.record(z.string(), aliasSchema).default({}),
-    /** One process-level wrapper for every child this run starts. */
+    /** Base sandbox wrapper applied per turn to harness spawns; git and gates run unwrapped. */
     sandbox: sandboxSchema.optional(),
     /** Harness id -> adapter binding; a harness id is a config name. */
     harnesses: z.record(z.string(), harnessEntrySchema).default({}),

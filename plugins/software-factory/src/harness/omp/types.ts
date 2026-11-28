@@ -1,3 +1,4 @@
+import type { SandboxCommand } from "../../core/sandbox.js";
 import type { RetryPolicy } from "../fallback.js";
 import type { CacheTtl, ModelRef, Usage } from "../types.js";
 
@@ -120,6 +121,8 @@ export interface OmpRpcOptions {
   cwd: string;
   /** Names the run config allows this child to inherit. */
   envAllowlist?: readonly string[];
+  /** Per-spawn sandbox wrapper; absent runs unwrapped. */
+  sandbox?: SandboxCommand;
   /** Called for every retained frame; used for idle timers and usage fallback. */
   onFrame?: (frame: any) => void;
   maxStderrBytes?: number;
@@ -153,6 +156,8 @@ export interface OmpHarnessOptions {
   options?: Record<string, unknown>;
   /** Run-config names this harness's children may inherit on top of the base set. */
   envAllowlist?: readonly string[];
+  /** Base sandbox profile; wrapped per turn via `turnSandbox`. */
+  sandbox?: SandboxCommand;
   readyTimeoutMs?: number;
   /**
    * Canonical artifact LSP config. When set, each turn installs it into the

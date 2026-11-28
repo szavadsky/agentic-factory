@@ -3,6 +3,7 @@
  * builds harnesses for it, and the result it stops with. The launch modules
  * share these types; `launch.ts` re-exports them as the public face.
  */
+import type { SandboxCommand } from "../core/sandbox.js";
 import type { CacheTtl, Harness, ModelRef } from "../harness/types.js";
 import type { PriceSource } from "./openrouter.js";
 import type { ModelCatalog } from "./preflight.js";
@@ -29,6 +30,8 @@ export interface HarnessFactoryContext {
   envAllowlist?: readonly string[];
   /** Artifact LSP enabled by the run config: the canonical config each omp turn installs. */
   lsp?: { config: string };
+  /** Base sandbox profile; adapters derive per-turn binds via `turnSandbox`. */
+  sandbox?: SandboxCommand;
 }
 
 export type HarnessFactory = (

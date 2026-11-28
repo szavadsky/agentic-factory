@@ -251,7 +251,7 @@ export interface HarnessConfig {
 
 export interface RunConfig {
   aliases: Record<string, AliasConfig>;
-  /** One predefined process-level wrapper every child of this run starts in. */
+  /** Base sandbox wrapper applied per turn to harness spawns; git and gates run unwrapped. */
   sandbox?: SandboxCommand;
   /** Harness id -> adapter binding, binary override or opaque options. */
   harnesses?: Record<string, HarnessConfig>;

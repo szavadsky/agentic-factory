@@ -167,6 +167,7 @@ function runtimeOf(opts: AcpxHarnessOptions): AcpxRuntime {
     command: resolveAcpxCommand(opts.binary),
     sessionDir: path.resolve(opts.sessionDir),
     envAllowlist: opts.envAllowlist,
+    sandbox: opts.sandbox,
     retention: opts.retention,
     activePids: new Map<string, number>(),
     // The entry's opaque options win over the structured block; the adapter

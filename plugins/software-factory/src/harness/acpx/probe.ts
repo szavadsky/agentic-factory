@@ -8,6 +8,7 @@ import type { AuthProbe, ModelProbe, ModelRef } from "../types.js";
 import type { AcpxRunConfig } from "./config.js";
 import { classifyErrorText } from "./classify.js";
 import { acpxModel } from "./model.js";
+import { acpxTurnSandbox } from "./sandbox.js";
 import {
   acpxAgentSelection,
   acpxGlobalArgs,
@@ -41,6 +42,7 @@ async function runProbeCommand(
     cwd,
     envAllowlist: runtime.envAllowlist,
     env: config.env,
+    sandbox: acpxTurnSandbox(runtime, config, cwd),
     timeoutSec,
     maxOutputBytes: MAX_OUTPUT_BYTES,
   });

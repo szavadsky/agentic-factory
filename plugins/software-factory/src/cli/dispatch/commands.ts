@@ -99,7 +99,11 @@ async function runCommand(parsed: ParsedArgs, deps: CliDeps): Promise<number> {
     modelCatalog:
       deps.modelCatalog ??
       (needCatalog
-        ? createRealModelCatalog(binaries, runSettings?.envAllowlist)
+        ? createRealModelCatalog(
+            binaries,
+            runSettings?.envAllowlist,
+            runSettings?.sandbox,
+          )
         : undefined),
     binaries,
     signals: deps.signals,

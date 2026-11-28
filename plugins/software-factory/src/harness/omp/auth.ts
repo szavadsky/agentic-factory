@@ -43,6 +43,7 @@ async function tokenProbe(
     ],
     cwd: os.tmpdir(),
     envAllowlist: runtime.envAllowlist,
+    sandbox: runtime.sandboxFor(os.tmpdir()),
     timeoutSec: PROBE_TIMEOUT_SEC,
     maxOutputBytes: 64 * 1024,
   });
@@ -84,6 +85,7 @@ async function promptProbe(
     ],
     cwd: os.tmpdir(),
     envAllowlist: runtime.envAllowlist,
+    sandbox: runtime.sandboxFor(os.tmpdir()),
     timeoutSec: PROBE_TIMEOUT_SEC,
     maxOutputBytes: 1024 * 1024,
   });

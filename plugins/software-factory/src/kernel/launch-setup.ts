@@ -9,7 +9,6 @@ import os from "node:os";
 import path from "node:path";
 import { acquireRunLock, type RunLockHandle } from "../cli/lock.js";
 import { Repo } from "../core/git/repo.js";
-import { runInSandbox } from "../core/sandbox.js";
 import { logger } from "../core/logger.js";
 import type { Harness } from "../harness/types.js";
 import { artifactLspConfigPath } from "./artifact-lsp.js";
@@ -149,6 +148,7 @@ async function buildHarnesses(
     ...(configs.run.lsp
       ? { lsp: { config: artifactLspConfigPath(setup.paths.goalDir) } }
       : {}),
+    ...(configs.run.sandbox ? { sandbox: configs.run.sandbox } : {}),
   });
 }
 
@@ -253,10 +253,10 @@ export async function prepareLaunch(
   const files = setup.configs.files ?? configFilePaths(setup.repoRoot);
   const sandboxProblems = sandboxFindings(setup.configs, files.run);
   if (sandboxProblems.length > 0) throw new PreflightError(sandboxProblems);
-  return runInSandbox(setup.configs.run.sandbox, () => prepareRun(opts, setup));
+  return prepareRun(opts, setup);
 }
 
-/** Pre-flight and launch setup, inside the sandbox once its binary is present. */
+/** Pre-flight and launch setup; harness probes run through the configured sandbox. */
 async function prepareRun(
   opts: RunGoalOptions,
   setup: LaunchSetup,

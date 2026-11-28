@@ -215,6 +215,8 @@ export interface TurnRequest {
   pool?: PoolLatch;
   /** Where a harness without native structured output expects the agent to write its outcome. */
   outcomePath?: string;
+  /** Extra host directories outside `cwd` the turn needs read-write (e.g. artifact goalDir). */
+  addDirs?: string[];
   timeouts: { idleMs: number; wallMs: number };
   /**
    * Cancellation from the kernel (the wall bound fired). Adapters kill their

@@ -7,7 +7,6 @@
 import { writeArtifactLsp } from "./artifact-lsp.js";
 import { formatCause, makeCause } from "./cause.js";
 import { derive } from "./derive.js";
-import { runInSandbox } from "../core/sandbox.js";
 import {
   hasStopFile,
   launchStopOrBound,
@@ -160,12 +159,10 @@ async function launchResult(
  */
 export async function runGoal(opts: RunGoalOptions): Promise<LaunchResult> {
   const prepared = await prepareLaunch(opts);
-  return runInSandbox(prepared.setup.configs.run.sandbox, () =>
-    runPreparedLaunch(opts, prepared),
-  );
+  return runPreparedLaunch(opts, prepared);
 }
 
-/** The launch body; every child it starts inherits the configured wrapper. */
+/** The launch body; harness spawns wrap per turn while git and gates run unwrapped. */
 async function runPreparedLaunch(
   opts: RunGoalOptions,
   prepared: PreparedLaunch,

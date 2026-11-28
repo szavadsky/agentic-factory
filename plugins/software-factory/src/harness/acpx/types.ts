@@ -1,3 +1,4 @@
+import type { SandboxCommand } from "../../core/sandbox.js";
 import type { RetryPolicy } from "../fallback.js";
 import type { CacheTtl, Usage } from "../types.js";
 import type { AcpxConfig } from "./config.js";
@@ -15,6 +16,8 @@ export interface AcpxHarnessOptions {
   options?: Record<string, unknown>;
   /** Run-config names this harness's children may inherit on top of the base set. */
   envAllowlist?: readonly string[];
+  /** Base sandbox profile; wrapped per turn via `turnSandbox`. */
+  sandbox?: SandboxCommand;
   retry?: Partial<RetryPolicy>;
   /** Provider cache TTL from `sessions.retention`; stamps every session this adapter returns. No default. */
   retention: CacheTtl;

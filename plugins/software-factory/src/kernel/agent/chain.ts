@@ -1,5 +1,6 @@
 /** Pack measurement, fallback chains and opaque-turn delivery. */
 
+import path from "node:path";
 import { git } from "../../core/git/exec.js";
 import type {
   PoolLatch,
@@ -169,6 +170,21 @@ function tierPool(
   };
 }
 
+/** Goal-checkout turns (boundary, PM, ingestion) write artifacts into `goalDir`. */
+function goalCheckoutAddDirs(
+  runtime: KernelRuntime,
+  cwd: string,
+): string[] | undefined {
+  if (path.resolve(cwd) !== path.resolve(runtime.paths.goalCheckout)) {
+    return undefined;
+  }
+  const goalDir = path.resolve(runtime.store.goalDir);
+  const rel = path.relative(path.resolve(cwd), goalDir);
+  return rel !== "" && (rel.startsWith("..") || path.isAbsolute(rel))
+    ? [goalDir]
+    : undefined;
+}
+
 /** One tier runs one harness call; a session crosses only when portable. */
 async function runChainTier(
   runtime: KernelRuntime,
@@ -180,6 +196,7 @@ async function runChainTier(
   outcomePath: string,
   timeouts: { idleMs: number; wallMs: number },
 ): Promise<TurnResult> {
+  const addDirs = goalCheckoutAddDirs(runtime, spec.cwd);
   return turnWithTimeout(tier.harness, {
     model: tier.model,
     ...(tier.effort ? { effort: tier.effort } : {}),
@@ -190,6 +207,7 @@ async function runChainTier(
       ? { session: current }
       : {}),
     outcomePath,
+    ...(addDirs ? { addDirs } : {}),
     timeouts,
     opaque: turnOpaque(tier.opaque, spec.opaque),
     pool: tierPool(runtime, tier, call),

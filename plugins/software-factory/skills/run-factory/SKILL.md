@@ -33,9 +33,10 @@ Three layers, merged and validated with one report naming file and key:
   `.factory/run.yaml`; `--run-config` or `FACTORY_RUN_CONFIG` selects another.
 - Worktree and session roots belong to the run layer and must be outside the
   repo; pre-flight refuses a root inside it.
-- The whole factory is assumed to run inside a sandbox:
-  [sandbox.md](sandbox.md). A run config's `sandbox` block wraps every child
-  in one process-level wrapper and pre-flight checks its binary.
+- Harness turns can run inside a per-turn sandbox: [sandbox.md](sandbox.md). A
+  run config's `sandbox` block wraps harness spawns (pre-flight probes included)
+  with per-turn writable binds while leaving `git` and gates unwrapped;
+  pre-flight checks its binary.
 
 ## 3. Launch
 

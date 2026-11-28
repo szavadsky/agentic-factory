@@ -9,6 +9,8 @@
  * what the child inherits.
  */
 
+import os from "node:os";
+import path from "node:path";
 import type { ChildEnvOptions } from "./types.js";
 
 export type { ChildEnvOptions } from "./types.js";
@@ -76,4 +78,12 @@ export function envOr(
 ): string {
   const value = env[name];
   return value === undefined || value === "" ? fallback : value;
+}
+
+/** Expands a leading `~` or `~/` to the current user's home directory. */
+export function expandHome(value: string): string {
+  if (value === "~") return os.homedir();
+  if (value.startsWith("~/") || value.startsWith("~\\"))
+    return path.join(os.homedir(), value.slice(2));
+  return value;
 }

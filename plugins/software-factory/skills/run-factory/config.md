@@ -369,12 +369,13 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   a stale mapping stays unpriced. A resumed turn whose harness did not split
   the cache prices its input at the cached rate, the unreported split being the
   cached prefix.
-- `sandbox` names one process-level wrapper for every child the run starts,
-  pre-flight included (`binary`, plus `args` passed before `--` and the child's
-  argv). Pre-flight refuses a missing binary; a run without the block behaves
-  as before. Bind the repo, `worktreeRoot`, `sessions.dir` and `TMPDIR`
-  writable, plus per-harness state directories (`~/.omp`, `~/.acpx`, an agent's
-  own); see [sandbox.md](sandbox.md).
+- `sandbox` names one base wrapper for harness spawns (`binary`, plus `args`
+  before per-turn `--bind` mounts and `--`). Pre-flight checks its binary and
+  runs harness probes through the same profile; `git` and gates run unwrapped,
+  and `turnSandbox` derives writable binds for the turn (`cwd`, outcome dir,
+  `addDirs`, `sessions.dir`, `TMPDIR` and per-harness state directories such as
+  `~/.omp` and `~/.acpx`), never binding `records.dir`. A run without the block
+  behaves as before; see [sandbox.md](sandbox.md).
 - `worktreeRoot` defaults to `../.factory-worktrees/<repo-id>` beside the
   checkout; `sessions.dir` defaults to `<worktreeRoot>/.sessions`; `records.dir`
   defaults to `<worktreeRoot>/.records`. All three must stay outside the repo
