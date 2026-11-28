@@ -43,8 +43,9 @@ import type { StepRecord } from "./types.js";
 import {
   containmentViolation,
   headSha,
+  headTreeTuple,
   resetWorktreeToCommit,
-  treeSha,
+  taskTreeTuple,
 } from "./worktree.js";
 
 /** The prompt vars: the step's facts, the resolve ask, the range and the last-call lines. */
@@ -431,7 +432,11 @@ async function pendingMergeLanded(run: StepRun): Promise<boolean> {
 
 async function recordPendingAdvance(run: StepRun): Promise<void> {
   const commit = await headSha(run.ensured.path);
-  const tree = await treeSha(run.ensured.path);
+  const tree = await taskTreeTuple(
+    run.runtime,
+    run.task.slug,
+    run.ensured.path,
+  );
   const needsHeadTree =
     run.resolveIsCreation ||
     run.resolveIsFirstTurn ||
@@ -442,12 +447,7 @@ async function recordPendingAdvance(run: StepRun): Promise<void> {
         rec.endedAt,
     );
   const headTree = needsHeadTree
-    ? (
-        await git(run.runtime.paths.repoRoot, [
-          "rev-parse",
-          `${run.pendingResolve!.head}^{tree}`,
-        ])
-      ).stdout.trim()
+    ? await headTreeTuple(run.runtime, run.pendingResolve!.head)
     : undefined;
   await recordBaseAdvance(
     run.runtime,

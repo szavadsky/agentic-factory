@@ -2,7 +2,6 @@
 
 import { ensureWorktreeSetup } from "../../core/checks/setup.js";
 import type { CheckResult } from "../../core/checks/types.js";
-import { git } from "../../core/git/exec.js";
 import { preexistingRed, recordedBaseGates } from "../baseline.js";
 import { makeCause } from "../cause.js";
 import { CLEANLINESS_CHECK } from "../cleanliness.js";
@@ -31,10 +30,11 @@ import type {
 import { bySeq } from "../record.js";
 import {
   headSha,
+  headTreeTuple,
   integrationHead,
+  mergeTreeTuple,
   removeMergeScratch,
   resetMergeScratch,
-  treeSha,
 } from "../worktree.js";
 import {
   failMerge,
@@ -173,7 +173,7 @@ async function mergeChecks(
   preexisting: ReadonlySet<string>,
   keptLand: boolean,
 ): Promise<MergeChecksOutcome> {
-  const mergedTree = await treeSha(scratch);
+  const mergedTree = await mergeTreeTuple(runtime, scratch);
   const judged = judgedMergeChecks(records, task.slug, mergedTree, preexisting);
   if (judged) return { kind: "ok", ...judged };
   const setup = await ensureWorktreeSetup({
@@ -402,9 +402,7 @@ export async function judgeGoalHead(
   records: readonly StepRecord[],
 ): Promise<GoalHeadJudgement | undefined> {
   const head = await integrationHead(runtime);
-  const tree = (
-    await git(runtime.paths.repoRoot, ["rev-parse", `${head}^{tree}`])
-  ).stdout.trim();
+  const tree = await headTreeTuple(runtime, head);
   const preexisting = preexistingRed(recordedBaseGates(records));
   const judged = judgedTree(records, tree, preexisting);
   if (judged)

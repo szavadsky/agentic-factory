@@ -24,8 +24,8 @@ import type { Cause, KernelRuntime, StepRecord, TaskFile } from "./types.js";
 import {
   headSha,
   integrationHead,
+  taskTreeTuple,
   taskWorktreesRoot,
-  treeSha,
 } from "./worktree.js";
 
 /** The park cause for actionable red checks, or undefined when every red is infra. */
@@ -127,7 +127,7 @@ export async function runTaskGates(
   preexisting: ReadonlySet<string>,
   prior: readonly StepRecord[],
 ): Promise<TaskGateRun> {
-  const tree = await treeSha(worktree);
+  const tree = await taskTreeTuple(runtime, task.slug, worktree);
   const gateCwd = taskWorktreesRoot(runtime, task.slug);
   const gate = await startChecks(runtime.store, meta);
   const reused = judgedTaskChecks(prior, meta.slug, tree, preexisting);
@@ -209,7 +209,7 @@ export async function finishCleanResolve(
     `factory: ${task.slug} merge integration head`,
   );
   const commit = committed ?? before;
-  const tree = await treeSha(worktree);
+  const tree = await taskTreeTuple(runtime, task.slug, worktree);
   await runtime.store.appendRecord(
     scriptMeta(meta.iteration, "resolve", meta),
     {

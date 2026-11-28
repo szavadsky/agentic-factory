@@ -13,7 +13,7 @@ import type {
   TaskFile,
   TaskState,
 } from "../types.js";
-import { branchExists, taskBranchName } from "../worktree.js";
+import { branchExists, branchTreeTuple, taskBranchName } from "../worktree.js";
 import { bySeq } from "../record.js";
 import { causeOf } from "./merge.js";
 import { mergeTask } from "./merge-checks.js";
@@ -94,9 +94,12 @@ async function qualifiesForKeptLand(
     if (!latest || latest.outcome?.verdict !== "approve") return false;
     if (latest.commit !== tip) return false;
   } else {
-    const tipTree = (
-      await git(runtime.paths.repoRoot, ["rev-parse", `${tip}^{tree}`])
-    ).stdout.trim();
+    const tipTree = await branchTreeTuple(
+      runtime,
+      taskBranchName(runtime, task.slug),
+      tip,
+    );
+    if (!tipTree) return false;
     const agents = ended.filter((r) => r.actor === "agent").sort(bySeq);
     if (agents.at(-1)?.commit !== tip) return false;
     const green = ended.some(

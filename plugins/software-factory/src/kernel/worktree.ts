@@ -20,6 +20,13 @@ export {
 export { sweepWorktrees } from "./worktree/sweep.js";
 export { ensureTaskWorktree, headSha } from "./worktree/task.js";
 export {
+  branchTreeTuple,
+  ensuredHeadTreeTuple,
+  headTreeTuple,
+  mergeTreeTuple,
+  taskTreeTuple,
+} from "./worktree/trees.js";
+export {
   containmentSnapshot,
   containmentViolation,
 } from "./worktree/containment-checks.js";

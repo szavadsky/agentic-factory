@@ -13,7 +13,7 @@ import type { TaskActionResult } from "./flow-state.js";
 import { openTaskWorktree } from "./flow-worktree.js";
 import { abortMerge, mergeHeadSha } from "./merge-conflict.js";
 import type { KernelRuntime, TaskFile, TaskState } from "./types.js";
-import { headSha, treeSha } from "./worktree.js";
+import { headSha, taskTreeTuple } from "./worktree.js";
 
 async function parkBaseConflict(
   runtime: KernelRuntime,
@@ -69,7 +69,7 @@ export async function runChecks(
       runtime,
       taskMeta(task, state, iteration),
       await headSha(ensured.path),
-      await treeSha(ensured.path),
+      await taskTreeTuple(runtime, task.slug, ensured.path),
     );
   }
   const prior = await runtime.store.listRecords();

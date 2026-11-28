@@ -39,10 +39,12 @@ import type {
 } from "./types.js";
 import {
   containmentSnapshot,
+  ensuredHeadTreeTuple,
   headSha,
+  headTreeTuple,
   integrationHead,
   mergeRef,
-  treeSha,
+  taskTreeTuple,
 } from "./worktree.js";
 
 interface StepDeps {
@@ -139,13 +141,12 @@ async function creationAdvance(run: StepRun): Promise<void> {
   if (run.pendingResolve) return;
   if (!(run.task.base && run.ensured.created)) return;
   const commit = await headSha(run.ensured.path);
-  const tree = await treeSha(run.ensured.path);
-  const headTree = (
-    await git(run.runtime.paths.repoRoot, [
-      "rev-parse",
-      `${run.ensured.startPoint}^{tree}`,
-    ])
-  ).stdout.trim();
+  const tree = await taskTreeTuple(
+    run.runtime,
+    run.task.slug,
+    run.ensured.path,
+  );
+  const headTree = await ensuredHeadTreeTuple(run.runtime, run.ensured);
   await recordBaseAdvance(
     run.runtime,
     taskMeta(run.task, run.state, run.iteration),
@@ -202,14 +203,12 @@ async function advanceKeptBranch(
   // record the post-advance tree and the head's, so derive can tell kept work
   // from a no-progress turn even when the advance moved nothing.
   if (moved || run.state.turns === 0) {
-    const headTree = (
-      await git(run.runtime.paths.repoRoot, ["rev-parse", `${head}^{tree}`])
-    ).stdout.trim();
+    const headTree = await headTreeTuple(run.runtime, head);
     await recordBaseAdvance(
       run.runtime,
       taskMeta(task, run.state, run.iteration),
       await headSha(ensured.path),
-      await treeSha(ensured.path),
+      await taskTreeTuple(run.runtime, task.slug, ensured.path),
       headTree,
     );
   }
