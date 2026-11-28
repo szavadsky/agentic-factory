@@ -28,7 +28,6 @@ import type {
   TaskFile,
   TaskState,
 } from "../types.js";
-import { bySeq } from "../record.js";
 import {
   headTreeTuple,
   integrationHead,
@@ -49,12 +48,7 @@ import {
   rollbackRefMoves,
   squashTaskBranches,
 } from "./landing.js";
-import type {
-  GoalHeadJudgement,
-  MergeOptions,
-  MergePlan,
-  MergeResult,
-} from "./types.js";
+import type { GoalHeadJudgement, MergePlan, MergeResult } from "./types.js";
 
 /** The recorded green run for this tree, when the merge may reuse it. */
 function judgedMergeChecks(
@@ -108,7 +102,6 @@ async function settleMergeChecks(
   gateCwd: string,
   mergedTree: string,
   preexisting: ReadonlySet<string>,
-  keptLand: boolean,
 ): Promise<MergeChecksOutcome> {
   const meta = {
     iteration,
@@ -127,7 +120,6 @@ async function settleMergeChecks(
     mergedTree,
     ran,
     preexisting,
-    keptLand,
   );
   const adjudicated = await adjudicateInfraChecks(
     runtime,
@@ -180,7 +172,6 @@ async function mergeChecks(
   landing: MergePlan,
   records: StepRecord[],
   preexisting: ReadonlySet<string>,
-  keptLand: boolean,
 ): Promise<MergeChecksOutcome> {
   const scratchByRepo = new Map(landing.scratches);
   const mergedTree = await mergeTreeTuple(runtime, scratchByRepo);
@@ -210,7 +201,6 @@ async function mergeChecks(
     landing.gateCwd,
     mergedTree,
     preexisting,
-    keptLand,
   );
 }
 
@@ -293,7 +283,6 @@ export async function mergeTask(
   task: TaskFile,
   iteration: number,
   state: TaskState,
-  opts: MergeOptions = {},
 ): Promise<MergeResult> {
   return integrationExclusive(runtime, async () => {
     const round = state.round;
@@ -320,7 +309,6 @@ export async function mergeTask(
       landing,
       records,
       preexisting,
-      opts.keptLand === true,
     );
     if (checked.kind === "failed") return {};
     if (checked.kind === "infra") {
@@ -332,9 +320,9 @@ export async function mergeTask(
 }
 
 /**
- * Re-runs timed-out merge gates once (in every mode) and red kept-land gates
- * once on the same tree: a flip to green records a `gate-flake`, a repeat red
- * lands on normal adjudication, and a repeat timeout routes to the infra turn.
+ * Re-runs timed-out and actionable red merge gates once on the same tree: a
+ * flip to green records a `gate-flake`, a repeat red lands on normal
+ * adjudication, and a repeat timeout routes to the infra turn.
  */
 async function rerunMergeGates(
   runtime: KernelRuntime,
@@ -348,11 +336,10 @@ async function rerunMergeGates(
   tree: string,
   checks: CheckResult[],
   preexisting: ReadonlySet<string>,
-  keptLand: boolean,
 ): Promise<CheckResult[]> {
   const failing = newGateFailures(checks, preexisting);
   const timedOut = failing.filter(isTimeoutGate);
-  const red = keptLand ? failing.filter((check) => !isInfraCheck(check)) : [];
+  const red = failing.filter((check) => !isInfraCheck(check));
   const targets = new Set([
     ...red.map((check) => check.name),
     ...timedOut.map((check) => check.name),
