@@ -23,7 +23,7 @@ import {
   freshCounter,
   rmCounter,
   mergeOnlyGate,
-  flakeRedTwice,
+  flakeRedDispatch,
   writePlan,
   scriptContinueBoundary,
   stateOf,
@@ -393,7 +393,7 @@ function registerKeptLandPart1(): void {
       gates: [
         {
           id: "unit",
-          command: mergeOnlyGate("kept-flake", flakeRedTwice(counter)),
+          command: mergeOnlyGate("kept-flake", flakeRedDispatch(counter)),
         },
       ],
     });
@@ -413,7 +413,7 @@ function registerKeptLandPart1(): void {
       gates: [
         {
           id: "unit",
-          command: mergeOnlyGate("kept-conflict", flakeRedTwice(counter)),
+          command: mergeOnlyGate("kept-conflict", flakeRedDispatch(counter)),
         },
       ],
     });

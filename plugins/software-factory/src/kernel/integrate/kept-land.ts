@@ -231,7 +231,7 @@ async function landKeptTask(
   tip: string,
 ): Promise<"landed" | "failed"> {
   try {
-    await mergeTask(runtime, task, iteration, state, { keptLand: true });
+    await mergeTask(runtime, task, iteration, state);
   } catch (err) {
     await recordKeptLand(runtime, iteration, task, state.round, {
       ok: false,

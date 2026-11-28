@@ -363,11 +363,9 @@ async function landStewardCandidate(
     );
   }
   // The branch now carries the head; land through the queue without a second
-  // agent attempt (kept-land mode: conflict parks, red gates get one flake
+  // agent attempt (conflict parks at wave end, red gates get one flake
   // re-run). Gates are the steward's CI run.
-  const merged = await mergeTask(runtime, task, iteration, state, {
-    keptLand: true,
-  });
+  const merged = await mergeTask(runtime, task, iteration, state);
   if (merged.infra) {
     return {
       kind: "dead",
