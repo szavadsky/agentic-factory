@@ -74,7 +74,7 @@ What differs from [INTENT.md](INTENT.md) on `main` after goal `delta` landed (75
 
 ### Stack and delivery
 
-- **[[TypeScriptStackAndLint]]** — *differs*. `biome.json` caps every function at 50 lines and cognitive complexity at 15, with no test override; intent is ~120 lines in source and ~300 in tests. *[run]* That cap blocked both suite-compaction tasks (−12.7% and −6% against −20%). `bootstrap/shakedown/make-repo.sh` (54 lines) holds real logic in shell.
+- **[[TypeScriptStackAndLint]]** — *differs*. `biome.json` caps every function at 50 lines and cognitive complexity at 15, with no test override; intent is ~120 lines in source and ~300 in tests. *[run]* That cap blocked both suite-compaction tasks (−12.7% and −6% against −20%).
 - **[[RootReadme]]** — *missing*. No root `README.md`. `plugins/software-factory/README.md` is 705 lines (Configuration ≈480) and overlaps `skills/run-factory/config.md` (262) and `kernel.md` (123).
 
 ## 2. Defects, most severe first

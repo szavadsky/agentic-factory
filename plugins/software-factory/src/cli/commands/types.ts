@@ -126,3 +126,19 @@ export interface DispatchOptions {
   /** Overrides the clock, for deterministic log names in tests. */
   now?: Date;
 }
+
+export interface ShakedownMakeRepoOptions {
+  /** Destination directory to initialize; must not already exist. */
+  dest: string;
+  env?: NodeJS.ProcessEnv;
+}
+
+export interface ShakedownRunOptions {
+  /** Directory containing `intent.md`, with `../run/shakedown.yaml` beside it. */
+  shakedownDir: string;
+  /** Target repository directory; defaults to `~/.local/share/factory/shakedown/kv-<stamp>`. */
+  target?: string;
+  env?: NodeJS.ProcessEnv;
+  /** Overrides the clock, for deterministic target directory names in tests. */
+  now?: Date;
+}

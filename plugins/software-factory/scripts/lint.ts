@@ -6,6 +6,19 @@ import { interfaceLintProblems } from "./interface-lint.js";
 import { pluginManifestProblems } from "./plugin-manifest.js";
 import { promptProblems } from "./prompt-lint.js";
 import { promptProseProblems } from "./prompt-prose-lint.js";
+import { shellLintProblems } from "./shell-lint.js";
+
+function resolveShellTreeRoot(pkgRoot: string): string {
+  const configured = process.env.FACTORY_TREE_ROOT;
+  if (configured) return path.resolve(configured);
+  const res = spawnSync("git", ["rev-parse", "--show-toplevel"], {
+    cwd: pkgRoot,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+  if (res.status === 0 && res.stdout.trim()) return res.stdout.trim();
+  return pkgRoot;
+}
 
 /**
  * The lint gate. A red record keeps only the tail of the gate output
@@ -22,6 +35,7 @@ const problems = [
   ...duplicateHelperProblems(ROOT),
   ...interfaceLintProblems(ROOT),
   ...pluginManifestProblems(ROOT),
+  ...shellLintProblems(resolveShellTreeRoot(ROOT)),
   ...checkDocLinks(ROOT),
 ];
 for (const problem of problems) console.error(problem);

@@ -33,6 +33,7 @@ const PROMOTE_TREE_PATHS: readonly string[] = [
   "bootstrap/run",
   "bootstrap/promote.sh",
   "bootstrap/dispatch.sh",
+  "bootstrap/shakedown",
   "plugins/self-improve",
   "plugins/software-factory",
   "README.md",

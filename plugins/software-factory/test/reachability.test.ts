@@ -27,6 +27,8 @@ const ALLOWLIST: Record<string, string> = {
     "bootstrap entrypoint scripts/promote.ts runs from the tree, not imported by production",
   "src/cli/commands/bootstrap-dispatch.ts":
     "bootstrap entrypoint scripts/bootstrap-dispatch.ts runs from the tree, not imported by production",
+  "src/cli/commands/shakedown.ts":
+    "bootstrap entrypoints scripts/shakedown-*.ts run from the tree, not imported by production",
 };
 
 /** Matches `import … from "x"`, `export … from "x"`, including `import type`. */
