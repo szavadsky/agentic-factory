@@ -21,6 +21,7 @@ import {
   runDeclaredGate,
   UNIDENTIFIED_GATE_FAILURE,
 } from "./gates.js";
+import { gateLoadOf } from "./gate-load.js";
 import { resolveGates } from "./infra.js";
 import { judgedTree } from "./gate-tree.js";
 import {
@@ -137,7 +138,12 @@ export function preexistingRed(base: BaseGateState | undefined): Set<string> {
 }
 
 /** A check that could not run; `checkBase` refuses to record it as red. */
-function infra(name: string, cause: string, output = ""): CheckResult {
+function infra(
+  name: string,
+  cause: string,
+  output = "",
+  details?: unknown,
+): CheckResult {
   const capped = capGateOutput(output);
   return {
     name,
@@ -147,7 +153,11 @@ function infra(name: string, cause: string, output = ""): CheckResult {
     fingerprint: fingerprintText(`${name}:false:${cause}`, {
       lowercase: false,
     }),
-    details: { kind: "infra", cause } satisfies GateInfra,
+    details: {
+      kind: "infra",
+      cause,
+      ...gateLoadOf(details),
+    } satisfies GateInfra,
   };
 }
 
@@ -177,12 +187,18 @@ function gateCheck(
       gate.id,
       `timed out after ${gateTimeoutSec(gate)}s`,
       check.output,
+      check.details,
     );
   }
   // 126/127 means the command itself could not start: an environment failure,
   // not a verdict on the tree under test.
   if (res.code === 126 || res.code === 127) {
-    return infra(gate.id, `could not run: exit ${res.code}`, check.output);
+    return infra(
+      gate.id,
+      `could not run: exit ${res.code}`,
+      check.output,
+      check.details,
+    );
   }
   return check;
 }

@@ -12,6 +12,7 @@ import { resumableSession } from "./architect-session.js";
 import { formatStop } from "./cause.js";
 import { resolveTurn } from "./flow-context-targets.js";
 import type { TurnTarget } from "./flow-types.js";
+import { gateLoadNote } from "./gate-load.js";
 import { isInfraCheck, newGateFailures, runGates } from "./gates.js";
 import { gateFlakeTests } from "./gates.js";
 import { appendGateFlake } from "./record.js";
@@ -172,8 +173,9 @@ function formatIncidentEvidence(
     const kind = isTimeoutGate(check)
       ? "timed out twice"
       : "could not start / infra failure";
+    const note = gateLoadNote(check.details);
     const lines = [
-      `- gate \`${check.name}\`${command ? ` (\`${command}\`)` : ""}: ${check.summary} (${kind})`,
+      `- gate \`${check.name}\`${command ? ` (\`${command}\`)` : ""}: ${check.summary} (${kind}${note ? `; ${note}` : ""})`,
     ];
     if (check.output.trim()) {
       lines.push(`  output:\n${check.output.trim()}`);

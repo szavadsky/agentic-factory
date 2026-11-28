@@ -200,6 +200,9 @@ function testResumableTimeout() {
       expect(infraCalls[1]!.session?.id).toBe("ingest-infra-sess");
       expect(infraCalls[1]!.prompt).toContain("hang");
       expect(infraCalls[1]!.prompt).toContain("timed out twice");
+      expect(infraCalls[1]!.prompt).toMatch(
+        /host load [\d.]+->[\d.]+; gates running \d+->\d+/,
+      );
       expect(infraCalls[1]!.prompt).toContain("status: green");
       expect(readInfra(goalDir)?.incident).toEqual({
         verdict: "infra",

@@ -2,7 +2,9 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import type { CheckResult } from "../../src/core/checks/types.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
+import type { GateLoad } from "../../src/kernel/gates-types.js";
 import { isInfraCheck, runGates } from "../../src/kernel/gates.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
@@ -64,6 +66,11 @@ function startedTrees(log: string): string[] {
     .map((line) => line.slice("start ".length));
 }
 
+/** The load evidence one check's record carries. */
+function loadOf(check: CheckResult | undefined): GateLoad {
+  return check!.details as GateLoad;
+}
+
 describe("gate runs across worktrees", () => {
   gateRunsAcrossWorktreesPart1();
   gateRunsAcrossWorktreesPart2();
@@ -94,6 +101,15 @@ function gateRunsAcrossWorktreesPart1() {
       expect(a.map((check) => check.ok)).toEqual([true]);
       expect(b.map((check) => check.ok)).toEqual([true]);
       expect(fs.existsSync(path.join(shared, "overlap"))).toBe(true);
+
+      const loads = [loadOf(a[0]), loadOf(b[0])];
+      expect(Math.max(...loads.map((load) => load.runningGates.start))).toBe(2);
+      expect(Math.max(...loads.map((load) => load.runningGates.end))).toBe(2);
+      for (const load of loads) {
+        for (const span of Object.values(load.load)) {
+          expect(Number.isFinite(span)).toBe(true);
+        }
+      }
     } finally {
       cleanupFlowRepo(repo);
       fs.rmSync(shared, { recursive: true, force: true });

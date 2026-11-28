@@ -64,6 +64,10 @@ describe("base gate walls", () => {
       const [slow] = pre.base!.checks;
       expect(slow?.summary).toBe("timed out after 0.2s");
       expect(isInfraCheck(slow!)).toBe(true);
+      expect(slow?.details).toMatchObject({
+        load: { start: expect.any(Number), end: expect.any(Number) },
+        runningGates: { start: expect.any(Number), end: expect.any(Number) },
+      });
     } finally {
       cleanupFlowRepo(repo);
     }
