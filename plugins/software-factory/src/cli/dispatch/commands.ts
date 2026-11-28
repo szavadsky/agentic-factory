@@ -372,8 +372,9 @@ export async function dispatch(
   setLogLevel(parsed.logLevel ?? "info");
 
   if (parsed.help) {
-    if (!parsed.command || COMMAND_NAMES.includes(parsed.command)) {
-      logger.info(usageFor(parsed.command));
+    const usage = usageFor(parsed.command);
+    if (usage !== undefined) {
+      logger.info(usage);
       return 0;
     }
   }

@@ -32,7 +32,7 @@ export interface ParsedArgs {
   yaml?: boolean;
   /** The lowest level the CLI prints; defaults to info. */
   logLevel?: LogLevel;
-  /** `factory status --json`: print the machine-readable snapshot. */
+  /** `factory status --json` prints status.json; `factory records --json` prints a JSON array. */
   json?: boolean;
   /** `factory prompts --dry-run`: render every prompt for the loaded config. */
   dryRun?: boolean;
@@ -53,9 +53,55 @@ export interface CliDeps {
   priceSource?: PriceSource;
 }
 
-export interface ValueFlag {
-  name: string;
+/** One value-taking CLI option and how its value lands in ParsedArgs. */
+export interface ValueOptionSpec {
+  type: "string";
+  /** Long flag including its dashes, e.g. `--repo`. */
+  flag: string;
+  /** Single-letter alias without its dash. */
+  short?: string;
+  /** Placeholder shown in usage, e.g. `<path>`. */
+  value: string;
+  /** One line in the generated Options block. */
+  description: string;
+  /** Listed in the root Options block. */
+  global?: boolean;
+  /** Writes the value or throws the user-facing error for a bad one. */
   apply: (result: ParsedArgs, value: string) => void;
+}
+
+/** One boolean CLI option: a flag that carries no value. */
+export interface BooleanOptionSpec {
+  type: "boolean";
+  flag: string;
+  short?: string;
+  value?: never;
+  description: string;
+  global?: boolean;
+  apply: (result: ParsedArgs) => void;
+}
+
+export type OptionSpec = ValueOptionSpec | BooleanOptionSpec;
+
+/** A command's use of one option. */
+export interface CommandOption {
+  option: OptionSpec;
+  /** Placeholder for this command when it differs, e.g. `<file>`. */
+  value?: string;
+  /** Rendered without brackets in the command's synopsis. */
+  required?: boolean;
+}
+
+/** One CLI command: its summaries, accepted options and help paragraph. */
+export interface CommandSpec {
+  name: string;
+  /** One line in the root command list. */
+  summary: string;
+  options: readonly CommandOption[];
+  /** Positional syntax shown after the command name, e.g. `<file | ->`. */
+  positionals?: string;
+  /** Help paragraph under the synopsis. */
+  description: string;
 }
 
 export type CommandHandler = (
