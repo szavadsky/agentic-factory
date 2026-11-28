@@ -188,6 +188,7 @@ function taskStateFor(
     status,
     ...(task.epic !== undefined ? { epic: task.epic } : {}),
     deps: task.deps,
+    ...(task.base !== undefined ? { base: task.base } : {}),
     cause: terminal?.cause ?? reduction.park,
     turns: reduction.turns,
     started: reduction.started,

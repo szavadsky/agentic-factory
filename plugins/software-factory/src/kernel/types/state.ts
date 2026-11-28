@@ -77,6 +77,8 @@ export interface TaskState {
   epic?: string;
   /** The task's dependency edges, copied so dispatch can order ready work. */
   deps?: readonly string[];
+  /** The parked slug this task continues; its first turn carries the kept branch. */
+  base?: string;
   cause?: Cause;
   /** Agent turns spent on this slug, a spend fact only: no bound reads it. */
   turns: number;

@@ -88,6 +88,7 @@ describe("next", () => {
   registerNextPart3();
   registerNextPart4();
   registerNextPart5();
+  registerNextPart6();
 });
 
 function registerNextPart1(): void {
@@ -261,6 +262,133 @@ function registerNextPart5(): void {
     ).toEqual([
       { kind: "step", slug: "a", step: "implement", round: 1 },
       { kind: "step", slug: "b", step: "implement", round: 1 },
+    ]);
+  });
+}
+
+/**
+ * The flow with the optional resolve step, which a conflict's one resolve turn
+ * needs: the base flow has none, so a conflict raises the decider's signal.
+ */
+const resolveLimits: Limits = {
+  ...limits,
+  flows: {
+    ...limits.flows,
+    "implement-review": {
+      steps: [
+        ...limits.flows["implement-review"]!.steps,
+        { id: "resolve", prompt: "steward", alias: "steward" },
+      ],
+    },
+  },
+};
+
+/** Records through a review approval: the task's next action is its merge. */
+function mergeReady(seq: number, slug: string): StepRecord[] {
+  return [
+    implement(seq, 1, { slug }),
+    { ...check(seq + 1), slug },
+    { ...review(seq + 2, "approve"), slug },
+  ];
+}
+
+function registerNextPart6(): void {
+  it("serves a ready merge and a park continuation before two fresh tasks with one slot", () => {
+    const tasks = [
+      task("zeta-merge"),
+      task("omega-parked"),
+      task("zeta-cont", { base: "omega-parked" }),
+      task("alpha-fresh"),
+      task("beta-fresh"),
+      task("dep-a", { deps: ["alpha-fresh"] }),
+      task("dep-b", { deps: ["alpha-fresh"] }),
+    ];
+    const records = [
+      ...mergeReady(1, "zeta-merge"),
+      script(4, {
+        slug: "omega-parked",
+        step: "park",
+        ok: true,
+        cause: cause("empty-diff: no changes"),
+      }),
+    ];
+    const state = deriveFlow(tasks, records);
+    expect(state.tasks["zeta-merge"]!.phase).toBe("merge");
+    expect(state.tasks["omega-parked"]!.status).toBe("parked");
+    expect(state.tasks["zeta-cont"]!.base).toBe("omega-parked");
+    expect(next(state, limits, new Set())).toEqual([
+      { kind: "merge", slug: "zeta-merge" },
+      { kind: "step", slug: "zeta-cont", step: "implement", round: 1 },
+      { kind: "step", slug: "alpha-fresh", step: "implement", round: 1 },
+      { kind: "step", slug: "beta-fresh", step: "implement", round: 1 },
+    ]);
+  });
+
+  it("orders a conflict resolve, a gate-failure rerun and a decide unblock ahead of fresh work", () => {
+    const fresh = [task("alpha-fresh"), task("beta-fresh")];
+    const merged = mergeReady(1, "zeta");
+    const conflict = script(4, {
+      slug: "zeta",
+      step: "merge",
+      ok: false,
+      cause: cause("conflict: plan.md"),
+    });
+
+    const resolving = derive(
+      [task("zeta"), ...fresh],
+      [...merged, conflict],
+      resolveLimits.flows,
+    );
+    expect(resolving.tasks.zeta!.phase).toBe("resolve");
+    expect(next(resolving, resolveLimits, new Set())[0]).toEqual({
+      kind: "step",
+      slug: "zeta",
+      step: "resolve",
+      round: 1,
+    });
+
+    const gateFailed = deriveFlow(
+      [task("zeta"), ...fresh],
+      [
+        ...merged,
+        script(4, {
+          slug: "zeta",
+          step: "merge",
+          ok: false,
+          cause: cause("gates: unit"),
+        }),
+      ],
+    );
+    expect(gateFailed.tasks.zeta!.gateFix).toBe(true);
+    expect(next(gateFailed, limits, new Set())[0]).toEqual({
+      kind: "step",
+      slug: "zeta",
+      step: "implement",
+      round: 1,
+    });
+
+    const unblocked = deriveFlow(
+      [task("zeta"), ...fresh],
+      [...merged, conflict],
+    );
+    expect(unblocked.tasks.zeta!.pendingSignal?.kind).toBe("conflict");
+    expect(next(unblocked, limits, new Set())[0]).toEqual({
+      kind: "step",
+      slug: "zeta",
+      step: DECIDE_STEP,
+      round: 1,
+    });
+  });
+
+  it("does not treat a `base:` task as merge-side before its base task is parked", () => {
+    const state = deriveFlow(
+      [task("alpha"), task("beta", { base: "alpha" })],
+      [],
+    );
+    expect(state.tasks.alpha!.status).toBe("ready");
+    expect(next(state, limits, new Set())).toEqual([
+      { kind: "step", slug: "alpha", step: "implement", round: 1 },
+      { kind: "step", slug: "beta", step: "implement", round: 1 },
     ]);
   });
 }

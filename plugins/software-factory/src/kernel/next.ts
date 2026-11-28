@@ -86,9 +86,30 @@ function blockedDependents(tasks: State["tasks"]): Map<string, number> {
 }
 
 /**
- * Started work finishes before new work starts from a tip its own merge will
- * move; among unstarted work the task opening the most pending dependents
- * goes first.
+ * Merge-side work: the next action lands, resolves or repairs a branch that
+ * already exists instead of opening a fresh development turn. Started work
+ * owns a branch already — a fix round, review, checks, a merge step, conflict
+ * resolution, a gate-failure rerun or a decide unblock — and an unstarted
+ * `base:` task is a park continuation once its base task is actually parked.
+ */
+function mergeSide(task: TaskState, tasks: State["tasks"]): boolean {
+  if (task.started === true) return true;
+  if (
+    task.phase === "merge" ||
+    task.phase === "resolve" ||
+    task.gateFix === true ||
+    task.pendingSignal !== undefined
+  ) {
+    return true;
+  }
+  return task.base !== undefined && tasks[task.base]?.status === "parked";
+}
+
+/**
+ * Merge-side work first, so no new branch opens while an existing one still
+ * needs landing; then started work finishes before new work starts from a tip
+ * its own merge will move; among unstarted work the task opening the most
+ * pending dependents goes first.
  */
 function priority(
   a: string,
@@ -96,6 +117,9 @@ function priority(
   tasks: State["tasks"],
   unblocks: ReadonlyMap<string, number>,
 ): number {
+  const mergeA = mergeSide(tasks[a]!, tasks);
+  const mergeB = mergeSide(tasks[b]!, tasks);
+  if (mergeA !== mergeB) return mergeA ? -1 : 1;
   const startedA = tasks[a]!.started === true;
   const startedB = tasks[b]!.started === true;
   if (startedA !== startedB) return startedA ? -1 : 1;
@@ -107,10 +131,11 @@ function priority(
 }
 
 /**
- * Pure dispatch decision. Actions order started work first and, among
- * unstarted work, the task unblocking the most dependents; the dispatcher
- * admits them against concurrency and drain limits and re-derives after every
- * record. `running` guards against dispatching a task twice.
+ * Pure dispatch decision. Actions order merge-side work first, so a fresh
+ * implement turn opens only when none is dispatchable, then started work first
+ * and, among unstarted work, the task unblocking the most dependents; the
+ * dispatcher admits them against concurrency and drain limits and re-derives
+ * after every record. `running` guards against dispatching a task twice.
  */
 export function next(
   state: State,
