@@ -118,12 +118,14 @@ parkRoutes:                                    # optional; the PM stall turn's p
   that the repository does not ignore, and commits every kernel write to the
   main checkout's branch, so artifacts never sit unmerged on a task branch;
   the store replaces its own folder `.gitignore` and commits nothing under
-  `sessions/`, `logs/`, `raw/` or a `.jsonl`/`.log`/`.tmp` name. `git-repo`
-  keeps a separate repository (default root `<worktreeRoot>/artifacts`,
-  outside the repo), clones `remote` when absent, and commits and pushes every
-  write; a local bare repository needs no network. A same-repo root must be
-  inside the repository and a git-repo root outside it, so one repository never
-  absorbs the other's history.
+  `sessions/`, `logs/`, `raw/` or a `.jsonl`/`.ndjson`/`.log`/`.tmp` name.
+  The same private-artifact rule guards every mechanical commit, so a seeded
+  transcript, log or raw agent I/O file anywhere in the repository refuses the
+  commit instead of landing. `git-repo` keeps a separate repository (default
+  root `<worktreeRoot>/artifacts`, outside the repo), clones `remote` when
+  absent, and commits and pushes every write; a local bare repository needs no
+  network. A same-repo root must be inside the repository and a git-repo root
+  outside it, so one repository never absorbs the other's history.
 
 ## Process layer — `config/process.yaml` and `.factory/process.yaml`
 

@@ -280,9 +280,9 @@ describe("cross-step reuse of step-scoped checks", () => {
         },
         { ok: true, checks: [] },
       );
-      // The gate passes; the committed log is the cleanliness failure.
-      fs.writeFileSync(path.join(ensured.path, "debug.log"), "noise\n", "utf8");
-      await commitAll(runtime.repo, ensured.path, "factory: debug log");
+      // The gate passes; the committed backup is the cleanliness failure.
+      fs.writeFileSync(path.join(ensured.path, "debug.bak"), "noise\n", "utf8");
+      await commitAll(runtime.repo, ensured.path, "factory: debug backup");
       const run = await runTaskGates(
         runtime,
         file,
@@ -303,7 +303,7 @@ describe("cross-step reuse of step-scoped checks", () => {
 
       // The head reaches the same tree: its gates are green and the
       // cleanliness red stays with the task.
-      commitFile(repo, integration, "debug.log", "noise\n", "factory: log");
+      commitFile(repo, integration, "debug.bak", "noise\n", "factory: log");
       const judgement = await judgeGoalHead(
         runtime,
         1,

@@ -8,11 +8,11 @@ import {
   repoConfigSchema,
   resolveGoalPaths,
 } from "../../src/kernel/config.js";
+import { isPrivateArtifact } from "../../src/core/git/private-artifacts.js";
 import {
   STORE_COMMIT_TRAILER,
   STORE_PICK_STEP,
   createArtifactStore,
-  isPrivateArtifact,
   landStoreCommits,
 } from "../../src/kernel/store-backend.js";
 import type { ArtifactBackend } from "../../src/kernel/types.js";
@@ -154,7 +154,9 @@ describe("artifact backend writes", () => {
       "logs/kernel.log",
       "raw/prompt.txt",
       "iterations/1/transcript.jsonl",
+      "iterations/1/stream.ndjson",
       "tasks/.tmp/partial",
+      "STOP",
     ]) {
       expect(isPrivateArtifact(rel)).toBe(true);
     }

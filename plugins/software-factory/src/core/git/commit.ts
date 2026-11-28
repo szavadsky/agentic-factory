@@ -1,5 +1,29 @@
 import { GitError, git } from "./exec.js";
+import {
+  PrivateArtifactError,
+  isPrivateArtifact,
+} from "./private-artifacts.js";
 import type { Repo } from "./repo.js";
+
+/**
+ * Repo-relative paths this commit would carry that no commit may carry.
+ * Deletions are excluded: a transcript that already reached history must stay
+ * removable by a mechanical commit.
+ */
+async function stagedPrivatePaths(
+  wt: string,
+  env: Record<string, string> | undefined,
+): Promise<string[]> {
+  const res = await git(
+    wt,
+    ["diff", "--cached", "--name-only", "-z", "--diff-filter=d"],
+    { env },
+  );
+  return res.stdout
+    .split("\0")
+    .filter((rel) => rel !== "" && isPrivateArtifact(rel))
+    .sort();
+}
 
 /**
  * Commits changes in the given worktree.
@@ -20,6 +44,11 @@ export async function commitAll(
     } else {
       await git(wt, ["add", "-A"], { env });
     }
+
+    // The commit would carry every staged path, not only the ones this call
+    // staged, so the refusal covers the whole index.
+    const refused = await stagedPrivatePaths(wt, env);
+    if (refused.length > 0) throw new PrivateArtifactError(refused);
 
     const diffCheck = await git(wt, ["diff", "--cached", "--quiet"], {
       allowFail: true,

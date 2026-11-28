@@ -5,6 +5,7 @@ import { git, GitError } from "../core/git/exec.js";
 import { hostOs } from "../core/os/index.js";
 import { porcelainStatus } from "../core/git/status.js";
 import { KeyedMutex } from "../core/mutex.js";
+import { isPrivateArtifact } from "../core/git/private-artifacts.js";
 import { logger } from "../core/logger.js";
 import { makeCause } from "./cause.js";
 import { type ArtifactWriter, createFolderStore } from "./store.js";
@@ -25,23 +26,15 @@ import type {
   TaskTypeDefinition,
 } from "./types.js";
 
-/**
- * Sessions, logs, raw agent I/O and temp files are never artifact history. The
- * rule is enforced at the commit boundary, so a stray file an agent drops in
- * the artifact folder cannot enter a backend's git history.
- */
-const PRIVATE_COMPONENTS = new Set(["sessions", "logs", "raw"]);
-const PRIVATE_BASENAMES = new Set(["STOP"]);
-const PRIVATE_SUFFIX = /\.(jsonl|log|tmp)$/;
-
 const GIT_REPO_IGNORE = [
   "# Factory artifact store: transcripts, logs and raw agent I/O never enter git.",
-  "# The committer also filters these paths; this file keeps a stray `git add -A` out.",
+  "# The mechanical commit refuses these paths; this file keeps a stray `git add -A` out.",
   "sessions/",
   "logs/",
   "raw/",
   "STOP",
   "*.jsonl",
+  "*.ndjson",
   "*.log",
   "*.tmp",
   "",
@@ -57,16 +50,6 @@ const ADD_BATCH = 200;
  * to tell a store write apart from an operator commit stacked with one.
  */
 export const STORE_COMMIT_TRAILER = "Factory-Store-Commit";
-
-/** True for a repo-relative path no backend may commit. */
-export function isPrivateArtifact(rel: string): boolean {
-  const parts = hostOs().repoPathParts(rel);
-  if (parts.some((part) => PRIVATE_COMPONENTS.has(part))) return true;
-  if (parts.length > 0 && PRIVATE_BASENAMES.has(parts[parts.length - 1]!))
-    return true;
-  if (parts.some((part) => part.endsWith(".tmp"))) return true;
-  return PRIVATE_SUFFIX.test(rel);
-}
 
 function chunks<T>(values: readonly T[], size: number): T[][] {
   const out: T[][] = [];
