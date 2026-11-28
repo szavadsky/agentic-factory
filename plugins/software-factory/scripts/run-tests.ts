@@ -24,12 +24,24 @@ import {
   parseJunit,
   type ParsedJunit,
 } from "../src/core/checks/junit.js";
+import { GATE_CPUS_ENV } from "../src/kernel/gates-cpus.js";
 
 /**
- * Parallel test workers. Scales with CPU count but caps at 12: each worker
- * holds a test repo in tmp, so more workers than that exhausts small tmpfs.
+ * The CPU budget exported by an outer gate, when it is a positive integer.
  */
-const WORKERS = Math.min(12, os.cpus().length);
+function exportedWorkers(): number | undefined {
+  const raw = process.env[GATE_CPUS_ENV];
+  if (raw === undefined) return undefined;
+  const workers = Number(raw);
+  return Number.isSafeInteger(workers) && workers > 0 ? workers : undefined;
+}
+
+/**
+ * Parallel test workers. Follows the gate's exported CPU budget or the host
+ * CPU count, but caps at 12: each worker holds a test repo in tmp, so more
+ * workers than that exhausts small tmpfs.
+ */
+const WORKERS = Math.min(12, exportedWorkers() ?? os.cpus().length);
 
 /**
  * Files that run with `--parallel=1` ahead of the parallel sweep because they
@@ -171,6 +183,7 @@ function rerunRed(red: readonly string[]): number | null {
       "--reporter=junit",
       `--reporter-outfile=${retryJunitPath}`,
       `--timeout=${TEST_TIMEOUT_MS}`,
+      `--parallel=${WORKERS}`,
       ...red,
     ],
     { stdio: "inherit", env: testEnv() },

@@ -7,6 +7,7 @@ import { KeyedMutex } from "../core/mutex.js";
 import { type ProcessResult, runProcess } from "../core/proc.js";
 import type { Semaphores } from "../core/semaphores.js";
 import { trackGateGroup } from "./gate-processes.js";
+import { gateCpusEnv } from "./gates-cpus.js";
 import {
   capGateOutput,
   GATE_OUTPUT_CAP,
@@ -238,9 +239,11 @@ export async function runDeclaredGate(
   repoRoot = cwd,
   semaphores?: Semaphores,
 ): Promise<DeclaredGateRun> {
-  const release = await semaphores?.acquire(gate.semaphores ?? []);
+  const names = gate.semaphores ?? [];
+  const release = await semaphores?.acquire(names);
   try {
-    return await runGateUnheld(cwd, gate, repoRoot);
+    const env = gateCpusEnv(names, semaphores);
+    return await runGateUnheld(cwd, gate, repoRoot, env);
   } finally {
     release?.();
   }
@@ -253,22 +256,28 @@ export async function runDeclaredGate(
  * findings model; a gate with no report falls back to its log and exit code.
  * `repoRoot` names the repository whose worktrees share the gate's `serial`
  * mutexes; it defaults to `cwd` for a caller running one tree in isolation.
+ * `extraEnv` carries the gate's exported CPU share.
  */
 async function runGateUnheld(
   cwd: string,
   gate: GateConfig,
   repoRoot = cwd,
+  extraEnv?: Record<string, string>,
 ): Promise<DeclaredGateRun> {
   const paths = gateReportPaths(gate, cwd);
   for (const file of Object.values(paths)) {
     if (file) fs.rmSync(file, { force: true });
   }
+  const commandEnv: Record<string, string> = {
+    ...(extraEnv ?? {}),
+    ...(paths.junit ? { FACTORY_JUNIT_PATH: paths.junit } : {}),
+  };
   const res = await runGateCommand(
     cwd,
     gate,
     gate.command,
     repoRoot,
-    paths.junit ? { FACTORY_JUNIT_PATH: paths.junit } : undefined,
+    commandEnv,
   );
 
   const reports = readGateReports(cwd, gate);

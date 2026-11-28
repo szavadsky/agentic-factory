@@ -337,7 +337,10 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   falls back to the next tier when one is taken. `limits.overallSemaphore` names
   the semaphore every turn holds on top of the concurrency block. A reference to
   an undeclared name, or two layers declaring one name with different maxes, is
-  a pre-flight finding.
+  a pre-flight finding. A gate holding a semaphore exports `FACTORY_GATE_CPUS`
+  (host cores divided by the largest `max` it holds, floored at one), the tests
+  runner caps it at 12 for its sweep and retry, and a gate holding none exports
+  nothing.
 - `quota`: a quota stop's pool is latched until the provider-stated reset
   (capped by `maxResetMinutes`), or for the pool's `perSubscription` interval
   when the stop states none, else `resetMinutes` (default 300). The latches
