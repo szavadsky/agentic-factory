@@ -118,6 +118,8 @@ export interface ReduceState {
   pendingSignal: PendingSignal | null;
   /** Where the signal stopped the flow; its decide turn's approve resumes there. */
   signalResume: SignalResume | null;
+  /** The decide signal a pre-turn sync conflict paused; the extra dev turn's end restores it. */
+  syncSignal?: { signal: PendingSignal; resume: SignalResume | null };
   seen: Map<string, { step: string; round: number }>;
   lastInfraStep?: string;
   infraRepeatCount: number;

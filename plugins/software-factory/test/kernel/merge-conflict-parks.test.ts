@@ -20,6 +20,7 @@ import {
   goalCheckout,
   makeRuntime,
   outcome,
+  runTaskSteps,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
@@ -137,6 +138,10 @@ async function dispatchConflict(
     await writeTask(runtime, task(slug, { scope }));
   for (const slug of Object.keys(scopes))
     await ensureTaskWorktree(runtime, task(slug));
+  // The task's turns run before the head moves; the late merge conflict is
+  // then the resolve step's, not a pre-turn sync's.
+  for (const [slug, scope] of Object.entries(scopes))
+    await runTaskSteps(runtime, task(slug, { scope }));
   landIntegrationChange(repo, checkout);
   const reason = (await runDispatch(runtime, { iteration: 1 })).reason;
   return { runtime, repo, reason };

@@ -13,30 +13,26 @@ import type {
   TaskFile,
   TaskState,
 } from "../types.js";
-import { branchExists, branchTreeTuple, taskBranchName } from "../worktree.js";
+import { branchExists, taskBranchName } from "../worktree.js";
 import { bySeq } from "../record.js";
 import { causeOf } from "./merge.js";
 import { mergeTask } from "./merge-checks.js";
 import type { KeptLandResult } from "./types.js";
 
 /**
- * A red that already proved itself deterministic on this exact branch tip:
- * two merge-gate runs since the tip commit failed the same gates. Head moves
- * and flake re-runs cannot cure it, so kept-land skips it before any attempt
- * and records the skip.
+ * A red that already proved itself deterministic on this branch tip: two
+ * merge-gate runs since the last productive agent turn failed the same gates.
+ * Head moves and flake re-runs cannot cure it, so kept-land skips it before any
+ * attempt and records the skip. The anchor is the agent's turn, not the ref:
+ * a pre-check sync can commit a kernel merge on top of it.
  */
-function deterministicRed(
-  records: StepRecord[],
-  slug: string,
-  tip: string,
-): boolean {
+function deterministicRed(records: StepRecord[], slug: string): boolean {
   const tipSeq = records
     .filter(
       (r) =>
         r.slug === slug &&
         r.actor === "agent" &&
         r.endedAt &&
-        r.commit === tip &&
         // A verdict turn (a review, or the decider the kernel raises) reads
         // the tip; it never moves it, so it is not the anchor the reds date
         // from.
@@ -66,12 +62,50 @@ function deterministicRed(
   return previous !== "" && previous === names(reds.at(-1)!);
 }
 
+/** True when every first-parent commit from `from` to `to` is a recorded sync merge. */
+async function kernelAdvanceOnly(
+  runtime: KernelRuntime,
+  records: StepRecord[],
+  slug: string,
+  from: string,
+  to: string,
+): Promise<boolean> {
+  if (from === "" || to === "") return false;
+  if (from === to) return true;
+  const reachable = await git(
+    runtime.paths.repoRoot,
+    ["merge-base", "--is-ancestor", from, to],
+    { allowFail: true },
+  );
+  if (reachable.code !== 0) return false;
+  const list = await git(
+    runtime.paths.repoRoot,
+    ["rev-list", "--first-parent", `${from}..${to}`],
+    { allowFail: true },
+  );
+  if (list.code !== 0) return false;
+  const walked = list.stdout
+    .split("\n")
+    .map((commit) => commit.trim())
+    .filter(Boolean);
+  if (walked.length === 0) return false;
+  const advances = new Set(
+    records
+      .filter(
+        (r) =>
+          r.slug === slug && r.step === "base-advance" && r.endedAt && r.commit,
+      )
+      .map((r) => r.commit!),
+  );
+  return walked.every((commit) => advances.has(commit));
+}
+
 /**
  * Whether the parked kept branch still carries reviewable work: an approve
- * covering the branch's current head commit (a later commit voids it), or
- * green branch checks on the current tree under a review-less flow. Review
- * rejections never qualify; a deterministic red is the caller's skip to
- * record.
+ * covering the agent's head commit, or green branch checks on the agent's tree
+ * under a review-less flow. A later agent commit voids it; a kernel sync merge
+ * on top (recorded as a base advance) does not. Review rejections never
+ * qualify; a deterministic red is the caller's skip to record.
  */
 async function qualifiesForKeptLand(
   runtime: KernelRuntime,
@@ -92,26 +126,32 @@ async function qualifiesForKeptLand(
       .sort(bySeq)
       .at(-1);
     if (!latest || latest.outcome?.verdict !== "approve") return false;
-    if (latest.commit !== tip) return false;
-  } else {
-    const tipTree = await branchTreeTuple(
+    return kernelAdvanceOnly(
       runtime,
-      taskBranchName(runtime, task.slug),
+      records,
+      task.slug,
+      latest.commit ?? "",
       tip,
     );
-    if (!tipTree) return false;
-    const agents = ended.filter((r) => r.actor === "agent").sort(bySeq);
-    if (agents.at(-1)?.commit !== tip) return false;
-    const green = ended.some(
-      (r) =>
-        r.step === "checks" &&
-        r.ok === true &&
-        r.tree !== undefined &&
-        r.tree === tipTree,
-    );
-    if (!green) return false;
   }
-  return true;
+  const latest = ended
+    .filter((r) => r.actor === "agent" && r.outcome?.verdict === undefined)
+    .sort(bySeq)
+    .at(-1);
+  if (!latest?.commit) return false;
+  if (
+    !(await kernelAdvanceOnly(runtime, records, task.slug, latest.commit, tip))
+  )
+    return false;
+  const agentTree = latest.tree;
+  if (agentTree === undefined) return false;
+  return ended.some(
+    (r) =>
+      r.step === "checks" &&
+      r.ok === true &&
+      r.tree !== undefined &&
+      r.tree === agentTree,
+  );
 }
 
 /** The `kept-land` record meta for one task. */
@@ -273,7 +313,7 @@ export async function runKeptLand(
       await git(runtime.paths.repoRoot, ["rev-parse", branch])
     ).stdout.trim();
     if (!(await qualifiesForKeptLand(runtime, task, records, tip))) continue;
-    if (deterministicRed(records, task.slug, tip)) {
+    if (deterministicRed(records, task.slug)) {
       attempted.push(task.slug);
       await recordKeptLand(runtime, iteration, task, taskState.round, {
         ok: true,

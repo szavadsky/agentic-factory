@@ -239,16 +239,18 @@ async function parksAfterRedMergedGateLetsOneGatePart2(
   expect(causeText(state.tasks.task!.cause)).toContain("poison-gate");
   expect(state.tasks.task!.round).toBe(1);
   expect(harness.calls.length).toBe(5);
-  // The dispatch merge and its gate fix, then the wave-end kept-land retry.
+  // The dispatch merge and its gate fix: the fix turn's sync already merged
+  // the poisoned head, so its checks went red and the branch is no green
+  // kept candidate for a wave-end retry.
   expect(
     records.filter(
       (r) => r.slug === "task" && r.step === "merge" && r.ok === false,
     ).length,
-  ).toBe(3);
+  ).toBe(2);
   expect(
     records.filter((r) => r.slug === "task" && r.step === "merge-checks")
       .length,
-  ).toBe(3);
+  ).toBe(2);
   expect(
     records.filter((r) => r.slug === "task" && r.step === "review"),
   ).toEqual([]);

@@ -1,9 +1,5 @@
-/**
- * The step's mechanical commit, its park cause, and the clean-tree test the
- * base advance reads before it merges.
- */
+/** The step's mechanical commit and its park cause. */
 import { commitAll } from "../core/git/commit.js";
-import { git } from "../core/git/exec.js";
 import { makeCause } from "./cause.js";
 import { commitEdits, scriptMeta } from "./record.js";
 import type { Cause, KernelRuntime, RecordEnd } from "./types.js";
@@ -40,10 +36,4 @@ export function parkCause(
   summary: string | undefined,
 ): Cause {
   return makeCause(status, summary ?? "no summary");
-}
-
-/** A tree with no tracked edits and no merge in flight; untracked files count as dirty. */
-export async function worktreeClean(cwd: string): Promise<boolean> {
-  const status = await git(cwd, ["status", "--porcelain"], { allowFail: true });
-  return status.code === 0 && status.stdout.trim() === "";
 }

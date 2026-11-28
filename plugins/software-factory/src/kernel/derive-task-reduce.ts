@@ -14,6 +14,7 @@ import {
   applyChecks,
   applyMerge,
   applyScriptFailure,
+  applySyncConflict,
 } from "./derive-task-gates.js";
 import { settleDag } from "./derive-task-dag.js";
 import {
@@ -67,6 +68,10 @@ function applyRecord(
     ) {
       state.creationAdvance = { tree: rec.tree, headTree: rec.headTree };
     }
+    return;
+  }
+  if (rec.step === "sync") {
+    applySyncConflict(context, state, rec);
     return;
   }
   if (rec.step === "checks") {

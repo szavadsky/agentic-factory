@@ -105,27 +105,3 @@ export async function mergeTreeTuple(
   }
   return formatTreeTuple(trees);
 }
-
-/**
- * Per-repo tree tuple of a task branch's tips in manifest order; undefined
- * when any repo lacks the branch.
- */
-export async function branchTreeTuple(
-  runtime: RepoSetRuntime,
-  branch: string,
-  primaryTip?: string,
-): Promise<string | undefined> {
-  const repoPaths = runtimeRepoPaths(runtime);
-  const trees: string[] = [];
-  for (const [index, paths] of repoPaths.entries()) {
-    const ref = index === 0 && primaryTip !== undefined ? primaryTip : branch;
-    const res = await git(
-      paths.repoRoot,
-      ["rev-parse", "--verify", "--quiet", `${ref}^{tree}`],
-      { allowFail: true },
-    );
-    if (res.code !== 0) return undefined;
-    trees.push(res.stdout.trim());
-  }
-  return formatTreeTuple(trees);
-}

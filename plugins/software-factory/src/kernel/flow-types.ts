@@ -102,6 +102,12 @@ export interface TaskMeta {
   architect?: string;
 }
 
+/** The pre-check/pre-turn sync result: ready, skipped on a dirty tree, or a conflict. */
+export type TaskSync =
+  | { kind: "ready"; head: string; merged: boolean }
+  | { kind: "skipped" }
+  | { kind: "conflict"; head: string; paths: string[] };
+
 export interface TaskActionResult {
   /** The classified fault, unflattened so dispatch can judge its cause. */
   infra?: { cause: InfraCause; details?: string };

@@ -19,6 +19,7 @@ import {
   goalCheckout,
   makeRuntime,
   outcome,
+  runTaskSteps,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
@@ -148,6 +149,7 @@ async function readiesDependentsAfterLandingPart2(
     task("gamma", { deps: ["beta"], scope: ["gamma.txt"] }),
   );
   await ensureTaskWorktree(runtime, beta);
+  await runTaskSteps(runtime, beta);
   landIntegrationChange(repo, checkout);
   expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
     "boundary",
@@ -198,6 +200,7 @@ function registerStewardPart5(): void {
       const file = task("task", { scope: ["conflict.txt"] });
       await writeTask(runtime, file);
       await ensureTaskWorktree(runtime, file);
+      await runTaskSteps(runtime, file);
       landIntegrationChange(repo, checkout);
       expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
         "boundary",
@@ -241,6 +244,7 @@ function registerStewardPart6(): void {
       const file = task("task", { scope: ["conflict.txt"] });
       await writeTask(runtime, file);
       await ensureTaskWorktree(runtime, file);
+      await runTaskSteps(runtime, file);
       landIntegrationChange(repo, checkout);
       expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
         "boundary",
@@ -368,6 +372,7 @@ function registerStewardPart8(): void {
       const file = task("task", { scope: ["conflict.txt"] });
       await writeTask(runtime, file);
       await ensureTaskWorktree(runtime, file);
+      await runTaskSteps(runtime, file);
       landIntegrationChange(repo, checkout);
       expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
         "boundary",

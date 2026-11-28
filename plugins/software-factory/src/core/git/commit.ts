@@ -28,7 +28,9 @@ async function stagedPrivatePaths(
 /**
  * Commits changes in the given worktree.
  * All git writes are serialized through repo.writeLock (held only per commit).
- * Returns the new commit SHA, or null if there were no changes to commit (unless allowEmpty is true).
+ * Returns the new commit SHA, or null if there were no changes to commit
+ * (unless allowEmpty is true or a merge is in progress, whose ancestry needs
+ * the merge commit even when every conflict was resolved to HEAD's side).
  */
 export async function commitAll(
   repo: Repo,
@@ -54,13 +56,22 @@ export async function commitAll(
       allowFail: true,
       env,
     });
+    // A merge in progress needs its merge commit even when the resolved tree
+    // matches HEAD (every conflict kept the branch side): the ancestry is the
+    // record. Without it MERGE_HEAD would outlive the turn.
+    const mergeHead = await git(
+      wt,
+      ["rev-parse", "--verify", "--quiet", "MERGE_HEAD"],
+      { allowFail: true, env },
+    );
+    const resolvingMerge = mergeHead.code === 0;
 
-    if (diffCheck.code === 0 && !opts?.allowEmpty) {
+    if (diffCheck.code === 0 && !opts?.allowEmpty && !resolvingMerge) {
       return null;
     }
 
     const commitArgs = ["commit", "-m", message];
-    if (opts?.allowEmpty) {
+    if (opts?.allowEmpty || resolvingMerge) {
       commitArgs.push("--allow-empty");
     }
 

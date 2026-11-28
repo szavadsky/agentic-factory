@@ -1,6 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
+import { derive } from "../../src/kernel/derive.js";
+import { executeTaskAction } from "../../src/kernel/flow.js";
 import { Repo } from "../../src/core/git/repo.js";
 import {
   type FakeHarness,
@@ -309,6 +311,33 @@ export async function writeTask(
   task: TaskFile,
 ): Promise<void> {
   await runtime.store.writeTask(task);
+}
+
+/**
+ * Runs a task's productive flow steps the way dispatch would, without the wave
+ * end: tests that need the head to move after the task's checks drive these
+ * first, then land a concurrent change.
+ */
+export async function runTaskSteps(
+  runtime: KernelRuntime,
+  file: TaskFile,
+  steps: readonly string[] = ["implement", "qa", "review"],
+): Promise<void> {
+  for (const step of steps) {
+    const state = derive(
+      await runtime.store.listTasks(),
+      await runtime.store.listRecords(),
+      runtime.configs.process.flows,
+    ).tasks[file.slug];
+    if (!state) throw new Error(`no derived state for ${file.slug}`);
+    await executeTaskAction(
+      runtime,
+      file,
+      { kind: "step", slug: file.slug, step, round: state.round },
+      1,
+      state,
+    );
+  }
 }
 
 export function goalCheckout(repo: TmpRepo, goal: string): string {

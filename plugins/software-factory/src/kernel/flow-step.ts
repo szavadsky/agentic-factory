@@ -1,8 +1,5 @@
-import { git } from "../core/git/exec.js";
-import { unmergedFiles } from "../core/git/merge.js";
 import { preexistingRed, recordedBaseGates } from "./baseline.js";
 import { makeCause } from "./cause.js";
-import { worktreeClean } from "./flow-commit.js";
 import {
   admittedTarget,
   deciderSession,
@@ -14,9 +11,10 @@ import {
   trivialResumeSession,
 } from "./flow-context.js";
 import { finishCleanResolve } from "./flow-gates.js";
-import { parkTask, recordBaseAdvance, taskMeta } from "./flow-meta.js";
+import { parkTask, taskMeta } from "./flow-meta.js";
 import { handleStepResult } from "./flow-result.js";
 import type { StepRun, TaskActionResult } from "./flow-state.js";
+import { recordSyncConflict, syncTaskBranch } from "./flow-sync.js";
 import {
   buildVars,
   runTurn,
@@ -25,7 +23,7 @@ import {
   turnTimeouts,
 } from "./flow-turn.js";
 import { openTaskWorktree } from "./flow-worktree.js";
-import { abortMerge, mergeHeadSha, prepareResolve } from "./merge-conflict.js";
+import { prepareResolve } from "./merge-conflict.js";
 import { isDecideStep } from "./pending-signal.js";
 import type { DrainController } from "./signals.js";
 import { isAcceptanceStep, isVerdictStep } from "./review.js";
@@ -37,15 +35,7 @@ import type {
   TaskFile,
   TaskState,
 } from "./types.js";
-import {
-  containmentSnapshot,
-  ensuredHeadTreeTuple,
-  headSha,
-  headTreeTuple,
-  integrationHead,
-  mergeRef,
-  taskTreeTuple,
-} from "./worktree.js";
+import { containmentSnapshot, headSha } from "./worktree.js";
 
 interface StepDeps {
   runtime: KernelRuntime;
@@ -110,154 +100,54 @@ async function openStep(deps: StepDeps): Promise<StepRun | TaskActionResult> {
 
 /**
  * A first-turn `base:` conflict resolves in the turn instead of parking: the
- * merge stays in progress and the ask rides the counted turn. Fix turns and
- * verdict turns keep the park; a resumed MERGE_HEAD always resumes so partial
- * work is not lost.
+ * merge stays in progress and the ask rides the counted turn. A verdict turn
+ * must not edit the tree it judges, so it hands the flow one extra dev turn
+ * instead of parking; a resumed MERGE_HEAD always resumes so partial work is
+ * not lost.
  */
 async function initialConflict(
   run: StepRun,
 ): Promise<TaskActionResult | undefined> {
   const conflict = run.ensured.mergeConflict;
   if (run.resolveStep || !conflict) return undefined;
-  if (isVerdictStep(run.step) || run.fix) {
-    const named = conflict.paths.join(", ") || "git reported no unmerged paths";
-    await abortMerge(run.ensured.path);
-    await parkTask(
+  if (isVerdictStep(run.step)) {
+    await recordSyncConflict(
       run.runtime,
       taskMeta(run.task, run.state, run.iteration),
-      makeCause("base-conflict", named),
+      conflict.paths,
     );
     return {};
   }
   run.pendingResolve = { head: conflict.head, paths: conflict.paths };
   run.resolveIsCreation = true;
-  run.resolveIsFirstTurn = true;
+  run.resolveIsFirstTurn = !run.fix;
   return undefined;
 }
 
-/** The creation merge moved the branch without the agent; derive needs its tree. */
-async function creationAdvance(run: StepRun): Promise<void> {
-  // The merge-conflict path above already owns this turn's baseline.
-  if (run.pendingResolve) return;
-  if (!(run.task.base && run.ensured.created)) return;
-  const commit = await headSha(run.ensured.path);
-  const tree = await taskTreeTuple(
-    run.runtime,
-    run.task.slug,
-    run.ensured.path,
-  );
-  const headTree = await ensuredHeadTreeTuple(run.runtime, run.ensured);
-  await recordBaseAdvance(
-    run.runtime,
-    taskMeta(run.task, run.state, run.iteration),
-    commit,
-    tree,
-    headTree,
-  );
-}
-
-/** A reused kept branch advances to the current integration head before the turn (B6). */
-async function advanceKeptBranch(
-  run: StepRun,
-): Promise<TaskActionResult | undefined> {
-  const { ensured, task, fix, step } = run;
-  if (
-    run.resolveStep ||
-    run.pendingResolve ||
-    !run.keptBranch ||
-    (ensured.created && task.base !== undefined) ||
-    isVerdictStep(step) ||
-    !(await worktreeClean(ensured.path))
-  )
-    return undefined;
-  const head = await integrationHead(run.runtime);
-  const before = await headSha(ensured.path);
-  const attempt = await mergeRef(
-    ensured.path,
-    head,
-    run.runtime.repo.identityEnv(),
-    {
-      leaveConflict: true,
-    },
-  );
-  if (!attempt.ok) {
-    if (fix) {
-      const named =
-        attempt.paths.join(", ") || "git reported no unmerged paths";
-      await abortMerge(ensured.path);
-      await parkTask(
-        run.runtime,
-        taskMeta(task, run.state, run.iteration),
-        makeCause("base-conflict", named),
-      );
+/**
+ * Every turn starts from a tree that includes the current goal head. A clean
+ * merge is committed and recorded as the turn's baseline. A conflict on a
+ * productive (dev) step stays in flight for this turn to resolve; a verdict
+ * turn cannot edit the tree it judges, so the flow gets one extra dev turn
+ * instead. An already-contained head merges nothing, and a dirty tree is left
+ * to its writer.
+ */
+async function syncTurn(run: StepRun): Promise<TaskActionResult | undefined> {
+  if (run.resolveStep || run.pendingResolve) return undefined;
+  const meta = taskMeta(run.task, run.state, run.iteration);
+  const synced = await syncTaskBranch(run.runtime, meta, run.ensured, {
+    recordCurrent: run.keptBranch && run.state.turns === 0,
+  });
+  if (synced.kind === "skipped") return undefined;
+  if (synced.kind === "conflict") {
+    if (isVerdictStep(run.step)) {
+      await recordSyncConflict(run.runtime, meta, synced.paths);
       return {};
     }
-    run.pendingResolve = { head, paths: attempt.paths };
-    run.resolveIsFirstTurn = run.amendedFirstTurn;
-    run.startPoint = head;
-    return undefined;
+    run.pendingResolve = { head: synced.head, paths: synced.paths };
   }
-  run.startPoint = head;
-  const moved = (await headSha(ensured.path)) !== before;
-  // The branch moved without the agent, or this is the revision's first turn:
-  // record the post-advance tree and the head's, so derive can tell kept work
-  // from a no-progress turn even when the advance moved nothing.
-  if (moved || run.state.turns === 0) {
-    const headTree = await headTreeTuple(run.runtime, head);
-    await recordBaseAdvance(
-      run.runtime,
-      taskMeta(task, run.state, run.iteration),
-      await headSha(ensured.path),
-      await taskTreeTuple(run.runtime, task.slug, ensured.path),
-      headTree,
-    );
-  }
+  run.startPoint = synced.head;
   return undefined;
-}
-
-/** A crash mid-resolve leaves MERGE_HEAD: resume it rather than start over. */
-async function resumeInFlight(run: StepRun): Promise<void> {
-  if (
-    run.resolveStep ||
-    run.pendingResolve ||
-    !run.keptBranch ||
-    isVerdictStep(run.step)
-  )
-    return;
-  const inFlight = await mergeHeadSha(run.ensured.path);
-  if (!inFlight) return;
-  let paths = await unmergedFiles(run.ensured.path);
-  if (paths.length === 0) {
-    const diff = await git(
-      run.ensured.path,
-      ["diff", "--name-only", "HEAD", inFlight],
-      { allowFail: true },
-    );
-    paths = diff.stdout
-      .split("\n")
-      .map((path) => path.trim())
-      .filter(Boolean)
-      .sort();
-  }
-  run.pendingResolve = { head: inFlight, paths };
-}
-
-/** A verdict turn never resolves a merge: the conflict parks. */
-async function verdictMergeGuard(
-  run: StepRun,
-): Promise<TaskActionResult | undefined> {
-  if (!(run.keptBranch && isVerdictStep(run.step))) return undefined;
-  if (!(await mergeHeadSha(run.ensured.path))) return undefined;
-  const named =
-    (await unmergedFiles(run.ensured.path)).join(", ") ||
-    "git reported no unmerged paths";
-  await abortMerge(run.ensured.path);
-  await parkTask(
-    run.runtime,
-    taskMeta(run.task, run.state, run.iteration),
-    makeCause("base-conflict", named),
-  );
-  return {};
 }
 
 async function prepareBase(
@@ -265,11 +155,7 @@ async function prepareBase(
 ): Promise<TaskActionResult | undefined> {
   const conflict = await initialConflict(run);
   if (conflict) return conflict;
-  await creationAdvance(run);
-  const advanced = await advanceKeptBranch(run);
-  if (advanced) return advanced;
-  await resumeInFlight(run);
-  return verdictMergeGuard(run);
+  return syncTurn(run);
 }
 
 /** A clean head resolve commits and gates without a turn; a conflicted one becomes the turn's job. */

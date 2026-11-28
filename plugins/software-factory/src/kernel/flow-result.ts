@@ -12,6 +12,7 @@ import {
 } from "./flow-context.js";
 import { redGateCause, runTaskGates } from "./flow-gates.js";
 import { taskMeta } from "./flow-meta.js";
+import { recordSyncConflict, syncTaskBranch } from "./flow-sync.js";
 import type { TaskActionResult } from "./flow-state.js";
 import type { TaskMeta } from "./flow-types.js";
 import { isDecideStep, isLastDecideCall } from "./pending-signal.js";
@@ -288,6 +289,15 @@ async function settleGates(
   outcome: StepRecord["outcome"],
 ): Promise<TaskActionResult> {
   if (!checksDue(flow, step.id)) return {};
+  // Every check starts from a tree that includes the goal head, including the
+  // gates a turn earns: a conflict hands the flow the one extra dev turn.
+  if (!task.nogit) {
+    const synced = await syncTaskBranch(runtime, meta, { path: worktree });
+    if (synced.kind === "conflict") {
+      await recordSyncConflict(runtime, meta, synced.paths);
+      return {};
+    }
+  }
   // QA may accept the very tree the preceding checks judged. Its own edits
   // change the tree, so they still gate before the reviewer reads them.
   const qaJudgedTree =
