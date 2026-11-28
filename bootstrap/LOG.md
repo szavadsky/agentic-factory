@@ -969,3 +969,9 @@ Run config prepared (not yet live): self-parallel.yaml — overall 3→5 with `a
 ## 2026-11-28 — promote fix (operator recovery)
 
 First promote of the i6b land went red on the new ci-workflow test: it throws when `.github/workflows/ci.yml` is absent, but pin exports carry the plugin subtree only. One-line fix per the sibling shell-lint precedent (`if (!file) return;`), worktree suite still green. Re-promoted: pin 5cf964168417, all gates pass, linked as current.
+
+## 2026-11-28 — goal `full` extra launch 1: infra stop at 90min, landed 1
+
+Run: pin 5cf964168417, self-parallel.yaml (overall 5). 2710 records. Stop=infra: `repo.devPipeline is not configured to handle flaky CI/CD concern on "status-json-fresh-resume"; relaunch to retry`. No unfinished records. Merged merge-gate-retry only; pending 17, parks 10. Does not count as a full iteration (ended on infra).
+
+Legs: implementer served on deepseek fallback all launch (preflight auth probe dropped omp+sonnet-5-5), QA on haiku fallback (opencode-free primary never attempted) — owner bug steer 79fe7274 filed (preflight must fail on bad config, never rewrite the chain). Other new legs OK (plan-checker muse, steward haiku). Parallelism hit cap 5 early, dipped to 2-3 mid-pass with ready work (e33edccf watch continues). PM opened gates-hold-nparallelchecks from the checks-cap steer. Gates green: 2772 tests 0 fail, typecheck + lint + format.
