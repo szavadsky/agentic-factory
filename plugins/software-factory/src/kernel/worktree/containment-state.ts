@@ -216,23 +216,32 @@ function steerTurnOwned(rel: string): boolean {
 }
 
 /**
- * A kernel write is declared before its bytes land. It explains a change only
- * when its bytes landed at or after the snapshot: one that finished before the
- * turn started is already in the before state, so a later change to the same
- * path is the turn's. A write still in flight at the check has no end yet and
- * is the kernel's half-written file. The atomic writer leaves its temporary
+ * The kernel declares a write before its bytes land, whether its own or a turn
+ * deliverable it claims (`infra.yaml`). It explains a change only when its
+ * bytes landed at or after the snapshot: one that finished before the turn
+ * started is already in the before state, so a later change to the same path
+ * is the turn's. An ended content-bound declaration explains only the exact
+ * bytes it left; a declaration without a hash explains the declared path,
+ * including while it is in flight. The atomic writer leaves its temporary
  * sibling beside the target; both names are the declared path.
  */
 function kernelDeclared(
   rel: string,
+  hash: string | undefined,
   writes: readonly DeclaredWrite[],
   at: string,
 ): boolean {
-  return writes.some(
-    (write) =>
-      (write.endedAt === undefined || write.endedAt >= at) &&
-      (write.rel === rel || rel.startsWith(`${write.rel}.tmp.`)),
-  );
+  return writes.some((write) => {
+    if (write.endedAt !== undefined && write.endedAt < at) return false;
+    if (write.rel === rel) {
+      // A hash-bound claim explains the path while in flight, then only the
+      // exact bytes it left; null left none, so it excuses no file.
+      if (write.endedAt === undefined || write.sha256 === undefined)
+        return true;
+      return write.sha256 !== null && write.sha256 === hash;
+    }
+    return rel.startsWith(`${write.rel}.tmp.`);
+  });
 }
 
 /**
@@ -259,8 +268,8 @@ export function artifactBreaches(
 ): string[] {
   const live = new Map<number, StepRecord>();
   for (const record of opts.records) live.set(record.seq, record);
-  const ignored = (rel: string): boolean => {
-    if (kernelDeclared(rel, opts.declared, opts.at)) return true;
+  const ignored = (rel: string, hash: string | undefined): boolean => {
+    if (kernelDeclared(rel, hash, opts.declared, opts.at)) return true;
     if (opts.steerActive && steerTurnOwned(rel)) return true;
     const dir = recordDirOf(rel);
     if (dir !== undefined && opts.sealed.has(dir)) return true;
@@ -275,13 +284,14 @@ export function artifactBreaches(
   };
   const changed: string[] = [];
   for (const [rel, hash] of after) {
-    if (ignored(rel)) continue;
+    if (ignored(rel, hash)) continue;
     const previous = before.get(rel);
     if (previous === undefined) changed.push(`created ${rel}`);
     else if (previous !== hash) changed.push(`changed ${rel}`);
   }
   for (const rel of before.keys()) {
-    if (!after.has(rel) && !ignored(rel)) changed.push(`removed ${rel}`);
+    if (!after.has(rel) && !ignored(rel, undefined))
+      changed.push(`removed ${rel}`);
   }
   return changed;
 }

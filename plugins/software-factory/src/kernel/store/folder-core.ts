@@ -135,6 +135,14 @@ export abstract class FolderStoreCore {
     return this.writes;
   }
 
+  /**
+   * A goal-dir write a turn will make on the kernel's behalf; see
+   * `ArtifactStore.declareGoalWrite`.
+   */
+  declareGoalWrite(rel: string): DeclaredWrite {
+    return this.declare(rel);
+  }
+
   async writeFile(rel: string, text: string): Promise<void> {
     const write = this.declare(rel);
     try {
