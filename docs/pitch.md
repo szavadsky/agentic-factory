@@ -26,4 +26,4 @@ A cheap front agent classifies the goal as trivial, task or bigger. Trivial goal
 
 Each stage sees a different scope, and each filters what it passes on: implementer → reviewer → PM / plan checker → architect → human. The human sees only what no earlier stage could settle.
 
-See [ideology.md](ideology.md) for the principles behind these choices.
+See [INTENT.md](../INTENT.md) for the principles behind these choices.
