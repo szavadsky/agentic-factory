@@ -5,7 +5,8 @@ import type { StatusEntry } from "../../core/git/status.js";
 
 export type MergeAttempt = { ok: true } | { ok: false; paths: string[] };
 
-export interface EnsuredWorktree {
+/** One worktree as created or reused: its branch, base and setup outcome. */
+export interface WorktreeOutcome {
   path: string;
   branch: string;
   created: boolean;
@@ -17,6 +18,23 @@ export interface EnsuredWorktree {
    * first turn to resolve. `head` is the integration head the merge attempted.
    */
   mergeConflict?: { paths: string[]; head: string };
+}
+
+/** One repo's task worktree under the task's combined parent. */
+export interface TaskRepoWorktree extends WorktreeOutcome {
+  /** The repository that owns this worktree. */
+  repoRoot: string;
+}
+
+/**
+ * A task's worktree per repo of the project, the manifest repo first. The
+ * singular fields alias `repos[0]`, so a one-repo project keeps today's shape.
+ */
+export interface EnsuredWorktree extends WorktreeOutcome {
+  /** Every repo's worktree of the task, manifest repo first. */
+  repos: readonly TaskRepoWorktree[];
+  /** The combined parent holding them: the cwd gates run in once per run. */
+  combinedPath: string;
 }
 
 /**

@@ -192,6 +192,8 @@ function makeRepoOps(
 
 export function createTmpRepo(options?: {
   initialCommitMessage?: string;
+  /** Create the repo at this fresh directory instead of a new temp dir. */
+  dir?: string;
 }): TmpRepo {
   // Normalize the tmp base: os.tmpdir() inherits TMPDIR, and head-guard path
   // math breaks when TMPDIR sits under `/.factory-runtime`. Fall back to /tmp
@@ -201,7 +203,13 @@ export function createTmpRepo(options?: {
     rawTmp && fs.existsSync(rawTmp) && !rawTmp.includes(".factory")
       ? rawTmp
       : "/tmp";
-  const dir = fs.mkdtempSync(path.join(baseTmp, "factory-test-repo-"));
+  let dir: string;
+  if (options?.dir) {
+    dir = path.resolve(options.dir);
+    fs.mkdirSync(dir, { recursive: true });
+  } else {
+    dir = fs.mkdtempSync(path.join(baseTmp, "factory-test-repo-"));
+  }
   const worktrees: string[] = [];
   const runGit = makeGitRunner(dir);
 

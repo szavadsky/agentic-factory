@@ -16,25 +16,26 @@ import {
   landStoreCommitsWithReport,
   type StorePickConflict,
 } from "../store-backend.js";
-import type { KernelRuntime } from "../types.js";
+import type { GoalPaths, KernelRuntime } from "../types.js";
 import { goalWorktreeRoot, mergeScratchPath } from "./names.js";
 import { sweepWorktrees } from "./sweep.js";
 import type { MergeAttempt } from "./types.js";
 
-export async function integrationHead(runtime: KernelRuntime): Promise<string> {
-  const res = await git(runtime.paths.repoRoot, [
-    "rev-parse",
-    runtime.paths.integrationBranch,
-  ]);
+export async function integrationHead(
+  runtime: Pick<KernelRuntime, "paths">,
+  paths: GoalPaths = runtime.paths,
+): Promise<string> {
+  const res = await git(paths.repoRoot, ["rev-parse", paths.integrationBranch]);
   return res.stdout.trim();
 }
 
 export async function branchExists(
   runtime: KernelRuntime,
   branch: string,
+  paths: GoalPaths = runtime.paths,
 ): Promise<boolean> {
   const res = await git(
-    runtime.paths.repoRoot,
+    paths.repoRoot,
     ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`],
     {
       allowFail: true,
@@ -51,12 +52,9 @@ export async function treeSha(cwd: string): Promise<string> {
 
 export async function registeredWorktrees(
   runtime: KernelRuntime,
+  paths: GoalPaths = runtime.paths,
 ): Promise<string[]> {
-  const res = await git(runtime.paths.repoRoot, [
-    "worktree",
-    "list",
-    "--porcelain",
-  ]);
+  const res = await git(paths.repoRoot, ["worktree", "list", "--porcelain"]);
   return parseWorktreeList(res.stdout);
 }
 

@@ -21,7 +21,12 @@ import { isTimeoutGate, markInfraGates } from "./infra-gates.js";
 import { appendPark, finishChecks, scriptMeta, startChecks } from "./record.js";
 import { checkSpikeReport } from "./spike-report.js";
 import type { Cause, KernelRuntime, StepRecord, TaskFile } from "./types.js";
-import { headSha, integrationHead, treeSha } from "./worktree.js";
+import {
+  headSha,
+  integrationHead,
+  taskWorktreesRoot,
+  treeSha,
+} from "./worktree.js";
 
 /** The park cause for actionable red checks, or undefined when every red is infra. */
 export function redGateCause(
@@ -49,7 +54,7 @@ async function rerunRedOrTimedOutGates(
     round: number;
     architect?: string;
   },
-  worktree: string,
+  gateCwd: string,
   checks: CheckResult[],
   preexisting: ReadonlySet<string>,
   prior: readonly StepRecord[],
@@ -69,7 +74,7 @@ async function rerunRedOrTimedOutGates(
     ...red.map((check) => check.name),
     ...timedOut.map((check) => check.name),
   ]);
-  return rerunGateSubset(runtime, worktree, tree, checks, targets, {
+  return rerunGateSubset(runtime, gateCwd, tree, checks, targets, {
     meta,
     replaceInfraFor: new Set(timedOut.map((check) => check.name)),
   });
@@ -104,6 +109,7 @@ async function taskChecksWithCleanliness(
 /**
  * Task gates with one flake/timeout re-run: a red gate re-runs once per tree
  * and a timed-out gate retries once before any fix turn or infra verdict.
+ * Gates run once in the task's combined parent.
  * Persistent timeouts and cannot-start failures route to the infra turn. An
  * unchanged tree reuses its judged run: the same gates cannot say anything new
  * about the same content.
@@ -122,11 +128,12 @@ export async function runTaskGates(
   prior: readonly StepRecord[],
 ): Promise<TaskGateRun> {
   const tree = await treeSha(worktree);
+  const gateCwd = taskWorktreesRoot(runtime, task.slug);
   const gate = await startChecks(runtime.store, meta);
   const reused = judgedTaskChecks(prior, meta.slug, tree, preexisting);
   let checks = reused
     ? (reused.checks ?? []).filter((check) => check.name !== CLEANLINESS_CHECK)
-    : await runGates(runtime, worktree);
+    : await runGates(runtime, gateCwd);
   if (!reused) markInfraGates(checks);
   checks = await taskChecksWithCleanliness(runtime, task, worktree, checks);
   if (reused) {
@@ -138,7 +145,7 @@ export async function runTaskGates(
   checks = await rerunRedOrTimedOutGates(
     runtime,
     meta,
-    worktree,
+    gateCwd,
     checks,
     preexisting,
     prior,
@@ -162,7 +169,7 @@ export async function runTaskGates(
     runtime,
     meta.iteration,
     "checks",
-    worktree,
+    gateCwd,
     checks,
     preexisting,
     { slug: meta.slug, round: meta.round, lock: true },

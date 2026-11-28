@@ -1,7 +1,8 @@
 /** Goal-scoped branch and path names a sweep can recognise without the checkout. */
 
 import path from "node:path";
-import type { KernelRuntime } from "../types.js";
+import { repositoryId } from "../config/paths.js";
+import type { GoalPaths, KernelRuntime } from "../types.js";
 
 /** The goal slug every one of its branches, worktrees and checkouts carries. */
 export function goalName(runtime: Pick<KernelRuntime, "paths">): string {
@@ -25,7 +26,11 @@ export function taskBranchPrefix(
   return `factory-task/${goalName(runtime)}/`;
 }
 
-export function taskWorktreePath(
+/**
+ * The combined parent holding one task worktree per repo. Gates run here once
+ * over the whole project; a one-repo project's worktree is this same path.
+ */
+export function taskWorktreesRoot(
   runtime: Pick<KernelRuntime, "paths">,
   slug: string,
 ): string {
@@ -34,6 +39,32 @@ export function taskWorktreePath(
     `${goalName(runtime)}-tasks`,
     slug,
   );
+}
+
+/**
+ * One repo's task worktree under the combined parent, keyed by its repository
+ * id so two projects sharing a basename never nest or collide.
+ */
+export function repoTaskWorktreePath(
+  runtime: Pick<KernelRuntime, "paths" | "repoPaths">,
+  slug: string,
+  paths: GoalPaths,
+): string {
+  const root = taskWorktreesRoot(runtime, slug);
+  if (runtime.repoPaths.length <= 1) return root;
+  return path.join(root, repositoryId(paths.repoRoot));
+}
+
+/**
+ * The manifest repo's task worktree: the combined parent for a one-repo
+ * project, else its own directory under that parent. Singular callers read
+ * this repo's git state; the siblings live in the same parent.
+ */
+export function taskWorktreePath(
+  runtime: Pick<KernelRuntime, "paths" | "repoPaths">,
+  slug: string,
+): string {
+  return repoTaskWorktreePath(runtime, slug, runtime.paths);
 }
 
 /**

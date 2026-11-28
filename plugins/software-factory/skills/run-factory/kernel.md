@@ -85,10 +85,11 @@ it into the repository or a separate one). The goal name must be kebab-case.
    `infra.yaml`; its gates drive the task runs when the repo config declares
    none), plan checker, architect consult, plan review, digest, pack preparer,
    PM/steward. The architect owns `plan.md`.
-4. Dispatch runs each ready task's flow in its own worktree, step by step, with
-   real gates and a squash merge into the goal's integration branch. State comes
-   from the task files plus the append-only records, so a crash never needs a
-   state repair.
+4. Dispatch runs each ready task's flow in its own worktree — one per repo for
+   a manifest project — step by step, with real gates that run once over the
+   combined parent, and a squash merge into the goal's integration branch.
+   State comes from the task files plus the append-only records, so a crash
+   never needs a state repair.
 5. The iteration writes one `iterations/<n>/summary.md` and `metrics.yaml`, then
    `status.json` and `dashboard.html`. See [metrics.md](metrics.md) for what
    those report.

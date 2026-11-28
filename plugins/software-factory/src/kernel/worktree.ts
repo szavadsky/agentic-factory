@@ -12,7 +12,11 @@ export {
   resetWorktreeToCommit,
   treeSha,
 } from "./worktree/checkout.js";
-export { taskBranchName } from "./worktree/names.js";
+export {
+  repoTaskWorktreePath,
+  taskBranchName,
+  taskWorktreesRoot,
+} from "./worktree/names.js";
 export { sweepWorktrees } from "./worktree/sweep.js";
 export { ensureTaskWorktree, headSha } from "./worktree/task.js";
 export {

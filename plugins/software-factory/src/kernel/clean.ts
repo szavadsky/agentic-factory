@@ -6,7 +6,7 @@ import { acquireRunLock } from "../cli/lock.js";
 import { isENOENT } from "../core/fs.js";
 import { Repo } from "../core/git/repo.js";
 import type { CleanResult } from "./clean-types.js";
-import { loadConfigs, resolveGoalPaths } from "./config.js";
+import { loadConfigs, resolveGoalRepos } from "./config.js";
 import { pruneLaunchSessions } from "./sessions.js";
 import { createArtifactStore } from "./store-backend.js";
 import { removeMergeScratch } from "./worktree/checkout.js";
@@ -60,7 +60,7 @@ export async function cleanGoal(
 ): Promise<CleanResult> {
   const repoRoot = path.resolve(repo);
   const configs = loadConfigs(repoRoot, { runConfigPath });
-  const paths = resolveGoalPaths(configs, repoRoot, goal);
+  const { paths, repoPaths } = resolveGoalRepos(configs, repoRoot, goal);
   if (!fs.existsSync(paths.goalDir)) {
     throw new Error(`goal "${goal}" has no directory at ${paths.goalDir}`);
   }
@@ -72,14 +72,20 @@ export async function cleanGoal(
   }
   try {
     const store = createArtifactStore(paths, configs.process.taskTypes);
+    const repos = repoPaths.map(
+      (repoPath) =>
+        new Repo({
+          mainRoot: repoPath.repoRoot,
+          worktreeRoot: repoPath.worktreeRoot,
+          identity: configs.repo.identity,
+        }),
+    );
     const runtime = {
       paths,
+      repoPaths,
       configs,
-      repo: new Repo({
-        mainRoot: paths.repoRoot,
-        worktreeRoot: paths.worktreeRoot,
-        identity: configs.repo.identity,
-      }),
+      repo: repos[0]!,
+      repos,
       store,
     };
     const scratch = await removeMergeScratch(runtime);

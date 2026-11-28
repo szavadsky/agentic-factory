@@ -98,8 +98,12 @@ parkRoutes:                                    # optional; the PM stall turn's p
   subset) at a repo-relative path; projects are checkouts beside the manifest
   repo and each gets the goal's `factory/<goal>` branch, while goal artifacts
   stay in the manifest repo. The manifest repo must list itself as a project.
-  Elements and attributes outside the subset are config errors. Without a
-  manifest the project is the one repo.
+  A task gets one worktree per project under
+  `<worktreeRoot>/<goal>-tasks/<slug>/`, each project's worktree named by its
+  repository id, and its gates run once in that combined parent. A one-project
+  manifest keeps the single worktree, unchanged. Elements and attributes outside
+  the subset are config errors.
+  Without a manifest the project is the one repo.
 - `artifacts` selects the store by backend name, not by path:
 
   ```yaml
