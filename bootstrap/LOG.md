@@ -985,3 +985,9 @@ Run: pin 3827cf091a28, self-parallel.yaml. 2747 records (+37). Stop=infra, IDENT
 Surveyed ~60 factory-task/full/* branches. Nearly all landed already (0-ahead, or ahead-only by post-merge sync commits). Landed the two genuine residuals: no-delivery-finish spike reports (2 docs, flow-complete i5, merge never ran) and classify-errors residual (3 reviewed test timeouts; its behavior hunk already landed via classify-errors-resume — verified overflow-first order in tree). Rebase conflict (30s vs newer 60s timeout) resolved for HEAD. Gates: typecheck + lint + format green, validate-cmd file 12/12.
 
 Deliberately NOT landed: auth-probe + auth-probe-land (owner steer 79fe7274 contradicts the landed contract, architect hold); 4 mid-flow checks-r1 resumes (unreviewed — status-json-fresh, saga-holdback, slug-footnote, saga-live-runbook); 3 post-merge unreviewed tips (checks-runner-names, checker-despite-steer, assess-records-dir); records-split (landed via resume). Branches kept (owner order: never delete).
+
+## 2026-11-28 — repair-flaky i2: iteration-limit, landed 1 (the infra-wall fix)
+
+Run: pin ebfe32b431a2, self-parallel.yaml. 66 records, stop=iteration-limit (normal). Merged flaky-kernel-recovery (kind:flaky concern closes without repo.devPipeline — removes the L1/L2 infra-wall class). Spikes finished with reports (flake-hunt, test-profile). flake-signal parked refused (Anthropic ToS FP at QA; owner refusal-fallback bug steered). Pending: promote-recovery. Sonnet-5-5 engaged x2 (first ever); QA opencode-free primary engaged x1. Legs: omp+pi+opencode+claude-code all live.
+
+Synced owner's main commits first (GAPS.md rework, INTENT.md architect-flow: ConfigurableArchitectFlow + ArchitectRole + saga-bounds). Gates: 2778 tests 0 fail, typecheck + lint + format green.
