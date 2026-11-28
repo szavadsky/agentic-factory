@@ -56,7 +56,13 @@ function judgedMergeChecks(
   slug: string,
   mergedTree: string,
   preexisting: ReadonlySet<string>,
-): { checks: CheckResult[]; skipCause?: Cause } | undefined {
+):
+  | {
+      checks: CheckResult[];
+      skipCause?: Cause;
+      testRuntimesFrom?: number;
+    }
+  | undefined {
   const judged = judgedChecks(records, slug, mergedTree, preexisting);
   if (!judged) return undefined;
   return {
@@ -64,6 +70,7 @@ function judgedMergeChecks(
     checks: (judged.checks ?? []).filter(
       (check) => check.name !== CLEANLINESS_CHECK,
     ),
+    testRuntimesFrom: judged.seq,
     skipCause: makeCause(
       "note",
       `skipped merge-checks: merged tree equals checked tree ${mergedTree}`,
@@ -78,7 +85,12 @@ function mergeRedCause(red: CheckResult[]): Cause {
 }
 
 type MergeChecksOutcome =
-  | { kind: "ok"; checks: CheckResult[]; skipCause?: Cause }
+  | {
+      kind: "ok";
+      checks: CheckResult[];
+      skipCause?: Cause;
+      testRuntimesFrom?: number;
+    }
   | { kind: "failed" }
   | { kind: "infra"; infra?: MergeResult["infra"]; cancelled?: boolean };
 
@@ -121,7 +133,10 @@ async function settleMergeChecks(
     { slug: task.slug, round, lock: false },
   );
   ran = adjudicated.checks;
-  await finishChecks(gate, ran, { preexisting, tree: mergedTree });
+  const record = await finishChecks(gate, ran, {
+    preexisting,
+    tree: mergedTree,
+  });
   if (adjudicated.infra || adjudicated.cancelled) {
     await removeMergeScratch(runtime);
     return {
@@ -143,10 +158,11 @@ async function settleMergeChecks(
       round,
       mergeRedCause(red),
       stampAttribution(ran, preexisting),
+      record.seq,
     );
     return { kind: "failed" };
   }
-  return { kind: "ok", checks: ran };
+  return { kind: "ok", checks: ran, testRuntimesFrom: record.seq };
 }
 
 /** Runs (or reuses) merge gates; handles setup, timeout/flake reruns and infra adjudication. */
@@ -204,7 +220,7 @@ async function landMergedTask(
   head: string,
   checked: Extract<MergeChecksOutcome, { kind: "ok" }>,
 ): Promise<void> {
-  const { checks, skipCause } = checked;
+  const { checks, skipCause, testRuntimesFrom } = checked;
   const commit = await headSha(scratch);
   const turn = await runtime.store.startRecord({
     ...scriptMeta(iteration, "merge", {
@@ -226,11 +242,13 @@ async function landMergedTask(
     return;
   }
   await syncCheckout(runtime, commit);
-  await turn.finish(
-    skipCause
-      ? { ok: true, commit, checks, cause: skipCause }
-      : { ok: true, commit, checks },
-  );
+  await turn.finish({
+    ok: true,
+    commit,
+    checks,
+    ...(skipCause ? { cause: skipCause } : {}),
+    ...(testRuntimesFrom !== undefined ? { testRuntimesFrom } : {}),
+  });
 }
 
 export async function mergeTask(

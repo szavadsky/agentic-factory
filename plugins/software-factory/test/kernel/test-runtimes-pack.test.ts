@@ -278,11 +278,11 @@ describe("boundary pack CTRF comparison", () => {
           workB,
         );
         if (!curCheck) throw new Error("expected curCheck");
-        const turn = await startChecks(runtime.store, {
-          iteration: 1,
-          slug: "alpha",
-          round: 1,
-        });
+        const turn = await startChecks(
+          runtime.store,
+          { iteration: 1, slug: "alpha", round: 1 },
+          { step: "merge-checks" },
+        );
         await finishChecks(turn, [curCheck]);
       } finally {
         fs.rmSync(workA, { recursive: true, force: true });

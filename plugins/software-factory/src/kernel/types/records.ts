@@ -102,6 +102,11 @@ export interface StepRecord {
    */
   outside?: string[];
   checks?: CheckResult[];
+  /**
+   * Merge records only: seq of the gate record whose per-test runtimes this
+   * landing reports. The map itself is not copied.
+   */
+  testRuntimesFrom?: number;
   /** Files and lines the turn's commit changed, measured at commit time. */
   edits?: WorkEdits;
   /** Gates run by this record; checks records only. */
@@ -199,6 +204,8 @@ export interface RecordEnd {
   /** Resolve only: paths the turn changed outside the conflict set. */
   outside?: string[];
   checks?: CheckResult[];
+  /** Merge records only; see `StepRecord.testRuntimesFrom`. */
+  testRuntimesFrom?: number;
   edits?: WorkEdits;
   testRuns?: number;
   wallMs?: number;

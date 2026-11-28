@@ -154,6 +154,7 @@ export const stepRecordSchema: z.ZodType<StepRecord> = z
     headTree: z.string().optional(),
     outside: z.array(z.string()).optional(),
     checks: z.array(checkResultSchema).optional(),
+    testRuntimesFrom: z.number().int().optional(),
     edits: workEditsSchema.optional(),
     testRuns: z.number().int().optional(),
     wallMs: z.number().int().optional(),

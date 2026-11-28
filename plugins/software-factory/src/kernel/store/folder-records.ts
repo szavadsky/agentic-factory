@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { readYaml, writeYamlAtomic } from "../../core/records/io.js";
 import { readCause } from "../cause.js";
+import { keepsTestRuntimes, withoutTestRuntimes } from "../test-runtimes.js";
 import type {
   RecordDir,
   RecordedOutcome,
@@ -289,9 +290,15 @@ export class FolderRecordStore extends FolderStoreCore {
     const finish = async (end: RecordEnd): Promise<StepRecord> => {
       // A kernel-owned rewrite reopens a sealed record and seals it again.
       await unsealRecord(dir);
+      // Per-test runtime maps are kept only for steps that run tests.
+      const settledEnd =
+        keepsTestRuntimes(started.step) || !end.checks
+          ? end
+          : { ...end, checks: withoutTestRuntimes(end.checks) };
       try {
-        if (end.outcome) await writeYamlAtomic(outcomePath, end.outcome);
-        const ended = { ...end, endedAt: new Date().toISOString() };
+        if (settledEnd.outcome)
+          await writeYamlAtomic(outcomePath, settledEnd.outcome);
+        const ended = { ...settledEnd, endedAt: new Date().toISOString() };
         await writeYamlAtomic(path.join(dir, "end.yaml"), ended);
         return { ...started, ...ended };
       } finally {

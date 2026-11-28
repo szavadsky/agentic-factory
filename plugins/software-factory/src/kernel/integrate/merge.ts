@@ -224,12 +224,14 @@ export async function failMerge(
   round: number,
   cause: Cause,
   checks?: CheckResult[],
+  testRuntimesFrom?: number,
 ): Promise<void> {
   await removeMergeScratch(runtime);
   await recordMerge(runtime, task, iteration, round, {
     ok: false,
     cause,
     ...(checks ? { checks } : {}),
+    ...(testRuntimesFrom !== undefined ? { testRuntimesFrom } : {}),
   });
 }
 
