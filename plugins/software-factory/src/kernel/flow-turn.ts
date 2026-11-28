@@ -30,7 +30,7 @@ import {
   unresolvedResolve,
 } from "./merge-conflict.js";
 import { taskOutcomeSchema } from "./outcome-schemas.js";
-import { isDecideStep } from "./pending-signal.js";
+import { isDecideStep, isLastDecideCall } from "./pending-signal.js";
 import { qaOutcomeSchema } from "./qa.js";
 import {
   isAcceptanceStep,
@@ -100,14 +100,17 @@ async function setRangeVars(run: StepRun, vars: Record<string, string>) {
 /** The acceptance's round budget and last-call flag, or the gate fix's last call. */
 function setLastCallVars(run: StepRun, vars: Record<string, string>): void {
   const { step, state } = run;
-  // The decide turn carries no last call: every verdict stays available.
-  const acceptance = isAcceptanceStep(step) && !isDecideStep(step);
+  // The decide turn's last call closes the verdicts; a review turn's counts
+  // its change requests.
+  const acceptance = isAcceptanceStep(step);
   run.lastCall =
     acceptance &&
-    isLastReviewCall(
-      step,
-      launchCounts(state.launches, step.id).changeRequests,
-    );
+    (isDecideStep(step)
+      ? isLastDecideCall(run.flow, state.decideCalls ?? 0)
+      : isLastReviewCall(
+          step,
+          launchCounts(state.launches, step.id).changeRequests,
+        ));
   if (acceptance) {
     vars.max_rounds = String(reviewRoundLimit(step));
     vars.last_call = String(run.lastCall);

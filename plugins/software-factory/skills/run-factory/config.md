@@ -128,6 +128,7 @@ flows:
       - { id: qa, prompt: qa, alias: qa, qa: true, changeRequests: 2, deliverable: verdict }
       - { id: review, prompt: reviewer, alias: reviewer, review: true, changeRequests: 2, deliverable: verdict }
       - { id: resolve, prompt: steward, alias: steward }   # merge-conflict turn only
+    decide: { changeRequests: 2 }                        # rework budget for the flow's final decision
 taskTypes:
   development: { flow: implement-review, kind: development, schema: outcome, useWhen: "change meant to land in the repo and merge after QA and review" }
   spike: { flow: spike, kind: spike, schema: outcome, useWhen: "question only evidence answers — finished with findings and never merged" }
@@ -176,6 +177,9 @@ hierarchy:
 - `qa: true` makes the step an acceptance turn with its own verdict schema;
   `review: true` makes it a review turn. A `resolve` step runs only after a
   squash merge conflicts.
+- `decide.changeRequests` (default 2) is the decide turn's own bound: it counts
+  both `approve` and `changes` calls, and its last call refuses `changes`
+  (approve with debt concerns or reject); `decide` is not a step id.
 - `nogit: true` on a spike task type marks work whose product may live outside
   git: the task finishes without a committed report and never merges. The shipped
   `fact-finder` and `poc` types use it; `computer-use` is a development type

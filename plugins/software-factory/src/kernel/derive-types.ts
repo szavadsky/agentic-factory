@@ -33,6 +33,8 @@ export interface TaskReduction {
   gateLastCall?: boolean;
   cleanlinessRevision?: boolean;
   cleanlinessJustified?: boolean;
+  /** Decide calls this revision already ended. */
+  decideCalls: number;
   pendingSignal?: PendingSignal;
 }
 
@@ -119,6 +121,8 @@ export interface ReduceState {
   seen: Map<string, { step: string; round: number }>;
   lastInfraStep?: string;
   infraRepeatCount: number;
+  /** Decide calls this revision already ended. */
+  decideCalls: number;
 }
 
 /** A gate fix that changed nothing and defers to the checks that follow it. */

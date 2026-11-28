@@ -204,6 +204,7 @@ function taskStateFor(
     park: terminal ? undefined : reduction.park,
     gateFix: terminal ? undefined : reduction.gateFix,
     gateLastCall: terminal ? undefined : reduction.gateLastCall,
+    decideCalls: reduction.decideCalls,
     cleanlinessRevision: terminal ? undefined : reduction.cleanlinessRevision,
     cleanlinessJustified: terminal ? undefined : reduction.cleanlinessJustified,
     pendingSignal: terminal ? undefined : reduction.pendingSignal,

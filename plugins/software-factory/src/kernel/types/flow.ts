@@ -254,8 +254,16 @@ export interface FollowUp {
   keepSession?: boolean;
 }
 
+/** The decide turn's own change-request budget. */
+export interface DecideBudget {
+  /** Change requests the decide turn may issue before its call is the last one. */
+  changeRequests: number;
+}
+
 export interface FlowDefinition {
   steps: FlowStep[];
+  /** The kernel raises the decide turn, so its bound is flow config, not a step. */
+  decide?: DecideBudget;
   /**
    * Flow-shape flag the loader sets: a config that names any `after` edge.
    * Derive and gate dispatch only branch on it; a plain listing keeps the

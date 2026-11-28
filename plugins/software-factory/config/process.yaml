@@ -44,6 +44,9 @@ flows:
       - id: resolve
         prompt: steward
         alias: steward
+    # The decide turn's own bound: every decide call counts, so an approve
+    # that re-queues a red merge stops at the last call.
+    decide: { changeRequests: 2 }
   just-implement:
     steps:
       - id: implement
@@ -123,6 +126,7 @@ flows:
       - id: resolve
         prompt: steward
         alias: steward
+    decide: { changeRequests: 2 }
 # The goal-start ingestion sequence: `branch` first, then the `front`
 # classifier, then extra prompt steps (e.g. a requirements agent) in list
 # order. `branch` and `front` take only their id; the front's prompt and alias

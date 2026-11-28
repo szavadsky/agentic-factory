@@ -19,6 +19,7 @@ import {
   createReduceState,
   recordLaunch,
   routeResolve,
+  settleDecideBound,
 } from "./derive-task-state.js";
 import { applyAgentTurn } from "./derive-task-turn.js";
 import { raiseBudgetSignal } from "./derive-task-verdict.js";
@@ -115,6 +116,7 @@ function finishReduction(
     turns: state.turns,
     started,
     verdict: state.verdict,
+    decideCalls: state.decideCalls,
     commit: state.commit,
     park: terminal ? undefined : state.park,
     gateFix: terminal ? undefined : state.gateFix || undefined,
@@ -163,8 +165,10 @@ export function reduceTask(
     // A record that settles the flow on an acceptance step past its own call
     // bound raises the signal before the next dispatch, never a kernel park.
     raiseBudgetSignal(context, state);
+    settleDecideBound(context, state);
   }
   settleDag(context, state, owned);
   raiseBudgetSignal(context, state);
+  settleDecideBound(context, state);
   return finishReduction(state, terminal, started);
 }

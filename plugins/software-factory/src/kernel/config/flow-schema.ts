@@ -2,7 +2,6 @@
 
 import { z } from "zod";
 import { dagEdges } from "../dag.js";
-
 import type {
   ArchitectureFlow,
   BoundaryStep,
@@ -16,6 +15,7 @@ import {
   BUILTIN_INGESTION_IDS,
   FLOW_PARITIES,
 } from "../types.js";
+import { followUpSchema } from "./follow-up-schema.js";
 
 const ingestionClassSchema = z.enum(["trivial", "task", "bigger"]);
 
@@ -111,32 +111,6 @@ export const turnSchema = z
   })
   .strict();
 
-export const followUpSchema = z
-  .object({
-    mode: z
-      .enum(["same-session", "de-novo", "different-model"])
-      .default("same-session"),
-    alias: z.string().min(1).optional(),
-    /** Resume the step's last session across a model switch when portable. */
-    keepSession: z.boolean().optional(),
-  })
-  .strict()
-  .refine(
-    (followUp) => followUp.mode !== "different-model" || !!followUp.alias,
-    {
-      message: "a different-model follow-up needs an alias",
-      path: ["alias"],
-    },
-  )
-  .refine(
-    (followUp) =>
-      followUp.keepSession === undefined || followUp.mode === "different-model",
-    {
-      message: "keepSession needs a different-model follow-up",
-      path: ["keepSession"],
-    },
-  );
-
 /** One flow step; `review` marks the step that consumes a review round. */
 export const flowStepSchema = z
   .object({
@@ -210,10 +184,19 @@ export const flowStepSchema = z
 /** Step ids the flow vocabulary reserves; never usable as `after` targets. */
 const RESERVED_STEP_IDS = new Set(["checks", "decide", "resolve"]);
 
+/** The decide turn's own budget: change requests it honors before its last call; absent defaults to two. */
+const decideSchema = z
+  .object({
+    changeRequests: z.number().int().nonnegative(),
+  })
+  .strict();
+
 /** A flow's raw shape: the step list every refinement reads. */
 const flowBaseSchema = z
   .object({
     steps: z.array(flowStepSchema).min(1),
+    /** Flow-level decide bound; absent leaves each step's own limit in place. */
+    decide: decideSchema.optional(),
   })
   .strict();
 

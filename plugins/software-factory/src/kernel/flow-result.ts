@@ -14,7 +14,7 @@ import { redGateCause, runTaskGates } from "./flow-gates.js";
 import { taskMeta } from "./flow-meta.js";
 import type { TaskActionResult } from "./flow-state.js";
 import type { TaskMeta } from "./flow-types.js";
-import { isDecideStep } from "./pending-signal.js";
+import { isDecideStep, isLastDecideCall } from "./pending-signal.js";
 import { qaReportOf } from "./qa.js";
 import { appendDebt, appendPark } from "./record.js";
 import { isLastReviewCall, launchCounts } from "./review.js";
@@ -102,7 +102,7 @@ export async function handleStepResult(
     );
     return fallback(results);
   }
-  if (await settleOutcome(runtime, task, step, state, meta, outcome))
+  if (await settleOutcome(runtime, task, step, flow, state, meta, outcome))
     return fallback(results);
   const gated = await settleGates(
     runtime,
@@ -125,6 +125,7 @@ async function settleOutcome(
   runtime: KernelRuntime,
   task: TaskFile,
   step: FlowStep,
+  flow: FlowDefinition,
   state: TaskState,
   meta: TaskMeta,
   outcome: StepRecord["outcome"],
@@ -139,8 +140,24 @@ async function settleOutcome(
     return true;
   }
   // The decide turn's verdict is read by derive against its signal, never
-  // parked or debited here.
-  if (isDecideStep(step)) return false;
+  // parked or debited here — but an approve on the last call still leaves its
+  // material concerns as debt.
+  if (isDecideStep(step)) {
+    if (
+      isLastDecideCall(flow, state.decideCalls ?? 0) &&
+      outcome?.verdict === "approve" &&
+      outcome.concerns.some((c) => c.dismiss !== "immaterial")
+    ) {
+      await appendDebt(
+        runtime.store,
+        meta,
+        outcome.concerns.filter((c) => c.dismiss !== "immaterial"),
+        outcome.summary,
+        "last-call decide concerns recorded as debt",
+      );
+    }
+    return false;
+  }
   if (step.qa) return qaStepOutcome(outcome);
   if (step.review) {
     await reviewStepOutcome(runtime, step, state, meta, outcome);
