@@ -409,7 +409,6 @@ describe("boundary pack CTRF comparison", () => {
       task_types: TEST_TASK_TYPES_VAR,
       tiers: tierNamesVar({ implementer: {}, escalation: {} }),
       depth: "1",
-      subarchitect_block: "",
       saga_reminder: "",
     });
     expect(rendered).toContain(

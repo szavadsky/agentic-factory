@@ -89,6 +89,7 @@ const CONFIGURED_PROMPTS = [
   "steward",
   "subarchitect",
   "subarchitect-agent",
+  "subarchitect-host",
   "unfinished-turn",
 ];
 
@@ -316,6 +317,7 @@ describe("factory prompts config guide", () => {
 /** The harness-facing subarchitect prompts, rendered by one dry-run. */
 async function dryRunSubarchitects(runConfig: string): Promise<{
   architect: string;
+  host: string;
   block: string;
   agent: string;
 }> {
@@ -338,6 +340,7 @@ async function dryRunSubarchitects(runConfig: string): Promise<{
   const read = (name: string) => fs.readFileSync(path.join(out, name), "utf8");
   return {
     architect: read("architect.md"),
+    host: read("subarchitect-host.md"),
     block: read("architect-subarchitects.md"),
     agent: read("subarchitect-agent.md"),
   };
@@ -360,11 +363,11 @@ harnesses:
   architect: { harness: omp, model: test-model }
 `;
 
-  it("names no tool in the architect prompt for an acpx harness", async () => {
-    const { architect, block, agent } = await dryRunSubarchitects(
+  it("names no tool in the architect and host prompts for an acpx harness", async () => {
+    const { architect, host, block, agent } = await dryRunSubarchitects(
       runConfig("acpx.yaml", ACPX),
     );
-    for (const text of [architect, block, agent]) {
+    for (const text of [architect, host, block, agent]) {
       expect(text).not.toContain("`task` tool");
       expect(text).not.toContain("agent://");
       expect(text).not.toContain("`bash`");
@@ -374,14 +377,16 @@ harnesses:
     expect(block).toContain("as a subagent");
   });
 
-  it("keeps the omp steering text in the architect prompt", async () => {
-    const { architect, block, agent } = await dryRunSubarchitects(
+  it("keeps the omp steering text in the host prompt and holds children out of the architect prompt", async () => {
+    const { architect, host, block, agent } = await dryRunSubarchitects(
       runConfig("native.yaml", NATIVE),
     );
-    expect(architect).toContain("## Subarchitects in this session");
-    expect(architect).toContain("`task` tool");
-    expect(architect).toContain("`write agent://<name>`");
-    expect(architect).toContain("- epic `dry-run`");
+    expect(architect).not.toContain("## Subarchitects in this session");
+    expect(architect).not.toContain("`task` tool");
+    expect(host).toContain("## Subarchitects in this session");
+    expect(host).toContain("`task` tool");
+    expect(host).toContain("`write agent://<name>`");
+    expect(host).toContain("- epic `dry-run`");
     expect(block).toContain("`task` tool");
     expect(block).toContain("`write agent://<name>`");
     expect(agent).toContain(

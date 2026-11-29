@@ -67,7 +67,7 @@ export const ARCHITECTURE_STEPS = ["planreview", "planreturn"] as const;
  * boundary-block step: it runs on the architect's alias, so no run config
  * needs a second alias, and its records carry `architect: <epic>`.
  */
-export const HIERARCHY_STEPS = ["subarchitect"] as const;
+export const HIERARCHY_STEPS = ["subarchitect", "subarchitecthost"] as const;
 
 /** Every kernel turn outside a task flow; none starts a task turn. */
 export const KERNEL_STEPS = [

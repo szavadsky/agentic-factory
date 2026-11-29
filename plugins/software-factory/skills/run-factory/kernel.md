@@ -221,21 +221,21 @@ unchanged bullets are not findings.
 per epic (`- epic \`auth\` | architect \`subarchitect\` | plan \`epics/auth.md\` |
 scope \`src/auth/**\` | opened i7 | active`). The boundary checks the active
 epics bottom-to-top and then the goal, runs the bottom-up subarchitect report
-pass, the main architect's turn, then the top-down direction pass for the epics
-it names in `epicConsults` — each consult on the architect alias with its own
-epic plan and its own resumable, compacted session — then a plan review for
-every changed plan, then the PM. A first iteration runs only the top-down pass;
-a done iteration only the bottom-up pass. Every active epic is steered
-on a harness whose caps advertise `subagents: steer` (omp with the subagent RPC
-surface), its first consult included: the main architect launches it as a named
-child of its own session, the script sends the consult over IRC, and the child's
-context is compacted before the next launch revives it by name. A steer harness
-launches and steers every active epic before the top's choice exists, so
-`epicConsults` names only the written direction turns for chosen epics whose
-child did not deliver. Every other harness runs the separate written turn. A
-subarchitect whose last decision was `done` and whose epic has no open task is
-left out until a task reopens it. Each subarchitect's outcome paragraph is
-written to `iterations/<n>/epics/<epic>/summary.md`. Depth 1 never parses the
+pass, then the main architect's top turn, which hosts no children. After that
+outcome names `epicConsults`, a host turn steers the selected active epics —
+first consult included, each on the architect alias with its own epic plan and
+its own resumable, compacted session — then runs a plan review for every changed
+plan, then the PM. A first iteration runs only the top-down pass; a done
+iteration only the bottom-up pass. On a harness whose caps advertise
+`subagents: steer` (omp with the subagent RPC surface), the host launches each
+selected epic as a named child of its own session, sends the consult over IRC,
+and compacts the child's context before the next launch revives it by name.
+Active epics omitted from `epicConsults` are not launched. A selected epic that
+cannot be steered or whose child did not deliver gets the separate written
+direction turn; on every other harness, each selected epic gets that written
+turn. A subarchitect whose last decision was `done` and whose epic has no open
+task is left out until a task reopens it. Each subarchitect's outcome paragraph
+is written to `iterations/<n>/epics/<epic>/summary.md`. Depth 1 never parses the
 register and keeps today's single-architect flow.
 
 ## Records

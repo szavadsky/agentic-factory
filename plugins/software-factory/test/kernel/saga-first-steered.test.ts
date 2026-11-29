@@ -84,9 +84,9 @@ describe("saga first consult", () => {
       });
       harness.script(
         (req, ctx) => {
-          expect(req.prompt).toContain("## Subarchitects in this session");
-          expect(req.prompt).toContain("its first consult included");
-          expect(req.prompt).toContain("- epic `alpha`");
+          expect(req.prompt).not.toContain("## Subarchitects in this session");
+          expect(req.onLive).toBeUndefined();
+          expect(steers).toEqual([]);
           fs.appendFileSync(
             goal.planPath,
             "\n## Milestone 2\n- hold.\n",
@@ -98,6 +98,15 @@ describe("saga first consult", () => {
           return fakeTurnResult(req);
         },
         { when: (req) => recordOf(req).includes("-i1-architect-") },
+      );
+      harness.script(
+        (req, ctx) => {
+          expect(req.prompt).toContain("- epic `alpha`");
+          expect(req.prompt).toContain("## Subarchitects in this session");
+          ctx.writeOutcome(outcome({ summary: "hosted" }));
+          return fakeTurnResult(req);
+        },
+        { when: (req) => recordOf(req).includes("-i1-subarchitecthost-") },
       );
       for (const scope of ["alpha", "goal"]) {
         harness.script(

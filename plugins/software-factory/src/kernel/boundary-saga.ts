@@ -5,6 +5,7 @@
  * goal's last iteration reports upward and takes no direction.
  */
 import fs from "node:fs";
+import { runSteeredHost } from "./boundary-architect.js";
 import { runEpicConsult, writeEpicPack } from "./boundary-consult.js";
 import type { ConsultFailure, EpicConsult } from "./boundary-types.js";
 import {
@@ -199,8 +200,8 @@ async function consultDirectionRows(
   }
   for (const row of selected) {
     if (hasStopFile(context.runtime)) break;
-    // A steered child already ran this epic's consult inside the architect's
-    // session; its record is on disk and its plan edit is the consult's.
+    // A steered child already ran this epic's consult in the host turn;
+    // its record is on disk and its plan edit is the consult's.
     if (context.steeredDone?.has(row.epic)) continue;
     if (
       epicJobDone(context.state, row.epic) &&
@@ -257,6 +258,18 @@ export async function runConsults(
       [...subset.epics, ...pending].map((row) => [row.epic, row]),
     ).values(),
   ].sort((a, b) => a.epic.localeCompare(b.epic));
+  const activeSelected = selected.filter(
+    (row) =>
+      !epicJobDone(context.state, row.epic) ||
+      (context.forEpicArchitect.get(row.epic)?.length ?? 0) > 0,
+  );
+  if (activeSelected.length > 0) {
+    const hosted = await runSteeredHost(
+      context,
+      activeSelected.map((row) => row.epic),
+    );
+    if (hosted) return hosted;
+  }
   const records = await runtime.store.listRecords();
   const planText = await ownedPlanText(runtime);
   const consulted = await consultDirectionRows(

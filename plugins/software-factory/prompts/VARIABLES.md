@@ -46,8 +46,19 @@ Renderer defaults live outside any `This turn` block and the renderer supplies t
 - `task_types` — configured task types with their flow, kind, output schema, nogit/promote flags and use-when; renderer default
 - `tiers` — run-config alias names; renderer default
 - `depth` — `2` renders the architect register; `1` (renderer default) leaves it out
-- `subarchitect_block` — the rendered launch block naming each live subarchitect with its agent id and spawn name; empty when the harness cannot steer or the register names no active epic
 - `saga_reminder` — the rendered consider-a-saga block, naming the goal's task count and the configured `sagaTaskCount`; empty at or below the threshold and when none is configured
+
+## subarchitect-host.md
+
+Post-outcome host turn on a steering harness: launches or revives only the epics the top architect selected.
+
+- `iteration` — 1-based iteration number of this launch
+- `checkout` — path to the stable goal checkout (integration worktree)
+- `outcome_path` — path where the outcome file must be written when the harness asks for a file
+- `validate_cmd` — absolute `bun <build>/bin/factory.ts validate` for this launch; renderer default
+- `outcome_schema` — outcome examples from the kernel schema; renderer default
+- `subarchitects` — one row per selected epic: the epic id, the agent id `subarchitect`, and the exact spawn name the script steers
+- `subagents` — the architect harness's `Caps.subagents`; `none` by default
 
 ## architect-subarchitects.md
 

@@ -11,7 +11,12 @@ import {
   resumableSession,
   snapshotPlan,
 } from "./architect-session.js";
-import { ownedPlanText, taskSnapshot } from "./boundary-context.js";
+import { reconcileForeignPlans } from "./boundary-consult.js";
+import {
+  ownedPlanText,
+  snapshotDiff,
+  taskSnapshot,
+} from "./boundary-context.js";
 import { infraCause } from "./cause.js";
 import { boundaryResult } from "./boundary-state.js";
 import {
@@ -19,7 +24,7 @@ import {
   recordSteerFailures,
   steeredHosting,
 } from "./boundary-steer.js";
-import type { ConsultContext, SteeredHosting } from "./boundary-types.js";
+import type { ConsultContext } from "./boundary-types.js";
 import {
   boundaryTarget,
   compactSession,
@@ -39,7 +44,6 @@ import { MAIN_ARCHITECT } from "./tasks.js";
 async function architectTurn(
   context: ConsultContext,
   session: SessionRef | undefined,
-  steered: SteeredHosting | undefined,
   turn: string,
 ) {
   return runBoundaryTurn(
@@ -78,7 +82,6 @@ async function architectTurn(
           digest_path: context.digestPath ?? "",
           steers: formatSteers(context.forArchitect),
           depth: String(context.runtime.configs.process.hierarchy?.depth ?? 1),
-          subarchitect_block: steered?.block ?? "",
           saga_reminder: sagaReminderVar(
             context.runtime.prompts,
             context.tasks.length,
@@ -91,12 +94,6 @@ async function architectTurn(
             checkout: context.runtime.paths.goalCheckout,
           }),
         session,
-        ...(steered
-          ? {
-              opaque: { agents: steered.agents },
-              onLive: (agents: LiveAgents) => steered.start(agents),
-            }
-          : {}),
         settle: async (_record, outcome, live) => {
           if (!live || outcome?.decision !== "continue") return {};
           const compacted = await compactSession(context.runtime, live);
@@ -119,37 +116,6 @@ function architectTurnKind(
   return relaunch ? "relaunch" : "boundary";
 }
 
-/** The depth-2 delivery route: steered children or a written report. */
-async function architectDelivery(
-  runtime: ConsultContext["runtime"],
-  context: ConsultContext,
-): Promise<"steer" | "report"> {
-  const depth = runtime.configs.process.hierarchy?.depth ?? 1;
-  if (depth !== 2) return "report";
-  return subarchitectDelivery(subarchitectTarget(runtime));
-}
-
-/** Hosts steered children when the delivery route asks for them. */
-async function hostSteered(
-  runtime: ConsultContext["runtime"],
-  context: ConsultContext,
-  turn: "first" | "relaunch" | "boundary",
-  delivery: "steer" | "report",
-): Promise<SteeredHosting | undefined> {
-  if (delivery !== "steer") return undefined;
-  return steeredHosting(runtime, {
-    iteration: context.iteration,
-    turn,
-    goalPlanFile: context.plan,
-    planText: await ownedPlanText(runtime),
-    ...(context.digestPath ? { digestPath: context.digestPath } : {}),
-    tasks: context.tasks,
-    state: context.state,
-    records: context.records,
-    steers: context.forEpicArchitect,
-  });
-}
-
 /** A resumed session that overflowed already spent the retry and is terminal. */
 function overflowOnResume(
   session: { id: string } | undefined,
@@ -160,52 +126,19 @@ function overflowOnResume(
   );
 }
 
-/**
- * Runs the architect, retrying once de novo after an infra death; a second
- * infra death ends the launch as infra, never blocked-by-user. A resumed
- * session that overflowed already spent the retry and is terminal. Steered
- * children run inside the architect's session and are collected after it closes.
- */
 /** Runs the architect turn, retrying once de novo after an infra death. */
 async function architectTurnWithRetry(
   context: ConsultContext,
   session: Awaited<ReturnType<typeof resumableSession>>,
-  steered: Awaited<ReturnType<typeof hostSteered>>,
   turn: ReturnType<typeof architectTurnKind>,
 ): Promise<Awaited<ReturnType<typeof architectTurn>>> {
-  let result = await architectTurn(context, session, steered, turn);
+  let result = await architectTurn(context, session, turn);
   const stop = result.record.stop;
   const overflowTerminal = overflowOnResume(session, stop);
   const infraDied = stop?.kind === "infra" && !result.outcome?.decision;
   if (!overflowTerminal && infraDied && !hasStopFile(context.runtime))
-    result = await architectTurn(context, undefined, steered, turn);
+    result = await architectTurn(context, undefined, turn);
   return result;
-}
-
-/** Collects a hosted child's delivery after the architect's process closed. */
-async function collectArchitectChildren(
-  runtime: ConsultContext["runtime"],
-  context: ConsultContext,
-  steered: Awaited<ReturnType<typeof hostSteered>>,
-  result: Awaited<ReturnType<typeof architectTurn>>,
-): Promise<Awaited<ReturnType<typeof collectSteered>> | undefined> {
-  // The architect's process has closed, so the live handle is over. Whatever a
-  // child delivered is a real subarchitect consult; an epic without one falls
-  // through to the written-report turn in the tail.
-  await recordSteerFailures(
-    runtime,
-    context.iteration,
-    (await steered?.stop()) ?? [],
-  );
-  return steered
-    ? await collectSteered(runtime, steered, {
-        iteration: context.iteration,
-        ...(result.record.session ? { parent: result.record.session } : {}),
-        ...(result.record.transcript
-          ? { transcript: result.record.transcript }
-          : {}),
-      })
-    : undefined;
 }
 
 /** The blocked result for an architect turn that died on infrastructure. */
@@ -223,10 +156,10 @@ function architectInfraBlocked(
 }
 
 /**
- * Runs the architect, retrying once de novo after an infra death; a second
- * infra death ends the launch as infra, never blocked-by-user. A resumed
- * session that overflowed already spent the retry and is terminal. Steered
- * children run inside the architect's session and are collected after it closes.
+ * Runs the top architect turn without hosting children yet: on a steer-capable
+ * harness, children are held until the top outcome names the involved epics.
+ * Retries once de novo after an infra death; a second infra death ends the
+ * launch as infra, never blocked-by-user.
  */
 export async function runArchitectStage(
   context: ConsultContext,
@@ -252,26 +185,126 @@ export async function runArchitectStage(
     "the architect turn",
   );
   const turn = architectTurnKind(context.records, context.opts.relaunch);
-  // Only a harness advertising `subagents: "steer"` hosts its subarchitects as
-  // named children of this session; every other harness gets the written report.
-  const delivery = await architectDelivery(runtime, context);
-  const steered = await hostSteered(runtime, context, turn, delivery);
-
-  const result = await architectTurnWithRetry(context, session, steered, turn);
+  const result = await architectTurnWithRetry(context, session, turn);
   context.architect = result;
-  const collected = await collectArchitectChildren(
+  return architectInfraBlocked(context, result);
+}
+
+/**
+ * Hosts steered subarchitect children on the top architect's resumed session
+ * after its outcome named the involved epics. Unselected epics are never
+ * launched or steered; any selected epic whose child did not deliver falls
+ * through to a written direction turn in `runConsults`.
+ */
+export async function runSteeredHost(
+  context: ConsultContext,
+  epics: readonly string[],
+): Promise<ReturnType<typeof boundaryResult> | undefined> {
+  const { runtime } = context;
+  const depth = runtime.configs.process.hierarchy?.depth ?? 1;
+  if (depth !== 2 || epics.length === 0) return undefined;
+  const delivery = await subarchitectDelivery(subarchitectTarget(runtime));
+  if (delivery !== "steer") return undefined;
+
+  const turn = context.opts.relaunch ? "relaunch" : "boundary";
+  const steered = await steeredHosting(runtime, {
+    iteration: context.iteration,
+    turn,
+    epics,
+    goalPlanFile: context.plan,
+    planText: await ownedPlanText(runtime),
+    ...(context.digestPath ? { digestPath: context.digestPath } : {}),
+    tasks: context.tasks,
+    state: context.state,
+    records: context.records,
+    steers: context.forEpicArchitect,
+  });
+  if (!steered) return undefined;
+
+  const plansBefore = await snapshotPlans(
     runtime,
-    context,
-    steered,
-    result,
+    runtime.store.plans.filesOnDisk(),
   );
-  if (collected?.failure) {
+  const tasksBefore = await taskSnapshot(runtime.store);
+  const target = {
+    ...boundaryTarget(runtime, "architect"),
+    prompt: "subarchitect-host",
+    repairPrompt: undefined,
+    unfinishedPrompt: undefined,
+    deliverable: "hosted subarchitects",
+  };
+  const records = await runtime.store.listRecords();
+  const session = await resumableSession(
+    runtime,
+    records,
+    planOwnerSelector(MAIN_ARCHITECT),
+    target,
+    "the steered subarchitect host",
+  );
+  const result = await runBoundaryTurn(
+    runtime,
+    { iteration: context.iteration, step: "subarchitecthost" },
+    () =>
+      runAgentTurn(runtime, {
+        target,
+        cwd: runtime.paths.goalCheckout,
+        meta: {
+          iteration: context.iteration,
+          step: "subarchitecthost",
+          round: 1,
+          architect: MAIN_ARCHITECT,
+        },
+        vars: {
+          iteration: String(context.iteration),
+          checkout: runtime.paths.goalCheckout,
+          subarchitects: steered.subarchitects,
+          subagents: "steer",
+        },
+        expectation: KERNEL_TURN_STEPS.subarchitecthost,
+        session,
+        opaque: { agents: steered.agents },
+        onLive: (agents: LiveAgents) => steered.start(agents),
+        settle: async (_record, _outcome, live) => {
+          if (!live) return {};
+          const compacted = await compactSession(runtime, live);
+          if (!compacted) return {};
+          return {
+            session: compacted.session,
+            ...(compacted.usage ? { compactUsage: compacted.usage } : {}),
+          };
+        },
+      }),
+  );
+  await recordSteerFailures(runtime, context.iteration, await steered.stop());
+  const collected = await collectSteered(runtime, steered, {
+    iteration: context.iteration,
+    ...(result.record.session ? { parent: result.record.session } : {}),
+    ...(result.record.transcript
+      ? { transcript: result.record.transcript }
+      : {}),
+  });
+  await reconcileForeignPlans(
+    runtime,
+    plansBefore,
+    [...collected.delivered.values()].map((consult) => consult.plan.rel),
+    context.iteration,
+    "subarchitect-reconcile",
+    "subarchitect host",
+  );
+  const touched = snapshotDiff(tasksBefore, await taskSnapshot(runtime.store));
+  if (touched) {
+    return boundaryResult(context, "blocked", {
+      cause: `subarchitect host modified task file ${touched}; only the PM writes tasks`,
+      outcome: context.architect?.outcome,
+    });
+  }
+  if (collected.failure) {
     return boundaryResult(context, "blocked", {
       cause: collected.failure.cause,
       ...(collected.failure.stop ? { stop: collected.failure.stop } : {}),
-      outcome: result.outcome,
+      outcome: context.architect?.outcome,
     });
   }
-  context.steeredDone = collected?.delivered ?? new Map();
-  return architectInfraBlocked(context, result);
+  context.steeredDone = collected.delivered;
+  return undefined;
 }
