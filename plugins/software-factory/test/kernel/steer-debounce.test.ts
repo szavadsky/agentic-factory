@@ -48,7 +48,9 @@ function steerTurnPm(
 
 describe("steers dropped inside one debounce", () => {
   it("claims three steers across three dispatch passes as one PM turn", async () => {
-    const DEBOUNCE_MS = 4000;
+    // Under induced load the three drops can span ~7.5s, so 15s keeps every
+    // drop inside one debounce window while leaving the run under its 60s budget.
+    const DEBOUNCE_MS = 15000;
     const { repo, goal } = setupFlowRepo({
       limits: {
         concurrency: { overall: 1 },
