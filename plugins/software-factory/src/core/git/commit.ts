@@ -6,23 +6,39 @@ import {
 import type { Repo } from "./repo.js";
 
 /**
- * Repo-relative paths this commit would carry that no commit may carry.
+ * Reads the staged diff once, reporting whether it is non-empty and the
+ * repo-relative paths this commit would carry that no commit may carry.
  * Deletions are excluded: a transcript that already reached history must stay
  * removable by a mechanical commit.
  */
-async function stagedPrivatePaths(
+async function stagedDiff(
   wt: string,
   env: Record<string, string> | undefined,
-): Promise<string[]> {
-  const res = await git(
-    wt,
-    ["diff", "--cached", "--name-only", "-z", "--diff-filter=d"],
-    { env },
-  );
-  return res.stdout
-    .split("\0")
-    .filter((rel) => rel !== "" && isPrivateArtifact(rel))
-    .sort();
+): Promise<{ dirty: boolean; privatePaths: string[] }> {
+  const res = await git(wt, ["diff", "--cached", "--name-status", "-z"], {
+    env,
+  });
+  const fields = res.stdout.split("\0");
+  const privatePaths: string[] = [];
+  let dirty = false;
+
+  for (let i = 0; i + 1 < fields.length; ) {
+    const status = fields[i++];
+    if (status === undefined || status === "") break;
+
+    const renameOrCopy = status.startsWith("R") || status.startsWith("C");
+    const path = renameOrCopy ? fields[i + 1] : fields[i];
+    if (path === undefined) break;
+    i += renameOrCopy ? 2 : 1;
+
+    dirty = true;
+    // Renames and copies are judged by their new name.
+    if (status[0] !== "D" && isPrivateArtifact(path)) {
+      privatePaths.push(path);
+    }
+  }
+
+  return { dirty, privatePaths: privatePaths.sort() };
 }
 
 /**
@@ -49,13 +65,11 @@ export async function commitAll(
 
     // The commit would carry every staged path, not only the ones this call
     // staged, so the refusal covers the whole index.
-    const refused = await stagedPrivatePaths(wt, env);
-    if (refused.length > 0) throw new PrivateArtifactError(refused);
+    const staged = await stagedDiff(wt, env);
+    if (staged.privatePaths.length > 0) {
+      throw new PrivateArtifactError(staged.privatePaths);
+    }
 
-    const diffCheck = await git(wt, ["diff", "--cached", "--quiet"], {
-      allowFail: true,
-      env,
-    });
     // A merge in progress needs its merge commit even when the resolved tree
     // matches HEAD (every conflict kept the branch side): the ancestry is the
     // record. Without it MERGE_HEAD would outlive the turn.
@@ -66,7 +80,7 @@ export async function commitAll(
     );
     const resolvingMerge = mergeHead.code === 0;
 
-    if (diffCheck.code === 0 && !opts?.allowEmpty && !resolvingMerge) {
+    if (!staged.dirty && !opts?.allowEmpty && !resolvingMerge) {
       return null;
     }
 

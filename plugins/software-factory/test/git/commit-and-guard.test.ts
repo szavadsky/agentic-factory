@@ -68,6 +68,26 @@ describe("Git commit and revision inspection (§7)", () => {
   it("does not refuse a pathspec commit with an unstaged transcript", async () => {
     await commitsGivenPathsOnly(tmpRepo, repo);
   });
+
+  it("commits a rename out of a private path", async () => {
+    await commitsRenameOutOfPrivateName(tmpRepo, repo);
+  });
+
+  it("refuses a rename into a private path", async () => {
+    await refusesRenameIntoPrivateName(tmpRepo, repo);
+  });
+
+  it("commits a copy into a public path", async () => {
+    await commitsCopyIntoPublicName(tmpRepo, repo);
+  });
+
+  it("refuses a copy into a private path", async () => {
+    await refusesCopyIntoPrivateName(tmpRepo, repo);
+  });
+
+  it("commits a deleted-only index", async () => {
+    await commitsDeletedOnlyIndex(tmpRepo, repo);
+  });
 });
 
 async function commitAllShaAndEmptyCommit(
@@ -221,4 +241,136 @@ async function commitsGivenPathsOnly(
     await git(tmpRepo.dir, ["status", "--porcelain", "--untracked-files=all"])
   ).stdout;
   expect(status).toContain(`?? ${SEEDED_TRANSCRIPT}`);
+}
+
+/** Git reports both sides of a rename; the destination path decides the guard. */
+async function commitsRenameOutOfPrivateName(
+  tmpRepo: TmpRepo,
+  repo: Repo,
+): Promise<void> {
+  const target = SEEDED_TRANSCRIPT.replace(/\.jsonl$/, ".md");
+  tmpRepo.writeFile(SEEDED_TRANSCRIPT, '{"type":"session"}\n');
+  // Seed history the way a pre-guard commit left it.
+  tmpRepo.commit("legacy: raw io");
+  await git(tmpRepo.dir, ["mv", SEEDED_TRANSCRIPT, target]);
+  expect(
+    (await git(tmpRepo.dir, ["diff", "--cached", "--name-status"])).stdout,
+  ).toContain(`R100\t${SEEDED_TRANSCRIPT}\t${target}`);
+
+  const sha = await commitAll(repo, tmpRepo.dir, "factory: rename out");
+  expect(sha).toBeString();
+  const tree = (
+    await git(tmpRepo.dir, ["ls-tree", "-r", "--name-only", "HEAD"])
+  ).stdout;
+  expect(tree).toContain(target);
+  expect(tree).not.toContain(SEEDED_TRANSCRIPT);
+}
+
+async function refusesRenameIntoPrivateName(
+  tmpRepo: TmpRepo,
+  repo: Repo,
+): Promise<void> {
+  const source = "rename-source.txt";
+  tmpRepo.writeFile(source, "rename me\n");
+  tmpRepo.commit("seed: rename source");
+  const head = (await git(tmpRepo.dir, ["rev-parse", "HEAD"])).stdout.trim();
+  fs.mkdirSync(path.dirname(path.join(tmpRepo.dir, SEEDED_TRANSCRIPT)), {
+    recursive: true,
+  });
+  await git(tmpRepo.dir, ["mv", source, SEEDED_TRANSCRIPT]);
+  expect(
+    (await git(tmpRepo.dir, ["diff", "--cached", "--name-status"])).stdout,
+  ).toContain(`R100\t${source}\t${SEEDED_TRANSCRIPT}`);
+
+  const refusal = await commitAll(repo, tmpRepo.dir, "factory: rename in").then(
+    () => undefined,
+    (err: unknown) => err,
+  );
+  expect(refusal).toBeInstanceOf(PrivateArtifactError);
+  // The new name refuses; the old (public) name is not the one carried forward.
+  expect((refusal as Error).message).toContain(SEEDED_TRANSCRIPT);
+  expect((refusal as Error).message).not.toContain(source);
+  expect((await git(tmpRepo.dir, ["rev-parse", "HEAD"])).stdout.trim()).toBe(
+    head,
+  );
+}
+
+/**
+ * Stages a copy of `source`'s committed content at `target`. A modified source
+ * is a copy candidate for the plain `git diff --cached` the committer runs.
+ */
+async function stageCopy(
+  tmpRepo: TmpRepo,
+  source: string,
+  target: string,
+): Promise<void> {
+  await git(tmpRepo.dir, ["config", "diff.renames", "copies"]);
+  const original = "copy me\n";
+  tmpRepo.writeFile(source, original);
+  tmpRepo.commit("seed: copy source");
+  tmpRepo.writeFile(source, `${original}changed\n`);
+  fs.mkdirSync(path.dirname(path.join(tmpRepo.dir, target)), {
+    recursive: true,
+  });
+  fs.writeFileSync(path.join(tmpRepo.dir, target), original);
+  await git(tmpRepo.dir, ["add", "-A", "--", source, target]);
+  expect(
+    (await git(tmpRepo.dir, ["diff", "--cached", "--name-status"])).stdout,
+  ).toContain(`C100\t${source}\t${target}`);
+}
+
+async function commitsCopyIntoPublicName(
+  tmpRepo: TmpRepo,
+  repo: Repo,
+): Promise<void> {
+  const target = "copy-public.md";
+  await stageCopy(tmpRepo, "copy-source.txt", target);
+
+  const sha = await commitAll(repo, tmpRepo.dir, "factory: copy out");
+  expect(sha).toBeString();
+  const tree = (
+    await git(tmpRepo.dir, ["ls-tree", "-r", "--name-only", "HEAD"])
+  ).stdout;
+  expect(tree).toContain(target);
+}
+
+async function refusesCopyIntoPrivateName(
+  tmpRepo: TmpRepo,
+  repo: Repo,
+): Promise<void> {
+  const source = "copy-source.txt";
+  await stageCopy(tmpRepo, source, SEEDED_TRANSCRIPT);
+  const head = (await git(tmpRepo.dir, ["rev-parse", "HEAD"])).stdout.trim();
+
+  const refusal = await commitAll(repo, tmpRepo.dir, "factory: copy in").then(
+    () => undefined,
+    (err: unknown) => err,
+  );
+  expect(refusal).toBeInstanceOf(PrivateArtifactError);
+  // The copied-to name refuses; the copied-from name is not carried forward.
+  expect((refusal as Error).message).toContain(SEEDED_TRANSCRIPT);
+  expect((refusal as Error).message).not.toContain(source);
+  expect((await git(tmpRepo.dir, ["rev-parse", "HEAD"])).stdout.trim()).toBe(
+    head,
+  );
+}
+
+/** A staged deletion is still real work, even with no added file beside it. */
+async function commitsDeletedOnlyIndex(
+  tmpRepo: TmpRepo,
+  repo: Repo,
+): Promise<void> {
+  const rel = "deleted-only.txt";
+  tmpRepo.writeFile(rel, "delete me\n");
+  tmpRepo.commit("seed: deletion candidate");
+
+  fs.rmSync(path.join(tmpRepo.dir, rel));
+  await git(tmpRepo.dir, ["add", "-u", "--", rel]);
+
+  const sha = await commitAll(repo, tmpRepo.dir, "factory: delete only");
+  expect(sha).toBeString();
+  const committed = (
+    await git(tmpRepo.dir, ["show", "--name-only", "--format=", sha!])
+  ).stdout;
+  expect(committed).toContain(rel);
 }
