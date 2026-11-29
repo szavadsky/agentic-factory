@@ -20,6 +20,13 @@ const DISPATCH_LOGIC = path.join(
   "src/cli/commands/bootstrap-dispatch.ts",
 );
 
+/**
+ * The dispatch logic runs the harness under GNU `timeout` and `flock`, which
+ * macOS does not ship; its tests that reach the spawn need both.
+ */
+const HAS_GNU_TOOLS =
+  Bun.which("timeout") !== null && Bun.which("flock") !== null;
+
 const AGENTD_OK = `#!/bin/sh
 if [ -n "$FACTORY_ARGV_LOG" ]; then
   printf '%s\n' "$@" > "$FACTORY_ARGV_LOG"
@@ -220,7 +227,7 @@ describe("dispatch helpers", () => {
   });
 });
 
-describe("dispatch logic", () => {
+describe.skipIf(!HAS_GNU_TOOLS)("dispatch logic", () => {
   it("creates the worktree, runs the executable and prints the summary", async () => {
     const s = setup(AGENTD_OK);
     const logs = path.join(s.root, "logs");
@@ -309,7 +316,7 @@ describe("dispatch logic", () => {
   }, 60_000);
 });
 
-describe("dispatch slot lock", () => {
+describe.skipIf(!HAS_GNU_TOOLS)("dispatch slot lock", () => {
   it("takes the slot lock for a free model from the environment", async () => {
     const s = setup(AGENTD_OK);
     const slots = path.join(s.root, "slots");
@@ -363,7 +370,7 @@ describe("dispatch settings", () => {
   });
 });
 
-describe("bootstrap-assignment template lookup", () => {
+describe.skipIf(!HAS_GNU_TOOLS)("bootstrap-assignment template lookup", () => {
   it("prefers .factory/prompts/bootstrap-assignment.md over the built-in template", async () => {
     const s = setup(AGENTD_OK);
     const argvLog = path.join(s.root, "argv-override.txt");
@@ -454,7 +461,7 @@ describe("bootstrap-assignment unresolved tags", () => {
   }, 60_000);
 });
 
-describe.skipIf(DISPATCH_SH === undefined)(
+describe.skipIf(DISPATCH_SH === undefined || !HAS_GNU_TOOLS)(
   "dispatch.sh, the one-line face",
   () => {
     it("runs the logic through the script and passes arguments", () => {

@@ -38,7 +38,7 @@ const grandchildPid = process.argv[2];
 const grandchildSurvived = process.argv[3];
 
 const script = [
-  \`(echo \\$BASHPID > "\${grandchildPid}"; sleep 1; echo alive > "\${grandchildSurvived}") &\`,
+  \`sh -c 'echo \\$\\$ > "\${grandchildPid}"; sleep 1; echo alive > "\${grandchildSurvived}"' &\`,
   "wait",
 ].join("\\n");
 

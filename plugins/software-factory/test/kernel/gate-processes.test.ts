@@ -110,39 +110,43 @@ function gateProcessTreeLifecyclePart1() {
     }
   });
 
-  it("kills a detached child group that ignores SIGTERM when the gate times out", async () => {
-    const dir = tmpDir("detached");
-    const leaderFile = path.join(dir, "leader.pid");
-    const grandchildFile = path.join(dir, "grandchild.pid");
-    const innerScript = [
-      `trap "" TERM;`,
-      `echo $$ > ${shellQuote(leaderFile)};`,
-      "sleep 300 &",
-      `echo $! > ${shellQuote(grandchildFile)};`,
-      "wait",
-    ].join(" ");
-    let leader: number | undefined;
-    try {
-      const gate: GateConfig = {
-        id: "detached",
-        command: [`setsid sh -c ${shellQuote(innerScript)} &`, "wait"].join(
-          "\n",
-        ),
-        serial: [],
-        timeoutSec: 1,
-      };
-      const { res } = await runDeclaredGate(dir, gate);
-      expect(res.timedOut).toBe(true);
+  // `setsid` is util-linux; macOS has no such binary.
+  it.skipIf(Bun.which("setsid") === null)(
+    "kills a detached child group that ignores SIGTERM when the gate times out",
+    async () => {
+      const dir = tmpDir("detached");
+      const leaderFile = path.join(dir, "leader.pid");
+      const grandchildFile = path.join(dir, "grandchild.pid");
+      const innerScript = [
+        `trap "" TERM;`,
+        `echo $$ > ${shellQuote(leaderFile)};`,
+        "sleep 300 &",
+        `echo $! > ${shellQuote(grandchildFile)};`,
+        "wait",
+      ].join(" ");
+      let leader: number | undefined;
+      try {
+        const gate: GateConfig = {
+          id: "detached",
+          command: [`setsid sh -c ${shellQuote(innerScript)} &`, "wait"].join(
+            "\n",
+          ),
+          serial: [],
+          timeoutSec: 1,
+        };
+        const { res } = await runDeclaredGate(dir, gate);
+        expect(res.timedOut).toBe(true);
 
-      leader = await waitForPid(leaderFile);
-      const grandchild = await waitForPid(grandchildFile);
-      await expectDead(grandchild);
-      await expectDead(leader);
-    } finally {
-      killGroup(leader);
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
+        leader = await waitForPid(leaderFile);
+        const grandchild = await waitForPid(grandchildFile);
+        await expectDead(grandchild);
+        await expectDead(leader);
+      } finally {
+        killGroup(leader);
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
 }
 
 function gateProcessTreeLifecyclePart2() {
