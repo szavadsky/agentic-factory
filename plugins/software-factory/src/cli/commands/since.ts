@@ -9,7 +9,7 @@ import { collectSince } from "../../kernel/since.js";
 import { createArtifactStore } from "../../kernel/store-backend.js";
 import type { SinceOptions, SinceResult } from "./types.js";
 
-/** Derives the since report from task files and records; never launches anything. */
+/** Derives the since report from task files and records; never launches anything. The load is lenient: operator configs may carry retired keys the current schema no longer knows. */
 export async function sinceGoal(
   repo: string,
   goal: string,
@@ -18,7 +18,10 @@ export async function sinceGoal(
   if (!opts.since) throw new Error("since requires --since <seq|timestamp>");
   const bound = parseSinceBound(opts.since);
   const repoRoot = path.resolve(repo);
-  const configs = loadConfigs(repoRoot, { runConfigPath: opts.runConfig });
+  const configs = loadConfigs(repoRoot, {
+    runConfigPath: opts.runConfig,
+    lenient: true,
+  });
   const paths = resolveGoalPaths(configs, repoRoot, goal);
   if (!fs.existsSync(paths.goalDir))
     throw new Error(`goal "${goal}" has no directory at ${paths.goalDir}`);

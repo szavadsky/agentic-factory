@@ -199,17 +199,21 @@ describe("factory since", () => {
     expect(result.out).toContain("1 record(s), 00004..00004");
   });
 
-  it("reads records from the run config's records dir", async () => {
+  it("reads records from the run config's records dir despite retired keys", async () => {
     const alt = makeTmp("factory-since-runconfig-");
     try {
       const runConfig = path.join(alt, "run.yaml");
       fs.writeFileSync(
         runConfig,
-        yaml.stringify({ records: { dir: path.join(alt, "records-root") } }),
+        yaml.stringify({
+          records: { dir: path.join(alt, "records-root") },
+          limits: { concurrency: { overall: 1 } },
+          retiredKey: true,
+        }),
         "utf8",
       );
       const paths = resolveGoalPaths(
-        loadConfigs(repoRoot, { runConfigPath: runConfig }),
+        loadConfigs(repoRoot, { runConfigPath: runConfig, lenient: true }),
         repoRoot,
         GOAL,
       );

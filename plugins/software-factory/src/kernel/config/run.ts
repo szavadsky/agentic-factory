@@ -15,6 +15,7 @@ import {
   configFilePaths,
   deepMerge,
   parseLayer,
+  parseLayerLenient,
   readLayer,
 } from "./load.js";
 import type { LoadConfigOptions } from "./types.js";
@@ -60,11 +61,13 @@ export function loadProcessConfig(repoRoot: string): ProcessConfig {
 function processLayer(
   files: ConfigFiles,
   findings: Finding[],
+  lenient = false,
 ): ProcessConfig | undefined {
   const baseLayer = readLayer(files.processDefault);
   const overrideLayer = readLayer(files.processOverride);
   findings.push(...baseLayer.findings, ...overrideLayer.findings);
-  const processData = parseLayer(
+  const parse = lenient ? parseLayerLenient : parseLayer;
+  const processData = parse(
     processConfigSchema,
     deepMerge(baseLayer.data ?? {}, overrideLayer.data),
     (issue) => processFileFor(overrideLayer.data, issue, files),
@@ -208,10 +211,15 @@ function runFileFor(
 }
 
 /** One run layer: its `extends` chain resolved, then validated as a whole. */
-function runLayer(file: string, findings: Finding[]): RunConfig | undefined {
+function runLayer(
+  file: string,
+  findings: Finding[],
+  lenient = false,
+): RunConfig | undefined {
   const sources = resolveRunSources(file, findings);
   if (!sources) return undefined;
-  return parseLayer(
+  const parse = lenient ? parseLayerLenient : parseLayer;
+  return parse(
     runConfigSchema,
     mergeRunSources(sources),
     (issue) => runFileFor(sources, issue, file),
@@ -261,12 +269,8 @@ export function loadConfigs(
   const repoLayer = readLayer(files.repo);
   findings.push(...repoLayer.findings);
 
-  const repo = parseLayer(
-    repoConfigSchema,
-    repoLayer.data,
-    files.repo,
-    findings,
-  );
+  const parse = opts.lenient === true ? parseLayerLenient : parseLayer;
+  const repo = parse(repoConfigSchema, repoLayer.data, files.repo, findings);
   if (
     repo?.codingRules !== undefined &&
     !fs.existsSync(path.join(path.resolve(repoRoot), repo.codingRules))
@@ -287,8 +291,8 @@ export function loadConfigs(
       message: `repo manifest not found: ${repo.manifest}`,
     });
   }
-  const processData = processLayer(files, findings);
-  const run = runLayer(files.run, findings);
+  const processData = processLayer(files, findings, opts.lenient === true);
+  const run = runLayer(files.run, findings, opts.lenient === true);
   if (processData && run?.preset && processData.presets) {
     if (
       Object.keys(processData.presets).length > 0 &&
