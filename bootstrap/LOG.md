@@ -1043,3 +1043,11 @@ Owner steer filed to inbox (unprocessed, for next launch): factory "not broken"/
 
 Landing: merged factory/repair-flaky (e9110db1) into factory-v3 clean. Gates: 2855 tests 0 fail (468s), typecheck + lint clean.
 
+## 2026-11-29 — repair-flaky i7: EXIT PROOF PASS, repair done, landed 1 + report
+
+Run: pin 0dbe48964203, self-parallel.yaml. ~42 records, stop=iteration-limit, 3.8h. Architect (opus) answered the owner close-repair steer by scoping to closing: kept containment-reads-locked + repair-exit-proof, cancelled status-read-fails-loud / flake-confirm-after-fix / reads-under-lock slug. Merged 1: containment-reads-locked (r4 after QA rounds). Spike finished: repair-exit-proof — verdict PASS: ten contended suites, no family red, no family CheckResult.flaky (8 clean, 2 trusted-green with 3 non-family entries listed for normal builds). Pending 0, parks 0, open []. Incidents: 1 infra retry + 1 fallback hop, else zeros; waste 0/17. Debt 6, concerns 26. Cost $15.39 / $8.32 (goal total).
+
+Repair totals: 30 merged, 8 spikes finished, 20 cancelled, 0 quarantined. No closing architect turn ran, but the closing scope + passed exit proof is the bar the steer set — declared done in substance.
+
+Landing: merged factory/repair-flaky (bea2fea7) into factory-v3 clean; picked .factory/spikes/repair-exit-proof.md. Gates: 2857 tests 0 fail (477s), typecheck + lint clean. Filed repair summary steer (codebase evolution + non-family flakes + handoff) to full inbox. Returning to full.
+
