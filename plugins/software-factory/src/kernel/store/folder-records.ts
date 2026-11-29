@@ -62,7 +62,10 @@ function sanitizeEntries(
   );
 }
 
-function hasNonEmptyString(entry: Record<string, unknown>, key: string): boolean {
+function hasNonEmptyString(
+  entry: Record<string, unknown>,
+  key: string,
+): boolean {
   return typeof entry[key] === "string" && entry[key] !== "";
 }
 
@@ -100,7 +103,8 @@ function normalizeOutcome(raw: unknown, recordId: string): RecordedOutcome {
   if (outcome.debtClosed !== undefined)
     outcome.debtClosed = sanitizeEntries(
       outcome.debtClosed,
-      (entry) => hasNonEmptyString(entry, "id") && typeof entry.reason === "string",
+      (entry) =>
+        hasNonEmptyString(entry, "id") && typeof entry.reason === "string",
     );
   if (outcome.steerAnswers !== undefined)
     outcome.steerAnswers = sanitizeEntries(
