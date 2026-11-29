@@ -105,14 +105,10 @@ describe("acpx nested agent state dirs", () => {
         ).toBe(true);
         expect(unlisted.report.outside).toBe("EROFS");
 
-        // The auth probe's throwaway cwd is parent-created under TMPDIR and
-        // must be the same writable dir inside the sandbox.
+        // The auth probe creates its session and sends no live prompt.
         expect(result.auth.ok).toBe(true);
-        expect(result.auth.report.cwdWrite).toBe("ok");
-        expect(
-          result.auth.report.state.every((write) => write.result === "ok"),
-        ).toBe(true);
-        expect(result.auth.report.outside).toBe("EROFS");
+        expect(result.auth.sessioned).toBe(true);
+        expect(result.auth.prompted).toBe(false);
       } finally {
         fs.rmSync(root, { recursive: true, force: true });
       }

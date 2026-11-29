@@ -92,7 +92,7 @@ export class AcpxHarness implements Harness {
     return await probeAcpxModel(this.runtime, this.runtime.acpx, model);
   }
 
-  /** Probes whether the model's provider has usable credentials. */
+  /** Probes whether the model is selectable; makes no live model call. */
   async auth(model: ModelRef): Promise<AuthProbe> {
     return await probeAcpxAuth(this.runtime, this.runtime.acpx, model);
   }

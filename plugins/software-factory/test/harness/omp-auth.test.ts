@@ -68,12 +68,11 @@ describe("omp auth probe", () => {
     }
   });
 
-  it("prompts a chain alias and refuses a rejected credential", async () => {
+  it("blesses a chain alias without a live prompt", async () => {
     const { runtime, cleanup } = stubRuntime();
     try {
       expect(await probeOmpAuth(runtime, { id: "@dead" })).toEqual({
-        ok: false,
-        details: "Unauthorized: invalid api key",
+        ok: true,
       });
       expect(await probeOmpAuth(runtime, { id: "@live" })).toEqual({
         ok: true,

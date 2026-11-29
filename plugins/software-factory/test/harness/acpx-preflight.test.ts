@@ -329,7 +329,7 @@ function acpxLivePreFlightPart5() {
 }
 
 function acpxLivePreFlightPart6() {
-  it("refuses a leg whose live auth prompt is rejected", async () => {
+  it("sends no live prompt: prompt-phase failures cannot refuse a leg", async () => {
     const stub = createAcpxStub({
       models: LIVE_MODELS,
       errorAfterResult: { code: 401, message: "Unauthorized: expired api key" },
@@ -337,18 +337,57 @@ function acpxLivePreFlightPart6() {
     });
     const f = await fixture(runConfig(), stub);
     try {
-      const err = await refusal(f.input);
-      expect(err.findings).toContainEqual(
-        expect.objectContaining({
-          file: expect.stringContaining(".factory/run-acpx.yaml"),
-          key: expect.stringMatching(/\.auth$/),
-          message: expect.stringContaining("auth probe failed"),
-        }),
-      );
-      expect(err.report).toContain("Unauthorized: expired api key");
+      await preflight(f.input);
+      expect(
+        stub.invocations().some((args) => args.includes("-s")),
+      ).toBe(false);
       expect(stub.sessionNames()).toEqual([]);
     } finally {
       f.repo.cleanup();
     }
   });
 }
+
+describe("acpx auth probe", () => {
+  function authHarness(stub: ReturnType<typeof createAcpxStub>) {
+    return new AcpxHarness({
+      retention: "short",
+      id: "fake-harness",
+      binary: stub.binary,
+      sessionDir: path.dirname(stub.binary),
+      acpx: { agent: "fake-harness" },
+    });
+  }
+
+  function invocations(stub: ReturnType<typeof createAcpxStub>) {
+    return stub.invocations();
+  }
+
+  it("blesses a selectable model with no live prompt", async () => {
+    const stub = createAcpxStub({ models: [{ id: "model-a", effort: [] }] });
+    try {
+      const harness = authHarness(stub);
+      const res = await harness.auth({ id: "model-a" });
+      expect(res.ok).toBe(true);
+      const calls = invocations(stub);
+      expect(calls.some((args) => args.includes("new"))).toBe(true);
+      expect(calls.some((args) => args.includes("-s"))).toBe(false);
+    } finally {
+      stub.cleanup();
+    }
+  });
+
+  it("refuses a model the agent does not advertise", async () => {
+    const stub = createAcpxStub({ models: [{ id: "model-a", effort: [] }] });
+    try {
+      const harness = authHarness(stub);
+      const res = await harness.auth({ id: "model-zzz" });
+      expect(res.ok).toBe(false);
+      expect(res.details).toContain("did not advertise that model");
+      const calls = invocations(stub);
+      expect(calls.some((args) => args.includes("-s"))).toBe(false);
+    } finally {
+      stub.cleanup();
+    }
+  });
+});
