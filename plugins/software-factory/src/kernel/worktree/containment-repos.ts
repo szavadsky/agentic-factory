@@ -19,6 +19,8 @@ import {
   taskSlugForWorktree,
   taskWorktreesRoot,
 } from "./names.js";
+import type { AsyncMutex } from "../../core/mutex.js";
+import { repoFor } from "./checkout.js";
 import type {
   ContainmentSnapshot,
   MoveExplained,
@@ -94,12 +96,15 @@ export async function repoCheckoutStates(
   const states: RepoCheckoutState[] = [];
   for (const paths of runtime.repoPaths) {
     if (!fs.existsSync(paths.goalCheckout)) continue;
-    states.push({
-      repoRoot: paths.repoRoot,
-      path: paths.goalCheckout,
-      state: await worktreeState(paths.goalCheckout),
-      integration: await repoIntegrationHead(runtime, paths),
-    });
+    // One section, so a landing's ref move and checkout reset never tear the pair.
+    states.push(
+      await repoFor(runtime, paths).writeLock.runExclusive(async () => ({
+        repoRoot: paths.repoRoot,
+        path: paths.goalCheckout,
+        state: await worktreeState(paths.goalCheckout),
+        integration: await repoIntegrationHead(runtime, paths),
+      })),
+    );
   }
   return states;
 }
@@ -207,6 +212,7 @@ export async function integrationBreaches(
   mergeExplains: (commit: string) => boolean,
   explained: MoveExplained,
   writes: { before: ReadonlySet<string>; now: ReadonlySet<string> },
+  writeLock: AsyncMutex,
   label = "",
 ): Promise<string[]> {
   const breaches: string[] = [];
@@ -253,7 +259,7 @@ export async function integrationBreaches(
   }
   if (
     !sameStatus(status, beforeStatus) &&
-    !(await settlesToStart(now.path, beforeStatus, writes.now))
+    !(await settlesToStart(now.path, beforeStatus, writes.now, writeLock))
   ) {
     breaches.push(
       `${label}files changed outside the worktree in ${now.path}: ${statusDiff(beforeStatus, status)}`,
@@ -274,10 +280,14 @@ async function settlesToStart(
   dir: string,
   beforeStatus: readonly StatusEntry[],
   exempt: ReadonlySet<string>,
+  writeLock: AsyncMutex,
 ): Promise<boolean> {
   for (let i = 0; i < SETTLE_READS; i++) {
     await sleep(SETTLE_INTERVAL_MS);
-    const entries = await porcelainStatus(dir, { untracked: "normal" });
+    // The lock covers each read only, never the sleep: a landing is not held for the window.
+    const entries = await writeLock.runExclusive(() =>
+      porcelainStatus(dir, { untracked: "normal" }),
+    );
     if (sameStatus(statusWithoutPaths(entries, exempt), beforeStatus)) {
       return true;
     }

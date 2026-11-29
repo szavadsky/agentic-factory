@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
+import { AsyncMutex } from "../../src/core/mutex.js";
 import { git } from "../../src/core/git/exec.js";
 import { integrationBreaches } from "../../src/kernel/worktree/containment-repos.js";
 import { worktreeState } from "../../src/kernel/worktree/containment-state.js";
@@ -41,6 +42,7 @@ function settle(start: RepoCheckoutState, now: RepoCheckoutState) {
     () => false,
     async () => false,
     none,
+    new AsyncMutex(),
   );
 }
 

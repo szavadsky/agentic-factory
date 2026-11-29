@@ -110,16 +110,19 @@ export async function refMove(
 /**
  * Moves the integration ref and resets/cleans the goal checkout under one
  * writeLock acquisition so a writeLock reader never sees the new head over the
- * old tree.
+ * old tree. `afterRefMove` runs inside that section, between the two steps; a
+ * test uses it to hold the landing in its tear window.
  */
 export async function refMoveAndSync(
   runtime: KernelRuntime,
   commit: string,
   expected: string,
   paths: GoalPaths = runtime.paths,
+  afterRefMove?: () => Promise<void>,
 ): Promise<void> {
   await repoFor(runtime, paths).writeLock.runExclusive(async () => {
     await moveRefUnlocked(paths, commit, expected);
+    await afterRefMove?.();
     await resetCheckout(paths, commit);
   });
 }

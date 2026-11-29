@@ -24,7 +24,7 @@ import {
   summarizePaths,
   worktreeState,
 } from "./containment-state.js";
-import { integrationHead } from "./checkout.js";
+import { integrationHead, repoFor } from "./checkout.js";
 import {
   combinedOutsideBreaches,
   integrationBreaches,
@@ -374,6 +374,10 @@ async function goalSurfaceBreaches(
         mergeExplains,
         explained,
         writes,
+        repoFor(
+          runtime,
+          runtime.repoPaths.find((entry) => entry.repoRoot === now.repoRoot),
+        ).writeLock,
         label,
       )),
     );
