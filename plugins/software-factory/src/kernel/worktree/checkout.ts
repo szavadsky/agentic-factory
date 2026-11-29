@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { isAncestor } from "../../core/git/commit.js";
 import { GitError, git } from "../../core/git/exec.js";
+import { canonicalPath } from "../../core/fs.js";
 import type { Repo } from "../../core/git/repo.js";
 import { parseWorktreeList } from "../../core/git/status.js";
 import { reapGateProcesses } from "../gates.js";
@@ -265,10 +266,8 @@ async function ensureIntegrationCheckout(
   integrationBranch: string,
 ): Promise<void> {
   const { repoRoot } = runtime.paths;
-  const registered = (await registeredWorktrees(runtime)).map((p) =>
-    path.resolve(p),
-  );
-  if (!registered.includes(path.resolve(goalCheckout))) {
+  const registered = (await registeredWorktrees(runtime)).map(canonicalPath);
+  if (!registered.includes(canonicalPath(goalCheckout))) {
     if (fs.existsSync(goalCheckout)) {
       await reapGateProcesses(goalCheckout);
       fs.rmSync(goalCheckout, { recursive: true, force: true });

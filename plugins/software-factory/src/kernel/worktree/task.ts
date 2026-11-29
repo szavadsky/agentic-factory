@@ -5,6 +5,7 @@ import path from "node:path";
 import { ensureWorktreeSetup } from "../../core/checks/setup.js";
 import type { SetupResult } from "../../core/checks/setup.js";
 import { git } from "../../core/git/exec.js";
+import { canonicalPath } from "../../core/fs.js";
 import type { Repo } from "../../core/git/repo.js";
 import { reapGateProcesses } from "../gates.js";
 import type { GoalPaths, KernelRuntime, TaskFile } from "../types.js";
@@ -129,12 +130,12 @@ async function ensureRepoWorktree(
   ).stdout.trim();
   let startPoint = task.base ? await integrationHead(runtime, paths) : startSha;
 
-  const registered = (await registeredWorktrees(runtime, paths)).map((p) =>
-    path.resolve(p),
+  const registered = (await registeredWorktrees(runtime, paths)).map(
+    canonicalPath,
   );
   let created = false;
   let conflict: WorktreeCreation["conflict"];
-  if (!registered.includes(path.resolve(wtPath))) {
+  if (!registered.includes(canonicalPath(wtPath))) {
     const worktree = await createRepoWorktree(
       runtime,
       task,

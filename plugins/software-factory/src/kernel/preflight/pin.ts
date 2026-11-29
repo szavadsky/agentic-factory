@@ -9,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { z } from "zod";
+import { canonicalPath } from "../../core/fs.js";
 import { issueText } from "../findings.js";
 import { pinsRoot } from "../pins-root.js";
 import type { PinGate } from "./types.js";
@@ -60,7 +61,7 @@ export function pinBuildOf(
 ): string | undefined {
   const build = path.resolve(packageDir);
   const parent = path.dirname(build);
-  if (parent === path.resolve(pinsDir)) return build;
+  if (canonicalPath(parent) === canonicalPath(pinsDir)) return build;
   const current = fs.lstatSync(path.join(parent, "current"), {
     throwIfNoEntry: false,
   });

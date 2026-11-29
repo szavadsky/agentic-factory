@@ -17,7 +17,9 @@ export function writeFile(root: string, rel: string, content: string): string {
 
 /**
  * The minimal run config that satisfies `process.yaml`'s defaults: every
- * boundary alias, reviewer and flow alias, no subscription pool needed.
+ * boundary alias, reviewer and flow alias, no subscription pool needed. The
+ * omp harness names an executable that exists on every host, so pre-flight
+ * does not depend on an installed omp (CI runners have none).
  */
 export function validRunConfig(): string {
   const names = new Set<string>([
@@ -35,7 +37,7 @@ export function validRunConfig(): string {
   const lines = [...names].map(
     (name) => `  ${name}: { harness: omp, model: ${name}-model }`,
   );
-  return `aliases:\n${lines.join("\n")}\n`;
+  return `harnesses:\n  omp: { binary: /bin/sh, compaction: { enabled: true } }\naliases:\n${lines.join("\n")}\n`;
 }
 
 export async function runValidate(

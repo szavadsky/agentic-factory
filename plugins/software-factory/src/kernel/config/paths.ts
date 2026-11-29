@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { z } from "zod";
 import { expandHome } from "../../core/env.js";
+import { canonicalPath } from "../../core/fs.js";
 export { expandHome } from "../../core/env.js";
 import type {
   ArtifactBackendConfig,
@@ -30,17 +31,6 @@ export function repositoryId(repoRoot: string): string {
   const root = canonicalPath(repoRoot);
   const digest = createHash("sha256").update(root).digest("hex").slice(0, 8);
   return `${path.basename(root)}-${digest}`;
-}
-
-/** The path with symlinks resolved; a missing path resolves lexically. */
-function canonicalPath(target: string): string {
-  try {
-    return fs.realpathSync(target);
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT")
-      return path.resolve(target);
-    throw err;
-  }
 }
 
 /** The gitdir a checkout's `.git` file or directory names, when it has one. */

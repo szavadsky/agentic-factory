@@ -2,6 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { canonicalPath } from "../../core/fs.js";
 import type { Repo } from "../../core/git/repo.js";
 import { git } from "../../core/git/exec.js";
 import { derive } from "../derive.js";
@@ -113,8 +114,8 @@ async function sweepRepo(
   scratch: string,
   scratchNames: ReadonlySet<string>,
 ): Promise<string[]> {
-  const root = path.resolve(paths.repoRoot);
-  const checkout = path.resolve(paths.goalCheckout);
+  const root = canonicalPath(paths.repoRoot);
+  const checkout = canonicalPath(paths.goalCheckout);
   const listing = await git(paths.repoRoot, [
     "worktree",
     "list",
@@ -123,7 +124,7 @@ async function sweepRepo(
   const removed: string[] = [];
 
   for (const entry of parseWorktreeEntries(listing.stdout)) {
-    const resolved = path.resolve(entry.path);
+    const resolved = canonicalPath(entry.path);
     if (isProtected(resolved, root, checkout)) continue;
     if (scratch !== "" && isScratch(entry, resolved, scratch, scratchNames)) {
       await removeWorktree(repo, paths.repoRoot, resolved);
@@ -168,7 +169,7 @@ export async function sweepWorktrees(
   const scratchNames = new Set([`${goalName(runtime)}-merge`]);
   if (state.goal !== "active")
     scratchNames.add(`${goalName(runtime)}-baseline`);
-  const scratch = path.resolve(mergeScratchPath(runtime));
+  const scratch = canonicalPath(mergeScratchPath(runtime));
   const branchPrefix = `refs/heads/${taskBranchPrefix(runtime)}`;
   const removed: string[] = [];
   for (const [index, paths] of runtime.repoPaths.entries()) {
