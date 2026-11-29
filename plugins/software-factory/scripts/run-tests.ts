@@ -7,7 +7,10 @@
  * races under the sweep is listed in SERIAL and runs in one `--parallel=1`
  * worker; the sweep ignores it.
  *
- * Re-run policy: A red run re-runs its red files once.
+ * Re-run policy: A red run re-runs its red files once. A test red in the sweep
+ * and green in the retry is a flake; when the gate exports FACTORY_FLAKE_PATH
+ * the run leaves a JSON record of those tests (file, test, retry wall, host
+ * load) there for the kernel to read after this process exits.
  *
  * Extra argv forwards to `bun test` and skips the shard split: a focused run
  * names exact files and should not pay for, or silently include, the serial
@@ -93,6 +96,36 @@ function readJunitReport(): ParsedJunit | undefined {
   }
 }
 
+/** One test the sweep failed and the retry passed. */
+interface FlakeRecord {
+  file: string;
+  test: string;
+  /** Wall seconds of the retry that cleared it. */
+  wall: number;
+  /** Host 1-minute load average when the retry ended. */
+  load: number;
+}
+
+/** The sweep-red cases the retry turned green, with the retry's wall and load. */
+function recoveredFlakes(
+  sweep: ParsedJunit | undefined,
+  retry: ParsedJunit | undefined,
+  wall: number,
+): FlakeRecord[] {
+  const passed = new Set(
+    (retry?.cases ?? [])
+      .filter((c) => c.status === "pass")
+      .map((c) => `${c.file}\0${c.name}`),
+  );
+  const load = os.loadavg()[0] ?? 0;
+  return (sweep?.cases ?? [])
+    .filter(
+      (c) =>
+        c.status === "fail" && c.file && passed.has(`${c.file}\0${c.name}`),
+    )
+    .map((c) => ({ file: c.file!, test: c.name, wall, load }));
+}
+
 interface RunResult {
   code: number | null;
   signal: NodeJS.Signals | null;
@@ -112,6 +145,14 @@ const junitPath = declaredJunit
   ? path.resolve(declaredJunit)
   : path.join(tmpDir, "junit.xml");
 if (declaredJunit) fs.mkdirSync(path.dirname(junitPath), { recursive: true });
+const declaredFlakes = process.env.FACTORY_FLAKE_PATH;
+const flakePath = declaredFlakes ? path.resolve(declaredFlakes) : undefined;
+if (flakePath) {
+  fs.mkdirSync(path.dirname(flakePath), { recursive: true });
+  // A clean run must not inherit the previous run's record.
+  fs.rmSync(flakePath, { force: true });
+}
+const flakes: FlakeRecord[] = [];
 const forwarded = process.argv.slice(2);
 const runs: string[][] =
   forwarded.length > 0
@@ -143,6 +184,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
 function testEnv(): Record<string, string | undefined> {
   const env = { ...process.env };
   delete env.FACTORY_JUNIT_PATH;
+  delete env.FACTORY_FLAKE_PATH;
   return env;
 }
 
@@ -196,13 +238,29 @@ try {
     if (interrupted) break;
     const result = await runBun(argv);
     if (result.signal !== null || result.code !== 0) {
-      const red = failedFiles(readJunitReport());
+      const sweepReport = readJunitReport();
+      const red = failedFiles(sweepReport);
       if (red.length > 0) {
         console.log(
           `tests gate: run red; re-running ${red.length} failed file(s) once: ${red.join(", ")}`,
         );
+        const retryStarted = performance.now();
         const retryStatus = rerunRed(red);
+        const retryWall = (performance.now() - retryStarted) / 1000;
         if (fs.existsSync(retryJunitPath)) {
+          try {
+            flakes.push(
+              ...recoveredFlakes(
+                sweepReport,
+                parseJunit(fs.readFileSync(retryJunitPath, "utf8")),
+                retryWall,
+              ),
+            );
+          } catch (error) {
+            console.error(
+              `tests gate: cannot read ${retryJunitPath}: ${error instanceof Error ? error.message : String(error)}`,
+            );
+          }
           // A green retry must not drop the sweep's other tests; a still-red
           // file is reported from its retry.
           fs.writeFileSync(
@@ -230,6 +288,9 @@ try {
         break;
       }
     }
+  }
+  if (flakePath && flakes.length > 0) {
+    fs.writeFileSync(flakePath, `${JSON.stringify(flakes, null, 2)}\n`);
   }
   const report = readJunitReport();
   const wall = (performance.now() - started) / 1000;

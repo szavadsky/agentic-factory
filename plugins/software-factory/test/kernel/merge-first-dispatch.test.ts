@@ -7,7 +7,10 @@ import {
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
+import { derive } from "../../src/kernel/derive.js";
+import { undecidedParked } from "../../src/kernel/dispatch-holds.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
+import { type KernelRuntime } from "../../src/kernel/types.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
 import { cause, task } from "./helpers.js";
 import {
@@ -45,6 +48,34 @@ function scriptOrderedWork(harness: FakeHarness, turns: WorkTurn[]): void {
   }
 }
 
+/** PM leaves every still-undecided park for this iteration parked, so the boundary still sees it. */
+function scriptPmLeaveParks(
+  harness: FakeHarness,
+  runtime: KernelRuntime,
+  iteration: number,
+): void {
+  harness.script(
+    async (req, ctx) => {
+      const records = await runtime.store.listRecords();
+      const tasks = await runtime.store.listTasks();
+      const state = derive(tasks, records, runtime.configs.process.flows);
+      const slugs = undecidedParked(records, state, iteration);
+      ctx.writeOutcome(
+        outcome({
+          summary: `stall leaves ${slugs.join(", ")} parked`,
+          stallRoutes: slugs.map((slug) => ({
+            slug,
+            action: "leave",
+            reason: "left parked: the containment park stays for the boundary",
+          })),
+        }),
+      );
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ step: "pm" }), fallback: true },
+  );
+}
+
 /** One task's commit on its own branch: the work a merge or a continuation carries. */
 async function seedTaskCommit(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
@@ -80,6 +111,21 @@ async function seedParkedBranch(
   await runtime.store.appendRecord(
     { iteration: 1, slug, step: "park", round: 1, actor: "script" },
     { ok: true, cause: cause("empty-diff: no changes") },
+  );
+}
+
+/** A containment park in the dispatch iteration, as a breached turn records it. */
+async function seedContainmentPark(
+  runtime: KernelRuntime,
+  iteration: number,
+  slug: string,
+): Promise<void> {
+  await runtime.store.appendRecord(
+    { iteration, slug, step: "park", round: 1, actor: "script" },
+    {
+      ok: true,
+      cause: cause("containment: goal checkout drifted"),
+    },
   );
 }
 
@@ -157,13 +203,16 @@ async function servesMergeSideWorkBeforeFreshTurns(): Promise<void> {
     await writeTask(runtime, task("zeta-cont", { base: "omega-parked" }));
     await writeTask(runtime, task("alpha-fresh"));
     await writeTask(runtime, task("beta-fresh"));
+    await writeTask(runtime, task("eta-parked"));
     await seedReadyMerge(repo, runtime, "zeta-merge");
     await seedParkedBranch(repo, runtime, "omega-parked");
+    await seedContainmentPark(runtime, 2, "eta-parked");
+    scriptPmLeaveParks(harness, runtime, 2);
     const seeded = new Set(
       (await runtime.store.listRecords()).map((record) => record.seq),
     );
-    // Iteration 2 keeps the seeded park (iteration 1) out of the stall PM's
-    // undecided set: this test measures admission order, not wave-end routing.
+    // Iteration 2's containment park stands in for the load-time park a breached
+    // turn records; it is on eta-parked, and the PM fallback must answer it.
     const result = await runDispatch(runtime, { iteration: 2 });
     expect(result.reason).toBe("boundary");
     expect(
@@ -180,6 +229,17 @@ async function servesMergeSideWorkBeforeFreshTurns(): Promise<void> {
     );
     expect(merged).toBeDefined();
     expect(merged?.ok).toBe(true);
+    const stallRoutes = records.find(
+      (record) =>
+        !seeded.has(record.seq) &&
+        record.step === "stall-routes" &&
+        record.iteration === 2,
+    );
+    const routes = stallRoutes?.outcome?.stallRoutes ?? [];
+    expect(routes.find((route) => route.slug === "eta-parked")?.action).toBe(
+      "leave",
+    );
+    expect(routes.every((route) => route.action === "leave")).toBe(true);
     const continuation = records.find(
       (record) =>
         !seeded.has(record.seq) &&
