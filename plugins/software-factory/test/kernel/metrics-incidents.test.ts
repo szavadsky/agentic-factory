@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import yaml from "yaml";
 import type { Stop, Usage } from "../../src/harness/types.js";
+import { countOutcomeRepairs } from "../../src/harness/usage.js";
 import { derive } from "../../src/kernel/derive.js";
 import {
   type GoalMetrics,
@@ -344,6 +345,21 @@ function registerIterationMetricsIncidentsAndSpendTablesPart2(): void {
   });
 }
 
+function registerOutcomeRepairAccounting(): void {
+  it("counts a repair turn but not a refusal fallback", () => {
+    const refusal: Stop = { kind: "refusal", details: "reasoning_extraction" };
+    expect(
+      countOutcomeRepairs([
+        attempt("model-a", refusal),
+        attempt("model-b", OK),
+      ]),
+    ).toBe(0);
+    expect(
+      countOutcomeRepairs([attempt("model-a", OK), attempt("model-a", OK)]),
+    ).toBe(1);
+  });
+}
+
 function registerIterationMetricsIncidentsAndSpendTablesPart3(): void {
   it("counts a same-model hop across harnesses as a fallback, not a retry", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-incidents-"));
@@ -382,6 +398,8 @@ describe("iteration metrics incidents and spend tables", () => {
   registerIterationMetricsIncidentsAndSpendTablesPart1();
 
   registerIterationMetricsIncidentsAndSpendTablesPart2();
+
+  registerOutcomeRepairAccounting();
 
   registerIterationMetricsIncidentsAndSpendTablesPart3();
 });
