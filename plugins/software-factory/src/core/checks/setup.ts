@@ -81,17 +81,30 @@ const LOCKFILE = /^(?:.*[-.])?(?:lock|lockb)(?:\.[^/]*)?$/i;
 /** `go.sum` is the lockfile of the Go ecosystem. */
 const GO_SUM = /^go\.sum$/;
 
-/** The marker file in a worktree's git dir. */
-async function setupMarker(cwd: string): Promise<string | null> {
-  const res = await git(cwd, ["rev-parse", "--git-dir"], { allowFail: true });
-  if (res.code !== 0) return null;
-  return path.join(path.resolve(cwd, res.stdout.trim()), "factory-setup");
+/**
+ * The worktree's marker file and `HEAD^{tree}`, from one spawn. `rev-parse`
+ * echoes an unresolvable name and exits non-zero, so an unborn HEAD yields the
+ * marker with no tree; outside a repo nothing is printed.
+ */
+async function probeWorktree(
+  cwd: string,
+): Promise<{ marker: string | null; tree: string | null }> {
+  const res = await git(cwd, ["rev-parse", "--git-dir", "HEAD^{tree}"], {
+    allowFail: true,
+  });
+  const [gitDir, tree] = res.stdout.split("\n").map((line) => line.trim());
+  if (!gitDir) return { marker: null, tree: null };
+  return {
+    marker: path.join(path.resolve(cwd, gitDir), "factory-setup"),
+    tree: res.code === 0 && tree ? tree : null,
+  };
 }
 
 /** The setup fingerprint: the commands plus every tracked lockfile's content. */
 async function setupFingerprint(
   cwd: string,
   commands: readonly string[],
+  tree: string | null,
 ): Promise<string | null> {
   const listed = await git(cwd, ["ls-files", "-z"], { allowFail: true });
   if (listed.code !== 0) return null;
@@ -105,11 +118,8 @@ async function setupFingerprint(
   const hash = createHash("sha256").update(commands.join("\0"));
   if (files.length === 0) {
     // No lockfile names the dependencies: any change may change the install.
-    const tree = await git(cwd, ["rev-parse", "HEAD^{tree}"], {
-      allowFail: true,
-    });
-    if (tree.code !== 0) return null;
-    return hash.update(`\0tree:${tree.stdout.trim()}`).digest("hex");
+    if (!tree) return null;
+    return hash.update(`\0tree:${tree}`).digest("hex");
   }
   for (const file of files) {
     hash.update(`\0${file}\0`).update(fs.readFileSync(path.join(cwd, file)));
@@ -128,8 +138,8 @@ export async function ensureWorktreeSetup(opts: {
 }): Promise<SetupResult | undefined> {
   const commands = opts.commands.filter((c) => c.trim().length > 0);
   if (commands.length === 0) return undefined;
-  const marker = await setupMarker(opts.cwd);
-  const fingerprint = await setupFingerprint(opts.cwd, commands);
+  const { marker, tree } = await probeWorktree(opts.cwd);
+  const fingerprint = await setupFingerprint(opts.cwd, commands, tree);
   if (marker && fingerprint) {
     try {
       if (fs.readFileSync(marker, "utf8").trim() === fingerprint)
