@@ -1,5 +1,7 @@
 import { describe, expect, it } from "bun:test";
+import fs from "node:fs";
 import path from "node:path";
+import { git } from "../../src/core/git/exec.js";
 import { readYaml } from "../../src/core/records/io.js";
 import { squashTaskBranches } from "../../src/kernel/integrate/landing.js";
 import { refMove } from "../../src/kernel/integrate/merge.js";
@@ -211,6 +213,13 @@ describe("multi-repo landing recovery", () => {
 
       expect(journalSeen).toBe(true);
       expect(headOf(app, branch)).toBe(oldHeads[0]!);
+      // The rollback re-synced the rolled-back repo's checkout with its old head.
+      const checkout = runtime.paths.goalCheckout;
+      expect((await git(checkout, ["write-tree"])).stdout.trim()).toBe(
+        (
+          await git(checkout, ["rev-parse", `${oldHeads[0]!}^{tree}`])
+        ).stdout.trim(),
+      );
       // The outside commit is never overwritten.
       expect(headOf(sibling, branch)).toBe(outside);
       expect(branchTips(projects, taskBranchName(runtime, "race"))).toEqual(
@@ -240,4 +249,145 @@ describe("multi-repo landing recovery", () => {
       for (const repo of projects) cleanupFlowRepo(repo);
     }
   }, 90_000);
+
+  it(
+    "keeps a ref moved by a concurrent writer when the rollback's compare-and-swap loses",
+    rollbackRacesConcurrentWriter,
+    90_000,
+  );
+
+  it("holds the writeLock from the ref move through the checkout reset", async () => {
+    const { projects, goal } = makeWorkspace(1, [
+      { id: "green", command: "true" },
+    ]);
+    try {
+      const runtime = await makeRepoSetRuntime(projects, goal);
+      const paths = runtime.paths;
+      const branch = paths.integrationBranch;
+      const { file, ensured } = await prepareApprovedTask(
+        runtime,
+        projects,
+        "torn",
+        true,
+      );
+      await runChecksFor(runtime, file, ensured.path);
+      expect(fs.existsSync(paths.goalCheckout)).toBe(true);
+      const oldHead = headOf(projects[0]!, branch);
+      const repo = runtime.repos[0]!;
+      const runExclusive = repo.writeLock.runExclusive.bind(repo.writeLock);
+      const observations: { ref: string; index: string; head: string }[] = [];
+      const probes: Promise<void>[] = [];
+      // HEAD is symbolic, so only the index tree shows a checkout lagging the ref.
+      const treeOf = async (args: string[]) =>
+        (await git(paths.goalCheckout, args)).stdout.trim();
+      repo.writeLock.runExclusive = async (fn) =>
+        runExclusive(async () => {
+          // Queued while this section is held: it runs the moment it ends.
+          probes.push(
+            runExclusive(async () => {
+              observations.push({
+                ref: headOf(projects[0]!, branch),
+                index: await treeOf(["write-tree"]),
+                head: await treeOf(["rev-parse", "HEAD^{tree}"]),
+              });
+            }),
+          );
+          return fn();
+        });
+
+      await mergeTask(runtime, file, 1, await taskStateOf(runtime, "torn"));
+      await Promise.all(probes);
+
+      expect(observations.some((seen) => seen.ref !== oldHead)).toBe(true);
+      for (const seen of observations) expect(seen.index).toBe(seen.head);
+    } finally {
+      for (const repo of projects) cleanupFlowRepo(repo);
+    }
+  }, 90_000);
 });
+
+async function rollbackRacesConcurrentWriter(): Promise<void> {
+  const { projects, goal } = makeWorkspace(2, [
+    { id: "green", command: "true" },
+  ]);
+  const [app, sibling] = projects as [TmpRepo, TmpRepo];
+  try {
+    const runtime = await makeRepoSetRuntime(projects, goal);
+    const branch = runtime.paths.integrationBranch;
+    const { file, ensured } = await prepareApprovedTask(
+      runtime,
+      projects,
+      "rogue",
+      true,
+    );
+    await runChecksFor(runtime, file, ensured.path);
+    const oldHeads = projects.map((repo) => headOf(repo, branch));
+    // A commit the landing never built; the rollback must leave it in place.
+    const oldApp = oldHeads[0]!;
+    const rogue = app
+      .git(["commit-tree", `${oldApp}^{tree}`, "-p", oldApp, "-m", "rogue"])
+      .stdout.trim();
+
+    sibling.writeFile("outside.txt", "outside\n");
+    const outside = sibling.commit("outside landing");
+    const siblingRepo = runtime.repos[1]!;
+    const runSibling = siblingRepo.writeLock.runExclusive.bind(
+      siblingRepo.writeLock,
+    );
+    let siblingArmed = true;
+    let siblingMoveFailed = false;
+    siblingRepo.writeLock.runExclusive = async (fn) => {
+      if (siblingArmed) {
+        siblingArmed = false;
+        sibling.git([
+          "update-ref",
+          `refs/heads/${branch}`,
+          outside,
+          oldHeads[1]!,
+        ]);
+      }
+      try {
+        return await runSibling(fn);
+      } catch (err) {
+        siblingMoveFailed = true;
+        throw err;
+      }
+    };
+
+    // Once the sibling's move fails, the app repo's rollback reads the landed
+    // head, then a concurrent writer moves it before the compare-and-swap.
+    const primary = runtime.repos[0]!;
+    const runPrimary = primary.writeLock.runExclusive.bind(primary.writeLock);
+    let rogueMoved = false;
+    primary.writeLock.runExclusive = async (fn) => {
+      if (siblingMoveFailed && !rogueMoved) {
+        rogueMoved = true;
+        app.git([
+          "update-ref",
+          `refs/heads/${branch}`,
+          rogue,
+          headOf(app, branch),
+        ]);
+      }
+      return runPrimary(fn);
+    };
+
+    await mergeTask(runtime, file, 1, await taskStateOf(runtime, "rogue"));
+
+    expect(siblingMoveFailed).toBe(true);
+    expect(headOf(app, branch)).toBe(rogue);
+    expect(headOf(sibling, branch)).toBe(outside);
+    const failed = (await runtime.store.listRecords()).find(
+      (record) =>
+        record.slug === "rogue" &&
+        record.step === "merge" &&
+        record.ok === false,
+    )!;
+    expect(failed.cause?.kind).toBe("integration-moved");
+    expect(failed.cause?.detail).toContain(
+      `rolled back 0 ref moves; could not roll back: ${path.basename(app.dir)}`,
+    );
+  } finally {
+    for (const repo of projects) cleanupFlowRepo(repo);
+  }
+}

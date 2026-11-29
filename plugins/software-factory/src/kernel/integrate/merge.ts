@@ -24,19 +24,25 @@ export function causeOf(err: unknown): string {
  * Moves a repo's stable goal checkout to a landed commit. A repo without a
  * goal checkout yet (a sibling the launch has not materialized) has nothing
  * to sync; the integration ref is the landing's authority.
+ *
+ * The caller MUST hold the repo's writeLock.
  */
+async function resetCheckout(paths: GoalPaths, commit: string): Promise<void> {
+  if (!fs.existsSync(paths.goalCheckout)) return;
+  await git(paths.goalCheckout, ["reset", "--hard", commit]);
+  await git(paths.goalCheckout, ["clean", "-fd"], {
+    allowFail: true,
+  });
+}
+
 export async function syncCheckout(
   runtime: KernelRuntime,
   commit: string,
   paths: GoalPaths = runtime.paths,
 ): Promise<void> {
-  if (!fs.existsSync(paths.goalCheckout)) return;
-  await repoFor(runtime, paths).writeLock.runExclusive(async () => {
-    await git(paths.goalCheckout, ["reset", "--hard", commit]);
-    await git(paths.goalCheckout, ["clean", "-fd"], {
-      allowFail: true,
-    });
-  });
+  await repoFor(runtime, paths).writeLock.runExclusive(() =>
+    resetCheckout(paths, commit),
+  );
 }
 
 /** An outside commit moved the integration branch while the queue was building a merge. */
@@ -56,6 +62,35 @@ export class IntegrationMovedError extends Error {
   }
 }
 
+async function moveRefUnlocked(
+  paths: GoalPaths,
+  commit: string,
+  expected: string,
+): Promise<void> {
+  const ref = `refs/heads/${paths.integrationBranch}`;
+  const res = await git(paths.repoRoot, ["update-ref", ref, commit, expected], {
+    allowFail: true,
+  });
+  if (res.code === 0) return;
+  const actual = await git(
+    paths.repoRoot,
+    ["rev-parse", "--verify", "--quiet", ref],
+    { allowFail: true },
+  );
+  const found = actual.stdout.trim();
+  // A refused update that still sees the expected value is a lock or git
+  // failure, not an outside commit; keep git's own reason.
+  if (found === expected) {
+    throw new GitError(
+      `update-ref ${ref} ${commit} ${expected}`,
+      res.code,
+      res.stderr,
+      res.stdout,
+    );
+  }
+  throw new IntegrationMovedError(expected, found);
+}
+
 /**
  * Moves one repo's integration ref only if it is still where the merge was
  * built from. An operator or rogue commit after that point must not be
@@ -67,31 +102,25 @@ export async function refMove(
   expected: string,
   paths: GoalPaths = runtime.paths,
 ): Promise<void> {
-  const ref = `refs/heads/${paths.integrationBranch}`;
+  await repoFor(runtime, paths).writeLock.runExclusive(() =>
+    moveRefUnlocked(paths, commit, expected),
+  );
+}
+
+/**
+ * Moves the integration ref and resets/cleans the goal checkout under one
+ * writeLock acquisition so a writeLock reader never sees the new head over the
+ * old tree.
+ */
+export async function refMoveAndSync(
+  runtime: KernelRuntime,
+  commit: string,
+  expected: string,
+  paths: GoalPaths = runtime.paths,
+): Promise<void> {
   await repoFor(runtime, paths).writeLock.runExclusive(async () => {
-    const res = await git(
-      paths.repoRoot,
-      ["update-ref", ref, commit, expected],
-      { allowFail: true },
-    );
-    if (res.code === 0) return;
-    const actual = await git(
-      paths.repoRoot,
-      ["rev-parse", "--verify", "--quiet", ref],
-      { allowFail: true },
-    );
-    const found = actual.stdout.trim();
-    // A refused update that still sees the expected value is a lock or git
-    // failure, not an outside commit; keep git's own reason.
-    if (found === expected) {
-      throw new GitError(
-        `update-ref ${ref} ${commit} ${expected}`,
-        res.code,
-        res.stderr,
-        res.stdout,
-      );
-    }
-    throw new IntegrationMovedError(expected, found);
+    await moveRefUnlocked(paths, commit, expected);
+    await resetCheckout(paths, commit);
   });
 }
 

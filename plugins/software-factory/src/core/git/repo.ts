@@ -12,8 +12,20 @@ interface RepoOptions {
 
 /**
  * One Repo instance per main repository.
- * All git writes MUST go through writeLock (held per command/commit only).
- * Merge sequence across parent task branches uses mergeLocks keyed by parent branch.
+ *
+ * Lock order (outermost to innermost): `integrationExclusive` →
+ * `checkoutQueues` → `repo.writeLock`. Never take an outer lock while holding
+ * an inner one.
+ *
+ * Git writes MUST go through `writeLock`, a non-reentrant AsyncMutex. Hold it
+ * per command/commit only, except the landing section
+ * (kernel/integrate/merge.ts `refMoveAndSync`, used by landing, rollback and
+ * recovery), which holds it across the ref move + checkout reset/clean. Do not perform store/record
+ * writes inside any `writeLock` section; startup writers
+ * (`prepareIntegrationCheckout`, `landStoreCommits`) run outside it.
+ *
+ * Merge sequences across parent task branches use `mergeLocks` keyed by parent
+ * branch.
  */
 export class Repo {
   readonly mainRoot: string;
