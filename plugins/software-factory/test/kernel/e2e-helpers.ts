@@ -247,14 +247,7 @@ export function recordsDirForGoal(goalDir: string): string | undefined {
 }
 
 export function cleanup(goal: E2EGoal): void {
-  const worktreeRoot = path.resolve(
-    goal.repo.dir,
-    "..",
-    ".factory-worktrees",
-    path.basename(goal.repo.dir),
-  );
   goal.repo.cleanup();
-  fs.rmSync(worktreeRoot, { recursive: true, force: true });
 }
 
 export async function stateOf(

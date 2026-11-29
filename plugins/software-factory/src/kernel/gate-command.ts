@@ -7,7 +7,7 @@ import path from "node:path";
 import { KeyedMutex } from "../core/mutex.js";
 import { runProcess } from "../core/proc.js";
 import { withGateLoad } from "./gate-load.js";
-import { trackGateGroup } from "./gate-processes.js";
+import { reapStrayGroups, trackGateGroup } from "./gate-processes.js";
 import { GATE_OUTPUT_CAP } from "./gates-normalise.js";
 import type { GateCommandRun } from "./gates-types.js";
 import type { GateConfig } from "./types.js";
@@ -101,7 +101,7 @@ export function runGateCommand(
         if (extraEnv) env = { ...env, ...extraEnv };
         let release: (() => void) | undefined;
         try {
-          return await runProcess({
+          const run = await runProcess({
             cmd: command,
             cwd,
             env,
@@ -111,6 +111,8 @@ export function runGateCommand(
               release = trackGateGroup(cwd, pid);
             },
           });
+          if (run.timedOut) await reapStrayGroups(cwd);
+          return run;
         } finally {
           release?.();
         }

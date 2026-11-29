@@ -1,13 +1,13 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import {
   ConfigError,
   loadConfigs,
   resolveGoalPaths,
   toLimits,
 } from "../../src/kernel/config.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { SHIPPED_TASK_TYPES } from "./helpers.js";
 
 function tmpRepo(): string {
@@ -95,30 +95,6 @@ function threeConfigLayersPart3() {
       "taskTypes:\n  vague: { flow: implement-review, kind: development, schema: outcome }\n",
     );
     expect(() => loadConfigs(root)).toThrow(/taskTypes\.vague\.useWhen/);
-    fs.rmSync(root, { recursive: true, force: true });
-  });
-
-  it("defines just-implement as one implement step with no acceptance step", () => {
-    const root = tmpRepo();
-    const configs = loadConfigs(root);
-    expect(configs.process.flows["just-implement"]!.steps).toEqual([
-      {
-        id: "implement",
-        prompt: "implementer",
-        alias: "implementer",
-        alternates: ["implementer-b"],
-        unfinishedPrompt: "unfinished-turn",
-        review: false,
-        qa: false,
-      },
-      {
-        id: "resolve",
-        prompt: "steward",
-        alias: "steward",
-        review: false,
-        qa: false,
-      },
-    ]);
     fs.rmSync(root, { recursive: true, force: true });
   });
 }

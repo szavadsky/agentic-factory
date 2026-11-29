@@ -83,6 +83,7 @@ describe("gate process tree lifecycle", () => {
   gateProcessTreeLifecyclePart3();
   gateProcessTreeLifecyclePart4();
   gateProcessTreeLifecyclePart5();
+  gateProcessTreeLifecyclePart6();
 });
 
 function gateProcessTreeLifecyclePart1() {
@@ -105,6 +106,40 @@ function gateProcessTreeLifecyclePart1() {
       await expectDead(child);
       await expectDead(leader);
     } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("kills a detached child group that ignores SIGTERM when the gate times out", async () => {
+    const dir = tmpDir("detached");
+    const leaderFile = path.join(dir, "leader.pid");
+    const grandchildFile = path.join(dir, "grandchild.pid");
+    const innerScript = [
+      `trap "" TERM;`,
+      `echo $$ > ${shellQuote(leaderFile)};`,
+      "sleep 300 &",
+      `echo $! > ${shellQuote(grandchildFile)};`,
+      "wait",
+    ].join(" ");
+    let leader: number | undefined;
+    try {
+      const gate: GateConfig = {
+        id: "detached",
+        command: [`setsid sh -c ${shellQuote(innerScript)} &`, "wait"].join(
+          "\n",
+        ),
+        serial: [],
+        timeoutSec: 1,
+      };
+      const { res } = await runDeclaredGate(dir, gate);
+      expect(res.timedOut).toBe(true);
+
+      leader = await waitForPid(leaderFile);
+      const grandchild = await waitForPid(grandchildFile);
+      await expectDead(grandchild);
+      await expectDead(leader);
+    } finally {
+      killGroup(leader);
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
@@ -279,6 +314,91 @@ function gateProcessTreeLifecyclePart5() {
       expect(res.code).toBe(0);
       expect(check.ok).toBe(true);
     } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
+/** A spawned child's pid; `spawn` sets one for every live process. */
+function runningPid(cp: ReturnType<typeof spawn>): number {
+  if (cp.pid === undefined) throw new Error("spawned child has no pid");
+  return cp.pid;
+}
+
+function gateProcessTreeLifecyclePart6() {
+  it("leaves a detached group outside the timed-out worktree alone", async () => {
+    const dir = tmpDir("scope");
+    // Shares the worktree's name prefix: a raw `startsWith` would match it.
+    const outside = makeTmp(`${path.basename(dir)}-sibling-`);
+    const outsider = spawn("sleep", ["300"], { cwd: outside, detached: true });
+    try {
+      const gate: GateConfig = {
+        id: "scope",
+        command: "sleep 300",
+        serial: [],
+        timeoutSec: 0.2,
+      };
+      const { res } = await runDeclaredGate(dir, gate);
+      expect(res.timedOut).toBe(true);
+      expect(outsider.exitCode).toBeNull();
+      expect(outsider.signalCode).toBeNull();
+    } finally {
+      killGroup(outsider.pid);
+      fs.rmSync(outside, { recursive: true, force: true });
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("leaves the factory's own group alone under the timed-out cwd", async () => {
+    const dir = tmpDir("own");
+    // Non-detached: it joins this runner's group, and its cwd inside the
+    // gate's worktree must not make it a target.
+    const member = spawn("sleep", ["300"], { cwd: dir });
+    try {
+      expect(alive(runningPid(member))).toBe(true);
+      const gate: GateConfig = {
+        id: "own",
+        command: "sleep 300",
+        serial: [],
+        timeoutSec: 0.2,
+      };
+      const { res } = await runDeclaredGate(dir, gate);
+      expect(res.timedOut).toBe(true);
+      expect(member.exitCode).toBeNull();
+      expect(member.signalCode).toBeNull();
+    } finally {
+      member.kill("SIGKILL");
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("spares a concurrent gate's tracked group in the same worktree", async () => {
+    const dir = tmpDir("sibling");
+    const leaderFile = path.join(dir, "leader.pid");
+    const childFile = path.join(dir, "child.pid");
+    const live = runDeclaredGate(dir, {
+      id: "live",
+      command: sleepingGate(leaderFile, childFile),
+      serial: [],
+      timeoutSec: 30,
+    });
+    let leader: number | undefined;
+    try {
+      leader = await waitForPid(leaderFile);
+      const child = await waitForPid(childFile);
+      const timed: GateConfig = {
+        id: "timed",
+        command: "sleep 300",
+        serial: [],
+        timeoutSec: 0.2,
+      };
+      const { res } = await runDeclaredGate(dir, timed);
+      expect(res.timedOut).toBe(true);
+      expect(alive(leader)).toBe(true);
+      expect(alive(child)).toBe(true);
+    } finally {
+      killGroup(leader);
+      await live;
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });

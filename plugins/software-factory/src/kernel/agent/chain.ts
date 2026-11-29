@@ -12,12 +12,7 @@ import type {
 } from "../../harness/types.js";
 import { portable } from "../../harness/types.js";
 import { addUsage, zeroUsage } from "../../harness/usage.js";
-import {
-  latchFailedTier,
-  resumeNote,
-  tierFailed,
-  tierPoolKey,
-} from "../flow-context.js";
+import { latchFailedTier, resumeNote, tierPoolKey } from "../flow-context.js";
 import { hasStopFile } from "../launch-bounds.js";
 import {
   latchPool,
@@ -32,7 +27,11 @@ import {
 } from "../quota-pools.js";
 import { semaphoresFor, turnSemaphoreNames } from "../semaphores.js";
 import type { KernelRuntime } from "../types.js";
-import { absorbChainCall, chainOutcome } from "./chain-result.js";
+import {
+  absorbChainCall,
+  chainOutcome,
+  latchedLegAction,
+} from "./chain-result.js";
 import { turnWithTimeout } from "./turn-timeout.js";
 import type { AgentTurnSpec, ChainResult, ChainState, Tier } from "./types.js";
 
@@ -429,13 +428,15 @@ export async function callChain(
     const tier = spec.target.tiers[index]!;
     // A concurrent turn may have latched this non-quota leg after target
     // resolution; skip it when a fallback exists, unless resuming its session.
-    const keepsSession =
-      chainSession !== undefined && chainSession.harness === tier.harness.id;
-    if (
-      !keepsSession &&
-      tierFailed(runtime, tier) &&
-      index + 1 < spec.target.tiers.length
-    ) {
+    const latched = latchedLegAction(
+      runtime,
+      spec.target.tiers,
+      index,
+      current,
+      result,
+    );
+    if (latched === "park") break;
+    if (latched === "skip") {
       index += 1;
       continue;
     }

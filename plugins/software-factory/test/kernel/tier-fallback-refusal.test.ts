@@ -6,6 +6,7 @@ import type { SessionRef } from "../../src/harness/types.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { derive } from "../../src/kernel/derive.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
+import { latchFailedTier } from "../../src/kernel/flow-context-targets.js";
 import { task } from "./helpers.js";
 import { RESUME_ASK } from "./resume-helpers.js";
 import {
@@ -338,6 +339,115 @@ function registerRefusalDropsSession(): void {
   });
 }
 
+function registerLatchedSessionSkip(): void {
+  const priorSession = (cwd: string): SessionRef => ({
+    harness: "a",
+    id: "prior-session",
+    cwd,
+    model: { id: "ma" },
+    lastRequestStartedAt: new Date(0).toISOString(),
+    retentionTier: "short",
+    compacted: false,
+  });
+
+  it("still calls a latched same-harness leg when resuming its session after an infra stop", async () => {
+    const t = await tierRuntime({
+      harness: "a",
+      model: "ma",
+      fallbacks: [{ model: "ma2" }, { harness: "b", model: "mb" }],
+    });
+    try {
+      const target = resolveTurn(t.runtime, "implementer", "implementer");
+      latchFailedTier(t.runtime, target.tiers[1]!);
+      t.a.scriptResult({ stop: { kind: "infra", cause: "quota" } as const });
+      t.a.script((req, ctx) => {
+        ctx.writeOutcome(outcome({ summary: "delivered on resumed leg" }));
+        return fakeTurnResult(req);
+      });
+
+      await runAgentTurn(t.runtime, {
+        target,
+        cwd: t.repo.dir,
+        meta: { iteration: 1, slug: "a", step: "implement", round: 1 },
+        vars: implementerVars,
+        expectation: "any" as const,
+        session: priorSession(t.repo.dir),
+      });
+
+      expect(t.b.calls).toHaveLength(0);
+      expect(t.a.calls).toHaveLength(2);
+      expect(t.a.calls[1]?.session?.id).toBe("prior-session");
+    } finally {
+      cleanupFlowRepo(t.repo);
+    }
+  });
+
+  it("skips a latched same-harness leg and moves to the next after a refusal dropped the session", async () => {
+    const t = await tierRuntime({
+      harness: "a",
+      model: "ma",
+      fallbacks: [{ model: "ma2" }, { harness: "b", model: "mb" }],
+    });
+    try {
+      const target = resolveTurn(t.runtime, "implementer", "implementer");
+      latchFailedTier(t.runtime, target.tiers[1]!);
+      t.a.scriptResult(refusal());
+      t.b.script((req, ctx) => {
+        ctx.writeOutcome(outcome({ summary: "delivered on b" }));
+        return fakeTurnResult(req);
+      });
+
+      await runAgentTurn(t.runtime, {
+        target,
+        cwd: t.repo.dir,
+        meta: { iteration: 1, slug: "a", step: "implement", round: 1 },
+        vars: implementerVars,
+        expectation: "any" as const,
+        session: priorSession(t.repo.dir),
+      });
+
+      expect(t.a.calls).toHaveLength(1);
+      expect(t.a.calls[0]?.session?.id).toBe("prior-session");
+      expect(t.b.calls).toHaveLength(1);
+      expect(t.b.calls[0]?.session).toBeUndefined();
+    } finally {
+      cleanupFlowRepo(t.repo);
+    }
+  });
+
+  it("parks on a refusal when the latched same-harness leg is the last", async () => {
+    const t = await tierRuntime({
+      harness: "a",
+      model: "ma",
+      fallbacks: [{ model: "ma2" }],
+    });
+    try {
+      const target = resolveTurn(t.runtime, "implementer", "implementer");
+      latchFailedTier(t.runtime, target.tiers[1]!);
+      t.a.scriptResult(refusal());
+      t.a.script((req, ctx) => {
+        ctx.writeOutcome(outcome({ summary: "must not run" }));
+        return fakeTurnResult(req);
+      });
+
+      const result = await runAgentTurn(t.runtime, {
+        target,
+        cwd: t.repo.dir,
+        meta: { iteration: 1, slug: "a", step: "implement", round: 1 },
+        vars: implementerVars,
+        expectation: "any" as const,
+        session: priorSession(t.repo.dir),
+      });
+
+      expect(t.a.calls).toHaveLength(1);
+      expect(t.a.calls[0]?.session?.id).toBe("prior-session");
+      expect(result.record.stop).toEqual(refusal().stop);
+    } finally {
+      cleanupFlowRepo(t.repo);
+    }
+  });
+}
+
 describe("refusal fallback", () => {
   registerRefusalFallbackPart1();
 
@@ -350,4 +460,6 @@ describe("refusal fallback", () => {
   registerRefusalFallbackPart5();
 
   registerRefusalDropsSession();
+
+  registerLatchedSessionSkip();
 });
