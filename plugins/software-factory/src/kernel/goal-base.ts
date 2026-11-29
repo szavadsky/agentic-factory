@@ -1,6 +1,9 @@
 /** Current-checkout origin resolution and tracking for the goal branch. */
 
+import fs from "node:fs";
+import path from "node:path";
 import { git } from "../core/git/exec.js";
+import { writeTextAtomic } from "../core/records/io.js";
 import { resolveBaseCommit } from "./baseline.js";
 
 interface CurrentCheckout {
@@ -16,7 +19,15 @@ interface GoalBaseTarget {
   commit: string;
 }
 
-function goalBaseConfigKey(integrationBranch: string): string {
+/**
+ * The origin record lives in the goal worktree's own git dir, so two goals on
+ * one repository never write shared state. A marker of `""` means the goal
+ * branch was cut from a detached HEAD.
+ */
+const GOAL_BASE_FILE = "factory-base";
+
+/** Goals created before the marker keep their origin in the shared config. */
+function legacyGoalBaseKey(integrationBranch: string): string {
   return `branch.${integrationBranch}.factoryBase`;
 }
 
@@ -43,22 +54,66 @@ export async function resolveCurrentCheckout(
   return { branch, commit };
 }
 
+/** The goal worktree's own git dir, or undefined before that checkout exists. */
+async function goalWorktreeGitDir(
+  goalCheckout: string,
+): Promise<string | undefined> {
+  const res = await git(goalCheckout, ["rev-parse", "--absolute-git-dir"], {
+    allowFail: true,
+  });
+  const dir = res.stdout.trim();
+  return res.code === 0 && dir !== "" ? dir : undefined;
+}
+
+/**
+ * The branch (or `""` for a detached HEAD) the goal branch was cut from, read
+ * from the goal worktree. Undefined means no marker: the checkout is absent or
+ * predates the marker, so callers fall back to the legacy config key.
+ */
+export async function readGoalBaseBranch(
+  goalCheckout: string,
+): Promise<string | undefined> {
+  const dir = await goalWorktreeGitDir(goalCheckout);
+  if (dir === undefined) return undefined;
+  try {
+    return (
+      await fs.promises.readFile(path.join(dir, GOAL_BASE_FILE), "utf8")
+    ).trim();
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw err;
+  }
+}
+
 /**
  * Records which branch (or detached HEAD as `""`) the goal branch was cut
- * from so followBase and baseline checks track that origin instead of
- * `repo.baseBranch`.
+ * from. The write goes into the goal worktree's git dir, never the shared
+ * repository config, so concurrent goals cannot race on `.git/config`.
  */
 export async function recordGoalBaseBranch(
-  repoRoot: string,
-  integrationBranch: string,
+  goalCheckout: string,
   branch: string | undefined,
 ): Promise<void> {
-  await git(repoRoot, [
-    "config",
-    "--local",
-    goalBaseConfigKey(integrationBranch),
-    branch ?? "",
-  ]);
+  const dir = await goalWorktreeGitDir(goalCheckout);
+  if (dir === undefined) {
+    throw new Error(
+      `cannot record the goal base: ${goalCheckout} is not a git worktree`,
+    );
+  }
+  await writeTextAtomic(path.join(dir, GOAL_BASE_FILE), `${branch ?? ""}\n`);
+}
+
+/** The pre-marker origin of a goal, read from the shared repository config. */
+async function legacyGoalBaseBranch(
+  repoRoot: string,
+  integrationBranch: string,
+): Promise<string | undefined> {
+  const recorded = await git(
+    repoRoot,
+    ["config", "--local", "--get", legacyGoalBaseKey(integrationBranch)],
+    { allowFail: true },
+  );
+  return recorded.code === 0 ? recorded.stdout.trim() : undefined;
 }
 
 /**
@@ -68,6 +123,7 @@ export async function recordGoalBaseBranch(
  */
 export async function resolveGoalFollowTarget(
   repoRoot: string,
+  goalCheckout: string,
   integrationBranch: string,
   configuredBaseBranch: string,
 ): Promise<GoalBaseTarget | undefined> {
@@ -80,17 +136,14 @@ export async function resolveGoalFollowTarget(
     if (!current) return undefined;
     return { branch: current.branch ?? "HEAD", commit: current.commit };
   }
-  const recorded = await git(
-    repoRoot,
-    ["config", "--local", "--get", goalBaseConfigKey(integrationBranch)],
-    { allowFail: true },
-  );
-  if (recorded.code !== 0) {
+  const recorded =
+    (await readGoalBaseBranch(goalCheckout)) ??
+    (await legacyGoalBaseBranch(repoRoot, integrationBranch));
+  if (recorded === undefined) {
     const commit = await resolveBaseCommit(repoRoot, configuredBaseBranch);
     return commit ? { branch: configuredBaseBranch, commit } : undefined;
   }
-  const branch = recorded.stdout.trim();
-  if (branch === "") return undefined;
-  const commit = await resolveBaseCommit(repoRoot, branch);
-  return commit ? { branch, commit } : undefined;
+  if (recorded === "") return undefined;
+  const commit = await resolveBaseCommit(repoRoot, recorded);
+  return commit ? { branch: recorded, commit } : undefined;
 }

@@ -47,6 +47,12 @@ export interface FlowRepoOptions {
     timeoutSec?: number;
   }[];
   setup?: string[];
+  /** `artifacts` in `.factory/repo.yaml`; absent keeps the schema default. */
+  artifacts?: {
+    backend: "folder" | "same-repo" | "git-repo";
+    root?: string;
+    remote?: string;
+  };
   /** Per-cause park defaults the PM's stall brief reads. */
   parkRoutes?: Record<
     string,
@@ -173,6 +179,7 @@ export function setupFlowRepo(opts: FlowRepoOptions = {}): FlowRepo {
     yaml.stringify({
       baseBranch: "main",
       artifactRoot: ".factory/artifacts",
+      ...(opts.artifacts ? { artifacts: opts.artifacts } : {}),
       setup: opts.setup ?? [],
       gates: gates.map((g) => ({
         id: g.id,
