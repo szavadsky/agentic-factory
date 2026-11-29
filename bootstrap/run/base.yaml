@@ -128,8 +128,11 @@ scouts:
 priceIds:
   opencode/beam-free: reflection/beam-1.0-501b-a23b
 
+semaphores:
+  - { name: all-turns, max: 3 }
+
 limits:
-  concurrency: { overall: 3 }
+  overallSemaphore: all-turns
   iterations: 1
 
 sessions:

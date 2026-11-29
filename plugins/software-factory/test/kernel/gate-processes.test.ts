@@ -98,7 +98,6 @@ function gateProcessTreeLifecyclePart1() {
       const gate: GateConfig = {
         id: "sleepy",
         command: sleepingGate(leaderFile, childFile),
-        serial: [],
         timeoutSec: 0.2,
       };
       const { res } = await runDeclaredGate(dir, gate);
@@ -131,7 +130,6 @@ function gateProcessTreeLifecyclePart1() {
         command: [`${DETACH} sh -c ${shellQuote(innerScript)} &`, "wait"].join(
           "\n",
         ),
-        serial: [],
         timeoutSec: 1,
       };
       const { res } = await runDeclaredGate(dir, gate);
@@ -171,7 +169,6 @@ const [cwd, command, childFile] = process.argv.slice(1);
 const running = runDeclaredGate(cwd, {
   id: "sleepy",
   command,
-  serial: [],
   timeoutSec: 60,
 });
 for (let i = 0; i < 500 && !fs.existsSync(childFile); i++) await sleep(10);
@@ -257,7 +254,6 @@ const [cwd, command, leaderFile, childFile] = process.argv.slice(1);
 void runDeclaredGate(cwd, {
   id: "sleepy",
   command,
-  serial: [],
   timeoutSec: 600,
 });
 for (let i = 0; i < 500; i++) {
@@ -309,7 +305,6 @@ function gateProcessTreeLifecyclePart5() {
       const gate: GateConfig = {
         id: "stdin-reader",
         command: "cat",
-        serial: [],
         timeoutSec: 5,
       };
       const { res, check } = await runDeclaredGate(dir, gate);
@@ -338,7 +333,6 @@ function gateProcessTreeLifecyclePart6() {
       const gate: GateConfig = {
         id: "scope",
         command: "sleep 300",
-        serial: [],
         timeoutSec: 0.2,
       };
       const { res } = await runDeclaredGate(dir, gate);
@@ -362,7 +356,6 @@ function gateProcessTreeLifecyclePart6() {
       const gate: GateConfig = {
         id: "own",
         command: "sleep 300",
-        serial: [],
         timeoutSec: 0.2,
       };
       const { res } = await runDeclaredGate(dir, gate);
@@ -382,7 +375,6 @@ function gateProcessTreeLifecyclePart6() {
     const live = runDeclaredGate(dir, {
       id: "live",
       command: sleepingGate(leaderFile, childFile),
-      serial: [],
       timeoutSec: 30,
     });
     let leader: number | undefined;
@@ -392,7 +384,6 @@ function gateProcessTreeLifecyclePart6() {
       const timed: GateConfig = {
         id: "timed",
         command: "sleep 300",
-        serial: [],
         timeoutSec: 0.2,
       };
       const { res } = await runDeclaredGate(dir, timed);

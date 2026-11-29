@@ -295,7 +295,6 @@ function registerDecideAnswers(): void {
     const limits: Limits = {
       flows: { "implement-review": RESOLVED_ONTO_SPENT_QA_FLOW },
       iterations: 1,
-      concurrency: { overall: 1, perSubscription: {}, perModel: {} },
       planCheckRounds: 2,
     };
     expect(next(state, limits, new Set())).toEqual([

@@ -47,9 +47,7 @@ function scriptWork(harness: FakeHarness): void {
 
 function registerDispatchPassSignalsPart7(): void {
   it("reports allReadyHeld after the unheld work ran and only held tasks remain", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const harness = new FakeHarness({ id: "fake" });
       scriptWork(harness);

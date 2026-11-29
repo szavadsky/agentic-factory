@@ -37,12 +37,6 @@ export interface GateRegex {
 export interface GateConfig {
   id: string;
   command: string;
-  /**
-   * Mutex names held while this gate runs. Same-named gates in any worktree of
-   * one repository never overlap; different repositories never wait for each
-   * other because the key includes the repository.
-   */
-  serial: string[];
   /** Semaphores held for this gate's command; absent holds none. */
   semaphores?: string[];
   /**
@@ -227,7 +221,7 @@ export interface AliasConfig {
   harness: string;
   model: string;
   effort?: string;
-  /** Quota pool this alias draws on; absent means throttled only overall. */
+  /** Quota pool this alias draws on; bounds turns too when a semaphore shares its name. */
   subscription?: string;
   fallbacks?: FallbackConfig[];
   /** Alias the PM ladder climbs to after a tier fails; absent ends the ladder. */
@@ -275,12 +269,7 @@ export interface RunConfig {
   /** Harness model id -> OpenRouter model id, for ids matching cannot resolve. */
   priceIds?: Record<string, string>;
   limits: {
-    concurrency: {
-      overall: number;
-      perSubscription: Record<string, number>;
-      perModel: Record<string, number>;
-    };
-    /** Semaphore every turn holds, on top of the concurrency block. */
+    /** Semaphore every dispatch-admitted task turn holds; absent adds none. */
     overallSemaphore?: string;
     iterations: number;
     /** Plan-checker re-runs per iteration; exhausted rounds consult the architect. */

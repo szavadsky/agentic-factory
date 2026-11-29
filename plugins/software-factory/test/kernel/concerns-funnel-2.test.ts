@@ -217,9 +217,7 @@ function scriptConcernedBeta(harness: FakeHarness): void {
 function registerParklessBlockingConcern(): void {
   it("lets the PM judge forwarded concerns when dispatch exhausts with no park present and stops held ready work", async () => {
     const { repo, goal } = setupFlowRepo({
-      limits: {
-        concurrency: { overall: 1, perSubscription: {}, perModel: {} },
-      },
+      limits: {},
     });
     const harness = withKernelRoleFallbacks(new FakeHarness({ id: "fake" }));
     const runtime = await makeRuntime(repo, goal, { fake: harness });
@@ -340,9 +338,7 @@ function registerParklessBlockingConcern(): void {
 function registerSameWaveConcernStop(): void {
   it("reports the mark a parkless wave-end PM wrote at that wave's boundary", async () => {
     const { repo, goal } = setupFlowRepo({
-      limits: {
-        concurrency: { overall: 1, perSubscription: {}, perModel: {} },
-      },
+      limits: {},
     });
     const harness = withKernelRoleFallbacks(new FakeHarness({ id: "fake" }));
     const runtime = await makeRuntime(repo, goal, { fake: harness });

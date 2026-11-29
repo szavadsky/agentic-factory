@@ -200,9 +200,7 @@ async function dispatchesTaskSteerPMTurnCreatedPart2(
 
 function registerDispatchPassSignalsPart1(): void {
   it("dispatches a task a steer PM turn created within the same pass, and its turns are the only ones counted", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const scope1 = await dispatchesTaskSteerPMTurnCreatedPart1(repo, goal);
       await dispatchesTaskSteerPMTurnCreatedPart2(scope1);
@@ -213,7 +211,7 @@ function registerDispatchPassSignalsPart1(): void {
 
   it("counts only implement, QA and review turns: checks, merge, finish, plancheck and boundary work do not count", async () => {
     const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 }, planCheckRounds: 1 },
+      limits: { planCheckRounds: 1 },
     });
     try {
       const scope1 = await countsOnlyImplementQAReviewTurnsPart1(repo, goal);
@@ -227,7 +225,7 @@ function registerDispatchPassSignalsPart1(): void {
 function registerDispatchPassSignalsPart2(): void {
   it("spends no checker turn when every task landed", async () => {
     const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 }, planCheckRounds: 2 },
+      limits: { planCheckRounds: 2 },
     });
     try {
       const harness = new FakeHarness({ id: "fake" });
@@ -253,9 +251,7 @@ function registerDispatchPassSignalsPart2(): void {
 
 function registerDispatchPassSignalsPart3(): void {
   it("stalls a park that shares its iteration with a merge", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const harness = new FakeHarness({ id: "fake" });
       scriptWork(harness);
@@ -327,7 +323,7 @@ function registerDispatchPassSignalsPart4(): void {
 function registerDispatchPassSignalsPart5(): void {
   it("carries the iteration's latest plancheck verdict once the rounds are exhausted", async () => {
     const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 }, planCheckRounds: 2 },
+      limits: { planCheckRounds: 2 },
     });
     try {
       const harness = new FakeHarness({ id: "fake" });
@@ -376,9 +372,7 @@ function registerDispatchPassSignalsPart5(): void {
 
 function registerDispatchPassSignalsPart6(): void {
   it("reports allReadyHeld when a pending steer holds every ready task, and not when the hold has expired", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const harness = new FakeHarness({ id: "fake" });
       scriptWork(harness);
@@ -396,7 +390,7 @@ function registerDispatchPassSignalsPart6(): void {
       cleanupFlowRepo(repo);
     }
 
-    const held = setupFlowRepo({ limits: { concurrency: { overall: 1 } } });
+    const held = setupFlowRepo();
     try {
       const harness = new FakeHarness({ id: "fake" });
       scriptWork(harness);
@@ -426,9 +420,7 @@ function registerDispatchPassSignalsPart6(): void {
 
 function registerDispatchPassSignalsPart7(): void {
   it("ends the iteration as an infra stop when the inbox becomes unreadable during a long turn", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, goal, { fake: harness });

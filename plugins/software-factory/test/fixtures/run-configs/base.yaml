@@ -80,9 +80,10 @@ harnesses:
 priceIds:
   fake-route/primary: fake/model-a
   fake-route/secondary: fake/model-b
+semaphores:
+  - { name: all-turns, max: 2 }
 limits:
-  concurrency:
-    overall: 2
+  overallSemaphore: all-turns
   iterations: 2
 sessions:
   dir: ../fake-sessions

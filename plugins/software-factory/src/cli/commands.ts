@@ -7,4 +7,5 @@ export {
   steerGoal,
 } from "./commands/goal.js";
 export { queryRecords } from "./commands/records.js";
+export { sinceGoal } from "./commands/since.js";
 export { validateFile } from "./commands/validate.js";

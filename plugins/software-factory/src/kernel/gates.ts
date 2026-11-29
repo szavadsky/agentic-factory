@@ -137,14 +137,13 @@ function gateDetails(
 export async function runDeclaredGate(
   cwd: string,
   gate: GateConfig,
-  repoRoot = cwd,
   semaphores?: Semaphores,
 ): Promise<DeclaredGateRun> {
   const names = gate.semaphores ?? [];
   const release = await semaphores?.acquire(names);
   try {
     const env = gateCpusEnv(names, semaphores);
-    return await runGateUnheld(cwd, gate, repoRoot, env);
+    return await runGateUnheld(cwd, gate, env);
   } finally {
     release?.();
   }
@@ -171,14 +170,11 @@ function readFlakes(flakePath: string | undefined): {
  * written to its worktree-relative path — `junit` is also exported as
  * `FACTORY_JUNIT_PATH` for runners that honour it — and read once into the one
  * findings model; a gate with no report falls back to its log and exit code.
- * `repoRoot` names the repository whose worktrees share the gate's `serial`
- * mutexes; it defaults to `cwd` for a caller running one tree in isolation.
  * `extraEnv` carries the gate's exported CPU share.
  */
 async function runGateUnheld(
   cwd: string,
   gate: GateConfig,
-  repoRoot = cwd,
   extraEnv?: Record<string, string>,
 ): Promise<DeclaredGateRun> {
   const paths = gateReportPaths(gate, cwd);
@@ -196,7 +192,6 @@ async function runGateUnheld(
     cwd,
     gate,
     gate.command,
-    repoRoot,
     commandEnv,
   );
 
@@ -269,7 +264,7 @@ async function runGateUnheld(
  * Runs the repo-config and discovered gates in `cwd`. Gates are commands, not
  * the v2 check pipeline: kernel-0 only needs a red/green signal and the output
  * a fix turn must read. `only` re-runs a subset after a red run. Runs in
- * different worktrees of one repo still wait on the mutexes a gate declares;
+ * different worktrees of one repo wait only on the semaphores a gate declares;
  * gates naming none run in parallel.
  */
 export async function runGates(
@@ -292,7 +287,6 @@ export async function runGates(
     const { check } = await runDeclaredGate(
       cwd,
       gate,
-      runtime.paths.repoRoot,
       semaphoresFor(runtime.configs),
     );
     results.push(check);

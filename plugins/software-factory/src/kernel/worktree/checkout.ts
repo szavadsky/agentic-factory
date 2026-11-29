@@ -9,6 +9,7 @@ import type { Repo } from "../../core/git/repo.js";
 import { parseWorktreeList } from "../../core/git/status.js";
 import { reapGateProcesses } from "../gates.js";
 import {
+  readGoalBaseBranch,
   recordGoalBaseBranch,
   resolveCurrentCheckout,
   resolveGoalFollowTarget,
@@ -220,6 +221,7 @@ async function followBase(
   const { goalCheckout, repoRoot, integrationBranch } = runtime.paths;
   const target = await resolveGoalFollowTarget(
     repoRoot,
+    goalCheckout,
     integrationBranch,
     runtime.configs.repo.baseBranch,
   );
@@ -286,11 +288,7 @@ async function ensureIntegrationCheckout(
         startRef,
       ]);
       if (checkout) {
-        await recordGoalBaseBranch(
-          repoRoot,
-          integrationBranch,
-          checkout.branch,
-        );
+        await recordGoalBaseBranch(goalCheckout, checkout.branch);
       }
     }
   }
@@ -301,11 +299,15 @@ async function ensureIntegrationCheckout(
     { allowFail: true },
   );
   if (current.code !== 0 || current.stdout.trim() !== integrationBranch) {
+    const recordedBase = await readGoalBaseBranch(goalCheckout);
     await reapGateProcesses(goalCheckout);
     await git(repoRoot, ["worktree", "remove", "--force", goalCheckout], {
       allowFail: true,
     });
     await git(repoRoot, ["worktree", "add", goalCheckout, integrationBranch]);
+    if (recordedBase !== undefined) {
+      await recordGoalBaseBranch(goalCheckout, recordedBase);
+    }
   }
 }
 

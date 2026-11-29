@@ -430,9 +430,7 @@ async function spikeSteerAnsweredOnTerminalResumePart2(
 
 function steerPMRoutingPart1() {
   it("task: amends the pending task file and answers in the outbox", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const scope1 = await taskAmendsPendingTaskFileAnswersPart1(repo, goal);
       await taskAmendsPendingTaskFileAnswersPart2(scope1);
@@ -442,9 +440,7 @@ function steerPMRoutingPart1() {
   }, 60_000);
 
   it("does not fail a steer turn on a finding the graph already had", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const scope1 = await doesNotFailSteerTurnFindingGraphPart1(repo, goal);
       await doesNotFailSteerTurnFindingGraphPart2(scope1);
@@ -454,9 +450,7 @@ function steerPMRoutingPart1() {
   }, 60_000);
 
   it("spike: answers its steer when the linked task settles, without a boundary", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const scope1 = await spikeSteerAnsweredWhenItsTaskSettlesPart1(
         repo,
@@ -469,9 +463,7 @@ function steerPMRoutingPart1() {
   }, 60_000);
 
   it("spike: answers a settled steer on a terminal resume, without a boundary", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const scope1 = await spikeSteerAnsweredOnTerminalResumePart1(repo, goal);
       await spikeSteerAnsweredOnTerminalResumePart2(scope1);
@@ -481,9 +473,7 @@ function steerPMRoutingPart1() {
   }, 60_000);
 
   it("task redo: writes a rework task with base and the next reconcile keeps it", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const scope1 = await taskRedoWritesReworkTaskBaseNextPart1(repo, goal);
       await taskRedoWritesReworkTaskBaseNextPart2(scope1);

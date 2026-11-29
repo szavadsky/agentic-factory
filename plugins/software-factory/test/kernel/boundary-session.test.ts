@@ -54,7 +54,7 @@ function crossHarnessArchitectRun(architectHarness: string): string {
     "  pack-preparer: { harness: fake, model: fake-pack-prep }",
     "portability:",
     "  - { from: fake, to: other }",
-    "limits: { iterations: 1, concurrency: { overall: 1 } }",
+    "limits: { iterations: 1 }",
     "",
   ].join("\n");
 }

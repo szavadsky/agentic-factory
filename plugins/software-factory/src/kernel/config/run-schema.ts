@@ -127,7 +127,7 @@ export const aliasSchema = z
     harness: z.string().min(1),
     model: z.string().min(1),
     effort: z.string().min(1).optional(),
-    /** Quota pool this alias draws on; absent means throttled only overall. */
+    /** Quota pool this alias draws on; bounds turns too when a semaphore shares its name. */
     subscription: z.string().min(1).optional(),
     fallbacks: z.array(fallbackSchema).default([]),
     /** Run-config alias the PM ladder climbs to after this alias's tier fails. */
@@ -215,26 +215,15 @@ export const sandboxSchema = z
   })
   .strict();
 
-const concurrencySchema = z
-  .object({
-    overall: z.number().int().positive().default(2),
-    /** Quota-pool name -> parallel sessions; pools are named on aliases. */
-    perSubscription: z
-      .record(z.string(), z.number().int().positive())
-      .default({}),
-    /** Model id -> parallel sessions; empty means no per-model cap. */
-    perModel: z.record(z.string(), z.number().int().positive()).default({}),
-  })
-  .strict()
-  .default(() => ({ overall: 2, perSubscription: {}, perModel: {} }));
-
 /** Amends one parked slug may receive per iteration when the run config says nothing. */
 export const DEFAULT_PARK_AMENDS = 1;
 
 export const limitsSchema = z
   .object({
-    concurrency: concurrencySchema,
-    /** Semaphore every turn holds, or absent for the concurrency block alone. */
+    /**
+     * Semaphore every dispatch-admitted task turn holds; boundary and script
+     * turns hold only their step, harness and subscription names.
+     */
     overallSemaphore: z.string().min(1).optional(),
     iterations: z.number().int().positive().default(1),
     /** Plan-checker rounds one consult owns; exhausted rounds consult the architect. */
@@ -266,7 +255,6 @@ export const limitsSchema = z
   })
   .strict()
   .default(() => ({
-    concurrency: { overall: 2, perSubscription: {}, perModel: {} },
     iterations: 1,
     planCheckRounds: 2,
   }));

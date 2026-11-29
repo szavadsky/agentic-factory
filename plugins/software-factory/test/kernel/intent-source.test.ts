@@ -169,9 +169,7 @@ async function expectRepoIntentCarried(
 }
 
 async function carriesSteerIntoRepoIntent(): Promise<void> {
-  const { repo, goal } = setupFlowRepo({
-    limits: { concurrency: { overall: 1 } },
-  });
+  const { repo, goal } = setupFlowRepo({});
   try {
     repo.writeFile("INTENT.md", REPO_BEFORE);
     repo.commit("add the repo intent", ["INTENT.md"]);
@@ -216,9 +214,7 @@ async function carriesSteerIntoRepoIntent(): Promise<void> {
 }
 
 async function restoresRepoIntentWhenAgentCarriesNothing(): Promise<void> {
-  const { repo, goal } = setupFlowRepo({
-    limits: { concurrency: { overall: 1 } },
-  });
+  const { repo, goal } = setupFlowRepo({});
   try {
     repo.writeFile("INTENT.md", REPO_BEFORE);
     repo.commit("add the repo intent", ["INTENT.md"]);
@@ -265,9 +261,7 @@ async function restoresRepoIntentWhenAgentCarriesNothing(): Promise<void> {
 }
 
 async function keepsPointerNoteWhenAgentEditsIt(): Promise<void> {
-  const { repo, goal } = setupFlowRepo({
-    limits: { concurrency: { overall: 1 } },
-  });
+  const { repo, goal } = setupFlowRepo({});
   try {
     repo.writeFile("INTENT.md", REPO_BEFORE);
     repo.commit("add the repo intent", ["INTENT.md"]);

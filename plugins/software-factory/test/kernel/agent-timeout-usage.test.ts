@@ -52,7 +52,6 @@ function makeRuntime(
       },
     },
     limits: {
-      concurrency: { overall: 1, perSubscription: {}, perModel: {} },
       iterations: 1,
       planCheckRounds: 2,
     },
@@ -90,7 +89,6 @@ function makeRuntime(
     limits: {
       flows: {},
       iterations: 1,
-      concurrency: { overall: 1, perSubscription: {}, perModel: {} },
       planCheckRounds: 2,
     },
     exhaustedPools: new Map(),

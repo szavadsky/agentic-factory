@@ -5,6 +5,7 @@
 
 import path from "node:path";
 import { recordedConcernId } from "../core/concerns.js";
+import { deliveredConcerns } from "./record-window.js";
 import { openConcerns } from "./context-pack/misc.js";
 import { steerResponses } from "./mailbox/routes.js";
 import { recordPath } from "./store.js";
@@ -36,21 +37,17 @@ export type {
 export function statusConcerns(
   records: readonly StepRecord[],
 ): StatusConcern[] {
-  return records.flatMap((record) =>
-    (record.outcome?.concerns ?? [])
-      .filter((concern) => concern.dismiss !== "immaterial")
-      .map((concern) => ({
-        ...(concern.id ? { id: concern.id } : {}),
-        ...(record.slug ? { slug: record.slug } : {}),
-        step: record.step,
-        round: record.round,
-        kind: concern.kind,
-        calibration: concern.calibration,
-        text: concern.text,
-        ...(concern.evidence ? { evidence: concern.evidence } : {}),
-        record: recordPath(record),
-      })),
-  );
+  return deliveredConcerns(records).map(({ record, concern }) => ({
+    ...(concern.id ? { id: concern.id } : {}),
+    ...(record.slug ? { slug: record.slug } : {}),
+    step: record.step,
+    round: record.round,
+    kind: concern.kind,
+    calibration: concern.calibration,
+    text: concern.text,
+    ...(concern.evidence ? { evidence: concern.evidence } : {}),
+    record: recordPath(record),
+  }));
 }
 
 /** One open debt as the triage panel lists it. */
@@ -69,11 +66,10 @@ function statusDebtEntry(debt: ReportDebt): StatusOpenConcern {
 /** The latest record that raised each concern fingerprint, for the dashboard's link. */
 function concernRecords(records: readonly StepRecord[]): Map<string, string> {
   const byId = new Map<string, string>();
-  for (const record of [...records].sort((a, b) => a.seq - b.seq)) {
-    for (const concern of record.outcome?.concerns ?? []) {
-      if (concern.dismiss === "immaterial") continue;
-      byId.set(recordedConcernId(concern), recordPath(record));
-    }
+  for (const { record, concern } of deliveredConcerns(
+    [...records].sort((a, b) => a.seq - b.seq),
+  )) {
+    byId.set(recordedConcernId(concern), recordPath(record));
   }
   return byId;
 }

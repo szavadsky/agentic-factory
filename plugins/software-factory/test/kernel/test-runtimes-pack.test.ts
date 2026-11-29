@@ -262,7 +262,6 @@ describe("boundary pack CTRF comparison", () => {
         const ctrfGate = {
           id: "tests",
           command: "mkdir -p reports && cp ctrf.json reports/ctrf.json",
-          serial: [],
           format: { ctrf: "reports/ctrf.json" },
         };
         fs.writeFileSync(
@@ -409,7 +408,6 @@ describe("boundary pack CTRF comparison", () => {
       task_types: TEST_TASK_TYPES_VAR,
       tiers: tierNamesVar({ implementer: {}, escalation: {} }),
       depth: "1",
-      subarchitect_block: "",
       saga_reminder: "",
     });
     expect(rendered).toContain(

@@ -311,12 +311,12 @@ function registerAdmitStepEndToEnd(): void {
       fallbacks: [{ harness: "b", model: "mb", subscription: "pool-b" }],
     };
     const { repo, goal } = setupFlowRepo({
-      limits: {
-        concurrency: {
-          overall: 2,
-          perSubscription: { "pool-a": 1, "pool-b": 1 },
-        },
-      },
+      semaphores: [
+        { name: "overall", max: 2 },
+        { name: "pool-a", max: 1 },
+        { name: "pool-b", max: 1 },
+      ],
+      limits: { overallSemaphore: "overall" },
       aliases: { ...BASE_ALIASES, implementer: poolImplementer },
     });
     const a = new FakeHarness({ id: "a" });

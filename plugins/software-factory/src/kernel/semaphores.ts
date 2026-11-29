@@ -78,10 +78,25 @@ export function semaphoresFor(configs: ConfigBundle): Semaphores {
 }
 
 /**
- * The names one turn on `tier` holds, one per distinct name: the run's
- * overall semaphore, the step's, the harness's and the subscription's. A
- * subscription is a quota pool first, so it bounds the turn only when the run
- * also declares a semaphore under that name.
+ * The names a dispatch-admitted task turn holds: the run's overall semaphore
+ * cap plus the step, harness and subscription names for the turn.
+ */
+export function admittedTurnSemaphoreNames(
+  configs: ConfigBundle,
+  step: readonly string[] | undefined,
+  tier: { harness: { id: string }; subscription?: string },
+): string[] {
+  const names = turnSemaphoreNames(configs, step, tier);
+  const overall = configs.run?.limits?.overallSemaphore;
+  if (overall !== undefined) names.unshift(overall);
+  return names;
+}
+
+/**
+ * The names any other turn on `tier` holds (a boundary or script turn), one
+ * per distinct name: the step's, the harness's and the subscription's. A
+ * subscription is a quota pool first, so it bounds the turn only when a
+ * semaphore with that name is declared.
  */
 export function turnSemaphoreNames(
   configs: ConfigBundle,
@@ -89,8 +104,6 @@ export function turnSemaphoreNames(
   tier: { harness: { id: string }; subscription?: string },
 ): string[] {
   const names: string[] = [];
-  const overall = configs.run?.limits?.overallSemaphore;
-  if (overall !== undefined) names.push(overall);
   for (const name of step ?? []) names.push(name);
   const harness = configs.run?.harnesses?.[tier.harness.id]?.semaphore;
   if (harness !== undefined) names.push(harness);

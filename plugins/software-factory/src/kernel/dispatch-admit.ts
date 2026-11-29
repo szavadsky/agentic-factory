@@ -1,10 +1,9 @@
 /**
  * Admission for one proposed action: the drain and hold filters, the turn and
- * concurrency limits, the target's quota pools, and the step/script/terminal
+ * semaphore limits, the target's quota pools, and the step/script/terminal
  * split. Admission never parks a task; holds only keep unstarted work out.
  */
 
-import type { Release } from "../core/semaphores-types.js";
 import { makeCause } from "./cause.js";
 import { runDevPipeline } from "./dev-cicd.js";
 import { DEV_PIPELINE_RUNNING_KEY } from "./dev-cicd-types.js";
@@ -19,6 +18,7 @@ import type {
   ActiveHolds,
   DispatchState,
   SteerPoll,
+  TurnHold,
 } from "./dispatch-types.js";
 import {
   findStep,
@@ -34,7 +34,7 @@ import {
   stopFileCause,
 } from "./launch-bounds.js";
 import { loadPriceTable } from "./openrouter.js";
-import { semaphoresFor, turnSemaphoreNames } from "./semaphores.js";
+import { admittedTurnSemaphoreNames, semaphoresFor } from "./semaphores.js";
 import type {
   Action,
   State,
@@ -146,54 +146,46 @@ function turnAllows(state: DispatchState, turnsUsed: number): boolean {
   );
 }
 
-/** One tier's pool and model caps against the turns already running. */
-function tierAdmits(state: DispatchState, tier: ResolvedTier): boolean {
-  if (tier.subscription !== undefined) {
-    const poolLimit =
-      state.runtime.limits.concurrency.perSubscription[tier.subscription];
-    if (poolLimit !== undefined) {
-      const onPool = [...state.running.values()].filter(
-        (r) => r.agent && r.subscription === tier.subscription,
-      ).length;
-      if (onPool >= poolLimit) return false;
-    }
-  }
-  const modelLimit = state.runtime.limits.concurrency.perModel[tier.model.id];
-  if (modelLimit !== undefined) {
-    const onModel = [...state.running.values()].filter(
-      (r) => r.agent && r.model === tier.model.id,
-    ).length;
-    if (onModel >= modelLimit) return false;
-  }
-  return true;
-}
-
+/** One tier's reservation: its identity and the held turn semaphores. */
 interface ReservedTier {
   tier: ResolvedTier;
-  release: Release;
+  hold: TurnHold;
 }
 
 /**
- * Takes every semaphore the tier needs in one all-or-nothing reservation. A
- * contended set takes nothing, so admission tries the next tier instead of
- * waiting on a fallback that could run now.
+ * Takes the tier's early semaphores, then its configured overall semaphore.
+ * Both sets must fit: a contended tier releases the early set and admission
+ * tries the next tier instead of waiting on a fallback that could run now.
  */
 function reserveTurn(
   state: DispatchState,
   stepSemaphores: readonly string[] | undefined,
   tier: ResolvedTier,
-): Release | undefined {
-  return semaphoresFor(state.runtime.configs).tryAcquire(
-    turnSemaphoreNames(state.runtime.configs, stepSemaphores, tier),
-  );
+): TurnHold | undefined {
+  const semaphores = semaphoresFor(state.runtime.configs);
+  const overall = state.runtime.configs.run?.limits?.overallSemaphore;
+  const names = admittedTurnSemaphoreNames(
+    state.runtime.configs,
+    stepSemaphores,
+    tier,
+  ).filter((name) => name !== overall);
+  const early = semaphores.tryAcquire(names);
+  if (early === undefined) return undefined;
+  if (overall === undefined) return { early };
+  const late = semaphores.tryAcquire([overall]);
+  if (late === undefined) {
+    early();
+    return undefined;
+  }
+  return { early, late };
 }
 
 /**
- * The target's tiers in configured order, first one admitted by its caps and
- * whose semaphores are all free. A capped or contended tier falls back to the
- * next tier in the chain instead of waiting; every tier blocked still waits.
- * The chosen tier's identity and its held release ride the action so the step
- * starts on the same leg admission judged, even if the chain is re-resolved.
+ * The target's tiers in configured order, first one whose semaphores are all
+ * free. A contended tier falls back to the next tier in the chain instead of
+ * waiting; every tier blocked still waits. The chosen tier's identity and its
+ * held semaphore holds ride the action so the step starts on the same leg
+ * admission judged, even if the chain is re-resolved.
  */
 function admitTarget(
   state: DispatchState,
@@ -206,15 +198,14 @@ function admitTarget(
     return undefined;
   }
   for (const tier of target.tiers) {
-    if (!tierAdmits(state, tier)) continue;
-    const release = reserveTurn(state, semaphores, tier);
-    if (release === undefined) continue;
-    return { tier, release };
+    const hold = reserveTurn(state, semaphores, tier);
+    if (hold === undefined) continue;
+    return { tier, hold };
   }
   return undefined;
 }
 
-/** A started task turn is admitted only below all three concurrency limits. */
+/** A started task turn is admitted when its turn budget and semaphores allow. */
 function admitStep(
   state: DispatchState,
   action: Action & { slug: string; kind: "step" },
@@ -228,9 +219,7 @@ function admitStep(
   if (!drainAllows(state, action.slug)) return;
   if (!holdAllows(state, action.slug, hold)) return;
   if (!turnAllows(state, turnsUsed)) return;
-  if (agentCount(state) >= state.runtime.limits.concurrency.overall) return;
-  // Admission counts the pool and model each tier would draw on and starts
-  // the first one below its caps, whichever harness that is.
+  // Admission reserves the semaphores of the first free tier and starts on it.
   const target = stepTarget(
     state.runtime,
     task,
@@ -251,11 +240,7 @@ function admitStep(
     taskState,
     task,
     true,
-    {
-      subscription: admitted.tier.subscription,
-      model: admitted.tier.model.id,
-    },
-    admitted.release,
+    admitted.hold,
   );
 }
 

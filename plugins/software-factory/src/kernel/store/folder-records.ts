@@ -46,6 +46,27 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 /**
+ * Agent-written object arrays may be truncated mid-stream (see readRecordDir):
+ * keep protocol-shaped entries only, so a partially written outcome degrades
+ * instead of crashing derive. Unsealed records are re-read fresh, so the
+ * complete write heals the derivation on the next pass.
+ */
+function sanitizeEntries(
+  value: unknown,
+  isEntry: (entry: Record<string, unknown>) => boolean,
+): Record<string, unknown>[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter(
+    (entry): entry is Record<string, unknown> =>
+      isPlainObject(entry) && isEntry(entry),
+  );
+}
+
+function hasNonEmptyString(entry: Record<string, unknown>, key: string): boolean {
+  return typeof entry[key] === "string" && entry[key] !== "";
+}
+
+/**
  * One record's stored outcome, read for the kernel: missing arrays defaulted
  * and every concern given its kernel id `<recordId>#<n>`. The id is assigned
  * here, at ingest, and always overwrites anything the agent wrote: the record
@@ -76,6 +97,26 @@ function normalizeOutcome(raw: unknown, recordId: string): RecordedOutcome {
     id: `${recordId}#${index + 1}`,
   }));
   outcome.forward = Array.isArray(outcome.forward) ? outcome.forward : [];
+  if (outcome.debtClosed !== undefined)
+    outcome.debtClosed = sanitizeEntries(
+      outcome.debtClosed,
+      (entry) => hasNonEmptyString(entry, "id") && typeof entry.reason === "string",
+    );
+  if (outcome.steerAnswers !== undefined)
+    outcome.steerAnswers = sanitizeEntries(
+      outcome.steerAnswers,
+      (entry) =>
+        hasNonEmptyString(entry, "steer") && typeof entry.answer === "string",
+    );
+  if (outcome.replies !== undefined)
+    outcome.replies = sanitizeEntries(
+      outcome.replies,
+      (entry) =>
+        typeof entry.finding === "number" &&
+        Number.isInteger(entry.finding) &&
+        (entry.finding as number) > 0 &&
+        typeof entry.reply === "string",
+    );
   outcome.status =
     typeof outcome.status === "string" ? outcome.status : "failed";
   outcome.summary =

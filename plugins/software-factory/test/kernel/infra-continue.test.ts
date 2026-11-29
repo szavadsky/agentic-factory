@@ -236,7 +236,6 @@ function registerTransientInfraNeverEndsALaunchWithDispatchableWorkLeftPart1(): 
   it("backs off, skips the exhausted pool and lands the task on the next attempt", async () => {
     const { repo, goal } = setupFlowRepo({
       aliases: ALIASES,
-      limits: { concurrency: { overall: 1 } },
     });
     try {
       const scope1 = await backsOffSkipsExhaustedPoolLandsPart1(repo, goal);
@@ -254,7 +253,6 @@ function registerTransientInfraNeverEndsALaunchWithDispatchableWorkLeftPart2(): 
         ...ALIASES,
         implementer: { harness: "fake", model: "fake-a" },
       },
-      limits: { concurrency: { overall: 1 } },
     });
     try {
       const harness = new FakeHarness({ id: "fake" });
@@ -299,9 +297,7 @@ function registerTransientInfraNeverEndsALaunchWithDispatchableWorkLeftPart2(): 
 
 function registerTransientInfraNeverEndsALaunchWithDispatchableWorkLeftPart3(): void {
   it("runs the steward, the stall PM and the plan check before an infra stop", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const scope1 = await runsStewardStallPMPlanCheckBeforePart1(repo, goal);
       await runsStewardStallPMPlanCheckBeforePart2(scope1);

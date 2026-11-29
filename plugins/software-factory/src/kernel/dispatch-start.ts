@@ -7,7 +7,7 @@ import type { Release } from "../core/semaphores-types.js";
 import { logger } from "../core/logger.js";
 import { isTransientInfraCause } from "../harness/fallback.js";
 import { makeCause } from "./cause.js";
-import type { DispatchState, InfraFault } from "./dispatch-types.js";
+import type { DispatchState, InfraFault, TurnHold } from "./dispatch-types.js";
 import type { TaskActionResult } from "./flow.js";
 import { executeTaskAction } from "./flow.js";
 import type { MergeResult } from "./integrate.js";
@@ -122,6 +122,7 @@ async function executeAndRecord(
   action: Action & { slug: string },
   taskState: TaskState,
   task: TaskFile,
+  releaseEarly?: Release,
 ): Promise<void> {
   try {
     const result = await executeTaskAction(
@@ -131,6 +132,7 @@ async function executeAndRecord(
       state.iteration,
       taskState,
       state.opts.signals,
+      releaseEarly,
     );
     settleEnded(state, action.slug, agentStop(result));
   } catch (err) {
@@ -149,20 +151,22 @@ export function startAction(
   taskState: TaskState,
   task: TaskFile,
   agent: boolean,
-  quota?: { subscription?: string; model?: string },
-  release?: Release,
+  hold?: TurnHold,
 ): void {
-  const promise = executeAndRecord(state, action, taskState, task).finally(
-    () => {
-      state.running.delete(action.slug);
-      release?.();
-    },
-  );
+  const promise = executeAndRecord(
+    state,
+    action,
+    taskState,
+    task,
+    hold?.early,
+  ).finally(() => {
+    state.running.delete(action.slug);
+    hold?.early();
+    hold?.late?.();
+  });
   state.running.set(action.slug, {
     promise,
     agent,
-    subscription: quota?.subscription,
-    model: quota?.model,
   });
   if (agent) state.started.add(action.slug);
   if (action.kind === "step") state.taskTurnsStarted += 1;

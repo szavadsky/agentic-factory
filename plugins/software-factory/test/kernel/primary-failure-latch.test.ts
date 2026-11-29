@@ -63,7 +63,7 @@ function effortNotFoundStop(req: TurnRequest) {
 
 async function onePrimaryAttemptAcrossNTurns(): Promise<void> {
   const { repo, goal } = setupFlowRepo({
-    limits: { concurrency: { overall: 1 } },
+    limits: {},
     aliases: {
       ...BASE_ALIASES,
       implementer: {
@@ -121,7 +121,7 @@ async function onePrimaryAttemptAcrossNTurns(): Promise<void> {
 
 async function sameHarnessEffortLatch(): Promise<void> {
   const { repo, goal } = setupFlowRepo({
-    limits: { concurrency: { overall: 1 } },
+    limits: {},
     aliases: {
       ...BASE_ALIASES,
       implementer: {
@@ -180,7 +180,8 @@ function perLaunchGoalConfig(): string {
     "  intent: { harness: b, model: mb-intent }",
     "  plan-reviewer: { harness: b, model: mb-plan-review }",
     "  pack-preparer: { harness: b, model: mb-pack-prep }",
-    "limits: { iterations: 1, concurrency: { overall: 1 } }",
+    "semaphores: [{ name: overall, max: 1 }]",
+    "limits: { iterations: 1, overallSemaphore: overall }",
     "",
   ].join("\n");
 }

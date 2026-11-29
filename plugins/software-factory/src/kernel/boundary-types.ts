@@ -151,15 +151,15 @@ export interface SteeredConsult {
 }
 
 /**
- * The live host's contract: one named child per active epic, a first consult
- * included, the architect prompt's launch block and the agent definition, and
- * the start/stop pairing around the owning turn.
+ * The live host's contract: one named child per selected epic, a first consult
+ * included, the architect prompt's launch rows and agent definition, and the
+ * start/stop pairing around the host turn.
  */
 export interface SteeredHosting {
   consults: SteeredConsult[];
   agents: { name: string; markdown: string }[];
-  /** The architect prompt's block: one launch row per child, empty without children. */
-  block: string;
+  /** Formatted `- epic ...` rows for the `architect-subarchitects` include. */
+  subarchitects: string;
   /** Starts the IRC monitor; a child is steered when the registry admits it. */
   start(agents: LiveAgents): void;
   /** Ends the monitor after the owning turn closes and reports why a child was not steered. */

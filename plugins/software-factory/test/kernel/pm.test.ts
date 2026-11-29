@@ -38,7 +38,6 @@ function runtimeFor(fake: FakeHarness, root: string): KernelRuntime {
   const run: RunConfig = {
     aliases: { pm: { harness: "fake", model: "fake-pm" } },
     limits: {
-      concurrency: { overall: 1, perSubscription: {}, perModel: {} },
       iterations: 1,
       planCheckRounds: 2,
     },
@@ -69,7 +68,6 @@ function runtimeFor(fake: FakeHarness, root: string): KernelRuntime {
     limits: {
       flows: {},
       iterations: 1,
-      concurrency: { overall: 1, perSubscription: {}, perModel: {} },
       planCheckRounds: 2,
     },
     exhaustedPools: new Map(),

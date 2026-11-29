@@ -176,9 +176,7 @@ async function expectOneIntentTurn(runtime: KernelRuntime): Promise<void> {
 }
 
 async function carriesSteerIntoIntent(): Promise<void> {
-  const { repo, goal } = setupFlowRepo({
-    limits: { concurrency: { overall: 1 } },
-  });
+  const { repo, goal } = setupFlowRepo({});
   try {
     const harness = new FakeHarness({ id: "fake" });
     const runtime = await makeRuntime(repo, goal, { fake: harness });
@@ -223,9 +221,7 @@ async function carriesSteerIntoIntent(): Promise<void> {
 }
 
 async function restoresIntentWhenAgentCarriesNothing(): Promise<void> {
-  const { repo, goal } = setupFlowRepo({
-    limits: { concurrency: { overall: 1 } },
-  });
+  const { repo, goal } = setupFlowRepo({});
   try {
     const harness = new FakeHarness({ id: "fake" });
     const runtime = await makeRuntime(repo, goal, { fake: harness });
@@ -270,9 +266,7 @@ async function restoresIntentWhenAgentCarriesNothing(): Promise<void> {
 }
 
 async function appliesCarriedSteerOnce(): Promise<void> {
-  const { repo, goal } = setupFlowRepo({
-    limits: { concurrency: { overall: 1 } },
-  });
+  const { repo, goal } = setupFlowRepo({});
   try {
     const harness = new FakeHarness({ id: "fake" });
     const runtime = await makeRuntime(repo, goal, { fake: harness });
@@ -352,7 +346,8 @@ function scriptConcurrentTasks(
 
 async function doesNotBlameConcurrentTurn(): Promise<void> {
   const { repo, goal } = setupFlowRepo({
-    limits: { concurrency: { overall: 2 } },
+    semaphores: [{ name: "overall", max: 2 }],
+    limits: { overallSemaphore: "overall" },
   });
   try {
     const harness = new FakeHarness({ id: "fake" });

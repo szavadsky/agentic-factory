@@ -22,6 +22,7 @@ const REPLY_STEPS: ReadonlySet<string> = new Set([
   "review",
   "steward",
   "subarchitect",
+  "subarchitecthost",
 ]);
 
 /**

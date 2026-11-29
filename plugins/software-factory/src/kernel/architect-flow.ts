@@ -133,7 +133,6 @@ function customStepVars(context: ConsultContext): Record<string, string> {
     digest_path: context.digestPath ?? "",
     steers: formatSteers(context.forArchitect),
     depth: String(runtime.configs.process.hierarchy?.depth ?? 1),
-    subarchitect_block: "",
   };
 }
 

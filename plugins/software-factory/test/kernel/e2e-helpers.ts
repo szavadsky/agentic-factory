@@ -51,7 +51,9 @@ export const DEFAULT_RUN_YAML = [
   "  plan-reviewer: { harness: fake, model: fake-plan-review }",
   "  pack-preparer: { harness: fake, model: fake-pack-prep }",
   "  digest: { harness: fake, model: fake-digest }",
-  "limits: { iterations: 1, concurrency: { overall: 1 }, steerDebounceSeconds: 0.0001 }",
+  "semaphores:",
+  "  - { name: overall, max: 1 }",
+  "limits: { overallSemaphore: overall, iterations: 1, steerDebounceSeconds: 0.0001 }",
   "",
 ].join("\n");
 

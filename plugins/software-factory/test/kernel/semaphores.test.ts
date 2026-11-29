@@ -379,7 +379,6 @@ function registerGateAdmission(): void {
       {
         id: "tests",
         command,
-        serial: [],
         semaphores: [TESTS_GATE],
         env: { TMPDIR: ".cache/gate" },
       },
@@ -418,7 +417,6 @@ function registerGateAdmission(): void {
       {
         id: "tests",
         command: "sleep 0.3",
-        serial: [],
         semaphores: [TESTS_GATE],
         timeoutSec: 0.5,
       },
@@ -447,9 +445,7 @@ function registerGateAdmission(): void {
         {
           id: "plain",
           command: "printf '%s' \"${FACTORY_GATE_CPUS-unset}\"",
-          serial: [],
         },
-        dir,
         new Semaphores([{ name: TESTS_GATE, max: 2 }]),
       );
       expect(res.stdout).toBe("unset");

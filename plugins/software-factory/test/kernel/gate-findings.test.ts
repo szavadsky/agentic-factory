@@ -86,7 +86,6 @@ describe("a CTRF gate", () => {
       const gate = {
         id: "js",
         command: 'mkdir -p reports && cp ctrf.json "$PWD/reports/ctrf.json"',
-        serial: [],
         format: { ctrf: "reports/ctrf.json" },
       };
       const [run] = await runGates(runtimeWith(root, [gate]), root);
@@ -121,7 +120,6 @@ describe("a SARIF gate", () => {
       const gate = {
         id: "lint",
         command: "mkdir -p reports && cp sarif.json reports/sarif.json; exit 1",
-        serial: [],
         format: { sarif: "reports/sarif.json" },
       };
       const [run] = await runGates(runtimeWith(root, [gate]), root);
@@ -153,7 +151,6 @@ describe("a gate with no report", () => {
         id: "types",
         command:
           "echo \"src/a.ts(12,3): error TS2322: Type 'string' is not assignable\"; exit 1",
-        serial: [],
       };
       const [run] = await runGates(runtimeWith(root, [gate]), root);
       expect(run!.ok).toBe(false);
@@ -185,7 +182,6 @@ describe("a gate with no report", () => {
       const baseGate = {
         id: "shell-check",
         command: 'echo "check failed: missing manifest in $(pwd)/dist"; exit 2',
-        serial: [],
       };
       const [baseRed] = await runGates(
         runtimeWith(baseRoot, [baseGate]),
@@ -196,7 +192,6 @@ describe("a gate with no report", () => {
       const sameTaskGate = {
         id: "shell-check",
         command: 'echo "check failed: missing manifest in $(pwd)/dist"; exit 2',
-        serial: [],
       };
       const [sameRun] = await runGates(
         runtimeWith(taskRoot, [sameTaskGate]),
@@ -210,7 +205,6 @@ describe("a gate with no report", () => {
         id: "shell-check",
         command:
           'echo "check failed: missing manifest in $(pwd)/dist"; echo "check failed: bad checksum"; exit 2',
-        serial: [],
       };
       const [extraRun] = await runGates(
         runtimeWith(taskRoot, [extraTaskGate]),
@@ -224,7 +218,6 @@ describe("a gate with no report", () => {
         id: "shell-regex",
         command:
           'echo "FAIL rule-alpha (12ms)"; echo "info: ignored detail"; exit 1',
-        serial: [],
         format: {
           regex: [{ pattern: "^FAIL (?<rule>\\S+)", tool: "shell" }],
         },

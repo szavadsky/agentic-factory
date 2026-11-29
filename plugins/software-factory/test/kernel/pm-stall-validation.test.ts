@@ -21,9 +21,7 @@ import {
 
 async function stallFixture(slugs: string[], cancelled: string[] = []) {
   const { repo, goal } = setupFlowRepo({
-    limits: {
-      concurrency: { overall: 1, perSubscription: {}, perModel: {} },
-    },
+    limits: {},
   });
   const harness = withKernelRoleFallbacks(new FakeHarness({ id: "fake" }));
   const runtime = await makeRuntime(repo, goal, { fake: harness });
@@ -284,9 +282,7 @@ function registerStallPMValidationPart7(): void {
 function registerStallPMValidationPart8(): void {
   it("keeps the stall continuation for the next boundary's pack instead of cancelling it", async () => {
     const { repo, goal } = setupFlowRepo({
-      limits: {
-        concurrency: { overall: 1, perSubscription: {}, perModel: {} },
-      },
+      limits: {},
     });
     const harness = withKernelRoleFallbacks(new FakeHarness({ id: "fake" }));
     try {

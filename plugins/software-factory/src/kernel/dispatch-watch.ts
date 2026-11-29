@@ -6,17 +6,21 @@
  * for a normal pass, where `pollSteers` claims the settled batch and runs its
  * one PM turn. The watch claims nothing and runs no turn itself.
  *
- * A steer is announced once its content has held for the debounce window, so a
- * burst, or one steer written in several steps, reaches the PM as one batch.
- * Nothing is announced before a plan exists: the PM routes nothing without one,
- * so the steer waits for the plan instead of waking the loop to no end.
+ * A stable steer is announced once its content has held for the debounce
+ * window, so a burst, or one steer written in several steps, reaches the PM as
+ * one batch. An urgent steer bypasses both the debounce window and the plan
+ * gate and is never injected live: it always wakes the loop. A boundary steer
+ * (`at: boundary` or asking to wait) is held unprocessed for the next consult:
+ * it is never injected live and wakes the loop only when urgent. Nothing else
+ * is announced before a plan exists: the PM routes nothing without one, so the
+ * steer waits for the plan instead of waking the loop to no end.
  */
 import type {
   SteerBatch,
   SteerWatch,
   SteerWatchOptions,
 } from "./dispatch-types.js";
-import { type Steer, scanInbox } from "./mailbox.js";
+import { isBoundarySteer, type Steer, scanInbox } from "./mailbox.js";
 import type { ArtifactStore } from "./types.js";
 
 /** A single-digit-second timer: the watch looks often, the debounce decides. */
@@ -97,8 +101,10 @@ function pendingBatch(
 }
 
 /**
- * The steers due this tick: their content has held for the debounce window and
- * the goal has a plan to route them into. A selected steer is marked announced
+ * The steers due this tick: urgent ones at once, the rest once their batch's
+ * content has held for the debounce window, and none before the goal has a
+ * plan to route them into. Boundary steers wait unprocessed for the consult;
+ * only an urgent boundary steer is due. A selected steer is marked announced
  * before this function returns, so a tick that overlaps a slow delivery cannot
  * select it again.
  */
@@ -108,17 +114,32 @@ async function dueSteers(
   steers: Steer[],
   now: number,
 ): Promise<Steer[]> {
+  prune(state, new Set(steers.map((steer) => steer.id)));
+  const urgent: Steer[] = [];
+  const waiting: Steer[] = [];
+  for (const steer of steers) {
+    // Boundary steers wait unprocessed until the next consult; only an urgent one wakes.
+    if (isBoundarySteer(steer) && !steer.urgent) {
+      state.sightings.delete(steer.id);
+      continue;
+    }
+    if (steer.urgent) urgent.push(steer);
+    else waiting.push(steer);
+  }
   const batch = pendingBatch(
     state,
-    steers,
+    waiting,
     now,
     (steer) => state.seen.has(steer.id) || state.announced.has(steer.id),
   );
-  if (batch.steers.length === 0 || batch.waitMs > 0) return [];
-  if (!(await store.plans.exists())) return [];
+  const debounced = batch.waitMs > 0 ? [] : batch.steers;
+  if (urgent.length === 0 && debounced.length === 0) return [];
+  const hasPlan = await store.plans.exists();
+  const ready = hasPlan ? [...urgent, ...debounced] : urgent;
+  if (ready.length === 0) return [];
   // The plan probe yielded: a tick that ran meanwhile may have selected one of
   // these already, so re-check and claim before delivery starts.
-  return batch.steers.filter((steer) => {
+  return ready.filter((steer) => {
     if (state.seen.has(steer.id) || state.announced.has(steer.id)) {
       return false;
     }
@@ -127,14 +148,19 @@ async function dueSteers(
   });
 }
 
-/** Hands each due steer to the live session; an undelivered one wakes the loop. */
+/**
+ * Hands each non-urgent due steer to the live session; an urgent or
+ * undelivered steer wakes the loop so dispatch drains or runs its own PM turn.
+ */
 async function deliverDue(
   state: WatchState,
   due: Steer[],
   announce: () => void,
 ): Promise<void> {
   for (const steer of due) {
-    const delivered = (await state.deliver?.(steer)) ?? false;
+    const delivered = steer.urgent
+      ? false
+      : ((await state.deliver?.(steer)) ?? false);
     if (!delivered) announce();
   }
 }

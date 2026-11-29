@@ -4,7 +4,7 @@ The operator side of a self-improvement campaign: run the factory on its own
 repository, one bounded iteration at a time, and keep the owner's intent and
 the record facts straight.
 
-It ships four things:
+It ships six things:
 
 - `skills/run-self-improve/SKILL.md` — the operator runbook: role, stages, the
   iteration loop, fact-only triage, steers, recovery, operator launches and
@@ -23,6 +23,12 @@ It ships four things:
 - `prompts/status-review.md` — the adversarial status reviewer: the previous
   architecture turn's status claims tested against the records and the plan,
   numbered so the architect can uphold or dismiss each one.
+- `fixtures/saga/` — the saga live proof: a multi-epic intent (three layers of
+  a small CLI), the `hierarchy.depth: 2` process overlay, and a proof repo
+  layer with one green gate.
+- `skills/run-self-improve/saga-live-proof.md` — the live launch that proves
+  depth 2 on a real harness: prepare the scratch repo, validate the fixture,
+  launch one bounded iteration, and read the `subarchitect` records.
 
 ## Install
 

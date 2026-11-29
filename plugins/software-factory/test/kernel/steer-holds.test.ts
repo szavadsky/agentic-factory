@@ -196,9 +196,7 @@ async function holdsUnstartedTasksWithoutParkingPart3(
 
 function registerMidRunSteerHoldsPart1(): void {
   it("holds unstarted tasks without parking the in-flight one, and still reaches the architect", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const scope1 = await holdsUnstartedTasksWithoutParkingPart1(repo, goal);
       const scope2 = await holdsUnstartedTasksWithoutParkingPart2(scope1);
@@ -211,9 +209,7 @@ function registerMidRunSteerHoldsPart1(): void {
 
 function registerMidRunSteerHoldsPart2(): void {
   it("parks a held in-flight task with the cause it earned, not the steer", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, goal, { fake: harness });
@@ -266,9 +262,7 @@ function registerMidRunSteerHoldsPart2(): void {
 
 function registerMidRunSteerHoldsPart3(): void {
   it("does not run a steer PM turn for a steer already present at the boundary", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, goal, { fake: harness });
@@ -299,9 +293,7 @@ function registerMidRunSteerHoldsPart3(): void {
 
 function registerMidRunSteerHoldsPart4(): void {
   it("a steer holding nothing changes nothing", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, goal, { fake: harness });
@@ -346,9 +338,7 @@ function registerMidRunSteerHoldsPart4(): void {
 
 function registerMidRunSteerHoldsPart5(): void {
   it("a goal hold drains dispatch while started tasks run to the end, never parked", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, goal, { fake: harness });

@@ -15,4 +15,6 @@ export interface LoadConfigOptions {
   onInfra?: "stop" | "wait-and-retry";
   /** Explicit run-config path; defaults to <repo>/.factory/run.yaml. */
   runConfigPath?: string;
+  /** Lenient load: strip unknown keys instead of failing (read-only tools). */
+  lenient?: boolean;
 }

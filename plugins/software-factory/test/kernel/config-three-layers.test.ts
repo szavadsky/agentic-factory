@@ -254,24 +254,23 @@ function threeConfigLayersPart19() {
 }
 
 function threeConfigLayersPart20() {
-  it("maps pool and model caps and refuses an overall cap of zero", () => {
+  it("parses run semaphores and overallSemaphore, and refuses the retired concurrency block", () => {
     const root = tmpRepo();
+    expect(loadConfigs(root).run.limits.overallSemaphore).toBeUndefined();
     fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
     const runYaml = path.join(root, ".factory/run.yaml");
     fs.writeFileSync(
       runYaml,
-      "limits: { iterations: 1, concurrency: { overall: 3, perSubscription: { go: 2 }, perModel: { a/b: 1 } } }\n",
+      "semaphores:\n  - { name: all-turns, max: 3 }\nlimits: { iterations: 1, overallSemaphore: all-turns }\n",
     );
-    expect(toLimits(loadConfigs(root)).concurrency).toEqual({
-      overall: 3,
-      perSubscription: { go: 2 },
-      perModel: { "a/b": 1 },
-    });
+    const configs = loadConfigs(root);
+    expect(configs.run.semaphores).toEqual([{ name: "all-turns", max: 3 }]);
+    expect(configs.run.limits.overallSemaphore).toBe("all-turns");
     fs.writeFileSync(
       runYaml,
-      "limits: { iterations: 1, concurrency: { overall: 0 } }\n",
+      "limits: { iterations: 1, concurrency: { overall: 3 } }\n",
     );
-    expect(() => loadConfigs(root)).toThrow(/overall/);
+    expect(() => loadConfigs(root)).toThrow(/concurrency/);
     fs.rmSync(root, { recursive: true, force: true });
   });
 }

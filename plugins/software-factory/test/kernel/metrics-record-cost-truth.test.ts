@@ -48,7 +48,6 @@ async function writesPricedCostListPriceIntoEveryPart1() {
   const run: RunConfig = {
     aliases: { implementer: { harness: "fake", model: "paid/one" } },
     limits: {
-      concurrency: { overall: 1, perSubscription: {}, perModel: {} },
       iterations: 1,
       planCheckRounds: 2,
     },
@@ -88,7 +87,6 @@ async function writesPricedCostListPriceIntoEveryPart2(
     limits: {
       flows: {},
       iterations: 1,
-      concurrency: { overall: 1, perSubscription: {}, perModel: {} },
       planCheckRounds: 2,
     },
     exhaustedPools: new Map(),

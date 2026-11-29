@@ -17,8 +17,8 @@ function loadAverage(): number {
 
 /**
  * Runs one gate command and samples host load and gate concurrency around it.
- * The count is taken once the command's own slot is held, so a gate waiting on
- * a semaphore or a `serial` mutex is not yet running.
+ * The count is taken once the command's own semaphore is held, so a gate
+ * waiting on one is not yet running.
  */
 export async function withGateLoad<T>(
   run: () => Promise<T>,

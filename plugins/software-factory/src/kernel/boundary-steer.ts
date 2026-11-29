@@ -88,6 +88,8 @@ async function monitorSteers(
 interface SteeredHostingOpts {
   iteration: number;
   turn: string;
+  /** Only epics selected by the top outcome (or carrying pending steers). */
+  epics: readonly string[];
   goalPlanFile: PlanFile;
   /** The shared plan text the epic packs render their debts from. */
   planText: string;
@@ -99,7 +101,7 @@ interface SteeredHostingOpts {
   steers: ReadonlyMap<string, readonly Steer[]>;
 }
 
-/** Active subarchitect epics with no closed job yet, first consult included. */
+/** Selected active epics, first consult included, with open work or a pending steer. */
 function steeredRows(opts: SteeredHostingOpts): EpicRow[] | undefined {
   if (!fs.existsSync(opts.goalPlanFile.path)) return undefined;
   let register: { epics: EpicRow[] };
@@ -108,11 +110,14 @@ function steeredRows(opts: SteeredHostingOpts): EpicRow[] | undefined {
   } catch {
     return undefined;
   }
+  const allowed = new Set(opts.epics);
   const rows = register.epics.filter(
     (row) =>
+      allowed.has(row.epic) &&
       row.closed === undefined &&
       row.architect === "subarchitect" &&
-      !epicJobDone(opts.state, row.epic),
+      (!epicJobDone(opts.state, row.epic) ||
+        (opts.steers.get(row.epic)?.length ?? 0) > 0),
   );
   return rows.length > 0 ? rows : undefined;
 }
@@ -168,29 +173,21 @@ async function steeredConsult(
   };
 }
 
-/** The architect prompt block naming every hosted subarchitect. */
-function steeredHostingBlock(
-  runtime: KernelRuntime,
-  consults: readonly SteeredConsult[],
-): string {
-  return `${runtime.prompts.render("architect-subarchitects", {
-    subarchitects: consults
-      .map(
-        (consult) =>
-          `- epic \`${consult.epic}\` — agent \`${SUBARCHITECT_AGENT}\`, name \`${consult.name}\``,
-      )
-      .join("\n"),
-    // This block exists only on the steered path; the template's omp text is
-    // the steer variant, never a guess about a harness that cannot steer.
-    subagents: "steer",
-  })}\n`;
+/** The launch rows naming every hosted subarchitect. */
+function steeredSubarchitectRows(consults: readonly SteeredConsult[]): string {
+  return consults
+    .map(
+      (consult) =>
+        `- epic \`${consult.epic}\` — agent \`${SUBARCHITECT_AGENT}\`, name \`${consult.name}\``,
+    )
+    .join("\n");
 }
 
 /**
- * Prepares the steered consults for every active epic, whether its first
- * consult is due or it has one behind it. A malformed register is left to the
- * post-turn parse, which turns it into a finding; no child is launched for
- * epics whose job is already done.
+ * Prepares the steered consults for selected epics, whether the first consult
+ * is due or one is behind them. A malformed register is left to the post-turn
+ * parse, which turns it into a finding; job-done epics are included only when
+ * they carry a pending steer.
  */
 export async function steeredHosting(
   runtime: KernelRuntime,
@@ -218,7 +215,7 @@ export async function steeredHosting(
         }),
       },
     ],
-    block: steeredHostingBlock(runtime, consults),
+    subarchitects: steeredSubarchitectRows(consults),
     start(agents) {
       // One monitor per hosting: a repair turn reuses the same live process,
       // and a second monitor would steer the same child twice.

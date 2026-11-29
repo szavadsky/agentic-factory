@@ -5,10 +5,7 @@ import path from "node:path";
 import { OMP_ID } from "../../harness/omp/types.js";
 import { formatFindings } from "../findings.js";
 import type { Finding } from "../findings.js";
-import {
-  fallbackChangesPrimary,
-  fallbackTierSubscription,
-} from "../flow-context-targets.js";
+import { fallbackChangesPrimary } from "../flow-context-targets.js";
 import { FRONT_TRIVIAL_FLOW } from "../front.js";
 import { BOUNDARY_STEPS, BUILTIN_INGESTION_IDS } from "../types.js";
 import type {
@@ -383,15 +380,10 @@ export function scoutsConsumerFindings(
   ];
 }
 
-function poolMessage(subscription: string): string {
-  return `subscription "${subscription}" names no limits.concurrency.perSubscription pool`;
-}
-
-/** One literal fallback tier's pool declarations against the configured pools. */
+/** One literal fallback tier's pool inheritance against the alias subscription. */
 function fallbackPoolFindings(
   fallback: FallbackModelConfig,
   alias: AliasConfig,
-  known: ReadonlySet<string>,
   file: string,
   tierKey: string,
 ): Finding[] {
@@ -417,50 +409,27 @@ function fallbackPoolFindings(
       message: `fallback changes harness or model from the alias primary, so it cannot inherit subscription "${alias.subscription}"; name its own subscription or set sharesPool: true`,
     });
   }
-  const subscription = fallbackTierSubscription(
-    fallback,
-    alias.subscription,
-    changesPrimary,
-  );
-  if (subscription !== undefined && !known.has(subscription)) {
-    findings.push({
-      file,
-      key: `${tierKey}.subscription`,
-      message: poolMessage(subscription),
-    });
-  }
   return findings;
 }
 
 /**
- * Every pool an alias or one of its literal fallback tiers draws on must exist
- * in `limits.concurrency.perSubscription`; an unknown name would only fail
- * while resolving a turn, after the plan spent. A tier that changes the
- * primary's harness or model cannot inherit the alias's pool silently.
+ * A tier that changes the primary's harness or model cannot inherit the
+ * alias's subscription pool silently; it must name its own `subscription` or
+ * set `sharesPool: true`.
  */
 export function subscriptionPoolFindings(
   aliases: Record<string, AliasConfig>,
-  pools: Record<string, number>,
   file: string,
 ): Finding[] {
   const findings: Finding[] = [];
-  const known = new Set(Object.keys(pools));
   for (const [name, alias] of Object.entries(aliases)) {
     const key = `aliases.${name}`;
-    if (alias.subscription !== undefined && !known.has(alias.subscription)) {
-      findings.push({
-        file,
-        key: `${key}.subscription`,
-        message: poolMessage(alias.subscription),
-      });
-    }
     for (const [index, fallback] of (alias.fallbacks ?? []).entries()) {
       if (!("model" in fallback)) continue;
       findings.push(
         ...fallbackPoolFindings(
           fallback,
           alias,
-          known,
           file,
           `${key}.fallbacks.${index}`,
         ),

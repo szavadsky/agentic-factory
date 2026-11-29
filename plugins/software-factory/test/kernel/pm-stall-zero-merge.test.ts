@@ -21,9 +21,7 @@ import {
 
 function stallSetup() {
   const { repo, goal } = setupFlowRepo({
-    limits: {
-      concurrency: { overall: 1, perSubscription: {}, perModel: {} },
-    },
+    limits: {},
   });
   const harness = withKernelRoleFallbacks(new FakeHarness({ id: "fake" }));
   return { repo, goal, harness };

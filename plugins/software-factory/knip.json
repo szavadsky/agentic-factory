@@ -7,6 +7,7 @@
     "scripts/promote.ts",
     "scripts/bootstrap-dispatch.ts",
     "scripts/shakedown-make-repo.ts",
-    "scripts/shakedown-run.ts"
+    "scripts/shakedown-run.ts",
+    "scripts/since.ts"
   ]
 }

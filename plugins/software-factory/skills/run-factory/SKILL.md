@@ -76,9 +76,10 @@ bun bin/factory.ts status --repo "$REPO" --goal demo --json
 
 - `status` — derived goal state, one line per task, every parked cause and the
   last summary path. It launches nothing.
-- `status --json` — prints `status.json`, the snapshot the kernel rewrites
-  after each agent launch and finish; `status --yaml` prints the same snapshot
-  as YAML, and `factory schemas --out <dir>` publishes its schema.
+- `status --json` — derives and prints the fresh status snapshot in
+  `status.json`'s shape without launching anything.
+- `status --yaml` — prints the stored snapshot as YAML, deriving one when none
+  exists; `factory schemas --out <dir>` publishes its schema.
 - `stats` — turns, tokens, harness and list cost, unpriced turns and wasted
   turns per goal; without `--goal` it reports every goal under the artifact
   root, and `--json` gives the rows as JSON.
@@ -109,12 +110,16 @@ bun bin/factory.ts status --repo "$REPO" --goal demo --json
 - A steer whose file starts with `urgent: true` frontmatter is not answered by
   the PM: dispatch stops starting new work, in-flight tasks finish, and the next
   consult reads it as `[urgent]`.
+- A steer with `at: boundary` frontmatter, or words asking to wait for the
+  boundary, is held unprocessed until the next consult: no drain and no PM
+  turn.
 - Failed turn: open its `<recordsRoot>/<goal>/<n>-…/` directory
   (`started.yaml`, `end.yaml`, `outcome.yaml`, with `<recordsRoot>` defaulting
   to `<worktreeRoot>/.records`) and `<recordsRoot>/<goal>/logs/run-<launch>.log`
   before relaunching, or query records with `factory records`.
-- `factory records [--step <id>] [--role <role>] [--cause <kind>] [--iteration <n>] [--json]`
-  queries those records; YAML by default, `--json` for a JSON array.
+- `factory records [--run-config <file>] [--step <id>] [--role <role>]`
+  `[--cause <kind>] [--iteration <n>] [--json]` queries those records; YAML by
+  default, `--json` for a JSON array.
 - `factory validate [--run-config <file>] [<file>]` checks one
   schema-enforced file with the gate's validators; `factory schemas --out <dir>`
   writes JSON Schemas for editors and the artifact LSP.

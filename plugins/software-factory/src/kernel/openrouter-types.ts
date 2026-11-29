@@ -8,10 +8,14 @@ export interface PriceCache {
 }
 
 /** Returns the parsed model-list payload; tests inject a fake, never network. */
-export type ModelListFetcher = () => Promise<unknown>;
+export type ModelListFetcher = (signal?: AbortSignal) => Promise<unknown>;
 
 /** Where the price table comes from; both fields default to the shared cache. */
 export interface PriceSource {
   cachePath?: string;
   fetchModels?: ModelListFetcher;
+  /** Fetch deadline; defaults to OPENROUTER_FETCH_TIMEOUT_MS. */
+  fetchTimeoutMs?: number;
+  /** Base back-off after a failed fetch; defaults to PRICE_FETCH_BACKOFF_MS. */
+  fetchBackoffMs?: number;
 }

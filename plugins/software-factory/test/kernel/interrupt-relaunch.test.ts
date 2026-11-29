@@ -274,7 +274,7 @@ describe("an operator interrupt leaves the turn in flight", () => {
 
   it("leaves a turn unsettled when the abort lands after the harness delivered its result", async () => {
     const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
+      limits: {},
     });
     const restoreWarn = silenceWarn();
     try {

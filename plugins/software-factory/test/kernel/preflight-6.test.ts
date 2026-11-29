@@ -36,7 +36,7 @@ const RUN_HEAD_NO_HIGHEST = `aliases:
   intent: { harness: fake, model: intent }
   plan-reviewer: { harness: fake, model: plan-review }
   pack-preparer: { harness: fake, model: pack-prep }
-limits: { concurrency: { overall: 2 }, iterations: 1 }
+limits: { iterations: 1 }
 `;
 
 interface Fixture {
@@ -321,9 +321,6 @@ function poolRun(tier: string): string {
   return RUN_HEAD_NO_HIGHEST.replace(
     "implementer: { harness: fake, model: impl }",
     `implementer: { harness: fake, model: impl, subscription: pool, fallbacks: [${tier}] }`,
-  ).replace(
-    "limits: { concurrency: { overall: 2 }, iterations: 1 }",
-    "limits: { concurrency: { overall: 2, perSubscription: { pool: 1, go: 1 } }, iterations: 1 }",
   );
 }
 

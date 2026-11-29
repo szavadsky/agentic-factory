@@ -16,13 +16,7 @@ Keep one register under `## Architect register` in `plan.md`, one bullet per epi
 - `opened i<N>` is the iteration the row first appeared. Close a row with `closed i<N>: <reason>` only when the epic has no non-terminal task; a closed name is never reopened.
 - `decision: done` requires no active epic with a non-terminal task.
 
-{%- if subarchitect_block == "" %}
-
 Your top-down direction pass follows your turn. Name in `epicConsults` the subarchitect-owned epics that need new direction; only those are consulted, and an epic you leave out keeps its plan and reported brief. Omit the field to consult every active epic.
-{%- else %}
-
-This turn hosts live subarchitects: the script launches and steers every active epic, its first consult included, before your turn ends, so `epicConsults` cannot hold one back. A chosen epic whose child did not deliver gets the written direction pass; an unnamed epic keeps the plan its child returned.
-{%- endif %}
 {%- endif %}
 
 ## Steers

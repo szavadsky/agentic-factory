@@ -16,10 +16,12 @@ bun bin/factory.ts run       --repo <path> --goal <name> [--run-config <file>] [
                              [--subscription-use N] [--on-infra stop|wait-and-retry]
                              [--stop-file <path>] [--pin-gate-override <reason>]
 bun bin/factory.ts canary    --repo <path> <harness/model> [--bigger]
-bun bin/factory.ts status    --repo <path> --goal <name> [--json | --yaml]
+bun bin/factory.ts status    --repo <path> --goal <name> [--run-config <file>]
+                             [--json | --yaml]
 bun bin/factory.ts stats     --repo <path> [--goal <name>] [--json]
 bun bin/factory.ts clean     --repo <path> --goal <name> [--run-config <path>]
-bun bin/factory.ts records   --repo <path> --goal <name> [--step <id>] [--role <role>]
+bun bin/factory.ts records   --repo <path> --goal <name> [--run-config <file>]
+                             [--step <id>] [--role <role>]
                              [--cause <kind>] [--iteration <n>] [--json]
 bun bin/factory.ts steer     --repo <path> --goal <name> <file | ->
 bun bin/factory.ts validate [--step <id>] [--run-config <file>] [<file>]
@@ -33,14 +35,14 @@ bun bin/factory.ts prompts  --dry-run --repo <path> [--out <dir>]
 | `init` | Writes `.factory/repo.yaml` when missing, creates the goal layout, copies `--intent` to `<goal>/intent.md` or writes a template. Never overwrites an existing intent. |
 | `run` | Loads the three config layers, pre-flights, takes the goal lock, recovers interrupted records and stale worktrees, then alternates boundary consults with task dispatch for the iteration budget. |
 | `canary` | Probes one harness/model combination through the same harness factory as `run` with the trivial and task prompts plus `--bigger`'s architect leg, in an isolated temp directory. Exit 0 pass, 1 fail. |
-| `status` | Derives goal state from task files and records, prints one line per task, every parked cause and the last summary path. Launches nothing. |
-| `status --json` | Prints `status.json`, the snapshot written after each agent launch and finish. Before the first launch it derives the same document. |
-| `status --yaml` | Prints the same snapshot as YAML. `status.schema.json` (from `factory schemas`) is its published schema. |
+| `status` | Derives goal state from task files and records, prints one line per task, every parked cause and the last summary path. `--run-config` names the run layer whose records root status reads. Launches nothing. |
+| `status --json` | Derives and prints fresh status in `status.json`'s shape from current tasks and records. Launches nothing. |
+| `status --yaml` | Prints the stored snapshot as YAML, deriving it when none exists; `status.schema.json` from `factory schemas` is its published schema. |
 | `stats` | Derives turns, tokens, harness and list cost, unpriced turns and wasted turns per goal. Without `--goal` it reports every goal under the artifact root; `--json` prints the rows as JSON. |
 | `clean` | Removes the goal's disposable worktrees (terminal tasks and the merge scratch), temp files the atomic writers left under its artifact folder, and session runs past `run.sessions.keepRuns`. Unmerged or dirty worktrees stay; a running goal refuses. |
 | `steer` | Writes a steer file into the mailbox inbox atomically. |
 | `validate` | Checks one schema-enforced file with the gate's validators: `tasks/*.md`, `class.yaml`, `outcome.yaml`, `mailbox/holds/*.yaml`, `repo.yaml`, `run.yaml`, `process.yaml`, `infra.yaml`. `--run-config` names the run config explicitly, including one not named `run.yaml`. A repo, process or run file also gets the non-model pre-flight checks (required aliases and chains, unregistered alias, fallback harnesses, quota pools, task types and trivial-flow follow-ups, portability edges, configured executables, writable roots outside the repo) — launches nothing. Exit 0 valid, 1 invalid or unknown kind. |
-| `records` | Queries the append-only step records by `--step`, `--role`, `--cause` kind and `--iteration`; prints YAML or a JSON array with `--json`. Includes an unfinished record whose turn started but did not end. |
+| `records` | Queries the append-only step records by `--step`, `--role`, `--cause` kind and `--iteration`; prints YAML or a JSON array with `--json`. `--run-config` names the run layer whose records root records reads. Includes an unfinished record whose turn started but did not end. |
 | `schemas` | Writes every kernel schema as JSON Schema (`task`, `outcome`, `qa`, `hold`, `class`, `infra`, `repo`, `run`, `process`, `gate`, `status`, `record`) for editors and the artifact LSP. |
 | `variables` | Renders `prompts/VARIABLES.md` from the typed prompt-variable descriptor; the prompt tests fail when the committed file differs from the render. |
 | `prompts --dry-run` | Renders every prompt the loaded config names to stdout, or one file per render under `--out`, so shadows and config edits are visible before a run. |
@@ -221,21 +223,21 @@ unchanged bullets are not findings.
 per epic (`- epic \`auth\` | architect \`subarchitect\` | plan \`epics/auth.md\` |
 scope \`src/auth/**\` | opened i7 | active`). The boundary checks the active
 epics bottom-to-top and then the goal, runs the bottom-up subarchitect report
-pass, the main architect's turn, then the top-down direction pass for the epics
-it names in `epicConsults` — each consult on the architect alias with its own
-epic plan and its own resumable, compacted session — then a plan review for
-every changed plan, then the PM. A first iteration runs only the top-down pass;
-a done iteration only the bottom-up pass. Every active epic is steered
-on a harness whose caps advertise `subagents: steer` (omp with the subagent RPC
-surface), its first consult included: the main architect launches it as a named
-child of its own session, the script sends the consult over IRC, and the child's
-context is compacted before the next launch revives it by name. A steer harness
-launches and steers every active epic before the top's choice exists, so
-`epicConsults` names only the written direction turns for chosen epics whose
-child did not deliver. Every other harness runs the separate written turn. A
-subarchitect whose last decision was `done` and whose epic has no open task is
-left out until a task reopens it. Each subarchitect's outcome paragraph is
-written to `iterations/<n>/epics/<epic>/summary.md`. Depth 1 never parses the
+pass, then the main architect's top turn, which hosts no children. After that
+outcome names `epicConsults`, a host turn steers the selected active epics —
+first consult included, each on the architect alias with its own epic plan and
+its own resumable, compacted session — then runs a plan review for every changed
+plan, then the PM. A first iteration runs only the top-down pass; a done
+iteration only the bottom-up pass. On a harness whose caps advertise
+`subagents: steer` (omp with the subagent RPC surface), the host launches each
+selected epic as a named child of its own session, sends the consult over IRC,
+and compacts the child's context before the next launch revives it by name.
+Active epics omitted from `epicConsults` are not launched. A selected epic that
+cannot be steered or whose child did not deliver gets the separate written
+direction turn; on every other harness, each selected epic gets that written
+turn. A subarchitect whose last decision was `done` and whose epic has no open
+task is left out until a task reopens it. Each subarchitect's outcome paragraph
+is written to `iterations/<n>/epics/<epic>/summary.md`. Depth 1 never parses the
 register and keeps today's single-architect flow.
 
 ## Records
@@ -285,6 +287,8 @@ is not answered by the PM. Dispatch stops starting new work, in-flight tasks
 finish, and the next iteration's architect consult reads the steer with the flag
 shown as `[urgent]`. The frontmatter block is not part of the steer text.
 
+A steer with `at: boundary` frontmatter (or prose asking to wait for the boundary) is held unprocessed until the next architect consult without draining dispatch or triggering a PM turn.
+
 A steer whose frontmatter names `epic: <name>` belongs to that epic: only its
 epic's PM routes it, only its epic's architect reads it, and the top PM and
 architect never see it. The epic must be active in the architect register; a
@@ -311,7 +315,7 @@ removed.
 
 - `status.json` and `dashboard.html` sit beside the goal's task files. The
   kernel rewrites both after each agent launch and finish; `status --json`
-  prints the stored snapshot.
+  derives fresh state in the same shape.
 - `dashboard.html` is fully static: the kernel vendors Pico CSS and Chart.js
   under `vendor/` and links them locally; no request leaves disk and every
   value is escaped. It leads with the status paragraph: the newest PM turn's

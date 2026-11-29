@@ -252,7 +252,6 @@ export function toLimits(configs: ConfigBundle): Limits {
   return {
     flows,
     iterations: runLimits.iterations,
-    concurrency: runLimits.concurrency,
     planCheckRounds: runLimits.planCheckRounds,
     resumeAttempts: runLimits.resumeAttempts ?? 2,
     parkAmends: runLimits.parkAmends ?? DEFAULT_PARK_AMENDS,

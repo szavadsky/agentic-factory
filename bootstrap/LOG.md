@@ -1051,3 +1051,15 @@ Repair totals: 30 merged, 8 spikes finished, 20 cancelled, 0 quarantined. No clo
 
 Landing: merged factory/repair-flaky (bea2fea7) into factory-v3 clean; picked .factory/spikes/repair-exit-proof.md. Gates: 2857 tests 0 fail (477s), typecheck + lint clean. Filed repair summary steer (codebase evolution + non-family flakes + handoff) to full inbox. Returning to full.
 
+## 2026-11-29 — full i8: stopped on kernel crash, landed 8 + since script + ingest fix
+
+Run: pin 6be204ffba01, self-live.yaml. ~190 records (02750-02939), stop=stop-file (operator, 21:51Z), 3.3h. Bootstrap clean (opus architect, plan 69KB), PM scoped 51→75 pending, parks 10→0. Merged 8: status-json-fresh, saga-holdback, saga-live-runbook, status-write-cheap, steer-urgent-boundary, semaphores-migrate, two-goal-checkout-folder, store-push-bounded. All legs opencode-go (deepseek/muse/hy4/free); claude untouched through the quota window (reset 21:20Z).
+
+Crash: 20 agent turns died in 12s (21:49:26-38Z), `derive/debt.ts:58 entry.id.trim()` on undefined. Root cause: outcome.yaml is agent-written mid-stream; 02868's agent was streaming its debtClosed list while 20 turn setups derived debts and read truncated entries (missing id). Rehydration's contract says truncated outcomes degrade, but debtClosed/steerAnswers/replies passed through raw. Recovery fix (1efaca6d + 6e54b4da): sanitize the three arrays at ingest (drop malformed, keep absent keys absent); unsealed records re-read fresh so the complete write heals. Regression test store-truncated-outcome (fails unfixed, green fixed; first version broke 5 shape assertions by adding absent keys — corrected).
+
+Also landed: `since` operator script (9e937bf5, subagent; record-window shared with dashboard; skill doc updated) + lenient config load for retired keys (2f30850a). Owner macOS-compat commits (55e8b2b1..c3017fa6) already on factory-v3, promoted with the rest.
+
+Landing: factory/full (4f0c1ca9) into factory-v3 clean (2692d4e6; CLI auto-merges with since wiring resolved). Gates: 2934 tests 0 fail (489s), typecheck + lint clean. Per owner order: NO relaunch. STOP file removed after exit; next launch proceeds normally.
+
+Config: perSubscription.claude 1→3 in self-live.yaml (owner order, active next launch).
+

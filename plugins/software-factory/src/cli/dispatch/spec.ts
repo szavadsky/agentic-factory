@@ -203,6 +203,19 @@ const cause: ValueOptionSpec = {
   },
 };
 
+const since: ValueOptionSpec = {
+  type: "string",
+  flag: "--since",
+  value: "<seq|timestamp>",
+  description:
+    "Window bound for `since`: a record seq or ISO timestamp, included",
+  apply: (result, value) => {
+    if (!value.trim())
+      throw new Error("--since requires a record seq or timestamp");
+    result.since = value;
+  },
+};
+
 const out: ValueOptionSpec = {
   type: "string",
   flag: "--out",
@@ -312,6 +325,7 @@ export const OPTIONS: readonly OptionSpec[] = [
   step,
   role,
   cause,
+  since,
   out,
   yaml,
   logLevel,
@@ -384,14 +398,15 @@ policy the probe uses. Exit: 0 pass, 1 fail.`,
     options: [
       { option: repo, required: true },
       { option: goal, required: true },
+      { option: runConfig },
       { option: json },
       { option: yaml },
     ],
     description: `Prints the state derived from task files and records, every parked cause, and
-the path of the last iteration summary. --json prints status.json, the kernel's
-machine-readable snapshot written after each agent launch and finish; --yaml
-prints the same snapshot as YAML. status.schema.json, written by \`schemas\`,
-is the snapshot's published schema.`,
+the path of the last iteration summary. --json derives and prints fresh status in
+status.json's shape from current tasks and records; --yaml prints the stored
+snapshot as YAML, derived when none exists. status.schema.json, written by
+\`schemas\`, is the snapshot's published schema.`,
   },
   {
     name: "stats",
@@ -424,6 +439,7 @@ as does a worktree with uncommitted work. Refuses while the goal is running.`,
     options: [
       { option: repo, required: true },
       { option: goal, required: true },
+      { option: runConfig },
       { option: step },
       { option: role },
       { option: cause },
@@ -436,6 +452,18 @@ current configured prompt role, --cause by the typed cause kind and --iteration 
 Output is YAML; --json prints a JSON array. Exit: 0 printed, 1 error.`,
   },
   {
+    name: "since",
+    summary: "Show what happened in a goal after a record or instant",
+    options: [
+      { option: repo, required: true },
+      { option: goal, required: true },
+      { option: since, required: true },
+      { option: runConfig },
+      { option: json },
+    ],
+    description: `Prints tasks first touched, concerns raised, rework done (r2+ implement rounds, QA findings, failed-then-green checks/merges, base advances) and merges, parks, finishes and cancels after --since, a record seq (02750) or ISO timestamp; the bound is included. --json prints the same report as JSON. Exit: 0 printed, 1 error.`,
+  },
+  {
     name: "steer",
     summary: "Drop a steering file into the goal inbox",
     options: [
@@ -445,7 +473,7 @@ Output is YAML; --json prints a JSON array. Exit: 0 printed, 1 error.`,
     positionals: "<file | ->",
     description: `Atomically drops the file (or stdin) into mailbox/inbox. The architect reads it
 at the next iteration boundary and answers in mailbox/outbox. A leading
-\`urgent: true\` frontmatter block ends the current iteration early instead.`,
+\`urgent: true\` frontmatter block ends the current iteration early instead; \`at: boundary\` (or asking to wait for the boundary) holds it unprocessed until the next consult.`,
   },
   {
     name: "validate",

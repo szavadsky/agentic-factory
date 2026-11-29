@@ -8,7 +8,7 @@ import type { GateConfig } from "../../../src/kernel/types.js";
 import { treeFile } from "../../helpers/run-configs.js";
 
 function gate(patch: Partial<GateConfig> = {}): GateConfig {
-  return { id: "tests", command: "true", serial: [], ...patch };
+  return { id: "tests", command: "true", ...patch };
 }
 
 function selfBuildGate(id: string): GateConfig {

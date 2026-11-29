@@ -39,7 +39,7 @@ function makeCliRepo(
     yaml.stringify({
       baseBranch: "main",
       artifactRoot: ".factory/artifacts",
-      gates: [{ id: "ok", command: "true", serial: [] }],
+      gates: [{ id: "ok", command: "true" }],
     }),
   );
   repo.writeFile(
@@ -59,8 +59,11 @@ function makeCliRepo(
       "  intent: { harness: fake, model: fake-intent }",
       "  plan-reviewer: { harness: fake, model: fake-plan-review }",
       "  pack-preparer: { harness: fake, model: fake-pack-prep }",
+      "semaphores:",
+      "  - { name: overall, max: 1 }",
+      "  - { name: pool, max: 1 }",
       "limits:",
-      "  concurrency: { overall: 1, perSubscription: { pool: 1 } }",
+      "  overallSemaphore: overall",
       ...(extraLimits ? [extraLimits] : []),
       `worktreeRoot: ../${base}-wt`,
       `sessions: { dir: ../${base}-sessions, keepRuns: 1, retention: short }`,

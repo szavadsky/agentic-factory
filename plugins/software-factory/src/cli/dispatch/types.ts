@@ -32,13 +32,15 @@ export interface ParsedArgs {
   role?: string;
   /** `factory records --cause <kind>`: the record cause kind. */
   cause?: string;
+  /** `factory since --since <seq|timestamp>`: the window's inclusive bound. */
+  since?: string;
   /** Output directory for `factory schemas`. */
   out?: string;
   /** `--yaml`: print the status snapshot as YAML. */
   yaml?: boolean;
   /** The lowest level the CLI prints; defaults to info. */
   logLevel?: LogLevel;
-  /** `factory status --json` prints status.json; `factory records --json` prints a JSON array. */
+  /** `factory status --json` prints the derived snapshot; `factory records --json` prints a JSON array. */
   json?: boolean;
   /** `factory prompts --dry-run`: render every prompt for the loaded config. */
   dryRun?: boolean;

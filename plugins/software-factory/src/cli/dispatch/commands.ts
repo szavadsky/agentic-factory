@@ -21,6 +21,7 @@ import {
 } from "../../kernel/prompt-dry-run.js";
 import { writePromptVariables } from "../../kernel/prompt-vars.js";
 import { writeKernelSchemas } from "../../kernel/schemas.js";
+import { renderSince } from "../../kernel/since-render.js";
 import { collectGoalStats } from "../../kernel/stats.js";
 import type { GoalStats } from "../../kernel/stats-types.js";
 import { createArtifactStore } from "../../kernel/store-backend.js";
@@ -28,6 +29,7 @@ import {
   initGoal,
   queryRecords,
   readSteerSource,
+  sinceGoal,
   statusGoal,
   steerGoal,
   validateFile,
@@ -160,6 +162,7 @@ async function statusCommand(
     json: parsed.json,
     yaml: parsed.yaml,
     priceSource: deps.priceSource,
+    runConfig: parsed.runConfig,
   });
   if (status.statusJson !== undefined) logger.info(status.statusJson);
   else if (status.statusYaml !== undefined) logger.info(status.statusYaml);
@@ -271,16 +274,36 @@ async function cleanCommand(parsed: ParsedArgs): Promise<number> {
 /** `records`: print the goal's append-only records, filtered, as YAML or JSON. */
 async function recordsCommand(parsed: ParsedArgs): Promise<number> {
   if (!parsed.goal) throw new Error("records requires --goal <name>");
-  const records = await queryRecords(parsed.repo, parsed.goal, {
-    step: parsed.step,
-    role: parsed.role,
-    cause: parsed.cause,
-    iteration: parsed.iteration,
-  });
+  const records = await queryRecords(
+    parsed.repo,
+    parsed.goal,
+    {
+      step: parsed.step,
+      role: parsed.role,
+      cause: parsed.cause,
+      iteration: parsed.iteration,
+    },
+    { runConfig: parsed.runConfig },
+  );
   const text = parsed.json
     ? JSON.stringify(records, null, 2)
     : yaml.stringify(records);
   logger.info(text.trimEnd());
+  return 0;
+}
+
+/** `since`: print what happened in the goal after a record or instant. */
+async function sinceCommand(parsed: ParsedArgs): Promise<number> {
+  if (!parsed.goal) throw new Error("since requires --goal <name>");
+  const { report } = await sinceGoal(parsed.repo, parsed.goal, {
+    since: parsed.since,
+    runConfig: parsed.runConfig,
+  });
+  logger.info(
+    parsed.json
+      ? JSON.stringify(report, null, 2)
+      : renderSince(report).trimEnd(),
+  );
   return 0;
 }
 
@@ -363,6 +386,7 @@ const COMMANDS: Record<string, CommandHandler> = {
   stats: statsCommand,
   clean: cleanCommand,
   records: recordsCommand,
+  since: sinceCommand,
   steer: steerCommand,
   validate: validateCommand,
   variables: variablesCommand,

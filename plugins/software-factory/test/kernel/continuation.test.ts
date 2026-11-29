@@ -34,9 +34,7 @@ import {
 
 describe("parked continuation", () => {
   it("continues a task with base from the parked task's kept branch", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const scope1 = await continuesTaskBaseFromParkedTaskSPart1(repo, goal);
       await continuesTaskBaseFromParkedTaskSPart2(repo, scope1);
@@ -368,7 +366,6 @@ async function handsRedKeptBranchToStewardPart2(
 function registerKeptLandRedHandover(): void {
   it("hands a red kept branch to the steward at wave end", async () => {
     const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
       gates: [
         {
           id: "unit",
@@ -389,7 +386,6 @@ function registerKeptLandPart1(): void {
   it("lands a flake-parked kept branch with no new task", async () => {
     const counter = freshCounter();
     const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
       gates: [
         {
           id: "unit",
@@ -409,7 +405,6 @@ function registerKeptLandPart1(): void {
   it("leaves a conflicted kept branch parked and named in the pack", async () => {
     const counter = freshCounter();
     const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
       gates: [
         {
           id: "unit",
@@ -429,9 +424,7 @@ function registerKeptLandPart1(): void {
 
 function registerKeptLandPart3(): void {
   it("never lands a branch parked for a review rejection", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {

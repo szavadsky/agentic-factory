@@ -36,7 +36,6 @@ export interface FlowRepoOptions {
   gates?: {
     id: string;
     command: string;
-    serial?: string[];
     semaphores?: string[];
     env?: Record<string, string>;
     format?: {
@@ -48,6 +47,12 @@ export interface FlowRepoOptions {
     timeoutSec?: number;
   }[];
   setup?: string[];
+  /** `artifacts` in `.factory/repo.yaml`; absent keeps the schema default. */
+  artifacts?: {
+    backend: "folder" | "same-repo" | "git-repo";
+    root?: string;
+    remote?: string;
+  };
   /** Per-cause park defaults the PM's stall brief reads. */
   parkRoutes?: Record<
     string,
@@ -174,11 +179,11 @@ export function setupFlowRepo(opts: FlowRepoOptions = {}): FlowRepo {
     yaml.stringify({
       baseBranch: "main",
       artifactRoot: ".factory/artifacts",
+      ...(opts.artifacts ? { artifacts: opts.artifacts } : {}),
       setup: opts.setup ?? [],
       gates: gates.map((g) => ({
         id: g.id,
         command: g.command,
-        ...(g.serial ? { serial: g.serial } : {}),
         ...(g.semaphores ? { semaphores: g.semaphores } : {}),
         ...(g.env ? { env: g.env } : {}),
         ...(g.format ? { format: g.format } : {}),
@@ -206,10 +211,16 @@ export function setupFlowRepo(opts: FlowRepoOptions = {}): FlowRepo {
       ];
     }),
   );
+  const defaultOverall =
+    opts.semaphores === undefined &&
+    opts.limits?.overallSemaphore === undefined;
+  const semaphores =
+    opts.semaphores ??
+    (defaultOverall ? [{ name: "overall", max: 1 }] : undefined);
   repo.writeFile(
     ".factory/run.yaml",
     yaml.stringify({
-      ...(opts.semaphores ? { semaphores: opts.semaphores } : {}),
+      ...(semaphores ? { semaphores } : {}),
       ...(opts.harnessSemaphores
         ? {
             harnesses: Object.fromEntries(
@@ -230,7 +241,7 @@ export function setupFlowRepo(opts: FlowRepoOptions = {}): FlowRepo {
       aliases: bindings,
       limits: {
         iterations: 1,
-        concurrency: { overall: 1 },
+        ...(defaultOverall ? { overallSemaphore: "overall" } : {}),
         // Tests that exercise the debounce set their own window; 0.1 ms rounds to 0.
         steerDebounceSeconds: 0.0001,
         ...(opts.limits ?? {}),
