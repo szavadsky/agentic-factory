@@ -131,12 +131,15 @@ interface HeldPools {
   bothHeld: () => Promise<void>;
   release: () => void;
   ranWhileBothHeld: () => boolean;
+  gammaRanAfterRelease: () => boolean;
 }
 
 /** Alpha and beta hold the two capped pools until the test releases them. */
 function heldPools(): HeldPools {
   let holding = 0;
   let ranWhileBothHeld = false;
+  let released = false;
+  let gammaRanAfterRelease = false;
   let release!: () => void;
   const gate = new Promise<void>((resolve) => {
     release = resolve;
@@ -146,6 +149,7 @@ function heldPools(): HeldPools {
     if (slug === "gamma") {
       // Both capped tiers are still occupied: no admission may start it.
       if (holding >= 2) ranWhileBothHeld = true;
+      if (released) gammaRanAfterRelease = true;
     } else {
       holding += 1;
       await gate;
@@ -166,28 +170,13 @@ function heldPools(): HeldPools {
         await new Promise((resolve) => setTimeout(resolve, 5));
       }
     },
-    release: () => release(),
+    release: () => {
+      released = true;
+      release();
+    },
     ranWhileBothHeld: () => ranWhileBothHeld,
+    gammaRanAfterRelease: () => gammaRanAfterRelease,
   };
-}
-
-async function gammaStartedAfterAPoolFreed(
-  runtime: KernelRuntime,
-): Promise<boolean> {
-  const records = await runtime.store.listRecords();
-  const gamma = records.find(
-    (record) => record.slug === "gamma" && record.step === "implement",
-  );
-  const firstEnd = Math.min(
-    ...records
-      .filter(
-        (record) =>
-          (record.slug === "alpha" || record.slug === "beta") &&
-          record.step === "implement",
-      )
-      .map((record) => Date.parse(record.endedAt!)),
-  );
-  return gamma !== undefined && Date.parse(gamma.startedAt) >= firstEnd;
 }
 
 async function waitsWhileEveryPoolIsCapped(): Promise<void> {
@@ -220,7 +209,7 @@ async function waitsWhileEveryPoolIsCapped(): Promise<void> {
 
     expect(result.reason).toBe("boundary");
     expect(held.ranWhileBothHeld()).toBe(false);
-    expect(await gammaStartedAfterAPoolFreed(runtime)).toBe(true);
+    expect(held.gammaRanAfterRelease()).toBe(true);
   } finally {
     cleanupFlowRepo(repo);
   }

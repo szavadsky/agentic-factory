@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import { commitAll } from "../../src/core/git/commit.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
@@ -36,21 +35,11 @@ import {
   stateOf,
   writeTask as writeGoalTask,
 } from "./e2e-helpers.js";
-
-interface GateProbe {
-  dir: string;
-  count: string;
-  marker: string;
-}
-
-function makeProbe(): GateProbe {
-  const dir = makeTmp("factory-flake-");
-  return {
-    dir,
-    count: path.join(dir, "count"),
-    marker: path.join(dir, "marker"),
-  };
-}
+import {
+  cleanupProbe,
+  makeGateProbe,
+  type GateProbe,
+} from "./multirepo-landing-helpers.js";
 
 function runs(probe: GateProbe): number {
   try {
@@ -59,10 +48,6 @@ function runs(probe: GateProbe): number {
   } catch {
     return 0;
   }
-}
-
-function cleanupProbe(probe: GateProbe): void {
-  fs.rmSync(probe.dir, { recursive: true, force: true });
 }
 
 const quote = (value: string): string => `'${value}'`;
@@ -219,8 +204,8 @@ function registerStandaloneUpscopePart1(): void {
 
 function registerGateFlakeReRunPart2(): void {
   it("sends a still-red gate to the existing fix route with no gate-flake record", async () => {
-    const green = makeProbe();
-    const red = makeProbe();
+    const green = makeGateProbe("factory-flake-");
+    const red = makeGateProbe("factory-flake-");
     const { repo, goal } = setupFlowRepo({
       gates: [
         { id: "green", command: greenCommand(green) },
@@ -269,7 +254,7 @@ function registerGateFlakeReRunPart2(): void {
 
 function registerGateFlakeReRunPart3(): void {
   it("names a red test above the last 25 lines in the fix turn's prompt", async () => {
-    const red = makeProbe();
+    const red = makeGateProbe("factory-flake-");
     const { repo, goal } = setupFlowRepo({
       gates: [{ id: "unit", command: longRedCommand(red) }],
     });
@@ -328,7 +313,7 @@ function registerGateFlakeReRunPart3(): void {
 
 function registerGateFlakeReRunPart4(): void {
   it("keeps infra reds off the gate-flake re-run and routes to infra adjudication", async () => {
-    const probe = makeProbe();
+    const probe = makeGateProbe("factory-flake-");
     const { repo, goalDir, goal } = setupFlowRepo({
       gates: [{ id: "typecheck", command: infraCommand(probe) }],
     });
@@ -372,8 +357,8 @@ function registerGateFlakeReRunPart4(): void {
 
 function registerGateFlakeReRunPart5(): void {
   it("re-runs once per tree: a repeat checks on the same tree skips it, a new commit re-arms it", async () => {
-    const green = makeProbe();
-    const red = makeProbe();
+    const green = makeGateProbe("factory-flake-");
+    const red = makeGateProbe("factory-flake-");
     const { repo, goal } = setupFlowRepo({
       gates: [
         { id: "green", command: greenCommand(green) },

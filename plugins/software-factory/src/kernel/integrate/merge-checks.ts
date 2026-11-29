@@ -40,8 +40,7 @@ import {
   failMerge,
   IntegrationMovedError,
   judgedChecks,
-  refMove,
-  syncCheckout,
+  refMoveAndSync,
 } from "./merge.js";
 import {
   recoverOpenMerge,
@@ -236,17 +235,11 @@ async function landMergedTask(
       if (!squash) {
         throw new Error(`no squash found for ref move at ${move.repoRoot}`);
       }
-      await refMove(runtime, move.to, move.from, squash.paths);
+      await refMoveAndSync(runtime, move.to, move.from, squash.paths);
     }
   } catch (err) {
     const rollback = await rollbackRefMoves(runtime, landing.refMoves);
     await removeMergeScratches(runtime);
-    for (const move of rollback.rolledBack) {
-      const squash = landing.squashes.find(
-        (candidate) => candidate.paths.repoRoot === move.repoRoot,
-      );
-      if (squash) await syncCheckout(runtime, move.from, squash.paths);
-    }
     const failedRepos = rollback.conflicts.map((move) =>
       path.basename(move.repoRoot),
     );
@@ -264,9 +257,6 @@ async function landMergedTask(
       refMoves: [],
     });
     return;
-  }
-  for (const squash of landing.squashes) {
-    await syncCheckout(runtime, squash.commit, squash.paths);
   }
   await turn.finish({
     ok: true,
