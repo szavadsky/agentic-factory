@@ -11,7 +11,7 @@ A coding harness running a single session typically delivers one story, a few hu
 - **Detailed plans go stale.** Plans written by a "smart planner" are often more detailed than the code they describe. Development in practice is experimental and test-driven, and such plans lose accuracy as the work proceeds.
 - **Waste outweighs model choice.** In the factory's first self-build iterations, 44% of turns went to outcome-file repair and infra. That waste cost more than any choice of model would have saved.
 
-Design response: deterministic coordination, focused context for each task, and frontier models used only for architecture decisions.
+Design response: deterministic coordination, focused context for each task, and frontier models used only for architecture decisions, tradeoff analysis, complex review and debugging.
 
 ## Actors
 

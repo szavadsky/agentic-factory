@@ -26,7 +26,7 @@ Everything above **Mechanics** is intent: built and tested. **Mechanics** are de
     - Reported costs vary (subscriptions, subsidies, provider reports). For analysis, assume relative cost per unit of work: cheapest 0.1–1x, decent task level 2x, task escalation 20x, architect 50x. Hence rare architect involvement and focused context for tasks, where Flash-class models are very capable.
     - Yardsticks: relative cost, tokens and wall time per merged task; wasted-turn share.
 - [[ctxOnly:ModelTierTaxonomy]] For design purposes:
-    - **Architect** (expensive) — frontier models (Opus, Fable, Astra, Kimi); see ConfigurableArchitectFlow.
+    - **Architect** (expensive) — frontier models (Opus, Fable, Astra, Kimi); see ConfigurableArchitectFlow. Frontier grade also covers tradeoff analysis, complex review and complex debugging that task-tier agents cannot settle; escalation to the implementer tier is the first step for a task that goes wrong (see TaskEscalationAlias).
     - **Sr. Implementer/Workhorse** — focused task, code review, debugging, research, etc. Task-level models include DeepSeek v41 1017, Muse/Ember, Luna, Haiku (of limited use since the 100k-context price increase), Gemini Flash/Hydrogen.
     - **Simple** — orchestration fix-ups, explorations, context preparation, schema repair, commits, running gates, etc.
     - **KERNEL** is not a model: it is the deterministic orchestration application ("the script", KernelCore).

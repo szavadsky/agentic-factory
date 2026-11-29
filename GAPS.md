@@ -71,6 +71,10 @@ Goal `full` reads `INTENT.md` from `factory/full`, where INTENT last changed in 
 
 - [[ParallelArchitectFlows]] — new factory config option `allowParallelArchitectFlows` (default off). On, in a saga: an epic-attributed escalation or steer drains only that epic and consults its subarchitect while other epics keep dispatching; a red goal branch, cross-epic conflicts and top-architect matters stay goal-wide; each epic consult counts toward the architect-iteration bound. [[IterationAndCheckerLoops]] and the overall flow diagram reference it.
 
+**Working-tree edits after `4742e588`**
+
+- [[ctxOnly:ModelTierTaxonomy]] — frontier grade now also covers tradeoff analysis, complex review and complex debugging that task-tier agents cannot settle; escalation to the implementer tier stays the first step for a task that goes wrong. Context for the pitch's positioning; no slug changes.
+
 ## 1. Architect flow ownership — traced to prompts and output shapes
 
 [[ArchitecturalResponsibilitiesPrompt]] requires each responsibility to appear in the architect flow's prompts and output shapes. Today most of them do not.
