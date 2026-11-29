@@ -80,6 +80,15 @@ Goal `full` reads `INTENT.md` from `factory/full`, where INTENT last changed in 
 - [[TaskEscalationAlias]] — escalation has two routes: the architect's advance flag for a complex task (complex is not large; a large scope is divided, not escalated) and a deterministic kernel escalation when a task goes wrong. The architect may also call it on review.
 - [[ReviewAdjudicationAgent]] — records the data point that more than half of review findings are not useful (Anthropic ship review process and other review studies) and names the two config-selected modes: review findings as concerns (default) or a separate adjudicator validating findings before the author sees them.
 
+**Working-tree edits after `01bc841e`**
+
+- [[KernelSchemas]] — step outcomes now follow the naming pattern `outcome/<step>.yaml` (`<step>` from the factory config: `implement`, `review`, `review-2`, `review-adjudication`); a flow with one step per role may keep `outcome.yaml`. The kernel validates the named step's role schema; a missing or invalid file is a failed turn, never an empty result. The built kernel still reads `<record>/outcome.yaml`.
+- [[ReviewAdjudicationAgent]] — two modes named: concern (default) and validate-review. Validate-review: several review outcomes feed one adjudication step; the kernel skips it when no review reports findings; the adjudicator writes the same role schema; surviving findings become one change request; the flow config declares whether the adjudicator's outcome triggers another author iteration. The built kernel has the adjudicator as a single optional step, not this multi-review merge.
+- [[TaskEscalationAlias]] — per-agent escalation from config: any agent (implementer, QA, reviewer, adjudicator) may escalate after N launches of that agent in the flow.
+- [[ReviewBoundsAndLaunchAccounting]] — the per-agent launch count also drives per-agent escalation; under adjudication the adjudicator's surviving-findings verdict is the change request.
+- [[ConfigurableFlowsAndOptions]] — a flow step names its role schema, outcome path and escalation policy; the flow maps each outcome to its next step, including whether it triggers another author iteration.
+- [[ctxOnly:OverallFlowDiagram]] — task-flow diagram gains the review-adjudication node and the per-agent escalation input.
+
 ## 1. Architect flow ownership — traced to prompts and output shapes
 
 [[ArchitecturalResponsibilitiesPrompt]] requires each responsibility to appear in the architect flow's prompts and output shapes. Today most of them do not.
