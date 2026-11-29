@@ -6,7 +6,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import ts from "typescript";
+import ts from "typescript-compiler";
 import { walkFiles } from "../src/core/files.js";
 
 /** One exported type declaration: where it starts and what it declares. */
