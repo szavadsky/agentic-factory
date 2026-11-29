@@ -20,3 +20,9 @@ updates:
         update-types:
           - minor
           - patch
+    ignore:
+      # TypeScript 7 drops the compiler JS API used by scripts/ and test/
+      # (ts.SyntaxKind, ts.createSourceFile, ...). Major bumps need a migration.
+      - dependency-name: typescript
+        update-types:
+          - version-update:semver-major
