@@ -59,13 +59,8 @@ function groupsUnder(roots: readonly string[]): number[] {
   return groups;
 }
 
-/**
- * Kills every gate process group working inside `worktree`: the groups this
- * process tracks, plus orphans (PPID 1) whose cwd still names the worktree.
- * Removal calls this before deleting the directory; the factory's own group is
- * never a target.
- */
-export async function reapGateProcesses(worktree: string): Promise<void> {
+/** Resolves the path and realpath roots to match against process cwds. */
+function worktreeRoots(worktree: string): string[] {
   const absolute = path.resolve(worktree);
   const roots = [absolute];
   try {
@@ -74,14 +69,47 @@ export async function reapGateProcesses(worktree: string): Promise<void> {
   } catch {
     // The directory is already gone; the live registry is all that is left.
   }
-  const groups = new Set<number>(gateGroups.get(absolute) ?? []);
-  for (const group of groupsUnder(roots)) groups.add(group);
-  gateGroups.delete(absolute);
-  if (groups.size === 0) return;
+  return roots;
+}
+
+/** Sends SIGTERM, waits for the grace period, then SIGKILLs survivors. */
+async function terminateGroups(groups: Iterable<number>): Promise<void> {
+  const list = Array.from(groups);
+  if (list.length === 0) return;
   const os = hostOs();
-  for (const group of groups) os.killGroup(group, "SIGTERM");
+  for (const group of list) os.killGroup(group, "SIGTERM");
   await new Promise((resolve) => setTimeout(resolve, REAP_GRACE_MS));
-  for (const group of groups) {
+  for (const group of list) {
     if (os.isGroupAlive(group)) os.killGroup(group, "SIGKILL");
   }
+}
+
+/**
+ * Kills every gate process group working inside `worktree`: the groups this
+ * process tracks, plus orphans (PPID 1) whose cwd still names the worktree.
+ * Removal calls this before deleting the directory; the factory's own group is
+ * never a target.
+ */
+export async function reapGateProcesses(worktree: string): Promise<void> {
+  const absolute = path.resolve(worktree);
+  const groups = new Set<number>(gateGroups.get(absolute) ?? []);
+  for (const group of groupsUnder(worktreeRoots(worktree))) groups.add(group);
+  gateGroups.delete(absolute);
+  await terminateGroups(groups);
+}
+
+/**
+ * Kills groups with a live process under `worktree` that no live gate here
+ * tracks: a gate's own detached children (a runner's `bun test` group) leave
+ * the gate group and survive its kill. Tracked groups belong to other running
+ * gates and are spared.
+ */
+export async function reapStrayGroups(worktree: string): Promise<void> {
+  const absolute = path.resolve(worktree);
+  const tracked = gateGroups.get(absolute);
+  const groups = new Set(groupsUnder(worktreeRoots(worktree)));
+  if (tracked !== undefined) {
+    for (const group of tracked) groups.delete(group);
+  }
+  await terminateGroups(groups);
 }
