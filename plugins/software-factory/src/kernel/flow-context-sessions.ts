@@ -95,15 +95,32 @@ export async function followUpSession(
   records: StepRecord[],
   worktree: string,
 ): Promise<SessionRef | undefined> {
+  return (
+    await followUpResume(runtime, task, target, stepId, meta, records, worktree)
+  ).session;
+}
+
+/**
+ * `followUpSession` plus the prior session a blocker dropped, so the fresh
+ * turn can carry the resume fragment for the work that session held.
+ */
+export async function followUpResume(
+  runtime: KernelRuntime,
+  task: TaskFile,
+  target: TurnTarget,
+  stepId: string,
+  meta: Pick<TaskMeta, "iteration" | "round">,
+  records: StepRecord[],
+  worktree: string,
+): Promise<{ session?: SessionRef; dropped?: SessionRef }> {
   const followUp = followUpOf(findStep(flowOf(runtime, task), stepId));
-  if (followUp.mode === "de-novo") return undefined;
+  if (followUp.mode === "de-novo") return {};
   const keepsAcrossSwitch =
     followUp.mode === "different-model" && followUp.keepSession === true;
-  if (followUp.mode === "different-model" && !keepsAcrossSwitch)
-    return undefined;
+  if (followUp.mode === "different-model" && !keepsAcrossSwitch) return {};
 
   const priors = resumePriors(records, task.slug, stepId);
-  if (priors.length === 0) return undefined;
+  if (priors.length === 0) return {};
   const prior = (
     keepsAcrossSwitch ? priors : priors.filter((r) => r.alias === target.alias)
   ).at(-1);
@@ -139,9 +156,9 @@ export async function followUpSession(
         ),
       },
     );
-    return undefined;
+    return { dropped: prior?.session };
   }
-  return prior!.session;
+  return { session: prior!.session };
 }
 
 /**

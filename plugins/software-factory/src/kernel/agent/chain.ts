@@ -361,6 +361,32 @@ async function runTierCall(
   return result;
 }
 
+/** The tree state a fallback compares against and the first leg's ask: a session the first leg cannot resume starts fresh with the resume fragment. */
+async function openChain(
+  runtime: KernelRuntime,
+  spec: AgentTurnSpec,
+  fromIndex: number,
+  ask: string,
+  chainSession: SessionRef | undefined,
+  dropped: SessionRef | undefined,
+): Promise<{ startState: GitTreeState | undefined; tierAsk: string }> {
+  const droppedSession =
+    dropped !== undefined ||
+    (chainSession !== undefined &&
+      !portable(
+        chainSession.harness,
+        spec.target.tiers[fromIndex]?.harness.id ?? chainSession.harness,
+        runtime.configs.run.portability,
+      ));
+  const startState =
+    spec.target.tiers.length > fromIndex + 1 || droppedSession
+      ? await gitTreeState(spec.cwd)
+      : undefined;
+  if (!droppedSession) return { startState, tierAsk: ask };
+  const edited = await worktreeEdited(spec.cwd, spec.meta.base, startState);
+  return { startState, tierAsk: fallbackAsk(runtime.prompts, ask, edited) };
+}
+
 /**
  * Walks the alias's tiers from `fromIndex`: one harness call per live tier,
  * each with its own model, effort and opaque config, advancing on
@@ -379,14 +405,19 @@ export async function callChain(
   fromIndex: number,
   ask: string,
   chainSession: SessionRef | undefined,
+  droppedSession?: SessionRef,
 ): Promise<ChainResult> {
   let index = fromIndex;
   let current = chainSession;
-  let tierAsk = ask;
-  const startState =
-    spec.target.tiers.length > fromIndex + 1
-      ? await gitTreeState(spec.cwd)
-      : undefined;
+  const { startState, tierAsk: openingAsk } = await openChain(
+    runtime,
+    spec,
+    fromIndex,
+    ask,
+    chainSession,
+    droppedSession,
+  );
+  let tierAsk = openingAsk;
   const state: ChainState = {
     attempts: [],
     served: [],

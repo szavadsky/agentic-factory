@@ -3,7 +3,7 @@ import { makeCause } from "./cause.js";
 import {
   admittedTarget,
   deciderSession,
-  followUpSession,
+  followUpResume,
   isFixTurn,
   isRelaunchStep,
   isTrivialImplementTurn,
@@ -204,28 +204,31 @@ async function chooseSession(
     run.tier === undefined ? fresh : admittedTarget(runtime, fresh, run.tier);
   run.trivial = isTrivialImplementTurn(runtime, task, state, step.id);
   run.turnCwd = ensured.path;
-  run.session = isDecideStep(step)
-    ? await deciderSession(
+  if (isDecideStep(step)) {
+    run.session = await deciderSession(
+      runtime,
+      task,
+      run.target,
+      { iteration, round: state.round },
+      run.records,
+      ensured.path,
+    );
+  } else if (
+    isAcceptanceStep(step) ||
+    (run.relaunch && !run.trivial) ||
+    (run.fix && !run.trivial)
+  ) {
+    ({ session: run.session, dropped: run.droppedSession } =
+      await followUpResume(
         runtime,
         task,
         run.target,
+        step.id,
         { iteration, round: state.round },
         run.records,
         ensured.path,
-      )
-    : isAcceptanceStep(step) ||
-        (run.relaunch && !run.trivial) ||
-        (run.fix && !run.trivial)
-      ? await followUpSession(
-          runtime,
-          task,
-          run.target,
-          step.id,
-          { iteration, round: state.round },
-          run.records,
-          ensured.path,
-        )
-      : undefined;
+      ));
+  }
   if (!run.trivial) return undefined;
   const resumed = await trivialResumeSession(
     runtime,

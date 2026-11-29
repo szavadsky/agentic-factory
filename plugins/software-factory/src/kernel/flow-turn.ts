@@ -331,6 +331,7 @@ export async function runTurn(
       : taskOutcomeSchema(task, runtime.configs.process.taskTypes),
     lastCall: run.lastCall,
     session: run.session,
+    droppedSession: run.droppedSession,
     timeouts: run.timeouts,
     ...(task.repairTurns !== undefined
       ? { repairTurns: task.repairTurns }

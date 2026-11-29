@@ -206,14 +206,15 @@ async function resumedRoundAcrossFreshLaunch(): Promise<void> {
     )!;
     expect(implR1.session?.harness).toBe("b");
 
-    // Launch 2: fresh KernelRuntime (empty failedTiers). alpha r2 resumes `b`'s session without calling `a`,
-    // while fresh task beta starts on `a`.
+    // Launch 2: fresh KernelRuntime (empty failedTiers), so `a` is live again. alpha r2 returns to `a`
+    // and, `b` not being portable to `a`, starts a fresh session there; beta starts on `a` too.
     const a2 = new FakeHarness({ id: "a" });
     const b2 = new FakeHarness({ id: "b" });
-    b2.script(
+    a2.script(
       (req, ctx) => {
-        expect(req.session?.id).toBe(implR1.session?.id);
-        return writeSlugFile(req, ctx, "v2\n", "alpha v2 on b");
+        expect(req.session).toBeUndefined();
+        expect(req.prompt).toContain("assess status first");
+        return writeSlugFile(req, ctx, "v2\n", "alpha v2 on a");
       },
       { when: whenTurn({ slug: "alpha", step: "implement" }) },
     );
@@ -241,10 +242,8 @@ async function resumedRoundAcrossFreshLaunch(): Promise<void> {
       )
       .sort((x, y) => x.seq - y.seq);
     expect(alphaImpls).toHaveLength(2);
-    expect(alphaImpls[1]!.session?.id).toBe(implR1.session?.id);
-    // `a2` was called only for fresh task beta, never for alpha's resumed round.
-    expect(a2.calls).toHaveLength(1);
-    expect(records2.some((r) => r.step === "resume-fallback")).toBe(false);
+    expect(alphaImpls[1]!.session?.harness).toBe("a");
+    expect(a2.calls).toHaveLength(2);
   } finally {
     cleanupFlowRepo(repo);
   }
@@ -331,7 +330,7 @@ describe("primary failure latch — resumed rounds", () => {
     60_000,
   );
   it(
-    "keeps the session-owning harness on a resumed round in a fresh launch",
+    "returns a resumed round to the live primary in a fresh launch",
     resumedRoundAcrossFreshLaunch,
     60_000,
   );

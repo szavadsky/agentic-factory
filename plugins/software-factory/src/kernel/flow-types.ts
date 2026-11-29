@@ -157,6 +157,8 @@ export interface StepRun {
   /** Dispatch already holds this turn's semaphore counts. */
   semaphoresHeld?: boolean;
   session?: SessionRef;
+  /** The prior session a follow-up could not resume, when one was on record. */
+  droppedSession?: SessionRef;
   trivial: boolean;
   /** This step's turn continues one recovery sealed as a bare crash. */
   relaunch: boolean;
