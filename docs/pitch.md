@@ -6,12 +6,20 @@ A coding harness running a single session typically delivers one story, a few hu
 
 ## The problem
 
-- **Frontier models cost much more.** A frontier model costs roughly 40–80x what a capable workhorse model costs, and model speed varies by up to 10x. The total bill depends mostly on how many calls go to the frontier tier.
-- **Orchestration costs tokens.** Anthropic measured multi-agent systems at about 15x the tokens of a chat interaction. When a model acts as orchestrator, it spends tokens on coordination mechanics, and on hard work it tends to take the work over instead of delegating it.
-- **Detailed plans go stale.** Plans written by a "smart planner" are often more detailed than the code they describe. Development in practice is experimental and test-driven, and such plans lose accuracy as the work proceeds.
-- **Waste outweighs model choice.** Broken CI/CD, over-reaching reviews and unfocused tasks can waste more than half of the tokens spent. That waste costs more than any choice of model would have saved.
+Each row below is a problem that appears when the delivery grows past a story. The historic answer is one of two things: a model spending tokens, or a human spending attention. Neither stays affordable as the delivery grows: the frontier tier costs roughly 40–80x the workhorse tier, and a coordinator model on its own spends about 15x the tokens of a chat.
 
-Design response: deterministic coordination, focused context for each task, and frontier models used only for architecture decisions, tradeoff analysis, complex review and debugging.
+|Problem as the delivery grows|What has been tried, and where it stops|Factory response|
+|---|---|---|
+|The task outgrows one context|One long session with a bigger window or a summary. Long contexts degrade — facts in the middle get lost — and every token is paid for at the session's price.|One focused task per session, with a context pack that indexes rather than pastes; compaction at the end of a turn while the cache is hot; workhorse models for defined work.|
+|Several tasks must run at once|Parallel-agent workspaces: one session per worktree. The human sequences, reviews and merges, and conflicts surface at merge time.|A DAG under named semaphores; one worktree per task; gates once per tree; merges one at a time; a steward only on conflict.|
+|Someone must decide what comes next, in what order|A coordinator model, or a detailed plan up front. Coordinator swarms spend tokens on mechanics and tend to take over hard work; detailed plans go stale and outgrow the code.|A deterministic kernel sequences the work; a frontier architect writes a directional plan and a delivery status once per iteration; a plan checker decides completeness; only boundaries reach the architect.|
+|Quality must hold across parallel work|The author reviews its own work, or a reviewer with the same context. Self-preference bias favors the author's output, and more than half of review findings are not useful; the rest can loop.|Fresh-context review; QA owns the tests; gates keyed by tree; bounded rounds with a last call; optional adjudication that merges several reviews; concerns funnel up.|
+|The work spans launches, days or quota windows|A script that restarts from scratch, or a human who re-plans after every stop. Work already merged is repeated or lost.|State on disk; resume after an interrupt, relaunch at a boundary; drain on a bound; kept branches; idempotent recovery.|
+|The bill|Cheap models everywhere and lose on hard work, or frontier models everywhere at 40–80x.|Tiers bound to roles; escalation only for architect-flagged complexity or a deterministic failure rule; frontier attention at boundaries; waste measured per merged task.|
+
+**Scale.** These rows map onto the goal sizes: trivial (one launch), task (one flow), epic (an architect plus a task DAG), saga (subarchitects per epic). The front agent picks the smallest rung, so structure is paid for only when the delivery needs it.
+
+**Economy.** Two numbers shape the design: the 40–80x frontier gap and the ~15x cost of model coordination. So coordination is code and costs zero tokens, frontier work is rare and happens at boundaries, and waste is measured. Broken CI/CD, over-reaching reviews and unfocused tasks can waste more than half of the tokens spent, which is more than any choice of model saves.
 
 ## Actors
 
