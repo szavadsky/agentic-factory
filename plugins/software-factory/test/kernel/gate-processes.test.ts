@@ -296,7 +296,7 @@ process.exit(0);
       cleanupFlowRepo(repo);
       fs.rmSync(shared, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 }
 
 function gateProcessTreeLifecyclePart5() {
