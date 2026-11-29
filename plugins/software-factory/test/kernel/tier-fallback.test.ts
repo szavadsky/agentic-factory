@@ -1,36 +1,20 @@
-import fs from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "bun:test";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import type { SessionRef } from "../../src/harness/types.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
-import { derive } from "../../src/kernel/derive.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
-import type { TmpRepo } from "../helpers/tmp-repo.js";
-import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
-  type FlowRepoOptions,
   makeRuntime,
   outcome,
-  runTaskSteps,
   setupFlowRepo,
-  writeTask,
 } from "./s2-helpers.js";
-
-const implementerVars = {
-  cleanliness_revision: "false",
-  task_path: "/g/tasks/a.md",
-  report_path: "",
-  front_pack: "",
-  worktree: "/wt/a",
-  resume_note: "",
-  setup_command: "none",
-  gate_commands: "none",
-  base_gates: "not recorded",
-  findings: "",
-};
+import {
+  BASE_ALIASES,
+  implementerVars,
+  tierRuntime,
+} from "./tier-fallback-helpers.js";
 
 function priorSession(harness: string, cwd: string, model: string): SessionRef {
   return {
@@ -44,34 +28,6 @@ function priorSession(harness: string, cwd: string, model: string): SessionRef {
   };
 }
 
-const BASE_ALIASES = {
-  architect: { harness: "a", model: "ma-arch" },
-  pm: { harness: "a", model: "ma-pm" },
-  reviewer: { harness: "b", model: "mb-review" },
-  steward: { harness: "a", model: "ma-steward" },
-};
-
-type AliasSpec = NonNullable<FlowRepoOptions["aliases"]>[string];
-
-async function tierRuntime(
-  implementer: AliasSpec,
-  extraAliases: Record<string, AliasSpec> = {},
-): Promise<{
-  repo: TmpRepo;
-  runtime: KernelRuntime;
-  a: FakeHarness;
-  b: FakeHarness;
-}> {
-  const { repo, goal } = setupFlowRepo({
-    limits: { concurrency: { overall: 2 } },
-    aliases: { ...BASE_ALIASES, ...extraAliases, implementer },
-  });
-  const a = new FakeHarness({ id: "a" });
-  const b = new FakeHarness({ id: "b" });
-  const runtime = await makeRuntime(repo, goal, { a, b });
-  return { repo, runtime, a, b };
-}
-
 function quota() {
   return { stop: { kind: "infra", cause: "quota" } as const };
 }
@@ -79,11 +35,6 @@ function quota() {
 /** Latch a pool as if it answered quota a moment ago. */
 function latchPool(runtime: KernelRuntime, pool: string): void {
   runtime.exhaustedPools.set(pool, { resetAt: Date.now() + 60_000 });
-}
-
-/** A provider refusal: content-specific, so the leg itself is not at fault. */
-function refusal(details = "reasoning_extraction") {
-  return { stop: { kind: "refusal", details } as const };
 }
 
 function registerAliasFallbackTiersPart1(): void {
@@ -461,202 +412,6 @@ function registerAliasFallbackTiersPart16(): void {
   });
 }
 
-function registerRefusalFallbackPart1(): void {
-  it("continues on the next leg after a refusal, keeps both attempts and leaves the leg live", async () => {
-    const t = await tierRuntime({
-      harness: "a",
-      model: "ma",
-      fallbacks: [{ harness: "b", model: "mb" }],
-    });
-    try {
-      t.a.scriptResult(refusal());
-      t.b.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "delivered on b" }));
-        return fakeTurnResult(req);
-      });
-      const spec = {
-        target: resolveTurn(t.runtime, "implementer", "implementer"),
-        cwd: t.repo.dir,
-        meta: { iteration: 1, slug: "a", step: "implement", round: 1 },
-        vars: implementerVars,
-        expectation: "any" as const,
-      };
-
-      const delivered = await runAgentTurn(t.runtime, spec);
-
-      // The flow parks a refusal stop; a done stop with an outcome advances.
-      expect(delivered.record.stop).toEqual({ kind: "done" });
-      expect(delivered.outcome?.status).toBe("done");
-      expect(delivered.record.model).toEqual({ id: "mb" });
-      expect(
-        delivered.record.attempts?.map((attempt) => [
-          attempt.harness,
-          attempt.model.id,
-          attempt.stop.kind,
-        ]),
-      ).toEqual([
-        ["a", "ma", "refusal"],
-        ["b", "mb", "done"],
-      ]);
-
-      // A refusal is content-specific, not leg death: nothing latched, so the
-      // next turn starts on the primary again.
-      expect(t.runtime.failedTiers?.size ?? 0).toBe(0);
-      const next = resolveTurn(t.runtime, "implementer", "implementer");
-      expect(next.harness.id).toBe("a");
-      expect(next.tierOffset).toBe(0);
-
-      t.a.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "delivered on a next turn" }));
-        return fakeTurnResult(req);
-      });
-      const again = await runAgentTurn(t.runtime, {
-        ...spec,
-        target: next,
-        meta: { iteration: 1, slug: "a", step: "implement", round: 2 },
-      });
-
-      expect(again.record.stop).toEqual({ kind: "done" });
-      expect(t.a.calls).toHaveLength(2);
-      expect(t.b.calls).toHaveLength(1);
-    } finally {
-      cleanupFlowRepo(t.repo);
-    }
-  });
-}
-
-function registerRefusalFallbackPart2(): void {
-  it("parks the task refused when every leg refuses", async () => {
-    const t = await tierRuntime({
-      harness: "a",
-      model: "ma",
-      fallbacks: [{ harness: "b", model: "mb" }],
-    });
-    try {
-      t.a.scriptResult(refusal("no from a"));
-      t.b.scriptResult(refusal("no from b"));
-      const file = task("a");
-      await writeTask(t.runtime, file);
-
-      await runTaskSteps(t.runtime, file, ["implement"]);
-      const state = derive(
-        await t.runtime.store.listTasks(),
-        await t.runtime.store.listRecords(),
-        t.runtime.configs.process.flows,
-      ).tasks.a;
-
-      expect(state?.status).toBe("parked");
-      expect(state?.cause).toEqual({ kind: "refused", detail: "no from b" });
-      expect(t.a.calls).toHaveLength(1);
-      expect(t.b.calls).toHaveLength(1);
-    } finally {
-      cleanupFlowRepo(t.repo);
-    }
-  });
-}
-
-function registerRefusalFallbackPart3(): void {
-  it("leaves the implement step unparked when only one leg refuses", async () => {
-    const t = await tierRuntime({
-      harness: "a",
-      model: "ma",
-      fallbacks: [{ harness: "b", model: "mb" }],
-    });
-    try {
-      t.a.scriptResult(refusal());
-      t.b.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "delivered on b" }));
-        return fakeTurnResult(req);
-      });
-      const file = task("a");
-      await writeTask(t.runtime, file);
-
-      await runTaskSteps(t.runtime, file, ["implement"]);
-      const state = derive(
-        await t.runtime.store.listTasks(),
-        await t.runtime.store.listRecords(),
-        t.runtime.configs.process.flows,
-      ).tasks.a;
-
-      expect(state?.status).not.toBe("parked");
-      expect(state?.park).toBeUndefined();
-      expect(state?.cause).toBeUndefined();
-    } finally {
-      cleanupFlowRepo(t.repo);
-    }
-  });
-}
-
-function registerRefusalFallbackPart4(): void {
-  it("keeps the operator stop file authoritative over a refusal fallback", async () => {
-    const t = await tierRuntime({
-      harness: "a",
-      model: "ma",
-      fallbacks: [{ harness: "b", model: "mb" }],
-    });
-    try {
-      t.a.script((req) => {
-        fs.writeFileSync(path.join(t.runtime.paths.goalDir, "STOP"), "stop\n");
-        return fakeTurnResult(req, refusal());
-      });
-      t.b.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "must not run" }));
-        return fakeTurnResult(req);
-      });
-
-      const result = await runAgentTurn(t.runtime, {
-        target: resolveTurn(t.runtime, "implementer", "implementer"),
-        cwd: t.repo.dir,
-        meta: { iteration: 1, slug: "a", step: "implement", round: 1 },
-        vars: implementerVars,
-        expectation: "any",
-      });
-
-      expect(t.b.calls).toHaveLength(0);
-      expect(result.record.stop).toEqual(refusal().stop);
-    } finally {
-      cleanupFlowRepo(t.repo);
-    }
-  });
-}
-
-function registerRefusalFallbackPart5(): void {
-  it("advances only on refusal, not on another non-infra stop", async () => {
-    const stops = [
-      { kind: "cancelled" },
-      { kind: "truncated", cause: "max-tokens" },
-    ] as const;
-    for (const stop of stops) {
-      const t = await tierRuntime({
-        harness: "a",
-        model: "ma",
-        fallbacks: [{ harness: "b", model: "mb" }],
-      });
-      try {
-        t.a.scriptResult({ stop });
-        t.b.script((req, ctx) => {
-          ctx.writeOutcome(outcome({ summary: "must not run" }));
-          return fakeTurnResult(req);
-        });
-
-        const result = await runAgentTurn(t.runtime, {
-          target: resolveTurn(t.runtime, "implementer", "implementer"),
-          cwd: t.repo.dir,
-          meta: { iteration: 1, slug: "a", step: "implement", round: 1 },
-          vars: implementerVars,
-          expectation: "any",
-          repairTurns: 0,
-        });
-
-        expect(t.b.calls).toHaveLength(0);
-        expect(result.record.stop).toEqual(stop);
-      } finally {
-        cleanupFlowRepo(t.repo);
-      }
-    }
-  });
-}
-
 describe("alias fallback tiers", () => {
   registerAliasFallbackTiersPart1();
 
@@ -675,14 +430,4 @@ describe("alias fallback tiers", () => {
   registerAliasFallbackTiersPart8();
 
   registerAliasFallbackTiersPart16();
-
-  registerRefusalFallbackPart1();
-
-  registerRefusalFallbackPart2();
-
-  registerRefusalFallbackPart3();
-
-  registerRefusalFallbackPart4();
-
-  registerRefusalFallbackPart5();
 });
