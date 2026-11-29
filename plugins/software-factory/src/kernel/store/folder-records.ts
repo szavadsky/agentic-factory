@@ -97,23 +97,26 @@ function normalizeOutcome(raw: unknown, recordId: string): RecordedOutcome {
     id: `${recordId}#${index + 1}`,
   }));
   outcome.forward = Array.isArray(outcome.forward) ? outcome.forward : [];
-  outcome.debtClosed = sanitizeEntries(
-    outcome.debtClosed,
-    (entry) => hasNonEmptyString(entry, "id") && typeof entry.reason === "string",
-  );
-  outcome.steerAnswers = sanitizeEntries(
-    outcome.steerAnswers,
-    (entry) =>
-      hasNonEmptyString(entry, "steer") && typeof entry.answer === "string",
-  );
-  outcome.replies = sanitizeEntries(
-    outcome.replies,
-    (entry) =>
-      typeof entry.finding === "number" &&
-      Number.isInteger(entry.finding) &&
-      (entry.finding as number) > 0 &&
-      typeof entry.reply === "string",
-  );
+  if (outcome.debtClosed !== undefined)
+    outcome.debtClosed = sanitizeEntries(
+      outcome.debtClosed,
+      (entry) => hasNonEmptyString(entry, "id") && typeof entry.reason === "string",
+    );
+  if (outcome.steerAnswers !== undefined)
+    outcome.steerAnswers = sanitizeEntries(
+      outcome.steerAnswers,
+      (entry) =>
+        hasNonEmptyString(entry, "steer") && typeof entry.answer === "string",
+    );
+  if (outcome.replies !== undefined)
+    outcome.replies = sanitizeEntries(
+      outcome.replies,
+      (entry) =>
+        typeof entry.finding === "number" &&
+        Number.isInteger(entry.finding) &&
+        (entry.finding as number) > 0 &&
+        typeof entry.reply === "string",
+    );
   outcome.status =
     typeof outcome.status === "string" ? outcome.status : "failed";
   outcome.summary =
