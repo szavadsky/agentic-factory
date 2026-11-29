@@ -1035,3 +1035,11 @@ Landing: merged factory/repair-flaky (befc2a52) into factory-v3 clean; picked .f
 
 M1b-fix NOT yet scoped (plan still says "No tasks yet") — relaunching so the architect scopes the serialization fix from the repro report, then the exit proof.
 
+## 2026-11-29 — repair-flaky i6: stop=iteration-limit, landed 4 (M1b wave half)
+
+Run: pin 394e4dbaa49f, self-parallel.yaml. ~80 records, stop=iteration-limit, 1.6h. Architect (opus) filled M1b-fix: containment-reads-under-lock, checkout-writers-under-lock, status-read-fails-loud, flake-confirm-after-fix (exit proof, bar = every flake), plus pool-cap-wait-deterministic, gate-reap-leftovers, share-probe-helper-rest. Merged 4: gate-reap, share-probe, pool-cap, checkout-writers. Still open 3: containment-reads (ready), status-read + confirm-after-fix (pending). All-zero incidents, waste 0/27. Debt 6, concerns 10 (both down sharply). Cost $14.06 / $7.99 (goal total).
+
+Owner steer filed to inbox (unprocessed, for next launch): factory "not broken"/progressing — architect should either declare emergency repair done or keep only risks very important for normal builds.
+
+Landing: merged factory/repair-flaky (e9110db1) into factory-v3 clean. Gates: 2855 tests 0 fail (468s), typecheck + lint clean.
+
