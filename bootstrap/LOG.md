@@ -1008,3 +1008,11 @@ Rebased each onto factory-v3 tip in file-overlap order, merged --no-ff, then fac
 - test-profile: spike report profiling test durations (merge f468828a).
 
 Branches kept (owner order: never delete). Nothing live (no factory.ts run).
+
+## 2026-11-29 — repair-flaky i3 relaunch: stop=promote, landed 17 to main
+
+Run: pin e7799ffd35f5, self-parallel.yaml. 339 records (00147-00485), stop=promote (exit 3): barrier ready, goal build 280b657f. Merged 17 to goal this segment (mutator merged earlier in the relaunch): refusal-fallback, flake-signal-amend, harden-merge-first-pm, share-tmp-helper-listed, 6 batch-spawn M3c, 2 debloat M3, fix-tmp-repo-tmpdir, flaky-recovery-runner-pinned, split-tier-fallback, share-tmp-helper-kernel-listed; spikes finished (barrier, survey). Pending 4: flake-confirm-all-reds, refusal-drops-session, session-follows-primary (new, from operator affinity steer), suite-time-report-timed. Parks: fix-steer-debounce (refused ToS-FP at 00268 — the refusal-fallback scenario, fix merged but not yet in pin), runner-kill-subtree (containment: files outside worktree, 00453). Friction: 1 merged-gate failure (00411 identity-probe), 4 gate flakes, 1 opencode-free quota fallback (00207); waste 6/131 agent turns. Cost $8.36 harness / $6.58 list.
+
+Landing: merged factory/repair-flaky (280b657f) into factory-v3 clean (merge-base e7799ffd; v3-side probe fix + earlier i3 landings + intent commit composed without conflicts). 236 files, net -3192 lines. Single CheckResult.flaky def, hardened debounce test present. Gates: 2834 tests 0 fail (474s), typecheck + lint clean.
+
+Config (machine-specific, outside repo): perSubscription.claude 1->3 in self-parallel.yaml (active this launch); haiku kept on implementer fallbacks per owner correction 2026-11-29.
