@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import {
   FakeHarness,
@@ -28,23 +27,13 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import {
+  cleanupProbe,
+  makeGateProbe,
+  type GateProbe,
+} from "./multirepo-landing-helpers.js";
 
-interface Probe {
-  dir: string;
-  count: string;
-  marker: string;
-}
-
-function makeProbe(): Probe {
-  const dir = makeTmp("factory-merge-retry-");
-  return {
-    dir,
-    count: path.join(dir, "count"),
-    marker: path.join(dir, "marker"),
-  };
-}
-
-function runs(probe: Probe): number {
+function runs(probe: GateProbe): number {
   try {
     const text = fs.readFileSync(probe.count, "utf8").trim();
     return text === "" ? 0 : text.split("\n").length;
@@ -53,18 +42,14 @@ function runs(probe: Probe): number {
   }
 }
 
-function cleanupProbe(probe: Probe): void {
-  fs.rmSync(probe.dir, { recursive: true, force: true });
-}
-
 const quote = (value: string): string => `'${value}'`;
 
-function greenGate(probe: Probe): string {
+function greenGate(probe: GateProbe): string {
   return `echo run >> ${quote(probe.count)}`;
 }
 
 /** Green on task branch; on merged tree (when `check-merge.txt` exists) red once then green. */
-function flakyMergeGate(probe: Probe): string {
+function flakyMergeGate(probe: GateProbe): string {
   return (
     `if [ -f check-merge.txt ]; then ` +
     `echo run >> ${quote(probe.count)}; ` +
@@ -75,7 +60,7 @@ function flakyMergeGate(probe: Probe): string {
 }
 
 /** Green on task branch; always red on merged tree (when `check-merge.txt` exists). */
-function alwaysRedMergeGate(probe: Probe): string {
+function alwaysRedMergeGate(probe: GateProbe): string {
   return (
     `if [ -f check-merge.txt ]; then ` +
     `echo run >> ${quote(probe.count)}; ` +
@@ -84,7 +69,7 @@ function alwaysRedMergeGate(probe: Probe): string {
 }
 
 /** Green on task branch; times out on merged tree (when `check-merge.txt` exists). */
-function timeoutMergeGate(probe: Probe): string {
+function timeoutMergeGate(probe: GateProbe): string {
   return `if [ -f check-merge.txt ]; then echo run >> ${quote(probe.count)}; sleep 10; fi; exit 0`;
 }
 
@@ -148,8 +133,8 @@ function scriptSimpleImplementAndApprove(harness: FakeHarness): void {
 
 describe("normal-landing merge gate retry", () => {
   it("re-runs a red merge gate once on normal landing and lands with no decide turn when green", async () => {
-    const green = makeProbe();
-    const flaky = makeProbe();
+    const green = makeGateProbe("factory-merge-retry-");
+    const flaky = makeGateProbe("factory-merge-retry-");
     const { repo, goal } = setupFlowRepo({
       gates: [
         { id: "green", command: greenGate(green) },
@@ -205,7 +190,7 @@ describe("normal-landing merge gate retry", () => {
   }, 60_000);
 
   it("reaches normal adjudication when a merge gate stays red twice", async () => {
-    const red = makeProbe();
+    const red = makeGateProbe("factory-merge-retry-");
     const { repo, goal } = setupFlowRepo({
       gates: [{ id: "unit", command: alwaysRedMergeGate(red) }],
     });
@@ -298,7 +283,7 @@ describe("normal-landing merge gate retry", () => {
   }, 60_000);
 
   it("routes a timed-out merge gate to infra-verdict, never to the red-gate retry", async () => {
-    const timedOut = makeProbe();
+    const timedOut = makeGateProbe("factory-merge-retry-");
     const { repo, goalDir, goal } = setupFlowRepo({
       gates: [
         {

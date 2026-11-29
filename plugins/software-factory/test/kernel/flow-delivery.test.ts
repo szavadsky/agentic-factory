@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
@@ -17,21 +16,11 @@ import {
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
-
-interface GateProbe {
-  dir: string;
-  count: string;
-  marker: string;
-}
-
-function makeProbe(): GateProbe {
-  const dir = makeTmp("factory-flake-");
-  return {
-    dir,
-    count: path.join(dir, "count"),
-    marker: path.join(dir, "marker"),
-  };
-}
+import {
+  cleanupProbe,
+  makeGateProbe,
+  type GateProbe,
+} from "./multirepo-landing-helpers.js";
 
 function runs(probe: GateProbe): number {
   try {
@@ -40,10 +29,6 @@ function runs(probe: GateProbe): number {
   } catch {
     return 0;
   }
-}
-
-function cleanupProbe(probe: GateProbe): void {
-  fs.rmSync(probe.dir, { recursive: true, force: true });
 }
 
 const quote = (value: string): string => `'${value}'`;
@@ -66,8 +51,8 @@ function flakyCommand(probe: GateProbe): string {
 async function reRunsRedGateOnceMergesGateFlakePart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
   goal: string,
-  flaky: ReturnType<typeof makeProbe>,
-  green: ReturnType<typeof makeProbe>,
+  flaky: GateProbe,
+  green: GateProbe,
 ) {
   const harness = new FakeHarness({ id: "fake" });
   harness.script((req, ctx) => {
@@ -149,8 +134,8 @@ async function reRunsRedGateOnceMergesGateFlakePart2(
 
 function registerGateFlakeReRunPart1(): void {
   it("re-runs a red gate once and merges with a gate-flake record when the re-run is green", async () => {
-    const green = makeProbe();
-    const flaky = makeProbe();
+    const green = makeGateProbe("factory-flake-");
+    const flaky = makeGateProbe("factory-flake-");
     const { repo, goal } = setupFlowRepo({
       gates: [
         { id: "green", command: greenCommand(green) },

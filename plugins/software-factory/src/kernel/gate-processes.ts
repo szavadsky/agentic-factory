@@ -101,8 +101,10 @@ export async function reapGateProcesses(worktree: string): Promise<void> {
 /**
  * Kills groups with a live process under `worktree` that no live gate here
  * tracks: a gate's own detached children (a runner's `bun test` group) leave
- * the gate group and survive its kill. Tracked groups belong to other running
- * gates and are spared.
+ * the gate group and survive its kill. Only tracked leader groups are spared;
+ * descendants of tracked groups are not exempted. That is safe because gates in
+ * one worktree run sequentially (`runGates`), so an untracked group under the
+ * worktree is never a live sibling gate.
  */
 export async function reapStrayGroups(worktree: string): Promise<void> {
   const absolute = path.resolve(worktree);

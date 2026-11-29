@@ -28,7 +28,7 @@ import {
   failMerge,
   IntegrationMovedError,
   recordMerge,
-  refMove,
+  refMoveAndSync,
   syncCheckout,
 } from "./merge.js";
 import type { MergePlan, MergeSquash } from "./types.js";
@@ -259,7 +259,10 @@ interface RollbackResult {
   conflicts: RefMovePlan[];
 }
 
-/** Moves every landed ref back to its journaled from value, compare-and-swap. */
+/**
+ * Moves every landed ref back to its journaled from value, compare-and-swap,
+ * re-syncing the checkout under the same lock.
+ */
 export async function rollbackRefMoves(
   runtime: KernelRuntime,
   moves: readonly RefMovePlan[],
@@ -277,13 +280,13 @@ export async function rollbackRefMoves(
       result.conflicts.push(move);
       continue;
     }
-    const res = await repoFor(runtime, paths).writeLock.runExclusive(() =>
-      git(paths.repoRoot, ["update-ref", move.ref, move.from, move.to], {
-        allowFail: true,
-      }),
-    );
-    if (res.code === 0) result.rolledBack.push(move);
-    else result.conflicts.push(move);
+    try {
+      await refMoveAndSync(runtime, move.from, move.to, paths);
+      result.rolledBack.push(move);
+    } catch (err) {
+      if (!(err instanceof IntegrationMovedError)) throw err;
+      result.conflicts.push(move);
+    }
   }
   return result;
 }
@@ -431,7 +434,7 @@ async function recoverPlannedCommit(
   if (!already && !movable) return false;
   if (movable) {
     try {
-      await refMove(runtime, commit, head);
+      await refMoveAndSync(runtime, commit, head);
     } catch (err) {
       if (!(err instanceof IntegrationMovedError)) throw err;
       // A failure record parks the task; the stale open record stays inert.
@@ -441,8 +444,9 @@ async function recoverPlannedCommit(
       });
       return true;
     }
+  } else {
+    await syncCheckout(runtime, head);
   }
-  await syncCheckout(runtime, already ? head : commit);
   await recordMerge(runtime, task, iteration, round, {
     ok: true,
     commit,
