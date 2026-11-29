@@ -114,8 +114,9 @@ bun bin/factory.ts status --repo "$REPO" --goal demo --json
   (`started.yaml`, `end.yaml`, `outcome.yaml`, with `<recordsRoot>` defaulting
   to `<worktreeRoot>/.records`) and `<recordsRoot>/<goal>/logs/run-<launch>.log`
   before relaunching, or query records with `factory records`.
-- `factory records [--step <id>] [--role <role>] [--cause <kind>] [--iteration <n>] [--json]`
-  queries those records; YAML by default, `--json` for a JSON array.
+- `factory records [--run-config <file>] [--step <id>] [--role <role>]`
+  `[--cause <kind>] [--iteration <n>] [--json]` queries those records; YAML by
+  default, `--json` for a JSON array.
 - `factory validate [--run-config <file>] [<file>]` checks one
   schema-enforced file with the gate's validators; `factory schemas --out <dir>`
   writes JSON Schemas for editors and the artifact LSP.

@@ -16,10 +16,12 @@ bun bin/factory.ts run       --repo <path> --goal <name> [--run-config <file>] [
                              [--subscription-use N] [--on-infra stop|wait-and-retry]
                              [--stop-file <path>] [--pin-gate-override <reason>]
 bun bin/factory.ts canary    --repo <path> <harness/model> [--bigger]
-bun bin/factory.ts status    --repo <path> --goal <name> [--json | --yaml]
+bun bin/factory.ts status    --repo <path> --goal <name> [--run-config <file>]
+                             [--json | --yaml]
 bun bin/factory.ts stats     --repo <path> [--goal <name>] [--json]
 bun bin/factory.ts clean     --repo <path> --goal <name> [--run-config <path>]
-bun bin/factory.ts records   --repo <path> --goal <name> [--step <id>] [--role <role>]
+bun bin/factory.ts records   --repo <path> --goal <name> [--run-config <file>]
+                             [--step <id>] [--role <role>]
                              [--cause <kind>] [--iteration <n>] [--json]
 bun bin/factory.ts steer     --repo <path> --goal <name> <file | ->
 bun bin/factory.ts validate [--step <id>] [--run-config <file>] [<file>]
@@ -33,14 +35,14 @@ bun bin/factory.ts prompts  --dry-run --repo <path> [--out <dir>]
 | `init` | Writes `.factory/repo.yaml` when missing, creates the goal layout, copies `--intent` to `<goal>/intent.md` or writes a template. Never overwrites an existing intent. |
 | `run` | Loads the three config layers, pre-flights, takes the goal lock, recovers interrupted records and stale worktrees, then alternates boundary consults with task dispatch for the iteration budget. |
 | `canary` | Probes one harness/model combination through the same harness factory as `run` with the trivial and task prompts plus `--bigger`'s architect leg, in an isolated temp directory. Exit 0 pass, 1 fail. |
-| `status` | Derives goal state from task files and records, prints one line per task, every parked cause and the last summary path. Launches nothing. |
+| `status` | Derives goal state from task files and records, prints one line per task, every parked cause and the last summary path. `--run-config` names the run layer whose records root status reads. Launches nothing. |
 | `status --json` | Derives and prints fresh status in `status.json`'s shape from current tasks and records. Launches nothing. |
 | `status --yaml` | Prints the stored snapshot as YAML, deriving it when none exists; `status.schema.json` from `factory schemas` is its published schema. |
 | `stats` | Derives turns, tokens, harness and list cost, unpriced turns and wasted turns per goal. Without `--goal` it reports every goal under the artifact root; `--json` prints the rows as JSON. |
 | `clean` | Removes the goal's disposable worktrees (terminal tasks and the merge scratch), temp files the atomic writers left under its artifact folder, and session runs past `run.sessions.keepRuns`. Unmerged or dirty worktrees stay; a running goal refuses. |
 | `steer` | Writes a steer file into the mailbox inbox atomically. |
 | `validate` | Checks one schema-enforced file with the gate's validators: `tasks/*.md`, `class.yaml`, `outcome.yaml`, `mailbox/holds/*.yaml`, `repo.yaml`, `run.yaml`, `process.yaml`, `infra.yaml`. `--run-config` names the run config explicitly, including one not named `run.yaml`. A repo, process or run file also gets the non-model pre-flight checks (required aliases and chains, unregistered alias, fallback harnesses, quota pools, task types and trivial-flow follow-ups, portability edges, configured executables, writable roots outside the repo) — launches nothing. Exit 0 valid, 1 invalid or unknown kind. |
-| `records` | Queries the append-only step records by `--step`, `--role`, `--cause` kind and `--iteration`; prints YAML or a JSON array with `--json`. Includes an unfinished record whose turn started but did not end. |
+| `records` | Queries the append-only step records by `--step`, `--role`, `--cause` kind and `--iteration`; prints YAML or a JSON array with `--json`. `--run-config` names the run layer whose records root records reads. Includes an unfinished record whose turn started but did not end. |
 | `schemas` | Writes every kernel schema as JSON Schema (`task`, `outcome`, `qa`, `hold`, `class`, `infra`, `repo`, `run`, `process`, `gate`, `status`, `record`) for editors and the artifact LSP. |
 | `variables` | Renders `prompts/VARIABLES.md` from the typed prompt-variable descriptor; the prompt tests fail when the committed file differs from the render. |
 | `prompts --dry-run` | Renders every prompt the loaded config names to stdout, or one file per render under `--out`, so shadows and config edits are visible before a run. |

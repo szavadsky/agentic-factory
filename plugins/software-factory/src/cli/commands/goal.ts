@@ -103,7 +103,7 @@ export async function statusGoal(
   if (opts.json && opts.yaml)
     throw new Error("status takes either --json or --yaml, not both");
   const repoRoot = path.resolve(repo);
-  const configs = loadConfigs(repoRoot);
+  const configs = loadConfigs(repoRoot, { runConfigPath: opts.runConfig });
   const paths = resolveGoalPaths(configs, repoRoot, goal);
   if (!fs.existsSync(paths.goalDir))
     throw new Error(`goal "${goal}" has no directory at ${paths.goalDir}`);

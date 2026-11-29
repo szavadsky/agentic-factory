@@ -1,0 +1,7 @@
+# The saga live proof's process overlay: copy this file to the proof repo's
+# `.factory/process.yaml`. It is the package default except for the hierarchy:
+# depth 2 makes the architect register in `plan.md` live, one subarchitect per
+# epic. The layer is repo-wide, so use a scratch repo or restore the previous
+# overlay after the proof.
+hierarchy:
+  depth: 2

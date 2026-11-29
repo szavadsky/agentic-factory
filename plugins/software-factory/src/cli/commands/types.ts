@@ -40,6 +40,8 @@ export interface StatusOptions {
    * `--yaml` derives only without a stored snapshot.
    */
   priceSource?: PriceSource;
+  /** Names the run layer whose records root status reads. */
+  runConfig?: string;
 }
 
 export type SteerSource = { text: string; source: string };

@@ -189,6 +189,11 @@ operator rule, not owner intent.
 - **Quota rotation** — when a paid pool is exhausted, relaunch with the
   off-subscription run config; revert when it resets. Fallback and rotation
   rules, with the owner's machine as an example: `run-config-example.md`.
+- **Saga live proof** — one live multi-epic launch with `hierarchy.depth: 2`,
+  from the shipped `fixtures/saga/` intent and process overlay. It passes when
+  the top architect registers at least two epics and every registered epic has
+  its own `subarchitect` record; the fixture also smokes the hierarchy on the
+  fake harness first. Run it as [saga-live-proof.md](saga-live-proof.md) says.
 
 ## 9. Pitfalls
 

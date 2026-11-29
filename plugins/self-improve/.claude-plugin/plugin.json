@@ -2,7 +2,7 @@
   "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
   "name": "self-improve",
   "version": "0.1.0",
-  "description": "Self-improvement campaign on the host repository: the operator runbook, the process overlay that puts a previous-run assessment before the architect and rotates an adversarial status review through odd iterations, and the shipped self-build flows the factory runs it with.",
+  "description": "Self-improvement campaign on the host repository: the operator runbook, the process overlay that puts a previous-run assessment before the architect and rotates an adversarial status review through odd iterations, the shipped self-build flows the factory runs it with, and the saga live-proof fixture and runbook.",
   "author": {
     "name": "Vyacheslav Zavadsky"
   },
