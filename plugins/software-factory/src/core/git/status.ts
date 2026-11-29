@@ -1,7 +1,7 @@
 import { git } from "./exec.js";
-import type { StatusEntry } from "./types.js";
+import type { BranchStatus, StatusEntry } from "./types.js";
 
-export type { StatusEntry } from "./types.js";
+export type { BranchStatus, StatusEntry } from "./types.js";
 
 /**
  * Runs `git status --porcelain -z` and parses the NUL-separated output.
@@ -54,6 +54,82 @@ export async function porcelainStatus(
     }
   }
   return entries;
+}
+
+const PATH_FIELD = { "1": 8, "2": 9, u: 10 } as const;
+
+function v2Entry(token: string): StatusEntry | undefined {
+  const kind = token[0];
+  if (kind !== "1" && kind !== "2" && kind !== "u") return undefined;
+  if (token[1] !== " ") return undefined;
+
+  const fields = token.split(" ");
+  const code = (fields[1] ?? "").replace(/\./g, " ");
+  return { code, path: fields.slice(PATH_FIELD[kind]).join(" ") };
+}
+
+function branchOf(
+  oid: string,
+  name: string | undefined,
+): { branch: string; head: string } {
+  const initial = oid === "(initial)";
+  return {
+    branch:
+      initial || name === "(detached)" || name === undefined ? "HEAD" : name,
+    head: initial ? "HEAD" : oid,
+  };
+}
+
+/** Parses `git status --porcelain=v2 -z --branch` output. */
+function parseStatusV2(stdout: string): BranchStatus | undefined {
+  const tokens = stdout.split("\0");
+  const entries: StatusEntry[] = [];
+  let oid: string | undefined;
+  let name: string | undefined;
+
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    if (token === undefined || token === "") continue;
+
+    if (token.startsWith("# branch.oid ")) {
+      oid = token.slice("# branch.oid ".length);
+      continue;
+    }
+    if (token.startsWith("# branch.head ")) {
+      name = token.slice("# branch.head ".length);
+      continue;
+    }
+    if (token.startsWith("? ")) {
+      entries.push({ code: "??", path: token.slice(2) });
+      continue;
+    }
+
+    const entry = v2Entry(token);
+    if (entry === undefined) continue;
+    if (token.startsWith("2 ")) {
+      entry.from = tokens[++i] ?? "";
+    }
+    entries.push(entry);
+  }
+
+  if (oid === undefined) return undefined;
+  return { ...branchOf(oid, name), entries };
+}
+
+/**
+ * One spawn replaces `rev-parse` x2 + status; untracked stays `normal`.
+ */
+export async function branchStatus(
+  wt: string,
+  opts?: { env?: Record<string, string> },
+): Promise<BranchStatus | undefined> {
+  const res = await git(
+    wt,
+    ["status", "--porcelain=v2", "-z", "--branch", "--untracked-files=normal"],
+    { allowFail: true, env: opts?.env },
+  );
+  if (res.code !== 0) return undefined;
+  return parseStatusV2(res.stdout);
 }
 
 /**

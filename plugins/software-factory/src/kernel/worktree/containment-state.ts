@@ -3,8 +3,7 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { git } from "../../core/git/exec.js";
-import { type StatusEntry, porcelainStatus } from "../../core/git/status.js";
+import { type StatusEntry, branchStatus } from "../../core/git/status.js";
 import { isPlanPath } from "../plan-file.js";
 import type {
   Cause,
@@ -35,17 +34,14 @@ export function statusOutsideArtifacts(
 }
 
 export async function worktreeState(dir: string): Promise<WorktreeState> {
-  const branch = await git(dir, ["rev-parse", "--abbrev-ref", "HEAD"], {
-    allowFail: true,
-  });
-  const head = await git(dir, ["rev-parse", "HEAD"], { allowFail: true });
   // `normal` keeps the old collapsed untracked-directory shape while `-z`
   // avoids C-quoting paths with spaces or quotes.
-  const entries = await porcelainStatus(dir, { untracked: "normal" });
+  const status = await branchStatus(dir);
+  if (status === undefined) return { branch: "", head: "", entries: [] };
   return {
-    branch: branch.stdout.trim(),
-    head: head.stdout.trim(),
-    entries,
+    branch: status.branch,
+    head: status.head,
+    entries: status.entries,
   };
 }
 

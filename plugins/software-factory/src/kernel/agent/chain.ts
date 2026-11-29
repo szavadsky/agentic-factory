@@ -1,7 +1,7 @@
 /** Pack measurement, fallback chains and opaque-turn delivery. */
 
 import path from "node:path";
-import { git } from "../../core/git/exec.js";
+import { branchStatus } from "../../core/git/status.js";
 import type {
   PoolLatch,
   ServedUsage,
@@ -248,12 +248,18 @@ interface GitTreeState {
 }
 
 async function gitTreeState(cwd: string): Promise<GitTreeState | undefined> {
-  const [head, status] = await Promise.all([
-    git(cwd, ["rev-parse", "HEAD"], { allowFail: true }),
-    git(cwd, ["status", "--porcelain"], { allowFail: true }),
-  ]);
-  if (head.code !== 0 || status.code !== 0) return undefined;
-  return { head: head.stdout.trim(), status: status.stdout };
+  const state = await branchStatus(cwd);
+  if (state === undefined || state.head === "HEAD") return undefined;
+  return {
+    head: state.head,
+    status: state.entries
+      .map((e) =>
+        e.from === undefined
+          ? `${e.code} ${e.path}`
+          : `${e.code} ${e.from} -> ${e.path}`,
+      )
+      .join("\n"),
+  };
 }
 
 /**
