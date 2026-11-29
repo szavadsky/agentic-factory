@@ -388,10 +388,10 @@ policy the probe uses. Exit: 0 pass, 1 fail.`,
       { option: yaml },
     ],
     description: `Prints the state derived from task files and records, every parked cause, and
-the path of the last iteration summary. --json prints status.json, the kernel's
-machine-readable snapshot written after each agent launch and finish; --yaml
-prints the same snapshot as YAML. status.schema.json, written by \`schemas\`,
-is the snapshot's published schema.`,
+the path of the last iteration summary. --json derives and prints fresh status in
+status.json's shape from current tasks and records; --yaml prints the stored
+snapshot as YAML, derived when none exists. status.schema.json, written by
+\`schemas\`, is the snapshot's published schema.`,
   },
   {
     name: "stats",

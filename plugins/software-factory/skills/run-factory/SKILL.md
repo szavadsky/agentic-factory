@@ -76,9 +76,10 @@ bun bin/factory.ts status --repo "$REPO" --goal demo --json
 
 - `status` — derived goal state, one line per task, every parked cause and the
   last summary path. It launches nothing.
-- `status --json` — prints `status.json`, the snapshot the kernel rewrites
-  after each agent launch and finish; `status --yaml` prints the same snapshot
-  as YAML, and `factory schemas --out <dir>` publishes its schema.
+- `status --json` — derives and prints the fresh status snapshot in
+  `status.json`'s shape without launching anything.
+- `status --yaml` — prints the stored snapshot as YAML, deriving one when none
+  exists; `factory schemas --out <dir>` publishes its schema.
 - `stats` — turns, tokens, harness and list cost, unpriced turns and wasted
   turns per goal; without `--goal` it reports every goal under the artifact
   root, and `--json` gives the rows as JSON.

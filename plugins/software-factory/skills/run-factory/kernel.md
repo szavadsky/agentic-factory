@@ -34,8 +34,8 @@ bun bin/factory.ts prompts  --dry-run --repo <path> [--out <dir>]
 | `run` | Loads the three config layers, pre-flights, takes the goal lock, recovers interrupted records and stale worktrees, then alternates boundary consults with task dispatch for the iteration budget. |
 | `canary` | Probes one harness/model combination through the same harness factory as `run` with the trivial and task prompts plus `--bigger`'s architect leg, in an isolated temp directory. Exit 0 pass, 1 fail. |
 | `status` | Derives goal state from task files and records, prints one line per task, every parked cause and the last summary path. Launches nothing. |
-| `status --json` | Prints `status.json`, the snapshot written after each agent launch and finish. Before the first launch it derives the same document. |
-| `status --yaml` | Prints the same snapshot as YAML. `status.schema.json` (from `factory schemas`) is its published schema. |
+| `status --json` | Derives and prints fresh status in `status.json`'s shape from current tasks and records. Launches nothing. |
+| `status --yaml` | Prints the stored snapshot as YAML, deriving it when none exists; `status.schema.json` from `factory schemas` is its published schema. |
 | `stats` | Derives turns, tokens, harness and list cost, unpriced turns and wasted turns per goal. Without `--goal` it reports every goal under the artifact root; `--json` prints the rows as JSON. |
 | `clean` | Removes the goal's disposable worktrees (terminal tasks and the merge scratch), temp files the atomic writers left under its artifact folder, and session runs past `run.sessions.keepRuns`. Unmerged or dirty worktrees stay; a running goal refuses. |
 | `steer` | Writes a steer file into the mailbox inbox atomically. |
@@ -311,7 +311,7 @@ removed.
 
 - `status.json` and `dashboard.html` sit beside the goal's task files. The
   kernel rewrites both after each agent launch and finish; `status --json`
-  prints the stored snapshot.
+  derives fresh state in the same shape.
 - `dashboard.html` is fully static: the kernel vendors Pico CSS and Chart.js
   under `vendor/` and links them locally; no request leaves disk and every
   value is escaped. It leads with the status paragraph: the newest PM turn's

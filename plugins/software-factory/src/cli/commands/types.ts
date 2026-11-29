@@ -17,7 +17,7 @@ export interface StatusResult {
   state: State;
   lastSummary?: string;
   goalDir: string;
-  /** The status.json text `factory status --json` prints; set when asked. */
+  /** The derived status JSON text `factory status --json` prints; set when asked. */
   statusJson?: string;
   /** The same snapshot as YAML; set when `--yaml` asked for it. */
   statusYaml?: string;
@@ -35,7 +35,10 @@ export interface RecordQuery {
 export interface StatusOptions {
   json?: boolean;
   yaml?: boolean;
-  /** Price cache and fetcher for a snapshot derived before the kernel ever ran. */
+  /**
+   * Price cache and fetcher for a derived snapshot: `--json` always derives;
+   * `--yaml` derives only without a stored snapshot.
+   */
   priceSource?: PriceSource;
 }
 

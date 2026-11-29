@@ -143,17 +143,12 @@ export async function statusGoal(
   };
 }
 
-/**
- * The kernel's stored snapshot, or the same document derived now when no
- * launch has written one: `--json` never answers a missing file with nothing.
- */
+/** Derives the JSON snapshot from current tasks and records, like plain `status`. */
 async function statusTextFor(
   store: ArtifactStore,
   configs: ConfigBundle,
   priceSource: PriceSource | undefined,
 ): Promise<string> {
-  const stored = await readStatus(store);
-  if (stored !== null) return stored;
   return renderStatus(await deriveStatus(store, configs, priceSource));
 }
 

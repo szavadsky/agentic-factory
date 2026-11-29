@@ -398,9 +398,13 @@ async function runsSkillWalkthroughFromFreshPart2(
   expect(
     snapshot.tasks.merged.map((task: { slug: string }) => task.slug),
   ).toEqual(["alpha"]);
-  expect(
-    fs.readFileSync(path.join(goalDir, "status.json"), "utf8").trim(),
-  ).toBe(statusJson.result.out.trim());
+  const {
+    updatedAt: _storedAt,
+    stop: _stop,
+    ...storedDerived
+  } = JSON.parse(fs.readFileSync(path.join(goalDir, "status.json"), "utf8"));
+  const { updatedAt: _jsonAt, ...snapshotDerived } = snapshot;
+  expect(snapshotDerived).toEqual(storedDerived);
   const dashboard = fs.readFileSync(
     path.join(goalDir, "dashboard.html"),
     "utf8",

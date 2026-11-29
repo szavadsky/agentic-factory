@@ -284,8 +284,7 @@ async function initializesSteersRunsReportsClosesPart3(
   expect(status.out).toContain("alpha: merged");
   expect(status.out).toContain("iterations/1/summary.md");
 
-  // The kernel's status.json is the data behind the text view: the same
-  // merged task, the iteration's cost and work, and --json prints it.
+  // status --json derives the same snapshot shape from tasks and records.
   const statusJson = await capturedLog(async () =>
     dispatch(["status", "--repo", repo.dir, "--goal", "demo", "--json"], {
       priceSource: testPriceSource(repo.dir),
@@ -301,9 +300,13 @@ async function initializesSteersRunsReportsClosesPart3(
   ]);
   expect(snapshot.cost.byRole.implementer.turns).toBe(1);
   expect(snapshot.work.byModel["fake-impl"].edits).toBeGreaterThanOrEqual(1);
-  expect(
-    fs.readFileSync(path.join(goalDir, "status.json"), "utf8").trim(),
-  ).toBe(statusJson.out.trim());
+  const {
+    updatedAt: _storedAt,
+    stop: _stop,
+    ...storedDerived
+  } = JSON.parse(fs.readFileSync(path.join(goalDir, "status.json"), "utf8"));
+  const { updatedAt: _jsonAt, ...snapshotDerived } = snapshot;
+  expect(snapshotDerived).toEqual(storedDerived);
 }
 
 async function initializesSteersRunsReportsClosesPart4(
