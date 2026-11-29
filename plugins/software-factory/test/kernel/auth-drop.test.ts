@@ -56,7 +56,8 @@ function runConfig(fallback?: { model: string } | { alias: string }): string {
       ? [`  ${aliasFallback}: { harness: fake, model: fake-front-backup }`]
       : []),
     ...FRONT_ALIASES,
-    "limits: { iterations: 1, concurrency: { overall: 1 } }",
+    "semaphores: [{ name: overall, max: 1 }]",
+    "limits: { iterations: 1, overallSemaphore: overall }",
     "",
   ].join("\n");
 }

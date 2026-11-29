@@ -45,7 +45,6 @@ function lateStepRecords(): {
   const limits: Limits = {
     flows: { late: flowDef },
     iterations: 1,
-    concurrency: { overall: 1, perSubscription: {}, perModel: {} },
     planCheckRounds: 2,
   };
   const done = (seq: number, step: string, round = 1) =>
@@ -192,7 +191,6 @@ function qaChangeRoundRecords(): {
   const limits: Limits = {
     flows: { "qa-late": flowDef },
     iterations: 1,
-    concurrency: { overall: 1, perSubscription: {}, perModel: {} },
     planCheckRounds: 2,
   };
   const done = (seq: number, step: string, round = 1) =>
@@ -337,7 +335,6 @@ function unstartedSiblingRecords(): {
   const limits: Limits = {
     flows: { sibling: flowDef },
     iterations: 1,
-    concurrency: { overall: 1, perSubscription: {}, perModel: {} },
     planCheckRounds: 2,
   };
   const done = (seq: number, step: string, round = 1) =>

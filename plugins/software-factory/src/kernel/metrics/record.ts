@@ -46,6 +46,7 @@ export const DEFAULT_ROLE_BY_STEP: Record<string, string> = {
   architect: "architect",
   planreturn: "architect",
   subarchitect: "subarchitect",
+  subarchitecthost: "architect",
   pm: "pm",
   digest: "digest",
   implement: "implementer",

@@ -1,0 +1,201 @@
+import { describe, expect, it } from "bun:test";
+import fs from "node:fs";
+import path from "node:path";
+import { statusGoal } from "../../src/cli/commands.js";
+import { dispatch } from "../../src/cli/dispatch.js";
+import { DASHBOARD_REL_PATH } from "../../src/kernel/dashboard.js";
+import { STATUS_REL_PATH, writeStatus } from "../../src/kernel/status.js";
+import { createFolderStore } from "../../src/kernel/store.js";
+import type { RecordStart } from "../../src/kernel/types.js";
+import { testPriceSource } from "../helpers/price-source.js";
+import { createTmpRepo } from "../helpers/tmp-repo.js";
+import { task } from "./helpers.js";
+
+const RECORD: RecordStart = {
+  iteration: 1,
+  step: "implement",
+  round: 1,
+  actor: "agent",
+  alias: "implementer",
+  model: { id: "fake" },
+};
+
+describe("status --json derives fresh state", () => {
+  it("ignores a stale status.json on disk and returns the derived state", async () => {
+    const repo = createTmpRepo();
+    try {
+      repo.writeFile(
+        ".factory/repo.yaml",
+        "baseBranch: main\nartifactRoot: .factory/artifacts\n",
+      );
+      const goalDir = path.join(repo.dir, ".factory/artifacts/demo");
+      const store = createFolderStore(goalDir, undefined, {});
+      await store.ensureLayout();
+      await store.writeTask(task("t1", { title: "First task" }));
+
+      // Write an initial snapshot while t1 is open at iteration 0.
+      await writeStatus({
+        store,
+        flows: {},
+        priceSource: testPriceSource(repo.dir),
+      });
+      const staleText = fs.readFileSync(
+        path.join(goalDir, STATUS_REL_PATH),
+        "utf8",
+      );
+      expect(
+        JSON.parse(staleText).tasks.open.map((t: { slug: string }) => t.slug),
+      ).toEqual(["t1"]);
+
+      // Advance tasks and records without rewriting status.json, making it stale.
+      await store.appendRecord(
+        { ...RECORD, slug: "t1", step: "implement" },
+        {
+          ok: true,
+          outcome: {
+            status: "done",
+            summary: "done",
+            concerns: [],
+            forward: [],
+          },
+        },
+      );
+      await store.appendRecord(
+        {
+          ...RECORD,
+          actor: "script",
+          alias: undefined,
+          model: undefined,
+          slug: "t1",
+          step: "merge",
+        },
+        { ok: true, commit: "abc123" },
+      );
+      await store.writeTask(task("t2", { title: "Second task" }));
+
+      const plain = await statusGoal(repo.dir, "demo");
+      expect(plain.state.iteration).toBe(1);
+      expect(plain.state.tasks.t1?.status).toBe("merged");
+      expect(plain.state.tasks.t2?.status).toBe("ready");
+
+      const jsonResult = await statusGoal(repo.dir, "demo", {
+        json: true,
+        priceSource: testPriceSource(repo.dir),
+      });
+      const parsed = JSON.parse(jsonResult.statusJson!);
+      expect(parsed.goal).toBe("demo");
+      expect(parsed.status).toBe(plain.state.goal);
+      expect(parsed.iteration).toBe(plain.state.iteration);
+      expect(parsed.tasks.merged.map((t: { slug: string }) => t.slug)).toEqual([
+        "t1",
+      ]);
+      expect(parsed.tasks.open.map((t: { slug: string }) => t.slug)).toEqual([
+        "t2",
+      ]);
+      expect(parsed.distance.pending).toEqual(["t2"]);
+
+      // CLI dispatch returns the same freshly derived state without rewriting status.json.
+      const originalLog = console.log;
+      const lines: string[] = [];
+      console.log = (...args: unknown[]) =>
+        lines.push(args.map(String).join(" "));
+      let code: number;
+      try {
+        code = await dispatch(
+          ["status", "--repo", repo.dir, "--goal", "demo", "--json"],
+          { priceSource: testPriceSource(repo.dir) },
+        );
+      } finally {
+        console.log = originalLog;
+      }
+      expect(code).toBe(0);
+      const cliParsed = JSON.parse(lines.join("\n"));
+      expect(
+        cliParsed.tasks.merged.map((t: { slug: string }) => t.slug),
+      ).toEqual(["t1"]);
+      expect(cliParsed.tasks.open.map((t: { slug: string }) => t.slug)).toEqual(
+        ["t2"],
+      );
+      expect(fs.readFileSync(path.join(goalDir, STATUS_REL_PATH), "utf8")).toBe(
+        staleText,
+      );
+    } finally {
+      repo.cleanup();
+    }
+  });
+
+  it("derives fresh state even when status.json is missing entirely", async () => {
+    const repo = createTmpRepo();
+    try {
+      repo.writeFile(
+        ".factory/repo.yaml",
+        "baseBranch: main\nartifactRoot: .factory/artifacts\n",
+      );
+      const goalDir = path.join(repo.dir, ".factory/artifacts/demo");
+      const store = createFolderStore(goalDir, undefined, {});
+      await store.ensureLayout();
+      await store.writeTask(task("t1", { title: "Only task" }));
+      await store.appendRecord(
+        { ...RECORD, slug: "t1", step: "implement" },
+        {
+          ok: true,
+          outcome: {
+            status: "done",
+            summary: "done",
+            concerns: [],
+            forward: [],
+          },
+        },
+      );
+
+      expect(fs.existsSync(path.join(goalDir, STATUS_REL_PATH))).toBe(false);
+
+      const plain = await statusGoal(repo.dir, "demo");
+      const jsonResult = await statusGoal(repo.dir, "demo", {
+        json: true,
+        priceSource: testPriceSource(repo.dir),
+      });
+      const parsed = JSON.parse(jsonResult.statusJson!);
+      expect(parsed.status).toBe(plain.state.goal);
+      expect(parsed.iteration).toBe(plain.state.iteration);
+      expect(parsed.tasks.open.map((t: { slug: string }) => t.slug)).toEqual([
+        "t1",
+      ]);
+      expect(parsed.tasks.open[0]?.turns).toBe(1);
+      expect(fs.existsSync(path.join(goalDir, STATUS_REL_PATH))).toBe(false);
+      expect(fs.existsSync(path.join(goalDir, DASHBOARD_REL_PATH))).toBe(false);
+    } finally {
+      repo.cleanup();
+    }
+  });
+
+  it("ignores a corrupt status.json on disk and derives fresh state", async () => {
+    const repo = createTmpRepo();
+    try {
+      repo.writeFile(
+        ".factory/repo.yaml",
+        "baseBranch: main\nartifactRoot: .factory/artifacts\n",
+      );
+      const goalDir = path.join(repo.dir, ".factory/artifacts/demo");
+      const store = createFolderStore(goalDir, undefined, {});
+      await store.ensureLayout();
+      await store.writeTask(task("t1", { title: "Only task" }));
+      fs.writeFileSync(
+        path.join(goalDir, STATUS_REL_PATH),
+        "{not json",
+        "utf8",
+      );
+
+      const jsonResult = await statusGoal(repo.dir, "demo", {
+        json: true,
+        priceSource: testPriceSource(repo.dir),
+      });
+      const parsed = JSON.parse(jsonResult.statusJson!);
+      expect(parsed.tasks.open.map((t: { slug: string }) => t.slug)).toEqual([
+        "t1",
+      ]);
+    } finally {
+      repo.cleanup();
+    }
+  });
+});

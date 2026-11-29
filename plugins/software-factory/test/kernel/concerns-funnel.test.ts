@@ -167,9 +167,7 @@ function registerConcernMarkInvalid(): void {
 function registerConcernOnlyPm(): void {
   it("judges open concerns without parks, forbids task edits, and retries with the concerns contract", async () => {
     const { repo, goal } = setupFlowRepo({
-      limits: {
-        concurrency: { overall: 1, perSubscription: {}, perModel: {} },
-      },
+      limits: {},
     });
     const harness = new FakeHarness({ id: "fake" });
     const runtime = await makeRuntime(repo, goal, { fake: harness });

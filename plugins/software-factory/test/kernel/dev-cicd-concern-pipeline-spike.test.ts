@@ -43,7 +43,8 @@ describe("dev CI/CD concern pipeline and spike dispatch", () => {
   ] as const satisfies readonly DevPipelineOutcome[]) {
     it(`dispatches devPipeline in the raising worktree, starts the spike while the pipeline is open, keeps the in-flight turn, blocks waiting dev turns, and unblocks on "${closingOutcome}"`, async () => {
       const flowRepo = setupFlowRepo({
-        limits: { concurrency: { overall: 2 } },
+        semaphores: [{ name: "overall", max: 2 }],
+        limits: { overallSemaphore: "overall" },
       });
       reposToClean.push(flowRepo.repo);
       const { repo, goal } = flowRepo;

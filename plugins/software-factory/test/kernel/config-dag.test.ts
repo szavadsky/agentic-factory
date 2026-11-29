@@ -329,7 +329,6 @@ function records(): {
   const limits: Limits = {
     flows: { "draft-polish-critique": flowDef },
     iterations: 1,
-    concurrency: { overall: 1, perSubscription: {}, perModel: {} },
     planCheckRounds: 2,
   };
   return {

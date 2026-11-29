@@ -14,6 +14,7 @@ import { hasStopFile } from "./launch-bounds.js";
 import {
   answerFromStoredRoute,
   collectSteerRoutes,
+  isBoundarySteer,
   readHolds,
   type Steer,
   scanInbox,
@@ -209,20 +210,29 @@ export async function pollSteers(
     return { hold, steerTurn: false };
   }
   // A steer with a committed route was claimed already: the record is its
-  // claim token, so a later pass never runs a second PM turn for it.
+  // claim token, so a later pass never runs a second PM turn for it. Boundary
+  // steers stay unprocessed in the inbox until the next consult.
   const routed = collectSteerRoutes([...records]);
-  const candidates = steers.filter((steer) => !routed.has(steer.id));
+  const candidates = steers.filter(
+    (steer) => !routed.has(steer.id) && !isBoundarySteer(steer),
+  );
   // The batch claims only once its debounce has held; the watch's clocks
-  // decide, and a routed steer never holds it open.
+  // decide, and a routed or boundary steer never holds it open.
   const batch = watch.batch(candidates);
   if (batch.pending === 0) return { hold, steerTurn: false };
   if (batch.waitMs > 0) return { hold, steerTurn: false, heldMs: batch.waitMs };
   const claim = claimSteers(state, candidates);
   if (claim.length === 0) return { hold, steerTurn: false };
   const holdError = await runSteerBatch(state, snapshot, tasks, claim);
+  // An urgent steer that arrived while the PM turn ran must start the drain
+  // immediately before the wave admits new work.
+  const after = await scanInbox(state.runtime.store, { settleMs: 0 });
+  const afterPending = new Set(after.map((steer) => steer.id));
+  const afterUrgent = after.find((steer) => steer.urgent)?.id;
   return {
-    hold: activeHolds(state.holds, pending, openConcerns),
+    hold: activeHolds(state.holds, afterPending, openConcerns),
     steerTurn: true,
+    ...(afterUrgent ? { urgent: afterUrgent } : {}),
     ...(holdError ? { error: holdError } : {}),
   };
 }

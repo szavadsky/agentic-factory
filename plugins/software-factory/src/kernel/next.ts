@@ -135,7 +135,7 @@ function priority(
  * Pure dispatch decision. Actions order merge-side work first, so a fresh
  * implement turn opens only when none is dispatchable, then started work first
  * and, among unstarted work, the task unblocking the most dependents; the
- * dispatcher admits them against concurrency and drain limits and re-derives
+ * dispatcher admits them against semaphores and drain limits and re-derives
  * after every record. `running` guards against dispatching a task twice.
  */
 export function next(

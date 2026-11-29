@@ -3,6 +3,7 @@
 export type { Hold, Steer } from "./mailbox/types.js";
 export {
   holdFileSchema,
+  isBoundarySteer,
   markProcessed,
   postSteer,
   scanInbox,

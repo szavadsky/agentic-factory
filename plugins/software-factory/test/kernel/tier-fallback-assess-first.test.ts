@@ -45,7 +45,8 @@ async function tierRuntime(implementer: AliasSpec): Promise<{
   b: FakeHarness;
 }> {
   const { repo, goal } = setupFlowRepo({
-    limits: { concurrency: { overall: 2 } },
+    semaphores: [{ name: "overall", max: 2 }],
+    limits: { overallSemaphore: "overall" },
     aliases: { ...BASE_ALIASES, implementer },
   });
   const a = new FakeHarness({ id: "a" });

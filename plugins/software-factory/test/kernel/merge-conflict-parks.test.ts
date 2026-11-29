@@ -65,8 +65,16 @@ const aliases = {
   "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
 };
 
-function gatedRepo(limits: Record<string, unknown> = {}) {
-  return setupFlowRepo({ aliases, process: gatedResolveFlow, limits });
+function gatedRepo(
+  limits: Record<string, unknown> = {},
+  semaphores?: { name: string; max: number }[],
+) {
+  return setupFlowRepo({
+    aliases,
+    process: gatedResolveFlow,
+    limits,
+    ...(semaphores ? { semaphores } : {}),
+  });
 }
 
 /** Another task's merge lands on the integration head before this task starts. */
@@ -386,7 +394,9 @@ function registerParksWithSteward(): void {
 
 function registerRoutesOnlyTheConflict(): void {
   it("routes only the conflicted task of a wave to the steward", async () => {
-    const { repo, goal } = gatedRepo({ concurrency: { overall: 2 } });
+    const { repo, goal } = gatedRepo({ overallSemaphore: "overall" }, [
+      { name: "overall", max: 2 },
+    ]);
     const checkout = goalCheckout(repo, goal);
     try {
       const { scope, records } = await routesOnlyTheConflictPart1(

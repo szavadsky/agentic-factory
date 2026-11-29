@@ -308,9 +308,7 @@ async function rePresentsUnansweredSteerThenPart3(
 
 function registerMidRunSteerHoldsPart3(): void {
   it("re-presents an unanswered steer, then expires its hold with a concern", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const scope1 = await rePresentsUnansweredSteerThenPart1(repo, goal);
       await rePresentsUnansweredSteerThenPart2(scope1);
@@ -321,9 +319,7 @@ function registerMidRunSteerHoldsPart3(): void {
   }, 60_000);
 
   it("expires an unanswered steer whose id contains a quote", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const scope1 = await expiresUnansweredSteerWhoseIdPart1(repo, goal);
       await expiresUnansweredSteerWhoseIdPart2(scope1);
@@ -333,9 +329,7 @@ function registerMidRunSteerHoldsPart3(): void {
   }, 60_000);
 
   it("answers a steer file named with spaces or a colon and deletes its hold", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const scope1 = await answersSteerFileNamedSpacesOrColonPart1(repo, goal);
       await answersSteerFileNamedSpacesOrColonPart2(scope1);
@@ -347,9 +341,7 @@ function registerMidRunSteerHoldsPart3(): void {
 
 function registerMidRunSteerHoldsPart4(): void {
   it("tracks unanswered steers by record data, not cause text", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, goal, { fake: harness });

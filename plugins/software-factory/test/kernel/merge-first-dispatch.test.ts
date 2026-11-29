@@ -191,7 +191,7 @@ async function seedReadyMerge(
  */
 async function servesMergeSideWorkBeforeFreshTurns(): Promise<void> {
   const { repo, goal } = setupFlowRepo({
-    limits: { concurrency: { overall: 1 } },
+    limits: {},
   });
   try {
     const harness = new FakeHarness({ id: "fake" });

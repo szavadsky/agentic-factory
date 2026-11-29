@@ -382,9 +382,7 @@ describe("empty diff", () => {
 
 describe("continuation carry", () => {
   it("lands a no-change first turn carrying kept work past checks to review", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const scope1 = await landsNoChangeFirstTurnCarryingKeptPart1_1(
         repo,
@@ -397,9 +395,7 @@ describe("continuation carry", () => {
   }, 60_000);
 
   it("lands a no-change first turn carrying kept work past checks to merge on just-implement", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const scope1 = await landsNoChangeFirstTurnCarryingKeptPart1(repo, goal);
       await landsNoChangeFirstTurnCarryingKeptPart2(scope1);

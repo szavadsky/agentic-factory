@@ -60,7 +60,6 @@ async function scopeCtx(live: boolean): Promise<ScopeCtx> {
   const { repo, goal } = setupFlowRepo({
     process: { hierarchy: { depth: 2 } },
     limits: {
-      concurrency: { overall: 1 },
       steerDebounceSeconds: DEBOUNCE_SECONDS,
     },
   });

@@ -152,6 +152,8 @@ const RUNTIME_PROMPTS: Record<string, string> = {
     "dispatched directly by CLI bootstrap without LiquidJS or node_modules",
   decider:
     "the kernel decide turn renders it on a signal; no flow step or config key names it",
+  "subarchitect-host":
+    "the steering hierarchy's post-outcome host turn renders it dynamically on a steer-capable harness",
 };
 
 /** Matches Liquid includes: `{% include 'name' %}` (either quote, `-` trims allowed). */

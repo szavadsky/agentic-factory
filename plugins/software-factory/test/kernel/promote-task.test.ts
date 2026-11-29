@@ -62,7 +62,8 @@ function writesAfterMerge(
  */
 async function readyPromoteWave(): Promise<PromoteWave> {
   const { repo, goal } = setupFlowRepo({
-    limits: { concurrency: { overall: 2 } },
+    semaphores: [{ name: "overall", max: 2 }],
+    limits: { overallSemaphore: "overall" },
   });
   const harness = new FakeHarness({ id: "fake" });
   const held: { runtime?: Awaited<ReturnType<typeof makeRuntime>> } = {};

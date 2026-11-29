@@ -22,9 +22,7 @@ import {
 
 function stallSetup() {
   const { repo, goal } = setupFlowRepo({
-    limits: {
-      concurrency: { overall: 1, perSubscription: {}, perModel: {} },
-    },
+    limits: {},
   });
   const harness = withKernelRoleFallbacks(new FakeHarness({ id: "fake" }));
   return { repo, goal, harness };
@@ -34,9 +32,7 @@ const ALPHA_BODY = "Write alpha.txt.\nDone when: alpha.txt holds alpha.";
 
 async function stallFixture(slugs: string[]) {
   const { repo, goal } = setupFlowRepo({
-    limits: {
-      concurrency: { overall: 1, perSubscription: {}, perModel: {} },
-    },
+    limits: {},
   });
   const harness = withKernelRoleFallbacks(new FakeHarness({ id: "fake" }));
   const runtime = await makeRuntime(repo, goal, { fake: harness });

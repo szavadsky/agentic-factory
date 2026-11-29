@@ -65,7 +65,7 @@ function effortNotFoundStop(req: TurnRequest) {
 
 async function resumedRoundSameLaunchKeepsSessionHarness(): Promise<void> {
   const { repo, goal } = setupFlowRepo({
-    limits: { concurrency: { overall: 1 } },
+    limits: {},
     aliases: ALIASES,
   });
   try {
@@ -173,7 +173,7 @@ async function resumedRoundSameLaunchKeepsSessionHarness(): Promise<void> {
 
 async function resumedRoundAcrossFreshLaunch(): Promise<void> {
   const { repo, goal } = setupFlowRepo({
-    limits: { concurrency: { overall: 1 } },
+    limits: {},
     aliases: ALIASES,
   });
   try {
@@ -251,7 +251,8 @@ async function resumedRoundAcrossFreshLaunch(): Promise<void> {
 
 async function preResolvedTargetKeepsSessionAfterConcurrentLatch(): Promise<void> {
   const { repo, goal } = setupFlowRepo({
-    limits: { concurrency: { overall: 2 } },
+    semaphores: [{ name: "overall", max: 2 }],
+    limits: { overallSemaphore: "overall" },
     aliases: ALIASES,
   });
   try {

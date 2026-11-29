@@ -260,7 +260,6 @@ function registerParkRecoveryInsideTheRunningIterationPart1(): void {
       process,
       aliases,
       gates: [{ id: "ready", command: "test ! -f beta-red.txt" }],
-      limits: { concurrency: { overall: 1 } },
       parkRoutes: {
         gates: {
           action: "amend",
@@ -396,7 +395,6 @@ function expectSecondAmendRefused(
 function registerParkRecoveryInsideTheRunningIterationPart2(): void {
   it("refuses a second amend of one slug in an iteration and leaves the park", async () => {
     const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
       parkRoutes: {
         gates: {
           action: "amend",
@@ -440,9 +438,7 @@ function registerParkRecoveryInsideTheRunningIterationPart2(): void {
 /** Scripts beta's failed turn and its amended turn that settles the moved head. */
 function registerParkRecoveryInsideTheRunningIterationPart3(): void {
   it("merges a moved head into an amended kept branch on its first turn and resolves it there", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, goal, { fake: harness });

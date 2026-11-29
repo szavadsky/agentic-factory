@@ -298,12 +298,11 @@ export const CHECK_HANDOFF_DEFAULTS = {
 /** Default author used by prompt renders. */
 export const DEFAULT_PROMPT_AUTHOR = "implementer";
 /**
- * A render that knows no hierarchy: depth 1, no steered subarchitects and no
- * saga reminder. The hierarchy turns and the dry-run supply their own blocks.
+ * A render that knows no hierarchy: depth 1 and no saga reminder. The hierarchy
+ * turns and the dry-run supply their own blocks.
  */
 const HIERARCHY_DEFAULTS = {
   depth: "1",
-  subarchitect_block: "",
   saga_reminder: "",
 } as const;
 /**

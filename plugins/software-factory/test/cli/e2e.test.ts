@@ -55,7 +55,7 @@ function runYaml(repo: TmpRepo): string {
     "  intent: { harness: fake, model: fake-intent }",
     "  plan-reviewer: { harness: fake, model: fake-plan-review }",
     "  pack-preparer: { harness: fake, model: fake-pack-prep }",
-    "limits: { iterations: 1, concurrency: { overall: 1 } }",
+    "limits: { iterations: 1 }",
     `worktreeRoot: ../${base}-wt`,
     `sessions: { dir: ../${base}-sessions, keepRuns: 2, retention: short }`,
     "",
@@ -228,7 +228,7 @@ async function initializesSteersRunsReportsClosesPart2(
   // The operator declares the repo's gates; init only writes the empty shape.
   const repoConfigPath = path.join(repo.dir, ".factory/repo.yaml");
   const repoConfig = yaml.parse(fs.readFileSync(repoConfigPath, "utf8"));
-  repoConfig.gates = [{ id: "alpha", command: "true", serial: [] }];
+  repoConfig.gates = [{ id: "alpha", command: "true" }];
   fs.writeFileSync(repoConfigPath, yaml.stringify(repoConfig));
   expect(
     await dispatch([
@@ -284,8 +284,7 @@ async function initializesSteersRunsReportsClosesPart3(
   expect(status.out).toContain("alpha: merged");
   expect(status.out).toContain("iterations/1/summary.md");
 
-  // The kernel's status.json is the data behind the text view: the same
-  // merged task, the iteration's cost and work, and --json prints it.
+  // status --json derives the same snapshot shape from tasks and records.
   const statusJson = await capturedLog(async () =>
     dispatch(["status", "--repo", repo.dir, "--goal", "demo", "--json"], {
       priceSource: testPriceSource(repo.dir),
@@ -301,9 +300,13 @@ async function initializesSteersRunsReportsClosesPart3(
   ]);
   expect(snapshot.cost.byRole.implementer.turns).toBe(1);
   expect(snapshot.work.byModel["fake-impl"].edits).toBeGreaterThanOrEqual(1);
-  expect(
-    fs.readFileSync(path.join(goalDir, "status.json"), "utf8").trim(),
-  ).toBe(statusJson.out.trim());
+  const {
+    updatedAt: _storedAt,
+    stop: _stop,
+    ...storedDerived
+  } = JSON.parse(fs.readFileSync(path.join(goalDir, "status.json"), "utf8"));
+  const { updatedAt: _jsonAt, ...snapshotDerived } = snapshot;
+  expect(snapshotDerived).toEqual(storedDerived);
 }
 
 async function initializesSteersRunsReportsClosesPart4(

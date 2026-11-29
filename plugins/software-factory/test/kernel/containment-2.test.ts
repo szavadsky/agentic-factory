@@ -89,7 +89,8 @@ function scriptSpanningMergeReviewTurns(harness: FakeHarness): void {
 function registerAgentContainmentPart10(): void {
   it("merges a task whose turn spans another task's merge of the shared checkout", async () => {
     const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 2 } },
+      semaphores: [{ name: "overall", max: 2 }],
+      limits: { overallSemaphore: "overall" },
     });
     try {
       const checkout = goalCheckout(repo, goal);

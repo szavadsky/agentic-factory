@@ -39,7 +39,8 @@ describe("advisory merge gates", () => {
     // The red gate is gating: only the task's advisory flag can let it land.
     const { repo, goal } = setupFlowRepo({
       gates: [{ id: "unit", command: "test -f fixed.txt" }],
-      limits: { concurrency: { overall: 2 } },
+      semaphores: [{ name: "overall", max: 2 }],
+      limits: { overallSemaphore: "overall" },
     });
     try {
       const harness = new FakeHarness({ id: "fake" });

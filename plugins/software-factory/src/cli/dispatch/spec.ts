@@ -398,14 +398,15 @@ policy the probe uses. Exit: 0 pass, 1 fail.`,
     options: [
       { option: repo, required: true },
       { option: goal, required: true },
+      { option: runConfig },
       { option: json },
       { option: yaml },
     ],
     description: `Prints the state derived from task files and records, every parked cause, and
-the path of the last iteration summary. --json prints status.json, the kernel's
-machine-readable snapshot written after each agent launch and finish; --yaml
-prints the same snapshot as YAML. status.schema.json, written by \`schemas\`,
-is the snapshot's published schema.`,
+the path of the last iteration summary. --json derives and prints fresh status in
+status.json's shape from current tasks and records; --yaml prints the stored
+snapshot as YAML, derived when none exists. status.schema.json, written by
+\`schemas\`, is the snapshot's published schema.`,
   },
   {
     name: "stats",
@@ -438,6 +439,7 @@ as does a worktree with uncommitted work. Refuses while the goal is running.`,
     options: [
       { option: repo, required: true },
       { option: goal, required: true },
+      { option: runConfig },
       { option: step },
       { option: role },
       { option: cause },
@@ -471,7 +473,7 @@ Output is YAML; --json prints a JSON array. Exit: 0 printed, 1 error.`,
     positionals: "<file | ->",
     description: `Atomically drops the file (or stdin) into mailbox/inbox. The architect reads it
 at the next iteration boundary and answers in mailbox/outbox. A leading
-\`urgent: true\` frontmatter block ends the current iteration early instead.`,
+\`urgent: true\` frontmatter block ends the current iteration early instead; \`at: boundary\` (or asking to wait for the boundary) holds it unprocessed until the next consult.`,
   },
   {
     name: "validate",

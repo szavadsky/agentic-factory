@@ -40,7 +40,6 @@ function reversedRecords(): {
   const limits: Limits = {
     flows: { reversed: flowDef },
     iterations: 1,
-    concurrency: { overall: 1, perSubscription: {}, perModel: {} },
     planCheckRounds: 2,
   };
   return {
@@ -218,7 +217,6 @@ function stepAfterAcceptanceRecords(): {
   const limits: Limits = {
     flows: { step: flowDef },
     iterations: 1,
-    concurrency: { overall: 1, perSubscription: {}, perModel: {} },
     planCheckRounds: 2,
   };
   const done = (seq: number, step: string) =>
@@ -272,7 +270,6 @@ function workAfterAcceptanceRecords(): {
   const limits: Limits = {
     flows: { gate: flowDef },
     iterations: 1,
-    concurrency: { overall: 1, perSubscription: {}, perModel: {} },
     planCheckRounds: 2,
   };
   return {
@@ -387,7 +384,6 @@ function changeRoundScopeRecords(): {
   const limits: Limits = {
     flows: { scope: flowDef },
     iterations: 1,
-    concurrency: { overall: 1, perSubscription: {}, perModel: {} },
     planCheckRounds: 2,
   };
   const done = (seq: number, step: string, round = 1) =>

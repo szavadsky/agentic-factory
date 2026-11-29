@@ -38,7 +38,6 @@ function testScriptExitsNonZero() {
       const gate = {
         id: "script-lint",
         command: "echo 'lint error: missing semicolon in file.txt'; exit 2",
-        serial: [],
       };
       const [run] = await runGates(runtimeWith(root, [gate]), root);
       expect(run!.name).toBe("script-lint");
@@ -64,7 +63,6 @@ function testScriptKilledByTimeout() {
         id: "script-slow",
         command: "sleep 5",
         timeoutSec: 0.2,
-        serial: [],
       };
       const [run] = await runGates(runtimeWith(root, [gate]), root);
       expect(run!.name).toBe("script-slow");
@@ -86,7 +84,7 @@ function testScriptWithNoOutput() {
   it("script with no output: pass with an empty tail", async () => {
     const root = makeTmp("gate-noop-pass-");
     try {
-      const gate = { id: "script-silent-pass", command: "true", serial: [] };
+      const gate = { id: "script-silent-pass", command: "true" };
       const [run] = await runGates(runtimeWith(root, [gate]), root);
       expect(run!.name).toBe("script-silent-pass");
       expect(run!.ok).toBe(true);
@@ -101,7 +99,7 @@ function testScriptWithNoOutput() {
   it("script with no output: fail with an empty tail", async () => {
     const root = makeTmp("gate-noop-fail-");
     try {
-      const gate = { id: "script-silent-fail", command: "false", serial: [] };
+      const gate = { id: "script-silent-fail", command: "false" };
       const [run] = await runGates(runtimeWith(root, [gate]), root);
       expect(run!.name).toBe("script-silent-fail");
       expect(run!.ok).toBe(false);
@@ -122,7 +120,6 @@ function testLogRegexGates() {
         id: "cargo-gate",
         command:
           "echo 'test tests::alpha ... ok\ntest tests::beta ... FAILED'; exit 101",
-        serial: [],
         format: {
           regex: [
             {

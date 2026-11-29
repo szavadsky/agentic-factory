@@ -20,7 +20,6 @@ import { formatCause } from "../../src/kernel/cause.js";
 describe("KERNEL0 scenario 2 — last-call review decisions", () => {
   it("parks a last-call reject, leaves its dependent pending and merges an independent task", async () => {
     const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
       process: {
         flows: {
           "implement-review": {

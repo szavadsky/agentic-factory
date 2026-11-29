@@ -128,9 +128,7 @@ async function leavesTaskAloneWhenSteerIdEqualsPart2(
 
 function registerMidRunSteerHoldsPart5(): void {
   it("answers two different steers that carry identical text", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, goal, { fake: harness });
@@ -188,9 +186,7 @@ function registerMidRunSteerHoldsPart5(): void {
 
 function registerMidRunSteerHoldsPart6(): void {
   it("leaves a task alone when a steer id equals its slug", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const scope1 = await leavesTaskAloneWhenSteerIdEqualsPart1(repo, goal);
       await leavesTaskAloneWhenSteerIdEqualsPart2(scope1);

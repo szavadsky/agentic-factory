@@ -96,6 +96,7 @@ export function promptNamesForConfig(configs: ConfigBundle): string[] {
   names.add("rescue-turn");
   names.add("architect-subarchitects");
   names.add("subarchitect-agent");
+  names.add("subarchitect-host");
   names.add("bootstrap-assignment");
   names.add("digest-steer");
   names.add("gate-last-call");
@@ -357,23 +358,6 @@ function sampleVars(
   };
 }
 
-/**
- * The architect turn's launch block, when the sample is a depth-2 steering
- * harness. An empty block is the depth-1 sample and every harness that cannot
- * steer: the script runs their epic consults as separate turns.
- */
-function subarchitectBlock(
-  library: ReturnType<typeof loadPrompts>,
-  vars: Record<string, string>,
-): string {
-  if (vars.depth !== "2" || vars.subagents !== "steer") return "";
-  const block = library.render("architect-subarchitects", {
-    subarchitects: vars.subarchitects ?? "",
-    subagents: "steer",
-  });
-  return `${block}\n`;
-}
-
 /** Renders every configured prompt with representative turn values. */
 export function dryRunPrompts(
   configs: ConfigBundle,
@@ -385,7 +369,6 @@ export function dryRunPrompts(
     repo: configs.repo,
   });
   const vars = sampleVars(configs, repoRoot, library);
-  const block = subarchitectBlock(library, vars);
   const repairAsks = repairPromptNames(configs);
   return promptNamesForConfig(configs).map((name) => {
     const promptVars: Record<string, string> = { ...vars };
@@ -394,7 +377,6 @@ export function dryRunPrompts(
         promptVars[placeholder] = `dry-run ${placeholder}`;
       }
     }
-    if (name === "architect") promptVars.subarchitect_block = block;
     if (repairAsks.has(name)) promptVars.findings = SAMPLE_OUTCOME_FINDING;
     if (name === "architect-repair") {
       promptVars.role = "architect";

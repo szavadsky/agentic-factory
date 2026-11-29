@@ -99,7 +99,7 @@ function registerMidRunSteerHoldsPart1(): void {
   it("does not claim a fresh steer that is still growing across the settle interval", async () => {
     const { repo, goal } = setupFlowRepo({
       // The settle window must outlast the writer's cadence.
-      limits: { concurrency: { overall: 1 }, steerDebounceSeconds: 0.02 },
+      limits: { steerDebounceSeconds: 0.02 },
     });
     try {
       const harness = new FakeHarness({ id: "fake" });
@@ -124,9 +124,7 @@ function registerMidRunSteerHoldsPart1(): void {
 
 function registerMidRunSteerHoldsPart2(): void {
   it("ignores a malformed hold left in the mailbox, leaves it for the launch sweep, and dispatches normally", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, goal, { fake: harness });

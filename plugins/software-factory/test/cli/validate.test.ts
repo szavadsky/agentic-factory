@@ -383,17 +383,14 @@ function registerFactoryValidateCrossLayerReferences(): void {
   );
 
   it(
-    "reports a missing quota pool class",
+    "reports an undeclared semaphore reference",
     withTmp(async (root) => {
-      const config = validRunConfig().replace(
-        "implementer: { harness: omp, model: implementer-model }",
-        "implementer: { harness: omp, model: implementer-model, subscription: ghost-pool }",
-      );
+      const config = `${validRunConfig()}limits: { overallSemaphore: ghost-sem }\n`;
       const file = writeFile(root, "run.yaml", config);
       const result = await runValidate(file);
       expect(result.code).toBe(1);
       expect(result.err).toContain(
-        `aliases.implementer.subscription: subscription "ghost-pool" names no limits.concurrency.perSubscription pool`,
+        'limits.overallSemaphore: no semaphore named "ghost-sem" is declared in any layer',
       );
       expect(result.err).toContain(file);
     }),

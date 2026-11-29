@@ -133,7 +133,6 @@ describe("gate runtime extraction", () => {
       const ctrfGate = {
         id: "tests",
         command: "mkdir -p reports && cp ctrf.json reports/ctrf.json",
-        serial: [],
         format: { ctrf: "reports/ctrf.json" },
       };
       const [checkA] = await runGates(gateRuntime(rootA, [ctrfGate]), rootA);
@@ -152,7 +151,6 @@ describe("gate runtime extraction", () => {
       const junitGate = {
         id: "tests",
         command: 'mkdir -p reports && cp junit.xml "$FACTORY_JUNIT_PATH"',
-        serial: [],
         format: { junit: "reports/junit.xml" },
       };
       const [checkB] = await runGates(gateRuntime(rootB, [junitGate]), rootB);

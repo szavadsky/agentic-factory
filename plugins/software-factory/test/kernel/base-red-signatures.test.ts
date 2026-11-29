@@ -212,7 +212,6 @@ function registerInheritedRedIsMatchedPerSignatureNotPerGatePart3(): void {
       const baseGate = {
         id: "suite",
         command: 'echo "FAIL alpha::one [0.10ms]"; exit 1',
-        serial: [],
         format: {
           regex: [{ pattern: "^FAIL (?<rule>\\S+)", tool: "custom" }],
         },

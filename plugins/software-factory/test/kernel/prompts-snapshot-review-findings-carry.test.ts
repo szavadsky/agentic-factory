@@ -59,7 +59,6 @@ const ROLES: Record<string, Record<string, string>> = {
     task_types: TEST_TASK_TYPES_VAR,
     tiers: TIERS,
     depth: "2",
-    subarchitect_block: "",
     saga_reminder: "",
   },
   subarchitect: {

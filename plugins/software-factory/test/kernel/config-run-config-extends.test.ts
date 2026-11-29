@@ -27,7 +27,8 @@ function mergesBaseChainLetsOverlayChangePart1(
       "harnesses:",
       "  fake: { binary: fake, compaction: { enabled: true } }",
       "priceIds: { base/model: catalog/model }",
-      "limits: { iterations: 4, concurrency: { overall: 5 } }",
+      "semaphores: [{ name: overall, max: 5 }]",
+      "limits: { iterations: 4, overallSemaphore: overall }",
       "sessions: { dir: ~/sessions, keepRuns: 7, retention: long }",
       "worktreeRoot: ../wt",
       "",
@@ -67,7 +68,7 @@ function mergesBaseChainLetsOverlayChangePart2(
   const { configs, root } = scope;
   expect(configs.run.limits).toMatchObject({
     iterations: 4,
-    concurrency: { overall: 5 },
+    overallSemaphore: "overall",
   });
   expect(configs.run.sessions).toEqual({
     dir: "~/sessions",
@@ -270,4 +271,66 @@ describe("run-config extends", () => {
   runConfigExtendsPart4(scope1);
   runConfigExtendsPart5(scope1);
   runConfigExtendsPart6(scope1);
+  runConfigExtendsPart7(scope1);
 });
+
+function runConfigExtendsPart7(
+  scope: ReturnType<typeof runConfigExtendsPart1>,
+) {
+  const { write } = scope;
+  it("inherits semaphore declarations down the chain and refuses a repeat", () => {
+    const root = tmpRepo();
+    write(
+      root,
+      ".factory/base.yaml",
+      [
+        "semaphores:",
+        "  - { name: overall, max: 2 }",
+        "limits: { iterations: 1, overallSemaphore: overall }",
+        "",
+      ].join("\n"),
+    );
+    write(
+      root,
+      ".factory/run.yaml",
+      [
+        "extends: base.yaml",
+        "semaphores:",
+        "  - { name: pool, max: 1 }",
+        "",
+      ].join("\n"),
+    );
+
+    expect(loadConfigs(root).run.semaphores).toEqual([
+      { name: "overall", max: 2 },
+      { name: "pool", max: 1 },
+    ]);
+
+    write(
+      root,
+      ".factory/run.yaml",
+      [
+        "extends: base.yaml",
+        "semaphores:",
+        "  - { name: overall, max: 2 }",
+        "",
+      ].join("\n"),
+    );
+    let error: unknown;
+    try {
+      loadConfigs(root);
+    } catch (err) {
+      error = err;
+    }
+    expect(error).toBeInstanceOf(ConfigError);
+    expect((error as ConfigError).findings).toContainEqual(
+      expect.objectContaining({
+        file: path.join(root, ".factory/run.yaml"),
+        message: expect.stringContaining(
+          'semaphore "overall" is declared twice',
+        ),
+      }),
+    );
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+}

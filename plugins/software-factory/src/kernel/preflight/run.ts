@@ -44,6 +44,7 @@ async function checkRepoBase(
 ): Promise<BaselineResult | undefined> {
   const target = await resolveGoalFollowTarget(
     repo.repoRoot,
+    repo.goalCheckout,
     repo.integrationBranch,
     configs.repo.baseBranch,
   );

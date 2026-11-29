@@ -111,7 +111,6 @@ Goal `full` reads `INTENT.md` from `factory/full`, where INTENT last changed in 
 - **2.1 Plan checker re-traces the intent.** `plan-checker.md` says "Read the intent … Trace every requirement into the repository", and "a requirement has no plan item" is an `architect` verdict. Intent coverage now belongs to the architect flow's delivery status (not a plan-checker concern). The task-tier checker should judge plan items against the repo, not re-derive coverage every round.
 - **2.2 One outcome schema for every role.** [[KernelSchemas]] requires one schema per role, built as a hierarchy over a shared base, with a step accepting only its role's fields. `src/kernel/types/outcome.ts` is instead "one schema for every step", with ~20 role-only optional fields (architect, plan checker, plan review, PM routes, CI/CD concern …). Prompts render role-tailored examples, but validation accepts any role's fields on any step, and QA has no schema of its own.
 - **2.3 PM prompt multiplexes six jobs.** `pm.md` (143 lines) carries derive, steer routing, follow-ups, stall, concerns and plan-check rules, while each turn uses one of them. Every PM turn pays for all six and loses focus ([[ctxOnly:ContextAndFocus]]).
-- **2.4 Hold-for-boundary steer.** [[SteerTriageAndUrgentDrain]]: a steer that asks to wait (in words or `at: boundary`) is held until the next consult. Neither `pm.md` nor the skill docs mention it.
 
 ## 3. Docs
 

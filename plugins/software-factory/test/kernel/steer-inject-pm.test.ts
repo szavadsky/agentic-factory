@@ -83,7 +83,6 @@ async function steerDispatchScope(
 ) {
   const { repo, goal } = setupFlowRepo({
     limits: {
-      concurrency: { overall: 1 },
       steerDebounceSeconds: opts.debounceSeconds ?? DEBOUNCE_SECONDS,
     },
   });

@@ -162,6 +162,7 @@ async function statusCommand(
     json: parsed.json,
     yaml: parsed.yaml,
     priceSource: deps.priceSource,
+    runConfig: parsed.runConfig,
   });
   if (status.statusJson !== undefined) logger.info(status.statusJson);
   else if (status.statusYaml !== undefined) logger.info(status.statusYaml);
@@ -273,12 +274,17 @@ async function cleanCommand(parsed: ParsedArgs): Promise<number> {
 /** `records`: print the goal's append-only records, filtered, as YAML or JSON. */
 async function recordsCommand(parsed: ParsedArgs): Promise<number> {
   if (!parsed.goal) throw new Error("records requires --goal <name>");
-  const records = await queryRecords(parsed.repo, parsed.goal, {
-    step: parsed.step,
-    role: parsed.role,
-    cause: parsed.cause,
-    iteration: parsed.iteration,
-  });
+  const records = await queryRecords(
+    parsed.repo,
+    parsed.goal,
+    {
+      step: parsed.step,
+      role: parsed.role,
+      cause: parsed.cause,
+      iteration: parsed.iteration,
+    },
+    { runConfig: parsed.runConfig },
+  );
   const text = parsed.json
     ? JSON.stringify(records, null, 2)
     : yaml.stringify(records);

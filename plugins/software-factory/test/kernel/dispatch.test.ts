@@ -24,14 +24,20 @@ import {
 async function runPair(opts: {
   scopeA: string[];
   scopeB: string[];
-  limits: Record<string, unknown>;
+  semaphores?: { name: string; max: number }[];
+  limits?: Record<string, unknown>;
+  harnessSemaphores?: Record<string, string>;
   rendezvous?: boolean;
   aliases?: FlowRepoOptions["aliases"];
   tierA?: string;
   tierB?: string;
 }): Promise<{ max: number; reason: string }> {
   const { repo, goal } = setupFlowRepo({
-    limits: opts.limits,
+    ...(opts.semaphores ? { semaphores: opts.semaphores } : {}),
+    ...(opts.limits ? { limits: opts.limits } : {}),
+    ...(opts.harnessSemaphores
+      ? { harnessSemaphores: opts.harnessSemaphores }
+      : {}),
     ...(opts.aliases ? { aliases: opts.aliases } : {}),
   });
   try {
@@ -246,7 +252,8 @@ function registerDispatchAdmissionPart1(): void {
     const run = await runPair({
       scopeA: ["alpha-area"],
       scopeB: ["beta-area"],
-      limits: { concurrency: { overall: 2 } },
+      semaphores: [{ name: "overall", max: 2 }],
+      limits: { overallSemaphore: "overall" },
       rendezvous: true,
     });
     expect(run.reason).toBe("boundary");
@@ -257,7 +264,8 @@ function registerDispatchAdmissionPart1(): void {
     const run = await runPair({
       scopeA: ["shared-area"],
       scopeB: ["shared-area"],
-      limits: { concurrency: { overall: 2 } },
+      semaphores: [{ name: "overall", max: 2 }],
+      limits: { overallSemaphore: "overall" },
       rendezvous: true,
     });
     expect(run.reason).toBe("boundary");
@@ -266,7 +274,8 @@ function registerDispatchAdmissionPart1(): void {
 
   it("runs disjoint areas concurrently even when their diffs touch the same file", async () => {
     const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 2 } },
+      semaphores: [{ name: "overall", max: 2 }],
+      limits: { overallSemaphore: "overall" },
     });
     try {
       const scope1 = await runsDisjointAreasConcurrentlyEvenPart1(repo, goal);
@@ -282,7 +291,11 @@ function registerDispatchAdmissionPart2(): void {
     const run = await runPair({
       scopeA: ["alpha-area"],
       scopeB: ["beta-area"],
-      limits: { concurrency: { overall: 2, perSubscription: { pool: 1 } } },
+      semaphores: [
+        { name: "overall", max: 2 },
+        { name: "pool", max: 1 },
+      ],
+      limits: { overallSemaphore: "overall" },
       aliases: {
         architect: { harness: "fake", model: "fake-architect" },
         pm: { harness: "fake", model: "fake-pm" },
@@ -312,12 +325,12 @@ function registerDispatchAdmissionPart3(): void {
     const run = await runPair({
       scopeA: ["alpha-area"],
       scopeB: ["beta-area"],
-      limits: {
-        concurrency: {
-          overall: 2,
-          perSubscription: { "pool-a": 1, "pool-b": 1 },
-        },
-      },
+      semaphores: [
+        { name: "overall", max: 2 },
+        { name: "pool-a", max: 1 },
+        { name: "pool-b", max: 1 },
+      ],
+      limits: { overallSemaphore: "overall" },
       aliases: {
         architect: { harness: "fake", model: "fake-architect" },
         pm: { harness: "fake", model: "fake-pm" },
@@ -341,11 +354,16 @@ function registerDispatchAdmissionPart3(): void {
 }
 
 function registerDispatchAdmissionPart4(): void {
-  it("throttles one model even when the overall limit allows more", async () => {
+  it("throttles one harness semaphore even when the overall limit allows more", async () => {
     const run = await runPair({
       scopeA: ["alpha-area"],
       scopeB: ["beta-area"],
-      limits: { concurrency: { overall: 2, perModel: { shared: 1 } } },
+      semaphores: [
+        { name: "overall", max: 2 },
+        { name: "shared", max: 1 },
+      ],
+      limits: { overallSemaphore: "overall" },
+      harnessSemaphores: { fake: "shared" },
       aliases: {
         architect: { harness: "fake", model: "fake-architect" },
         pm: { harness: "fake", model: "fake-pm" },
@@ -365,7 +383,8 @@ function registerDispatchAdmissionPart4(): void {
     const run = await runPair({
       scopeA: ["alpha-area"],
       scopeB: ["beta-area"],
-      limits: { concurrency: { overall: 1 } },
+      semaphores: [{ name: "overall", max: 1 }],
+      limits: { overallSemaphore: "overall" },
     });
     expect(run.max).toBe(1);
   }, 60_000);

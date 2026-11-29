@@ -26,7 +26,7 @@ function makeStopRepo(extraRun = ""): { repo: TmpRepo; goalDir: string } {
     yaml.stringify({
       baseBranch: "main",
       artifactRoot: ".factory/artifacts",
-      gates: [{ id: "ok", command: "true", serial: [] }],
+      gates: [{ id: "ok", command: "true" }],
     }),
   );
   repo.writeFile(
@@ -46,7 +46,8 @@ function makeStopRepo(extraRun = ""): { repo: TmpRepo; goalDir: string } {
       "  intent: { harness: fake, model: fake-intent }",
       "  plan-reviewer: { harness: fake, model: fake-plan-review }",
       "  pack-preparer: { harness: fake, model: fake-pack-prep }",
-      "limits: { iterations: 2, concurrency: { overall: 1 } }",
+      "semaphores: [{ name: overall, max: 1 }]",
+      "limits: { iterations: 2, overallSemaphore: overall }",
       `worktreeRoot: ../${base}-wt`,
       `sessions: { dir: ../${base}-sessions, keepRuns: 1, retention: short }`,
       ...(extraRun ? [extraRun] : []),

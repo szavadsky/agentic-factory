@@ -37,7 +37,6 @@ function makeLimits(flows: Record<string, FlowDefinition>): Limits {
   return {
     flows,
     iterations: 2,
-    concurrency: { overall: 2, perSubscription: {}, perModel: {} },
     planCheckRounds: 2,
   };
 }

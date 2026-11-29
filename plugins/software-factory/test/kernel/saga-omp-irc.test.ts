@@ -33,8 +33,8 @@ import {
   writeEpicSteer,
 } from "./saga-helpers.js";
 
-const STEER = "steer-alpha";
-const STEER_TEXT = "hold alpha's interface steady";
+const STEER = "steer-beta";
+const STEER_TEXT = "hold beta's interface steady";
 
 describe("subarchitect delivery strategy", () => {
   registerSubarchitectDeliveryStrategyPart1();
@@ -104,31 +104,26 @@ function scriptIrcRegister(ctx: SagaIrcCtx): void {
   );
 }
 
-/** Both subarchitects plan their epic in iteration 1. */
-function scriptIrcPlans(ctx: SagaIrcCtx): void {
+/** Iteration 1's post-outcome host opens both epics as live children. */
+function scriptIrcHostI1(ctx: SagaIrcCtx): void {
   ctx.harness.script(
     (req, turnedCtx) => {
-      expect(req.onLive).toBeUndefined();
-      expect(req.prompt).not.toContain("## Subarchitects in this session");
-      fs.mkdirSync(path.dirname(ctx.alphaPlan), { recursive: true });
-      fs.writeFileSync(ctx.alphaPlan, ALPHA_PLAN, "utf8");
-      turnedCtx.writeOutcome(
-        outcome({ summary: "epic alpha planned", decision: "continue" }),
-      );
+      expect(req.session?.id).toBeDefined();
+      expect(req.prompt).toContain("## Subarchitects in this session");
+      expect(req.prompt).toContain("- epic `alpha`");
+      expect(req.prompt).toContain("- epic `beta`");
+      expect(req.prompt).toContain("write agent://");
+      expect(req.onLive).toBeDefined();
+      if (Array.isArray((req.opaque as any)?.agents)) {
+        expect((req.opaque as any).agents[0].name).toBe("subarchitect");
+      } else {
+        throw new Error("host turn carried no agent definitions");
+      }
+      ctx.live.childLive = true;
+      turnedCtx.writeOutcome(outcome({ summary: "opened both epics" }));
       return fakeTurnResult(req);
     },
-    { when: (req) => req.prompt.includes("- epic: `alpha`") },
-  );
-  ctx.harness.script(
-    (req, turnedCtx) => {
-      fs.mkdirSync(path.dirname(ctx.betaPlan), { recursive: true });
-      fs.writeFileSync(ctx.betaPlan, BETA_PLAN, "utf8");
-      turnedCtx.writeOutcome(
-        outcome({ summary: "epic beta planned", decision: "continue" }),
-      );
-      return fakeTurnResult(req);
-    },
-    { when: (req) => req.prompt.includes("- epic: `beta`") },
+    { when: (req) => recordOf(req).includes("-i1-subarchitecthost-") },
   );
 }
 
@@ -171,16 +166,16 @@ function scriptIrcPmI1(ctx: SagaIrcCtx): void {
   );
 }
 
-/** Iteration 1's steer turn: only alpha's PM sees and routes the alpha steer. */
+/** Iteration 1's steer turn: only beta's PM sees and routes the beta steer. */
 function scriptIrcSteerPm(ctx: SagaIrcCtx): void {
   ctx.harness.script(
     (req, turnedCtx) => {
-      expect(pmScopeOf(req)).toBe("alpha");
+      expect(pmScopeOf(req)).toBe("beta");
       expect(req.prompt).not.toContain("- goal:");
       expect(req.prompt).toContain(STEER_TEXT);
       turnedCtx.writeOutcome(
         outcome({
-          summary: "alpha owns the steer",
+          summary: "beta owns the steer",
           steerRoutes: [{ steer: STEER, route: "architect" }],
         }),
       );
@@ -188,7 +183,7 @@ function scriptIrcSteerPm(ctx: SagaIrcCtx): void {
     },
     {
       when: (req) =>
-        pmScopeOf(req) === "alpha" && req.prompt.includes(STEER_TEXT),
+        pmScopeOf(req) === "beta" && req.prompt.includes(STEER_TEXT),
     },
   );
 }
@@ -202,8 +197,8 @@ function scriptIrcTasks(ctx: SagaIrcCtx): void {
     ctx.harness.script(
       implementer(
         file,
-        slug === "alpha.build"
-          ? () => writeEpicSteer(ctx.goal.goalDir, STEER, "alpha", STEER_TEXT)
+        slug === "beta.build"
+          ? () => writeEpicSteer(ctx.goal.goalDir, STEER, "beta", STEER_TEXT)
           : undefined,
       ),
       {
@@ -227,7 +222,7 @@ function scriptIrcReportsI2(ctx: SagaIrcCtx): void {
       (req, turnedCtx) => {
         expect(passOf(req)).toBe("report");
         const pack = readPack(req);
-        if (epic === "alpha") expect(pack).toContain(STEER);
+        if (epic === "beta") expect(pack).toContain(STEER);
         else expect(pack).not.toContain(STEER);
         turnedCtx.writeOutcome(
           outcome({
@@ -247,37 +242,61 @@ function scriptIrcReportsI2(ctx: SagaIrcCtx): void {
 }
 
 /**
- * Iteration 2's architect hosts both open epics as live children. The top
- * names only beta: on a steer harness the choice cannot stop alpha's child.
+ * Iteration 2's top architect turn runs WITHOUT live children, then chooses
+ * only beta in `epicConsults` (omitting alpha).
  */
-function scriptIrcArchitectI2(ctx: SagaIrcCtx): void {
+function scriptIrcArchitectI2(
+  ctx: SagaIrcCtx,
+  opts: { epicConsults?: string[] } = { epicConsults: ["beta"] },
+): void {
   ctx.harness.script(
     (req, turnedCtx) => {
-      expect(req.prompt).toContain("## Subarchitects in this session");
-      expect(req.prompt).toContain("- epic `alpha`");
-      expect(req.prompt).toContain("- epic `beta`");
-      expect(req.prompt).toContain("write agent://");
-      expect(req.prompt).toContain("cannot hold one back");
+      expect(req.prompt).not.toContain("## Subarchitects in this session");
+      expect(req.onLive).toBeUndefined();
+      expect((req.opaque as any)?.agents).toBeUndefined();
+      ctx.live.steers.length = 0;
+      ctx.harness.compactions.length = 0;
       expect(readPack(req)).not.toContain(STEER);
-      expect(req.onLive).toBeDefined();
-      if (Array.isArray((req.opaque as any)?.agents)) {
-        expect((req.opaque as any).agents[0].name).toBe("subarchitect");
-      } else {
-        throw new Error("architect turn carried no agent definitions");
-      }
       fs.appendFileSync(ctx.planPath, "\n## Milestone 2\n- hold.\n", "utf8");
       fs.appendFileSync(ctx.alphaPlan, "\nforeign main write\n", "utf8");
-      ctx.live.childLive = true;
       turnedCtx.writeOutcome(
         outcome({
           summary: "direction holds",
           decision: "continue",
-          epicConsults: ["beta"],
+          ...(opts.epicConsults !== undefined
+            ? { epicConsults: opts.epicConsults }
+            : {}),
         }),
       );
       return fakeTurnResult(req);
     },
     { when: (req) => recordOf(req).includes("-i2-architect-") },
+  );
+}
+
+/**
+ * Post-outcome host turn: resumes the architect's session and hosts ONLY
+ * the epics named in `epicConsults` (never the omitted alpha).
+ */
+function scriptIrcHostI2(ctx: SagaIrcCtx): void {
+  ctx.harness.script(
+    (req, turnedCtx) => {
+      expect(req.session?.id).toBeDefined();
+      expect(req.prompt).toContain("## Subarchitects in this session");
+      expect(req.prompt).toContain("- epic `beta`");
+      expect(req.prompt).not.toContain("alpha");
+      expect(req.prompt).toContain("write agent://");
+      expect(req.onLive).toBeDefined();
+      if (Array.isArray((req.opaque as any)?.agents)) {
+        expect((req.opaque as any).agents[0].name).toBe("subarchitect");
+      } else {
+        throw new Error("host turn carried no agent definitions");
+      }
+      ctx.live.childLive = true;
+      turnedCtx.writeOutcome(outcome({ summary: "hosted beta" }));
+      return fakeTurnResult(req);
+    },
+    { when: (req) => recordOf(req).includes("-i2-subarchitecthost-") },
   );
 }
 
@@ -287,16 +306,22 @@ function scriptIrcChildSteer(ctx: SagaIrcCtx): void {
     const epic = id === "epic-alpha" ? "alpha" : "beta";
     const plan = epic === "alpha" ? ctx.alphaPlan : ctx.betaPlan;
     const text = epic === "alpha" ? ALPHA_PLAN : BETA_PLAN;
-    const pack = fs.readFileSync(packOf(message), "utf8");
-    if (epic === "alpha") expect(pack).toContain(STEER);
-    else expect(pack).not.toContain(STEER);
+    const first = message.includes("- turn: `first`");
+    if (!first) {
+      const pack = fs.readFileSync(packOf(message), "utf8");
+      if (epic === "beta") expect(pack).toContain(STEER);
+      else expect(pack).not.toContain(STEER);
+    }
     const outcomePath = steeredOutcome(message);
+    fs.mkdirSync(path.dirname(plan), { recursive: true });
     fs.writeFileSync(
       plan,
-      `${text.replace(
-        `- \`${epic}.build\` — create ${epic}.txt.\n  - done: ${epic}.txt exists.\n`,
-        `- \`${epic}.build\` — merged.\n`,
-      )}\n## Milestone 2\n- child review.\n`,
+      first
+        ? text
+        : `${text.replace(
+            `- \`${epic}.build\` — create ${epic}.txt.\n  - done: ${epic}.txt exists.\n`,
+            `- \`${epic}.build\` — merged.\n`,
+          )}\n## Milestone 2\n- child review.\n`,
       "utf8",
     );
     fs.mkdirSync(path.dirname(outcomePath), { recursive: true });
@@ -304,7 +329,7 @@ function scriptIrcChildSteer(ctx: SagaIrcCtx): void {
       outcomePath,
       JSON.stringify({
         status: "done",
-        summary: `epic ${epic} reviewed live`,
+        summary: first ? `epic ${epic} planned` : `epic ${epic} reviewed live`,
         concerns: [],
         forward: [],
         decision: "continue",
@@ -329,67 +354,65 @@ function scriptIrcPmI2(ctx: SagaIrcCtx): void {
   );
 }
 
-/** Both children's consults ran over IRC, not as written direction turns. */
+/** Only beta ran as a steered child after the top outcome; alpha saw no direction turn. */
 function expectIrcSteered(ctx: SagaIrcCtx): void {
-  // The top named only beta, but the hosting choice predates its outcome:
-  // every open epic is steered, and the prompt says the field cannot narrow it.
-  expect(ctx.live.steers.map((steer) => steer.id)).toEqual([
-    "epic-alpha",
-    "epic-beta",
-  ]);
-  const reports = ctx.harness.calls.filter(
+  const hasReview = (epic: string) =>
+    ctx.harness.calls.some(
+      (call) =>
+        recordOf(call).includes("-i2-planreview-") &&
+        call.prompt.includes(`epics/${epic}.md`),
+    );
+  expect(ctx.live.steers.map((steer) => steer.id)).toEqual(["epic-beta"]);
+  const i2Subarchitects = ctx.harness.calls.filter(
     (call) =>
       recordOf(call).includes("-i2-subarchitect-") &&
       (call.prompt.includes("- epic: `alpha`") ||
         call.prompt.includes("- epic: `beta`")),
   );
-  expect(reports.map((call) => passOf(call))).toEqual(["report", "report"]);
-  for (const epic of ["alpha", "beta"] as const) {
-    expect(
-      ctx.harness.calls.some(
-        (call) =>
-          recordOf(call).includes("-i2-planreview-") &&
-          call.prompt.includes(`epics/${epic}.md`),
-      ),
-    ).toBe(true);
-  }
+  expect(i2Subarchitects.map((call) => passOf(call))).toEqual([
+    "report",
+    "report",
+  ]);
+  expect(hasReview("beta")).toBe(true);
+  expect(hasReview("alpha")).toBe(false);
   const compactions = ctx.harness.compactions.map((ref) => ref.id);
-  expect(compactions).toContain(ctx.alphaChildFile);
+  expect(compactions).not.toContain(ctx.alphaChildFile);
   expect(compactions).toContain(ctx.childFile);
-  for (const plan of [ctx.alphaPlan, ctx.betaPlan]) {
-    expect(fs.readFileSync(plan, "utf8")).not.toContain("foreign main write");
-    expect(fs.readFileSync(plan, "utf8")).toContain("child review");
-  }
+  const alphaText = fs.readFileSync(ctx.alphaPlan, "utf8");
+  expect(alphaText).not.toContain("foreign main write");
+  expect(alphaText).not.toContain("child review");
+  expect(fs.readFileSync(ctx.betaPlan, "utf8")).toContain("child review");
 }
 
-/** Each epic's consult records carry the report, then the live child. */
+/** Alpha keeps only its report; beta has the report plus the live child consult. */
 async function expectIrcConsultAndState(ctx: SagaIrcCtx): Promise<void> {
   const store = storeOf(ctx.goal);
   const records = await store.listRecords();
-  for (const [epic, session] of [
-    ["alpha", ctx.alphaChildFile],
-    ["beta", ctx.childFile],
-  ] as const) {
-    const consults = records.filter(
+  const consultsOf = (epic: string) =>
+    records.filter(
       (record) =>
         record.iteration === 2 &&
         record.step === "subarchitect" &&
         record.architect === epic,
     );
-    // One written report before the top turn, one steered child after it.
-    expect(consults.map((record) => record.outcome?.summary)).toEqual([
-      `${epic} reports one open gap`,
-      `epic ${epic} reviewed live`,
-    ]);
-    expect(consults[1]?.session?.id).toBe(session);
-    expect(consults[1]?.session?.compacted).toBe(true);
-    expect(
-      fs.readFileSync(
-        path.join(ctx.goal.goalDir, `iterations/2/epics/${epic}/summary.md`),
-        "utf8",
-      ),
-    ).toContain(`epic ${epic} reviewed live`);
-  }
+  const summaryOf = (epic: string) =>
+    fs.readFileSync(
+      path.join(ctx.goal.goalDir, `iterations/2/epics/${epic}/summary.md`),
+      "utf8",
+    );
+  expect(consultsOf("alpha").map((r) => r.outcome?.summary)).toEqual([
+    "alpha reports one open gap",
+  ]);
+  expect(summaryOf("alpha")).toContain("alpha reports one open gap");
+  const betaConsults = consultsOf("beta");
+  // One written report before the top turn, one steered child after its outcome.
+  expect(betaConsults.map((r) => r.outcome?.summary)).toEqual([
+    "beta reports one open gap",
+    "epic beta reviewed live",
+  ]);
+  expect(betaConsults[1]?.session?.id).toBe(ctx.childFile);
+  expect(betaConsults[1]?.session?.compacted).toBe(true);
+  expect(summaryOf("beta")).toContain("epic beta reviewed live");
   const state = await stateOf(ctx.goal.goalDir);
   expect(state.tasks["alpha.build"]?.status).toBe("merged");
   expect(state.tasks["beta.build"]?.status).toBe("merged");
@@ -422,7 +445,7 @@ function ircLiveAgents(
 }
 
 function registerSubarchitectDeliveryStrategyPart2(): void {
-  it("steers every open epic into the live session before the top's choice", async () => {
+  it("holds children until the top outcome names involved epics and skips omitted ones", async () => {
     const goal = makeGoal({ processYaml: PROCESS });
     try {
       const childFile = path.join(goal.goalDir, "sessions", "epic-beta.jsonl");
@@ -441,11 +464,6 @@ function registerSubarchitectDeliveryStrategyPart2(): void {
         alpha: alphaChildFile,
         beta: childFile,
       });
-      const harness = new FakeHarness({
-        id: "fake",
-        caps: { subagents: "steer" },
-        live: () => agents,
-      });
       const ctx: SagaIrcCtx = {
         goal,
         planPath: goal.planPath,
@@ -453,23 +471,24 @@ function registerSubarchitectDeliveryStrategyPart2(): void {
         betaPlan: path.join(goal.goalDir, "epics/beta.md"),
         childFile,
         alphaChildFile,
-        harness,
+        harness: new FakeHarness({
+          id: "fake",
+          caps: { subagents: "steer" },
+          live: () => agents,
+        }),
         live,
       };
       scriptIrcRegister(ctx);
-      scriptIrcPlans(ctx);
+      scriptIrcHostI1(ctx);
       scriptIrcSteerPm(ctx);
       scriptIrcPmI1(ctx);
       scriptIrcTasks(ctx);
       scriptIrcReportsI2(ctx);
-      scriptIrcArchitectI2(ctx);
+      scriptIrcArchitectI2(ctx, { epicConsults: ["beta"] });
+      scriptIrcHostI2(ctx);
       scriptIrcChildSteer(ctx);
       scriptIrcPmI2(ctx);
-
-      // The child is live from the start of iteration 2's architect turn; the
-      // monitor's first registry poll steers it without waiting for a spawn.
-      live.childLive = true;
-      await expectLaunch(3, goal.repo, harness, 2);
+      await expectLaunch(3, goal.repo, ctx.harness, 2);
       expectIrcSteered(ctx);
       await expectIrcConsultAndState(ctx);
     } finally {

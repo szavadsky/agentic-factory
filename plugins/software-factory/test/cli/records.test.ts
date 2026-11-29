@@ -253,7 +253,7 @@ describe("factory records", () => {
     const result = await capture(() => dispatch(["records", "--help"]));
     expect(result.code).toBe(0);
     expect(result.out).toContain(
-      "factory records --repo <path> --goal <name> [--step <id>] [--role <role>]",
+      "factory records --repo <path> --goal <name> [--run-config <path>] [--step <id>] [--role <role>]",
     );
     expect(result.out).toContain("[--cause <kind>] [--iteration <n>] [--json]");
     expect(result.out).toContain("current configured prompt role");

@@ -416,7 +416,8 @@ function registerStewardPart3(): void {
   it("keeps the wave going when one conflict candidate's steward leg dies", async () => {
     const { repo, goal } = setupFlowRepo({
       aliases: stewardAliases,
-      limits: { concurrency: { overall: 2 } },
+      semaphores: [{ name: "overall", max: 2 }],
+      limits: { overallSemaphore: "overall" },
     });
     const checkout = goalCheckout(repo, goal);
     try {
@@ -436,7 +437,8 @@ function registerStewardPart4(): void {
   it("retries a transiently dead steward leg after its backoff", async () => {
     const { repo, goal } = setupFlowRepo({
       aliases: stewardAliases,
-      limits: { concurrency: { overall: 2 } },
+      semaphores: [{ name: "overall", max: 2 }],
+      limits: { overallSemaphore: "overall" },
     });
     const checkout = goalCheckout(repo, goal);
     try {

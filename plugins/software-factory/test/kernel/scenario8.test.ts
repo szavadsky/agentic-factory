@@ -19,7 +19,8 @@ import { formatCause } from "../../src/kernel/cause.js";
 describe("KERNEL0 scenario 8 — drain", () => {
   it("stops dispatching at the iteration turn limit, lets in-flight work finish and writes the summary", async () => {
     const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 2 }, turns: 1 },
+      semaphores: [{ name: "overall", max: 2 }],
+      limits: { overallSemaphore: "overall", turns: 1 },
     });
     try {
       const scope1 = await stopsDispatchingAtIterationTurnPart1(repo, goal);

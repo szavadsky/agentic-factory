@@ -189,9 +189,7 @@ async function expectEqualTreeParks(repo: Repo, goal: string) {
 
 function withFlowRepo(run: (repo: Repo, goal: string) => Promise<void>) {
   return async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       await run(repo, goal);
     } finally {

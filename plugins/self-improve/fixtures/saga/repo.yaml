@@ -1,0 +1,11 @@
+# The saga live proof's repo layer: copy this file to the proof repo's
+# `.factory/repo.yaml`. The gate is intentionally trivial: the proof exercises
+# the hierarchy, and the three layers write their own tests as they land
+# (`node --test`, named by the intent). On a real repository, replace it with
+# the repository's own gates.
+baseBranch: main
+artifactRoot: .factory/artifacts
+setup: []
+gates:
+  - id: proof
+    command: "true"

@@ -37,7 +37,8 @@ describe("dev CI/CD concern flaky declared tests gate", () => {
 
   it("routes a still-red flaky concern to the architect instead of an infra stop", async () => {
     const flowRepo = setupFlowRepo({
-      limits: { concurrency: { overall: 2 } },
+      semaphores: [{ name: "overall", max: 2 }],
+      limits: { overallSemaphore: "overall" },
       gates: [{ id: "tests", command: "bash .factory/tests-gate.sh" }],
     });
     reposToClean.push(flowRepo.repo);

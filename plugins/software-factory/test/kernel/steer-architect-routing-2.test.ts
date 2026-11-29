@@ -191,9 +191,7 @@ async function architectAfterNextPlanPMDerivePart2(
 
 function registerSteerArchitectRoutingPart4(): void {
   it("architect: voiding every pending task exhausts dispatch with cause naming the steer", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const scope1 = await architectVoidingEveryPendingTaskPart1(repo, goal);
       await architectVoidingEveryPendingTaskPart2(scope1);
@@ -203,9 +201,7 @@ function registerSteerArchitectRoutingPart4(): void {
   }, 60_000);
 
   it("architect: after the next plan the PM derive reworks and retires held slugs", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const scope1 = await architectAfterNextPlanPMDerivePart1(repo, goal);
       await architectAfterNextPlanPMDerivePart2(scope1);
@@ -217,9 +213,7 @@ function registerSteerArchitectRoutingPart4(): void {
 
 function registerSteerArchitectRoutingPart5(): void {
   it("architect: goal:true still fails validation and the retry holds slugs with goal:false", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, goal, { fake: harness });
@@ -279,9 +273,7 @@ function registerSteerArchitectRoutingPart5(): void {
 
 function registerSteerArchitectRoutingPart6(): void {
   it("architect: a hold listing the in-flight task never parks it", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, goal, { fake: harness });

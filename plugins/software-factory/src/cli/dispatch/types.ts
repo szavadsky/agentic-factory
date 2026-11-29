@@ -40,7 +40,7 @@ export interface ParsedArgs {
   yaml?: boolean;
   /** The lowest level the CLI prints; defaults to info. */
   logLevel?: LogLevel;
-  /** `factory status --json` prints status.json; `factory records --json` prints a JSON array. */
+  /** `factory status --json` prints the derived snapshot; `factory records --json` prints a JSON array. */
   json?: boolean;
   /** `factory prompts --dry-run`: render every prompt for the loaded config. */
   dryRun?: boolean;

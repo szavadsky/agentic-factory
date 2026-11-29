@@ -4,6 +4,7 @@ import type { Hold, Steer } from "./mailbox.js";
 import type { LiveSteerSessions } from "./sessions.js";
 import type { DrainController } from "./signals.js";
 import type { Cause, KernelRuntime } from "./types.js";
+import type { Release } from "../core/semaphores-types.js";
 
 export interface DispatchResult {
   reason:
@@ -56,12 +57,19 @@ export interface DispatchOptions {
   steerWatchTickMs?: number;
 }
 
+/**
+ * Dispatch's turn reservation: step, harness and subscription counts released
+ * when the harness turn ends, and the overall admission count held until the
+ * action ends.
+ */
+export interface TurnHold {
+  early: Release;
+  late?: Release;
+}
+
 export interface Running {
   promise: Promise<void>;
   agent: boolean;
-  /** Quota pool and model the turn drew admission against; agent turns only. */
-  subscription?: string;
-  model?: string;
 }
 
 export interface InfraFault {

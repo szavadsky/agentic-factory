@@ -63,7 +63,8 @@ export function planOwnerSelector(
 ): (record: StepRecord) => boolean {
   const owner = architect ?? MAIN_ARCHITECT;
   return owner === MAIN_ARCHITECT
-    ? (record) => record.step === "architect"
+    ? (record) =>
+        record.step === "architect" || record.step === "subarchitecthost"
     : (record) => record.step === "subarchitect" && record.architect === owner;
 }
 

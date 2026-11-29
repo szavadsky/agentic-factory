@@ -313,8 +313,9 @@ interface SteerScope {
 /** A direct-runtime goal with one task and, optionally, a plan. */
 async function steerScope(plan: boolean): Promise<SteerScope> {
   const { repo, goal } = setupFlowRepo({
+    semaphores: [{ name: "overall", max: 2 }],
     limits: {
-      concurrency: { overall: 1 },
+      overallSemaphore: "overall",
       steerDebounceSeconds: DEBOUNCE_SECONDS,
     },
   });

@@ -178,7 +178,6 @@ describe("merged fixture runtime retention", () => {
       const baseGate = {
         id: "tests",
         command: "mkdir -p reports && cp ctrf.json reports/ctrf.json",
-        serial: [],
         format: { ctrf: "reports/ctrf.json" },
       };
       const [baseCheck] = await runGates(

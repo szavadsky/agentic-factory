@@ -90,7 +90,8 @@ describe("boundary turns hold the merge lock", () => {
           command: blockingMergeGate(shared, `${goalName}-merge`),
         },
       ],
-      limits: { concurrency: { overall: 3 } },
+      semaphores: [{ name: "overall", max: 3 }],
+      limits: { overallSemaphore: "overall" },
     });
     try {
       const scope1 = await holdsSteerPMTurnUntilMergeReleasesPart1(

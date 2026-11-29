@@ -90,7 +90,7 @@ function setupRepo(): {
       "  plan-reviewer: { harness: fake, model: fake-plan-review }",
       "  pack-preparer: { harness: fake, model: fake-pack-prep }",
       "  digest: { harness: fake, model: fake-digest }",
-      "limits: { iterations: 1, concurrency: { overall: 1 } }",
+      "limits: { iterations: 1 }",
       "",
     ].join("\n"),
   );

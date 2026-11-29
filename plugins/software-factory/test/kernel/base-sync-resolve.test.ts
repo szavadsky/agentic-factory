@@ -356,9 +356,7 @@ async function advancesReusedBaseWorktreeToIntegrationHeadPart2(
 
 function registerParkedContinuationSyncsToTheIntegrationHeadPart1(): void {
   it("resolves a reused-worktree first-turn conflict in the turn", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const scope1 = await resolvesReusedWorktreeFirstTurnPart1(repo, goal);
       await resolvesReusedWorktreeFirstTurnPart2(scope1);
@@ -370,9 +368,7 @@ function registerParkedContinuationSyncsToTheIntegrationHeadPart1(): void {
 
 function registerParkedContinuationSyncsToTheIntegrationHeadPart2(): void {
   it("resumes a first-turn resolve after a crash without committing markers", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const scope1 = await resumesFirstTurnResolveAfterCrashPart1(repo, goal);
       await resumesFirstTurnResolveAfterCrashPart2(repo, goal, scope1);
@@ -386,9 +382,7 @@ function registerParkedContinuationSyncsToTheIntegrationHeadPart3(): void {}
 
 function registerParkedContinuationSyncsToTheIntegrationHeadPart4(): void {
   it("advances a reused base worktree to the integration head before the fix turn", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const scope1 = await advancesReusedBaseWorktreeToIntegrationHeadPart1(
         repo,
@@ -407,7 +401,6 @@ function registerParkedContinuationSyncsToTheIntegrationHeadPart5(): void {
     // so an empty fix still parks instead of deferring to a reviewer.
     const { repo, goal } = setupFlowRepo({
       gates: [{ id: "no-beta", command: "test ! -f beta.txt" }],
-      limits: { concurrency: { overall: 1 } },
     });
     try {
       const scope1 = await parksEmptyDiffWhenRedChecksFixTurnPart1(repo, goal);

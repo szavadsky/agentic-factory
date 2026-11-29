@@ -58,7 +58,7 @@ harnesses:
         configId: effort
         modelBases: { model-a: [none, high, default] }
     compaction: { enabled: false, reason: fake harness has no compact command }
-limits: { concurrency: { overall: 2 }, iterations: 1 }
+limits: { iterations: 1 }
 `;
 }
 
@@ -297,7 +297,7 @@ harnesses:
       agent: fake-harness
       effort: { configId: effort }
     compaction: { enabled: false, reason: fake harness has no compact command }
-limits: { concurrency: { overall: 2 }, iterations: 1 }
+limits: { iterations: 1 }
 `;
     const f = await fixture(text, stub);
     try {

@@ -23,7 +23,7 @@ interface ScriptTotals {
 }
 
 /** Steps whose record is one gate run: pre-flight base, task and merge gates. */
-function isGateRecord(rec: StepRecord): boolean {
+export function isGateRecord(rec: StepRecord): boolean {
   return (
     rec.step === "checks" ||
     rec.step === "merge-checks" ||

@@ -130,7 +130,6 @@ function limitsFor(flow: FlowDefinition): Limits {
   return {
     flows: { "implement-review": flow },
     iterations: 1,
-    concurrency: { overall: 1, perSubscription: {}, perModel: {} },
     planCheckRounds: 2,
   };
 }

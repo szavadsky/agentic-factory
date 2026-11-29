@@ -26,11 +26,12 @@ export async function queryRecords(
   repo: string,
   goal: string,
   query: RecordQuery = {},
+  opts: { runConfig?: string } = {},
 ): Promise<StepRecord[]> {
   const cause =
     query.cause === undefined ? undefined : causeFilter(query.cause);
   const repoRoot = path.resolve(repo);
-  const configs = loadConfigs(repoRoot);
+  const configs = loadConfigs(repoRoot, { runConfigPath: opts.runConfig });
   const paths = resolveGoalPaths(configs, repoRoot, goal);
   if (!fs.existsSync(paths.goalDir))
     throw new Error(`goal "${goal}" has no directory at ${paths.goalDir}`);

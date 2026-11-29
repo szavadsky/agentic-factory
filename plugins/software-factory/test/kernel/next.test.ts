@@ -33,7 +33,6 @@ const limits: Limits = {
     },
   },
   iterations: 1,
-  concurrency: { overall: 1, perSubscription: {}, perModel: {} },
   planCheckRounds: 2,
 };
 
