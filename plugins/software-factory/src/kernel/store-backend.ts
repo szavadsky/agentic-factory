@@ -44,6 +44,7 @@ const GIT_REPO_IGNORE = [
 const FOLDER_IGNORE_MARKER = "# Factory goal records live here";
 
 const ADD_BATCH = 200;
+const PICK_BATCH = 200;
 
 /**
  * The trailer the store puts in every commit it authors. Containment reads it
@@ -273,6 +274,50 @@ function formatConflictDetail(conflict: StorePickConflict): string {
   return `cherry-pick of store commit ${conflict.sha} conflicted ${target}; commit kept for repair`;
 }
 
+/** Picks one store commit, returning its conflict instead of throwing for it. */
+async function pickStoreCommit(
+  checkout: string,
+  sha: string,
+): Promise<StorePickConflict | null> {
+  const pick = await git(checkout, ["cherry-pick", "-x", "-X", "theirs", sha], {
+    allowFail: true,
+  });
+  if (pick.code === 0) return null;
+  if (/is now empty/i.test(pick.stderr)) {
+    await git(checkout, ["cherry-pick", "--skip"], { allowFail: true });
+    return null;
+  }
+  const pickHead = await git(
+    checkout,
+    ["rev-parse", "--verify", "--quiet", "CHERRY_PICK_HEAD"],
+    { allowFail: true },
+  );
+  const unmerged = await git(
+    checkout,
+    ["diff", "--name-only", "--diff-filter=U"],
+    { allowFail: true },
+  );
+  const conflictPaths = unmerged.stdout
+    .split("\n")
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .sort();
+  await git(checkout, ["cherry-pick", "--abort"], { allowFail: true });
+  if (pickHead.code !== 0 && conflictPaths.length === 0) {
+    throw new GitError(
+      `cherry-pick ${sha}`,
+      pick.code,
+      pick.stderr,
+      pick.stdout,
+    );
+  }
+  return {
+    sha,
+    paths: conflictPaths,
+    detail: (pick.stderr || pick.stdout).trim(),
+  };
+}
+
 async function recordStorePickConflicts(
   store: ArtifactStore | undefined,
   iteration: number,
@@ -355,50 +400,26 @@ export async function landStoreCommitsWithReport(
     );
     const landed: string[] = [];
     const conflicts: StorePickConflict[] = [];
-    for (const sha of pending) {
-      const pick = await git(
+    for (const batch of chunks(pending, PICK_BATCH)) {
+      // A batched cherry-pick saves a git process per commit, but a failed
+      // sequence does not say which commit caused it and leaves sequencer
+      // state behind. Abort it, then replay the batch one commit at a time so
+      // each conflict can be reported and the remaining commits still land.
+      const picked = await git(
         checkout,
-        ["cherry-pick", "-x", "-X", "theirs", sha],
+        ["cherry-pick", "-x", "-X", "theirs", ...batch],
         { allowFail: true },
       );
-      if (pick.code === 0) {
-        landed.push(sha);
+      if (picked.code === 0) {
+        landed.push(...batch);
         continue;
       }
-      if (/is now empty/i.test(pick.stderr)) {
-        await git(checkout, ["cherry-pick", "--skip"], { allowFail: true });
-        landed.push(sha);
-        continue;
-      }
-      const pickHead = await git(
-        checkout,
-        ["rev-parse", "--verify", "--quiet", "CHERRY_PICK_HEAD"],
-        { allowFail: true },
-      );
-      const unmerged = await git(
-        checkout,
-        ["diff", "--name-only", "--diff-filter=U"],
-        { allowFail: true },
-      );
-      const conflictPaths = unmerged.stdout
-        .split("\n")
-        .map((p) => p.trim())
-        .filter(Boolean)
-        .sort();
       await git(checkout, ["cherry-pick", "--abort"], { allowFail: true });
-      if (pickHead.code !== 0 && conflictPaths.length === 0) {
-        throw new GitError(
-          `cherry-pick ${sha}`,
-          pick.code,
-          pick.stderr,
-          pick.stdout,
-        );
+      for (const sha of batch) {
+        const conflict = await pickStoreCommit(checkout, sha);
+        if (conflict) conflicts.push(conflict);
+        else landed.push(sha);
       }
-      conflicts.push({
-        sha,
-        paths: conflictPaths,
-        detail: (pick.stderr || pick.stdout).trim(),
-      });
     }
     return { landed, conflicts };
   });
