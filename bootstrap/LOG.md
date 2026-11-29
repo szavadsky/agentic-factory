@@ -1027,3 +1027,11 @@ Landing: merged factory/repair-flaky (a46c689d) into factory-v3 clean (20f170fe)
 
 Repair NOT declared done: i4 ran no architect turn (plancheck+PM only), and M1b scope vs done-with-debt is the architect's call. Relaunching so the architect reviews the finished plan vs intent at bootstrap.
 
+## 2026-11-29 — repair-flaky i5: stop=iteration-limit, landed 3 + park-cause report
+
+Run: pin b104f944adeb, self-parallel.yaml. 56 records (00553-00608), stop=iteration-limit (normal), 1.5h. Architect verdict (opus 00559): Pillars 2+3 hold, Pillar 1 unmet — scoped 4 M1b tasks. Merged 3: gate-kill-reaches-runner-group, keeps-session-follows-current (both fix regressions this goal introduced), test-leftovers. Spike finished: park-cause-repro — verdict ONE cause covers the wave-end family (lock-free containment snapshot tears across a concurrently landing merge's checkout sync; script merges bypass the overall cap). Proven by 3 timestamped parks; one serialization-seam fix covers all 5 files. Pending 0, parks 0, open []. Incidents: 1 gate flake (recorded, continued), otherwise zeros; waste 0/26. Legs: sonnet x7, muse x8, deepseek x5, haiku x3, hy4 x2, opus x1. Cost $12.84 / $7.56 (goal total).
+
+Landing: merged factory/repair-flaky (befc2a52) into factory-v3 clean; picked .factory/spikes/park-cause-repro.md. Gates: 2853 tests 0 fail (478s), typecheck + lint clean.
+
+M1b-fix NOT yet scoped (plan still says "No tasks yet") — relaunching so the architect scopes the serialization fix from the repro report, then the exit proof.
+
