@@ -128,6 +128,4 @@ The factory is built by running itself, launch by launch. An operator session do
 - It reports friction as steers.
 - It promotes each launch.
 
-`main` contains 562 task merges made by factory runs (commits titled `factory: merge …`).
-
 See [INTENT.md](../INTENT.md) for the binding intent and the rationale behind these choices.
