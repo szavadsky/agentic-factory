@@ -116,13 +116,19 @@ The kernel requires nothing specific to software. A check is a shell script, jud
 
 ## Related tools
 
-| Approach | Examples | Who orchestrates | Unit delivered | Difference |
-|---|---|---|---|---|
-| Single-session harnesses | Claude Code, Codex, OpenCode, omp, pi | The harness's agent loop | A story | The factory uses them as its execution layer; config assigns a harness to each role. |
-| Parallel-agent workspaces | Claude Squad, Conductor, Crystal, Vibe Kanban, Emdash | The human | Parallel stories in worktrees | Planning, review, gating and merging are done by the factory; the human steers. |
-| LLM-coordinated swarms | Gas Town, claude-flow, MetaGPT, ChatDev | A coordinator model | Grows with agent count | Coordination is deterministic code; the frontier model is consulted once per iteration. |
-| Spec-driven toolkits | GitHub Spec Kit, Kiro, BMAD, OpenSpec | The human, phase by phase | A spec, then its tasks | Intent → plan → tasks across unattended iterations, with a delivery status per intent slug. |
-| Hosted coding agents | Devin, GitHub Copilot coding agent, Codex cloud | The vendor platform | An issue → a PR | Runs locally on configured harnesses and models, across multiple iterations. |
+The factory is an orchestrator, so it is closest to the parallel-agent workspaces and the LLM-coordinated swarms. The table separates what each category does, the limit its users report, and the part of that limit the factory addresses. It does not claim the factory replaces any of them: harnesses remain the execution layer.
+
+|Approach (examples)|What it does|Known limits|What the factory does|
+|---|---|---|---|
+|Single-session harnesses (Claude Code, Codex, OpenCode, omp, pi)|Runs one agent loop against the working tree; the user steers it in conversation.|One context: long-horizon work degrades. No plan across tasks, no parallel integration, no gate or merge policy.|Uses the harness as the execution layer and adds the plan, DAG, worktrees, gates and merges around it. Config assigns a harness to each role.|
+|Parallel-agent workspaces (Claude Squad, Conductor, Crystal, Vibe Kanban, Emdash)|Starts several harness sessions on several tasks, each in its own worktree or container; the user reviews and merges.|The human is the scheduler and integrator: ordering, review, rework and conflict resolution stay manual; there is no project-level plan, acceptance check or merge policy.|Plans the DAG, dispatches within semaphores, reviews and gates each task, and merges one at a time, with a steward on conflict. The human steers and reads status.|
+|LLM-coordinated swarms (Gas Town, claude-flow, MetaGPT, ChatDev)|A coordinator model assigns roles, passes messages and tracks work state (for example Gas Town's Mayor over a Beads ledger).|Coordination spends tokens (Anthropic measured about 15x chat). The coordinator tends to take over hard work. Specification and verification failures dominate (MAST). Parallel writers drift (Cognition).|Coordination is deterministic code with no model calls: schemas, DAG, semaphores, gates, merges. Frontier models make architecture decisions at boundaries, and parallel writes are serialized at merge.|
+|Spec-driven toolkits (GitHub Spec Kit, Kiro, BMAD, OpenSpec)|Produce a spec, then a plan, then tasks in a fixed phase order; an agent implements each phase.|The human drives each phase. Execution ends with one feature's tasks, and the artifacts can drift once the code moves; there is no cross-iteration scheduling or parallel integration.|Takes the intent as the spec, plans the whole road, then runs bounded autonomous iterations. The delivery status maps each intent slug to what satisfies it or what is planned, with a deterministic check for unmapped slugs and stale plan references.|
+|Hosted coding agents (Devin, GitHub Copilot coding agent, Codex cloud)|Takes one issue or task, works in a vendor sandbox, and opens a pull request.|One issue per run. The platform sets the model and harness, and the code leaves the machine. Project-level planning and multi-iteration delivery are outside its scope.|Runs locally on configured harnesses and models, across many iterations and tasks, with resumable state on disk and no model or harness name in code.|
+
+The difference is in where the work sits. In the first two categories the human sequences, reviews and merges. In the third a model coordinates with tokens. The factory moves sequencing, review routing, gating and merging into deterministic code, and keeps the human and the frontier model at boundaries: steering, adjudicating and planning.
+
+Its costs are real: it assumes a repository you control, git worktrees and shell-script checks, and it adds moving parts (config layers, artifacts, worktrees) that a single-session harness does not have. Those costs buy scale and resumption, not a better single story.
 
 ## Bootstrapping
 
