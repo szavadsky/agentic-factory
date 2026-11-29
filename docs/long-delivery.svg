@@ -1,0 +1,171 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 648" width="960" height="648" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif">
+<title id="t">A multi-day delivery, four ways</title>
+<desc id="d">Schematic three-day timeline, not measured, with one crash or quota stop on day 2. Director in one session: the frontier model is active whenever the session works, the session waits for the next directive overnight, and turns cut by the crash are not resumed. Human-dispatched app: agents wait for review overnight; the human reviews, merges and restarts. Model-orchestrated factory: the orchestrator model runs continuously, days and nights; a median mission uses 12x the tokens of a normal session; the human asks it to recover. This factory: the kernel coordinates at zero tokens, the architect runs once per iteration, task flows continue overnight, and the next launch resumes from disk; at a bound the factory drains.</desc>
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FAFBFF"/><stop offset="1" stop-color="#EEF2FA"/></linearGradient>
+<filter id="sh" x="-10%" y="-20%" width="120%" height="150%"><feGaussianBlur in="SourceAlpha" stdDeviation="3" result="b"/><feOffset in="b" dx="0" dy="2" result="o"/><feFlood flood-color="#0F172A" flood-opacity="0.12" result="c"/><feComposite in="c" in2="o" operator="in" result="s"/><feMerge><feMergeNode in="s"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+<marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#64748B"/></marker>
+<marker id="arrw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#475569"/></marker>
+<pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#F1F5F9"/><line x1="0" y1="0" x2="0" y2="6" stroke="#94A3B8" stroke-width="2"/></pattern>
+</defs>
+<style>
+.t{font-size:22px;font-weight:700;fill:#0F172A}
+.st{font-size:13.5px;fill:#475569}
+.pt{font-size:14px;font-weight:700;fill:#0F172A}
+.ex{font-size:11px;fill:#64748B}
+.nt{font-size:12.5px;font-weight:700;fill:#0F172A}
+.ns{font-size:10.5px;fill:#475569}
+.wk{font-size:10.5px;font-weight:600;fill:#0F766E}
+.fl{font-size:9.5px;font-weight:700;fill:#64748B;letter-spacing:0.8px}
+.fv{font-size:11.5px;fill:#334155}
+.lg{font-size:11.5px;fill:#334155}
+.ml{font-size:10px;fill:#64748B}
+.mv{font-size:10.5px;font-weight:700}
+.pill{font-size:10.5px;font-weight:700}
+.kt{font-size:12px;font-weight:700;fill:#FFFFFF;letter-spacing:1.2px}
+.ks{font-size:11.5px;fill:#CBD5E1}
+.kc{font-size:10.5px;font-weight:600;fill:#E2E8F0}
+.rt{font-size:13px;font-weight:700;fill:#0F172A}
+.an{font-size:11px;fill:#334155}
+.tl{font-size:11px;font-weight:700;fill:#475569}
+.sm{font-size:9.5px;font-weight:700}
+</style>
+<rect x="2" y="2" width="956" height="644" rx="18" fill="url(#bg)" stroke="#D8DFEC" stroke-width="1"/>
+<text class="t" x="32" y="40">A multi-day delivery, four ways</text>
+<text class="st" x="32" y="62">Schematic, not measured: who is in the loop over three days with one crash or quota stop.</text>
+<text class="tl" x="370" y="90" text-anchor="middle">Day 1</text>
+<text class="tl" x="485" y="90" text-anchor="middle">night</text>
+<text class="tl" x="600" y="90" text-anchor="middle">Day 2</text>
+<text class="tl" x="715" y="90" text-anchor="middle">night</text>
+<text class="tl" x="830" y="90" text-anchor="middle">Day 3</text>
+<line x1="290" y1="97" x2="910" y2="97" stroke="#CBD5E1" stroke-width="1" stroke-linecap="round"/>
+<rect x="24" y="112" width="912" height="104" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2" filter="url(#sh)"/>
+<text class="rt" x="40" y="136">Director in one session</text>
+<text class="ex" x="40" y="152">omp vibe · Claude Code agent teams</text>
+<text class="an" x="40" y="172">Every coordination step is a frontier</text>
+<text class="an" x="40" y="186">turn. The session waits for your next</text>
+<text class="an" x="40" y="200">directive; cut turns are not resumed.</text>
+<rect x="24" y="228" width="912" height="104" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2" filter="url(#sh)"/>
+<text class="rt" x="40" y="252">Human-dispatched app</text>
+<text class="ex" x="40" y="268">Orca · Paseo · Emdash · Agents Window</text>
+<text class="an" x="40" y="288">Agents wait for review overnight.</text>
+<text class="an" x="40" y="302">You order, review and merge by hand,</text>
+<text class="an" x="40" y="316">and restart sessions after the crash.</text>
+<rect x="24" y="344" width="912" height="104" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2" filter="url(#sh)"/>
+<text class="rt" x="40" y="368">Model-orchestrated factory</text>
+<text class="ex" x="40" y="384">Factory Missions · Gas City</text>
+<text class="an" x="40" y="404">The orchestrator model runs throughout:</text>
+<text class="an" x="40" y="418">a median mission uses 12x the tokens of</text>
+<text class="an" x="40" y="432">a normal session. You ask it to recover.</text>
+<rect x="24" y="460" width="912" height="104" rx="12" fill="#FFFFFF" stroke="#1E293B" stroke-width="1.8" filter="url(#sh)"/>
+<text class="rt" x="40" y="484">This factory</text>
+<text class="ex" x="40" y="500">kernel + task flows</text>
+<text class="an" x="40" y="520">The kernel coordinates at zero tokens;</text>
+<text class="an" x="40" y="534">the architect runs once per iteration.</text>
+<text class="an" x="40" y="548">The next launch resumes from disk.</text>
+<rect x="450" y="108" width="70" height="460" rx="0" fill="#94A3B8" fill-opacity="0.14"/>
+<rect x="680" y="108" width="70" height="460" rx="0" fill="#94A3B8" fill-opacity="0.14"/>
+<rect x="298" y="128" width="170" height="12" rx="3" fill="#B45309"/>
+<rect x="470" y="128" width="46" height="12" rx="3" fill="url(#hatch)" stroke="#94A3B8" stroke-width="0.8"/>
+<rect x="526" y="128" width="74" height="12" rx="3" fill="#B45309"/>
+<rect x="634" y="128" width="66" height="12" rx="3" fill="#B45309"/>
+<rect x="702" y="128" width="46" height="12" rx="3" fill="url(#hatch)" stroke="#94A3B8" stroke-width="0.8"/>
+<rect x="758" y="128" width="150" height="12" rx="3" fill="#B45309"/>
+<rect x="289.5" y="127" width="5" height="14" rx="2" fill="#6D28D9"/>
+<rect x="517.5" y="127" width="5" height="14" rx="2" fill="#6D28D9"/>
+<rect x="625.5" y="127" width="5" height="14" rx="2" fill="#6D28D9"/>
+<rect x="749.5" y="127" width="5" height="14" rx="2" fill="#6D28D9"/>
+<rect x="302" y="154" width="138" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="320" y="168" width="146" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="350" y="182" width="70" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="530" y="154" width="70" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="540" y="168" width="60" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="640" y="154" width="58" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="650" y="168" width="40" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="762" y="154" width="138" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="772" y="168" width="108" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="790" y="182" width="70" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="289.5" y="243" width="5" height="14" rx="2" fill="#6D28D9"/>
+<rect x="337.5" y="243" width="5" height="14" rx="2" fill="#6D28D9"/>
+<rect x="377.5" y="243" width="5" height="14" rx="2" fill="#6D28D9"/>
+<rect x="427.5" y="243" width="5" height="14" rx="2" fill="#6D28D9"/>
+<rect x="527.5" y="243" width="5" height="14" rx="2" fill="#6D28D9"/>
+<rect x="569.5" y="243" width="5" height="14" rx="2" fill="#6D28D9"/>
+<rect x="627.5" y="243" width="5" height="14" rx="2" fill="#6D28D9"/>
+<rect x="667.5" y="243" width="5" height="14" rx="2" fill="#6D28D9"/>
+<rect x="757.5" y="243" width="5" height="14" rx="2" fill="#6D28D9"/>
+<rect x="807.5" y="243" width="5" height="14" rx="2" fill="#6D28D9"/>
+<rect x="857.5" y="243" width="5" height="14" rx="2" fill="#6D28D9"/>
+<rect x="901.5" y="243" width="5" height="14" rx="2" fill="#6D28D9"/>
+<rect x="296" y="270" width="64" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="310" y="284" width="114" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="386" y="298" width="62" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="368" y="270" width="78" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="534" y="270" width="66" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="540" y="284" width="60" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="636" y="270" width="40" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="644" y="284" width="28" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="764" y="270" width="86" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="778" y="284" width="112" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="452" y="270" width="66" height="8" rx="2.5" fill="url(#hatch)" stroke="#94A3B8" stroke-width="0.8"/>
+<rect x="452" y="284" width="66" height="8" rx="2.5" fill="url(#hatch)" stroke="#94A3B8" stroke-width="0.8"/>
+<rect x="452" y="298" width="66" height="8" rx="2.5" fill="url(#hatch)" stroke="#94A3B8" stroke-width="0.8"/>
+<rect x="682" y="270" width="66" height="8" rx="2.5" fill="url(#hatch)" stroke="#94A3B8" stroke-width="0.8"/>
+<rect x="682" y="284" width="66" height="8" rx="2.5" fill="url(#hatch)" stroke="#94A3B8" stroke-width="0.8"/>
+<rect x="682" y="298" width="66" height="8" rx="2.5" fill="url(#hatch)" stroke="#94A3B8" stroke-width="0.8"/>
+<rect x="298" y="360" width="302" height="12" rx="3" fill="#B45309"/>
+<rect x="634" y="360" width="274" height="12" rx="3" fill="#B45309"/>
+<rect x="289.5" y="359" width="5" height="14" rx="2" fill="#6D28D9"/>
+<rect x="625.5" y="359" width="5" height="14" rx="2" fill="#6D28D9"/>
+<rect x="300" y="386" width="110" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="330" y="400" width="170" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="420" y="414" width="180" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="420" y="386" width="180" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="506" y="400" width="94" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="640" y="386" width="120" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="646" y="400" width="234" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="720" y="414" width="186" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="770" y="386" width="136" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<line x1="292" y1="556" x2="598" y2="556" stroke="#1E293B" stroke-width="3" stroke-linecap="round"/>
+<line x1="614" y1="556" x2="908" y2="556" stroke="#1E293B" stroke-width="3" stroke-linecap="round"/>
+<rect x="289.5" y="475" width="5" height="12" rx="2" fill="#6D28D9"/>
+<rect x="557.5" y="475" width="5" height="12" rx="2" fill="#6D28D9"/>
+<rect x="302" y="476" width="8" height="12" rx="2" fill="#B45309"/>
+<text class="sm" x="314" y="486" style="fill:#B45309">it. 1</text>
+<rect x="712" y="476" width="8" height="12" rx="2" fill="#B45309"/>
+<text class="sm" x="724" y="486" style="fill:#B45309">it. 2</text>
+<rect x="858" y="476" width="8" height="12" rx="2" fill="#B45309"/>
+<text class="sm" x="870" y="486" style="fill:#B45309">it. 3</text>
+<rect x="316" y="502" width="284" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="330" y="516" width="270" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="352" y="530" width="248" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="614" y="502" width="98" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="614" y="516" width="86" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="614" y="530" width="94" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="724" y="502" width="134" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="724" y="516" width="126" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="732" y="530" width="126" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="870" y="502" width="36" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="870" y="516" width="36" height="8" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<text class="sm" x="616" y="486" style="fill:#1E293B">resume</text>
+<text class="sm" x="908" y="548" text-anchor="end" style="fill:#1E293B">drain at a bound</text>
+<line x1="600" y1="100" x2="600" y2="568" stroke="#BE123C" stroke-width="1.6" stroke-dasharray="5 4" stroke-linecap="round"/>
+<path d="M595 129 L605 139 M605 129 L595 139" stroke="#BE123C" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M595 245 L605 255 M605 245 L595 255" stroke="#BE123C" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M595 361 L605 371 M605 361 L595 371" stroke="#BE123C" stroke-width="2.6" stroke-linecap="round"/>
+<path d="M595 477 L605 487 M605 477 L595 487" stroke="#BE123C" stroke-width="2.6" stroke-linecap="round"/>
+<rect x="540" y="572" width="120" height="20" rx="10" fill="#FFE4E6" stroke="#BE123C" stroke-width="1"/>
+<text class="pill" x="600" y="586" text-anchor="middle" style="fill:#BE123C">crash or quota stop</text>
+<rect x="32" y="617" width="22" height="10" rx="3" fill="#B45309"/>
+<text class="lg" x="60" y="626">frontier model active</text>
+<rect x="210.1" y="617" width="22" height="10" rx="3" fill="#0F766E"/>
+<text class="lg" x="238.1" y="626">workhorse turns</text>
+<rect x="359.6" y="614" width="5" height="14" rx="2" fill="#6D28D9"/>
+<text class="lg" x="371.6" y="626">human attention</text>
+<line x1="485.1" y1="622" x2="507.1" y2="622" stroke="#1E293B" stroke-width="3" stroke-linecap="round"/>
+<text class="lg" x="513.1" y="626">kernel: code, no tokens</text>
+<rect x="675.4" y="617" width="22" height="10" rx="2" fill="url(#hatch)" stroke="#94A3B8" stroke-width="1"/>
+<text class="lg" x="703.4" y="626">waiting for a human</text>
+<path d="M842.3 617 L852.3 627 M852.3 617 L842.3 627" stroke="#BE123C" stroke-width="2.6" stroke-linecap="round"/>
+<text class="lg" x="858.3" y="626">crash</text>
+</svg>
