@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
@@ -108,7 +108,7 @@ describe("exhausted-pool persistence", () => {
 });
 
 function tempPoolPaths(): { sessionsDir: string; goalDir: string } {
-  const sessionsDir = fs.mkdtempSync(path.join(os.tmpdir(), "quota-pools-"));
+  const sessionsDir = makeTmp("quota-pools-");
   return { sessionsDir, goalDir: path.join(sessionsDir, "demo") };
 }
 

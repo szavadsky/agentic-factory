@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { dispatch } from "../../src/cli/dispatch.js";
 import { loadConfigs, resolveRoots } from "../../src/kernel/config.js";
 import { treeFile } from "../helpers/run-configs.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 let root: string;
 
@@ -93,7 +93,7 @@ const CONFIGURED_PROMPTS = [
 ];
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-prompts-test-"));
+  root = makeTmp("factory-prompts-test-");
 });
 
 afterEach(() => {

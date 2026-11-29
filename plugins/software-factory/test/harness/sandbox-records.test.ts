@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { runProcess } from "../../src/core/proc.js";
 import { type SandboxCommand, turnSandbox } from "../../src/core/sandbox.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 const BWRAP = Bun.which("bwrap");
 
@@ -39,7 +40,7 @@ function mountSources(args: readonly string[], flag: string): string[] {
 
 describe("turnSandbox profile builder", () => {
   it("masks the records root and keeps the turn's own record dir writable", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "turn-sandbox-"));
+    const root = makeTmp("turn-sandbox-");
     try {
       const recordsRoot = path.join(root, "records");
       const outcomeDir = path.join(recordsRoot, "demo", "00001-i1-task");
@@ -81,7 +82,7 @@ describe("turnSandbox profile builder", () => {
   });
 
   it("grants a named step a read-only records root bind", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "turn-sandbox-"));
+    const root = makeTmp("turn-sandbox-");
     try {
       const recordsRoot = path.join(root, "records");
       const outcomeDir = path.join(recordsRoot, "demo", "00001-i1-task");
@@ -108,7 +109,7 @@ describe("records root sandboxing", () => {
   it.skipIf(!BWRAP)(
     "lets a granted step read a record while others see an empty root",
     async () => {
-      const root = fs.mkdtempSync(path.join(os.tmpdir(), "records-mask-"));
+      const root = makeTmp("records-mask-");
       try {
         const recordsRoot = path.join(root, "records");
         const seeded = path.join(recordsRoot, "seeded", "record.yaml");

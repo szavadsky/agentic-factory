@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import type { Usage } from "../../src/harness/types.js";
@@ -261,9 +261,7 @@ function registerIterationMetricsPart1(): void {
 
 function registerIterationMetricsPart2(): void {
   it("counts plan-review marks in the iteration and in the totals", async () => {
-    const root = fs.mkdtempSync(
-      path.join(os.tmpdir(), "factory-metrics-marks-"),
-    );
+    const root = makeTmp("factory-metrics-marks-");
     try {
       const store = createFolderStore(path.join(root, "goal"), undefined, {});
       await store.ensureLayout();

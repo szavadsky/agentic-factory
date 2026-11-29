@@ -1,15 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { evictStaleTmp } from "../../scripts/gates.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 const HOUR_MS = 60 * 60 * 1000;
 
 let root: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), "gates-evict-test-"));
+  root = makeTmp("gates-evict-test-");
 });
 
 afterEach(() => {

@@ -21,7 +21,7 @@ export {
   taskWorktreesRoot,
 } from "./worktree/names.js";
 export { sweepWorktrees } from "./worktree/sweep.js";
-export { ensureTaskWorktree, headSha } from "./worktree/task.js";
+export { ensureTaskWorktree, headSha, headTreePair } from "./worktree/task.js";
 export { syncBranch } from "./worktree/sync.js";
 export type { BranchSync } from "./worktree/types.js";
 export {

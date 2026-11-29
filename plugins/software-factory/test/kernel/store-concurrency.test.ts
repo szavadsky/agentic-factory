@@ -1,14 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 
 describe("record store under concurrent dispatch", () => {
   it("allocates unique sequence numbers for concurrent turns", async () => {
-    const goalDir = fs.mkdtempSync(
-      path.join(os.tmpdir(), "factory-store-race-"),
-    );
+    const goalDir = makeTmp("factory-store-race-");
     try {
       const store = createFolderStore(goalDir, undefined, {});
       await store.ensureLayout();

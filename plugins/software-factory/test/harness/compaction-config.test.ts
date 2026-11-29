@@ -1,21 +1,21 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import { ompOverlay } from "../../src/harness/omp/overlay.js";
 import { CACHE_TTLS, type SessionRef } from "../../src/harness/types.js";
-import { loadRunConfig } from "../../src/kernel/config.js";
 import {
   compactionSchema,
   harnessEntrySchema,
   runConfigSchema,
 } from "../../src/kernel/config/run-schema.js";
+import { loadRunConfig } from "../../src/kernel/config.js";
 import { compactSession } from "../../src/kernel/flow-context.js";
 import { sessionCacheHot } from "../../src/kernel/sessions.js";
 import type { HarnessConfig, KernelRuntime } from "../../src/kernel/types.js";
 import { treeFile } from "../helpers/run-configs.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { createAcpxStub } from "./acpx-stub.js";
 
 function session(patch: Partial<SessionRef> = {}): SessionRef {
@@ -71,7 +71,7 @@ function cacheTtlSchemaTests(): void {
   });
 
   it("the run loader rejects a sessions block without a TTL", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "factory-compaction-"));
+    const dir = makeTmp("factory-compaction-");
     try {
       const file = path.join(dir, "run.yaml");
       fs.writeFileSync(file, "sessions: { dir: sessions }\n", "utf8");
@@ -189,7 +189,7 @@ function compactionRequiredTests(): void {
   });
 
   it("rejects a run config whose harness entry omits compaction", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "factory-compaction-"));
+    const dir = makeTmp("factory-compaction-");
     try {
       const file = path.join(dir, "run.yaml");
       fs.writeFileSync(file, "harnesses:\n  omp:\n    binary: omp\n", "utf8");

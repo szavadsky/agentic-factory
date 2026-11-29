@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import { cleanup, makeGoal, outcome, storeOf } from "./e2e-helpers.js";
@@ -75,9 +75,7 @@ async function sweepTasksQuarantinesMalformedPart2(
 
 function registerTaskReadPurePart1(): void {
   it("listTasks is pure and does not write", async () => {
-    const root = fs.mkdtempSync(
-      path.join(os.tmpdir(), "factory-task-read-pure-"),
-    );
+    const root = makeTmp("factory-task-read-pure-");
     try {
       const store = createFolderStore(path.join(root, "goal"), undefined, {});
       await store.ensureLayout();
@@ -116,7 +114,7 @@ function registerTaskReadPurePart1(): void {
 
 function registerTaskReadPurePart2(): void {
   it("scanTaskFindings identifies unconfigured and malformed tasks", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-task-scan-"));
+    const root = makeTmp("factory-task-scan-");
     try {
       const store = createFolderStore(path.join(root, "goal"), undefined, {});
       await store.ensureLayout();

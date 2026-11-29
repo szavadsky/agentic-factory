@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import { Repo } from "../../src/core/git/repo.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
@@ -113,7 +113,7 @@ function runtimeFor(fake: FakeHarness, root: string): KernelRuntime {
 }
 
 async function setup() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-reply-wins-"));
+  const root = makeTmp("factory-reply-wins-");
   const fake = new FakeHarness({ id: "fake" });
   const runtime = runtimeFor(fake, root);
   await runtime.store.ensureLayout();

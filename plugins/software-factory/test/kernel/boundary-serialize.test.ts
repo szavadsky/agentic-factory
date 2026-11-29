@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { setTimeout as sleep } from "node:timers/promises";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
@@ -77,7 +77,7 @@ async function waitFor(file: string, timeoutMs: number): Promise<void> {
 
 describe("boundary turns hold the merge lock", () => {
   it("holds a steer-PM turn until the merge releases the integration checkout", async () => {
-    const shared = fs.mkdtempSync(path.join(os.tmpdir(), "boundary-lock-"));
+    const shared = makeTmp("boundary-lock-");
     const holding = path.join(shared, "merge-holding");
     const release = path.join(shared, "release");
     const steerPosted = path.join(shared, "steer-posted");

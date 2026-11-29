@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import {
   registerChildGroup,
   terminateAllChildGroups,
@@ -77,7 +77,7 @@ describe("child process group shutdown", () => {
 
 function childProcessGroupShutdownPart1() {
   it("terminateAllChildGroups kills a spawned child group, not only its leader", async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "shutdown-test-"));
+    const dir = makeTmp("shutdown-test-");
     const grandchildPid = path.join(dir, "grandchild.pid");
     const grandchildSurvived = path.join(dir, "grandchild-survived");
     let pid: number | undefined;
@@ -122,7 +122,7 @@ function childProcessGroupShutdownPart2() {
     const sentinelPid = sentinel.pid!;
     registerChildGroup(sentinelPid);
 
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "shutdown-sentinel-"));
+    const dir = makeTmp("shutdown-sentinel-");
     const grandchildPid = path.join(dir, "grandchild.pid");
     const grandchildSurvived = path.join(dir, "grandchild-survived");
 

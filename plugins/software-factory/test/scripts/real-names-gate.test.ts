@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 
 const PKG = path.resolve(import.meta.dir, "../..");
 const GATE = path.join(PKG, "scripts", "real-names-gate.ts");
@@ -44,7 +44,7 @@ function gateAfterWrite(
 
 describe("real-names gate", () => {
   it("passes on fake names and fails on a real one in src or test", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "real-names-gate-"));
+    const dir = makeTmp("real-names-gate-");
     try {
       makeFixture(dir, {
         "src/fake.ts": 'export const H = "fakehost/fakemodel";\n',
@@ -80,7 +80,7 @@ describe("real-names gate", () => {
 
 describe("real-names gate exemptions", () => {
   it("excludes the omp adapter and the name list itself", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "real-names-gate-"));
+    const dir = makeTmp("real-names-gate-");
     try {
       makeFixture(dir, {
         "src/harness/omp/turn.ts": 'export const X = "realmodel";\n',
@@ -96,7 +96,7 @@ describe("real-names gate exemptions", () => {
 
 describe("real-names gate name list", () => {
   it("empty name list is a gate failure, never a silent pass", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "real-names-gate-"));
+    const dir = makeTmp("real-names-gate-");
     try {
       fs.mkdirSync(path.join(dir, "config"), { recursive: true });
       fs.writeFileSync(

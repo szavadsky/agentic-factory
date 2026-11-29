@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { statusGoal } from "../../src/cli/commands.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import type { Usage } from "../../src/harness/types.js";
@@ -153,7 +153,7 @@ async function fixtureStore(): Promise<{
   store: ReturnType<typeof createFolderStore>;
   status: ReturnType<typeof buildStatus>;
 }> {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-status-"));
+  const root = makeTmp("factory-status-");
   const store = createFolderStore(path.join(root, "goal"), undefined, {});
   await store.ensureLayout();
   await writeTasks(store);

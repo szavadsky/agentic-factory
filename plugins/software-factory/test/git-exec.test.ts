@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { GitError, git } from "../src/core/git/exec.js";
+import { makeTmp } from "./helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "./helpers/tmp-repo.js";
 
 let repo: TmpRepo;
@@ -44,9 +44,7 @@ function registerHardenedGitExecution27Part1(): void {
 function registerHardenedGitExecution27Part2(): void {
   it("commits successfully using factory fallback identity when repo lacks config", async () => {
     // Create bare clone without user.name/email
-    const unconfiguredDir = fs.mkdtempSync(
-      path.join(os.tmpdir(), "factory-unconfigured-repo-"),
-    );
+    const unconfiguredDir = makeTmp("factory-unconfigured-repo-");
     try {
       await git(unconfiguredDir, ["init", "-b", "main"]);
 

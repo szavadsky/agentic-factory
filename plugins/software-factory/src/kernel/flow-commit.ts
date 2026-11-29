@@ -3,7 +3,26 @@ import { commitAll } from "../core/git/commit.js";
 import { makeCause } from "./cause.js";
 import { commitEdits, scriptMeta } from "./record.js";
 import type { Cause, KernelRuntime, RecordEnd } from "./types.js";
-import { headSha, taskTreeTuple } from "./worktree.js";
+import { headSha, headTreePair, taskTreeTuple } from "./worktree.js";
+
+/**
+ * The recorded head and tree. A one-repo project reads the tree with the SHA
+ * the commit already returned; a multi-repo project keeps the per-repo tuple.
+ */
+async function stepHeadTree(
+  runtime: KernelRuntime,
+  slug: string,
+  cwd: string,
+  knownHead: string | null,
+): Promise<{ head: string; tree: string }> {
+  if ((runtime.repoPaths?.length ?? 0) > 1) {
+    return {
+      head: await headSha(cwd),
+      tree: await taskTreeTuple(runtime, slug, cwd),
+    };
+  }
+  return headTreePair(cwd, knownHead ?? undefined);
+}
 
 /**
  * Mechanical commit, recorded with its tree for no-progress history. The
@@ -21,8 +40,12 @@ export async function commitStep(
   );
   const started = Date.parse(turn.meta.startedAt);
   const sha = await commitAll(runtime.repo, cwd, message);
-  const commit = await headSha(cwd);
-  const tree = await taskTreeTuple(runtime, meta.slug, cwd);
+  const { head: commit, tree } = await stepHeadTree(
+    runtime,
+    meta.slug,
+    cwd,
+    sha,
+  );
   const edits = await commitEdits(cwd, sha);
   const wallMs = Number.isFinite(started)
     ? Math.max(0, Date.now() - started)

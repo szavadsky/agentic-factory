@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import {
   loadConfigs,
   repoConfigSchema,
@@ -198,7 +198,7 @@ describe("artifact backend writes", () => {
 
 describe("artifact backend roots", () => {
   it("places a folder backend outside the repository when its root says so", async () => {
-    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "factory-outside-"));
+    const outside = makeTmp("factory-outside-");
     const repo = createTmpRepo();
     try {
       repo.writeFile(
@@ -263,7 +263,7 @@ describe("artifact backend commits", () => {
   }, 60_000);
 
   it("creates a local-only git-repo store without a remote", async () => {
-    const temp = fs.mkdtempSync(path.join(os.tmpdir(), "factory-local-repo-"));
+    const temp = makeTmp("factory-local-repo-");
     const storeRoot = path.join(temp, "store");
     const repo = createTmpRepo();
     try {
@@ -400,7 +400,7 @@ describe("artifact backend landing", () => {
 
 describe("artifact backend init", () => {
   it("initialises a goal inside a separate artifact repository", async () => {
-    const temp = fs.mkdtempSync(path.join(os.tmpdir(), "factory-init-repo-"));
+    const temp = makeTmp("factory-init-repo-");
     const bare = path.join(temp, "artifacts.git");
     const storeRoot = path.join(temp, "store");
     execFileSync("git", ["init", "--bare", "-b", "main", bare], {

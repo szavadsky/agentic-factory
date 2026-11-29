@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { OmpHarness } from "../../src/harness/omp/harness.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 /**
  * A stub omp whose transcript serves two models while its session stats carry
@@ -70,7 +70,7 @@ setInterval(() => {}, 1000);
 async function turn(
   requested: string,
 ): Promise<{ tmp: string; harness: OmpHarness }> {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "omp-alias-usage-"));
+  const tmp = makeTmp("omp-alias-usage-");
   const sessionDir = path.join(tmp, "sessions");
   fs.mkdirSync(path.join(sessionDir, "omp", "sessions"), { recursive: true });
   const binary = path.join(tmp, "fake-omp.js");

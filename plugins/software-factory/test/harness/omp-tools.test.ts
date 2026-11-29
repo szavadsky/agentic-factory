@@ -5,6 +5,7 @@ import path from "node:path";
 import { readYaml } from "../../src/core/records/io.js";
 import { OmpHarness } from "../../src/harness/omp/harness.js";
 import type { SessionRef } from "../../src/harness/types.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 /** A fake omp that logs every launch argv and completes one prompt. */
 function fakeOmpScript(logPath: string): string {
@@ -52,7 +53,7 @@ interface FakeOmp {
 }
 
 function createFakeOmp(): FakeOmp {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "omp-tools-"));
+  const tmp = makeTmp("omp-tools-");
   const logPath = path.join(tmp, "invocations.ndjson");
   const binary = path.join(tmp, "fake-omp.js");
   fs.writeFileSync(binary, fakeOmpScript(logPath), { mode: 0o755 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { removeAtFileEnd } from "../setup/tmp-cleanup.js";
 import {
   ConfigError,
@@ -23,7 +23,7 @@ const TWO_PROJECTS = `<?xml version="1.0" encoding="UTF-8"?>
 
 /** A workspace with the manifest repo `app` (whose config names the manifest) and `lib`. */
 function workspace(xml: string): { root: string; repoRoot: string } {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-manifest-"));
+  const root = makeTmp("factory-manifest-");
   removeAtFileEnd(() => fs.rmSync(root, { recursive: true, force: true }));
   const repoRoot = path.join(root, "app");
   fs.mkdirSync(path.join(repoRoot, ".factory"), { recursive: true });
@@ -180,9 +180,7 @@ describe("goal repo set", () => {
   });
 
   it("treats a config without a manifest as the one-repo project", () => {
-    const repoRoot = fs.mkdtempSync(
-      path.join(os.tmpdir(), "factory-one-repo-"),
-    );
+    const repoRoot = makeTmp("factory-one-repo-");
     removeAtFileEnd(() =>
       fs.rmSync(repoRoot, { recursive: true, force: true }),
     );

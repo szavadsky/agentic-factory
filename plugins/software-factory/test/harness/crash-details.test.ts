@@ -1,7 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { classifyAcpxTurn } from "../../src/harness/acpx/classify.js";
+import type { AcpxConfig } from "../../src/harness/acpx/config.js";
+import { AcpxHarness } from "../../src/harness/acpx/harness.js";
 import {
   exitDetails,
   exitWithDetails,
@@ -9,12 +11,10 @@ import {
   scrubSecrets,
   stopDetails,
 } from "../../src/harness/details.js";
-import { AcpxHarness } from "../../src/harness/acpx/harness.js";
-import { classifyAcpxTurn } from "../../src/harness/acpx/classify.js";
-import type { AcpxConfig } from "../../src/harness/acpx/config.js";
 import { OmpHarness } from "../../src/harness/omp/harness.js";
-import { zeroUsage } from "../../src/harness/usage.js";
 import type { Stop } from "../../src/harness/types.js";
+import { zeroUsage } from "../../src/harness/usage.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 const SECRET = "sk-live-TOPSECRETTOKEN1234567890";
 const TIMEOUTS = { idleMs: 0, wallMs: 5_000 };
@@ -22,7 +22,7 @@ const ACPX_BANNER =
   "[acpx] session agent-test (00000000-0000-0000-0000-000000000000) · /tmp · agent connected";
 
 function tempDir(prefix: string): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  return makeTmp(prefix);
 }
 
 function stubBinary(dir: string, name: string, body: string): string {

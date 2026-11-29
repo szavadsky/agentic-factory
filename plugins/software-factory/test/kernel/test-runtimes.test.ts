@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import type { CTRFReport } from "ctrf";
 import { ctrfTestRuntimes } from "../../src/core/checks/ctrf.js";
 import { runGates } from "../../src/kernel/gates.js";
@@ -112,8 +112,8 @@ describe("ctrfTestRuntimes", () => {
 
 describe("gate runtime extraction", () => {
   it("stores passing CTRF and JUnit per-test runtimes across different worktree roots", async () => {
-    const rootA = fs.mkdtempSync(path.join(os.tmpdir(), "rt-a-"));
-    const rootB = fs.mkdtempSync(path.join(os.tmpdir(), "rt-b-"));
+    const rootA = makeTmp("rt-a-");
+    const rootB = makeTmp("rt-b-");
     try {
       const ctrfA = makeCtrfReport([
         {

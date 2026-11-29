@@ -74,8 +74,9 @@ export function reportsUsage(usage: Usage): boolean {
 
 /**
  * Retries, fallbacks and outcome repairs all live in one `attempts` array.
- * Inside a harness turn attempts continue only after an infra stop; a call
- * that follows any other stop is the separate repair turn `agent.ts` appends.
+ * Inside a harness turn attempts continue after an infra stop or a refusal
+ * (the next chain leg); any other preceding stop marks the separate repair
+ * turn `agent.ts` appends.
  */
 export function countOutcomeRepairs(
   attempts: readonly TurnAttempt[] | undefined,
@@ -84,7 +85,13 @@ export function countOutcomeRepairs(
   let repairs = 0;
   for (let i = 1; i < attempts.length; i += 1) {
     const previous = attempts[i - 1];
-    if (previous !== undefined && previous.stop.kind !== "infra") repairs += 1;
+    if (
+      previous !== undefined &&
+      previous.stop.kind !== "infra" &&
+      previous.stop.kind !== "refusal"
+    ) {
+      repairs += 1;
+    }
   }
   return repairs;
 }

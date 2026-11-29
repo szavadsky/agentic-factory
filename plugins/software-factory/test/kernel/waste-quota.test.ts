@@ -5,8 +5,8 @@
 
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import { derive } from "../../src/kernel/derive.js";
 import { type GoalMetrics, writeMetrics } from "../../src/kernel/metrics.js";
@@ -93,7 +93,7 @@ function quotaStopRecords(): StepRecord[] {
 }
 
 function tempStore() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-waste-quota-"));
+  const root = makeTmp("factory-waste-quota-");
   return {
     root,
     store: createFolderStore(path.join(root, "goal"), undefined, {}),

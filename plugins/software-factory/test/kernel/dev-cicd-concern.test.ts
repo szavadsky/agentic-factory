@@ -1,6 +1,6 @@
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { describe, expect, it } from "bun:test";
 import { repoConfigSchema } from "../../src/kernel/config/repo-schema.js";
 import { derive } from "../../src/kernel/derive.js";
@@ -282,7 +282,7 @@ describe("dev CI/CD concern schemas and pure state", () => {
   });
 
   it("names only existing worktree-relative test files from a flaky concern", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-named-tests-"));
+    const root = makeTmp("factory-named-tests-");
     const outside = path.join(
       root,
       "..",

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { derive } from "../../src/kernel/derive.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { parseTaskFile } from "../../src/kernel/tasks.js";
@@ -15,9 +15,7 @@ describe("unreadable task files", () => {
 
 function registerUnreadableTaskFilesPart1(): void {
   it("quarantines one, reports it, and still lists the readable tasks", async () => {
-    const root = fs.mkdtempSync(
-      path.join(os.tmpdir(), "factory-task-quarantine-"),
-    );
+    const root = makeTmp("factory-task-quarantine-");
     try {
       const store = createFolderStore(path.join(root, "goal"), undefined, {});
       await store.ensureLayout();
@@ -55,9 +53,7 @@ function registerUnreadableTaskFilesPart1(): void {
 
 function registerUnreadableTaskFilesPart2(): void {
   it("leaves a terminal slug's unreadable file in place and reports it once", async () => {
-    const root = fs.mkdtempSync(
-      path.join(os.tmpdir(), "factory-task-terminal-"),
-    );
+    const root = makeTmp("factory-task-terminal-");
     try {
       const store = createFolderStore(path.join(root, "goal"), undefined, {});
       await store.ensureLayout();

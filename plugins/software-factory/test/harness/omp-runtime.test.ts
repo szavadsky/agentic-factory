@@ -1,16 +1,16 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { OmpRuntime } from "../../src/harness/omp/runtime.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 const RUNTIME = fileURLToPath(
   new URL("../../src/harness/omp/runtime.ts", import.meta.url),
 );
 
 function ompBinary(options: string, env: Record<string, string>): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "factory-omp-"));
+  const dir = makeTmp("factory-omp-");
   try {
     fs.writeFileSync(path.join(dir, "omp"), "#!/bin/sh\n", { mode: 0o755 });
     const script = path.join(dir, "probe.ts");
@@ -55,7 +55,7 @@ describe("omp binary resolution", () => {
 
 describe("omp transient agent definitions", () => {
   it("writes a content-addressed extension package and reuses it", () => {
-    const sessionDir = fs.mkdtempSync(path.join(os.tmpdir(), "factory-omp-"));
+    const sessionDir = makeTmp("factory-omp-");
     try {
       const runtime = new OmpRuntime({
         retention: "short",
@@ -84,7 +84,7 @@ describe("omp transient agent definitions", () => {
   });
 
   it("refuses a definition name that would escape the agents root", () => {
-    const sessionDir = fs.mkdtempSync(path.join(os.tmpdir(), "factory-omp-"));
+    const sessionDir = makeTmp("factory-omp-");
     try {
       const runtime = new OmpRuntime({
         binary: "/opt/omp",

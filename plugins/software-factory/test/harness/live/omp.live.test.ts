@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { OmpHarness } from "../../../src/harness/omp/harness.js";
+import { makeTmp } from "../../helpers/tmp.js";
 
 const live = process.env.FACTORY_LIVE === "1" ? describe : describe.skip;
 const PARENT = { id: "local-host/lamp-mini-free" };
@@ -21,7 +21,7 @@ function jsonlFiles(dir: string): string[] {
 
 live("omp harness live smoke", () => {
   it("two-turn resume, outcome outside cwd, compact, pinned subagent", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "omp-live-"));
+    const root = makeTmp("omp-live-");
     const cwd = path.join(root, "work");
     const outbox = path.join(root, "outbox");
     fs.mkdirSync(cwd);

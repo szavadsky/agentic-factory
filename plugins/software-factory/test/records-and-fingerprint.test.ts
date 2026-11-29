@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import yaml from "yaml";
 import { type ConcernInput, concernFingerprint } from "../src/core/concerns.js";
@@ -11,6 +10,7 @@ import {
   writeTextAtomic,
   writeYamlAtomic,
 } from "../src/core/records/io.js";
+import { makeTmp } from "./helpers/tmp.js";
 
 describe("fingerprint", () => {
   it("normalizes text and fingerprints it consistently", () => {
@@ -44,7 +44,7 @@ describe("record IO", () => {
   let dir: string;
 
   beforeAll(() => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), "factory-records-test-"));
+    dir = makeTmp("factory-records-test-");
   });
 
   afterAll(() => {

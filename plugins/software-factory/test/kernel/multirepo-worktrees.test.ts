@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import { Repo } from "../../src/core/git/repo.js";
 import {
@@ -36,7 +36,7 @@ interface Workspace {
 }
 
 function makeProbe(prefix: string): Probe {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  const dir = makeTmp(prefix);
   return { dir, log: path.join(dir, "cwd.log") };
 }
 
@@ -89,9 +89,8 @@ function makeWorkspace(opts: {
     gates: opts.gates,
     setup: opts.setup ?? [],
   });
-  const parent = path.dirname(app.dir);
   const siblings = Array.from({ length: opts.projects - 1 }, () =>
-    createTmpRepo({ dir: fs.mkdtempSync(path.join(parent, "sibling-")) }),
+    createTmpRepo({ dir: makeTmp("sibling-") }),
   );
   const projects = [app, ...siblings];
   app.writeFile("repos.xml", manifestXml(projects));

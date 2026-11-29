@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { OmpHarness } from "../../src/harness/omp/harness.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 const FIXTURES = path.resolve(import.meta.dir, "../fixtures/omp");
 
@@ -41,7 +41,7 @@ setInterval(() => {}, 1000);
 
 describe("omp subagent usage", () => {
   it("records parent and child-session tokens and cost in the turn result", async () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "omp-subagent-usage-"));
+    const tmp = makeTmp("omp-subagent-usage-");
     const sessionDir = path.join(tmp, "sessions");
     const sessions = path.join(sessionDir, "omp", "sessions");
     const childDir = path.join(sessions, "parent");

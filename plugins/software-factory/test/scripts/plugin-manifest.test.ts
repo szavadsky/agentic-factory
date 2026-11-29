@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import {
   MANIFEST,
   pluginManifestProblems,
 } from "../../scripts/plugin-manifest.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 const PACKAGE = path.join(import.meta.dir, "..", "..");
 const LINT_GATE = path.join(PACKAGE, "scripts", "lint.ts");
@@ -22,7 +22,7 @@ const VALID = {
 let root: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), "plugin-manifest-test-"));
+  root = makeTmp("plugin-manifest-test-");
 });
 
 afterEach(() => {

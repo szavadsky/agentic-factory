@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import {
   FakeHarness,
@@ -378,10 +378,7 @@ function testEscalate(): void {
 
 function testRepeatEscalates(): void {
   it("the same incident twice escalates instead of running its handling again", async () => {
-    const counter = path.join(
-      fs.mkdtempSync(path.join(os.tmpdir(), "factory-infra-repeat-")),
-      "runs",
-    );
+    const counter = path.join(makeTmp("factory-infra-repeat-"), "runs");
     const command = `printf x >> '${counter}'; exit 126`;
     const { repo, goalDir, goal } = setupFlowRepo({
       gates: [{ id: "broken", command }],

@@ -33,6 +33,17 @@ const DEFAULT_FACTORY_IDENTITY: Record<string, string> = {
   GIT_COMMITTER_EMAIL: "factory@local",
 };
 
+const IDENTITY_KEYS = [
+  "GIT_AUTHOR_NAME",
+  "GIT_AUTHOR_EMAIL",
+  "GIT_COMMITTER_NAME",
+  "GIT_COMMITTER_EMAIL",
+] as const;
+
+function hasFullIdentityEnv(env: Record<string, string> | undefined): boolean {
+  return IDENTITY_KEYS.every((key) => env?.[key] !== undefined);
+}
+
 const HARDENED_GIT_ENV: Record<string, string> = {
   GIT_TERMINAL_PROMPT: "0",
   GIT_EDITOR: "true",
@@ -45,8 +56,8 @@ const HARDENED_GIT_ENV: Record<string, string> = {
   GIT_OPTIONAL_LOCKS: "0",
 };
 
-// Cache of repo-identity probes per resolved cwd. Each probe costs two
-// `git config` spawns, so resolve once per directory instead of per call.
+// Cache of repo-identity probes per resolved cwd. A probe costs one
+// `git config` spawn, so resolve once per directory instead of per call.
 const identityCache = new Map<string, boolean>();
 
 /**
@@ -65,21 +76,35 @@ async function hasRepoIdentity(cwd: string): Promise<boolean> {
 }
 
 async function probeRepoIdentity(cwd: string): Promise<boolean> {
-  const nameRes = await runProcess({
-    cmd: ["git", "config", "--local", "user.name"],
+  const result = await runProcess({
+    cmd: [
+      "git",
+      "config",
+      "--local",
+      "-z",
+      "--get-regexp",
+      "^user\\.(name|email)$",
+    ],
     cwd,
     env: HARDENED_GIT_ENV,
   });
-  if (nameRes.code !== 0 || !nameRes.stdout.trim()) {
+  if (result.code !== 0) {
     return false;
   }
 
-  const emailRes = await runProcess({
-    cmd: ["git", "config", "--local", "user.email"],
-    cwd,
-    env: HARDENED_GIT_ENV,
-  });
-  return emailRes.code === 0 && Boolean(emailRes.stdout.trim());
+  const values = new Map<string, string>();
+  for (const entry of result.stdout.split("\0")) {
+    const separator = entry.indexOf("\n");
+    if (separator === -1) {
+      continue;
+    }
+    values.set(entry.slice(0, separator), entry.slice(separator + 1));
+  }
+
+  return (
+    Boolean(values.get("user.name")?.trim()) &&
+    Boolean(values.get("user.email")?.trim())
+  );
 }
 
 /**
@@ -89,7 +114,8 @@ async function probeRepoIdentity(cwd: string): Promise<boolean> {
  *   commit-msg hooks can never reject, hang, or rewrite engine commits/merges
  * - Hardened environment: GIT_TERMINAL_PROMPT=0, GIT_EDITOR=true, no pager, LC_ALL=C
  * - Uses factory identity via GIT_AUTHOR / GIT_COMMITTER env if repo has no user.name/email
- *   (probed once per directory and cached)
+ *   (probed once per directory and cached, but skipped when the caller supplies
+ *   full author/committer env)
  * - Trims trailing newline from stdout by default unless `stripNewline: false`
  * - Throws GitError on failure unless allowFail: true
  */
@@ -111,7 +137,7 @@ export async function git(
   ];
 
   let identityEnv: Record<string, string> = {};
-  if (!(await hasRepoIdentity(cwd))) {
+  if (!hasFullIdentityEnv(opts?.env) && !(await hasRepoIdentity(cwd))) {
     identityEnv = DEFAULT_FACTORY_IDENTITY;
   }
 

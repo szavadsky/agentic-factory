@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import {
   acquireRunLock,
@@ -276,9 +276,7 @@ function cleanupSharedRepos(
 
 function registerE1ASecondGoalSRecoveryStaysInsideItsOwnGoalPart2(): void {
   it("two repos with one goal name and one configured worktreeRoot get their own checkout and lock", async () => {
-    const shared = fs.mkdtempSync(
-      path.join(os.tmpdir(), "repro-e1-shared-wt-"),
-    );
+    const shared = makeTmp("repro-e1-shared-wt-");
     const one = setupFlowRepo({ goal: "demo" });
     const two = setupFlowRepo({ goal: "demo" });
     const locks: { release(): void }[] = [];
@@ -315,7 +313,7 @@ function registerE1ASecondGoalSRecoveryStaysInsideItsOwnGoalPart2(): void {
 
 function registerE1ASecondGoalSRecoveryStaysInsideItsOwnGoalPart3(): void {
   it("an existing checkout at the old path keeps resolving, and no other repo adopts it", async () => {
-    const shared = fs.mkdtempSync(path.join(os.tmpdir(), "repro-e1-legacy-"));
+    const shared = makeTmp("repro-e1-legacy-");
     const one = setupFlowRepo({ goal: "demo" });
     const two = setupFlowRepo({ goal: "demo" });
     try {

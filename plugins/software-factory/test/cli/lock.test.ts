@@ -10,6 +10,7 @@ import {
   isRunLockFree,
   type LockData,
 } from "../../src/cli/lock.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 function markerPathFor(lockPath: string, raw: string): string {
   const hash = crypto
@@ -54,7 +55,7 @@ describe("Run lock edge cases", () => {
   const sleepers: Array<{ kill: () => void }> = [];
 
   beforeEach(() => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-lock-lib-"));
+    root = makeTmp("factory-lock-lib-");
     runtimeDir = path.join(root, "rt");
   });
 

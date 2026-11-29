@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import { loadConfigs, packageRoot } from "../../src/kernel/config.js";
 import type { TurnTarget } from "../../src/kernel/flow-context.js";
@@ -34,7 +34,7 @@ const OVERRIDDEN_FRAGMENTS = [
 let root: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-fragment-overrides-"));
+  root = makeTmp("factory-fragment-overrides-");
 });
 
 afterEach(() => {

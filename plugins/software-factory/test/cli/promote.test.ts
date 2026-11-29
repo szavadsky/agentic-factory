@@ -1,6 +1,5 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import yaml from "yaml";
 import { promotePin, writePinGate } from "../../src/cli/commands/promote.js";
@@ -10,6 +9,7 @@ import {
   pinRefusal,
 } from "../../src/kernel/preflight/pin.js";
 import type { PinGate } from "../../src/kernel/preflight/types.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 
 const OK_TEST =
@@ -101,7 +101,7 @@ async function runPromote(
 describe("promote gates a clean export", () => {
   it("writes gate.yaml and links it as current", async () => {
     const repo = fakeRepo();
-    const pins = fs.mkdtempSync(path.join(os.tmpdir(), "factory-promote-"));
+    const pins = makeTmp("factory-promote-");
     const lines: string[] = [];
     try {
       const rev = repo.git(["rev-parse", "--short=12", "HEAD"]).stdout.trim();
@@ -131,7 +131,7 @@ describe("promote gates a clean export", () => {
 
   it("exports the tree root so a gate can read a sibling plugin", async () => {
     const repo = fakeRepo();
-    const pins = fs.mkdtempSync(path.join(os.tmpdir(), "factory-promote-"));
+    const pins = makeTmp("factory-promote-");
     try {
       repo.writeFile(
         "plugins/self-improve/plugin.json",
@@ -156,7 +156,7 @@ describe("promote gates a clean export", () => {
 describe("promote prunes old builds", () => {
   it("keeps only the newest build beyond the kept count", async () => {
     const repo = fakeRepo();
-    const pins = fs.mkdtempSync(path.join(os.tmpdir(), "factory-promote-"));
+    const pins = makeTmp("factory-promote-");
     try {
       for (let i = 0; i < 3; i++) {
         repo.writeFile(`marker-${i}.txt`, `${i}\n`);
@@ -181,7 +181,7 @@ describe("promote prunes old builds", () => {
 describe("promote treats an empty environment as unset", () => {
   it("keeps five builds when FACTORY_PINS_KEPT is empty", async () => {
     const repo = fakeRepo();
-    const pins = fs.mkdtempSync(path.join(os.tmpdir(), "factory-promote-"));
+    const pins = makeTmp("factory-promote-");
     try {
       for (let i = 0; i < 6; i++) {
         repo.writeFile(`marker-${i}.txt`, `${i}\n`);
@@ -206,7 +206,7 @@ describe("promote treats an empty environment as unset", () => {
 describe("promote runs every declared gate", () => {
   it("keeps a format-red tree off current and records the red gate", async () => {
     const repo = fakeRepo();
-    const pins = fs.mkdtempSync(path.join(os.tmpdir(), "factory-promote-"));
+    const pins = makeTmp("factory-promote-");
     try {
       const greenRev = repo
         .git(["rev-parse", "--short=12", "HEAD"])
@@ -245,7 +245,7 @@ describe("promote runs every declared gate", () => {
     ] as const;
     for (const { script, key } of reds) {
       const repo = fakeRepo({ [script]: "false" });
-      const pins = fs.mkdtempSync(path.join(os.tmpdir(), "factory-promote-"));
+      const pins = makeTmp("factory-promote-");
       try {
         const rev = repo.git(["rev-parse", "--short=12", "HEAD"]).stdout.trim();
         expect(await runPromote(repo, pins)).toBe(1);
@@ -263,7 +263,7 @@ describe("promote runs every declared gate", () => {
 
 describe("writePinGate", () => {
   it("writes the gate and rejects a bad verdict", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "factory-gate-"));
+    const dir = makeTmp("factory-gate-");
     const green = {
       typecheck: "pass",
       tests: "pass",

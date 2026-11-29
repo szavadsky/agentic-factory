@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import type { CTRFReport } from "ctrf";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
@@ -256,8 +256,8 @@ describe("boundary pack CTRF comparison", () => {
         "utf8",
       );
 
-      const workA = fs.mkdtempSync(path.join(os.tmpdir(), "ctrf-run-a-"));
-      const workB = fs.mkdtempSync(path.join(os.tmpdir(), "ctrf-run-b-"));
+      const workA = makeTmp("ctrf-run-a-");
+      const workB = makeTmp("ctrf-run-b-");
       try {
         const ctrfGate = {
           id: "tests",

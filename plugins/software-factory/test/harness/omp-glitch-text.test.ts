@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { OmpHarness } from "../../src/harness/omp/harness.js";
 import type { SessionRef } from "../../src/harness/types.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 /**
  * A fake omp that never emits `message_end`: the only text on the wire is the
@@ -60,7 +61,7 @@ function fixture(): {
   servedTexts: () => string[];
   cleanup: () => void;
 } {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "omp-glitch-"));
+  const tmp = makeTmp("omp-glitch-");
   const logPath = path.join(tmp, "invocations.ndjson");
   const servedPath = path.join(tmp, "served.ndjson");
   const binary = path.join(tmp, "fake-omp.js");

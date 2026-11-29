@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { Repo } from "../../src/core/git/repo.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
 import {
@@ -126,7 +126,7 @@ function runtimeForPart2(
 
 function registerAgentTurnOutcomeDeliveryPart1(): void {
   it("repairs an invalid outcome once in the same session", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-agent-"));
+    const root = makeTmp("factory-agent-");
     const fake = new FakeHarness({ id: "fake" });
     const runtime = runtimeFor(fake, root);
     await runtime.store.ensureLayout();
@@ -168,7 +168,7 @@ function registerAgentTurnOutcomeDeliveryPart1(): void {
 
 function registerAgentTurnOutcomeDeliveryPart2(): void {
   it("records the acpx turn's persisted stdout transcript", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-agent-acpx-"));
+    const root = makeTmp("factory-agent-acpx-");
     const stub = createAcpxStub({
       modelBehaviors: {
         "local-host/lamp-mini-free": {
@@ -224,7 +224,7 @@ function registerAgentTurnOutcomeDeliveryPart2(): void {
 
 function registerAgentTurnOutcomeDeliveryPart3(): void {
   it("records the models a call served and prices each at its own row", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-agent-"));
+    const root = makeTmp("factory-agent-");
     const fake = new FakeHarness({ id: "fake" });
     const runtime = runtimeFor(fake, root);
     await runtime.store.ensureLayout();
@@ -280,7 +280,7 @@ function registerAgentTurnOutcomeDeliveryPart3(): void {
 
 function registerAgentTurnOutcomeDeliveryPart4(): void {
   it("turns a second invalid outcome into failed after one reminder", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-agent-"));
+    const root = makeTmp("factory-agent-");
     const fake = new FakeHarness({ id: "fake" });
     const runtime = runtimeFor(fake, root);
     await runtime.store.ensureLayout();

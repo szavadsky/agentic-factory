@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { runDeclaredGate, runGates } from "../../src/kernel/gates.js";
 import type { GateConfig, KernelRuntime } from "../../src/kernel/types.js";
 import { prepareIntegrationCheckout } from "../../src/kernel/worktree.js";
@@ -65,7 +65,7 @@ function killGroup(leader: number | undefined): void {
 }
 
 function tmpDir(kind: string): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), `gate-${kind}-`));
+  return makeTmp(`gate-${kind}-`);
 }
 
 /** The sweep only removes terminal task worktrees. */

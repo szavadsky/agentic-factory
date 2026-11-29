@@ -1,6 +1,5 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import {
   isSessionCompacted,
@@ -12,6 +11,7 @@ import {
   turnUsage,
   usageFromMessage,
 } from "../../src/harness/omp/usage.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 const FIXTURES = path.resolve(import.meta.dir, "../fixtures/omp");
 
@@ -28,7 +28,7 @@ function withChildSession(
   fixture: string,
   run: (sessionFile: string) => void,
 ): void {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "omp-turn-usage-"));
+  const tmp = makeTmp("omp-turn-usage-");
   try {
     const parent = path.join(tmp, "parent.jsonl");
     fs.writeFileSync(parent, "");
@@ -281,7 +281,7 @@ function registerOmpUsagePart3(): void {
 
 function registerOmpUsagePart4(): void {
   it("adds child-session usage only for messages after the turn started", () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "omp-usage-"));
+    const tmp = makeTmp("omp-usage-");
     try {
       const parent = path.join(tmp, "parent.jsonl");
       fs.writeFileSync(parent, "");
@@ -355,7 +355,7 @@ function registerOmpUsagePart6(): void {
   });
 
   it("splits a turn's assistant usage by the model that served it", () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "omp-served-"));
+    const tmp = makeTmp("omp-served-");
     try {
       const scope1 = splitsTurnSAssistantUsageByModelPart1(tmp);
       splitsTurnSAssistantUsageByModelPart2(scope1);
@@ -368,7 +368,7 @@ function registerOmpUsagePart6(): void {
 
 function registerOmpUsagePart7(): void {
   it("returns one served model and refuses a partial split", () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "omp-served-"));
+    const tmp = makeTmp("omp-served-");
     try {
       const parent = path.join(tmp, "parent.jsonl");
       fs.writeFileSync(
@@ -443,7 +443,7 @@ function registerOmpUsagePart8(): void {
   });
 
   it("detects compaction entries in a session file", () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "omp-compacted-"));
+    const tmp = makeTmp("omp-compacted-");
     try {
       const file = path.join(tmp, "session.jsonl");
       fs.writeFileSync(file, '{"type":"message"}\n');

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import {
   dispatchAssignment,
@@ -8,6 +7,7 @@ import {
   logsDir,
   slotDir,
 } from "../../src/cli/commands/bootstrap-dispatch.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 describe("dispatch shell defaults", () => {
   it("defaults the logs dir when FACTORY_BOOTSTRAP_RUNS is empty", () => {
@@ -36,7 +36,7 @@ describe("dispatch shell defaults", () => {
 
 describe("dispatch settings treat empty as unset", () => {
   it("refuses an empty required executable or model", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-dispatch-"));
+    const root = makeTmp("factory-dispatch-");
     try {
       await expect(
         dispatchAssignment({

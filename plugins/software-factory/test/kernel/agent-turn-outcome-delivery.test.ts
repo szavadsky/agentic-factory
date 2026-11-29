@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { Repo } from "../../src/core/git/repo.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import type { SessionRef } from "../../src/harness/types.js";
@@ -51,7 +51,7 @@ const implementerVars = {
 async function retriesOnceDeNovoFullPromptChargesPart1(
   priorSession: (root: string) => SessionRef,
 ) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-agent-"));
+  const root = makeTmp("factory-agent-");
   const fake = new FakeHarness({ id: "fake" });
   const runtime = runtimeFor(fake, root);
   await runtime.store.ensureLayout();
@@ -206,7 +206,7 @@ function resumedOverflowPart1() {
 function resumedOverflowPart2(scope: ReturnType<typeof resumedOverflowPart1>) {
   const { priorSession } = scope;
   it("does not accept an outcome left by the overflowed attempt", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-agent-"));
+    const root = makeTmp("factory-agent-");
     const fake = new FakeHarness({ id: "fake" });
     const runtime = runtimeFor(fake, root);
     await runtime.store.ensureLayout();
@@ -247,7 +247,7 @@ function resumedOverflowPart2(scope: ReturnType<typeof resumedOverflowPart1>) {
 function resumedOverflowPart3(scope: ReturnType<typeof resumedOverflowPart1>) {
   const { flows } = scope;
   it("raises the overflow signal when the de-novo retry overflows", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-agent-"));
+    const root = makeTmp("factory-agent-");
     const fake = new FakeHarness({ id: "fake" });
     const runtime = runtimeFor(fake, root);
     await runtime.store.ensureLayout();
@@ -282,7 +282,7 @@ function resumedOverflowPart3(scope: ReturnType<typeof resumedOverflowPart1>) {
 function resumedOverflowPart4(scope: ReturnType<typeof resumedOverflowPart1>) {
   const { priorSession, flows } = scope;
   it("raises the overflow signal when the de-novo retry overflows too", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-agent-"));
+    const root = makeTmp("factory-agent-");
     const fake = new FakeHarness({ id: "fake" });
     const runtime = runtimeFor(fake, root);
     await runtime.store.ensureLayout();
@@ -318,7 +318,7 @@ function resumedOverflowPart4(scope: ReturnType<typeof resumedOverflowPart1>) {
 function resumedOverflowPart5(scope: ReturnType<typeof resumedOverflowPart1>) {
   const { priorSession, flows } = scope;
   it("does not retry a resumed turn on another infra cause", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-agent-"));
+    const root = makeTmp("factory-agent-");
     const fake = new FakeHarness({ id: "fake" });
     const runtime = runtimeFor(fake, root);
     await runtime.store.ensureLayout();
@@ -429,7 +429,7 @@ function runtimeForPart2(
 
 function registerAgentTurnOutcomeDeliveryPart5(): void {
   it("never spends a repair turn on an infra stop", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-agent-"));
+    const root = makeTmp("factory-agent-");
     const fake = new FakeHarness({ id: "fake" });
     const runtime = runtimeFor(fake, root);
     await runtime.store.ensureLayout();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { derive } from "../../src/kernel/derive.js";
 import { statusForIteration } from "../../src/kernel/launch.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
@@ -188,7 +188,7 @@ function expectSummaryPart1(text: string): void {
 
 function registerIterationSummaryPart1(): void {
   it("is derived from records: decision, debt, parked root causes, owner attention, metrics", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-summary-"));
+    const root = makeTmp("factory-summary-");
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     try {
       await store.ensureLayout();
@@ -218,9 +218,7 @@ function registerIterationSummaryPart1(): void {
 
 function registerIterationSummaryPart2(): void {
   it("counts the architect's plan-review marks", async () => {
-    const root = fs.mkdtempSync(
-      path.join(os.tmpdir(), "factory-summary-marks-"),
-    );
+    const root = makeTmp("factory-summary-marks-");
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     try {
       await store.ensureLayout();
@@ -257,9 +255,7 @@ function registerIterationSummaryPart2(): void {
 
 function registerIterationSummaryPart3(): void {
   it("names a quarantined task file in the outcome and remarkable", async () => {
-    const root = fs.mkdtempSync(
-      path.join(os.tmpdir(), "factory-summary-quarantine-"),
-    );
+    const root = makeTmp("factory-summary-quarantine-");
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     try {
       await store.ensureLayout();
@@ -295,9 +291,7 @@ function registerIterationSummaryPart3(): void {
 
 function registerIterationSummaryPart4(): void {
   it("opens with the distance: pending, parks, open debt", async () => {
-    const root = fs.mkdtempSync(
-      path.join(os.tmpdir(), "factory-summary-distance-"),
-    );
+    const root = makeTmp("factory-summary-distance-");
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     try {
       await store.ensureLayout();
@@ -354,9 +348,7 @@ function registerIterationSummaryPart4(): void {
 
 function registerIterationSummaryPart5(): void {
   it("keeps the distance on open material debt only and records an id closure", async () => {
-    const root = fs.mkdtempSync(
-      path.join(os.tmpdir(), "factory-summary-debt-closed-"),
-    );
+    const root = makeTmp("factory-summary-debt-closed-");
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     try {
       const scope1 = await keepsDistanceOpenMaterialDebtOnlyPart1(store);
@@ -369,9 +361,7 @@ function registerIterationSummaryPart5(): void {
 
 function registerIterationSummaryPart6(): void {
   it("lists parks of its own iteration while the distance keeps the total", async () => {
-    const root = fs.mkdtempSync(
-      path.join(os.tmpdir(), "factory-summary-parks-"),
-    );
+    const root = makeTmp("factory-summary-parks-");
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     try {
       await store.ensureLayout();
@@ -415,9 +405,7 @@ function registerIterationSummaryPart6(): void {
 
 function registerIterationSummaryPart7(): void {
   it("derives the status from the launch result, not the decision", async () => {
-    const root = fs.mkdtempSync(
-      path.join(os.tmpdir(), "factory-summary-status-"),
-    );
+    const root = makeTmp("factory-summary-status-");
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     try {
       await store.ensureLayout();

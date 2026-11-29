@@ -20,6 +20,25 @@ function resolveShellTreeRoot(pkgRoot: string): string {
   return pkgRoot;
 }
 
+/** Every problem the gate's own passes name for `root`. */
+export function lintGateProblems(root: string): string[] {
+  return [
+    ...promptProblems(root),
+    ...promptProseProblems(root),
+    ...duplicateHelperProblems(root),
+    ...interfaceLintProblems(root),
+    ...pluginManifestProblems(root),
+    ...shellLintProblems(resolveShellTreeRoot(root)),
+    ...checkDocLinks(root),
+  ];
+}
+
+export interface LintGateResult {
+  code: number;
+  /** The gate's combined output, in print order. */
+  output: string;
+}
+
 /**
  * The lint gate. A red record keeps only the tail of the gate output
  * (`GATE_OUTPUT_CAP`), and the report's diagnostic cap can drop the errors
@@ -27,36 +46,44 @@ function resolveShellTreeRoot(pkgRoot: string): string {
  * repeats them at the end, uncapped, so a capped tail holds them. It runs even
  * when the report is red: that red run is exactly when they must survive.
  */
-const ROOT = path.resolve(process.argv[2] ?? path.join(import.meta.dir, ".."));
-const BIN = path.join(ROOT, "node_modules", ".bin");
-const problems = [
-  ...promptProblems(ROOT),
-  ...promptProseProblems(ROOT),
-  ...duplicateHelperProblems(ROOT),
-  ...interfaceLintProblems(ROOT),
-  ...pluginManifestProblems(ROOT),
-  ...shellLintProblems(resolveShellTreeRoot(ROOT)),
-  ...checkDocLinks(ROOT),
-];
-for (const problem of problems) console.error(problem);
+export function runLintGate(root: string): LintGateResult {
+  const problems = lintGateProblems(root);
+  const output = problems.map((problem) => `${problem}\n`);
+  const bin = path.join(root, "node_modules", ".bin");
 
-function runBinary(command: string, args: readonly string[]): number {
-  const result = spawnSync(command, [...args], {
-    cwd: ROOT,
-    stdio: "inherit",
-  });
-  if (result.error) throw result.error;
-  return result.status ?? 1;
+  function runBinary(command: string, args: readonly string[]): number {
+    const result = spawnSync(command, [...args], {
+      cwd: root,
+      encoding: "utf8",
+    });
+    if (result.error) throw result.error;
+    output.push(result.stdout ?? "", result.stderr ?? "");
+    return result.status ?? 1;
+  }
+
+  const report = runBinary(path.join(bin, "biome"), ["lint", "."]);
+  const errors = runBinary(path.join(bin, "biome"), [
+    "lint",
+    ".",
+    "--diagnostic-level=error",
+    "--max-diagnostics=none",
+  ]);
+  if (report !== 0 || errors !== 0) {
+    return { code: report || errors, output: output.join("") };
+  }
+
+  const knip = runBinary(path.join(bin, "knip"), []);
+  return {
+    code: knip !== 0 || problems.length > 0 ? 1 : 0,
+    output: output.join(""),
+  };
 }
 
-const report = runBinary(path.join(BIN, "biome"), ["lint", "."]);
-const errors = runBinary(path.join(BIN, "biome"), [
-  "lint",
-  ".",
-  "--diagnostic-level=error",
-  "--max-diagnostics=none",
-]);
-if (report !== 0 || errors !== 0) process.exit(report || errors);
-
-const knip = runBinary(path.join(BIN, "knip"), []);
-if (knip !== 0 || problems.length > 0) process.exit(1);
+if (import.meta.main) {
+  const root = path.resolve(
+    process.argv[2] ?? path.join(import.meta.dir, ".."),
+  );
+  const result = runLintGate(root);
+  process.stderr.write(result.output);
+  process.exit(result.code);
+}

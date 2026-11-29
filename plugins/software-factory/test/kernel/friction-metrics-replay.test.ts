@@ -2,8 +2,8 @@
 
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import type {
   GoalMetrics,
@@ -202,7 +202,7 @@ describe("friction metrics replay", () => {
   it("reproduces the `full` i1 park, steer and zero-edit figures", async () => {
     const fixture = fullFixture();
     const records = fixtureRecords(fixture);
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-friction-"));
+    const root = makeTmp("factory-friction-");
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     try {
       await store.ensureLayout();

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import { expectDispatch } from "./e2e-helpers.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
@@ -160,7 +160,7 @@ async function wiresPriceCacheIntoSummaryMetricsPart3(
 
 function registerPricedMetricsAndSummaryPart5(): void {
   it("falls back to the record's own usage when its attempts report nothing", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-pricing-"));
+    const root = makeTmp("factory-pricing-");
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     try {
       await store.ensureLayout();
@@ -251,7 +251,7 @@ async function pricesAllZeroUsagePart2(
 
 function registerPricedMetricsAndSummaryPart6(): void {
   it("prices all-zero usage as an unpriced turn in metrics and summary", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-pricing-"));
+    const root = makeTmp("factory-pricing-");
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     try {
       const { records, metrics } = await pricesAllZeroUsagePart1(store);

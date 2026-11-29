@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { removeAtFileEnd } from "../setup/tmp-cleanup.js";
+import { makeTmp, tmpBase } from "./tmp.js";
 
 export interface TmpRepo {
   dir: string;
@@ -110,7 +111,7 @@ function makeGitRunner(dir: string): TmpRepo["git"] {
     } = {},
   ): { stdout: string; stderr: string; code: number } {
     const cwd = opts.cwd ?? dir;
-    const baseTmp = fs.existsSync(os.tmpdir()) ? os.tmpdir() : "/tmp";
+    const baseTmp = tmpBase();
     const env = {
       ...process.env,
       TMPDIR: baseTmp,
@@ -179,9 +180,7 @@ function makeRepoOps(
     },
 
     createWorktree(branchName: string, wtPath?: string): string {
-      const baseTmp = fs.existsSync(os.tmpdir()) ? os.tmpdir() : "/tmp";
-      const targetPath =
-        wtPath ?? fs.mkdtempSync(path.join(baseTmp, "factory-test-wt-"));
+      const targetPath = wtPath ?? makeTmp("factory-test-wt-");
       // Ensure branch exists or create it with -B
       runGit(["worktree", "add", "-B", branchName, targetPath, "HEAD"]);
       worktrees.push(targetPath);
@@ -195,20 +194,12 @@ export function createTmpRepo(options?: {
   /** Create the repo at this fresh directory instead of a new temp dir. */
   dir?: string;
 }): TmpRepo {
-  // Normalize the tmp base: os.tmpdir() inherits TMPDIR, and head-guard path
-  // math breaks when TMPDIR sits under `/.factory-runtime`. Fall back to /tmp
-  // whenever the inherited dir looks factory-owned or is missing.
-  const rawTmp = os.tmpdir() ?? "";
-  const baseTmp =
-    rawTmp && fs.existsSync(rawTmp) && !rawTmp.includes(".factory")
-      ? rawTmp
-      : "/tmp";
   let dir: string;
   if (options?.dir) {
     dir = path.resolve(options.dir);
     fs.mkdirSync(dir, { recursive: true });
   } else {
-    dir = fs.mkdtempSync(path.join(baseTmp, "factory-test-repo-"));
+    dir = makeTmp("factory-test-repo-");
   }
   const worktrees: string[] = [];
   const runGit = makeGitRunner(dir);

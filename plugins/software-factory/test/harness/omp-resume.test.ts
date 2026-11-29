@@ -1,6 +1,5 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { OmpHarness } from "../../src/harness/omp/harness.js";
 import type { SessionRef } from "../../src/harness/types.js";
@@ -9,6 +8,7 @@ import { compactSession } from "../../src/kernel/flow-context.js";
 import { sessionCacheHot } from "../../src/kernel/sessions.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { installFakeClock } from "../helpers/fake-clock.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 function fakeOmpScript(
   logPath: string,
@@ -95,7 +95,7 @@ interface FakeOmp {
 }
 
 function createFakeOmp(options: { promptDelayMs?: number } = {}): FakeOmp {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "omp-resume-"));
+  const tmp = makeTmp("omp-resume-");
   const logPath = path.join(tmp, "invocations.ndjson");
   const promptsPath = path.join(tmp, "prompts.ndjson");
   const binary = path.join(tmp, "fake-omp.js");

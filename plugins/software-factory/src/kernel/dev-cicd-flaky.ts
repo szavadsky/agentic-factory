@@ -16,7 +16,7 @@ import type { GateConfig, KernelRuntime, OpenDevCicdConcern } from "./types.js";
 
 /** Re-runs of the named files before the red is judged real. */
 const NAMED_RERUN_ATTEMPTS = 2;
-/** Tests gate runner, relative to the worktree root. */
+/** Tests gate runner, relative to its package dir or the worktree root. */
 const RUN_TESTS = path.join("scripts", "run-tests.ts");
 /** A test file path as agents name it in a concern summary or evidence. */
 const TEST_FILE = /[A-Za-z0-9_./@-]+\.test\.[cm]?[jt]sx?/g;
@@ -48,8 +48,29 @@ export function namedTestFiles(
 }
 
 /**
+ * The directory whose `scripts/run-tests.ts` runs this repo's tests: a
+ * directory the declared tests gate's command names (its package), else the
+ * worktree root. Undefined when neither carries the runner.
+ */
+function findRunnerDir(
+  worktree: string,
+  gate: GateConfig | undefined,
+): string | undefined {
+  const candidates = (gate?.command.split(/\s+/) ?? []).map((token) =>
+    path.resolve(worktree, token),
+  );
+  candidates.push(worktree);
+  return candidates.find((dir) => {
+    const relative = path.relative(worktree, dir);
+    if (relative.startsWith("..") || path.isAbsolute(relative)) return false;
+    return fs.existsSync(path.join(dir, RUN_TESTS));
+  });
+}
+
+/**
  * Re-runs the concern's tests in `worktree`. Named files get the bounded
- * focused re-runs; no named file, or a worktree without `scripts/run-tests.ts`,
+ * focused re-runs in the runner's directory; no named file runs the full suite
+ * there. A worktree without the runner
  * runs the repo's declared tests gate once. Returns the outcome that closes the
  * concern, or an error when the re-run could not judge the tree.
  */
@@ -59,15 +80,20 @@ export async function recoverFlakyConcern(
   worktree: string,
   timeoutSec: number,
 ): Promise<FlakyRecovery | { error: string }> {
-  const files = namedTestFiles(concern, worktree);
-  if (!fs.existsSync(path.join(worktree, RUN_TESTS))) {
-    return runDeclaredTestsGate(runtime, worktree);
-  }
+  const gate = testsGate(
+    resolveGates(runtime.store.goalDir, runtime.configs.repo.gates),
+  );
+  const runnerDir = findRunnerDir(worktree, gate);
+  if (runnerDir === undefined) return runDeclaredTestsGate(runtime, worktree);
+  const files = namedTestFiles(concern, worktree)
+    .map((file) => path.relative(runnerDir, path.join(worktree, file)))
+    .filter((file) => !file.startsWith(".."))
+    .map((file) => file.split(path.sep).join("/"));
   const attempts = files.length > 0 ? NAMED_RERUN_ATTEMPTS : 1;
   const scope = files.length > 0 ? files.join(", ") : "the full test suite";
   let detail = "";
   for (let attempt = 1; attempt <= attempts; attempt++) {
-    const result = await runFocusedTests(runtime, worktree, files, timeoutSec);
+    const result = await runFocusedTests(runtime, runnerDir, files, timeoutSec);
     if ("error" in result) return result;
     if (result.ok) {
       return {
@@ -83,10 +109,10 @@ export async function recoverFlakyConcern(
   };
 }
 
-/** One `scripts/run-tests.ts` run; the report goes to a private temp path. */
+/** One `scripts/run-tests.ts` run in `runnerDir`; the report goes to a private temp path. */
 async function runFocusedTests(
   runtime: KernelRuntime,
-  worktree: string,
+  runnerDir: string,
   files: readonly string[],
   timeoutSec: number,
 ): Promise<{ ok: true } | { ok: false; detail: string } | { error: string }> {
@@ -96,7 +122,7 @@ async function runFocusedTests(
   try {
     const result = await runProcess({
       cmd: ["bun", RUN_TESTS, ...files],
-      cwd: worktree,
+      cwd: runnerDir,
       envAllowlist: runtime.configs.run.envAllowlist,
       env: { FACTORY_JUNIT_PATH: path.join(tmp, "junit.xml") },
       timeoutSec,
@@ -143,11 +169,10 @@ async function runDeclaredTestsGate(
   const checks = await runGates(runtime, worktree, {
     only: new Set([gate.id]),
   });
-  const judged = checks.filter((check) => !isAdvisoryCheck(check));
-  const infra = judged.find((check) => !check.ok && isInfraCheck(check));
+  const infra = checks.find((check) => !check.ok && isInfraCheck(check));
   if (infra)
     return { error: `tests gate "${gate.id}" could not run: ${infra.summary}` };
-  const red = judged.filter((check) => !check.ok);
+  const red = checks.filter((check) => !check.ok);
   if (red.length === 0) {
     return {
       outcome: "ok",
@@ -157,8 +182,10 @@ async function runDeclaredTestsGate(
   return {
     outcome: "architect design needed",
     summary: `re-ran the declared tests gate "${gate.id}" in the raising worktree: still red (${red
-      .map((check) => check.name)
-      .join(", ")})`,
+      .map((check) =>
+        isAdvisoryCheck(check) ? `${check.name}, advisory` : check.name,
+      )
+      .join("; ")})`,
   };
 }
 

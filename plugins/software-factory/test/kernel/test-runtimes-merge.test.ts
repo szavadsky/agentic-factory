@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import type { CTRFReport } from "ctrf";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
@@ -121,7 +121,7 @@ describe("merged fixture runtime retention", () => {
         },
       ],
     });
-    const baseWork = fs.mkdtempSync(path.join(os.tmpdir(), "rt-base-"));
+    const baseWork = makeTmp("rt-base-");
     try {
       repo.writeFile(
         "ctrf-fixture.json",
