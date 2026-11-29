@@ -31,6 +31,11 @@ export interface Probe {
   count: string;
 }
 
+/** A probe whose gate records its runs and leaves a red-once marker. */
+export interface GateProbe extends Probe {
+  marker: string;
+}
+
 export interface Workspace {
   projects: TmpRepo[];
   goal: string;
@@ -39,6 +44,11 @@ export interface Workspace {
 export function makeProbe(prefix: string): Probe {
   const dir = makeTmp(prefix);
   return { dir, count: path.join(dir, "count") };
+}
+
+export function makeGateProbe(prefix: string): GateProbe {
+  const probe = makeProbe(prefix);
+  return { ...probe, marker: path.join(probe.dir, "marker") };
 }
 
 export function gateLines(probe: Probe): string[] {

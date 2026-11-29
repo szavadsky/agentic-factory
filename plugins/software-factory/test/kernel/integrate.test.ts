@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
@@ -21,22 +20,12 @@ import {
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
+import {
+  cleanupProbe,
+  makeGateProbe,
+  type GateProbe,
+} from "./multirepo-landing-helpers.js";
 import { formatCause } from "../../src/kernel/cause.js";
-
-interface GateProbe {
-  dir: string;
-  count: string;
-  marker: string;
-}
-
-function makeProbe(): GateProbe {
-  const dir = makeTmp("factory-merge-skip-");
-  return {
-    dir,
-    count: path.join(dir, "count"),
-    marker: path.join(dir, "marker"),
-  };
-}
 
 function runs(probe: GateProbe): number {
   try {
@@ -45,10 +34,6 @@ function runs(probe: GateProbe): number {
   } catch {
     return 0;
   }
-}
-
-function cleanupProbe(probe: GateProbe): void {
-  fs.rmSync(probe.dir, { recursive: true, force: true });
 }
 
 const quote = (value: string): string => `'${value}'`;
@@ -88,7 +73,7 @@ async function step(
 
 describe("merge-check skip", () => {
   it("skips merge-checks when the merged tree equals the checked tree", async () => {
-    const probe = makeProbe();
+    const probe = makeGateProbe("factory-merge-skip-");
     const { repo, goal } = setupFlowRepo({
       gates: [{ id: "green", command: greenCommand(probe) }],
     });
@@ -106,7 +91,7 @@ describe("merge-check skip", () => {
   }, 60_000);
 
   it("runs merge-checks when the merged tree differs", async () => {
-    const probe = makeProbe();
+    const probe = makeGateProbe("factory-merge-skip-");
     const { repo, goal } = setupFlowRepo({
       gates: [{ id: "green", command: greenCommand(probe) }],
     });
@@ -125,8 +110,8 @@ describe("merge-check skip", () => {
   }, 60_000);
 
   it("counts a gate-flake re-run as the checked tree result", async () => {
-    const green = makeProbe();
-    const flaky = makeProbe();
+    const green = makeGateProbe("factory-merge-skip-");
+    const flaky = makeGateProbe("factory-merge-skip-");
     const { repo, goal } = setupFlowRepo({
       gates: [
         { id: "green", command: greenCommand(green) },
@@ -152,7 +137,7 @@ describe("merge-check skip", () => {
 async function skipsMergeChecksWhenMergedTreePart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
   goal: string,
-  probe: ReturnType<typeof makeProbe>,
+  probe: GateProbe,
 ) {
   const harness = new FakeHarness({ id: "fake" });
   harness.script((req, ctx) => {
@@ -271,7 +256,7 @@ async function runsMergeChecksWhenMergedTreePart1(
 
 async function runsMergeChecksWhenMergedTreePart2(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
-  probe: ReturnType<typeof makeProbe>,
+  probe: GateProbe,
   scope: Awaited<ReturnType<typeof runsMergeChecksWhenMergedTreePart1>>,
 ) {
   const { records } = scope;
@@ -299,8 +284,8 @@ async function runsMergeChecksWhenMergedTreePart2(
 async function countsGateFlakeReRunAsCheckedTreePart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
   goal: string,
-  flaky: ReturnType<typeof makeProbe>,
-  green: ReturnType<typeof makeProbe>,
+  flaky: GateProbe,
+  green: GateProbe,
 ) {
   const harness = new FakeHarness({ id: "fake" });
   harness.script((req, ctx) => {

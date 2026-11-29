@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import { commitAll } from "../../src/core/git/commit.js";
 import { checkBase } from "../../src/kernel/baseline.js";
@@ -27,16 +26,11 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-
-interface Probe {
-  dir: string;
-  count: string;
-}
-
-function makeProbe(prefix: string): Probe {
-  const dir = makeTmp(prefix);
-  return { dir, count: path.join(dir, "count") };
-}
+import {
+  cleanupProbe,
+  makeProbe,
+  type Probe,
+} from "./multirepo-landing-helpers.js";
 
 function runs(probe: Probe): number {
   try {
@@ -45,10 +39,6 @@ function runs(probe: Probe): number {
   } catch {
     return 0;
   }
-}
-
-function cleanupProbe(probe: Probe): void {
-  fs.rmSync(probe.dir, { recursive: true, force: true });
 }
 
 const quote = (value: string): string => `'${value}'`;
