@@ -1,0 +1,404 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 840" width="960" height="840" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif">
+  <title id="t">Resumption and failure handling</title>
+  <desc id="d">A launch timeline showing resume across interruptions and drains; five kinds of state kept on disk; and a seven-step failure escalation from automatic retry up to the human.</desc>
+  <style>
+    .title{font-size:22px;font-weight:700;fill:#0F172A}
+    .sub{font-size:13.5px;fill:#475569}
+    .sec{font-size:15px;font-weight:700;fill:#0F172A}
+    .badge{font-size:12px;font-weight:700;fill:#FFFFFF}
+    .ct1{font-size:14px;font-weight:700;fill:#0F172A}
+    .ct2{font-size:13px;font-weight:700;fill:#0F172A}
+    .ct3{font-size:12.5px;font-weight:700;fill:#0F172A}
+    .bd1{font-size:11.5px;fill:#334155}
+    .bd3{font-size:11px;fill:#334155}
+    .mt{font-size:11.5px;font-weight:700}
+    .mb{font-size:11px;fill:#334155}
+    .pill{font-size:11px;font-weight:700}
+    .tag{font-size:12px;font-weight:700;fill:#15803D}
+    .note{font-size:12px;fill:#475569}
+    .leg{font-size:11.5px;fill:#334155}
+    .axis{font-size:12px;fill:#475569}
+    .node{font-size:12px;font-weight:700;fill:#FFFFFF}
+    .bang{font-size:14px;font-weight:700;fill:#FFFFFF}
+    .tab{font-size:11px;font-weight:700;fill:#FFFFFF}
+  </style>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FAFBFF"/>
+      <stop offset="1" stop-color="#EEF2FA"/>
+    </linearGradient>
+    <filter id="sh" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="3" result="b"/>
+      <feOffset in="b" dx="0" dy="2" result="o"/>
+      <feFlood flood-color="#0F172A" flood-opacity="0.12" result="c"/>
+      <feComposite in="c" in2="o" operator="in" result="s"/>
+      <feMerge>
+        <feMergeNode in="s"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#64748B"/>
+    </marker>
+  </defs>
+
+  <rect x="8" y="8" width="944" height="824" rx="18" fill="url(#bg)" stroke="#D8DFEC" stroke-width="1"/>
+
+  <text x="480" y="42" text-anchor="middle" class="title">Resumption and failure handling</text>
+  <text x="480" y="64" text-anchor="middle" class="sub">Idempotent state on disk; each failure type has a designated handler.</text>
+
+  <!-- ============ Band 1: launch timeline ============ -->
+  <circle cx="47" cy="94" r="11" fill="#1E293B"/>
+  <text x="47" y="98.5" text-anchor="middle" class="badge">1</text>
+  <text x="65" y="99" class="sec">Launch timeline</text>
+  <rect x="772" y="81" width="152" height="26" rx="13" fill="#DCFCE7" stroke="#15803D" stroke-width="1.5"/>
+  <path d="M786,94 l4,4 L798,88" stroke="#15803D" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="804" y="98" class="tag">no duplicate work</text>
+
+  <!-- track -->
+  <rect x="48" y="187" width="874" height="6" rx="3" fill="#E2E8F0"/>
+  <g stroke="#94A3B8" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M169,185 L175,190 L169,195"/>
+    <path d="M311,185 L317,190 L311,195"/>
+    <path d="M469,185 L475,190 L469,195"/>
+    <path d="M627,185 L633,190 L627,195"/>
+    <path d="M749,185 L755,190 L749,195"/>
+    <path d="M833,185 L839,190 L833,195"/>
+  </g>
+
+  <!-- stems -->
+  <g stroke="#64748B" stroke-width="1.6">
+    <line x1="240" y1="170" x2="240" y2="177"/>
+    <line x1="556" y1="170" x2="556" y2="177"/>
+    <line x1="800" y1="170" x2="800" y2="177"/>
+    <line x1="106" y1="203" x2="106" y2="208"/>
+    <line x1="390" y1="203" x2="390" y2="208"/>
+    <line x1="706" y1="203" x2="706" y2="208"/>
+    <line x1="874" y1="203" x2="874" y2="208"/>
+  </g>
+
+  <!-- interruption markers (diamonds) -->
+  <polygon points="240,177 253,190 240,203 227,190" fill="#BE123C"/>
+  <text x="240" y="195.5" text-anchor="middle" class="bang">!</text>
+  <polygon points="556,177 569,190 556,203 543,190" fill="#B45309"/>
+  <rect x="550.5" y="184" width="4.5" height="12" rx="1.2" fill="#FFFFFF"/>
+  <rect x="556" y="184" width="4.5" height="12" rx="1.2" fill="#FFFFFF"/>
+  <polygon points="800,177 813,190 800,203 787,190" fill="#6D28D9"/>
+  <rect x="797.5" y="184" width="2" height="12" rx="1" fill="#FFFFFF"/>
+  <path d="M799.5,184 H807 L805,187.5 L807,191 H799.5 Z" fill="#FFFFFF"/>
+
+  <!-- launch nodes (circles) -->
+  <circle cx="106" cy="190" r="13" fill="#1E293B"/>
+  <text x="106" y="194.5" text-anchor="middle" class="node">1</text>
+  <circle cx="390" cy="190" r="13" fill="#1E293B"/>
+  <text x="390" y="194.5" text-anchor="middle" class="node">2</text>
+  <circle cx="706" cy="190" r="13" fill="#1E293B"/>
+  <text x="706" y="194.5" text-anchor="middle" class="node">3</text>
+  <circle cx="874" cy="190" r="13" fill="#15803D"/>
+  <path d="M869,190 l3.5,3.5 L879,186.5" stroke="#FFFFFF" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- above-track pills -->
+  <g>
+    <rect x="155" y="130" width="170" height="40" rx="10" fill="#FFE4E6" stroke="#BE123C" stroke-width="1.5" filter="url(#sh)"/>
+    <text x="240" y="146" text-anchor="middle" class="mt" fill="#BE123C">Interruption</text>
+    <text x="240" y="160" text-anchor="middle" class="mb">quota · reboot · crash</text>
+  </g>
+  <g>
+    <rect x="446" y="114" width="220" height="56" rx="10" fill="#FEF3C7" stroke="#B45309" stroke-width="1.5" filter="url(#sh)"/>
+    <text x="556" y="130" text-anchor="middle" class="mt" fill="#B45309">Drain: bound hit, stop file</text>
+    <text x="556" y="144" text-anchor="middle" class="mb">no new dispatch;</text>
+    <text x="556" y="158" text-anchor="middle" class="mb">in-flight work finishes</text>
+  </g>
+  <g>
+    <rect x="702" y="130" width="196" height="40" rx="10" fill="#EDE9FE" stroke="#6D28D9" stroke-width="1.5" filter="url(#sh)"/>
+    <text x="800" y="146" text-anchor="middle" class="mt" fill="#6D28D9">Relaunch at a boundary</text>
+    <text x="800" y="160" text-anchor="middle" class="mb">architect reviews debt, plans</text>
+  </g>
+
+  <!-- below-track launch cards -->
+  <g>
+    <rect x="40" y="208" width="132" height="80" rx="12" fill="#FFFFFF" filter="url(#sh)"/>
+    <path d="M52,208 H160 Q172,208 172,220 H40 Q40,208 52,208 Z" fill="#0F766E"/>
+    <rect x="40" y="208" width="132" height="80" rx="12" fill="none" stroke="#0F766E" stroke-width="1.5"/>
+    <text x="106" y="240" text-anchor="middle" class="ct1">Launch 1</text>
+    <text x="106" y="258" text-anchor="middle" class="bd1">waves running</text>
+    <circle cx="94" cy="272" r="3" fill="#0F766E"/>
+    <circle cx="106" cy="272" r="3" fill="#0F766E"/>
+    <circle cx="118" cy="272" r="3" fill="#0F766E"/>
+  </g>
+  <g>
+    <rect x="282" y="208" width="216" height="80" rx="12" fill="#FFFFFF" filter="url(#sh)"/>
+    <path d="M294,208 H486 Q498,208 498,220 H282 Q282,208 294,208 Z" fill="#0369A1"/>
+    <rect x="282" y="208" width="216" height="80" rx="12" fill="none" stroke="#0369A1" stroke-width="1.5"/>
+    <text x="390" y="240" text-anchor="middle" class="ct1">Launch 2 · resume</text>
+    <text x="390" y="258" text-anchor="middle" class="bd1">no architect — agents relaunched</text>
+    <text x="390" y="272" text-anchor="middle" class="bd1">in their worktrees + resume prompt</text>
+  </g>
+  <g>
+    <rect x="636" y="208" width="140" height="80" rx="12" fill="#FFFFFF" filter="url(#sh)"/>
+    <path d="M648,208 H764 Q776,208 776,220 H636 Q636,208 648,208 Z" fill="#0F766E"/>
+    <rect x="636" y="208" width="140" height="80" rx="12" fill="none" stroke="#0F766E" stroke-width="1.5"/>
+    <text x="706" y="240" text-anchor="middle" class="ct1">Launch 3 · resume</text>
+    <text x="706" y="258" text-anchor="middle" class="bd1">work continues,</text>
+    <text x="706" y="272" text-anchor="middle" class="bd1">merged work kept</text>
+  </g>
+  <g>
+    <rect x="824" y="208" width="100" height="80" rx="12" fill="#FFFFFF" filter="url(#sh)"/>
+    <path d="M836,208 H912 Q924,208 924,220 H824 Q824,208 836,208 Z" fill="#15803D"/>
+    <rect x="824" y="208" width="100" height="80" rx="12" fill="none" stroke="#15803D" stroke-width="1.5"/>
+    <text x="874" y="240" text-anchor="middle" class="ct1">goal done</text>
+    <text x="874" y="258" text-anchor="middle" class="bd1">merged into</text>
+    <text x="874" y="272" text-anchor="middle" class="bd1">factory/&lt;goal&gt;</text>
+  </g>
+
+  <line x1="32" y1="302" x2="928" y2="302" stroke="#E2E8F0" stroke-width="1"/>
+
+  <!-- ============ Band 2: state vault ============ -->
+  <circle cx="47" cy="318" r="11" fill="#1E293B"/>
+  <text x="47" y="322.5" text-anchor="middle" class="badge">2</text>
+  <text x="65" y="323" class="sec">State on disk</text>
+  <g stroke="#475569" stroke-width="1.6" fill="none">
+    <rect x="776" y="313" width="12" height="9" rx="2"/>
+    <path d="M779,313 v-2 a3,3 0 0 1 6,0 v2"/>
+  </g>
+  <text x="924" y="323" text-anchor="end" class="note">read on every launch</text>
+
+  <rect x="32" y="336" width="896" height="128" rx="14" fill="#F0FDF4" stroke="#15803D" stroke-width="1.5" filter="url(#sh)"/>
+
+  <!-- vault card 1 -->
+  <g>
+    <rect x="48" y="348" width="160" height="104" rx="12" fill="#FFFFFF" filter="url(#sh)"/>
+    <path d="M60,348 H196 Q208,348 208,360 H48 Q48,348 60,348 Z" fill="#15803D"/>
+    <rect x="48" y="348" width="160" height="104" rx="12" fill="none" stroke="#15803D" stroke-width="1.5"/>
+    <g stroke="#15803D" stroke-width="1.8" fill="none">
+      <rect x="64" y="367" width="10" height="16" rx="2"/>
+      <line x1="66.5" y1="372" x2="71.5" y2="372"/>
+      <line x1="66.5" y1="375.5" x2="71.5" y2="375.5"/>
+      <line x1="66.5" y1="379" x2="71.5" y2="379"/>
+    </g>
+    <text x="84" y="380" class="ct2">Kernel records</text>
+    <text x="60" y="406" class="bd1">journal, attempts,</text>
+    <text x="60" y="421" class="bd1">usage, session handles</text>
+    <text x="60" y="436" class="bd1">(agents never see them)</text>
+  </g>
+  <!-- vault card 2 -->
+  <g>
+    <rect x="220" y="348" width="160" height="104" rx="12" fill="#FFFFFF" filter="url(#sh)"/>
+    <path d="M232,348 H368 Q380,348 380,360 H220 Q220,348 232,348 Z" fill="#15803D"/>
+    <rect x="220" y="348" width="160" height="104" rx="12" fill="none" stroke="#15803D" stroke-width="1.5"/>
+    <g stroke="#15803D" stroke-width="1.8" fill="none">
+      <rect x="235" y="368" width="12" height="4" rx="1"/>
+      <rect x="235" y="373.5" width="12" height="4" rx="1"/>
+      <rect x="235" y="379" width="12" height="4" rx="1"/>
+    </g>
+    <text x="256" y="380" class="ct2">Artifacts</text>
+    <text x="232" y="406" class="bd1">plan, delivery status,</text>
+    <text x="232" y="421" class="bd1">task files, outcomes,</text>
+    <text x="232" y="436" class="bd1">mailbox</text>
+  </g>
+  <!-- vault card 3 -->
+  <g>
+    <rect x="392" y="348" width="160" height="104" rx="12" fill="#FFFFFF" filter="url(#sh)"/>
+    <path d="M404,348 H540 Q552,348 552,360 H392 Q392,348 404,348 Z" fill="#15803D"/>
+    <rect x="392" y="348" width="160" height="104" rx="12" fill="none" stroke="#15803D" stroke-width="1.5"/>
+    <g stroke="#15803D" stroke-width="1.8" fill="none">
+      <circle cx="409" cy="370.5" r="2.2"/>
+      <circle cx="409" cy="379.5" r="2.2"/>
+      <circle cx="417" cy="375" r="2.2"/>
+      <line x1="409" y1="372.7" x2="409" y2="377.3"/>
+      <line x1="411.2" y1="375" x2="414.8" y2="375"/>
+    </g>
+    <text x="428" y="380" class="ct2">Git</text>
+    <text x="404" y="406" class="bd1">goal branch,</text>
+    <text x="404" y="421" class="bd1">task worktrees,</text>
+    <text x="404" y="436" class="bd1">kept branches</text>
+  </g>
+  <!-- vault card 4 -->
+  <g>
+    <rect x="564" y="348" width="160" height="104" rx="12" fill="#FFFFFF" filter="url(#sh)"/>
+    <path d="M576,348 H712 Q724,348 724,360 H564 Q564,348 576,348 Z" fill="#15803D"/>
+    <rect x="564" y="348" width="160" height="104" rx="12" fill="none" stroke="#15803D" stroke-width="1.5"/>
+    <g stroke="#15803D" stroke-width="1.8" fill="none">
+      <circle cx="585" cy="375" r="7"/>
+      <path d="M585,375 V371 M585,375 L587.5,376.5"/>
+    </g>
+    <text x="600" y="380" class="ct2">Sessions</text>
+    <text x="576" y="406" class="bd1">compacted at the end</text>
+    <text x="576" y="421" class="bd1">of a turn, inside</text>
+    <text x="576" y="436" class="bd1">the cache TTL</text>
+  </g>
+  <!-- vault card 5 -->
+  <g>
+    <rect x="736" y="348" width="160" height="104" rx="12" fill="#FFFFFF" filter="url(#sh)"/>
+    <path d="M748,348 H884 Q896,348 896,360 H736 Q736,348 748,348 Z" fill="#15803D"/>
+    <rect x="736" y="348" width="160" height="104" rx="12" fill="none" stroke="#15803D" stroke-width="1.5"/>
+    <g stroke="#15803D" stroke-width="1.8" fill="none">
+      <path d="M757,367.5 L763,370 V375 C763,379 760,381.5 757,382.5 C754,381.5 751,379 751,375 V370 Z"/>
+      <path d="M754.5,375 l2,2 3.5,-4"/>
+    </g>
+    <text x="772" y="380" class="ct2">Gate results</text>
+    <text x="748" y="411" class="bd1">keyed by tree:</text>
+    <text x="748" y="426" class="bd1">a tree is judged once</text>
+  </g>
+
+  <line x1="32" y1="480" x2="928" y2="480" stroke="#E2E8F0" stroke-width="1"/>
+
+  <!-- ============ Band 3: failure ladder ============ -->
+  <circle cx="67" cy="500" r="11" fill="#1E293B"/>
+  <text x="67" y="504.5" text-anchor="middle" class="badge">3</text>
+  <text x="85" y="505" class="sec">Failure escalation</text>
+  <g>
+    <circle cx="626" cy="501" r="5" fill="#1E293B"/>
+    <text x="636" y="505" class="leg">Kernel</text>
+    <text x="680" y="505" class="leg" fill="#64748B">›</text>
+    <circle cx="692" cy="501" r="5" fill="#0F766E"/>
+    <text x="702" y="505" class="leg">Workhorse</text>
+    <text x="770" y="505" class="leg" fill="#64748B">›</text>
+    <circle cx="784" cy="501" r="5" fill="#B45309"/>
+    <text x="794" y="505" class="leg">Frontier</text>
+    <text x="848" y="505" class="leg" fill="#64748B">›</text>
+    <circle cx="862" cy="501" r="5" fill="#6D28D9"/>
+    <text x="872" y="505" class="leg">Human</text>
+  </g>
+
+  <!-- cost axis -->
+  <line x1="30" y1="798" x2="30" y2="552" stroke="#64748B" stroke-width="1.6" marker-end="url(#ah)"/>
+  <text transform="rotate(-90 20 675)" x="20" y="675" text-anchor="middle" class="axis">cost of attention ↑</text>
+
+  <!-- step 1 -->
+  <g>
+    <rect x="52" y="794" width="125" height="10" rx="3" fill="#E2E8F0" stroke="#CBD5E1" stroke-width="1"/>
+    <rect x="56" y="624" width="117" height="170" rx="12" fill="#FFFFFF" filter="url(#sh)"/>
+    <path d="M68,624 H161 Q173,624 173,636 H56 Q56,624 68,624 Z" fill="#1E293B"/>
+    <rect x="56" y="624" width="117" height="170" rx="12" fill="none" stroke="#1E293B" stroke-width="1.5"/>
+    <circle cx="75" cy="655" r="9.5" fill="#1E293B"/>
+    <text x="75" y="659" text-anchor="middle" class="pill" fill="#FFFFFF">1</text>
+    <line x1="90" y1="655" x2="163" y2="655" stroke="#1E293B" stroke-width="1" opacity="0.35"/>
+    <text x="66" y="680" class="ct3">Glitch</text>
+    <text x="66" y="696" class="bd3">no usage,</text>
+    <text x="66" y="709" class="bd3">no output → retry</text>
+    <text x="66" y="722" class="bd3">or fail over;</text>
+    <text x="66" y="735" class="bd3">spends no</text>
+    <text x="66" y="748" class="bd3">reminder</text>
+    <rect x="86" y="766" width="57" height="19" rx="9.5" fill="#E2E8F0" stroke="#1E293B" stroke-width="1"/>
+    <text x="114.5" y="780" text-anchor="middle" class="pill" fill="#1E293B">kernel</text>
+  </g>
+  <!-- step 2 -->
+  <g>
+    <rect x="177" y="782" width="125" height="10" rx="3" fill="#E2E8F0" stroke="#CBD5E1" stroke-width="1"/>
+    <rect x="181" y="612" width="117" height="170" rx="12" fill="#FFFFFF" filter="url(#sh)"/>
+    <path d="M193,612 H286 Q298,612 298,624 H181 Q181,612 193,612 Z" fill="#1E293B"/>
+    <rect x="181" y="612" width="117" height="170" rx="12" fill="none" stroke="#1E293B" stroke-width="1.5"/>
+    <circle cx="200" cy="643" r="9.5" fill="#1E293B"/>
+    <text x="200" y="647" text-anchor="middle" class="pill" fill="#FFFFFF">2</text>
+    <line x1="215" y1="643" x2="288" y2="643" stroke="#1E293B" stroke-width="1" opacity="0.35"/>
+    <text x="191" y="668" class="ct3">Quota /</text>
+    <text x="191" y="681" class="ct3">outage</text>
+    <text x="191" y="696" class="bd3">pool exhausted;</text>
+    <text x="191" y="709" class="bd3">fall back (config)</text>
+    <text x="191" y="722" class="bd3">or postpone;</text>
+    <text x="191" y="735" class="bd3">probe after retry</text>
+    <text x="191" y="748" class="bd3">interval</text>
+    <rect x="211" y="754" width="57" height="19" rx="9.5" fill="#E2E8F0" stroke="#1E293B" stroke-width="1"/>
+    <text x="239.5" y="768" text-anchor="middle" class="pill" fill="#1E293B">kernel</text>
+  </g>
+  <!-- step 3 -->
+  <g>
+    <rect x="302" y="770" width="125" height="10" rx="3" fill="#E2E8F0" stroke="#CBD5E1" stroke-width="1"/>
+    <rect x="306" y="600" width="117" height="170" rx="12" fill="#FFFFFF" filter="url(#sh)"/>
+    <path d="M318,600 H411 Q423,600 423,612 H306 Q306,600 318,600 Z" fill="#0F766E"/>
+    <rect x="306" y="600" width="117" height="170" rx="12" fill="none" stroke="#0F766E" stroke-width="1.5"/>
+    <circle cx="325" cy="631" r="9.5" fill="#0F766E"/>
+    <text x="325" y="635" text-anchor="middle" class="pill" fill="#FFFFFF">3</text>
+    <line x1="340" y1="631" x2="413" y2="631" stroke="#0F766E" stroke-width="1" opacity="0.35"/>
+    <text x="316" y="656" class="ct3">Infra failure</text>
+    <text x="316" y="672" class="bd3">infra agent:</text>
+    <text x="316" y="685" class="bd3">infra, or really</text>
+    <text x="316" y="698" class="bd3">red? fix cause</text>
+    <text x="316" y="711" class="bd3">or prescribe</text>
+    <text x="316" y="724" class="bd3">handling;</text>
+    <text x="316" y="737" class="bd3">never a loop</text>
+    <rect x="323" y="742" width="82" height="19" rx="9.5" fill="#CCFBF1" stroke="#0F766E" stroke-width="1"/>
+    <text x="364" y="756" text-anchor="middle" class="pill" fill="#0F766E">infra agent</text>
+  </g>
+  <!-- step 4 -->
+  <g>
+    <rect x="427" y="758" width="125" height="10" rx="3" fill="#E2E8F0" stroke="#CBD5E1" stroke-width="1"/>
+    <rect x="431" y="588" width="117" height="170" rx="12" fill="#FFFFFF" filter="url(#sh)"/>
+    <path d="M443,588 H536 Q548,588 548,600 H431 Q431,588 443,588 Z" fill="#0F766E"/>
+    <rect x="431" y="588" width="117" height="170" rx="12" fill="none" stroke="#0F766E" stroke-width="1.5"/>
+    <circle cx="450" cy="619" r="9.5" fill="#0F766E"/>
+    <text x="450" y="623" text-anchor="middle" class="pill" fill="#FFFFFF">4</text>
+    <line x1="465" y1="619" x2="538" y2="619" stroke="#0F766E" stroke-width="1" opacity="0.35"/>
+    <text x="441" y="644" class="ct3">Red gate /</text>
+    <text x="441" y="657" class="ct3">flaky test</text>
+    <text x="441" y="672" class="bd3">adjudicated:</text>
+    <text x="441" y="685" class="bd3">task’s fault or</text>
+    <text x="441" y="698" class="bd3">pre-existing?</text>
+    <text x="441" y="711" class="bd3">CI/CD repair goes</text>
+    <text x="441" y="724" class="bd3">first</text>
+    <rect x="447" y="730" width="84" height="19" rx="9.5" fill="#CCFBF1" stroke="#0F766E" stroke-width="1"/>
+    <text x="489" y="744" text-anchor="middle" class="pill" fill="#0F766E">adjudicator</text>
+  </g>
+  <!-- step 5 -->
+  <g>
+    <rect x="552" y="746" width="125" height="10" rx="3" fill="#E2E8F0" stroke="#CBD5E1" stroke-width="1"/>
+    <rect x="556" y="576" width="117" height="170" rx="12" fill="#FFFFFF" filter="url(#sh)"/>
+    <path d="M568,576 H661 Q673,576 673,588 H556 Q556,576 568,576 Z" fill="#0F766E"/>
+    <rect x="556" y="576" width="117" height="170" rx="12" fill="none" stroke="#0F766E" stroke-width="1.5"/>
+    <circle cx="575" cy="607" r="9.5" fill="#0F766E"/>
+    <text x="575" y="611" text-anchor="middle" class="pill" fill="#FFFFFF">5</text>
+    <line x1="590" y1="607" x2="663" y2="607" stroke="#0F766E" stroke-width="1" opacity="0.35"/>
+    <text x="566" y="632" class="ct3">Merge conflict</text>
+    <text x="566" y="648" class="bd3">or red goal branch</text>
+    <text x="566" y="661" class="bd3">→ steward</text>
+    <g stroke="#0F766E" stroke-width="1.8" fill="none">
+      <circle cx="610" cy="684" r="2.4"/>
+      <circle cx="610" cy="694" r="2.4"/>
+      <circle cx="620" cy="689" r="2.4"/>
+      <line x1="612.4" y1="685.6" x2="617.6" y2="688.2"/>
+      <line x1="612.4" y1="692.4" x2="617.6" y2="689.8"/>
+    </g>
+    <rect x="582" y="718" width="64" height="19" rx="9.5" fill="#CCFBF1" stroke="#0F766E" stroke-width="1"/>
+    <text x="614" y="732" text-anchor="middle" class="pill" fill="#0F766E">steward</text>
+  </g>
+  <!-- step 6 -->
+  <g>
+    <rect x="677" y="734" width="125" height="10" rx="3" fill="#E2E8F0" stroke="#CBD5E1" stroke-width="1"/>
+    <rect x="681" y="564" width="117" height="170" rx="12" fill="#FFFFFF" filter="url(#sh)"/>
+    <path d="M693,564 H786 Q798,564 798,576 H681 Q681,564 693,564 Z" fill="#B45309"/>
+    <rect x="681" y="564" width="117" height="170" rx="12" fill="none" stroke="#B45309" stroke-width="1.5"/>
+    <circle cx="700" cy="595" r="9.5" fill="#B45309"/>
+    <text x="700" y="599" text-anchor="middle" class="pill" fill="#FFFFFF">6</text>
+    <line x1="715" y1="595" x2="788" y2="595" stroke="#B45309" stroke-width="1" opacity="0.35"/>
+    <text x="691" y="620" class="ct3">Unresolvable</text>
+    <text x="691" y="636" class="bd3">→ architect</text>
+    <g stroke="#B45309" stroke-width="1.8" fill="none">
+      <circle cx="739" cy="677" r="7"/>
+      <path d="M739,672 L741,677 L739,682 L737,677 Z" fill="#B45309" stroke="none"/>
+    </g>
+    <rect x="703" y="706" width="72" height="19" rx="9.5" fill="#FEF3C7" stroke="#B45309" stroke-width="1"/>
+    <text x="739" y="720" text-anchor="middle" class="pill" fill="#B45309">architect</text>
+  </g>
+  <!-- step 7 -->
+  <g>
+    <rect x="802" y="722" width="125" height="10" rx="3" fill="#E2E8F0" stroke="#CBD5E1" stroke-width="1"/>
+    <rect x="806" y="552" width="117" height="170" rx="12" fill="#FFFFFF" filter="url(#sh)"/>
+    <path d="M818,552 H911 Q923,552 923,564 H806 Q806,552 818,552 Z" fill="#6D28D9"/>
+    <rect x="806" y="552" width="117" height="170" rx="12" fill="none" stroke="#6D28D9" stroke-width="1.5"/>
+    <circle cx="825" cy="583" r="9.5" fill="#6D28D9"/>
+    <text x="825" y="587" text-anchor="middle" class="pill" fill="#FFFFFF">7</text>
+    <line x1="840" y1="583" x2="913" y2="583" stroke="#6D28D9" stroke-width="1" opacity="0.35"/>
+    <text x="816" y="608" class="ct3">Blocked on</text>
+    <text x="816" y="621" class="ct3">user</text>
+    <text x="816" y="636" class="bd3">→ human, via</text>
+    <text x="816" y="649" class="bd3">remarkables</text>
+    <g stroke="#6D28D9" stroke-width="1.8" fill="none">
+      <circle cx="864" cy="665" r="2.8"/>
+      <path d="M858,676 C858,671.5 861,670 864,670 C867,670 870,671.5 870,676"/>
+    </g>
+    <rect x="836" y="694" width="57" height="19" rx="9.5" fill="#EDE9FE" stroke="#6D28D9" stroke-width="1"/>
+    <text x="864.5" y="708" text-anchor="middle" class="pill" fill="#6D28D9">human</text>
+  </g>
+</svg>

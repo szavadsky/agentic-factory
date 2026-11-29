@@ -1,80 +1,269 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 640" width="900" height="640" role="img" aria-labelledby="t d" font-family="sans-serif" font-size="13">
-  <title id="t">Key actors of the agentic software factory</title>
-  <desc id="d">The kernel launches the architect, PM, plan checker, steward and task flows through the harness layer.</desc>
-  <defs>
-    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#444"/></marker>
-  </defs>
-  <rect width="900" height="640" fill="#fff"/>
-
-  <rect x="20" y="20" width="860" height="60" rx="8" fill="#e8eef9" stroke="#3b5ba5"/>
-  <text x="450" y="45" text-anchor="middle" font-weight="bold" font-size="16">KERNEL (deterministic script)</text>
-  <text x="450" y="65" text-anchor="middle">launches agents · reads artifacts · steers · git and worktrees · gates · merges</text>
-
-  <rect x="20" y="120" width="190" height="80" rx="8" fill="#fdf0d5" stroke="#b07a10"/>
-  <text x="115" y="150" text-anchor="middle" font-weight="bold">Architect</text>
-  <text x="115" y="170" text-anchor="middle">directional plan,</text>
-  <text x="115" y="187" text-anchor="middle">once per iteration</text>
-
-  <rect x="255" y="120" width="190" height="80" rx="8" fill="#e6f4e6" stroke="#3a7d3a"/>
-  <text x="350" y="150" text-anchor="middle" font-weight="bold">PM</text>
-  <text x="350" y="170" text-anchor="middle">plan → task DAG,</text>
-  <text x="350" y="187" text-anchor="middle">triages steers</text>
-
-  <rect x="490" y="120" width="190" height="80" rx="8" fill="#f3e6f7" stroke="#8a3fa3"/>
-  <text x="585" y="150" text-anchor="middle" font-weight="bold">Plan checker</text>
-  <text x="585" y="170" text-anchor="middle">completeness; extra tasks</text>
-  <text x="585" y="187" text-anchor="middle">or back to architect</text>
-
-  <rect x="715" y="120" width="165" height="80" rx="8" fill="#fbe4e4" stroke="#b03a3a"/>
-  <text x="797" y="150" text-anchor="middle" font-weight="bold">Steward</text>
-  <text x="797" y="170" text-anchor="middle">merge conflicts,</text>
-  <text x="797" y="187" text-anchor="middle">red goal branch</text>
-
-  <rect x="20" y="260" width="860" height="170" rx="8" fill="#f6f6f6" stroke="#777"/>
-  <text x="450" y="283" text-anchor="middle" font-weight="bold">Task flows (DAG of tasks, one git worktree each)</text>
-  <g stroke="#555" fill="#fff">
-    <rect x="50" y="310" width="140" height="50" rx="6"/>
-    <rect x="260" y="310" width="140" height="50" rx="6"/>
-    <rect x="470" y="310" width="140" height="50" rx="6"/>
-    <rect x="680" y="310" width="140" height="50" rx="6"/>
-  </g>
-  <g text-anchor="middle" stroke="none" fill="#222">
-    <text x="120" y="340">Implement</text>
-    <text x="330" y="340">QA</text>
-    <text x="540" y="340">Review</text>
-    <text x="750" y="340">Merge</text>
-  </g>
-  <g stroke="#444" fill="none" marker-end="url(#a)">
-    <line x1="190" y1="335" x2="258" y2="335"/>
-    <line x1="400" y1="335" x2="468" y2="335"/>
-    <line x1="610" y1="335" x2="678" y2="335"/>
-  </g>
-  <text x="450" y="395" text-anchor="middle">concerns flow up: implementer → reviewer → PM / plan checker → architect → human</text>
-  <text x="450" y="415" text-anchor="middle">trivial goals and standalone tasks skip the architect; an upscope verdict escalates to it</text>
-
-  <rect x="20" y="480" width="860" height="140" rx="8" fill="#eef7f7" stroke="#2f7f86"/>
-  <text x="450" y="505" text-anchor="middle" font-weight="bold">Harness layer (agents run here, any subscription or model)</text>
-  <g stroke="#2f7f86" fill="#fff">
-    <rect x="50" y="530" width="150" height="60" rx="6"/>
-    <rect x="225" y="530" width="150" height="60" rx="6"/>
-    <rect x="400" y="530" width="150" height="60" rx="6"/>
-    <rect x="575" y="530" width="150" height="60" rx="6"/>
-    <rect x="750" y="530" width="100" height="60" rx="6"/>
-  </g>
-  <g text-anchor="middle" stroke="none" fill="#222">
-    <text x="125" y="565">omp</text>
-    <text x="300" y="565">Claude Code</text>
-    <text x="475" y="565">OpenCode / pi / codex</text>
-    <text x="650" y="565">ACP via acpx</text>
-    <text x="800" y="565">fallbacks</text>
-  </g>
-
-  <g stroke="#444" fill="none" marker-end="url(#a)">
-    <line x1="115" y1="80" x2="115" y2="118"/>
-    <line x1="350" y1="80" x2="350" y2="118"/>
-    <line x1="585" y1="80" x2="585" y2="118"/>
-    <line x1="797" y1="80" x2="797" y2="118"/>
-    <line x1="450" y1="80" x2="450" y2="258" stroke-dasharray="4 3"/>
-    <line x1="450" y1="430" x2="450" y2="478" marker-start="url(#a)"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 860" width="960" height="860" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif">
+<title id="t">Key actors of the agentic software factory</title>
+<desc id="d">A pyramid of actors where altitude is cost per call and width is call volume: the operator on top, the frontier architect flow once per iteration, workhorse orchestration agents, and parallel task flows in git worktrees at the base. Artifacts on disk carry direction down and concerns up. A deterministic kernel spine launches and validates every agent; agents run on configured harnesses, through ACP via acpx or the omp RPC adapter.</desc>
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FAFBFF"/><stop offset="1" stop-color="#EEF2FA"/></linearGradient>
+<linearGradient id="spine" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1E293B"/><stop offset="1" stop-color="#0F172A"/></linearGradient>
+<linearGradient id="axis" gradientUnits="userSpaceOnUse" x1="934" y1="660" x2="934" y2="106"><stop offset="0" stop-color="#0F766E"/><stop offset="0.62" stop-color="#B45309"/><stop offset="1" stop-color="#6D28D9"/></linearGradient>
+<filter id="sh" x="-10%" y="-20%" width="120%" height="150%"><feGaussianBlur in="SourceAlpha" stdDeviation="3" result="b"/><feOffset in="b" dx="0" dy="2" result="o"/><feFlood flood-color="#0F172A" flood-opacity="0.12" result="c"/><feComposite in="c" in2="o" operator="in" result="s"/><feMerge><feMergeNode in="s"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+<marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#64748B"/></marker>
+<marker id="ahg" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#0F766E"/></marker>
+<marker id="aha" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#6D28D9"/></marker>
+</defs>
+<style>
+.ti{font-size:22px;font-weight:700;fill:#0F172A}
+.su{font-size:13.5px;fill:#475569}
+.h{font-size:14px;font-weight:700;fill:#0F172A}
+.ct{font-size:12.5px;font-weight:700;fill:#0F172A}
+.b{font-size:11.5px;fill:#334155}
+.s{font-size:11px;fill:#334155}
+.m{font-size:11px;fill:#64748B}
+.mi{font-size:11px;fill:#64748B;font-style:italic}
+.pill{font-size:11px;font-weight:700;letter-spacing:.03em}
+.tag{font-size:11px;font-weight:700}
+.k0{font-size:16px;font-weight:800;fill:#FFFFFF;letter-spacing:.08em}
+.k1{font-size:12px;font-weight:700;fill:#FFFFFF}
+.k2{font-size:11px;fill:#CBD5E1}
+.k3{font-size:11px;fill:#94A3B8;font-style:italic}
+.art{font-size:11px;fill:#14532D}
+.chip{font-size:12px;fill:#0F172A}
+.chipb{font-size:12px;font-weight:700;fill:#0F172A}
+</style>
+<rect x="0.5" y="0.5" width="959" height="859" rx="18" fill="url(#bg)" stroke="#D8DFEC"/>
+<text x="40" y="46" class="ti">Key actors</text>
+<text x="40" y="70" class="su">Altitude is cost per call, width is volume. Agents hand off only through artifacts on disk, which the kernel moves and validates.</text>
+<rect x="28" y="96" width="172" height="572" rx="14" fill="url(#spine)" filter="url(#sh)"/>
+<g fill="none" stroke="#FFFFFF" stroke-width="2"><circle cx="52" cy="121" r="6.5"/></g>
+<line x1="60.5" y1="121.0" x2="63.0" y2="121.0" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round"/>
+<line x1="58.0" y1="127.0" x2="59.8" y2="128.8" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round"/>
+<line x1="52.0" y1="129.5" x2="52.0" y2="132.0" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round"/>
+<line x1="46.0" y1="127.0" x2="44.2" y2="128.8" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round"/>
+<line x1="43.5" y1="121.0" x2="41.0" y2="121.0" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round"/>
+<line x1="46.0" y1="115.0" x2="44.2" y2="113.2" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round"/>
+<line x1="52.0" y1="112.5" x2="52.0" y2="110.0" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round"/>
+<line x1="58.0" y1="115.0" x2="59.8" y2="113.2" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round"/>
+<circle cx="52" cy="121" r="2.2" fill="#FFFFFF"/>
+<text x="70" y="127" class="k0">KERNEL</text>
+<text x="44" y="152" class="k2">deterministic script</text>
+<text x="44" y="167" class="k2">no model · zero tokens</text>
+<line x1="44" y1="182" x2="184" y2="182" stroke="#334155"/>
+<circle cx="49" cy="203" r="3" fill="#5EEAD4"/>
+<text x="58" y="207" class="k1">launches agents</text>
+<text x="58" y="222" class="k2">through harnesses</text>
+<circle cx="49" cy="255" r="3" fill="#5EEAD4"/>
+<text x="58" y="259" class="k1">validates artifacts</text>
+<text x="58" y="274" class="k2">one schema per role</text>
+<circle cx="49" cy="307" r="3" fill="#5EEAD4"/>
+<text x="58" y="311" class="k1">dispatches the DAG</text>
+<text x="58" y="326" class="k2">under semaphores</text>
+<circle cx="49" cy="359" r="3" fill="#5EEAD4"/>
+<text x="58" y="363" class="k1">owns git</text>
+<text x="58" y="378" class="k2">worktrees · merges</text>
+<circle cx="49" cy="411" r="3" fill="#5EEAD4"/>
+<text x="58" y="415" class="k1">runs gates</text>
+<text x="58" y="430" class="k2">a tree is judged once</text>
+<circle cx="49" cy="463" r="3" fill="#5EEAD4"/>
+<text x="58" y="467" class="k1">keeps state on disk</text>
+<text x="58" y="482" class="k2">resumable launches</text>
+<circle cx="49" cy="515" r="3" fill="#5EEAD4"/>
+<text x="58" y="519" class="k1">watches the mailbox</text>
+<text x="58" y="534" class="k2">steers go to the PM</text>
+<line x1="44" y1="566" x2="184" y2="566" stroke="#334155"/>
+<text x="44" y="590" class="k3">Kernel records stay apart</text>
+<text x="44" y="605" class="k3">from agent artifacts;</text>
+<text x="44" y="620" class="k3">agents never see them.</text>
+<line x1="200" y1="126.0" x2="396" y2="126.0" stroke="#94A3B8" stroke-width="1.4" stroke-dasharray="3 3"/>
+<circle cx="396" cy="126.0" r="3" fill="#1E293B"/>
+<text x="300" y="119" class="m" text-anchor="middle">steers in · answers out</text>
+<line x1="200" y1="243.0" x2="316" y2="243.0" stroke="#94A3B8" stroke-width="1.4" stroke-dasharray="3 3"/>
+<circle cx="316" cy="243.0" r="3" fill="#1E293B"/>
+<line x1="200" y1="391.0" x2="236" y2="391.0" stroke="#94A3B8" stroke-width="1.4" stroke-dasharray="3 3"/>
+<circle cx="236" cy="391.0" r="3" fill="#1E293B"/>
+<line x1="934" y1="660" x2="934" y2="106" stroke="url(#axis)" stroke-width="2.5" stroke-linecap="round"/>
+<path d="M928,110 L934,98 L940,110 z" fill="#6D28D9"/>
+<text x="948" y="382.0" class="m" text-anchor="middle" transform="rotate(-90 948 382.0)">cost per call</text>
+<rect x="400" y="96" width="320" height="60" rx="12" fill="#F5F3FF" stroke="#6D28D9" stroke-width="1.5" filter="url(#sh)"/>
+<circle cx="424" cy="116" r="6" fill="none" stroke="#6D28D9" stroke-width="2"/>
+<path d="M412,138 Q424,122 436,138" fill="none" stroke="#6D28D9" stroke-width="2" stroke-linecap="round"/>
+<text x="448" y="121" class="h">Operator / user</text>
+<text x="448" y="141" class="b">intent.md · steers · delivery status</text>
+<rect x="648.886" y="107" width="59.1" height="18" rx="9" fill="#6D28D9"/>
+<text x="678.443" y="120" class="pill" text-anchor="middle" fill="#FFFFFF">HUMAN</text>
+<rect x="320" y="186" width="480" height="114" rx="12" fill="#FFFBEB" stroke="#B45309" stroke-width="1.5" filter="url(#sh)"/>
+<rect x="332" y="196" width="70.9" height="18" rx="9" fill="#B45309"/>
+<text x="367.438" y="209" class="pill" text-anchor="middle" fill="#FFFFFF">FRONTIER</text>
+<text x="412.875" y="210" class="h">Architect flow</text>
+<text x="788" y="209" class="tag" text-anchor="end" fill="#B45309">~50x · once per iteration</text>
+<rect x="334.0" y="224" width="104" height="38" rx="9" fill="#E0F2FE" stroke="#0369A1" stroke-width="1.2"/>
+<text x="386" y="240" class="chipb" text-anchor="middle">cheap prep</text>
+<text x="386" y="254" class="s" text-anchor="middle">pack · assessor</text>
+<line x1="439.0" y1="243.0" x2="449.0" y2="243.0" stroke="#64748B" stroke-width="1.4" marker-end="url(#ah)"/>
+<rect x="450.0" y="224" width="104" height="38" rx="9" fill="#FFFFFF" stroke="#B45309" stroke-width="1.2" stroke-dasharray="4 3"/>
+<text x="502" y="240" class="chipb" text-anchor="middle">status review</text>
+<text x="502" y="254" class="s" text-anchor="middle">optional</text>
+<line x1="555.0" y1="243.0" x2="565.0" y2="243.0" stroke="#64748B" stroke-width="1.4" marker-end="url(#ah)"/>
+<rect x="566.0" y="224" width="104" height="38" rx="9" fill="#FEF3C7" stroke="#B45309" stroke-width="2"/>
+<text x="618" y="240" class="chipb" text-anchor="middle">architect</text>
+<text x="618" y="254" class="s" text-anchor="middle">+ subarchitects</text>
+<line x1="671.0" y1="243.0" x2="681.0" y2="243.0" stroke="#64748B" stroke-width="1.4" marker-end="url(#ah)"/>
+<rect x="682.0" y="224" width="104" height="38" rx="9" fill="#FFFFFF" stroke="#B45309" stroke-width="1.2"/>
+<text x="734" y="240" class="chipb" text-anchor="middle">plan review</text>
+<text x="734" y="254" class="s" text-anchor="middle">advisory</text>
+<text x="560" y="286" class="b" text-anchor="middle">plan + delivery status: each intent slug satisfied / planned / TBD</text>
+<rect x="240" y="330" width="640" height="122" rx="12" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.5" filter="url(#sh)"/>
+<rect x="252" y="340" width="88.6" height="18" rx="9" fill="#0F766E"/>
+<text x="296.277" y="353" class="pill" text-anchor="middle" fill="#FFFFFF">WORKHORSE</text>
+<text x="350.555" y="354" class="h">Orchestration agents</text>
+<text x="868" y="353" class="tag" text-anchor="end" fill="#0F766E">~2x · on demand</text>
+<rect x="254.0" y="366" width="116" height="76" rx="9" fill="#FFFFFF" stroke="#0F766E" stroke-width="1.2"/>
+<rect x="254.0" y="366" width="4" height="76" rx="2" fill="#0F766E"/>
+<text x="267" y="386" class="ct">Front</text>
+<text x="267" y="403" class="s">triage: trivial,</text>
+<text x="267" y="417" class="s">task or bigger</text>
+<text x="267" y="431" class="s">context pack</text>
+<rect x="378.0" y="366" width="116" height="76" rx="9" fill="#FFFFFF" stroke="#0F766E" stroke-width="1.2"/>
+<rect x="378.0" y="366" width="4" height="76" rx="2" fill="#0F766E"/>
+<text x="391" y="386" class="ct">PM</text>
+<text x="391" y="403" class="s">plan → tasks</text>
+<text x="391" y="417" class="s">DAG · dispatch</text>
+<text x="391" y="431" class="s">triages steers</text>
+<rect x="502.0" y="366" width="116" height="76" rx="9" fill="#FFFFFF" stroke="#0F766E" stroke-width="1.2"/>
+<rect x="502.0" y="366" width="4" height="76" rx="2" fill="#0F766E"/>
+<text x="515" y="386" class="ct">Plan checker</text>
+<text x="515" y="403" class="s">plan complete?</text>
+<text x="515" y="417" class="s">follow-up tasks</text>
+<text x="515" y="431" class="s">or → architect</text>
+<rect x="626.0" y="366" width="116" height="76" rx="9" fill="#FFFFFF" stroke="#0F766E" stroke-width="1.2"/>
+<rect x="626.0" y="366" width="4" height="76" rx="2" fill="#0F766E"/>
+<text x="639" y="386" class="ct">Steward</text>
+<text x="639" y="403" class="s">merge conflicts</text>
+<text x="639" y="417" class="s">red goal branch</text>
+<text x="639" y="431" class="s">at wave end</text>
+<rect x="750.0" y="366" width="116" height="76" rx="9" fill="#FFFFFF" stroke="#0F766E" stroke-width="1.2"/>
+<rect x="750.0" y="366" width="4" height="76" rx="2" fill="#0F766E"/>
+<text x="763" y="386" class="ct">Infra</text>
+<text x="763" y="403" class="s">gate commands</text>
+<text x="763" y="417" class="s">infra or red?</text>
+<text x="763" y="431" class="s">fix or prescribe</text>
+<rect x="208" y="482" width="704" height="186" rx="12" fill="#FFFFFF" stroke="#0F766E" stroke-width="1.5" filter="url(#sh)"/>
+<rect x="220" y="492" width="87.3" height="18" rx="9" fill="#0F766E"/>
+<text x="263.627" y="505" class="pill" text-anchor="middle" fill="#FFFFFF">TASK FLOWS</text>
+<text x="317.253" y="506" class="b">one git worktree per task · parallel within the DAG</text>
+<text x="900" y="505" class="tag" text-anchor="end" fill="#0F766E">~2x · most calls</text>
+<text x="224" y="544" class="m">worktree 1</text>
+<rect x="296" y="528" width="84" height="24" rx="7" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.2"/>
+<text x="338" y="544" class="chip" text-anchor="middle">Implement</text>
+<line x1="381" y1="540" x2="393" y2="540" stroke="#0F766E" stroke-width="1.4" marker-end="url(#ahg)"/>
+<rect x="394" y="528" width="50" height="24" rx="7" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.2"/>
+<text x="419" y="544" class="chip" text-anchor="middle">QA</text>
+<line x1="445" y1="540" x2="457" y2="540" stroke="#0F766E" stroke-width="1.4" marker-end="url(#ahg)"/>
+<rect x="458" y="528" width="72" height="24" rx="7" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.2"/>
+<text x="494" y="544" class="chip" text-anchor="middle">Review</text>
+<path d="M531,540 H682 Q690,540 690,548 V642" fill="none" stroke="#15803D" stroke-width="1.6"/>
+<text x="224" y="578" class="m">worktree 2</text>
+<rect x="296" y="562" width="84" height="24" rx="7" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.2"/>
+<text x="338" y="578" class="chip" text-anchor="middle">Implement</text>
+<line x1="381" y1="574" x2="393" y2="574" stroke="#0F766E" stroke-width="1.4" marker-end="url(#ahg)"/>
+<rect x="394" y="562" width="50" height="24" rx="7" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.2"/>
+<text x="419" y="578" class="chip" text-anchor="middle">QA</text>
+<line x1="445" y1="574" x2="457" y2="574" stroke="#0F766E" stroke-width="1.4" marker-end="url(#ahg)"/>
+<rect x="458" y="562" width="72" height="24" rx="7" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.2"/>
+<text x="494" y="578" class="chip" text-anchor="middle">Review</text>
+<path d="M531,574 H642 Q650,574 650,582 V642" fill="none" stroke="#15803D" stroke-width="1.6"/>
+<text x="224" y="612" class="m">worktree 3</text>
+<rect x="296" y="596" width="84" height="24" rx="7" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.2"/>
+<text x="338" y="612" class="chip" text-anchor="middle">Implement</text>
+<line x1="381" y1="608" x2="393" y2="608" stroke="#0F766E" stroke-width="1.4" marker-end="url(#ahg)"/>
+<rect x="394" y="596" width="50" height="24" rx="7" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.2"/>
+<text x="419" y="612" class="chip" text-anchor="middle">QA</text>
+<line x1="445" y1="608" x2="457" y2="608" stroke="#0F766E" stroke-width="1.4" marker-end="url(#ahg)"/>
+<rect x="458" y="596" width="72" height="24" rx="7" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.2"/>
+<text x="494" y="612" class="chip" text-anchor="middle">Review</text>
+<path d="M531,608 H602 Q610,608 610,616 V642" fill="none" stroke="#15803D" stroke-width="1.6"/>
+<line x1="224" y1="642" x2="742" y2="642" stroke="#15803D" stroke-width="3" stroke-linecap="round"/>
+<circle cx="690" cy="642" r="4.5" fill="#15803D" stroke="#FFFFFF" stroke-width="1.5"/>
+<circle cx="650" cy="642" r="4.5" fill="#15803D" stroke="#FFFFFF" stroke-width="1.5"/>
+<circle cx="610" cy="642" r="4.5" fill="#15803D" stroke="#FFFFFF" stroke-width="1.5"/>
+<rect x="300" y="632" width="102.4" height="20" rx="10" fill="#DCFCE7" stroke="#15803D"/>
+<text x="351.2" y="646" text-anchor="middle" font-size="11.5" font-weight="700" fill="#15803D">factory/&lt;goal&gt;</text>
+<text x="742" y="660" class="mi" text-anchor="end">merged one at a time, as each passes</text>
+<line x1="758" y1="522" x2="758" y2="622" stroke="#E2E8F0" stroke-width="1.2"/>
+<path d="M774,532 l7,3 v5 c0,4 -3,7 -7,8 c-4,-1 -7,-4 -7,-8 v-5 z" fill="#CCFBF1" stroke="#0F766E" stroke-width="1.3"/>
+<text x="788" y="544" class="s">gated once per tree</text>
+<path d="M768,576 L774,566 L780,576 M774,567 V582" fill="none" stroke="#C2410C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="788" y="573" class="tag" fill="#C2410C">escalation ~20x</text>
+<text x="788" y="587" class="m">if a task goes wrong</text>
+<circle cx="774" cy="608" r="6.5" fill="#CCFBF1" stroke="#0F766E" stroke-width="1.3"/>
+<circle cx="774" cy="608" r="2.2" fill="#0F766E"/>
+<text x="788" y="612" class="s">fresh-context review</text>
+<rect x="463.3" y="161" width="84.7" height="20" rx="10" fill="#FFFFFF" stroke="#15803D" filter="url(#sh)"/>
+<path d="M472.3,166 h5 l3,3 v7 h-8 z" fill="#DCFCE7" stroke="#15803D" stroke-width="1"/>
+<path d="M481.8,168.5 L485.3,174 L488.8,168.5 z" fill="#15803D"/>
+<text x="492.297" y="175" class="art">intent.md</text>
+<rect x="572.0" y="161" width="185.7" height="20" rx="10" fill="#FFFFFF" stroke="#15803D" filter="url(#sh)"/>
+<path d="M581.0,166 h5 l3,3 v7 h-8 z" fill="#DCFCE7" stroke="#15803D" stroke-width="1"/>
+<path d="M590.5,173.5 L594.0,168 L597.5,173.5 z" fill="#15803D"/>
+<text x="601" y="175" class="art">remarkables · delivery status</text>
+<rect x="372.2" y="305" width="175.8" height="20" rx="10" fill="#FFFFFF" stroke="#15803D" filter="url(#sh)"/>
+<path d="M381.2,310 h5 l3,3 v7 h-8 z" fill="#DCFCE7" stroke="#15803D" stroke-width="1"/>
+<path d="M390.7,312.5 L394.2,318 L397.7,312.5 z" fill="#15803D"/>
+<text x="401.212" y="319" class="art">plan: design + work bullets</text>
+<rect x="572.0" y="305" width="177.1" height="20" rx="10" fill="#FFFFFF" stroke="#15803D" filter="url(#sh)"/>
+<path d="M581.0,310 h5 l3,3 v7 h-8 z" fill="#DCFCE7" stroke="#15803D" stroke-width="1"/>
+<path d="M590.5,317.5 L594.0,312 L597.5,317.5 z" fill="#15803D"/>
+<text x="601" y="319" class="art">concerns not settled below</text>
+<rect x="433.3" y="457" width="114.7" height="20" rx="10" fill="#FFFFFF" stroke="#15803D" filter="url(#sh)"/>
+<path d="M442.3,462 h5 l3,3 v7 h-8 z" fill="#DCFCE7" stroke="#15803D" stroke-width="1"/>
+<path d="M451.8,464.5 L455.3,470 L458.8,464.5 z" fill="#15803D"/>
+<text x="462.277" y="471" class="art">task files · DAG</text>
+<rect x="572.0" y="457" width="145.4" height="20" rx="10" fill="#FFFFFF" stroke="#15803D" filter="url(#sh)"/>
+<path d="M581.0,462 h5 l3,3 v7 h-8 z" fill="#DCFCE7" stroke="#15803D" stroke-width="1"/>
+<path d="M590.5,469.5 L594.0,464 L597.5,469.5 z" fill="#15803D"/>
+<text x="601" y="471" class="art">outcomes · concerns</text>
+<line x1="114" y1="668" x2="114" y2="688" stroke="#64748B" stroke-width="1.6" marker-end="url(#ah)"/>
+<text x="122" y="683" class="m">launches via</text>
+<rect x="28" y="690" width="884" height="110" rx="14" fill="#FFFFFF" stroke="#CBD5E1" filter="url(#sh)"/>
+<text x="48" y="714" class="h">Harness layer</text>
+<text x="154.345" y="714" class="m">roles bind to aliases; config maps aliases to harnesses</text>
+<text x="892" y="714" class="m" text-anchor="end">quota pools · fallbacks · model rotation</text>
+<rect x="48" y="726" width="124" height="44" rx="10" fill="#F8FAFC" stroke="#1E293B" stroke-width="1.3"/>
+<text x="110" y="745" class="chipb" text-anchor="middle">omp</text>
+<text x="110" y="760" class="m" text-anchor="middle">custom RPC adapter</text>
+<rect x="186" y="726" width="706" height="44" rx="10" fill="#F0F9FF" stroke="#0369A1" stroke-width="1.2"/>
+<rect x="196" y="739" width="73.9" height="18" rx="9" fill="#0369A1"/>
+<text x="232.926" y="752" class="pill" text-anchor="middle" fill="#FFFFFF">ACP · acpx</text>
+<rect x="281.9" y="736" width="95.5" height="24" rx="12" fill="#FFFFFF" stroke="#0369A1" stroke-width="1.1"/>
+<text x="329.618" y="752" class="chip" text-anchor="middle">Claude Code</text>
+<rect x="383.9" y="736" width="58.6" height="24" rx="12" fill="#FFFFFF" stroke="#0369A1" stroke-width="1.1"/>
+<text x="413.162" y="752" class="chip" text-anchor="middle">Codex</text>
+<rect x="448.9" y="736" width="82.9" height="24" rx="12" fill="#FFFFFF" stroke="#0369A1" stroke-width="1.1"/>
+<text x="490.399" y="752" class="chip" text-anchor="middle">OpenCode</text>
+<rect x="538.3" y="736" width="32.3" height="24" rx="12" fill="#FFFFFF" stroke="#0369A1" stroke-width="1.1"/>
+<text x="554.469" y="752" class="chip" text-anchor="middle">pi</text>
+<rect x="577.1" y="736" width="42.8" height="24" rx="12" fill="#FFFFFF" stroke="#0369A1" stroke-width="1.1"/>
+<text x="598.5" y="752" class="chip" text-anchor="middle">agy</text>
+<rect x="626.4" y="736" width="113.8" height="24" rx="12" fill="#FFFFFF" stroke="#0369A1" stroke-width="1.1"/>
+<text x="683.327" y="752" class="chip" text-anchor="middle">Command Code</text>
+<rect x="746.7" y="736" width="135.3" height="24" rx="12" fill="#FFFFFF" stroke="#0369A1" stroke-width="1.1" stroke-dasharray="4 3"/>
+<text x="814.366" y="752" class="chipb" text-anchor="middle" fill="#0369A1">+ other ACP agents</text>
+<text x="470" y="788" class="mi" text-anchor="middle">a new ACP agent is added by configuration alone · pre-flight probes every leg · no model name in code</text>
+<circle cx="62.3" cy="822" r="5" fill="#1E293B"/>
+<text x="73.3" y="826" font-size="11.5" fill="#334155">Kernel 0</text>
+<circle cx="143.5" cy="822" r="5" fill="#0369A1"/>
+<text x="154.5" y="826" font-size="11.5" fill="#334155">Simple 0.1–1x</text>
+<circle cx="250.2" cy="822" r="5" fill="#0F766E"/>
+<text x="261.2" y="826" font-size="11.5" fill="#334155">Workhorse ~2x</text>
+<circle cx="369.2" cy="822" r="5" fill="#C2410C"/>
+<text x="380.2" y="826" font-size="11.5" fill="#334155">Escalation ~20x</text>
+<circle cx="491.8" cy="822" r="5" fill="#B45309"/>
+<text x="502.8" y="826" font-size="11.5" fill="#334155">Frontier ~50x</text>
+<circle cx="600.9" cy="822" r="5" fill="#6D28D9"/>
+<text x="611.9" y="826" font-size="11.5" fill="#334155">Human</text>
+<path d="M671.6,816 h6 l3,3 v8 h-9 z" fill="#DCFCE7" stroke="#15803D" stroke-width="1"/>
+<text x="686.6" y="826" font-size="11.5" fill="#334155">artifact on disk:</text>
+<path d="M776.6,818 L783.6,818 L780.1,824 z" fill="#15803D"/>
+<text x="787.62" y="826" class="s">direction</text>
+<path d="M843.0,824 L850.0,824 L846.5,818 z" fill="#15803D"/>
+<text x="854.031" y="826" class="s">concerns</text>
+<text x="480" y="844" class="m" text-anchor="middle">tiers by relative cost per unit of work</text>
 </svg>

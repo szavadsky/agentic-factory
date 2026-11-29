@@ -53,7 +53,7 @@ Everything above **Mechanics** is intent: built and tested. **Mechanics** are de
     - Findings: technical concerns and plan-and-dependencies notes. No last-call option (ship/park).
     - Advisory, not a veto: the author considers it across the full range — ignoring it on a factual judgement, clarifying or grounding the plan, or realizing "oops" and changing it. During self-improvement the architect samples whether the review was helpful (one issue caught earlier reduces work 10x).
     - Every review — plan or task — runs in a context different from the author's, even on a same-tier model.
-- [[PlanCompletenessChecker]] Once the plan exists, the **plan checker** — a task-level gatekeeper for the architect — decides whether the plan is complete or can still progress with net positive gain within the architect's technical direction. It verifies the plan's status against the repo, reading recorded gate results instead of running gates; it makes simple technical decisions on concerns and emits follow-up tasks (see ConcernsFunnel), which go back to execution, up to a configured number of rounds. The script calls it before every architect consult, also when nothing is parked, blocked or pending. It judges plan items against the repo; intent coverage is the architect flow's delivery status (see ArchTraceableDelivery), neither the checker's nor the PM's concern.
+- [[PlanCompletenessChecker]] Once the plan exists, the **plan checker** — a task-level gatekeeper for the architect — decides whether the plan is complete or can still progress with net positive gain within the architect's technical direction. It verifies the plan's status against the repo, reading recorded gate results instead of running gates; it makes simple technical decisions on concerns and emits follow-up tasks (see ConcernsFunnel), which go back to execution, up to a configured number of rounds. The script calls it before every architect consult, also when nothing is parked, blocked or pending. It sends follow-up tasks back only at a natural iteration end, when dispatchable work is exhausted; before a forced consult — an urgent steer, a drained escalation, a relaunch — it runs once and its status goes to the architect. It judges plan items against the repo; intent coverage is the architect flow's delivery status (see ArchTraceableDelivery), neither the checker's nor the PM's concern.
 - [[PmAgent]] The **PM** is the orchestration paper-pusher, not technical and not a peer: it converts the plan into tasks in a DAG (see PlanToTaskReconciliation), owns artifacts, the DAG and the dispatch sets, moves and splits tasks beyond what mechanical orchestration handles, adds environment notes to task files (infra facts, known flakes, workarounds), repairs artifacts and figures out status when the kernel cannot, and triages steers. There is no PM/architect disagreement to resolve: the architect's intent governs.
 - [[GoalBranchAndSteward]] The goal branch `factory/<goal>` is cut from the repo's current branch at goal start into its own worktree; the user's checkout is never touched and the user keeps working. The goal branch may receive merges from outside the factory (user, operator); task branches are always cut from its tip. The **steward** is invoked when merges to it conflict or turn CI/CD red (see StewardMergeLadder). Self-build adds protection: the factory runs from the pinned build in a separate worktree (see BootstrapPinnedPromotion).
 - [[InfraAgent]] The **infra** agent runs in the ingestion flow and on infra failures.
@@ -109,47 +109,85 @@ A project-type prompt fragment, selected by the process config and shipped as th
 
 ### Overall flow
 
-- [[ctxOnly:OverallFlowDiagram]] Idempotent state is stored so the run can restart at any time. Steers, infra failures and launch bounds enter from the side; the architect flow is drawn separately below.
+- [[ctxOnly:OverallFlowDiagram]] Idempotent state is stored so the run can restart at any time. Steers, CI/CD problems, infra failures and launch bounds enter from the side; every architect consult happens at a boundary. The architect flow and the default task flow are drawn separately below.
 ```mermaid
 flowchart TD
     launch(["launch"]) --> preflight["pre-flight: config schemas and consistency, alias and harness probes"]
-    preflight --> recover["recover: relaunch agents stopped mid-flight with a resume prompt; PM repairs unreadable artifacts"]
-    recover --> isnew{"new goal?"}
-    isnew -- "no: resume where stopped" --> waves
-    isnew -- yes --> ingest["ingestion flow: goal branch and worktree, front triage and context pack, infra commands, scouts and slug annotation (bigger), extra steps"]
+    preflight --> recover["recover: clean up merged and cancelled worktrees; relaunch agents stopped mid-flight with a resume prompt; PM repairs unreadable artifacts"]
+    recover --> goal{"goal state"}
+    goal -- new --> ingest["ingestion flow: goal branch and worktree, front triage and context pack, infra commands, scouts and slug annotation (bigger), extra steps"]
+    goal -- "stopped mid-iteration (interrupt, launch bound, stop file): resume, no architect" --> waves
+    goal -- "stopped at a boundary: relaunch" --> checker
     ingest --> cls{"triage class"}
     cls -- trivial --> trivial["front implements in the same session"] --> done(["done"])
-    cls -- task --> task["task flow: implement, QA, review"] -- "in scope" --> merge1["merge"] --> done
+    cls -- task --> task[["task flow"]] -- "in scope" --> merge1["merge"] --> done
     task -- "out of scope: upscope" --> arch
     cls -- bigger --> arch[["architect flow"]]
     arch -- "goal done / blocked on user" --> stop(["stop: remarkables and delivery status to the operator"])
     arch -- continue --> pm["PM: plan to task files, DAG, dispatch sets"]
-    pm --> waves["waves: task flows in worktrees; branch sync before each turn; gates keyed by tree; concerns funnel up"]
-    waves --> steward["tasks merge one at a time as they pass; wave end: steward only on a conflict or a red goal branch"]
-    steward --> left{"dispatchable work left?"}
+    pm --> waves["waves: task flows in worktrees within the DAG and semaphores; CI/CD repair first, then started flows; concerns funnel up"]
+    waves --> merge["the kernel merges each task as it passes, one at a time"]
+    merge --> wend{"wave end: conflict or red goal branch?"}
+    wend -- yes --> steward["steward: merge, resolve, run CI/CD, fix the obvious; unmerged tasks are relaunched to port"]
+    wend -- no --> left{"dispatchable work left?"}
+    steward --> left
+    steward -- "unresolvable" --> drainc
     left -- yes --> waves
     left -- no --> parks["PM decides parks and blocking concerns"]
     parks --> checker{"plan checker"}
-    checker -- "progress: follow-up tasks" --> waves
-    checker -- "architect: next iteration" --> arch
-    steer[/"steer in the mailbox"/] --> triage["PM triage: task or spike, intent edit, hold for the architect, urgent drain"]
-    triage -- "task / spike" --> waves
-    triage -- "needs the architect" --> arch
-    infra[/"infra failure"/] --> infraag["infra agent: infra or really red; fix the cause or prescribe handling"] --> waves
-    bound[/"launch bound or stop file"/] --> drain["drain: no new dispatch; in-flight work finishes"] --> stop
+    checker -- "natural iteration end only: follow-up tasks, up to N rounds" --> waves
+    checker -- "next iteration" --> boundary["boundary: complete and green kept branches land"] --> arch
+    drainc["drain: dispatch stops; in-flight work finishes"] -- "forced consult: checker status only" --> checker
+    steer[/"steer in the mailbox"/] --> triage["PM triage; before the first plan, a steer goes to the architect turn"]
+    triage -- "task, spike, redo" --> waves
+    triage -- "intent change" --> intentag["intent agent carries the edit into the intent; PM marks mooted tasks"] --> waves
+    triage -- "needs an architecture decision, or at: boundary" --> held["held for the next consult"] -.-> boundary
+    triage -- "urgent, or no pending task keeps value" --> drainc
+    cicd[/"CI/CD red, slow or flaky on the goal branch"/] --> cicdfix["top priority: unblock turn disables problem tests; one repair task restores coverage; dev dispatch blocked, spikes still go"]
+    cicdfix -- "fixed or worked around" --> waves
+    cicdfix -- "architect design needed" --> drainc
+    infra[/"infra failure"/] --> infraag{"infra agent: infra or really red?"}
+    infraag -- "cause fixed, handling prescribed, or really red" --> waves
+    infraag -- "escalate" --> drainc
+    infraag -- "stop altogether" --> stop
+    bound[/"launch bound or stop file"/] --> drainb["drain: no new dispatch; in-flight work finishes within its own bound"] --> stop
 ```
 ```mermaid
 flowchart LR
-    reason{"launch reason: initial, concerns, iteration done, steer, relaunch"} --> prep["context prep, cheap: pack preparer or previous-run assessor"]
+    reason{"launch reason: initial, upscope, iteration done, forced consult, relaunch"} --> prep["context prep, cheap: pack preparer or previous-run assessor"]
     prep --> sr["optional: adversarial status review, architect-level"]
-    sr --> up["saga: subarchitects report bottom-up"]
-    up --> arch["architect: evaluate the repo against the intent; design and tradeoffs; plan; delivery status; done / blocked / continue"]
-    arch --> down["saga: subarchitects direct top-down"]
+    sr --> up["saga, after the first iteration: subarchitects report bottom-up"]
+    up --> arch["architect: evaluate the repo against the intent, debt included; design and tradeoffs; plan the road to completion; delivery status; done / blocked / continue"]
+    arch -- "done / blocked" --> stop(["stop"])
+    arch -- continue --> down["saga: subarchitects direct top-down"]
     down --> rev["plan review: fresh context, advisory"]
     rev -- "technical concerns" --> ret["architect return: mark findings, edit the plan"]
     rev -- none --> pm(["PM derives tasks"])
     ret --> pm
-    arch -- "done / blocked" --> stop(["stop"])
+```
+```mermaid
+flowchart TD
+    dispatch(["dispatch: highest priority first, within the DAG and semaphores"]) --> type{"task type"}
+    type -- spike --> spike["spike flow from config: findings, optional PoC; not merged by default"] --> report(["report to the owner; concerns funnel up"])
+    type -- development --> sync["before every turn or check: merge the goal branch into the task branch; fallout is an extra turn for the same dev, outside the bounds"]
+    sync --> dev["implementer: the task plus a working test; escalation alias when the task goes wrong"]
+    dev --> commit["mechanical commit after the cleanliness check; gates run once per tree"]
+    commit --> gate{"gates"}
+    gate -- "red: adjudicated agentically" --> adjud["broken by the task: trivial fix in place; pre-existing: noted as a concern"] --> qa
+    gate -- "timeout or cannot start" --> infraag["infra agent"]
+    gate -- green --> qa["QA: spec fulfilled and well tested; owns the tests; gets the gate result and log"]
+    qa -- "changes requested" --> dev
+    qa --> rev["reviewer: fresh context, the author's prompt plus the review focus; correctness, plan adherence; filters concerns"]
+    rev -- "changes requested, rounds 1-2" --> dev
+    rev -- approve --> merge["kernel merge into the goal branch, one at a time"]
+    rev -- "round 3, last call" --> last{"ship with concerns or park?"}
+    last -- ship --> merge
+    last -- park --> park["park: the branch is kept; concerns funnel up; complete and green lands at the next boundary"]
+    signal[/"mechanical signal: empty diff, red base, round limit, failed turn"/] --> decider["decider with structured output, e.g. the reviewer session reused"]
+    decider -- "fix, beyond the output if needed" --> dev
+    decider -- "park with concerns" --> park
+    glitch[/"no usage and no output, quota, outage"/] --> route["kernel routing: retry or fail over (a glitch spends no reminder), alternate model, fallback in the same worktree, or postpone"] --> dev
+    merge -- "conflict or red goal branch" --> steward["steward at wave end; unmerged tasks are relaunched to port"]
 ```
 - [[LaunchBoundsAndDrain]] A launch stops on: goal done | blocked on user | a launch bound — architect iterations, plan checker rounds, time, budget or subscription use | infra, unless launched to wait and retry | the stop file.
     - Launch bounds are launch arguments, with defaults in the local config. Optional per-iteration limits ($, subscription use, time) exist too.
@@ -160,7 +198,7 @@ flowchart LR
 
 ### Iteration
 
-- [[IterationAndCheckerLoops]] An iteration is one architect plan and its implementation: the architect plans; the script orchestrates all tasks until they are exhausted or blocked. Each architect consult starts a new iteration. A trivial or standalone-task goal has no architect: its iteration is the front's classification and the task's implementation.
+- [[IterationAndCheckerLoops]] An iteration is one architect plan and its implementation: the architect plans; the script orchestrates all tasks until they are exhausted or blocked. Each architect consult starts a new iteration. Every consult happens at a boundary: an architect involvement asked for mid-iteration — an unresolvable merge (see StewardMergeLadder), a CI/CD problem that needs architect design (see FeatureCICDConcern, CICDBlocking), an infra escalation (see InfraAgent), an urgent steer or a stall (see SteerTriageAndUrgentDrain) — drains first: dispatch stops, in-flight work finishes, then the consult opens the next iteration. A steer that only needs an architecture decision is held until the next boundary. A trivial or standalone-task goal has no architect: its iteration is the front's classification and the task's implementation.
     - Two loops: the architect iteration and, inside it, the plan checker loop — the checker sends extra tasks back to execution, up to a configured N rounds. A launch may stop earlier (see LaunchBoundsAndDrain).
 - [[ArchitectFullRoadEvaluation]] Every consult starts by evaluating the project against the intent — completeness, quality, correctness of the implementation so far — not merely the previous iteration's work: is the work truly blocked or does it make sense to continue; what is incomplete or must be redone. In a saga the architect defers to subarchitects for details in their domains; sub-epics get their own completeness check. Two in one: the same context serves evaluation and planning.
     - The architect plans the road to completion, not one iteration's slice: every task that can be specified now, arranged in a DAG/milestones (in a saga, down to the epics its subarchitects own).
@@ -286,7 +324,7 @@ flowchart LR
     - Ingest launches the PM after a debounce (config, default 1 min); if the PM is running, the steer is injected into its session.
 - [[SteerTriageAndUrgentDrain]] A cheap PM handles what needs no architect: a task-specific steer, or one that requires a redo or change; a small task or spike to report back to the owner is dispatched by the PM.
     - The PM is not launched before the first architect flow concludes with a plan. A steer dropped before launch goes to the first architect turn, who takes it into the whole plan rather than planning around a single task. A steer that arrives during the architect flow is held until the PM is launched with the ready plan. Before the architect turn of iteration 2+ the PM handles steers as usual.
-    - The architect is involved when a steer needs an architecture decision. A steer that amends the intent is carried into the intent at once (see IntentChangeSteerAgent); the PM decides to what extent it precludes pending tasks from completing and marks those tasks blocked or mooted by the steer, which may end the iteration early. The architect sees the change at the next iteration. A steer that asks to wait for the next boundary (in its words, or `at: boundary`) is held unprocessed until the next architect consult.
+    - The architect is involved when a steer needs an architecture decision — at the next boundary, unless the steer is urgent (see IterationAndCheckerLoops). A steer that amends the intent is carried into the intent at once (see IntentChangeSteerAgent); the PM decides to what extent it precludes pending tasks from completing and marks those tasks blocked or mooted by the steer, which may end the iteration early. The architect sees the change at the next iteration. A steer that asks to wait for the next boundary (in its words, or `at: boundary`) is held unprocessed until the next architect consult.
     - An urgent steer ends the iteration early — dispatch stops, running tasks finish (drain) — and the consult that follows opens the next iteration. A steer may also stall the run when, given the steer, no pending task still has value, or the user asks for a priority that is not planned: tasks drain, then the architect is involved.
     - Every steer ends processed, with the response in the outbox. All these steer scenarios are built and tested during self-improvement.
 - [[IntentChangeSteerAgent]] When a steer clearly adds or modifies intent, the goal's intent is updated — preferably by a dedicated cheap agent — preserving user instructions. The intent stays consolidated: the latest input wins and superseded text is removed. No interpretation, just carry over the edits. At the next iteration the architect sees what changed from the diff and the steer record.

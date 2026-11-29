@@ -60,6 +60,13 @@ Goal `full` reads `INTENT.md` from `factory/full`, where INTENT last changed in 
 - [[ctxOnly:AllFlowsAreConfigurable]] — new: the flows above are the default config, not fixed; other situations may need extra flows.
 - [[ArchitectPMPromptTemplatedByFlow]] — new: flow-specific task options are templated by config, not hardcoded in PM/architect/architect-review prompts.
 
+**Working-tree edits after `17d62b90`**
+
+- [[IterationAndCheckerLoops]] — new rule: every consult happens at a boundary. A mid-iteration architect involvement (unresolvable merge, CI/CD design, infra escalation, urgent steer, stall) drains first; a steer that only needs an architecture decision is held until the next boundary.
+- [[SteerTriageAndUrgentDrain]] — an architecture-decision steer waits for the next boundary unless urgent.
+- [[PlanCompletenessChecker]] — sends follow-up tasks back only at a natural iteration end; before a forced consult (urgent steer, drained escalation, relaunch) it runs once and its status goes to the architect.
+- `ctxOnly` only: [[ctxOnly:OverallFlowDiagram]] redrawn (resume vs relaunch, CI/CD and infra side inputs, merge ladder, boundary and forced-consult drain); a default task-flow diagram added.
+
 ## 1. Architect flow ownership — traced to prompts and output shapes
 
 [[ArchitecturalResponsibilitiesPrompt]] requires each responsibility to appear in the architect flow's prompts and output shapes. Today most of them do not.
@@ -86,7 +93,6 @@ Goal `full` reads `INTENT.md` from `factory/full`, where INTENT last changed in 
 
 ## 3. Docs
 
-- **[[PitchDocument]]** `docs/actors.svg` shows the architect as one box and the task flow as Implement → Review → Merge: no QA, front, infra agent, plan review, assessor or status review, and no delivery status.
 - **`skills/run-factory/SKILL.md` §5** says "The architect reads [a steer] at the next boundary and answers": stale against PM triage. `kernel.md` §Steering is correct.
 - **Vocabulary**: the skill docs do not use the new INTENT terms (delivery status, resume vs relaunch, design part of the plan). A comment in `src/kernel/epic-summary.ts:41` still cites the deleted `docs/ideology.md`.
 - **Closed since the previous GAPS**: [[RootReadme]] (root README exists; the plugin README went from 705 to 56 lines), [[PromptGuide]] (overlay order and dry-run in SKILL.md §6).

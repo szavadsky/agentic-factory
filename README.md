@@ -9,7 +9,7 @@ The product is [plugins/software-factory](plugins/software-factory/README.md)
 (TypeScript, Bun); its operator entry point is the
 [run-factory skill](plugins/software-factory/skills/run-factory/SKILL.md).
 
-- [docs/pitch.md](docs/pitch.md) — the problem and the actors.
+- [docs/pitch.md](docs/pitch.md) — the problem, the actors, harness configuration, goal sizes, failure handling and related work.
 - [INTENT.md](INTENT.md) — the binding intent and the principles behind the design.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — setup, gates and conventions.
 - [LICENSE](LICENSE) — MIT.
