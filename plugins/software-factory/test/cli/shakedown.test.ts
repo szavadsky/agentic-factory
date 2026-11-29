@@ -83,6 +83,11 @@ function seedRepo(): TmpRepo {
     "src/core/env.ts",
     "src/core/logger.ts",
     "src/core/logger-types.ts",
+    "src/core/os/index.ts",
+    "src/core/os/shared.ts",
+    "src/core/os/types.ts",
+    "src/core/os/linux.ts",
+    "src/core/os/darwin.ts",
     "src/kernel/pins-root.ts",
   ]) {
     repo.writeFile(

@@ -15,12 +15,13 @@
  */
 
 import fs from "node:fs";
-import { spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { envOr } from "../../core/env.js";
 import { logger } from "../../core/logger.js";
+import { hostOs } from "../../core/os/index.js";
 import { runSync } from "./promote.js";
 import type { DispatchOptions, LogSummary } from "./types.js";
 
@@ -109,6 +110,28 @@ export function slotDir(env: NodeJS.ProcessEnv): string {
 /** The harness run timeout: FACTORY_DISPATCH_TIMEOUT, default 3h. */
 export function dispatchTimeout(env: NodeJS.ProcessEnv): string {
   return envOr(env, "FACTORY_DISPATCH_TIMEOUT", "3h");
+}
+
+const DURATION_UNITS_MS: Record<string, number> = {
+  s: 1000,
+  m: 60_000,
+  h: 3_600_000,
+  d: 86_400_000,
+};
+
+/** The longest delay a timer takes (a signed 32-bit millisecond count). */
+const MAX_TIMER_MS = 2 ** 31 - 1;
+
+/**
+ * Milliseconds of a GNU `timeout` duration (`NUMBER[s|m|h|d]`, seconds without
+ * a suffix, decimals allowed), or undefined for `0`, which means no limit. The
+ * dispatch used to run under GNU timeout, which macOS does not ship.
+ */
+export function parseTimeoutInterval(text: string): number | undefined {
+  const match = /^(\d+(?:\.\d+)?|\.\d+)([smhd]?)$/.exec(text.trim());
+  if (!match) throw new DispatchError(`invalid time interval '${text}'`, 1);
+  const ms = Number(match[1]) * (DURATION_UNITS_MS[match[2] || "s"] ?? 1000);
+  return ms === 0 ? undefined : Math.min(ms, MAX_TIMER_MS);
 }
 
 function bootstrapAssignmentTemplatePath(wt: string): string {
@@ -253,7 +276,7 @@ export async function dispatchAssignment(
   // The shell's empty-means-unset rule: an empty MESSAGE falls back to the
   // rendered assignment template.
   const message = env.MESSAGE ? env.MESSAGE : assignmentMessage(name, wt);
-  const status = runHarness({
+  const status = await runHarness({
     name,
     model,
     binary,
@@ -270,8 +293,91 @@ export async function dispatchAssignment(
   return status;
 }
 
-/** Runs the harness CLI for one assignment, under the timeout. */
-function runHarness(opts: {
+/** How often a queued free-tier run looks at the slot again. */
+const SLOT_POLL_MS = 250;
+
+/** A slot file with no pid this old was abandoned by a claimant that died. */
+const UNWRITTEN_CLAIM_MS = 5000;
+
+/** Takes the slot when it is free or its holder died; false while a live run holds it. */
+function tryTakeSlot(lock: string): boolean {
+  try {
+    fs.writeFileSync(lock, `${process.pid}\n`, { flag: "wx" });
+    return true;
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+  }
+  const holder = Number.parseInt(fs.readFileSync(lock, "utf8"), 10);
+  // No pid yet is a claim between its create and its write; it is stale only
+  // once the claimant had ample time to write (it died in between).
+  const claimed = Number.isNaN(holder)
+    ? Date.now() - fs.statSync(lock).mtimeMs > UNWRITTEN_CLAIM_MS
+    : !hostOs().isProcessAlive(holder);
+  if (claimed) fs.rmSync(lock, { force: true });
+  return false;
+}
+
+/**
+ * Holds the slot lock around `run`, queueing behind a live holder (LOG D14).
+ * The lock is a pid file claimed exclusively: `flock` is not on macOS.
+ */
+async function withSlot<T>(lock: string, run: () => Promise<T>): Promise<T> {
+  while (!tryTakeSlot(lock)) {
+    await new Promise((resolve) => setTimeout(resolve, SLOT_POLL_MS));
+  }
+  try {
+    return await run();
+  } finally {
+    fs.rmSync(lock, { force: true });
+  }
+}
+
+/** The exit code GNU `timeout` reports when it stops the command. */
+const TIMED_OUT_EXIT = 124;
+
+/** Spawns the harness executable under the dispatch timeout; its exit code (124 on timeout). */
+async function spawnHarness(opts: {
+  binary: string;
+  args: string[];
+  wt: string;
+  env: NodeJS.ProcessEnv;
+  log: string;
+}): Promise<number> {
+  const limit = parseTimeoutInterval(dispatchTimeout(opts.env));
+  const stdoutFd = fs.openSync(opts.log, "w");
+  const stderrFd = fs.openSync(`${opts.log}.stderr`, "w");
+  try {
+    return await new Promise<number>((resolve, reject) => {
+      const child = spawn(opts.binary, opts.args, {
+        cwd: opts.wt,
+        env: opts.env,
+        stdio: ["ignore", stdoutFd, stderrFd],
+      });
+      let timedOut = false;
+      const timer =
+        limit === undefined
+          ? undefined
+          : setTimeout(() => {
+              timedOut = true;
+              child.kill("SIGTERM");
+            }, limit);
+      child.on("error", (err) => {
+        clearTimeout(timer);
+        reject(new DispatchError(err.message, 127));
+      });
+      child.on("close", (code) => {
+        clearTimeout(timer);
+        resolve(timedOut ? TIMED_OUT_EXIT : (code ?? 1));
+      });
+    });
+  } finally {
+    fs.closeSync(stdoutFd);
+    fs.closeSync(stderrFd);
+  }
+}
+
+/** Runs the harness CLI for one assignment, under the timeout and, for a free model, the slot. */
+async function runHarness(opts: {
   name: string;
   model: string;
   binary: string;
@@ -281,7 +387,7 @@ function runHarness(opts: {
   env: NodeJS.ProcessEnv;
   message: string;
   log: string;
-}): number {
+}): Promise<number> {
   const cliArgs: string[] = [
     "run",
     "--auto",
@@ -295,26 +401,13 @@ function runHarness(opts: {
   ];
   if (opts.env.SESSION) cliArgs.push("-s", opts.env.SESSION);
   cliArgs.push(opts.message);
-  const runArgs: string[] = [
-    dispatchTimeout(opts.env),
-    opts.binary,
-    ...cliArgs,
-  ];
-  const cmd = opts.free ? "flock" : "timeout";
-  const spawnArgs = opts.free ? [opts.lock, "timeout", ...runArgs] : runArgs;
-
-  const stdoutFd = fs.openSync(opts.log, "w");
-  const stderrFd = fs.openSync(`${opts.log}.stderr`, "w");
-  try {
-    const res = spawnSync(cmd, spawnArgs, {
-      cwd: opts.wt,
+  const run = () =>
+    spawnHarness({
+      binary: opts.binary,
+      args: cliArgs,
+      wt: opts.wt,
       env: opts.env,
-      stdio: ["ignore", stdoutFd, stderrFd],
+      log: opts.log,
     });
-    if (res.error) throw new DispatchError(res.error.message, 127);
-    return res.status ?? 1;
-  } finally {
-    fs.closeSync(stdoutFd);
-    fs.closeSync(stderrFd);
-  }
+  return opts.free ? withSlot(opts.lock, run) : run();
 }

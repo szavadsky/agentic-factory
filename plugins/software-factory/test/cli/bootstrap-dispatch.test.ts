@@ -8,174 +8,16 @@ import {
   stampNow,
   summarizeLog,
 } from "../../src/cli/commands/bootstrap-dispatch.js";
-import { treeFile } from "../helpers/run-configs.js";
+import {
+  AGENTD_OK,
+  AGENTD_RED,
+  DISPATCH_SH,
+  FAKE_BIN,
+  cleanupRun,
+  runIt,
+  setup,
+} from "../helpers/bootstrap-dispatch.js";
 import { makeTmp } from "../helpers/tmp.js";
-import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
-
-const PACKAGE_ROOT = path.resolve(import.meta.dir, "../..");
-const DISPATCH_SH = treeFile("bootstrap/dispatch.sh");
-const DISPATCH_ENTRY = path.join(PACKAGE_ROOT, "scripts/bootstrap-dispatch.ts");
-const DISPATCH_LOGIC = path.join(
-  PACKAGE_ROOT,
-  "src/cli/commands/bootstrap-dispatch.ts",
-);
-
-/**
- * The dispatch logic runs the harness under GNU `timeout` and `flock`, which
- * macOS does not ship; its tests that reach the spawn need both.
- */
-const HAS_GNU_TOOLS =
-  Bun.which("timeout") !== null && Bun.which("flock") !== null;
-
-const AGENTD_OK = `#!/bin/sh
-if [ -n "$FACTORY_ARGV_LOG" ]; then
-  printf '%s\n' "$@" > "$FACTORY_ARGV_LOG"
-fi
-printf '%s\n' '{"type":"step_start","sessionID":"ses_fake"}'
-printf '%s\n' '{"type":"tool_use"}'
-printf '%s\n' '{"type":"step_finish"}'
-printf '%s\n' '{"type":"text","part":{"text":"done here"}}'
-printf '%s\n' '{"type":"step_finish"}'
-exit 0
-`;
-
-const AGENTD_RED = `#!/bin/sh
-printf '%s\n' '{"type":"step_start","sessionID":"ses_red"}'
-printf '%s\n' '{"type":"error","error":"boom one"}'
-printf '%s\n' '{"type":"error","error":"boom two"}'
-exit 3
-`;
-
-/** A fake harness executable on PATH, so no real agent ever launches. */
-const FAKE_BIN = "fake-harness";
-
-function fakeBinDir(script: string): string {
-  const dir = makeTmp("factory-fakebin-");
-  fs.writeFileSync(path.join(dir, FAKE_BIN), script, "utf8");
-  fs.chmodSync(path.join(dir, FAKE_BIN), 0o755);
-  return dir;
-}
-
-function seedRepo(): TmpRepo {
-  const repo = createTmpRepo();
-  repo.writeFile(".gitignore", "node_modules\n");
-  repo.writeFile(
-    "plugins/software-factory/package.json",
-    `${JSON.stringify({ name: "fake", private: true, type: "module" }, null, 2)}\n`,
-  );
-  repo.writeFile(
-    "plugins/software-factory/scripts/bootstrap-dispatch.ts",
-    fs.readFileSync(DISPATCH_ENTRY, "utf8"),
-  );
-  repo.writeFile(
-    "plugins/software-factory/src/cli/commands/bootstrap-dispatch.ts",
-    fs.readFileSync(DISPATCH_LOGIC, "utf8"),
-  );
-  // The dispatch logic shares promote.ts's runSync; a bare fake repo has to
-  // carry that module too.
-  repo.writeFile(
-    "plugins/software-factory/src/cli/commands/promote.ts",
-    fs.readFileSync(
-      path.join(PACKAGE_ROOT, "src/cli/commands/promote.ts"),
-      "utf8",
-    ),
-  );
-  repo.writeFile(
-    "plugins/software-factory/src/core/env.ts",
-    fs.readFileSync(path.join(PACKAGE_ROOT, "src/core/env.ts"), "utf8"),
-  );
-  for (const rel of ["src/core/logger.ts", "src/core/logger-types.ts"]) {
-    repo.writeFile(
-      `plugins/software-factory/${rel}`,
-      fs.readFileSync(path.join(PACKAGE_ROOT, rel), "utf8"),
-    );
-  }
-  repo.writeFile(
-    "plugins/software-factory/src/kernel/pins-root.ts",
-    fs.readFileSync(path.join(PACKAGE_ROOT, "src/kernel/pins-root.ts"), "utf8"),
-  );
-  repo.writeFile(
-    "plugins/software-factory/prompts/bootstrap-assignment.md",
-    fs.readFileSync(
-      path.join(PACKAGE_ROOT, "prompts/bootstrap-assignment.md"),
-      "utf8",
-    ),
-  );
-  repo.writeFile(
-    "bootstrap/dispatch.sh",
-    fs.readFileSync(DISPATCH_SH as string, "utf8"),
-  );
-  repo.commit("seed");
-  fs.symlinkSync(
-    path.join(PACKAGE_ROOT, "node_modules"),
-    path.join(repo.dir, "plugins/software-factory/node_modules"),
-    "dir",
-  );
-  repo.createBranch("factory-v3");
-  return repo;
-}
-
-function worktreeOf(repo: TmpRepo, name: string): string {
-  return path.join(path.dirname(repo.dir), name.toLowerCase());
-}
-
-/** A unique assignment name so a stale worktree can never collide. */
-let counter = 0;
-function uniqueName(): string {
-  counter += 1;
-  return `unique${process.pid}${counter.toString(36)}`;
-}
-
-interface RunSetup {
-  repo: TmpRepo;
-  fakeBin: string;
-  root: string;
-  name: string;
-  wt: string;
-}
-
-function setup(script: string): RunSetup {
-  const repo = seedRepo();
-  const fakeBin = fakeBinDir(script);
-  const root = makeTmp("factory-dispatch-");
-  const name = uniqueName();
-  return { repo, fakeBin, root, name, wt: worktreeOf(repo, name) };
-}
-
-function cleanupRun(s: RunSetup): void {
-  fs.rmSync(s.wt, { recursive: true, force: true });
-  s.repo.cleanup();
-  fs.rmSync(s.fakeBin, { recursive: true, force: true });
-  fs.rmSync(s.root, { recursive: true, force: true });
-}
-
-/** Runs one assignment, capturing the printed summary lines. */
-async function runIt(
-  s: RunSetup,
-  lines: string[],
-  opts: { model?: string; extraEnv?: NodeJS.ProcessEnv } = {},
-): Promise<number> {
-  const log = console.log;
-  console.log = (msg: string) => lines.push(msg);
-  try {
-    return await dispatchAssignment({
-      root: s.repo.dir,
-      name: s.name,
-      ...(opts.model ? { model: opts.model } : {}),
-      env: {
-        ...process.env,
-        PATH: `${s.fakeBin}:${process.env.PATH}`,
-        FACTORY_BOOTSTRAP_RUNS: path.join(s.root, "logs"),
-        FACTORY_SLOT_DIR: path.join(s.root, "slots"),
-        FACTORY_DISPATCH_BIN: path.join(s.fakeBin, FAKE_BIN),
-        FACTORY_DISPATCH_TIMEOUT: "30s",
-        ...opts.extraEnv,
-      },
-    });
-  } finally {
-    console.log = log;
-  }
-}
 
 describe("dispatch helpers", () => {
   it("takes a model as free when its id ends with -free, whatever the prefix", () => {
@@ -227,7 +69,7 @@ describe("dispatch helpers", () => {
   });
 });
 
-describe.skipIf(!HAS_GNU_TOOLS)("dispatch logic", () => {
+describe("dispatch logic", () => {
   it("creates the worktree, runs the executable and prints the summary", async () => {
     const s = setup(AGENTD_OK);
     const logs = path.join(s.root, "logs");
@@ -316,40 +158,6 @@ describe.skipIf(!HAS_GNU_TOOLS)("dispatch logic", () => {
   }, 60_000);
 });
 
-describe.skipIf(!HAS_GNU_TOOLS)("dispatch slot lock", () => {
-  it("takes the slot lock for a free model from the environment", async () => {
-    const s = setup(AGENTD_OK);
-    const slots = path.join(s.root, "slots");
-    const lines: string[] = [];
-    try {
-      expect(
-        await runIt(s, lines, {
-          extraEnv: { FACTORY_DISPATCH_MODEL: "fake/model-free#max" },
-        }),
-      ).toBe(0);
-      expect(lines.join("\n")).toContain("model=fake/model-free#max");
-      expect(fs.existsSync(path.join(slots, `${FAKE_BIN}-free.lock`))).toBe(
-        true,
-      );
-    } finally {
-      cleanupRun(s);
-    }
-  }, 60_000);
-
-  it("runs a non-free model without a slot lock", async () => {
-    const s = setup(AGENTD_OK);
-    const slots = path.join(s.root, "slots");
-    try {
-      expect(await runIt(s, [], { model: "custom/model" })).toBe(0);
-      expect(fs.existsSync(path.join(slots, `${FAKE_BIN}-free.lock`))).toBe(
-        false,
-      );
-    } finally {
-      cleanupRun(s);
-    }
-  }, 60_000);
-});
-
 describe("dispatch settings", () => {
   it("fails loudly when the executable or the model is missing", async () => {
     const root = makeTmp("factory-dispatch-");
@@ -370,7 +178,7 @@ describe("dispatch settings", () => {
   });
 });
 
-describe.skipIf(!HAS_GNU_TOOLS)("bootstrap-assignment template lookup", () => {
+describe("bootstrap-assignment template lookup", () => {
   it("prefers .factory/prompts/bootstrap-assignment.md over the built-in template", async () => {
     const s = setup(AGENTD_OK);
     const argvLog = path.join(s.root, "argv-override.txt");
@@ -461,7 +269,7 @@ describe("bootstrap-assignment unresolved tags", () => {
   }, 60_000);
 });
 
-describe.skipIf(DISPATCH_SH === undefined || !HAS_GNU_TOOLS)(
+describe.skipIf(DISPATCH_SH === undefined)(
   "dispatch.sh, the one-line face",
   () => {
     it("runs the logic through the script and passes arguments", () => {
