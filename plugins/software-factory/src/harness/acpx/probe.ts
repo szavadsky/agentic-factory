@@ -371,7 +371,6 @@ export async function probeAcpxAuth(
   return outcome;
 }
 
-
 /**
  * One no-prompt ACP session for an acpx model. Session creation applies
  * `--model`; the local session record then exposes the live model list and the

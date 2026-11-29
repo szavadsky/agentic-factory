@@ -338,9 +338,9 @@ function acpxLivePreFlightPart6() {
     const f = await fixture(runConfig(), stub);
     try {
       await preflight(f.input);
-      expect(
-        stub.invocations().some((args) => args.includes("-s")),
-      ).toBe(false);
+      expect(stub.invocations().some((args) => args.includes("-s"))).toBe(
+        false,
+      );
       expect(stub.sessionNames()).toEqual([]);
     } finally {
       f.repo.cleanup();
