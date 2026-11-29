@@ -10,7 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import type { SandboxCommand } from "../../src/core/sandbox.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
-import { makeTmp } from "../helpers/tmp.js";
+import { tmpBase } from "../helpers/tmp.js";
 import { createAcpxStub } from "./acpx-stub.js";
 
 /** One route the scenario runs; `~` in stateDirs is this process's HOME. */
@@ -42,7 +42,7 @@ export interface ScenarioResult {
     label: string;
     stop: { kind: string };
     report: NestedReport;
-    tmpDir: string;
+    tmpWritten: boolean;
   }>;
   auth: { ok: boolean; sessioned: boolean; prompted: boolean };
 }
@@ -162,6 +162,7 @@ async function runTurn(
   root: string,
   sandbox: SandboxCommand,
   spec: RouteSpec,
+  tmpDirs: string[],
 ): Promise<ScenarioResult["turns"][number]> {
   const cwd = path.join(root, "cwd", spec.label);
   const sessionDir = path.join(root, "sessions", spec.label);
@@ -170,8 +171,11 @@ async function runTurn(
     fs.mkdirSync(dir, { recursive: true });
   }
   // Created parent-side under TMPDIR and handed to the child by path, like
-  // the acpx probe cwd and runProcess temp dirs.
-  const tmpDir = makeTmp(`nested-tmp-${spec.label}-`);
+  // the acpx probe cwd and runProcess temp dirs; `main` removes it.
+  const tmpDir = fs.mkdtempSync(
+    path.join(tmpBase(), `nested-tmp-${spec.label}-`),
+  );
+  tmpDirs.push(tmpDir);
   const reportPath = path.join(
     os.homedir(),
     ".acpx",
@@ -208,7 +212,7 @@ async function runTurn(
       label: spec.label,
       stop: turned.stop,
       report: readReport(reportPath),
-      tmpDir,
+      tmpWritten: fs.existsSync(path.join(tmpDir, "nested-tmp.txt")),
     };
   } finally {
     stub.cleanup();
@@ -260,12 +264,17 @@ async function main(): Promise<void> {
   if (!authSpec) throw new Error("scenario needs at least one route");
   const sandbox = bwrapBase();
   const turns: ScenarioResult["turns"] = [];
-  for (const spec of specs) {
-    turns.push(await runTurn(root, sandbox, spec));
+  const tmpDirs: string[] = [];
+  try {
+    for (const spec of specs) {
+      turns.push(await runTurn(root, sandbox, spec, tmpDirs));
+    }
+    const auth = await runAuth(root, sandbox, authSpec);
+    fs.mkdirSync(path.dirname(resultPath), { recursive: true });
+    fs.writeFileSync(resultPath, JSON.stringify({ turns, auth }, null, 2));
+  } finally {
+    for (const dir of tmpDirs) fs.rmSync(dir, { recursive: true, force: true });
   }
-  const auth = await runAuth(root, sandbox, authSpec);
-  fs.mkdirSync(path.dirname(resultPath), { recursive: true });
-  fs.writeFileSync(resultPath, JSON.stringify({ turns, auth }, null, 2));
 }
 
 if (import.meta.main) await main();

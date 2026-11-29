@@ -1,10 +1,10 @@
 /** The chain's accumulated result: attempts, usage, served splits and the no-live-tier cause. */
 
-import type { TurnResult } from "../../harness/types.js";
+import type { SessionRef, TurnResult } from "../../harness/types.js";
 import { addUsage, reportsUsage, zeroUsage } from "../../harness/usage.js";
-import { noLiveTierCause } from "../flow-context.js";
+import { noLiveTierCause, tierFailed } from "../flow-context.js";
 import type { KernelRuntime } from "../types.js";
-import type { AgentTurnSpec, ChainResult, ChainState } from "./types.js";
+import type { AgentTurnSpec, ChainResult, ChainState, Tier } from "./types.js";
 
 export function absorbChainCall(
   state: ChainState,
@@ -70,4 +70,21 @@ export function chainOutcome(
       ? { served: state.served }
       : {}),
   };
+}
+
+/** What a leg another turn latched means here: skip it, park on the refusal, or call it. */
+export function latchedLegAction(
+  runtime: KernelRuntime,
+  tiers: readonly Tier[],
+  index: number,
+  current: SessionRef | undefined,
+  previous: TurnResult | undefined,
+): "skip" | "park" | "call" {
+  const tier = tiers[index]!;
+  const keepsSession =
+    current !== undefined && current.harness === tier.harness.id;
+  if (keepsSession || !tierFailed(runtime, tier)) return "call";
+  if (index + 1 < tiers.length) return "skip";
+  // A refusal parks rather than falling onto a dead last leg.
+  return previous?.stop.kind === "refusal" ? "park" : "call";
 }

@@ -14,7 +14,7 @@ const SCENARIO = path.join(import.meta.dir, "nested-state-scenario.ts");
  * TMPDIR is a scratch root outside that home, so the home is read-only unless
  * the table admits the dir.
  */
-function runScenario(root: string, specs: RouteSpec[]): ScenarioResult {
+function spawnScenario(root: string, specs: RouteSpec[]) {
   const home = path.join(root, "home");
   const tmpRoot = path.join(root, "tmp");
   fs.mkdirSync(tmpRoot, { recursive: true });
@@ -32,11 +32,18 @@ function runScenario(root: string, specs: RouteSpec[]): ScenarioResult {
     [process.execPath, SCENARIO, root, specsPath, resultPath],
     { env, stdout: "pipe", stderr: "pipe" },
   );
+  return { child, tmpRoot, resultPath };
+}
+
+function runScenario(root: string, specs: RouteSpec[]): ScenarioResult {
+  const { child, tmpRoot, resultPath } = spawnScenario(root, specs);
   if (child.exitCode !== 0) {
     throw new Error(
       `nested-state scenario failed (${child.exitCode}):\n${child.stderr.toString()}\n${child.stdout.toString()}`,
     );
   }
+  // The scenario removes the tmp dirs it created, so TMPDIR is left empty.
+  expect(fs.readdirSync(tmpRoot)).toEqual([]);
   return JSON.parse(fs.readFileSync(resultPath, "utf8")) as ScenarioResult;
 }
 
@@ -82,9 +89,7 @@ describe("acpx nested agent state dirs", () => {
             ).toBe(true);
           }
           expect(turn.report.tmp).toBe("ok");
-          expect(fs.existsSync(path.join(turn.tmpDir, "nested-tmp.txt"))).toBe(
-            true,
-          );
+          expect(turn.tmpWritten).toBe(true);
           expect(turn.report.cwdWrite).toBe("ok");
           // The unbound write fails: the nested agent really runs inside bwrap.
           expect(turn.report.outside).toBe("EROFS");
@@ -98,15 +103,38 @@ describe("acpx nested agent state dirs", () => {
           fs.existsSync(path.join(unlisted.report.home, ".mystery-agent")),
         ).toBe(false);
         expect(unlisted.report.tmp).toBe("ok");
-        expect(
-          fs.existsSync(path.join(unlisted.tmpDir, "nested-tmp.txt")),
-        ).toBe(true);
+        expect(unlisted.tmpWritten).toBe(true);
         expect(unlisted.report.outside).toBe("EROFS");
 
         // The auth probe creates its session and sends no live prompt.
         expect(result.auth.ok).toBe(true);
         expect(result.auth.sessioned).toBe(true);
         expect(result.auth.prompted).toBe(false);
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.skipIf(!BWRAP)(
+    "removes its tmp dirs when a route's nested agent writes no report",
+    () => {
+      const root = makeTmp("sandbox-nested-state-fail-");
+      try {
+        const silent = path.join(root, "bin", "silent-agent");
+        fs.mkdirSync(path.dirname(silent), { recursive: true });
+        fs.writeFileSync(silent, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+        const { child, tmpRoot } = spawnScenario(root, [
+          {
+            label: "silent",
+            agent: "silent-agent",
+            raw: false,
+            stateDirs: [],
+          },
+        ]);
+        expect(child.exitCode).not.toBe(0);
+        expect(child.stderr.toString()).toContain("wrote no report");
+        expect(fs.readdirSync(tmpRoot)).toEqual([]);
       } finally {
         fs.rmSync(root, { recursive: true, force: true });
       }

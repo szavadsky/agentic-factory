@@ -73,6 +73,25 @@ function removeSiblingDirs(dir: string): void {
 }
 
 /**
+ * The kernel's `.factory-worktrees/<name>` checkout root beside `dir`, then
+ * the `.factory-worktrees` parent. Tests sharing the tmp base may still use
+ * the parent, so it goes only when empty.
+ */
+function removeFactoryWorktrees(dir: string): void {
+  const parent = path.resolve(dir, "..", ".factory-worktrees");
+  fs.rmSync(path.join(parent, path.basename(dir)), {
+    recursive: true,
+    force: true,
+  });
+  try {
+    fs.rmdirSync(parent);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code !== "ENOTEMPTY" && code !== "ENOENT") throw error;
+  }
+}
+
+/**
  * Stray preflight-probe / preflight-overlay dirs left by crashed runs, but only
  * ones older than an hour. A live baseline worktree (or a concurrent launch)
  * uses the same prefix and must never be swept; process birth is the wrong
@@ -223,6 +242,7 @@ export function createTmpRepo(options?: {
       removeWorktrees(worktrees, runGit);
       // Sibling worktree roots and dirs created alongside dir (e.g. dir-wt).
       removeSiblingDirs(dir);
+      removeFactoryWorktrees(dir);
       sweepStaleProbeDirs();
       try {
         fs.rmSync(dir, { recursive: true, force: true });

@@ -2,7 +2,6 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
-import yaml from "yaml";
 import { commitAll } from "../../src/core/git/commit.js";
 import { Repo } from "../../src/core/git/repo.js";
 import {
@@ -21,24 +20,15 @@ import {
   ensureTaskWorktree,
   prepareIntegrationCheckout,
 } from "../../src/kernel/worktree.js";
-import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
+import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { task } from "./helpers.js";
-import { cleanupFlowRepo, setupFlowRepo } from "./s2-helpers.js";
-
-interface Probe {
-  dir: string;
-  count: string;
-}
-
-interface Workspace {
-  projects: TmpRepo[];
-  goal: string;
-}
-
-function makeProbe(prefix: string): Probe {
-  const dir = makeTmp(prefix);
-  return { dir, count: path.join(dir, "count") };
-}
+import { cleanupFlowRepo } from "./s2-helpers.js";
+import {
+  cleanupProbe,
+  makeProbe,
+  makeWorkspace,
+  type Probe,
+} from "./multirepo-landing-helpers.js";
 
 function gateRuns(probe: Probe): number {
   try {
@@ -49,42 +39,7 @@ function gateRuns(probe: Probe): number {
   }
 }
 
-function cleanupProbe(probe: Probe): void {
-  fs.rmSync(probe.dir, { recursive: true, force: true });
-}
-
 const countCommand = (probe: Probe): string => `echo run >> '${probe.count}'`;
-
-function manifestXml(projects: readonly TmpRepo[]): string {
-  const entries = projects.map((repo) => {
-    const name = path.basename(repo.dir);
-    return `  <project name="${name}" path="${name}" />`;
-  });
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<manifest>\n  <default revision="main" />\n${entries.join("\n")}\n</manifest>\n`;
-}
-
-function makeWorkspace(
-  projectsCount: number,
-  gates: { id: string; command: string }[],
-): Workspace {
-  const { repo: app, goal } = setupFlowRepo({ goal: "multi", gates });
-  const siblings = Array.from({ length: projectsCount - 1 }, () =>
-    createTmpRepo({ dir: makeTmp("sibling-") }),
-  );
-  const projects = [app, ...siblings];
-  app.writeFile("repos.xml", manifestXml(projects));
-  app.writeFile(
-    ".factory/repo.yaml",
-    yaml.stringify({
-      baseBranch: "main",
-      manifest: "repos.xml",
-      setup: [],
-      gates,
-    }),
-  );
-  app.commit("repo manifest");
-  return { projects, goal };
-}
 
 async function makeRepoSetRuntime(
   projects: readonly TmpRepo[],

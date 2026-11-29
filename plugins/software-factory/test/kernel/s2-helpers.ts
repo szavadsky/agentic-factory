@@ -1,8 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
-import { derive } from "../../src/kernel/derive.js";
-import { executeTaskAction } from "../../src/kernel/flow.js";
 import { Repo } from "../../src/core/git/repo.js";
 import {
   type FakeHarness,
@@ -15,6 +13,8 @@ import {
   resolveGoalPaths,
   toLimits,
 } from "../../src/kernel/config.js";
+import { derive } from "../../src/kernel/derive.js";
+import { executeTaskAction } from "../../src/kernel/flow.js";
 import { loadInfraHandling } from "../../src/kernel/infra-handling.js";
 import { writePriceCache } from "../../src/kernel/openrouter.js";
 import { PACK_PREP_STEP } from "../../src/kernel/pack-prep.js";
@@ -345,17 +345,7 @@ export function goalCheckout(repo: TmpRepo, goal: string): string {
 }
 
 export function cleanupFlowRepo(repo: TmpRepo): void {
-  const worktreeRoot = path.resolve(
-    repo.dir,
-    "..",
-    ".factory-worktrees",
-    path.basename(repo.dir),
-  );
-  try {
-    repo.cleanup();
-  } finally {
-    fs.rmSync(worktreeRoot, { recursive: true, force: true });
-  }
+  repo.cleanup();
 }
 
 /**
