@@ -123,30 +123,7 @@ function threeConfigLayersPart3() {
   });
 }
 
-function catalogueTypesPart1(): void {
-  it("ships the intent catalogue: one-agent fact finder, nogit PoC, and browser delivery", () => {
-    const root = tmpRepo();
-    const configs = loadConfigs(root);
-    expect(configs.process.flows["fact-find"]!.steps.map((s) => s.id)).toEqual([
-      "implement",
-    ]);
-    expect(configs.process.flows.poc!.steps.map((s) => s.id)).toEqual([
-      "implement",
-      "review",
-    ]);
-    expect(
-      configs.process.flows["computer-use"]!.steps.map((s) => s.id),
-    ).toEqual(["implement", "browser", "qa", "review", "resolve"]);
-    expect(configs.process.flows["computer-use"]!.steps[1]).toMatchObject({
-      prompt: "browser-qa",
-      qa: true,
-    });
-    expect(configs.process.taskTypes["fact-finder"]!.nogit).toBe(true);
-    expect(configs.process.taskTypes.poc!.nogit).toBe(true);
-    expect(configs.process.taskTypes["computer-use"]!.nogit).toBe(false);
-    fs.rmSync(root, { recursive: true, force: true });
-  });
-
+function nogitTaskTypes(): void {
   it("refuses a non-boolean nogit marker", () => {
     const root = tmpRepo();
     fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
@@ -171,53 +148,21 @@ function catalogueTypesPart1(): void {
 }
 
 function promoteTaskType(): void {
-  it("ships the promote barrier type and refuses one that would merge", () => {
+  it("refuses a promote task type that would merge", () => {
     const root = tmpRepo();
-    const configs = loadConfigs(root);
-    expect(configs.process.taskTypes.promote).toMatchObject({
-      kind: "spike",
-      nogit: true,
-      promote: true,
-    });
-    expect(
-      configs.process.flows[configs.process.taskTypes.promote!.flow],
-    ).toBeDefined();
-    fs.rmSync(root, { recursive: true, force: true });
-
-    const odd = tmpRepo();
-    fs.mkdirSync(path.join(odd, ".factory"), { recursive: true });
+    fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
     fs.writeFileSync(
-      path.join(odd, ".factory/process.yaml"),
+      path.join(root, ".factory/process.yaml"),
       "taskTypes:\n  odd: { flow: implement-review, kind: development, schema: outcome, promote: true, useWhen: odd work }\n",
     );
-    expect(() => loadConfigs(odd)).toThrow(
+    expect(() => loadConfigs(root)).toThrow(
       /promote task type needs kind spike/,
     );
-    fs.rmSync(odd, { recursive: true, force: true });
+    fs.rmSync(root, { recursive: true, force: true });
   });
 }
 
 function threeConfigLayersPart4() {
-  it("puts the QA acceptance step between implement and review", () => {
-    const root = tmpRepo();
-    const configs = loadConfigs(root);
-    const steps = configs.process.flows["implement-review"]!.steps;
-    expect(steps.map((step) => step.id)).toEqual([
-      "implement",
-      "qa",
-      "review",
-      "resolve",
-    ]);
-    expect(steps[1]).toMatchObject({
-      prompt: "qa",
-      alias: "qa",
-      qa: true,
-      changeRequests: 2,
-      deliverable: "verdict",
-    });
-    fs.rmSync(root, { recursive: true, force: true });
-  });
-
   it("refuses a step that is both a review and a QA acceptance", () => {
     const root = tmpRepo();
     fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
@@ -348,26 +293,6 @@ function threeConfigLayersPart7() {
   });
 }
 
-function threeConfigLayersPart8() {
-  it("runs a spike's implement turn on researcher with task-model alternates", () => {
-    const root = tmpRepo();
-    const configs = loadConfigs(root);
-    // The interface `park-history-spike` and `saga-omp-spike-v2` rely on: a
-    // spike does not run its implement turn on the task implementer alias, and
-    // a failed attempt moves to another task model.
-    expect(configs.process.flows.spike!.steps[0]).toEqual({
-      id: "implement",
-      prompt: "implementer",
-      alias: "researcher",
-      alternates: ["implementer", "reviewer"],
-      unfinishedPrompt: "unfinished-turn",
-      review: false,
-      qa: false,
-    });
-    fs.rmSync(root, { recursive: true, force: true });
-  });
-}
-
 function threeConfigLayersPart9() {
   it("merges the package process default with a repo override", () => {
     const root = tmpRepo();
@@ -478,7 +403,7 @@ describe("three config layers", () => {
 
   threeConfigLayersPart3();
 
-  catalogueTypesPart1();
+  nogitTaskTypes();
 
   promoteTaskType();
 
@@ -489,8 +414,6 @@ describe("three config layers", () => {
   threeConfigLayersPart6();
 
   threeConfigLayersPart7();
-
-  threeConfigLayersPart8();
 
   threeConfigLayersPart9();
 

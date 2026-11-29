@@ -15,37 +15,34 @@ function shellQuote(value: string): string {
 }
 
 /**
- * A gate that logs its start and end in `shared/order.log`, leaves its worktree
- * marked active in `shared` and waits for a peer. Two runs that are not
- * serialized both reach the wait, so the overlap file appears deterministically;
- * a serialized pair never sees a peer.
+ * A gate that logs its start in `shared/order.log` and waits for the test's
+ * release file before logging its end. Holding the gate open lets the test
+ * observe which worktrees run together, with no timing guess.
  */
-function overlapGate(shared: string): string {
+function barrierGate(shared: string): string {
   return [
     `shared=${shellQuote(shared)}`,
     `printf 'start %s\\n' "$(basename "$PWD")" >> "$shared/order.log"`,
-    'marker="$shared/active.$(basename "$PWD")"',
-    'touch "$marker"',
-    "for _ in $(seq 1 40); do",
-    '  others=$(find "$shared" -maxdepth 1 -name \'active.*\' ! -name "$(basename "$marker")" | wc -l)',
-    '  if [ "$others" -ge 1 ]; then touch "$shared/overlap"; break; fi',
-    "  sleep 0.05",
-    "done",
-    'rm -f "$marker"',
+    `while [ ! -e "$shared/release" ]; do sleep 0.01; done`,
     `printf 'end %s\\n' "$(basename "$PWD")" >> "$shared/order.log"`,
   ].join("\n");
 }
 
 /** A gate that names its worktree and holds its place in the shared log. */
-function timedGate(log: string): string {
+function loggedGate(log: string): string {
   const file = shellQuote(log);
   const stamp = `"$(basename "$PWD")"`;
-  return `printf 'start %s\\n' ${stamp} >> ${file}; sleep 0.4; printf 'end %s\\n' ${stamp} >> ${file}`;
+  return `printf 'start %s\\n' ${stamp} >> ${file}; printf 'end %s\\n' ${stamp} >> ${file}`;
 }
 
 /** A shared scratch dir outside both worktrees; removed by the caller. */
 function sharedDir(kind: string): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), `gate-${kind}-`));
+}
+
+/** Lets every barrier gate in `shared` finish. */
+function releaseGates(shared: string): void {
+  fs.writeFileSync(path.join(shared, "release"), "");
 }
 
 function logKinds(log: string): string[] {
@@ -66,6 +63,16 @@ function startedTrees(log: string): string[] {
     .map((line) => line.slice("start ".length));
 }
 
+/** Waits up to ten seconds for `count` gates to log a start; false on timeout. */
+async function waitForStarts(log: string, count: number): Promise<boolean> {
+  const deadline = Date.now() + 10_000;
+  while (Date.now() < deadline) {
+    if (fs.existsSync(log) && startedTrees(log).length >= count) return true;
+    await Bun.sleep(10);
+  }
+  return false;
+}
+
 /** The load evidence one check's record carries. */
 function loadOf(check: CheckResult | undefined): GateLoad {
   return check!.details as GateLoad;
@@ -83,8 +90,9 @@ describe("gate runs across worktrees", () => {
 function gateRunsAcrossWorktreesPart1() {
   it("runs two worktrees' gates concurrently when no gate declares a mutex", async () => {
     const shared = sharedDir("parallel");
+    const log = path.join(shared, "order.log");
     const { repo, goal } = setupFlowRepo({
-      gates: [{ id: "probe", command: overlapGate(shared) }],
+      gates: [{ id: "probe", command: barrierGate(shared) }],
     });
     try {
       const runtime = await makeRuntime(repo, goal, {
@@ -93,14 +101,20 @@ function gateRunsAcrossWorktreesPart1() {
       const first = repo.createWorktree("probe-a");
       const second = repo.createWorktree("probe-b");
 
-      const [a, b] = await Promise.all([
+      const runs = Promise.all([
         runGates(runtime, first),
         runGates(runtime, second),
       ]);
+      const bothStarted = await waitForStarts(log, 2);
+      releaseGates(shared);
+      const [a, b] = await runs;
 
+      expect(bothStarted).toBe(true);
       expect(a.map((check) => check.ok)).toEqual([true]);
       expect(b.map((check) => check.ok)).toEqual([true]);
-      expect(fs.existsSync(path.join(shared, "overlap"))).toBe(true);
+      expect(startedTrees(log).sort()).toEqual(
+        [path.basename(first), path.basename(second)].sort(),
+      );
 
       const loads = [loadOf(a[0]), loadOf(b[0])];
       expect(Math.max(...loads.map((load) => load.runningGates.start))).toBe(2);
@@ -123,7 +137,7 @@ function gateRunsAcrossWorktreesPart2() {
     const log = path.join(shared, "order.log");
     const { repo, goal } = setupFlowRepo({
       gates: [
-        { id: "probe", command: overlapGate(shared), serial: ["shared-port"] },
+        { id: "probe", command: barrierGate(shared), serial: ["shared-port"] },
       ],
     });
     try {
@@ -133,16 +147,21 @@ function gateRunsAcrossWorktreesPart2() {
       const first = repo.createWorktree("probe-a");
       const second = repo.createWorktree("probe-b");
 
-      const [a, b] = await Promise.all([
+      const runs = Promise.all([
         runGates(runtime, first),
         runGates(runtime, second),
       ]);
+      // Both worktrees hold the same repo-scoped mutex, so the second gate
+      // cannot start while the first is held; the release lets both finish.
+      const firstStarted = await waitForStarts(log, 1);
+      const startedWhileHeld = startedTrees(log).length;
+      releaseGates(shared);
+      const [a, b] = await runs;
 
+      expect(firstStarted).toBe(true);
+      expect(startedWhileHeld).toBe(1);
       expect(a.map((check) => check.ok)).toEqual([true]);
       expect(b.map((check) => check.ok)).toEqual([true]);
-      // Both worktrees hold the same repo-scoped mutex, so neither can see the
-      // other's active marker, and one gate's end precedes the other's start.
-      expect(fs.existsSync(path.join(shared, "overlap"))).toBe(false);
       expect(logKinds(log)).toEqual(["start", "end", "start", "end"]);
       expect(startedTrees(log).sort()).toEqual(
         [path.basename(first), path.basename(second)].sort(),
@@ -234,7 +253,7 @@ function gateRunsAcrossWorktreesPart5() {
     const log = path.join(shared, "order.log");
     const { repo, goal } = setupFlowRepo({
       gates: [
-        { id: "probe", command: timedGate(log), serial: ["alpha", "beta"] },
+        { id: "probe", command: loggedGate(log), serial: ["alpha", "beta"] },
       ],
     });
     try {
@@ -276,14 +295,15 @@ function gateRunsAcrossWorktreesPart5() {
 function gateRunsAcrossWorktreesPart6() {
   it("runs same-named serial gates of different repositories concurrently", async () => {
     const shared = sharedDir("cross-repo");
+    const log = path.join(shared, "order.log");
     const first = setupFlowRepo({
       gates: [
-        { id: "probe", command: overlapGate(shared), serial: ["shared-port"] },
+        { id: "probe", command: barrierGate(shared), serial: ["shared-port"] },
       ],
     });
     const second = setupFlowRepo({
       gates: [
-        { id: "probe", command: overlapGate(shared), serial: ["shared-port"] },
+        { id: "probe", command: barrierGate(shared), serial: ["shared-port"] },
       ],
     });
     try {
@@ -296,15 +316,21 @@ function gateRunsAcrossWorktreesPart6() {
       const firstTree = first.repo.createWorktree("probe-a");
       const secondTree = second.repo.createWorktree("probe-b");
 
-      const [a, b] = await Promise.all([
+      const runs = Promise.all([
         runGates(firstRuntime, firstTree),
         runGates(secondRuntime, secondTree),
       ]);
+      const bothStarted = await waitForStarts(log, 2);
+      releaseGates(shared);
+      const [a, b] = await runs;
 
+      expect(bothStarted).toBe(true);
       expect(a.map((check) => check.ok)).toEqual([true]);
       expect(b.map((check) => check.ok)).toEqual([true]);
-      // Each repository keys its own mutex, so the two gates run together.
-      expect(fs.existsSync(path.join(shared, "overlap"))).toBe(true);
+      // Each repository keys its own mutex, so the two gates start together.
+      expect(startedTrees(log).sort()).toEqual(
+        [path.basename(firstTree), path.basename(secondTree)].sort(),
+      );
     } finally {
       cleanupFlowRepo(first.repo);
       cleanupFlowRepo(second.repo);

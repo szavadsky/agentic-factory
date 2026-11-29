@@ -2,8 +2,6 @@ import fs from "node:fs";
 import path from "node:path";
 
 const LIMIT = 500;
-const ROOT = process.argv[2] ?? process.cwd();
-const ALLOWLIST = path.join(ROOT, "config/file-size-allowlist.json");
 
 /** A file on the allowlist names the split task that removes it. */
 const REMOVER = /^split-[a-z0-9-]+$/;
@@ -24,44 +22,60 @@ function collect(dir: string, out: string[]): void {
   }
 }
 
-const files: string[] = [];
-for (const dir of ["src", "scripts", "test"]) {
-  const full = path.join(ROOT, dir);
-  if (fs.existsSync(full)) collect(full, files);
+export interface FileSizeCheck {
+  /** Failures; empty means the tree passes. */
+  problems: string[];
+  /** The gate's success line. */
+  summary: string;
 }
 
-const oversized = files
-  .map((file) => ({ file, lines: lineCount(file) }))
-  .filter(({ lines }) => lines > LIMIT)
-  .map(({ file }) => path.relative(ROOT, file).split(path.sep).join("/"))
-  .sort();
-const allowed: Record<string, string> = JSON.parse(
-  fs.readFileSync(ALLOWLIST, "utf8"),
-);
-const problems: string[] = [];
+/** Checks every `src`, `scripts` and `test` file under `root` against the limit. */
+export function checkFileSize(root: string): FileSizeCheck {
+  const allowlist = path.join(root, "config/file-size-allowlist.json");
+  const files: string[] = [];
+  for (const dir of ["src", "scripts", "test"]) {
+    const full = path.join(root, dir);
+    if (fs.existsSync(full)) collect(full, files);
+  }
 
-for (const file of oversized) {
-  if (!(file in allowed)) {
-    problems.push(
-      `${file}: ${lineCount(path.join(ROOT, file))} lines; add it to ${ALLOWLIST} with its remover slug`,
-    );
+  const oversized = files
+    .map((file) => ({ file, lines: lineCount(file) }))
+    .filter(({ lines }) => lines > LIMIT)
+    .map(({ file }) => path.relative(root, file).split(path.sep).join("/"))
+    .sort();
+  const allowed: Record<string, string> = JSON.parse(
+    fs.readFileSync(allowlist, "utf8"),
+  );
+  const problems: string[] = [];
+
+  for (const file of oversized) {
+    if (!(file in allowed)) {
+      problems.push(
+        `${file}: ${lineCount(path.join(root, file))} lines; add it to ${allowlist} with its remover slug`,
+      );
+    }
   }
-}
-for (const [file, remover] of Object.entries(allowed)) {
-  if (!oversized.includes(file)) {
-    problems.push(
-      `${file}: allowlisted but not over ${LIMIT} lines; remove the entry`,
-    );
+  for (const [file, remover] of Object.entries(allowed)) {
+    if (!oversized.includes(file)) {
+      problems.push(
+        `${file}: allowlisted but not over ${LIMIT} lines; remove the entry`,
+      );
+    }
+    if (!REMOVER.test(remover)) {
+      problems.push(`${file}: remover "${remover}" is not a split-* task`);
+    }
   }
-  if (!REMOVER.test(remover)) {
-    problems.push(`${file}: remover "${remover}" is not a split-* task`);
-  }
+
+  return {
+    problems,
+    summary: `file size: ${files.length} file(s) checked, ${oversized.length} allowlisted`,
+  };
 }
 
-if (problems.length > 0) {
-  for (const problem of problems) console.error(problem);
-  process.exit(1);
+if (import.meta.main) {
+  const root = process.argv[2] ?? process.cwd();
+  const report = checkFileSize(root);
+  for (const problem of report.problems) console.error(problem);
+  if (report.problems.length > 0) process.exit(1);
+  console.log(report.summary);
 }
-console.log(
-  `file size: ${files.length} file(s) checked, ${oversized.length} allowlisted`,
-);

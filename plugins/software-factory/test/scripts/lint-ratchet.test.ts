@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { checkFileSize } from "../../scripts/check-file-size.js";
 import { interfaceLintProblems } from "../../scripts/interface-lint.js";
+import { runLintGate } from "../../scripts/lint.js";
 import { MANIFEST } from "../../scripts/plugin-manifest.js";
 import { GATE_OUTPUT_CAP } from "../../src/kernel/gates.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -10,21 +12,29 @@ import { makeTmp } from "../helpers/tmp.js";
 const PACKAGE = path.join(import.meta.dir, "..", "..");
 const BIOME = path.join(PACKAGE, "node_modules", ".bin", "biome");
 const BIOME_CONFIG = path.join(PACKAGE, "biome.json");
-const LINT_GATE = path.join(PACKAGE, "scripts", "lint.ts");
-const SIZE_CHECK = path.join(PACKAGE, "scripts", "check-file-size.ts");
 
-function lintInTempConfig(relPath: string, source: string) {
+/** Writes each fixture file into a temp tree and lints the tree in one run. */
+function lintTempTree(files: Record<string, string>): {
+  status: number;
+  output: string;
+} {
   const dir = makeTmp("lint-ratchet-");
   try {
     fs.copyFileSync(BIOME_CONFIG, path.join(dir, "biome.json"));
-    const file = path.join(dir, relPath);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, source);
-    return spawnSync(
+    for (const [relPath, source] of Object.entries(files)) {
+      const file = path.join(dir, relPath);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, source);
+    }
+    const result = spawnSync(
       BIOME,
-      ["lint", "--colors=off", "--vcs-enabled=false", relPath],
+      ["lint", "--colors=off", "--vcs-enabled=false", "."],
       { cwd: dir, encoding: "utf8" },
     );
+    return {
+      status: result.status ?? 1,
+      output: `${result.stdout}${result.stderr}`,
+    };
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -40,62 +50,48 @@ function straightLines(lines: number): string {
   return [`export function long(x: boolean) {`, ...body, "}"].join("\n");
 }
 
-function expectThresholdExceeded(
-  relPath: string,
-  source: string,
-  expectedRule: string,
-  unexpectedRule: string,
+/** The diagnostic lines the lint run reports for one file. */
+function fileDiagnostics(output: string, file: string): string[] {
+  return output.split("\n").filter((line) => line.startsWith(`${file}:`));
+}
+
+/** One tree: at-limit files stay clean, only their over-limit twins are flagged. */
+function expectThresholds(
+  dir: string,
+  lineLimit: number,
+  complexityLimit: number,
 ): void {
-  const result = lintInTempConfig(relPath, source);
-  const output = `${result.stdout}${result.stderr}`;
-  expect(result.status).not.toBe(0);
-  expect(output).toContain(expectedRule);
-  expect(output).not.toContain(unexpectedRule);
+  const long = `${dir}/long.ts`;
+  const complex = `${dir}/complex.ts`;
+  const okLong = `${dir}/ok-len.ts`;
+  const okComplex = `${dir}/ok-cplx.ts`;
+  const { status, output } = lintTempTree({
+    [okLong]: straightLines(lineLimit),
+    [okComplex]: sequentialIfs(complexityLimit),
+    [long]: straightLines(lineLimit + 1),
+    [complex]: sequentialIfs(complexityLimit + 1),
+  });
+
+  expect(status).not.toBe(0);
+  const longLines = fileDiagnostics(output, long).join("\n");
+  expect(longLines).toContain("noExcessiveLinesPerFunction");
+  expect(longLines).not.toContain("noExcessiveCognitiveComplexity");
+  const complexLines = fileDiagnostics(output, complex).join("\n");
+  expect(complexLines).toContain("noExcessiveCognitiveComplexity");
+  expect(complexLines).not.toContain("noExcessiveLinesPerFunction");
+  expect(fileDiagnostics(output, okLong)).toEqual([]);
+  expect(fileDiagnostics(output, okComplex)).toEqual([]);
 }
 
 describe("lint ratchet", () => {
   it("enforces source thresholds (120 lines, 20 complexity) in src and scripts", () => {
     for (const dir of ["src/nested", "scripts"]) {
-      expect(
-        lintInTempConfig(`${dir}/ok-len.ts`, straightLines(120)).status,
-      ).toBe(0);
-      expect(
-        lintInTempConfig(`${dir}/ok-cplx.ts`, sequentialIfs(20)).status,
-      ).toBe(0);
-      expectThresholdExceeded(
-        `${dir}/long.ts`,
-        straightLines(121),
-        "noExcessiveLinesPerFunction",
-        "noExcessiveCognitiveComplexity",
-      );
-      expectThresholdExceeded(
-        `${dir}/complex.ts`,
-        sequentialIfs(21),
-        "noExcessiveCognitiveComplexity",
-        "noExcessiveLinesPerFunction",
-      );
+      expectThresholds(dir, 120, 20);
     }
   });
 
   it("enforces test overrides (300 lines, 50 complexity) in test", () => {
-    expect(
-      lintInTempConfig("test/nested/ok-len.ts", straightLines(300)).status,
-    ).toBe(0);
-    expect(
-      lintInTempConfig("test/nested/ok-cplx.ts", sequentialIfs(50)).status,
-    ).toBe(0);
-    expectThresholdExceeded(
-      "test/nested/long.ts",
-      straightLines(301),
-      "noExcessiveLinesPerFunction",
-      "noExcessiveCognitiveComplexity",
-    );
-    expectThresholdExceeded(
-      "test/nested/complex.ts",
-      sequentialIfs(51),
-      "noExcessiveCognitiveComplexity",
-      "noExcessiveLinesPerFunction",
-    );
+    expectThresholds("test/nested", 300, 50);
   });
 });
 
@@ -110,10 +106,8 @@ function writeFixture(file: string, text: string): void {
   fs.writeFileSync(full, text);
 }
 
-function run(): ReturnType<typeof spawnSync> {
-  return spawnSync(process.execPath, [SIZE_CHECK, root], {
-    encoding: "utf8",
-  });
+function sizeErrors(): string {
+  return checkFileSize(root).problems.join("\n");
 }
 
 function writeAllowlist(entries: Record<string, string>): void {
@@ -169,17 +163,14 @@ describe("lint gate order", () => {
     try {
       writeOrderFixture(root);
 
-      const result = spawnSync(process.execPath, [LINT_GATE, root], {
-        encoding: "utf8",
-      });
-      const output = `${result.stdout}${result.stderr}`;
+      const result = runLintGate(root);
 
-      expect(result.status).toBe(1);
-      expect(output).toContain("useConst");
+      expect(result.code).toBe(1);
+      expect(result.output).toContain("useConst");
       expect(
-        output.lastIndexOf("noExcessiveCognitiveComplexity"),
-      ).toBeGreaterThan(output.lastIndexOf("useConst"));
-      expect(output.slice(-GATE_OUTPUT_CAP)).toContain(
+        result.output.lastIndexOf("noExcessiveCognitiveComplexity"),
+      ).toBeGreaterThan(result.output.lastIndexOf("useConst"));
+      expect(result.output.slice(-GATE_OUTPUT_CAP)).toContain(
         "noExcessiveCognitiveComplexity",
       );
     } finally {
@@ -193,10 +184,7 @@ function registerCheckFileSizePart1(): void {
     writeLines("src/big.ts", 501);
     writeAllowlist({});
 
-    const result = run();
-
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain("src/big.ts: 501 lines");
+    expect(sizeErrors()).toContain("src/big.ts: 501 lines");
   });
 
   it("passes when every over-limit file is allowlisted and a file at the limit is not", () => {
@@ -204,19 +192,14 @@ function registerCheckFileSizePart1(): void {
     writeLines("src/fits.ts", 500);
     writeAllowlist({ "src/big.ts": "split-rest" });
 
-    const result = run();
-
-    expect(result.status).toBe(0);
+    expect(sizeErrors()).toBe("");
   });
 
   it("fails a stale allowlist entry", () => {
     writeLines("src/fits.ts", 500);
     writeAllowlist({ "src/fits.ts": "split-rest" });
 
-    const result = run();
-
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain(
+    expect(sizeErrors()).toContain(
       "src/fits.ts: allowlisted but not over 500 lines",
     );
   });
@@ -225,10 +208,7 @@ function registerCheckFileSizePart1(): void {
     writeLines("src/big.ts", 501);
     writeAllowlist({ "src/big.ts": "later" });
 
-    const result = run();
-
-    expect(result.status).toBe(1);
-    expect(result.stderr).toContain('remover "later" is not a split-* task');
+    expect(sizeErrors()).toContain('remover "later" is not a split-* task');
   });
 }
 
@@ -461,13 +441,7 @@ function stubLintGate(): void {
 }
 
 function lintGate(): { code: number; output: string } {
-  const result = spawnSync(process.execPath, [LINT_GATE, root], {
-    encoding: "utf8",
-  });
-  return {
-    code: result.status ?? -1,
-    output: `${result.stdout ?? ""}${result.stderr ?? ""}`,
-  };
+  return runLintGate(root);
 }
 
 describe("interface lint in the lint gate", () => {

@@ -29,6 +29,23 @@ const FIXTURE_DIR = path.resolve(import.meta.dir, "../fixtures/run-configs");
 const PACKAGE_ROOT = path.resolve(import.meta.dir, "../..");
 const REPO_YAML =
   "baseBranch: main\nartifactRoot: .factory/artifacts\nsetup: []\ngates: []\n";
+const CONFIG = path.resolve(
+  import.meta.dir,
+  "../../skills/run-factory/config.md",
+);
+const RUN_HEADING = "## Run layer";
+
+function sampleAfter(doc: string, heading: string): string {
+  const start = doc.indexOf(heading);
+  if (start < 0) throw new Error(`missing heading: ${heading}`);
+  const match = doc
+    .slice(start + heading.length)
+    .match(/```ya?ml[^\n]*\r?\n([\s\S]*?)\r?\n?```/);
+  const sample = match?.[1];
+  if (sample === undefined)
+    throw new Error(`missing fenced YAML after: ${heading}`);
+  return sample;
+}
 
 /** The roles the package process config names, so a fixture must carry them. */
 const REQUIRED_ROLES = [
@@ -355,6 +372,29 @@ describe("fake run-config fallback planning", () => {
       ]);
     } finally {
       cleanup(f);
+    }
+  });
+});
+
+describe("run-layer sample in config.md", () => {
+  it("composes over its base and passes the strict run schema", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "factory-run-sample-"));
+    try {
+      fs.writeFileSync(
+        path.join(dir, "base.yaml"),
+        "limits: { wallMinutes: 90 }\n",
+        "utf8",
+      );
+      fs.writeFileSync(
+        path.join(dir, "run.yaml"),
+        sampleAfter(fs.readFileSync(CONFIG, "utf8"), RUN_HEADING),
+        "utf8",
+      );
+      const run = loadRunConfig(path.join(dir, "run.yaml"));
+      expect(run.limits.wallMinutes).toBe(90);
+      expect(run.priceIds).not.toEqual({});
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 });
