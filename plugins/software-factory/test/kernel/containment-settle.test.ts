@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { git } from "../../src/core/git/exec.js";
 import { integrationBreaches } from "../../src/kernel/worktree/containment-repos.js";
 import { worktreeState } from "../../src/kernel/worktree/containment-state.js";
@@ -16,7 +16,7 @@ afterEach(() => {
 });
 
 async function checkout(): Promise<string> {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "settle-"));
+  const dir = makeTmp("settle-");
   dirs.push(dir);
   await git(dir, ["init", "-b", "main"]);
   await git(dir, ["config", "user.email", "t@example.com"]);

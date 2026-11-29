@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { Repo } from "../../src/core/git/repo.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { countOutcomeRepairs } from "../../src/harness/usage.js";
@@ -91,7 +91,7 @@ function packFixture(): string {
 }
 
 async function setupLocal() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-repair-"));
+  const root = makeTmp("factory-repair-");
   const fake = new FakeHarness({ id: "fake" });
   const runtime = runtimeFor(fake, root);
   await runtime.store.ensureLayout();
@@ -100,7 +100,7 @@ async function setupLocal() {
 
 function agentTurnPromptSizePart2() {
   it("records pack bytes on architect and PM records", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-agent-"));
+    const root = makeTmp("factory-agent-");
     const fake = new FakeHarness({ id: "fake" });
     const runtime = runtimeFor(fake, root);
     await runtime.store.ensureLayout();

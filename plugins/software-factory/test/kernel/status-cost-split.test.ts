@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import type { Usage } from "../../src/harness/types.js";
 import { derive } from "../../src/kernel/derive.js";
 import { buildStatus } from "../../src/kernel/status.js";
@@ -188,7 +188,7 @@ function expectSummaryLegs(summary: string): void {
 
 describe("status cost split", () => {
   it("separates reported, estimated and unpriced legs, totals included", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-status-cost-"));
+    const root = makeTmp("factory-status-cost-");
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     try {
       await writeSplitCostGoal(store);

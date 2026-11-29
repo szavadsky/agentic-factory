@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { loadConfigs } from "../../src/kernel/config.js";
 import { dryRunPrompts } from "../../src/kernel/prompt-dry-run.js";
 
@@ -43,7 +42,7 @@ let root: string;
 let renders: Map<string, string>;
 
 beforeAll(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-follow-up-dry-run-"));
+  root = makeTmp("factory-follow-up-dry-run-");
   renders = new Map(
     dryRunPrompts(loadConfigs(root), root).map((render) => [
       render.name,

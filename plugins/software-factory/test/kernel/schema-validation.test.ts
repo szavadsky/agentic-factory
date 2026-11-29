@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { schemaCheck } from "../../src/schema-check.js";
 import { runValidate } from "../helpers/validate.js";
 
@@ -74,7 +74,7 @@ const VALID_OUTCOME = "status: done\nsummary: landed\n";
 const VALID_HOLD = "slugs: [demo.task]\ngoal: false\n";
 
 beforeAll(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), "schema-validation-"));
+  root = makeTmp("schema-validation-");
   write(".factory/repo.yaml", "baseBranch: main\n");
   write(".factory/run.yaml", "aliases: {}\n");
   write(".factory/artifacts/demo/tasks/demo.task.md", VALID_TASK);
@@ -214,8 +214,8 @@ async function twoRootRun(
 
 describe("tree under test", () => {
   beforeAll(() => {
-    tree = fs.mkdtempSync(path.join(os.tmpdir(), "schema-tree-"));
-    artifacts = fs.mkdtempSync(path.join(os.tmpdir(), "schema-artifacts-"));
+    tree = makeTmp("schema-tree-");
+    artifacts = makeTmp("schema-artifacts-");
   });
 
   afterAll(() => {
@@ -382,7 +382,7 @@ function schemaValidationInfra() {
 
 function schemaValidationPart4() {
   it("fails on an invalid package-local process.yaml and names it", async () => {
-    const pkg = fs.mkdtempSync(path.join(os.tmpdir(), "schema-pkg-"));
+    const pkg = makeTmp("schema-pkg-");
     try {
       fs.mkdirSync(path.join(pkg, "config"), { recursive: true });
       fs.writeFileSync(path.join(pkg, "config", "process.yaml"), "flows: 3\n");

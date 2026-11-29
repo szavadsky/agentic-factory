@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { createRealHarnesses } from "../../src/cli/harnesses.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
@@ -260,7 +260,7 @@ async function expectFixturePreflight(file: string): Promise<void> {
 }
 
 function overlayDropping(alias: string): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "factory-run-fixture-"));
+  const dir = makeTmp("factory-run-fixture-");
   fs.copyFileSync(
     path.join(FIXTURE_DIR, "base.yaml"),
     path.join(dir, "base.yaml"),
@@ -293,7 +293,7 @@ async function expectMissingAliasRefused(): Promise<void> {
 
 /** An overlay that re-adds the retired `rotate` key on an alias. */
 function overlayWithRetiredRotate(): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "factory-run-fixture-"));
+  const dir = makeTmp("factory-run-fixture-");
   fs.copyFileSync(
     path.join(FIXTURE_DIR, "base.yaml"),
     path.join(dir, "base.yaml"),
@@ -378,7 +378,7 @@ describe("fake run-config fallback planning", () => {
 
 describe("run-layer sample in config.md", () => {
   it("composes over its base and passes the strict run schema", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "factory-run-sample-"));
+    const dir = makeTmp("factory-run-sample-");
     try {
       fs.writeFileSync(
         path.join(dir, "base.yaml"),

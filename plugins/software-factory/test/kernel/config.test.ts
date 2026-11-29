@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import {
   ConfigError,
   loadConfigs,
@@ -11,7 +11,7 @@ import {
 import { SHIPPED_TASK_TYPES } from "./helpers.js";
 
 function tmpRepo(): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), "factory-config-"));
+  return makeTmp("factory-config-");
 }
 
 function threeConfigLayersPart1() {

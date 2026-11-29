@@ -1,12 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { ConfigError, loadConfigs } from "../../src/kernel/config.js";
 
 /** Run one check over a repo whose only file is the given repo-layer YAML. */
 function withRepo(yaml: string, run: (root: string) => void): void {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-park-routes-"));
+  const root = makeTmp("factory-park-routes-");
   fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
   fs.writeFileSync(path.join(root, ".factory/repo.yaml"), yaml);
   try {

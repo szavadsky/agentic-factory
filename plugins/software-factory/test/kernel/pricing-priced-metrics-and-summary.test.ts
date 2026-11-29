@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import type { Usage } from "../../src/harness/types.js";
 import { derive } from "../../src/kernel/derive.js";
@@ -300,7 +300,7 @@ async function countsHarnessZeroAbsentModelUsagePart2(
 
 function registerPricedMetricsAndSummaryPart1(): void {
   it("prices per-role cost and counts unpriced turns in metrics", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-pricing-"));
+    const root = makeTmp("factory-pricing-");
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     try {
       const scope1 = await pricesPerRoleCostCountsUnpricedPart1(store);
@@ -311,7 +311,7 @@ function registerPricedMetricsAndSummaryPart1(): void {
   });
 
   it("counts a harness zero on an absent model and a usage-less record as unpriced", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-pricing-"));
+    const root = makeTmp("factory-pricing-");
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     try {
       const scope1 = await countsHarnessZeroAbsentModelUsagePart1(store);
@@ -324,7 +324,7 @@ function registerPricedMetricsAndSummaryPart1(): void {
 
 function registerPricedMetricsAndSummaryPart2(): void {
   it("shows per-role priced cost and unknown with an unpriced count in the summary", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-pricing-"));
+    const root = makeTmp("factory-pricing-");
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     try {
       await store.ensureLayout();
@@ -379,7 +379,7 @@ function registerPricedMetricsAndSummaryPart2(): void {
 
 function registerPricedMetricsAndSummaryPart3(): void {
   it("says unknown rather than $0 when every turn is unpriced", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-pricing-"));
+    const root = makeTmp("factory-pricing-");
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     try {
       await store.ensureLayout();
@@ -438,7 +438,7 @@ function registerPricedMetricsAndSummaryPart3(): void {
 
 function registerPricedMetricsAndSummaryPart4(): void {
   it("prices every reported attempt once and keeps a partially priced turn partial", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-pricing-"));
+    const root = makeTmp("factory-pricing-");
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     try {
       const scope1 = await pricesEveryReportedAttemptOncePart1(store);

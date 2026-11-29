@@ -24,6 +24,18 @@ function countGitSpawns(): void {
   process.env.PATH = `${bin}:${realPath}`;
 }
 
+/** Creates a temp dir under /tmp by temporarily pointing TMPDIR there. */
+function makeOutsideRepo(): string {
+  const oldTmpdir = process.env.TMPDIR;
+  process.env.TMPDIR = "/tmp";
+  try {
+    return makeTmp("plain-");
+  } finally {
+    if (oldTmpdir === undefined) delete process.env.TMPDIR;
+    else process.env.TMPDIR = oldTmpdir;
+  }
+}
+
 function revParses(): string[] {
   if (!fs.existsSync(spawnLog)) return [];
   return fs
@@ -170,8 +182,8 @@ describe("ensureWorktreeSetup probes git-dir and HEAD^{tree} in one rev-parse", 
   });
 
   it("outside a repo: no marker, setup runs", async () => {
-    // gate TMPDIR is the worktree's .cache/gate (inside this repo), /tmp is not.
-    const plain = fs.mkdtempSync("/tmp/plain-");
+    // makeOutsideRepo points TMPDIR at /tmp while creating the directory, so it lands outside the repo.
+    const plain = makeOutsideRepo();
     try {
       expect(
         await ensureWorktreeSetup({ commands: ["true"], cwd: plain }),

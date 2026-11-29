@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import type { TurnRequest } from "../../src/harness/types.js";
 import { derive } from "../../src/kernel/derive.js";
@@ -33,7 +33,7 @@ function runtimeWith(
 
 function testScriptExitsNonZero() {
   it("script exits non-zero: fail with the tail", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "gate-nonzero-"));
+    const root = makeTmp("gate-nonzero-");
     try {
       const gate = {
         id: "script-lint",
@@ -58,7 +58,7 @@ function testScriptExitsNonZero() {
 
 function testScriptKilledByTimeout() {
   it("script killed by timeout: infra, not a fail verdict", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "gate-timeout-"));
+    const root = makeTmp("gate-timeout-");
     try {
       const gate = {
         id: "script-slow",
@@ -84,7 +84,7 @@ function testScriptKilledByTimeout() {
 
 function testScriptWithNoOutput() {
   it("script with no output: pass with an empty tail", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "gate-noop-pass-"));
+    const root = makeTmp("gate-noop-pass-");
     try {
       const gate = { id: "script-silent-pass", command: "true", serial: [] };
       const [run] = await runGates(runtimeWith(root, [gate]), root);
@@ -99,7 +99,7 @@ function testScriptWithNoOutput() {
   });
 
   it("script with no output: fail with an empty tail", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "gate-noop-fail-"));
+    const root = makeTmp("gate-noop-fail-");
     try {
       const gate = { id: "script-silent-fail", command: "false", serial: [] };
       const [run] = await runGates(runtimeWith(root, [gate]), root);
@@ -116,7 +116,7 @@ function testScriptWithNoOutput() {
 
 function testLogRegexGates() {
   it("turns a declared log regex into findings", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "gate-regex-"));
+    const root = makeTmp("gate-regex-");
     try {
       const gate = {
         id: "cargo-gate",

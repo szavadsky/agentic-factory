@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import {
   existingPlans,
   formatPlanDiff,
@@ -28,7 +28,7 @@ const REGISTER = [
 ].join("\n");
 
 function goalDir(): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), "plan-file-"));
+  return makeTmp("plan-file-");
 }
 
 describe("plan resolver", () => {

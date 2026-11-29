@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { z } from "zod";
 import {
   expectationForStep,
@@ -101,7 +101,7 @@ function registerOutcomeDeliveryPart2(): void {
   });
 
   it("prefers the prompt-named file over a fenced block", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "factory-outcome-"));
+    const dir = makeTmp("factory-outcome-");
     const file = path.join(dir, "outcome.yaml");
     fs.writeFileSync(file, "status: done\nsummary: file\n");
     const delivered = readDeliveredOutcome(
@@ -116,7 +116,7 @@ function registerOutcomeDeliveryPart2(): void {
 
 function registerOutcomeDeliveryPart3(): void {
   it("falls back to the last fenced block when the file is absent or malformed", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "factory-outcome-"));
+    const dir = makeTmp("factory-outcome-");
     const file = path.join(dir, "outcome.yaml");
     const message = "done\n```yaml\nstatus: done\nsummary: fence\n```\n";
     expect(readDeliveredOutcome(file, message)?.source).toBe("fenced");

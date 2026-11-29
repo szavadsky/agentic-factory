@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { loadConfigs, packageRoot } from "../../src/kernel/config.js";
@@ -58,9 +58,7 @@ function mergedBulletFindingsTest(): void {
 
 function mergedBulletRuleTest(): void {
   it("carries the merged-work rule once from one fragment in the dry-run prompts", () => {
-    const root = fs.mkdtempSync(
-      path.join(os.tmpdir(), "factory-plan-history-"),
-    );
+    const root = makeTmp("factory-plan-history-");
     try {
       const renders = dryRunPrompts(loadConfigs(root), root);
       const rule =

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { DASHBOARD_REL_PATH } from "../../src/kernel/dashboard.js";
 import { runGoal } from "../../src/kernel/launch.js";
@@ -22,7 +22,7 @@ const AT = () => new Date("2026-01-02T03:04:05.000Z");
 const STAMP = "2026-01-02T03:04:05.000Z";
 
 function goalDir(): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), "factory-run-log-"));
+  return makeTmp("factory-run-log-");
 }
 
 function content(file: string): string {
@@ -292,7 +292,7 @@ async function latestInStatus(
 
 describe("launch run log", () => {
   it("writes one file per launch and status names the latest after a relaunch", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-run-log-"));
+    const root = makeTmp("factory-run-log-");
     const goal = makeGoal();
     const pin = redPin(root);
     try {

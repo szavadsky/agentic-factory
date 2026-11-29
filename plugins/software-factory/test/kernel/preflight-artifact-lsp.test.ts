@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import type { Harness } from "../../src/harness/types.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
@@ -132,7 +132,7 @@ function preFlightArtifactLSPPart1() {
     const f = await fixture(
       SPLIT_HARNESSES.replace("limits:", "lsp: true\nlimits:"),
     );
-    const empty = fs.mkdtempSync(path.join(os.tmpdir(), "no-yamlls-"));
+    const empty = makeTmp("no-yamlls-");
     toolPath(empty);
     try {
       const err = await withPath(empty, () =>
@@ -161,7 +161,7 @@ function preFlightArtifactLSPPart2(
     const f = await fixture(
       SPLIT_HARNESSES.replace("limits:", "lsp: true\nlimits:"),
     );
-    const bin = fs.mkdtempSync(path.join(os.tmpdir(), "has-yamlls-"));
+    const bin = makeTmp("has-yamlls-");
     toolPath(bin);
     fs.writeFileSync(path.join(bin, "yaml-language-server"), "#!/bin/sh\n", {
       mode: 0o755,
@@ -180,7 +180,7 @@ function preFlightArtifactLSPPart2(
     const f = await fixture(
       RUN_HEAD_NO_HIGHEST.replace("limits:", "lsp: true\nlimits:"),
     );
-    const empty = fs.mkdtempSync(path.join(os.tmpdir(), "no-yamlls-fake-"));
+    const empty = makeTmp("no-yamlls-fake-");
     toolPath(empty);
     try {
       await withPath(empty, () => preflight({ ...f.input, binaries }));

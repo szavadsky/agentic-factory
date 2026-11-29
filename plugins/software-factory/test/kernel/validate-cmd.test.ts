@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { packageRoot } from "../../src/kernel/config.js";
 import {
   loadPromptLibrary,
@@ -205,7 +206,7 @@ function validateCmdPart1() {
   });
 
   it("fills every render as a default; an explicit var wins", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "validate-cmd-"));
+    const dir = makeTmp("validate-cmd-");
     try {
       fs.writeFileSync(
         path.join(dir, "ask.md"),
@@ -248,9 +249,7 @@ function validateCmdPart2() {
       if (role === "reviewer")
         expect(rendered).toContain("You implement one task in one worktree.");
 
-      const worktree = fs.mkdtempSync(
-        path.join(os.tmpdir(), "validate-cmd-wt-"),
-      );
+      const worktree = makeTmp("validate-cmd-wt-");
       try {
         const good = path.join(worktree, "outcome.yaml");
         const badDir = path.join(worktree, "bad");
@@ -275,9 +274,7 @@ function validateCmdPart2() {
 
 function validateCmdPart3() {
   it("checks a debtClosed id against the record tree beside the outcome", async () => {
-    const worktree = fs.mkdtempSync(
-      path.join(os.tmpdir(), "validate-cmd-debt-"),
-    );
+    const worktree = makeTmp("validate-cmd-debt-");
     try {
       const scope1 = await checksDebtClosedIdAgainstRecordPart1(worktree);
       await checksDebtClosedIdAgainstRecordPart2(scope1);
@@ -289,9 +286,7 @@ function validateCmdPart3() {
 
 function validateCmdPart4() {
   it("checks a review record's outcome with the step from started.yaml", async () => {
-    const worktree = fs.mkdtempSync(
-      path.join(os.tmpdir(), "validate-cmd-record-"),
-    );
+    const worktree = makeTmp("validate-cmd-record-");
     try {
       const record = path.join(worktree, "records", "00042-i1-alpha-review-r1");
       fs.mkdirSync(record, { recursive: true });

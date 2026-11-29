@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import type { CheckResult } from "../../src/core/checks/types.js";
 import { type GoalMetrics, writeMetrics } from "../../src/kernel/metrics.js";
@@ -151,7 +151,7 @@ function timeoutParkRecords(): StepRecord[] {
 
 describe("waste for infra-caused re-runs", () => {
   it("counts a gate-timeout and an infra-misjudged re-run as incorrect rejections", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-waste-rerun-"));
+    const root = makeTmp("factory-waste-rerun-");
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     try {
       await store.ensureLayout();

@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
 
 const PACKAGE_ROOT = path.join(import.meta.dir, "..", "..");
@@ -50,7 +50,7 @@ interface Fixture {
 let fixture: Fixture;
 
 beforeAll(() => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "gate-export-"));
+  const root = makeTmp("gate-export-");
   const pkg = path.join(root, "pkg");
   const marker = `outside-${path.basename(root)}.txt`;
   fs.mkdirSync(path.join(pkg, "test"), { recursive: true });
@@ -151,7 +151,7 @@ function registerPackageOnlyExportGatePart2(): void {
 
 function registerPackageOnlyExportGatePart3(): void {
   it("passes a caller-provided FACTORY_REPO_ROOT through to the gate", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "gate-repo-root-"));
+    const root = makeTmp("gate-repo-root-");
     const pkg = path.join(root, "pkg");
     const elsewhere = path.join(root, "elsewhere");
     try {
@@ -194,7 +194,7 @@ function registerPackageOnlyExportGatePart3(): void {
 
 function registerPackageOnlyExportGatePart4(): void {
   it("exports the tree under test to the gate", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "gate-tree-root-"));
+    const root = makeTmp("gate-tree-root-");
     const pkg = path.join(root, "pkg");
     const elsewhere = path.join(root, "elsewhere");
     try {

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import {
   PIN_GATE_FILE,
@@ -134,7 +134,7 @@ function gateAt(build: string): PinGate {
 describe.skipIf(PROMOTE === undefined)("promote records its gate", () => {
   it("writes an all-pass gate on the clean export and links it as current", () => {
     const repo = fakeRepo();
-    const pins = fs.mkdtempSync(path.join(os.tmpdir(), "factory-promote-"));
+    const pins = makeTmp("factory-promote-");
     try {
       const rev = repo.git(["rev-parse", "--short=12", "HEAD"]).stdout.trim();
       // Never the working tree: an uncommitted file must not reach the pin.
@@ -163,7 +163,7 @@ describe.skipIf(PROMOTE === undefined)("promote records its gate", () => {
 describe.skipIf(PROMOTE === undefined)("promote records a red build", () => {
   it("keeps it off current and leaves the last green pin linked", () => {
     const repo = fakeRepo();
-    const pins = fs.mkdtempSync(path.join(os.tmpdir(), "factory-promote-"));
+    const pins = makeTmp("factory-promote-");
     try {
       const greenRev = repo
         .git(["rev-parse", "--short=12", "HEAD"])
@@ -200,7 +200,7 @@ describe.skipIf(PROMOTE === undefined)(
   () => {
     it("recreates a missing record and replaces a stale one", () => {
       const repo = fakeRepo();
-      const pins = fs.mkdtempSync(path.join(os.tmpdir(), "factory-promote-"));
+      const pins = makeTmp("factory-promote-");
       try {
         const rev = repo.git(["rev-parse", "--short=12", "HEAD"]).stdout.trim();
         expect(promote(repo, pins).code).toBe(0);
@@ -239,7 +239,7 @@ describe.skipIf(PROMOTE === undefined)(
 describe.skipIf(PROMOTE === undefined)("promote names a revision", () => {
   it("promotes the rev it is given, not HEAD", () => {
     const repo = fakeRepo();
-    const pins = fs.mkdtempSync(path.join(os.tmpdir(), "factory-promote-"));
+    const pins = makeTmp("factory-promote-");
     try {
       const old = repo.git(["rev-parse", "--short=12", "HEAD"]).stdout.trim();
       repo.writeFile("plugins/software-factory/test/ok2.test.ts", OK_TEST);

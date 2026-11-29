@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import {
   loadPriceTable,
   parseOpenRouterModels,
@@ -16,7 +16,7 @@ function payload(models: Array<Record<string, unknown>>): unknown {
 }
 
 function tmpCache(): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "factory-or-prices-"));
+  const dir = makeTmp("factory-or-prices-");
   return path.join(dir, "openrouter-models.json");
 }
 

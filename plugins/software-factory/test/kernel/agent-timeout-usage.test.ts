@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { Repo } from "../../src/core/git/repo.js";
 import { AcpxTranscriptParser } from "../../src/harness/acpx/transcript.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
@@ -116,7 +116,7 @@ const ARCH_VARS = {
 
 describe("wall-bounded streamed usage and attempts", () => {
   it("records streamed usage and ignores late updates after the wall bound fires", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "timeout-usage-"));
+    const root = makeTmp("timeout-usage-");
     const fake = new FakeHarness({ id: "fake" });
     const runtime = makeRuntime(root, fake);
     await runtime.store.ensureLayout();
@@ -174,7 +174,7 @@ describe("wall-bounded streamed usage and attempts", () => {
   });
 
   it("keeps streamed attempts even when the active attempt hangs before streaming usage", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "timeout-attempts-"));
+    const root = makeTmp("timeout-attempts-");
     const fake = new FakeHarness({ id: "fake" });
     const runtime = makeRuntime(root, fake);
     await runtime.store.ensureLayout();
@@ -213,7 +213,7 @@ describe("wall-bounded streamed usage and attempts", () => {
   });
 
   it("uses the final TurnResult when the turn completes before the wall bound", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "timeout-normal-"));
+    const root = makeTmp("timeout-normal-");
     const fake = new FakeHarness({ id: "fake" });
     const runtime = makeRuntime(root, fake);
     await runtime.store.ensureLayout();
@@ -249,7 +249,7 @@ describe("wall-bounded streamed usage and attempts", () => {
   });
 
   it("records omp streamed message_end usage when killed at the kernel wall bound", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "timeout-omp-"));
+    const root = makeTmp("timeout-omp-");
     const binary = path.join(root, "fake-omp.js");
     // Child emits one message_end with usage, then ignores abort so the kernel
     // wall bound fires before OmpHarness.turn returns. The bound is generous so

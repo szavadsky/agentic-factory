@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import {
   gateFailureIdentities,
   gateSignatures,
@@ -80,7 +80,7 @@ function runtimeWith(
 
 describe("a CTRF gate", () => {
   it("names a failing CTRF case even though the command exits 0", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "gate-ctrf-"));
+    const root = makeTmp("gate-ctrf-");
     try {
       fs.writeFileSync(path.join(root, "ctrf.json"), CTRF_REPORT);
       const gate = {
@@ -115,7 +115,7 @@ describe("a CTRF gate", () => {
 
 describe("a SARIF gate", () => {
   it("names a SARIF result at its file and line", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "gate-sarif-"));
+    const root = makeTmp("gate-sarif-");
     try {
       fs.writeFileSync(path.join(root, "sarif.json"), SARIF_LOG);
       const gate = {
@@ -147,7 +147,7 @@ describe("a SARIF gate", () => {
 
 describe("a gate with no report", () => {
   it("works by exit code and log", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "gate-log-"));
+    const root = makeTmp("gate-log-");
     try {
       const gate = {
         id: "types",
@@ -179,8 +179,8 @@ describe("a gate with no report", () => {
   });
 
   it("adjudicates a shell-only gate fixture by exit code and log, plus optional regexes", async () => {
-    const baseRoot = fs.mkdtempSync(path.join(os.tmpdir(), "gate-shell-base-"));
-    const taskRoot = fs.mkdtempSync(path.join(os.tmpdir(), "gate-shell-task-"));
+    const baseRoot = makeTmp("gate-shell-base-");
+    const taskRoot = makeTmp("gate-shell-task-");
     try {
       const baseGate = {
         id: "shell-check",

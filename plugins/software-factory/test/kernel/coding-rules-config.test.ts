@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import {
   ConfigError,
   loadConfigs,
@@ -50,7 +51,7 @@ const REVIEWER_VARS = {
 };
 
 function tempRepo(): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), "coding-rules-config-"));
+  return makeTmp("coding-rules-config-");
 }
 
 function writeRepoYaml(repoRoot: string, codingRules: string): void {

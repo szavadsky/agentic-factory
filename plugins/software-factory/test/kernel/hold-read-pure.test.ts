@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { acquireRunLock } from "../../src/cli/lock.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
@@ -136,7 +136,7 @@ async function runSweepsBothHoldsExactlyOnceOnlyPart2(
 
 function registerHoldReadPurePart1(): void {
   it("readHolds reports a malformed and an unknown-slug hold without touching the mailbox", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-hold-read-"));
+    const root = makeTmp("factory-hold-read-");
     try {
       const store = createFolderStore(path.join(root, "goal"), undefined, {});
       await store.ensureLayout();
@@ -174,7 +174,7 @@ function registerHoldReadPurePart1(): void {
 
 function registerHoldReadPurePart2(): void {
   it("sweepHolds parks both findings once and leaves valid holds in place", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-hold-sweep-"));
+    const root = makeTmp("factory-hold-sweep-");
     try {
       const store = createFolderStore(path.join(root, "goal"), undefined, {});
       await store.ensureLayout();
@@ -208,7 +208,7 @@ function registerHoldReadPurePart2(): void {
 
 function registerHoldReadPurePart3(): void {
   it("sweepHolds keeps a hold whose slug is an unconfigured-type task", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-hold-type-"));
+    const root = makeTmp("factory-hold-type-");
     try {
       const store = createFolderStore(path.join(root, "goal"), undefined, {});
       await store.ensureLayout();

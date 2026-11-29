@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import type { Stop, Usage } from "../../src/harness/types.js";
 import { derive } from "../../src/kernel/derive.js";
@@ -45,7 +45,7 @@ const OK: Stop = { kind: "done" };
 
 function registerIterationMetricsIncidentsAndSpendTablesPart4(): void {
   it("counts zero loop incidents and zero unpriced turns when no signal is present", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-incidents-"));
+    const root = makeTmp("factory-incidents-");
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     try {
       await store.ensureLayout();
@@ -97,7 +97,7 @@ function registerIterationMetricsIncidentsAndSpendTablesPart4(): void {
 
 function registerIterationMetricsIncidentsAndSpendTablesPart5(): void {
   it("counts each outcome repair on one record", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-incidents-"));
+    const root = makeTmp("factory-incidents-");
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     try {
       await store.ensureLayout();
@@ -262,7 +262,7 @@ function expectLaunchTableText(text: string): void {
 
 function registerIterationMetricsIncidentsAndSpendTablesPart6(): void {
   it("counts launches per agent per kind and old incidents as unknown", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-launches-"));
+    const root = makeTmp("factory-launches-");
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     try {
       await store.ensureLayout();

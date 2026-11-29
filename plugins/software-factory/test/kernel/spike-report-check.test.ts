@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { git } from "../../src/core/git/exec.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
@@ -169,7 +169,7 @@ function spikeFindingPart1() {
     rec(2, { slug: "probe", step: "finish", actor: "script", report: ref }),
   ];
   const storeWith = (report?: string) => {
-    const goalDir = fs.mkdtempSync(path.join(os.tmpdir(), "spike-finding-"));
+    const goalDir = makeTmp("spike-finding-");
     if (report !== undefined) {
       fs.mkdirSync(path.join(goalDir, "finish/probe"), { recursive: true });
       fs.writeFileSync(path.join(goalDir, "finish/probe/report.md"), report);

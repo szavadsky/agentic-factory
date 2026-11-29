@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import type { Stop, Usage } from "../../src/harness/types.js";
 import { countOutcomeRepairs } from "../../src/harness/usage.js";
@@ -285,7 +285,7 @@ async function countsEachIncidentKindReportsPart2(
 
 function registerIterationMetricsIncidentsAndSpendTablesPart1(): void {
   it("counts each incident kind and reports identical counts and spend tables in the summary", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-incidents-"));
+    const root = makeTmp("factory-incidents-");
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     try {
       const scope1 = await countsEachIncidentKindReportsPart1(store);
@@ -298,7 +298,7 @@ function registerIterationMetricsIncidentsAndSpendTablesPart1(): void {
 
 function registerIterationMetricsIncidentsAndSpendTablesPart2(): void {
   it("counts an empty-diff park as a loop incident but not a spike's empty finish", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-incidents-"));
+    const root = makeTmp("factory-incidents-");
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     try {
       await store.ensureLayout();
@@ -362,7 +362,7 @@ function registerOutcomeRepairAccounting(): void {
 
 function registerIterationMetricsIncidentsAndSpendTablesPart3(): void {
   it("counts a same-model hop across harnesses as a fallback, not a retry", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-incidents-"));
+    const root = makeTmp("factory-incidents-");
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     try {
       await store.ensureLayout();

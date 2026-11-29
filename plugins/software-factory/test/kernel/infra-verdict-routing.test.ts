@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import {
   FakeHarness,
@@ -109,7 +109,7 @@ async function stageMergeVerdict(verdict: "red" | "infra", fixed?: string) {
 
 function testChecksRedVerdict() {
   it("routes verdict: red in task checks to normal gate adjudication and never stamps infra", async () => {
-    const probeDir = fs.mkdtempSync(path.join(os.tmpdir(), "factory-red-c-"));
+    const probeDir = makeTmp("factory-red-c-");
     const fixed = path.join(probeDir, "fixed");
     const { repo, goalDir, goal } = setupFlowRepo({
       gates: [{ id: "script", command: `test -f "${fixed}" || exit 127` }],
@@ -170,7 +170,7 @@ function testChecksRedVerdict() {
 
 function testMergeChecksVerdicts() {
   it("routes persistent infra and red verdicts correctly inside mergeChecks", async () => {
-    const probeDir = fs.mkdtempSync(path.join(os.tmpdir(), "factory-merge-i-"));
+    const probeDir = makeTmp("factory-merge-i-");
     const redRun = await stageMergeVerdict("red", path.join(probeDir, "fixed"));
     try {
       expect(redRun.implCalls()).toBe(2);

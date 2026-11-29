@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import { type GoalMetrics, writeMetrics } from "../../src/kernel/metrics.js";
 import { createFolderStore } from "../../src/kernel/store.js";
@@ -9,9 +9,7 @@ import { rec, script } from "./helpers.js";
 
 describe("metrics test attribution", () => {
   it("credits script gate runs to the script, not the agent", async () => {
-    const root = fs.mkdtempSync(
-      path.join(os.tmpdir(), "factory-metrics-repro-"),
-    );
+    const root = makeTmp("factory-metrics-repro-");
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     try {
       await store.ensureLayout();

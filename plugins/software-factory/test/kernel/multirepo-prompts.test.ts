@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import { Repo } from "../../src/core/git/repo.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
@@ -64,9 +64,8 @@ function makeWorkspace(opts: {
     goal: "multi",
     gates: opts.gates,
   });
-  const parent = path.dirname(app.dir);
   const siblings = Array.from({ length: opts.projects - 1 }, () =>
-    createTmpRepo({ dir: fs.mkdtempSync(path.join(parent, "sibling-")) }),
+    createTmpRepo({ dir: makeTmp("sibling-") }),
   );
   const projects = [app, ...siblings];
   app.writeFile("repos.xml", manifestXml(projects));
@@ -125,7 +124,7 @@ function cleanupWorkspace(workspace: Workspace): void {
 
 /** One commit on `branch` without touching the repo's main checkout. */
 function advanceBranch(repo: TmpRepo, branch: string, file: string): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "goal-branch-"));
+  const dir = makeTmp("goal-branch-");
   try {
     repo.git(["worktree", "add", dir, branch]);
     fs.writeFileSync(path.join(dir, file), "goal advance\n");
