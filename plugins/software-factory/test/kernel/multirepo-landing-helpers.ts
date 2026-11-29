@@ -3,7 +3,6 @@
 import { expect } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import { commitAll } from "../../src/core/git/commit.js";
 import { Repo } from "../../src/core/git/repo.js";
@@ -22,6 +21,7 @@ import {
   ensureTaskWorktree,
   prepareIntegrationCheckout,
 } from "../../src/kernel/worktree.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { task } from "./helpers.js";
 import { setupFlowRepo } from "./s2-helpers.js";
@@ -70,8 +70,9 @@ function manifestXml(projects: readonly TmpRepo[]): string {
 export function makeWorkspace(
   projectsCount: number,
   gates: { id: string; command: string }[],
+  setup: string[] = [],
 ): Workspace {
-  const { repo: app, goal } = setupFlowRepo({ goal: "multi", gates });
+  const { repo: app, goal } = setupFlowRepo({ goal: "multi", gates, setup });
   const siblings = Array.from({ length: projectsCount - 1 }, () =>
     createTmpRepo({ dir: makeTmp("sibling-") }),
   );
@@ -82,7 +83,7 @@ export function makeWorkspace(
     yaml.stringify({
       baseBranch: "main",
       manifest: "repos.xml",
-      setup: [],
+      setup,
       gates,
     }),
   );

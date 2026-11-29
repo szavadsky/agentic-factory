@@ -260,14 +260,7 @@ async function runScenario(): Promise<void> {
     // State is only derived: deleting everything but tasks/ and records/ loses nothing.
     await expectDerivedFromRecordsOnly(repo, goalDir, after);
   } finally {
-    const worktreeRoot = path.resolve(
-      repo.dir,
-      "..",
-      ".factory-worktrees",
-      path.basename(repo.dir),
-    );
     repo.cleanup();
-    fs.rmSync(worktreeRoot, { recursive: true, force: true });
   }
 }
 

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import {
   acquireRunLock,
@@ -25,10 +24,11 @@ import {
   ensureTaskWorktree,
   prepareIntegrationCheckout,
 } from "../../src/kernel/worktree.js";
+import { makeTmp } from "../helpers/tmp.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
+import { withKernelRoleFallbacks } from "./fake-defaults.js";
 import { task } from "./helpers.js";
 import { setupFlowRepo } from "./s2-helpers.js";
-import { withKernelRoleFallbacks } from "./fake-defaults.js";
 
 /** Same construction as s2-helpers.makeRuntime, without the checkout recovery. */
 async function runtimeFor(repo: TmpRepo, goal: string): Promise<KernelRuntime> {
@@ -171,18 +171,6 @@ function registerE1ASecondGoalSRecoveryStaysInsideItsOwnGoalPart1(): void {
     } finally {
       for (const lock of locks) lock.release();
       repo.cleanup();
-      fs.rmSync(
-        path.resolve(
-          repo.dir,
-          "..",
-          ".factory-worktrees",
-          path.basename(repo.dir),
-        ),
-        {
-          recursive: true,
-          force: true,
-        },
-      );
     }
   }, 60_000);
 }
@@ -259,16 +247,6 @@ function cleanupSharedRepos(
   two: ReturnType<typeof setupFlowRepo>,
   shared: string,
 ): void {
-  for (const r of [one.repo, two.repo]) {
-    fs.rmSync(
-      path.join(
-        path.dirname(r.dir),
-        ".factory-worktrees",
-        path.basename(r.dir),
-      ),
-      { recursive: true, force: true },
-    );
-  }
   one.repo.cleanup();
   two.repo.cleanup();
   fs.rmSync(shared, { recursive: true, force: true });
