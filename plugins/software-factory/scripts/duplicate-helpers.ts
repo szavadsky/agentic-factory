@@ -2,7 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import ts from "typescript";
+import ts from "typescript-compiler";
 import { walkFiles } from "../src/core/files.js";
 
 /** Bodies shorter than this are small enough to restate without a utility seam. */
