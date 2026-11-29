@@ -276,6 +276,39 @@ export function gateReportPaths(gate: GateConfig, cwd: string) {
   };
 }
 
+/**
+ * Where a test runner leaves its flake record: beside the declared JUnit
+ * report. A gate declaring no JUnit report has no record.
+ */
+export function gateFlakePath(
+  gate: GateConfig,
+  cwd: string,
+): string | undefined {
+  const { junit } = gateReportPaths(gate, cwd);
+  return junit ? `${junit}.flakes.json` : undefined;
+}
+
+/**
+ * Reads and consumes the flake record as `file > test` names. Absent means no
+ * flake; an unreadable record throws rather than reading as none.
+ */
+export function readGateFlakes(file: string): string[] {
+  try {
+    if (!fs.existsSync(file)) return [];
+    const records = JSON.parse(fs.readFileSync(file, "utf8")) as Array<{
+      file: string;
+      test: string;
+    }>;
+    return records.map((record) => `${record.file} > ${record.test}`);
+  } catch (error) {
+    throw new Error(
+      `flake record unreadable: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  } finally {
+    fs.rmSync(file, { force: true });
+  }
+}
+
 function readGateReport(
   file: string,
   label: string,

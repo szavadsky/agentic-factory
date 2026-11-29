@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseJunit } from "../../src/core/checks/junit.js";
+import { writeBunShim } from "../helpers/bun-shim.js";
 
 const RUNNER = path.resolve(import.meta.dir, "../../scripts/run-tests.ts");
 const WALL = /^tests gate: wall \d+(?:\.\d+)?s \(/m;
@@ -182,15 +183,23 @@ describe("tests gate runner", () => {
   it("takes a still-red file's cases from the retry and keeps the sweep's green tests", () => {
     fs.writeFileSync(path.join(root, "flaky-once.marker"), "once\n");
     const report = path.join(root, "still-red-junit.xml");
+    const flakes = path.join(root, "still-red.flakes.json");
     const stillRed = run(
       root,
       ["green.test.ts", "red.test.ts", "flaky.test.ts"],
       {
         FACTORY_JUNIT_PATH: report,
+        FACTORY_FLAKE_PATH: flakes,
       },
     );
     try {
       expect(stillRed.code).not.toBe(0);
+      const records = JSON.parse(fs.readFileSync(flakes, "utf8"));
+      expect(records).toHaveLength(1);
+      expect(records[0]).toMatchObject({
+        file: "flaky.test.ts",
+        test: "fails once",
+      });
       expect(stillRed.output).toContain("re-running 2 failed file(s) once");
       const xml = fs.readFileSync(report, "utf8");
       const cases = parseJunit(xml)
@@ -204,6 +213,7 @@ describe("tests gate runner", () => {
       expect(xml).toContain('failures="1"');
     } finally {
       fs.rmSync(report, { force: true });
+      fs.rmSync(flakes, { force: true });
     }
   });
 
@@ -220,33 +230,72 @@ describe("tests gate runner", () => {
  * A `bun` stand-in on PATH: it records its argv, answers the sweep red and the
  * retry green, and writes the JUnit report each run was asked for.
  */
-function writeBunShim(dir: string): void {
-  const shim = path.join(dir, "bun");
-  fs.writeFileSync(
-    shim,
-    `#!/bin/sh
-outfile=""
-for arg in "$@"; do
-  case "$arg" in
-    --reporter-outfile=*) outfile="\${arg#--reporter-outfile=}" ;;
-  esac
-done
-printf '%s\\n' "$*" >> "$SHIM_LOG"
-if [ "$(wc -l < "$SHIM_LOG")" -eq 1 ]; then
-  failures=1
-  failure='<failure message="boom">boom</failure>'
-  status=1
-else
-  failures=0
-  failure=''
-  status=0
-fi
-printf '<?xml version="1.0" encoding="UTF-8"?>\\n<testsuites>\\n  <testsuite name="fake.test.ts" file="fake.test.ts" tests="1" failures="%s">\\n    <testcase name="fails" file="fake.test.ts">%s</testcase>\\n  </testsuite>\\n</testsuites>\\n' "$failures" "$failure" > "$outfile"
-exit "$status"
-`,
-    { mode: 0o755 },
-  );
-}
+describe("tests gate flake record", () => {
+  const withShim = (body: (dir: string) => void): void => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "run-tests-flake-"));
+    try {
+      writeBunShim(dir);
+      body(dir);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  const flakeEnv = (dir: string, flakes: string): Record<string, string> => ({
+    PATH: `${dir}${path.delimiter}${process.env.PATH ?? ""}`,
+    SHIM_LOG: path.join(dir, "calls.log"),
+    FACTORY_JUNIT_PATH: path.join(dir, "junit.xml"),
+    FACTORY_FLAKE_PATH: flakes,
+  });
+
+  it("leaves a record naming file, test, wall and load for a red-to-green retry", () => {
+    withShim((dir) => {
+      const flakes = path.join(dir, "out", "flakes.json");
+      const result = run(root, ["fake.test.ts"], flakeEnv(dir, flakes));
+      expect(result.code).toBe(0);
+      const records = JSON.parse(fs.readFileSync(flakes, "utf8"));
+      expect(records).toHaveLength(1);
+      expect(records[0]).toMatchObject({ file: "fake.test.ts", test: "fails" });
+      expect(records[0].wall).toBeGreaterThanOrEqual(0);
+      expect(records[0].load).toBeGreaterThanOrEqual(0);
+    });
+  });
+
+  it("writes no record when the retry stays red", () => {
+    withShim((dir) => {
+      const flakes = path.join(dir, "flakes.json");
+      const result = run(root, ["fake.test.ts"], {
+        ...flakeEnv(dir, flakes),
+        SHIM_RETRY_RED: "1",
+      });
+      expect(result.code).toBe(1);
+      expect(fs.existsSync(flakes)).toBe(false);
+    });
+  });
+
+  it("writes no record when the sweep crashes without a JUnit report", () => {
+    withShim((dir) => {
+      const flakes = path.join(dir, "flakes.json");
+      const result = run(root, ["fake.test.ts"], {
+        ...flakeEnv(dir, flakes),
+        SHIM_CRASH: "1",
+      });
+      expect(result.code).toBe(1);
+      expect(fs.existsSync(flakes)).toBe(false);
+    });
+  });
+
+  it("clears a stale record before a run that finds no flake", () => {
+    withShim((dir) => {
+      const flakes = path.join(dir, "flakes.json");
+      fs.writeFileSync(flakes, '[{"file":"old.test.ts","test":"old"}]');
+      // No sweep red: the shim's first call is already counted.
+      fs.writeFileSync(path.join(dir, "calls.log"), "seed\n");
+      const result = run(root, ["fake.test.ts"], flakeEnv(dir, flakes));
+      expect(result.code).toBe(0);
+      expect(fs.existsSync(flakes)).toBe(false);
+    });
+  });
+});
 
 describe("tests gate worker share", () => {
   const shimEnv = (

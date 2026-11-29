@@ -12,10 +12,12 @@ import {
 import { gateCpusEnv } from "./gates-cpus.js";
 import {
   capGateOutput,
+  gateFlakePath,
   gateReportPaths,
   isAdvisoryCheck,
   isInfraCheck,
   normaliseGateReports,
+  readGateFlakes,
   readGateReports,
 } from "./gates-normalise.js";
 import {
@@ -148,6 +150,22 @@ export async function runDeclaredGate(
   }
 }
 
+/** The flake record a runner left, or the fault that made it unreadable. */
+function readFlakes(flakePath: string | undefined): {
+  flaky: string[];
+  error?: string;
+} {
+  if (!flakePath) return { flaky: [] };
+  try {
+    return { flaky: readGateFlakes(flakePath) };
+  } catch (error) {
+    return {
+      flaky: [],
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
 /**
  * Runs one gate as declared and records what it produced. A declared report is
  * written to its worktree-relative path — `junit` is also exported as
@@ -167,9 +185,12 @@ async function runGateUnheld(
   for (const file of Object.values(paths)) {
     if (file) fs.rmSync(file, { force: true });
   }
+  const flakePath = gateFlakePath(gate, cwd);
+  if (flakePath) fs.rmSync(flakePath, { force: true });
   const commandEnv: Record<string, string> = {
     ...(extraEnv ?? {}),
     ...(paths.junit ? { FACTORY_JUNIT_PATH: paths.junit } : {}),
+    ...(flakePath ? { FACTORY_FLAKE_PATH: flakePath } : {}),
   };
   const { result: res, load } = await runGateCommand(
     cwd,
@@ -184,6 +205,8 @@ async function runGateUnheld(
   let findings: Finding[] = [];
   let testRuntimes: Record<string, number> | undefined;
   let reportError = reports.error;
+  const { flaky, error: flakeError } = readFlakes(flakePath);
+  reportError ??= flakeError;
   if (!reportError) {
     try {
       const normalised = await normaliseGateReports(
@@ -228,6 +251,7 @@ async function runGateUnheld(
         { lowercase: false },
       ),
       ...(gate.advisory && !ok ? { advisory: true } : {}),
+      ...(flaky.length > 0 ? { flaky } : {}),
       details: gateDetails(
         gate,
         cwd,
