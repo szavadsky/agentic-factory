@@ -69,6 +69,38 @@ describe("a gate whose test runner retried a red file to green", () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("keeps the recovered file on a still-red gate without clearing the red", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "gate-flaky-red-"));
+    try {
+      fs.writeFileSync(
+        path.join(root, "junit.xml"),
+        `<testsuites>
+  <testsuite name="recovered.test.ts" file="recovered.test.ts">
+    <testcase name="flaky once" file="recovered.test.ts" />
+  </testsuite>
+  <testsuite name="red.test.ts" file="red.test.ts">
+    <testcase name="stays red" file="red.test.ts"><failure message="still red" /></testcase>
+  </testsuite>
+</testsuites>`,
+      );
+      const [check] = await runGates(
+        runtimeWith(root, [
+          {
+            ...gate,
+            command:
+              'mkdir -p reports && cp junit.xml "$FACTORY_JUNIT_PATH" && ' +
+              'printf \'[{"file":"recovered.test.ts","test":"flaky once"}]\' > "$FACTORY_FLAKE_PATH" && exit 1',
+          },
+        ]),
+        root,
+      );
+      expect(check!.ok).toBe(false);
+      expect(check!.flaky).toEqual(["recovered.test.ts > flaky once"]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("a gate running the real tests runner", () => {
