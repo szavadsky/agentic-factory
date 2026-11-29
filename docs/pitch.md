@@ -57,6 +57,7 @@ Context is kept small in four ways:
   - A standalone task never reaches the architect. If the task turns out to be out of scope, it is upscoped.
   - An epic gets one architect consult per iteration.
   - A saga is split into epics owned by subarchitects, at most two levels deep. Subarchitects report bottom-up and receive direction top-down.
+- **Parallel architect flows (option).** With `allowParallelArchitectFlows` set in a saga, an escalation owned by one epic drains only that epic and consults its subarchitect, while the other epics keep dispatching. A red goal branch, conflicts between epics and matters for the top architect still drain the whole goal. The option is off by default, and then every escalation drains the whole goal.
 - **No fixed size limit.** A goal may span many epics and tens of tasks per iteration, across as many resumable iterations as it needs. The architect plans the road to completion with risk and uncertainty first. Details that cannot be settled yet wait for a spike; unblocked work proceeds meanwhile.
 - **Parallelism is limited only by the DAG and semaphores.** Semaphores cap concurrent turns per subscription, harness, flow step or gate. Started work is prioritized to completion. Task branches are cut from the tip of the goal branch, which limits conflicts and the number of open worktrees.
 - **Integration.** Tasks merge one at a time as they pass. Before every turn or check, the goal branch is merged into the task branch. A red CI/CD on the goal branch is repaired before other work is dispatched.

@@ -67,6 +67,10 @@ Goal `full` reads `INTENT.md` from `factory/full`, where INTENT last changed in 
 - [[PlanCompletenessChecker]] — sends follow-up tasks back only at a natural iteration end; before a forced consult (urgent steer, drained escalation, relaunch) it runs once and its status goes to the architect.
 - `ctxOnly` only: [[ctxOnly:OverallFlowDiagram]] redrawn (resume vs relaunch, CI/CD and infra side inputs, merge ladder, boundary and forced-consult drain); a default task-flow diagram added.
 
+**Working-tree edits after `de285d3f`**
+
+- [[ParallelArchitectFlows]] — new factory config option `allowParallelArchitectFlows` (default off). On, in a saga: an epic-attributed escalation or steer drains only that epic and consults its subarchitect while other epics keep dispatching; a red goal branch, cross-epic conflicts and top-architect matters stay goal-wide; each epic consult counts toward the architect-iteration bound. [[IterationAndCheckerLoops]] and the overall flow diagram reference it.
+
 ## 1. Architect flow ownership — traced to prompts and output shapes
 
 [[ArchitecturalResponsibilitiesPrompt]] requires each responsibility to appear in the architect flow's prompts and output shapes. Today most of them do not.
