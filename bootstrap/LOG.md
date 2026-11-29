@@ -991,3 +991,7 @@ Deliberately NOT landed: auth-probe + auth-probe-land (owner steer 79fe7274 cont
 Run: pin ebfe32b431a2, self-parallel.yaml. 66 records, stop=iteration-limit (normal). Merged flaky-kernel-recovery (kind:flaky concern closes without repo.devPipeline — removes the L1/L2 infra-wall class). Spikes finished with reports (flake-hunt, test-profile). flake-signal parked refused (Anthropic ToS FP at QA; owner refusal-fallback bug steered). Pending: promote-recovery. Sonnet-5-5 engaged x2 (first ever); QA opencode-free primary engaged x1. Legs: omp+pi+opencode+claude-code all live.
 
 Synced owner's main commits first (GAPS.md rework, INTENT.md architect-flow: ConfigurableArchitectFlow + ArchitectRole + saga-bounds). Gates: 2778 tests 0 fail, typecheck + lint + format green.
+
+## 2026-11-28 — operator: preflight makes no live model calls (owner order)
+
+Preflight auth probes sent a live trivial prompt per leg ("Reply with the single word OK…", identical for every model); providers flagged the fan-out as duplication/extraction and refused legs under test (opus dropped i1/i2, flake-signal QA refusal). Owner ruling: preflight verifies selectability, never calls models. acpx probe = sessions-new only; omp alias prompt probe deleted (catalog legs keep the spend-free token read; first real turn proves credentials, chain falls back). Tests reworked (no -s prompt; unadvertised model refused). Gates: 309 harness tests green, typecheck + lint clean.
