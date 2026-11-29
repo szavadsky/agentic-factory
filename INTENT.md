@@ -186,7 +186,7 @@ flowchart LR
     - Implementers tend to over-report trivia; the reviewer decides what is different or additive to the plan and worth architecture attention. Even a same-model reviewer with a different focus adds a lot. In the default config the task reviewer is a task-level agent.
 - [[ReviewerContextAndPromptReuse]] The reviewer's context differs from developer/QA: tailored to the focus of the review — not the implementer's edits, not its reasoning about what to edit. The reviewer's prompt is mostly the author's prompt, included whole through the templating engine, so the common part is the same text — the same assignment, bounds and standard — plus the review focus and verdict. This holds for every reviewer, the plan reviewer included.
 - [[FeatureCICDConcern]] Dev may raise a structured concern: CICD problem on the feature branch (failing, too slow, flaky). The kernel dispatches it at the highest priority — above continuation of existing tasks — through a config-specified dev pipeline (config names what to run when main CICD is broken). While open it blocks dispatch of dev tasks; spikes still go. The concern closes as ok, fixed, or temporary workaround; "architect design needed" is blocking and triggers the architect pipeline.
-- [[CICDBlocking]] CICD failing, impractically slow, or flaky on the feature branch is the top priority to address. Quick disablement of problematic tests, an architecture flow turn focused on the problem, and a high-priority task to repair and restore coverage.
+- [[CICDBlocking]] CICD failing, impractically slow, or flaky on the feature branch is the top priority to address. Quick disablement of problematic tests (a quick unblock turn confirms and disables them), an automatically launched dev flow with a high-priority task to repair and restore coverage (at most one at a time), and, if still not addressed, an architecture flow turn focused on the problem.
 - [[RemarkablesCalibration]] Concerns (technical debt, risks, uncertainties, design choices) and remarkables propagate up the chain; calibration lives in config prompts: FYI-only / blocked-by-architect / blocked-by-user. Not spam. The remarkable at each level always includes "what is achieved" and "what is of concern". Files stay on disk; the architect can scout/read instead of receiving pasted content.
 
 ### Task flow
@@ -245,6 +245,7 @@ flowchart LR
     - factory: flow step, agent — e.g. at most 1 browser QA, or at most 3 of an agent kind: one semaphore associated with each such agent.
     - Names are global, so any layer may reference another's. A turn or gate run may hold several semaphores; it takes one count from each, once, however many ways it references it (e.g. a turn whose step, subscription and harness point to the same semaphore still takes 1). Dispatch throttles per semaphore and falls back where a fallback exists.
     - Gates run in parallel, each task in its isolated worktree; merges land one at a time.
+- [[AutoSemaphore]] Each subscription automatically has an associated semaphore.
 - [[AutonomyCalibration]] What the architect may decide alone vs what blocks on user input is config-driven: the factory config defines the criteria, and the templating engine assembles them into the prompt. Under the current calibration the architect records a reversible assumption, notes it as remarkable, and continues; the user steers/overrides. Human-involvement presets (autonomous / principal / detailed) select the calibration.
 
 ### Prompts
@@ -408,7 +409,10 @@ flowchart LR
     - ComputerUse: same as Normal, with an extra agent for browser tests.
     - trivial — one-off assignment requiring no review, e.g. rollback.
     - noqa\* — implementer + reviewer (docs only, no functional changes).
+- [[AnalysisTaskFlow]] `nogit` If a design decision requires focused analysis, the architect may issue a task to analyze tradeoffs, design non-trivial demarcation, etc. The task is smaller than the overall scope of the goal and deserves a focused context. It may produce a report (an orchestration artifact) or change the git tree (design docs, interfaces, test plans, etc.).
 - [[SelfBuildArchitectFlowRotation]] Rotate between architect flows: one where the architect owns overall status, and one where separate dedicated agents (still architect-level) adversarially review the status and the codebase, and the architect takes their review as input and adjudicates.
+- [[ctxOnly:AllFlowsAreConfigurable]] The flows above are the default config and what we believe works for scalable software development. Different situations may require extra flows, e.g. specialized requirement-traceability flows, gherkin test plan development, etc.
+- [[ArchitectPMPromptTemplatedByFlow]] Options to incorporate tasks of a certain kind into development flows are NOT hardcoded in the PM, architect, or architect-review prompts. They are templated: config specifies grouping and "when to issue", and the template engine creates the prompts.
 
 ## Mechanics
 

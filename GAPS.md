@@ -41,7 +41,7 @@ Goal `full` reads `INTENT.md` from `factory/full`, where INTENT last changed in 
 - [[RootReadme]] — principles live only in INTENT; no second principles document.
 - `ctxOnly` only: [[ctxOnly:OverallFlowDiagram]] redrawn (side inputs, architect-flow detail); [[ctxOnly:Glossary]] adds resume / relaunch and delivery status.
 
-**Uncommitted in the working tree (after `bc429ba7`)**
+**Working-tree edits after `bc429ba7` (committed in `b03e1aac`)**
 
 - [[CICDBlocking]] — new: CICD failing, impractically slow or flaky on the feature branch is top priority; quick disablement of tests, an architecture flow turn, and a high-priority repair task to restore coverage.
 - New section "Parallel execution":
@@ -51,6 +51,14 @@ Goal `full` reads `INTENT.md` from `factory/full`, where INTENT last changed in 
 - [[CompactNess]] — new: compact and store session context when another turn of the same harness/agent can follow.
 - [[MechanicalCommitsAndHashContext]] — changed: mechanical commit after each task-flow agent (was: between agents), subject to cleanliness checks before the commit.
 - [[WorkOnTip]] — new: the kernel merges the feature branch into task branches at least between agentic turns; the same dev repairs conflicts with the compacted context and no alternate.
+
+**Uncommitted in the working tree (after `b03e1aac`)**
+
+- [[CICDBlocking]] — changed: quick unblock turn to confirm and disable problematic tests, automatically launched dev repair task (at most one at a time), architecture flow turn if still unresolved.
+- [[AutoSemaphore]] — new: each subscription automatically has an associated semaphore.
+- [[AnalysisTaskFlow]] — new: `nogit` flow for focused analysis tasks smaller than the goal scope; output is a report or git-tree changes.
+- [[ctxOnly:AllFlowsAreConfigurable]] — new: the flows above are the default config, not fixed; other situations may need extra flows.
+- [[ArchitectPMPromptTemplatedByFlow]] — new: flow-specific task options are templated by config, not hardcoded in PM/architect/architect-review prompts.
 
 ## 1. Architect flow ownership — traced to prompts and output shapes
 
