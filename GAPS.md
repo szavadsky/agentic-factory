@@ -75,6 +75,11 @@ Goal `full` reads `INTENT.md` from `factory/full`, where INTENT last changed in 
 
 - [[ctxOnly:ModelTierTaxonomy]] — frontier grade now also covers tradeoff analysis, complex review and complex debugging that task-tier agents cannot settle; escalation to the implementer tier stays the first step for a task that goes wrong. Context for the pitch's positioning; no slug changes.
 
+**Working-tree edits after `ab63a8fe`**
+
+- [[TaskEscalationAlias]] — escalation has two routes: the architect's advance flag for a complex task (complex is not large; a large scope is divided, not escalated) and a deterministic kernel escalation when a task goes wrong. The architect may also call it on review.
+- [[ReviewAdjudicationAgent]] — records the data point that more than half of review findings are not useful (Anthropic ship review process and other review studies) and names the two config-selected modes: review findings as concerns (default) or a separate adjudicator validating findings before the author sees them.
+
 ## 1. Architect flow ownership — traced to prompts and output shapes
 
 [[ArchitecturalResponsibilitiesPrompt]] requires each responsibility to appear in the architect flow's prompts and output shapes. Today most of them do not.
