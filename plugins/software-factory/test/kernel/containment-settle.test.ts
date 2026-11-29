@@ -1,0 +1,71 @@
+import { afterEach, describe, expect, it } from "bun:test";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { git } from "../../src/core/git/exec.js";
+import { integrationBreaches } from "../../src/kernel/worktree/containment-repos.js";
+import { worktreeState } from "../../src/kernel/worktree/containment-state.js";
+import type { RepoCheckoutState } from "../../src/kernel/worktree/types.js";
+
+const dirs: string[] = [];
+
+afterEach(() => {
+  for (const dir of dirs.splice(0)) {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+async function checkout(): Promise<string> {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "settle-"));
+  dirs.push(dir);
+  await git(dir, ["init", "-b", "main"]);
+  await git(dir, ["config", "user.email", "t@example.com"]);
+  await git(dir, ["config", "user.name", "t"]);
+  fs.writeFileSync(path.join(dir, "a.txt"), "a\n");
+  await git(dir, ["add", "-A"]);
+  await git(dir, ["commit", "-m", "init"]);
+  return dir;
+}
+
+async function checkoutState(dir: string): Promise<RepoCheckoutState> {
+  const state = await worktreeState(dir);
+  return { repoRoot: dir, path: dir, state, integration: state.head };
+}
+
+const none = { before: new Set<string>(), now: new Set<string>() };
+
+function settle(start: RepoCheckoutState, now: RepoCheckoutState) {
+  return integrationBreaches(
+    start,
+    now,
+    () => false,
+    async () => false,
+    none,
+  );
+}
+
+describe("integration checkout settle read", () => {
+  it("does not breach on drift that is gone at the re-read", async () => {
+    const dir = await checkout();
+    const start = await checkoutState(dir);
+    fs.writeFileSync(path.join(dir, "transient.txt"), "x\n");
+    const drifted = await checkoutState(dir);
+    fs.rmSync(path.join(dir, "transient.txt"));
+
+    expect(await settle(start, drifted)).toEqual([]);
+  }, 30_000);
+
+  it("still breaches a write that persists outside the worktree", async () => {
+    const dir = await checkout();
+    const start = await checkoutState(dir);
+    fs.writeFileSync(path.join(dir, "rogue.txt"), "x\n");
+    const now = await checkoutState(dir);
+
+    const breaches = await settle(start, now);
+    expect(breaches).toHaveLength(1);
+    expect(breaches[0]).toContain(
+      `files changed outside the worktree in ${dir}`,
+    );
+    expect(breaches[0]).toContain("rogue.txt");
+  }, 30_000);
+});

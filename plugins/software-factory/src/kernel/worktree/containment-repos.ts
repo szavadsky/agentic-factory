@@ -2,8 +2,9 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { git } from "../../core/git/exec.js";
-import type { StatusEntry } from "../../core/git/status.js";
+import { type StatusEntry, porcelainStatus } from "../../core/git/status.js";
 import { hasStoreCommitTrailer } from "../store-backend.js";
 import type { KernelRuntime } from "../types.js";
 import {
@@ -250,10 +251,38 @@ export async function integrationBreaches(
     }
     return breaches;
   }
-  if (!sameStatus(status, beforeStatus)) {
-    breaches.push(`${label}files changed outside the worktree in ${now.path}`);
+  if (
+    !sameStatus(status, beforeStatus) &&
+    !(await settlesToStart(now.path, beforeStatus, writes.now))
+  ) {
+    breaches.push(
+      `${label}files changed outside the worktree in ${now.path}: ${statusDiff(beforeStatus, status)}`,
+    );
   }
   return breaches;
+}
+
+const SETTLE_READS = 5;
+const SETTLE_INTERVAL_MS = 200;
+
+/**
+ * The mutator behind a settle-time drift is not established (a concurrent checkout sync is
+ * only a hypothesis); a drift that is gone at a re-read is not a breach, while a real write
+ * outside the worktree persists. True when a re-read matches the turn-start status.
+ */
+async function settlesToStart(
+  dir: string,
+  beforeStatus: readonly StatusEntry[],
+  exempt: ReadonlySet<string>,
+): Promise<boolean> {
+  for (let i = 0; i < SETTLE_READS; i++) {
+    await sleep(SETTLE_INTERVAL_MS);
+    const entries = await porcelainStatus(dir, { untracked: "normal" });
+    if (sameStatus(statusWithoutPaths(entries, exempt), beforeStatus)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /** Two porcelain readings, compared entry for entry. */
@@ -273,4 +302,23 @@ function sameStatus(
       );
     })
   );
+}
+
+/** Entries removed (`-`) and added (`+`) between two porcelain readings. */
+function statusDiff(
+  before: readonly StatusEntry[],
+  now: readonly StatusEntry[],
+): string {
+  const key = (entry: StatusEntry) =>
+    `${entry.code}\0${entry.path}\0${entry.from ?? ""}`;
+  const beforeKeys = new Set(before.map(key));
+  const nowKeys = new Set(now.map(key));
+  return [
+    ...before
+      .filter((entry) => !nowKeys.has(key(entry)))
+      .map((entry) => `-${entry.code} ${entry.path}`),
+    ...now
+      .filter((entry) => !beforeKeys.has(key(entry)))
+      .map((entry) => `+${entry.code} ${entry.path}`),
+  ].join(", ");
 }
