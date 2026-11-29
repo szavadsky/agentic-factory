@@ -186,6 +186,7 @@ flowchart LR
     - Implementers tend to over-report trivia; the reviewer decides what is different or additive to the plan and worth architecture attention. Even a same-model reviewer with a different focus adds a lot. In the default config the task reviewer is a task-level agent.
 - [[ReviewerContextAndPromptReuse]] The reviewer's context differs from developer/QA: tailored to the focus of the review — not the implementer's edits, not its reasoning about what to edit. The reviewer's prompt is mostly the author's prompt, included whole through the templating engine, so the common part is the same text — the same assignment, bounds and standard — plus the review focus and verdict. This holds for every reviewer, the plan reviewer included.
 - [[FeatureCICDConcern]] Dev may raise a structured concern: CICD problem on the feature branch (failing, too slow, flaky). The kernel dispatches it at the highest priority — above continuation of existing tasks — through a config-specified dev pipeline (config names what to run when main CICD is broken). While open it blocks dispatch of dev tasks; spikes still go. The concern closes as ok, fixed, or temporary workaround; "architect design needed" is blocking and triggers the architect pipeline.
+- [[CICDBlocking]] CICD failing, impractically slow, or flaky on the feature branch is the top priority to address. Quick disablement of problematic tests, an architecture flow turn focused on the problem, and a high-priority task to repair and restore coverage.
 - [[RemarkablesCalibration]] Concerns (technical debt, risks, uncertainties, design choices) and remarkables propagate up the chain; calibration lives in config prompts: FYI-only / blocked-by-architect / blocked-by-user. Not spam. The remarkable at each level always includes "what is achieved" and "what is of concern". Files stay on disk; the architect can scout/read instead of receiving pasted content.
 
 ### Task flow
@@ -289,6 +290,15 @@ flowchart LR
     - Every steer ends processed, with the response in the outbox. All these steer scenarios are built and tested during self-improvement.
 - [[IntentChangeSteerAgent]] When a steer clearly adds or modifies intent, the goal's intent is updated — preferably by a dedicated cheap agent — preserving user instructions. The intent stays consolidated: the latest input wins and superseded text is removed. No interpretation, just carry over the edits. At the next iteration the architect sees what changed from the diff and the steer record.
 
+### Parallel execution
+- [[MaximumParallel]] The only limits are semaphores and the DAG. In practice, kernel work, git hygiene, etc. consume some time between agentic turns, so more tasks can be in flight than the maximum allowed number of agentic turns.
+- [[ParallelPriorityKernel]]
+    - All CICD gate repairs (blocking normal merges).
+    - Finish started task flows; tasks deeper in the flow get priority.
+    - Respect the DAG.
+- [[DAGAgentic]] Architects and PM
+    - Agents define priorities: CICD repair, clean code and technical debt, uncertainties, risks, early integration, E2E flows first.
+
 ### Stopping and debt
 
 - [[DoneCriteriaAndDebtTracking]] The architect is incentivized to stop: goal met → done; no infinite continuation.
@@ -324,6 +334,7 @@ flowchart LR
     - Quota is a state of the subscription pool, not of an alias: once a pool answers "quota", every alias drawing on it treats it as exhausted until the configured retry. Subscriptions are named in the run configs; the exhausted state is kept per pool, across aliases and across launches.
 - [[KernelRoutingAndAlternation]] Subscriptions and harness/model pairs (aliases included) are many-to-many. Kernel routing covers alternates (model diversity, switch on retry), fallbacks (quota, outage) and escalation; rotation across launches is operator work, by run config. Model switch on retry is tested both inside one harness and across harnesses.
     - Outage: when a subscription or provider is down the kernel falls back; the fallback agent is launched in the same worktree with a minimal extra prompt (keep implementing, assess status first).
+- [[CompactNess]] Compacting the session and storing the compacted context at the end of the session is a powerful way to avoid discovery and is required when a next turn of the same harness/agent is possible (e.g., the number of reviewers is not exhausted and the next leg uses the same harness).
 
 ### Gates
 
@@ -339,8 +350,9 @@ flowchart LR
 
 ### Workspace, git and repos
 
-- [[MechanicalCommitsAndHashContext]] Mechanical commit between agents (worktree); short hashes are passed so the next agent reads diffs. Agents get the relevant hashes (e.g. the architect gets the hash before the goal and the hash before the last iteration).
+- [[MechanicalCommitsAndHashContext]] Mechanical commit after each task-flow agent (worktree), subject to cleanliness checks before the commit; short hashes are passed so the next agent reads diffs. Agents get the relevant hashes (e.g. the architect gets the hash before the goal and the hash before the last iteration).
 - [[WorkspaceCleanlinessHeuristic]] Cleanliness: a heuristic check for the unusual — large files, new file extensions, temp files/model weights/huge outputs — an extra check for an agent that forgot `.gitignore` while mechanical commits are allowed. On a hit the author gets a follow-up prompt: clean up, change `.gitignore`, or write an explicit `.yaml` with the file list (override). Not a constraint by script: no loop; the agent may clean up or override. Tasks have no file scope (no `task.scope` file list or fence). Prefer OSS; where nothing exists, something simple. Prompt reminder to clean scaffolds; `.gitignore` is the hard floor.
+- [[WorkOnTip]] All tasks are merged to the feature branch; the KERNEL merges the feature branch into task branches frequently, at least between agentic turns. On conflict, the relevant dev (no alternate, reusing the **COMPACTED** context) gets an extra turn to repair.
 - [[IdempotentWorktreeCleanup]] Idempotently clean up all worktrees created by the kernel: at every launch and at goal end, remove worktrees of merged/cancelled tasks and finished spikes; parked/unmerged tasks keep their worktree.
 - [[MultiRepoProjects]] The repo config may list several repos, through an existing manifest format and library (e.g. Google `repo` XML or git submodules; no own format, minimal own code). Then:
     - each repo gets its own goal branch `factory/<goal>`;

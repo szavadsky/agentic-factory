@@ -41,6 +41,17 @@ Goal `full` reads `INTENT.md` from `factory/full`, where INTENT last changed in 
 - [[RootReadme]] — principles live only in INTENT; no second principles document.
 - `ctxOnly` only: [[ctxOnly:OverallFlowDiagram]] redrawn (side inputs, architect-flow detail); [[ctxOnly:Glossary]] adds resume / relaunch and delivery status.
 
+**Uncommitted in the working tree (after `bc429ba7`)**
+
+- [[CICDBlocking]] — new: CICD failing, impractically slow or flaky on the feature branch is top priority; quick disablement of tests, an architecture flow turn, and a high-priority repair task to restore coverage.
+- New section "Parallel execution":
+  - [[MaximumParallel]] — only semaphores and the DAG limit parallelism; more tasks in flight than the maximum number of agentic turns
+  - [[ParallelPriorityKernel]] — CICD gate repairs first, then finishing started task flows with deeper tasks first, then DAG
+  - [[DAGAgentic]] — architects and PM rank CICD repair, clean code and technical debt, uncertainties, risks, early integration, E2E flows first
+- [[CompactNess]] — new: compact and store session context when another turn of the same harness/agent can follow.
+- [[MechanicalCommitsAndHashContext]] — changed: mechanical commit after each task-flow agent (was: between agents), subject to cleanliness checks before the commit.
+- [[WorkOnTip]] — new: the kernel merges the feature branch into task branches at least between agentic turns; the same dev repairs conflicts with the compacted context and no alternate.
+
 ## 1. Architect flow ownership — traced to prompts and output shapes
 
 [[ArchitecturalResponsibilitiesPrompt]] requires each responsibility to appear in the architect flow's prompts and output shapes. Today most of them do not.
