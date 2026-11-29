@@ -60,6 +60,7 @@ Everything above **Mechanics** is intent: built and tested. **Mechanics** are de
     - Ingestion: it outputs the commands the kernel runs for the goal (fast/slow tests, worktree preparation, compile, lint, …) — discovered from the repo or taken from config — and their status (yellow/red, specific failures, flakiness). Where needed it wraps commands so the kernel can execute them.
     - Infra failures never create a loop. When the kernel is blocked by an infra failure, or one persists (e.g. the same gate times out twice, a leg fails the same way on every turn), it resumes the infra agent with the evidence. The agent first decides whether the failure is infra at all or really red (e.g. a gate timeout caused by the task's own change), then, for infra, either fixes the cause — in any config layer (repo, factory or local run config), a setting or a script — or prescribes handling: retry, ignore, fall back, stop specific task types, stop altogether, escalate to the architect. Its output is structured either way: verdict (infra / really red), fix made, prescribed handling.
 - [[IngestionFlow]] The configurable flow at goal start: create the goal branch and its worktree; front agent triage (trivial / task / bigger); infra agent (commands + status); context pack; scouts map existing code (bigger only); extra configured steps (e.g. a separate agent to retrieve requirements).
+- [[Tester]] Dedicated agent that executes test on  the feature branch. If fast/slow tests are enabled, kernel execute it without blocking production iteration. KERNEL executes it parallel with on-going iteration. It produces concerns.
 
 ### Scope escalation
 
@@ -400,7 +401,7 @@ flowchart TD
     - a repo may also declare error regexes over the log, for tools that emit neither;
     - maintained TypeScript libraries, no hand-rolled parsers. Per-runner wiring (a reporter flag) or a converter for the odd tool (cargo2junit, a Unity XML formatter) is repo config; no runner names in the kernel.
     - Findings normalize to one model: check, tool, file, line, rule, severity, message, fingerprint. A fingerprint already present on the base commit marks a pre-existing failure; the rest are new.
-
+- [[TestSlowFast]] In many projects, it is not realistic to execute all gates/tests for each merge. To support that, factory have a config paramemeter: slowFastGate = off|steer|separate , and allow to specify launch point for fast gate and launch point and/or prompt for slow gates. Slow gates ~ "nightly comprehensive test on main". If != off, QA agent has easy to separately overlay prompt portion to perform risk prioritized feasible testing from slow gate. Tester agent is executed by KERNEL at the beginning of each launch (but may take longer - then skipped). if concerns found, either current iteration steered with concerns, or current build paused by kernel, it execute up to configured (default NSeparateIt) goal to address concerns. No tester on feature branch while separate its running.
 ### Workspace, git and repos
 
 - [[MechanicalCommitsAndHashContext]] Mechanical commit after each task-flow agent (worktree), subject to cleanliness checks before the commit; short hashes are passed so the next agent reads diffs. Agents get the relevant hashes (e.g. the architect gets the hash before the goal and the hash before the last iteration).
@@ -470,6 +471,13 @@ flowchart TD
 
 - [[ctxOnly:LoopCausesRationale]] Over-prescription and mechanical checks on agent output (e.g. which files changed) create loops and no value. A turn is judged by what the agent delivers, the gates and the review; a check on agent output stays only on evidence that it prevents real defects. What we do not want, e.g.: an early build required the architect to name every file and LOC change per task, and parked a task deterministically when its diff did not match.
 - [[StructuredOutputChannels]] Start with prompts and validation commands: a complete working example of the output, with the alternative, in the prompt. If friction stays: the outcome as a YAML block in the final message, the harness's native structured output where available, or a tool/MCP exposed through ACP.
+
+## Factory own Gates
+ - [[NeverTestConfig]] Factory never test it's own config or prompt content - those are config not to be asserted in test 
+ - [[TestIsNotLint]] No tests that could be done by linting or schema checks
+ - [[FastSlowFacytory]] Factory leverages fastSlowConfig, where fast test ("minimum") is optimized from time to time to fit into 5 minutes, and rest of tests are organized in well names suites, < 5 mins it, with QA agent overlay explaining what behavir each suite tests
+ - [[Cache]] Leverages a reputable framework to relay on local cache for test result  - do not retest if no changes in dep tree, shares cache between work trees
+ - [[FastLint]] Typecheck, linting, schema checks of all configs are part of fast checks. 
 
 ## Glossary [[ctxOnly:Glossary]]
 
