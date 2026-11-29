@@ -12,13 +12,13 @@ import type {
 } from "../../harness/types.js";
 import { portable } from "../../harness/types.js";
 import { addUsage, zeroUsage } from "../../harness/usage.js";
-import { hasStopFile } from "../launch-bounds.js";
 import {
   latchFailedTier,
   resumeNote,
   tierFailed,
   tierPoolKey,
 } from "../flow-context.js";
+import { hasStopFile } from "../launch-bounds.js";
 import {
   latchPool,
   markPoolExhausted,
@@ -33,8 +33,8 @@ import {
 import { semaphoresFor, turnSemaphoreNames } from "../semaphores.js";
 import type { KernelRuntime } from "../types.js";
 import { absorbChainCall, chainOutcome } from "./chain-result.js";
-import type { AgentTurnSpec, ChainResult, ChainState, Tier } from "./types.js";
 import { turnWithTimeout } from "./turn-timeout.js";
+import type { AgentTurnSpec, ChainResult, ChainState, Tier } from "./types.js";
 
 /**
  * Bound on the detector's one settle re-read of the outcome path: a tool
@@ -365,10 +365,11 @@ async function runTierCall(
  * Walks the alias's tiers from `fromIndex`: one harness call per live tier,
  * each with its own model, effort and opaque config, advancing on
  * infrastructure stops the tier's own retries could not cure and on refusals,
- * which leave the refusing leg live. A tier whose pool is latched makes no
- * call; every attempt is stamped with the harness that ran it. A fallback
- * that continues edited work gets the resume fragment as its own block before
- * the ask, unless the ask already carries it.
+ * which leave the refusing leg live. A refusal's session is never resumed by
+ * the next leg. A tier whose pool is latched makes no call; every attempt is
+ * stamped with the harness that ran it. A fallback that continues edited work
+ * gets the resume fragment as its own block before the ask, unless the ask
+ * already carries it.
  */
 export async function callChain(
   runtime: KernelRuntime,
@@ -426,7 +427,8 @@ export async function callChain(
       timeouts,
     );
     absorbChainCall(state, result, tier.harness.id);
-    current = result.session;
+    // A content-triggered refusal can repeat when its session is resumed, so the next leg starts fresh; the fallback ask carries the resume fragment.
+    current = result.stop.kind === "refusal" ? undefined : result.session;
     const continues =
       result.stop.kind === "infra" || result.stop.kind === "refusal";
     if (
