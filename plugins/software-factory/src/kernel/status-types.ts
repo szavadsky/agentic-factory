@@ -43,6 +43,9 @@ export interface StatusWork {
   testRuns: number;
 }
 
+/** The cost and work figures a status build reads and status.json names. */
+export type StatusAccount = Pick<StatusDocument, "cost" | "work">;
+
 /** The snapshot `factory status --json` prints and the dashboard reads. */
 export interface StatusDocument {
   goal: string;
@@ -127,6 +130,8 @@ export interface StatusInput {
   prices?: PriceTable;
   /** Harness model id -> OpenRouter model id, from the run config. */
   priceIds?: Record<string, string>;
+  /** Cost and work figures the dashboard account panel reads. */
+  account?: StatusAccount;
   /** Injected by tests; production stamps the write time. */
   updatedAt?: string;
 }

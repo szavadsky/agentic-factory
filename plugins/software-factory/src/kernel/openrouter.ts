@@ -2,7 +2,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { ModelPrice, PriceTable } from "./pricing.js";
-import type { PriceCache, PriceSource } from "./openrouter-types.js";
+import type {
+  ModelListFetcher,
+  PriceCache,
+  PriceSource,
+} from "./openrouter-types.js";
 export type { PriceSource } from "./openrouter-types.js";
 
 /** Public OpenRouter model list; `pricing` rates are USD-per-token strings. */
@@ -11,12 +15,32 @@ export const OPENROUTER_MODELS_URL = "https://openrouter.ai/api/v1/models";
 /** Price cache lifetime; a stale cache is refreshed, never trusted blindly. */
 export const PRICE_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
+/** Fetch deadline: a stuck network must not stall a turn's settle. */
+export const OPENROUTER_FETCH_TIMEOUT_MS = 5_000;
+
+/** Base back-off after a failed fetch; it doubles per consecutive failure. */
+export const PRICE_FETCH_BACKOFF_MS = 60_000;
+
+/** The back-off ceiling: an offline source is probed at most this often. */
+export const PRICE_FETCH_BACKOFF_MAX_MS = 15 * 60 * 1000;
+
 /** Override for tests and operators; otherwise the shared local cache. */
 export function defaultPriceCachePath(): string {
   const override = process.env.FACTORY_PRICE_CACHE?.trim();
   if (override) return override;
   return path.join(os.homedir(), ".cache", "factory", "openrouter-models.json");
 }
+
+/** The newest table this process loaded or fetched, by cache path. */
+const lastPriceTables = new Map<string, PriceTable>();
+
+/** Consecutive fetch failures per cache path, and when to try again. */
+interface FetchFailure {
+  failures: number;
+  retryAt: number;
+}
+
+const fetchFailures = new Map<string, FetchFailure>();
 
 const PER_MTOK = 1_000_000;
 
@@ -132,12 +156,59 @@ function isFresh(fetchedAt: string): boolean {
   return Number.isFinite(at) && Date.now() - at < PRICE_CACHE_TTL_MS;
 }
 
-export async function fetchOpenRouterModels(): Promise<unknown> {
-  const res = await fetch(OPENROUTER_MODELS_URL);
+/**
+ * The price table status reads: the on-disk cache, else the last table this
+ * process loaded. Never fetches, so an offline source cannot stall a write.
+ */
+export function readCachedPriceTable(source: PriceSource = {}): PriceTable {
+  const cachePath = source.cachePath ?? defaultPriceCachePath();
+  const cached = readPriceCache(cachePath);
+  return cached?.prices ?? lastPriceTables.get(cachePath) ?? {};
+}
+
+function positiveDuration(value: number | undefined, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0
+    ? value
+    : fallback;
+}
+
+/** Exponential back-off from `baseMs`, capped at the module ceiling. */
+function backoffDelay(failures: number, baseMs: number): number {
+  const ceiling = Math.max(baseMs, PRICE_FETCH_BACKOFF_MAX_MS);
+  return Math.min(baseMs * 2 ** Math.min(failures - 1, 16), ceiling);
+}
+
+export async function fetchOpenRouterModels(
+  signal?: AbortSignal,
+): Promise<unknown> {
+  const res = await fetch(OPENROUTER_MODELS_URL, { signal });
   if (!res.ok) {
     throw new Error(`OpenRouter models list failed: HTTP ${res.status}`);
   }
   return res.json();
+}
+
+/** One fetch attempt, bounded by the source's deadline. */
+async function fetchWithinDeadline(
+  fetchModels: ModelListFetcher | undefined,
+  timeoutMs: number,
+): Promise<unknown> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expired = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(
+        new Error(`OpenRouter price fetch timed out after ${timeoutMs}ms`),
+      );
+    }, timeoutMs);
+  });
+  try {
+    const payload = (fetchModels ?? fetchOpenRouterModels)(controller.signal);
+    return await Promise.race([payload, expired]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
 }
 
 /**
@@ -145,17 +216,31 @@ export async function fetchOpenRouterModels(): Promise<unknown> {
  * and the last cache covers a network failure. No cache and no network means
  * no prices — turns stay unpriced, never $0. Persisting the cache is
  * best-effort: a fetched table is returned even when the disk write fails.
+ * A failed fetch backs off exponentially, so an offline source costs one
+ * deadline per window instead of one per turn.
  */
 export async function loadPriceTable(
   source: PriceSource = {},
 ): Promise<PriceTable> {
   const cachePath = source.cachePath ?? defaultPriceCachePath();
   const cached = readPriceCache(cachePath);
-  if (cached && isFresh(cached.fetchedAt)) return cached.prices;
+  if (cached && isFresh(cached.fetchedAt)) {
+    lastPriceTables.set(cachePath, cached.prices);
+    return cached.prices;
+  }
+  const failure = fetchFailures.get(cachePath);
+  if (failure && Date.now() < failure.retryAt) {
+    return cached?.prices ?? lastPriceTables.get(cachePath) ?? {};
+  }
   try {
     const table = parseOpenRouterModels(
-      await (source.fetchModels ?? fetchOpenRouterModels)(),
+      await fetchWithinDeadline(
+        source.fetchModels,
+        positiveDuration(source.fetchTimeoutMs, OPENROUTER_FETCH_TIMEOUT_MS),
+      ),
     );
+    fetchFailures.delete(cachePath);
+    lastPriceTables.set(cachePath, table);
     try {
       writePriceCache(cachePath, table);
     } catch {
@@ -163,7 +248,16 @@ export async function loadPriceTable(
     }
     return table;
   } catch {
-    if (cached) return cached.prices;
-    return {};
+    const previous = fetchFailures.get(cachePath);
+    const failures = (previous?.failures ?? 0) + 1;
+    const backoffMs = positiveDuration(
+      source.fetchBackoffMs,
+      PRICE_FETCH_BACKOFF_MS,
+    );
+    fetchFailures.set(cachePath, {
+      failures,
+      retryAt: Date.now() + backoffDelay(failures, backoffMs),
+    });
+    return cached?.prices ?? lastPriceTables.get(cachePath) ?? {};
   }
 }

@@ -6,17 +6,15 @@ import {
   writeDashboardAssets,
 } from "./dashboard.js";
 import { derive } from "./derive.js";
-import {
-  DEFAULT_ROLE_BY_STEP,
-  goalTotals,
-  type GroupMetrics,
-  type MetricsTotals,
-  rolesByStep,
-} from "./metrics.js";
-import { loadPriceTable } from "./openrouter.js";
+import { rolesByStep } from "./metrics.js";
+import { readCachedPriceTable } from "./openrouter.js";
 import type { PriceTable } from "./pricing.js";
 import { latestRunLog } from "./run-log.js";
 import { reportView } from "./report-view.js";
+import {
+  type StatusAccounting,
+  statusAccounting,
+} from "./status-accounting.js";
 import {
   openConcernEntries,
   readStatusMailbox,
@@ -31,11 +29,9 @@ import {
 } from "./status-summary.js";
 import { readLatestIntentStatus } from "./summary/intent-status.js";
 import type {
-  StatusCost,
   StatusDocument,
   StatusInput,
   StatusSource,
-  StatusWork,
 } from "./status-types.js";
 import type { ArtifactStore, KernelRuntime, StepRecord } from "./types.js";
 export type {
@@ -67,66 +63,6 @@ function taskCounts(tasks: StatusDocument["tasks"]): StatusTaskCounts {
   };
 }
 
-/** One projection per group, keyed by name in sorted order. */
-function byName<T>(
-  groups: Record<string, GroupMetrics>,
-  pick: (entry: GroupMetrics) => T,
-): Record<string, T> {
-  return Object.fromEntries(
-    Object.keys(groups)
-      .sort()
-      .map((name) => [name, pick(groups[name]!)]),
-  );
-}
-
-function groupCost(
-  groups: Record<string, GroupMetrics>,
-): Record<string, StatusCost> {
-  return byName(groups, (entry) => ({
-    turns: entry.turns,
-    tokens: entry.tokens,
-    harnessCostUsd: entry.usage.harnessCostUsd ?? null,
-    listCostUsd: entry.usage.listCostUsd ?? null,
-    unpricedTurns: entry.unpricedTurns,
-  }));
-}
-
-function workOf(
-  groups: Record<string, GroupMetrics>,
-): Record<string, StatusWork> {
-  return byName(groups, (entry) => ({
-    turns: entry.turns,
-    edits: entry.edits,
-    addedLines: entry.addedLines,
-    removedLines: entry.removedLines,
-    testRuns: entry.testRuns,
-  }));
-}
-
-function workView(totals: MetricsTotals): StatusDocument["work"] {
-  return {
-    turns: totals.turns,
-    edits: totals.edits,
-    addedLines: totals.addedLines,
-    removedLines: totals.removedLines,
-    testRuns: totals.testRuns,
-    byRole: workOf(totals.roles),
-    byModel: workOf(totals.models),
-  };
-}
-
-function costView(totals: MetricsTotals): StatusDocument["cost"] {
-  return {
-    harnessCostUsd: totals.usage.harnessCostUsd ?? null,
-    listCostUsd: totals.usage.listCostUsd ?? null,
-    unpricedTurns: totals.unpricedTurns,
-    harnessCostPerMergedTask: totals.harnessCostPerMergedTask,
-    listCostPerMergedTask: totals.listCostPerMergedTask,
-    byRole: groupCost(totals.roles),
-    byModel: groupCost(totals.models),
-  };
-}
-
 /** The snapshot as one data object; every field derives from task files and records. */
 export function buildStatus(input: StatusInput): StatusDocument {
   const view = reportView({
@@ -136,13 +72,13 @@ export function buildStatus(input: StatusInput): StatusDocument {
   });
   const { open, merged, finished, parked, superseded, cancelled } = view.groups;
   const tasks = { open, merged, finished, parked, superseded, cancelled };
-  const roleByStep = { ...DEFAULT_ROLE_BY_STEP, ...(input.roleByStep ?? {}) };
-  const totals = goalTotals(
-    input.records,
-    roleByStep,
-    input.prices ?? {},
-    input.priceIds,
-  );
+  const account =
+    input.account ??
+    statusAccounting(input.records, {
+      prices: input.prices,
+      priceIds: input.priceIds,
+      roleByStep: input.roleByStep,
+    }).view();
   const epics =
     Object.keys(input.state.epics).length > 0
       ? Object.fromEntries(
@@ -174,8 +110,8 @@ export function buildStatus(input: StatusInput): StatusDocument {
       input.tasks,
     ),
     steers: statusSteers(input.records, input.mailbox),
-    cost: costView(totals),
-    work: workView(totals),
+    cost: account.cost,
+    work: account.work,
     ...(epics ? { epics } : {}),
     ...(input.intentStatus ? { intentStatus: input.intentStatus } : {}),
     ...(input.runLog ? { runLog: input.runLog } : {}),
@@ -199,6 +135,7 @@ export async function collectStatus(
   const tasks = await source.store.listTasks();
   const records = await source.store.listRecords();
   const state = derive(tasks, records, source.flows);
+  const roleByStep = rolesByStep(source.flows);
   return buildStatus({
     goal: path.basename(source.store.goalDir),
     state,
@@ -208,9 +145,12 @@ export async function collectStatus(
     ...(stop ? { stop } : {}),
     intentStatus: await readLatestIntentStatus(source.store, state.iteration),
     runLog: await latestRunLog(source.store.recordsDir),
-    roleByStep: rolesByStep(source.flows),
-    prices: await loadPriceTable(source.priceSource),
-    priceIds: source.priceIds,
+    account: cachedAccounting(
+      source,
+      records,
+      readCachedPriceTable(source.priceSource),
+      roleByStep,
+    ).view(),
   });
 }
 
@@ -254,4 +194,43 @@ export function statusSource(runtime: KernelRuntime): StatusSource {
     priceIds: runtime.configs.run.priceIds,
     priceSource: runtime.priceSource,
   };
+}
+
+/** One goal's account survives between writes, so a write folds only new records. */
+interface AccountingCache {
+  key: string;
+  account: StatusAccounting;
+}
+
+const accountingByStore = new WeakMap<ArtifactStore, AccountingCache>();
+
+/** The price table and role rules a cached account was folded under. */
+function accountingKey(
+  source: StatusSource,
+  prices: PriceTable,
+  roleByStep: Record<string, string>,
+): string {
+  return JSON.stringify([prices, source.priceIds ?? {}, roleByStep]);
+}
+
+/** The goal's cached account, folded up to `records`; a changed table starts over. */
+function cachedAccounting(
+  source: StatusSource,
+  records: readonly StepRecord[],
+  prices: PriceTable,
+  roleByStep: Record<string, string>,
+): StatusAccounting {
+  const key = accountingKey(source, prices, roleByStep);
+  const cached = accountingByStore.get(source.store);
+  if (cached?.key === key) {
+    cached.account.fold(records);
+    return cached.account;
+  }
+  const account = statusAccounting(records, {
+    prices,
+    priceIds: source.priceIds,
+    roleByStep,
+  });
+  accountingByStore.set(source.store, { key, account });
+  return account;
 }

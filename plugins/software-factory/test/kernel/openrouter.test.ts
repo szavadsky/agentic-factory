@@ -6,6 +6,7 @@ import {
   loadPriceTable,
   parseOpenRouterModels,
   PRICE_CACHE_TTL_MS,
+  readCachedPriceTable,
   readPriceCache,
   writePriceCache,
 } from "../../src/kernel/openrouter.js";
@@ -78,6 +79,7 @@ describe("price cache loading", () => {
   registerPriceCacheLoadingPart2();
   registerPriceCacheLoadingPart3();
   registerPriceCacheLoadingPart4();
+  registerPriceCacheLoadingPart5();
 });
 
 function registerPriceCacheLoadingPart1(): void {
@@ -223,16 +225,113 @@ function registerPriceCacheLoadingPart4(): void {
       fs.writeFileSync(cachePath, "{not json", "utf8");
       const offline = await loadPriceTable({
         cachePath,
+        fetchBackoffMs: 5,
         fetchModels: async () => {
           throw new Error("network disabled");
         },
       });
       expect(offline).toEqual({});
+      // The failure backs off; once the window passes the next load fetches.
+      await new Promise((resolve) => setTimeout(resolve, 10));
       const fetched = await loadPriceTable({
         cachePath,
+        fetchBackoffMs: 5,
         fetchModels: async () => payload([MINI]),
       });
       expect(fetched["vendor/mini-flash"]?.input).toBeCloseTo(0.0507, 10);
+    } finally {
+      fs.rmSync(path.dirname(cachePath), { recursive: true, force: true });
+    }
+  });
+}
+
+function registerPriceCacheLoadingPart5(): void {
+  it("bounds a hanging fetch by its deadline and backs off", async () => {
+    const cachePath = tmpCache();
+    try {
+      let calls = 0;
+      const started = Date.now();
+      const offline = await loadPriceTable({
+        cachePath,
+        fetchTimeoutMs: 20,
+        fetchBackoffMs: 60_000,
+        fetchModels: () => {
+          calls += 1;
+          return new Promise(() => {});
+        },
+      });
+      expect(offline).toEqual({});
+      expect(calls).toBe(1);
+      expect(Date.now() - started).toBeLessThan(1000);
+
+      // Inside the back-off window a load does not reach the network at all.
+      const backedOff = await loadPriceTable({
+        cachePath,
+        fetchTimeoutMs: 20,
+        fetchBackoffMs: 60_000,
+        fetchModels: async () => {
+          calls += 1;
+          return payload([MINI]);
+        },
+      });
+      expect(backedOff).toEqual({});
+      expect(calls).toBe(1);
+    } finally {
+      fs.rmSync(path.dirname(cachePath), { recursive: true, force: true });
+    }
+  });
+
+  it("retries after the back-off window and serves the fetched table", async () => {
+    const cachePath = tmpCache();
+    try {
+      let calls = 0;
+      const failed = await loadPriceTable({
+        cachePath,
+        fetchBackoffMs: 20,
+        fetchModels: async () => {
+          calls += 1;
+          throw new Error("network disabled");
+        },
+      });
+      expect(failed).toEqual({});
+      expect(calls).toBe(1);
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      const fetched = await loadPriceTable({
+        cachePath,
+        fetchBackoffMs: 20,
+        fetchModels: async () => {
+          calls += 1;
+          return payload([MINI]);
+        },
+      });
+      expect(fetched["vendor/mini-flash"]?.input).toBeCloseTo(0.0507, 10);
+      expect(calls).toBe(2);
+    } finally {
+      fs.rmSync(path.dirname(cachePath), { recursive: true, force: true });
+    }
+  });
+
+  it("reads the cached table without fetching", () => {
+    const cachePath = tmpCache();
+    try {
+      writePriceCache(cachePath, {
+        "vendor/mini-flash": {
+          input: 0.0507,
+          cachedInput: 0.001,
+          output: 0.2028,
+          reasoning: 0.2028,
+        },
+      });
+      let calls = 0;
+      const table = readCachedPriceTable({
+        cachePath,
+        fetchModels: async () => {
+          calls += 1;
+          return payload([MINI]);
+        },
+      });
+      expect(table["vendor/mini-flash"]?.input).toBeCloseTo(0.0507, 10);
+      expect(calls).toBe(0);
     } finally {
       fs.rmSync(path.dirname(cachePath), { recursive: true, force: true });
     }
