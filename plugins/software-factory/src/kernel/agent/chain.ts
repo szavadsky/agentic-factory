@@ -12,13 +12,13 @@ import type {
 } from "../../harness/types.js";
 import { portable } from "../../harness/types.js";
 import { addUsage, zeroUsage } from "../../harness/usage.js";
-import { hasStopFile } from "../launch-bounds.js";
 import {
   latchFailedTier,
   resumeNote,
   tierFailed,
   tierPoolKey,
 } from "../flow-context.js";
+import { hasStopFile } from "../launch-bounds.js";
 import {
   latchPool,
   markPoolExhausted,
@@ -33,8 +33,8 @@ import {
 import { semaphoresFor, turnSemaphoreNames } from "../semaphores.js";
 import type { KernelRuntime } from "../types.js";
 import { absorbChainCall, chainOutcome } from "./chain-result.js";
-import type { AgentTurnSpec, ChainResult, ChainState, Tier } from "./types.js";
 import { turnWithTimeout } from "./turn-timeout.js";
+import type { AgentTurnSpec, ChainResult, ChainState, Tier } from "./types.js";
 
 /**
  * Bound on the detector's one settle re-read of the outcome path: a tool
@@ -361,14 +361,41 @@ async function runTierCall(
   return result;
 }
 
+/** The tree state a fallback compares against and the first leg's ask: a session the first leg cannot resume starts fresh with the resume fragment. */
+async function openChain(
+  runtime: KernelRuntime,
+  spec: AgentTurnSpec,
+  fromIndex: number,
+  ask: string,
+  chainSession: SessionRef | undefined,
+  dropped: SessionRef | undefined,
+): Promise<{ startState: GitTreeState | undefined; tierAsk: string }> {
+  const droppedSession =
+    dropped !== undefined ||
+    (chainSession !== undefined &&
+      !portable(
+        chainSession.harness,
+        spec.target.tiers[fromIndex]?.harness.id ?? chainSession.harness,
+        runtime.configs.run.portability,
+      ));
+  const startState =
+    spec.target.tiers.length > fromIndex + 1 || droppedSession
+      ? await gitTreeState(spec.cwd)
+      : undefined;
+  if (!droppedSession) return { startState, tierAsk: ask };
+  const edited = await worktreeEdited(spec.cwd, spec.meta.base, startState);
+  return { startState, tierAsk: fallbackAsk(runtime.prompts, ask, edited) };
+}
+
 /**
  * Walks the alias's tiers from `fromIndex`: one harness call per live tier,
  * each with its own model, effort and opaque config, advancing on
  * infrastructure stops the tier's own retries could not cure and on refusals,
- * which leave the refusing leg live. A tier whose pool is latched makes no
- * call; every attempt is stamped with the harness that ran it. A fallback
- * that continues edited work gets the resume fragment as its own block before
- * the ask, unless the ask already carries it.
+ * which leave the refusing leg live. A refusal's session is never resumed by
+ * the next leg. A tier whose pool is latched makes no call; every attempt is
+ * stamped with the harness that ran it. A fallback that continues edited work
+ * gets the resume fragment as its own block before the ask, unless the ask
+ * already carries it.
  */
 export async function callChain(
   runtime: KernelRuntime,
@@ -378,14 +405,19 @@ export async function callChain(
   fromIndex: number,
   ask: string,
   chainSession: SessionRef | undefined,
+  droppedSession?: SessionRef,
 ): Promise<ChainResult> {
   let index = fromIndex;
   let current = chainSession;
-  let tierAsk = ask;
-  const startState =
-    spec.target.tiers.length > fromIndex + 1
-      ? await gitTreeState(spec.cwd)
-      : undefined;
+  const { startState, tierAsk: openingAsk } = await openChain(
+    runtime,
+    spec,
+    fromIndex,
+    ask,
+    chainSession,
+    droppedSession,
+  );
+  let tierAsk = openingAsk;
   const state: ChainState = {
     attempts: [],
     served: [],
@@ -426,7 +458,8 @@ export async function callChain(
       timeouts,
     );
     absorbChainCall(state, result, tier.harness.id);
-    current = result.session;
+    // A content-triggered refusal can repeat when its session is resumed, so the next leg starts fresh; the fallback ask carries the resume fragment.
+    current = result.stop.kind === "refusal" ? undefined : result.session;
     const continues =
       result.stop.kind === "infra" || result.stop.kind === "refusal";
     if (

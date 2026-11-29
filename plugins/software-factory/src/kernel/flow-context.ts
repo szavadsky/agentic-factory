@@ -19,6 +19,7 @@ export {
 export {
   compactSession,
   deciderSession,
+  followUpResume,
   followUpSession,
   priorStepCommit,
   resumeNote,

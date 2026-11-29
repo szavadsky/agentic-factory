@@ -1016,3 +1016,14 @@ Run: pin e7799ffd35f5, self-parallel.yaml. 339 records (00147-00485), stop=promo
 Landing: merged factory/repair-flaky (280b657f) into factory-v3 clean (merge-base e7799ffd; v3-side probe fix + earlier i3 landings + intent commit composed without conflicts). 236 files, net -3192 lines. Single CheckResult.flaky def, hardened debounce test present. Gates: 2834 tests 0 fail (474s), typecheck + lint clean.
 
 Config (machine-specific, outside repo): perSubscription.claude 1->3 in self-parallel.yaml (active this launch); haiku kept on implementer fallbacks per owner correction 2026-11-29.
+
+## 2026-11-29 — repair-flaky i4: stop=iteration-limit, landed 4 + 2 spike reports
+
+Run: pin 62b95fd6198d (first pin carrying the barrier set: refusal-fallback, amend, recovery, runner lookup), self-parallel.yaml. 67 records (00486-00552), stop=iteration-limit (normal), 2.5h. Merged 4: runner-kill-subtree, fix-steer-debounce (unparked, landed on the new pin), refusal-drops-session, session-follows-primary (from operator affinity steer; r2 after QA finding). Spikes finished: suite-time-report-timed, flake-confirm-all-reds. Pending 0, parks 0, open []. Cleanest launch yet: 0 infra retries, 0 gate flakes, 0 merged-gate failures, 2 fallback hops. Legs: sonnet x6 implement, muse x7, deepseek x5, free x2, haiku x1. Cost $9.84 harness / $7.09 list (goal total).
+
+Confirm-all-reds verdict: NO clean ten — 4/10 red under host contention (all in the pre-existing flake population, cleared on retry); no containment message logged, so the M1 exit proof FAILS by cause. Named next step: M1b park-cause task (log cause.kind + slug at park creation, reproduce under 12-worker sweep). Report also needs the dispatch-admission row corrected (review r1#3: not a new file). Debt 15, concerns 42.
+
+Landing: merged factory/repair-flaky (a46c689d) into factory-v3 clean (20f170fe); picked 2 spike reports (.factory/spikes/flake-confirm-all-reds.md, suite-time-report-timed.md). Gates: 2846 tests 0 fail (478s), typecheck + lint clean.
+
+Repair NOT declared done: i4 ran no architect turn (plancheck+PM only), and M1b scope vs done-with-debt is the architect's call. Relaunching so the architect reviews the finished plan vs intent at bootstrap.
+

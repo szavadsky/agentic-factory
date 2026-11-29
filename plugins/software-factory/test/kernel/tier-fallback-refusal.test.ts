@@ -2,10 +2,12 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { fakeTurnResult } from "../../src/harness/fake/index.js";
+import type { SessionRef } from "../../src/harness/types.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { derive } from "../../src/kernel/derive.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
 import { task } from "./helpers.js";
+import { RESUME_ASK } from "./resume-helpers.js";
 import {
   cleanupFlowRepo,
   outcome,
@@ -215,6 +217,127 @@ function registerRefusalFallbackPart5(): void {
   });
 }
 
+function registerRefusalDropsSession(): void {
+  it("drops the session on a same-harness refusal fallback", async () => {
+    const t = await tierRuntime({
+      harness: "a",
+      model: "ma",
+      fallbacks: [{ model: "ma2" }],
+    });
+    try {
+      const session: SessionRef = {
+        harness: "a",
+        id: "prior-session",
+        cwd: t.repo.dir,
+        model: { id: "ma" },
+        lastRequestStartedAt: new Date(0).toISOString(),
+        retentionTier: "short",
+        compacted: false,
+      };
+      t.a.script((req) => {
+        fs.writeFileSync(path.join(req.cwd, "edited.txt"), "edited\n");
+        return fakeTurnResult(req, refusal());
+      });
+      t.a.script((req, ctx) => {
+        ctx.writeOutcome(outcome({ summary: "delivered after resume ask" }));
+        return fakeTurnResult(req);
+      });
+
+      await runAgentTurn(t.runtime, {
+        target: resolveTurn(t.runtime, "implementer", "implementer"),
+        cwd: t.repo.dir,
+        meta: { iteration: 1, slug: "a", step: "implement", round: 1 },
+        vars: implementerVars,
+        expectation: "any" as const,
+        session,
+      });
+
+      expect(t.a.calls[0]?.session?.id).toBe("prior-session");
+      expect(t.a.calls[1]?.session).toBeUndefined();
+      expect(t.a.calls[1]?.prompt).toContain(RESUME_ASK);
+    } finally {
+      cleanupFlowRepo(t.repo);
+    }
+  });
+
+  it("drops the session on a portability-declared refusal fallback", async () => {
+    const t = await tierRuntime({
+      harness: "a",
+      model: "ma",
+      fallbacks: [{ harness: "b", model: "mb" }],
+    });
+    try {
+      t.runtime.configs.run.portability = [{ from: "a", to: "b" }];
+      const session: SessionRef = {
+        harness: "a",
+        id: "prior-session",
+        cwd: t.repo.dir,
+        model: { id: "ma" },
+        lastRequestStartedAt: new Date(0).toISOString(),
+        retentionTier: "short",
+        compacted: false,
+      };
+      t.a.scriptResult(refusal());
+      t.b.script((req, ctx) => {
+        ctx.writeOutcome(outcome({ summary: "delivered on b" }));
+        return fakeTurnResult(req);
+      });
+
+      await runAgentTurn(t.runtime, {
+        target: resolveTurn(t.runtime, "implementer", "implementer"),
+        cwd: t.repo.dir,
+        meta: { iteration: 1, slug: "a", step: "implement", round: 1 },
+        vars: implementerVars,
+        expectation: "any" as const,
+        session,
+      });
+
+      expect(t.b.calls[0]?.session).toBeUndefined();
+    } finally {
+      cleanupFlowRepo(t.repo);
+    }
+  });
+
+  it("keeps the session on a same-harness infra fallback", async () => {
+    const t = await tierRuntime({
+      harness: "a",
+      model: "ma",
+      fallbacks: [{ model: "ma2" }],
+    });
+    try {
+      const session: SessionRef = {
+        harness: "a",
+        id: "prior-session",
+        cwd: t.repo.dir,
+        model: { id: "ma" },
+        lastRequestStartedAt: new Date(0).toISOString(),
+        retentionTier: "short",
+        compacted: false,
+      };
+      t.a.scriptResult({ stop: { kind: "infra", cause: "quota" } as const });
+      t.a.script((req, ctx) => {
+        ctx.writeOutcome(
+          outcome({ summary: "delivered after infra fallback" }),
+        );
+        return fakeTurnResult(req);
+      });
+
+      await runAgentTurn(t.runtime, {
+        target: resolveTurn(t.runtime, "implementer", "implementer"),
+        cwd: t.repo.dir,
+        meta: { iteration: 1, slug: "a", step: "implement", round: 1 },
+        vars: implementerVars,
+        expectation: "any" as const,
+        session,
+      });
+
+      expect(t.a.calls[1]?.session?.id).toBe("prior-session");
+    } finally {
+      cleanupFlowRepo(t.repo);
+    }
+  });
+}
+
 describe("refusal fallback", () => {
   registerRefusalFallbackPart1();
 
@@ -225,4 +348,6 @@ describe("refusal fallback", () => {
   registerRefusalFallbackPart4();
 
   registerRefusalFallbackPart5();
+
+  registerRefusalDropsSession();
 });

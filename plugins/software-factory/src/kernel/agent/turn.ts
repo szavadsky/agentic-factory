@@ -91,6 +91,7 @@ export async function startTurnState(
     0,
     prep.prompt,
     spec.session,
+    spec.droppedSession,
   );
   const requestedRepairs =
     spec.repairTurns ?? runtime.configs.process.reminders ?? 1;
