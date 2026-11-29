@@ -9,7 +9,7 @@ A coding harness running a single session typically delivers one story, a few hu
 - **Frontier models cost much more.** A frontier model costs roughly 40–80x what a capable workhorse model costs, and model speed varies by up to 10x. The total bill depends mostly on how many calls go to the frontier tier.
 - **Orchestration costs tokens.** Anthropic measured multi-agent systems at about 15x the tokens of a chat interaction. When a model acts as orchestrator, it spends tokens on coordination mechanics, and on hard work it tends to take the work over instead of delegating it.
 - **Detailed plans go stale.** Plans written by a "smart planner" are often more detailed than the code they describe. Development in practice is experimental and test-driven, and such plans lose accuracy as the work proceeds.
-- **Waste outweighs model choice.** In the factory's first self-build iterations, 44% of turns went to outcome-file repair and infra. That waste cost more than any choice of model would have saved.
+- **Waste outweighs model choice.** Broken CI/CD, over-reaching reviews and unfocused tasks can waste more than half of the tokens spent. That waste costs more than any choice of model would have saved.
 
 Design response: deterministic coordination, focused context for each task, and frontier models used only for architecture decisions, tradeoff analysis, complex review and debugging.
 
@@ -26,7 +26,7 @@ Design response: deterministic coordination, focused context for each task, and 
   - The infra agent supplies the gate commands. When a check fails, it decides whether the cause is infra or the code is really red.
 - **Harness layer**: agents run on the harnesses the config assigns. See [Harness and model configuration](#harness-and-model-configuration).
 
-![Concerns funnel next to relative cost per unit of work: kernel 0, simple 0.1–1x, workhorse ~2x, escalation ~20x, architect ~50x. A callout gives the measured 44% waste. Chips list the token-saving mechanisms.](economics.svg)
+![Concerns funnel next to relative cost per unit of work: kernel 0, simple 0.1–1x, workhorse ~2x, escalation ~20x, architect ~50x. A callout lists the sources of waste. Chips list the token-saving mechanisms.](economics.svg)
 
 Concerns pass through stages in a fixed order: implementer → reviewer → PM / plan checker → architect → human. Each stage sees a different scope, and each one filters what it passes on.
 

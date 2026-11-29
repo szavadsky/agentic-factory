@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="960" height="740" viewBox="0 0 960 740" role="img" aria-labelledby="svgTitle svgDesc">
 <title id="svgTitle">Cost structure and concern filtering</title>
-<desc id="svgDesc">Left: a five-stage concerns funnel from implementer to human, each stage filtering before anything more expensive sees it. Right: a log-scale bar chart of relative cost per unit of work from kernel (0) to architect (~50x), with a callout that 44 percent of early self-build turns went to outcome-file repair and infra. Bottom: six token-saving mechanisms.</desc>
+<desc id="svgDesc">Left: a five-stage concerns funnel from implementer to human, each stage filtering before anything more expensive sees it. Right: a log-scale bar chart of relative cost per unit of work from kernel (0) to architect (~50x), with a callout naming broken CI/CD, over-reaching reviews and unfocused tasks as sources of waste. Bottom: six token-saving mechanisms.</desc>
 <style>
 text{font-family:Inter,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif}
 .t{font-size:22px;font-weight:700;fill:#0F172A}
@@ -142,10 +142,10 @@ text{font-family:Inter,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif}
 <polygon points="586,445 599,468 573,468" fill="#BE123C"/>
 <line x1="586" y1="452" x2="586" y2="460" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round"/>
 <circle cx="586" cy="464" r="1.6" fill="#FFFFFF"/>
-<text class="cot" x="608" y="462">Measured waste</text>
-<text class="cob" x="576" y="485">44% of turns in the first self-build</text>
-<text class="cob" x="576" y="503">iterations went to outcome-file repair</text>
-<text class="cob" x="576" y="521">and infra.</text>
+<text class="cot" x="608" y="462">Sources of waste</text>
+<text class="cob" x="576" y="485">Broken CI/CD, over-reaching reviews</text>
+<text class="cob" x="576" y="503">and unfocused tasks can waste more</text>
+<text class="cob" x="576" y="521">than half of the tokens spent.</text>
 <!-- Bottom: token savers -->
 <rect x="32" y="562" width="896" height="146" rx="12" fill="#FFFFFF" stroke="#D8DFEC" stroke-width="1.5" filter="url(#sh)"/>
 <text class="ct2" x="56" y="590">Token-saving mechanisms</text>
