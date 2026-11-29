@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { dispatch } from "../../src/cli/dispatch.js";
 import { BOUNDARY_STEPS } from "../../src/kernel/types.js";
 
@@ -38,6 +39,40 @@ export function validRunConfig(): string {
     (name) => `  ${name}: { harness: omp, model: ${name}-model }`,
   );
   return `harnesses:\n  omp: { binary: /bin/sh, compaction: { enabled: true } }\naliases:\n${lines.join("\n")}\n`;
+}
+
+const PACKAGE_ROOT = path.resolve(
+  fileURLToPath(new URL("../..", import.meta.url)),
+);
+
+/**
+ * `factory validate` in a child process, for cases whose answer depends on
+ * PATH: Bun.which reads PATH at process start, so a stub directory only
+ * reaches pre-flight through a fresh process environment.
+ */
+export function runValidateChild(
+  file: string | undefined,
+  extraArgs: string[] = [],
+  env: Record<string, string> = {},
+): { code: number; out: string; err: string } {
+  const args = [
+    process.execPath,
+    path.join(PACKAGE_ROOT, "bin/factory.ts"),
+    "validate",
+    ...extraArgs,
+  ];
+  if (file !== undefined) args.push(file);
+  const child = Bun.spawnSync(args, {
+    cwd: process.env.FACTORY_TREE_ROOT ?? PACKAGE_ROOT,
+    env: { ...process.env, ...env },
+    stdout: "pipe",
+    stderr: "pipe",
+  });
+  return {
+    code: child.exitCode ?? 1,
+    out: child.stdout.toString(),
+    err: child.stderr.toString(),
+  };
 }
 
 export async function runValidate(
