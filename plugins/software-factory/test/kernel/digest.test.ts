@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { Repo } from "../../src/core/git/repo.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import type { Usage } from "../../src/harness/types.js";
@@ -407,7 +407,7 @@ async function pricesCostTableLikeMetricsKeepsPart3(
 
 function launchDigestPart1() {
   it("writes the script facts, then a scout adds loops from transcripts", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-digest-"));
+    const root = makeTmp("factory-digest-");
     const fake = new FakeHarness({ id: "fake" });
     const runtime = runtimeFor(fake, root);
     try {
@@ -424,7 +424,7 @@ function launchDigestPart1() {
   });
 
   it("prices the cost table like metrics and keeps unknown distinct from $0", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-digest-"));
+    const root = makeTmp("factory-digest-");
     const fake = new FakeHarness({ id: "fake" });
     const runtime = runtimeFor(fake, root);
     const prices: PriceTable = {
@@ -443,7 +443,7 @@ function launchDigestPart1() {
 
 function launchDigestPart2() {
   it("agrees with metrics on all-zero and multi-attempt turns", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-digest-"));
+    const root = makeTmp("factory-digest-");
     const fake = new FakeHarness({ id: "fake" });
     const runtime = runtimeFor(fake, root);
     const prices: PriceTable = {
@@ -464,7 +464,7 @@ function launchDigestPart2() {
   });
 
   it("does nothing when there is no previous launch", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-digest-"));
+    const root = makeTmp("factory-digest-");
     const runtime = runtimeFor(new FakeHarness({ id: "fake" }), root);
     try {
       await runtime.store.ensureLayout();

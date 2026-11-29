@@ -1,21 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import yaml from "yaml";
 import { z } from "zod";
 import { validateFile } from "../src/cli/commands.js";
 import { loadConfigs, packageRoot } from "../src/kernel/config.js";
 import {
-  outcomeExampleVar,
-  outcomeExamples,
-} from "../src/kernel/outcome-example.js";
-import {
   expectationForStep,
   type OutcomeExpectation,
   parseOutcome,
   validateExpectation,
 } from "../src/kernel/outcome.js";
+import {
+  outcomeExamples,
+  outcomeExampleVar,
+} from "../src/kernel/outcome-example.js";
 import { dryRunPrompts } from "../src/kernel/prompt-dry-run.js";
 import {
   renderSkeleton,
@@ -40,6 +39,7 @@ import {
   steerAnswerSchema,
   steerRouteEntrySchema,
 } from "../src/kernel/types.js";
+import { makeTmp } from "./helpers/tmp.js";
 import { TEST_BOUNDARY } from "./kernel/helpers.js";
 import {
   outcomeBlocks,
@@ -233,7 +233,7 @@ function promptsOutcomeExamplesPart2() {
       dryRunPrompts(configs, packageRoot).map((r) => [r.name, r.text]),
     );
     expect(renders.get("implementer")).toContain("cicdConcern");
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "prompts-examples-"));
+    const root = makeTmp("prompts-examples-");
     try {
       for (const flow of Object.values(configs.process.flows)) {
         for (const step of flow.steps) {
@@ -425,9 +425,7 @@ function registerPromptsPromptLibraryPart1(): void {
 
 function registerPromptsPromptLibraryPart2(): void {
   it("lets an override directory shadow the built-in fragment", () => {
-    const overrideDir = fs.mkdtempSync(
-      path.join(os.tmpdir(), "prompts-override-"),
-    );
+    const overrideDir = makeTmp("prompts-override-");
     try {
       fs.mkdirSync(path.join(overrideDir, "steps"), { recursive: true });
       fs.writeFileSync(
@@ -447,7 +445,7 @@ function registerPromptsPromptLibraryPart2(): void {
 
 describe("prompts: PromptLibrary", () => {
   beforeEach(() => {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), "prompts-test-"));
+    dir = makeTmp("prompts-test-");
     fs.mkdirSync(path.join(dir, "_shared"), { recursive: true });
     fs.mkdirSync(path.join(dir, "steps"), { recursive: true });
     fs.writeFileSync(

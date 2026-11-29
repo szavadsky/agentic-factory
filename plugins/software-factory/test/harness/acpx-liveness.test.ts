@@ -1,7 +1,5 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { isChildGroupAlive } from "../../src/core/shutdown.js";
 import {
   promptGroupIsLive,
@@ -11,6 +9,7 @@ import { AcpxTranscriptParser } from "../../src/harness/acpx/transcript.js";
 import { runPromptProcess } from "../../src/harness/acpx/turn/process.js";
 import type { AcpxRuntime } from "../../src/harness/acpx/turn/types.js";
 import type { SessionRef } from "../../src/harness/types.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 function runtimeFor(dir: string): AcpxRuntime {
   return {
@@ -61,7 +60,7 @@ function killGroup(pid: number): void {
 
 function lingeringGroupKeepsSessionLive(): void {
   it("keeps a session live while a child in its prompt group still runs", async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "acpx-live-"));
+    const dir = makeTmp("acpx-live-");
     const name = "lingering";
     try {
       const runtime = await promptChild(
@@ -94,7 +93,7 @@ function lingeringGroupKeepsSessionLive(): void {
 
 function exitedGroupIsDropped(): void {
   it("drops a session whose prompt group exited with the process", async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "acpx-dead-"));
+    const dir = makeTmp("acpx-dead-");
     const name = "gone";
     try {
       const runtime = await promptChild(dir, "exit 0", name);

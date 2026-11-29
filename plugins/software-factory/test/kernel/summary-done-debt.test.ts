@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { derive } from "../../src/kernel/derive.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";
@@ -9,9 +9,7 @@ import { rec, task } from "./helpers.js";
 
 function registerDoneWithOpenDebt(): void {
   it("lists the open debt on a goal the architect settled done", async () => {
-    const root = fs.mkdtempSync(
-      path.join(os.tmpdir(), "factory-summary-done-debt-"),
-    );
+    const root = makeTmp("factory-summary-done-debt-");
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     try {
       await store.ensureLayout();

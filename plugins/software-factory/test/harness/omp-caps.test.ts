@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { OmpHarness } from "../../src/harness/omp/index.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 /** A stand-in binary that answers the two probes `caps` makes. */
 function ompBinary(sessionDir: string, version: string): string {
@@ -31,7 +31,7 @@ function ompBinary(sessionDir: string, version: string): string {
 
 describe("omp caps", () => {
   it("advertises steer only on the binary that has the subagent RPC commands", async () => {
-    const sessionDir = fs.mkdtempSync(path.join(os.tmpdir(), "factory-omp-"));
+    const sessionDir = makeTmp("factory-omp-");
     try {
       const modern = new OmpHarness({
         retention: "short",

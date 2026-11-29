@@ -1,7 +1,7 @@
 /** Merging the goal head into a task branch before a check or an agent turn. */
 
 import { isAncestor } from "../../core/git/commit.js";
-import { git } from "../../core/git/exec.js";
+import { GitError, git } from "../../core/git/exec.js";
 import { unmergedFiles } from "../../core/git/merge.js";
 import type { KernelRuntime } from "../types.js";
 import { integrationHead, mergeRef } from "./checkout.js";
@@ -11,13 +11,30 @@ async function headCommit(cwd: string): Promise<string> {
   return (await git(cwd, ["rev-parse", "HEAD"])).stdout.trim();
 }
 
-async function mergeHead(cwd: string): Promise<string | null> {
-  const res = await git(
-    cwd,
-    ["rev-parse", "--verify", "--quiet", "MERGE_HEAD"],
-    { allowFail: true },
+/**
+ * HEAD and MERGE_HEAD in one spawn. `rev-parse` echoes an unresolvable name
+ * instead of its hash (non-zero exit, or zero when a worktree file of that name
+ * exists), so a missing MERGE_HEAD reads as the literal name after HEAD's hash
+ * whatever the exit code; an unborn HEAD still fails loudly.
+ */
+async function headAndMergeHead(
+  cwd: string,
+): Promise<{ commit: string; inFlight: string | null }> {
+  const res = await git(cwd, ["rev-parse", "HEAD", "MERGE_HEAD"], {
+    allowFail: true,
+  });
+  const [commit = "", inFlight = ""] = res.stdout
+    .split("\n")
+    .map((line) => line.trim());
+  if (commit && commit !== "HEAD" && inFlight === "MERGE_HEAD")
+    return { commit, inFlight: null };
+  if (res.code === 0) return { commit, inFlight };
+  throw new GitError(
+    "rev-parse HEAD MERGE_HEAD",
+    res.code,
+    res.stderr,
+    res.stdout,
   );
-  return res.code === 0 ? res.stdout.trim() : null;
 }
 
 async function cleanTree(cwd: string): Promise<boolean> {
@@ -55,8 +72,7 @@ export async function syncBranch(
   worktree: string,
 ): Promise<BranchSync> {
   const head = await integrationHead(runtime);
-  const commit = await headCommit(worktree);
-  const inFlight = await mergeHead(worktree);
+  const { commit, inFlight } = await headAndMergeHead(worktree);
   if (inFlight) {
     return {
       kind: "conflict",

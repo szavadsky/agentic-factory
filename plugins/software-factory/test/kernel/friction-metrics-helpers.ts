@@ -1,8 +1,8 @@
 /** Shared plumbing for the friction-metrics tests: fixtures and record builders. */
 
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import type {
   GoalMetrics,
@@ -207,7 +207,7 @@ async function withFixtureStore<T>(
   tasks: readonly TaskFile[],
   run: (store: ReturnType<typeof createFolderStore>) => Promise<T>,
 ): Promise<T> {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-friction-"));
+  const root = makeTmp("factory-friction-");
   const store = createFolderStore(path.join(root, "goal"), undefined, {});
   try {
     await store.ensureLayout();
@@ -282,7 +282,7 @@ export async function steerStore(
   root: string;
   store: ReturnType<typeof createFolderStore>;
 }> {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-friction-"));
+  const root = makeTmp("factory-friction-");
   const store = createFolderStore(path.join(root, "goal"), undefined, {});
   await store.ensureLayout();
   await steerFiles(store, "inbox", inbox);

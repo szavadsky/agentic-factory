@@ -1,13 +1,13 @@
 import { describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import {
-  docLinkProblems,
   type DocLinkProblem,
+  docLinkProblems,
 } from "../../scripts/doc-links.js";
 import { MANIFEST } from "../../scripts/plugin-manifest.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 const PACKAGE = path.join(import.meta.dir, "..", "..");
 const LINT_GATE = path.join(PACKAGE, "scripts", "lint.ts");
@@ -19,7 +19,7 @@ function write(root: string, rel: string, content: string): void {
 }
 
 function fixture(files: Record<string, string>): string {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "doc-links-"));
+  const root = makeTmp("doc-links-");
   for (const [rel, content] of Object.entries(files)) write(root, rel, content);
   return root;
 }

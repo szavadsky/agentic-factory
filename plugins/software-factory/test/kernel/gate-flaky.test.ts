@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { runGates } from "../../src/kernel/gates.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { writeBunShim } from "../helpers/bun-shim.js";
@@ -33,7 +33,7 @@ describe("a gate whose test runner retried a red file to green", () => {
   };
 
   it("names the retried file and test in CheckResult.flaky and consumes the record", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "gate-flaky-"));
+    const root = makeTmp("gate-flaky-");
     try {
       fs.writeFileSync(path.join(root, "junit.xml"), JUNIT);
       const flakyGate = {
@@ -55,7 +55,7 @@ describe("a gate whose test runner retried a red file to green", () => {
   });
 
   it("does not let a stale record from an earlier run mark a clean run flaky", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "gate-flaky-stale-"));
+    const root = makeTmp("gate-flaky-stale-");
     try {
       fs.writeFileSync(path.join(root, "junit.xml"), JUNIT);
       fs.mkdirSync(path.join(root, "reports"));
@@ -69,14 +69,46 @@ describe("a gate whose test runner retried a red file to green", () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("keeps the recovered file on a still-red gate without clearing the red", async () => {
+    const root = makeTmp("gate-flaky-red-");
+    try {
+      fs.writeFileSync(
+        path.join(root, "junit.xml"),
+        `<testsuites>
+  <testsuite name="recovered.test.ts" file="recovered.test.ts">
+    <testcase name="flaky once" file="recovered.test.ts" />
+  </testsuite>
+  <testsuite name="red.test.ts" file="red.test.ts">
+    <testcase name="stays red" file="red.test.ts"><failure message="still red" /></testcase>
+  </testsuite>
+</testsuites>`,
+      );
+      const [check] = await runGates(
+        runtimeWith(root, [
+          {
+            ...gate,
+            command:
+              'mkdir -p reports && cp junit.xml "$FACTORY_JUNIT_PATH" && ' +
+              'printf \'[{"file":"recovered.test.ts","test":"flaky once"}]\' > "$FACTORY_FLAKE_PATH" && exit 1',
+          },
+        ]),
+        root,
+      );
+      expect(check!.ok).toBe(false);
+      expect(check!.flaky).toEqual(["recovered.test.ts > flaky once"]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("a gate running the real tests runner", () => {
   const withRoot = async (
     body: (root: string, dir: string) => Promise<void>,
   ): Promise<void> => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "gate-runner-"));
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gate-runner-shim-"));
+    const root = makeTmp("gate-runner-");
+    const dir = makeTmp("gate-runner-shim-");
     try {
       writeBunShim(dir);
       await body(root, dir);
@@ -127,7 +159,7 @@ describe("a gate running the real tests runner", () => {
   });
 
   it("fails the gate loudly when the flake record is unreadable", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "gate-flaky-bad-"));
+    const root = makeTmp("gate-flaky-bad-");
     try {
       fs.writeFileSync(
         path.join(root, "junit.xml"),

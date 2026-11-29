@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import {
   formatPmAnswers,
   formatSteers,
@@ -20,7 +20,7 @@ async function setup(): Promise<{
   root: string;
   store: ReturnType<typeof createFolderStore>;
 }> {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-mailbox-"));
+  const root = makeTmp("factory-mailbox-");
   const store = createFolderStore(path.join(root, "goal"), undefined, {});
   await store.ensureLayout();
   return { root, store };

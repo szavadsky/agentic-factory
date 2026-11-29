@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { commitAll } from "../../src/core/git/commit.js";
 import { checkBase } from "../../src/kernel/baseline.js";
@@ -34,7 +34,7 @@ interface Probe {
 }
 
 function makeProbe(prefix: string): Probe {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  const dir = makeTmp(prefix);
   return { dir, count: path.join(dir, "count") };
 }
 

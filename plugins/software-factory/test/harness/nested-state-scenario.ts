@@ -10,6 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import type { SandboxCommand } from "../../src/core/sandbox.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { createAcpxStub } from "./acpx-stub.js";
 
 /** One route the scenario runs; `~` in stateDirs is this process's HOME. */
@@ -170,9 +171,7 @@ async function runTurn(
   }
   // Created parent-side under TMPDIR and handed to the child by path, like
   // the acpx probe cwd and runProcess temp dirs.
-  const tmpDir = fs.mkdtempSync(
-    path.join(os.tmpdir(), `nested-tmp-${spec.label}-`),
-  );
+  const tmpDir = makeTmp(`nested-tmp-${spec.label}-`);
   const reportPath = path.join(
     os.homedir(),
     ".acpx",

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import { derive } from "../../src/kernel/derive.js";
 import { type GoalMetrics, writeMetrics } from "../../src/kernel/metrics.js";
@@ -106,7 +106,7 @@ function fixtureRecordsPart4() {
 
 function registerArchitectTurnSharePart1(): void {
   it("records architect turn count and share in per-iteration metrics and summary", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-turn-share-"));
+    const root = makeTmp("factory-turn-share-");
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     try {
       await store.ensureLayout();
@@ -145,7 +145,7 @@ function registerArchitectTurnSharePart1(): void {
 
 function registerArchitectTurnSharePart2(): void {
   it("sets share 0 and keeps the field when an iteration has no architect turn", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-turn-share-"));
+    const root = makeTmp("factory-turn-share-");
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     try {
       await store.ensureLayout();
@@ -195,7 +195,7 @@ function registerArchitectTurnSharePart2(): void {
 
 function registerArchitectTurnSharePart3(): void {
   it("counts cancelled or infra-stopped architect turns as turns", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-turn-share-"));
+    const root = makeTmp("factory-turn-share-");
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     try {
       await store.ensureLayout();
@@ -234,7 +234,7 @@ function registerArchitectTurnSharePart3(): void {
 
 function registerArchitectTurnSharePart4(): void {
   it("aggregates turn counts across goal totals rather than averaging shares", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-turn-share-"));
+    const root = makeTmp("factory-turn-share-");
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     try {
       await store.ensureLayout();

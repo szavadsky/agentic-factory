@@ -1,17 +1,17 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { resolveAcpxCommand } from "../../src/harness/acpx/command.js";
 import { ConfigError, loadConfigs } from "../../src/kernel/config.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 const PACKAGE = path.resolve(fileURLToPath(new URL("../..", import.meta.url)));
 const ACPX_COMMAND = path.join(PACKAGE, "src/harness/acpx/command.ts");
 const HARNESSES = path.join(PACKAGE, "src/cli/harnesses.ts");
 
 function tmpDir(): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), "factory-binary-"));
+  return makeTmp("factory-binary-");
 }
 
 function executable(dir: string, name: string): string {

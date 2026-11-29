@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { loadConfigs } from "../../src/kernel/config.js";
 import { loadPrompts } from "../../src/kernel/prompts.js";
 
 let root: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-overlay-layers-"));
+  root = makeTmp("factory-overlay-layers-");
 });
 
 afterEach(() => {

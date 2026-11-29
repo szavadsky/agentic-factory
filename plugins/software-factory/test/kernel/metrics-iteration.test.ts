@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import type { Usage } from "../../src/harness/types.js";
 import { type GoalMetrics, writeMetrics } from "../../src/kernel/metrics.js";
@@ -308,7 +308,7 @@ function aggregatesPerModelCostWorkPart2(
 
 function registerRecordCostTruthPart3(): void {
   it("aggregates per-model cost, work, gate time and operator acts", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-models-"));
+    const root = makeTmp("factory-models-");
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     try {
       const scope = await aggregatesPerModelCostWorkPart1(store);
@@ -321,7 +321,7 @@ function registerRecordCostTruthPart3(): void {
 
 function registerRecordCostTruthPart4(): void {
   it("splits an alias turn's spend by the models it served", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-served-"));
+    const root = makeTmp("factory-served-");
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     try {
       const scope1 = await splitsAliasTurnSSpendByModelsPart1(store);
@@ -332,7 +332,7 @@ function registerRecordCostTruthPart4(): void {
   });
 
   it("stamps gate wall time around the run", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-gate-"));
+    const root = makeTmp("factory-gate-");
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     try {
       await store.ensureLayout();

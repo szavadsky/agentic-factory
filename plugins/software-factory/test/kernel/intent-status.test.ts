@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { derive } from "../../src/kernel/derive.js";
 import { collectStatus } from "../../src/kernel/status.js";
 import { createFolderStore } from "../../src/kernel/store.js";
@@ -27,7 +27,7 @@ const SECTIONS = [
 type Store = ReturnType<typeof createFolderStore>;
 
 async function newStore(): Promise<{ root: string; store: Store }> {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-intent-"));
+  const root = makeTmp("factory-intent-");
   const store = createFolderStore(path.join(root, "goal"), undefined, {});
   await store.ensureLayout();
   return { root, store };

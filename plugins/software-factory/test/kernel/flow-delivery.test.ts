@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
@@ -25,7 +25,7 @@ interface GateProbe {
 }
 
 function makeProbe(): GateProbe {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "factory-flake-"));
+  const dir = makeTmp("factory-flake-");
   return {
     dir,
     count: path.join(dir, "count"),

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import type { CheckResult } from "../../src/core/checks/types.js";
 import type { Usage } from "../../src/harness/types.js";
@@ -178,7 +178,7 @@ function reviewRecords(): StepRecord[] {
 }
 
 function tempStore() {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-waste-"));
+  const root = makeTmp("factory-waste-");
   return {
     root,
     store: createFolderStore(path.join(root, "goal"), undefined, {}),

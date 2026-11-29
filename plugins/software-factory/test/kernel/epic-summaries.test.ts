@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { latestEpicSummaries } from "../../src/kernel/epic-summary.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 
@@ -33,7 +33,7 @@ function summary(
 
 describe("epic summary links", () => {
   it("links each epic's latest summary and skips an epic with none", async () => {
-    const goalDir = fs.mkdtempSync(path.join(os.tmpdir(), "epic-summaries-"));
+    const goalDir = makeTmp("epic-summaries-");
     try {
       const store = createFolderStore(goalDir, undefined, {});
       const write = (iteration: number, epic: string, rollup?: string) =>

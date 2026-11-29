@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import { writePinGate } from "../../src/cli/commands/promote.js";
 import { parseCliArgs } from "../../src/cli/dispatch.js";
@@ -27,7 +28,7 @@ const GREEN_AT = "2026-11-23T00:00:00.000Z";
 const REV = "0123456789ab";
 
 function tmpDir(prefix: string): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  return makeTmp(prefix);
 }
 
 function writeGate(build: string, gate: Partial<PinGate>): void {

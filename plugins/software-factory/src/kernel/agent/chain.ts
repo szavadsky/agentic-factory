@@ -1,7 +1,7 @@
 /** Pack measurement, fallback chains and opaque-turn delivery. */
 
 import path from "node:path";
-import { git } from "../../core/git/exec.js";
+import { branchStatus } from "../../core/git/status.js";
 import type {
   PoolLatch,
   ServedUsage,
@@ -248,12 +248,18 @@ interface GitTreeState {
 }
 
 async function gitTreeState(cwd: string): Promise<GitTreeState | undefined> {
-  const [head, status] = await Promise.all([
-    git(cwd, ["rev-parse", "HEAD"], { allowFail: true }),
-    git(cwd, ["status", "--porcelain"], { allowFail: true }),
-  ]);
-  if (head.code !== 0 || status.code !== 0) return undefined;
-  return { head: head.stdout.trim(), status: status.stdout };
+  const state = await branchStatus(cwd);
+  if (state === undefined || state.head === "HEAD") return undefined;
+  return {
+    head: state.head,
+    status: state.entries
+      .map((e) =>
+        e.from === undefined
+          ? `${e.code} ${e.path}`
+          : `${e.code} ${e.from} -> ${e.path}`,
+      )
+      .join("\n"),
+  };
 }
 
 /**
@@ -358,10 +364,11 @@ async function runTierCall(
 /**
  * Walks the alias's tiers from `fromIndex`: one harness call per live tier,
  * each with its own model, effort and opaque config, advancing on
- * infrastructure stops the tier's own retries could not cure. A tier whose
- * pool is latched makes no call; every attempt is stamped with the harness
- * that ran it. A fallback that continues edited work gets the resume fragment
- * as its own block before the ask, unless the ask already carries it.
+ * infrastructure stops the tier's own retries could not cure and on refusals,
+ * which leave the refusing leg live. A tier whose pool is latched makes no
+ * call; every attempt is stamped with the harness that ran it. A fallback
+ * that continues edited work gets the resume fragment as its own block before
+ * the ask, unless the ask already carries it.
  */
 export async function callChain(
   runtime: KernelRuntime,
@@ -420,14 +427,21 @@ export async function callChain(
     );
     absorbChainCall(state, result, tier.harness.id);
     current = result.session;
+    const continues =
+      result.stop.kind === "infra" || result.stop.kind === "refusal";
     if (
-      result.stop.kind !== "infra" ||
+      !continues ||
       index + 1 >= spec.target.tiers.length ||
       hasStopFile(runtime)
     ) {
       break;
     }
-    if (result.stop.cause !== "quota" && result.stop.cause !== "unavailable") {
+    // A refusal is content-specific, not a failure of this leg: it stays live.
+    if (
+      result.stop.kind === "infra" &&
+      result.stop.cause !== "quota" &&
+      result.stop.cause !== "unavailable"
+    ) {
       latchFailedTier(runtime, tier);
     }
     index += 1;

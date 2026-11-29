@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { OmpHarness } from "../../src/harness/omp/harness.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 /** A catalogue shaped like `omp models --json`, without a live model call. */
 const MODELS = {
@@ -31,7 +31,7 @@ function fakeModelsBinary(dir: string): string {
 async function withProbe(
   fn: (probe: (id: string) => ReturnType<OmpHarness["probe"]>) => Promise<void>,
 ): Promise<void> {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-omp-probe-"));
+  const root = makeTmp("factory-omp-probe-");
   try {
     const harness = new OmpHarness({
       binary: fakeModelsBinary(root),

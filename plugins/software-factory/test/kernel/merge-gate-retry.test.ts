@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import {
   FakeHarness,
@@ -36,7 +36,7 @@ interface Probe {
 }
 
 function makeProbe(): Probe {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "factory-merge-retry-"));
+  const dir = makeTmp("factory-merge-retry-");
   return {
     dir,
     count: path.join(dir, "count"),

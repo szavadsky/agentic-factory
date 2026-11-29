@@ -8,6 +8,7 @@ import {
   fakeTurnResult,
 } from "../src/harness/fake/fake-harness.js";
 import type { Stop, TurnRequest } from "../src/harness/types.js";
+import { makeTmp } from "./helpers/tmp.js";
 
 const model = { id: "test/model", effort: "high" };
 
@@ -22,7 +23,7 @@ function request(overrides: Partial<TurnRequest> = {}): TurnRequest {
 }
 
 function tempDir(): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), "fake-harness-"));
+  return makeTmp("fake-harness-");
 }
 
 describe("FakeHarness (kernel contract)", () => {

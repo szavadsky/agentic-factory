@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { makeFinding } from "../../src/core/checks/findings.js";
 import type { CheckResult } from "../../src/core/checks/types.js";
 import {
@@ -164,7 +164,7 @@ async function stampedRun(
   baseState: BaseGateState,
   checks: CheckResult[],
 ): Promise<StepRecord> {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-stamp-"));
+  const root = makeTmp("factory-stamp-");
   const store = createFolderStore(path.join(root, "goal"), undefined, {});
   try {
     await store.ensureLayout();

@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { parseJunit } from "../../src/core/checks/junit.js";
 import { writeBunShim } from "../helpers/bun-shim.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 const RUNNER = path.resolve(import.meta.dir, "../../scripts/run-tests.ts");
 const WALL = /^tests gate: wall \d+(?:\.\d+)?s \(/m;
@@ -66,7 +67,7 @@ function writeFixture(name: string, lines: string[]): void {
 }
 
 beforeAll(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), "run-tests-"));
+  root = makeTmp("run-tests-");
   writeFixture("green.test.ts", [
     'import { expect, it } from "bun:test";',
     "",
@@ -232,7 +233,7 @@ describe("tests gate runner", () => {
  */
 describe("tests gate flake record", () => {
   const withShim = (body: (dir: string) => void): void => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "run-tests-flake-"));
+    const dir = makeTmp("run-tests-flake-");
     try {
       writeBunShim(dir);
       body(dir);
@@ -313,7 +314,7 @@ describe("tests gate worker share", () => {
   };
 
   it("spawns the sweep and the retry with the exported worker count, capped at 12", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "run-tests-shim-"));
+    const dir = makeTmp("run-tests-shim-");
     try {
       writeBunShim(dir);
 
@@ -337,7 +338,7 @@ describe("tests gate worker share", () => {
   });
 
   it("sweeps without forwarding a file and uses the exported worker count", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "run-tests-shim-"));
+    const dir = makeTmp("run-tests-shim-");
     try {
       writeBunShim(dir);
       const log = path.join(dir, "sweep.log");
@@ -354,7 +355,7 @@ describe("tests gate worker share", () => {
   });
 
   it("falls back to the CPU-bound worker share for missing or invalid exports", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "run-tests-shim-"));
+    const dir = makeTmp("run-tests-shim-");
     const parallel = Math.min(12, os.cpus().length);
     try {
       writeBunShim(dir);

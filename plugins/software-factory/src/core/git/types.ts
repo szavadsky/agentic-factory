@@ -9,3 +9,10 @@ export interface StatusEntry {
   /** Rename source for R/C entries. */
   from?: string;
 }
+
+/** Branch, head and entries from one `git status --porcelain=v2 --branch` read; a detached or unborn head reads as the old `rev-parse` strings (`HEAD`). */
+export interface BranchStatus {
+  branch: string;
+  head: string;
+  entries: StatusEntry[];
+}

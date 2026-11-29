@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { commitAll } from "../../src/core/git/commit.js";
 import { git } from "../../src/core/git/exec.js";
 import { hasConflictMarkers, unmergedFiles } from "../../src/core/git/merge.js";
 import { Repo } from "../../src/core/git/repo.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 
 describe("Merge conflict detection (§7)", () => {
@@ -15,7 +15,7 @@ describe("Merge conflict detection (§7)", () => {
 
   beforeEach(() => {
     tmpRepo = createTmpRepo();
-    wtRoot = fs.mkdtempSync(path.join(os.tmpdir(), "factory-wt-merge-"));
+    wtRoot = makeTmp("factory-wt-merge-");
     repo = new Repo({
       mainRoot: tmpRepo.dir,
       worktreeRoot: wtRoot,

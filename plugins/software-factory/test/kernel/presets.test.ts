@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import {
   loadConfigs,
   packageRoot,
@@ -302,9 +303,7 @@ function presetsPart6() {
       expect(text, name).not.toContain("Filter: raise a concern");
     }
 
-    const repoRoot = fs.mkdtempSync(
-      path.join(os.tmpdir(), "factory-preset-shadow-"),
-    );
+    const repoRoot = makeTmp("factory-preset-shadow-");
     try {
       const promptDir = path.join(repoRoot, ".factory", "prompts");
       fs.mkdirSync(promptDir, { recursive: true });

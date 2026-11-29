@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import {
   dispatchAssignment,
@@ -10,6 +9,7 @@ import {
   summarizeLog,
 } from "../../src/cli/commands/bootstrap-dispatch.js";
 import { treeFile } from "../helpers/run-configs.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 
 const PACKAGE_ROOT = path.resolve(import.meta.dir, "../..");
@@ -43,7 +43,7 @@ exit 3
 const FAKE_BIN = "fake-harness";
 
 function fakeBinDir(script: string): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "factory-fakebin-"));
+  const dir = makeTmp("factory-fakebin-");
   fs.writeFileSync(path.join(dir, FAKE_BIN), script, "utf8");
   fs.chmodSync(path.join(dir, FAKE_BIN), 0o755);
   return dir;
@@ -130,7 +130,7 @@ interface RunSetup {
 function setup(script: string): RunSetup {
   const repo = seedRepo();
   const fakeBin = fakeBinDir(script);
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-dispatch-"));
+  const root = makeTmp("factory-dispatch-");
   const name = uniqueName();
   return { repo, fakeBin, root, name, wt: worktreeOf(repo, name) };
 }
@@ -185,7 +185,7 @@ describe("dispatch helpers", () => {
   });
 
   it("summarizes a JSONL log, tolerating a missing file", async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "factory-log-"));
+    const dir = makeTmp("factory-log-");
     try {
       expect(await summarizeLog(path.join(dir, "none.jsonl"))).toEqual({
         session: "",
@@ -345,7 +345,7 @@ describe("dispatch slot lock", () => {
 
 describe("dispatch settings", () => {
   it("fails loudly when the executable or the model is missing", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-dispatch-"));
+    const root = makeTmp("factory-dispatch-");
     try {
       await expect(
         dispatchAssignment({ root, name: "n", model: "fake/model", env: {} }),

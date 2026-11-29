@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { recordedConcernId } from "../../src/core/concerns.js";
 import { renderDashboard } from "../../src/kernel/dashboard.js";
 import { createFolderStore, recordDirName } from "../../src/kernel/store.js";
@@ -167,7 +167,7 @@ async function writeTriageSteers(store: TriageStore): Promise<void> {
 
 /** A goal store with the triage records, mailbox and one launch stop. */
 async function triageFixture(): Promise<TriageFixture> {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-dashboard-"));
+  const root = makeTmp("factory-dashboard-");
   const store = createFolderStore(path.join(root, "goal"), undefined, {});
   await store.ensureLayout();
   const architectRecord = await writeTriageConcerns(store);

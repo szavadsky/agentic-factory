@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { recordedGoalStart } from "../../src/kernel/baseline.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
@@ -125,7 +125,7 @@ describe("recorded goal start", () => {
 });
 
 async function iterationHeadFixture() {
-  const goalDir = fs.mkdtempSync(path.join(os.tmpdir(), "pack-hashes-"));
+  const goalDir = makeTmp("pack-hashes-");
   const store = createFolderStore(goalDir, undefined, {});
   await store.ensureLayout();
   await store.iterations.write(

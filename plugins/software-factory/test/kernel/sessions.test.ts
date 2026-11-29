@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import {
   createLaunchSessions,
@@ -9,7 +9,7 @@ import {
 } from "../../src/kernel/sessions.js";
 
 function tmpRoot(): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), "factory-sessions-"));
+  return makeTmp("factory-sessions-");
 }
 
 describe("launch session store", () => {

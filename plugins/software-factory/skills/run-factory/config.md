@@ -293,8 +293,8 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
 - `extends` composes from a base; the path resolves from the file that names
   it, objects merge key by key, arrays replace, and `null` removes an inherited
   key. A missing base and a cycle are refused by name.
-- An alias may carry `effort`, `fallbacks` (infrastructure-only: quota,
-  crash), `escalateTo` (PM ladder) and
+- An alias may carry `effort`, `fallbacks` (infrastructure stops and provider
+  refusals: quota, crash, refusal), `escalateTo` (PM ladder) and
   `timeouts`; a fallback may name another alias. A role's fallback chain walks
   the subscriptions whose roles fit it; architecture is the exception and falls
   back only within its own subscription.

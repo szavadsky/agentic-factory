@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import type { CheckResult } from "../../src/core/checks/types.js";
 import {
   type BaseGateState,
@@ -55,7 +55,7 @@ const PYTEST_JUNIT = `<testsuites>
 `;
 
 function makeRoot(prefix: string, files: Record<string, string>): string {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  const root = makeTmp(prefix);
   for (const [name, text] of Object.entries(files)) {
     const file = path.join(root, name);
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -103,7 +103,7 @@ async function recordsPytestJUnitReportBaseSoPart1(
 
   // The task worktree is a different absolute root and runs the same gate;
   // the failing case name, not a root-bearing output line, is the identity.
-  const taskRoot = fs.mkdtempSync(path.join(os.tmpdir(), "gate-task-"));
+  const taskRoot = makeTmp("gate-task-");
 
   return { runtime, recorded, taskRoot };
 }
@@ -233,7 +233,7 @@ function registerInheritedRedIsMatchedPerSignatureNotPerGatePart12(): void {
 
       // A task worktree is a different absolute root; the same red must still
       // match, or every task on this base is blamed for the inherited failure.
-      const taskRoot = fs.mkdtempSync(path.join(os.tmpdir(), "gate-task-"));
+      const taskRoot = makeTmp("gate-task-");
       try {
         const [run] = await runGates(runtime, taskRoot);
         expect([...gateSignatures(run!)]).toEqual([

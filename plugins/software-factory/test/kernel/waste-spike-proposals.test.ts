@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import {
@@ -121,7 +121,7 @@ function registerProposalCounting(): void {
 async function withMetricsStore(
   run: (store: ReturnType<typeof createFolderStore>) => Promise<void>,
 ): Promise<void> {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-waste-"));
+  const root = makeTmp("factory-waste-");
   const store = createFolderStore(path.join(root, "goal"), undefined, {});
   try {
     await store.ensureLayout();

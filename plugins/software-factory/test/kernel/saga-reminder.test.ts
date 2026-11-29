@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { loadConfigs, packageRoot } from "../../src/kernel/config.js";
@@ -20,7 +20,7 @@ import {
 
 /** A repo whose only process override is the saga task count. */
 function repoWithThreshold(threshold: number): string {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-saga-reminder-"));
+  const root = makeTmp("factory-saga-reminder-");
   fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
   fs.writeFileSync(
     path.join(root, ".factory/process.yaml"),

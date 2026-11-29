@@ -19,6 +19,7 @@ import {
   integrationHead,
   mergeRef,
   registeredWorktrees,
+  treeSha,
 } from "./checkout.js";
 import {
   repoTaskWorktreePath,
@@ -209,4 +210,32 @@ export async function ensureTaskWorktree(
 /** Head of the task worktree; also used as the reviewer's diff head. */
 export async function headSha(cwd: string): Promise<string> {
   return (await git(cwd, ["rev-parse", "HEAD"])).stdout.trim();
+}
+
+/**
+ * Head and tree of one worktree. A head the caller already resolved costs one
+ * rev-parse; otherwise both come from HEAD in one. A failure falls back to the
+ * separate reads, keeping their original error text.
+ */
+export async function headTreePair(
+  cwd: string,
+  knownHead?: string,
+): Promise<{ head: string; tree: string }> {
+  if (knownHead !== undefined) {
+    const res = await git(cwd, ["rev-parse", `${knownHead}^{tree}`], {
+      allowFail: true,
+    });
+    if (res.code === 0 && res.stdout !== "") {
+      return { head: knownHead, tree: res.stdout };
+    }
+  } else {
+    const res = await git(cwd, ["rev-parse", "HEAD", "HEAD^{tree}"], {
+      allowFail: true,
+    });
+    const [head, tree] = res.stdout.split("\n");
+    if (res.code === 0 && head !== undefined && tree !== undefined) {
+      return { head, tree };
+    }
+  }
+  return { head: await headSha(cwd), tree: await treeSha(cwd) };
 }

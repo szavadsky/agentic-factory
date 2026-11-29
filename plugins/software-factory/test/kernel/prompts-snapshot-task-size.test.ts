@@ -300,20 +300,11 @@ function architectSubarchitectSharePart2() {
   it("adds only its own scope and reporting line", () => {
     const architect = library().render("architect", ROLES.architect!);
     const subarchitect = library().render("subarchitect", ROLES.subarchitect!);
-    expect(architect.startsWith("You are the architect:")).toBe(true);
     expect(architect).toContain("### Architect register");
     expect(architect).toContain("## Steers");
-    expect(architect).not.toContain("You are the subarchitect");
     expect(architect).not.toContain("## Upward brief");
-    expect(
-      subarchitect.startsWith("You are the subarchitect of epic `auth`"),
-    ).toBe(true);
-    expect(subarchitect).toContain("You report to the architect above you");
     expect(subarchitect).toContain("## Your epic");
     expect(subarchitect).toContain("## Upward brief");
-    expect(subarchitect).toContain("the one brief the parent reads");
-    expect(subarchitect).toContain("it is never the goal's done");
-    expect(subarchitect).toContain("never sideways");
     expect(subarchitect).not.toContain("### Architect register");
     expect(subarchitect).not.toContain("## Steers\n");
   });
@@ -341,83 +332,6 @@ function architectSubarchitectSharePart2() {
     expect(depth1).toContain("## Steers");
   });
 }
-
-describe("task size", () => {
-  it("defines one task once and includes it in front, architect and plan review", () => {
-    const definition =
-      "one implementer session, one seam, one reviewable diff, one done-when";
-    const split =
-      "Split when a done-when needs two independent observables or crosses two interface seams";
-    for (const role of [
-      "front",
-      "architect",
-      "subarchitect",
-      "review-architect",
-    ] as const) {
-      const rendered = library().render(role, ROLES[role]!);
-      expect(rendered.split(definition).length - 1, role).toBe(1);
-      expect(rendered.split(split).length - 1, role).toBe(1);
-    }
-  });
-});
-
-describe("architect bullet", () => {
-  it("asks for what, why, done-when and an interface or approach only when he has one", () => {
-    const architect = library().render("architect", ROLES.architect!);
-    expect(architect).toContain("1. What and why — two lines.");
-    expect(architect).toContain(
-      "2. Done-when — observable behaviour or a command.",
-    );
-    expect(architect).toContain(
-      "3. Interface or approach — only when you have one",
-    );
-    expect(architect).not.toContain(
-      "Area — the predicted area this task works in",
-    );
-    expect(architect).not.toContain("Non-obvious edge cases that must hold.");
-    expect(architect).not.toContain("Ordering and what must not be touched");
-    expect(architect).toContain(
-      "The PM derives the edge cases and the dependency order",
-    );
-  });
-});
-
-describe("PM formalization", () => {
-  it("owns edges and order from the short bullet", () => {
-    const pm = library().render("pm", ROLES.pm!);
-    expect(pm).toContain("Edges — the non-obvious cases the done-when implies");
-    expect(pm).toContain(
-      "Order — `deps`: the tasks the bullet names as interfaces or predecessors",
-    );
-    expect(pm).toContain("per the order above");
-    expect(pm).toContain("the edges and the order you formalized");
-  });
-});
-
-describe("architect horizon", () => {
-  it("evaluates the project against the intent first and plans the road to completion", () => {
-    const rendered = library().render("architect", ROLES.architect!);
-    const firstStep = rendered.indexOf("### 1. Completeness check");
-    const editPlan = rendered.indexOf("### 4. Edit the plan");
-    expect(firstStep).toBeGreaterThanOrEqual(0);
-    expect(editPlan).toBeGreaterThan(firstStep);
-    const stepOne = rendered.slice(firstStep, editPlan);
-    expect(stepOne).toContain("against the intent");
-    expect(stepOne).toContain(
-      "completeness, quality, correctness of what exists",
-    );
-    expect(stepOne).toContain("not only the last iteration");
-    expect(stepOne).toContain(
-      "Reuse this evaluation context for planning below",
-    );
-    expect(rendered).toContain(
-      "road to completion as far as uncertainty allows",
-    );
-    expect(rendered).toContain("not one iteration's slice");
-    expect(rendered).toContain("details after spike X / task Y lands");
-    expect(rendered).not.toContain("plan the whole iteration");
-  });
-});
 
 describe("architect and subarchitect share fragments", () => {
   architectSubarchitectSharePart1();

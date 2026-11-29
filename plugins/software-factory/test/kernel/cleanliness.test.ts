@@ -5,7 +5,7 @@ import type { KernelRuntime, StepRecord } from "../../src/kernel/types.js";
 import { rec, script, task } from "./helpers.js";
 import fs from "node:fs";
 import path from "node:path";
-import os from "node:os";
+import { makeTmp } from "../helpers/tmp.js";
 import { git } from "../../src/core/git/exec.js";
 
 async function setupTest(config?: {
@@ -13,9 +13,7 @@ async function setupTest(config?: {
   allowedExtensions?: string[];
   allowedFiles?: string[];
 }) {
-  const root = fs.mkdtempSync(
-    path.join(os.tmpdir(), "factory-cleanliness-test-"),
-  );
+  const root = makeTmp("factory-cleanliness-test-");
   // Initialize git repo
   await git(root, ["init"]);
   await git(root, ["config", "user.email", "test@example.com"]);

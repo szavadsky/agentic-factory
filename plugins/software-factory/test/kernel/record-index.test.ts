@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import { writeYamlAtomic } from "../../src/core/records/io.js";
 import { derive } from "../../src/kernel/derive.js";
@@ -153,7 +153,7 @@ let recordsDir: string;
 
 describe("record index", () => {
   beforeEach(() => {
-    goalDir = fs.mkdtempSync(path.join(os.tmpdir(), "factory-index-"));
+    goalDir = makeTmp("factory-index-");
     recordsDir = path.join(goalDir, "records");
   });
 

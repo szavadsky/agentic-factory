@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import {
   FakeHarness,
   type FakeTurnHandler,
@@ -102,7 +102,7 @@ function typedTask(
 }
 
 function outsideFile(name: string): { dir: string; file: string } {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "factory-nogit-"));
+  const dir = makeTmp("factory-nogit-");
   return { dir, file: path.join(dir, name) };
 }
 

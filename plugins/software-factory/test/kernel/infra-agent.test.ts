@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { validateFile } from "../../src/cli/commands/validate.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
@@ -187,7 +187,7 @@ describe("infra.yaml schema", () => {
   });
 
   it("validates the turn's output as an infra file", async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "infra-validate-"));
+    const dir = makeTmp("infra-validate-");
     try {
       const file = path.join(dir, INFRA_FILE);
       fs.writeFileSync(file, DISCOVERED, "utf8");

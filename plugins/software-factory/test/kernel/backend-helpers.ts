@@ -1,8 +1,8 @@
 import { expect } from "bun:test";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import { steerGoal } from "../../src/cli/commands.js";
 import {
@@ -90,7 +90,7 @@ export async function makeBackendGoal(
   backend: ArtifactBackend,
   opts: { root?: string } = {},
 ): Promise<BackendGoal> {
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "factory-backends-"));
+  const temp = makeTmp("factory-backends-");
   const repo = createTmpRepo();
   let bare: string | undefined;
   let storeRoot = opts.root;

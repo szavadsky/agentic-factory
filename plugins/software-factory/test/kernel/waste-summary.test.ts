@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import {
   PACK_SECTIONS,
   renderContextData,
@@ -21,7 +21,7 @@ function pathOf(records: readonly StepRecord[], seq: number): string {
 
 describe("waste summary", () => {
   it("carries the summary's waste section into the next pack's data and render", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-waste-"));
+    const root = makeTmp("factory-waste-");
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     try {
       const scope1 = await carriesSummarySWasteSectionIntoPart1(store);

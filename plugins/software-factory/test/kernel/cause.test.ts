@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import { writeYamlAtomic } from "../../src/core/records/io.js";
 import { formatCause, makeCause, readCause } from "../../src/kernel/cause.js";
@@ -148,7 +148,7 @@ function typedCausesPart1() {
 
 function typedCausesPart2() {
   it("reads a record written before causes were typed and derives its kind", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-cause-"));
+    const root = makeTmp("factory-cause-");
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     try {
       await store.ensureLayout();
@@ -183,7 +183,7 @@ function typedCausesPart2() {
 
 function typedCausesPart3() {
   it("writes a typed cause to the record and never a message prefix", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-cause-"));
+    const root = makeTmp("factory-cause-");
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     try {
       await store.ensureLayout();

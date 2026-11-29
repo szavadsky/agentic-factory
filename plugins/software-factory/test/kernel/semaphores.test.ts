@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
@@ -165,7 +166,7 @@ function registerDistinctSourcesPerTurn(): void {
 
 function registerGateTurnOverlap(): void {
   it("never overlaps a tests gate and a live turn sharing one semaphore", async () => {
-    const shared = fs.mkdtempSync(path.join(os.tmpdir(), "semaphore-gate-"));
+    const shared = makeTmp("semaphore-gate-");
     const log = path.join(shared, "order.log");
     const command = [
       `printf 'gate-start\\n' >> ${shellQuote(log)}`,
@@ -366,7 +367,7 @@ function registerGateAdmission(): void {
   });
 
   it("runs three task gates two at a time under max 2, each with its CPU share", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "gate-admission-"));
+    const root = makeTmp("gate-admission-");
     const log = path.join(root, "order.log");
     const command = [
       `printf 'start %s\\n' "$FACTORY_GATE_CPUS" >> ${shellQuote(log)}`,
@@ -411,7 +412,7 @@ function registerGateAdmission(): void {
   });
 
   it("starts a gate's timeout after its count, so a long queue still passes", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "gate-queue-"));
+    const root = makeTmp("gate-queue-");
     const runtime = admissionRuntime(
       root,
       {
@@ -439,7 +440,7 @@ function registerGateAdmission(): void {
   });
 
   it("exports no CPU share to a gate that holds no semaphore", async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "gate-no-share-"));
+    const dir = makeTmp("gate-no-share-");
     try {
       const { res } = await runDeclaredGate(
         dir,

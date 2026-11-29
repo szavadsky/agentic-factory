@@ -240,6 +240,12 @@ async function servesMergeSideWorkBeforeFreshTurns(): Promise<void> {
       "leave",
     );
     expect(routes.every((route) => route.action === "leave")).toBe(true);
+    const state = derive(
+      await runtime.store.listTasks(),
+      records,
+      runtime.configs.process.flows,
+    );
+    expect(state.tasks["eta-parked"]?.status).toBe("parked");
     const continuation = records.find(
       (record) =>
         !seeded.has(record.seq) &&

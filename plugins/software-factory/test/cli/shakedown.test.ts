@@ -1,13 +1,13 @@
 import { describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import {
   makeShakedownRepo,
   runShakedown,
 } from "../../src/cli/commands/shakedown.js";
 import { treeFile } from "../helpers/run-configs.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 
 const PACKAGE_ROOT = path.resolve(import.meta.dir, "../..");
@@ -20,7 +20,7 @@ function fakeBunDir(behavior: "ok" | "fail-test" = "ok"): {
   dir: string;
   argvLog: string;
 } {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "factory-fakebun-"));
+  const dir = makeTmp("factory-fakebun-");
   const argvLog = path.join(dir, "bun-argv.log");
   const testExit = behavior === "fail-test" ? 1 : 0;
   const script = `#!/bin/sh
@@ -111,7 +111,7 @@ function seedRepo(): TmpRepo {
 
 describe("makeShakedownRepo", () => {
   it("creates an initial green git repository at dest", () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "shakedown-make-"));
+    const tmp = makeTmp("shakedown-make-");
     const dest = path.join(tmp, "kv");
     const { dir: bunDir, argvLog } = fakeBunDir("ok");
     try {
@@ -142,7 +142,7 @@ describe("makeShakedownRepo", () => {
   });
 
   it("refuses to overwrite an existing destination and fails on missing dest", () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "shakedown-exists-"));
+    const tmp = makeTmp("shakedown-exists-");
     try {
       expect(() => makeShakedownRepo({ dest: "" })).toThrow(
         "usage: make-repo.sh <dest-dir>",
@@ -156,7 +156,7 @@ describe("makeShakedownRepo", () => {
   });
 
   it("fails loudly when bun test fails before committing", () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "shakedown-red-"));
+    const tmp = makeTmp("shakedown-red-");
     const dest = path.join(tmp, "kv");
     const { dir: bunDir } = fakeBunDir("fail-test");
     try {
@@ -180,7 +180,7 @@ describe("makeShakedownRepo", () => {
 
 describe("runShakedown", () => {
   it("fails loudly when no pinned current build exists", () => {
-    const pinRoot = fs.mkdtempSync(path.join(os.tmpdir(), "shakedown-nopin-"));
+    const pinRoot = makeTmp("shakedown-nopin-");
     try {
       expect(() =>
         runShakedown({
@@ -195,7 +195,7 @@ describe("runShakedown", () => {
   });
 
   it("runs init, run, status against the pin, preserves run exit code and tolerates status failure", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "shakedown-run-"));
+    const root = makeTmp("shakedown-run-");
     const pinRoot = path.join(root, "pins");
     const target = path.join(root, "kv-target");
     const customConfig = path.join(root, "custom.yaml");
@@ -241,7 +241,7 @@ describe("runShakedown", () => {
   });
 
   it("defaults target under HOME with timestamp when target is omitted and fails if init fails", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "shakedown-home-"));
+    const root = makeTmp("shakedown-home-");
     const home = path.join(root, "home");
     const pinRoot = path.join(root, "pins");
     fs.mkdirSync(home, { recursive: true });
@@ -283,7 +283,7 @@ describe.skipIf(
 )("shakedown shell faces", () => {
   it("forwards arguments from make-repo.sh and run.sh to the TypeScript commands", () => {
     const repo = seedRepo();
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "shakedown-sh-"));
+    const tmp = makeTmp("shakedown-sh-");
     const pinRoot = path.join(tmp, "pins");
     const { pin } = fakePinDir(pinRoot, { runExit: 0 });
     const { dir: bunDir } = fakeBunDir("ok");

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import type {
   CheckAttribution,
   CheckResult,
@@ -123,7 +123,7 @@ function stampRunChecks(): CheckResult[] {
 
 /** Closes a real checks record over the stamped fixture. */
 async function stampedChecks(): Promise<StepRecord> {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-stamp-"));
+  const root = makeTmp("factory-stamp-");
   const store = createFolderStore(path.join(root, "goal"), undefined, {});
   try {
     await store.ensureLayout();

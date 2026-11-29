@@ -1,13 +1,13 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { drainHeldNotes, postSteer } from "../../src/kernel/mailbox.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 
 function tempGoal(): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), "steer-held-note-"));
+  return makeTmp("steer-held-note-");
 }
 
 type TestStore = ReturnType<typeof createFolderStore>;

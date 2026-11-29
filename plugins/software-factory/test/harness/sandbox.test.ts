@@ -2,14 +2,15 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import stateDirsTable from "../../config/acpx-state-dirs.json";
+import { createRealModelCatalog } from "../../src/cli/harnesses.js";
 import { type RunProcessOptions, runProcess } from "../../src/core/proc.js";
 import type { SandboxCommand } from "../../src/core/sandbox.js";
-import { createRealModelCatalog } from "../../src/cli/harnesses.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
 import { OmpHarness } from "../../src/harness/omp/harness.js";
 import { OmpRpc } from "../../src/harness/omp/rpc.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { createAcpxStub } from "./acpx-stub.js";
-import stateDirsTable from "../../config/acpx-state-dirs.json";
 
 const BWRAP = Bun.which("bwrap");
 
@@ -170,12 +171,8 @@ describe("RunProcessOptions.sandbox", () => {
   it.skipIf(!BWRAP)(
     "refuses writes outside its binds when sandbox is passed",
     async () => {
-      const allowed = fs.mkdtempSync(
-        path.join(os.tmpdir(), "sandbox-allowed-"),
-      );
-      const outside = fs.mkdtempSync(
-        path.join(os.tmpdir(), "sandbox-outside-"),
-      );
+      const allowed = makeTmp("sandbox-allowed-");
+      const outside = makeTmp("sandbox-outside-");
       try {
         const opts: RunProcessOptions = {
           cmd: writeAcrossBinds(allowed, outside),
@@ -196,8 +193,8 @@ describe("RunProcessOptions.sandbox", () => {
   );
 
   it("leaves the same child unwrapped when sandbox is omitted", async () => {
-    const allowed = fs.mkdtempSync(path.join(os.tmpdir(), "sandbox-allowed-"));
-    const outside = fs.mkdtempSync(path.join(os.tmpdir(), "sandbox-outside-"));
+    const allowed = makeTmp("sandbox-allowed-");
+    const outside = makeTmp("sandbox-outside-");
     try {
       const result = await runProcess({
         cmd: writeAcrossBinds(allowed, outside),
@@ -216,7 +213,7 @@ describe("per-turn harness and probe wrapping", () => {
   it.skipIf(!BWRAP)(
     "wraps omp turns with per-turn binds and blocks writes outside them",
     async () => {
-      const root = fs.mkdtempSync(path.join(os.tmpdir(), "sandbox-omp-"));
+      const root = makeTmp("sandbox-omp-");
       try {
         await withScopedTmp(root, async (tmpDir) => {
           const cwd = path.join(root, "cwd");
@@ -344,7 +341,7 @@ describe("per-turn harness and probe wrapping", () => {
   it.skipIf(!BWRAP)(
     "wraps acpx setup, prompt, usage and probes with per-turn and agent state binds",
     async () => {
-      const root = fs.mkdtempSync(path.join(os.tmpdir(), "sandbox-acpx-"));
+      const root = makeTmp("sandbox-acpx-");
       try {
         await withScopedTmp(root, async () => {
           const cwd = path.join(root, "cwd");
@@ -437,7 +434,7 @@ describe("per-turn harness and probe wrapping", () => {
   it.skipIf(!BWRAP)(
     "accepts direct sandbox option on OmpRpc.launch",
     async () => {
-      const root = fs.mkdtempSync(path.join(os.tmpdir(), "sandbox-rpc-"));
+      const root = makeTmp("sandbox-rpc-");
       try {
         const envFile = path.join(root, "rpc-env.json");
         const sandbox = bwrapProfile([root]);

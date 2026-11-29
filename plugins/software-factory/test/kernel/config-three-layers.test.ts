@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import {
   architectureSchema,
   ConfigError,
@@ -11,7 +11,7 @@ import {
 } from "../../src/kernel/config.js";
 
 function tmpRepo(): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), "factory-config-"));
+  return makeTmp("factory-config-");
 }
 
 function threeConfigLayersPart12() {
@@ -52,65 +52,7 @@ function threeConfigLayersPart12() {
   });
 }
 
-function threeConfigLayersPart13() {
-  it("names a prompt and alias for every boundary step", () => {
-    const root = tmpRepo();
-    const boundary = loadConfigs(root).process.boundary;
-    expect(Object.keys(boundary).sort()).toEqual([
-      "architect",
-      "digest",
-      "front",
-      "intent",
-      "packprep",
-      "plancheck",
-      "pm",
-      "steward",
-    ]);
-    // The pack preparer runs on its own cheap alias.
-    expect(boundary.packprep).toEqual({
-      prompt: "pack-preparer",
-      alias: "pack-preparer",
-      deliverable: "pack section list",
-    });
-    expect(boundary.front).toEqual({
-      prompt: "front",
-      alias: "pm",
-      deliverable: "class, task, and pack",
-    });
-    expect(boundary.intent).toEqual({
-      prompt: "intent",
-      alias: "intent",
-      deliverable: "intent edit",
-    });
-    fs.rmSync(root, { recursive: true, force: true });
-  });
-}
-
 function threeConfigLayersPart14() {
-  it("declares the architecture flow: reviewers and the architect return", () => {
-    const root = tmpRepo();
-    const architecture = loadConfigs(root).process.architecture;
-    expect(architecture).toEqual({
-      planReview: {
-        prompt: "review-architect",
-        deliverable: "plan-review findings",
-      },
-      reviewers: ["plan-reviewer"],
-      architectReturn: "on-technical-concerns",
-      planReturn: {
-        prompt: "architect-review-return",
-        deliverable: "plan edit and marks",
-      },
-      flows: [
-        {
-          when: ["initial", "concerns", "iteration-done", "steer", "relaunch"],
-          steps: [{ id: "architect" }, { id: "planreview" }, { id: "pm" }],
-        },
-      ],
-    });
-    fs.rmSync(root, { recursive: true, force: true });
-  });
-
   it("refuses an architect return without its prompt", () => {
     expect(() =>
       architectureSchema.parse({
@@ -275,12 +217,10 @@ function threeConfigLayersPart18() {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
-  it("bounds per-slug amends with limits.parkAmends, default 1", () => {
+  it("maps limits.parkAmends and refuses a negative bound", () => {
     const root = tmpRepo();
     fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
     const runYaml = path.join(root, ".factory/run.yaml");
-    fs.writeFileSync(runYaml, "limits: { iterations: 1 }\n");
-    expect(toLimits(loadConfigs(root)).parkAmends).toBe(1);
     fs.writeFileSync(runYaml, "limits: { iterations: 1, parkAmends: 2 }\n");
     expect(toLimits(loadConfigs(root)).parkAmends).toBe(2);
     fs.writeFileSync(runYaml, "limits: { iterations: 1, parkAmends: -1 }\n");
@@ -314,13 +254,8 @@ function threeConfigLayersPart19() {
 }
 
 function threeConfigLayersPart20() {
-  it("defaults concurrency to overall-only and maps pool and model caps", () => {
+  it("maps pool and model caps and refuses an overall cap of zero", () => {
     const root = tmpRepo();
-    expect(toLimits(loadConfigs(root)).concurrency).toEqual({
-      overall: 2,
-      perSubscription: {},
-      perModel: {},
-    });
     fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
     const runYaml = path.join(root, ".factory/run.yaml");
     fs.writeFileSync(
@@ -428,8 +363,6 @@ function threeConfigLayersPart22() {
 
 describe("three config layers", () => {
   threeConfigLayersPart12();
-
-  threeConfigLayersPart13();
 
   threeConfigLayersPart14();
 

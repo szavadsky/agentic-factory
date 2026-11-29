@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import { runGoal } from "../../src/kernel/launch.js";
@@ -34,7 +34,7 @@ import {
 } from "./s2-helpers.js";
 
 function externalRoot(kind: string): string {
-  return fs.mkdtempSync(path.join(os.tmpdir(), `factory-${kind}-root-`));
+  return makeTmp(`factory-${kind}-root-`);
 }
 
 /** A run config whose worktreeRoot is outside the repo and the default root. */

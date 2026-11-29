@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import type { CheckResult } from "../../src/core/checks/types.js";
 import { repoConfigSchema } from "../../src/kernel/config.js";
 import {
@@ -118,7 +118,7 @@ describe("gateSignatures", () => {
 
 describe("declared log regexes", () => {
   it("reads a repo regex into one finding, not the assertion detail", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "gate-regex-"));
+    const root = makeTmp("gate-regex-");
     try {
       const gate = {
         id: "py",
@@ -156,7 +156,7 @@ describe("declared log regexes", () => {
 
 describe("a pytest-shaped JUnit gate", () => {
   it("runs a pytest-shaped JUnit gate and names its failing case", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "gate-pytest-"));
+    const root = makeTmp("gate-pytest-");
     try {
       fs.writeFileSync(path.join(root, "pytest-junit.xml"), PYTEST_JUNIT);
       const gate = {
@@ -202,7 +202,7 @@ describe("a pytest-shaped JUnit gate", () => {
 
 describe("declared gate report failures", () => {
   it("turns a missing JUnit report into a red, not a silent pass", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "gate-nojunit-"));
+    const root = makeTmp("gate-nojunit-");
     try {
       const gate = {
         id: "py",
@@ -222,7 +222,7 @@ describe("declared gate report failures", () => {
   });
 
   it("turns an empty declared report into a red, not a silent pass", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "gate-empty-ctrf-"));
+    const root = makeTmp("gate-empty-ctrf-");
     try {
       const gate = {
         id: "js",
@@ -242,7 +242,7 @@ describe("declared gate report failures", () => {
   });
 
   it("turns a report its standard rejects into a red, not a silent pass", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "gate-bad-ctrf-"));
+    const root = makeTmp("gate-bad-ctrf-");
     try {
       const gate = {
         id: "js",
@@ -261,7 +261,7 @@ describe("declared gate report failures", () => {
 
 describe("a JUnit gate whose command cannot start", () => {
   it("keeps the infra exit summary instead of a report error", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "gate-missing-"));
+    const root = makeTmp("gate-missing-");
     try {
       const gate = {
         id: "py",
@@ -281,7 +281,7 @@ describe("a JUnit gate whose command cannot start", () => {
 
 describe("a large JUnit report", () => {
   it("stores a bounded finding list, failures first", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "gate-cap-"));
+    const root = makeTmp("gate-cap-");
     try {
       const cases = Array.from(
         { length: 205 },
@@ -354,7 +354,7 @@ describe("per-gate walls", () => {
   });
 
   it("stops a gate at its declared wall and names that wall", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "gate-wall-"));
+    const root = makeTmp("gate-wall-");
     try {
       const [run] = await runGates(
         runtimeWith(root, [
@@ -388,7 +388,7 @@ describe("advisory gates", () => {
   });
 
   it("records an advisory red with its output and leaves a gating red blocking", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "gate-advisory-"));
+    const root = makeTmp("gate-advisory-");
     try {
       const [advisory] = await runGates(
         runtimeWith(root, [

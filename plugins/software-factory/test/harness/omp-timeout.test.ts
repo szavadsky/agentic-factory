@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { OmpHarness } from "../../src/harness/omp/harness.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 const FAKE_OMP = `#!/usr/bin/env bun
 const fs = require("node:fs");
@@ -51,7 +52,7 @@ function fakeHarness(): {
   dir: string;
   cleanup: () => void;
 } {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "omp-fake-"));
+  const tmp = makeTmp("omp-fake-");
   const binary = path.join(tmp, "fake-omp.js");
   fs.writeFileSync(binary, FAKE_OMP, { mode: 0o755 });
   const harness = new OmpHarness({

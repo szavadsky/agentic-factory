@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
@@ -44,7 +44,7 @@ const implementerVars = {
 
 describe("quota config", () => {
   it("reads a pool's own retry interval and refuses a non-positive one", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "quota-config-"));
+    const root = makeTmp("quota-config-");
     try {
       fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
       const run = path.join(root, ".factory/run.yaml");
@@ -86,7 +86,7 @@ describe("pool retry interval", () => {
 });
 
 function tempPoolPaths(): { sessionsDir: string; goalDir: string } {
-  const sessionsDir = fs.mkdtempSync(path.join(os.tmpdir(), "quota-pools-"));
+  const sessionsDir = makeTmp("quota-pools-");
   return { sessionsDir, goalDir: path.join(sessionsDir, "demo") };
 }
 

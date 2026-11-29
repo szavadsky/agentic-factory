@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import {
   installLspConfig,
@@ -23,7 +23,7 @@ let goalDir: string;
 let recordsDir: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), "artifact-lsp-"));
+  root = makeTmp("artifact-lsp-");
   goalDir = path.join(root, ".factory", "artifacts", "demo");
   recordsDir = path.join(root, ".records", "demo");
   fs.mkdirSync(path.join(goalDir, "tasks"), { recursive: true });

@@ -1,14 +1,14 @@
 import { describe, expect, it } from "bun:test";
-import type { Subprocess } from "bun";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import type { Subprocess } from "bun";
 import {
   startFrontmatterServer,
   taskFileDiagnostics,
 } from "../../src/harness/lsp/frontmatter.js";
 import { taskFrontmatterSchema } from "../../src/kernel/tasks.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 const VALID = `---
 slug: demo
@@ -271,7 +271,7 @@ const SCRIPT = path.join(
 
 describe("task frontmatter LSP protocol", () => {
   it("answers initialize and publishes diagnostics on open and change", async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "frontmatter-lsp-"));
+    const dir = makeTmp("frontmatter-lsp-");
     const tasksDir = path.join(dir, "tasks");
     const proc = Bun.spawn(["bun", SCRIPT, tasksDir], {
       stdin: "pipe",

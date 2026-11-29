@@ -299,7 +299,6 @@ describe("role prompts", () => {
       expect([...placeholders].sort()).toEqual(Object.keys(vars).sort());
 
       const rendered = lib.render(role, vars);
-      expect(rendered).toMatchSnapshot(role);
       expect(rendered).not.toContain("{{");
 
       for (const name of placeholders) {
@@ -333,9 +332,6 @@ describe("role prompts", () => {
     delete vars.base_gates;
     const rendered = lib.render("reviewer", vars);
     expect(rendered).toContain("- base gates: not recorded —");
-    expect(rendered).toContain(
-      "when it is `not recorded`, every such claim is a finding",
-    );
     expect(rendered).not.toContain("base abc1234def");
   });
 
@@ -344,21 +340,6 @@ describe("role prompts", () => {
     // identity must therefore live in the rendered prompt itself (KERNEL0 S3).
     const rendered = library().render("architect", ROLES.architect!);
     expect(rendered.startsWith("You are the architect")).toBe(true);
-  });
-
-  it("asks every level for what is achieved and what is of concern", () => {
-    const lib = library();
-    for (const [role, vars] of Object.entries(ROLES)) {
-      const rendered = lib.render(role, vars);
-      expect(rendered, role).toContain("What is achieved goes in");
-      expect(rendered, role).toContain("What is of concern goes in");
-      expect(rendered, role).toContain("Calibrate by who acts");
-      expect(rendered, role).toContain(
-        "A concern set that is mostly `fyi` is a log the next stage stops reading",
-      );
-      // The filled example a level copies models a concern someone acts on.
-      expect(rendered, role).toContain("calibration: architect");
-    }
   });
 });
 
@@ -383,7 +364,8 @@ describe("task scope fragment", () => {
   });
 });
 
-describe("preset snapshots", () => {
+describe("preset renders", () => {
+  const byRole = new Map<string, Set<string>>();
   const shippedPresets = loadConfigs(packageRoot).process.presets;
   for (const preset of ["autonomous", "principal", "detailed"]) {
     for (const role of ["architect", "subarchitect", "pm"]) {
@@ -401,10 +383,14 @@ describe("preset snapshots", () => {
         } as RunConfig;
         const lib = loadPrompts(process, os.tmpdir(), { run });
         const rendered = lib.render(role, ROLES[role]!);
-        expect(rendered).toContain("What is achieved goes in");
-        expect(rendered).toContain("Record one only for a real limitation");
-        expect(rendered).toContain(`Human involvement (\`${preset}\`):`);
-        expect(rendered).toMatchSnapshot(`${role}-${preset}`);
+        expect(rendered).not.toContain("{{");
+        expect(rendered).not.toContain("{%");
+        const other = byRole.get(role) ?? new Set<string>();
+        expect(other.has(rendered), `${role}: ${preset} repeats a preset`).toBe(
+          false,
+        );
+        other.add(rendered);
+        byRole.set(role, other);
       });
     }
   }

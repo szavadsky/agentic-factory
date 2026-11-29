@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import stateDirsTable from "../../config/acpx-state-dirs.json";
+import { makeTmp } from "../helpers/tmp.js";
 import type { RouteSpec, ScenarioResult } from "./nested-state-scenario.js";
 
 const BWRAP = Bun.which("bwrap");
@@ -44,9 +44,7 @@ describe("acpx nested agent state dirs", () => {
   it.skipIf(!BWRAP)(
     "admits the table state dir for positional and raw routes, shares TMPDIR, and adds no bind for an unlisted agent",
     async () => {
-      const root = fs.mkdtempSync(
-        path.join(os.tmpdir(), "sandbox-nested-state-"),
-      );
+      const root = makeTmp("sandbox-nested-state-");
       try {
         const [key, tableDirs] = Object.entries(stateDirsTable)[0]!;
         const specs: RouteSpec[] = [

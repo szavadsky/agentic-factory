@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import { derive } from "../../src/kernel/derive.js";
 import { type GoalMetrics, writeMetrics } from "../../src/kernel/metrics.js";
@@ -295,7 +295,7 @@ describe("QA catches", () => {
 
 function registerMetricsSums() {
   it("writes per-task counts into iteration metrics and sums them in totals", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-qa-catches-"));
+    const root = makeTmp("factory-qa-catches-");
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     try {
       await store.ensureLayout();
@@ -349,7 +349,7 @@ describe("QA catches in metrics", () => {
 
 function registerSummaryProvenance() {
   it("renders each sampled catch with its record and who else carried it", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-qa-summary-"));
+    const root = makeTmp("factory-qa-summary-");
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     const duplicate = "test/parser.test.ts:12 expected 2 but got 3";
     try {
@@ -395,9 +395,7 @@ function registerSummaryProvenance() {
 
 function registerSummaryZero() {
   it("renders zero when the iteration had a QA step but no catches", async () => {
-    const root = fs.mkdtempSync(
-      path.join(os.tmpdir(), "factory-qa-summary-zero-"),
-    );
+    const root = makeTmp("factory-qa-summary-zero-");
     const store = createFolderStore(path.join(root, "goal"), undefined, {});
     try {
       await store.ensureLayout();

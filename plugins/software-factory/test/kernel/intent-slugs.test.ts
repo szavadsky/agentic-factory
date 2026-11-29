@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { validateFile } from "../../src/cli/commands.js";
 import { packageRoot } from "../../src/kernel/config.js";
 import {
@@ -141,7 +141,7 @@ describe("architect intent status delivery", () => {
     root: string;
     store: ReturnType<typeof createFolderStore>;
   }> {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-slugs-"));
+    const root = makeTmp("factory-slugs-");
     const store: ArtifactStore = createFolderStore(
       path.join(root, "goal"),
       undefined,
@@ -216,7 +216,7 @@ describe("factory validate intent status", () => {
     intent: string | null,
     entry: string,
   ): Promise<string[]> {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "validate-slugs-"));
+    const root = makeTmp("validate-slugs-");
     try {
       const goalDir = path.join(root, "group", "artifacts", "demo");
       fs.mkdirSync(goalDir, { recursive: true });
@@ -279,7 +279,7 @@ describe("pointer intent slugs", () => {
     checkout: string;
     store: ReturnType<typeof createFolderStore>;
   }> {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "pointer-slugs-"));
+    const root = makeTmp("pointer-slugs-");
     const checkout = path.join(root, "repo");
     fs.mkdirSync(checkout, { recursive: true });
     if (referenced) {

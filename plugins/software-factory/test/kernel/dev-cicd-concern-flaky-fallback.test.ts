@@ -7,14 +7,17 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
+import { runDevPipeline } from "../../src/kernel/dev-cicd.js";
 import { DEV_PIPELINE_STEP } from "../../src/kernel/dev-cicd-types.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
+import type { OpenDevCicdConcern } from "../../src/kernel/types.js";
 import { taskWorktreePath } from "../../src/kernel/worktree/names.js";
-import { task } from "./helpers.js";
 import {
   handleStandardTaskStep,
+  seedCommittedTask,
   seedConcernRaise,
 } from "./dev-cicd-dispatch-helpers.js";
+import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -124,5 +127,196 @@ describe("dev CI/CD concern flaky declared tests gate", () => {
     );
     expect(state.cicdConcern).toBeUndefined();
     expect(state.tasks["dev-blocked"]?.status).toBe("merged");
+  }, 60_000);
+});
+
+const GATE_COMMAND = "bash .factory/tests-gate.sh pkg";
+
+function concern(slug: string, summary: string): OpenDevCicdConcern {
+  return {
+    concernSeq: 1,
+    slug,
+    step: "implement",
+    kind: "flaky",
+    summary,
+    needsArchitect: false,
+  };
+}
+
+describe("dev CI/CD concern flaky runner lookup and fallback", () => {
+  const repos: ReturnType<typeof setupFlowRepo>["repo"][] = [];
+
+  afterEach(() => {
+    for (const repo of repos.splice(0)) cleanupFlowRepo(repo);
+  });
+
+  /** A repo whose `tests` gate script logs its cwd and exits `gateExit`. */
+  async function setup(opts: {
+    runnerExit?: number;
+    gateExit?: number;
+    runnerSleep?: boolean;
+  }) {
+    const flowRepo = setupFlowRepo({
+      gates: [{ id: "tests", command: GATE_COMMAND }],
+    });
+    repos.push(flowRepo.repo);
+    const { repo, goal } = flowRepo;
+    const runnerLog = path.join(repo.dir, "runner.log");
+    const gateLog = path.join(repo.dir, "gate.log");
+    repo.writeFile(
+      ".factory/tests-gate.sh",
+      `echo "$PWD" >> ${JSON.stringify(gateLog)}\necho "gate red" >&2\nexit ${opts.gateExit ?? 0}\n`,
+    );
+    if (opts.runnerExit !== undefined) {
+      repo.writeFile(
+        "pkg/scripts/run-tests.ts",
+        [
+          'import fs from "node:fs";',
+          `fs.appendFileSync(${JSON.stringify(runnerLog)}, JSON.stringify({ cwd: process.cwd(), argv: process.argv.slice(2) }) + "\\n");`,
+          opts.runnerSleep ? "await Bun.sleep(30_000);" : "",
+          `console.error("runner red");`,
+          `process.exit(${opts.runnerExit});`,
+        ].join("\n"),
+      );
+    }
+    repo.writeFile("pkg/test/a.test.ts", "// named by the concern\n");
+    repo.commit("add runner and tests");
+    const runtime = await makeRuntime(repo, goal, {});
+    await seedCommittedTask(repo, runtime, "dev-1");
+    return { repo, runtime, runnerLog, gateLog };
+  }
+
+  const readLines = (file: string): string[] =>
+    fs.existsSync(file) ? fs.readFileSync(file, "utf8").trim().split("\n") : [];
+
+  it("runs the named files through the runner nested at the tests gate's package", async () => {
+    const { runtime, runnerLog, gateLog } = await setup({ runnerExit: 0 });
+    const res = await runDevPipeline(
+      runtime,
+      1,
+      concern("dev-1", "pkg/test/a.test.ts flakes"),
+      [],
+    );
+
+    expect(res.ok).toBe(true);
+    expect(res.outcome).toBe("ok");
+    const runs = readLines(runnerLog).map((line) => JSON.parse(line));
+    expect(runs).toEqual([
+      {
+        cwd: path.join(taskWorktreePath(runtime, "dev-1"), "pkg"),
+        argv: ["test/a.test.ts"],
+      },
+    ]);
+    expect(readLines(gateLog)).toEqual([]);
+  }, 60_000);
+
+  it("re-runs the nested runner once more and routes a persistent red to the architect", async () => {
+    const { runtime, runnerLog } = await setup({ runnerExit: 1 });
+    const res = await runDevPipeline(
+      runtime,
+      1,
+      concern("dev-1", "pkg/test/a.test.ts flakes"),
+      [],
+    );
+
+    expect(res.outcome).toBe("architect design needed");
+    expect(res.record.cicdPipeline?.summary).toContain("still red");
+    expect(readLines(runnerLog)).toHaveLength(2);
+  }, 60_000);
+
+  it("falls back to the declared tests gate when no runner exists", async () => {
+    const { runtime, gateLog } = await setup({ gateExit: 0 });
+    const res = await runDevPipeline(
+      runtime,
+      1,
+      concern("dev-1", "pkg/test/a.test.ts flakes"),
+      [],
+    );
+
+    expect(res.outcome).toBe("ok");
+    expect(res.record.cicdPipeline?.summary).toContain(
+      'declared tests gate "tests"',
+    );
+    expect(readLines(gateLog)).toEqual([taskWorktreePath(runtime, "dev-1")]);
+  }, 60_000);
+
+  it("closes a red advisory fallback gate as red, never green", async () => {
+    const { runtime } = await setup({ gateExit: 1 });
+    for (const gate of runtime.configs.repo.gates) gate.advisory = true;
+    const res = await runDevPipeline(
+      runtime,
+      1,
+      concern("dev-1", "pkg/test/a.test.ts flakes"),
+      [],
+    );
+
+    expect(res.outcome).toBe("architect design needed");
+    const summary = res.record.cicdPipeline?.summary ?? "";
+    expect(summary).toContain("still red");
+    expect(summary).toContain("advisory");
+    expect(summary).not.toContain(": green");
+  }, 60_000);
+
+  it("stops loudly when the repo has neither a runner nor a tests gate", async () => {
+    const flowRepo = setupFlowRepo({});
+    repos.push(flowRepo.repo);
+    const runtime = await makeRuntime(flowRepo.repo, flowRepo.goal, {});
+    await seedCommittedTask(flowRepo.repo, runtime, "dev-1");
+    const res = await runDevPipeline(
+      runtime,
+      1,
+      concern("dev-1", "widget flakes"),
+      [],
+    );
+
+    expect(res.ok).toBe(false);
+    expect(res.error).toContain("repo declares no tests gate");
+  }, 60_000);
+
+  it("stops with an infra error when the raising turn's worktree was removed", async () => {
+    const { runtime } = await setup({ runnerExit: 0 });
+    fs.rmSync(taskWorktreePath(runtime, "dev-1"), {
+      recursive: true,
+      force: true,
+    });
+    const res = await runDevPipeline(
+      runtime,
+      1,
+      concern("dev-1", "pkg/test/a.test.ts flakes"),
+      [],
+    );
+
+    expect(res.ok).toBe(false);
+    expect(res.error).toContain(
+      'raising turn worktree does not exist for "dev-1"',
+    );
+  }, 60_000);
+
+  it("keeps a timed-out re-run loud instead of closing the concern", async () => {
+    const { runtime } = await setup({ runnerExit: 0, runnerSleep: true });
+    runtime.limits.turnMinutes = 0.02;
+    const res = await runDevPipeline(
+      runtime,
+      1,
+      concern("dev-1", "pkg/test/a.test.ts flakes"),
+      [],
+    );
+
+    expect(res.ok).toBe(false);
+    expect(res.error).toContain("timed out");
+  }, 60_000);
+
+  it("keeps an advisory tests gate that cannot run loud", async () => {
+    const { runtime } = await setup({ gateExit: 127 });
+    for (const gate of runtime.configs.repo.gates) gate.advisory = true;
+    const res = await runDevPipeline(
+      runtime,
+      1,
+      concern("dev-1", "pkg/test/a.test.ts flakes"),
+      [],
+    );
+
+    expect(res.ok).toBe(false);
+    expect(res.error).toContain('tests gate "tests" could not run');
   }, 60_000);
 });

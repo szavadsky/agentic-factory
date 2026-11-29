@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import type { Harness, ModelProbe, ModelRef } from "../../src/harness/types.js";
 import { recordedBaseGates } from "../../src/kernel/baseline.js";
@@ -135,7 +136,7 @@ function registerPreFlightPart46(): void {
     // A private TMPDIR stands in for os.tmpdir(): the gate sweeps exactly the
     // prefix this package's own test helper sweeps, and must not reach the
     // worktree it is running in.
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "preflight-gate-tmp-"));
+    const tmp = makeTmp("preflight-gate-tmp-");
     const probePrefix = path.join(tmp, "preflight-probe-");
     const cwdFile = path.join(tmp, "scratch-cwd.txt");
     const repoYaml = [
