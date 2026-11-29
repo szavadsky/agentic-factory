@@ -170,9 +170,14 @@ describe("ensureWorktreeSetup probes git-dir and HEAD^{tree} in one rev-parse", 
   });
 
   it("outside a repo: no marker, setup runs", async () => {
-    const plain = makeTmp("plain-");
-    expect(
-      await ensureWorktreeSetup({ commands: ["true"], cwd: plain }),
-    ).toBeDefined();
+    // gate TMPDIR is the worktree's .cache/gate (inside this repo), /tmp is not.
+    const plain = fs.mkdtempSync("/tmp/plain-");
+    try {
+      expect(
+        await ensureWorktreeSetup({ commands: ["true"], cwd: plain }),
+      ).toBeDefined();
+    } finally {
+      fs.rmSync(plain, { recursive: true, force: true });
+    }
   });
 });
