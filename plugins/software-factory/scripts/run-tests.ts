@@ -12,11 +12,15 @@
  * the run leaves a JSON record of those tests (file, test, retry wall, host
  * load) there for the kernel to read after this process exits.
  *
+ * Each bun test run is its own process group. A worker that outlives its bun
+ * parent is reparented, and with inherited stdio only a group kill reaches it
+ * before the retry run contends with it.
+ *
  * Extra argv forwards to `bun test` and skips the shard split: a focused run
  * names exact files and should not pay for, or silently include, the serial
  * shard.
  */
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -27,6 +31,7 @@ import {
   parseJunit,
   type ParsedJunit,
 } from "../src/core/checks/junit.js";
+import { hostOs } from "../src/core/os/index.js";
 import { GATE_CPUS_ENV } from "../src/kernel/gates-cpus.js";
 
 /**
@@ -167,12 +172,13 @@ const runs: string[][] =
         ]
       : [[`--parallel=${WORKERS}`]];
 const started = performance.now();
+/** The bun test process group running now, if any. */
 let active: ReturnType<typeof spawn> | undefined;
 let interrupted: NodeJS.Signals | undefined;
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => {
     interrupted = signal;
-    active?.kill(signal);
+    if (active?.pid !== undefined) hostOs().killGroup(active.pid, signal);
   });
 }
 
@@ -188,26 +194,43 @@ function testEnv(): Record<string, string | undefined> {
   return env;
 }
 
-function runBun(argv: string[]): Promise<RunResult> {
-  // Each run's report must describe that run, not the previous shard's.
-  fs.rmSync(junitPath, { force: true });
+/**
+ * SIGKILL the run's group so workers reparented from the exited bun cannot
+ * hold the gate open or burn CPU. `killGroup` is best-effort.
+ */
+function killRemainder(pid: number | undefined): void {
+  if (pid === undefined) return;
+  hostOs().killGroup(pid, "SIGKILL");
+}
+
+function spawnBun(
+  argv: string[],
+  reportPath: string,
+  updateTimings: boolean,
+): Promise<RunResult> {
   return new Promise((resolve, reject) => {
     const child = spawn(
       "bun",
       [
         "test",
-        "--timings",
-        timingsPath,
-        "--update-timings",
+        ...(updateTimings
+          ? ["--timings", timingsPath, "--update-timings"]
+          : []),
         "--reporter=junit",
-        `--reporter-outfile=${junitPath}`,
+        `--reporter-outfile=${reportPath}`,
         `--timeout=${TEST_TIMEOUT_MS}`,
         ...argv,
       ],
-      { stdio: "inherit", env: testEnv() },
+      { stdio: "inherit", env: testEnv(), detached: true },
     );
     active = child;
-    child.on("error", reject);
+    child.on("error", (error) => {
+      active = undefined;
+      reject(error);
+    });
+    // Kill at exit, not close, because a worker that outlives bun is reparented
+    // and nothing else signals it once the run ends.
+    child.on("exit", () => killRemainder(child.pid));
     child.on("close", (code, signal) => {
       active = undefined;
       resolve({ code, signal });
@@ -215,21 +238,21 @@ function runBun(argv: string[]): Promise<RunResult> {
   });
 }
 
+function runBun(argv: string[]): Promise<RunResult> {
+  // Each run's report must describe that run, not the previous shard's.
+  fs.rmSync(junitPath, { force: true });
+  return spawnBun(argv, junitPath, true);
+}
+
 /** The report the one retry wrote, so a flake that passed no longer reads red. */
-function rerunRed(red: readonly string[]): number | null {
+async function rerunRed(red: readonly string[]): Promise<number | null> {
   fs.rmSync(retryJunitPath, { force: true });
-  return spawnSync(
-    "bun",
-    [
-      "test",
-      "--reporter=junit",
-      `--reporter-outfile=${retryJunitPath}`,
-      `--timeout=${TEST_TIMEOUT_MS}`,
-      `--parallel=${WORKERS}`,
-      ...red,
-    ],
-    { stdio: "inherit", env: testEnv() },
-  ).status;
+  const result = await spawnBun(
+    [`--parallel=${WORKERS}`, ...red],
+    retryJunitPath,
+    false,
+  );
+  return result.signal === null ? result.code : null;
 }
 
 try {
@@ -240,12 +263,12 @@ try {
     if (result.signal !== null || result.code !== 0) {
       const sweepReport = readJunitReport();
       const red = failedFiles(sweepReport);
-      if (red.length > 0) {
+      if (red.length > 0 && interrupted === undefined) {
         console.log(
           `tests gate: run red; re-running ${red.length} failed file(s) once: ${red.join(", ")}`,
         );
         const retryStarted = performance.now();
-        const retryStatus = rerunRed(red);
+        const retryStatus = await rerunRed(red);
         const retryWall = (performance.now() - retryStarted) / 1000;
         if (fs.existsSync(retryJunitPath)) {
           try {
@@ -276,10 +299,10 @@ try {
           failed = true;
           break;
         }
-      } else if (result.code !== 0) {
+      } else if (interrupted !== undefined || result.code !== 0) {
         // Crash detected: report files in this batch as crashed
         for (const file of argv.filter((a) => a.endsWith(".test.ts"))) {
-          console.error(`${file}: worker exit ${result.code}`);
+          console.error(`${file}: worker exit ${result.code ?? result.signal}`);
         }
         failed = true;
         break;

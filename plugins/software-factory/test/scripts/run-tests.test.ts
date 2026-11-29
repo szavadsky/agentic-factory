@@ -1,10 +1,16 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseJunit } from "../../src/core/checks/junit.js";
 import { writeBunShim } from "../helpers/bun-shim.js";
+import {
+  killPids,
+  readPids,
+  waitDead,
+  waitForPids,
+} from "../helpers/process.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 const RUNNER = path.resolve(import.meta.dir, "../../scripts/run-tests.ts");
@@ -17,20 +23,28 @@ interface Run {
   output: string;
 }
 
+/**
+ * Runner cases set the gate knobs explicitly. Strip inherited values so an
+ * ambient environment cannot change what a case observes. The factory gate
+ * sets the report variable for the outer runner; a nested runner must not
+ * inherit it, or the outer report is overwritten.
+ */
+function runnerEnv(env: Record<string, string> = {}): NodeJS.ProcessEnv {
+  const result = { ...process.env };
+  delete result.FACTORY_JUNIT_PATH;
+  delete result.FACTORY_GATE_CPUS;
+  return { ...result, ...env };
+}
+
 function run(
   cwd: string,
   patterns: string[],
   env: Record<string, string> = {},
 ): Run {
-  // The factory gate sets the report variable for the outer runner; a nested
-  // runner must not inherit it or the outer gate's report is overwritten.
-  const baseEnv = { ...process.env };
-  delete baseEnv.FACTORY_JUNIT_PATH;
-  delete baseEnv.FACTORY_GATE_CPUS;
   const result = spawnSync(process.execPath, [RUNNER, ...patterns], {
     cwd,
     encoding: "utf8",
-    env: { ...baseEnv, ...env },
+    env: runnerEnv(env),
   });
   const stdout = result.stdout ?? "";
   const stderr = result.stderr ?? "";
@@ -374,4 +388,84 @@ describe("tests gate worker share", () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+});
+
+/**
+ * The bun processes the runner spawns are their own group leaders; the shim
+ * can leave a worker behind that outlives its bun parent and ignores signals.
+ */
+describe("tests gate process tree", () => {
+  const processEnv = (dir: string): Record<string, string> => ({
+    PATH: `${dir}${path.delimiter}${process.env.PATH ?? ""}`,
+    SHIM_LOG: path.join(dir, "calls.log"),
+    FACTORY_JUNIT_PATH: path.join(dir, "junit.xml"),
+  });
+
+  it("kills the sweep's and the retry's lingering workers before returning", async () => {
+    const dir = makeTmp("run-tests-linger-");
+    const pidsFile = path.join(dir, "lingering.pids");
+    try {
+      writeBunShim(dir);
+      const result = run(dir, ["fake.test.ts"], {
+        ...processEnv(dir),
+        SHIM_LINGER: pidsFile,
+      });
+      // The shim answers the sweep red and the retry green, so there is one
+      // reparented worker from each run to kill before the runner returns.
+      expect(result.code).toBe(0);
+      expect(result.output).toContain("re-running 1 failed file(s) once");
+      const pids = readPids(pidsFile);
+      expect(pids).toHaveLength(2);
+      expect(await waitDead(pids)).toEqual([]);
+    } finally {
+      killPids(readPids(pidsFile));
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 15_000);
+
+  it("kills the sweep's subtree on SIGTERM and reports the child's signal", async () => {
+    const dir = makeTmp("run-tests-abort-");
+    const pidsFile = path.join(dir, "lingering.pids");
+    try {
+      writeBunShim(dir);
+      const runner = spawn(process.execPath, [RUNNER, "fake.test.ts"], {
+        cwd: dir,
+        env: runnerEnv({
+          ...processEnv(dir),
+          SHIM_LINGER: pidsFile,
+          SHIM_HOLD: "1",
+        }),
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      try {
+        let stderr = "";
+        runner.stdout.resume();
+        runner.stderr.setEncoding("utf8");
+        runner.stderr.on("data", (chunk: string) => {
+          stderr += chunk;
+        });
+        const pids = await waitForPids(pidsFile);
+        runner.kill("SIGTERM");
+        const code = await new Promise<number | null>((resolve) => {
+          runner.on("close", (exitCode) => resolve(exitCode));
+        });
+        expect(code).toBe(1);
+        expect(stderr).toContain("fake.test.ts: worker exit SIGTERM");
+        // The cancelled sweep must not start the retry.
+        const calls = fs
+          .readFileSync(path.join(dir, "calls.log"), "utf8")
+          .trim()
+          .split("\n");
+        expect(calls).toHaveLength(1);
+        expect(await waitDead(pids)).toEqual([]);
+      } finally {
+        if (runner.exitCode === null && runner.signalCode === null) {
+          runner.kill("SIGKILL");
+        }
+        killPids(readPids(pidsFile));
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 15_000);
 });

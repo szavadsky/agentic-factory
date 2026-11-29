@@ -197,7 +197,9 @@ function findSessionTier(
 /**
  * Selects live tiers for a turn: drops quota-exhausted pools first, then skips
  * tiers latched by non-quota failures in this launch (keeping at least one live
- * tier), and on a resumed round starts on the tier whose harness owns `session`.
+ * tier), and on a resumed round starts on the tier whose harness owns `session`
+ * — unless an earlier unlatched leg is live: a session recorded on a fallback
+ * leg returns to it, so a transient failure never pins the session there.
  */
 function selectChainTiers(
   runtime: KernelRuntime,
@@ -213,7 +215,13 @@ function selectChainTiers(
   if (!session) return { tiers: live, exhausted: false };
   const inLive = findSessionTier(live, session);
   if (inLive !== undefined) {
-    return { tiers: live.slice(live.indexOf(inLive)), exhausted: false };
+    const start = unlatched.find(
+      (tier) => chain.indexOf(tier) < chain.indexOf(inLive),
+    );
+    return {
+      tiers: live.slice(live.indexOf(start ?? inLive)),
+      exhausted: false,
+    };
   }
   const inAvailable = findSessionTier(available, session);
   if (inAvailable === undefined) return { tiers: live, exhausted: false };

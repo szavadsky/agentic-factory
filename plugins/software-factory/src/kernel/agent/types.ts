@@ -64,6 +64,8 @@ export interface AgentTurnSpec {
   /** Review steps only: the last call refuses a `changes` verdict. */
   lastCall?: boolean;
   session?: SessionRef;
+  /** A prior session the turn could not resume, so it starts fresh and its ask carries the resume fragment. */
+  droppedSession?: SessionRef;
   timeouts?: { idleMs: number; wallMs: number };
   /** Outcome reminders after the first attempt; defaults to process `reminders`. */
   repairTurns?: number;
