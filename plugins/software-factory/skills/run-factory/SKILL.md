@@ -110,6 +110,9 @@ bun bin/factory.ts status --repo "$REPO" --goal demo --json
 - A steer whose file starts with `urgent: true` frontmatter is not answered by
   the PM: dispatch stops starting new work, in-flight tasks finish, and the next
   consult reads it as `[urgent]`.
+- A steer with `at: boundary` frontmatter, or words asking to wait for the
+  boundary, is held unprocessed until the next consult: no drain and no PM
+  turn.
 - Failed turn: open its `<recordsRoot>/<goal>/<n>-…/` directory
   (`started.yaml`, `end.yaml`, `outcome.yaml`, with `<recordsRoot>` defaulting
   to `<worktreeRoot>/.records`) and `<recordsRoot>/<goal>/logs/run-<launch>.log`

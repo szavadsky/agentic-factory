@@ -1,6 +1,6 @@
 /** The steers one PM turn answers, including any injected while it ran. */
 import type { LiveAgents } from "../../../harness/types.js";
-import type { Steer } from "../../mailbox.js";
+import { isBoundarySteer, type Steer } from "../../mailbox.js";
 import type { PromptLibrary } from "../../prompts.js";
 import type { LiveSteerSessions } from "../../sessions.js";
 import { steerInjectionNote } from "../prompts.js";
@@ -60,14 +60,16 @@ export class SteerClaim {
   }
 
   /**
-   * Claims only a steer this scope owns: a refused injection stays queued and
-   * the watch wakes the loop for that steer's own PM turn.
+   * Claims only a routable steer this scope owns: urgent steers drain the
+   * iteration, boundary steers wait for the next consult, and a foreign steer
+   * stays queued for its own PM turn.
    */
   private async inject(
     steerSession: (message: string) => Promise<void>,
     steer: Steer,
   ): Promise<boolean> {
     if (this.steers.has(steer.id)) return true;
+    if (steer.urgent || isBoundarySteer(steer)) return false;
     if (!this.owns(steer)) return false;
     await steerSession(steerInjectionNote(this.prompts, steer));
     this.steers.set(steer.id, steer);

@@ -28,13 +28,15 @@ const STEER_FRONTMATTER =
   /^---\r?\n([\s\S]*?)\r?\n---[ \t]*(?:\r?\n|$)([\s\S]*)$/;
 
 /**
- * A steer is free text; its only script-level metadata is the urgency flag and
- * the epic scope in optional leading frontmatter. Malformed YAML is not
- * metadata: the file is read as plain text so a bad header can never wedge the
- * inbox. A header with neither recognized key is prose too.
+ * A steer is free text; its only script-level metadata is the urgency flag,
+ * the boundary hold (`at: boundary`), and the epic scope in optional leading
+ * frontmatter. Malformed YAML is not metadata: the file is read as plain text
+ * so a bad header can never wedge the inbox. A header with no recognized key is
+ * prose too.
  */
 function parseSteerText(raw: string): {
   urgent: boolean;
+  at?: "boundary";
   epic?: string;
   text: string;
 } {
@@ -51,20 +53,43 @@ function parseSteerText(raw: string): {
   if (typeof meta !== "object" || meta === null || Array.isArray(meta)) {
     return { urgent: false, text: raw };
   }
-  const record = meta as { urgent?: unknown; epic?: unknown };
+  const record = meta as { urgent?: unknown; epic?: unknown; at?: unknown };
   const urgent = typeof record.urgent === "boolean" ? record.urgent : undefined;
   const epic =
     typeof record.epic === "string" && record.epic.trim() !== ""
       ? record.epic.trim()
       : undefined;
-  if (urgent === undefined && epic === undefined) {
+  const at =
+    typeof record.at === "string" &&
+    record.at.trim().toLowerCase() === "boundary"
+      ? ("boundary" as const)
+      : undefined;
+  if (urgent === undefined && epic === undefined && at === undefined) {
     return { urgent: false, text: raw };
   }
   return {
     urgent: urgent ?? false,
+    ...(at ? { at } : {}),
     ...(epic ? { epic } : {}),
     text: match[2] ?? "",
   };
+}
+
+const BOUNDARY_WAIT_PHRASES = [
+  /\b(?:wait|hold|defer|leave|save)\s+(?:this\s+|it\s+)?(?:for|until|till|to)\s+(?:the\s+)?(?:next\s+)?(?:architect\s+)?(?:boundary|consult)\b/i,
+  /\b(?:until|till)\s+(?:the\s+)?(?:next\s+)?(?:architect\s+)?(?:boundary|consult)\b/i,
+  /\bat\s+(?:the\s+)?next\s+(?:architect\s+)?(?:boundary|consult)\b/i,
+  /\b(?:evaluate|assess|revisit|consider|address|handle|triage|decide|review)\s+(?:this\s+|it\s+)?at\s+(?:the\s+)?(?:next\s+)?(?:architect\s+)?boundary\b/i,
+];
+
+/**
+ * True when a steer asks to wait for the next consult, either via `at:
+ * boundary` frontmatter or explicitly in its words. Held unprocessed in the
+ * inbox until the next consult.
+ */
+export function isBoundarySteer(steer: Pick<Steer, "at" | "text">): boolean {
+  if (steer.at === "boundary") return true;
+  return BOUNDARY_WAIT_PHRASES.some((pattern) => pattern.test(steer.text));
 }
 
 function hashSuffix(hash: string): string {
@@ -128,6 +153,7 @@ export async function scanInbox(
       text: parsed.text,
       hash,
       urgent: parsed.urgent,
+      ...(parsed.at ? { at: parsed.at } : {}),
       ...(parsed.epic ? { epic: parsed.epic } : {}),
     };
     if (seen.has(file)) {

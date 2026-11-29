@@ -447,7 +447,7 @@ Output is YAML; --json prints a JSON array. Exit: 0 printed, 1 error.`,
     positionals: "<file | ->",
     description: `Atomically drops the file (or stdin) into mailbox/inbox. The architect reads it
 at the next iteration boundary and answers in mailbox/outbox. A leading
-\`urgent: true\` frontmatter block ends the current iteration early instead.`,
+\`urgent: true\` frontmatter block ends the current iteration early instead; \`at: boundary\` (or asking to wait for the boundary) holds it unprocessed until the next consult.`,
   },
   {
     name: "validate",

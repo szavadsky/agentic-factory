@@ -48,6 +48,7 @@ import {
   collectSteerRoutes,
   formatPmAnswers,
   type Hold,
+  isBoundarySteer,
   readHolds,
   type Steer,
   scanInbox,
@@ -137,19 +138,18 @@ function presentedSteers(records: ConsultContext["records"]): Set<string> {
  * still shows the steer; a route that fails leaves it for the architect.
  * Before the first plan there is no PM turn: the steer goes to the architect.
  *
- * A steer an earlier boundary already presented is left alone: the PM has had
- * its one chance and the architect is the owner's consumer. An urgent steer is
- * the owner's exception, exactly as dispatch treats it: no PM turn.
+ * A steer an earlier boundary already presented, an urgent steer, or a boundary
+ * steer (`at: boundary` or asking to wait) is left for the architect: no PM turn.
  */
 export async function routeUnroutedSteers(
   context: ConsultContext,
 ): Promise<void> {
   const routed = collectSteerRoutes(context.records);
   const presented = presentedSteers(context.records);
-  const claim = context.steers.filter(
-    (steer) =>
-      !steer.urgent && !routed.has(steer.id) && !presented.has(steer.id),
-  );
+  const claim = context.steers.filter((s) => {
+    const wait = s.urgent || isBoundarySteer(s);
+    return !wait && !routed.has(s.id) && !presented.has(s.id);
+  });
   if (claim.length === 0) return;
   await runBoundaryTurn(
     context.runtime,

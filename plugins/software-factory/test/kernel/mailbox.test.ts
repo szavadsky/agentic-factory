@@ -7,6 +7,7 @@ import {
   formatSteers,
   formatSteerTurn,
   holdsDir,
+  isBoundarySteer,
   markProcessed,
   postSteer,
   readHolds,
@@ -35,6 +36,7 @@ describe("mailbox", () => {
   registerMailboxPart6();
   registerMailboxPart7();
   registerMailboxPart8();
+  registerMailboxPart9();
 });
 
 function registerMailboxPart1(): void {
@@ -292,5 +294,59 @@ function registerMailboxPart8(): void {
     expect(responses.get('we"ird')).toBe("quoted too");
     // The longest id wins: "a:b: split it" answers a:b, not a.
     expect(responses.get("a")).toBe("wrong split for a:b must not win");
+  });
+}
+
+function registerMailboxPart9(): void {
+  it("parses at: boundary frontmatter and identifies boundary-wait prose without false positives", async () => {
+    const { root, store } = await setup();
+    try {
+      await postSteer(
+        store,
+        "s-fm",
+        "---\nat: boundary\nepic: auth\n---\nRe-plan the auth split.",
+      );
+      await postSteer(store, "s-invalid", "---\nat: later\n---\nBody");
+      await postSteer(
+        store,
+        "s-words-1",
+        "Wait for the boundary before changing beta.",
+      );
+      await postSteer(
+        store,
+        "s-words-2",
+        "Evaluate at the next boundary: update INTENT.",
+      );
+      await postSteer(
+        store,
+        "s-words-3",
+        "Do not touch tasks until the next consult.",
+      );
+      await postSteer(
+        store,
+        "s-code-1",
+        "Validate inputs at the boundary of the parser.",
+      );
+      await postSteer(store, "s-code-2", "Keep alpha unmerged until I answer.");
+
+      const steers = new Map(
+        (await scanInbox(store, { settleMs: 0 })).map((s) => [s.id, s]),
+      );
+      expect(steers.get("s-fm")?.at).toBe("boundary");
+      expect(steers.get("s-fm")?.epic).toBe("auth");
+      expect(steers.get("s-fm")?.text).toBe("Re-plan the auth split.\n");
+      expect(steers.get("s-invalid")?.at).toBeUndefined();
+      expect(steers.get("s-invalid")?.text).toBe("---\nat: later\n---\nBody\n");
+
+      expect(isBoundarySteer(steers.get("s-fm")!)).toBe(true);
+      expect(isBoundarySteer(steers.get("s-words-1")!)).toBe(true);
+      expect(isBoundarySteer(steers.get("s-words-2")!)).toBe(true);
+      expect(isBoundarySteer(steers.get("s-words-3")!)).toBe(true);
+      expect(isBoundarySteer(steers.get("s-invalid")!)).toBe(false);
+      expect(isBoundarySteer(steers.get("s-code-1")!)).toBe(false);
+      expect(isBoundarySteer(steers.get("s-code-2")!)).toBe(false);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 }

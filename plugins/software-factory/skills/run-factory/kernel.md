@@ -287,6 +287,8 @@ is not answered by the PM. Dispatch stops starting new work, in-flight tasks
 finish, and the next iteration's architect consult reads the steer with the flag
 shown as `[urgent]`. The frontmatter block is not part of the steer text.
 
+A steer with `at: boundary` frontmatter (or prose asking to wait for the boundary) is held unprocessed until the next architect consult without draining dispatch or triggering a PM turn.
+
 A steer whose frontmatter names `epic: <name>` belongs to that epic: only its
 epic's PM routes it, only its epic's architect reads it, and the top PM and
 architect never see it. The epic must be active in the architect register; a

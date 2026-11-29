@@ -313,6 +313,20 @@ async function refreshedBoundaryView(
   };
 }
 
+/** Starts a drain and ends the wave if an urgent steer arrived during wave-end turns. */
+async function drainOnUrgent(
+  state: DispatchState,
+  turns: number,
+): Promise<DispatchResult | undefined> {
+  if (state.cancelled || state.infra.size > 0) return undefined;
+  const urgent = (await scanInbox(state.runtime.store, { settleMs: 0 })).find(
+    (steer) => steer.urgent,
+  );
+  if (!urgent) return undefined;
+  state.drain ??= makeCause("steer", `${urgent.id} marked urgent`);
+  return drainedResult(state, turns);
+}
+
 function infraStopResult(state: DispatchState, turns: number): DispatchResult {
   const causes = [...state.infra.entries()].map(
     ([slug, fault]) => `${slug}: ${fault.cause}`,
@@ -381,12 +395,16 @@ async function runRecoveryStages(
   }
   const stall = await runStallStage(state);
   if (stall !== undefined) return stall;
+  const urgentAfterStall = await drainOnUrgent(state, await freshTurns(state));
+  if (urgentAfterStall !== undefined) return urgentAfterStall;
   if (!snapshot.cicdConcern) {
     const kept = await runKeptLandStage(state);
     if (kept !== undefined) return kept;
     const planCheck = await runPlanCheckStage(state);
     if (planCheck !== undefined) return planCheck;
   }
+  const urgentAfterWave = await drainOnUrgent(state, await freshTurns(state));
+  if (urgentAfterWave !== undefined) return urgentAfterWave;
   return undefined;
 }
 
