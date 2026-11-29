@@ -32,6 +32,8 @@ export interface ParsedArgs {
   role?: string;
   /** `factory records --cause <kind>`: the record cause kind. */
   cause?: string;
+  /** `factory since --since <seq|timestamp>`: the window's inclusive bound. */
+  since?: string;
   /** Output directory for `factory schemas`. */
   out?: string;
   /** `--yaml`: print the status snapshot as YAML. */

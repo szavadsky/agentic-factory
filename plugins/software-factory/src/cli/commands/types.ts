@@ -3,6 +3,7 @@
 import type { PinGate } from "../../kernel/preflight/types.js";
 import type { PriceSource } from "../../kernel/openrouter.js";
 import type { ProcessConfig, State } from "../../kernel/types.js";
+import type { SinceReport } from "../../kernel/since-types.js";
 
 export interface InitResult {
   goalDir: string;
@@ -37,6 +38,19 @@ export interface StatusOptions {
   yaml?: boolean;
   /** Price cache and fetcher for a snapshot derived before the kernel ever ran. */
   priceSource?: PriceSource;
+}
+
+/** `factory since` options; `since` is a record seq or an ISO timestamp. */
+export interface SinceOptions {
+  since?: string;
+  /** Run config naming the live roots; defaults to the repo's run layer. */
+  runConfig?: string;
+}
+
+/** `factory since` result: the report derived from the goal's records. */
+export interface SinceResult {
+  goal: string;
+  report: SinceReport;
 }
 
 export type SteerSource = { text: string; source: string };

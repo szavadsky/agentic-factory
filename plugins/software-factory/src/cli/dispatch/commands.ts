@@ -21,6 +21,7 @@ import {
 } from "../../kernel/prompt-dry-run.js";
 import { writePromptVariables } from "../../kernel/prompt-vars.js";
 import { writeKernelSchemas } from "../../kernel/schemas.js";
+import { renderSince } from "../../kernel/since-render.js";
 import { collectGoalStats } from "../../kernel/stats.js";
 import type { GoalStats } from "../../kernel/stats-types.js";
 import { createArtifactStore } from "../../kernel/store-backend.js";
@@ -28,6 +29,7 @@ import {
   initGoal,
   queryRecords,
   readSteerSource,
+  sinceGoal,
   statusGoal,
   steerGoal,
   validateFile,
@@ -284,6 +286,21 @@ async function recordsCommand(parsed: ParsedArgs): Promise<number> {
   return 0;
 }
 
+/** `since`: print what happened in the goal after a record or instant. */
+async function sinceCommand(parsed: ParsedArgs): Promise<number> {
+  if (!parsed.goal) throw new Error("since requires --goal <name>");
+  const { report } = await sinceGoal(parsed.repo, parsed.goal, {
+    since: parsed.since,
+    runConfig: parsed.runConfig,
+  });
+  logger.info(
+    parsed.json
+      ? JSON.stringify(report, null, 2)
+      : renderSince(report).trimEnd(),
+  );
+  return 0;
+}
+
 async function steerCommand(parsed: ParsedArgs): Promise<number> {
   if (!parsed.goal) throw new Error("steer requires --goal <name>");
   if (!parsed.file)
@@ -363,6 +380,7 @@ const COMMANDS: Record<string, CommandHandler> = {
   stats: statsCommand,
   clean: cleanCommand,
   records: recordsCommand,
+  since: sinceCommand,
   steer: steerCommand,
   validate: validateCommand,
   variables: variablesCommand,

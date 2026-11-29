@@ -203,6 +203,19 @@ const cause: ValueOptionSpec = {
   },
 };
 
+const since: ValueOptionSpec = {
+  type: "string",
+  flag: "--since",
+  value: "<seq|timestamp>",
+  description:
+    "Window bound for `since`: a record seq or ISO timestamp, included",
+  apply: (result, value) => {
+    if (!value.trim())
+      throw new Error("--since requires a record seq or timestamp");
+    result.since = value;
+  },
+};
+
 const out: ValueOptionSpec = {
   type: "string",
   flag: "--out",
@@ -312,6 +325,7 @@ export const OPTIONS: readonly OptionSpec[] = [
   step,
   role,
   cause,
+  since,
   out,
   yaml,
   logLevel,
@@ -434,6 +448,18 @@ as does a worktree with uncommitted work. Refuses while the goal is running.`,
 that started but has not ended. --step filters by step id, --role by the step's
 current configured prompt role, --cause by the typed cause kind and --iteration by iteration.
 Output is YAML; --json prints a JSON array. Exit: 0 printed, 1 error.`,
+  },
+  {
+    name: "since",
+    summary: "Show what happened in a goal after a record or instant",
+    options: [
+      { option: repo, required: true },
+      { option: goal, required: true },
+      { option: since, required: true },
+      { option: runConfig },
+      { option: json },
+    ],
+    description: `Prints tasks first touched, concerns raised, rework done (r2+ implement rounds, QA findings, failed-then-green checks/merges, base advances) and merges, parks, finishes and cancels after --since, a record seq (02750) or ISO timestamp; the bound is included. --json prints the same report as JSON. Exit: 0 printed, 1 error.`,
   },
   {
     name: "steer",
