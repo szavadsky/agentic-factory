@@ -3,12 +3,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import yaml from "yaml";
+import { COMMANDS, OPTIONS } from "../../src/cli/dispatch/spec.js";
 import {
   COMMAND_NAMES,
   dispatch,
   parseCliArgs,
 } from "../../src/cli/dispatch.js";
-import { COMMANDS, OPTIONS } from "../../src/cli/dispatch/spec.js";
 import {
   acquireRunLock,
   getRunLockPath,
@@ -17,6 +17,7 @@ import {
 } from "../../src/cli/lock.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import { testPriceSource } from "../helpers/price-source.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 
 function conflictingBaseRepo(): TmpRepo {
@@ -299,7 +300,7 @@ describe("Run lock", () => {
   const state: RunLockRepo = { repo: "" };
 
   beforeEach(() => {
-    state.repo = fs.mkdtempSync(path.join(os.tmpdir(), "factory-lock-"));
+    state.repo = makeTmp("factory-lock-");
   });
 
   afterEach(() => {

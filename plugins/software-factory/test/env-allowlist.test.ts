@@ -1,6 +1,5 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { createRealModelCatalog } from "../src/cli/harnesses.js";
 import { childEnv } from "../src/core/env.js";
@@ -9,6 +8,7 @@ import type { AcpxConfig } from "../src/harness/acpx/config.js";
 import { AcpxHarness } from "../src/harness/acpx/harness.js";
 import { OmpRpc } from "../src/harness/omp/rpc.js";
 import { createAcpxStub } from "./harness/acpx-stub.js";
+import { makeTmp } from "./helpers/tmp.js";
 
 /** Planted in the factory's own environment; no child may inherit it unasked. */
 const PLANTED = "FACTORY_PLANTED_SECRET";
@@ -142,7 +142,7 @@ function spawnedChildEnvironmentsPart1() {
 
 function spawnedChildEnvironmentsPart2() {
   it("OmpRpc spawns with only the allowlisted environment", async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "env-allowlist-omp-"));
+    const dir = makeTmp("env-allowlist-omp-");
     const envFile = path.join(dir, "env.json");
     process.env[PLANTED] = "s3cret";
     try {
@@ -164,9 +164,7 @@ function spawnedChildEnvironmentsPart2() {
 
 function spawnedChildEnvironmentsPart3() {
   it("the omp model catalog probe inherits the configured allowlist", async () => {
-    const dir = fs.mkdtempSync(
-      path.join(os.tmpdir(), "env-allowlist-catalog-"),
-    );
+    const dir = makeTmp("env-allowlist-catalog-");
     const envFile = path.join(dir, "env.json");
     const unshared = "FACTORY_PLANTED_UNSHARED";
     process.env[PLANTED] = "s3cret";
@@ -192,7 +190,7 @@ function spawnedChildEnvironmentsPart3() {
 
 function spawnedChildEnvironmentsPart4() {
   it("AcpxHarness's prompt child inherits only the allowlisted environment", async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "env-allowlist-acpx-"));
+    const dir = makeTmp("env-allowlist-acpx-");
     const envFile = path.join(dir, "env.json");
     const stub = createAcpxStub({ envFile });
     const harness = new AcpxHarness({
@@ -225,7 +223,7 @@ function spawnedChildEnvironmentsPart4() {
 
 function spawnedChildEnvironmentsPart5() {
   it("AcpxHarness's prompt child inherits a name the config allows", async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "env-allowlist-acpx-"));
+    const dir = makeTmp("env-allowlist-acpx-");
     const envFile = path.join(dir, "env.json");
     const stub = createAcpxStub({ envFile });
     const harness = new AcpxHarness({

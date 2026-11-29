@@ -1,10 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import { readYaml } from "../../src/core/records/io.js";
 import { ompOverlay, writeOmpOverlay } from "../../src/harness/omp/overlay.js";
 import { OmpRuntime } from "../../src/harness/omp/runtime.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 const POLICY = {
   defaultThinkingLevel: "low",
@@ -93,7 +92,7 @@ function ompOverlayPart2() {
   });
 
   it("writes a content-addressed overlay under the session store", async () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "omp-overlay-"));
+    const tmp = makeTmp("omp-overlay-");
     try {
       const opts = {
         retention: "short" as const,
@@ -110,7 +109,7 @@ function ompOverlayPart2() {
   });
 
   it("writes the runtime's harness options", async () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "omp-overlay-"));
+    const tmp = makeTmp("omp-overlay-");
     try {
       const runtime = new OmpRuntime({
         retention: "short",
@@ -131,7 +130,7 @@ function ompOverlayPart2() {
 
 function ompOverlayPart3() {
   it("writes cacheRetention short when the run config declares short", async () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "omp-overlay-"));
+    const tmp = makeTmp("omp-overlay-");
     try {
       const runtime = new OmpRuntime({ retention: "short", sessionDir: tmp });
       const overlayPath = await runtime.overlay();
@@ -145,7 +144,7 @@ function ompOverlayPart3() {
   });
 
   it("writes cacheRetention long from a runtime built with long", async () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "omp-overlay-"));
+    const tmp = makeTmp("omp-overlay-");
     try {
       const runtime = new OmpRuntime({ sessionDir: tmp, retention: "long" });
       const overlayPath = await runtime.overlay();

@@ -1,12 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { createRealHarnesses } from "../../src/cli/harnesses.js";
 import { OmpHarness } from "../../src/harness/omp/harness.js";
 import { turnLspConfigPath } from "../../src/harness/omp/lsp.js";
 import { writeArtifactLsp } from "../../src/kernel/artifact-lsp.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 const FAKE_OMP = `#!/usr/bin/env bun
 const fs = require("node:fs");
@@ -57,7 +57,7 @@ function fixture(lspConfig?: string): {
   argvFile: string;
   cleanup: () => void;
 } {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "omp-lsp-"));
+  const dir = makeTmp("omp-lsp-");
   const binary = path.join(dir, "fake-omp.js");
   fs.writeFileSync(binary, FAKE_OMP, { mode: 0o755 });
   const argvFile = path.join(dir, "argv.jsonl");
@@ -299,7 +299,7 @@ function ompArtifactLSPSession() {
   it.skipIf(!Bun.which("yaml-language-server"))(
     "validates a broken outcome.yaml with the generated artifact LSP config through an omp session",
     async () => {
-      const root = fs.mkdtempSync(path.join(os.tmpdir(), "omp-lsp-session-"));
+      const root = makeTmp("omp-lsp-session-");
       const goalDir = path.join(root, "goal");
       const recordDir = path.join(goalDir, "records", "r1");
       fs.mkdirSync(recordDir, { recursive: true });
@@ -341,7 +341,7 @@ function ompArtifactLSPSession() {
 
 function ompArtifactLSPPart1() {
   it("installs the config into the turn cwd and drops --no-lsp", async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "omp-lsp-src-"));
+    const dir = makeTmp("omp-lsp-src-");
     const config = path.join(dir, "lsp.json");
     const content =
       '{"servers":{"factory":{"command":"yaml-language-server"}}}\n';

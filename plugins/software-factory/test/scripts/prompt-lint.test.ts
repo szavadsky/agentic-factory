@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { duplicateHelperProblems } from "../../scripts/duplicate-helpers.js";
 import { MANIFEST } from "../../scripts/plugin-manifest.js";
 import { promptProblems } from "../../scripts/prompt-lint.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 const PACKAGE = path.join(import.meta.dir, "..", "..");
 const LINT_GATE = path.join(PACKAGE, "scripts", "lint.ts");
@@ -43,7 +43,7 @@ function reference(...names: string[]): void {
 }
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), "prompt-lint-test-"));
+  root = makeTmp("prompt-lint-test-");
 });
 
 afterEach(() => {

@@ -1,15 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { promptProseProblems } from "../../scripts/prompt-prose-lint.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 const PACKAGE_ROOT = path.resolve(import.meta.dir, "../..");
 
 let root: string;
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-prompt-prose-lint-"));
+  root = makeTmp("factory-prompt-prose-lint-");
 });
 
 afterEach(() => {

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { dispatch } from "../../src/cli/dispatch.js";
 import { renderPromptVariables } from "../../src/kernel/prompt-vars.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 async function runVariables(args: string[]): Promise<{
   code: number;
@@ -31,7 +31,7 @@ async function runVariables(args: string[]): Promise<{
 
 describe("factory variables", () => {
   it("writes the reference the prompt tests compare", async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-variables-"));
+    const root = makeTmp("factory-variables-");
     try {
       const out = path.join(root, "prompts", "VARIABLES.md");
       fs.mkdirSync(path.dirname(out), { recursive: true });

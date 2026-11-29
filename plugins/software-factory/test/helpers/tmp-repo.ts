@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { removeAtFileEnd } from "../setup/tmp-cleanup.js";
+import { tmpBase } from "./tmp.js";
 
 export interface TmpRepo {
   dir: string;
@@ -195,20 +196,12 @@ export function createTmpRepo(options?: {
   /** Create the repo at this fresh directory instead of a new temp dir. */
   dir?: string;
 }): TmpRepo {
-  // Normalize the tmp base: os.tmpdir() inherits TMPDIR, and head-guard path
-  // math breaks when TMPDIR sits under `/.factory-runtime`. Fall back to /tmp
-  // whenever the inherited dir looks factory-owned or is missing.
-  const rawTmp = os.tmpdir() ?? "";
-  const baseTmp =
-    rawTmp && fs.existsSync(rawTmp) && !rawTmp.includes(".factory")
-      ? rawTmp
-      : "/tmp";
   let dir: string;
   if (options?.dir) {
     dir = path.resolve(options.dir);
     fs.mkdirSync(dir, { recursive: true });
   } else {
-    dir = fs.mkdtempSync(path.join(baseTmp, "factory-test-repo-"));
+    dir = fs.mkdtempSync(path.join(tmpBase(), "factory-test-repo-"));
   }
   const worktrees: string[] = [];
   const runGit = makeGitRunner(dir);

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { probeOmpAuth } from "../../src/harness/omp/auth.js";
 import { OmpRuntime } from "../../src/harness/omp/runtime.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 const MODELS = JSON.stringify({
   models: [
@@ -42,7 +42,7 @@ interface Stub {
 }
 
 function stubRuntime(): Stub {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "omp-auth-"));
+  const root = makeTmp("omp-auth-");
   const binary = path.join(root, "omp");
   fs.writeFileSync(binary, STUB, { mode: 0o755 });
   const sessionDir = path.join(root, "sessions");

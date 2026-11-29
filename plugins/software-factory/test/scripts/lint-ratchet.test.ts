@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
-import { GATE_OUTPUT_CAP } from "../../src/kernel/gates.js";
 import { interfaceLintProblems } from "../../scripts/interface-lint.js";
 import { MANIFEST } from "../../scripts/plugin-manifest.js";
+import { GATE_OUTPUT_CAP } from "../../src/kernel/gates.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 const PACKAGE = path.join(import.meta.dir, "..", "..");
 const BIOME = path.join(PACKAGE, "node_modules", ".bin", "biome");
@@ -14,7 +14,7 @@ const LINT_GATE = path.join(PACKAGE, "scripts", "lint.ts");
 const SIZE_CHECK = path.join(PACKAGE, "scripts", "check-file-size.ts");
 
 function lintInTempConfig(relPath: string, source: string) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lint-ratchet-"));
+  const dir = makeTmp("lint-ratchet-");
   try {
     fs.copyFileSync(BIOME_CONFIG, path.join(dir, "biome.json"));
     const file = path.join(dir, relPath);
@@ -132,7 +132,7 @@ function writeLines(file: string, lines: number): void {
 
 describe("check-file-size", () => {
   beforeEach(() => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), "file-size-test-"));
+    root = makeTmp("file-size-test-");
   });
 
   afterEach(() => {
@@ -165,7 +165,7 @@ describe("lint gate order", () => {
   }
 
   it("prints the errors last, so a record's capped tail holds them", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "lint-order-"));
+    const root = makeTmp("lint-order-");
     try {
       writeOrderFixture(root);
 
@@ -234,7 +234,7 @@ function registerCheckFileSizePart1(): void {
 
 describe("interface lint", () => {
   beforeEach(() => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), "interface-lint-"));
+    root = makeTmp("interface-lint-");
   });
 
   afterEach(() => {
@@ -282,7 +282,7 @@ describe("interface lint", () => {
 
 describe("interface lint reach", () => {
   beforeEach(() => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), "interface-lint-reach-"));
+    root = makeTmp("interface-lint-reach-");
   });
 
   afterEach(() => {
@@ -357,7 +357,7 @@ function nestedDirs(dir: string): string[] {
 
 describe("interface lint across the kernel's direct files", () => {
   beforeEach(() => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), "interface-lint-direct-"));
+    root = makeTmp("interface-lint-direct-");
   });
 
   afterEach(() => {
@@ -409,7 +409,7 @@ describe("interface lint across the kernel's direct files", () => {
 
 describe("interface lint on the package", () => {
   beforeEach(() => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), "interface-lint-package-"));
+    root = makeTmp("interface-lint-package-");
   });
 
   afterEach(() => {
@@ -472,7 +472,7 @@ function lintGate(): { code: number; output: string } {
 
 describe("interface lint in the lint gate", () => {
   beforeEach(() => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), "interface-lint-gate-"));
+    root = makeTmp("interface-lint-gate-");
   });
 
   afterEach(() => {

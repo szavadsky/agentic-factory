@@ -1,12 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import yaml from "yaml";
 import { z } from "zod";
 import { dispatch } from "../../src/cli/dispatch.js";
 import { loadRunConfig } from "../../src/kernel/config.js";
 import { kernelSchemaFiles } from "../helpers/kernel-schema-files.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 async function runSchemas(args: string[]): Promise<{
   code: number;
@@ -34,7 +34,7 @@ async function runSchemas(args: string[]): Promise<{
 
 function withTmp(fn: (root: string) => Promise<void>): () => Promise<void> {
   return async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-schemas-"));
+    const root = makeTmp("factory-schemas-");
     try {
       await fn(root);
     } finally {

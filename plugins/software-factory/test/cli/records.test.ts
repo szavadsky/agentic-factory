@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import yaml from "yaml";
 import { z } from "zod";
 import { dispatch } from "../../src/cli/dispatch.js";
 import type { StepRecord } from "../../src/kernel/types.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 /** A goal whose records cover every query filter and an unfinished turn. */
 const FIXTURE_ROOT = path.resolve(import.meta.dir, "../fixtures/records");
@@ -40,7 +40,7 @@ async function capture(run: () => Promise<number>): Promise<RunResult> {
 let repoRoot: string;
 
 beforeAll(() => {
-  repoRoot = fs.mkdtempSync(path.join(os.tmpdir(), "factory-records-cli-"));
+  repoRoot = makeTmp("factory-records-cli-");
   fs.mkdirSync(path.join(repoRoot, ".factory"), { recursive: true });
   // The fixture is a goal tree only; the repo points its artifact root at it.
   fs.writeFileSync(
@@ -180,9 +180,7 @@ describe("factory records", () => {
   });
 
   it("emits records the published record schema accepts", async () => {
-    const dir = fs.mkdtempSync(
-      path.join(os.tmpdir(), "factory-records-schema-"),
-    );
+    const dir = makeTmp("factory-records-schema-");
     try {
       const written = await capture(() => dispatch(["schemas", "--out", dir]));
       expect(written.code).toBe(0);

@@ -10,6 +10,7 @@ import { dryRunPrompts } from "../src/kernel/prompt-dry-run.js";
 import { taskTypesVar, tierNamesVar } from "../src/kernel/prompt-schema.js";
 import { loadPrompts } from "../src/kernel/prompts.js";
 import type { ProcessConfig } from "../src/kernel/types.js";
+import { makeTmp } from "./helpers/tmp.js";
 import { TEST_BOUNDARY } from "./kernel/helpers.js";
 
 describe("prompts: config names", () => {
@@ -137,7 +138,7 @@ function registerFrontClassTypes(): void {
 
 describe("prompts: configured use-when", () => {
   it("renders a repo's own use-when to the architect, PM and checker", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "prompts-use-when-"));
+    const root = makeTmp("prompts-use-when-");
     fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
     fs.writeFileSync(
       path.join(root, ".factory/process.yaml"),
@@ -164,7 +165,7 @@ describe("prompts: configured use-when", () => {
   });
 
   it("renders the shipped noqa use-when to the planners and front", () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "prompts-noqa-"));
+    const root = makeTmp("prompts-noqa-");
     try {
       const configs = loadConfigs(root);
       const renders = new Map(

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
+import { makeTmp } from "./helpers/tmp.js";
 
 const PACKAGE_ROOT = path.join(import.meta.dir, "..");
 const TEST_ROOT = import.meta.dir;
@@ -260,7 +260,7 @@ function findEscapes(root: string, testRoot: string): Resolution[] {
 }
 
 function fixture(files: Record<string, string>): string {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "package-boundary-"));
+  const root = makeTmp("package-boundary-");
   for (const [rel, content] of Object.entries(files)) {
     const file = path.join(root, rel);
     fs.mkdirSync(path.dirname(file), { recursive: true });

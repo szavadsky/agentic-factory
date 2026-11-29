@@ -1,24 +1,24 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import yaml from "yaml";
-import type { SandboxCommand } from "../../src/core/sandbox.js";
 import { createRealHarnesses } from "../../src/cli/harnesses.js";
+import type { SandboxCommand } from "../../src/core/sandbox.js";
+import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import { PreflightError } from "../../src/kernel/preflight.js";
 import { testPriceSource } from "../helpers/price-source.js";
+import { makeTmp } from "../helpers/tmp.js";
 import {
   cleanup,
+  type E2EGoal,
   expectLaunch,
   makeGoal,
   outcome,
   stateOf,
-  type E2EGoal,
 } from "../kernel/e2e-helpers.js";
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 
 const BWRAP = Bun.which("bwrap");
 
@@ -246,7 +246,7 @@ describe("sandboxed run leaves git and gates unwrapped", () => {
   it.skipIf(!BWRAP)(
     "wraps omp turns and probes per turn while git and gates run unwrapped",
     async () => {
-      const wrapperDir = fs.mkdtempSync(path.join(os.tmpdir(), "sandbox-e2e-"));
+      const wrapperDir = makeTmp("sandbox-e2e-");
       const prevTmp = {
         TMPDIR: process.env.TMPDIR,
         TMP: process.env.TMP,

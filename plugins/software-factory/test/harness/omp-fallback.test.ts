@@ -1,9 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { OmpHarness } from "../../src/harness/omp/harness.js";
 import type { Stop } from "../../src/harness/types.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 const FAKE_OMP = `#!/usr/bin/env bun
 const readline = require("node:readline");
@@ -63,7 +63,7 @@ describe("OmpHarness fallback chain", () => {
 
 function ompHarnessFallbackChainPart1() {
   it("makes one call on a quota stop, latches the pool and skips the fallback", async () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "omp-fallback-"));
+    const tmp = makeTmp("omp-fallback-");
     try {
       const binary = path.join(tmp, "fake-omp.js");
       fs.writeFileSync(binary, FAKE_OMP, { mode: 0o755 });
@@ -106,7 +106,7 @@ function ompHarnessFallbackChainPart1() {
 
 function ompHarnessFallbackChainPart2() {
   it("backs off and fails over when the backend resets the socket", async () => {
-    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "omp-reset-"));
+    const tmp = makeTmp("omp-reset-");
     try {
       const binary = path.join(tmp, "fake-omp.js");
       fs.writeFileSync(binary, FAKE_OMP, { mode: 0o755 });

@@ -15,9 +15,10 @@ import os from "node:os";
 import path from "node:path";
 import { runProcess } from "../../src/core/proc.js";
 import { loadPriceTable } from "../../src/kernel/openrouter.js";
+import { makeTmp } from "../helpers/tmp.js";
 import {
-  HermeticViolation,
   drainViolations,
+  HermeticViolation,
   harnessName,
   hermeticGuardActive,
   isLoopbackHostname,
@@ -105,7 +106,7 @@ function allowancesPart2() {
 
 function allowancesPart3() {
   it("allows a harness-named stub by tmp path", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "hermetic-stub-"));
+    const dir = makeTmp("hermetic-stub-");
     try {
       for (const name of ["acpx", "omp"]) {
         const binary = path.join(dir, name);

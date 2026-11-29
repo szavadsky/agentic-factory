@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { commitAll, isAncestor } from "../../src/core/git/commit.js";
 import { git } from "../../src/core/git/exec.js";
 import { PrivateArtifactError } from "../../src/core/git/private-artifacts.js";
-import { installLspConfig } from "../../src/harness/omp/lsp.js";
 import { Repo } from "../../src/core/git/repo.js";
+import { installLspConfig } from "../../src/harness/omp/lsp.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 
 const SEEDED_TRANSCRIPT = "docs/leak/transcript.jsonl";
@@ -26,7 +26,7 @@ describe("Git commit and revision inspection (§7)", () => {
 
   beforeEach(() => {
     tmpRepo = createTmpRepo();
-    wtRoot = fs.mkdtempSync(path.join(os.tmpdir(), "factory-wt-commit-"));
+    wtRoot = makeTmp("factory-wt-commit-");
     repo = new Repo({
       mainRoot: tmpRepo.dir,
       worktreeRoot: wtRoot,

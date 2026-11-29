@@ -1,14 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { dispatch } from "../../src/cli/dispatch.js";
 import { setLogLevel } from "../../src/core/logger.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 let root = "";
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-log-level-"));
+  root = makeTmp("factory-log-level-");
 });
 
 afterEach(() => {
