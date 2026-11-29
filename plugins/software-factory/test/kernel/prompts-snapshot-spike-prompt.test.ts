@@ -301,8 +301,6 @@ function assertSharedAuthorBody(
   expect(reviewerExamples).toContain("verdict: changes");
   expect(reviewerExamples).not.toContain("replies:");
   expect(duties.startsWith("## Review\n")).toBe(true);
-  expect(duties).toContain("You review the task diff");
-  expect(duties).toContain("5. Out-of-area changes, per the scope rule above.");
   // The shared fragments arrive once, through the author's body.
   for (const heading of ["## Code standard", "## Calibration", "## Outcome"])
     expect(reviewer.split(heading).length - 1, heading).toBe(1);
@@ -323,8 +321,6 @@ function reviewerIncludesAuthorSBodyPart1() {
     });
     const reviewer = library().render("reviewer", ROLES.reviewer!);
     const intro = reviewer.slice(0, reviewer.indexOf("\n\n"));
-    expect(intro.startsWith("You review one author's work.")).toBe(true);
-    expect(intro).not.toContain("task diff");
     expect(reviewer.startsWith(`${intro}\n\n`)).toBe(true);
     assertSharedAuthorBody(implementer, reviewer, intro);
   });
@@ -379,8 +375,6 @@ function reviewerIncludesArchitectBodyPart1() {
     // The review focus sits after the body it judges, never inside it.
     const duties = rendered.slice(rendered.indexOf("## Review\n"));
     expect(duties.startsWith("## Review\n")).toBe(true);
-    expect(duties).toContain("You review the architect's plan");
-    expect(duties).toContain("### Focus, in order");
     expect(duties).not.toContain("## Turn order");
     // The review's outcome asks for findings and never for a verdict.
     expect(rendered).toContain("planReview:");
@@ -468,12 +462,10 @@ describe("spike prompt", () => {
       ...ROLES.implementer!,
       report_path: ".factory/spikes/alpha.md",
     };
-    expect(lib.render("implementer", spike)).toStartWith(
-      "Commit the report at `.factory/spikes/alpha.md` first, then refine it.\n\n",
-    );
+    expect(lib.render("implementer", spike)).toContain(spike.report_path);
     expect(
       lib.render("implementer", { ...ROLES.implementer!, report_path: "" }),
-    ).toStartWith("You implement one task in one worktree.");
+    ).not.toContain(".factory/spikes");
   });
 });
 

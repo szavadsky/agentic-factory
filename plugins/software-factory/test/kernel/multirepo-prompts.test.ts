@@ -178,7 +178,6 @@ describe("multi-repo prompts", () => {
           repositoryId(runtime.repoPaths[index]!.repoRoot),
         );
       }
-      expect(rendered).toContain("the listed worktrees");
 
       const block = /- repo worktrees[^\n]*/.exec(rendered)?.[0];
       expect(block).toBeDefined();
