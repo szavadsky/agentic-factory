@@ -289,26 +289,6 @@ async function removeCwd(cwd: string): Promise<unknown[]> {
   }
 }
 
-/** The smallest prompt that still exercises the provider's credentials. */
-const AUTH_PROMPT = "Reply with the single word OK and do not call any tools.";
-/** A slow first token is inconclusive; it must not stall a launch for two minutes. */
-const AUTH_PROMPT_TIMEOUT_SEC = 30;
-
-/** The prompt command for the throwaway auth session. */
-function authPromptArgs(context: ProbeContext): string[] {
-  const verb = context.config.raw ? ["prompt"] : [];
-  return [
-    ...context.globals,
-    "--model",
-    context.selection.id,
-    ...context.agent,
-    ...verb,
-    "-s",
-    context.name,
-    AUTH_PROMPT,
-  ];
-}
-
 /** The auth refusal a probe process named, when it named one. */
 function authRejected(
   result: ProbeProcessResult,
@@ -324,9 +304,12 @@ function authRejected(
 }
 
 /**
- * One minimal live prompt for an acpx model, proving its provider credentials.
- * A timeout or a non-auth failure leaves auth unproven rather than refusing a
- * leg the probe could not judge; only a classified auth error refuses it.
+ * One throwaway session for an acpx model, proving it is selectable. Preflight
+ * makes no live model calls: `sessions new` carries `--model`, so an agent
+ * that cannot serve the model refuses here. A timeout or a non-auth failure
+ * leaves the leg unproven rather than refusing one the probe could not judge;
+ * only a classified auth error refuses it. Credentials are proven by the
+ * first real turn, whose chain falls back when they fail.
  */
 export async function probeAcpxAuth(
   runtime: AcpxRuntime,
@@ -364,17 +347,7 @@ export async function probeAcpxAuth(
       if (!outcome) throw failure("sessions new", create, selection.id);
     } else {
       created = true;
-      const prompt = await runProbeCommand(
-        runtime,
-        config,
-        authPromptArgs(context),
-        cwd,
-        AUTH_PROMPT_TIMEOUT_SEC,
-      );
-      if (prompt.aborted) throw new Error("acpx auth probe was aborted");
-      outcome = prompt.timedOut
-        ? { ok: true }
-        : (authRejected(prompt, selection.id) ?? { ok: true });
+      outcome = { ok: true };
     }
   } catch (err) {
     probeFailure = err;
@@ -397,6 +370,7 @@ export async function probeAcpxAuth(
   if (!outcome) throw new Error("acpx auth probe returned no result");
   return outcome;
 }
+
 
 /**
  * One no-prompt ACP session for an acpx model. Session creation applies

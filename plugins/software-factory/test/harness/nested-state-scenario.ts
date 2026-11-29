@@ -43,7 +43,7 @@ export interface ScenarioResult {
     report: NestedReport;
     tmpDir: string;
   }>;
-  auth: { ok: boolean; report: NestedReport };
+  auth: { ok: boolean; sessioned: boolean; prompted: boolean };
 }
 
 /**
@@ -217,30 +217,17 @@ async function runTurn(
 }
 
 /**
- * The auth probe runs its prompt in a throwaway cwd it creates under TMPDIR
- * and removes afterwards; the nested agent's cwd write proves that dir is the
- * same inside and outside the sandbox.
+ * The auth probe creates its throwaway session (no live prompt) and closes
+ * it; the stub invocation record proves session creation ran and no prompt
+ * was sent.
  */
 async function runAuth(
   root: string,
   sandbox: SandboxCommand,
   spec: RouteSpec,
 ): Promise<ScenarioResult["auth"]> {
-  const reportPath = path.join(
-    os.homedir(),
-    ".acpx",
-    "nested-report-auth.json",
-  );
   fs.mkdirSync(path.join(root, "sessions", "auth"), { recursive: true });
-  const stub = createAcpxStub({
-    nestedAgent: {
-      binary: nestedBinary(root, spec.agent),
-      env: nestedEnv(spec, {
-        report: reportPath,
-        outside: path.join(root, "outside", "auth"),
-      }),
-    },
-  });
+  const stub = createAcpxStub();
   const harness = new AcpxHarness({
     id: "nested-auth",
     binary: stub.binary,
@@ -251,7 +238,12 @@ async function runAuth(
   });
   try {
     const probe = await harness.auth({ id: "fake-host/m1" });
-    return { ok: probe.ok, report: readReport(reportPath) };
+    const calls = stub.invocations();
+    return {
+      ok: probe.ok,
+      sessioned: calls.some((args) => args.includes("new")),
+      prompted: calls.some((args) => args.includes("-s")),
+    };
   } finally {
     stub.cleanup();
   }
