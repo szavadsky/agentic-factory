@@ -995,3 +995,16 @@ Synced owner's main commits first (GAPS.md rework, INTENT.md architect-flow: Con
 ## 2026-11-28 — operator: preflight makes no live model calls (owner order)
 
 Preflight auth probes sent a live trivial prompt per leg ("Reply with the single word OK…", identical for every model); providers flagged the fan-out as duplication/extraction and refused legs under test (opus dropped i1/i2, flake-signal QA refusal). Owner ruling: preflight verifies selectability, never calls models. acpx probe = sessions-new only; omp alias prompt probe deleted (catalog legs keep the spend-free token read; first real turn proves credentials, chain falls back). Tests reworked (no -s prompt; unadvertised model refused). Gates: 309 harness tests green, typecheck + lint clean.
+
+## 2026-11-28 — repair-flaky i3 landings: 6 branches to main
+
+Rebased each onto factory-v3 tip in file-overlap order, merged --no-ff, then factory-v3 to main. All rebases clean except amend's debounce copy, auto-dropped (identical hunk already landed via fix-steer-debounce). Gates per branch: typecheck + affected tests green; format clean once at the end.
+
+- fix-steer-debounce: steer-debounce test hardened — 15s window, wall-clock/drop-timing assertions removed (merge 356f35e2).
+- flake-signal-amend: flaky-gate signal — gates-normalise + run-tests flaky handling, gate-flaky/run-tests tests, bun-shim helper (merge 014b2fdb).
+- harden-merge-first-pm: merge-first-dispatch test hardened, PM first-turn coverage (merge ce1c7ea9).
+- spawn-batching-survey: spike report on spawn batching (merge 2373a9a0).
+- flake-hunt: spike report hunting flaky tests (merge 53cd2b4b).
+- test-profile: spike report profiling test durations (merge f468828a).
+
+Branches kept (owner order: never delete). Nothing live (no factory.ts run).
