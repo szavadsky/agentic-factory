@@ -6,7 +6,8 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import ts from "typescript-compiler";
+import type { Node } from "oxc-parser";
+import { lineOf, parseSource } from "./ast.js";
 import { walkFiles } from "../src/core/files.js";
 
 /** One exported type declaration: where it starts and what it declares. */
@@ -27,43 +28,37 @@ function isTypeModule(rel: string): boolean {
   );
 }
 
-function isExported(statement: ts.Statement): boolean {
-  const modifiers = ts.canHaveModifiers(statement)
-    ? ts.getModifiers(statement)
-    : undefined;
-  return (
-    modifiers?.some(
-      (modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword,
-    ) === true
-  );
-}
-
-function typeDeclaration(
-  source: ts.SourceFile,
-  statement: ts.Statement,
-): TypeDeclaration | undefined {
-  if (!isExported(statement)) return undefined;
-  let keyword: "interface" | "type";
-  if (ts.isInterfaceDeclaration(statement)) keyword = "interface";
-  else if (ts.isTypeAliasDeclaration(statement)) keyword = "type";
-  else return undefined;
-  const line =
-    source.getLineAndCharacterOfPosition(statement.getStart(source)).line + 1;
-  return { line, keyword, name: statement.name.text };
+/** The interface or type alias an exported statement declares. */
+function exportedType(
+  statement: Node,
+): { keyword: "interface" | "type"; name: string } | undefined {
+  if (
+    statement.type !== "ExportNamedDeclaration" &&
+    statement.type !== "ExportDefaultDeclaration"
+  ) {
+    return undefined;
+  }
+  const declaration = statement.declaration;
+  if (declaration === null || declaration === undefined) return undefined;
+  if (declaration.type === "TSInterfaceDeclaration") {
+    return { keyword: "interface", name: declaration.id.name };
+  }
+  if (declaration.type === "TSTypeAliasDeclaration") {
+    return { keyword: "type", name: declaration.id.name };
+  }
+  return undefined;
 }
 
 /** The type declarations one implementation module exports. */
 function declaredTypes(file: string): TypeDeclaration[] {
-  const source = ts.createSourceFile(
-    file,
-    fs.readFileSync(file, "utf8"),
-    ts.ScriptTarget.Latest,
-    false,
-  );
-  return source.statements.flatMap((statement) => {
-    const declaration = typeDeclaration(source, statement);
-    return declaration === undefined ? [] : [declaration];
-  });
+  const parsed = parseSource(file, fs.readFileSync(file, "utf8"));
+  const found: TypeDeclaration[] = [];
+  for (const statement of parsed.program.body) {
+    const declaration = exportedType(statement);
+    if (declaration === undefined) continue;
+    found.push({ line: lineOf(parsed, statement.start), ...declaration });
+  }
+  return found;
 }
 
 /** Every exported type declared in an implementation module under `src`. */
