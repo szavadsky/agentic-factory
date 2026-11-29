@@ -98,9 +98,7 @@ async function drainsFirstSignalFlightTaskPart2(
 
 function registerDispatchAdmissionPart5(): void {
   it("drains on the first signal: the in-flight task finishes its flow and no unstarted task starts", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     const originalWarn = console.warn;
     console.warn = () => {};
     try {
@@ -115,9 +113,7 @@ function registerDispatchAdmissionPart5(): void {
 
 function registerDispatchAdmissionPart6(): void {
   it("keeps the second signal a hard stop: the aborted turn stays in flight and nothing else starts", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     const originalWarn = console.warn;
     console.warn = () => {};
     try {
@@ -165,9 +161,7 @@ function registerDispatchAdmissionPart6(): void {
 
 function registerScriptCrashBudgetPart1(): void {
   it("routes a deterministically throwing step to the decider after the same budget as a harness crash, across relaunches", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const scope = await scriptCrashBudgetFirstLaunch(repo, goal);
       await scriptCrashBudgetRelaunches(scope);
@@ -252,9 +246,7 @@ async function scriptCrashBudgetRelaunches(
 
 function registerScriptCrashBudgetPart2(): void {
   it("logs a store failure from recordCrash instead of swallowing it", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     const originalWarn = console.warn;
     const warnings: string[] = [];
     console.warn = (...args: unknown[]) => {
@@ -304,9 +296,7 @@ function registerScriptCrashBudgetPart2(): void {
 
 function registerScriptCrashBudgetPart3(): void {
   it("logs a non-Error store failure with its text, never undefined", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     const originalWarn = console.warn;
     const warnings: string[] = [];
     console.warn = (...args: unknown[]) => {
@@ -418,9 +408,7 @@ async function seedStartedTask(
 }
 
 async function dispatchesStartedTaskFirst(): Promise<void> {
-  const { repo, goal } = setupFlowRepo({
-    limits: { concurrency: { overall: 1 } },
-  });
+  const { repo, goal } = setupFlowRepo({});
   try {
     const harness = new FakeHarness({ id: "fake" });
     const turns: WorkTurn[] = [];
@@ -438,9 +426,7 @@ async function dispatchesStartedTaskFirst(): Promise<void> {
 }
 
 async function dispatchesMostDependentsFirst(): Promise<void> {
-  const { repo, goal } = setupFlowRepo({
-    limits: { concurrency: { overall: 1 } },
-  });
+  const { repo, goal } = setupFlowRepo({});
   try {
     const harness = new FakeHarness({ id: "fake" });
     const turns: WorkTurn[] = [];

@@ -53,7 +53,6 @@ describe("steers dropped inside one debounce", () => {
     const DEBOUNCE_MS = 15000;
     const { repo, goal } = setupFlowRepo({
       limits: {
-        concurrency: { overall: 1 },
         steerDebounceSeconds: DEBOUNCE_MS / 1000,
       },
     });
@@ -167,7 +166,6 @@ describe("steers dropped inside one debounce", () => {
     const DEBOUNCE_MS = 1000;
     const { repo, goal } = setupFlowRepo({
       limits: {
-        concurrency: { overall: 1 },
         steerDebounceSeconds: DEBOUNCE_MS / 1000,
       },
     });

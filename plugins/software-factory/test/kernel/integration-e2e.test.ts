@@ -147,7 +147,7 @@ function runYaml(repoDir: string): string {
     "  plan-reviewer: { harness: fake, model: fake-plan-review }",
     "  pack-preparer: { harness: fake, model: fake-pack-prep }",
     "  digest: { harness: fake, model: fake-digest }",
-    "limits: { iterations: 1, concurrency: { overall: 1 } }",
+    "limits: { iterations: 1 }",
     `worktreeRoot: ../${base}-wt`,
     `sessions: { dir: ../${base}-sessions, keepRuns: 2, retention: short }`,
     "",

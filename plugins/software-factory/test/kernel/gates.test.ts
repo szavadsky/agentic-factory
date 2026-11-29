@@ -38,7 +38,7 @@ function check(patch: Partial<CheckResult> = {}): CheckResult {
 }
 
 function declaredGate(patch: Partial<GateConfig> = {}): GateConfig {
-  return { id: "gate", command: "true", serial: [], ...patch };
+  return { id: "gate", command: "true", ...patch };
 }
 
 function runtimeWith(
@@ -124,7 +124,6 @@ describe("declared log regexes", () => {
         id: "py",
         command:
           "echo 'FAILED tests/test_calc.py::test_sub - AssertionError: assert 1 == 2'; exit 1",
-        serial: [],
         format: {
           regex: [
             {
@@ -164,7 +163,6 @@ describe("a pytest-shaped JUnit gate", () => {
         // The declared report path reaches the command as FACTORY_JUNIT_PATH.
         command:
           'mkdir -p reports && cp pytest-junit.xml "$FACTORY_JUNIT_PATH"',
-        serial: [],
         format: { junit: "reports/junit.xml" },
       };
       const [first] = await runGates(runtimeWith(root, [gate]), root);
@@ -207,7 +205,6 @@ describe("declared gate report failures", () => {
       const gate = {
         id: "py",
         command: "true",
-        serial: [],
         format: { junit: "reports/junit.xml" },
       };
       const [run] = await runGates(runtimeWith(root, [gate]), root);
@@ -227,7 +224,6 @@ describe("declared gate report failures", () => {
       const gate = {
         id: "js",
         command: "mkdir -p reports && : > reports/ctrf.json",
-        serial: [],
         format: { ctrf: "reports/ctrf.json" },
       };
       const [run] = await runGates(runtimeWith(root, [gate]), root);
@@ -247,7 +243,6 @@ describe("declared gate report failures", () => {
       const gate = {
         id: "js",
         command: "mkdir -p reports && echo not-json > reports/ctrf.json",
-        serial: [],
         format: { ctrf: "reports/ctrf.json" },
       };
       const [run] = await runGates(runtimeWith(root, [gate]), root);
@@ -266,7 +261,6 @@ describe("a JUnit gate whose command cannot start", () => {
       const gate = {
         id: "py",
         command: "definitely-not-a-command-in-the-path",
-        serial: [],
         format: { junit: "reports/junit.xml" },
       };
       const [run] = await runGates(runtimeWith(root, [gate]), root);
@@ -295,7 +289,6 @@ describe("a large JUnit report", () => {
       const gate = {
         id: "big",
         command: 'mkdir -p reports && cp big-junit.xml "$FACTORY_JUNIT_PATH"',
-        serial: [],
         format: { junit: "reports/junit.xml" },
       };
       const [run] = await runGates(runtimeWith(root, [gate]), root);

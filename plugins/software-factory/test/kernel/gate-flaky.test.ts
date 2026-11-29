@@ -28,7 +28,6 @@ describe("a gate whose test runner retried a red file to green", () => {
     command:
       'mkdir -p reports && cp junit.xml "$FACTORY_JUNIT_PATH" && ' +
       'if [ -n "$FLAKE" ]; then printf \'[{"file":"a.test.ts","test":"works","wall":1.5,"load":2}]\' > "$FACTORY_FLAKE_PATH"; fi',
-    serial: [],
     format: { junit: "reports/junit.xml" },
   };
 
@@ -120,7 +119,6 @@ describe("a gate running the real tests runner", () => {
   const runnerGate = (dir: string, env = "") => ({
     id: "unit",
     command: `PATH="${dir}:$PATH" SHIM_LOG="${dir}/calls.log" ${env} "${process.execPath}" "${RUNNER}" fake.test.ts`,
-    serial: [],
     format: { junit: "reports/junit.xml" },
   });
 
@@ -171,7 +169,6 @@ describe("a gate running the real tests runner", () => {
             id: "unit",
             command:
               'mkdir -p reports && cp junit.xml "$FACTORY_JUNIT_PATH" && printf "not json" > "$FACTORY_FLAKE_PATH"',
-            serial: [],
             format: { junit: "reports/junit.xml" },
           },
         ]),

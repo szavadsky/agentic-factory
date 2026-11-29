@@ -25,14 +25,16 @@ sessions: { dir: .sessions, retention: short }
 harnesses:
   agent-a:
     binary: /nonexistent/acpx
+    semaphore: ghost-harness-sem
     acpx: { agent: agent-a, raw: true, compact: true }
     compaction: { enabled: true }
     options: { args: 7 }
 aliases:
-  implementer: { harness: agent-a, model: impl, subscription: ghost-pool, escalateTo: ghost, fallbacks: [{ model: near, subscription: other-ghost }, { alias: implementer }] }
+  implementer: { harness: agent-a, model: impl, subscription: pool, escalateTo: ghost, fallbacks: [{ model: near }, { alias: implementer }] }
   reviewer: { harness: fake, model: rev, fallbacks: [{ harness: phantom-tier, model: tier }] }
 limits:
-  concurrency: { overall: 2, perSubscription: { pool: 1 } }
+  overallSemaphore: ghost-overall-sem
+  iterations: 1
 scouts: { model: scout-model }
 portability:
   - { from: ghost, to: agent-a }
@@ -122,8 +124,9 @@ function brokenConfigFindings(root: string): string[] {
     `${run}: aliases.reviewer.fallbacks.0.harness: harness "phantom-tier" is not registered (registered: omp, agent-a)`,
     `${run}: aliases.implementer.escalateTo: escalateTo "ghost" names no run-config alias`,
     `${run}: aliases.implementer.fallbacks.1.alias: fallback alias chain forms a cycle: implementer -> implementer`,
-    `${run}: aliases.implementer.subscription: subscription "ghost-pool" names no limits.concurrency.perSubscription pool`,
-    `${run}: aliases.implementer.fallbacks.0.subscription: subscription "other-ghost" names no limits.concurrency.perSubscription pool`,
+    `${run}: harnesses.agent-a.semaphore: no semaphore named "ghost-harness-sem" is declared in any layer`,
+    `${run}: limits.overallSemaphore: no semaphore named "ghost-overall-sem" is declared in any layer`,
+    `${run}: aliases.implementer.fallbacks.0.subscription: fallback changes harness or model from the alias primary, so it cannot inherit subscription "pool"; name its own subscription or set sharesPool: true`,
     `${run}: scouts: scouts configures a subagent model, but no harness consumes it: no alias or fallback runs on harness "omp"`,
     `${run}: portability.0.from: harness "ghost" is not registered (registered: omp, agent-a)`,
     `${run}: portability.1.to: harness "phantom" is not registered (registered: omp, agent-a)`,

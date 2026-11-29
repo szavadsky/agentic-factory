@@ -22,9 +22,7 @@ import {
 
 function registerMidRunSteerHoldsPart6(): void {
   it("an urgent steer drains dispatch, leaves the steer for the next consult, and lets in-flight work finish", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, goal, { fake: harness });
@@ -71,7 +69,7 @@ function registerMidRunSteerHoldsPart6(): void {
 function registerMidRunSteerHoldsPart7(): void {
   it("charges the steer PM turn to the iteration dollar brake", async () => {
     const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 }, iterationUsd: 5 },
+      limits: { iterationUsd: 5 },
     });
     try {
       const harness = new FakeHarness({ id: "fake" });
@@ -116,9 +114,7 @@ function registerMidRunSteerHoldsPart7(): void {
 
 function registerMidRunSteerHoldsPart8(): void {
   it("restores a task file the steer turn edits and records the failed guard", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, goal, { fake: harness });

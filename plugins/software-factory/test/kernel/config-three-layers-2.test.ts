@@ -30,7 +30,7 @@ function threeConfigLayersPart23() {
     }
   });
 
-  it("keeps the pre-serial gates shape valid and defaults serial to empty", () => {
+  it("keeps plain gates valid and rejects the retired serial key", () => {
     const root = tmpRepo();
     fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
     fs.writeFileSync(
@@ -38,24 +38,36 @@ function threeConfigLayersPart23() {
       ["gates:", "  - id: unit", "    command: echo unit", ""].join("\n"),
     );
     const configs = loadConfigs(root);
-    expect(configs.repo.gates).toEqual([
-      { id: "unit", command: "echo unit", serial: [] },
-    ]);
+    expect(configs.repo.gates).toEqual([{ id: "unit", command: "echo unit" }]);
+    fs.writeFileSync(
+      path.join(root, ".factory/repo.yaml"),
+      [
+        "gates:",
+        "  - id: unit",
+        "    command: echo unit",
+        "    serial: [database]",
+        "",
+      ].join("\n"),
+    );
+    expect(() => loadConfigs(root)).toThrow(/serial/);
     fs.rmSync(root, { recursive: true, force: true });
   });
 }
 
 function threeConfigLayersPart24() {
-  it("parses declared serial mutexes and per-worktree env dirs", () => {
+  it("parses declared gate semaphores and per-worktree env dirs", () => {
     const root = tmpRepo();
     fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
     fs.writeFileSync(
       path.join(root, ".factory/repo.yaml"),
       [
+        "semaphores:",
+        "  - { name: database, max: 1 }",
+        "  - { name: port, max: 1 }",
         "gates:",
         "  - id: integration",
         "    command: echo integration",
-        "    serial: [database, port]",
+        "    semaphores: [database, port]",
         "    env: { TMPDIR: .cache/gate, CACHE_DIR: .cache/components }",
         "",
       ].join("\n"),
@@ -65,7 +77,7 @@ function threeConfigLayersPart24() {
       {
         id: "integration",
         command: "echo integration",
-        serial: ["database", "port"],
+        semaphores: ["database", "port"],
         env: { TMPDIR: ".cache/gate", CACHE_DIR: ".cache/components" },
       },
     ]);

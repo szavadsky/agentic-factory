@@ -234,7 +234,6 @@ function registerKeptLandPart1(): void {
   it("never lands when a later commit voids the approve", async () => {
     const counter = freshCounter();
     const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
       gates: [
         {
           id: "unit",
@@ -289,7 +288,6 @@ function registerKeptLandPart2(): void {
   it("lands a just-implement branch on green checks", async () => {
     const counter = freshCounter();
     const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
       gates: [
         {
           id: "unit",
@@ -309,7 +307,6 @@ function registerKeptLandPart2(): void {
   it("skips a base another task continues", async () => {
     const counter = freshCounter();
     const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
       gates: [
         {
           id: "unit",
@@ -331,7 +328,6 @@ function registerKeptLandPart3(): void {
   it("lands when the wave-end re-run flips a red gate to green", async () => {
     const counter = freshCounter();
     const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
       gates: [
         {
           id: "unit",
@@ -353,7 +349,6 @@ function registerKeptLandPart4(): void {
   it("skips merge gates on a branch tree the task checks already judged", async () => {
     const counter = freshCounter();
     const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
       gates: [
         {
           id: "unit",

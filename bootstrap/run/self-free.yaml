@@ -189,7 +189,8 @@ priceIds:
   opus: anthropic/claude-opus-5-5
   sonnet: anthropic/claude-sonnet-5-5
 
-limits:
-  concurrency:
-    overall: 3
-    perSubscription: { claude: 1, antigravity: 2, opencode-go: 2, opencode-go-free: 1 }
+semaphores:
+  - { name: claude, max: 1 }
+  - { name: antigravity, max: 2 }
+  - { name: opencode-go, max: 2 }
+  - { name: opencode-go-free, max: 1 }

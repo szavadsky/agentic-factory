@@ -303,9 +303,7 @@ async function spikeWritesStandaloneTaskWhosePart3(
 
 function steerPMRoutingPart2() {
   it("spike: writes a standalone task whose landed outcome is answered to the owner", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const scope1 = await spikeWritesStandaloneTaskWhosePart1(repo, goal);
       const scope2 = await spikeWritesStandaloneTaskWhosePart2(scope1);
@@ -316,9 +314,7 @@ function steerPMRoutingPart2() {
   }, 60_000);
 
   it("refuses a hold naming the spike task its own steer creates", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const scope1 = await refusesHoldNamingSpikeTaskOwnSteerPart1(repo, goal);
       await refusesHoldNamingSpikeTaskOwnSteerPart2(scope1);
@@ -328,9 +324,7 @@ function steerPMRoutingPart2() {
   }, 60_000);
 
   it("pack lists only architect-routed steers plus every PM answer", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const scope1 = await packListsOnlyArchitectRoutedSteersPart1(repo, goal);
       await packListsOnlyArchitectRoutedSteersPart2(scope1);

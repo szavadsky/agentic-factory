@@ -247,7 +247,8 @@ async function expiresHoldNamesOwnSteerSSpikePart3(
 function registerMidRunSteerHoldsPart10(): void {
   it("ignores a malformed hold the steer turn writes, leaves it for the launch sweep, and keeps dispatching", async () => {
     const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 2 } },
+      semaphores: [{ name: "overall", max: 2 }],
+      limits: { overallSemaphore: "overall" },
     });
     try {
       const scope1 = await ignoresMalformedHoldSteerTurnPart1(repo, goal);
@@ -258,9 +259,7 @@ function registerMidRunSteerHoldsPart10(): void {
   }, 60_000);
 
   it("expires a hold that names its own steer's spike and dispatches the spike", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const scope1 = await expiresHoldNamesOwnSteerSSpikePart1(repo, goal);
       const scope2 = await expiresHoldNamesOwnSteerSSpikePart2(scope1);

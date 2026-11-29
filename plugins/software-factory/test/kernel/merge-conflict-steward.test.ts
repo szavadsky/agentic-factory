@@ -409,7 +409,6 @@ function registerBaseConflict(): void {
   it("takes a base-conflict park at wave end and lands the resolution", async () => {
     const { repo, goal } = setupFlowRepo({
       aliases: stewardAliases,
-      limits: { concurrency: { overall: 1 } },
     });
     const checkout = goalCheckout(repo, goal);
     try {
@@ -427,7 +426,8 @@ function registerStewardPart2(): void {
   it("resolves a parallel conflict in-flow and lands it without a steward turn", async () => {
     const { repo, goal } = setupFlowRepo({
       aliases: stewardAliases,
-      limits: { concurrency: { overall: 2 } },
+      semaphores: [{ name: "overall", max: 2 }],
+      limits: { overallSemaphore: "overall" },
     });
     try {
       const scope1 = await resolvesParallelConflictFlowLandsPart1(repo, goal);

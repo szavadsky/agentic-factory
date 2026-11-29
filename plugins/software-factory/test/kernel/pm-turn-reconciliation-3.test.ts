@@ -45,7 +45,6 @@ function runtimeFor(fake: FakeHarness, root: string): KernelRuntime {
   const run: RunConfig = {
     aliases: { pm: { harness: "fake", model: "fake-pm" } },
     limits: {
-      concurrency: { overall: 1, perSubscription: {}, perModel: {} },
       iterations: 1,
       planCheckRounds: 2,
     },
@@ -76,7 +75,6 @@ function runtimeFor(fake: FakeHarness, root: string): KernelRuntime {
     limits: {
       flows: {},
       iterations: 1,
-      concurrency: { overall: 1, perSubscription: {}, perModel: {} },
       planCheckRounds: 2,
     },
     exhaustedPools: new Map(),
@@ -263,7 +261,7 @@ function registerPMTurnReconciliationPart11(): void {
         "  intent: { harness: fake, model: fake-intent }",
         "  plan-reviewer: { harness: fake, model: fake-plan-review }",
         "  pack-preparer: { harness: fake, model: fake-pack-prep }",
-        "limits: { iterations: 1, concurrency: { overall: 1, perSubscription: {}, perModel: {} } }",
+        "limits: { iterations: 1 }",
         "",
       ].join("\n"),
     });
@@ -296,7 +294,7 @@ function registerPMTurnReconciliationPart12(): void {
         "  intent: { harness: fake, model: fake-intent }",
         "  plan-reviewer: { harness: fake, model: fake-plan-review }",
         "  pack-preparer: { harness: fake, model: fake-pack-prep }",
-        "limits: { iterations: 1, concurrency: { overall: 1, perSubscription: {}, perModel: {} } }",
+        "limits: { iterations: 1 }",
         "",
       ].join("\n"),
     });

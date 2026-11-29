@@ -40,7 +40,7 @@ describe("dev CI/CD concern dispatch ordering", () => {
 
   it("dispatches devPipeline ahead of a ready base: continuation in runDispatch", async () => {
     const flowRepo = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
+      limits: {},
     });
     reposToClean.push(flowRepo.repo);
     const { repo, goal } = flowRepo;
@@ -98,7 +98,7 @@ describe("dev CI/CD concern architect and failure dispatch", () => {
 
   it("keeps development blocked on architect design needed, triggers architect without a free slot or cancelling in-flight turns, and resumes once architect resolves it", async () => {
     const flowRepo = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
+      limits: {},
     });
     reposToClean.push(flowRepo.repo);
     const { repo, goal } = flowRepo;
@@ -192,7 +192,7 @@ describe("dev CI/CD concern architect and failure dispatch", () => {
 
   it("keeps development blocked at wave end when architect sets resolveCicdConcern: false", async () => {
     const flowRepo = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
+      limits: {},
     });
     reposToClean.push(flowRepo.repo);
     const { repo, goal } = flowRepo;
@@ -248,7 +248,8 @@ describe("dev CI/CD concern architect and failure dispatch", () => {
   for (const kind of ["failing", "too-slow"] as const) {
     it(`fails loudly as infra when devPipeline is missing for a ${kind} concern`, async () => {
       const flowRepo = setupFlowRepo({
-        limits: { concurrency: { overall: 1 } },
+        semaphores: [{ name: "overall", max: 1 }],
+        limits: { overallSemaphore: "overall" },
       });
       reposToClean.push(flowRepo.repo);
       const { repo, goal } = flowRepo;
@@ -294,7 +295,8 @@ describe("dev CI/CD concern kernel flaky recovery", () => {
 
   it("re-runs the named tests in the raising worktree and continues once they pass", async () => {
     const flowRepo = setupFlowRepo({
-      limits: { concurrency: { overall: 2 } },
+      semaphores: [{ name: "overall", max: 2 }],
+      limits: { overallSemaphore: "overall" },
     });
     reposToClean.push(flowRepo.repo);
     const { repo, goal } = flowRepo;
@@ -355,7 +357,8 @@ describe("dev CI/CD concern kernel flaky recovery", () => {
 
   it("bounds a red named-file re-run at two attempts and routes it to the architect", async () => {
     const flowRepo = setupFlowRepo({
-      limits: { concurrency: { overall: 2 } },
+      semaphores: [{ name: "overall", max: 2 }],
+      limits: { overallSemaphore: "overall" },
     });
     reposToClean.push(flowRepo.repo);
     const { repo, goal } = flowRepo;
@@ -442,7 +445,7 @@ describe("dev CI/CD concern kernel flaky recovery", () => {
 
   it("re-runs the full tests gate once when the concern names no test file", async () => {
     const flowRepo = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
+      limits: {},
     });
     reposToClean.push(flowRepo.repo);
     const { repo, goal } = flowRepo;

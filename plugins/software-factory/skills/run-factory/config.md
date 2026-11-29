@@ -25,7 +25,6 @@ gates:
   - id: integration
     command: ./scripts/integration-tests
     format: { ctrf: reports/ctrf.json }        # standard test report
-    serial: [database]                         # gates naming a mutex never overlap
     semaphores: [integration]                  # semaphores held for the whole command
     env: { TMPDIR: .cache/gate }               # per-worktree scratch directory
 semaphores:
@@ -44,9 +43,7 @@ parkRoutes:                                    # optional; the PM stall turn's p
 - Gate `env` values are worktree-relative directories; the kernel creates them
   and exports absolute paths, so two worktrees never share one.
 - Gate runs in different worktrees run in parallel. A gate waits only for the
-  mutexes it names in `serial`, and same-named gates serialize across one
-  repository's worktrees: two worktrees naming the same mutex wait for each
-  other, two repositories never wait, and a gate that names none never waits.
+  semaphores it names in `semaphores`, and a gate that names none never waits.
 - `format` names the report the command writes (`junit`, `ctrf` or `sarif`);
   missing, empty or unreadable is red; `format.junit` is exported as
   `FACTORY_JUNIT_PATH`; a tool with no report uses a declared `regex` list, and
@@ -275,9 +272,8 @@ semaphores:
   - { name: opencode-go, max: 2 }
   - { name: opencode, max: 2 }
 limits:
-  iterations: 1
   overallSemaphore: all-turns
-  concurrency: { overall: 3, perSubscription: { opencode-go: 2 }, perModel: {} }
+  iterations: 1
   iterationUsd: 5
 sessions: { dir: ~/.local/share/factory/sessions, keepRuns: 5, retention: short }
 records: { dir: ~/.local/share/factory/records }
@@ -291,7 +287,8 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
 ```
 
 - `extends` composes from a base; the path resolves from the file that names
-  it, objects merge key by key, arrays replace, and `null` removes an inherited
+  it, objects merge key by key, arrays replace (`semaphores` accumulate, so a
+  child inherits its base's declarations), and `null` removes an inherited
   key. A missing base and a cycle are refused by name.
 - An alias may carry `effort`, `fallbacks` (infrastructure stops and provider
   refusals: quota, crash, refusal), `escalateTo` (PM ladder) and
@@ -339,7 +336,7 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   server, because a YAML server would parse a task's Markdown body as a second
   document. Harnesses without an LSP surface (opencode, pi, codex) ignore the
   flag and keep the validation command.
-- `limits`: `iterations` (default 1), `concurrency`, `planCheckRounds` (default 2),
+- `limits`: `iterations` (default 1), `overallSemaphore`, `planCheckRounds` (default 2),
   `resumeAttempts`, `parkAmends`, `turns`, `wallMinutes`, `usd`,
   `iterationUsd`, `subscriptionUse`, `turnMinutes`, `iterationMinutes`,
   `infraRetrySeconds`, `steerDebounceSeconds`, `minTmpFreeBytes`. `onInfra`
@@ -356,15 +353,18 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
 - `semaphores`: named semaphores bound what runs at once. Each layer declares the
   ones it owns as `{ name, max }` (`semaphores` in `.factory/repo.yaml`, the
   process config and the run config); names are global, so any layer references
-  another's and a name declared twice must agree on its `max`. A gate holds the
-  names in its `semaphores` list for its whole command; a flow step's turns hold
-  the names in its `semaphores` list around their harness calls, a harness entry
-  holds the name in its `semaphore`, and an alias drawing on a subscription
+  another's and a name declared twice must agree on its `max`; a name declared
+  twice in one layer (the run chain included) is an error, so each file
+  declares only what it adds. A gate holds the names in its `semaphores` list
+  for its whole command; a flow step's turns hold the names in its
+  `semaphores` list around their harness calls, a harness entry holds the name
+  in its `semaphore`, and an alias drawing on a subscription
   holds the semaphore declared under that subscription's name. A turn whose
   step, subscription and harness name one semaphore still takes one count;
   dispatch admits a turn whose fallback-chain tier has every semaphore free and
   falls back to the next tier when one is taken. `limits.overallSemaphore` names
-  the semaphore every turn holds on top of the concurrency block. A reference to
+  the semaphore every dispatch-admitted task turn holds; boundary and script
+  turns hold only their step, harness and subscription names. A reference to
   an undeclared name, or two layers declaring one name with different maxes, is
   a pre-flight finding. A gate holding a semaphore exports `FACTORY_GATE_CPUS`
   (host cores divided by the largest `max` it holds, floored at one), the tests
@@ -503,10 +503,11 @@ file and key:
 - every task type that names a flow or a kernel outcome schema the process
   layer does not define, and every follow-up declared on the trivial flow,
   which never follows up;
-- every quota pool an alias or a literal fallback tier draws on that
-  `limits.concurrency.perSubscription` does not define, a tier that changes
-  the primary without naming its pool or `sharesPool`, and a `sharesPool` with
-  no alias subscription to share;
+- every semaphore reference (`limits.overallSemaphore`, `harnesses.<id>.semaphore`,
+  `gates.<id>.semaphores`, `flows.<flow>.steps.<id>.semaphores`) that no layer
+  declares, or two layers declaring one semaphore name with different maxes;
+- every fallback tier that changes the primary without naming its subscription
+  pool or `sharesPool`, and a `sharesPool` with no alias subscription to share;
 - `aliases.<name>.escalateTo` and `aliases.<name>.fallbacks[<n>].alias` that
   name a run-config alias that does not exist, and escalation and fallback
   chains that cycle;

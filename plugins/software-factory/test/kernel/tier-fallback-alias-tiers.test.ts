@@ -50,7 +50,8 @@ async function tierRuntime(
   b: FakeHarness;
 }> {
   const { repo, goal } = setupFlowRepo({
-    limits: { concurrency: { overall: 2 } },
+    semaphores: [{ name: "overall", max: 2 }],
+    limits: { overallSemaphore: "overall" },
     aliases: { ...BASE_ALIASES, ...extraAliases, implementer },
   });
   const a = new FakeHarness({ id: "a" });
@@ -209,7 +210,6 @@ function registerAliasFallbackTiersPart10(): void {
 function registerAliasFallbackTiersPart11(): void {
   it("skips the exhausted pool for the rest of the dispatch", async () => {
     const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
       aliases: {
         ...BASE_ALIASES,
         implementer: {

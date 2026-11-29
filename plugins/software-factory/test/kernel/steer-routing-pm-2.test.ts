@@ -234,9 +234,7 @@ async function exhaustedFailedTaskRouteReachesPart2(
 
 function steerPMRoutingPart3() {
   it("frozen: a steer turn cannot edit a merged task and retries the ladder", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const scope1 = await frozenSteerTurnCannotEditMergedPart1(repo, goal);
       await frozenSteerTurnCannotEditMergedPart2(scope1);
@@ -247,9 +245,7 @@ function steerPMRoutingPart3() {
   }, 60_000);
 
   it("exhausted: a failed task route reaches the architect with no outbox answer", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const scope1 = await exhaustedFailedTaskRouteReachesPart1(repo, goal);
       await exhaustedFailedTaskRouteReachesPart2(scope1);

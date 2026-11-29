@@ -175,7 +175,6 @@ function runtimeForPart1() {
       front: { harness: "fake", model: "fake-front" },
     },
     limits: {
-      concurrency: { overall: 1, perSubscription: {}, perModel: {} },
       iterations: 1,
       planCheckRounds: 2,
     },
@@ -216,7 +215,6 @@ function runtimeForPart2(
     limits: {
       flows: {},
       iterations: 1,
-      concurrency: { overall: 1, perSubscription: {}, perModel: {} },
       planCheckRounds: 2,
     },
     exhaustedPools: new Map(),

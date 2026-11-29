@@ -268,9 +268,7 @@ async function architectIntentAmendmentHoldsPart2(
 
 function registerSteerArchitectRoutingPart3(): void {
   it("architect {id}: names a rejected targeted route in the PM finding", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const scope1 = await architectIdNamesRejectedTargetedPart1(repo, goal);
       await architectIdNamesRejectedTargetedPart2(scope1);
@@ -280,9 +278,7 @@ function registerSteerArchitectRoutingPart3(): void {
   }, 60_000);
 
   it("stall: drains the goal, then the architect answers", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const scope1 = await stallDrainsGoalThenArchitectPart1(repo, goal);
       await stallDrainsGoalThenArchitectPart2(scope1);
@@ -292,9 +288,7 @@ function registerSteerArchitectRoutingPart3(): void {
   }, 60_000);
 
   it("architect: an intent amendment holds the voided task while the other runs, and the pack shows it", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const scope1 = await architectIntentAmendmentHoldsPart1(repo, goal);
       await architectIntentAmendmentHoldsPart2(scope1);

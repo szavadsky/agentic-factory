@@ -104,9 +104,7 @@ async function advancesOnKeptOutcomeAfterRelaunch(
 
 function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart1(): void {
   it("keeps a valid outcome delivered on an infra stop and advances on the relaunch", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const { runtime } = await deliversKeptOutcomeOnInfraStop(repo, goal);
       await advancesOnKeptOutcomeAfterRelaunch(runtime);
@@ -118,9 +116,7 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart1(): void {
 
 function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart2(): void {
   it("keeps a valid outcome delivered on a cancelled stop", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {
@@ -172,7 +168,6 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart3(): void {
   it("does not stamp a real red gate infra for printing an install-looking error", async () => {
     const { repo, goal } = setupFlowRepo({
       gates: [{ id: "unit", command: "echo 'Cannot find module x'; exit 1" }],
-      limits: { concurrency: { overall: 1 } },
     });
     try {
       const harness = new FakeHarness({ id: "fake" });
@@ -216,7 +211,6 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart4(): void {
   it("routes an unstartable gate through the infra verdict instead of empty-diff or gate-could-not-start park", async () => {
     const { repo, goalDir, goal } = setupFlowRepo({
       gates: [{ id: "typecheck", command: "factory-missing-command-xyz-123" }],
-      limits: { concurrency: { overall: 1 } },
     });
     try {
       const harness = new FakeHarness({ id: "fake" });
@@ -272,7 +266,8 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart4(): void {
 function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart5(): void {
   it("records a throwing task as an infra crash and the sibling continues", async () => {
     const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 2 } },
+      semaphores: [{ name: "overall", max: 2 }],
+      limits: { overallSemaphore: "overall" },
     });
     try {
       const scope1 = await recordsThrowingTaskAsInfraCrashPart1(repo, goal);
@@ -285,9 +280,7 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart5(): void {
 
 function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart6(): void {
   it("records a non-Error throw with its crash cause instead of 'crash: undefined'", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const harness = new FakeHarness({ id: "fake" });
       harness.script((): TurnResult => {
@@ -325,7 +318,7 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart7(): void {
   it("stops a turn at the turn wall bound set by limits.turnMinutes", async () => {
     // 0.0005 minute = 30ms; the handler returns past the bound, so only the bound ends the turn.
     const { repo, goal } = setupFlowRepo({
-      limits: { turnMinutes: 0.0005, concurrency: { overall: 1 } },
+      limits: { turnMinutes: 0.0005 },
     });
     try {
       const harness = new FakeHarness({ id: "fake" });
@@ -362,7 +355,7 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart8(): void {
   it("times out without committing the orphan's writes and resets the tree", async () => {
     // 30ms bound; the orphan writes before it, sleeps past it, then writes again.
     const { repo, goal } = setupFlowRepo({
-      limits: { turnMinutes: 0.0005, concurrency: { overall: 1 } },
+      limits: { turnMinutes: 0.0005 },
     });
     try {
       const harness = new FakeHarness({ id: "fake" });
@@ -416,7 +409,7 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart8(): void {
 function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart9(): void {
   it("keeps a valid outcome written before the bound on a timed-out turn", async () => {
     const { repo, goal } = setupFlowRepo({
-      limits: { turnMinutes: 0.0005, concurrency: { overall: 1 } },
+      limits: { turnMinutes: 0.0005 },
     });
     try {
       const harness = new FakeHarness({ id: "fake" });

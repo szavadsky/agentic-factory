@@ -103,7 +103,7 @@ function turnFailuresOutcomeCrashWallClockPart1() {
   it("times out a never-resolving harness after the bound plus grace and moves the launch on", async () => {
     // 30ms bound; the handler writes, then ignores the bound and never resolves.
     const { repo, goal } = setupFlowRepo({
-      limits: { turnMinutes: 0.0005, concurrency: { overall: 1 } },
+      limits: { turnMinutes: 0.0005 },
     });
     try {
       const scope1 = await timesOutNeverResolvingHarnessAfterPart1(repo, goal);
@@ -115,7 +115,7 @@ function turnFailuresOutcomeCrashWallClockPart1() {
 
   it("aborts the harness turn when the wall bound fires", async () => {
     const { repo, goal } = setupFlowRepo({
-      limits: { turnMinutes: 0.0005, concurrency: { overall: 1 } },
+      limits: { turnMinutes: 0.0005 },
     });
     try {
       const harness = new FakeHarness({ id: "fake" });
@@ -138,9 +138,7 @@ function turnFailuresOutcomeCrashWallClockPart1() {
 
 function turnFailuresOutcomeCrashWallClockPart2() {
   it("leaves the signal alone when the turn resolves before the bound", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {
@@ -162,7 +160,7 @@ function turnFailuresOutcomeCrashWallClockPart2() {
   it("stops an iteration at the wall bound set by limits.iterationMinutes before dispatching anything", async () => {
     // ~0.06ms rounds to 0: the bound is already reached when the loop first reads the clock.
     const { repo, goal } = setupFlowRepo({
-      limits: { iterationMinutes: 0.000001, concurrency: { overall: 1 } },
+      limits: { iterationMinutes: 0.000001 },
     });
     try {
       const harness = new FakeHarness({ id: "fake" });
@@ -182,9 +180,7 @@ function turnFailuresOutcomeCrashWallClockPart2() {
 
 function turnFailuresOutcomeCrashWallClockPart3() {
   it("bounds a task turn at the task file's turnMinutes", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const harness = new FakeHarness({ id: "fake" });
       let seen: { wallMs: number } | undefined;
@@ -224,7 +220,7 @@ function turnFailuresOutcomeCrashWallClockPart3() {
 function turnFailuresOutcomeCrashWallClockPart4() {
   it("still caps the task file's turnMinutes at the run's turnMinutes", async () => {
     const { repo, goal } = setupFlowRepo({
-      limits: { turnMinutes: 5, concurrency: { overall: 1 } },
+      limits: { turnMinutes: 5 },
     });
     try {
       const harness = new FakeHarness({ id: "fake" });
@@ -265,7 +261,7 @@ function turnFailuresOutcomeCrashWallClockPart4() {
 function turnFailuresOutcomeCrashWallClockPart5() {
   it("records streamed usage and attempts when a hanging turn is killed at the wall bound", async () => {
     const { repo, goal } = setupFlowRepo({
-      limits: { turnMinutes: 0.0005, concurrency: { overall: 1 } },
+      limits: { turnMinutes: 0.0005 },
     });
     try {
       const harness = new FakeHarness({ id: "fake" });

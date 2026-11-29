@@ -5,6 +5,7 @@
  * own `flow-*.ts` module.
  */
 
+import type { Release } from "../core/semaphores-types.js";
 import { runChecks } from "./flow-checks.js";
 import { findStep, flowOf } from "./flow-context.js";
 import { taskMeta } from "./flow-meta.js";
@@ -26,6 +27,7 @@ export async function executeTaskAction(
   iteration: number,
   state: TaskState,
   signals?: DrainController,
+  release?: Release,
 ): Promise<TaskActionResult | MergeResult> {
   if (action.kind === "step") {
     const flow = flowOf(runtime, task);
@@ -40,6 +42,7 @@ export async function executeTaskAction(
       tier: action.tier,
       signals,
       semaphoresHeld: action.semaphoresHeld,
+      release,
     });
   }
   if (action.kind === "checks") {

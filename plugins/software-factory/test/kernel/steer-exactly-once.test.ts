@@ -80,7 +80,7 @@ async function commitRoutes(
 /** A dispatchable goal whose only steer already has a committed route. */
 async function routedSteerScope(routes: NonNullable<Outcome["steerRoutes"]>) {
   const { repo, goal } = setupFlowRepo({
-    limits: { concurrency: { overall: 1 } },
+    limits: {},
   });
   const harness = new FakeHarness({ id: "fake" });
   const runtime = await makeRuntime(repo, goal, { fake: harness });
@@ -294,7 +294,6 @@ async function within<T>(
 async function injectedScope(opts: { live?: () => LiveAgents } = {}) {
   const { repo, goal } = setupFlowRepo({
     limits: {
-      concurrency: { overall: 1 },
       steerDebounceSeconds: DEBOUNCE_SECONDS,
     },
   });

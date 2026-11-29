@@ -348,9 +348,7 @@ async function rendersLastCallPromptThirdReviewPart2(
 
 describe("continuation carry", () => {
   it("parks empty-diff when the kept work is already on the head", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const scope1 = await parksEmptyDiffWhenKeptWorkAlreadyPart1(repo, goal);
       await parksEmptyDiffWhenKeptWorkAlreadyPart2(scope1);

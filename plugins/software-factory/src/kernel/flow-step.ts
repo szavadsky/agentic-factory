@@ -1,3 +1,4 @@
+import type { Release } from "../core/semaphores-types.js";
 import { preexistingRed, recordedBaseGates } from "./baseline.js";
 import { makeCause } from "./cause.js";
 import {
@@ -50,6 +51,8 @@ interface StepDeps {
   signals?: DrainController;
   /** Dispatch already holds this turn's semaphore counts. */
   semaphoresHeld?: boolean;
+  /** Releases dispatch's semaphore reservation once the agent turn completes. */
+  release?: Release;
 }
 
 async function openStep(deps: StepDeps): Promise<StepRun | TaskActionResult> {
@@ -261,7 +264,14 @@ export async function runStep(deps: StepDeps): Promise<TaskActionResult> {
   run.timeouts = turnTimeouts(run);
   run.startHead = await headSha(run.ensured.path);
   const target = trackedTarget(run);
-  const result = await runTurn(run, target);
+  let result: Awaited<ReturnType<typeof runTurn>>;
+  try {
+    result = await runTurn(run, target);
+  } finally {
+    // Release the step, harness and subscription counts as soon as the agent
+    // turn settles; the overall admission count stays with the action.
+    deps.release?.();
+  }
   // An operator-aborted turn is never settled: the record stays in flight and
   // the relaunch resumes it, so no merge, commit or gate runs here.
   if (result.unsettled) return { cancelled: true };

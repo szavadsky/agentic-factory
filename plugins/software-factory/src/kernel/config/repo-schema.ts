@@ -45,7 +45,6 @@ const gateSchema = z
   .object({
     id: z.string().min(1),
     command: z.string().min(1),
-    serial: z.array(z.string().min(1)).default([]),
     /** Semaphores this gate holds for its command; names are global across layers. */
     semaphores: z.array(z.string().min(1)).optional(),
     /** Per-gate wall in seconds; non-positive falls back to the 900 s default. */

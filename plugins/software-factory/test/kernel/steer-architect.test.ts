@@ -121,9 +121,7 @@ async function architectRoutesIntentAmendmentNextPart2(
 
 function registerSteerArchitectRoutingPart1(): void {
   it("architect: routes an intent amendment to the next boundary with nothing held", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const scope1 = await architectRoutesIntentAmendmentNextPart1(repo, goal);
       await architectRoutesIntentAmendmentNextPart2(scope1);
@@ -135,9 +133,7 @@ function registerSteerArchitectRoutingPart1(): void {
 
 function registerSteerArchitectRoutingPart2(): void {
   it("architect {id}: keeps the steer for one named architect's boundary", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, goal, { fake: harness });

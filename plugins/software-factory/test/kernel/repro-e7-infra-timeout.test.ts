@@ -25,9 +25,7 @@ import type { TmpRepo } from "../helpers/tmp-repo.js";
 describe("E7 inverted — infra timeouts and crashes count as turn repeats", () => {
   for (const cause of ["timeout", "crash"] as const) {
     it(`raises infra-repeat on the same step after two ${cause} stops`, async () => {
-      const { repo, goal } = setupFlowRepo({
-        limits: { concurrency: { overall: 1 } },
-      });
+      const { repo, goal } = setupFlowRepo({});
       try {
         const scope1 = await parksInfraRepeatPart1(repo, goal, cause);
         await parksInfraRepeatPart2(scope1);
@@ -38,9 +36,7 @@ describe("E7 inverted — infra timeouts and crashes count as turn repeats", () 
   }
 
   it("defers a quota stop without spending the turn budget", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 } },
-    });
+    const { repo, goal } = setupFlowRepo({});
     try {
       const scope1 = await defersQuotaStopPart1(repo, goal);
       await defersQuotaStopPart2(scope1);

@@ -466,13 +466,7 @@ export async function configFindings(
   );
   findings.push(...escalationFindings(configs.run.aliases, files.run));
   findings.push(...fallbackAliasFindings(configs.run.aliases, files.run));
-  findings.push(
-    ...subscriptionPoolFindings(
-      configs.run.aliases,
-      configs.run.limits.concurrency.perSubscription,
-      files.run,
-    ),
-  );
+  findings.push(...subscriptionPoolFindings(configs.run.aliases, files.run));
   findings.push(...scoutsConsumerFindings(configs, files.run));
   findings.push(...acpxOptionFindings(configs.run.harnesses, files.run));
 

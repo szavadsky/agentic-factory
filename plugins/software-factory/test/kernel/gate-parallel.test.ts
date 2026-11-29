@@ -5,8 +5,12 @@ import { makeTmp } from "../helpers/tmp.js";
 import type { CheckResult } from "../../src/core/checks/types.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import type { GateLoad } from "../../src/kernel/gates-types.js";
-import { isInfraCheck, runGates } from "../../src/kernel/gates.js";
-import type { KernelRuntime } from "../../src/kernel/types.js";
+import {
+  isInfraCheck,
+  runDeclaredGate,
+  runGates,
+} from "../../src/kernel/gates.js";
+import { semaphoresFor } from "../../src/kernel/semaphores.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
 
 /** Shell single-quotes a path, so a temp dir with a quote cannot break a gate. */
@@ -88,7 +92,7 @@ describe("gate runs across worktrees", () => {
 });
 
 function gateRunsAcrossWorktreesPart1() {
-  it("runs two worktrees' gates concurrently when no gate declares a mutex", async () => {
+  it("runs two worktrees' gates concurrently when no gate declares a semaphore", async () => {
     const shared = sharedDir("parallel");
     const log = path.join(shared, "order.log");
     const { repo, goal } = setupFlowRepo({
@@ -132,12 +136,17 @@ function gateRunsAcrossWorktreesPart1() {
 }
 
 function gateRunsAcrossWorktreesPart2() {
-  it("serializes two worktrees' gates that name the same mutex", async () => {
+  it("serializes two worktrees' gates that name the same semaphore", async () => {
     const shared = sharedDir("serial");
     const log = path.join(shared, "order.log");
     const { repo, goal } = setupFlowRepo({
+      repoSemaphores: [{ name: "shared-port", max: 1 }],
       gates: [
-        { id: "probe", command: barrierGate(shared), serial: ["shared-port"] },
+        {
+          id: "probe",
+          command: barrierGate(shared),
+          semaphores: ["shared-port"],
+        },
       ],
     });
     try {
@@ -151,7 +160,7 @@ function gateRunsAcrossWorktreesPart2() {
         runGates(runtime, first),
         runGates(runtime, second),
       ]);
-      // Both worktrees hold the same repo-scoped mutex, so the second gate
+      // Both worktrees hold the same repo-scoped semaphore, so the second gate
       // cannot start while the first is held; the release lets both finish.
       const firstStarted = await waitForStarts(log, 1);
       const startedWhileHeld = startedTrees(log).length;
@@ -248,42 +257,42 @@ function gateRunsAcrossWorktreesPart4() {
 }
 
 function gateRunsAcrossWorktreesPart5() {
-  it("holds mutexes in name order, so opposite declarations cannot deadlock", async () => {
+  it("holds semaphores in name order, so opposite declarations cannot deadlock", async () => {
     const shared = sharedDir("order");
     const log = path.join(shared, "order.log");
     const { repo, goal } = setupFlowRepo({
+      repoSemaphores: [
+        { name: "alpha", max: 1 },
+        { name: "beta", max: 1 },
+      ],
       gates: [
-        { id: "probe", command: loggedGate(log), serial: ["alpha", "beta"] },
+        {
+          id: "probe-a",
+          command: loggedGate(log),
+          semaphores: ["alpha", "beta"],
+        },
+        {
+          id: "probe-b",
+          command: loggedGate(log),
+          semaphores: ["beta", "alpha"],
+        },
       ],
     });
     try {
       const runtime = await makeRuntime(repo, goal, {
         fake: new FakeHarness({ id: "fake" }),
       });
-      const reversed: KernelRuntime = {
-        ...runtime,
-        configs: {
-          ...runtime.configs,
-          repo: {
-            ...runtime.configs.repo,
-            gates: runtime.configs.repo.gates.map((gate) => ({
-              ...gate,
-              serial: [...gate.serial].reverse(),
-            })),
-          },
-        },
-      };
-      // Same worktree, two gates with opposite serial order: sorted order
-      // inside one runGateCommand keeps them deadlock-free.
+      const [gateA, gateB] = runtime.configs.repo.gates;
+      const semaphores = semaphoresFor(runtime.configs);
       const tree = repo.createWorktree("probe-a");
 
       const [a, b] = await Promise.all([
-        runGates(runtime, tree),
-        runGates(reversed, tree),
+        runDeclaredGate(tree, gateA!, semaphores),
+        runDeclaredGate(tree, gateB!, semaphores),
       ]);
 
-      expect(a[0]?.ok).toBe(true);
-      expect(b[0]?.ok).toBe(true);
+      expect(a.check.ok).toBe(true);
+      expect(b.check.ok).toBe(true);
       expect(logKinds(log)).toEqual(["start", "end", "start", "end"]);
     } finally {
       cleanupFlowRepo(repo);
@@ -293,17 +302,27 @@ function gateRunsAcrossWorktreesPart5() {
 }
 
 function gateRunsAcrossWorktreesPart6() {
-  it("runs same-named serial gates of different repositories concurrently", async () => {
+  it("runs same-named semaphore gates of different repositories concurrently", async () => {
     const shared = sharedDir("cross-repo");
     const log = path.join(shared, "order.log");
     const first = setupFlowRepo({
+      repoSemaphores: [{ name: "shared-port", max: 1 }],
       gates: [
-        { id: "probe", command: barrierGate(shared), serial: ["shared-port"] },
+        {
+          id: "probe",
+          command: barrierGate(shared),
+          semaphores: ["shared-port"],
+        },
       ],
     });
     const second = setupFlowRepo({
+      repoSemaphores: [{ name: "shared-port", max: 1 }],
       gates: [
-        { id: "probe", command: barrierGate(shared), serial: ["shared-port"] },
+        {
+          id: "probe",
+          command: barrierGate(shared),
+          semaphores: ["shared-port"],
+        },
       ],
     });
     try {
@@ -327,7 +346,7 @@ function gateRunsAcrossWorktreesPart6() {
       expect(bothStarted).toBe(true);
       expect(a.map((check) => check.ok)).toEqual([true]);
       expect(b.map((check) => check.ok)).toEqual([true]);
-      // Each repository keys its own mutex, so the two gates start together.
+      // Each repository keeps its own semaphore registry, so the two gates run together.
       expect(startedTrees(log).sort()).toEqual(
         [path.basename(firstTree), path.basename(secondTree)].sort(),
       );

@@ -124,9 +124,7 @@ function scriptStalledBeta(harness: FakeHarness): {
 }
 
 async function runFunnelScenario(): Promise<void> {
-  const { repo, goal } = setupFlowRepo({
-    limits: { concurrency: { overall: 1, perSubscription: {}, perModel: {} } },
-  });
+  const { repo, goal } = setupFlowRepo({});
   try {
     const harness = new FakeHarness({ id: "fake" });
     const { getReviewerPrompt } = scriptAlphaTask(harness);

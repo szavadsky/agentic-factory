@@ -195,9 +195,9 @@ async function waitForBatch(ms: number, watch: SteerWatch): Promise<void> {
 }
 
 /**
- * The dispatch loop: `next` proposes, this loop admits. Admission holds the
- * overall, per-subscription and per-model turn limits; within a wave, order
- * comes from `deps` only. A task whose tiers all ended on transient infra is
+ * The dispatch loop: `next` proposes, this loop admits. Admission reserves the
+ * turn's named semaphores across tiers; within a wave, order comes from `deps`
+ * only. A task whose tiers all ended on transient infra is
  * re-dispatched after a backoff inside the same iteration, so a transport
  * glitch never freezes it for the launch. On an optional iteration limit —
  * turns, wall clock or dollars — the loop drains: a task that has not started
@@ -335,9 +335,9 @@ async function admitWave(
 }
 
 /**
- * The dispatch loop: `next` proposes, this loop admits. Admission holds the
- * overall, per-subscription and per-model turn limits; within a wave, order
- * comes from `deps` only. A task whose tiers all ended on transient infra is
+ * The dispatch loop: `next` proposes, this loop admits. Admission reserves the
+ * turn's named semaphores across tiers; within a wave, order comes from `deps`
+ * only. A task whose tiers all ended on transient infra is
  * re-dispatched after a backoff inside the same iteration, so a transport
  * glitch never freezes it for the launch. On an optional iteration limit —
  * turns, wall clock or dollars — the loop drains: a task that has not started

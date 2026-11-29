@@ -34,8 +34,8 @@ import {
 
 /** Two tasks may run at once, so both branches exist before either merge. */
 const CONCURRENT_RUN_YAML = DEFAULT_RUN_YAML.replace(
-  "overall: 1",
-  "overall: 2",
+  "{ name: overall, max: 1 }",
+  "{ name: overall, max: 2 }",
 );
 
 const SHARED = "shared.txt";

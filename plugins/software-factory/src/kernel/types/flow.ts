@@ -278,13 +278,6 @@ export interface FlowDefinition {
 export interface Limits {
   flows: Record<string, FlowDefinition>;
   iterations: number;
-  concurrency: {
-    overall: number;
-    /** Quota-pool name -> parallel sessions; pools are named on aliases. */
-    perSubscription: Record<string, number>;
-    /** Model id -> parallel sessions; empty means no per-model cap. */
-    perModel: Record<string, number>;
-  };
   /** Optional drain limits for one iteration: new turns, wall clock and USD. */
   iterationTurns?: number;
   iterationWallMs?: number;

@@ -80,9 +80,7 @@ export async function liveHolds(
 
 /** The wave-end fixture: one undecided park, two tasks, one open concern. */
 export async function stallWithConcern() {
-  const { repo, goal } = setupFlowRepo({
-    limits: { concurrency: { overall: 1, perSubscription: {}, perModel: {} } },
-  });
+  const { repo, goal } = setupFlowRepo({});
   const harness = new FakeHarness({ id: "fake" });
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   writePlan(runtime);
@@ -147,9 +145,7 @@ type WaveFixture = Awaited<ReturnType<typeof openWave>>;
  * a mark names a task that has not started, the merged one is history.
  */
 async function openWave(slugs: readonly string[]) {
-  const { repo, goal } = setupFlowRepo({
-    limits: { concurrency: { overall: 1, perSubscription: {}, perModel: {} } },
-  });
+  const { repo, goal } = setupFlowRepo({});
   const harness = new FakeHarness({ id: "fake" });
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   writePlan(runtime);

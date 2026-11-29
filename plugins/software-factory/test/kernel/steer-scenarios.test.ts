@@ -266,9 +266,7 @@ function steerPm(steer: string): (req: TurnRequest) => boolean {
  * the next architect answers, and the shared tail asserts the outbox.
  */
 async function runSteerScenario(scenario: SteerScenario): Promise<void> {
-  const { repo, goal } = setupFlowRepo({
-    limits: { concurrency: { overall: 1 } },
-  });
+  const { repo, goal } = setupFlowRepo({});
   try {
     const harness = new FakeHarness({ id: "fake" });
     const runtime = await makeRuntime(repo, goal, { fake: harness });

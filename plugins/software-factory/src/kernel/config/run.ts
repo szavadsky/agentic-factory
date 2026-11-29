@@ -145,13 +145,43 @@ function resolveRunSources(
   return [...sources, ...base];
 }
 
-/** Root base first, overlay last; later files win and `null` removes a key. */
+/**
+ * Root base first, overlay last: `semaphores` accumulate down the chain while
+ * later files win on other keys (`null` removes a key).
+ */
 function mergeRunSources(sources: RunSource[]): unknown {
   let merged: Record<string, unknown> = {};
+  let semaphores: unknown[] = [];
+  let sawSemaphores = false;
+  let invalidSemaphores: unknown;
+
   for (const source of [...sources].reverse()) {
-    merged = deepMerge(merged, source.data, {
+    const { semaphores: declarations, ...data } = source.data as Record<
+      string,
+      unknown
+    >;
+    merged = deepMerge(merged, data, {
       nullDeletes: true,
     }) as Record<string, unknown>;
+    if (declarations === undefined) continue;
+
+    sawSemaphores = true;
+    if (declarations === null) {
+      semaphores = [];
+      invalidSemaphores = undefined;
+      continue;
+    }
+    if (Array.isArray(declarations)) {
+      semaphores.push(...declarations);
+      continue;
+    }
+    invalidSemaphores = declarations;
+  }
+
+  if (invalidSemaphores !== undefined) {
+    merged.semaphores = invalidSemaphores;
+  } else if (sawSemaphores) {
+    merged.semaphores = semaphores;
   }
   return merged;
 }

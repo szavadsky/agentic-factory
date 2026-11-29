@@ -39,7 +39,8 @@ export async function tierRuntime(
   b: FakeHarness;
 }> {
   const { repo, goal } = setupFlowRepo({
-    limits: { concurrency: { overall: 2 } },
+    semaphores: [{ name: "overall", max: 2 }],
+    limits: { overallSemaphore: "overall" },
     aliases: { ...BASE_ALIASES, ...extraAliases, implementer },
   });
   const a = new FakeHarness({ id: "a" });

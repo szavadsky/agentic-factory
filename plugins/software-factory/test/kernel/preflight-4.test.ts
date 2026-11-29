@@ -29,7 +29,7 @@ const RUN_HEAD_NO_HIGHEST = `aliases:
   intent: { harness: fake, model: intent }
   plan-reviewer: { harness: fake, model: plan-review }
   pack-preparer: { harness: fake, model: pack-prep }
-limits: { concurrency: { overall: 2 }, iterations: 1 }
+limits: { iterations: 1 }
 `;
 
 interface Fixture {
@@ -109,21 +109,18 @@ async function refusal(input: PreflightInput): Promise<PreflightError> {
 }
 
 function registerPreFlightPart28(): void {
-  it("refuses a subscription that names no capped pool", async () => {
+  it("refuses a harness semaphore that names no declared semaphore", async () => {
     const f = await fixture(
       RUN_HEAD_NO_HIGHEST.replace(
-        "implementer: { harness: fake, model: impl }",
-        "implementer: { harness: fake, model: impl, subscription: typo, fallbacks: [{ model: near, subscription: other-typo }] }",
-      ).replace(
-        "limits: { concurrency: { overall: 2 }, iterations: 1 }",
-        "limits: { concurrency: { overall: 2, perSubscription: { pool: 1 } }, iterations: 1 }",
+        "limits: { iterations: 1 }",
+        "harnesses:\n  fake:\n    semaphore: typo\n    options: {}\n    compaction: { enabled: true }\nlimits: { overallSemaphore: other-typo, iterations: 1 }",
       ),
     );
     try {
       const err = await refusal(f.input);
       const keys = err.findings.map((x) => x.key);
-      expect(keys).toContain("aliases.implementer.subscription");
-      expect(keys).toContain("aliases.implementer.fallbacks.0.subscription");
+      expect(keys).toContain("harnesses.fake.semaphore");
+      expect(keys).toContain("limits.overallSemaphore");
     } finally {
       f.repo.cleanup();
     }

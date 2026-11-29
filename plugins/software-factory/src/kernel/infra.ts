@@ -75,7 +75,6 @@ function discoveredGates(report: InfraReport): GateConfig[] {
   return report.gates.map((gate) => ({
     id: gate.name,
     command: gate.command,
-    serial: [],
   }));
 }
 

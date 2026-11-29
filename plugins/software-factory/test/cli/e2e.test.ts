@@ -55,7 +55,7 @@ function runYaml(repo: TmpRepo): string {
     "  intent: { harness: fake, model: fake-intent }",
     "  plan-reviewer: { harness: fake, model: fake-plan-review }",
     "  pack-preparer: { harness: fake, model: fake-pack-prep }",
-    "limits: { iterations: 1, concurrency: { overall: 1 } }",
+    "limits: { iterations: 1 }",
     `worktreeRoot: ../${base}-wt`,
     `sessions: { dir: ../${base}-sessions, keepRuns: 2, retention: short }`,
     "",
@@ -228,7 +228,7 @@ async function initializesSteersRunsReportsClosesPart2(
   // The operator declares the repo's gates; init only writes the empty shape.
   const repoConfigPath = path.join(repo.dir, ".factory/repo.yaml");
   const repoConfig = yaml.parse(fs.readFileSync(repoConfigPath, "utf8"));
-  repoConfig.gates = [{ id: "alpha", command: "true", serial: [] }];
+  repoConfig.gates = [{ id: "alpha", command: "true" }];
   fs.writeFileSync(repoConfigPath, yaml.stringify(repoConfig));
   expect(
     await dispatch([

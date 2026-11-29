@@ -20,7 +20,7 @@ import {
 describe("infra-aware drain", () => {
   it("skips steward, stall-PM and checker stages when a drain ends in an infra fault", async () => {
     const { repo, goal } = setupFlowRepo({
-      limits: { concurrency: { overall: 1 }, usd: 0.5 },
+      limits: { usd: 0.5 },
     });
     try {
       const harness = new FakeHarness({ id: "fake" });

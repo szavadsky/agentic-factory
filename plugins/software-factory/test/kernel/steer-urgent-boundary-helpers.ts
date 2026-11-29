@@ -50,8 +50,9 @@ export async function setupScope(opts: {
   live?: () => LiveAgents;
 }) {
   const { repo, goal } = setupFlowRepo({
+    semaphores: [{ name: "overall", max: opts.overall ?? 1 }],
     limits: {
-      concurrency: { overall: opts.overall ?? 1 },
+      overallSemaphore: "overall",
       steerDebounceSeconds: DEBOUNCE_SECONDS,
     },
   });

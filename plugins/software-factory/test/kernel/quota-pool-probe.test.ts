@@ -322,7 +322,11 @@ async function probesDuePoolOncePart3(
 
 function registerDuePoolProbe(): void {
   it("probes a due pool once: another turn falls back while the probe is in flight", async () => {
-    const { repo, goal } = setupFlowRepo({ aliases: TWO_POOL_ALIASES });
+    const { repo, goal } = setupFlowRepo({
+      aliases: TWO_POOL_ALIASES,
+      semaphores: [{ name: "overall", max: 2 }],
+      limits: { overallSemaphore: "overall" },
+    });
     try {
       const scope1 = await probesDuePoolOncePart1(repo, goal);
       await probesDuePoolOncePart2(scope1);

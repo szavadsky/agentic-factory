@@ -262,7 +262,6 @@ describe("boundary pack CTRF comparison", () => {
         const ctrfGate = {
           id: "tests",
           command: "mkdir -p reports && cp ctrf.json reports/ctrf.json",
-          serial: [],
           format: { ctrf: "reports/ctrf.json" },
         };
         fs.writeFileSync(

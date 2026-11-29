@@ -160,7 +160,7 @@ async function runBaseGates(
     }
     const checks: CheckResult[] = [];
     for (const gate of gates) {
-      const { res, check } = await runDeclaredGate(dir, gate, root, semaphores);
+      const { res, check } = await runDeclaredGate(dir, gate, semaphores);
       checks.push(gateCheck(gate, res, check));
     }
     return checks;
