@@ -39,6 +39,38 @@ function registerHardenedGitExecution27Part1(): void {
     expect(res.code).not.toBe(0);
     expect(res.stderr).toContain("nonexistent-branch");
   });
+
+  it("throws GitError when a git command exceeds timeoutSec", async () => {
+    const bare = makeTmp("factory-timeout-bare-");
+    const work = makeTmp("factory-timeout-clone-");
+    try {
+      await git(bare, ["init", "--bare", "-b", "main"]);
+      await git(work, ["clone", bare, "."]);
+
+      fs.writeFileSync(path.join(work, "file.txt"), "content\n", "utf8");
+      await git(work, ["add", "file.txt"]);
+      await git(work, ["commit", "-m", "initial"]);
+
+      const receivePack = path.join(bare, "sleeping-receive-pack");
+      fs.writeFileSync(receivePack, "#!/bin/sh\nsleep 30\n", "utf8");
+      fs.chmodSync(receivePack, 0o755);
+      await git(work, ["config", "remote.origin.receivepack", receivePack]);
+
+      await expect(
+        git(work, ["push", "origin", "HEAD"], { timeoutSec: 0.2 }),
+      ).rejects.toThrow(/push.*timed out/is);
+
+      const res = await git(work, ["push", "origin", "HEAD"], {
+        allowFail: true,
+        timeoutSec: 0.2,
+      });
+      expect(res.code).not.toBe(0);
+      expect(res.stderr).toContain("timed out");
+    } finally {
+      fs.rmSync(work, { recursive: true, force: true });
+      fs.rmSync(bare, { recursive: true, force: true });
+    }
+  }, 20_000);
 }
 
 function registerHardenedGitExecution27Part2(): void {

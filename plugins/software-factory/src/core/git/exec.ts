@@ -18,6 +18,8 @@ interface GitOptions {
   input?: string;
   env?: Record<string, string>;
   stripNewline?: boolean;
+  /** Wall bound; a timed-out command fails like a nonzero exit. */
+  timeoutSec?: number;
 }
 
 interface GitResult {
@@ -152,15 +154,21 @@ export async function git(
     cwd,
     env: mergedEnv,
     stdin: opts?.input,
+    timeoutSec: opts?.timeoutSec,
   });
 
   const rawStdout = res.stdout;
   const stdout =
     (opts?.stripNewline ?? true) ? rawStdout.replace(/\r?\n$/, "") : rawStdout;
-  const stderr = res.stderr;
-  const code = res.code ?? 0;
+  const timeoutError = res.timedOut
+    ? `git ${args[0]} timed out after ${opts?.timeoutSec}s`
+    : undefined;
+  const stderr = timeoutError
+    ? `${res.stderr.trimEnd()}${res.stderr.trim() ? "\n" : ""}${timeoutError}`
+    : res.stderr;
+  const code = res.timedOut || res.aborted || res.code === null ? 1 : res.code;
 
-  if (code !== 0 && !opts?.allowFail) {
+  if ((code !== 0 || res.timedOut) && !opts?.allowFail) {
     throw new GitError(args.join(" "), code, stderr, stdout);
   }
 
