@@ -1,0 +1,311 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 888" width="960" height="888" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif">
+<title id="t">Fast and slow gates</title>
+<desc id="d">Schematic, not measured. 1: one launch in steer mode. Four task flows run in parallel worktrees; QA adds the slow suites its task puts at risk, the fast gate checks each tree, and tasks merge into the goal branch one at a time. At launch start the tester takes the goal branch and runs many short slow suites across three gate-semaphore slots, skipping cache hits; two suites fail, and their concerns are steered into the running iteration as a fix task. No merge waits for the tester. 2: as tests are added, running every gate before every merge grows with the suite, the tester run grows with the suites divided by the slots, and the merge wait stays at the fast gate. 3: slowFastGate modes. Off: no tester, per-tree gates only. Steer: concerns become tasks in the running iteration. Separate: the kernel pauses the goal and a separate goal of up to N iterations fixes the concerns, with no tester meanwhile. The factory's own launches rotate the modes. 4: the factory's own gates: a fast gate under 5 minutes with typecheck, lint, schema checks and minimum tests; named slow suites under 5 minutes each; a QA overlay describing each suite; results cached by dependency tree and shared across worktrees; no tests of config or prompts; no test where a lint or schema check will do.</desc>
+<defs>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FAFBFF"/><stop offset="1" stop-color="#EEF2FA"/></linearGradient>
+<filter id="sh" x="-10%" y="-20%" width="120%" height="150%"><feGaussianBlur in="SourceAlpha" stdDeviation="3" result="b"/><feOffset in="b" dx="0" dy="2" result="o"/><feFlood flood-color="#0F172A" flood-opacity="0.12" result="c"/><feComposite in="c" in2="o" operator="in" result="s"/><feMerge><feMergeNode in="s"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+<marker id="arrO" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#C2410C"/></marker>
+<marker id="arrS" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#0369A1"/></marker>
+<marker id="arrA" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#475569"/></marker>
+<pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="#F1F5F9"/><line x1="0" y1="0" x2="0" y2="5" stroke="#94A3B8" stroke-width="1.6"/></pattern>
+</defs>
+<style>
+.t{font-size:22px;font-weight:700;fill:#0F172A}
+.st{font-size:13.5px;fill:#475569}
+.sec{font-size:15px;font-weight:700;fill:#0F172A}
+.badge{font-size:12px;font-weight:700;fill:#FFFFFF}
+.tag{font-size:12px;font-weight:700;fill:#15803D}
+.rt{font-size:13px;font-weight:700;fill:#0F172A}
+.ex{font-size:11px;fill:#64748B}
+.tl{font-size:11px;font-weight:700;fill:#475569}
+.sl{font-size:9.5px;font-weight:600;fill:#64748B}
+.eh{font-size:11px;font-weight:700;fill:#075985}
+.an{font-size:11.5px;fill:#334155}
+.anb{font-size:11.5px;font-weight:700;fill:#9A3412}
+.lg{font-size:11.5px;fill:#334155}
+.ax{font-size:11px;fill:#64748B}
+.cl{font-size:11.5px;font-weight:700}
+.md{font-size:12px;font-weight:700;font-family:ui-monospace,'SF Mono',Menlo,Consolas,monospace}
+.mt{font-size:11px;fill:#334155}
+.ft{font-size:11px;font-weight:600;fill:#334155}
+.chip{font-size:11px;fill:#334155}
+.pill{font-size:11px;font-weight:700}
+</style>
+<rect x="2" y="2" width="956" height="884" rx="18" fill="url(#bg)" stroke="#D8DFEC" stroke-width="1"/>
+<text class="t" x="32" y="40">Fast and slow gates</text>
+<text class="st" x="32" y="62">Schematic, not measured: a merge waits only for the fast gate; the slow suites run beside the iteration.</text>
+<circle cx="44" cy="94" r="11" fill="#1E293B"/>
+<text x="44" y="98.5" text-anchor="middle" class="badge">1</text>
+<text x="62" y="99" class="sec">One launch, steer mode</text>
+<rect x="709.8" y="81" width="214.2" height="26" rx="13" fill="#DCFCE7" stroke="#15803D" stroke-width="1.5"/>
+<path d="M723.8,94 l4,4 L735.8,88" stroke="#15803D" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="741.8" y="98" class="tag">no merge waits for the tester</text>
+<rect x="24" y="116" width="912" height="318" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2" filter="url(#sh)"/>
+<line x1="214" y1="143" x2="912" y2="143" stroke="#CBD5E1" stroke-width="1" stroke-linecap="round"/>
+<text class="tl" x="222" y="136">launch start</text>
+<text class="tl" x="598" y="136" text-anchor="middle">tester reports</text>
+<line x1="598" y1="143" x2="598" y2="392" stroke="#94A3B8" stroke-width="1" stroke-dasharray="3 3"/>
+<text class="tl" x="908" y="136" text-anchor="end">time →</text>
+<line x1="40" y1="228" x2="920" y2="228" stroke="#E2E8F0" stroke-width="1"/>
+<line x1="40" y1="276" x2="920" y2="276" stroke="#E2E8F0" stroke-width="1"/>
+<line x1="40" y1="396" x2="920" y2="396" stroke="#E2E8F0" stroke-width="1"/>
+<text class="rt" x="40" y="166">Task flows</text>
+<text class="ex" x="40" y="182">parallel worktrees;</text>
+<text class="ex" x="40" y="196">QA adds the slow</text>
+<text class="ex" x="40" y="210">suites its task risks</text>
+<text class="rt" x="40" y="250">Goal branch</text>
+<text class="ex" x="40" y="266">merges one at a time</text>
+<text class="rt" x="40" y="304">Tester</text>
+<text class="ex" x="40" y="320">slow suites under</text>
+<text class="ex" x="40" y="334">a gate semaphore</text>
+<rect x="222" y="154" width="100" height="10" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="323" y="154" width="10" height="10" rx="2" fill="#0369A1"/>
+<rect x="335" y="153" width="10" height="12" rx="2" fill="#1E293B"/>
+<rect x="352" y="154" width="110" height="10" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="463" y="153" width="10" height="12" rx="2" fill="#1E293B"/>
+<rect x="480" y="154" width="102" height="10" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="583" y="154" width="10" height="10" rx="2" fill="#0369A1"/>
+<rect x="595" y="154" width="10" height="10" rx="2" fill="#0369A1"/>
+<rect x="607" y="153" width="10" height="12" rx="2" fill="#1E293B"/>
+<rect x="624" y="154" width="122" height="10" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="747" y="153" width="10" height="12" rx="2" fill="#1E293B"/>
+<rect x="764" y="154" width="108" height="10" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="873" y="154" width="10" height="10" rx="2" fill="#0369A1"/>
+<rect x="885" y="153" width="10" height="12" rx="2" fill="#1E293B"/>
+<rect x="222" y="172" width="146" height="10" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="369" y="171" width="10" height="12" rx="2" fill="#1E293B"/>
+<rect x="386" y="172" width="108" height="10" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="495" y="172" width="10" height="10" rx="2" fill="#0369A1"/>
+<rect x="507" y="171" width="10" height="12" rx="2" fill="#1E293B"/>
+<rect x="524" y="172" width="144" height="10" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="669" y="171" width="10" height="12" rx="2" fill="#1E293B"/>
+<rect x="686" y="172" width="144" height="10" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="831" y="172" width="10" height="10" rx="2" fill="#0369A1"/>
+<rect x="843" y="171" width="10" height="12" rx="2" fill="#1E293B"/>
+<rect x="860" y="172" width="52" height="10" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="222" y="190" width="176" height="10" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="399" y="190" width="10" height="10" rx="2" fill="#0369A1"/>
+<rect x="411" y="189" width="10" height="12" rx="2" fill="#1E293B"/>
+<rect x="428" y="190" width="120" height="10" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="549" y="189" width="10" height="12" rx="2" fill="#1E293B"/>
+<rect x="566" y="190" width="124" height="10" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="691" y="190" width="10" height="10" rx="2" fill="#0369A1"/>
+<rect x="703" y="189" width="10" height="12" rx="2" fill="#1E293B"/>
+<rect x="720" y="190" width="100" height="10" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="821" y="189" width="10" height="12" rx="2" fill="#1E293B"/>
+<rect x="838" y="190" width="74" height="10" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="222" y="208" width="64" height="10" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="287" y="207" width="10" height="12" rx="2" fill="#1E293B"/>
+<rect x="304" y="208" width="126" height="10" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="431" y="208" width="10" height="10" rx="2" fill="#0369A1"/>
+<rect x="443" y="207" width="10" height="12" rx="2" fill="#1E293B"/>
+<rect x="460" y="208" width="162" height="10" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="623" y="207" width="10" height="12" rx="2" fill="#1E293B"/>
+<rect x="640" y="208" width="136" height="10" rx="2.5" fill="#0F766E" fill-opacity="0.85" stroke="#C2410C" stroke-width="2"/>
+<rect x="777" y="207" width="10" height="12" rx="2" fill="#1E293B"/>
+<rect x="794" y="208" width="118" height="10" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<line x1="214" y1="252" x2="912" y2="252" stroke="#15803D" stroke-width="3" stroke-linecap="round"/>
+<circle cx="300" cy="252" r="4.5" fill="#15803D" stroke="#FFFFFF" stroke-width="1.5"/>
+<circle cx="348" cy="252" r="4.5" fill="#15803D" stroke="#FFFFFF" stroke-width="1.5"/>
+<circle cx="382" cy="252" r="4.5" fill="#15803D" stroke="#FFFFFF" stroke-width="1.5"/>
+<circle cx="424" cy="252" r="4.5" fill="#15803D" stroke="#FFFFFF" stroke-width="1.5"/>
+<circle cx="456" cy="252" r="4.5" fill="#15803D" stroke="#FFFFFF" stroke-width="1.5"/>
+<circle cx="476" cy="252" r="4.5" fill="#15803D" stroke="#FFFFFF" stroke-width="1.5"/>
+<circle cx="520" cy="252" r="4.5" fill="#15803D" stroke="#FFFFFF" stroke-width="1.5"/>
+<circle cx="562" cy="252" r="4.5" fill="#15803D" stroke="#FFFFFF" stroke-width="1.5"/>
+<circle cx="620" cy="252" r="4.5" fill="#15803D" stroke="#FFFFFF" stroke-width="1.5"/>
+<circle cx="636" cy="252" r="4.5" fill="#15803D" stroke="#FFFFFF" stroke-width="1.5"/>
+<circle cx="682" cy="252" r="4.5" fill="#15803D" stroke="#FFFFFF" stroke-width="1.5"/>
+<circle cx="716" cy="252" r="4.5" fill="#15803D" stroke="#FFFFFF" stroke-width="1.5"/>
+<circle cx="760" cy="252" r="4.5" fill="#15803D" stroke="#FFFFFF" stroke-width="1.5"/>
+<circle cx="790" cy="252" r="4.5" fill="#15803D" stroke="#FFFFFF" stroke-width="1.5"/>
+<circle cx="834" cy="252" r="4.5" fill="#15803D" stroke="#FFFFFF" stroke-width="1.5"/>
+<circle cx="856" cy="252" r="4.5" fill="#15803D" stroke="#FFFFFF" stroke-width="1.5"/>
+<circle cx="898" cy="252" r="4.5" fill="#15803D" stroke="#FFFFFF" stroke-width="1.5"/>
+<circle cx="222" cy="252" r="5.5" fill="#FFFFFF" stroke="#0369A1" stroke-width="2"/>
+<line x1="222" y1="258" x2="222" y2="284" stroke="#0369A1" stroke-width="1.5" stroke-dasharray="3 3" marker-end="url(#arrS)"/>
+<rect x="216" y="284" width="368" height="96" rx="9" fill="#F0F9FF" stroke="#0369A1" stroke-width="1.4"/>
+<text class="eh" x="228" y="302">tester agent · the goal branch at launch start</text>
+<rect x="228" y="312" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="243" y="312" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="258" y="312" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="273" y="312" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="288" y="312" width="4" height="12" rx="1.5" fill="url(#hatch)" stroke="#94A3B8" stroke-width="0.8"/>
+<rect x="295" y="312" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="310" y="312" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="325" y="312" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="340" y="312" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="355" y="312" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="370" y="312" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="385" y="312" width="4" height="12" rx="1.5" fill="url(#hatch)" stroke="#94A3B8" stroke-width="0.8"/>
+<rect x="392" y="312" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="407" y="312" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="422" y="312" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="437" y="312" width="12" height="12" rx="2" fill="#BE123C"/>
+<rect x="452" y="312" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="467" y="312" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="482" y="312" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="497" y="312" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="512" y="312" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="527" y="312" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="542" y="312" width="4" height="12" rx="1.5" fill="url(#hatch)" stroke="#94A3B8" stroke-width="0.8"/>
+<rect x="549" y="312" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="564" y="312" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<text class="sl" x="210" y="321.5" text-anchor="end">slot 1</text>
+<rect x="228" y="332" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="243" y="332" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="258" y="332" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="273" y="332" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="288" y="332" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="303" y="332" width="4" height="12" rx="1.5" fill="url(#hatch)" stroke="#94A3B8" stroke-width="0.8"/>
+<rect x="310" y="332" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="325" y="332" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="340" y="332" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="355" y="332" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="370" y="332" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="385" y="332" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="400" y="332" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="415" y="332" width="4" height="12" rx="1.5" fill="url(#hatch)" stroke="#94A3B8" stroke-width="0.8"/>
+<rect x="422" y="332" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="437" y="332" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="452" y="332" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="467" y="332" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="482" y="332" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="497" y="332" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="512" y="332" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="527" y="332" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="542" y="332" width="4" height="12" rx="1.5" fill="url(#hatch)" stroke="#94A3B8" stroke-width="0.8"/>
+<rect x="549" y="332" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<text class="sl" x="210" y="341.5" text-anchor="end">slot 2</text>
+<rect x="228" y="352" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="243" y="352" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="258" y="352" width="4" height="12" rx="1.5" fill="url(#hatch)" stroke="#94A3B8" stroke-width="0.8"/>
+<rect x="265" y="352" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="280" y="352" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="295" y="352" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="310" y="352" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="325" y="352" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="340" y="352" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="355" y="352" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="370" y="352" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="385" y="352" width="12" height="12" rx="2" fill="#BE123C"/>
+<rect x="400" y="352" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="415" y="352" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="430" y="352" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="445" y="352" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="460" y="352" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="475" y="352" width="4" height="12" rx="1.5" fill="url(#hatch)" stroke="#94A3B8" stroke-width="0.8"/>
+<rect x="482" y="352" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="497" y="352" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="512" y="352" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="527" y="352" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="542" y="352" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="557" y="352" width="12" height="12" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<text class="sl" x="210" y="361.5" text-anchor="end">slot 3</text>
+<line x1="584" y1="332.0" x2="608" y2="332.0" stroke="#C2410C" stroke-width="1.6" marker-end="url(#arrO)"/>
+<rect x="610" y="320" width="76" height="24" rx="12" fill="#FFF7ED" stroke="#C2410C" stroke-width="1.3"/>
+<text class="pill" x="648.0" y="336" text-anchor="middle" fill="#9A3412">concerns</text>
+<path d="M648 318 V223" stroke="#C2410C" stroke-width="1.6" stroke-dasharray="5 4" fill="none" marker-end="url(#arrO)"/>
+<text class="anb" x="700" y="320">steer into the running iteration:</text>
+<text class="an" x="700" y="336">the PM turns the concerns into</text>
+<text class="an" x="700" y="351">fix tasks, which merge like any task</text>
+<rect x="65.3" y="407" width="20" height="10" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<text class="lg" x="91.3" y="416">task turns</text>
+<rect x="169.1" y="406" width="12" height="12" rx="2" fill="#0369A1"/>
+<text class="lg" x="191.1" y="416">slow suite</text>
+<rect x="270.3" y="406" width="10" height="12" rx="2" fill="#1E293B"/>
+<text class="lg" x="291.3" y="416">fast gate, ≤5 min</text>
+<line x1="402.7" y1="412" x2="422.7" y2="412" stroke="#15803D" stroke-width="3" stroke-linecap="round"/><circle cx="412.7" cy="412" r="4.5" fill="#15803D" stroke="#FFFFFF" stroke-width="1.5"/>
+<text class="lg" x="428.7" y="416">merge</text>
+<rect x="489.3" y="406" width="8" height="12" rx="1.5" fill="url(#hatch)" stroke="#94A3B8" stroke-width="0.8"/>
+<text class="lg" x="509.3" y="416">cache hit, not rerun</text>
+<rect x="639.1" y="406" width="12" height="12" rx="2" fill="#BE123C"/>
+<text class="lg" x="661.1" y="416">failing suite</text>
+<rect x="743.1" y="407" width="20" height="10" rx="2.5" fill="#0F766E" fill-opacity="0.85" stroke="#C2410C" stroke-width="2"/>
+<text class="lg" x="769.1" y="416">fix task from a concern</text>
+<circle cx="44" cy="466" r="11" fill="#1E293B"/>
+<text x="44" y="470.5" text-anchor="middle" class="badge">2</text>
+<text x="62" y="471" class="sec">As the test suite grows</text>
+<rect x="24" y="482" width="444" height="236" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2" filter="url(#sh)"/>
+<line x1="78" y1="678" x2="78" y2="506" stroke="#475569" stroke-width="1.4" marker-end="url(#arrA)"/>
+<line x1="78" y1="678" x2="448" y2="678" stroke="#475569" stroke-width="1.4" marker-end="url(#arrA)"/>
+<text class="ax" x="448" y="696" text-anchor="end">tests in the repo</text>
+<text class="ax" x="54" y="592.0" text-anchor="middle" transform="rotate(-90 54 592.0)">wall time</text>
+<line x1="74" y1="650" x2="78" y2="650" stroke="#475569" stroke-width="1.2"/>
+<text class="ax" x="71" y="654" text-anchor="end">5 min</text>
+<line x1="78" y1="650" x2="432" y2="520" stroke="#BE123C" stroke-width="2.4" stroke-linecap="round"/>
+<text class="cl" x="426" y="514" text-anchor="end" fill="#BE123C">every gate before every merge</text>
+<path d="M78 650 H117.3 V644.9 H156.7 V639.8 H196.0 V634.8 H235.3 V629.7 H274.7 V624.6 H314.0 V619.5 H353.3 V614.5 H392.7 V609.4 H432.0" stroke="#0369A1" stroke-width="2.4" fill="none" stroke-linejoin="round"/>
+<text class="cl" x="426" y="600.4" text-anchor="end" fill="#0369A1">tester run: suites ÷ slots</text>
+<line x1="78" y1="650" x2="432" y2="650" stroke="#1E293B" stroke-width="3" stroke-linecap="round"/>
+<text class="cl" x="426" y="667" text-anchor="end" fill="#1E293B">merge wait: the fast gate only</text>
+<circle cx="500" cy="466" r="11" fill="#1E293B"/>
+<text x="500" y="470.5" text-anchor="middle" class="badge">3</text>
+<text x="518" y="471" class="sec">slowFastGate modes</text>
+<rect x="480" y="482" width="456" height="236" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2" filter="url(#sh)"/>
+<rect x="496" y="506.0" width="76" height="22" rx="11" fill="#F1F5F9" stroke="#475569" stroke-width="1.2"/>
+<text class="md" x="534" y="521.0" text-anchor="middle" fill="#475569">off</text>
+<rect x="584" y="512.0" width="118" height="10" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="606" y="511.0" width="8" height="12" rx="2" fill="#1E293B"/>
+<rect x="636" y="511.0" width="8" height="12" rx="2" fill="#1E293B"/>
+<rect x="666" y="511.0" width="8" height="12" rx="2" fill="#1E293B"/>
+<rect x="696" y="511.0" width="8" height="12" rx="2" fill="#1E293B"/>
+<text class="mt" x="716" y="514.2">No tester, no slow suites;</text>
+<text class="mt" x="716" y="527.8">only the per-tree gates.</text>
+<line x1="496" y1="542" x2="920" y2="542" stroke="#E2E8F0" stroke-width="1"/>
+<rect x="496" y="559.0" width="76" height="22" rx="11" fill="#FFF7ED" stroke="#C2410C" stroke-width="1.2"/>
+<text class="md" x="534" y="574.0" text-anchor="middle" fill="#C2410C">steer</text>
+<rect x="584" y="557.0" width="118" height="10" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="650" y="557.0" width="52" height="10" rx="2.5" fill="#0F766E" fill-opacity="0.85" stroke="#C2410C" stroke-width="2"/>
+<rect x="584" y="575.0" width="44" height="8" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="630" y="575.0" width="8" height="8" rx="2" fill="#BE123C"/>
+<path d="M640 579.0 H654 V571.0" stroke="#C2410C" stroke-width="1.6" fill="none" stroke-dasharray="4 3" marker-end="url(#arrO)"/>
+<text class="mt" x="716" y="560.5">Concerns go into the running</text>
+<text class="mt" x="716" y="574.0">iteration as a steer; the PM</text>
+<text class="mt" x="716" y="587.5">turns them into tasks.</text>
+<line x1="496" y1="598" x2="920" y2="598" stroke="#E2E8F0" stroke-width="1"/>
+<rect x="496" y="622.0" width="76" height="22" rx="11" fill="#FFF7ED" stroke="#C2410C" stroke-width="1.2"/>
+<text class="md" x="534" y="637.0" text-anchor="middle" fill="#C2410C">separate</text>
+<rect x="584" y="617.0" width="40" height="10" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="628" y="617.0" width="3" height="10" rx="1" fill="#475569"/><rect x="633" y="617.0" width="3" height="10" rx="1" fill="#475569"/>
+<rect x="640" y="617.0" width="38" height="10" rx="2.5" fill="#FFF7ED" stroke="#C2410C" stroke-width="1.6"/>
+<rect x="682" y="617.0" width="20" height="10" rx="2.5" fill="#0F766E" fill-opacity="0.85"/>
+<rect x="584" y="635.0" width="30" height="8" rx="2" fill="#0369A1" fill-opacity="0.9"/>
+<rect x="616" y="635.0" width="8" height="8" rx="2" fill="#BE123C"/>
+<path d="M626 639.0 H659 V631.0" stroke="#C2410C" stroke-width="1.6" fill="none" stroke-dasharray="4 3" marker-end="url(#arrO)"/>
+<text class="sl" x="659" y="657.0" text-anchor="middle" style="fill:#9A3412">fix goal, ≤ N it.</text>
+<text class="mt" x="716" y="616.8">The kernel pauses the goal; a</text>
+<text class="mt" x="716" y="630.2">separate goal of up to N iterations</text>
+<text class="mt" x="716" y="643.8">fixes the concerns, then the goal</text>
+<text class="mt" x="716" y="657.2">resumes. No tester meanwhile.</text>
+<rect x="539.7" y="682" width="336.7" height="24" rx="12" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="1"/>
+<text class="ft" x="708" y="698" text-anchor="middle">The factory's own launches rotate off → steer → separate.</text>
+<circle cx="44" cy="752" r="11" fill="#1E293B"/>
+<text x="44" y="756.5" text-anchor="middle" class="badge">4</text>
+<text x="62" y="757" class="sec">The factory's own gates</text>
+<rect x="24" y="768" width="912" height="98" rx="12" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2" filter="url(#sh)"/>
+<rect x="41.1" y="782" width="404.0" height="32" rx="16" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
+<circle cx="58.1" cy="798" r="8" fill="#15803D"/>
+<path d="M54.6,798 l2.6,2.7 l5.2,-5.6" stroke="#FFFFFF" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text class="chip" x="71.1" y="802">fast gate under 5 min: typecheck, lint, schema checks, minimum tests</text>
+<rect x="457.2" y="782" width="234.9" height="32" rx="16" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
+<circle cx="474.2" cy="798" r="8" fill="#15803D"/>
+<path d="M470.7,798 l2.6,2.7 l5.2,-5.6" stroke="#FFFFFF" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text class="chip" x="487.2" y="802">named slow suites, each under 5 min</text>
+<rect x="704.0" y="782" width="214.9" height="32" rx="16" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
+<circle cx="721.0" cy="798" r="8" fill="#15803D"/>
+<path d="M717.5,798 l2.6,2.7 l5.2,-5.6" stroke="#FFFFFF" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text class="chip" x="734.0" y="802">QA overlay: what each suite tests</text>
+<rect x="56.8" y="824" width="360.1" height="32" rx="16" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
+<circle cx="73.8" cy="840" r="8" fill="#15803D"/>
+<path d="M70.3,840 l2.6,2.7 l5.2,-5.6" stroke="#FFFFFF" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text class="chip" x="86.8" y="844">results cached by dependency tree, shared across worktrees</text>
+<rect x="428.9" y="824" width="192.8" height="32" rx="16" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
+<circle cx="445.9" cy="840" r="8" fill="#15803D"/>
+<path d="M442.4,840 l2.6,2.7 l5.2,-5.6" stroke="#FFFFFF" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text class="chip" x="458.9" y="844">no tests of config or prompts</text>
+<rect x="633.7" y="824" width="269.6" height="32" rx="16" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
+<circle cx="650.7" cy="840" r="8" fill="#15803D"/>
+<path d="M647.2,840 l2.6,2.7 l5.2,-5.6" stroke="#FFFFFF" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text class="chip" x="663.7" y="844">no test where a lint or schema check will do</text>
+</svg>

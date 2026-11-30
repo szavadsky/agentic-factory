@@ -14,6 +14,7 @@ Each row below is a problem that appears when the delivery grows past a story. T
 |Several tasks must run at once|Orchestrator apps that run one agent session per worktree. The human sequences, reviews and merges, and conflicts surface at merge time.|A DAG under named semaphores; one worktree per task; gates once per tree; merges one at a time; a steward only on conflict.|
 |Someone must decide what comes next, in what order|A coordinator model, or a detailed plan up front. Coordinator swarms spend tokens on mechanics and tend to take over hard work; detailed plans go stale and outgrow the code.|A deterministic kernel sequences the work; a frontier architect writes a directional plan and a delivery status once per iteration; a plan checker decides completeness; only boundaries reach the architect.|
 |Quality must hold across parallel work|The author reviews its own work, or a reviewer with the same context. Self-preference bias favors the author's output, and more than half of review findings are not useful; the rest can loop.|Fresh-context review; QA owns the tests; gates keyed by tree; bounded rounds with a last call; optional adjudication that merges several reviews; concerns funnel up.|
+|The test suite outgrows the merge|Every test before every merge, which queues the merges behind the slowest suite, or the full suite nightly on main, where a failure surfaces a day after the change and waits for a human to triage it.|A fast gate on every tree; QA runs the slow suites its task puts at risk; a tester runs the rest beside the iteration, and what it finds comes back as concerns.|
 |The work spans launches, days or quota windows|A script that restarts from scratch, or a human who re-plans after every stop. Work already merged is repeated or lost.|State on disk; resume after an interrupt, relaunch at a boundary; drain on a bound; kept branches; idempotent recovery.|
 |The bill|Cheap models everywhere and lose on hard work, or frontier models everywhere at 40–80x.|Tiers bound to roles; escalation only for architect-flagged complexity or a deterministic failure rule; frontier attention at boundaries; waste measured per merged task.|
 
@@ -32,6 +33,7 @@ Each row below is a problem that appears when the delivery grows past a story. T
   - The plan checker decides whether the plan is complete, then either emits follow-up tasks or calls the next iteration.
   - The steward runs only on a merge conflict or a red goal branch.
   - The infra agent supplies the gate commands. When a check fails, it decides whether the cause is infra or the code is really red.
+- **Tester**: with fast and slow gates on, runs the slow suites on the goal branch beside the iteration and reports failures as concerns. See [Fast and slow gates](#fast-and-slow-gates).
 - **Review findings are treated as concerns.** Anthropic's ship review process and other review studies report that more than half of review findings are not useful.
   - In the default mode, the author applies a finding only if it is net positive and in scope, and otherwise explains why not.
   - In validate-review mode, selected by config, several reviews may run and a separate adjudicator merges their findings before the author sees them. The kernel skips adjudication when no review reports findings, and the adjudicator's outcome either triggers another author iteration or ends the round.
@@ -74,6 +76,28 @@ Context is kept small in four ways:
 - **Parallelism is limited only by the DAG and semaphores.** Semaphores cap concurrent turns per subscription, harness, flow step or gate. Started work is prioritized to completion. Task branches are cut from the tip of the goal branch, which limits conflicts and the number of open worktrees.
 - **Integration.** Tasks merge one at a time as they pass. Before every turn or check, the goal branch is merged into the task branch. A red CI/CD on the goal branch is repaired before other work is dispatched.
 - **Multiple repositories.** Each repository gets its own goal branch. A task lands in every repository it changed, or in none.
+
+## Fast and slow gates
+
+Gates run once per tree, but in many projects the full suite is too slow to run before every merge. With `slowFastGate` set, a merge waits only for the fast gate, and a tester agent runs the slow suites beside the iteration.
+
+![Four panels. One launch in steer mode: four task flows in parallel worktrees each end with QA's risk-picked slow suites and the fast gate, then merge into the goal branch one at a time. At launch start the tester takes the goal branch and runs many short slow suites across three gate-semaphore slots, skipping cache hits; two failing suites become concerns, which the PM turns into a fix task while the merges continue. As the test suite grows: running every gate before every merge grows with the suite, the tester run grows with the suites divided by the slots, and the merge wait stays at the fast gate. The three slowFastGate modes: off, steer and separate. The factory's own gates: a fast gate under 5 minutes, named slow suites under 5 minutes each, a QA overlay per suite and a result cache shared across worktrees.](fast-slow.svg)
+
+- **Two kinds of gate.** The fast gate runs on every tree before it merges and stays short. Slow gates are what a project would otherwise run nightly on main. The config names the command that launches each kind; slow gates can also be given as a prompt, instead of a command or beside one.
+- **The tester runs beside the iteration.** At the start of each launch, the kernel starts the tester on the goal branch. Task flows keep implementing, reviewing and merging while it runs, and no merge waits for it. If a run is still going when the next launch starts, that launch starts no second run.
+- **QA tests by risk.** QA's prompt carries an overlay: from the slow suites, QA runs those its task puts at risk, as far as is feasible within the task.
+- **Concerns, by mode.** The tester reports failures as concerns, and `slowFastGate` decides where they go:
+  - `off`: no tester and no slow suites; only the per-tree gates run.
+  - `steer`: the concerns are steered into the running iteration, and the PM triages them like any steer.
+  - `separate`: the kernel pauses the goal and runs a separate goal of up to a configured number of iterations to address the concerns, then resumes the goal. No tester runs on the goal branch meanwhile.
+- **Parallel at three levels.** Task flows gate their own trees in their own worktrees, QA's risk-picked suites run inside those worktrees, and the tester's suites run beside them. Gate semaphores cap how many suites share the machine at once.
+- **Scales with the suite.** New tests go into named slow suites, so the merge wait stays at the fast gate however large the suite grows. Kept short, the suites spread across the semaphore slots: the tester's run grows with the number of suites divided by the slots, not with their sum.
+- **Dogfooded.** The factory's own gates follow the same split:
+  - The fast gate covers typecheck, lint, schema checks of every config and a minimum test set, and is re-optimized from time to time to fit in 5 minutes.
+  - The other tests sit in named suites of under 5 minutes each, with a QA overlay that says what behavior each suite tests.
+  - A maintained test framework caches results by dependency tree and shares the cache between worktrees, so an unchanged tree is not retested.
+  - No test asserts the factory's own config or prompt content, and no test does what a lint or schema check can.
+  - `slowFastGate` rotates through `off`, `steer` and `separate` between launches, so every mode is exercised, just as harness rotation exercises every harness.
 
 ## Resumption and failure handling
 
@@ -121,6 +145,7 @@ The kernel requires nothing specific to software. A check is a shell script, jud
 | A fixed three-phase pipeline is competitive with complex agents at lower cost. | [Xia et al., *Agentless* (2024)](https://arxiv.org/abs/2407.01489) | Configured, bounded flows. Agentic judgement only at decision points. |
 | LLM judges favor their own outputs. | [Wataoka et al., *Self-Preference Bias in LLM-as-a-Judge* (2024)](https://arxiv.org/abs/2410.21819) | Every review runs in a fresh context. Config can assign a different model per step. |
 | Models use information in the middle of long contexts poorly. | [Liu et al., *Lost in the Middle* (2023)](https://arxiv.org/abs/2307.03172) | Focused tasks for workhorse models. A context pack that indexes rather than pastes. |
+| Running every test on every change stops scaling: even large CI budgets cannot regression-test each change on its own, and feedback lags behind check-ins. A test selection learned from history halves the infrastructure cost of testing changes while still reporting over 95% of test failures and over 99.9% of faulty changes. | [Memon et al., *Taming Google-Scale Continuous Testing* (2017)](https://research.google/pubs/taming-google-scale-continuous-testing/); [Machalica et al., *Predictive Test Selection* (2018)](https://arxiv.org/abs/1810.05286) | A fast gate on every tree. QA runs the slow suites its task puts at risk. The tester runs the rest beside the iteration and reports concerns. |
 
 ## Related tools
 
