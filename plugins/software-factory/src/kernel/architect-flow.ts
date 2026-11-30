@@ -212,6 +212,22 @@ function collectStepFindings(
 }
 
 /**
+ * Compacts the architect session a flow's sharing steps deferred when the span
+ * ends without the last sharing step's settle: the consult blocked after the
+ * architect's turn, or the sharing step died before its settle returned.
+ */
+async function compactDeferredSharedSession(
+  context: ConsultContext,
+): Promise<void> {
+  if (!context.sharedArchitectSession || context.sharedSessionCompacted) return;
+  const session = lastOwnerSession(
+    await context.runtime.store.listRecords(),
+    planOwnerSelector(context.runtime, MAIN_ARCHITECT),
+  );
+  if (session) await compactSession(context.runtime, session);
+}
+
+/**
  * Runs one non-built-in step as an ordinary agent turn. A step sharing the
  * architect's session resumes it; the last such step compacts it, since the
  * architect's own settle deferred that.
@@ -236,6 +252,7 @@ async function runCustomStep(
               settle: async (_record, _outcome, live) => {
                 if (!live) return {};
                 const compacted = await compactSession(runtime, live);
+                context.sharedSessionCompacted = true;
                 if (!compacted) return {};
                 return {
                   session: compacted.session,
@@ -303,17 +320,15 @@ async function runArchitectAndTail(
 }
 
 /**
- * Runs the selected flow in list order. The PM is the flow's last step, so its
- * result ends the consult; a flow without a PM leaves the iteration continuing
- * on whatever the earlier steps wrote.
+ * Runs the selected flow's steps in list order. The PM is the flow's last step,
+ * so its result ends the consult; a flow without a PM leaves the iteration
+ * continuing on whatever the earlier steps wrote.
  */
-export async function runArchitectureFlow(
+async function runFlowSteps(
   context: ConsultContext,
+  flow: ArchitectureFlow,
+  lastSharing: string | undefined,
 ): Promise<BoundaryResult> {
-  const flow = architectureFlowFor(context);
-  context.flow = flow;
-  const lastSharing = flow.steps.findLast((step) => step.session)?.id;
-  context.sharedArchitectSession = lastSharing !== undefined;
   for (const step of flow.steps) {
     if (hasStopFile(context.runtime)) {
       return boundaryResult(context, "continue", {
@@ -342,4 +357,24 @@ export async function runArchitectureFlow(
       ? { outcome: context.architect.outcome }
       : {}),
   });
+}
+
+/**
+ * Runs the selected flow, compacting the architect session a sharing step
+ * deferred when the flow leaves the shared-session span without one settle
+ * doing it: the consult blocked after the architect's turn, or a sharing step
+ * died before its settle returned.
+ */
+export async function runArchitectureFlow(
+  context: ConsultContext,
+): Promise<BoundaryResult> {
+  const flow = architectureFlowFor(context);
+  context.flow = flow;
+  const lastSharing = flow.steps.findLast((step) => step.session)?.id;
+  context.sharedArchitectSession = lastSharing !== undefined;
+  try {
+    return await runFlowSteps(context, flow, lastSharing);
+  } finally {
+    await compactDeferredSharedSession(context);
+  }
 }

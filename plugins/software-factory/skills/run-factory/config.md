@@ -227,7 +227,8 @@ hierarchy:
   flow's pack-preparing step, which replaces the boundary's `packprep` turn
   for that flow. `session: architect` on a custom step after the architect
   continues the architect's session in a turn of its own and defers the
-  architect's compaction to the last such step; any custom step's numbered
+  architect's compaction to the last such step, or to the flow's exit when the
+  consult aborts before that step settles; any custom step's numbered
   `planReview` findings (tagged with the step id) join the plan review's in the
   architect return. The shipped flow runs a `codereview` step this way on every
   reason but `initial`.

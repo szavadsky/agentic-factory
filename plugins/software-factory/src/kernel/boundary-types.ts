@@ -97,6 +97,8 @@ export interface ConsultContext {
   consults?: EpicConsult[];
   /** The flow continues the architect's session after its turn: compaction waits for the last such step. */
   sharedArchitectSession?: boolean;
+  /** The last sharing step's settle ran the deferred compaction; the flow's exit must not repeat it. */
+  sharedSessionCompacted?: boolean;
   /** Findings custom steps delivered after the architect, for the return turn. */
   stepFindings?: {
     technical: PlanReviewFinding[];

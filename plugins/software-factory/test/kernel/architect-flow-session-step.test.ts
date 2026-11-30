@@ -14,6 +14,7 @@ import type {
   ArchitectReason,
   PlanReviewOutcome,
 } from "../../src/kernel/types.js";
+import { simpleTask } from "./e2e-helpers.js";
 import { ALIASES, FINDINGS, reviewed } from "./plan-review-fixtures.js";
 import {
   cleanupFlowRepo,
@@ -93,12 +94,15 @@ async function runShippedFlow(
     return fakeTurnResult(req);
   });
   await runBoundary(runtime, { relaunch: false, launchReason: "relaunch" });
-  return { repo, runtime, seen };
+  return { repo, runtime, seen, harness };
 }
 
 describe("architect flow step sharing the architect session", () => {
   it("resumes the architect session, compacts after it, and feeds its findings to the return", async () => {
-    const { repo, runtime, seen } = await runShippedFlow(CODE_FINDINGS, 3);
+    const { repo, runtime, seen, harness } = await runShippedFlow(
+      CODE_FINDINGS,
+      3,
+    );
     try {
       const records = await runtime.store.listRecords();
       const architect = records.find((record) => record.step === "architect");
@@ -113,6 +117,11 @@ describe("architect flow step sharing the architect session", () => {
       expect(codereview?.session?.compacted).toBe(true);
       expect(seen.returnSession?.id).toBe(codereview?.session?.id);
       expect(seen.returnSession?.compacted).toBe(true);
+      // The settle compacted the shared session once; the flow's exit does not
+      // compact it again.
+      expect(
+        harness.compactions.filter((ref) => ref.id === architect?.session?.id),
+      ).toHaveLength(1);
       // Plan-review findings first, the step's after them, tagged by step id.
       expect(seen.returnPrompt).toContain(
         "2. [codereview] plan.md:3 — the merged code skips the retry path",
@@ -137,6 +146,101 @@ describe("architect flow step sharing the architect session", () => {
         records.find((record) => record.step === "codereview")?.session
           ?.compacted,
       ).toBe(true);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 90_000);
+});
+
+describe("deferred compaction when the shared-session span aborts", () => {
+  it("compacts the architect session when the consult blocks before the sharing step", async () => {
+    const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
+    const harness = new FakeHarness({ id: "fake" });
+    const runtime = await makeRuntime(repo, goal, { fake: harness });
+    try {
+      const planPath = path.join(runtime.store.goalDir, "plan.md");
+      fs.writeFileSync(planPath, "# Plan\n\n- alpha\n", "utf8");
+      harness.script(
+        (req, ctx) => {
+          fs.appendFileSync(planPath, "\n## alpha\n", "utf8");
+          // Only the PM writes task files: the boundary's post-turn guard
+          // blocks here, before the sharing step runs.
+          fs.writeFileSync(
+            path.join(runtime.store.goalDir, "tasks", "sneak.md"),
+            simpleTask("sneak", "sneak.txt"),
+            "utf8",
+          );
+          ctx.writeOutcome(
+            outcome({ summary: "planned", decision: "continue" }),
+          );
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "architect" }) },
+      );
+
+      const result = await runBoundary(runtime, {
+        relaunch: false,
+        launchReason: "relaunch",
+      });
+      expect(result.decision).toBe("blocked");
+      expect(result.cause).toContain("task file");
+
+      const records = await runtime.store.listRecords();
+      const architect = records.find((record) => record.step === "architect");
+      // The block reached the flow's exit before any sharing step settled.
+      expect(architect?.session?.compacted).toBeFalsy();
+      expect(records.some((record) => record.step === "codereview")).toBe(
+        false,
+      );
+      const sessionId = architect?.session?.id;
+      if (sessionId === undefined) {
+        throw new Error("the architect turn recorded no session");
+      }
+      expect(harness.compactions.map((ref) => ref.id)).toEqual([sessionId]);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 90_000);
+
+  it("compacts the architect session when the sharing step dies before its settle", async () => {
+    const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
+    const harness = new FakeHarness({ id: "fake" });
+    const runtime = await makeRuntime(repo, goal, { fake: harness });
+    try {
+      const planPath = path.join(runtime.store.goalDir, "plan.md");
+      fs.writeFileSync(planPath, "# Plan\n\n- alpha\n", "utf8");
+      harness.script(
+        (req, ctx) => {
+          fs.appendFileSync(planPath, "\n## alpha\n", "utf8");
+          ctx.writeOutcome(
+            outcome({ summary: "planned", decision: "continue" }),
+          );
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "architect" }) },
+      );
+      let sharingSession: SessionRef | undefined;
+      harness.script(
+        (req) => {
+          sharingSession = req.session;
+          throw new Error("codereview harness died");
+        },
+        { when: whenTurn({ step: "codereview" }) },
+      );
+
+      await expect(
+        runBoundary(runtime, { relaunch: false, launchReason: "relaunch" }),
+      ).rejects.toThrow("codereview harness died");
+
+      const records = await runtime.store.listRecords();
+      const architect = records.find((record) => record.step === "architect");
+      // The step died on the architect's own session, before its settle ran.
+      const sessionId = sharingSession?.id;
+      if (sessionId === undefined) {
+        throw new Error("the sharing step resumed no session");
+      }
+      expect<string | undefined>(sessionId).toBe(architect?.session?.id);
+      expect(harness.compactions.map((ref) => ref.id)).toEqual([sessionId]);
     } finally {
       cleanupFlowRepo(repo);
     }
