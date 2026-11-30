@@ -11,6 +11,9 @@ import type { ScanOptions, Steer } from "./types.js";
 const DEFAULT_SETTLE_MS = 50;
 export const YAML_HOLD = /\.ya?ml$/i;
 
+/** Hold owners the kernel's separate mode writes; steer ids must not shadow them. */
+export const SEPARATE_HOLD_PREFIX = "separate-";
+
 /** Hold-file shape the PM writes: `{ slugs: string[], goal: boolean }`, extras ignored. */
 export const holdFileSchema = z.object({
   slugs: z.array(z.string()),
@@ -177,6 +180,11 @@ export async function postSteer(
 ): Promise<string> {
   if (!/^[a-z0-9][a-z0-9._-]*$/i.test(id)) {
     throw new Error(`steer id "${id}" must be a safe file name`);
+  }
+  if (id.startsWith(SEPARATE_HOLD_PREFIX)) {
+    throw new Error(
+      `steer id "${id}" starts with "${SEPARATE_HOLD_PREFIX}", a prefix reserved to the kernel's separate holds`,
+    );
   }
   const content = `${text.trim()}\n`;
   const hash = contentHash(content);
