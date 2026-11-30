@@ -6,6 +6,7 @@
  */
 import path from "node:path";
 import { ensureWorktreeSetup } from "../core/checks/setup.js";
+import type { Finding } from "../core/checks/findings.js";
 import type { CheckResult } from "../core/checks/types.js";
 import { logger } from "../core/logger.js";
 import { runAgentTurn } from "./agent.js";
@@ -21,6 +22,7 @@ import { recordDirName } from "./store/folder-records.js";
 import { slowTierOnly } from "./slow-fast.js";
 import { separateHoldOpen } from "./separate-hold.js";
 import { TESTER_STEP, type Tester } from "./tester-types.js";
+import type { Concern, Outcome } from "./types/outcome.js";
 import type {
   KernelRuntime,
   RecordedConcern,
@@ -47,36 +49,86 @@ function gateResults(checks: readonly CheckResult[]): string {
     .join("\n");
 }
 
-/** The line names the id ingest will assign (`<recordId>#<n>`), so an answer can trace the concern. */
-function testerConcernLine(
-  concern: RecordedConcern,
-  recordId: string,
-  index: number,
-): string {
+/** A concern with the record that carries it, so the steer names the id ingest assigns (`<recordId>#<n>`). */
+interface CarriedConcern {
+  recordId: string;
+  index: number;
+  concern: RecordedConcern;
+}
+
+function carried(
+  record: StepRecord,
+  concerns: readonly RecordedConcern[],
+): CarriedConcern[] {
+  const recordId = recordDirName(record.seq, record);
+  return concerns.map((concern, index) => ({ recordId, index, concern }));
+}
+
+function testerConcernLine({ concern, recordId, index }: CarriedConcern) {
   const evidence = concern.evidence ? ` (evidence: ${concern.evidence})` : "";
   return `- ${recordId}#${index + 1} [${concern.kind}, ${concern.calibration}]: ${concern.text}${evidence}`;
 }
 
+function findingFingerprints(check: CheckResult): string[] {
+  const findings = (check.details as { findings?: Finding[] } | undefined)
+    ?.findings;
+  return (findings ?? []).map((finding) => finding.fingerprint);
+}
+
+/**
+ * One concern per red slow gate. Kind `risk` and calibration `architect` carry
+ * weight in the `separate` hold. The concern id hashes text and evidence, so
+ * a changed failure set is a new concern; the summary and finding fingerprints
+ * are the evidence.
+ */
+function redGateConcerns(checks: readonly CheckResult[]): Concern[] {
+  return checks
+    .filter((check) => !check.ok && !check.skipped)
+    .map((check): Concern => {
+      const fingerprints = findingFingerprints(check);
+      const findings =
+        fingerprints.length > 0 ? `; findings: ${fingerprints.join(", ")}` : "";
+      return {
+        kind: "risk",
+        calibration: "architect",
+        text: `slow gate ${check.name} is red`,
+        evidence: `${check.name}: ${check.summary}${findings}`,
+      };
+    });
+}
+
+function gateConcernOutcome(
+  checks: readonly CheckResult[],
+  concerns: readonly Concern[],
+): { outcome?: Outcome } {
+  if (concerns.length === 0) return {};
+  return {
+    outcome: {
+      status: "done",
+      summary: gateResults(checks),
+      concerns: [...concerns],
+      forward: [],
+    },
+  };
+}
+
 /**
  * Posts the tester's concerns as one steer, so the next architect or PM turn
- * answers them whether or not an iteration is open. The id carries the turn's
- * record seq: a replay is not delivered twice.
+ * answers them whether or not an iteration is open. The id carries the script
+ * record's seq: a replay is not delivered twice.
  */
 async function postTesterSteer(
   runtime: KernelRuntime,
   record: StepRecord,
   head: string,
-  concerns: readonly RecordedConcern[],
+  concerns: readonly CarriedConcern[],
 ): Promise<void> {
-  const recordId = recordDirName(record.seq, record);
   const text = [
     `# Tester concerns on goal head ${head.slice(0, 10)}`,
     "",
     "The tester raised these concerns beside the iteration loop. Route them like any steer. The PM routes this steer in `steerRoutes`; the architect answers each concern by its id in `steerAnswers`.",
     "",
-    ...concerns.map((concern, index) =>
-      testerConcernLine(concern, recordId, index),
-    ),
+    ...concerns.map(testerConcernLine),
   ].join("\n");
   await postSteer(runtime.store, `tester-${record.seq}`, text);
 }
@@ -84,14 +136,13 @@ async function postTesterSteer(
 async function runTesterTurn(
   runtime: KernelRuntime,
   signal: AbortSignal,
-  mode: SlowFastMode,
   input: {
     scratch: string;
     head: string;
     slowPrompt: string;
     gateResults: string;
   },
-): Promise<void> {
+): Promise<CarriedConcern[]> {
   const turn = await runAgentTurn(runtime, {
     target: boundaryTarget(runtime, TESTER_STEP),
     cwd: input.scratch,
@@ -105,10 +156,7 @@ async function runTesterTurn(
     expectation: KERNEL_TURN_STEPS.tester,
     signal,
   });
-  const concerns = turn.outcome?.concerns ?? [];
-  // A tester killed at drain posts nothing after the drain.
-  if (mode === "steer" && concerns.length > 0 && !signal.aborted)
-    await postTesterSteer(runtime, turn.record, input.head, concerns);
+  return carried(turn.record, turn.outcome?.concerns ?? []);
 }
 
 async function runTester(
@@ -129,8 +177,10 @@ async function runTester(
   let tree: string | undefined;
   let reusedFrom: number | undefined;
   let failure: string | undefined;
+  let head: string | undefined;
+  let agentConcerns: CarriedConcern[] = [];
   try {
-    const head = await integrationHead(runtime);
+    head = await integrationHead(runtime);
     const ready = await resetBaselineWorktree(
       runtime.paths.repoRoot,
       scratch,
@@ -155,7 +205,7 @@ async function runTester(
       checks = await runGates(runtime, scratch, { only: slowIds, signal });
     }
     if (slowPrompt !== undefined && !signal.aborted)
-      await runTesterTurn(runtime, signal, mode, {
+      agentConcerns = await runTesterTurn(runtime, signal, {
         scratch,
         head,
         slowPrompt,
@@ -179,13 +229,24 @@ async function runTester(
     });
     return;
   }
-  await record.finish({
+  const gateConcerns = redGateConcerns(checks);
+  const finished = await record.finish({
     ok: failure === undefined && checks.every((check) => check.ok),
     checks,
     ...(tree === undefined ? {} : { tree }),
     ...(reusedFrom === undefined ? {} : { reusedFrom }),
     ...(failure === undefined ? {} : { cause: makeCause("error", failure) }),
+    ...gateConcernOutcome(checks, gateConcerns),
   });
+  const concerns = [...carried(finished, gateConcerns), ...agentConcerns];
+  // A tester killed while its record settles posts nothing after the drain.
+  if (
+    mode === "steer" &&
+    head !== undefined &&
+    concerns.length > 0 &&
+    !signal.aborted
+  )
+    await postTesterSteer(runtime, finished, head, concerns);
 }
 
 /**
