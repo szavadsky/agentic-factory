@@ -70,6 +70,7 @@ const CONFIGURED_PROMPTS = [
   "digest",
   "digest-steer",
   "front",
+  "front-type",
   "gate-last-call",
   "implementer",
   "intent",

@@ -235,6 +235,11 @@ function registerFrontLadderPart15(): void {
       harness.script((req, ctx) => {
         writeClass(goal, "class: task\nslug: bad\n");
         writePack(goal);
+        ctx.writeOutcome(outcome({ summary: "classified task" }));
+        return fakeTurnResult(req);
+      });
+      harness.script((req, ctx) => {
+        expect(req.session).toBeDefined();
         writeTask(
           goal.goalDir,
           simpleTask("bad", "bad.txt", { deps: ["ghost"] }),
@@ -246,7 +251,7 @@ function registerFrontLadderPart15(): void {
       await expectLaunch(1, goal.repo, harness, 3);
 
       const records = await recordsOf(goal);
-      expect(records.filter((r) => r.step === "front")).toHaveLength(1);
+      expect(records.filter((r) => r.step === "front")).toHaveLength(2);
       expect(records.filter((r) => r.step === "implement")).toEqual([]);
       expect(records.filter((r) => r.step === "architect")).toEqual([]);
       const summary = fs.readFileSync(
@@ -254,7 +259,7 @@ function registerFrontLadderPart15(): void {
         "utf8",
       );
       expect(summary).toContain('depends on missing task "ghost"');
-      expect(workCalls(harness)).toHaveLength(1);
+      expect(workCalls(harness)).toHaveLength(2);
     } finally {
       cleanup(goal);
     }
@@ -262,13 +267,18 @@ function registerFrontLadderPart15(): void {
 }
 
 function registerFrontLadderPart16(): void {
-  it("ends the launch as infra when a trivial/task front writes more than one task", async () => {
+  it("ends the launch as infra when the front's type follow-up writes more than one task", async () => {
     const goal = makeGoal({ classYaml: null });
     try {
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {
         writeClass(goal, "class: task\nslug: one\n");
         writePack(goal);
+        ctx.writeOutcome(outcome({ summary: "classified task" }));
+        return fakeTurnResult(req);
+      });
+      harness.script((req, ctx) => {
+        expect(req.session).toBeDefined();
         writeTask(goal.goalDir, simpleTask("one", "one.txt"));
         writeTask(goal.goalDir, simpleTask("two", "two.txt"));
         ctx.writeOutcome(outcome({ summary: "classified task" }));
@@ -278,6 +288,7 @@ function registerFrontLadderPart16(): void {
       await expectLaunch(1, goal.repo, harness, 3);
 
       const records = await recordsOf(goal);
+      expect(records.filter((r) => r.step === "front")).toHaveLength(2);
       expect(records.filter((r) => r.step === "implement")).toEqual([]);
       const summary = fs.readFileSync(
         path.join(goal.goalDir, "iterations/1/summary.md"),
@@ -331,10 +342,16 @@ function registerFrontLadderPart18(): void {
         ctx.writeOutcome(outcome({ summary: "classified task" }));
         return fakeTurnResult(req);
       });
+      harness.script((req, ctx) => {
+        expect(req.session).toBeDefined();
+        ctx.writeOutcome(outcome({ summary: "typed the task" }));
+        return fakeTurnResult(req);
+      });
 
       await expectLaunch(1, goal.repo, harness, 3);
 
       const records = await recordsOf(goal);
+      expect(records.filter((r) => r.step === "front")).toHaveLength(2);
       expect(records.filter((r) => r.step === "implement")).toEqual([]);
       const summary = fs.readFileSync(
         path.join(goal.goalDir, "iterations/1/summary.md"),
