@@ -1063,3 +1063,11 @@ Landing: factory/full (4f0c1ca9) into factory-v3 clean (2692d4e6; CLI auto-merge
 
 Config: perSubscription.claude 1→3 in self-live.yaml (owner order, active next launch).
 
+## 2026-11-30 — run-config migration: limits.concurrency → semaphores (launch-blocker, pre-launch check)
+
+Measured failure: on the current tree (semaphores-migrate-resume landed), `factory validate --run-config` rejects both live configs — `limits: Unrecognized key: "concurrency"`. i8 launched only because pin 6be204ffba01 predates the retirement; any launch on the new pin would fail strict load (only `since` loads leniently).
+
+Fix (operator, journaled): dropped `limits.concurrency` from self-live.yaml and self-parallel.yaml; restated every perSubscription cap as a semaphore declaration (turn holds its subscription's semaphore only when declared — semaphores.ts). Values preserved: claude 3, opencode-go 3, opencode-go-free 1, opencode-free 1, command-code 2, openrouter-free 1, antigravity 1. Overall: live 3 via base all-turns, parallel 5 via agenticTurn + nParallelChecks 1 kept. Both configs validate clean; all alias harnesses resolve (omp/opencode base, agy/claude-code/pi run layer); cmdc/codex defined, unused.
+
+Quota state at check: antigravity exhausted till 2026-12-03 (self-live implementer + plan-reviewer primaries and escalation fallback skip cleanly to fallbacks); opencode-free till 11-30 02:11Z (self-live qa/plan-checker primaries briefly on fallback). Static check only (no live model calls); leg probing is launch preflight's job.
+
