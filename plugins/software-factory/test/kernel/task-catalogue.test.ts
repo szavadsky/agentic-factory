@@ -181,8 +181,14 @@ function scriptComputerUse(goal: E2EGoal, packPath: string): FakeHarness {
       "class: task\nslug: page\n",
       "utf8",
     );
-    writeTask(goal.goalDir, typedTask("page", "computer-use"));
     ctx.writeOutcome(outcome({ summary: "classified the browser delivery" }));
+    return fakeTurnResult(req);
+  });
+  harness.script((req, ctx) => {
+    expect(req.prompt).toContain("the task file's type is the one decision left");
+    expect(req.prompt).toContain("`computer-use`");
+    writeTask(goal.goalDir, typedTask("page", "computer-use"));
+    ctx.writeOutcome(outcome({ summary: "chose the computer-use type" }));
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
@@ -357,7 +363,6 @@ function scriptNoqa(goal: E2EGoal, packPath: string): FakeHarness {
   const harness = new FakeHarness({ id: "fake" });
   harness.script((req, ctx) => {
     expect(req.prompt).toContain("You are the front");
-    expect(req.prompt).toContain("`noqa`");
     fs.mkdirSync(path.dirname(packPath), { recursive: true });
     fs.writeFileSync(packPath, "# Front pack\n", "utf8");
     fs.writeFileSync(
@@ -365,11 +370,17 @@ function scriptNoqa(goal: E2EGoal, packPath: string): FakeHarness {
       "class: task\nslug: docs\n",
       "utf8",
     );
+    ctx.writeOutcome(outcome({ summary: "classified the docs-only task" }));
+    return fakeTurnResult(req);
+  });
+  harness.script((req, ctx) => {
+    expect(req.prompt).toContain("the task file's type is the one decision left");
+    expect(req.prompt).toContain("`noqa`");
     writeTask(
       goal.goalDir,
       typedTask("docs", "noqa", "Update docs.\n\nDone when: docs are updated."),
     );
-    ctx.writeOutcome(outcome({ summary: "classified the docs-only task" }));
+    ctx.writeOutcome(outcome({ summary: "chose the noqa type" }));
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
