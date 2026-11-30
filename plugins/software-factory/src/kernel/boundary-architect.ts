@@ -97,7 +97,6 @@ async function architectTurn(
         validate: async (outcome) => [
           ...(await architectDeliveryFindings(context.runtime.store, outcome, {
             checkout: context.runtime.paths.goalCheckout,
-            checkDone: true,
           })),
           ...(context.packRel
             ? reviewAnswerFindings({

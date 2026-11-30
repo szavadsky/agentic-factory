@@ -244,7 +244,6 @@ describe("pointer intent slugs", () => {
     await store.writeFile("delivery-status.md", status);
     return architectDeliveryFindings(store, archOutcome(), {
       checkout,
-      checkDone: false,
     });
   }
 

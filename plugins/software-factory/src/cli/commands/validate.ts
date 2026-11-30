@@ -275,7 +275,6 @@ async function deliveryFileFindings(
     findings.push(
       ...(await architectDeliveryFindings(store, outcome, {
         checkout,
-        checkDone: true,
       })),
     );
     return findings;
