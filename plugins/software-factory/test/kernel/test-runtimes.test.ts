@@ -233,8 +233,13 @@ describe("testRuntimeComparison", () => {
     const comparison = testRuntimeComparison(records);
     expect(comparison?.goalStart.seq).toBe(1);
     expect(comparison?.current?.seq).toBe(5);
-    expect(comparison?.deltaMs).toBe(100);
-    expect(comparison?.deltaPct).toBeCloseTo((100 / 150) * 100, 5);
+    expect(comparison?.sharedTestCount).toBe(1);
+    expect(comparison?.sharedGoalStartMs).toBe(100);
+    expect(comparison?.sharedCurrentMs).toBe(180);
+    expect(comparison?.onlyGoalStartCount).toBe(1);
+    expect(comparison?.onlyCurrentCount).toBe(1);
+    expect(comparison?.deltaMs).toBe(80);
+    expect(comparison?.deltaPct).toBe(80);
     expect(comparison?.rows).toEqual([
       {
         name: "a.test.ts > a",

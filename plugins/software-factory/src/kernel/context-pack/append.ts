@@ -403,6 +403,10 @@ export function pluralTests(count: number): string {
   return `${count} ${count === 1 ? "test" : "tests"}`;
 }
 
+export function pluralSharedTests(count: number): string {
+  return `${count} ${count === 1 ? "shared test" : "shared tests"}`;
+}
+
 function escapeTableCell(value: string): string {
   return value.replace(/\|/g, "\\|").replace(/\s+/g, " ").trim();
 }
@@ -427,7 +431,7 @@ export function appendTestRuntimes(
       ? ""
       : `, ${deltaPct >= 0 ? "+" : ""}${deltaPct.toFixed(1)}%`;
   lines.push(
-    `- total: ${formatDurationMs(current.totalMs)} across ${pluralTests(current.testCount)} vs goal-start ${formatDurationMs(goalStart.totalMs)} across ${pluralTests(goalStart.testCount)} (${formatDeltaMs(deltaMs ?? 0)}${pct})`,
+    `- total: ${formatDurationMs(comparison.sharedCurrentMs)} across ${pluralSharedTests(comparison.sharedTestCount)} vs goal-start ${formatDurationMs(comparison.sharedGoalStartMs)} (${formatDeltaMs(deltaMs ?? 0)}${pct}); ${comparison.onlyGoalStartCount} only at goal start, ${comparison.onlyCurrentCount} only now`,
     "| test | current | goal-start | delta |",
     "|---|---|---|---|",
   );

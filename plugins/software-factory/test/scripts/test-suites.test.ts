@@ -94,6 +94,49 @@ describe("check-test-suites.ts", () => {
   });
 });
 
+describe("check-test-suites.ts repo describe", () => {
+  const runWith = (describeText: string) => {
+    const root = makeTmp("check-describe-");
+    const pkg = path.join(root, "pkg");
+    fs.mkdirSync(path.join(pkg, "config"), { recursive: true });
+    fs.mkdirSync(path.join(pkg, "test"));
+    fs.mkdirSync(path.join(root, ".factory"));
+    fs.writeFileSync(path.join(pkg, "test/a.test.ts"), "");
+    fs.writeFileSync(
+      path.join(pkg, "config/test-suites.json"),
+      JSON.stringify({ suites: [suite("fast", ["test/a.test.ts"])] }),
+    );
+    fs.writeFileSync(
+      path.join(root, ".factory/repo.yaml"),
+      [
+        "gates:",
+        "  - id: other",
+        "    describe: unrelated",
+        "    command: echo hi",
+        "  - id: fast",
+        `    describe: ${JSON.stringify(describeText)}`,
+        "    command: bun run-tests.ts --suite fast",
+      ].join("\n"),
+    );
+    return spawnSync(
+      process.execPath,
+      [path.join(PKG, "scripts/check-test-suites.ts"), pkg],
+      { encoding: "utf8" },
+    );
+  };
+
+  it("fails on a gate describe that differs from the suite", () => {
+    const result = runWith("stale words");
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("repo gate fast: describe differs");
+    expect(result.stderr).not.toContain("other");
+  });
+
+  it("passes on a matching describe", () => {
+    expect(runWith(suite("fast", []).description).status).toBe(0);
+  });
+});
+
 describe("run-tests.ts --suite", () => {
   it("rejects an unknown suite before running any test", () => {
     const result = spawnSync(process.execPath, [RUNNER, "--suite", "nope"], {

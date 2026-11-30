@@ -4,8 +4,11 @@ import path from "node:path";
 import yaml from "yaml";
 import { recordedConcernId } from "../../src/core/concerns.js";
 import { fakeTurnResult } from "../../src/harness/fake/index.js";
+import type { CheckResult } from "../../src/core/checks/types.js";
 import { holdsDir } from "../../src/kernel/mailbox.js";
+import { scriptMeta } from "../../src/kernel/record.js";
 import { syncSeparateHolds } from "../../src/kernel/separate-hold.js";
+import type { RecordedConcern } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import {
   cleanup,
@@ -14,7 +17,11 @@ import {
   type E2EGoal,
 } from "./e2e-helpers.js";
 import { task } from "./helpers.js";
-import { makeRuntime, writeTask } from "./s2-helpers.js";
+import {
+  makeRuntime,
+  outcome as planOutcome,
+  writeTask,
+} from "./s2-helpers.js";
 import { writePlan } from "./steer-holds-helpers.js";
 import {
   gatesYaml,
@@ -81,7 +88,7 @@ describe("red slow gate raises a tester concern with no slow prompt", () => {
         calibration: "architect",
         text: "slow gate e2e is red",
       });
-      expect(concern?.evidence).toContain("e2e:");
+      expect(concern?.evidence).toBe("e2e");
       expect(text).toContain(concern?.id ?? "missing");
       expect(text).toContain("slow gate e2e is red");
     } finally {
@@ -230,4 +237,179 @@ describe("red slow gate raises a tester concern with no slow prompt", () => {
     },
     60_000,
   );
+});
+
+describe("gate concern shape", () => {
+  const advisory = `{ id: e2e, tier: slow, advisory: true, describe: e2e, command: "exit 1" }`;
+  it.each(["steer", "separate"])(
+    "raises no concern for an advisory red in mode %s",
+    async (mode) => {
+      const goal = makeGoal({
+        runYaml: runYaml(mode),
+        repoYaml: gatesYaml(advisory),
+      });
+      try {
+        await launchWith(
+          goal,
+          harnessHolding(() => testerEnded(goal)),
+        );
+        expect((await testerRecord(goal))?.outcome).toBeUndefined();
+        expect(inbox(goal)).toEqual([]);
+      } finally {
+        cleanup(goal);
+      }
+    },
+    60_000,
+  );
+
+  it.each(["steer", "separate"])(
+    "raises no concern for an infra red in mode %s",
+    async (mode) => {
+      const goal = await launchGatesOnly(mode, "exit 127");
+      try {
+        expect((await testerRecord(goal))?.outcome).toBeUndefined();
+        expect(inbox(goal)).toEqual([]);
+      } finally {
+        cleanup(goal);
+      }
+    },
+    60_000,
+  );
+
+  const junit = (testCase: string) =>
+    `<testsuites><testsuite name="s" tests="1" failures="1"><testcase classname="c" name="${testCase}"><failure message="bad">x</failure></testcase></testsuite></testsuites>`;
+
+  /** A slow gate whose JUnit report fails `case-a` on run 1, `case-b` on run 2. */
+  function junitGoal(mode: string, dir: string) {
+    fs.writeFileSync(path.join(dir, "run0.xml"), junit("case-a"));
+    fs.writeFileSync(path.join(dir, "run1.xml"), junit("case-b"));
+    const counter = path.join(dir, "n");
+    const command = `n=$(cat ${counter} 2>/dev/null || echo 0); echo $((n+1)) > ${counter}; mkdir -p reports; cp ${dir}/run$n.xml $FACTORY_JUNIT_PATH; exit 1`;
+    return makeGoal({
+      runYaml: runYaml(mode),
+      repoYaml: gatesYaml(
+        `{ id: e2e, tier: slow, describe: e2e, command: "${command}", format: { junit: "reports/junit.xml" } }`,
+      ),
+    });
+  }
+
+  const finishedTesters = async (goal: E2EGoal) =>
+    (await recordsOf(goal)).filter(
+      (r) => r.step === "tester" && r.actor === "script" && r.endedAt,
+    );
+
+  const launchNth = (goal: E2EGoal, launch: number) =>
+    launchWith(
+      goal,
+      harnessHolding(async () => {
+        await until(
+          async () => (await finishedTesters(goal)).length === launch,
+        );
+      }),
+    );
+
+  const fingerprintOf = (
+    record: { checks?: readonly CheckResult[] } | undefined,
+  ) =>
+    (
+      record?.checks?.[0]?.details as
+        | { findings: { fingerprint: string }[] }
+        | undefined
+    )?.findings[0]?.fingerprint ?? "missing";
+
+  it("keeps one concern id and names the second run's failing case in its steer", async () => {
+    const dir = makeTmp("factory-gate-shape-");
+    const goal = junitGoal("steer", dir);
+    try {
+      await launchNth(goal, 1);
+      await launchNth(goal, 2);
+      const [first, second] = await finishedTesters(goal);
+      const ids = [first, second].map((r) =>
+        (r?.outcome?.concerns ?? []).map(recordedConcernId),
+      );
+      expect(ids[0]).toHaveLength(1);
+      expect(ids[1]).toEqual(ids[0]);
+      const texts = inbox(goal).map((file) =>
+        fs.readFileSync(path.join(goal.goalDir, "mailbox/inbox", file), "utf8"),
+      );
+      expect(texts).toHaveLength(2);
+      const [fingerprintA, fingerprintB] = [first, second].map(fingerprintOf);
+      expect(fingerprintA).not.toBe(fingerprintB);
+      expect(texts[0]).toContain(fingerprintA);
+      expect(texts[1]).toMatch(/1 failing: .*case-b/);
+      expect(texts[1]).toContain(fingerprintB);
+      expect(texts[1]).not.toContain(fingerprintA);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+      cleanup(goal);
+    }
+  }, 90_000);
+
+  it("keeps one separate hold across a changed failure set and honours fixes", async () => {
+    const dir = makeTmp("factory-gate-hold-");
+    const goal = junitGoal("separate", dir);
+    try {
+      await launchNth(goal, 1);
+      const runtime = await makeRuntime(goal.repo, "demo", {});
+      writePlan(runtime);
+      const [first] = await finishedTesters(goal);
+      const [concern] = first?.outcome?.concerns ?? [];
+      const concernId = recordedConcernId(concern as RecordedConcern);
+      const holdFiles = () =>
+        fs
+          .readdirSync(holdsDir(runtime.store))
+          .filter((f) => f.startsWith("separate-"));
+      await syncSeparateHolds(runtime, {
+        iteration: 1,
+        tasks: await runtime.store.listTasks(),
+        records: await runtime.store.listRecords(),
+      });
+      expect(holdFiles()).toEqual([`separate-${concernId}.yaml`]);
+
+      await runtime.store.appendRecord(scriptMeta(1, "plancheck"), {
+        ok: true,
+        outcome: planOutcome({
+          planCheck: {
+            verdict: "progress",
+            evidence: [],
+            followUps: [],
+            concerns: [{ id: concernId, action: "resolve", reason: "fixed" }],
+          },
+        }),
+      });
+      await launchNth(goal, 2);
+      await writeTask(
+        runtime,
+        task("feat-a", { body: "Do feat-a.\nDone when: feat-a works." }),
+      );
+      await writeTask(
+        runtime,
+        task("fix-a", {
+          fixes: [concernId],
+          body: "Fix it.\nDone when: fix-a works.",
+        }),
+      );
+      await syncSeparateHolds(runtime, {
+        iteration: 2,
+        tasks: await runtime.store.listTasks(),
+        records: await runtime.store.listRecords(),
+      });
+      const [, second] = await finishedTesters(goal);
+      expect(second?.outcome?.concerns?.map(recordedConcernId)).toEqual([
+        concernId,
+      ]);
+      expect(holdFiles()).toEqual([`separate-${concernId}.yaml`]);
+      expect(
+        yaml.parse(
+          fs.readFileSync(
+            path.join(holdsDir(runtime.store), holdFiles()[0] ?? ""),
+            "utf8",
+          ),
+        ).slugs,
+      ).toEqual(["feat-a"]);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+      cleanup(goal);
+    }
+  }, 90_000);
 });

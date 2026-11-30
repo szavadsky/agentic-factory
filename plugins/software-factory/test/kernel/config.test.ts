@@ -1,12 +1,14 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import yaml from "yaml";
 import {
   ConfigError,
   loadConfigs,
   resolveGoalPaths,
   toLimits,
 } from "../../src/kernel/config.js";
+import { FIXTURE_PROCESS_DEFAULT } from "../helpers/fixture-process.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { SHIPPED_TASK_TYPES } from "./helpers.js";
 
@@ -372,6 +374,34 @@ function threeConfigLayersPart11() {
   });
 }
 
+function threeConfigLayersPart12() {
+  it("loads a caller's process default for that load only, and the shipped one without the option", () => {
+    const root = tmpRepo();
+    const fixture = yaml.parse(
+      fs.readFileSync(FIXTURE_PROCESS_DEFAULT, "utf8"),
+    );
+    const { "just-implement": justImplement, ...otherFlows } = fixture.flows;
+    const processDefault = path.join(root, "process-default.yaml");
+    fs.writeFileSync(
+      processDefault,
+      yaml.stringify({
+        ...fixture,
+        flows: { ...otherFlows, "caller-implement": justImplement },
+      }),
+    );
+    const caller = loadConfigs(root, { processDefaultPath: processDefault });
+    expect(Object.keys(caller.process.flows)).toContain("caller-implement");
+    expect(caller.process.flows).not.toHaveProperty("just-implement");
+    expect(
+      caller.process.flows["caller-implement"]!.steps.map((step) => step.id),
+    ).toEqual(["implement", "resolve"]);
+    const shipped = loadConfigs(root);
+    expect(shipped.process.flows).toHaveProperty("just-implement");
+    expect(shipped.process.flows).not.toHaveProperty("caller-implement");
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+}
+
 describe("three config layers", () => {
   threeConfigLayersPart1();
 
@@ -396,4 +426,6 @@ describe("three config layers", () => {
   threeConfigLayersPart10();
 
   threeConfigLayersPart11();
+
+  threeConfigLayersPart12();
 });

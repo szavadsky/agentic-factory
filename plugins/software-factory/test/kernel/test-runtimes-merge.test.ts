@@ -247,7 +247,7 @@ describe("merged fixture runtime retention", () => {
       const pack = renderContextPack(basePackInput(comparison));
       expect(pack).toContain("## Test runtimes (current vs goal start)");
       expect(pack).toContain(
-        "- total: 1.25s across 2 tests vs goal-start 1.40s across 2 tests (-150ms, -10.7%)",
+        "- total: 1.25s across 2 shared tests vs goal-start 1.40s (-150ms, -10.7%); 0 only at goal start, 0 only now",
       );
       expect(pack).toContain(
         "| test/b.test.ts > beta | 900ms | 1.20s | -300ms |",

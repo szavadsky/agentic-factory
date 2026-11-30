@@ -1,0 +1,218 @@
+# Fixture process default for the prompt readers: a process of their own, independent of config/process.yaml.
+flows:
+  implement-review:
+    steps:
+      - id: implement
+        prompt: implementer
+        alias: implementer
+        alternates: [implementer-b]
+        unfinishedPrompt: unfinished-turn
+      - id: qa
+        prompt: qa
+        alias: qa
+        qa: true
+        changeRequests: 2
+        deliverable: verdict
+      - id: review
+        prompt: reviewer
+        alias: reviewer
+        review: true
+        changeRequests: 2
+        deliverable: verdict
+
+      - id: resolve
+        prompt: steward
+        alias: steward
+    decide: { changeRequests: 2 }
+  just-implement:
+    steps:
+      - id: implement
+        prompt: implementer
+        alias: implementer
+        alternates: [implementer-b]
+        unfinishedPrompt: unfinished-turn
+      - id: resolve
+        prompt: steward
+        alias: steward
+  spike:
+    steps:
+      - id: implement
+        prompt: implementer
+        alias: researcher
+        alternates: [implementer, reviewer]
+        unfinishedPrompt: unfinished-turn
+      - id: review
+        prompt: reviewer
+        alias: reviewer
+        review: true
+        changeRequests: 0
+        deliverable: verdict
+  fact-find:
+    steps:
+      - id: implement
+        prompt: implementer
+        alias: researcher
+        alternates: [implementer, reviewer]
+        unfinishedPrompt: unfinished-turn
+  poc:
+    steps:
+      - id: implement
+        prompt: implementer
+        alias: implementer
+        alternates: [implementer-b]
+        unfinishedPrompt: unfinished-turn
+      - id: review
+        prompt: reviewer
+        alias: reviewer
+        review: true
+        changeRequests: 2
+        deliverable: verdict
+  computer-use:
+    steps:
+      - id: implement
+        prompt: implementer
+        alias: implementer
+        alternates: [implementer-b]
+        unfinishedPrompt: unfinished-turn
+      - id: browser
+        prompt: browser-qa
+        alias: qa
+        qa: true
+        changeRequests: 2
+        deliverable: verdict
+      - id: qa
+        prompt: qa
+        alias: qa
+        qa: true
+        changeRequests: 2
+        deliverable: verdict
+      - id: review
+        prompt: reviewer
+        alias: reviewer
+        review: true
+        changeRequests: 2
+        deliverable: verdict
+      - id: resolve
+        prompt: steward
+        alias: steward
+    decide: { changeRequests: 2 }
+
+  noqa:
+    steps:
+      - id: implement
+        prompt: implementer
+        alias: implementer
+        alternates: [implementer-b]
+        unfinishedPrompt: unfinished-turn
+      - id: review
+        prompt: reviewer
+        alias: reviewer
+        review: true
+        changeRequests: 2
+        deliverable: verdict
+      - id: resolve
+        prompt: steward
+        alias: steward
+ingestion:
+  - id: branch
+  - id: front
+  - id: infra
+    prompt: infra
+    alias: pm
+    deliverable: gate commands and status
+  - id: scout
+    prompt: scout
+    alias: pm
+    deliverable: code map
+    when: [bigger]
+boundary:
+  architect: { prompt: architect, alias: architect, repairPrompt: architect-repair, deliverable: "plan edit or stop decision" }
+  digest: { prompt: digest, alias: digest }
+  front: { prompt: front, alias: pm, deliverable: "class, task, and pack" }
+  intent: { prompt: intent, alias: intent, deliverable: "intent edit" }
+  packprep: { prompt: pack-preparer, alias: pack-preparer, deliverable: "pack section list" }
+  plancheck: { prompt: plan-checker, alias: plan-checker, deliverable: "plan verdict" }
+  pm: { prompt: pm, alias: pm, deliverable: "task files" }
+  steward: { prompt: steward, alias: steward, deliverable: merge resolution }
+  tester: { prompt: tester, alias: pm, deliverable: slow-tier concerns }
+architecture:
+  planReview: { prompt: review-architect, deliverable: "plan-review findings" }
+  reviewers: [plan-reviewer]
+  architectReturn: on-technical-concerns
+  planReturn: { prompt: architect-review-return, deliverable: "plan edit and marks" }
+  flows:
+    - when: [initial, concerns, iteration-done, steer, relaunch]
+      steps:
+        - id: architect
+        - id: planreview
+        - id: pm
+pm:
+  steps:
+    - id: derive
+hierarchy:
+  depth: 1
+  subarchitect: { prompt: subarchitect, repairPrompt: architect-repair, deliverable: "epic plan edit or stop decision" }
+taskTypes:
+  development:
+    flow: implement-review
+    kind: development
+    schema: outcome
+    useWhen: change meant to land in the repo and merge after QA and review
+  spike:
+    flow: spike
+    kind: spike
+    schema: outcome
+    useWhen: question only evidence answers — finished with findings and never merged
+  fact-finder:
+    flow: fact-find
+    kind: spike
+    schema: outcome
+    nogit: true
+    useWhen: document behavior or research libraries and best practices — one researcher turn, its file may live outside git
+  poc:
+    flow: poc
+    kind: spike
+    schema: outcome
+    nogit: true
+    useWhen: explore an approach without production intent — implementer and reviewer, its product may live outside git
+  computer-use:
+    flow: computer-use
+    kind: development
+    schema: outcome
+    useWhen: a delivery that needs browser tests — implementer, a browser acceptance turn, then QA and review
+  noqa:
+    flow: noqa
+    kind: development
+    schema: outcome
+    useWhen: docs-only work with no functional changes — implementer and reviewer without QA, escalation allowed
+  promote:
+    flow: spike
+    kind: spike
+    schema: outcome
+    nogit: true
+    promote: true
+    useWhen: an operator barrier — landing this batch needs a build promotion before the work depending on it starts; the launch drains and stops so the operator promotes, then a relaunch continues
+  trivial:
+    flow: just-implement
+    kind: development
+    schema: outcome
+    useWhen: small fully understood change with one implement turn and no acceptance step
+reminders: 1
+sagaTaskCount: 20
+repairPrompt: delivery-repair
+presets:
+  autonomous:
+    calibration: |
+      Human involvement (`autonomous`):
+      - Decide alone: architecture, stack/layer choices, internal and external interface/config shapes, task decomposition, performance/edge-case tradeoffs, and test strategy — take reversible assumptions, record non-obvious choices as remarkable, and continue. Never invent intent or ask what the intent, pack, task or repo already answers.
+      - Blocks on user (`owner`): only an irreversible intent ambiguity or missing external prerequisite after all unblocked work is exhausted. Every `owner` concern names the default the factory proceeds with.
+  principal:
+    calibration: |
+      Human involvement (`principal`):
+      - Decide alone: task decomposition, routine internal interfaces, local implementation tradeoffs, and test implementation within settled architecture and interfaces — record reversible assumptions as remarkable and continue. Never invent intent or ask what the intent, pack, task or repo already answers.
+      - Blocks on user (`owner`): stack or layer decisions, external interfaces and config shapes, roles of major classes or modules, system-wide performance or edge-case tradeoffs, and intent deviations or clean-code exceptions. Continue unblocked work while surfacing these; every `owner` concern names the default the factory proceeds with.
+  detailed:
+    calibration: |
+      Human involvement (`detailed`):
+      - Decide alone: only local task mechanics and minor implementation details within already-approved interfaces, schemas, and test scenarios — record reversible assumptions as remarkable and continue. Never invent intent or ask what the intent, pack, task or repo already answers.
+      - Blocks on user (`owner`): all `principal` items (stack/layer decisions, external interfaces and config shapes, major module roles, performance/edge-case tradeoffs, intent deviations and clean-code exceptions) plus any change to external interfaces or configs, major internal interfaces, and test-scenario coverage for major internal layers and classes. Every `owner` concern names the default the factory proceeds with.

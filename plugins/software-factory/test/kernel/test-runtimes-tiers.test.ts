@@ -1,0 +1,179 @@
+import { describe, expect, it } from "bun:test";
+import {
+  PACK_SECTIONS,
+  renderContextPack,
+} from "../../src/kernel/context-pack.js";
+import { derive } from "../../src/kernel/derive.js";
+import {
+  checkTestRuntimes,
+  recordTestRuntimes,
+  testRuntimeComparison,
+} from "../../src/kernel/test-runtimes.js";
+import { script, task } from "./helpers.js";
+import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
+
+function basePackInput(
+  testRuntimes?: ReturnType<typeof testRuntimeComparison>,
+) {
+  const tasks = [task("alpha")];
+  return {
+    goal: "demo",
+    iteration: 2,
+    intentPath: "/goal/intent.md",
+    planPath: "/goal/plan.md",
+    checkout: "/wt/demo",
+    integrationBranch: "factory/demo",
+    headHash: "abcdef1234567890",
+    tasksDir: "/goal/tasks",
+    dataPath: "/goal/iterations/2/context-data.json",
+    tasks,
+    state: derive(tasks, []),
+    steers: [],
+    setup: [],
+    gates: [],
+    ...(testRuntimes ? { testRuntimes } : {}),
+    forwarded: [],
+    debts: [],
+    fullSections: PACK_SECTIONS,
+  };
+}
+
+describe("tester tier comparison", () => {
+  function runtimeChecks(testRuntimes: Record<string, number>) {
+    return [
+      {
+        name: "tests",
+        ok: true,
+        summary: "pass",
+        output: "",
+        fingerprint: "fp",
+        details: { roots: ["/wt"], testRuntimes },
+      },
+    ];
+  }
+
+  function tierFixture() {
+    return [
+      script(1, {
+        iteration: 0,
+        step: "baseline",
+        checks: runtimeChecks({
+          "test/fast.test.ts > fast-a": 100,
+          "test/fast.test.ts > fast-b": 200,
+          "test/slow.test.ts > slow-a": 1000,
+          "test/slow.test.ts > slow-b": 2000,
+          "test/removed.test.ts > gone": 400,
+        }),
+      }),
+      script(2, {
+        iteration: 1,
+        step: "baseline",
+        checks: runtimeChecks({
+          "test/fast.test.ts > fast-a": 110,
+          "test/fast.test.ts > fast-b": 190,
+          "test/fast.test.ts > fast-c": 60,
+        }),
+      }),
+      script(3, {
+        iteration: 1,
+        step: "tester",
+        checks: [
+          {
+            name: "slow-tests",
+            ok: true,
+            summary: "pass",
+            output: "",
+            fingerprint: "fp",
+            details: {
+              roots: ["/wt"],
+              testRuntimes: {
+                "test/slow.test.ts > slow-a": 800,
+                "test/slow.test.ts > slow-b": 1800,
+              },
+            },
+          },
+        ],
+      }),
+    ];
+  }
+
+  it("joins the fast-only head run with the tester's slow gate and headlines the shared tests", () => {
+    const comparison = testRuntimeComparison(tierFixture());
+    expect(comparison?.current).toEqual({
+      seq: 2,
+      iteration: 1,
+      step: "baseline",
+      totalMs: 2960,
+      testCount: 5,
+      tests: {
+        "test/fast.test.ts > fast-a": 110,
+        "test/fast.test.ts > fast-b": 190,
+        "test/fast.test.ts > fast-c": 60,
+        "test/slow.test.ts > slow-a": 800,
+        "test/slow.test.ts > slow-b": 1800,
+      },
+    });
+    expect(comparison?.sharedTestCount).toBe(4);
+    expect(comparison?.sharedGoalStartMs).toBe(3300);
+    expect(comparison?.sharedCurrentMs).toBe(2900);
+    expect(comparison?.onlyGoalStartCount).toBe(1);
+    expect(comparison?.onlyCurrentCount).toBe(1);
+    expect(comparison?.deltaMs).toBe(-400);
+    expect(comparison?.deltaPct).toBeCloseTo(-12.1212, 3);
+    expect(comparison?.rows).toContainEqual({
+      name: "test/slow.test.ts > slow-a",
+      goalStartMs: 1000,
+      currentMs: 800,
+      deltaMs: -200,
+    });
+
+    const input = basePackInput(comparison);
+    const pack = renderContextPack(input);
+    expect(pack).toContain(
+      "- total: 2.90s across 4 shared tests vs goal-start 3.30s (-400ms, -12.1%); 1 only at goal start, 1 only now",
+    );
+    expect(pack).toContain(
+      "| test/slow.test.ts > slow-a | 800ms | 1.00s | -200ms |",
+    );
+    expect(pack).toContain(
+      "| test/slow.test.ts > slow-b | 1.80s | 2.00s | -200ms |",
+    );
+    expect(pack).toContain("| test/fast.test.ts > fast-c | 60ms | - | new |");
+    expect(pack).toContain(
+      "| test/removed.test.ts > gone | - | 400ms | removed |",
+    );
+    const collapsed = renderContextPack({ ...input, fullSections: [] });
+    expect(collapsed).toContain(
+      "- total 2.90s across 4 shared tests vs goal-start 3.30s (-400ms, -12.1%); 1 only at goal start, 1 only now",
+    );
+  });
+
+  it("keeps a tester record's per-test map through the store", async () => {
+    const { repo, goal } = setupFlowRepo();
+    try {
+      const runtime = await makeRuntime(repo, goal, {});
+      await runtime.store.appendRecord(
+        { iteration: 1, step: "tester", round: 1, actor: "script" },
+        {
+          ok: true,
+          checks: runtimeChecks({ "test/slow.test.ts > slow-a": 800 }),
+        },
+      );
+      const tester = (await runtime.store.listRecords()).find(
+        (record) => record.step === "tester",
+      );
+      const check = tester?.checks?.[0];
+      if (!tester || !check) throw new Error("expected a tester record");
+      expect(checkTestRuntimes(check)).toEqual({
+        "test/slow.test.ts > slow-a": 800,
+      });
+      expect(recordTestRuntimes(tester)).toMatchObject({
+        step: "tester",
+        totalMs: 800,
+        testCount: 1,
+      });
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  });
+});

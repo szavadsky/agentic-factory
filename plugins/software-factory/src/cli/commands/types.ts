@@ -67,6 +67,8 @@ export interface ValidateFileOptions {
   repo?: string;
   /** Names the run layer explicitly, including differently named files. */
   runConfig?: string;
+  /** Process default file for the merged process config; defaults to the shipped one. */
+  processDefaultPath?: string;
 }
 
 export interface ValidateResult {

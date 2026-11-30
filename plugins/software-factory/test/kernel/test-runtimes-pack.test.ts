@@ -139,7 +139,7 @@ describe("test runtimes pack rendering", () => {
     expect(cmp?.deltaPct).toBeNull();
     const pack = renderContextPack(basePackInput(cmp));
     expect(pack).toContain(
-      "- total: 25ms across 1 test vs goal-start 0ms across 1 test (+25ms)",
+      "- total: 25ms across 1 shared test vs goal-start 0ms (+25ms); 0 only at goal start, 0 only now",
     );
   });
 
@@ -371,7 +371,7 @@ describe("boundary pack CTRF comparison", () => {
       );
       expect(pack).toContain("## Test runtimes (current vs goal start)");
       expect(pack).toContain(
-        "- total: 1.30s across 3 tests vs goal-start 1.40s across 2 tests (-100ms, -7.1%)",
+        "- total: 1.25s across 2 shared tests vs goal-start 1.40s (-150ms, -10.7%); 0 only at goal start, 1 only now",
       );
       expect(pack).toContain(
         "| test/b.test.ts > beta | 900ms | 1.20s | -300ms |",

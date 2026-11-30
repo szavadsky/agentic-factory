@@ -4,6 +4,7 @@ import type { ReportView } from "../types.js";
 import {
   formatDeltaMs,
   formatDurationMs,
+  pluralSharedTests,
   pluralTests,
   recordedHash,
   short,
@@ -138,7 +139,17 @@ function summarizeBaseGates(input: ContextPackInput): string {
 function summarizeTestRuntimes(input: ContextPackInput): string {
   const comparison = input.testRuntimes;
   if (!comparison) return "not recorded";
-  const { goalStart, current, deltaMs, deltaPct } = comparison;
+  const {
+    goalStart,
+    current,
+    deltaMs,
+    deltaPct,
+    sharedTestCount,
+    sharedGoalStartMs,
+    sharedCurrentMs,
+    onlyGoalStartCount,
+    onlyCurrentCount,
+  } = comparison;
   if (!current) {
     return `goal-start ${formatDurationMs(goalStart.totalMs)} across ${pluralTests(goalStart.testCount)}; current not recorded`;
   }
@@ -146,7 +157,7 @@ function summarizeTestRuntimes(input: ContextPackInput): string {
     deltaPct === null
       ? ""
       : `, ${deltaPct >= 0 ? "+" : ""}${deltaPct.toFixed(1)}%`;
-  return `total ${formatDurationMs(current.totalMs)} across ${pluralTests(current.testCount)} vs goal-start ${formatDurationMs(goalStart.totalMs)} (${formatDeltaMs(deltaMs ?? 0)}${pct})`;
+  return `total ${formatDurationMs(sharedCurrentMs)} across ${pluralSharedTests(sharedTestCount)} vs goal-start ${formatDurationMs(sharedGoalStartMs)} (${formatDeltaMs(deltaMs ?? 0)}${pct}); ${onlyGoalStartCount} only at goal start, ${onlyCurrentCount} only now`;
 }
 
 function summarizeSteers(input: ContextPackInput): string {
