@@ -53,39 +53,50 @@ export function dagUpstream(flow: FlowDefinition, id: string): Set<string> {
 }
 
 /**
- * The topological ordering of a flow's agent steps: Kahn's algorithm with
- * list order as the tiebreak. A validated flow is a DAG, so this totally
- * orders its steps; ready steps keep sequential execution in list order.
+ * Kahn's algorithm over `ids` with list order as the tiebreak. Predecessors
+ * outside `ids` are ignored; a cycle leaves its members out, so the result is
+ * shorter than `ids`.
+ */
+export function topoSort(
+  ids: readonly string[],
+  predecessors: (id: string) => readonly string[],
+): string[] {
+  const index = new Map(ids.map((id, i) => [id, i]));
+  const indegree = new Map<string, number>();
+  const dependents = new Map<string, string[]>(ids.map((id) => [id, []]));
+  for (const id of ids) {
+    const pre = new Set(predecessors(id).filter((pred) => index.has(pred)));
+    indegree.set(id, pre.size);
+    for (const pred of pre) dependents.get(pred)!.push(id);
+  }
+  const order: string[] = [];
+  const free = ids.filter((id) => indegree.get(id) === 0);
+  while (free.length > 0) {
+    free.sort((a, b) => index.get(a)! - index.get(b)!);
+    const id = free.shift()!;
+    order.push(id);
+    for (const dependent of dependents.get(id)!) {
+      indegree.set(dependent, indegree.get(dependent)! - 1);
+      if (indegree.get(dependent) === 0) free.push(dependent);
+    }
+  }
+  return order;
+}
+
+/**
+ * The topological ordering of a flow's agent steps, list order as the
+ * tiebreak. A validated flow is a DAG, so this totally orders its steps; ready
+ * steps keep sequential execution in list order.
  */
 export function topoOrder(flow: FlowDefinition): FlowStep[] {
   const agent = dagAgentSteps(flow);
   const edges = dagEdges(flow);
-  const index = new Map(agent.map((step, i) => [step.id, i]));
-  const indegree = new Map<string, number>();
-  const dependents = new Map<string, string[]>();
-  for (const step of agent) {
-    indegree.set(step.id, 0);
-    dependents.set(step.id, []);
-  }
-  for (let i = 0; i < agent.length; i += 1) {
-    const step = agent[i]!;
-    const pre = new Set(edges[i]!);
-    indegree.set(step.id, pre.size);
-    for (const pred of pre) dependents.get(pred)!.push(step.id);
-  }
+  const preds = new Map(agent.map((step, i) => [step.id, edges[i]!]));
   const byId = new Map(agent.map((step) => [step.id, step]));
-  const order: FlowStep[] = [];
-  const free = agent.filter((step) => indegree.get(step.id) === 0);
-  while (free.length > 0) {
-    free.sort((a, b) => index.get(a.id)! - index.get(b.id)!);
-    const step = free.shift()!;
-    order.push(step);
-    for (const dependent of dependents.get(step.id)!) {
-      indegree.set(dependent, indegree.get(dependent)! - 1);
-      if (indegree.get(dependent) === 0) free.push(byId.get(dependent)!);
-    }
-  }
-  return order;
+  return topoSort(
+    agent.map((step) => step.id),
+    (id) => preds.get(id)!,
+  ).map((id) => byId.get(id)!);
 }
 
 /**

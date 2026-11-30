@@ -18,8 +18,8 @@ import {
   stallHoldProblem,
 } from "../holds.js";
 import { reconcileTurn, scopeWriteFindings } from "../reconcile.js";
+import { registeredEpicNames, scopeEpic, steerEpicOf } from "../scope.js";
 import type { PlanSnapshot, PmScope, SteerRouteEntry } from "../types.js";
-import { scopeEpic, steerEpicOf } from "../scope.js";
 import { steerWriteFindings } from "./steer-writes.js";
 
 export async function validateSteerTurn(
@@ -30,6 +30,8 @@ export async function validateSteerTurn(
     round: number;
     claim: Steer[];
     scope?: PmScope;
+    /** Steers attributed to several epics: one answer cannot serve them all. */
+    sharedSteers?: ReadonlySet<string>;
   },
   plansBefore: readonly PlanSnapshot[],
   taskSnapshot: Map<string, string>,
@@ -48,6 +50,15 @@ export async function validateSteerTurn(
   findings.push(
     ...steerScopeFindings(runtime, opts.scope ?? { kind: "goal" }, opts.claim),
   );
+  findings.push(
+    ...steerAttributionFindings(
+      runtime,
+      opts.scope ?? { kind: "goal" },
+      routes,
+      claimed,
+    ),
+  );
+  findings.push(...sharedSteerFindings(routes, opts.sharedSteers));
   findings.push(...unroutedSteerFindings(opts.claim, scan.routeOf));
   findings.push(
     ...(await steerRouteDetailFindings(runtime, routes, claimed, tasks)),
@@ -101,6 +112,50 @@ function steerScopeFindings(
   return findings;
 }
 
+/**
+ * Epic attribution is goal-only: an architect route names epics so the goal
+ * PM can hand the steer to their PMs. Those epics must be active in the
+ * register at depth 2.
+ */
+function steerAttributionFindings(
+  runtime: KernelRuntime,
+  scope: PmScope,
+  routes: readonly SteerRouteEntry[],
+  claimed: ReadonlySet<string>,
+): string[] {
+  const epic = scopeEpic(scope);
+  const registered = new Set(registeredEpicNames(runtime));
+  const findings: string[] = [];
+  for (const entry of routes) {
+    if (!claimed.has(entry.steer) || !entry.epics) continue;
+    if (epic !== undefined) {
+      findings.push(
+        `steer "${entry.steer}" carries epics; only the goal PM may attribute steers to epics`,
+      );
+      continue;
+    }
+    if (registered.size === 0) {
+      findings.push(
+        `steer "${entry.steer}" carries epics but no epics are registered at depth 1`,
+      );
+      continue;
+    }
+    if (entry.route !== "architect") {
+      findings.push(
+        `steer "${entry.steer}" carries epics but routes ${formatSteerRoute(entry.route)}; attribution hands the steer to epic PMs, so route it architect`,
+      );
+    }
+    for (const named of entry.epics) {
+      if (!registered.has(named)) {
+        findings.push(
+          `steer "${entry.steer}" attributes unknown epic "${named}"; the register names no active epic "${named}"`,
+        );
+      }
+    }
+  }
+  return findings;
+}
+
 /** Each claimed steer is routed once, and only claimed steers are routed. */
 function scanSteerRoutes(
   routes: readonly SteerRouteEntry[],
@@ -125,6 +180,27 @@ function scanSteerRoutes(
     }
   }
   return { routeOf, findings };
+}
+
+/**
+ * A task answer moves the steer out of the inbox and a spike hides it until
+ * its task settles, so a sibling epic's architect route would never reach its
+ * architect.
+ */
+function sharedSteerFindings(
+  routes: readonly SteerRouteEntry[],
+  shared: ReadonlySet<string> | undefined,
+): string[] {
+  return routes
+    .filter(
+      (entry) =>
+        shared?.has(entry.steer) &&
+        (entry.route === "task" || entry.route === "spike"),
+    )
+    .map(
+      (entry) =>
+        `steer "${entry.steer}" is attributed to several epics; route it architect, not task or spike`,
+    );
 }
 
 function unroutedSteerFindings(

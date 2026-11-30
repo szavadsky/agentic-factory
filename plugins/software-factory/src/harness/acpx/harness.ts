@@ -36,11 +36,13 @@ export class AcpxHarness implements Harness {
   readonly id: string;
   private readonly runtime: ReturnType<typeof runtimeOf>;
   private readonly retry: Partial<RetryPolicy>;
+  private readonly compactCommand: string;
 
   constructor(opts: AcpxHarnessOptions) {
     this.id = opts.id;
     this.runtime = runtimeOf(opts);
     this.retry = opts.retry ?? {};
+    this.compactCommand = opts.compactCommand ?? "/compact";
   }
 
   /** Whether the prompt child recorded for this session still has a live group. */
@@ -56,6 +58,7 @@ export class AcpxHarness implements Harness {
   async caps(_model: ModelRef): Promise<Caps> {
     return {
       resume: true,
+      resumeAcrossModels: this.runtime.acpx.resumeAcrossModels !== false,
       compact: this.runtime.acpx.compact === true ? "server" : "none",
       subagents: "none",
       structuredOutput: "none",
@@ -98,12 +101,13 @@ export class AcpxHarness implements Harness {
   }
 
   /**
-   * Session-end compaction over acpx's `/compact` adapter command. ACP has no
-   * compaction method, so the command must be the whole prompt; the config flag
-   * only marks agents verified to accept it (config/acpx-verify.md). A small
-   * session answers ACP -32603 "Nothing to compact" and stays usable.
-   * Every other failure throws, and the kernel's `compactSession` contains it
-   * so the turn that ended still settles with the uncompacted ref.
+   * Session-end compaction over acpx's `/compact` adapter command, or the
+   * configured `compactCommand` override. ACP has no compaction method, so the
+   * command must be the whole prompt; the config flag only marks agents verified
+   * to accept it (config/acpx-verify.md). A small session answers ACP -32603
+   * "Nothing to compact" and stays usable. Every other failure throws, and the
+   * kernel's `compactSession` contains it so the turn that ended still settles
+   * with the uncompacted ref.
    */
   async compact(ref: SessionRef): Promise<CompactResult> {
     if (ref.harness !== this.id) {
@@ -115,7 +119,12 @@ export class AcpxHarness implements Harness {
         `acpx harness "${this.id}" is not configured for compaction`,
       );
     }
-    const result = await runAcpxCommand(this.runtime, config, ref, "/compact");
+    const result = await runAcpxCommand(
+      this.runtime,
+      config,
+      ref,
+      this.compactCommand,
+    );
     const error = result.summary.errors.at(-1);
     if (error) {
       const details = [error.message, error.data?.details]

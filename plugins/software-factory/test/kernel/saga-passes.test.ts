@@ -17,8 +17,6 @@ import {
   pmScopeOf,
 } from "./e2e-helpers.js";
 
-const PROCESS = "hierarchy:\n  depth: 2\n";
-
 const GOAL_PLAN = `# Milestone 1
 
 ## Architect register
@@ -389,7 +387,7 @@ function reviewOrder(harness: FakeHarness, iteration: number): string[] {
 
 function registerSagaPassOrder(): void {
   it("records the saga passes in order across first, middle and done, consulting the chosen subset", async () => {
-    const goal = makeGoal({ processYaml: PROCESS });
+    const goal = makeGoal();
     try {
       const ctx: SagaPassCtx = {
         goal,
@@ -445,6 +443,51 @@ function registerSagaPassOrder(): void {
   }, 120_000);
 }
 
-describe("saga passes at depth 2", () => {
+/** The repo's depth-1 opt-out: the register is never read, so no epic pass runs. */
+function registerSagaDepthOneOptOut(): void {
+  it("runs no epic pass when a repo override states depth 1", async () => {
+    const goal = makeGoal({ processYaml: "hierarchy:\n  depth: 1\n" });
+    try {
+      const harness = new FakeHarness({ id: "fake" });
+      harness.script(
+        (req, turnedCtx) => {
+          expect(req.prompt).not.toContain("## Architect register");
+          expect(req.prompt).not.toContain("- depth: `2`");
+          // A depth-1 architect may still write a register; no pass reads it.
+          fs.writeFileSync(goal.planPath, GOAL_PLAN, "utf8");
+          turnedCtx.writeOutcome(
+            outcome({ summary: "one architect", decision: "continue" }),
+          );
+          return fakeTurnResult(req);
+        },
+        { when: (req) => fakeTurnIdentity(req).step === "architect" },
+      );
+      harness.script(
+        (req, turnedCtx) => {
+          expect(pmScopeOf(req)).toBe("goal");
+          turnedCtx.writeOutcome(outcome({ summary: "no goal tasks" }));
+          return fakeTurnResult(req);
+        },
+        { when: (req) => fakeTurnIdentity(req).step === "pm" },
+      );
+
+      await expectLaunch(3, goal.repo, harness, 1);
+
+      expect(
+        harness.calls.filter(
+          (call) => fakeTurnIdentity(call).step === "subarchitect",
+        ),
+      ).toEqual([]);
+      expect(
+        harness.calls.some((call) => fakeTurnIdentity(call).step === "pm"),
+      ).toBe(true);
+    } finally {
+      cleanup(goal);
+    }
+  }, 120_000);
+}
+
+describe("saga passes at the default depth 2", () => {
   registerSagaPassOrder();
+  registerSagaDepthOneOptOut();
 });

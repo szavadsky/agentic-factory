@@ -222,7 +222,7 @@ function trackFingerprint(
     answeredStep !== undefined &&
     !isVerdictStep(answeredStep) &&
     replyCount > 0 &&
-    committedNothing(context.task.kind, rec, priorTree);
+    committedNothing(context.task, rec, priorTree);
   // A turn that raises the empty-diff signal or defers to its following checks
   // is not a no-progress repeat: the decider or those checks own its outcome.
   const empty =
@@ -398,7 +398,7 @@ function classifyEmptyDiff(
 ): EmptyDiff {
   if (
     isVerdictStep(step) ||
-    !committedNothing(context.task.kind, rec, priorTree) ||
+    !committedNothing(context.task, rec, priorTree) ||
     carriedWork === true ||
     (state.changesPending && replyCount > 0)
   )

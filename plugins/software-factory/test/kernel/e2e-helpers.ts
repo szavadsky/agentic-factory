@@ -4,6 +4,7 @@ import path from "node:path";
 import yaml from "yaml";
 import { dispatch } from "../../src/cli/dispatch.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
+import { parseIntentSlugs } from "../../src/kernel/intent-slugs.js";
 import {
   FakeHarness,
   type FakeTurnHandler,
@@ -266,8 +267,19 @@ export async function stateOf(
   return derive(await store.listTasks(), await store.listRecords());
 }
 
+/**
+ * The architect's plan write. The architect also owns `delivery-status.md`, so
+ * the fixture carries a satisfied row per deliverable slug the goal intent names.
+ */
 export function writePlan(goalDir: string, text: string): void {
   fs.writeFileSync(path.join(goalDir, "plan.md"), text, "utf8");
+  const intent = path.join(goalDir, "intent.md");
+  if (!fs.existsSync(intent)) return;
+  const rows = parseIntentSlugs(fs.readFileSync(intent, "utf8"))
+    .filter((item) => !item.ctxOnly)
+    .map((item) => `- ${item.slug} — satisfied: fixture\n`);
+  if (rows.length === 0) return;
+  fs.writeFileSync(path.join(goalDir, "delivery-status.md"), rows.join(""));
 }
 
 export function writeTask(goalDir: string, text: string): void {

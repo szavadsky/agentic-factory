@@ -41,6 +41,10 @@ import type {
   SteerPmRun,
   TurnSnapshot,
 } from "../types.js";
+import {
+  attributedSteersByEpic,
+  steersInSeveralEpics,
+} from "./steer-attribution.js";
 import { SteerClaim } from "./steer-claim.js";
 import { validateSteerTurn } from "./steer-validate.js";
 
@@ -55,6 +59,8 @@ interface SteerPmOpts {
   scope?: PmScope;
   /** The dispatch watch's live session; the boundary has none and queues. */
   liveSteers?: LiveSteerSessions;
+  /** Steers the top PM attributed to several epics. */
+  sharedSteers?: ReadonlySet<string>;
   /** The run's seen set learns a steer injected mid-turn. */
   onClaim?: (steer: Steer) => void;
 }
@@ -401,7 +407,7 @@ async function commitSteerRoutes(
 /** Commits the accepted routes, carries their intent edits, and exits. */
 async function acceptSteerRoutes(
   runtime: KernelRuntime,
-  opts: { iteration: number; scope?: PmScope },
+  opts: SteerPmOpts,
   claim: ReadonlyMap<string, Steer>,
   routes: NonNullable<Outcome["steerRoutes"]>,
   baseline: string[],
@@ -417,7 +423,17 @@ async function acceptSteerRoutes(
     round,
   );
   await carryAcceptedIntents(runtime, opts.iteration, claim, accepted);
+  const attributed = await deliverAttributedSteers(
+    runtime,
+    opts,
+    claim,
+    accepted,
+  );
+  if (attributed?.status === "infra") return attributed;
   const remaining = unfixedBaseline(baseline, findings);
+  if (attributed?.status === "architect") {
+    remaining.push(...attributed.findings);
+  }
   // `stall` drains the goal and an intent steer still needs its next consult;
   // both are the same outlet as architect, so the caller runs the boundary.
   const architectRoute = accepted.some(
@@ -429,4 +445,40 @@ async function acceptSteerRoutes(
   return architectRoute || remaining.length > 0
     ? { status: "architect", routes: accepted, findings: remaining }
     : { status: "routed", routes: accepted };
+}
+
+/**
+ * Delivers goal architect routes that name epics to those epics' PMs. An epic
+ * PM does not recurse: its own architect routes stay with the goal boundary.
+ */
+async function deliverAttributedSteers(
+  runtime: KernelRuntime,
+  opts: SteerPmOpts,
+  claim: ReadonlyMap<string, Steer>,
+  accepted: NonNullable<Outcome["steerRoutes"]>,
+): Promise<SteerPmRun | undefined> {
+  if (opts.scope?.kind === "epic") return undefined;
+
+  const steersByEpic = attributedSteersByEpic(claim, accepted);
+  const sharedSteers = steersInSeveralEpics(steersByEpic);
+
+  const findings: string[] = [];
+  for (const epic of [...steersByEpic.keys()].sort()) {
+    const run = await runSteerPm(runtime, {
+      ...opts,
+      scope: { kind: "epic", epic },
+      steers: steersByEpic.get(epic) ?? [],
+      // The top turn's live sink would let a later group's steer join here and
+      // be routed twice; a nested PM only routes what the top delivered.
+      liveSteers: undefined,
+      sharedSteers,
+    });
+    if (run.status === "infra") return run;
+    if (run.status === "architect" && run.routes.length === 0) {
+      findings.push(...run.findings);
+    }
+  }
+  return findings.length > 0
+    ? { status: "architect", routes: [], findings }
+    : undefined;
 }

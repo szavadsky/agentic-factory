@@ -21,6 +21,7 @@ import {
   unavailableAliases,
 } from "./boundary-context.js";
 import { runSpikeSteer } from "./boundary-spike.js";
+import { queueArchitectSteers } from "./boundary-steer-queue.js";
 import type { BoundaryOptions, ConsultContext } from "./boundary-types.js";
 import { makeCause } from "./cause.js";
 import {
@@ -62,12 +63,7 @@ import { PACK_PREP_STEP, runPackPreparer } from "./pack-prep.js";
 import { latestPlanCheck } from "./plan-check.js";
 import { goalPlan } from "./plan-file.js";
 import { latestPlanReview } from "./plan-review.js";
-import {
-  planBulletEditFindings,
-  runSteerPm,
-  steerEpicOf,
-  steerScopeGroups,
-} from "./pm.js";
+import { planBulletEditFindings, runSteerPm, steerScopeGroups } from "./pm.js";
 import { scriptMeta } from "./record.js";
 import { testRuntimeComparison } from "./test-runtimes.js";
 import type { KernelRuntime } from "./types.js";
@@ -251,23 +247,19 @@ export async function partitionSteers(context: ConsultContext): Promise<void> {
     steers: context.steers,
     routes,
   });
-  const epicOf = steerEpicOf(context.runtime, context.steers);
+  const waiting: Steer[] = [];
   for (const steer of context.steers) {
     const action = await steerAction(context, routes, steer);
     if (action !== "architect") continue;
-    const epic = epicOf.get(steer.id);
-    if (epic === undefined) {
-      context.forArchitect.push(steer);
-      continue;
-    }
-    const waiting = context.forEpicArchitect.get(epic) ?? [];
     waiting.push(steer);
-    context.forEpicArchitect.set(epic, waiting);
   }
+  queueArchitectSteers(context, waiting);
   // The top pack reads the goal's own steer answers; an epic's answer is its
   // architect's business, never the top's.
   const goalAnswers = new Map(
-    [...routes].filter(([, route]) => route.architect === undefined),
+    [...routes].filter(
+      ([, route]) => route.architect === undefined && route.epics === undefined,
+    ),
   );
   context.pmAnswers = formatPmAnswers(goalAnswers);
 }

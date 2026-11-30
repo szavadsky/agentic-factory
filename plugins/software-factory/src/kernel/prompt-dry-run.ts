@@ -13,7 +13,7 @@ import {
 import { qaOutcomeSchema } from "./qa.js";
 import { loadPrompts } from "./prompts.js";
 import { sagaReminderVar } from "./saga-reminder.js";
-import { outcomeSchema } from "./types.js";
+import { DEFAULT_HIERARCHY_DEPTH, outcomeSchema } from "./types.js";
 import type { ArchitectureFlow, ConfigBundle, PmFlowStep } from "./types.js";
 import type { PromptRender } from "./prompt-types.js";
 
@@ -348,7 +348,7 @@ function sampleVars(
     name: "dry-run",
     reason: "relaunch",
     session_cwd: worktree,
-    depth: String(configs.process.hierarchy?.depth ?? 1),
+    depth: String(configs.process.hierarchy?.depth ?? DEFAULT_HIERARCHY_DEPTH),
     subagents: sampledSubagents(configs),
     saga_reminder: sagaReminderVar(
       library,

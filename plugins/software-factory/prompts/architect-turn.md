@@ -19,7 +19,16 @@ On a relaunch (`turn` = `relaunch`): review the implementation for technical deb
 - List the reasons to continue, then decide in this order: no requirement in your scope and no open debt -> `decision: done`; no meaningful development without owner feedback -> `decision: blocked`; otherwise `decision: continue` with the next thing worth dispatching in the plan. Stopping early is correct when the scope is met.
 - Stop criteria: your scope met — its own acceptance criteria when it has them — no new debt, no slop or clean-code breach left open in the reviewer's findings. Do not manufacture work.
 
-### 4. Edit the plan
+### 4. Delivery status
+
+Goal-level architect: keep `delivery-status.md` beside `plan.md`, one row per `[[Slug]]` (never `ctxOnly`), any non-empty subset of the parts; `planned` names `plan.md` task bullets. Goal `done` fails while a row is planned/tbd or a milestone `awaits:`.
+
+```
+- <Slug> — satisfied: <artifacts> · planned: `<plan-slug>`… · tbd: <reason>
+- <Slug> — in <epic>: <status>
+```
+
+### 5. Edit the plan
 
 Edit the one plan you own in place. First turn of a new scope (`turn` = `first`): create it if it does not exist. Never re-issue the plan whole for a schema, and never let anyone else edit it in flight.
 

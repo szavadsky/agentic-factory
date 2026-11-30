@@ -5,6 +5,7 @@
 import path from "node:path";
 import { logger } from "../core/logger.js";
 import {
+  type Caps,
   type CompactResult,
   portable,
   type SessionRef,
@@ -81,7 +82,7 @@ function followUpOf(step: FlowStep): FollowUp {
  * so an implementer and a reviewer sharing one alias never resume each other's
  * session. A first turn has no prior and starts de novo silently. A prior that
  * cannot be resumed (alias changed, cwd mismatch, a harness that cannot
- * resume, a non-portable crossing) is a logged kernel error record naming
+ * resume, a model switch the harness cannot carry, a non-portable crossing) is a logged kernel error record naming
  * the harness pair, then the turn starts de novo with the rendered prompt and
  * its links. Compaction belongs to the turn that ended the session, so a
  * resumed ref arrives compacted unless that compaction failed.
@@ -195,14 +196,22 @@ export async function deciderSession(
 }
 
 /** Why this target cannot resume the session, or undefined when it can. */
-async function resumeBlocker(
+export async function resumeBlocker(
   runtime: KernelRuntime,
-  target: TurnTarget,
+  target: Pick<TurnTarget, "harness" | "model">,
   session: SessionRef,
   worktree: string,
 ): Promise<string | undefined> {
-  if (!(await canResume(target))) {
+  const caps = await probeCaps(target);
+  if (!caps?.resume) {
     return `harness "${target.harness.id}" cannot resume sessions`;
+  }
+  if (
+    session.harness === target.harness.id &&
+    session.model.id !== target.model.id &&
+    !caps.resumeAcrossModels
+  ) {
+    return `harness "${target.harness.id}" cannot carry a session from model "${session.model.id}" to "${target.model.id}"`;
   }
   if (path.resolve(session.cwd) !== path.resolve(worktree)) {
     return `session cwd "${session.cwd}" does not match worktree "${worktree}"`;
@@ -220,12 +229,18 @@ async function resumeBlocker(
 }
 
 /** A failed capability probe reads as "cannot resume", never as a throw. */
-async function canResume(target: TurnTarget): Promise<boolean> {
+async function probeCaps(
+  target: Pick<TurnTarget, "harness" | "model">,
+): Promise<Caps | undefined> {
   try {
-    return (await target.harness.caps(target.model)).resume;
+    return await target.harness.caps(target.model);
   } catch {
-    return false;
+    return undefined;
   }
+}
+
+async function canResume(target: TurnTarget): Promise<boolean> {
+  return (await probeCaps(target))?.resume === true;
 }
 
 export function priorStepCommit(

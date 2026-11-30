@@ -11,6 +11,8 @@ export interface ModelRef {
 
 export type Caps = {
   resume: boolean;
+  /** A resumed session keeps working when the next turn names another model on this harness. */
+  resumeAcrossModels: boolean;
   compact: "none" | "local" | "server";
   subagents: "none" | "spawn" | "steer";
   structuredOutput: "none" | "native";

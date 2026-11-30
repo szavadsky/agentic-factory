@@ -6,11 +6,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import {
+  type FakeHarness,
   type FakeTurnHandler,
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
-import { outcome } from "./e2e-helpers.js";
+import type { LiveAgents, SubagentInfo } from "../../src/harness/types.js";
+import { makeGoal, outcome } from "./e2e-helpers.js";
 
 export const SAGA_PROCESS = "hierarchy:\n  depth: 2\n";
 
@@ -125,4 +127,85 @@ export function writeEpicSteer(
     `---\nepic: ${epic}\n---\n\n${text}.\n`,
     "utf8",
   );
+}
+
+/** What the live-child monitor exposes to the tests. */
+export interface SagaIrcState {
+  childLive: boolean;
+  polls: number;
+  childSteer: ((id: string, message: string) => void) | undefined;
+  steers: Array<{ id: string; message: string }>;
+}
+
+/** The shared state of a steered-consult test. */
+export interface SagaIrcCtx {
+  goal: ReturnType<typeof makeGoal>;
+  planPath: string;
+  alphaPlan: string;
+  betaPlan: string;
+  childFile: string;
+  alphaChildFile: string;
+  harness: FakeHarness;
+  live: SagaIrcState;
+}
+
+/** The steered child's own spawns, dot-qualified under its registry name. */
+function ircChildSpawns(betaFile: string): SubagentInfo[] {
+  const dir = betaFile.replace(/\.jsonl$/, "");
+  return [
+    {
+      id: "epic-beta.scout",
+      agent: "scout",
+      status: "completed",
+      sessionFile: path.join(dir, "epic-beta.scout.jsonl"),
+    },
+    {
+      id: "epic-beta.task",
+      agent: "task",
+      status: "completed",
+      sessionFile: path.join(dir, "epic-beta.task.jsonl"),
+    },
+    // A grandchild is not this subarchitect's spawn and must never be
+    // flattened into its consult record.
+    {
+      id: "epic-beta.scout.task",
+      agent: "task",
+      status: "completed",
+      sessionFile: path.join(
+        dir,
+        "epic-beta.scout",
+        "epic-beta.scout.task.jsonl",
+      ),
+    },
+  ];
+}
+
+/** The live child registry: first poll before admission, then steerable. */
+export function ircLiveAgents(
+  state: SagaIrcState,
+  childFiles: { alpha: string; beta: string },
+): LiveAgents {
+  return {
+    // The first poll answers before the children are admitted, so the monitor
+    // exercises the retry the probe saw ("Subagent not running").
+    list: async () => {
+      state.polls += 1;
+      if (!state.childLive || state.polls <= 1) return [];
+      const direct = (["alpha", "beta"] as const).map((epic) => ({
+        id: `epic-${epic}`,
+        agent: "subarchitect",
+        status: "running",
+        sessionFile: childFiles[epic],
+      }));
+      const spawned = state.steers.some((steer) => steer.id === "epic-beta")
+        ? ircChildSpawns(childFiles.beta)
+        : [];
+      return [...direct, ...spawned];
+    },
+    steer: async (id, message) => {
+      if (!state.childLive) throw new Error(`Subagent not running: ${id}`);
+      state.steers.push({ id, message });
+      state.childSteer?.(id, message);
+    },
+  };
 }

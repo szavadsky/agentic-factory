@@ -13,8 +13,9 @@ export interface TaskTypeDefinition {
   /** A kernel outcome schema name; a task type never supplies its own. */
   schema: string;
   /**
-   * The type's product may live outside git: the task finishes without a
-   * committed report and never merges. Absent reads as false.
+   * The type's product may live outside git: the task may finish without a
+   * commit. A spike type then never merges; a development type merges only
+   * when it did commit. Absent reads as false.
    */
   nogit?: boolean;
   /**

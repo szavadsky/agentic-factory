@@ -81,6 +81,7 @@ async function runsRawAgentSetsEffortRecordsUsagePart1(
 
   expect(await harness.caps({ id: "vendor/mini-flash" })).toEqual({
     resume: true,
+    resumeAcrossModels: true,
     compact: "none",
     subagents: "none",
     structuredOutput: "none",

@@ -6,7 +6,7 @@ import {
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
-import type { Caps, LiveAgents } from "../../src/harness/types.js";
+import type { Caps } from "../../src/harness/types.js";
 import { subarchitectDelivery } from "../../src/kernel/hierarchy.js";
 import {
   cleanup,
@@ -24,11 +24,14 @@ import {
   epicTask,
   GOAL_PLAN,
   implementer,
+  ircLiveAgents,
   iterationOf as recordOf,
   packOf,
   passOf,
   readPack,
   SAGA_PROCESS as PROCESS,
+  type SagaIrcCtx,
+  type SagaIrcState,
   steeredOutcome,
   writeEpicSteer,
 } from "./saga-helpers.js";
@@ -67,26 +70,6 @@ function registerSubarchitectDeliveryStrategyPart1(): void {
       }),
     ).toBe("report");
   });
-}
-
-/** What the live-child monitor exposes to the test. */
-interface SagaIrcState {
-  childLive: boolean;
-  polls: number;
-  childSteer: ((id: string, message: string) => void) | undefined;
-  steers: Array<{ id: string; message: string }>;
-}
-
-/** The shared state of the steered-consult test. */
-interface SagaIrcCtx {
-  goal: ReturnType<typeof makeGoal>;
-  planPath: string;
-  alphaPlan: string;
-  betaPlan: string;
-  childFile: string;
-  alphaChildFile: string;
-  harness: FakeHarness;
-  live: SagaIrcState;
 }
 
 /** Iteration 1: the main architect registers two epics. */
@@ -412,36 +395,25 @@ async function expectIrcConsultAndState(ctx: SagaIrcCtx): Promise<void> {
   ]);
   expect(betaConsults[1]?.session?.id).toBe(ctx.childFile);
   expect(betaConsults[1]?.session?.compacted).toBe(true);
+  const betaDir = ctx.childFile.replace(/\.jsonl$/, "");
+  expect(betaConsults[1]?.spawns).toEqual([
+    {
+      name: "epic-beta.scout",
+      kind: "scout",
+      transcript: path.join(betaDir, "epic-beta.scout.jsonl"),
+    },
+    {
+      name: "epic-beta.task",
+      kind: "task",
+      transcript: path.join(betaDir, "epic-beta.task.jsonl"),
+    },
+  ]);
+  expect(betaConsults[0]?.spawns).toBeUndefined();
+  expect(consultsOf("alpha")[0]?.spawns).toBeUndefined();
   expect(summaryOf("beta")).toContain("epic beta reviewed live");
   const state = await stateOf(ctx.goal.goalDir);
   expect(state.tasks["alpha.build"]?.status).toBe("merged");
   expect(state.tasks["beta.build"]?.status).toBe("merged");
-}
-
-/** The live child registry: first poll before admission, then steerable. */
-function ircLiveAgents(
-  state: SagaIrcState,
-  childFiles: { alpha: string; beta: string },
-): LiveAgents {
-  return {
-    // The first poll answers before the children are admitted, so the monitor
-    // exercises the retry the probe saw ("Subagent not running").
-    list: async () => {
-      state.polls += 1;
-      if (!state.childLive || state.polls <= 1) return [];
-      return (["alpha", "beta"] as const).map((epic) => ({
-        id: `epic-${epic}`,
-        agent: "subarchitect",
-        status: "running",
-        sessionFile: childFiles[epic],
-      }));
-    },
-    steer: async (id, message) => {
-      if (!state.childLive) throw new Error(`Subagent not running: ${id}`);
-      state.steers.push({ id, message });
-      state.childSteer?.(id, message);
-    },
-  };
 }
 
 function registerSubarchitectDeliveryStrategyPart2(): void {

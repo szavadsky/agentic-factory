@@ -31,15 +31,14 @@ import {
   chainOutcome,
   latchedLegAction,
 } from "./chain-result.js";
-import { fallbackAsk, gitTreeState, worktreeEdited } from "./chain-resume.js";
+import {
+  fallbackAsk,
+  legSession,
+  openChain,
+  worktreeEdited,
+} from "./chain-resume.js";
 import { turnWithTimeout } from "./turn-timeout.js";
-import type {
-  AgentTurnSpec,
-  ChainResult,
-  ChainState,
-  GitTreeState,
-  Tier,
-} from "./types.js";
+import type { AgentTurnSpec, ChainResult, ChainState, Tier } from "./types.js";
 
 /**
  * Bound on the detector's one settle re-read of the outcome path: a tool
@@ -309,32 +308,6 @@ async function runTierCall(
   return result;
 }
 
-/** The tree state a fallback compares against and the first leg's ask: a session the first leg cannot resume starts fresh with the resume fragment. */
-async function openChain(
-  runtime: KernelRuntime,
-  spec: AgentTurnSpec,
-  fromIndex: number,
-  ask: string,
-  chainSession: SessionRef | undefined,
-  dropped: SessionRef | undefined,
-): Promise<{ startState: GitTreeState | undefined; tierAsk: string }> {
-  const droppedSession =
-    dropped !== undefined ||
-    (chainSession !== undefined &&
-      !portable(
-        chainSession.harness,
-        spec.target.tiers[fromIndex]?.harness.id ?? chainSession.harness,
-        runtime.configs.run.portability,
-      ));
-  const startState =
-    spec.target.tiers.length > fromIndex + 1 || droppedSession
-      ? await gitTreeState(spec.cwd)
-      : undefined;
-  if (!droppedSession) return { startState, tierAsk: ask };
-  const edited = await worktreeEdited(spec.cwd, spec.meta.base, startState);
-  return { startState, tierAsk: fallbackAsk(runtime.prompts, ask, edited) };
-}
-
 /** A refusal of a resumed session retries the leg once, fresh with the resume fragment; a fresh-session refusal never does. */
 async function retryRefusedResume(
   runtime: KernelRuntime,
@@ -396,6 +369,7 @@ export async function callChain(
 ): Promise<ChainResult> {
   let index = fromIndex;
   let current = chainSession;
+  const priorSession = chainSession ?? droppedSession;
   const { startState, tierAsk: openingAsk } = await openChain(
     runtime,
     spec,
@@ -436,13 +410,21 @@ export async function callChain(
       index += 1;
       continue;
     }
+    const resumed = await legSession(
+      runtime,
+      spec,
+      tier,
+      current,
+      priorSession,
+      result,
+    );
     result = await runTierCall(
       runtime,
       spec,
       tier,
       call,
       tierAsk,
-      current,
+      resumed,
       outcomePath,
       timeouts,
     );
@@ -452,7 +434,7 @@ export async function callChain(
       spec,
       tier,
       ask,
-      current,
+      resumed,
       outcomePath,
       timeouts,
       state,

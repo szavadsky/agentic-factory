@@ -22,6 +22,7 @@ export {
   followUpResume,
   followUpSession,
   priorStepCommit,
+  resumeBlocker,
   resumeNote,
   trivialResumeSession,
 } from "./flow-context-sessions.js";

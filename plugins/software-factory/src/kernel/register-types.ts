@@ -9,6 +9,8 @@ export interface EpicRow {
   /** One advisory glob for the epic, used for the main pack row and conflict awareness. */
   scope: string;
   opened: number;
+  /** Epics this one builds on: they sit below it, so their passes run first. Absent means bottom. */
+  after?: string[];
   /** Closed rows are history: parsed, validated for grammar, never consulted. */
   closed?: { iteration: number; reason: string };
 }

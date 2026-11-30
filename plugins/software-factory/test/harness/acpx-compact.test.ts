@@ -80,6 +80,7 @@ describe("AcpxHarness session compaction", () => {
   registerAcpxHarnessSessionCompactionPart5();
   registerAcpxHarnessSessionCompactionPart6();
   registerAcpxHarnessSessionCompactionPart7();
+  registerAcpxHarnessSessionCompactionPart8();
 });
 
 function registerAcpxHarnessSessionCompactionPart1(): void {
@@ -326,6 +327,33 @@ function registerAcpxHarnessSessionCompactionPart6(): void {
 }
 
 function registerAcpxHarnessSessionCompactionPart7(): void {
+  it("sends the configured compact command instead of /compact", async () => {
+    const stub = createAcpxStub();
+    const harness = new AcpxHarness({
+      retention: "short" as const,
+      id: "agent-a",
+      binary: stub.binary,
+      sessionDir: path.dirname(stub.binary),
+      acpx: AGENT_A_ACPX,
+      compactCommand: "/compact-now",
+    });
+    try {
+      const cwd = path.dirname(stub.binary);
+      const first = await harness.turn(request(cwd, "first"));
+      await harness.compact(first.session!);
+
+      const calls = stub.invocations();
+      expect(
+        calls.filter((args) => args.at(-1) === "/compact-now"),
+      ).not.toEqual([]);
+      expect(calls.filter((args) => args.at(-1) === "/compact")).toEqual([]);
+    } finally {
+      stub.cleanup();
+    }
+  });
+}
+
+function registerAcpxHarnessSessionCompactionPart8(): void {
   it("keeps a long turn's cache hot through its last model event and skips once idle", async () => {
     const stub = createAcpxStub({ promptDelayMs: 100 });
     const harness = new AcpxHarness({

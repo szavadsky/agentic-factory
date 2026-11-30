@@ -43,6 +43,7 @@ export class OmpHarness implements Harness {
   async caps(_model: ModelRef): Promise<Caps> {
     return {
       resume: true,
+      resumeAcrossModels: true,
       compact: "server",
       subagents: (await this.runtime.supportsSteering()) ? "steer" : "spawn",
       structuredOutput: "none",

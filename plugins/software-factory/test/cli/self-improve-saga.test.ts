@@ -23,6 +23,7 @@ import { treeFile } from "../helpers/run-configs.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { outcome, pmScopeOf } from "../kernel/e2e-helpers.js";
 import { scriptKernelRoleFallbacks } from "../kernel/fake-defaults.js";
+import { writeTbdDeliveryStatus } from "./self-improve-launch.js";
 
 interface FixtureFiles {
   dir: string;
@@ -53,11 +54,7 @@ function layersOf(intent: string): string[] {
   });
 }
 
-/**
- * Each layer's `[[Slug]]` annotation: the key its architect intent-status
- * entry must carry. One slug per layer; the kernel rejects an unknown slug, so
- * a fixture without annotations cannot pass the architect's own validation.
- */
+/** Each layer's `[[Slug]]`: the key the architect's status entry must carry. */
 function layerSlugs(
   intent: string,
   layers: readonly string[],
@@ -216,10 +213,8 @@ function intentPathOf(prompt: string): string {
 }
 
 /**
- * The top architect splits the intent's layers into one epic each: the
- * register is the proof the fixture's multi-epic intent reached the turn. It
- * reports every layer's slug in `intentStatus`, as the architect prompt says,
- * so the kernel's slug validation accepts the outcome without a repair.
+ * The top architect splits the intent's layers into one epic each (the register
+ * proves the intent arrived), each slug in `intentStatus` and the status file.
  */
 function topArchitect(goalDir: string): FakeTurnHandler {
   return (req, ctx) => {
@@ -230,6 +225,7 @@ function topArchitect(goalDir: string): FakeTurnHandler {
     expect(layers.length).toBeGreaterThanOrEqual(2);
     const slugs = layerSlugs(intent, layers);
     fs.writeFileSync(path.join(goalDir, "plan.md"), registerPlan(layers));
+    writeTbdDeliveryStatus(goalDir, slugs.values());
     ctx.writeOutcome(
       outcome({
         summary: `split into ${layers.join(" and ")}`,

@@ -163,6 +163,11 @@ function newLayoutIntentStatus(): void {
         "artifacts/demo/intent.md",
         "# Goal\n\n[[Alpha]] Works.\n",
       );
+      writeFile(
+        root,
+        "artifacts/demo/delivery-status.md",
+        "- Alpha — satisfied: src/alpha.ts\n",
+      );
       const unknown = await runValidate(
         writeFile(
           root,
