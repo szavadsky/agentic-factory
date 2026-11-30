@@ -24,6 +24,10 @@ const GOAL_PLAN = `# Milestone 1
 ## Architect register
 
 - epic \`alpha\` | architect \`subarchitect\` | plan \`epics/alpha.md\` | scope \`alpha.txt\` | opened i1 | active
+
+## Milestone 1
+
+- goal-only — goal-level work.
 `;
 
 describe("architect and subarchitect turn validate callbacks", () => {
@@ -79,25 +83,32 @@ describe("architect and subarchitect turn validate callbacks", () => {
     }
   });
 
-  it("repairs a subarchitect turn that dropped a deliverable row", async () => {
+  it("moves saga rows to the epic file and checks the epic's own plan", async () => {
     const { repo, goal, goalDir } = setupFlowRepo({
       process: { hierarchy: { depth: 2 } },
     });
     try {
       fs.writeFileSync(path.join(goalDir, "intent.md"), INTENT, "utf8");
-      fs.writeFileSync(
-        path.join(goalDir, "delivery-status.md"),
-        STATUS,
-        "utf8",
-      );
+      const epicStatus = path.join(goalDir, "epics/alpha/delivery-status.md");
+      fs.mkdirSync(path.dirname(epicStatus), { recursive: true });
+      fs.writeFileSync(epicStatus, "- KernelCore — planned: `a1`\n", "utf8");
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, goal, { fake: harness });
+      let archCalls = 0;
       let subCalls = 0;
       harness.script(
         (req, ctx) => {
+          archCalls += 1;
           fs.writeFileSync(runtime.store.plans.path, GOAL_PLAN, "utf8");
+          fs.writeFileSync(
+            path.join(goalDir, "delivery-status.md"),
+            archCalls === 1
+              ? "- KernelCore — satisfied: src/kernel\n"
+              : "- KernelCore — in alpha: planned\n",
+            "utf8",
+          );
           ctx.writeOutcome(
-            outcome({ summary: "registered alpha", decision: "continue" }),
+            outcome({ summary: "planned", decision: "continue" }),
           );
           return fakeTurnResult(req);
         },
@@ -108,10 +119,16 @@ describe("architect and subarchitect turn validate callbacks", () => {
           subCalls += 1;
           const epicPlan = path.join(goalDir, "epics/alpha.md");
           fs.mkdirSync(path.dirname(epicPlan), { recursive: true });
-          fs.writeFileSync(epicPlan, "# Epic alpha\n\n## a1\nPlan.\n", "utf8");
           fs.writeFileSync(
-            path.join(goalDir, "delivery-status.md"),
-            subCalls === 1 ? "# Delivery\n" : STATUS,
+            epicPlan,
+            "# Epic alpha\n\n## Milestone 1\n\n- a1 — epic work.\n",
+            "utf8",
+          );
+          fs.writeFileSync(
+            epicStatus,
+            subCalls === 1
+              ? "- KernelCore — planned: `goal-only`\n"
+              : "- KernelCore — satisfied: src/alpha\n",
             "utf8",
           );
           ctx.writeOutcome(
@@ -132,21 +149,29 @@ describe("architect and subarchitect turn validate callbacks", () => {
         { when: whenTurn({ step: "pm" }), fallback: true },
       );
 
-      await runBoundary(runtime, { relaunch: false });
+      const boundary = await runBoundary(runtime, { relaunch: false });
+      expect(boundary.decision).toBe("continue");
+      expect(archCalls).toBe(2);
       expect(subCalls).toBe(2);
-      const record = (await runtime.store.listRecords()).find(
-        (r) => r.step === "subarchitect",
-      );
-      expect(record?.repairFindings).toEqual([
-        'delivery-status.md: no row for intent slug "KernelCore"',
-      ]);
-      expect(record?.repairFindingsResolved).toBe(true);
+      const records = await runtime.store.listRecords();
+      const archRecord = records.find((r) => r.step === "architect");
+      const epicRecord = records.find((r) => r.step === "subarchitect");
+      expect(archRecord?.repairFindings).toHaveLength(1);
+      const archFinding = archRecord?.repairFindings?.[0] ?? "";
+      expect(archFinding).toMatch(/mov/i);
+      expect(archFinding).toContain("KernelCore");
+      expect(epicRecord?.repairFindings).toHaveLength(1);
+      const epicFinding = epicRecord?.repairFindings?.[0] ?? "";
+      expect(epicFinding).toContain("epics/alpha/delivery-status.md");
+      expect(epicFinding).toContain("epics/alpha.md");
+      expect(archRecord?.repairFindingsResolved).toBe(true);
+      expect(epicRecord?.repairFindingsResolved).toBe(true);
     } finally {
       cleanupFlowRepo(repo);
     }
   });
 
-  it("repairs an architect outcome whose intentStatus names an unknown slug", async () => {
+  it("repairs an architect outcome whose delivery status names an unknown slug", async () => {
     const { repo, goal, goalDir } = setupFlowRepo();
     try {
       fs.writeFileSync(path.join(goalDir, "intent.md"), INTENT, "utf8");
@@ -170,20 +195,22 @@ describe("architect and subarchitect turn validate callbacks", () => {
               "# Milestone 1\n\n## t1\nPlan.\n",
               "utf8",
             );
+            fs.writeFileSync(
+              path.join(goalDir, "delivery-status.md"),
+              `- Nope — satisfied: src/nope\n${STATUS}`,
+              "utf8",
+            );
             ctx.writeOutcome(
-              outcome({
-                summary: "bad slug",
-                decision: "continue",
-                intentStatus: [{ slug: "Nope", status: "works" }],
-              }),
+              outcome({ summary: "bad slug", decision: "continue" }),
             );
           } else {
+            fs.writeFileSync(
+              path.join(goalDir, "delivery-status.md"),
+              STATUS,
+              "utf8",
+            );
             ctx.writeOutcome(
-              outcome({
-                summary: "valid slug",
-                decision: "continue",
-                intentStatus: [{ slug: "KernelCore", status: "works" }],
-              }),
+              outcome({ summary: "valid slug", decision: "continue" }),
             );
           }
           return fakeTurnResult(req);
@@ -203,13 +230,13 @@ describe("architect and subarchitect turn validate callbacks", () => {
       expect(boundary.decision).toBe("continue");
       expect(archCalls).toBe(2);
       expect(prompts[1]).toContain(
-        'unknown intent slug "Nope": no [[Nope]] annotation in intent.md',
+        'delivery-status.md:1: unknown intent slug "Nope"',
       );
       const record = (await runtime.store.listRecords()).find(
         (r) => r.step === "architect",
       );
       expect(record?.repairFindings).toEqual([
-        'unknown intent slug "Nope": no [[Nope]] annotation in intent.md',
+        'delivery-status.md:1: unknown intent slug "Nope"',
       ]);
       expect(record?.repairFindingsResolved).toBe(true);
     } finally {
@@ -217,7 +244,7 @@ describe("architect and subarchitect turn validate callbacks", () => {
     }
   });
 
-  it("repairs a subarchitect outcome whose intentStatus names an unknown slug", async () => {
+  it("repairs a subarchitect outcome whose delivery status names an unknown slug", async () => {
     const { repo, goal, goalDir } = setupFlowRepo({
       process: { hierarchy: { depth: 2 } },
     });
@@ -240,7 +267,6 @@ describe("architect and subarchitect turn validate callbacks", () => {
             outcome({
               summary: "registered alpha",
               decision: "continue",
-              intentStatus: [{ slug: "KernelCore", status: "works" }],
             }),
           );
           return fakeTurnResult(req);
@@ -259,19 +285,27 @@ describe("architect and subarchitect turn validate callbacks", () => {
               "# Epic alpha\n\n## a1\nPlan.\n",
               "utf8",
             );
+            fs.writeFileSync(
+              path.join(goalDir, "delivery-status.md"),
+              `- MissingEpicSlug — satisfied: src/missing\n${STATUS}`,
+              "utf8",
+            );
             ctx.writeOutcome(
               outcome({
                 summary: "bad subarchitect slug",
                 decision: "continue",
-                intentStatus: [{ slug: "MissingEpicSlug", status: "works" }],
               }),
             );
           } else {
+            fs.writeFileSync(
+              path.join(goalDir, "delivery-status.md"),
+              STATUS,
+              "utf8",
+            );
             ctx.writeOutcome(
               outcome({
                 summary: "valid subarchitect slug",
                 decision: "continue",
-                intentStatus: [{ slug: "KernelCore", status: "works" }],
               }),
             );
           }
@@ -295,13 +329,13 @@ describe("architect and subarchitect turn validate callbacks", () => {
       expect(boundary.decision).toBe("continue");
       expect(subCalls).toBe(2);
       expect(subPrompts[1]).toContain(
-        'unknown intent slug "MissingEpicSlug": no [[MissingEpicSlug]] annotation in intent.md',
+        'delivery-status.md:1: unknown intent slug "MissingEpicSlug"',
       );
       const record = (await runtime.store.listRecords()).find(
         (r) => r.step === "subarchitect",
       );
       expect(record?.repairFindings).toEqual([
-        'unknown intent slug "MissingEpicSlug": no [[MissingEpicSlug]] annotation in intent.md',
+        'delivery-status.md:1: unknown intent slug "MissingEpicSlug"',
       ]);
       expect(record?.repairFindingsResolved).toBe(true);
     } finally {

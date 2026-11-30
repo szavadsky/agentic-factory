@@ -160,26 +160,33 @@
       "state": "waiting"
     }
   ],
-  "intentStatus": {
-    "iteration": 2,
-    "sections": [
-      {
-        "slug": "StatusAndDashboard",
-        "section": "Status reporting <and> dashboard",
-        "status": "works",
-        "note": "Intent view reads the architect artifact"
-      },
-      {
-        "slug": "Sandbox",
-        "status": "not-built"
-      },
-      {
-        "slug": "Steering",
-        "status": "friction",
-        "note": "Debounce <tuning> still open"
-      }
-    ]
-  },
+  "delivery": [
+    {
+      "slug": "StatusAndDashboard",
+      "line": 3,
+      "satisfied": "src/kernel/dashboard.ts renders these rows",
+      "planned": []
+    },
+    {
+      "slug": "Sandbox",
+      "line": 4,
+      "tbd": "no plan yet <pending> design",
+      "planned": []
+    },
+    {
+      "slug": "Steering",
+      "line": 5,
+      "satisfied": "mailbox routes steers",
+      "planned": ["steer-debounce"]
+    },
+    {
+      "slug": "Reports",
+      "line": 6,
+      "epic": "reports-epic",
+      "epicStatus": "2 of 3 tasks merged",
+      "planned": []
+    }
+  ],
   "cost": {
     "harnessCostUsd": 0.6,
     "listCostUsd": 1.35,

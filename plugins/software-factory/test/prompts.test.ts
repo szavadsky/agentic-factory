@@ -185,7 +185,7 @@ function promptsOutcomeExamplesNarrowing() {
 
     const architect = outcomeExamples("architect", "architect").primary;
     expect(architect).toHaveProperty("decision");
-    expect(architect).toHaveProperty("intentStatus");
+    expect(architect).not.toHaveProperty("intentStatus");
     expect(architect).not.toHaveProperty("verdict");
 
     const qa = outcomeExamples("qa", "qa", qaOutcomeSchema).primary;

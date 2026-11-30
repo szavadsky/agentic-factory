@@ -181,7 +181,7 @@ describe("prompts: configured use-when", () => {
           `dry-run has no render for ${name}`,
         ).toContain(expected);
       }
-      expect(renders.get("front")).toContain("`noqa`");
+      expect(renders.get("front-type")).toContain("`noqa`");
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -263,7 +263,16 @@ function promptsSchemaDefaultsPart2(
         "task_frontmatter",
         "task_types",
         "tiers",
+      ]),
+    );
+    expect(lib.placeholders("front")).not.toContain("class_types");
+    expect(lib.placeholders("front-type")).toEqual(
+      expect.arrayContaining([
         "class_types",
+        "task_frontmatter",
+        "task_types",
+        "tiers",
+        "outcome_schema",
       ]),
     );
     expect(lib.placeholders("pm")).toEqual(

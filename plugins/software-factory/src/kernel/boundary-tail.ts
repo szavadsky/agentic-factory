@@ -243,80 +243,137 @@ export async function answerEpicSteers(
   context.forEpicArchitect.set(epic, remaining);
 }
 
+/** One plan awaiting its second reading and, for the goal plan, the steps' findings. */
+interface PlanToReview {
+  plan: ConsultContext["plan"];
+  architect?: string;
+  /** False when only step findings reached the goal plan: it needs no second reading. */
+  reviewPlan: boolean;
+}
+
+/** The step findings and the step ids that raised them, for the goal plan's return. */
+function stepReturnInput(context: ConsultContext) {
+  const findings = {
+    technical: context.stepFindings?.technical ?? [],
+    planNotes: context.stepFindings?.planNotes ?? [],
+  };
+  const sources = new Set(
+    [...findings.technical, ...findings.planNotes].flatMap((finding) =>
+      finding.source ? [finding.source] : [],
+    ),
+  );
+  return { findings, sources: [...sources] };
+}
+
+/** One plan's second reading, then its owner's return on the technical findings. */
+async function reviewOnePlan(
+  context: ConsultContext,
+  entry: PlanToReview,
+): Promise<void> {
+  const { runtime } = context;
+  const step =
+    entry.architect === undefined
+      ? stepReturnInput(context)
+      : { findings: { technical: [], planNotes: [] }, sources: [] };
+  // Consumed here; a later flush must not return the same findings again.
+  if (entry.architect === undefined) context.stepFindings = undefined;
+  const review = entry.reviewPlan
+    ? await runBoundaryTurn(
+        runtime,
+        { iteration: context.iteration, step: PLAN_REVIEW_STEP },
+        () =>
+          runPlanReview(runtime, {
+            iteration: context.iteration,
+            packRel: context.packRel!,
+            plan: entry.plan,
+            ...(entry.architect ? { architect: entry.architect } : {}),
+          }),
+      )
+    : { findings: undefined, reviewers: [] as string[] };
+  const kernel = entry.reviewPlan
+    ? await planBulletEditFindings(
+        runtime,
+        context.tasks,
+        context.state,
+        entry.plan.rel,
+      )
+    : [];
+  const findings = {
+    technical: [
+      ...(review.findings?.technical ?? []),
+      ...kernel,
+      ...step.findings.technical,
+    ],
+    planNotes: [
+      ...(review.findings?.planNotes ?? []),
+      ...step.findings.planNotes,
+    ],
+  };
+  const policy = runtime.configs.process.architecture.architectReturn;
+  if (
+    findings.technical.length === 0 ||
+    policy !== "on-technical-concerns" ||
+    hasStopFile(runtime)
+  ) {
+    return;
+  }
+  await runBoundaryTurn(
+    runtime,
+    { iteration: context.iteration, step: PLAN_RETURN_STEP },
+    () =>
+      runArchitectReturn(runtime, {
+        iteration: context.iteration,
+        packRel: context.packRel!,
+        plan: entry.plan,
+        ...(context.flow ? { flow: context.flow } : {}),
+        findings,
+        reviewers: [...review.reviewers, ...step.sources],
+        ...(entry.architect ? { architect: entry.architect } : {}),
+      }),
+  );
+}
+
 /**
  * Every plan that changed this consult gets a second reading, then its owner
  * answers. Epic plans review first bottom-to-top; the goal plan reviews last,
  * after the plans it depends on. The two passes can both touch one epic, so a
- * plan reviews once, with any pass's change counting.
+ * plan reviews once, with any pass's change counting. The goal plan also
+ * answers the findings the flow's custom steps delivered, changed or not.
  */
 export async function reviewChangedPlans(
   context: ConsultContext,
 ): Promise<void> {
-  const changed = new Map<
-    string,
-    { plan: typeof context.plan; architect?: string }
-  >();
+  const epics = new Map<string, PlanToReview>();
   for (const consult of context.consults ?? []) {
-    if (!consult.changed) continue;
-    const prior = changed.get(consult.plan.rel);
-    if (prior) continue;
-    changed.set(consult.plan.rel, {
+    if (!consult.changed || epics.has(consult.plan.rel)) continue;
+    epics.set(consult.plan.rel, {
       plan: consult.plan,
       architect: consult.epic,
+      reviewPlan: true,
     });
   }
-  const epics = [...changed.values()]
+  const ordered = [...epics.values()]
     .filter((entry) => entry.architect !== undefined)
     .sort((a, b) => a.plan.rel.localeCompare(b.plan.rel));
-  const goal: Array<{ plan: typeof context.plan; architect?: string }> =
-    snapshotPlan(context.plan.path) !== context.planBefore
-      ? [{ plan: context.plan }]
-      : [];
-  const ordered = [...epics, ...goal];
-  const policy = context.runtime.configs.process.architecture.architectReturn;
+  const goalChanged = snapshotPlan(context.plan.path) !== context.planBefore;
+  if (goalChanged || stepReturnInput(context).sources.length > 0) {
+    ordered.push({ plan: context.plan, reviewPlan: goalChanged });
+  }
   for (const entry of ordered) {
     if (hasStopFile(context.runtime)) break;
-    const review = await runBoundaryTurn(
-      context.runtime,
-      { iteration: context.iteration, step: PLAN_REVIEW_STEP },
-      () =>
-        runPlanReview(context.runtime, {
-          iteration: context.iteration,
-          packRel: context.packRel!,
-          plan: entry.plan,
-          ...(entry.architect ? { architect: entry.architect } : {}),
-        }),
-    );
-    const kernel = await planBulletEditFindings(
-      context.runtime,
-      context.tasks,
-      context.state,
-      entry.plan.rel,
-    );
-    const findings = {
-      technical: [...(review.findings?.technical ?? []), ...kernel],
-      planNotes: review.findings?.planNotes ?? [],
-    };
-    if (
-      findings.technical.length > 0 &&
-      policy === "on-technical-concerns" &&
-      !hasStopFile(context.runtime)
-    ) {
-      await runBoundaryTurn(
-        context.runtime,
-        { iteration: context.iteration, step: PLAN_RETURN_STEP },
-        () =>
-          runArchitectReturn(context.runtime, {
-            iteration: context.iteration,
-            packRel: context.packRel!,
-            plan: entry.plan,
-            findings,
-            reviewers: review.reviewers,
-            ...(entry.architect ? { architect: entry.architect } : {}),
-          }),
-      );
-    }
+    await reviewOnePlan(context, entry);
   }
+}
+
+/**
+ * Answers the custom steps' findings no return has taken yet, with no second
+ * reading of the plan; a flow without a `planreview` step relies on this.
+ */
+export async function returnStepFindings(
+  context: ConsultContext,
+): Promise<void> {
+  if (stepReturnInput(context).sources.length === 0) return;
+  await reviewOnePlan(context, { plan: context.plan, reviewPlan: false });
 }
 
 /** The PM turn and the result each of its statuses produces. */

@@ -119,6 +119,11 @@ export interface ArchitectureFlowStep extends RepairSpec {
   alias?: string;
   /** The flow's pack preparer: its outcome lists the sections the script pastes whole. */
   preparesPack?: boolean;
+  /**
+   * `architect` continues the architect's session in a turn after its own; the
+   * step's numbered findings join the plan review's in the architect return.
+   */
+  session?: "architect";
 }
 
 /**
@@ -194,6 +199,11 @@ export const DEFAULT_HIERARCHY_DEPTH = 2;
  */
 export interface HierarchyConfig {
   depth: 1 | 2;
+  /**
+   * Opt-in per-epic drains at depth 2; accepted but inert until the epic-drain
+   * writer lands. Off by default; at depth 1 it is never read.
+   */
+  allowParallelArchitectFlows: boolean;
   subarchitect: PromptSpec;
 }
 

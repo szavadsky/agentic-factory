@@ -15,7 +15,11 @@ import { finishCleanResolve } from "./flow-gates.js";
 import { parkTask, taskMeta } from "./flow-meta.js";
 import { handleStepResult } from "./flow-result.js";
 import type { StepRun, TaskActionResult } from "./flow-state.js";
-import { recordSyncConflict, syncTaskBranch } from "./flow-sync.js";
+import {
+  branchSyncDue,
+  recordSyncConflict,
+  syncTaskBranch,
+} from "./flow-sync.js";
 import {
   buildVars,
   runTurn,
@@ -137,6 +141,7 @@ async function initialConflict(
  */
 async function syncTurn(run: StepRun): Promise<TaskActionResult | undefined> {
   if (run.resolveStep || run.pendingResolve) return undefined;
+  if (!(await branchSyncDue(run.runtime, run.task))) return undefined;
   const meta = taskMeta(run.task, run.state, run.iteration);
   const synced = await syncTaskBranch(run.runtime, meta, run.ensured, {
     recordCurrent: run.keptBranch && run.state.turns === 0,

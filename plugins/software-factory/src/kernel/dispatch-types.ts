@@ -100,6 +100,10 @@ export interface DispatchState {
   infra: Map<string, InfraFault>;
   cancelled: boolean;
   drain?: Cause;
+  /** Per-epic drains keyed by `TaskFile.epic`; empty unless the parallel-flow flag is on. */
+  epicDrains: Map<string, Cause>;
+  /** Epics with a live parallel consult this iteration; a second trigger is dropped (single flight). */
+  epicConsultsInFlight: Set<string>;
   seenSteers: Set<string>;
   holds: Hold[];
   /** The running PM turn a due steer is injected into instead of a new turn. */

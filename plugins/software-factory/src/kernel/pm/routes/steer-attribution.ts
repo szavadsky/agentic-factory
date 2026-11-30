@@ -13,9 +13,10 @@ export function attributedSteersByEpic(
     if (entry.route !== "architect" || !entry.epics?.length) continue;
     const steer = claim.get(entry.steer);
     if (!steer) continue;
-    for (const epic of [...new Set(entry.epics)].sort()) {
+    const epics = [...new Set(entry.epics)].sort();
+    for (const epic of epics) {
       const steers = steersByEpic.get(epic) ?? [];
-      steers.push({ ...steer, epic });
+      steers.push({ ...steer, epic, epics });
       steersByEpic.set(epic, steers);
     }
   }

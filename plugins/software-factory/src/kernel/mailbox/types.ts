@@ -15,6 +15,8 @@ export interface Steer {
   at?: "boundary";
   /** Leading frontmatter `epic: <name>`; the epic whose PM and architect own it. */
   epic?: string;
+  /** Every epic the goal PM attributed the steer to; the delivered copy keeps the full list. */
+  epics?: readonly string[];
 }
 
 export interface ScanOptions {

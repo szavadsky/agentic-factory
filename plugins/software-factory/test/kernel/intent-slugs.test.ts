@@ -4,12 +4,12 @@ import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
 import { validateFile } from "../../src/cli/commands.js";
 import { packageRoot } from "../../src/kernel/config.js";
+import { architectDeliveryFindings } from "../../src/kernel/delivery-status.js";
 import {
-  architectIntentStatusFindings,
   intentProse,
-  intentStatusSlugFindings,
   parseIntentSlugs,
   resolveGoalIntent,
+  unannotatedSections,
 } from "../../src/kernel/intent-slugs.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { ArtifactStore, Outcome } from "../../src/kernel/types.js";
@@ -32,16 +32,55 @@ const COMPLETE_STATUS = [
   "- StatusAndDashboard — satisfied: src/status",
 ].join("\n");
 
-function archOutcome(intentStatus: Outcome["intentStatus"]): Outcome {
+function archOutcome(): Outcome {
   return {
     status: "done",
     summary: "planned",
     concerns: [],
     forward: [],
     decision: "continue",
-    ...(intentStatus ? { intentStatus } : {}),
   };
 }
+
+describe("unannotatedSections", () => {
+  it("lists only the unannotated section among annotated ones, heading cleaned", () => {
+    const md = [
+      "# Kernel [[KernelCore]]",
+      "Runs the loop.",
+      "## Status ##",
+      "Shows delivery.",
+      "## Ops",
+      "Pages the owner.",
+    ].join("\n");
+    expect(unannotatedSections(md)).toEqual(["Status", "Ops"]);
+    expect(
+      unannotatedSections(md.replace("Shows delivery.", "[[Status]] Shows.")),
+    ).toEqual(["Ops"]);
+  });
+
+  it("skips a heading with no prose, a body annotation's section and prose before the first heading", () => {
+    const md = [
+      "Preamble with no heading.",
+      "# Empty",
+      "",
+      "# Body",
+      "Text [[ctxOnly:Background]] here.",
+      "# Open",
+      "Needs a slug.",
+    ].join("\n");
+    expect(unannotatedSections(md)).toEqual(["Open"]);
+  });
+
+  it("ends a section at the next heading of any level", () => {
+    const md = "# A\n[[One]] a.\n## A.1\nsub prose\n# B\n[[Two]] b.\n";
+    expect(unannotatedSections(md)).toEqual(["A.1"]);
+  });
+
+  it("treats an empty annotation as none and returns [] for a fully annotated intent", () => {
+    expect(unannotatedSections("# A\ntext [[ ]]\n")).toEqual(["A"]);
+    expect(unannotatedSections(INTENT)).toEqual([]);
+  });
+});
 
 describe("parseIntentSlugs", () => {
   it("parses slugs with ctxOnly flags and their section headings", () => {
@@ -66,6 +105,28 @@ describe("parseIntentSlugs", () => {
     ]);
   });
 
+  it("counts a line-leading annotation wherever it sits, never a mid-line mention", () => {
+    const md = [
+      "# Goal",
+      "",
+      "[[Para]] Opens a paragraph.",
+      "wrapped line [[Wrapped]] and",
+      "[[WrappedStart]] begins a source line.",
+      " [[Consecutive]] indented, no blank line before.",
+      "  [[Indented]] after indent.",
+      "- Mark a slice with `[[SliceSlug]]` or `[[ctxOnly:SliceSlug]]` in prose.",
+      "- [[Item]] A list item.",
+      "Prose mentioning [[Mid]] mid-line.",
+    ].join("\n");
+    expect(parseIntentSlugs(md).map((s) => s.slug)).toEqual([
+      "Para",
+      "WrappedStart",
+      "Consecutive",
+      "Indented",
+      "Item",
+    ]);
+  });
+
   it("ignores empty annotations", () => {
     expect(parseIntentSlugs("nothing [[ ]] here [[]].")).toEqual([]);
   });
@@ -83,143 +144,17 @@ describe("intentProse", () => {
   });
 });
 
-describe("intent status slug validation", () => {
-  it("accepts slugs the intent annotates", () => {
-    expect(
-      intentStatusSlugFindings(
-        INTENT,
-        archOutcome([
-          { slug: "KernelCore", status: "works" },
-          {
-            slug: "ModelEconomics",
-            status: "friction",
-            note: "prices vary",
-          },
-        ]),
-      ),
-    ).toEqual([]);
-  });
-
-  it("rejects a slug the intent never annotates", () => {
-    expect(
-      intentStatusSlugFindings(
-        INTENT,
-        archOutcome([{ slug: "Nope", status: "works" }]),
-      ),
-    ).toEqual([
-      'unknown intent slug "Nope": no [[Nope]] annotation in intent.md',
-    ]);
-  });
-
-  it("rejects a slug named twice", () => {
-    expect(
-      intentStatusSlugFindings(
-        INTENT,
-        archOutcome([
-          { slug: "KernelCore", status: "works" },
-          { slug: "KernelCore", status: "friction" },
-        ]),
-      ),
-    ).toEqual(['intent slug "KernelCore" is named twice; one entry per slug']);
-  });
-
-  it("rejects an entry with no slug", () => {
-    expect(
-      intentStatusSlugFindings(
-        INTENT,
-        archOutcome([{ section: "KernelCore", status: "works" }]),
-      ),
-    ).toEqual([
-      'intent status entry for section "KernelCore" has no slug: name the [[Slug]] it reports on',
-    ]);
-  });
-
-  it("accepts an outcome with no intent status", () => {
-    expect(intentStatusSlugFindings(INTENT, archOutcome(undefined))).toEqual(
-      [],
-    );
-  });
-});
-
-describe("architect intent status delivery", () => {
-  async function storeWithIntent(intent: string | null = INTENT): Promise<{
-    root: string;
-    store: ReturnType<typeof createFolderStore>;
-  }> {
-    const root = makeTmp("factory-slugs-");
-    const store: ArtifactStore = createFolderStore(
-      path.join(root, "goal"),
-      undefined,
-      {},
-    );
-    await store.ensureLayout();
-    if (intent !== null) {
-      await store.writeFile("intent.md", intent);
-    }
-    return { root, store };
-  }
-
-  it("rejects an unknown slug against the goal intent", async () => {
-    const { root, store } = await storeWithIntent();
-    try {
-      await expect(
-        architectIntentStatusFindings(
-          store,
-          archOutcome([{ slug: "Nope", status: "works" }]),
-        ),
-      ).resolves.toEqual([
-        'unknown intent slug "Nope": no [[Nope]] annotation in intent.md',
-      ]);
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true });
-    }
-  });
-
-  it("accepts annotated slugs against the goal intent", async () => {
-    const { root, store } = await storeWithIntent();
-    try {
-      await expect(
-        architectIntentStatusFindings(
-          store,
-          archOutcome([{ slug: "StatusAndDashboard", status: "works" }]),
-        ),
-      ).resolves.toEqual([]);
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true });
-    }
-  });
-
-  it("yields no findings when intent.md is missing", async () => {
-    const { root, store } = await storeWithIntent(null);
-    try {
-      await expect(
-        architectIntentStatusFindings(
-          store,
-          archOutcome([{ slug: "Nope", status: "works" }]),
-        ),
-      ).resolves.toEqual([]);
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true });
-    }
-  });
-});
-
-describe("factory validate intent status", () => {
-  function block(intentStatus: string): string {
-    return [
-      "status: done",
-      "summary: planned",
-      "decision: continue",
-      "concerns: []",
-      "forward: []",
-      "intentStatus:",
-      ...intentStatus.split("\n").map((line) => `  ${line}`),
-    ].join("\n");
-  }
+describe("factory validate delivery status", () => {
+  const BLOCK = [
+    "status: done",
+    "summary: planned",
+    "decision: continue",
+    "concerns: []",
+    "forward: []",
+  ].join("\n");
 
   async function validateAgainst(
     intent: string | null,
-    entry: string,
     deliveryStatus: string | null = COMPLETE_STATUS,
   ): Promise<string[]> {
     const root = makeTmp("validate-slugs-");
@@ -235,7 +170,7 @@ describe("factory validate intent status", () => {
           deliveryStatus,
         );
       }
-      const file = writeRecordOutcome(root, "group", "architect", block(entry));
+      const file = writeRecordOutcome(root, "group", "architect", BLOCK);
       const result = await validateFile(file, {
         step: "architect",
         repo: packageRoot,
@@ -246,41 +181,27 @@ describe("factory validate intent status", () => {
     }
   }
 
-  it("rejects an unknown slug in an architect outcome", async () => {
+  it("rejects a delivery row for a slug the intent never annotates", async () => {
     const findings = await validateAgainst(
       INTENT,
-      "- slug: Nope\n  status: works",
+      `${COMPLETE_STATUS}\n- Nope — satisfied: src/nope`,
     );
     expect(findings).toHaveLength(1);
-    expect(findings[0]).toContain(
-      'unknown intent slug "Nope": no [[Nope]] annotation in intent.md',
-    );
+    expect(findings[0]).toContain('unknown intent slug "Nope"');
   });
 
   it("fails an architect outcome when delivery-status.md is missing", async () => {
-    const findings = await validateAgainst(
-      INTENT,
-      "- slug: KernelCore\n  status: works",
-      null,
-    );
+    const findings = await validateAgainst(INTENT, null);
     expect(findings).toHaveLength(1);
     expect(findings[0]).toContain("delivery-status.md is missing");
   });
 
-  it("accepts annotated slugs in an architect outcome", async () => {
-    const findings = await validateAgainst(
-      INTENT,
-      "- slug: KernelCore\n  status: works",
-    );
-    expect(findings).toEqual([]);
+  it("accepts a delivery status with a row per annotated slug", async () => {
+    expect(await validateAgainst(INTENT, COMPLETE_STATUS)).toEqual([]);
   });
 
-  it("yields no findings when intent.md is absent", async () => {
-    const findings = await validateAgainst(
-      null,
-      "- slug: Nope\n  status: works",
-    );
-    expect(findings).toEqual([]);
+  it("yields no findings when intent.md is absent and no file exists", async () => {
+    expect(await validateAgainst(null, null)).toEqual([]);
   });
 });
 
@@ -315,6 +236,18 @@ describe("pointer intent slugs", () => {
     return { root, checkout, store };
   }
 
+  async function pointerFindings(
+    store: ArtifactStore,
+    checkout: string,
+    status: string,
+  ): Promise<string[]> {
+    await store.writeFile("delivery-status.md", status);
+    return architectDeliveryFindings(store, archOutcome(), {
+      checkout,
+      checkDone: false,
+    });
+  }
+
   it("parses slugs from the referenced file when intent.md is a pointer", async () => {
     const { root, checkout, store } = await pointerSetup(POINTER_INTENT, {
       rel: "INTENT.md",
@@ -329,14 +262,7 @@ describe("pointer intent slugs", () => {
         slugs: parseIntentSlugs(INTENT),
       });
       await expect(
-        architectIntentStatusFindings(
-          store,
-          archOutcome([
-            { slug: "KernelCore", status: "works" },
-            { slug: "ModelEconomics", status: "friction" },
-          ]),
-          { checkout },
-        ),
+        pointerFindings(store, checkout, COMPLETE_STATUS),
       ).resolves.toEqual([]);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
@@ -350,14 +276,12 @@ describe("pointer intent slugs", () => {
     });
     try {
       await expect(
-        architectIntentStatusFindings(
+        pointerFindings(
           store,
-          archOutcome([{ slug: "Nope", status: "works" }]),
-          { checkout },
+          checkout,
+          `${COMPLETE_STATUS}\n- Nope — satisfied: src/nope`,
         ),
-      ).resolves.toEqual([
-        'unknown intent slug "Nope": no [[Nope]] annotation in INTENT.md',
-      ]);
+      ).resolves.toEqual(['delivery-status.md:3: unknown intent slug "Nope"']);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -370,11 +294,7 @@ describe("pointer intent slugs", () => {
     try {
       const resolved = await resolveGoalIntent(store, { checkout });
       expect(resolved.kind).toBe("missing-source");
-      const findings = await architectIntentStatusFindings(
-        store,
-        archOutcome([{ slug: "KernelCore", status: "works" }]),
-        { checkout },
-      );
+      const findings = await pointerFindings(store, checkout, COMPLETE_STATUS);
       expect(findings).toHaveLength(1);
       expect(findings[0]).toContain("MISSING.md");
       expect(findings[0]).not.toContain("unknown intent slug");
@@ -389,11 +309,7 @@ describe("pointer intent slugs", () => {
     );
     try {
       fs.writeFileSync(path.join(root, "outside.md"), INTENT, "utf8");
-      const findings = await architectIntentStatusFindings(
-        store,
-        archOutcome([{ slug: "KernelCore", status: "works" }]),
-        { checkout },
-      );
+      const findings = await pointerFindings(store, checkout, COMPLETE_STATUS);
       expect(findings).toHaveLength(1);
       expect(findings[0]).toContain("../outside.md");
     } finally {
@@ -415,20 +331,19 @@ describe("pointer intent slugs", () => {
       const resolved = await resolveGoalIntent(store, { checkout });
       expect(resolved.kind).toBe("inline");
       await expect(
-        architectIntentStatusFindings(
+        pointerFindings(
           store,
-          archOutcome([{ slug: "InlineOnly", status: "works" }]),
-          { checkout },
+          checkout,
+          "- InlineOnly — satisfied: src/inline",
         ),
       ).resolves.toEqual([]);
-      await expect(
-        architectIntentStatusFindings(
-          store,
-          archOutcome([{ slug: "KernelCore", status: "works" }]),
-          { checkout },
-        ),
-      ).resolves.toEqual([
-        'unknown intent slug "KernelCore": no [[KernelCore]] annotation in intent.md',
+      const findings = await pointerFindings(
+        store,
+        checkout,
+        "- InlineOnly — satisfied: src/inline\n- KernelCore — satisfied: src/kernel",
+      );
+      expect(findings).toEqual([
+        'delivery-status.md:2: unknown intent slug "KernelCore"',
       ]);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });

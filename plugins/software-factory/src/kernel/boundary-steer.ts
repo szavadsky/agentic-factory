@@ -34,13 +34,8 @@ import {
 import { type PlanFile, resolvePlan } from "./plan-file.js";
 import { scriptMeta } from "./record.js";
 import type { EpicRow } from "./register.js";
-import type {
-  KernelRuntime,
-  SpawnRef,
-  State,
-  StepRecord,
-  TaskFile,
-} from "./types.js";
+import { mergeSpawns, transcriptSpawns } from "./spawns.js";
+import type { KernelRuntime, State, StepRecord, TaskFile } from "./types.js";
 
 /** The agent id every steered subarchitect is launched under. */
 const SUBARCHITECT_AGENT = "subarchitect";
@@ -65,25 +60,13 @@ function noteSpawns(
       (candidate) => candidate.name === child.id.slice(0, dot),
     );
     if (!consult) continue;
-    const next: SpawnRef = {
-      name: child.id,
-      kind: child.agent,
-      ...(child.sessionFile ? { transcript: child.sessionFile } : {}),
-    };
-    consult.spawns ??= [];
-    const index = consult.spawns.findIndex((spawn) => spawn.name === next.name);
-    const prior = index >= 0 ? consult.spawns[index] : undefined;
-    if (prior) {
-      consult.spawns[index] = {
-        name: next.name,
-        kind: next.kind,
-        ...((next.transcript ?? prior.transcript)
-          ? { transcript: next.transcript ?? prior.transcript }
-          : {}),
-      };
-    } else {
-      consult.spawns.push(next);
-    }
+    consult.spawns = mergeSpawns(consult.spawns, [
+      {
+        name: child.id,
+        kind: child.agent,
+        ...(child.sessionFile ? { transcript: child.sessionFile } : {}),
+      },
+    ]);
   }
 }
 
@@ -103,13 +86,17 @@ async function monitorSteers(
   const note = (line: string) => {
     if (failures.length < 20) failures.push(line);
   };
+  let listError: string | undefined;
   const poll = async (): Promise<SubagentInfo[] | undefined> => {
     try {
-      return await agents.list();
+      const listed = await agents.list();
+      listError = undefined;
+      return listed;
     } catch (error) {
+      listError = (error as Error).message;
       // Once every child is steered, a failed read only means the handle is
       // closing; it must not turn into a steer failure.
-      if (pending.size > 0) note(`list: ${(error as Error).message}`);
+      if (pending.size > 0) note(`list: ${listError}`);
       return undefined;
     }
   };
@@ -139,6 +126,13 @@ async function monitorSteers(
   // the handle dies with the turn, so a failed read is not a steer failure.
   const listed = await poll();
   if (listed) noteSpawns(consults, listed);
+  if (listError) {
+    // The turn closed before the registry could answer, so the transcripts
+    // are the only complete view of the children it spawned.
+    for (const consult of consults) {
+      consult.spawnsNote ??= `subagent registry read failed: ${listError}`;
+    }
+  }
   for (const consult of pending.values()) {
     note(`no live child ${consult.name}`);
   }
@@ -405,6 +399,17 @@ async function recordConsult(
   const childFile =
     consult.child?.sessionFile ??
     parentChildFile(opts.transcript, consult.name);
+  // The registry exposes only the host session's own children; a child's
+  // children are in its transcript directory, and a read that failed at the
+  // close leaves those transcripts as the only complete view.
+  try {
+    consult.spawns = mergeSpawns(consult.spawns, transcriptSpawns(childFile));
+  } catch (error) {
+    const note = `transcript directory unreadable: ${(error as Error).message}`;
+    consult.spawnsNote = consult.spawnsNote
+      ? `${consult.spawnsNote}; ${note}`
+      : note;
+  }
   const session = await childSession(runtime, opts, target, childFile);
   await runtime.store.appendRecord(
     {
@@ -418,6 +423,9 @@ async function recordConsult(
     },
     {
       stop: { kind: "done" },
+      ...(consult.spawnsNote
+        ? { cause: makeCause("note", consult.spawnsNote) }
+        : {}),
       outcome: source.outcome,
       ...(session ? { session } : {}),
       ...(childFile ? { transcript: childFile } : {}),

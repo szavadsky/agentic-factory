@@ -107,8 +107,14 @@ function registerPlanSlugsTests(): void {
       "- `app` — App works.",
       "- `beta` — Beta works.",
       "- gamma — Gamma works.",
+      "- `delta` (spike) — Delta works.",
     ].join("\n");
-    expect([...planSlugs(plan)].sort()).toEqual(["app", "beta", "gamma"]);
+    expect([...planSlugs(plan)].sort()).toEqual([
+      "app",
+      "beta",
+      "delta",
+      "gamma",
+    ]);
 
     const validCheck = outcome({
       planCheck: {

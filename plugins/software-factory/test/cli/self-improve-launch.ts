@@ -14,6 +14,7 @@ import { whenTurn } from "../kernel/s2-helpers.js";
 export interface LaunchVisibility {
   assessmentInPack: Map<number, boolean>;
   statusReviewInPack: Map<number, boolean>;
+  codebaseReviewInPack: Map<number, boolean>;
 }
 
 const PLAN = `# Milestone 1 — alpha
@@ -42,7 +43,7 @@ function outcome(value: Record<string, unknown> = {}) {
   return { status: "done", summary: "ok", concerns: [], forward: [], ...value };
 }
 
-/** A status review with two numbered findings, as its prompt asks for. */
+/** A status review with one numbered finding, as its prompt asks for. */
 const STATUS_REVIEW = `# Status review
 
 ## Checked
@@ -52,14 +53,29 @@ const STATUS_REVIEW = `# Status review
 ## Findings
 
 1. the decision claims open work the records do not hold — \`records/\`
-2. an intent status claims a merge no record carries — \`records/\`
 
 ## Held
 
 none
 `;
 
-/** The numbered findings a status review lists. */
+/** A codebase review with one numbered finding, as its prompt asks for. */
+const CODEBASE_REVIEW = `# Codebase review
+
+## Checked
+
+- alpha.txt: alpha added — \`checkout\`
+
+## Findings
+
+1. alpha.txt has no failure-path test — \`test/\`
+
+## Held
+
+none
+`;
+
+/** The numbered findings a review lists. */
 function numberedFindings(review: string): number[] {
   return review
     .split("\n")
@@ -68,9 +84,9 @@ function numberedFindings(review: string): number[] {
     .map(Number);
 }
 
-/** The review file a pack's status-review section names, when it carries one. */
-function statusReviewOf(pack: string): string | undefined {
-  return /^- status review: (.+?)(?: — |$)/m.exec(pack)?.[1]?.trim();
+/** The review file a pack's review section names, when it carries one. */
+function reviewOf(pack: string, label: string): string | undefined {
+  return new RegExp(`^- ${label}: (.+?)(?: — |$)`, "m").exec(pack)?.[1]?.trim();
 }
 
 export function writeLaunchRepo(repo: TmpRepo): void {
@@ -195,29 +211,49 @@ function assessTurn(): FakeTurnHandler {
 }
 
 /**
- * The status review turn does what its prompt asks: it reads the pack it is
- * handed, writes numbered findings beside it and points the pack at them.
+ * A review turn does what its prompt asks: it reads the pack it is handed,
+ * writes numbered findings beside it and points the pack at them.
  */
-function statusReviewTurn(): FakeTurnHandler {
+function adversarialReviewTurn(input: {
+  step: string;
+  prompt: string;
+  mustInclude?: readonly string[];
+  heading: string;
+  label: string;
+  file: string;
+  text: string;
+  summary: string;
+}): FakeTurnHandler {
   return (req, ctx) => {
-    if (!req.prompt.includes("adversarial status reviewer")) {
+    if (!req.prompt.includes(input.prompt)) {
+      throw new Error(`${input.step} turn did not receive its prompt`);
+    }
+    for (const phrase of input.mustInclude ?? []) {
+      if (!req.prompt.includes(phrase)) {
+        throw new Error(`${input.step} prompt lacks "${phrase}"`);
+      }
+    }
+    if (req.session !== undefined) {
+      throw new Error(`${input.step} resumed session ${req.session.id}`);
+    }
+    if (req.model.id !== "fake-architect") {
       throw new Error(
-        "statusreview turn did not receive the status-review prompt",
+        `${input.step} ran on ${req.model.id}, not the architect`,
       );
     }
     const named = /^- Context pack: `([^`]+)`/m.exec(req.prompt);
-    if (!named) throw new Error("status review prompt names no context pack");
+    if (!named) throw new Error(`${input.step} prompt names no context pack`);
     const pack = named[1]!;
     if (!fs.existsSync(pack)) {
-      throw new Error(`status review prompt names a missing pack: ${pack}`);
+      throw new Error(`${input.step} prompt names a missing pack: ${pack}`);
     }
-    const review = path.join(path.dirname(pack), "status-review.md");
-    fs.writeFileSync(review, STATUS_REVIEW);
+    const review = path.join(path.dirname(pack), input.file);
+    fs.writeFileSync(review, input.text);
     fs.appendFileSync(
       pack,
-      `\n## Status review\n\n- status review: ${review} — two claims do not hold\n`,
+      `\n${input.heading}\n\n- ${input.label}: ${review} — one finding\n`,
     );
-    ctx.writeOutcome(outcome({ summary: "reviewed the status" }));
+    ctx.writeOutcome(outcome({ summary: input.summary }));
     return fakeTurnResult(req);
   };
 }
@@ -231,10 +267,11 @@ export function writeTbdDeliveryStatus(
   fs.writeFileSync(path.join(goalDir, "delivery-status.md"), rows.join(""));
 }
 
-/** The architect reads the pack it was handed and adjudicates a review it holds. */
+/** The architect reads the pack it was handed and adjudicates the reviews it holds. */
 function architectTurn(
   goalDir: string,
   seen: LaunchVisibility,
+  opts: { omit?: string } = {},
 ): FakeTurnHandler {
   return (req, ctx) => {
     const iteration = iterationOf(req);
@@ -244,16 +281,33 @@ function architectTurn(
       iteration,
       packText.includes("Friction: none recorded."),
     );
-    const review = statusReviewOf(packText);
-    seen.statusReviewInPack.set(iteration, review !== undefined);
-    const answers =
-      review === undefined
-        ? []
-        : numberedFindings(fs.readFileSync(review, "utf8")).map((finding) => ({
-            finding,
-            adjudication: finding % 2 === 0 ? "dismissed" : "upheld",
-            answer: `finding ${finding} checked against the records`,
-          }));
+    const reviews = [
+      {
+        review: "statusreview",
+        label: "status review",
+        adjudication: "upheld",
+      },
+      {
+        review: "codebasereview",
+        label: "codebase review",
+        adjudication: "dismissed",
+      },
+    ] as const;
+    const answers = reviews.flatMap((entry) => {
+      const file = reviewOf(packText, entry.label);
+      if (entry.review === "statusreview") {
+        seen.statusReviewInPack.set(iteration, file !== undefined);
+      } else {
+        seen.codebaseReviewInPack.set(iteration, file !== undefined);
+      }
+      if (file === undefined || entry.review === opts.omit) return [];
+      return numberedFindings(fs.readFileSync(file, "utf8")).map((finding) => ({
+        review: entry.review,
+        finding,
+        adjudication: entry.adjudication,
+        answer: `finding ${finding} checked against the records and the diff`,
+      }));
+    });
     // Each iteration edits the plan: a continue with a byte-identical plan is
     // the delivery failure the kernel repairs, not a successful turn.
     fs.writeFileSync(
@@ -310,8 +364,43 @@ export function launchHarness(
   const harness = new FakeHarness({ id: "fake" });
   harness.script(frontTurn(goalDir), { when: whenTurn({ step: "front" }) });
   harness.script(assessTurn(), { when: whenTurn({ step: "assess" }) });
-  harness.script(statusReviewTurn(), {
-    when: whenTurn({ step: "statusreview" }),
+  harness.script(
+    adversarialReviewTurn({
+      step: "statusreview",
+      prompt: "adversarial status reviewer",
+      heading: "## Status review",
+      label: "status review",
+      file: "status-review.md",
+      text: STATUS_REVIEW,
+      summary: "reviewed the status",
+    }),
+    { when: whenTurn({ step: "statusreview" }) },
+  );
+  harness.script(
+    adversarialReviewTurn({
+      step: "codebasereview",
+      prompt: "adversarial codebase reviewer",
+      mustInclude: [
+        "net change",
+        "interfaces",
+        "edge cases",
+        "ArchClean",
+        "ArchCompact",
+        "ArchTest",
+        "goal-start",
+      ],
+      heading: "## Codebase review",
+      label: "codebase review",
+      file: "codebase-review.md",
+      text: CODEBASE_REVIEW,
+      summary: "reviewed the codebase",
+    }),
+    { when: whenTurn({ step: "codebasereview" }) },
+  );
+  // The odd iteration's first architect miss leaves one review finding
+  // unanswered; the repair ask consumes the complete handler behind it.
+  harness.script(architectTurn(goalDir, seen, { omit: "codebasereview" }), {
+    when: whenTurn({ step: "architect" }),
   });
   harness.script(architectTurn(goalDir, seen), {
     when: whenTurn({ step: "architect" }),

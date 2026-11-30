@@ -33,6 +33,7 @@ import {
   type SagaIrcCtx,
   type SagaIrcState,
   steeredOutcome,
+  writeBetaTranscripts,
   writeEpicSteer,
 } from "./saga-helpers.js";
 
@@ -319,6 +320,11 @@ function scriptIrcChildSteer(ctx: SagaIrcCtx): void {
       }),
       "utf8",
     );
+    if (path.basename(outcomePath).startsWith("i2-")) {
+      // The turn is closing; the next registry read fails, so the record
+      // must carry the reason its spawns lean on the transcripts.
+      ctx.live.listFailure = "registry closed";
+    }
   };
 }
 
@@ -371,10 +377,10 @@ function expectIrcSteered(ctx: SagaIrcCtx): void {
 async function expectIrcConsultAndState(ctx: SagaIrcCtx): Promise<void> {
   const store = storeOf(ctx.goal);
   const records = await store.listRecords();
-  const consultsOf = (epic: string) =>
+  const consultsOf = (epic: string, iteration = 2) =>
     records.filter(
       (record) =>
-        record.iteration === 2 &&
+        record.iteration === iteration &&
         record.step === "subarchitect" &&
         record.architect === epic,
     );
@@ -395,8 +401,20 @@ async function expectIrcConsultAndState(ctx: SagaIrcCtx): Promise<void> {
   ]);
   expect(betaConsults[1]?.session?.id).toBe(ctx.childFile);
   expect(betaConsults[1]?.session?.compacted).toBe(true);
+  // Iteration 1 saw the live registry too; its rows dedupe against the transcripts.
+  expect(
+    consultsOf("beta", 1)
+      .at(-1)
+      ?.spawns?.map((spawn) => spawn.name),
+  ).toEqual(["epic-beta.scout", "epic-beta.task", "epic-beta.extra"]);
   const betaDir = ctx.childFile.replace(/\.jsonl$/, "");
+  // The registry listed none of beta's children; the transcripts supplied each.
   expect(betaConsults[1]?.spawns).toEqual([
+    {
+      name: "epic-beta.extra",
+      kind: "scout",
+      transcript: path.join(betaDir, "epic-beta.extra.jsonl"),
+    },
     {
       name: "epic-beta.scout",
       kind: "scout",
@@ -408,8 +426,15 @@ async function expectIrcConsultAndState(ctx: SagaIrcCtx): Promise<void> {
       transcript: path.join(betaDir, "epic-beta.task.jsonl"),
     },
   ]);
+  // The closing registry read failed; the record says so instead of swallowing it.
+  expect(betaConsults[1]?.cause).toEqual({
+    kind: "note",
+    detail: "subagent registry read failed: registry closed",
+  });
   expect(betaConsults[0]?.spawns).toBeUndefined();
-  expect(consultsOf("alpha")[0]?.spawns).toBeUndefined();
+  expect(betaConsults[0]?.cause).toBeUndefined();
+  const alphaI1 = consultsOf("alpha", 1).at(-1); // unreadable dir: note, no spawns
+  expect(alphaI1?.cause?.detail).toStartWith("transcript directory unreadable");
   expect(summaryOf("beta")).toContain("epic beta reviewed live");
   const state = await stateOf(ctx.goal.goalDir);
   expect(state.tasks["alpha.build"]?.status).toBe("merged");
@@ -450,6 +475,11 @@ function registerSubarchitectDeliveryStrategyPart2(): void {
         }),
         live,
       };
+      // The registry lists scout and task; the transcript directory also
+      // holds a child it never listed and a grandchild it must not flatten.
+      writeBetaTranscripts(childFile);
+      // Alpha's transcript directory path is a regular file: unreadable, not absent.
+      fs.writeFileSync(alphaChildFile.replace(/\.jsonl$/, ""), "", "utf8");
       scriptIrcRegister(ctx);
       scriptIrcHostI1(ctx);
       scriptIrcSteerPm(ctx);

@@ -10,13 +10,13 @@ import { runBoundary } from "../../src/kernel/boundary.js";
 import { numberedPlanFindings } from "../../src/kernel/context-pack.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import {
-  latestPlanReview,
   PLAN_RETURN_STEP,
   PLAN_REVIEW_STEP,
   validatePlanReturnDelivery,
   validatePlanReviewDelivery,
   validatePlanReviewMarks,
 } from "../../src/kernel/plan-review.js";
+import { latestPlanReview } from "../../src/kernel/plan-review-latest.js";
 import type { Outcome } from "../../src/kernel/types.js";
 import { causeText, rec } from "./helpers.js";
 import {

@@ -12,7 +12,11 @@ import {
 } from "./flow-context.js";
 import { redGateCause, runTaskGates } from "./flow-gates.js";
 import { taskMeta } from "./flow-meta.js";
-import { recordSyncConflict, syncTaskBranch } from "./flow-sync.js";
+import {
+  branchSyncDue,
+  recordSyncConflict,
+  syncTaskBranch,
+} from "./flow-sync.js";
 import type { TaskActionResult } from "./flow-state.js";
 import type { TaskMeta } from "./flow-types.js";
 import { isDecideStep, isLastDecideCall } from "./pending-signal.js";
@@ -291,7 +295,7 @@ async function settleGates(
   if (!checksDue(flow, step.id)) return {};
   // Every check starts from a tree that includes the goal head, including the
   // gates a turn earns: a conflict hands the flow the one extra dev turn.
-  if (!task.nogit) {
+  if (await branchSyncDue(runtime, task)) {
     const synced = await syncTaskBranch(runtime, meta, { path: worktree });
     if (synced.kind === "conflict") {
       await recordSyncConflict(runtime, meta, synced.paths);

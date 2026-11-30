@@ -179,6 +179,7 @@ pm:
   steps: [{ id: derive }]        # exactly one derive; any other id runs one agent turn
 hierarchy:
   depth: 2                       # the default: the plan.md epic register is live; 1 opts out to one architect
+  allowParallelArchitectFlows: false  # accepted, inert until epic drains are written; read only at depth 2
   subarchitect: { prompt: subarchitect, repairPrompt: architect-repair, deliverable: "epic plan edit or stop decision" }
 ```
 
@@ -225,20 +226,32 @@ hierarchy:
   marks them, and `never` carries the findings to the next architect's pack
   instead. Findings never block the iteration. `preparesPack: true` marks the
   flow's pack-preparing step, which replaces the boundary's `packprep` turn
-  for that flow.
+  for that flow. `session: architect` on a custom step after the architect
+  continues the architect's session in a turn of its own and defers the
+  architect's compaction to the last such step, or to the flow's exit when the
+  consult aborts before that step settles; any custom step's numbered
+  `planReview` technical findings (tagged with the step id) drive the
+  architect return before `pm` whether or not the flow names `planreview`, and
+  join the plan review's findings when it does; a step with no technical
+  findings adds nothing. The shipped flow runs a `codereview` step this way on every
+  reason but `initial`.
 - `pm.steps` must name exactly one `derive`, which takes no turn fields; any
   other id runs one agent turn and must name `prompt` and `alias`.
 - `hierarchy.depth` is 2 (the default: one subarchitect per epic, with the live
   `plan.md` register) or 1 (the opt-out: a single architect); `subarchitect` names the per-epic
-  turn. See [kernel.md](kernel.md#hierarchy) for the boundary passes.
+  turn. `allowParallelArchitectFlows` (default false) is read only at depth 2
+  and is accepted but inert until the epic-drain writer lands: on or off, every
+  architect involvement drains the whole goal. See
+  [kernel.md](kernel.md#hierarchy) for the boundary passes.
 - `ingestion` names the goal-start sequence: `branch` first, exactly one
   `front`, then configured agent steps such as the shipped `infra` (gate
   discovery and status) and `scout` (`when: [bigger]`); `when` cannot appear
   ahead of `front`. A bigger goal's unannotated intent gets one intent-agent
-  turn before those agent steps: the front notes the missing `[[Slug]]`
-  annotations for the intent turn, and the intent agent adds them in place without
-  changing the intent's wording, so the architect's per-slug `intentStatus`
-  validates against the intent. Any other id runs one agent turn with its
+  turn before those agent steps: a bigger goal whose intent has no
+  `[[Slug]]` annotation, or a heading section with prose and none, triggers it, its
+  note names those headings, and the intent agent adds them in place without
+  changing the intent's wording, so the architect's per-slug `delivery-status.md` rows
+  validate against the intent. Any other id runs one agent turn with its
   `prompt` on its `alias` (default `pm`) and must name a `prompt`;
   `deliverable` names what the turn produces.
 - `reminders` (default 1) bounds missing-outcome reminders; `repairPrompt`

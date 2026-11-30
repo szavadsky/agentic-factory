@@ -229,6 +229,18 @@ function registerMailboxPart6(): void {
       expect(formatSteerTurn(steers)).toBe(
         "- s3 (mailbox/inbox/s3.md):\n  line one\n  line two",
       );
+      expect(
+        formatSteerTurn(steers.map((s) => ({ ...s, epics: ["alpha"] }))),
+      ).toBe(
+        "- s3 (mailbox/inbox/s3.md) [epics: alpha]:\n  line one\n  line two",
+      );
+      expect(
+        formatSteerTurn(
+          steers.map((s) => ({ ...s, epics: ["alpha", "beta"] })),
+        ),
+      ).toBe(
+        "- s3 (mailbox/inbox/s3.md) [epics: alpha, beta]:\n  line one\n  line two",
+      );
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

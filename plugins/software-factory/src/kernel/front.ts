@@ -1,4 +1,5 @@
 import { runAgentTurn } from "./agent.js";
+import type { SessionRef } from "../harness/types.js";
 import { formatStop } from "./cause.js";
 import { hasStopFile } from "./launch-bounds.js";
 import {
@@ -48,6 +49,9 @@ const CLASS_FILE = "class.yaml";
  */
 export const FRONT_TRIVIAL_FLOW = "just-implement";
 
+/** The follow-up prompt a task-class front gets when several development types are configured: it writes the task file whose type the classifier did not choose. */
+export const FRONT_TYPE_PROMPT = "front-type";
+
 /** The configured development types, in config order. */
 function developmentTypes(
   taskTypes: Record<string, TaskTypeDefinition> | undefined,
@@ -58,10 +62,10 @@ function developmentTypes(
 }
 
 /**
- * The `class_types` prompt variable: the configured development types each
- * front class may write. `trivial` is the type on the kernel's trivial flow;
- * `task` is every other development type, so the front picks a repo's own type
- * by its use-when rather than only the built-in one.
+ * The `class_types` variable of the task-type follow-up: the configured
+ * development types each front class may write. `trivial` is the type on the
+ * kernel's trivial flow; `task` is every other development type, so the front
+ * picks a repo's own type by its use-when rather than only the built-in one.
  */
 export function frontClassTypesVar(
   taskTypes: Record<string, TaskTypeDefinition> | undefined,
@@ -277,7 +281,6 @@ function frontTurnVars(
       runtime.store.goalDir,
       runtime.configs.repo.gates,
     ),
-    class_types: frontClassTypesVar(runtime.configs.process.taskTypes),
     code_map_path: codeMapPath,
   };
 }
@@ -287,8 +290,8 @@ async function runFrontTurn(
   runtime: KernelRuntime,
   opts: FrontRunOptions,
   target: ReturnType<typeof frontTarget>,
-  packPath: string,
-  codeMapPath: string,
+  vars: Record<string, string>,
+  session?: SessionRef,
 ): Promise<Awaited<ReturnType<typeof runAgentTurn>>> {
   return await runBoundaryTurn(
     runtime,
@@ -298,7 +301,8 @@ async function runFrontTurn(
         target,
         cwd: runtime.paths.goalCheckout,
         meta: { iteration: opts.iteration, step: "front", round: 1 },
-        vars: frontTurnVars(runtime, opts, packPath, codeMapPath),
+        vars,
+        ...(session ? { session } : {}),
         expectation: KERNEL_TURN_STEPS.front,
         validate: () => frontTypeFindings(runtime),
       }),
@@ -338,7 +342,7 @@ function ingestionStop(failed: IngestionResult): FrontResult {
 
 /**
  * The front's bigger-goal slug triage: one intent turn adds the annotations
- * that key the architect's intent status. A triage that did not deliver is the
+ * that key the architect's delivery status. A triage that did not deliver is the
  * front phase's stop, never a silent pass to the architect.
  */
 async function triageBiggerGoal(
@@ -404,13 +408,8 @@ async function classifyFront(
   const before = await runIngestionSteps(runtime, opts.iteration);
   if (hasStopFile(runtime)) return { action: "stop-file" };
   if (before.cause) return ingestionStop(before);
-  const result = await runFrontTurn(
-    runtime,
-    opts,
-    target,
-    packPath,
-    codeMapPath,
-  );
+  const vars = frontTurnVars(runtime, opts, packPath, codeMapPath);
+  const result = await runFrontTurn(runtime, opts, target, vars);
   const failure = frontTurnFailure(result);
   if (failure) return failure;
   const cls = readFrontClass(runtime);
@@ -427,6 +426,30 @@ async function classifyFront(
   if (cls.class === "bigger") {
     const triage = await triageBiggerGoal(runtime, opts.iteration);
     if (triage) return triage;
+  }
+  // A task class with several development types writes its task in a
+  // follow-up turn: the type choice gets its own ask on the same session.
+  if (
+    cls.class === "task" &&
+    developmentTypes(runtime.configs.process.taskTypes).length > 1
+  ) {
+    const typed = await runFrontTurn(
+      runtime,
+      opts,
+      {
+        ...frontTarget(runtime, result.record.session),
+        prompt: FRONT_TYPE_PROMPT,
+        deliverable: "task file",
+      },
+      {
+        ...vars,
+        class_types: frontClassTypesVar(runtime.configs.process.taskTypes),
+      },
+      result.record.session,
+    );
+    const typedFailure = frontTurnFailure(typed);
+    if (typedFailure) return typedFailure;
+    if (hasStopFile(runtime)) return { action: "stop-file" };
   }
   const after = await runIngestionSteps(runtime, opts.iteration, true);
   if (hasStopFile(runtime)) return { action: "stop-file" };

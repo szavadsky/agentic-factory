@@ -90,8 +90,8 @@ bun bin/factory.ts status --repo "$REPO" --goal demo --json
 - Dashboard — `<artifact root>/<goal>/dashboard.html`, a static page rendered
   beside `status.json`. Pico CSS and Chart.js are vendored under `vendor/` and
   loaded locally; it leads with the PM's latest summary (or the kernel's
-  mechanical account when none was written) and reads the architect's
-  `iterations/<n>/intent-status.json` as one input. Open it in a browser and
+  mechanical account when none was written) and renders one row per intent slug of the
+  goal's `delivery-status.md` as one input. Open it in a browser and
   refresh it; it updates only when the kernel writes a snapshot.
 - Iteration record — `<artifact root>/<goal>/iterations/<n>/summary.md` and
   `metrics.yaml`.

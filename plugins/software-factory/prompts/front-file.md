@@ -1,0 +1,1 @@
+The file also names `deps: []`, `source: front`, a unique slug matching `class.yaml`, no missing dependency, and a `tier` naming `default` or a configured alias; its body is the brief with a `Done when:` line.

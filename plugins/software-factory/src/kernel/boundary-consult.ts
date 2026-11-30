@@ -47,8 +47,10 @@ import { compactSession, subarchitectTarget } from "./flow-context.js";
 import { packGates } from "./infra.js";
 import { contextCodeMap } from "./ingestion.js";
 import { runBoundaryTurn } from "./integration-lock.js";
-import { architectDeliveryFindings } from "./delivery-status.js";
-import { architectIntentStatusFindings } from "./intent-slugs.js";
+import {
+  architectDeliveryFindings,
+  epicDeliveryFindings,
+} from "./delivery-status.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
 import type { PlanFile } from "./plan-file.js";
 import { type PlanSnapshot, snapshotPlans } from "./pm.js";
@@ -154,7 +156,7 @@ async function prepareConsult(
   const session = await resumableSession(
     runtime,
     opts.records,
-    planOwnerSelector(opts.epic),
+    planOwnerSelector(undefined, opts.epic),
     target,
     `the subarchitect "${opts.epic}"`,
   );
@@ -218,9 +220,6 @@ async function runSubarchitectTurn(
         },
         expectation: KERNEL_TURN_STEPS.subarchitect,
         validate: async (outcome) => [
-          ...(await architectIntentStatusFindings(runtime.store, outcome, {
-            checkout: runtime.paths.goalCheckout,
-          })),
           // The goal-level file is the main architect's, which the epic turn
           // cannot edit: an epic's `done` would never pass if it closed the
           // goal's rows.
@@ -228,6 +227,7 @@ async function runSubarchitectTurn(
             checkout: runtime.paths.goalCheckout,
             checkDone: false,
           })),
+          ...(await epicDeliveryFindings(runtime.store, opts.epic, outcome)),
         ],
         session,
         settle: (_record, outcome, live) =>
@@ -319,7 +319,7 @@ export async function runEpicConsult(
   const plan = epicPlan(runtime.store.goalDir, opts.epic);
   const target = subarchitectTarget(
     runtime,
-    lastOwnerSession(opts.records, planOwnerSelector(opts.epic)),
+    lastOwnerSession(opts.records, planOwnerSelector(undefined, opts.epic)),
   );
   const setup = await prepareConsult(runtime, opts, plan, target);
   const result = await runSubarchitectTurn(runtime, opts, plan, setup.session);

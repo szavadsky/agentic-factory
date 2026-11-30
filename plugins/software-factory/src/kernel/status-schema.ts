@@ -5,11 +5,7 @@
 
 import { z } from "zod";
 import type { StatusDocument } from "./status-types.js";
-import {
-  causeSchema,
-  intentStatusEntrySchema,
-  steerRouteSchema,
-} from "./types.js";
+import { causeSchema, steerRouteSchema } from "./types.js";
 
 const goalStatusSchema = z.enum(["active", "done", "blocked"]);
 const taskStatusSchema = z.enum([
@@ -177,10 +173,15 @@ const stopSchema = z
   })
   .strict();
 
-const intentStatusSchema = z
+const deliveryRowSchema = z
   .object({
-    iteration: z.number().int(),
-    sections: z.array(intentStatusEntrySchema),
+    slug: z.string(),
+    line: z.number().int(),
+    satisfied: z.string().optional(),
+    planned: z.array(z.string()),
+    tbd: z.string().optional(),
+    epic: z.string().optional(),
+    epicStatus: z.string().optional(),
   })
   .strict();
 
@@ -199,7 +200,7 @@ export const statusSchema = z
     openConcerns: z.array(openConcernSchema),
     steers: z.array(steerSchema),
     stop: stopSchema.optional(),
-    intentStatus: intentStatusSchema.optional(),
+    delivery: z.array(deliveryRowSchema).optional(),
     runLog: z.string().optional(),
     cost: costTotalSchema,
     work: workTotalSchema,

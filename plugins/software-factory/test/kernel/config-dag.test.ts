@@ -1,9 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { architectureFlowForReason } from "../../src/kernel/architect-flow.js";
-import {
-  architectureFlowsSchema,
-  flowSchema,
-} from "../../src/kernel/config/flow-schema.js";
+import { architectureFlowsSchema } from "../../src/kernel/config/architect-flow-schema.js";
+import { flowSchema } from "../../src/kernel/config/flow-schema.js";
 import { derive } from "../../src/kernel/derive.js";
 import { next } from "../../src/kernel/next.js";
 import type {

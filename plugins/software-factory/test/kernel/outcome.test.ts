@@ -27,6 +27,14 @@ describe("outcome delivery", () => {
 });
 
 function registerOutcomeDeliveryPart1(): void {
+  it("replays a historic outcome without its retired intentStatus field", () => {
+    const parsed = parseOutcome(
+      "status: done\nsummary: planned\ndecision: continue\nintentStatus:\n  - slug: Ghost\n    status: works\n",
+    );
+    expect(parsed.summary).toBe("planned");
+    expect(parsed).not.toHaveProperty("intentStatus");
+  });
+
   it("parses YAML and JSON with zod defaults", () => {
     expect(parseOutcome("status: done\nsummary: landed\n").concerns).toEqual(
       [],

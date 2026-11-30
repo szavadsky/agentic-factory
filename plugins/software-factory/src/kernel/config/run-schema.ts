@@ -37,9 +37,10 @@ export const processConfigSchema = z
     architecture: architectureSchema,
     /** The PM stage's step list: the derive ladder and any turns around it. */
     pm: pmSchema.default(DEFAULT_PM_FLOW),
-    /** Depth and the epic architect's prompt; depth 2 is the default. */
+    /** Depth, the epic architect's prompt and the parallel-flow flag; depth 2 is the default. */
     hierarchy: hierarchySchema.default({
       depth: DEFAULT_HIERARCHY_DEPTH,
+      allowParallelArchitectFlows: false,
       subarchitect: {
         prompt: "subarchitect",
         repairPrompt: "architect-repair",

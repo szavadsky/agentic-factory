@@ -10,7 +10,7 @@ import type {
   StatusStop,
 } from "./status-triage.js";
 import { type StatusSummary } from "./status-summary.js";
-import type { IntentStatusArtifact } from "./summary/types.js";
+import type { DeliveryRow } from "./delivery-status-types.js";
 import type {
   ArtifactStore,
   FlowDefinition,
@@ -85,8 +85,8 @@ export interface StatusDocument {
   steers: StatusSteer[];
   /** How the last launch stopped; absent while it runs or before the first launch. */
   stop?: StatusStop;
-  /** Latest intent-wise status an architect summary wrote; absent until one does. */
-  intentStatus?: IntentStatusArtifact;
+  /** One row per intent slug, read from the goal's delivery status; absent until the architect writes the file. */
+  delivery?: DeliveryRow[];
   /** Absolute path of the latest launch log, under the records root; absent before the first launch. */
   runLog?: string;
   cost: {
@@ -115,8 +115,8 @@ export interface StatusInput {
   goal: string;
   state: State;
   tasks: readonly TaskFile[];
-  /** Latest intent status artifact; absent before an architect summary writes one. */
-  intentStatus?: IntentStatusArtifact;
+  /** The parsed delivery status rows; absent before the file exists. */
+  delivery?: DeliveryRow[];
   /** The mailbox queues the dashboard's steer panel reads; absent means none. */
   mailbox?: StatusMailbox;
   /** How the launch that wrote this snapshot stopped; absent while it runs. */
