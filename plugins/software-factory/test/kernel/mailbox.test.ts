@@ -37,6 +37,7 @@ describe("mailbox", () => {
   registerMailboxPart7();
   registerMailboxPart8();
   registerMailboxPart9();
+  registerMailboxPart10();
 });
 
 function registerMailboxPart1(): void {
@@ -345,6 +346,33 @@ function registerMailboxPart9(): void {
       expect(isBoundarySteer(steers.get("s-invalid")!)).toBe(false);
       expect(isBoundarySteer(steers.get("s-code-1")!)).toBe(false);
       expect(isBoundarySteer(steers.get("s-code-2")!)).toBe(false);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+}
+
+function registerMailboxPart10(): void {
+  it("refuses steer ids under the kernel's reserved separate- prefix and writes nothing", async () => {
+    const { root, store } = await setup();
+    try {
+      for (const id of ["separate-tests", "separate-", "separate-alpha-1"]) {
+        await expect(postSteer(store, id, "Hold beta.")).rejects.toThrow(
+          `steer id "${id}" starts with "separate-", a prefix reserved to the kernel's separate holds`,
+        );
+      }
+      expect(await store.mailbox.files("inbox")).toEqual([]);
+      expect(await store.mailbox.files("holds")).toEqual([]);
+      const tmp = path.join(store.goalDir, "mailbox/.tmp");
+      expect(fs.existsSync(tmp) ? fs.readdirSync(tmp) : []).toEqual([]);
+
+      // The kernel's own steer ids avoid the prefix and still post.
+      await postSteer(store, "tester-7", "Tester concerns.");
+      await postSteer(store, "digest-2-0a1b2c3d", "Launch digest.");
+      expect(await store.mailbox.files("inbox")).toEqual([
+        "digest-2-0a1b2c3d.md",
+        "tester-7.md",
+      ]);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

@@ -1,12 +1,13 @@
 /**
  * Deterministic AST check rejecting test files that read shipped config or
- * prompt content (`config/`, `prompts/`, `.factory/repo.yaml`) to assert on it.
+ * prompt content (`config/`, `prompts/`, `.factory/repo.yaml`) to assert on it,
+ * including loader calls fed the package's shipped root.
  * A test builds its own fixture instead.
  */
 
 import fs from "node:fs";
 import path from "node:path";
-import type { Node } from "oxc-parser";
+import type { CallExpression, Node } from "oxc-parser";
 import { lineOf, parseSource, textOf, type ParsedSource } from "./ast.js";
 
 /** Expressions that root a path at the shipped package or repo tree. */
@@ -20,6 +21,15 @@ const SHIPPED_PATH =
 
 /** A root-relative specifier that names shipped content. */
 const SHIPPED_IMPORT = /^(config|prompts)\/|^\.factory\/repo\.yaml$/;
+
+/** Entry points that read the shipped config and prompts when handed the shipped root. */
+const SHIPPED_LOADERS = new Set([
+  "loadConfigs",
+  "loadPrompts",
+  "dryRunPrompts",
+]);
+
+const FIXTURE_PATH = /(^|\/)fixtures(\/|$)/;
 
 const PATH_BUILDERS = new Set(["path.join", "path.resolve", "join", "resolve"]);
 
@@ -52,6 +62,39 @@ function joinedLiteral(args: Node[]): string {
     .replaceAll("\\", "/");
 }
 
+/** Names a test binds to its own `fixtures/` tree, which no root-name match may flag. */
+function fixtureRootNames(parsed: ParsedSource): Set<string> {
+  const names = new Set<string>();
+  for (const node of parsed.nodes) {
+    if (
+      node.type === "VariableDeclarator" &&
+      node.id.type === "Identifier" &&
+      node.init?.type === "CallExpression" &&
+      PATH_BUILDERS.has(textOf(parsed, node.init.callee)) &&
+      FIXTURE_PATH.test(joinedLiteral(node.init.arguments))
+    ) {
+      names.add(node.id.name);
+    }
+  }
+  return names;
+}
+
+/** `path.join(import.meta.dir, …literals)` resolves from the test file, so its own `fixtures/prompts/…` is not shipped. */
+function metaRootedPath(
+  parsed: ParsedSource,
+  file: string,
+  args: Node[],
+): string | null {
+  const [first, ...rest] = args;
+  if (!first || !/^import\.meta\.(dir|dirname)$/.test(textOf(parsed, first))) {
+    return null;
+  }
+  const literals = rest.map(stringArg);
+  return literals.every((part) => part !== null)
+    ? path.resolve(path.dirname(file), ...(literals as string[]))
+    : null;
+}
+
 /** Lines where a test reads shipped content: a rooted path, a `treeFile` lookup or an import. */
 function shippedReads(root: string, file: string): number[] {
   const parsed: ParsedSource = parseSource(file, fs.readFileSync(file, "utf8"));
@@ -77,14 +120,33 @@ function shippedReads(root: string, file: string): number[] {
       anchorNames.add(node.id.name);
     }
   }
+  const fixtureRoots = fixtureRootNames(parsed);
+  const isShippedRoot = (arg: Node): boolean =>
+    arg.type === "Identifier" &&
+    SHIPPED_ROOT_NAME.test(arg.name) &&
+    !fixtureRoots.has(arg.name);
+  const namesShippedTree = (absolute: string): boolean =>
+    SHIPPED_IMPORT.test(
+      path.relative(root, absolute).split(path.sep).join("/"),
+    );
   const importsShipped = (spec: Node | null): boolean => {
     const specifier = spec ? stringArg(spec) : null;
     if (specifier === null || !specifier.startsWith(".")) return false;
-    const rel = path
-      .relative(root, path.resolve(path.dirname(file), specifier))
-      .split(path.sep)
-      .join("/");
-    return SHIPPED_IMPORT.test(rel);
+    return namesShippedTree(path.resolve(path.dirname(file), specifier));
+  };
+  const callReadsShipped = (node: CallExpression): boolean => {
+    const callee = textOf(parsed, node.callee);
+    if (SHIPPED_LOADERS.has(callee)) return node.arguments.some(isShippedRoot);
+    if (callee === "treeFile") {
+      return SHIPPED_PATH.test(joinedLiteral(node.arguments));
+    }
+    if (!PATH_BUILDERS.has(callee)) return false;
+    const metaRooted = metaRootedPath(parsed, file, node.arguments);
+    if (metaRooted !== null) return namesShippedTree(metaRooted);
+    return (
+      SHIPPED_PATH.test(joinedLiteral(node.arguments)) &&
+      node.arguments.some(isAnchored)
+    );
   };
   const lines: number[] = [];
   for (const node of parsed.nodes) {
@@ -99,14 +161,7 @@ function shippedReads(root: string, file: string): number[] {
         textOf(parsed, base) === "import.meta.url" &&
         importsShipped(spec ?? null);
     } else if (node.type === "CallExpression") {
-      const callee = textOf(parsed, node.callee);
-      const literal = joinedLiteral(node.arguments);
-      shipped =
-        callee === "treeFile"
-          ? SHIPPED_PATH.test(literal)
-          : PATH_BUILDERS.has(callee) &&
-            SHIPPED_PATH.test(literal) &&
-            node.arguments.some(isAnchored);
+      shipped = callReadsShipped(node);
     }
     if (shipped) lines.push(lineOf(parsed, node.start));
   }

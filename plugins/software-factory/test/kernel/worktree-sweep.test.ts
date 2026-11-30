@@ -28,6 +28,7 @@ import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
+  outcome as typedOutcome,
   setupFlowRepo,
   whenTurn,
   writeTask,
@@ -405,8 +406,38 @@ function registerStoppedGoalSweeps(): void {
   }, 90_000);
 }
 
+function registerTesterScratchSweep(): void {
+  it("sweeps a finished goal's tester scratch and keeps an active goal's", async () => {
+    const { repo, goal } = setupFlowRepo({ goal: "sweep-demo" });
+    try {
+      const runtime = await makeRuntime(repo, goal, {});
+      const testerPath = path.join(
+        path.dirname(runtime.paths.goalCheckout),
+        `${goal}-tester`,
+      );
+      expect(await sweepWorktrees(runtime)).toEqual([]);
+
+      repo.git(["worktree", "add", "--detach", testerPath, "HEAD"]);
+      await sweepWorktrees(runtime);
+      expect(fs.existsSync(testerPath)).toBe(true);
+
+      await runtime.store.records.append(
+        { iteration: 1, step: "architect", round: 1, actor: "agent" },
+        {
+          outcome: typedOutcome({ summary: "goal met", decision: "done" }),
+        },
+      );
+      await sweepWorktrees(runtime);
+      expect(fs.existsSync(testerPath)).toBe(false);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 90_000);
+}
+
 describe("worktree sweep at launch and goal end", () => {
   registerDoneGoalSweep();
   registerAllRootsSweep();
   registerStoppedGoalSweeps();
+  registerTesterScratchSweep();
 });

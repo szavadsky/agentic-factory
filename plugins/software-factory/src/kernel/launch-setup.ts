@@ -49,7 +49,7 @@ import { createLaunchSessions } from "./sessions.js";
 import { recordSlowFastMode } from "./slow-fast.js";
 import { createDrainController, type DrainController } from "./signals.js";
 import { createArtifactStore } from "./store-backend.js";
-import type { KernelRuntime, RepoConfig } from "./types.js";
+import type { KernelRuntime, RepoConfig, SlowFastMode } from "./types.js";
 import { BaseFollowConflictError } from "./worktree.js";
 import type { LaunchSetup, PreparedLaunch } from "./launch-setup-types.js";
 export type { PreparedLaunch } from "./launch-setup-types.js";
@@ -176,6 +176,7 @@ async function buildRuntime(
   store: KernelRuntime["store"],
   harnesses: Record<string, Harness>,
   checked: PreflightResult,
+  slowFastMode: SlowFastMode,
 ): Promise<KernelRuntime> {
   const { repoRoot, configs, paths, repoPaths } = setup;
   const repos = repoInstances(repoPaths, configs.repo.identity);
@@ -198,6 +199,7 @@ async function buildRuntime(
     infraHandling: await loadInfraHandling(paths.recordsDir),
     deadAuth: checked.deadAuth,
     priceSource: opts.priceSource,
+    slowFastMode,
     now: opts.now,
     stopFile: resolveStopFile(
       repoRoot,
@@ -311,7 +313,14 @@ async function prepareRun(
       catalog: opts.modelCatalog,
       baseGates: opts.baseGates,
     });
-    const runtime = await buildRuntime(opts, setup, store, harnesses, checked);
+    const runtime = await buildRuntime(
+      opts,
+      setup,
+      store,
+      harnesses,
+      checked,
+      slowFastMode,
+    );
     const { signals, uninstall, lock } = acquireLaunchLock(opts, setup);
     return {
       setup,

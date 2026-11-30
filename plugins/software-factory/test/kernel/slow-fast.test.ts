@@ -10,8 +10,11 @@ import {
   fastGates,
   fastTierOnly,
   recordSlowFastMode,
+  slowGatesText,
 } from "../../src/kernel/slow-fast.js";
 import { resolveSlowFastMode } from "../../src/kernel/slow-fast-mode.js";
+import { builtinPrompts } from "../../src/kernel/prompts.js";
+import { promptVars } from "../../src/kernel/flow-context-vars.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type {
   GateConfig,
@@ -365,4 +368,116 @@ describe("factory validate slow/fast config", () => {
       expect(result.err).toContain("slowFastGate");
     }),
   );
+});
+
+describe("QA slow-suite overlay", () => {
+  const gates = [
+    { id: "unit", command: "true" },
+    {
+      id: "gate-slow-a",
+      command: "true",
+      tier: "slow",
+      describe: "fixture-description-a",
+    },
+    {
+      id: "gate-slow-b",
+      command: "true",
+      tier: "slow",
+      describe: "fixture-description-b",
+    },
+  ] as GateConfig[];
+
+  function runtimeIn(mode: SlowFastMode, configured: GateConfig[]) {
+    return {
+      ...runtimeWith("/nowhere", configured),
+      slowFastMode: mode,
+    } as KernelRuntime;
+  }
+
+  /** The overlay partial as the machinery renders it for these slow gates. */
+  function overlayFor(runtime: KernelRuntime): string {
+    return builtinPrompts()
+      .render("qa-slow-overlay", { slow_gates: slowGatesText(runtime) })
+      .trim();
+  }
+
+  function renderQa(vars: Record<string, string>): string {
+    const prompts = builtinPrompts();
+    const filled: Record<string, string> = {};
+    for (const name of prompts.placeholders("qa")) filled[name] = "x";
+    return prompts.render("qa", { ...filled, ...vars, last_call: "false" });
+  }
+
+  function qaFromSlowGates(runtime: KernelRuntime): string {
+    return renderQa({ slow_gates: slowGatesText(runtime) });
+  }
+
+  it("lists every slow gate's id and description when the mode is not off", () => {
+    for (const mode of ["steer", "separate"] as const) {
+      const runtime = runtimeIn(mode, gates);
+      const overlay = overlayFor(runtime);
+      const text = qaFromSlowGates(runtime);
+      expect(overlay).toContain("gate-slow-a");
+      expect(overlay).toContain("fixture-description-a");
+      expect(overlay).toContain("gate-slow-b");
+      expect(overlay).toContain("fixture-description-b");
+      expect(text).toContain(overlay);
+      expect(text).not.toContain("unit");
+    }
+  });
+
+  it("renders no overlay when the mode is off", () => {
+    const text = qaFromSlowGates(runtimeIn("off", gates));
+    expect(text).not.toContain(overlayFor(runtimeIn("steer", gates)));
+    expect(text).not.toContain("fixture-description");
+    // The empty partial's own heading must not leak either.
+    expect(text).not.toContain(
+      builtinPrompts().render("qa-slow-overlay", { slow_gates: "" }).trim(),
+    );
+  });
+
+  it("renders no overlay when no slow gate exists", () => {
+    const text = qaFromSlowGates(runtimeIn("steer", [gates[0]!]));
+    expect(text).toBe(qaFromSlowGates(runtimeIn("off", [gates[0]!])));
+    expect(text).not.toContain(
+      builtinPrompts().render("qa-slow-overlay", { slow_gates: "" }).trim(),
+    );
+  });
+
+  it("promptVars carries the resolved mode's slow gates into the qa prompt", () => {
+    const flow = {
+      steps: [{ id: "qa", prompt: "qa", alias: "qa", qa: true }],
+    } as never;
+    const task = { slug: "a", kind: "development" } as never;
+    const varsFor = (mode: SlowFastMode) =>
+      promptVars(
+        {
+          ...runtimeIn(mode, gates),
+          prompts: builtinPrompts(),
+          store: {
+            goalDir: "/nowhere",
+            pathOf: () => "/nowhere/class.yaml",
+            tasks: { path: (slug: string) => `/tasks/${slug}.md` },
+            records: { checksLog: () => "/logs/checks" },
+          },
+          configs: { repo: { setup: [], gates }, process: { taskTypes: {} } },
+        } as unknown as KernelRuntime,
+        task,
+        "/wt",
+        [],
+        1,
+        flow,
+        undefined,
+        "qa",
+      );
+    const steer = renderQa(varsFor("steer"));
+    expect(steer).toContain("gate-slow-a");
+    expect(steer).toContain("fixture-description-a");
+    expect(steer).toContain("gate-slow-b");
+    expect(steer).toContain("fixture-description-b");
+    expect(steer).toContain(overlayFor(runtimeIn("steer", gates)));
+    const off = renderQa(varsFor("off"));
+    expect(off).not.toContain("fixture-description");
+    expect(off).not.toContain(overlayFor(runtimeIn("steer", gates)));
+  });
 });

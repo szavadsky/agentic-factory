@@ -259,7 +259,11 @@ async function outcomeResult(
       text,
       stepConfig?.qa ? qaOutcomeSchema : outcomeSchema,
     );
-    const expectation = expectationForStep(step, process.flows);
+    const expectation = expectationForStep(
+      step,
+      process.flows,
+      process.ingestion?.map((entry) => entry.id),
+    );
     const { recordId, records, lastCall } = await recordFacts(
       abs,
       started,

@@ -115,11 +115,12 @@ export { KERNEL_TURN_STEPS } from "./outcome-types.js";
  * architect consult gates a decision, review steps a verdict, QA steps their
  * accept-or-changes report, kernel turn steps their expectation, and every
  * other configured step accepts any outcome. An id that is neither a flow step
- * nor a kernel turn step is an error, never an unenforced contract.
+ * nor a kernel turn step nor a configured ingestion step is an error, never an unenforced contract.
  */
 export function expectationForStep(
   step: string | undefined,
   flows: Record<string, FlowDefinition>,
+  ingestionIds: readonly string[] = [],
 ): OutcomeExpectation {
   if (!step) return "any";
   // A decide turn answers through a review verdict; it is no configured flow step.
@@ -129,6 +130,8 @@ export function expectationForStep(
   }
   const found = flowStepFor(step, flows);
   if (!found) {
+    // Ingestion agent steps are launched with no expectation, like any other.
+    if (ingestionIds.includes(step)) return "any";
     throw new Error(`step "${step}" is not configured in the repo's flows`);
   }
   if (found.review || found.adjudicate !== undefined) return "review";

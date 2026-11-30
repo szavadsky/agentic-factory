@@ -16,7 +16,7 @@ import { makeCause } from "./cause.js";
 import { openConcernIds } from "./context-pack/misc.js";
 import { derive } from "./derive.js";
 import { expireHold } from "./mailbox.js";
-import { YAML_HOLD } from "./mailbox/steer.js";
+import { SEPARATE_HOLD_PREFIX, YAML_HOLD } from "./mailbox/steer.js";
 import { scriptMeta } from "./record.js";
 import { latestRecordedMode } from "./slow-fast.js";
 import type { SeparateHoldInput } from "./separate-hold-types.js";
@@ -29,7 +29,6 @@ import type {
   TaskStatus,
 } from "./types.js";
 
-const HOLD_PREFIX = "separate-";
 const DEFAULT_MAX_SEPARATE_ITERATIONS = 3;
 
 /** Record step of the architect concern raised when the cap lifts a hold. */
@@ -44,8 +43,8 @@ const TERMINAL: ReadonlySet<TaskStatus> = new Set<TaskStatus>([
 
 /** The concern a kernel hold file's owner name stands for, when it is one. */
 export function separateHoldConcern(owner: string): string | undefined {
-  return owner.startsWith(HOLD_PREFIX)
-    ? owner.slice(HOLD_PREFIX.length)
+  return owner.startsWith(SEPARATE_HOLD_PREFIX)
+    ? owner.slice(SEPARATE_HOLD_PREFIX.length)
     : undefined;
 }
 
@@ -141,7 +140,8 @@ async function liftAtCap(
   iteration: number,
   max: number,
 ): Promise<void> {
-  if (file) await expireHold(runtime.store, `${HOLD_PREFIX}${concernId}`);
+  if (file)
+    await expireHold(runtime.store, `${SEPARATE_HOLD_PREFIX}${concernId}`);
   const concern = {
     kind: "risk" as const,
     calibration: "architect" as const,
@@ -190,7 +190,7 @@ export async function syncSeparateHolds(
   let changed = false;
   for (const [concern] of existing) {
     if (holding.includes(concern)) continue;
-    await expireHold(runtime.store, `${HOLD_PREFIX}${concern}`);
+    await expireHold(runtime.store, `${SEPARATE_HOLD_PREFIX}${concern}`);
     changed = true;
   }
   if (holding.length === 0) return changed;
@@ -223,7 +223,7 @@ export async function syncSeparateHolds(
     if (file?.text === text) continue;
     await runtime.store.mailbox.write(
       "holds",
-      `${HOLD_PREFIX}${concernId}.yaml`,
+      `${SEPARATE_HOLD_PREFIX}${concernId}.yaml`,
       text,
     );
     changed = true;
