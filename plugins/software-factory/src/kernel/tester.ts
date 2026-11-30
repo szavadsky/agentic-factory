@@ -19,7 +19,8 @@ import { postSteer } from "./mailbox.js";
 import { scriptMeta } from "./record.js";
 import { recordDirName } from "./store/folder-records.js";
 import { slowTierOnly } from "./slow-fast.js";
-import type { Tester } from "./tester-types.js";
+import { separateHoldOpen } from "./separate-hold.js";
+import { TESTER_STEP, type Tester } from "./tester-types.js";
 import type {
   KernelRuntime,
   RecordedConcern,
@@ -27,9 +28,6 @@ import type {
   StepRecord,
 } from "./types.js";
 import { integrationHead } from "./worktree.js";
-
-/** Step of the tester's records: the script record with the gate checks and the agent turn with the concerns. */
-export const TESTER_STEP = "tester";
 
 /** The tester's scratch worktree, kept beside the goal checkout like the baseline's. */
 function testerScratchPath(runtime: KernelRuntime): string {
@@ -192,16 +190,18 @@ async function runTester(
 
 /**
  * Starts the tester beside the iteration loop, or nothing when the mode is
- * `off` or the run configures no slow gate and no slow prompt.
+ * `off`, the run configures no slow gate and no slow prompt, or a tester
+ * concern's `separate` hold is still open.
  */
-export function startTester(
+export async function startTester(
   runtime: KernelRuntime,
   mode: SlowFastMode,
-): Tester | undefined {
+): Promise<Tester | undefined> {
   if (mode === "off") return undefined;
   const { only } = slowTierOnly(runtime);
   const slowPrompt = runtime.configs.run.slowFastGate?.slow?.prompt;
   if (only.size === 0 && slowPrompt === undefined) return undefined;
+  if (await separateHoldOpen(runtime, mode)) return undefined;
   const abort = new AbortController();
   let finished = false;
   let unrecorded: { error: unknown } | undefined;

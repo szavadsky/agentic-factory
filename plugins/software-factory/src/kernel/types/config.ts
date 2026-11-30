@@ -341,6 +341,8 @@ export interface RunConfig {
   slowFastGate?: {
     mode: SlowFastMode | SlowFastMode[];
     slow?: { prompt?: string };
+    /** Iterations a tester concern may hold non-fix work in `separate`; absent reads as 3. */
+    maxSeparateIterations?: number;
   };
 }
 

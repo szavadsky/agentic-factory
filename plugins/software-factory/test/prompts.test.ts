@@ -307,6 +307,7 @@ function promptsSchemaSkeletonsPart4() {
       "repairTurns",
       "turnMinutes",
       "advisory",
+      "fixes",
     ]);
   });
 }
@@ -329,6 +330,7 @@ function promptsSchemaSkeletonsPart5() {
         "repairTurns: outcome-repair turns for this task's turns  # optional",
         "turnMinutes: per-turn wall bound in minutes  # optional",
         "advisory: this task's checks are advisory: recorded and shown, never blocking  # optional",
+        "fixes: [one concern id]  # optional; tester concern ids this task fixes; their hold skips it",
         "```",
       ].join("\n"),
     );
@@ -354,6 +356,7 @@ function promptsSchemaSkeletonsPart6() {
       "repairTurns: 1",
       "turnMinutes: 45",
       "advisory: true",
+      "fixes: [c-0123456789]",
       "---",
       "",
       "Why: rotate without a re-login.",

@@ -72,11 +72,7 @@ async function prepareDispatch(
     launchSeqAfter: opts.launchSeqAfter ?? 0,
     usdLimit: runtime.limits.iterationUsd,
   };
-  const failed = await readInitialHolds(
-    state,
-    initialTasks.map((task) => task.slug),
-    initialRecords,
-  );
+  const failed = await readInitialHolds(state, initialTasks, initialRecords);
   return failed ?? state;
 }
 

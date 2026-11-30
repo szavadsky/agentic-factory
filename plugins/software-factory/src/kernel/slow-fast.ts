@@ -8,16 +8,16 @@ import type {
   KernelRuntime,
   RunConfig,
   SlowFastMode,
+  StepRecord,
 } from "./types.js";
 import type { ArtifactStore } from "./types/records.js";
 
 export const SLOW_FAST_MODE_STEP = "slow-fast-mode";
 
-/** The mode recorded by the latest launch, if any. */
-async function lastRecordedMode(
-  store: ArtifactStore,
-): Promise<SlowFastMode | undefined> {
-  const records = await store.listRecords();
+/** The mode the latest launch recorded among `records`, if any. */
+export function latestRecordedMode(
+  records: readonly StepRecord[],
+): SlowFastMode | undefined {
   for (let i = records.length - 1; i >= 0; i--) {
     const record = records[i];
     if (record?.step === SLOW_FAST_MODE_STEP && record.slowFastMode)
@@ -36,7 +36,10 @@ export async function recordSlowFastMode(
   run: RunConfig,
 ): Promise<SlowFastMode> {
   if (run.slowFastGate === undefined) return "off";
-  const mode = resolveSlowFastMode(run, await lastRecordedMode(store));
+  const mode = resolveSlowFastMode(
+    run,
+    latestRecordedMode(await store.listRecords()),
+  );
   await store.appendRecord(scriptMeta(0, SLOW_FAST_MODE_STEP), {
     ok: true,
     slowFastMode: mode,

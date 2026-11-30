@@ -209,7 +209,7 @@ async function runPreparedLaunch(
       sleep: opts.sleep,
       recoveredRecords: interrupted,
     };
-    const tester = startTester(runtime, prepared.slowFastMode);
+    const tester = await startTester(runtime, prepared.slowFastMode);
     try {
       await runIterations(run);
     } finally {

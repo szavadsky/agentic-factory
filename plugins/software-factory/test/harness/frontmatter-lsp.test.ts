@@ -80,6 +80,7 @@ const VALID_VALUES: Record<Exclude<TaskKey, "type">, string> = {
   repairTurns: "0",
   turnMinutes: "10",
   advisory: "false",
+  fixes: '["c-0123456789"]',
 };
 
 const INVALID_VALUES: Record<TaskKey, string> = {
@@ -98,6 +99,7 @@ const INVALID_VALUES: Record<TaskKey, string> = {
   repairTurns: "-1",
   turnMinutes: "0",
   advisory: "3",
+  fixes: "nope",
 };
 
 /** A task file whose one invalid key sits at `line`, beside every other key. */

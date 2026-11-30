@@ -73,6 +73,11 @@ export interface TaskFile {
    * reviewer and steward, but never open a fix round, park or merge block.
    */
   advisory?: boolean;
+  /**
+   * Concern ids this task addresses. In slow/fast mode `separate` a task that
+   * names an open tester concern here is not held by that concern's hold.
+   */
+  fixes?: string[];
   /** Plan-checker re-runs per iteration; exhausted rounds consult the architect. */
 }
 

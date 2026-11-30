@@ -348,7 +348,7 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   configure launch infra handling and the graceful stop file.
 - `slowFastGate` sets the per-launch slow/fast mode: `mode` is `off`, `steer`
   or `separate`, or a list of them that rotates so each launch takes the entry
-  after the last recorded one (each mode once); `slow.prompt` is the slow tier's prompt. Each
+  after the last recorded one (each mode once); `slow.prompt` is the slow tier's prompt; `maxSeparateIterations` (default 3) caps how many iterations an open tester concern holds non-fix work in `separate`, after which the hold lifts and an architect concern is raised. A task names the concerns it fixes with `fixes: [<concern id>]`. Each
   launch writes its resolved mode as a `slow-fast-mode` record. Absent, the
   mode is `off` and nothing is recorded.
 - `limits.iterationUsd` drains dispatch once the iteration's priced spend

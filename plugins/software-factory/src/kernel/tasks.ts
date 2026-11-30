@@ -1,5 +1,6 @@
 import yaml from "yaml";
 import { type ZodIssue, z } from "zod";
+import { fixesSchema } from "./task-fixes.js";
 import { deadDepFindings } from "./task-deps.js";
 import { splitTaskFrontmatter } from "./task-frontmatter.js";
 import type {
@@ -113,6 +114,7 @@ export const taskFrontmatterSchema = z
       .describe(
         "this task's checks are advisory: recorded and shown, never blocking",
       ),
+    fixes: fixesSchema,
   })
   .strict();
 
@@ -319,6 +321,7 @@ export function renderTaskFile(task: TaskFile): string {
   if (task.repairTurns !== undefined) front.repairTurns = task.repairTurns;
   if (task.turnMinutes !== undefined) front.turnMinutes = task.turnMinutes;
   if (task.advisory !== undefined) front.advisory = task.advisory;
+  if (task.fixes?.length) front.fixes = task.fixes;
   return `---\n${yaml.stringify(front).trimEnd()}\n---\n\n${task.body.trim()}\n`;
 }
 

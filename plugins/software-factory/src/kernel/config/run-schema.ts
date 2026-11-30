@@ -374,6 +374,7 @@ export const runConfigSchema = z
           .object({ prompt: z.string().min(1).optional() })
           .strict()
           .optional(),
+        maxSeparateIterations: z.number().int().positive().optional(),
       })
       .strict()
       .optional(),
