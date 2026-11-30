@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   type CacheTtl,
+  type Caps,
   type Harness,
   type ModelRef,
   portable,
@@ -49,8 +50,10 @@ export function sessionCacheHot(
 
 /**
  * The ref when this target can resume it, or undefined with the blocker named.
- * Resume needs the harness's capability, a portability edge, the same checkout
- * and the same model: a harness session is cwd- and model-bound.
+ * Resume needs the harness's capability, a portability edge and the same
+ * checkout. A model switch resumes only on the session's own harness and only
+ * when that harness reports `resumeAcrossModels`; a session carried to another
+ * harness keeps the same-model rule.
  */
 export async function resumableRef(
   runtime: KernelRuntime,
@@ -63,15 +66,16 @@ export async function resumableRef(
     logger.warn(`[factory] ${who} starts de novo: ${reason}`);
     return undefined;
   };
-  let resume: boolean;
+  let caps: Caps;
   try {
-    resume = (await harness.caps(model)).resume;
+    caps = await harness.caps(model);
   } catch (err) {
     return miss(
       `harness "${harness.id}" did not report its capabilities: ${(err as Error).message}`,
     );
   }
-  if (!resume) return miss(`harness "${harness.id}" cannot resume a session`);
+  if (!caps.resume)
+    return miss(`harness "${harness.id}" cannot resume a session`);
   if (!portable(session.harness, harness.id, runtime.configs.run.portability))
     return miss(
       `a "${session.harness}" session is not portable to "${harness.id}"`,
@@ -80,8 +84,14 @@ export async function resumableRef(
     return miss(
       `session cwd "${session.cwd}" is not the goal checkout "${runtime.paths.goalCheckout}"`,
     );
-  if (session.model.id !== model.id)
-    return miss(`session model "${session.model.id}" is not "${model.id}"`);
+  if (session.model.id !== model.id) {
+    if (session.harness !== harness.id)
+      return miss(`session model "${session.model.id}" is not "${model.id}"`);
+    if (!caps.resumeAcrossModels)
+      return miss(
+        `harness "${harness.id}" cannot carry a session from model "${session.model.id}" to "${model.id}"`,
+      );
+  }
   return session;
 }
 

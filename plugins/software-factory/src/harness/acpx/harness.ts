@@ -56,6 +56,7 @@ export class AcpxHarness implements Harness {
   async caps(_model: ModelRef): Promise<Caps> {
     return {
       resume: true,
+      resumeAcrossModels: this.runtime.acpx.resumeAcrossModels !== false,
       compact: this.runtime.acpx.compact === true ? "server" : "none",
       subagents: "none",
       structuredOutput: "none",

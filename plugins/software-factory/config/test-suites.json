@@ -366,6 +366,7 @@
         "test/kernel/saga-after-chain.test.ts",
         "test/kernel/saga-subset.test.ts",
         "test/kernel/session-compact-review-session-resume.test.ts",
+        "test/kernel/resume-across-models.test.ts",
         "test/kernel/session-compact-timing-and-cost.test.ts",
         "test/kernel/session-compact.test.ts",
         "test/kernel/signal-decider.test.ts",
