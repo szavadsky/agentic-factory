@@ -143,6 +143,8 @@ export async function runDeclaredGate(
   const names = gate.semaphores ?? [];
   const release = await semaphores?.acquire(names, signal);
   try {
+    // A grant can land in the abort's tick; spawning now would outlive the reap.
+    if (signal?.aborted) throw new AcquireAborted();
     const env = gateCpusEnv(names, semaphores);
     return await runGateUnheld(cwd, gate, env);
   } finally {
