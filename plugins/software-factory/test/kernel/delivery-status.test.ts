@@ -170,6 +170,39 @@ describe("architectDeliveryFindings", () => {
     }
   });
 
+  it("ignores a mid-line intent mention and accepts planned refs at the shipped bullet forms", async () => {
+    const intent = [
+      "- [[Alpha]] a",
+      "",
+      "Prose mentions `[[SliceSlug]]` and `[[ctxOnly:SliceSlug]]`.",
+    ].join("\n");
+    const plan = [
+      "## M1",
+      "",
+      "- `alpha-task` (task) — do alpha",
+      "- `beta-task` — do beta",
+    ].join("\n");
+    const run = async (row: string) => {
+      const { root, store } = setup(
+        { "plan.md": plan, "delivery-status.md": row },
+        intent,
+      );
+      try {
+        return await architectDeliveryFindings(store, outcome("continue"), {
+          checkDone: true,
+        });
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    };
+    expect(await run("- Alpha — planned: `alpha-task` `beta-task`")).toEqual(
+      [],
+    );
+    const gone = await run("- Alpha — planned: `alpha-task` `gone-task`");
+    expect(gone).toHaveLength(1);
+    expect(gone[0]).toMatch(/`gone-task` is no task bullet/);
+  });
+
   it("fails done while a milestone awaits, unless the turn does not own the file", async () => {
     const { root, store } = setup({
       "plan.md": `${PLAN}\n\n## M2\n\n- awaits: spike-x\n`,

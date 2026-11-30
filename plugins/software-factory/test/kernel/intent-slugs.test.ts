@@ -107,6 +107,28 @@ describe("parseIntentSlugs", () => {
     ]);
   });
 
+  it("counts a line-leading annotation wherever it sits, never a mid-line mention", () => {
+    const md = [
+      "# Goal",
+      "",
+      "[[Para]] Opens a paragraph.",
+      "wrapped line [[Wrapped]] and",
+      "[[WrappedStart]] begins a source line.",
+      " [[Consecutive]] indented, no blank line before.",
+      "  [[Indented]] after indent.",
+      "- Mark a slice with `[[SliceSlug]]` or `[[ctxOnly:SliceSlug]]` in prose.",
+      "- [[Item]] A list item.",
+      "Prose mentioning [[Mid]] mid-line.",
+    ].join("\n");
+    expect(parseIntentSlugs(md).map((s) => s.slug)).toEqual([
+      "Para",
+      "WrappedStart",
+      "Consecutive",
+      "Indented",
+      "Item",
+    ]);
+  });
+
   it("ignores empty annotations", () => {
     expect(parseIntentSlugs("nothing [[ ]] here [[]].")).toEqual([]);
   });

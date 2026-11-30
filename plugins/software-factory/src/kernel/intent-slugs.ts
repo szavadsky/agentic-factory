@@ -18,6 +18,8 @@ const ANNOTATION = /\[\[([^\[\]\n]*)\]\]/g;
 
 /** A markdown ATX heading opens with one to six hashes. */
 const HEADING = /^#{1,6}\s/;
+const LIST_MARKER = /^\s*(?:[-*+]|\d+[.)])\s+/;
+const LEADING_ANNOTATION = /^\[\[([^\[\]\n]*)\]\]/;
 
 /**
  * Phrases that make a path in the goal note the intent's source rather than a
@@ -130,9 +132,12 @@ export function parseIntentSlugs(md: string): IntentSlug[] {
   const seen = new Set<string>();
   let heading = "";
   for (const line of md.split("\n")) {
-    if (HEADING.test(line)) heading = headingOf(line);
-    for (const match of line.matchAll(ANNOTATION)) {
-      const raw = match[1] ?? "";
+    const isHeading = HEADING.test(line);
+    if (isHeading) heading = headingOf(line);
+    const raws = isHeading
+      ? [...line.matchAll(ANNOTATION)].map((match) => match[1] ?? "")
+      : leadingAnnotations(line);
+    for (const raw of raws) {
       const ctxOnly = raw.startsWith("ctxOnly:");
       const slug = (ctxOnly ? raw.slice("ctxOnly:".length) : raw).trim();
       if (slug.length === 0 || seen.has(slug)) continue;
@@ -141,6 +146,25 @@ export function parseIntentSlugs(md: string): IntentSlug[] {
     }
   }
   return found;
+}
+
+/**
+ * The annotations that open a source line, after optional indent and list
+ * marker. A `[[Slug]]` later in the text is a grammar mention, not a
+ * deliverable.
+ */
+function leadingAnnotations(line: string): string[] {
+  const raws: string[] = [];
+  let rest = line.replace(LIST_MARKER, "").trimStart();
+  for (
+    let m = LEADING_ANNOTATION.exec(rest);
+    m;
+    m = LEADING_ANNOTATION.exec(rest)
+  ) {
+    raws.push(m[1] ?? "");
+    rest = rest.slice(m[0].length).trimStart();
+  }
+  return raws;
 }
 
 /**

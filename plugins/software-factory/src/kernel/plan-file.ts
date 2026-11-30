@@ -83,8 +83,11 @@ export function isPlanPath(rel: string): boolean {
   return rel === "plan.md" || /^epics\/[a-z0-9-]+\.md$/.test(rel);
 }
 
-/** A top-level task bullet: `- <slug> — ...`; the em dash is the plan's. */
-const TASK_BULLET = /^-\s+(\S+)\s+—/u;
+/**
+ * A top-level task bullet: `- slug — …`, `- \`slug\` — …` or
+ * `- \`slug\` (type) — …`; the em dash is the plan's. Group 1 is the bare slug.
+ */
+const TASK_BULLET = /^-\s+`?([^\s`]+)`?(?:\s+\([^()\n]*\))?\s+—/u;
 
 /**
  * The task bullets one plan carries, by slug. Prose mentions and nested
