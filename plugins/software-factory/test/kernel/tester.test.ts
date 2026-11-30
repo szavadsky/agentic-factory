@@ -277,6 +277,47 @@ describe("slow gate queued on a semaphore when the launch drains", () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("spawns nothing when the grant lands in the abort's tick", async () => {
+    const root = makeTmp("factory-tester-grant-abort-");
+    try {
+      const marker = path.join(root, "granted.ran");
+      const runtime = {
+        paths: { repoRoot: root },
+        store: { goalDir: root },
+        configs: {
+          repo: {
+            semaphores: [{ name: "tests-gate", max: 1 }],
+            gates: [
+              {
+                id: "e2e",
+                tier: "slow",
+                describe: "e2e",
+                command: `touch ${marker}`,
+                semaphores: ["tests-gate"],
+              },
+            ],
+          },
+        },
+      } as unknown as KernelRuntime;
+      const semaphores = semaphoresFor(runtime.configs);
+      const release = await semaphores.acquire(["tests-gate"]);
+      const abort = new AbortController();
+      const running = runGates(runtime, root, {
+        only: new Set(["e2e"]),
+        signal: abort.signal,
+      });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      release();
+      abort.abort();
+      expect(await running).toEqual([]);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(fs.existsSync(marker)).toBe(false);
+      expect(semaphores.held("tests-gate")).toBe(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("tester verdict reuse", () => {
