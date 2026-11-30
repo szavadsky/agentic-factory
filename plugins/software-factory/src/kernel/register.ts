@@ -4,6 +4,7 @@
  * the pure parser and validator; the boundary is the only caller, so nothing
  * here reads a goal directory except through the supplied `exists`.
  */
+import { topoSort } from "./dag.js";
 import type {
   ArchitectRegister,
   EpicRow,
@@ -16,13 +17,27 @@ export type {
   SagaPassPlan,
 } from "./register-types.js";
 
-/** Active epics owned by a subarchitect, bottom-to-top (epic order). */
+/**
+ * Active epics owned by a subarchitect, bottom-to-top: foundations first by
+ * the `after` DAG, alphabetical among independent epics. A cycle is a register
+ * finding; its members trail alphabetically so the order stays total.
+ */
 export function subarchitectRows(epics: readonly EpicRow[]): EpicRow[] {
-  return epics
+  const rows = epics
     .filter(
       (row) => row.closed === undefined && row.architect === "subarchitect",
     )
     .sort((a, b) => a.epic.localeCompare(b.epic));
+  const byEpic = new Map(rows.map((row) => [row.epic, row]));
+  const ordered = topoSort(
+    rows.map((row) => row.epic),
+    (epic) => byEpic.get(epic)?.after ?? [],
+  );
+  const placed = new Set(ordered);
+  return [
+    ...ordered.map((epic) => byEpic.get(epic)!),
+    ...rows.filter((row) => !placed.has(row.epic)),
+  ];
 }
 
 /**
@@ -68,7 +83,7 @@ const HEADING = /^(#{1,6})\s/;
 const FENCE = /^\s*(`{3,}|~{3,})/;
 const BULLET = /^\s*[-*+]\s+/;
 const ROW =
-  /^\s*[-*+]\s+epic\s+`([^`]*)`\s*\|\s*architect\s+`([^`]*)`\s*\|\s*plan\s+`([^`]*)`\s*\|\s*scope\s+`([^`]*)`\s*\|\s*opened\s+i(\d+)\s*\|\s*(?:active|closed\s+i(\d+)\s*:\s*(.+?))\s*$/i;
+  /^\s*[-*+]\s+epic\s+`([^`]*)`\s*\|\s*architect\s+`([^`]*)`\s*\|\s*plan\s+`([^`]*)`\s*\|\s*scope\s+`([^`]*)`\s*\|\s*opened\s+i(\d+)\s*\|\s*(?:active|closed\s+i(\d+)\s*:\s*(.+?))(?:\s*\|\s*after\s+`([^`]*)`)?\s*$/i;
 const EPIC_NAME = /^[a-z0-9-]+$/;
 
 /** A fence delimiter line, or that the line is ordinary text. */
@@ -143,7 +158,7 @@ function parseRegisterRow(
   const match = ROW.exec(line);
   if (!match) {
     findings.push(
-      `register row ${JSON.stringify(line)} cannot be parsed: expected "- epic \`<name>\` | architect \`main|subarchitect\` | plan \`<path>\` | scope \`<glob>\` | opened i<N> | active|closed i<N>: <reason>"`,
+      `register row ${JSON.stringify(line)} cannot be parsed: expected "- epic \`<name>\` | architect \`main|subarchitect\` | plan \`<path>\` | scope \`<glob>\` | opened i<N> | active|closed i<N>: <reason>[ | after \`<epic>,…\`]"`,
     );
     return undefined;
   }
@@ -154,6 +169,13 @@ function parseRegisterRow(
   const opened = Number(match[5]);
   const closedIteration = match[6] === undefined ? undefined : Number(match[6]);
   const reason = match[7]?.trim() ?? "";
+  const after =
+    match[8] === undefined
+      ? undefined
+      : match[8]
+          .split(",")
+          .map((name) => name.trim())
+          .filter((name) => name !== "");
 
   if (!EPIC_NAME.test(epic)) {
     findings.push(`register epic ${JSON.stringify(epic)} is not [a-z0-9-]+`);
@@ -171,6 +193,7 @@ function parseRegisterRow(
     plan: planPath,
     scope,
     opened,
+    ...(after === undefined ? {} : { after }),
     ...(closedIteration === undefined
       ? {}
       : { closed: { iteration: closedIteration, reason } }),
@@ -209,6 +232,35 @@ function duplicateEpicFindings(epics: EpicRow[]): string[] {
         `epic "${epic}" appears in ${count} rows; a closed name is never reopened, a new effort is a new epic name`,
       );
     }
+  }
+  return findings;
+}
+
+/** `after` edges naming an unknown epic or the row itself, and `after` cycles. */
+function afterFindings(epics: EpicRow[]): string[] {
+  const known = new Set(epics.map((row) => row.epic));
+  const findings: string[] = [];
+  for (const row of epics) {
+    for (const name of row.after ?? []) {
+      if (name === row.epic) {
+        findings.push(`epic "${row.epic}" names itself in after`);
+      } else if (!known.has(name)) {
+        findings.push(`epic "${row.epic}" after names unknown epic "${name}"`);
+      }
+    }
+  }
+  const afterOf = new Map(epics.map((row) => [row.epic, row.after ?? []]));
+  const ids = [...known];
+  const sorted = new Set(
+    topoSort(ids, (epic) =>
+      (afterOf.get(epic) ?? []).filter((name) => name !== epic),
+    ),
+  );
+  const cyclic = ids.filter((epic) => !sorted.has(epic));
+  if (cyclic.length > 0) {
+    findings.push(
+      `epic after cycle among ${cyclic.map((e) => `"${e}"`).join(", ")}`,
+    );
   }
   return findings;
 }
@@ -325,7 +377,11 @@ export function parseArchitectRegister(
     return { epics, findings };
   }
 
-  findings.push(...duplicateEpicFindings(epics), ...rowPathFindings(epics));
+  findings.push(
+    ...duplicateEpicFindings(epics),
+    ...afterFindings(epics),
+    ...rowPathFindings(epics),
+  );
   findings.push(...missingPlanFindings(epics, ctx));
   const { active, closed } = classifyRows(epics);
   findings.push(...taskEpicFindings(ctx.tasks, active, closed));

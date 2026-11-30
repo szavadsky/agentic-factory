@@ -253,11 +253,8 @@ export async function runConsults(
   const pending = rows.filter(
     (row) => (context.forEpicArchitect.get(row.epic)?.length ?? 0) > 0,
   );
-  const selected = [
-    ...new Map(
-      [...subset.epics, ...pending].map((row) => [row.epic, row]),
-    ).values(),
-  ].sort((a, b) => a.epic.localeCompare(b.epic));
+  const chosen = new Set([...subset.epics, ...pending].map((r) => r.epic));
+  const selected = rows.filter((row) => chosen.has(row.epic));
   const activeSelected = selected.filter(
     (row) =>
       !epicJobDone(context.state, row.epic) ||

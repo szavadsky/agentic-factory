@@ -221,8 +221,10 @@ unchanged bullets are not findings.
 
 `hierarchy.depth: 2` makes the architect register in `plan.md` live: one bullet
 per epic (`- epic \`auth\` | architect \`subarchitect\` | plan \`epics/auth.md\` |
-scope \`src/auth/**\` | opened i7 | active`). The boundary checks the active
-epics bottom-to-top and then the goal, runs the bottom-up subarchitect report
+scope \`src/auth/**\` | opened i7 | active`, optionally ending
+` | after \`<epic>,…\``: the epics it builds on, which run first; absent means
+bottom). The boundary checks the active
+epics bottom-to-top (foundations first) and then the goal, runs the bottom-up subarchitect report
 pass, then the main architect's top turn, which hosts no children. After that
 outcome names `epicConsults`, a host turn steers the selected active epics —
 first consult included, each on the architect alias with its own epic plan and
