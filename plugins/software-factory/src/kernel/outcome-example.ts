@@ -46,7 +46,8 @@ const SAMPLE_TEXT: Readonly<Record<string, string>> = {
   summary: "the requested work is complete and the gates pass",
   "intentStatus[].slug": "KernelCore",
   "intentStatus[].section": "KernelCore",
-  "intentStatus[].note": "every flow step renders a filled outcome example",
+  "intentStatus[].note":
+    "satisfied by src/kernel/outcome-example.ts; delivery-status.md row updated",
   "concerns[].text": "the retry path has no test without a live harness",
   "concerns[].evidence": "test/prompts.test.ts",
   "steerAnswers[].steer": "s1",

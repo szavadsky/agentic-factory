@@ -27,6 +27,11 @@ const INTENT = [
   "- [[StatusAndDashboard]] A repeated annotation stays first.",
 ].join("\n");
 
+const COMPLETE_STATUS = [
+  "- KernelCore — satisfied: src/kernel",
+  "- StatusAndDashboard — satisfied: src/status",
+].join("\n");
+
 function archOutcome(intentStatus: Outcome["intentStatus"]): Outcome {
   return {
     status: "done",
@@ -215,6 +220,7 @@ describe("factory validate intent status", () => {
   async function validateAgainst(
     intent: string | null,
     entry: string,
+    deliveryStatus: string | null = COMPLETE_STATUS,
   ): Promise<string[]> {
     const root = makeTmp("validate-slugs-");
     try {
@@ -222,6 +228,12 @@ describe("factory validate intent status", () => {
       fs.mkdirSync(goalDir, { recursive: true });
       if (intent !== null) {
         fs.writeFileSync(path.join(goalDir, "intent.md"), intent);
+      }
+      if (deliveryStatus !== null) {
+        fs.writeFileSync(
+          path.join(goalDir, "delivery-status.md"),
+          deliveryStatus,
+        );
       }
       const file = writeRecordOutcome(root, "group", "architect", block(entry));
       const result = await validateFile(file, {
@@ -243,6 +255,16 @@ describe("factory validate intent status", () => {
     expect(findings[0]).toContain(
       'unknown intent slug "Nope": no [[Nope]] annotation in intent.md',
     );
+  });
+
+  it("fails an architect outcome when delivery-status.md is missing", async () => {
+    const findings = await validateAgainst(
+      INTENT,
+      "- slug: KernelCore\n  status: works",
+      null,
+    );
+    expect(findings).toHaveLength(1);
+    expect(findings[0]).toContain("delivery-status.md is missing");
   });
 
   it("accepts annotated slugs in an architect outcome", async () => {

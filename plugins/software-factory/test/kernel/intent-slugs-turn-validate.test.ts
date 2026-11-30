@@ -17,6 +17,8 @@ import {
 
 const INTENT = "# Goal\n\n- [[KernelCore]] The kernel works.\n";
 
+const STATUS = "- KernelCore — satisfied: src/kernel\n";
+
 const GOAL_PLAN = `# Milestone 1
 
 ## Architect register
@@ -25,10 +27,134 @@ const GOAL_PLAN = `# Milestone 1
 `;
 
 describe("architect and subarchitect turn validate callbacks", () => {
+  it("repairs an architect turn that wrote no delivery status", async () => {
+    const { repo, goal, goalDir } = setupFlowRepo();
+    try {
+      fs.writeFileSync(path.join(goalDir, "intent.md"), INTENT, "utf8");
+      const harness = new FakeHarness({ id: "fake" });
+      const runtime = await makeRuntime(repo, goal, { fake: harness });
+      let archCalls = 0;
+      harness.script(
+        (req, ctx) => {
+          archCalls += 1;
+          fs.writeFileSync(
+            runtime.store.plans.path,
+            "# Milestone 1\n\n## t1\nPlan.\n",
+            "utf8",
+          );
+          if (archCalls === 2) {
+            fs.writeFileSync(
+              path.join(goalDir, "delivery-status.md"),
+              STATUS,
+              "utf8",
+            );
+          }
+          ctx.writeOutcome(
+            outcome({ summary: "planned", decision: "continue" }),
+          );
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "architect" }), fallback: true },
+      );
+      harness.script(
+        (req, ctx) => {
+          ctx.writeOutcome(outcome({ summary: "no tasks" }));
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "pm" }), fallback: true },
+      );
+
+      await runBoundary(runtime, { relaunch: false });
+      expect(archCalls).toBe(2);
+      const record = (await runtime.store.listRecords()).find(
+        (r) => r.step === "architect",
+      );
+      expect(record?.repairFindings).toHaveLength(1);
+      expect(record?.repairFindings?.[0]).toContain(
+        "delivery-status.md is missing",
+      );
+      expect(record?.repairFindingsResolved).toBe(true);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  });
+
+  it("repairs a subarchitect turn that dropped a deliverable row", async () => {
+    const { repo, goal, goalDir } = setupFlowRepo({
+      process: { hierarchy: { depth: 2 } },
+    });
+    try {
+      fs.writeFileSync(path.join(goalDir, "intent.md"), INTENT, "utf8");
+      fs.writeFileSync(
+        path.join(goalDir, "delivery-status.md"),
+        STATUS,
+        "utf8",
+      );
+      const harness = new FakeHarness({ id: "fake" });
+      const runtime = await makeRuntime(repo, goal, { fake: harness });
+      let subCalls = 0;
+      harness.script(
+        (req, ctx) => {
+          fs.writeFileSync(runtime.store.plans.path, GOAL_PLAN, "utf8");
+          ctx.writeOutcome(
+            outcome({ summary: "registered alpha", decision: "continue" }),
+          );
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "architect" }), fallback: true },
+      );
+      harness.script(
+        (req, ctx) => {
+          subCalls += 1;
+          const epicPlan = path.join(goalDir, "epics/alpha.md");
+          fs.mkdirSync(path.dirname(epicPlan), { recursive: true });
+          fs.writeFileSync(epicPlan, "# Epic alpha\n\n## a1\nPlan.\n", "utf8");
+          fs.writeFileSync(
+            path.join(goalDir, "delivery-status.md"),
+            subCalls === 1 ? "# Delivery\n" : STATUS,
+            "utf8",
+          );
+          ctx.writeOutcome(
+            outcome({ summary: "epic planned", decision: "continue" }),
+          );
+          return fakeTurnResult(req);
+        },
+        {
+          when: (req) => fakeTurnIdentity(req).step === "subarchitect",
+          fallback: true,
+        },
+      );
+      harness.script(
+        (req, ctx) => {
+          ctx.writeOutcome(outcome({ summary: "no tasks" }));
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "pm" }), fallback: true },
+      );
+
+      await runBoundary(runtime, { relaunch: false });
+      expect(subCalls).toBe(2);
+      const record = (await runtime.store.listRecords()).find(
+        (r) => r.step === "subarchitect",
+      );
+      expect(record?.repairFindings).toEqual([
+        'delivery-status.md: no row for intent slug "KernelCore"',
+      ]);
+      expect(record?.repairFindingsResolved).toBe(true);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  });
+
   it("repairs an architect outcome whose intentStatus names an unknown slug", async () => {
     const { repo, goal, goalDir } = setupFlowRepo();
     try {
       fs.writeFileSync(path.join(goalDir, "intent.md"), INTENT, "utf8");
+      fs.writeFileSync(
+        path.join(goalDir, "delivery-status.md"),
+        STATUS,
+        "utf8",
+      );
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       let archCalls = 0;
@@ -97,6 +223,11 @@ describe("architect and subarchitect turn validate callbacks", () => {
     });
     try {
       fs.writeFileSync(path.join(goalDir, "intent.md"), INTENT, "utf8");
+      fs.writeFileSync(
+        path.join(goalDir, "delivery-status.md"),
+        STATUS,
+        "utf8",
+      );
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       let subCalls = 0;

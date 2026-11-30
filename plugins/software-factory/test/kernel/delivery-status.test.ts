@@ -1,0 +1,295 @@
+import { describe, expect, it } from "bun:test";
+import fs from "node:fs";
+import path from "node:path";
+import { makeTmp } from "../helpers/tmp.js";
+import {
+  architectDeliveryFindings,
+  deliveryFindings,
+  parseDeliveryStatus,
+} from "../../src/kernel/delivery-status.js";
+import { createFolderStore } from "../../src/kernel/store.js";
+import type { Outcome } from "../../src/kernel/types.js";
+
+const INTENT = ["- [[Alpha]] a", "- [[Beta]] b", "- [[ctxOnly:Ctx]] c"].join(
+  "\n",
+);
+
+const PLAN = [
+  "## M1",
+  "",
+  "- alpha-task — do alpha",
+  "  Mentions `prose-only` in prose.",
+].join("\n");
+
+const outcome = (decision: Outcome["decision"]): Outcome => ({
+  status: "done",
+  summary: "s",
+  concerns: [],
+  forward: [],
+  decision,
+});
+
+describe("parseDeliveryStatus", () => {
+  it("reads every part and the saga row", () => {
+    const rows = parseDeliveryStatus(
+      [
+        "# Delivery",
+        "- Alpha — satisfied: src/a.ts · planned: `t1` `t2` · tbd: later",
+        "- Beta — in epic-x: planned",
+      ].join("\n"),
+    );
+    expect(rows).toEqual([
+      {
+        slug: "Alpha",
+        line: 2,
+        satisfied: "src/a.ts",
+        planned: ["t1", "t2"],
+        tbd: "later",
+      },
+      {
+        slug: "Beta",
+        line: 3,
+        planned: [],
+        epic: "epic-x",
+        epicStatus: "planned",
+      },
+    ]);
+  });
+});
+
+describe("deliveryFindings", () => {
+  const rows = (text: string) => parseDeliveryStatus(text);
+  const slugs = ["Alpha", "Beta"];
+  const plan = new Set(["alpha-task"]);
+
+  it("accepts complete rows", () => {
+    expect(
+      deliveryFindings(
+        rows("- Alpha — satisfied: x\n- Beta — planned: `alpha-task`"),
+        slugs,
+        plan,
+        "continue",
+      ),
+    ).toEqual([]);
+  });
+
+  it("flags missing, duplicate, unknown, ctxOnly and gone-plan rows", () => {
+    const findings = deliveryFindings(
+      rows(
+        [
+          "- Alpha — satisfied: x",
+          "- Alpha — satisfied: y",
+          "- Ghost — satisfied: z",
+          "- Ctx — satisfied: z",
+          "- Beta — planned: `gone`",
+        ].join("\n"),
+      ),
+      slugs,
+      plan,
+      "continue",
+      new Set(["Ctx"]),
+    );
+    expect(findings.join("\n")).toMatch(/duplicate row for slug "Alpha"/);
+    expect(findings.join("\n")).toMatch(/unknown intent slug "Ghost"/);
+    expect(findings.join("\n")).toMatch(/ctxOnly/);
+    expect(findings.join("\n")).toMatch(/`gone` is no task bullet/);
+    expect(
+      deliveryFindings(rows("- Alpha — satisfied: x"), slugs, plan, "continue"),
+    ).toEqual(['delivery-status.md: no row for intent slug "Beta"']);
+  });
+
+  it("fails done on planned, tbd and saga-planned rows", () => {
+    const text = [
+      "- Alpha — satisfied: x · planned: `alpha-task`",
+      "- Beta — in e: tbd",
+    ].join("\n");
+    expect(deliveryFindings(rows(text), slugs, plan, "done")).toHaveLength(2);
+    expect(deliveryFindings(rows(text), slugs, plan, "continue")).toEqual([]);
+    expect(
+      deliveryFindings(
+        rows("- Alpha — tbd: why\n- Beta — satisfied: y"),
+        slugs,
+        plan,
+        "done",
+      ),
+    ).toHaveLength(1);
+  });
+});
+
+describe("architectDeliveryFindings", () => {
+  function setup(
+    files: Record<string, string>,
+    intent: string | null = INTENT,
+  ) {
+    const root = makeTmp("delivery-status");
+    const goalDir = path.join(root, "goal");
+    fs.mkdirSync(goalDir, { recursive: true });
+    if (intent !== null)
+      fs.writeFileSync(path.join(goalDir, "intent.md"), intent);
+    for (const [name, text] of Object.entries(files)) {
+      fs.writeFileSync(path.join(goalDir, name), text);
+    }
+    return { root, store: createFolderStore(goalDir, undefined, {}) };
+  }
+
+  it("fails when the file is missing", async () => {
+    const { root, store } = setup({ "plan.md": PLAN });
+    try {
+      const findings = await architectDeliveryFindings(
+        store,
+        outcome("continue"),
+        {
+          checkDone: true,
+        },
+      );
+      expect(findings[0]).toMatch(/delivery-status.md is missing/);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("resolves planned refs against bullets, not prose", async () => {
+    const { root, store } = setup({
+      "plan.md": PLAN,
+      "delivery-status.md":
+        "- Alpha — planned: `alpha-task`\n- Beta — planned: `prose-only`",
+    });
+    try {
+      const findings = await architectDeliveryFindings(
+        store,
+        outcome("continue"),
+        {
+          checkDone: true,
+        },
+      );
+      expect(findings).toHaveLength(1);
+      expect(findings[0]).toMatch(/`prose-only` is no task bullet/);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("fails done while a milestone awaits, unless the turn does not own the file", async () => {
+    const { root, store } = setup({
+      "plan.md": `${PLAN}\n\n## M2\n\n- awaits: spike-x\n`,
+      "delivery-status.md": "- Alpha — satisfied: a\n- Beta — satisfied: b",
+    });
+    try {
+      const done = await architectDeliveryFindings(store, outcome("done"), {
+        checkDone: true,
+      });
+      expect(done).toHaveLength(1);
+      expect(done[0]).toMatch(/milestone still awaits/);
+      await expect(
+        architectDeliveryFindings(store, outcome("done"), { checkDone: false }),
+      ).resolves.toEqual([]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("still gates awaits and ctxOnly rows when the intent names no deliverable", async () => {
+    const awaiting = `${PLAN}\n\n## M2\n\n- awaits: spike-x\n`;
+    const ctxOnly = setup(
+      {
+        "plan.md": awaiting,
+        "delivery-status.md": "- Ctx — satisfied: z",
+      },
+      "- [[ctxOnly:Ctx]] c",
+    );
+    const noIntent = setup({ "plan.md": awaiting }, null);
+    try {
+      const findings = await architectDeliveryFindings(
+        ctxOnly.store,
+        outcome("done"),
+        { checkDone: true },
+      );
+      expect(findings).toHaveLength(2);
+      expect(findings.join("\n")).toMatch(/ctxOnly/);
+      expect(findings.join("\n")).toMatch(/milestone still awaits/);
+      const absent = await architectDeliveryFindings(
+        noIntent.store,
+        outcome("done"),
+        { checkDone: true },
+      );
+      expect(absent).toHaveLength(1);
+      expect(absent[0]).toMatch(/milestone still awaits/);
+    } finally {
+      fs.rmSync(ctxOnly.root, { recursive: true, force: true });
+      fs.rmSync(noIntent.root, { recursive: true, force: true });
+    }
+  });
+
+  it("checks every row's parts when no intent resolves", async () => {
+    const absent = setup(
+      {
+        "plan.md": PLAN,
+        "delivery-status.md": [
+          "- Alpha — planned: `alpha-task`",
+          "- Beta — planned: `gone-task`",
+          "- Gamma — tbd: later",
+        ].join("\n"),
+      },
+      null,
+    );
+    const ctxOnly = setup(
+      {
+        "plan.md": PLAN,
+        "delivery-status.md": "- Ctx — planned: `alpha-task`",
+      },
+      "- [[ctxOnly:Ctx]] c",
+    );
+    const pointer = setup(
+      {
+        "plan.md": PLAN,
+        "delivery-status.md": "- Alpha — planned: `alpha-task`",
+      },
+      "# Goal\n\nBuild as specified in `MISSING.md`.\n",
+    );
+    const checkout = path.join(pointer.root, "repo");
+    fs.mkdirSync(checkout, { recursive: true });
+    try {
+      const done = await architectDeliveryFindings(
+        absent.store,
+        outcome("done"),
+        { checkDone: true },
+      );
+      expect(done).toEqual([
+        'delivery-status.md:1: decision done while "Alpha" is planned',
+        'delivery-status.md:2: "Beta" planned: `gone-task` is no task bullet in plan.md',
+        'delivery-status.md:2: decision done while "Beta" is planned',
+        'delivery-status.md:3: decision done while "Gamma" is tbd',
+      ]);
+      const cont = await architectDeliveryFindings(
+        absent.store,
+        outcome("continue"),
+        { checkDone: true },
+      );
+      expect(cont).toEqual([
+        'delivery-status.md:2: "Beta" planned: `gone-task` is no task bullet in plan.md',
+      ]);
+      expect(
+        await architectDeliveryFindings(ctxOnly.store, outcome("done"), {
+          checkDone: true,
+        }),
+      ).toEqual([
+        'delivery-status.md:1: decision done while "Ctx" is planned',
+        'delivery-status.md:1: "Ctx" is [[ctxOnly:Ctx]] context, not a deliverable; remove the row',
+      ]);
+      const missing = await architectDeliveryFindings(
+        pointer.store,
+        outcome("done"),
+        { checkout, checkDone: true },
+      );
+      expect(missing).toHaveLength(2);
+      expect(missing[0]).toContain("MISSING.md");
+      expect(missing[1]).toBe(
+        'delivery-status.md:1: decision done while "Alpha" is planned',
+      );
+    } finally {
+      fs.rmSync(absent.root, { recursive: true, force: true });
+      fs.rmSync(ctxOnly.root, { recursive: true, force: true });
+      fs.rmSync(pointer.root, { recursive: true, force: true });
+    }
+  });
+});

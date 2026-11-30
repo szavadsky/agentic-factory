@@ -129,6 +129,7 @@
         "test/kernel/derive-task-empty-gate-fix-deferral.test.ts",
         "test/kernel/derive-task.test.ts",
         "test/kernel/derive.test.ts",
+        "test/kernel/delivery-status.test.ts",
         "test/kernel/dev-cicd-concern.test.ts",
         "test/kernel/digest.test.ts",
         "test/kernel/dispatch-watch.test.ts",
