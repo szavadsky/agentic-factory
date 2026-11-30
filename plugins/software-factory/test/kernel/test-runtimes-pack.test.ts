@@ -79,6 +79,7 @@ function basePackInput(
     integrationBranch: "factory/demo",
     headHash: "abcdef1234567890",
     tasksDir: "/goal/tasks",
+    dataPath: "/goal/iterations/2/context-data.json",
     tasks,
     state: derive(tasks, []),
     steers: [],
@@ -238,6 +239,62 @@ describe("test runtimes pack rendering", () => {
       "| test/removed.test.ts > gone | - | 400ms | removed |",
     );
   });
+
+  it("says no comparison when the pair ran under different conditions", () => {
+    const conditions = {
+      cache: "miss" as const,
+      workers: 10,
+      fileCount: 259,
+      suite: "fast",
+    };
+    const records = [
+      script(1, {
+        iteration: 0,
+        step: "baseline",
+        checks: [
+          {
+            name: "tests",
+            ok: true,
+            summary: "pass",
+            output: "",
+            fingerprint: "fp",
+            details: {
+              testRuntimes: { "test/a.test.ts > alpha": 200 },
+              testRunConditions: conditions,
+            },
+          },
+        ],
+      }),
+      script(2, {
+        iteration: 1,
+        slug: "t1",
+        step: "checks",
+        checks: [
+          {
+            name: "tests",
+            ok: true,
+            summary: "pass",
+            output: "",
+            fingerprint: "fp",
+            details: {
+              testRuntimes: { "test/a.test.ts > alpha": 100 },
+              testRunConditions: { ...conditions, workers: 4 },
+            },
+          },
+        ],
+      }),
+    ];
+    const input = basePackInput(testRuntimeComparison(records));
+    const pack = renderContextPack(input);
+    expect(pack).toContain(
+      "- no comparison: the runs' conditions differ (goal-start suite fast, 10 workers, 259 files, cache miss; current suite fast, 4 workers, 259 files, cache miss)",
+    );
+    expect(pack).not.toContain("| test | current | goal-start | delta |");
+    const collapsed = renderContextPack({ ...input, fullSections: [] });
+    expect(collapsed).toContain(
+      "- no comparison: goal-start and current ran under different conditions",
+    );
+  });
 });
 
 describe("boundary pack CTRF comparison", () => {
@@ -275,6 +332,12 @@ describe("boundary pack CTRF comparison", () => {
                 status: "passed",
                 duration: 1200,
                 filePath: `${workA}/test/b.test.ts`,
+              },
+              {
+                name: "gamma",
+                status: "passed",
+                duration: 100,
+                filePath: `${workA}/test/c.test.ts`,
               },
             ]),
           ),
@@ -371,7 +434,7 @@ describe("boundary pack CTRF comparison", () => {
       );
       expect(pack).toContain("## Test runtimes (current vs goal start)");
       expect(pack).toContain(
-        "- total: 1.25s across 2 shared tests vs goal-start 1.40s (-150ms, -10.7%); 0 only at goal start, 1 only now",
+        "- total: 1.30s across 3 shared tests vs goal-start 1.50s (-200ms, -13.3%); 0 only at goal start, 0 only now",
       );
       expect(pack).toContain(
         "| test/b.test.ts > beta | 900ms | 1.20s | -300ms |",
@@ -379,7 +442,9 @@ describe("boundary pack CTRF comparison", () => {
       expect(pack).toContain(
         "| test/a.test.ts > alpha | 350ms | 200ms | +150ms |",
       );
-      expect(pack).toContain("| test/c.test.ts > gamma | 50ms | - | new |");
+      expect(pack).toContain(
+        "| test/c.test.ts > gamma | 50ms | 100ms | -50ms |",
+      );
     } finally {
       cleanupFlowRepo(repo);
     }

@@ -6,9 +6,8 @@ import {
   formatDurationMs,
   pluralSharedTests,
   pluralTests,
-  recordedHash,
-  short,
-} from "./append.js";
+} from "./append-test-runtimes.js";
+import { recordedHash, short } from "./append.js";
 import type { ContextPackInput, PackSection } from "./types.js";
 
 function plural(count: number, singular: string, pluralWord: string): string {
@@ -152,6 +151,11 @@ function summarizeTestRuntimes(input: ContextPackInput): string {
   } = comparison;
   if (!current) {
     return `goal-start ${formatDurationMs(goalStart.totalMs)} across ${pluralTests(goalStart.testCount)}; current not recorded`;
+  }
+  if (comparison.noComparison) {
+    return comparison.noComparison.reason === "goal-start-cache-hit"
+      ? "no comparison: goal-start is a cache hit, not a real run"
+      : "no comparison: goal-start and current ran under different conditions";
   }
   const pct =
     deltaPct === null

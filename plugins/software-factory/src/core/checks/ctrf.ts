@@ -52,6 +52,16 @@ export function ctrfTestRuntimes(
   );
 }
 
+/** Distinct test files a validated CTRF report names, normalized against `cwd`. */
+export function ctrfTestFileCount(report: CTRFReport, cwd?: string): number {
+  const files = new Set<string>();
+  for (const test of report.results.tests) {
+    const file = normalizeTestFile(test.filePath, cwd);
+    if (file !== "") files.add(file);
+  }
+  return files.size;
+}
+
 /** Reads and validates one CTRF document with the reference implementation. */
 export function parseCtrfReport(text: string): CTRFReport {
   let raw: unknown;

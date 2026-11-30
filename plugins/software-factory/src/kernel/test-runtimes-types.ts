@@ -1,5 +1,15 @@
 /** Per-test runtime snapshots and goal-start versus current comparisons. */
 
+import type { TestRunConditions } from "./run-conditions-types.js";
+
+/** Why a goal-start and current pair was not compared. */
+export interface TestRuntimeNoComparison {
+  /** The goal-start run is a cache replay, not a real run, so it cannot anchor. */
+  reason: "goal-start-cache-hit" | "conditions-differ";
+  goalStart: TestRunConditions;
+  current: TestRunConditions;
+}
+
 /** Passing per-test runtimes extracted from one recorded CTRF/JUnit gate run. */
 export interface TestRuntimeRun {
   seq: number;
@@ -11,6 +21,8 @@ export interface TestRuntimeRun {
   testCount: number;
   /** Per-test duration in milliseconds, keyed by normalized test label. */
   tests: Record<string, number>;
+  /** The conditions the gate reported for this run and the report's file count. */
+  conditions: TestRunConditions;
 }
 
 /** One test row in the current-vs-goal-start comparison. */
@@ -26,6 +38,8 @@ export interface TestRuntimeComparison {
   goalStart: TestRuntimeRun;
   /** Latest head gate run joined with the latest tester run; null when neither ran after goal start. */
   current: TestRuntimeRun | null;
+  /** Set when both runs exist but their conditions differ; every delta is null. */
+  noComparison?: TestRuntimeNoComparison;
   /** Number of tests present in both the goal-start and current runs. */
   sharedTestCount: number;
   /** Sum of goal-start runtimes for shared tests, in milliseconds. */

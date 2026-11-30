@@ -19,7 +19,6 @@ import {
   appendPlanReview,
   appendSection,
   appendTaskStatus,
-  appendTestRuntimes,
   appendWaste,
   parkedLines,
   pendingLines,
@@ -27,6 +26,7 @@ import {
   sectionHeading,
   SECTION_HEADINGS,
 } from "./append.js";
+import { appendTestRuntimes } from "./append-test-runtimes.js";
 import {
   appendIntentChanges,
   appendPmAnswers,
