@@ -14,7 +14,12 @@ import { commitTree, resetBaselineWorktree } from "./baseline-reuse.js";
 import { makeCause } from "./cause.js";
 import { boundaryTarget } from "./flow-context.js";
 import { judgedTesterChecks } from "./gate-tree.js";
-import { reapGateProcesses, runGates } from "./gates.js";
+import {
+  isAdvisoryCheck,
+  isInfraCheck,
+  reapGateProcesses,
+  runGates,
+} from "./gates.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
 import { postSteer } from "./mailbox.js";
 import { scriptMeta } from "./record.js";
@@ -64,9 +69,34 @@ function carried(
   return concerns.map((concern, index) => ({ recordId, index, concern }));
 }
 
-function testerConcernLine({ concern, recordId, index }: CarriedConcern) {
+function gateConcernText(name: string): string {
+  return `slow gate ${name} is red`;
+}
+
+/** A gate concern's failing summary and fingerprints, read from its check. */
+function gateFailure(
+  concern: RecordedConcern,
+  checks: readonly CheckResult[],
+): string {
+  const check = checks.find(
+    (c) =>
+      !c.ok &&
+      concern.evidence === c.name &&
+      concern.text === gateConcernText(c.name),
+  );
+  if (!check) return "";
+  const fingerprints = findingFingerprints(check);
+  const findings =
+    fingerprints.length > 0 ? `; findings: ${fingerprints.join(", ")}` : "";
+  return ` (failing: ${check.summary}${findings})`;
+}
+
+function testerConcernLine(
+  { concern, recordId, index }: CarriedConcern,
+  checks: readonly CheckResult[],
+) {
   const evidence = concern.evidence ? ` (evidence: ${concern.evidence})` : "";
-  return `- ${recordId}#${index + 1} [${concern.kind}, ${concern.calibration}]: ${concern.text}${evidence}`;
+  return `- ${recordId}#${index + 1} [${concern.kind}, ${concern.calibration}]: ${concern.text}${evidence}${gateFailure(concern, checks)}`;
 }
 
 function findingFingerprints(check: CheckResult): string[] {
@@ -76,25 +106,29 @@ function findingFingerprints(check: CheckResult): string[] {
 }
 
 /**
- * One concern per red slow gate. Kind `risk` and calibration `architect` carry
- * weight in the `separate` hold. The concern id hashes text and evidence, so
- * a changed failure set is a new concern; the summary and finding fingerprints
- * are the evidence.
+ * One concern per red slow gate, keyed by the gate alone: the concern id
+ * hashes text and evidence, so a changed failure set stays one concern and a
+ * `fixes: [<id>]` keeps matching. Kind `risk` and calibration `architect` carry
+ * weight in the `separate` hold. Advisory and infra reds raise none. The
+ * failing summary reaches the steer from the check, not the concern.
  */
 function redGateConcerns(checks: readonly CheckResult[]): Concern[] {
   return checks
-    .filter((check) => !check.ok && !check.skipped)
-    .map((check): Concern => {
-      const fingerprints = findingFingerprints(check);
-      const findings =
-        fingerprints.length > 0 ? `; findings: ${fingerprints.join(", ")}` : "";
-      return {
+    .filter(
+      (check) =>
+        !check.ok &&
+        !check.skipped &&
+        !isAdvisoryCheck(check) &&
+        !isInfraCheck(check),
+    )
+    .map(
+      (check): Concern => ({
         kind: "risk",
         calibration: "architect",
-        text: `slow gate ${check.name} is red`,
-        evidence: `${check.name}: ${check.summary}${findings}`,
-      };
-    });
+        text: gateConcernText(check.name),
+        evidence: check.name,
+      }),
+    );
 }
 
 function gateConcernOutcome(
@@ -122,13 +156,14 @@ async function postTesterSteer(
   record: StepRecord,
   head: string,
   concerns: readonly CarriedConcern[],
+  checks: readonly CheckResult[],
 ): Promise<void> {
   const text = [
     `# Tester concerns on goal head ${head.slice(0, 10)}`,
     "",
     "The tester raised these concerns beside the iteration loop. Route them like any steer. The PM routes this steer in `steerRoutes`; the architect answers each concern by its id in `steerAnswers`.",
     "",
-    ...concerns.map(testerConcernLine),
+    ...concerns.map((concern) => testerConcernLine(concern, checks)),
   ].join("\n");
   await postSteer(runtime.store, `tester-${record.seq}`, text);
 }
@@ -246,7 +281,7 @@ async function runTester(
     concerns.length > 0 &&
     !signal.aborted
   )
-    await postTesterSteer(runtime, finished, head, concerns);
+    await postTesterSteer(runtime, finished, head, concerns, checks);
 }
 
 /**
