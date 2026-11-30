@@ -7,6 +7,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { parse } from "yaml";
 import { walkFiles } from "../src/core/files.js";
 
 /** The suite that holds the risk-covering tests inside the minimum budget. */
@@ -72,6 +73,40 @@ export function suiteProblems(
   for (const file of onDisk) {
     if (!owner.has(file)) {
       problems.push(`${file}: in no suite; add it to config/test-suites.json`);
+    }
+  }
+  return problems;
+}
+
+/** The nearest `.factory/repo.yaml` at or above `from`, or undefined. */
+export function findRepoConfig(from: string): string | undefined {
+  for (let dir = path.resolve(from); ; dir = path.dirname(dir)) {
+    const file = path.join(dir, ".factory", "repo.yaml");
+    if (fs.existsSync(file)) return file;
+    if (path.dirname(dir) === dir) return undefined;
+  }
+}
+
+/**
+ * Repo gates running `--suite <name>` whose `describe` differs from that
+ * suite's description. Gates without `--suite`, or without a `describe`, are
+ * not compared.
+ */
+export function describeProblems(
+  suites: readonly TestSuite[],
+  repoYaml: string,
+): string[] {
+  const gates = (parse(repoYaml) as { gates?: unknown } | null)?.gates;
+  if (!Array.isArray(gates)) return [];
+  const problems: string[] = [];
+  for (const gate of gates as Record<string, unknown>[]) {
+    const named = /--suite[ =]([^\s]+)/.exec(String(gate.command ?? ""));
+    if (!named || typeof gate.describe !== "string") continue;
+    const suite = suites.find((candidate) => candidate.name === named[1]);
+    if (suite && suite.description !== gate.describe) {
+      problems.push(
+        `repo gate ${String(gate.id)}: describe differs from suite ${suite.name} description in config/test-suites.json`,
+      );
     }
   }
   return problems;
