@@ -18,6 +18,7 @@ import type { PromptLibrary } from "../prompts.js";
 export const SECTION_HEADINGS = {
   paths: "## Paths",
   tasks: "## Task status",
+  escalation: "## Escalated task (standalone upscope)",
   pending: "## Pending",
   agedReady: "## Ready, no turn in the last segment",
   planCheck: "## Plan check (the evidence that summoned the architect)",

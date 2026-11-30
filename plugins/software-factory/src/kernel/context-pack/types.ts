@@ -10,6 +10,7 @@ import type {
   OpenDevCicdConcern,
   PlanCheckEvidence,
   PlanReviewFinding,
+  RecordedConcern,
   State,
   StepRecord,
   TaskFile,
@@ -128,6 +129,27 @@ export interface ReadyAgingInput {
   unavailableAliases?: ReadonlyMap<string, string>;
 }
 
+/**
+ * A standalone task that answered the upscope ask yes: the branch the last
+ * agent left, its head, and the outcome that parked it for the architect. The
+ * same-launch boundary renders this so the architect reads the kept work and
+ * the concerns without rebuilding the task context.
+ */
+export interface UpscopeEscalation {
+  slug: string;
+  /** The class the park rewrote: the architect plans in this launch. */
+  class: "bigger";
+  branch: string;
+  /** The task worktree root; a multi-repo project has one directory per repo under it. */
+  worktree: string;
+  /** The branch head the last agent record settled on; absent only when no turn committed. */
+  head?: string;
+  /** The last agent outcome summary, the answer the upscope ask received. */
+  summary: string;
+  /** The flow concerns the last agent raised beside its answer. */
+  concerns: readonly RecordedConcern[];
+}
+
 export interface ContextPackInput {
   goal: string;
   iteration: number;
@@ -201,6 +223,8 @@ export interface ContextPackInput {
   planReview?: PlanReviewPack;
   /** Ready tasks with no turn in the previous segment; absent before one exists. */
   agedReady?: ReadyAgingTask[];
+  /** A standalone upscope park this iteration put before the architect. */
+  escalation?: UpscopeEscalation;
   /**
    * Absolute path of the derived status JSON the pack renders from; the
    * pointer a collapsed section names.

@@ -43,6 +43,12 @@ function summarizeParked(view: ReportView): string {
   return `${parked.length} parked ${parked.length === 1 ? "task" : "tasks"}: ${parked.map((t) => t.slug).join(", ")}`;
 }
 
+function summarizeEscalation(input: ContextPackInput): string {
+  const escalation = input.escalation;
+  if (!escalation) return "none";
+  return `${escalation.slug} parked for architecture; branch ${escalation.branch} at ${short(escalation.head)}`;
+}
+
 function summarizePending(
   input: ContextPackInput,
   view: ReportView,
@@ -195,6 +201,8 @@ export function sectionSummary(
       return summarizeTasks(input, view);
     case "parked":
       return summarizeParked(view);
+    case "escalation":
+      return summarizeEscalation(input);
     case "pending":
       return summarizePending(input, view, deps);
     case "agedReady":

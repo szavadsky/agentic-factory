@@ -55,6 +55,11 @@ export interface BoundaryOptions {
   launchReason?: ArchitectReason;
   /** Mid-dispatch consult triggered by `dev-pipeline` reporting `architect design needed`. */
   cicdArchitect?: boolean;
+  /**
+   * The same-launch consult a standalone task's upscope park admitted: the
+   * pack carries the parked branch, its head and the answer that escalated.
+   */
+  upscope?: boolean;
 }
 
 /** One architect turn's result, kept with the pre-turn snapshots it is judged against. */

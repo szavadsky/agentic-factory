@@ -26,6 +26,7 @@ import {
   sectionHeading,
   SECTION_HEADINGS,
 } from "./append.js";
+import { appendEscalation } from "./escalation.js";
 import { appendTestRuntimes } from "./append-test-runtimes.js";
 import {
   appendIntentChanges,
@@ -105,6 +106,9 @@ function fullSection(
         sectionHeading("parked", prompts),
         parkedLines(view.groups.parked),
       );
+      break;
+    case "escalation":
+      appendEscalation(lines, input);
       break;
     case "pending":
       appendSection(
@@ -313,6 +317,7 @@ export function renderContextData(input: ContextPackInput): string {
       slug: task.slug,
       cause: task.cause ?? makeCause("unknown", "no recorded cause"),
     })),
+    escalation: input.escalation ?? null,
     pending: view.groups.pending.map((task) => ({
       slug: task.slug,
       waitsOn: (deps.get(task.slug) ?? []).filter((dep) => {

@@ -1,6 +1,10 @@
 /** The context pack's public surface; its appenders and renderers are split under `context-pack/`. */
 
 export { readyAging } from "./context-pack/aging.js";
+export {
+  upscopeEscalation,
+  withEscalationSection,
+} from "./context-pack/escalation.js";
 export { goalDebtRecords, recordsForAudience } from "./context-pack/debt.js";
 export {
   forwardedConcerns,

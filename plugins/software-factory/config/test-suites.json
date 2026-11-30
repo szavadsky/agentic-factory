@@ -305,6 +305,7 @@
         "test/kernel/epic-done-gate.test.ts",
         "test/kernel/flow-adjudicate.test.ts",
         "test/kernel/flow-delivery-gate-flake-re-run.test.ts",
+        "test/kernel/flow-delivery-standalone-upscope-same-launch.test.ts",
         "test/kernel/flow-delivery-standalone-upscope.test.ts",
         "test/kernel/flow-delivery.test.ts",
         "test/kernel/flow-fix-round-follow-up-modes.test.ts",
