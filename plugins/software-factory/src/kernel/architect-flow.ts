@@ -37,6 +37,7 @@ import { repairFields } from "./flow-context-targets.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import { hasStopFile } from "./launch-bounds.js";
 import { formatSteers } from "./mailbox.js";
+import { stepExpectation } from "./outcome.js";
 import { packFullSectionsOf, packPreparerOutcomeSchema } from "./pack-prep.js";
 import { loadPriceTable } from "./openrouter.js";
 import { pricedUsage } from "./pricing.js";
@@ -298,7 +299,7 @@ async function runCustomStep(
           architect: MAIN_ARCHITECT,
         },
         vars: customStepVars(context),
-        expectation: "any",
+        expectation: stepExpectation(step),
         ...(preparesPack
           ? {
               outcomeSchema: packPreparerOutcomeSchema,

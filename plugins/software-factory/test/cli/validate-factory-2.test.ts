@@ -343,6 +343,65 @@ function registerFactoryValidatePart18(): void {
   );
 }
 
+/** A process override whose architecture flow names a custom step. */
+const CUSTOM_ARCHITECTURE_FLOW =
+  "architecture:\n  flows:\n" +
+  "    - when: [initial]\n" +
+  "      steps:\n" +
+  "        - id: architect\n" +
+  "        - id: assess\n" +
+  "          prompt: codereview\n" +
+  "          alias: architect\n" +
+  "        - id: planreview\n" +
+  "        - id: pm\n";
+
+function registerFactoryValidatePart19(): void {
+  it(
+    "applies an architecture-flow step's expectation from the configured flows",
+    withTmp(async (root) => {
+      // The shipped architecture flow names codereview; its record resolves
+      // from those flows instead of failing as an unknown step.
+      const codereview = "records/00042-i3-codereview-r1";
+      writeFile(root, `${codereview}/started.yaml`, STARTED("codereview"));
+      const shipped = writeFile(
+        root,
+        `${codereview}/outcome.yaml`,
+        "status: done\nsummary: reviewed the merged code\n",
+      );
+      const shippedRes = await runValidate(shipped);
+      expect(shippedRes.code).toBe(0);
+      expect(shippedRes.out).toContain(": valid");
+
+      // A custom step resolves from a non-default architecture flow.
+      writeFile(root, ".factory/process.yaml", CUSTOM_ARCHITECTURE_FLOW);
+      const assess = "records/00043-i3-assess-r1";
+      writeFile(root, `${assess}/started.yaml`, STARTED("assess"));
+      const custom = writeFile(
+        root,
+        `${assess}/outcome.yaml`,
+        "status: done\nsummary: assessed the previous run\n",
+      );
+      const customRes = await runValidate(custom);
+      expect(customRes.code).toBe(0);
+      expect(customRes.out).toContain(": valid");
+
+      // A step in no configured source still fails loud.
+      const unknown = "records/00044-i3-reveiw-r1";
+      writeFile(root, `${unknown}/started.yaml`, STARTED("reveiw"));
+      const unknownFile = writeFile(
+        root,
+        `${unknown}/outcome.yaml`,
+        "status: done\nsummary: typo\n",
+      );
+      const unknownRes = await runValidate(unknownFile);
+      expect(unknownRes.code).toBe(1);
+      expect(unknownRes.err).toContain(
+        'step "reveiw" is not configured in the repo\'s flows',
+      );
+    }),
+  );
+}
+
 describe("factory validate", () => {
   registerFactoryValidatePart15();
 
@@ -351,6 +410,8 @@ describe("factory validate", () => {
   registerFactoryValidatePart17();
 
   registerFactoryValidatePart18();
+
+  registerFactoryValidatePart19();
 });
 
 describe("factory validate: QA outcomes", () => {

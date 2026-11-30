@@ -30,6 +30,7 @@ import {
   unresolvedResolve,
 } from "./merge-conflict.js";
 import { taskOutcomeSchema } from "./outcome-schemas.js";
+import { stepExpectation } from "./outcome.js";
 import { isDecideStep, isLastDecideCall } from "./pending-signal.js";
 import { qaOutcomeSchema } from "./qa.js";
 import {
@@ -321,11 +322,7 @@ export async function runTurn(
     vars: run.vars!,
     semaphores: step.semaphores,
     semaphoresHeld: run.semaphoresHeld,
-    expectation: step.qa
-      ? "qa"
-      : step.review || step.adjudicate !== undefined
-        ? "review"
-        : "any",
+    expectation: stepExpectation(step),
     outcomeSchema: step.qa
       ? qaOutcomeSchema
       : taskOutcomeSchema(task, runtime.configs.process.taskTypes),

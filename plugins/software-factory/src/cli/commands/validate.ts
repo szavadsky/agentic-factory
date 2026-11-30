@@ -328,10 +328,13 @@ async function outcomeResult(
       text,
       stepConfig?.qa ? qaOutcomeSchema : outcomeSchema,
     );
+    // Task flows resolve first, so a step's expectation and the QA schema above
+    // always come from the same configured flow.
     const expectation = expectationForStep(
       step,
       process.flows,
       process.ingestion?.map((entry) => entry.id),
+      process.architecture.flows ?? [],
     );
     const { recordId, records, lastCall } = await recordFacts(
       abs,
