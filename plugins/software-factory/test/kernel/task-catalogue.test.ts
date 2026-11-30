@@ -185,7 +185,9 @@ function scriptComputerUse(goal: E2EGoal, packPath: string): FakeHarness {
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    expect(req.prompt).toContain("the task file's type is the one decision left");
+    expect(req.prompt).toContain(
+      "the task file's type is the one decision left",
+    );
     expect(req.prompt).toContain("`computer-use`");
     writeTask(goal.goalDir, typedTask("page", "computer-use"));
     ctx.writeOutcome(outcome({ summary: "chose the computer-use type" }));
@@ -374,7 +376,9 @@ function scriptNoqa(goal: E2EGoal, packPath: string): FakeHarness {
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    expect(req.prompt).toContain("the task file's type is the one decision left");
+    expect(req.prompt).toContain(
+      "the task file's type is the one decision left",
+    );
     expect(req.prompt).toContain("`noqa`");
     writeTask(
       goal.goalDir,
