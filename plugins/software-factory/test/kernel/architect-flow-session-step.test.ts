@@ -12,6 +12,7 @@ import {
 } from "../../src/kernel/plan-review.js";
 import type {
   ArchitectReason,
+  Outcome,
   PlanReviewOutcome,
 } from "../../src/kernel/types.js";
 import { simpleTask } from "./e2e-helpers.js";
@@ -149,6 +150,129 @@ describe("architect flow step sharing the architect session", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
+  }, 90_000);
+});
+
+/**
+ * Runs a flow of architect, one custom `auditstep` and pm, with the step
+ * answering `audit`. A return turn scripted here records its prompt, so a
+ * return that runs without findings is visible as well.
+ */
+async function runAuditFlow(audit: Outcome) {
+  const { repo, goal } = setupFlowRepo({
+    process: {
+      architecture: {
+        flows: [
+          {
+            when: ["initial"],
+            steps: [
+              { id: "architect" },
+              { id: "auditstep", prompt: "auditstep", alias: "architect" },
+              { id: "pm" },
+            ],
+          },
+        ],
+      },
+    },
+  });
+  fs.mkdirSync(path.join(repo.dir, ".factory/prompts"), { recursive: true });
+  fs.writeFileSync(
+    path.join(repo.dir, ".factory/prompts/auditstep.md"),
+    "Audit.\n",
+    "utf8",
+  );
+  const harness = new FakeHarness({ id: "fake" });
+  const runtime = await makeRuntime(repo, goal, { fake: harness });
+  fs.writeFileSync(
+    path.join(runtime.store.goalDir, "plan.md"),
+    "# Plan\n\n- alpha\n",
+    "utf8",
+  );
+  let returnPrompt = "";
+  harness.script((req, ctx) => {
+    fs.appendFileSync(
+      path.join(runtime.store.goalDir, "plan.md"),
+      "\n## alpha\n",
+      "utf8",
+    );
+    ctx.writeOutcome(outcome({ summary: "planned", decision: "continue" }));
+    return fakeTurnResult(req);
+  });
+  harness.script(
+    (req, ctx) => {
+      ctx.writeOutcome(audit);
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ step: "auditstep" }) },
+  );
+  harness.script(
+    (req, ctx) => {
+      returnPrompt = req.prompt;
+      ctx.writeOutcome(
+        outcome({
+          summary: "answered",
+          planReviewMarks: [{ finding: 1, mark: "helpful" as const }],
+        }),
+      );
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ step: PLAN_RETURN_STEP }) },
+  );
+  harness.script((req, ctx) => {
+    ctx.writeOutcome(outcome({ summary: "no tasks to file" }));
+    return fakeTurnResult(req);
+  });
+  try {
+    await runBoundary(runtime, { relaunch: false });
+    return { records: await runtime.store.listRecords(), returnPrompt };
+  } finally {
+    cleanupFlowRepo(repo);
+  }
+}
+
+describe("architect return without a planreview step", () => {
+  it("marks a custom step's findings in a flow of architect, step and pm", async () => {
+    const { records, returnPrompt } = await runAuditFlow(
+      reviewed("audited", CODE_FINDINGS),
+    );
+    const steps = records.map((r) => r.step);
+    expect(steps).not.toContain(PLAN_REVIEW_STEP);
+    expect(steps.indexOf("auditstep")).toBeLessThan(
+      steps.indexOf(PLAN_RETURN_STEP),
+    );
+    expect(steps.indexOf(PLAN_RETURN_STEP)).toBeLessThan(steps.indexOf("pm"));
+    expect(returnPrompt).toContain(
+      "1. [auditstep] plan.md:3 — the merged code skips the retry path",
+    );
+    expect(
+      records.find((r) => r.step === PLAN_RETURN_STEP)?.outcome
+        ?.planReviewMarks,
+    ).toHaveLength(1);
+  }, 90_000);
+
+  it("runs no return for a custom step that raises no findings", async () => {
+    const { records, returnPrompt } = await runAuditFlow(
+      reviewed("audited", { technical: [], planNotes: [] }),
+    );
+    const steps = records.map((r) => r.step);
+    expect(steps).toContain("auditstep");
+    expect(steps).toContain("pm");
+    expect(steps).not.toContain(PLAN_RETURN_STEP);
+    expect(returnPrompt).toBe("");
+  }, 90_000);
+
+  it("runs no return for a custom step that raises only a plan note", async () => {
+    const { records, returnPrompt } = await runAuditFlow(
+      reviewed("audited", {
+        technical: [],
+        planNotes: [{ planLine: "plan.md:3", finding: "alpha repeats beta" }],
+      }),
+    );
+    const steps = records.map((r) => r.step);
+    expect(steps).toContain("auditstep");
+    expect(steps).toContain("pm");
+    expect(steps).not.toContain(PLAN_RETURN_STEP);
+    expect(returnPrompt).toBe("");
   }, 90_000);
 });
 

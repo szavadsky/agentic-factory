@@ -275,6 +275,8 @@ async function reviewOnePlan(
     entry.architect === undefined
       ? stepReturnInput(context)
       : { findings: { technical: [], planNotes: [] }, sources: [] };
+  // Consumed here; a later flush must not return the same findings again.
+  if (entry.architect === undefined) context.stepFindings = undefined;
   const review = entry.reviewPlan
     ? await runBoundaryTurn(
         runtime,
@@ -361,6 +363,17 @@ export async function reviewChangedPlans(
     if (hasStopFile(context.runtime)) break;
     await reviewOnePlan(context, entry);
   }
+}
+
+/**
+ * Answers the custom steps' findings no return has taken yet, with no second
+ * reading of the plan; a flow without a `planreview` step relies on this.
+ */
+export async function returnStepFindings(
+  context: ConsultContext,
+): Promise<void> {
+  if (stepReturnInput(context).sources.length === 0) return;
+  await reviewOnePlan(context, { plan: context.plan, reviewPlan: false });
 }
 
 /** The PM turn and the result each of its statuses produces. */

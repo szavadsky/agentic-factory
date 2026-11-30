@@ -230,8 +230,10 @@ hierarchy:
   continues the architect's session in a turn of its own and defers the
   architect's compaction to the last such step, or to the flow's exit when the
   consult aborts before that step settles; any custom step's numbered
-  `planReview` findings (tagged with the step id) join the plan review's in the
-  architect return. The shipped flow runs a `codereview` step this way on every
+  `planReview` technical findings (tagged with the step id) drive the
+  architect return before `pm` whether or not the flow names `planreview`, and
+  join the plan review's findings when it does; a step with no technical
+  findings adds nothing. The shipped flow runs a `codereview` step this way on every
   reason but `initial`.
 - `pm.steps` must name exactly one `derive`, which takes no turn fields; any
   other id runs one agent turn and must name `prompt` and `alias`.

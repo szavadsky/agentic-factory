@@ -21,6 +21,7 @@ import type { BoundaryResult, ConsultContext } from "./boundary-types.js";
 import { indexDismissals, isConcernDismissed } from "./concern-dismissal.js";
 import {
   reviewChangedPlans,
+  returnStepFindings,
   runPmStage,
   settleArchitectStage,
 } from "./boundary-tail.js";
@@ -348,10 +349,14 @@ async function runFlowSteps(
       await reviewChangedPlans(context);
       continue;
     }
-    if (step.id === "pm") return runPmStage(context);
+    if (step.id === "pm") {
+      await returnStepFindings(context);
+      return runPmStage(context);
+    }
     const result = await runCustomStep(context, step, step.id === lastSharing);
     if (result) return result;
   }
+  await returnStepFindings(context);
   return boundaryResult(context, "continue", {
     ...(hasStopFile(context.runtime) ? { stoppedByFile: true } : {}),
     ...(context.architect?.outcome
