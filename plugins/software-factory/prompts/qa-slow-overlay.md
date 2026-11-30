@@ -1,6 +1,6 @@
 ### Slow suites
 
-These slow gates are skipped by task checks, merge checks and the baseline (a `separate`-mode tester runs them on the goal head, not on your task). Only you can run them for this task:
+These slow gates are skipped by task checks, merge checks and the baseline. In `steer` and `separate` modes the launch-start tester runs them on the goal head, never on your task:
 
 {{slow_gates}}
 

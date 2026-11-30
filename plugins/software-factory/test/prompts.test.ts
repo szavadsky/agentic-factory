@@ -5,6 +5,7 @@ import yaml from "yaml";
 import { z } from "zod";
 import { validateFile } from "../src/cli/commands.js";
 import { loadConfigs } from "../src/kernel/config.js";
+import { FIXTURE_PROCESS_DEFAULT } from "./helpers/fixture-process.js";
 import {
   expectationForStep,
   type OutcomeExpectation,
@@ -229,9 +230,11 @@ function promptsOutcomeExamplesNested() {
 }
 
 function promptsOutcomeExamplesPart2() {
-  it("renders both examples for every shipped flow step, and factory validate accepts them", async () => {
+  it("renders both examples for every fixture flow step, and factory validate accepts them", async () => {
     const root = makeTmp("prompts-examples-");
-    const configs = loadConfigs(root);
+    const configs = loadConfigs(root, {
+      processDefaultPath: FIXTURE_PROCESS_DEFAULT,
+    });
     writeExamplePrompts(
       root,
       Object.values(configs.process.flows).flatMap((f) =>
@@ -263,6 +266,7 @@ function promptsOutcomeExamplesPart2() {
           const result = await validateFile(file, {
             step: step.id,
             repo: root,
+            processDefaultPath: FIXTURE_PROCESS_DEFAULT,
           });
           expect(result.findings, `${step.id} example ${index}`).toEqual([]);
         }

@@ -1,5 +1,4 @@
 import { describe, expect, it } from "bun:test";
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { parseTimeoutInterval } from "../../src/cli/commands/bootstrap-dispatch.js";
@@ -12,6 +11,8 @@ import {
   runIt,
   setup,
 } from "../helpers/bootstrap-dispatch.js";
+
+const NEVER_A_PID = 999_999_999;
 
 describe("dispatch slot lock", () => {
   /** Runs a free model with the slot file and probe file named in its env. */
@@ -73,10 +74,11 @@ describe("dispatch slot lock", () => {
     const slots = path.join(s.root, "slots");
     try {
       fs.mkdirSync(slots, { recursive: true });
-      const dead = spawnSync("true");
+      // Above any pid_max, so no process can ever hold it; a reaped child's
+      // pid could be recycled by concurrent test processes.
       fs.writeFileSync(
         path.join(slots, `${FAKE_BIN}-free.lock`),
-        `${dead.pid}\n`,
+        `${NEVER_A_PID}\n`,
       );
       expect(await runFree(s, probe)).toBe(0);
       expect(fs.readFileSync(probe, "utf8").trim()).toBe("held");
@@ -93,10 +95,16 @@ describe("dispatch slot lock", () => {
     try {
       fs.mkdirSync(slots, { recursive: true });
       fs.writeFileSync(lock, `${process.pid}\n`);
-      const releasedAt = Date.now() + 1500;
-      setTimeout(() => fs.rmSync(lock, { force: true }), 1500);
+      // The state at release, not elapsed time, proves the run queued: the
+      // harness has not run by the time the holder lets go, however late the
+      // timer fires under load.
+      let ranBeforeRelease: boolean | undefined;
+      setTimeout(() => {
+        ranBeforeRelease = fs.existsSync(probe);
+        fs.rmSync(lock, { force: true });
+      }, 1500);
       expect(await runFree(s, probe)).toBe(0);
-      expect(Date.now()).toBeGreaterThanOrEqual(releasedAt - 50);
+      expect(ranBeforeRelease).toBe(false);
       expect(fs.readFileSync(probe, "utf8").trim()).toBe("held");
     } finally {
       cleanupRun(s);
@@ -108,14 +116,14 @@ describe("dispatch timeout", () => {
   it("stops a hung harness at the timeout and exits 124", async () => {
     const s = setup(AGENTD_HANGS);
     try {
-      const started = Date.now();
+      // 124 is reported only when the timeout timer fired and killed the
+      // 30s sleep, so no wall-clock bound is needed.
       expect(
         await runIt(s, [], {
           model: "custom/model",
           extraEnv: { FACTORY_DISPATCH_TIMEOUT: "0.5s" },
         }),
       ).toBe(124);
-      expect(Date.now() - started).toBeLessThan(20_000);
     } finally {
       cleanupRun(s);
     }

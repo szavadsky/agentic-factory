@@ -2,8 +2,9 @@
  * Per-test runtime tracking from CTRF gate reports: extracts stored per-test
  * runtimes from gate records, resolves the goal-start and current runs, and
  * computes the comparison the architect's pack and `suite-compact` read.
- * Only goal-start baseline and merge-check records keep the per-test runtime
- * map; a merge record names the run it reports instead of copying the map.
+ * Only goal-start baseline, tester, and merge-check records keep the per-test
+ * runtime map; a merge record names the run it reports instead of copying the
+ * map.
  */
 
 import type { CheckResult } from "../core/checks/types.js";
@@ -26,6 +27,7 @@ const GATE_STEPS = new Set([
   "merge-checks",
   "goal-head",
   "merge",
+  "tester",
 ]);
 
 /** Integration-tree gate steps preferred for the current-run comparison. */
@@ -37,7 +39,7 @@ const HEAD_GATE_STEPS = new Set([
 ]);
 
 /** Gate steps that keep their own per-test runtime map. */
-const RUNTIME_MAP_STEPS = new Set(["baseline", "merge-checks"]);
+const RUNTIME_MAP_STEPS = new Set(["baseline", "merge-checks", "tester"]);
 
 /** Reads validated per-test runtimes stored on one check's details, if present. */
 export function checkTestRuntimes(
@@ -179,9 +181,31 @@ export function goalStartTestRuntimes(
   return runs.find((run) => run.step === "baseline") ?? runs[0];
 }
 
+/** Merges the tester run's map over the head run's map, sorted by test name. */
+function joinTesterRun(
+  headRun: TestRuntimeRun,
+  testerRun: TestRuntimeRun | undefined,
+): TestRuntimeRun {
+  if (!testerRun) return headRun;
+  const tests = Object.fromEntries(
+    Object.entries({ ...headRun.tests, ...testerRun.tests }).sort(([a], [b]) =>
+      a.localeCompare(b),
+    ),
+  );
+  let totalMs = 0;
+  for (const durationMs of Object.values(tests)) totalMs += durationMs;
+  return {
+    ...headRun,
+    totalMs,
+    testCount: Object.keys(tests).length,
+    tests,
+  };
+}
+
 /**
- * The current per-test runtimes strictly after `goalStartSeq`: prefers the
- * latest integration-tree gate run, falling back to the latest gate run.
+ * The current per-test runtimes strictly after `goalStartSeq`: joins the
+ * latest tester run into the latest integration-tree gate run, falling back to
+ * the latest gate run.
  */
 function currentTestRuntimes(
   records: readonly StepRecord[],
@@ -191,10 +215,12 @@ function currentTestRuntimes(
     (run) => run.seq > goalStartSeq,
   );
   if (after.length === 0) return undefined;
-  const headRun = [...after]
-    .reverse()
-    .find((run) => HEAD_GATE_STEPS.has(run.step));
-  return headRun ?? after.at(-1);
+  const reversed = [...after].reverse();
+  const headRun =
+    reversed.find((run) => HEAD_GATE_STEPS.has(run.step)) ?? after.at(-1);
+  if (!headRun) return undefined;
+  const testerRun = reversed.find((run) => run.step === "tester");
+  return joinTesterRun(headRun, testerRun);
 }
 
 function buildComparisonRows(
@@ -225,6 +251,41 @@ function buildComparisonRows(
   );
 }
 
+/** Totals for shared and one-side-only tests across the comparison rows. */
+interface SharedTotals {
+  sharedTestCount: number;
+  sharedGoalStartMs: number;
+  sharedCurrentMs: number;
+  onlyGoalStartCount: number;
+  onlyCurrentCount: number;
+}
+
+function sharedTotals(rows: readonly TestRuntimeDelta[]): SharedTotals {
+  let sharedTestCount = 0;
+  let sharedGoalStartMs = 0;
+  let sharedCurrentMs = 0;
+  let onlyGoalStartCount = 0;
+  let onlyCurrentCount = 0;
+  for (const row of rows) {
+    if (row.goalStartMs !== null && row.currentMs !== null) {
+      sharedTestCount += 1;
+      sharedGoalStartMs += row.goalStartMs;
+      sharedCurrentMs += row.currentMs;
+    } else if (row.goalStartMs !== null) {
+      onlyGoalStartCount += 1;
+    } else if (row.currentMs !== null) {
+      onlyCurrentCount += 1;
+    }
+  }
+  return {
+    sharedTestCount,
+    sharedGoalStartMs,
+    sharedCurrentMs,
+    onlyGoalStartCount,
+    onlyCurrentCount,
+  };
+}
+
 /**
  * Builds the goal-start versus current per-test runtime comparison from
  * recorded CTRF runs. Returns undefined when no CTRF runtimes were recorded.
@@ -235,23 +296,33 @@ export function testRuntimeComparison(
   const goalStart = goalStartTestRuntimes(records);
   if (!goalStart) return undefined;
   const current = currentTestRuntimes(records, goalStart.seq) ?? null;
+  const rows = current ? buildComparisonRows(goalStart, current) : [];
   if (!current) {
     return {
       goalStart,
       current: null,
+      sharedTestCount: 0,
+      sharedGoalStartMs: 0,
+      sharedCurrentMs: 0,
+      onlyGoalStartCount: goalStart.testCount,
+      onlyCurrentCount: 0,
       deltaMs: null,
       deltaPct: null,
-      rows: [],
+      rows,
     };
   }
-  const deltaMs = current.totalMs - goalStart.totalMs;
+  const totals = sharedTotals(rows);
+  const deltaMs = totals.sharedCurrentMs - totals.sharedGoalStartMs;
   const deltaPct =
-    goalStart.totalMs > 0 ? (deltaMs / goalStart.totalMs) * 100 : null;
+    totals.sharedGoalStartMs > 0
+      ? (deltaMs / totals.sharedGoalStartMs) * 100
+      : null;
   return {
     goalStart,
     current,
+    ...totals,
     deltaMs,
     deltaPct,
-    rows: buildComparisonRows(goalStart, current),
+    rows,
   };
 }
