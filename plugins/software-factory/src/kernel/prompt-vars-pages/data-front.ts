@@ -28,7 +28,7 @@ export const FRONT_PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
       task_frontmatter:
         "frontmatter YAML skeleton from the kernel schema; renderer default",
       task_types:
-        "configured task types with their flow, kind, output schema, nogit/promote flags and use-when; renderer default",
+        "configured task types, one block per group in config order (the group's when-to-issue line, then its types with their flow, kind, output schema, nogit/promote flags and use-when); renderer default",
       tiers: "run-config alias names; renderer default",
       code_map_path:
         "absolute path of the code map a `when: [bigger]` scout step writes; the file may not exist yet when the front runs",
@@ -59,7 +59,7 @@ export const FRONT_PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
       task_frontmatter:
         "frontmatter YAML skeleton from the kernel schema; renderer default",
       task_types:
-        "configured task types with their flow, kind, output schema, nogit/promote flags and use-when; renderer default",
+        "configured task types, one block per group in config order (the group's when-to-issue line, then its types with their flow, kind, output schema, nogit/promote flags and use-when); renderer default",
       tiers: "run-config alias names; renderer default",
       class_types:
         "the configured development types each front class may write, rendered by this follow-up turn",

@@ -6,6 +6,11 @@ export type GoalDecision = NonNullable<Outcome["decision"]>;
 /** Spike finishes with findings; development merges its branch. */
 export type TaskKind = "development" | "spike";
 
+/** One task type group: when to issue any of its types. */
+export interface TaskTypeGroup {
+  useWhen: string;
+}
+
 /** One configured task type: the flow it runs, its kind, its output schema and when it fits. */
 export interface TaskTypeDefinition {
   flow: string;
@@ -24,6 +29,8 @@ export interface TaskTypeDefinition {
    * recorded finished at that stop so a relaunch continues. Absent reads as false.
    */
   promote?: boolean;
+  /** The `taskTypeGroups` entry this type is rendered under. */
+  group: string;
   /** One line naming the work this type fits, so a planner never picks by name. */
   useWhen: string;
 }

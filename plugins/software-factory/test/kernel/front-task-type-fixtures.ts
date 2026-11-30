@@ -38,11 +38,13 @@ export const TWO_TYPE_PROCESS = [
   "    flow: feature",
   "    kind: development",
   "    schema: outcome",
+  "    group: delivery",
   "    useWhen: a feature-sized change that ships after one implement turn",
   "  quick:",
   "    flow: quick",
   "    kind: development",
   "    schema: outcome",
+  "    group: delivery",
   "    useWhen: a quick change that ships after one implement turn",
   "",
 ].join("\n");

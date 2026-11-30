@@ -15,6 +15,7 @@ import {
   hierarchyOverrideSchema,
   hierarchySchema,
   ingestionSchema,
+  taskTypeGroupSchema,
   taskTypeSchema,
 } from "./flow-schema.js";
 import { DEFAULT_PM_FLOW, pmSchema } from "./pm-schema.js";
@@ -22,9 +23,11 @@ import { slowFastModeSchema } from "../slow-fast-mode.js";
 import { semaphoreDeclarationsSchema } from "./semaphore-schema.js";
 
 /** Process layer: package default deep-merged with an optional repo override. */
-export const processConfigSchema = z
+const processObjectSchema = z
   .object({
     flows: z.record(z.string(), flowSchema).default({}),
+    /** Group name -> when to issue the group's types; config order is render order. */
+    taskTypeGroups: z.record(z.string(), taskTypeGroupSchema).default({}),
     taskTypes: z.record(z.string(), taskTypeSchema).default({}),
     /** Named semaphores the process layer owns: flow steps and agents reference them. */
     semaphores: semaphoreDeclarationsSchema,
@@ -74,13 +77,27 @@ export const processConfigSchema = z
   })
   .strict();
 
+/** The group map is invisible to `taskTypeSchema`, so membership is checked on the whole bundle. */
+export const processConfigSchema = processObjectSchema.superRefine(
+  (process, ctx) => {
+    for (const [name, type] of Object.entries(process.taskTypes)) {
+      if (type.group in process.taskTypeGroups) continue;
+      ctx.addIssue({
+        code: "custom",
+        message: `task type "${name}" names group "${type.group}", which is not declared in taskTypeGroups`,
+        path: ["taskTypes", name, "group"],
+      });
+    }
+  },
+);
+
 /**
  * A repo process override on its own: every top-level block the package
  * default already supplies is optional here, and boundary entries merge one by
  * one. The merged layer parses with `processConfigSchema`, so an override that
  * leaves a boundary step out still resolves the package default.
  */
-export const processOverrideSchema = processConfigSchema.extend({
+export const processOverrideSchema = processObjectSchema.extend({
   boundary: boundaryOverrideSchema.optional(),
   architecture: architectureOverrideSchema.optional(),
   pm: pmSchema.optional(),

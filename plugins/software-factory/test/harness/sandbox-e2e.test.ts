@@ -35,6 +35,7 @@ const CUSTOM_TYPE_PROCESS = [
   "    flow: feature",
   "    kind: development",
   "    schema: outcome",
+  "    group: delivery",
   "    useWhen: a feature-sized change that ships after one implement turn",
   "",
 ].join("\n");

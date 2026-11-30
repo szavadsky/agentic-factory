@@ -312,6 +312,8 @@ export const taskTypeSchema = z
      * launch for promotion, and the stop marks it finished for the relaunch.
      */
     promote: z.boolean().default(false),
+    /** The `taskTypeGroups` entry this type is rendered under; checked once the process bundle is parsed. */
+    group: z.string().min(1),
     /** One line naming the work this type fits; rendered to every planner. */
     useWhen: z.string().min(1),
   })
@@ -320,6 +322,11 @@ export const taskTypeSchema = z
     message: "a promote task type needs kind spike: it never merges",
     path: ["promote"],
   });
+
+/** One task type group: the line telling a planner when to issue any of its types. */
+export const taskTypeGroupSchema = z
+  .object({ useWhen: z.string().min(1) })
+  .strict();
 
 /** Every boundary step names its prompt and alias; unknown steps are refused. */
 export const boundarySchema = z

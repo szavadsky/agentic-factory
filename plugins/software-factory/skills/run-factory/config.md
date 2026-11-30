@@ -145,12 +145,16 @@ flows:
       - { id: review, prompt: reviewer, alias: reviewer, review: true, changeRequests: 2, deliverable: verdict }
       - { id: resolve, prompt: steward, alias: steward }   # merge-conflict turn only
     decide: { changeRequests: 2 }                        # rework budget for the flow's final decision
-taskTypes:
-  development: { flow: implement-review, kind: development, schema: outcome, useWhen: "change meant to land in the repo and merge after QA and review" }
-  spike: { flow: spike, kind: spike, schema: outcome, useWhen: "question only evidence answers — finished with findings and never merged" }
+taskTypeGroups:                  # render order; each line tells a planner when to issue the group's types
+  delivery: { useWhen: "the work changes the repo and lands through QA and review" }
+  knowledge: { useWhen: "the next decision needs an answer, a finding or a report rather than a merged change" }
+  barrier: { useWhen: "later work must wait for an operator action such as a build promotion" }
+taskTypes:                       # every type names one group above
+  development: { flow: implement-review, kind: development, schema: outcome, group: delivery, useWhen: "change meant to land in the repo and merge after QA and review" }
+  spike: { flow: spike, kind: spike, schema: outcome, group: knowledge, useWhen: "question only evidence answers — finished with findings and never merged" }
   # An operator barrier: no flow turn runs; its readiness drains the launch and
   # stops it so the operator promotes the build before dependent work starts.
-  promote: { flow: spike, kind: spike, schema: outcome, nogit: true, promote: true, useWhen: "a landed batch needs a build promotion before the work depending on it starts" }
+  promote: { flow: spike, kind: spike, schema: outcome, nogit: true, promote: true, group: barrier, useWhen: "a landed batch needs a build promotion before the work depending on it starts" }
 ingestion:                       # the goal-start step sequence, in list order
   - { id: branch }               # records the goal branch the launch created
   - { id: front }                # the classifier; exactly one
