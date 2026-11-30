@@ -116,6 +116,12 @@ export interface AgentTurnResult {
 
 export type Tier = TurnTarget["tiers"][number];
 
+/** The worktree's HEAD and porcelain status before the first tier call. */
+export interface GitTreeState {
+  head: string;
+  status: string;
+}
+
 export interface ChainState {
   attempts: TurnAttempt[];
   served: ServedUsage[];

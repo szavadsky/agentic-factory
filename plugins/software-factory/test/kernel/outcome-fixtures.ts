@@ -44,3 +44,16 @@ export function writeRecordOutcome(
   fs.writeFileSync(file, block);
   return file;
 }
+
+/** Overrides each named prompt with a fixture that renders only its outcome examples. */
+export function writeExamplePrompts(
+  root: string,
+  names: Iterable<string | undefined>,
+): void {
+  const dir = path.join(root, ".factory", "prompts");
+  fs.mkdirSync(dir, { recursive: true });
+  for (const name of names) {
+    if (name === undefined) continue;
+    fs.writeFileSync(path.join(dir, `${name}.md`), "{{ outcome_schema }}\n");
+  }
+}

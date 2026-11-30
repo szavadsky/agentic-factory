@@ -327,7 +327,7 @@ describe("tester verdict reuse", () => {
   it("re-runs a red slow gate on the next launch instead of reusing it", async () => {
     const marker = path.join(makeTmp("factory-tester-red-"), "slow.runs");
     const goal = makeGoal({
-      runYaml: runYaml("separate"),
+      runYaml: runYaml("steer"),
       repoYaml: gatesYaml(
         `{ id: e2e, tier: slow, describe: e2e, command: "echo ran >> ${marker}; exit 1" }`,
       ),

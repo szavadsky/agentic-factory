@@ -60,8 +60,7 @@ const f = path.join(import.meta.dir, "fixtures", "config.json");
   it("does not flag a fixture path whose segment names an anchored identifier", () => {
     write(
       "test/own.test.ts",
-      `const config = loadConfigs(packageRoot);
-const prompts = loadPrompts(config.process, packageRoot);
+      `const src = path.join(packageRoot, "src");
 const tmp = makeTmp("x");
 fs.writeFileSync(path.join(tmp, "config", "own.json"), "{}");
 fs.writeFileSync(path.join(tmp, ".factory/prompts"), "x");
@@ -118,6 +117,50 @@ const md = path.join(ROOT, "prompts", "x.md");
 `,
     );
     expect(testPolicyProblems(root)[0]).toContain("test/a.test.ts:2");
+  });
+
+  it("flags a shipped-root loader call and not one on a fixture or temp root", () => {
+    write(
+      "test/a.test.ts",
+      `const prompts = loadPrompts(loadConfigs(packageRoot).process, packageRoot);
+expect(prompts.render("pm-ladder", {})).toContain("PM");
+`,
+    );
+    write(
+      "test/b.test.ts",
+      `const tmp = makeTmp("x");
+const configs = loadConfigs(tmp);
+const lib = loadPrompts(configs.process, tmp);
+const renders = dryRunPrompts(configs, tmp);
+const f = path.join(import.meta.dir, "fixtures", "prompts", "x.md");
+`,
+    );
+    write(
+      "test/c.test.ts",
+      `const packageRoot = path.join(import.meta.dir, "fixtures", "pkg");
+const configs = loadConfigs(packageRoot);
+`,
+    );
+    const problems = testPolicyProblems(root);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("test/a.test.ts:1");
+  });
+
+  it.each([
+    ["loadConfigs", "const configs = loadConfigs(packageRoot);\n"],
+    [
+      "loadPrompts",
+      'const configs = loadConfigs(makeTmp("x"));\nconst lib = loadPrompts(configs.process, packageRoot);\n',
+    ],
+    [
+      "dryRunPrompts",
+      'const configs = loadConfigs(makeTmp("x"));\nconst renders = dryRunPrompts(configs, packageRoot);\n',
+    ],
+  ])("flags %s fed the shipped root on its own", (_name, source) => {
+    write("test/a.test.ts", source);
+    const problems = testPolicyProblems(root);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("test/a.test.ts:");
   });
 
   it("does not flag an import of source code under a config directory", () => {

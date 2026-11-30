@@ -292,6 +292,12 @@ function registerOutcomeDeliveryPart6(): void {
 
 function registerOutcomeDeliveryPart7(): void {
   it("fails loud on a step no flow configures", () => {
+    expect(expectationForStep("infra", {}, ["branch", "infra", "scout"])).toBe(
+      "any",
+    );
+    expect(() => expectationForStep("scout", {}, ["infra"])).toThrow(
+      'step "scout" is not configured in the repo\'s flows',
+    );
     expect(() => expectationForStep("reveiw", {})).toThrow(
       'step "reveiw" is not configured in the repo\'s flows',
     );
