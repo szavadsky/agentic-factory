@@ -51,6 +51,10 @@ const gateSchema = z
     timeoutSec: z.number().optional(),
     /** A red from this gate is recorded and shown, never blocking. */
     advisory: z.boolean().optional(),
+    /** Absent is fast; a slow gate is skipped by task checks, merge checks and baseline. */
+    tier: z.enum(["fast", "slow"]).optional(),
+    /** What the gate checks, as the slow-tier overlay prompt renders it. */
+    describe: z.string().min(1).optional(),
     env: z
       .record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/), gateEnvDirSchema)
       .optional(),

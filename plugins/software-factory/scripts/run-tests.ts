@@ -16,6 +16,11 @@
  * parent is reparented, and with inherited stdio only a group kill reaches it
  * before the retry run contends with it.
  *
+ * `--suite <name>` runs the files config/test-suites.json assigns to that
+ * suite (see scripts/test-suites.ts), as one parallel run; an unknown name or
+ * a manifest that does not partition the test files exits 1 before any test
+ * runs. Extra argv after it still forwards.
+ *
  * Extra argv forwards to `bun test` and skips the shard split: a focused run
  * names exact files and should not pay for, or silently include, the serial
  * shard.
@@ -33,6 +38,7 @@ import {
 } from "../src/core/checks/junit.js";
 import { hostOs } from "../src/core/os/index.js";
 import { GATE_CPUS_ENV } from "../src/kernel/gates-cpus.js";
+import { listTestFiles, loadSuites, suiteProblems } from "./test-suites.js";
 
 /**
  * The CPU budget exported by an outer gate, when it is a positive integer.
@@ -158,7 +164,44 @@ if (flakePath) {
   fs.rmSync(flakePath, { force: true });
 }
 const flakes: FlakeRecord[] = [];
-const forwarded = process.argv.slice(2);
+
+/**
+ * Files selected by `--suite`, or [] for an unfocused run. The manifest must
+ * validate before any test process starts.
+ */
+function suiteFiles(): string[] {
+  if (suiteName === undefined) return [];
+  const suites = loadSuites(packageDir);
+  const problems = suiteProblems(suites, listTestFiles(packageDir));
+  if (problems.length > 0) {
+    for (const problem of problems) console.error(`tests gate: ${problem}`);
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    process.exit(1);
+  }
+  const suite = suites.find((candidate) => candidate.name === suiteName);
+  if (suite === undefined) {
+    const known = suites.map((candidate) => candidate.name).join(", ");
+    console.error(`tests gate: unknown suite ${suiteName}; known: ${known}`);
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    process.exit(1);
+  }
+  return suite.files.map((file) => `./${file}`);
+}
+
+const packageDir = path.resolve(import.meta.dir, "..");
+const argv = process.argv.slice(2);
+const suiteFlag = argv.indexOf("--suite");
+const suiteName = suiteFlag >= 0 ? argv[suiteFlag + 1] : undefined;
+if (suiteFlag >= 0 && (suiteName === undefined || suiteName.startsWith("--"))) {
+  console.error("tests gate: --suite needs a name");
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+  process.exit(1);
+}
+const rest =
+  suiteFlag >= 0
+    ? argv.filter((_, i) => i !== suiteFlag && i !== suiteFlag + 1)
+    : argv;
+const forwarded = [...suiteFiles(), ...rest];
 const runs: string[][] =
   forwarded.length > 0
     ? [[`--parallel=${WORKERS}`, ...forwarded]]
@@ -321,11 +364,13 @@ try {
     .map(([file, ms]) => `${file} ${(ms / 1000).toFixed(1)}s`)
     .join(", ");
   const shape =
-    forwarded.length > 0
-      ? `focused; slowest: ${slowest}`
-      : SERIAL.length > 0
-        ? `--parallel=${WORKERS}; serial: ${SERIAL.length} files; slowest: ${slowest}`
-        : `--parallel=${WORKERS}; slowest: ${slowest}`;
+    suiteName !== undefined
+      ? `suite ${suiteName}; --parallel=${WORKERS}; slowest: ${slowest}`
+      : forwarded.length > 0
+        ? `focused; slowest: ${slowest}`
+        : SERIAL.length > 0
+          ? `--parallel=${WORKERS}; serial: ${SERIAL.length} files; slowest: ${slowest}`
+          : `--parallel=${WORKERS}; slowest: ${slowest}`;
   console.error(`tests gate: wall ${wall.toFixed(1)}s (${shape})`);
   if (failed) {
     for (const test of failedTests(report)) {

@@ -1,0 +1,232 @@
+/**
+ * Mode `separate`: an open tester concern holds every non-terminal task that
+ * does not fix it. The kernel has no paused state, so the pause is one slug
+ * hold per concern (`goal: false`, never a goal hold) that is recomputed as
+ * tasks arrive, and released on resolution or at the iteration cap.
+ *
+ * The hold file is owned as `separate-<concern id>`, not by the bare concern
+ * id: a file named by the id is the wave-end PM's mark of that concern, and the
+ * boundary consult expires any non-empty mark of an open concern, which would
+ * lift this hold at the first boundary.
+ */
+import path from "node:path";
+import yaml from "yaml";
+import { recordedConcernId } from "../core/concerns.js";
+import { makeCause } from "./cause.js";
+import { openConcernIds } from "./context-pack/misc.js";
+import { derive } from "./derive.js";
+import { expireHold } from "./mailbox.js";
+import { YAML_HOLD } from "./mailbox/steer.js";
+import { scriptMeta } from "./record.js";
+import { latestRecordedMode } from "./slow-fast.js";
+import type { SeparateHoldInput } from "./separate-hold-types.js";
+import { TESTER_STEP } from "./tester-types.js";
+import type {
+  KernelRuntime,
+  SlowFastMode,
+  StepRecord,
+  TaskFile,
+  TaskStatus,
+} from "./types.js";
+
+const HOLD_PREFIX = "separate-";
+const DEFAULT_MAX_SEPARATE_ITERATIONS = 3;
+
+/** Record step of the architect concern raised when the cap lifts a hold. */
+const CAP_STEP = "separate-cap";
+
+const TERMINAL: ReadonlySet<TaskStatus> = new Set<TaskStatus>([
+  "merged",
+  "finished",
+  "parked",
+  "cancelled",
+]);
+
+/** The concern a kernel hold file's owner name stands for, when it is one. */
+export function separateHoldConcern(owner: string): string | undefined {
+  return owner.startsWith(HOLD_PREFIX)
+    ? owner.slice(HOLD_PREFIX.length)
+    : undefined;
+}
+
+/** Ids of the concerns the tester raised that carry weight (not fyi, not debt). */
+function testerConcernIds(records: readonly StepRecord[]): Set<string> {
+  const ids = new Set<string>();
+  for (const record of records) {
+    if (record.step !== TESTER_STEP) continue;
+    for (const concern of record.outcome?.concerns ?? []) {
+      if (concern.calibration === "fyi" || concern.kind === "debt") continue;
+      ids.add(recordedConcernId(concern));
+    }
+  }
+  return ids;
+}
+
+/** Tester concerns that are still open and whose cap has not lifted their hold. */
+function holdingConcernIds(
+  records: readonly StepRecord[],
+  tasks: readonly TaskFile[],
+): string[] {
+  const capped = new Set(
+    records
+      .filter((record) => record.step === CAP_STEP)
+      .flatMap((record) =>
+        (record.outcome?.concerns ?? []).map((concern) => concern.evidence),
+      ),
+  );
+  const open = openConcernIds(records, tasks);
+  return [...testerConcernIds(records)].filter(
+    (id) => open.has(id) && !capped.has(id),
+  );
+}
+
+interface SeparateHoldFile {
+  name: string;
+  concern: string;
+  text: string;
+  openedIteration: number | undefined;
+}
+
+async function separateHoldFiles(
+  runtime: KernelRuntime,
+): Promise<SeparateHoldFile[]> {
+  const { mailbox } = runtime.store;
+  const found: SeparateHoldFile[] = [];
+  for (const name of await mailbox.files("holds")) {
+    if (name.startsWith(".") || !YAML_HOLD.test(name)) continue;
+    const concern = separateHoldConcern(
+      path.basename(name, path.extname(name)),
+    );
+    if (concern === undefined) continue;
+    const text = await mailbox.read("holds", name);
+    if (text === null) continue;
+    const opened = (yaml.parse(text) as { openedIteration?: unknown } | null)
+      ?.openedIteration;
+    found.push({
+      name,
+      concern,
+      text,
+      openedIteration: typeof opened === "number" ? opened : undefined,
+    });
+  }
+  return found;
+}
+
+/**
+ * Whether a tester launched now would add to concerns the hold is already
+ * working on: in mode `separate` any holding concern, in another mode only one
+ * whose hold file an earlier launch left in force.
+ */
+export async function separateHoldOpen(
+  runtime: KernelRuntime,
+  mode: SlowFastMode,
+): Promise<boolean> {
+  const holding = holdingConcernIds(
+    await runtime.store.listRecords(),
+    await runtime.store.listTasks(),
+  );
+  if (holding.length === 0) return false;
+  if (mode === "separate") return true;
+  const held = new Set(
+    (await separateHoldFiles(runtime)).map((file) => file.concern),
+  );
+  return holding.some((id) => held.has(id));
+}
+
+/** The cap lifts the hold, so the work resumes and the architect is told why. */
+async function liftAtCap(
+  runtime: KernelRuntime,
+  file: SeparateHoldFile | undefined,
+  concernId: string,
+  iteration: number,
+  max: number,
+): Promise<void> {
+  if (file) await expireHold(runtime.store, `${HOLD_PREFIX}${concernId}`);
+  const concern = {
+    kind: "risk" as const,
+    calibration: "architect" as const,
+    text: `tester concern ${concernId} held non-fix work for ${max} iteration(s) without resolving; the hold is lifted and held work resumes`,
+    evidence: concernId,
+  };
+  await runtime.store.appendRecord(scriptMeta(iteration, CAP_STEP), {
+    ok: true,
+    cause: makeCause("note", concern.text),
+    outcome: {
+      status: "done",
+      summary: `separate hold on ${concernId} reached its cap`,
+      concerns: [concern],
+      forward: [],
+    },
+  });
+  // The architect owns this one: an empty mark keeps the wave-end PM from
+  // spending a turn on it, as for an infra escalation.
+  await runtime.store.mailbox.write(
+    "holds",
+    `${recordedConcernId(concern)}.yaml`,
+    "slugs: []\ngoal: false\n",
+  );
+}
+
+/**
+ * Brings the `separate` holds in line with the records and task files: one
+ * hold per holding tester concern over every non-terminal task not marked as
+ * fixing it, created only in a launch whose mode is `separate`, and removed
+ * once the concern resolves or the cap lifts it. Returns whether any hold
+ * file changed, so the caller re-reads holds.
+ */
+export async function syncSeparateHolds(
+  runtime: KernelRuntime,
+  input: SeparateHoldInput,
+): Promise<boolean> {
+  const { iteration, tasks, records } = input;
+  const mode = latestRecordedMode(records);
+  const max =
+    runtime.configs.run.slowFastGate?.maxSeparateIterations ??
+    DEFAULT_MAX_SEPARATE_ITERATIONS;
+  const holding = holdingConcernIds(records, tasks);
+  const existing = new Map(
+    (await separateHoldFiles(runtime)).map((file) => [file.concern, file]),
+  );
+  let changed = false;
+  for (const [concern] of existing) {
+    if (holding.includes(concern)) continue;
+    await expireHold(runtime.store, `${HOLD_PREFIX}${concern}`);
+    changed = true;
+  }
+  if (holding.length === 0) return changed;
+  const statuses = derive(tasks, records, runtime.configs.process.flows).tasks;
+  for (const concernId of holding) {
+    const file = existing.get(concernId);
+    if (file === undefined && mode !== "separate") continue;
+    const opened = file?.openedIteration ?? iteration;
+    if (iteration - opened >= max) {
+      await liftAtCap(runtime, file, concernId, iteration, max);
+      changed = true;
+      continue;
+    }
+    const slugs = tasks
+      .filter((task) => {
+        const status = statuses[task.slug]?.status;
+        return (
+          status !== undefined &&
+          !TERMINAL.has(status) &&
+          !(task.fixes ?? []).includes(concernId)
+        );
+      })
+      .map((task) => task.slug)
+      .sort();
+    const text = yaml.stringify({
+      slugs,
+      goal: false,
+      openedIteration: opened,
+    });
+    if (file?.text === text) continue;
+    await runtime.store.mailbox.write(
+      "holds",
+      `${HOLD_PREFIX}${concernId}.yaml`,
+      text,
+    );
+    changed = true;
+  }
+  return changed;
+}

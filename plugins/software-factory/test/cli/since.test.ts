@@ -34,7 +34,7 @@ async function capture(run: () => Promise<number>): Promise<RunResult> {
   }
 }
 
-let repoRoot: string;
+let repoDir: string;
 
 function writeRecord(
   dir: string,
@@ -64,13 +64,13 @@ function taskMd(title: string): string {
 }
 
 beforeAll(() => {
-  repoRoot = makeTmp("factory-since-cli-");
-  fs.mkdirSync(path.join(repoRoot, ".factory"), { recursive: true });
-  const artifacts = path.join(repoRoot, "artifacts");
+  repoDir = makeTmp("factory-since-cli-");
+  fs.mkdirSync(path.join(repoDir, ".factory"), { recursive: true });
+  const artifacts = path.join(repoDir, "artifacts");
   const goalDir = path.join(artifacts, GOAL);
   fs.mkdirSync(path.join(goalDir, "tasks"), { recursive: true });
   fs.writeFileSync(
-    path.join(repoRoot, ".factory", "repo.yaml"),
+    path.join(repoDir, ".factory", "repo.yaml"),
     yaml.stringify({ artifactRoot: artifacts }),
     "utf8",
   );
@@ -153,12 +153,12 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-  fs.rmSync(repoRoot, { recursive: true, force: true });
+  fs.rmSync(repoDir, { recursive: true, force: true });
 });
 
 function runSince(args: string[]): Promise<RunResult> {
   return capture(() =>
-    dispatch(["since", "--repo", repoRoot, "--goal", GOAL, ...args]),
+    dispatch(["since", "--repo", repoDir, "--goal", GOAL, ...args]),
   );
 }
 
@@ -213,8 +213,8 @@ describe("factory since", () => {
         "utf8",
       );
       const paths = resolveGoalPaths(
-        loadConfigs(repoRoot, { runConfigPath: runConfig, lenient: true }),
-        repoRoot,
+        loadConfigs(repoDir, { runConfigPath: runConfig, lenient: true }),
+        repoDir,
         GOAL,
       );
       writeRecord(paths.recordsDir, "00005-i1-beta-park-r1", {

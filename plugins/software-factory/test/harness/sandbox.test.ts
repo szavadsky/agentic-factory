@@ -2,11 +2,11 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import stateDirsTable from "../../config/acpx-state-dirs.json";
 import { createRealModelCatalog } from "../../src/cli/harnesses.js";
 import { type RunProcessOptions, runProcess } from "../../src/core/proc.js";
 import type { SandboxCommand } from "../../src/core/sandbox.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
+import { agentStateTable } from "../../src/harness/acpx/sandbox.js";
 import { OmpHarness } from "../../src/harness/omp/harness.js";
 import { OmpRpc } from "../../src/harness/omp/rpc.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -353,7 +353,7 @@ describe("per-turn harness and probe wrapping", () => {
           for (const d of [cwd, sessionDir, outcomeDir]) {
             fs.mkdirSync(d, { recursive: true });
           }
-          const [agent, tableDirs] = Object.entries(stateDirsTable)[0]!;
+          const [agent, tableDirs] = Object.entries(agentStateTable())[0]!;
           const stub = createAcpxStub({
             envFile: path.join(cwd, "acpx-env.json"),
             sessionUsage: { input: 10, output: 5 },

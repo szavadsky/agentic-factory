@@ -17,6 +17,7 @@ import {
   stampAttribution,
 } from "../gates.js";
 import { isTimeoutGate, markInfraGates } from "../infra-gates.js";
+import { fastTierOnly } from "../slow-fast.js";
 import { adjudicateInfraChecks, rerunGateSubset } from "../infra-verdict.js";
 import { integrationExclusive } from "../integration-lock.js";
 import { finishChecks, scriptMeta, startChecks } from "../record.js";
@@ -109,7 +110,7 @@ async function settleMergeChecks(
     architect: taskArchitect(task),
   };
   const gate = await startChecks(runtime.store, meta, { step: "merge-checks" });
-  let ran = await runGates(runtime, gateCwd);
+  let ran = await runGates(runtime, gateCwd, fastTierOnly(runtime));
   markInfraGates(ran);
   if (task.advisory) ran = advisoryChecks(ran);
   ran = await rerunMergeGates(
@@ -376,7 +377,7 @@ async function runGoalHeadScratchChecks(
     const turn = await runtime.store.startRecord(
       scriptMeta(iteration, GOAL_HEAD_STEP),
     );
-    let checks = await runGates(runtime, scratch);
+    let checks = await runGates(runtime, scratch, fastTierOnly(runtime));
     markInfraGates(checks);
     const timedOut = newGateFailures(checks, preexisting).filter(isTimeoutGate);
     if (timedOut.length > 0) {

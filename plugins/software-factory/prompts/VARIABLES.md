@@ -18,6 +18,7 @@ Template syntax: [LiquidJS](https://liquidjs.com), strict mode (unknown variable
 - `architect-review-return` — `architect-assignment`, `plan-review-marks`, `calibration`, `outcome`
 - `digest` — `calibration`, `outcome`
 - `steward` — `clean-code`, `calibration`, `outcome`, `repo-worktrees`
+- `tester` — `calibration`, `outcome`
 - `plan-checker` — `calibration`, `outcome`
 - `pack-preparer` — `calibration`, `outcome`
 - `scout` — `plan-read-only`, `calibration`, `outcome`
@@ -342,6 +343,18 @@ The architect's one turn on the plan review's technical findings, before the PM 
 - `outcome_schema` — outcome examples from the kernel schema; renderer default
 
 The digest scout appends loops, failures and interventions; it does not restate the script table.
+
+## tester.md
+
+- `checkout` — path to the scratch checkout of the goal branch head the tester works in
+- `goal_head` — the goal branch head commit the checkout is reset to
+- `gate_results` — one `- <gate>: green|red — <summary>` line per slow gate that ran, or `no slow gate ran`
+- `slow_prompt` — the run config's `slowFastGate.slow.prompt`
+- `outcome_path` — path where the outcome file must be written when the harness asks for a file
+- `validate_cmd` — absolute `bun <build>/bin/factory.ts validate` for this launch; renderer default
+- `outcome_schema` — outcome examples from the kernel schema; renderer default
+
+The tester runs when the launch's slow/fast mode is not `off` and a slow-tier gate or a slow prompt is configured; this turn follows the slow gates and runs only when a slow prompt is set; its concerns are the product.
 
 ## steward.md
 

@@ -1,25 +1,16 @@
 import { describe, expect, it } from "bun:test";
-import fs from "node:fs";
-import yaml from "yaml";
 import { GateReportError } from "../../../src/core/checks/findings.js";
 import { repoConfigSchema } from "../../../src/kernel/config.js";
 import { normaliseFindings } from "../../../src/kernel/gates-normalise.js";
 import type { GateConfig } from "../../../src/kernel/types.js";
-import { treeFile } from "../../helpers/run-configs.js";
 
 function gate(patch: Partial<GateConfig> = {}): GateConfig {
   return { id: "tests", command: "true", ...patch };
 }
 
-function selfBuildGate(id: string): GateConfig {
-  const file = treeFile(".factory/repo.yaml");
-  if (!file) throw new Error("tree carries no .factory/repo.yaml");
-  const repo = repoConfigSchema.parse(
-    yaml.parse(fs.readFileSync(file, "utf8")),
-  );
-  const found = repo.gates.find((g) => g.id === id);
-  if (!found) throw new Error(`.factory/repo.yaml defines no ${id} gate`);
-  return found;
+/** A gate whose declared noise patterns match its runner's banner and summary lines. */
+function noisyGate(id: string, noise: string[]): GateConfig {
+  return gate({ id, format: { noise } });
 }
 
 const CTRF = {
@@ -266,8 +257,11 @@ function registerSarifFindings(): void {
 }
 
 function registerLogFallback(): void {
-  it("filters runner noise declared by the self-build repo config", async () => {
-    const typecheck = selfBuildGate("typecheck");
+  it("filters runner noise declared by a gate's format config", async () => {
+    const typecheck = noisyGate("typecheck", [
+      "^\\d+ errors?\\b",
+      "^Found \\d+ errors?(?: in \\d+ files?)?\\.$",
+    ]);
     const tscFindings = await normaliseFindings(typecheck, {
       exitCode: 1,
       log: [
@@ -286,7 +280,14 @@ function registerLogFallback(): void {
       }),
     ]);
 
-    const tests = selfBuildGate("tests");
+    const tests = noisyGate("tests", [
+      "^-{3,}$",
+      "^bun test v\\d",
+      "^tests gate: wall \\d",
+      "^\\d+ (?:pass|fail|skip|todo|errors?)\\b",
+      "^\\d+ expect\\(\\) calls$",
+      "^Ran \\d+ tests? across ",
+    ]);
     const bunFindings = await normaliseFindings(tests, {
       exitCode: 1,
       log: [

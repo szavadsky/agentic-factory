@@ -1,12 +1,15 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
+import { bootstrapRunProblems } from "./bootstrap-run-lint.js";
 import { checkDocLinks } from "./doc-links.js";
 import { duplicateHelperProblems } from "./duplicate-helpers.js";
 import { interfaceLintProblems } from "./interface-lint.js";
 import { pluginManifestProblems } from "./plugin-manifest.js";
 import { promptProblems } from "./prompt-lint.js";
 import { promptProseProblems } from "./prompt-prose-lint.js";
+import { promptVariablesProblems } from "./prompt-vars-lint.js";
 import { shellLintProblems } from "./shell-lint.js";
+import { testPolicyProblems } from "./test-policy-lint.js";
 
 function resolveShellTreeRoot(pkgRoot: string): string {
   const configured = process.env.FACTORY_TREE_ROOT;
@@ -22,14 +25,18 @@ function resolveShellTreeRoot(pkgRoot: string): string {
 
 /** Every problem the gate's own passes name for `root`. */
 export function lintGateProblems(root: string): string[] {
+  const treeRoot = resolveShellTreeRoot(root);
   return [
     ...promptProblems(root),
     ...promptProseProblems(root),
+    ...promptVariablesProblems(root),
     ...duplicateHelperProblems(root),
     ...interfaceLintProblems(root),
     ...pluginManifestProblems(root),
-    ...shellLintProblems(resolveShellTreeRoot(root)),
+    ...shellLintProblems(treeRoot),
+    ...bootstrapRunProblems(treeRoot),
     ...checkDocLinks(root),
+    ...testPolicyProblems(root),
   ];
 }
 

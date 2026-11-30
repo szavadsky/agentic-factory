@@ -21,6 +21,7 @@ import { prepareLaunch, recoverOrInfra } from "./launch-setup.js";
 import type { PreparedLaunch } from "./launch-setup.js";
 import { drainHeldNotes } from "./mailbox.js";
 import { landStoreCommits } from "./store-backend.js";
+import { startTester } from "./tester.js";
 import { statusSource, writeStatus } from "./status.js";
 import type { StatusStop } from "./status.js";
 import type { LaunchResult, RunGoalOptions } from "./launch-types.js";
@@ -208,7 +209,12 @@ async function runPreparedLaunch(
       sleep: opts.sleep,
       recoveredRecords: interrupted,
     };
-    await runIterations(run);
+    const tester = await startTester(runtime, prepared.slowFastMode);
+    try {
+      await runIterations(run);
+    } finally {
+      await tester?.stop();
+    }
     await drainHeldNotes(store);
     const result = await launchResult(opts, run);
     // The dashboard reads the stored snapshot, so the final stop is written

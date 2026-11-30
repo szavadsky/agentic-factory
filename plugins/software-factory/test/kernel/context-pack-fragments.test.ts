@@ -1,6 +1,4 @@
 import { describe, expect, it } from "bun:test";
-import path from "node:path";
-import { packageRoot } from "../../src/kernel/config.js";
 import { SECTION_HEADINGS } from "../../src/kernel/context-pack/append.js";
 import {
   type ContextPackInput,
@@ -10,6 +8,7 @@ import {
 } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
 import { loadPromptLibrary } from "../../src/kernel/prompts.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { cause, script, task } from "./helpers.js";
 
 const tasks = [task("a"), task("b", { deps: ["a"] })];
@@ -247,50 +246,44 @@ function packInput(): ContextPackInput {
   };
 }
 
-describe("context pack prompt fragments", () => {
-  it("renders the instruction headings and rule unchanged", () => {
-    const pack = renderContextPack(packInput());
-    expect(pack).toContain(
-      "## Plan review (advisory findings; mark each finding helpful or unhelpful in planReviewMarks)",
-    );
-    expect(pack).toContain("## Code map (shallow; read paths directly)");
-    expect(pack).toContain(
-      "## Debt register (open debt-kind concerns; own one by citing its id in a plan bullet, or close it with `debtClosed: [{id, reason}]`)",
-    );
-    expect(pack).toContain(
-      "- each line is a proposal, never a task: plan a spike into the cause, or a named fix",
-    );
+/** A library whose every pack heading fragment is a fixture, so no shipped text is read. */
+function fixtureLibrary(overrides: Record<string, string> = {}) {
+  return loadPromptLibrary({
+    builtinDir: makeTmp("factory-pack-fragments-"),
+    overrides: {
+      "pack-plan-review": "## Fixture plan review",
+      "pack-code-map": "## Fixture code map",
+      "pack-parked-by-cause": "## Fixture parked",
+      "pack-debt-register": "## Fixture debt register",
+      "pack-spike-proposals": "- fixture spike rule",
+      ...overrides,
+    },
   });
+}
 
-  it("renders pack headings through the supplied prompt library", () => {
-    const library = loadPromptLibrary({
-      builtinDir: path.join(packageRoot, "prompts"),
-      overrides: { "pack-debt-register": "## Custom debt register" },
-    });
-    const pack = renderContextPack(packInput(), library);
-    expect(pack).toContain("## Custom debt register");
-    expect(pack).not.toContain(
-      "## Debt register (open debt-kind concerns; own one by citing its id in a plan bullet, or close it with `debtClosed: [{id, reason}]`)",
-    );
+describe("context pack prompt fragments", () => {
+  it("renders every instruction heading through the supplied prompt library", () => {
+    const pack = renderContextPack(packInput(), fixtureLibrary());
+    for (const heading of [
+      "## Fixture plan review",
+      "## Fixture code map",
+      "## Fixture debt register",
+      "- fixture spike rule",
+    ]) {
+      expect(pack).toContain(heading);
+    }
   });
 
   it("renders a collapsed section's heading through the supplied prompt library", () => {
-    const library = loadPromptLibrary({
-      builtinDir: path.join(packageRoot, "prompts"),
-      overrides: { "pack-debt-register": "## Custom debt register" },
-    });
     const pack = renderContextPack(
       {
         ...packInput(),
         dataPath: "/goal/data.json",
         fullSections: PACK_SECTIONS.filter((section) => section !== "debts"),
       },
-      library,
+      fixtureLibrary({ "pack-debt-register": "## Custom debt register" }),
     );
     expect(pack).toContain("## Custom debt register");
-    expect(pack).not.toContain(
-      "## Debt register (open debt-kind concerns; own one by citing its id in a plan bullet, or close it with `debtClosed: [{id, reason}]`)",
-    );
     expect(pack).toContain("(#debts)");
   });
 });

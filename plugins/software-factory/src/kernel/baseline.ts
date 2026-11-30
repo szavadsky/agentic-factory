@@ -1,4 +1,5 @@
 import path from "node:path";
+import { fastGates } from "./slow-fast.js";
 import { ensureWorktreeSetup } from "../core/checks/setup.js";
 import type { CheckResult } from "../core/checks/types.js";
 import { fingerprintText } from "../core/fingerprint.js";
@@ -376,7 +377,7 @@ export async function checkBase(
   const described = mergeFrom
     ? `base "${targetBranch}" at ${target.slice(0, 8)} with "${baseBranch}" merged${where}`
     : `base "${targetBranch}" at ${target.slice(0, 8)}${where}`;
-  const gates = resolveGates(store.goalDir, configs.repo.gates);
+  const gates = fastGates(resolveGates(store.goalDir, configs.repo.gates));
   const dir = baselineScratchPath(configs, repoRoot, store.goalDir);
   const startedAt = new Date().toISOString();
   const startedMs = Date.now();

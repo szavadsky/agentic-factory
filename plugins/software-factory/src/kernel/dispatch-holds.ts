@@ -7,6 +7,7 @@ import { makeCause } from "./cause.js";
 import type { ActiveHolds } from "./dispatch-types.js";
 import type { Hold } from "./mailbox.js";
 import { STALL_ROUTES_STEP } from "./pm.js";
+import { separateHoldConcern } from "./separate-hold.js";
 import type { Cause, State, StepRecord } from "./types.js";
 
 /**
@@ -27,8 +28,9 @@ export function activeHolds(
   let goal: string | undefined;
   for (const hold of holds) {
     const steer = pending.has(hold.steer);
-    if (!steer && !openConcerns.has(hold.steer)) continue;
-    const owner = steer ? hold.steer : `concern ${hold.steer}`;
+    const concern = separateHoldConcern(hold.steer) ?? hold.steer;
+    if (!steer && !openConcerns.has(concern)) continue;
+    const owner = steer ? hold.steer : `concern ${concern}`;
     if (steer && hold.goal && goal === undefined) goal = hold.steer;
     for (const slug of hold.slugs) {
       if (!slugs.has(slug)) slugs.set(slug, owner);

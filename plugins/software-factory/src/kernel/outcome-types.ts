@@ -27,6 +27,7 @@ export const KERNEL_TURN_STEPS = {
   steward: "any",
   subarchitect: "architect",
   subarchitecthost: "any",
+  tester: "any",
 } as const satisfies Record<KernelStep, OutcomeExpectation>;
 
 export type KernelTurnStep = keyof typeof KERNEL_TURN_STEPS;

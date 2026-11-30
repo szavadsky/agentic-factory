@@ -4,8 +4,6 @@ import path from "node:path";
 import { promptProseProblems } from "../../scripts/prompt-prose-lint.js";
 import { makeTmp } from "../helpers/tmp.js";
 
-const PACKAGE_ROOT = path.resolve(import.meta.dir, "../..");
-
 let root: string;
 
 beforeEach(() => {
@@ -23,17 +21,6 @@ function write(rel: string, content: string): void {
 }
 
 describe("promptProseProblems", () => {
-  it("keeps an empty allowlist and finds no prompt prose in package src/", () => {
-    const allowlist = JSON.parse(
-      fs.readFileSync(
-        path.join(PACKAGE_ROOT, "config/prompt-prose-allowlist.json"),
-        "utf8",
-      ),
-    ) as Record<string, string>;
-    expect(allowlist).toEqual({});
-    expect(promptProseProblems(PACKAGE_ROOT)).toEqual([]);
-  });
-
   it("flags second-person agent prose and inline prompt-sink prose in src/", () => {
     write(
       "src/kernel/bad-pm.ts",

@@ -56,6 +56,7 @@ export const BOUNDARY_STEPS = [
   "plancheck",
   "pm",
   "steward",
+  "tester",
 ] as const;
 export type BoundaryStep = (typeof BOUNDARY_STEPS)[number];
 
