@@ -130,8 +130,10 @@ export interface EpicConsultOptions {
   /**
    * `report` is the bottom-up pass: the epic reports upward and leaves its plan
    * to the top's direction pass. `direction` is the top-down consult.
+   * `parallel` is a drained epic's consult at wave end; its caller already
+   * holds the integration lock, so the turn does not take it again.
    */
-  pass: "report" | "direction";
+  pass: "report" | "direction" | "parallel";
 }
 
 export interface EpicPackOptions extends Omit<EpicConsultOptions, "packRel"> {

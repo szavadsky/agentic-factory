@@ -189,40 +189,44 @@ async function runSubarchitectTurn(
   session: SessionRef | undefined,
 ) {
   const target = subarchitectTarget(runtime, session);
+  const turn = () =>
+    runAgentTurn(runtime, {
+      target,
+      cwd: runtime.paths.goalCheckout,
+      meta: {
+        iteration: opts.iteration,
+        step: "subarchitect",
+        round: 1,
+        architect: opts.epic,
+      },
+      vars: {
+        turn: opts.turn,
+        pass: opts.pass,
+        iteration: String(opts.iteration),
+        epic: opts.epic,
+        intent_path: runtime.store.pathOf({ area: "goal", rel: "intent.md" }),
+        plan_path: plan.path,
+        parent_plan_path: opts.goalPlanFile.path,
+        checkout: runtime.paths.goalCheckout,
+        pack_path: runtime.store.pathOf({ area: "goal", rel: opts.packRel }),
+        digest_path: opts.digestPath ?? "",
+      },
+      expectation: KERNEL_TURN_STEPS.subarchitect,
+      // The goal-level delivery status is the main architect's file, which the
+      // epic turn cannot edit: only the epic's own file and plan are checked.
+      validate: (outcome) =>
+        epicDeliveryFindings(runtime.store, opts.epic, outcome),
+      session,
+      settle: (_record, outcome, live) =>
+        compactDecidedConsult(runtime, outcome, live),
+    });
+  // A parallel consult runs inside the caller's integration lock, which also
+  // covers its snapshots; taking the lock again would deadlock.
+  if (opts.pass === "parallel") return turn();
   return runBoundaryTurn(
     runtime,
     { iteration: opts.iteration, step: "subarchitect" },
-    () =>
-      runAgentTurn(runtime, {
-        target,
-        cwd: runtime.paths.goalCheckout,
-        meta: {
-          iteration: opts.iteration,
-          step: "subarchitect",
-          round: 1,
-          architect: opts.epic,
-        },
-        vars: {
-          turn: opts.turn,
-          pass: opts.pass,
-          iteration: String(opts.iteration),
-          epic: opts.epic,
-          intent_path: runtime.store.pathOf({ area: "goal", rel: "intent.md" }),
-          plan_path: plan.path,
-          parent_plan_path: opts.goalPlanFile.path,
-          checkout: runtime.paths.goalCheckout,
-          pack_path: runtime.store.pathOf({ area: "goal", rel: opts.packRel }),
-          digest_path: opts.digestPath ?? "",
-        },
-        expectation: KERNEL_TURN_STEPS.subarchitect,
-        // The goal-level delivery status is the main architect's file, which the
-        // epic turn cannot edit: only the epic's own file and plan are checked.
-        validate: (outcome) =>
-          epicDeliveryFindings(runtime.store, opts.epic, outcome),
-        session,
-        settle: (_record, outcome, live) =>
-          compactDecidedConsult(runtime, outcome, live),
-      }),
+    turn,
   );
 }
 
@@ -284,7 +288,7 @@ function consultFailure(
       cause: `subarchitect ${opts.epic} produced no decision: ${result.outcome?.summary ?? "no outcome"}`,
     };
   }
-  if (decision === "continue" && opts.pass === "direction") {
+  if (decision === "continue" && opts.pass !== "report") {
     const finding = missingPlanFinding(
       plan.path,
       decision,

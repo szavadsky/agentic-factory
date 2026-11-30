@@ -7,6 +7,7 @@ import { formatCause, makeCause } from "./cause.js";
 import { openConcernIds } from "./context-pack/misc.js";
 import { derive } from "./derive.js";
 import { runEpicCheckStage } from "./dispatch-epic-check.js";
+import { spawnEpicConsults } from "./dispatch-epic-consult.js";
 import {
   activeHolds,
   heldBoundaryCause,
@@ -489,6 +490,7 @@ export async function waveEnd(
   }
   const recovered = await runRecoveryStages(state, snapshot);
   if (recovered !== undefined) return recovered;
+  if (state.drain === undefined && spawnEpicConsults(state)) return "continue";
   const turns = await freshTurns(state);
   // The wave is over and its recovery ran: a remaining fault names the stop.
   if (state.infra.size > 0) return infraStopResult(state, turns);
