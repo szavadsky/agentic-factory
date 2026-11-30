@@ -167,10 +167,11 @@ function customStepInfraBlocked(
 
 /** The architect's latest session, when the step continues it. */
 async function sharedSession(
-  runtime: ConsultContext["runtime"],
+  context: ConsultContext,
   step: ArchitectureFlowStep,
 ): Promise<{ target: TurnTarget; session?: SessionRef }> {
-  const select = planOwnerSelector(runtime, MAIN_ARCHITECT);
+  const { runtime } = context;
+  const select = planOwnerSelector(context.flow, MAIN_ARCHITECT);
   const records = step.session ? await runtime.store.listRecords() : [];
   const target = {
     ...resolveTurn(
@@ -222,7 +223,7 @@ async function compactDeferredSharedSession(
   if (!context.sharedArchitectSession || context.sharedSessionCompacted) return;
   const session = lastOwnerSession(
     await context.runtime.store.listRecords(),
-    planOwnerSelector(context.runtime, MAIN_ARCHITECT),
+    planOwnerSelector(context.flow, MAIN_ARCHITECT),
   );
   if (session) await compactSession(context.runtime, session);
 }
@@ -239,7 +240,7 @@ async function runCustomStep(
 ): Promise<BoundaryResult | undefined> {
   const { runtime } = context;
   const preparesPack = step.preparesPack === true;
-  const { target, session } = await sharedSession(runtime, step);
+  const { target, session } = await sharedSession(context, step);
   const result = await runBoundaryTurn(
     runtime,
     { iteration: context.iteration, step: step.id },

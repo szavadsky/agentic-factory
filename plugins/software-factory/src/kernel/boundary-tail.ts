@@ -323,6 +323,7 @@ async function reviewOnePlan(
         iteration: context.iteration,
         packRel: context.packRel!,
         plan: entry.plan,
+        ...(context.flow ? { flow: context.flow } : {}),
         findings,
         reviewers: [...review.reviewers, ...step.sources],
         ...(entry.architect ? { architect: entry.architect } : {}),

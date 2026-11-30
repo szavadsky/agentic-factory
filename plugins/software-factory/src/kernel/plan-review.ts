@@ -32,6 +32,7 @@ import { scriptMeta } from "./record.js";
 import { MAIN_ARCHITECT } from "./tasks.js";
 import {
   ARCHITECTURE_STEPS,
+  type ArchitectureFlow,
   type Cause,
   type KernelRuntime,
   type Outcome,
@@ -284,6 +285,8 @@ interface PlanReturnOptions {
   reviewers: readonly string[];
   /** The architect that owns the plan; absent is the main architect. */
   architect?: string;
+  /** The running architect flow, whose sharing steps the main owner resumes. */
+  flow?: ArchitectureFlow;
 }
 
 /** Formats the numbered findings of one kind for the return prompt. */
@@ -327,12 +330,13 @@ async function planReturnSession(
   plan: PlanFile,
   records: readonly StepRecord[],
   architect: string,
+  flow: ArchitectureFlow | undefined,
   target: ReturnType<typeof architectureTarget>,
 ): Promise<SessionRef | undefined> {
   return resumableSession(
     runtime,
     records,
-    planOwnerSelector(runtime, architect),
+    planOwnerSelector(flow, architect),
     target,
     `the plan return for "${plan.rel}"`,
   );
@@ -347,7 +351,7 @@ export async function runArchitectReturn(
   const records = await runtime.store.listRecords();
   const priorSession = lastOwnerSession(
     records,
-    planOwnerSelector(runtime, architect),
+    planOwnerSelector(opts.flow, architect),
   );
   const target = architectureTarget(
     runtime,
@@ -361,6 +365,7 @@ export async function runArchitectReturn(
     plan,
     records,
     architect,
+    opts.flow,
     target,
   );
   const snapshot = await snapshotTurn(runtime, planSet(runtime, plan));

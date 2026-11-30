@@ -195,7 +195,7 @@ export async function runArchitectStage(
     undefined,
     lastOwnerSession(
       context.records,
-      planOwnerSelector(runtime, MAIN_ARCHITECT),
+      planOwnerSelector(context.flow, MAIN_ARCHITECT),
     ),
   );
   context.tasksBefore = await taskSnapshot(runtime.store);
@@ -207,7 +207,7 @@ export async function runArchitectStage(
   const session = await resumableSession(
     runtime,
     context.records,
-    planOwnerSelector(runtime, MAIN_ARCHITECT),
+    planOwnerSelector(context.flow, MAIN_ARCHITECT),
     target,
     "the architect turn",
   );
@@ -265,7 +265,7 @@ export async function runSteeredHost(
   const session = await resumableSession(
     runtime,
     records,
-    planOwnerSelector(runtime, MAIN_ARCHITECT),
+    planOwnerSelector(context.flow, MAIN_ARCHITECT),
     target,
     "the steered subarchitect host",
   );

@@ -4,7 +4,12 @@ import type { SessionRef } from "../harness/types.js";
 import type { TurnTarget } from "./flow-context.js";
 import { resumableRef } from "./sessions.js";
 import { MAIN_ARCHITECT } from "./tasks.js";
-import type { KernelRuntime, Outcome, StepRecord } from "./types.js";
+import type {
+  ArchitectureFlow,
+  KernelRuntime,
+  Outcome,
+  StepRecord,
+} from "./types.js";
 
 /**
  * The pre-turn plan bytes, hashed. Null when the plan is missing or unreadable
@@ -52,13 +57,12 @@ export function missingPlanFinding(
   return null;
 }
 
-/** Step ids any architect flow runs on the architect's own session. */
-function architectSessionSteps(runtime: KernelRuntime): ReadonlySet<string> {
-  const flows = runtime.configs.process.architecture.flows ?? [];
+/** Step ids the running flow runs on the architect's own session. */
+function architectSessionSteps(
+  flow: ArchitectureFlow | undefined,
+): ReadonlySet<string> {
   return new Set(
-    flows.flatMap((flow) =>
-      flow.steps.filter((step) => step.session).map((step) => step.id),
-    ),
+    (flow?.steps ?? []).filter((step) => step.session).map((step) => step.id),
   );
 }
 
@@ -69,11 +73,11 @@ function architectSessionSteps(runtime: KernelRuntime): ReadonlySet<string> {
  * two subarchitects never resume each other and an epic never the main one.
  */
 export function planOwnerSelector(
-  runtime: KernelRuntime,
+  flow: ArchitectureFlow | undefined,
   architect: string | undefined,
 ): (record: StepRecord) => boolean {
   const owner = architect ?? MAIN_ARCHITECT;
-  const sharing = architectSessionSteps(runtime);
+  const sharing = architectSessionSteps(flow);
   return owner === MAIN_ARCHITECT
     ? (record) =>
         record.step === "architect" ||

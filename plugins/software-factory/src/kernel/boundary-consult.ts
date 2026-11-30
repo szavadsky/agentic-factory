@@ -156,7 +156,7 @@ async function prepareConsult(
   const session = await resumableSession(
     runtime,
     opts.records,
-    planOwnerSelector(runtime, opts.epic),
+    planOwnerSelector(undefined, opts.epic),
     target,
     `the subarchitect "${opts.epic}"`,
   );
@@ -319,7 +319,7 @@ export async function runEpicConsult(
   const plan = epicPlan(runtime.store.goalDir, opts.epic);
   const target = subarchitectTarget(
     runtime,
-    lastOwnerSession(opts.records, planOwnerSelector(runtime, opts.epic)),
+    lastOwnerSession(opts.records, planOwnerSelector(undefined, opts.epic)),
   );
   const setup = await prepareConsult(runtime, opts, plan, target);
   const result = await runSubarchitectTurn(runtime, opts, plan, setup.session);
