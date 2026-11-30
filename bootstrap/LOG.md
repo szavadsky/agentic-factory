@@ -1079,3 +1079,9 @@ Parks, all recovered or queued: test-suites review-rejected (second-lander orpha
 
 Landing: factory/gates-fastslow (9d8110d1) into factory-v3 clean (e43d72ec). Gates: 2928 tests 0 fail (545s), typecheck + lint clean.
 
+## 2026-11-30 — gates-fastslow i2: exit 3 (promote task), landed 8
+
+Run: pin d2ec4aa22dc9, self-parallel.yaml. 2.8h. Architect inserted `promote` task per BootstrapPinnedPromotion (goal build 3cc9ea7e65b3); launch stopped for promotion. Merged 8: flaky-route-fast-only, steer-id-reserve-separate, tester-scratch-sweep, validate-ingestion-steps, tester-red-gate-concerns, chain-refusal-fresh-retry, qa-slow-overlay-land, test-policy-loader-readers. Spikes finished 3 (fast-suite-walls, launch-slowdown-spike, slow-fast-promote). Pending 2 (adopt, suite-gates-cached), parks 1 (test-suite-cache). Notably the factory self-healed refusal handling (chain-refusal-fresh-retry: one fresh-session retry for refusing resumed legs) — operator DEBT-1 repair batch must diff against this and cover the remainder (provider-error vs content-refusal discrimination, park-record attempt links).
+
+Landing: factory/gates-fastslow (3cc9ea7e) into factory-v3 clean (cf5a5190). Gates: 2950 tests 0 fail (507s), typecheck + lint clean.
+
