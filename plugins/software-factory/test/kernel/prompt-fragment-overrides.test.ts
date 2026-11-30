@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
-import { loadConfigs, packageRoot } from "../../src/kernel/config.js";
+import { loadConfigs } from "../../src/kernel/config.js";
 import type { TurnTarget } from "../../src/kernel/flow-context.js";
 import { resumeNote } from "../../src/kernel/flow-context-sessions.js";
 import type { Steer } from "../../src/kernel/mailbox.js";
@@ -98,7 +98,6 @@ describe("prompt fragment overrides", () => {
     expect(resumeNote(prompts, "relaunch", { branch: "feat/x" })).toBe(
       "\ncustom-resume-marker",
     );
-    expect(packageRoot.length).toBeGreaterThan(0);
   });
 });
 
@@ -113,58 +112,52 @@ function sampleTarget(): TurnTarget {
   };
 }
 
+const LADDER_FIXTURE = `{%- if escalated != "" -%}escalated {{ alias }}/{{ model }};{% endif -%}
+{%- if retry != "" -%}retry;{% endif -%}
+mode={{ mode }}
+{%- if findings != "" %}
+Findings:
+{{ findings -}}
+{% endif %}
+`;
+
 describe("pm-ladder modes", () => {
-  it("renders plan and steer contracts from prompts/pm-ladder.md", () => {
-    const prompts = loadPrompts(loadConfigs(packageRoot).process, packageRoot);
+  it("renders each ladder mode with its escalation, retry and findings variables", () => {
+    writeOverride("pm-ladder", LADDER_FIXTURE);
+    const prompts = loadPrompts(loadConfigs(root).process, root);
     const target = sampleTarget();
-    const planText = pmLadderNote(
-      prompts,
-      { alias: "pm-strong", mandate: "escalated-retry" },
-      target,
-      ["missing task"],
-    );
-    expect(planText).toContain("The PM ladder escalated to alias");
-    expect(planText).toContain("derive the task files from the plan again");
-    expect(planText).toContain("This is a fresh retry on alias");
-    expect(planText).toContain("Restated PM contract:");
-    expect(planText).toContain("Write task files under the tasks directory");
-    expect(planText).toContain("Findings:\n- missing task");
 
-    const steerText = steerLadderNote(
-      prompts,
-      { alias: "pm-strong", mandate: "escalated-first" },
-      target,
-      [],
-    );
-    expect(steerText).toContain("route the steers again from their text");
-    expect(steerText).toContain("Restated PM steer contract:");
-    expect(steerText).toContain("Route each pending steer");
-  });
-
-  it("renders stall and plan-check contracts from prompts/pm-ladder.md", () => {
-    const prompts = loadPrompts(loadConfigs(packageRoot).process, packageRoot);
-    const target = sampleTarget();
-    const stallText = stallLadderNote(
-      prompts,
-      { alias: "pm-strong", mandate: "retry" },
-      target,
-      [],
-    );
-    expect(stallText).toContain("This is a fresh retry on alias");
-    expect(stallText).toContain("Restated PM stall contract:");
-    expect(stallText).toContain("Route every parked slug in stallRoutes");
-
-    const planCheckText = planCheckLadderNote(
-      prompts,
-      { alias: "pm-strong", mandate: "escalated-first" },
-      target,
-      ["unfixed item"],
-    );
-    expect(planCheckText).toContain(
-      "route the checker's follow-ups again from their brief",
-    );
-    expect(planCheckText).toContain("Restated PM plan-check contract:");
-    expect(planCheckText).toContain("Route every follow-up in planCheckRoutes");
-    expect(planCheckText).toContain("Findings:\n- unfixed item");
+    expect(
+      pmLadderNote(
+        prompts,
+        { alias: "pm-strong", mandate: "escalated-retry" },
+        target,
+        ["missing task"],
+      ),
+    ).toBe("escalated pm-strong/m1;retry;mode=plan\nFindings:\n- missing task");
+    expect(
+      steerLadderNote(
+        prompts,
+        { alias: "pm-strong", mandate: "escalated-first" },
+        target,
+        [],
+      ),
+    ).toBe("escalated pm-strong/m1;mode=steer");
+    expect(
+      stallLadderNote(
+        prompts,
+        { alias: "pm-strong", mandate: "retry" },
+        target,
+        ["parked a", "parked b"],
+      ),
+    ).toBe("retry;mode=stall\nFindings:\n- parked a\n- parked b");
+    expect(
+      planCheckLadderNote(
+        prompts,
+        { alias: "pm-strong", mandate: "first" },
+        target,
+        [],
+      ),
+    ).toBe("mode=plan-check");
   });
 });

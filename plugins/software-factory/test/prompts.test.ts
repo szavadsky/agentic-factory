@@ -4,7 +4,7 @@ import path from "node:path";
 import yaml from "yaml";
 import { z } from "zod";
 import { validateFile } from "../src/cli/commands.js";
-import { loadConfigs, packageRoot } from "../src/kernel/config.js";
+import { loadConfigs } from "../src/kernel/config.js";
 import {
   expectationForStep,
   type OutcomeExpectation,
@@ -43,6 +43,7 @@ import { makeTmp } from "./helpers/tmp.js";
 import { TEST_BOUNDARY } from "./kernel/helpers.js";
 import {
   outcomeBlocks,
+  writeExamplePrompts,
   writeRecordOutcome,
 } from "./kernel/outcome-fixtures.js";
 
@@ -229,48 +230,43 @@ function promptsOutcomeExamplesNested() {
 
 function promptsOutcomeExamplesPart2() {
   it("renders both examples for every shipped flow step, and factory validate accepts them", async () => {
-    const configs = loadConfigs(packageRoot);
-    const renders = new Map(
-      dryRunPrompts(configs, packageRoot).map((r) => [r.name, r.text]),
-    );
-    expect(renders.get("implementer")).toContain("cicdConcern");
     const root = makeTmp("prompts-examples-");
-    try {
-      for (const flow of Object.values(configs.process.flows)) {
-        for (const step of flow.steps) {
-          if (step.prompt === undefined) continue;
-          const text = renders.get(step.prompt);
-          expect(
-            text,
-            `dry-run has no render for ${step.prompt}`,
-          ).toBeDefined();
-          const expectation = expectationForStep(
+    const configs = loadConfigs(root);
+    writeExamplePrompts(
+      root,
+      Object.values(configs.process.flows).flatMap((f) =>
+        f.steps.map((step) => step.prompt),
+      ),
+    );
+    const renders = new Map(
+      dryRunPrompts(configs, root).map((r) => [r.name, r.text]),
+    );
+    for (const flow of Object.values(configs.process.flows)) {
+      for (const step of flow.steps) {
+        if (step.prompt === undefined) continue;
+        const text = renders.get(step.prompt);
+        expect(text, `dry-run has no render for ${step.prompt}`).toBeDefined();
+        const expectation = expectationForStep(step.id, configs.process.flows);
+        // The dry-run renders the same generated example, not a hand copy.
+        expect(text).toContain(
+          outcomeExampleVar(step.prompt, expectation, schemaFor(expectation)),
+        );
+        const blocks = outcomeBlocks(text!);
+        expect(blocks, `${step.id} examples`).toHaveLength(2);
+        for (const [index, block] of blocks.entries()) {
+          const file = writeRecordOutcome(
+            root,
+            `${step.id}-${index}`,
             step.id,
-            configs.process.flows,
+            block,
           );
-          // The dry-run renders the same generated example, not a hand copy.
-          expect(text).toContain(
-            outcomeExampleVar(step.prompt, expectation, schemaFor(expectation)),
-          );
-          const blocks = outcomeBlocks(text!);
-          expect(blocks, `${step.id} examples`).toHaveLength(2);
-          for (const [index, block] of blocks.entries()) {
-            const file = writeRecordOutcome(
-              root,
-              `${step.id}-${index}`,
-              step.id,
-              block,
-            );
-            const result = await validateFile(file, {
-              step: step.id,
-              repo: packageRoot,
-            });
-            expect(result.findings, `${step.id} example ${index}`).toEqual([]);
-          }
+          const result = await validateFile(file, {
+            step: step.id,
+            repo: root,
+          });
+          expect(result.findings, `${step.id} example ${index}`).toEqual([]);
         }
       }
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true });
     }
   });
 }

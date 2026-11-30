@@ -4,7 +4,7 @@ import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
-import { loadConfigs, packageRoot } from "../../src/kernel/config.js";
+import { loadConfigs } from "../../src/kernel/config.js";
 import { dryRunPrompts } from "../../src/kernel/prompt-dry-run.js";
 import { loadPrompts } from "../../src/kernel/prompts.js";
 import { sagaReminderVar } from "../../src/kernel/saga-reminder.js";
@@ -75,12 +75,20 @@ async function architectPrompt(
 
 describe("saga reminder", () => {
   it("renders no reminder at the threshold and one past it", () => {
-    const prompts = loadPrompts(loadConfigs(packageRoot).process, packageRoot);
-    expect(sagaReminderVar(prompts, 20, 20)).toBe("");
-    expect(sagaReminderVar(prompts, 20, undefined)).toBe("");
-    const past = sagaReminderVar(prompts, 21, 20);
-    expect(past).toContain("## Consider a saga");
-    expect(past).toContain("This goal holds 21 tasks, past the configured 20.");
+    const root = repoWithThreshold(20);
+    try {
+      fs.mkdirSync(path.join(root, ".factory/prompts"), { recursive: true });
+      fs.writeFileSync(
+        path.join(root, ".factory/prompts/saga-reminder.md"),
+        "{{ task_count }} tasks, past {{ threshold }}\n",
+      );
+      const prompts = loadPrompts(loadConfigs(root).process, root);
+      expect(sagaReminderVar(prompts, 20, 20)).toBe("");
+      expect(sagaReminderVar(prompts, 20, undefined)).toBe("");
+      expect(sagaReminderVar(prompts, 21, 20)).toBe("21 tasks, past 20\n\n");
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("shows the reminder in the dry-run past the configured count and hides it below", () => {

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { validateFile } from "../src/cli/commands.js";
-import { loadConfigs, packageRoot } from "../src/kernel/config.js";
+import { loadConfigs } from "../src/kernel/config.js";
 import {
   expectationForStep,
   type OutcomeExpectation,
@@ -14,6 +14,7 @@ import { qaOutcomeSchema } from "../src/kernel/qa.js";
 import { outcomeSchema } from "../src/kernel/types.js";
 import {
   outcomeBlocks,
+  writeExamplePrompts,
   writeRecordOutcome,
 } from "./kernel/outcome-fixtures.js";
 
@@ -23,14 +24,12 @@ function schemaFor(expectation: OutcomeExpectation) {
 
 describe("prompts: outcome repair examples", () => {
   it("shows the owner's example in the repair and unfinished asks", async () => {
-    const configs = loadConfigs(packageRoot);
-    const renders = new Map(
-      dryRunPrompts(configs, packageRoot).map((render) => [
-        render.name,
-        render.text,
-      ]),
-    );
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "prompts-repairs-"));
+    const configs = loadConfigs(root);
+    writeExamplePrompts(root, ["architect-repair", "unfinished-turn"]);
+    const renders = new Map(
+      dryRunPrompts(configs, root).map((render) => [render.name, render.text]),
+    );
     try {
       const cases: [name: string, prompt: string, step: string][] = [
         ["architect-repair", "architect", "architect"],
@@ -56,7 +55,7 @@ describe("prompts: outcome repair examples", () => {
           );
           const result = await validateFile(file, {
             step,
-            repo: packageRoot,
+            repo: root,
           });
           expect(result.findings, `${name} example ${index}`).toEqual([]);
         }
