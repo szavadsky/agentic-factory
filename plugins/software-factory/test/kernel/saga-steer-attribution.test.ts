@@ -255,4 +255,36 @@ describe("steer attribution edges", () => {
       cleanupFlowRepo(ctx.repo);
     }
   }, 60_000);
+
+  it("names both attributed epics in each epic PM's steer turn", async () => {
+    const ctx = await makeCtx(2);
+    try {
+      const prompts = new Map<string, string>();
+      scriptPm(ctx, "goal", { route: "architect", epics: ["beta", "alpha"] });
+      for (const epic of ["alpha", "beta"]) {
+        const handler: FakeTurnHandler = (req, turnedCtx) => {
+          prompts.set(epic, req.prompt);
+          turnedCtx.writeOutcome(
+            outcome({
+              summary: `${epic} routes the shared steer`,
+              steerRoutes: [{ steer: S3, route: "architect" }],
+            }),
+          );
+          return fakeTurnResult(req);
+        };
+        ctx.harness.script(handler, {
+          when: (req) =>
+            pmScopeOf(req) === epic && req.prompt.includes(S3_TEXT),
+        });
+      }
+      await runTop(ctx);
+      for (const epic of ["alpha", "beta"]) {
+        const prompt = prompts.get(epic);
+        if (prompt === undefined) throw new Error(`no ${epic} PM turn`);
+        expect(prompt).toContain("[epics: alpha, beta]");
+      }
+    } finally {
+      cleanupFlowRepo(ctx.repo);
+    }
+  }, 60_000);
 });
