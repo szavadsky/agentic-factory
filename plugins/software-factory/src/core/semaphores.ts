@@ -11,6 +11,14 @@ interface Waiter {
   resolve: (release: Release) => void;
 }
 
+/** Why a queued `acquire` was dropped: the caller's signal aborted while it waited. */
+export class AcquireAborted extends Error {
+  constructor() {
+    super("semaphore wait aborted");
+    this.name = "AcquireAborted";
+  }
+}
+
 export class Semaphores {
   private readonly max = new Map<string, number>();
   private readonly inUse = new Map<string, number>();
@@ -55,14 +63,34 @@ export class Semaphores {
    * Waits for every distinct name to have a free count, then takes them
    * together. A name repeated in `names` costs one count, so a holder that
    * reaches one semaphore through its step, subscription and harness still
-   * takes a single count.
+   * takes a single count. An aborted `signal` drops a queued wait, rejecting
+   * with `AcquireAborted`; a grant already made is the caller's to release.
    */
-  public acquire(names: readonly string[]): Promise<Release> {
+  public acquire(
+    names: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<Release> {
     const distinct = this.distinct(names);
+    if (signal?.aborted) return Promise.reject(new AcquireAborted());
     const release = this.take(distinct);
     if (release !== undefined) return Promise.resolve(release);
-    return new Promise((resolve) => {
-      this.waiting.push({ names: distinct, resolve });
+    return new Promise((resolve, reject) => {
+      const waiter: Waiter = {
+        names: distinct,
+        resolve: (granted) => {
+          signal?.removeEventListener("abort", onAbort);
+          resolve(granted);
+        },
+      };
+      const onAbort = (): void => {
+        const at = this.waiting.indexOf(waiter);
+        if (at < 0) return;
+        this.waiting.splice(at, 1);
+        reject(new AcquireAborted());
+        this.pump();
+      };
+      signal?.addEventListener("abort", onAbort, { once: true });
+      this.waiting.push(waiter);
     });
   }
 

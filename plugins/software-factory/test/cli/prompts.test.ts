@@ -89,6 +89,7 @@ const CONFIGURED_PROMPTS = [
   "subarchitect",
   "subarchitect-agent",
   "subarchitect-host",
+  "tester",
   "unfinished-turn",
 ];
 

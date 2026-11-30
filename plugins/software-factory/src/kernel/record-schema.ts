@@ -214,6 +214,7 @@ const rawStepRecordSchema = z
     cicdPipeline: cicdPipelineSchema.optional(),
     outcome: recordedOutcomeSchema.optional(),
     slowFastMode: slowFastModeSchema.optional(),
+    skipped: z.literal(true).optional(),
     ok: z.boolean().optional(),
     cause: causeSchema.optional(),
     startedAt: z.string(),

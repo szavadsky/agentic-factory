@@ -299,7 +299,7 @@ async function prepareRun(
   try {
     if (refusal !== undefined && override !== undefined)
       await recordPinOverride(store, refusal, override);
-    await recordSlowFastMode(store, setup.configs.run);
+    const slowFastMode = await recordSlowFastMode(store, setup.configs.run);
     const harnesses = await buildHarnesses(opts, setup, sessions.dir);
     const checked = await preflight({
       configs: setup.configs,
@@ -321,6 +321,7 @@ async function prepareRun(
       uninstall,
       lock,
       closeRunLog,
+      slowFastMode,
     };
   } catch (err) {
     closeRunLog();

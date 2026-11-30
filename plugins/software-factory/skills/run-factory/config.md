@@ -165,6 +165,7 @@ boundary:                        # kernel turns outside any task flow
   plancheck: { prompt: plan-checker, alias: plan-checker, deliverable: "plan verdict" }
   pm: { prompt: pm, alias: pm, deliverable: "task files" }
   steward: { prompt: steward, alias: steward, deliverable: "merge resolution" }
+  tester: { prompt: tester, alias: pm, deliverable: "slow-tier concerns" }
 architecture:                    # plan review, before the PM derives tasks
   planReview: { prompt: review-architect, deliverable: "plan-review findings" }
   reviewers: [plan-reviewer]

@@ -23,7 +23,8 @@ export function wallTimeoutStop(wallMs: number): Stop {
  * Runs one harness turn under the request's wall bound. When the bound fires
  * the harness child is aborted so it cannot write past the bound, and the race
  * resolves with the synthesized timeout carrying any usage and attempts
- * streamed before it. A turn that resolves first is never aborted.
+ * streamed before it. A caller's `signal` aborts the same way and resolves
+ * `cancelled`. A turn that resolves first is never aborted.
  */
 export async function turnWithTimeout(
   harness: Harness,
@@ -53,11 +54,11 @@ export async function turnWithTimeout(
     },
   };
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeoutPromise = new Promise<TurnResult>((resolve) => {
-    timer = setTimeout(() => {
+  let onCallerAbort: (() => void) | undefined;
+  const endedEarly = new Promise<TurnResult>((resolve) => {
+    const end = (stop: Stop): void => {
       settled = true;
       controller.abort();
-      const stop = wallTimeoutStop(wallMs);
       const usage = activeUsage ?? zeroUsage();
       const attempts = [...streamedAttempts];
       if (activeUsage !== undefined && reportsUsage(activeUsage)) {
@@ -71,12 +72,20 @@ export async function turnWithTimeout(
         model: activeModel,
         attempts,
       });
-    }, wallMs);
+    };
+    timer = setTimeout(() => end(wallTimeoutStop(wallMs)), wallMs);
+    const caller = request.signal;
+    if (caller === undefined) return;
+    onCallerAbort = () => end({ kind: "cancelled" });
+    if (caller.aborted) onCallerAbort();
+    else caller.addEventListener("abort", onCallerAbort, { once: true });
   });
   try {
-    return await Promise.race([harness.turn(req), timeoutPromise]);
+    return await Promise.race([harness.turn(req), endedEarly]);
   } finally {
     settled = true;
     if (timer) clearTimeout(timer);
+    if (onCallerAbort)
+      request.signal?.removeEventListener("abort", onCallerAbort);
   }
 }

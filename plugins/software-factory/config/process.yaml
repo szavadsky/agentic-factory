@@ -181,6 +181,9 @@ boundary:
   plancheck: { prompt: plan-checker, alias: plan-checker, deliverable: "plan verdict" }
   pm: { prompt: pm, alias: pm, deliverable: "task files" }
   steward: { prompt: steward, alias: steward, deliverable: merge resolution }
+  # Runs beside the iteration loop when the launch's slow/fast mode is not `off` and slow work
+  # (a slow-tier gate or a `slow.prompt`) is configured.
+  tester: { prompt: tester, alias: pm, deliverable: slow-tier concerns }
 # Plan review is the architecture flow: one fresh read-only review turn per
 # reviewer alias, then, when technical concerns exist and the policy allows it,
 # one architect turn on them. Both complete before the PM derives tasks.

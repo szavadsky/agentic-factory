@@ -83,6 +83,7 @@ const ROLE_EXPECTATIONS: [string, OutcomeExpectation][] = [
   ["pack-preparer", "any"],
   ["scout", "any"],
   ["steward", "any"],
+  ["tester", "any"],
   ["delivery-repair", "any"],
   ["unfinished-turn", "any"],
   ["rescue-turn", "any"],

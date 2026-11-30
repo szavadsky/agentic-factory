@@ -94,6 +94,31 @@ export function judgedTree(
 }
 
 /**
+ * The latest tester run that finished green on `tree` over exactly the slow
+ * gates `slowIds` names. A fast-tier or baseline verdict never speaks for the
+ * slow tier, and a run another gate set judged is a different verdict.
+ */
+export function judgedTesterChecks(
+  records: readonly StepRecord[],
+  tree: string,
+  slowIds: ReadonlySet<string>,
+): StepRecord | undefined {
+  return latest(
+    records.filter(
+      (record) =>
+        record.step === "tester" &&
+        record.actor === "script" &&
+        record.tree === tree &&
+        record.ok === true &&
+        record.skipped !== true &&
+        record.checks !== undefined &&
+        record.checks.length === slowIds.size &&
+        record.checks.every((check) => slowIds.has(check.name)),
+    ),
+  );
+}
+
+/**
  * The latest green task-checks run for `slug`/`tree`. The key is the tree, not
  * the commit: the squash commit always differs from the task tip. Only a green
  * verdict is reused — a red one re-runs because the empty-fix deferral reads

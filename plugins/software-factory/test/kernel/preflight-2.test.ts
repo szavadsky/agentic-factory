@@ -184,9 +184,13 @@ function registerPreFlightPart11(): void {
   it("requires only the aliases process config names, not role names", async () => {
     const f = await fixture();
     try {
-      // The PM and front boundaries name `escalation`; the role names `pm` and
-      // `front` are not required, so removing them changes nothing.
+      // The PM, tester and front boundaries name `escalation`; the role names
+      // `pm` and `front` are not required, so removing them changes nothing.
       f.configs.process.boundary.pm = { prompt: "pm", alias: "escalation" };
+      f.configs.process.boundary.tester = {
+        prompt: "tester",
+        alias: "escalation",
+      };
       f.configs.process.boundary.front = {
         prompt: "front",
         alias: "escalation",

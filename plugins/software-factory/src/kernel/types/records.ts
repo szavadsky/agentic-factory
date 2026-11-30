@@ -155,6 +155,8 @@ export interface StepRecord {
   cause?: Cause;
   /** The `slow-fast-mode` record only: the mode this launch resolved. */
   slowFastMode?: SlowFastMode;
+  /** The `tester` record only: the launch ended before the tester finished. */
+  skipped?: true;
   startedAt: string;
   endedAt?: string;
 }
@@ -260,6 +262,8 @@ export interface RecordEnd {
   cause?: Cause;
   /** The `slow-fast-mode` record only: the mode this launch resolved. */
   slowFastMode?: SlowFastMode;
+  /** The `tester` record only: the launch ended before the tester finished. */
+  skipped?: true;
 }
 
 /** Handle for an in-flight turn; the directory exists but has no end. */

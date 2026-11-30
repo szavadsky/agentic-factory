@@ -220,6 +220,7 @@
         "test/kernel/tasks-unreadable.test.ts",
         "test/kernel/tasks.test.ts",
         "test/kernel/test-runtimes.test.ts",
+        "test/kernel/tester.test.ts",
         "test/kernel/tier-fallback-assess-first.test.ts",
         "test/kernel/tmp-headroom.test.ts",
         "test/kernel/validate-cmd.test.ts",

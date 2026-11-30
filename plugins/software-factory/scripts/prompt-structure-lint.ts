@@ -36,6 +36,7 @@ export const ROLE_BYTE_BUDGETS: Readonly<Record<string, number>> = {
   reviewer: 11500,
   scout: 4000,
   steward: 4900,
+  tester: 4000,
   subarchitect: 12000,
   "subarchitect-host": 2000,
 };

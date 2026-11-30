@@ -142,6 +142,10 @@ export const PROMPT_COMPOSITIONS: readonly PromptComposition[] = [
     ],
   },
   {
+    prompt: "tester",
+    partials: ["`calibration`", "`outcome`"],
+  },
+  {
     prompt: "plan-checker",
     partials: ["`calibration`", "`outcome`"],
   },

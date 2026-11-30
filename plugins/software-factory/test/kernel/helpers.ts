@@ -77,6 +77,7 @@ export const TEST_BOUNDARY: Record<BoundaryStep, TurnSpec> = {
     alias: "steward",
     deliverable: "merge resolution",
   },
+  tester: { prompt: "tester", alias: "pm", deliverable: "slow-tier concerns" },
 };
 
 /** The architecture flow the direct-runtime fixtures run. */

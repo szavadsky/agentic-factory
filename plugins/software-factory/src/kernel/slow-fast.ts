@@ -59,3 +59,15 @@ export function fastTierOnly(runtime: KernelRuntime): {
   const gates = resolveGates(runtime.store.goalDir, runtime.configs.repo.gates);
   return { only: new Set(fastGates(gates).map((gate) => gate.id)) };
 }
+
+/** `runGates` options selecting only the slow tier. */
+export function slowTierOnly(runtime: KernelRuntime): {
+  only: ReadonlySet<string>;
+} {
+  const gates = resolveGates(runtime.store.goalDir, runtime.configs.repo.gates);
+  return {
+    only: new Set(
+      gates.filter((gate) => gate.tier === "slow").map((gate) => gate.id),
+    ),
+  };
+}
