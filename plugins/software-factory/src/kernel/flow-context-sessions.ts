@@ -196,9 +196,9 @@ export async function deciderSession(
 }
 
 /** Why this target cannot resume the session, or undefined when it can. */
-async function resumeBlocker(
+export async function resumeBlocker(
   runtime: KernelRuntime,
-  target: TurnTarget,
+  target: Pick<TurnTarget, "harness" | "model">,
   session: SessionRef,
   worktree: string,
 ): Promise<string | undefined> {
@@ -229,7 +229,9 @@ async function resumeBlocker(
 }
 
 /** A failed capability probe reads as "cannot resume", never as a throw. */
-async function probeCaps(target: TurnTarget): Promise<Caps | undefined> {
+async function probeCaps(
+  target: Pick<TurnTarget, "harness" | "model">,
+): Promise<Caps | undefined> {
   try {
     return await target.harness.caps(target.model);
   } catch {

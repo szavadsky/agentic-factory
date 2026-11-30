@@ -2,7 +2,7 @@
 
 import { statusSource, writeStatus } from "../status.js";
 import type { KernelRuntime } from "../types.js";
-import type { AgentTurnResult, AgentTurnSpec } from "./types.js";
+import { finalizeTurn } from "./price.js";
 import {
   assessTurn,
   repairLoop,
@@ -10,7 +10,7 @@ import {
   retryOverflow,
   startTurnState,
 } from "./turn.js";
-import { finalizeTurn } from "./price.js";
+import type { AgentTurnResult, AgentTurnSpec } from "./types.js";
 
 export async function runAgentTurn(
   runtime: KernelRuntime,
