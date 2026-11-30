@@ -2,7 +2,7 @@
 
 import { type RunLockHandle } from "../cli/lock.js";
 import { type DrainController } from "./signals.js";
-import type { KernelRuntime } from "./types.js";
+import type { KernelRuntime, SlowFastMode } from "./types.js";
 
 export interface LaunchSetup {
   repoRoot: string;
@@ -18,6 +18,8 @@ export interface PreparedLaunch {
   signals: DrainController;
   uninstall: (() => void) | undefined;
   lock: RunLockHandle;
+  /** This launch's resolved slow/fast mode; `off` starts no tester. */
+  slowFastMode: SlowFastMode;
   /** Stops copying console lines into this launch's file. */
   closeRunLog: () => void;
 }

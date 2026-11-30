@@ -1,0 +1,191 @@
+import { describe, expect, it } from "bun:test";
+import fs from "node:fs";
+import path from "node:path";
+import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import { runDispatch } from "../../src/kernel/dispatch.js";
+import { collectSteerRoutes } from "../../src/kernel/mailbox.js";
+import {
+  cleanup,
+  makeGoal,
+  outcome as goalOutcome,
+  type E2EGoal,
+} from "./e2e-helpers.js";
+import { task } from "./helpers.js";
+import { makeRuntime, outcome, writeTask } from "./s2-helpers.js";
+import {
+  approver,
+  implementer,
+  writeHold,
+  writePlan,
+} from "./steer-helpers.js";
+import {
+  gatesYaml,
+  harnessHolding,
+  launchWith,
+  recordsOf,
+  runYaml,
+  until,
+} from "./tester-helpers.js";
+
+const TESTER_CONCERNS = [
+  { kind: "risk", calibration: "architect", text: "e2e flakes on retry" },
+  {
+    kind: "debt",
+    calibration: "fyi",
+    text: "no coverage of export",
+    evidence: "src/export.ts",
+  },
+];
+
+const testerDone = async (goal: E2EGoal) =>
+  (await recordsOf(goal)).filter(
+    (r) => r.step === "tester" && r.actor === "script" && r.endedAt,
+  );
+
+function inboxFiles(goal: E2EGoal): string[] {
+  const dir = path.join(goal.goalDir, "mailbox/inbox");
+  return fs.existsSync(dir) ? fs.readdirSync(dir).sort() : [];
+}
+
+/** Scripts the tester to answer `concerns` on its first turn only. */
+function scriptTester(harness: FakeHarness, concerns: unknown[]): void {
+  let answered = false;
+  harness.script(
+    (req, ctx) => {
+      ctx.writeOutcome(goalOutcome({ concerns: answered ? [] : concerns }));
+      answered = true;
+      return fakeTurnResult(req);
+    },
+    { when: (req) => req.prompt.includes("You are the tester") },
+  );
+}
+
+describe("tester concerns routed as a steer", () => {
+  it("posts one steer naming every concern id that the next dispatch's PM turn routes", async () => {
+    const goal = makeGoal({
+      runYaml: runYaml("steer", "run the e2e suite"),
+      repoYaml: gatesYaml("{ id: fast, command: 'true' }"),
+    });
+    try {
+      const first = harnessHolding(() =>
+        until(async () => (await testerDone(goal)).length === 1),
+      );
+      scriptTester(first, TESTER_CONCERNS);
+      await launchWith(goal, first);
+
+      const files = inboxFiles(goal);
+      expect(files).toHaveLength(1);
+      const file = files[0] ?? "";
+      const steerId = file.replace(/\.md$/, "");
+      const text = fs.readFileSync(
+        path.join(goal.goalDir, "mailbox/inbox", files[0]!),
+        "utf8",
+      );
+      const turn = (await recordsOf(goal)).find(
+        (r) => r.step === "tester" && r.actor === "agent",
+      );
+      const ids = (turn?.outcome?.concerns ?? []).map((c) => c.id ?? "");
+      expect(ids).toHaveLength(2);
+      for (const id of ids) expect(text).toContain(id);
+      expect(text).toContain("e2e flakes on retry");
+      expect(text).toContain("src/export.ts");
+
+      // The steer waited with no iteration open; the next dispatch's PM turn answers it.
+      const next = new FakeHarness({ id: "fake" });
+      const runtime = await makeRuntime(goal.repo, "demo", { fake: next });
+      writePlan(runtime);
+      await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
+      let pmPrompt = "";
+      next.script(
+        (req, ctx) => {
+          pmPrompt = req.prompt;
+          writeHold(runtime, steerId, []);
+          ctx.writeOutcome(
+            outcome({
+              summary: "tester concerns routed",
+              steerRoutes: [{ steer: steerId, route: "architect" }],
+            }),
+          );
+          return fakeTurnResult(req);
+        },
+        { when: (req) => req.prompt.includes(steerId) },
+      );
+      next.script(implementer("alpha.txt"));
+      next.script(approver("alpha is correct"));
+      await runDispatch(runtime, { iteration: 1 });
+      for (const id of ids) expect(pmPrompt).toContain(id);
+      expect(pmPrompt).toContain("e2e flakes on retry");
+      expect(
+        collectSteerRoutes(await runtime.store.listRecords()).get(steerId)
+          ?.route,
+      ).toBe("architect");
+    } finally {
+      cleanup(goal);
+    }
+  }, 90_000);
+
+  it("posts no steer when the tester raises no concern", async () => {
+    const goal = makeGoal({
+      runYaml: runYaml("steer", "run the e2e suite"),
+      repoYaml: gatesYaml("{ id: fast, command: 'true' }"),
+    });
+    try {
+      const harness = harnessHolding(() =>
+        until(async () => (await testerDone(goal)).length === 1),
+      );
+      scriptTester(harness, []);
+      await launchWith(goal, harness);
+      expect(inboxFiles(goal)).toEqual([]);
+    } finally {
+      cleanup(goal);
+    }
+  }, 60_000);
+
+  it("posts no steer under mode separate", async () => {
+    const goal = makeGoal({
+      runYaml: runYaml("separate", "run the e2e suite"),
+      repoYaml: gatesYaml("{ id: fast, command: 'true' }"),
+    });
+    try {
+      const harness = harnessHolding(() =>
+        until(async () => (await testerDone(goal)).length === 1),
+      );
+      scriptTester(harness, TESTER_CONCERNS);
+      await launchWith(goal, harness);
+      expect(inboxFiles(goal)).toEqual([]);
+    } finally {
+      cleanup(goal);
+    }
+  }, 60_000);
+
+  it("posts nothing from a tester killed at drain", async () => {
+    const goal = makeGoal({
+      runYaml: runYaml("steer", "run the e2e suite"),
+      repoYaml: gatesYaml("{ id: fast, command: 'true' }"),
+    });
+    try {
+      let testerStarted = () => {};
+      const started = new Promise<void>((resolve) => {
+        testerStarted = resolve;
+      });
+      const harness = harnessHolding(() => started);
+      harness.script(
+        async (req, ctx) => {
+          testerStarted();
+          await new Promise<void>((resolve) =>
+            req.signal?.addEventListener("abort", () => resolve(), {
+              once: true,
+            }),
+          );
+          ctx.writeOutcome(goalOutcome({ concerns: TESTER_CONCERNS }));
+          return fakeTurnResult(req);
+        },
+        { when: (req) => req.prompt.includes("You are the tester") },
+      );
+      await launchWith(goal, harness);
+      expect(inboxFiles(goal)).toEqual([]);
+    } finally {
+      cleanup(goal);
+    }
+  }, 60_000);
+});

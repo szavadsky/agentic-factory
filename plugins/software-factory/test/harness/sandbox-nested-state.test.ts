@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import stateDirsTable from "../../config/acpx-state-dirs.json";
+import { agentStateTable } from "../../src/harness/acpx/sandbox.js";
 import { makeTmp } from "../helpers/tmp.js";
 import type { RouteSpec, ScenarioResult } from "./nested-state-scenario.js";
 
@@ -53,7 +53,7 @@ describe("acpx nested agent state dirs", () => {
     async () => {
       const root = makeTmp("sandbox-nested-state-");
       try {
-        const [key, tableDirs] = Object.entries(stateDirsTable)[0]!;
+        const [key, tableDirs] = Object.entries(agentStateTable())[0]!;
         const specs: RouteSpec[] = [
           {
             label: "positional",

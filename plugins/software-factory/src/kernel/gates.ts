@@ -3,7 +3,7 @@ import type { Finding } from "../core/checks/findings.js";
 import type { CheckAttribution, CheckResult } from "../core/checks/types.js";
 import { fingerprintText } from "../core/fingerprint.js";
 import type { ProcessResult } from "../core/proc.js";
-import type { Semaphores } from "../core/semaphores.js";
+import { AcquireAborted, type Semaphores } from "../core/semaphores.js";
 import {
   GATE_TIMEOUT_SEC,
   gateTimeoutSec,
@@ -138,9 +138,10 @@ export async function runDeclaredGate(
   cwd: string,
   gate: GateConfig,
   semaphores?: Semaphores,
+  signal?: AbortSignal,
 ): Promise<DeclaredGateRun> {
   const names = gate.semaphores ?? [];
-  const release = await semaphores?.acquire(names);
+  const release = await semaphores?.acquire(names, signal);
   try {
     const env = gateCpusEnv(names, semaphores);
     return await runGateUnheld(cwd, gate, env);
@@ -270,7 +271,7 @@ async function runGateUnheld(
 export async function runGates(
   runtime: KernelRuntime,
   cwd: string,
-  opts: { only?: ReadonlySet<string> } = {},
+  opts: { only?: ReadonlySet<string>; signal?: AbortSignal } = {},
 ): Promise<CheckResult[]> {
   const results: CheckResult[] = [];
   const only = opts.only;
@@ -284,12 +285,19 @@ export async function runGates(
       ? declared
       : declared.filter((gate) => only.has(gate.id));
   for (const gate of gates) {
-    const { check } = await runDeclaredGate(
-      cwd,
-      gate,
-      semaphoresFor(runtime.configs),
-    );
-    results.push(check);
+    if (opts.signal?.aborted) break;
+    try {
+      const { check } = await runDeclaredGate(
+        cwd,
+        gate,
+        semaphoresFor(runtime.configs),
+        opts.signal,
+      );
+      results.push(check);
+    } catch (error) {
+      if (error instanceof AcquireAborted) break;
+      throw error;
+    }
   }
   return results;
 }

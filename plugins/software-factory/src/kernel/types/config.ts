@@ -33,6 +33,9 @@ export interface GateRegex {
   severity?: FindingSeverity;
 }
 
+/** How a launch treats the slow gate tier: skip it, steer toward it, or give it its own agent. */
+export type SlowFastMode = "off" | "steer" | "separate";
+
 /** One repo gate command and the shared resources it needs to itself. */
 export interface GateConfig {
   id: string;
@@ -67,6 +70,10 @@ export interface GateConfig {
    * false gates the tree.
    */
   advisory?: boolean;
+  /** Absent is `fast`; a `slow` gate never runs on task checks, merge checks or baseline. */
+  tier?: "fast" | "slow";
+  /** One line naming what this gate checks, for the slow-tier overlay prompt. */
+  describe?: string;
 }
 
 /**
@@ -327,6 +334,16 @@ export interface RunConfig {
   onInfra?: "stop" | "wait-and-retry";
   /** Optional stop-file path override; defaults to `<goalDir>/STOP`. */
   stopFile?: string;
+  /**
+   * Slow/fast gate mode per launch: one mode is fixed, a list rotates so each
+   * launch takes the entry after the last recorded one. Absent reads as `off`.
+   */
+  slowFastGate?: {
+    mode: SlowFastMode | SlowFastMode[];
+    slow?: { prompt?: string };
+    /** Iterations a tester concern may hold non-fix work in `separate`; absent reads as 3. */
+    maxSeparateIterations?: number;
+  };
 }
 
 /** Absolute paths of the three layers, for findings that must name the file. */

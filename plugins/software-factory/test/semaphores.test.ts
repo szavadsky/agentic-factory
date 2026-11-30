@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { Semaphores } from "../src/core/semaphores.js";
+import { AcquireAborted, Semaphores } from "../src/core/semaphores.js";
 
 const tick = (): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, 5));
@@ -103,5 +103,21 @@ describe("named counting semaphores", () => {
     expect(() => new Semaphores([{ name: "zero", max: 0 }])).toThrow(
       'semaphore "zero" needs a positive integer max',
     );
+  });
+
+  it("drops an aborted queued wait without taking a count, and lets the next waiter pass", async () => {
+    const semaphores = new Semaphores([{ name: "one", max: 1 }]);
+    const held = await semaphores.acquire(["one"]);
+    const abort = new AbortController();
+    const dropped = semaphores.acquire(["one"], abort.signal);
+    const next = semaphores.acquire(["one"]);
+    abort.abort();
+    await expect(dropped).rejects.toBeInstanceOf(AcquireAborted);
+    held();
+    (await next)();
+    expect(semaphores.held("one")).toBe(0);
+    await expect(
+      semaphores.acquire(["one"], abort.signal),
+    ).rejects.toBeInstanceOf(AcquireAborted);
   });
 });

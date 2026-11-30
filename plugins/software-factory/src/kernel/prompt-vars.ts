@@ -1,6 +1,5 @@
 import fs from "node:fs";
 import path from "node:path";
-import { packageRoot } from "./config.js";
 import {
   type PromptVariable,
   PROMPT_VARIABLES,
@@ -143,6 +142,10 @@ export const PROMPT_COMPOSITIONS: readonly PromptComposition[] = [
     ],
   },
   {
+    prompt: "tester",
+    partials: ["`calibration`", "`outcome`"],
+  },
+  {
     prompt: "plan-checker",
     partials: ["`calibration`", "`outcome`"],
   },
@@ -201,11 +204,6 @@ export function renderPromptVariables(): string {
     sections.push(pageSections.join("\n\n"));
   }
   return `${sections.join("\n\n")}\n`;
-}
-
-/** The reference file the tests compare against the render. */
-export function variablesDocPath(): string {
-  return path.join(packageRoot, "prompts", "VARIABLES.md");
 }
 
 /** Writes the rendered reference and returns its absolute path. */

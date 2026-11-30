@@ -148,6 +148,7 @@ export type {
   ProcessConfig,
   RepoConfig,
   RunConfig,
+  SlowFastMode,
 } from "./types/config.js";
 export type {
   GoalRepoSet,

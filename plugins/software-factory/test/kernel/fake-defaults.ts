@@ -27,6 +27,7 @@ const BACKGROUND_STEPS = new Set([
   "digest",
   "infra",
   "scout",
+  "tester",
 ]);
 
 const planCheckFallback: FakeTurnHandler = (req, ctx) => {
@@ -73,6 +74,11 @@ const scoutFallback: FakeTurnHandler = (req, ctx) => {
   return fakeTurnResult(req);
 };
 
+const testerFallback: FakeTurnHandler = (req, ctx) => {
+  ctx.writeOutcome({ ...EMPTY, summary: "tester done" });
+  return fakeTurnResult(req);
+};
+
 const qaFallback: FakeTurnHandler = (req, ctx) => {
   ctx.writeOutcome({
     ...EMPTY,
@@ -108,6 +114,7 @@ export function scriptKernelRoleFallbacks(harness: FakeHarness): void {
   // before the architect; tests focused on other turns still run those steps.
   background(harness, "infra", infraFallback);
   background(harness, "scout", scoutFallback);
+  background(harness, "tester", testerFallback);
   // The default development flow includes QA. A test that wants QA findings
   // binds its own handler for the step, which wins over this fallback.
   background(harness, "qa", qaFallback);

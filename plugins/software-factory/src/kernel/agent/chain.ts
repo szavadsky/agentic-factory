@@ -174,9 +174,8 @@ function goalCheckoutAddDirs(
   runtime: KernelRuntime,
   cwd: string,
 ): string[] | undefined {
-  if (path.resolve(cwd) !== path.resolve(runtime.paths.goalCheckout)) {
+  if (path.resolve(cwd) !== path.resolve(runtime.paths.goalCheckout))
     return undefined;
-  }
   const goalDir = path.resolve(runtime.store.goalDir);
   const rel = path.relative(path.resolve(cwd), goalDir);
   return rel !== "" && (rel.startsWith("..") || path.isAbsolute(rel))
@@ -216,6 +215,7 @@ async function runChainTier(
     opaque: turnOpaque(tier.opaque, spec.opaque),
     pool: tierPool(runtime, tier, call),
     ...(spec.onLive ? { onLive: spec.onLive } : {}),
+    ...(spec.signal ? { signal: spec.signal } : {}),
   });
 }
 

@@ -20,6 +20,7 @@ import {
   scanInbox,
 } from "./mailbox.js";
 import { runSteerPm, steerScopeGroups } from "./pm.js";
+import { syncSeparateHolds } from "./separate-hold.js";
 import type { ArtifactStore, State, StepRecord, TaskFile } from "./types.js";
 
 function claimSteers(state: DispatchState, steers: Steer[]): Steer[] {
@@ -41,6 +42,11 @@ export async function reloadHolds(
 ): Promise<string | undefined> {
   try {
     const tasks = await state.runtime.store.listTasks();
+    await syncSeparateHolds(state.runtime, {
+      iteration: state.iteration,
+      tasks,
+      records: await state.runtime.store.listRecords(),
+    });
     state.holds = (
       await readHolds(state.runtime.store, {
         knownSlugs: tasks.map((task) => task.slug),
@@ -175,6 +181,24 @@ export async function pollSteers(
       steerTurn: false,
       error: watchError,
     };
+  }
+  // A tester concern, a task added mid-hold or a resolution changes which
+  // tasks the separate holds cover; the pass reads them before it admits work.
+  if (
+    await syncSeparateHolds(state.runtime, {
+      iteration: state.iteration,
+      tasks,
+      records: [...records],
+    })
+  ) {
+    const holdError = await reloadHolds(state, "separate holds");
+    if (holdError) {
+      return {
+        hold: activeHolds(state.holds, new Set(), new Set()),
+        steerTurn: false,
+        error: holdError,
+      };
+    }
   }
   // A steer whose route is committed stays in the inbox until its consumer
   // answers it; this poll answers the ones whose answer exists now instead of

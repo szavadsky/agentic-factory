@@ -8,7 +8,8 @@ import type { DispatchResult, DispatchState } from "./dispatch-types.js";
 import { readHolds } from "./mailbox.js";
 import type { PriceTable } from "./pricing.js";
 import { pricedRecord } from "./pricing.js";
-import type { Cause, StepRecord } from "./types.js";
+import { syncSeparateHolds } from "./separate-hold.js";
+import type { Cause, StepRecord, TaskFile } from "./types.js";
 
 /** The plan-check PM's unfixed findings, once, as the summary cause. */
 export function planCheckCause(state: DispatchState): Cause | undefined {
@@ -71,11 +72,20 @@ export function iterationSpend(
 /** The initial holds; a read failure refuses the whole iteration. */
 export async function readInitialHolds(
   state: DispatchState,
-  knownSlugs: string[],
+  tasks: TaskFile[],
   initialRecords: StepRecord[],
 ): Promise<DispatchResult | undefined> {
   try {
-    state.holds = (await readHolds(state.runtime.store, { knownSlugs })).holds;
+    await syncSeparateHolds(state.runtime, {
+      iteration: state.iteration,
+      tasks,
+      records: initialRecords,
+    });
+    state.holds = (
+      await readHolds(state.runtime.store, {
+        knownSlugs: tasks.map((task) => task.slug),
+      })
+    ).holds;
     return undefined;
   } catch (err) {
     // A hold file that cannot be read decides what may merge, so nothing is

@@ -6,7 +6,6 @@ import { git } from "../../src/core/git/exec.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { formatCause } from "../../src/kernel/cause.js";
-import { packageRoot } from "../../src/kernel/config.js";
 import {
   checkSpikeReport,
   spikeFinding,
@@ -98,7 +97,7 @@ describe("checkSpikeReport", () => {
     try {
       const base = (await git(repo.dir, ["rev-parse", "HEAD"])).stdout.trim();
       const prompts = loadPromptLibrary({
-        builtinDir: path.join(packageRoot, "prompts"),
+        builtinDir: makeTmp("factory-spike-report-prompts-"),
         overrides: { "spike-report-gate": "{{ summary }}: custom instruction" },
       });
       const check = await checkSpikeReport(repo.dir, slug, base, prompts);

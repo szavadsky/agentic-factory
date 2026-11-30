@@ -11,7 +11,7 @@
     "test:gate": "bun scripts/run-tests.ts",
     "typecheck": "tsc --noEmit",
     "format": "biome format .",
-    "lint": "bun scripts/lint.ts && bun scripts/check-file-size.ts && bun scripts/real-names-gate.ts",
+    "lint": "bun scripts/lint.ts && bun scripts/check-file-size.ts && bun scripts/check-test-suites.ts && bun scripts/real-names-gate.ts",
     "schema-validation": "bun src/schema-check.ts"
   },
   "dependencies": {

@@ -75,6 +75,8 @@ export interface AgentTurnSpec {
    * ignores keys it does not know.
    */
   opaque?: unknown;
+  /** Aborts the turn: the harness child is killed and the turn ends `cancelled`. */
+  signal?: AbortSignal;
   /** Steerable harnesses only: the live children handle is passed through. */
   onLive?: (agents: LiveAgents) => void;
   /**

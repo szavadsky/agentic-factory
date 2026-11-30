@@ -115,3 +115,57 @@ describe("real-names gate name list", () => {
     }
   });
 });
+
+describe("real-names gate self-improve plugin", () => {
+  /** A package dir with the sibling self-improve plugin the gate also scans. */
+  function pluginFixture(plugin: Record<string, string>): string {
+    const root = makeTmp("real-names-plugin-");
+    const pkg = path.join(root, "software-factory");
+    makeFixture(pkg, {});
+    for (const [rel, content] of Object.entries(plugin)) {
+      const full = path.join(root, "self-improve", rel);
+      fs.mkdirSync(path.dirname(full), { recursive: true });
+      fs.writeFileSync(full, content);
+    }
+    return pkg;
+  }
+
+  const SKILL = "skills/run-self-improve/SKILL.md";
+
+  it("allows names and operator paths inside the skill's fences and harness names in prose", () => {
+    const pkg = pluginFixture({
+      "config/process.yaml": "flows: {}\n",
+      "prompts/assess-run.md": "Assess the run.\n",
+      [SKILL]:
+        "Works with realharness.\n```bash\ncd /home/me # realmodel\n```\n",
+    });
+    expect(runGate([pkg]).status).toBe(0);
+  });
+
+  it("flags a model name in a prompt, the process config or skill prose", () => {
+    for (const [rel, content] of [
+      ["prompts/assess-run.md", "Ask realmodel to assess.\n"],
+      ["config/process.yaml", "model: realmodel\n"],
+      [SKILL, "Use realmodel here.\n"],
+    ] as const) {
+      const run = runGate([pluginFixture({ [rel]: content })]);
+      expect(run.status, rel).toBe(1);
+      expect(run.out).toContain(`${rel}:1`);
+    }
+  });
+
+  it("flags an operator path in skill prose", () => {
+    const run = runGate([
+      pluginFixture({ [SKILL]: "Edit ~/.local/share/x first.\n" }),
+    ]);
+    expect(run.status).toBe(1);
+    expect(run.out).toContain(`${SKILL}:1`);
+  });
+
+  it("does not scan the run-config example tables", () => {
+    const pkg = pluginFixture({
+      "skills/run-self-improve/run-config-example.md": "realmodel\n",
+    });
+    expect(runGate([pkg]).status).toBe(0);
+  });
+});

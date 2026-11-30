@@ -18,6 +18,7 @@ import {
 } from "./gates.js";
 import { adjudicateInfraChecks, rerunGateSubset } from "./infra-verdict.js";
 import { isTimeoutGate, markInfraGates } from "./infra-gates.js";
+import { fastTierOnly } from "./slow-fast.js";
 import { appendPark, finishChecks, scriptMeta, startChecks } from "./record.js";
 import { checkSpikeReport } from "./spike-report.js";
 import type { Cause, KernelRuntime, StepRecord, TaskFile } from "./types.js";
@@ -133,7 +134,7 @@ export async function runTaskGates(
   const reused = judgedTaskChecks(prior, meta.slug, tree, preexisting);
   let checks = reused
     ? (reused.checks ?? []).filter((check) => check.name !== CLEANLINESS_CHECK)
-    : await runGates(runtime, gateCwd);
+    : await runGates(runtime, gateCwd, fastTierOnly(runtime));
   if (!reused) markInfraGates(checks);
   checks = await taskChecksWithCleanliness(runtime, task, worktree, checks);
   if (reused) {

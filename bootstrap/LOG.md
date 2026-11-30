@@ -1071,3 +1071,11 @@ Fix (operator, journaled): dropped `limits.concurrency` from self-live.yaml and 
 
 Quota state at check: antigravity exhausted till 2026-12-03 (self-live implementer + plan-reviewer primaries and escalation fallback skip cleanly to fallbacks); opencode-free till 11-30 02:11Z (self-live qa/plan-checker primaries briefly on fallback). Static check only (no live model calls); leg probing is launch preflight's job.
 
+## 2026-11-30 — gates-fastslow i1: exit 3 (iteration-limit), landed 7
+
+Run: pin e99f370c8140, self-parallel.yaml. 5.3h, ~170 records. Bootstrap clean, PM scoped 11 tasks, DAG unfolded as designed (roots → tester-agent → routes → promote → adopt). Merged 7: test-policy-lint, test-policy-cleanup, test-suites, slow-fast-config, tester-agent, tester-steer-route, tester-separate-route. Spike test-cache-spike finished (turbo selected, wireit/nx rejected). Pending 3 (adopt, promote, overlay-land amend), parks 1 (qa-slow-overlay), 17 open debt carried into i2. Fast suite 31-65s vs 150s cap. Legs matched config; agy pool skipped (dead till 12-03), opencode-free back 02:11Z.
+
+Parks, all recovered or queued: test-suites review-rejected (second-lander orphan, amend merged); slow-fast-config + qa-slow-overlay refused (Anthropic reasoning_extraction filter). Refusal root cause (operator debt DEBT-1, for batched between-launch repair): flow-result.ts parks unconditionally on stop.kind=refusal — instance 1 parked completed QA work on a refused 0-token recovery request, instance 2 parked on a first-request refusal with no fallback tried. Fix: discriminate provider request-error vs content refusal, retry/fallback before parking, link turn attempts in park record.
+
+Landing: factory/gates-fastslow (9d8110d1) into factory-v3 clean (e43d72ec). Gates: 2928 tests 0 fail (545s), typecheck + lint clean.
+

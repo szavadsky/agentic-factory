@@ -46,6 +46,7 @@ import { scriptMeta } from "./record.js";
 import { recoverLaunch } from "./recovery.js";
 import { installRunLogTee, openRunLog } from "./run-log.js";
 import { createLaunchSessions } from "./sessions.js";
+import { recordSlowFastMode } from "./slow-fast.js";
 import { createDrainController, type DrainController } from "./signals.js";
 import { createArtifactStore } from "./store-backend.js";
 import type { KernelRuntime, RepoConfig } from "./types.js";
@@ -298,6 +299,7 @@ async function prepareRun(
   try {
     if (refusal !== undefined && override !== undefined)
       await recordPinOverride(store, refusal, override);
+    const slowFastMode = await recordSlowFastMode(store, setup.configs.run);
     const harnesses = await buildHarnesses(opts, setup, sessions.dir);
     const checked = await preflight({
       configs: setup.configs,
@@ -319,6 +321,7 @@ async function prepareRun(
       uninstall,
       lock,
       closeRunLog,
+      slowFastMode,
     };
   } catch (err) {
     closeRunLog();
