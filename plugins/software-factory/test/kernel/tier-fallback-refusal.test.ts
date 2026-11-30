@@ -219,7 +219,7 @@ function registerRefusalFallbackPart5(): void {
 }
 
 function registerRefusalDropsSession(): void {
-  it("drops the session on a same-harness refusal fallback", async () => {
+  it("drops the session and falls back after the retry is refused", async () => {
     const t = await tierRuntime({
       harness: "a",
       model: "ma",
@@ -239,8 +239,9 @@ function registerRefusalDropsSession(): void {
         fs.writeFileSync(path.join(req.cwd, "edited.txt"), "edited\n");
         return fakeTurnResult(req, refusal());
       });
+      t.a.scriptResult(refusal());
       t.a.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "delivered after resume ask" }));
+        ctx.writeOutcome(outcome({ summary: "delivered on ma2" }));
         return fakeTurnResult(req);
       });
 
@@ -253,9 +254,12 @@ function registerRefusalDropsSession(): void {
         session,
       });
 
+      expect(t.a.calls).toHaveLength(3);
       expect(t.a.calls[0]?.session?.id).toBe("prior-session");
       expect(t.a.calls[1]?.session).toBeUndefined();
       expect(t.a.calls[1]?.prompt).toContain(RESUME_ASK);
+      expect(t.a.calls[2]?.session).toBeUndefined();
+      expect(t.a.calls[2]?.model).toEqual({ id: "ma2" });
     } finally {
       cleanupFlowRepo(t.repo);
     }
@@ -278,6 +282,7 @@ function registerRefusalDropsSession(): void {
         retentionTier: "short",
         compacted: false,
       };
+      t.a.scriptResult(refusal());
       t.a.scriptResult(refusal());
       t.b.script((req, ctx) => {
         ctx.writeOutcome(outcome({ summary: "delivered on b" }));
@@ -392,6 +397,7 @@ function registerLatchedSessionSkip(): void {
       const target = resolveTurn(t.runtime, "implementer", "implementer");
       latchFailedTier(t.runtime, target.tiers[1]!);
       t.a.scriptResult(refusal());
+      t.a.scriptResult(refusal());
       t.b.script((req, ctx) => {
         ctx.writeOutcome(outcome({ summary: "delivered on b" }));
         return fakeTurnResult(req);
@@ -406,8 +412,9 @@ function registerLatchedSessionSkip(): void {
         session: priorSession(t.repo.dir),
       });
 
-      expect(t.a.calls).toHaveLength(1);
+      expect(t.a.calls).toHaveLength(2);
       expect(t.a.calls[0]?.session?.id).toBe("prior-session");
+      expect(t.a.calls[1]?.session).toBeUndefined();
       expect(t.b.calls).toHaveLength(1);
       expect(t.b.calls[0]?.session).toBeUndefined();
     } finally {
@@ -425,10 +432,7 @@ function registerLatchedSessionSkip(): void {
       const target = resolveTurn(t.runtime, "implementer", "implementer");
       latchFailedTier(t.runtime, target.tiers[1]!);
       t.a.scriptResult(refusal());
-      t.a.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "must not run" }));
-        return fakeTurnResult(req);
-      });
+      t.a.scriptResult(refusal());
 
       const result = await runAgentTurn(t.runtime, {
         target,
@@ -439,8 +443,9 @@ function registerLatchedSessionSkip(): void {
         session: priorSession(t.repo.dir),
       });
 
-      expect(t.a.calls).toHaveLength(1);
+      expect(t.a.calls).toHaveLength(2);
       expect(t.a.calls[0]?.session?.id).toBe("prior-session");
+      expect(t.a.calls[1]?.session).toBeUndefined();
       expect(result.record.stop).toEqual(refusal().stop);
     } finally {
       cleanupFlowRepo(t.repo);

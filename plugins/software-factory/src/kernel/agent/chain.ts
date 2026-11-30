@@ -1,7 +1,6 @@
 /** Pack measurement, fallback chains and opaque-turn delivery. */
 
 import path from "node:path";
-import { branchStatus } from "../../core/git/status.js";
 import type {
   PoolLatch,
   ServedUsage,
@@ -12,7 +11,7 @@ import type {
 } from "../../harness/types.js";
 import { portable } from "../../harness/types.js";
 import { addUsage, zeroUsage } from "../../harness/usage.js";
-import { latchFailedTier, resumeNote, tierPoolKey } from "../flow-context.js";
+import { latchFailedTier, tierPoolKey } from "../flow-context.js";
 import { hasStopFile } from "../launch-bounds.js";
 import {
   latchPool,
@@ -32,8 +31,15 @@ import {
   chainOutcome,
   latchedLegAction,
 } from "./chain-result.js";
+import { fallbackAsk, gitTreeState, worktreeEdited } from "./chain-resume.js";
 import { turnWithTimeout } from "./turn-timeout.js";
-import type { AgentTurnSpec, ChainResult, ChainState, Tier } from "./types.js";
+import type {
+  AgentTurnSpec,
+  ChainResult,
+  ChainState,
+  GitTreeState,
+  Tier,
+} from "./types.js";
 
 /**
  * Bound on the detector's one settle re-read of the outcome path: a tool
@@ -240,63 +246,6 @@ async function markTierQuota(
   });
 }
 
-/** The worktree's HEAD and porcelain status before the first tier call. */
-interface GitTreeState {
-  head: string;
-  status: string;
-}
-
-async function gitTreeState(cwd: string): Promise<GitTreeState | undefined> {
-  const state = await branchStatus(cwd);
-  if (state === undefined || state.head === "HEAD") return undefined;
-  return {
-    head: state.head,
-    status: state.entries
-      .map((e) =>
-        e.from === undefined
-          ? `${e.code} ${e.path}`
-          : `${e.code} ${e.from} -> ${e.path}`,
-      )
-      .join("\n"),
-  };
-}
-
-/**
- * Whether a fallback tier continues work: the chain starts on a dirty tree,
- * the tree changed since the chain started, or the branch already carries
- * commits past the turn's base. A later chain in the same turn (repair,
- * rescue, overflow retry) starts after the earlier chain's edits, so its
- * starting dirt is continued work too.
- */
-async function worktreeEdited(
-  cwd: string,
-  base: string | undefined,
-  start: GitTreeState | undefined,
-): Promise<boolean> {
-  if (start === undefined) return false;
-  if (start.status.trim() !== "") return true;
-  const current = await gitTreeState(cwd);
-  if (current === undefined) return false;
-  if (current.head !== start.head || current.status !== start.status)
-    return true;
-  return base !== undefined && current.head !== base;
-}
-
-/**
- * A fallback that continues edited work assesses the tree first. The note is
- * its own block so it never fuses with the ask's opening line; an ask that
- * already carries it (a relaunch) keeps its single copy.
- */
-function fallbackAsk(
-  prompts: KernelRuntime["prompts"],
-  ask: string,
-  edited: boolean,
-): string {
-  if (!edited) return ask;
-  const note = resumeNote(prompts, "fallback").trim();
-  return note !== "" && !ask.includes(note) ? `${note}\n\n${ask}` : ask;
-}
-
 /**
  * Settles a probe: a served one drops the latch from the store too, so the next
  * launch starts on a pool known to work; an inconclusive after a throw leaves
@@ -386,6 +335,45 @@ async function openChain(
   return { startState, tierAsk: fallbackAsk(runtime.prompts, ask, edited) };
 }
 
+/** A refusal of a resumed session retries the leg once, fresh with the resume fragment; a fresh-session refusal never does. */
+async function retryRefusedResume(
+  runtime: KernelRuntime,
+  spec: AgentTurnSpec,
+  tier: Tier,
+  ask: string,
+  resumed: SessionRef | undefined,
+  outcomePath: string,
+  timeouts: { idleMs: number; wallMs: number },
+  state: ChainState,
+  refused: TurnResult,
+): Promise<TurnResult> {
+  if (
+    refused.stop.kind !== "refusal" ||
+    resumed === undefined ||
+    !portable(
+      resumed.harness,
+      tier.harness.id,
+      runtime.configs.run.portability,
+    ) ||
+    hasStopFile(runtime)
+  )
+    return refused;
+  const call = takePoolCall(runtime.exhaustedPools, tierPoolKey(tier));
+  if (call.kind === "latched") return refused;
+  const retry = await runTierCall(
+    runtime,
+    spec,
+    tier,
+    call,
+    fallbackAsk(runtime.prompts, ask, true),
+    undefined,
+    outcomePath,
+    timeouts,
+  );
+  absorbChainCall(state, retry, tier.harness.id);
+  return retry;
+}
+
 /**
  * Walks the alias's tiers from `fromIndex`: one harness call per live tier,
  * each with its own model, effort and opaque config, advancing on
@@ -459,6 +447,17 @@ export async function callChain(
       timeouts,
     );
     absorbChainCall(state, result, tier.harness.id);
+    result = await retryRefusedResume(
+      runtime,
+      spec,
+      tier,
+      ask,
+      current,
+      outcomePath,
+      timeouts,
+      state,
+      result,
+    );
     // A content-triggered refusal can repeat when its session is resumed, so the next leg starts fresh; the fallback ask carries the resume fragment.
     current = result.stop.kind === "refusal" ? undefined : result.session;
     const continues =
