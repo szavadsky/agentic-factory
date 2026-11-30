@@ -7,6 +7,7 @@ import { pluginManifestProblems } from "./plugin-manifest.js";
 import { promptProblems } from "./prompt-lint.js";
 import { promptProseProblems } from "./prompt-prose-lint.js";
 import { shellLintProblems } from "./shell-lint.js";
+import { testPolicyProblems } from "./test-policy-lint.js";
 
 function resolveShellTreeRoot(pkgRoot: string): string {
   const configured = process.env.FACTORY_TREE_ROOT;
@@ -30,6 +31,7 @@ export function lintGateProblems(root: string): string[] {
     ...pluginManifestProblems(root),
     ...shellLintProblems(resolveShellTreeRoot(root)),
     ...checkDocLinks(root),
+    ...testPolicyProblems(root),
   ];
 }
 
