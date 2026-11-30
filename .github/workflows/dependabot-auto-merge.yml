@@ -1,9 +1,9 @@
 name: Dependabot auto-merge
 
-# Enables auto-merge on Dependabot PRs. GitHub merges only after every
-# required status check on main passes (see branch protection), so this
-# workflow never merges red code. It runs from the base branch and never
-# checks out PR code.
+# Approves and enables auto-merge on Dependabot PRs. GitHub merges only after
+# every required status check on main passes (see the ruleset on main), so this
+# workflow never merges red code. Every other PR needs a human approval. It
+# runs from the base branch and never checks out PR code.
 
 on: pull_request_target
 
@@ -17,6 +17,12 @@ jobs:
       contents: write
       pull-requests: write
     steps:
+      - name: Approve the update
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr review --approve "$PR_URL" --body "Dependabot update; the required checks gate the merge."
+
       - name: Enable auto-merge (squash, after required checks pass)
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
