@@ -33,7 +33,9 @@ export function configFilePaths(
   const root = path.resolve(repoRoot);
   return {
     repo: path.join(root, ".factory", "repo.yaml"),
-    processDefault: path.join(packageRoot, "config", "process.yaml"),
+    processDefault: opts.processDefaultPath
+      ? path.resolve(opts.processDefaultPath)
+      : path.join(packageRoot, "config", "process.yaml"),
     processOverride: path.join(root, ".factory", "process.yaml"),
     run: path.resolve(
       opts.runConfigPath ??

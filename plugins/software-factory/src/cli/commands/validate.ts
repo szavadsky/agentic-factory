@@ -77,11 +77,12 @@ function findRepoRoot(fromDir: string): string | null {
 function processForValidation(
   startDir: string,
   repoFallback?: string,
+  processDefaultPath?: string,
 ): ProcessConfig {
   const root =
     findRepoRoot(startDir) ??
     (repoFallback ? path.resolve(repoFallback) : process.cwd());
-  return loadConfigs(root).process;
+  return loadConfigs(root, { processDefaultPath }).process;
 }
 
 /**
@@ -246,14 +247,23 @@ async function outcomeResult(
       file: abs,
       text,
       kind: "outcome",
-      process: () => processForValidation(path.dirname(abs), opts.repo),
+      process: () =>
+        processForValidation(
+          path.dirname(abs),
+          opts.repo,
+          opts.processDefaultPath,
+        ),
       flows: false,
     });
     if (findings.length > 0) return { findings };
     const started = startedMeta(abs);
     const step = opts.step ?? started?.step;
     if (!step) return { findings, stepIndependent: true };
-    const process = processForValidation(path.dirname(abs), opts.repo);
+    const process = processForValidation(
+      path.dirname(abs),
+      opts.repo,
+      opts.processDefaultPath,
+    );
     const stepConfig = flowStepFor(step, process.flows);
     const outcome = parseOutcome(
       text,
@@ -422,7 +432,12 @@ export async function validateFile(
     file: abs,
     text,
     kind,
-    process: () => processForValidation(path.dirname(abs), opts.repo),
+    process: () =>
+      processForValidation(
+        path.dirname(abs),
+        opts.repo,
+        opts.processDefaultPath,
+      ),
     flows: true,
   });
   findings.push(

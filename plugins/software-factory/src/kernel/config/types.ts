@@ -15,6 +15,8 @@ export interface LoadConfigOptions {
   onInfra?: "stop" | "wait-and-retry";
   /** Explicit run-config path; defaults to <repo>/.factory/run.yaml. */
   runConfigPath?: string;
+  /** Process default file; defaults to the package's config/process.yaml. */
+  processDefaultPath?: string;
   /** Lenient load: strip unknown keys instead of failing (read-only tools). */
   lenient?: boolean;
 }
