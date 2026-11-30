@@ -6,8 +6,6 @@ import { MANIFEST } from "../../scripts/plugin-manifest.js";
 import { testPolicyProblems } from "../../scripts/test-policy-lint.js";
 import { makeTmp } from "../helpers/tmp.js";
 
-const PACKAGE_ROOT = path.resolve(import.meta.dir, "../..");
-
 let root: string;
 
 beforeEach(() => {
@@ -32,10 +30,6 @@ const text = fs.readFileSync(path.join(PACKAGE_ROOT, "prompts", "architect.md"),
 `;
 
 describe("testPolicyProblems", () => {
-  it("passes on head: every shipped-content reader is allowlisted", () => {
-    expect(testPolicyProblems(PACKAGE_ROOT)).toEqual([]);
-  });
-
   it("flags a test reading shipped prompts, config or repo.yaml", () => {
     write("test/a.test.ts", READS_SHIPPED_PROMPT);
     write(
@@ -96,18 +90,6 @@ fs.writeFileSync(path.join(tmp, ".factory/prompts"), "x");
     const problems = testPolicyProblems(root);
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain("test/a.test.ts:1");
-  });
-
-  it("exempts exact allowlisted paths and flags stale entries", () => {
-    write("test/a.test.ts", READS_SHIPPED_PROMPT);
-    write("test/clean.test.ts", "export {};\n");
-    write(
-      "config/test-policy-allowlist.json",
-      JSON.stringify(["test/a.test.ts", "test/clean.test.ts"]),
-    );
-    expect(testPolicyProblems(root)).toEqual([
-      'test policy lint: stale allowlist entry "test/clean.test.ts" in config/test-policy-allowlist.json',
-    ]);
   });
 
   it("flags a static import of a shipped config file", () => {

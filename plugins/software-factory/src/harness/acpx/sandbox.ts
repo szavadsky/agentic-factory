@@ -18,7 +18,8 @@ const STATE_DIRS_PATH = path.resolve(
 
 let cachedTable: Record<string, string[]> | undefined;
 
-function agentStateTable(): Record<string, string[]> {
+/** The state dirs each nested agent keeps under the operator's home, by command head. */
+export function agentStateTable(): Record<string, string[]> {
   if (!cachedTable) {
     cachedTable = JSON.parse(
       fs.readFileSync(STATE_DIRS_PATH, "utf8"),

@@ -37,26 +37,26 @@ async function capture(run: () => Promise<number>): Promise<RunResult> {
   }
 }
 
-let repoRoot: string;
+let repoDir: string;
 
 beforeAll(() => {
-  repoRoot = makeTmp("factory-records-cli-");
-  fs.mkdirSync(path.join(repoRoot, ".factory"), { recursive: true });
+  repoDir = makeTmp("factory-records-cli-");
+  fs.mkdirSync(path.join(repoDir, ".factory"), { recursive: true });
   // The fixture is a goal tree only; the repo points its artifact root at it.
   fs.writeFileSync(
-    path.join(repoRoot, ".factory", "repo.yaml"),
+    path.join(repoDir, ".factory", "repo.yaml"),
     yaml.stringify({ artifactRoot: FIXTURE_ROOT }),
     "utf8",
   );
 });
 
 afterAll(() => {
-  fs.rmSync(repoRoot, { recursive: true, force: true });
+  fs.rmSync(repoDir, { recursive: true, force: true });
 });
 
 function runRecords(args: string[] = [], goal = GOAL): Promise<RunResult> {
   return capture(() =>
-    dispatch(["records", "--repo", repoRoot, "--goal", goal, ...args]),
+    dispatch(["records", "--repo", repoDir, "--goal", goal, ...args]),
   );
 }
 
@@ -225,7 +225,7 @@ describe("factory records", () => {
 
   it("fails loudly on a missing goal, an unknown cause kind and a bad iteration", async () => {
     const noGoal = await capture(() =>
-      dispatch(["records", "--repo", repoRoot]),
+      dispatch(["records", "--repo", repoDir]),
     );
     expect(noGoal.code).toBe(1);
     expect(noGoal.err).toContain("records requires --goal <name>");

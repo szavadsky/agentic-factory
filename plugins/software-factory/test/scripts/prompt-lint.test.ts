@@ -73,7 +73,9 @@ describe("prompt lint checks", () => {
     write("prompts/beta.md", `## Instructions\n\n${SHARED_PARAGRAPH}\n`);
     reference("alpha", "beta");
 
-    const problems = promptProblems(root);
+    const problems = promptProblems(root).filter((problem) =>
+      problem.startsWith("prompt lint:"),
+    );
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain("duplicated paragraph across");
     expect(problems[0]).toContain("alpha.md");
@@ -87,7 +89,11 @@ describe("prompt lint checks", () => {
     );
     reference("alpha");
 
-    expect(promptProblems(root)).toEqual([]);
+    expect(
+      promptProblems(root).filter((problem) =>
+        problem.startsWith("prompt lint:"),
+      ),
+    ).toEqual([]);
   });
 });
 describe("prompt lint includes", () => {
@@ -145,7 +151,9 @@ describe("prompt lint similarity", () => {
     );
     reference("alpha", "beta");
 
-    const problems = promptProblems(root);
+    const problems = promptProblems(root).filter((problem) =>
+      problem.startsWith("prompt lint:"),
+    );
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain("duplicated paragraph across");
     expect(problems[0]).toContain("alpha.md");

@@ -1,16 +1,13 @@
 /**
  * Deterministic AST check rejecting test files that read shipped config or
  * prompt content (`config/`, `prompts/`, `.factory/repo.yaml`) to assert on it.
- * A test builds its own fixture instead. Current violators sit in a ratchet
- * allowlist of exact paths that only shrinks.
+ * A test builds its own fixture instead.
  */
 
 import fs from "node:fs";
 import path from "node:path";
 import type { Node } from "oxc-parser";
 import { lineOf, parseSource, textOf, type ParsedSource } from "./ast.js";
-
-const ALLOWLIST_REL = "config/test-policy-allowlist.json";
 
 /** Expressions that root a path at the shipped package or repo tree. */
 const SHIPPED_ROOT_NAME =
@@ -35,12 +32,6 @@ function collectTestFiles(dir: string): string[] {
     else if (entry.name.endsWith(".test.ts")) out.push(full);
   }
   return out.sort();
-}
-
-function loadPolicyAllowlist(root: string): string[] {
-  const file = path.join(root, ALLOWLIST_REL);
-  if (!fs.existsSync(file)) return [];
-  return JSON.parse(fs.readFileSync(file, "utf8")) as string[];
 }
 
 function stringArg(node: Node): string | null {
@@ -122,27 +113,16 @@ function shippedReads(root: string, file: string): number[] {
   return lines;
 }
 
-/** Test files under `test/` that assert on shipped content, minus the allowlist. */
+/** Test files under `test/` that assert on shipped content. */
 export function testPolicyProblems(root: string): string[] {
-  const allowlist = new Set(loadPolicyAllowlist(root));
-  const seen = new Set<string>();
   const problems: string[] = [];
   for (const file of collectTestFiles(path.join(root, "test"))) {
-    const rel = path.relative(root, file).split(path.sep).join("/");
     const lines = shippedReads(root, file);
     if (lines.length === 0) continue;
-    seen.add(rel);
-    if (allowlist.has(rel)) continue;
+    const rel = path.relative(root, file).split(path.sep).join("/");
     problems.push(
       `test policy lint: ${rel}:${lines[0]} reads shipped config or prompt content; build a fixture instead`,
     );
-  }
-  for (const entry of [...allowlist].sort()) {
-    if (!seen.has(entry)) {
-      problems.push(
-        `test policy lint: stale allowlist entry "${entry}" in ${ALLOWLIST_REL}`,
-      );
-    }
   }
   return problems;
 }

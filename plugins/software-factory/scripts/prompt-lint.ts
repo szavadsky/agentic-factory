@@ -1,4 +1,4 @@
-/** Prompt lint: dead fragments and paragraphs copied across templates. */
+/** Prompt lint: dead fragments, copied paragraphs and template structure. */
 
 import fs from "node:fs";
 import path from "node:path";
@@ -7,6 +7,7 @@ import {
   type PromptInventory,
   readPromptInventory,
 } from "./prompt-inventory.js";
+import { structureProblems } from "./prompt-structure-lint.js";
 import { walkFiles } from "../src/core/files.js";
 
 /** Shorter paragraphs are headings or list glue, not duplicated prose. */
@@ -215,5 +216,9 @@ export function promptProblems(root: string): string[] {
   } catch (error) {
     return [`prompt lint: ${(error as Error).message}`];
   }
-  return [...duplicateProblems(inventory), ...orphanProblems(root, inventory)];
+  return [
+    ...duplicateProblems(inventory),
+    ...structureProblems(inventory),
+    ...orphanProblems(root, inventory),
+  ];
 }

@@ -3,7 +3,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { dispatch } from "../../src/cli/dispatch.js";
 import { loadConfigs, resolveRoots } from "../../src/kernel/config.js";
-import { treeFile } from "../helpers/run-configs.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 let root: string;
@@ -170,20 +169,32 @@ describe("factory prompts records paths", () => {
     expect(gate.startsWith(`${root}/.factory/artifacts/`)).toBe(false);
   });
 
-  it("renders the self-improve assessor against the records root", async () => {
-    const pluginDir = treeFile("plugins/self-improve");
-    if (pluginDir === undefined)
-      throw new Error("tree carries no self-improve plugin");
+  it("renders a records-granted step against the records root", async () => {
     write(
       ".factory/process.yaml",
-      fs.readFileSync(path.join(pluginDir, "config/process.yaml"), "utf8"),
+      [
+        "recordsGrant: [assess]",
+        "architecture:",
+        "  flows:",
+        "    - when: [initial]",
+        "      steps:",
+        "        - id: architect",
+        "        - id: planreview",
+        "        - id: pm",
+        "    - when: [concerns, iteration-done, steer, relaunch]",
+        "      steps:",
+        "        - id: assess",
+        "          prompt: assess-run",
+        "          alias: assess",
+        '          deliverable: "previous-run assessment"',
+        "          preparesPack: true",
+        "        - id: architect",
+        "        - id: planreview",
+        "        - id: pm",
+        "",
+      ].join("\n"),
     );
-    for (const prompt of ["assess-run.md", "status-review.md"]) {
-      write(
-        `.factory/prompts/${prompt}`,
-        fs.readFileSync(path.join(pluginDir, "prompts", prompt), "utf8"),
-      );
-    }
+    write(".factory/prompts/assess-run.md", "- records: `{{records_dir}}`\n");
 
     const result = await runPrompts(["--dry-run", "--repo", root]);
 

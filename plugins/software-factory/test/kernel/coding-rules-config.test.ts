@@ -54,10 +54,10 @@ function tempRepo(): string {
   return makeTmp("coding-rules-config-");
 }
 
-function writeRepoYaml(repoRoot: string, codingRules: string): void {
-  fs.mkdirSync(path.join(repoRoot, ".factory"), { recursive: true });
+function writeRepoYaml(repoDir: string, codingRules: string): void {
+  fs.mkdirSync(path.join(repoDir, ".factory"), { recursive: true });
   fs.writeFileSync(
-    path.join(repoRoot, ".factory", "repo.yaml"),
+    path.join(repoDir, ".factory", "repo.yaml"),
     `baseBranch: main\ncodingRules: ${codingRules}\n`,
   );
 }
@@ -95,11 +95,11 @@ function codingRulesRenderTests(): void {
   });
 
   it("replaces the factory default with the repo rule file in both prompts", () => {
-    const repoRoot = tempRepo();
+    const repoDir = tempRepo();
     try {
-      fs.mkdirSync(path.join(repoRoot, "rules"), { recursive: true });
-      fs.writeFileSync(path.join(repoRoot, "rules", "custom.md"), CUSTOM_RULES);
-      const lib = loadPrompts(processConfig(), repoRoot, {
+      fs.mkdirSync(path.join(repoDir, "rules"), { recursive: true });
+      fs.writeFileSync(path.join(repoDir, "rules", "custom.md"), CUSTOM_RULES);
+      const lib = loadPrompts(processConfig(), repoDir, {
         run: {} as RunConfig,
         repo: {
           baseBranch: "main",
@@ -117,17 +117,17 @@ function codingRulesRenderTests(): void {
         expect(rendered).not.toContain(DEFAULT_RULE);
       }
     } finally {
-      fs.rmSync(repoRoot, { recursive: true, force: true });
+      fs.rmSync(repoDir, { recursive: true, force: true });
     }
   });
 }
 
 function codingRulesMissingTests(): void {
   it("throws when the named rule file does not exist", () => {
-    const repoRoot = tempRepo();
+    const repoDir = tempRepo();
     try {
       expect(() =>
-        loadPrompts(processConfig(), repoRoot, {
+        loadPrompts(processConfig(), repoDir, {
           run: {} as RunConfig,
           repo: {
             baseBranch: "main",
@@ -139,17 +139,17 @@ function codingRulesMissingTests(): void {
         }),
       ).toThrow("coding rules file not found");
     } finally {
-      fs.rmSync(repoRoot, { recursive: true, force: true });
+      fs.rmSync(repoDir, { recursive: true, force: true });
     }
   });
 
   it("is a config error when loadConfigs names a missing rule file", () => {
-    const repoRoot = tempRepo();
+    const repoDir = tempRepo();
     try {
-      writeRepoYaml(repoRoot, "missing-rules.md");
+      writeRepoYaml(repoDir, "missing-rules.md");
       let caught: unknown;
       try {
-        loadConfigs(repoRoot);
+        loadConfigs(repoDir);
       } catch (error) {
         caught = error;
       }
@@ -157,18 +157,18 @@ function codingRulesMissingTests(): void {
       expect((caught as ConfigError).report).toContain("codingRules");
       expect((caught as ConfigError).report).toContain("missing-rules.md");
     } finally {
-      fs.rmSync(repoRoot, { recursive: true, force: true });
+      fs.rmSync(repoDir, { recursive: true, force: true });
     }
   });
 
   it("loads a named rule file through loadConfigs and renders it", () => {
-    const repoRoot = tempRepo();
+    const repoDir = tempRepo();
     try {
-      fs.writeFileSync(path.join(repoRoot, "custom.md"), CUSTOM_RULES);
-      writeRepoYaml(repoRoot, "custom.md");
-      const configs = loadConfigs(repoRoot);
+      fs.writeFileSync(path.join(repoDir, "custom.md"), CUSTOM_RULES);
+      writeRepoYaml(repoDir, "custom.md");
+      const configs = loadConfigs(repoDir);
       expect(configs.repo.codingRules).toBe("custom.md");
-      const lib = loadPrompts(processConfig(), repoRoot, {
+      const lib = loadPrompts(processConfig(), repoDir, {
         run: {} as RunConfig,
         repo: configs.repo,
       });
@@ -179,7 +179,7 @@ function codingRulesMissingTests(): void {
         "CUSTOM REPO RULES ONE",
       );
     } finally {
-      fs.rmSync(repoRoot, { recursive: true, force: true });
+      fs.rmSync(repoDir, { recursive: true, force: true });
     }
   });
 }

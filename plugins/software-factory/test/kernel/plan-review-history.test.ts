@@ -4,9 +4,7 @@ import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
-import { loadConfigs, packageRoot } from "../../src/kernel/config.js";
 import { staleMergedFindings } from "../../src/kernel/pm.js";
-import { dryRunPrompts } from "../../src/kernel/prompt-dry-run.js";
 import { PLAN_RETURN_STEP } from "../../src/kernel/plan-review.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { simpleTask } from "./e2e-helpers.js";
@@ -21,7 +19,6 @@ import {
 
 describe("merged plan history", () => {
   mergedBulletFindingsTest();
-  mergedBulletRuleTest();
   mergedBulletReturnTest();
 });
 
@@ -53,34 +50,6 @@ function mergedBulletFindingsTest(): void {
           'merged task "epsilon" is still carried in full; collapse it to the one line `- epsilon — merged.` and keep its what and done-when in the records',
       },
     ]);
-  });
-}
-
-function mergedBulletRuleTest(): void {
-  it("carries the merged-work rule once from one fragment in the dry-run prompts", () => {
-    const root = makeTmp("factory-plan-history-");
-    try {
-      const renders = dryRunPrompts(loadConfigs(root), root);
-      const rule =
-        "A merged task's bullet is history: the plan carries open work only.";
-      const count = (text: string) => text.split(rule).length - 1;
-      for (const name of ["architect", "subarchitect", "review-architect"]) {
-        const text = renders.find((render) => render.name === name)?.text;
-        expect(text, `${name} renders`).toBeDefined();
-        expect(count(text!), `${name} carries the rule once`).toBe(1);
-      }
-      const owners = fs
-        .readdirSync(path.join(packageRoot, "prompts"))
-        .filter((file) => file.endsWith(".md"))
-        .filter((file) =>
-          fs
-            .readFileSync(path.join(packageRoot, "prompts", file), "utf8")
-            .includes(rule),
-        );
-      expect(owners).toEqual(["plan-history.md"]);
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true });
-    }
   });
 }
 

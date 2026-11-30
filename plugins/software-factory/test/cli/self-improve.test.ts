@@ -55,10 +55,6 @@ function fence(text: string, tag: string): string[] {
     .filter((line) => line.length > 0 && !line.startsWith("#"));
 }
 
-function stripFences(text: string): string {
-  return text.replace(/```[^\n]*\n[\s\S]*?```/g, "");
-}
-
 function skillText(): string {
   return fs.readFileSync(SKILL_FILE, "utf8");
 }
@@ -168,47 +164,6 @@ function surfaceTest(): void {
       expect(fs.existsSync(path.join(PLUGIN_DIR, file))).toBe(true);
     }
     expect(skill).toContain("assess-run");
-  });
-}
-
-/** Model and subscription names, read from the gate's own list. */
-function machinePattern(): RegExp {
-  const file = path.resolve(import.meta.dir, "../../config/real-names.json");
-  const raw = JSON.parse(fs.readFileSync(file, "utf8")) as {
-    models: string[];
-    providers: string[];
-    subscriptions: string[];
-  };
-  const names = [...raw.models, ...raw.providers, ...raw.subscriptions];
-  return new RegExp(
-    names.map((name) => `(?<![A-Za-z0-9])${name}(?![A-Za-z0-9])`).join("|"),
-    "i",
-  );
-}
-
-/** Absolute roots and named models are the operator's, never the plugin's. */
-function machineSpecificsTest(): void {
-  it("keeps machine specifics inside the skill's example fences", () => {
-    const skill = skillText();
-    const prose = stripFences(skill);
-    for (const marker of ["/home/", "~/.local", "worktreeRoot:"]) {
-      expect(prose).not.toContain(marker);
-    }
-    expect(prose).not.toMatch(machinePattern());
-    expect(fence(skill, "bash self-improve-example").join("\n")).toContain(
-      "$HOME",
-    );
-    expect(fence(skill, "yaml self-improve-run-example").join("\n")).toMatch(
-      /assess:/,
-    );
-    for (const file of [
-      "config/process.yaml",
-      "prompts/assess-run.md",
-      "prompts/status-review.md",
-    ]) {
-      const text = fs.readFileSync(path.join(PLUGIN_DIR, file), "utf8");
-      expect(text).not.toMatch(machinePattern());
-    }
   });
 }
 
@@ -331,7 +286,6 @@ async function runsRotatingFlows(): Promise<void> {
 describe("self-improve plugin", () => {
   installTest();
   surfaceTest();
-  machineSpecificsTest();
 });
 
 describe("self-improve flows", () => {

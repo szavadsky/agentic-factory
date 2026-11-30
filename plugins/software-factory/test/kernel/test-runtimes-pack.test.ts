@@ -5,7 +5,6 @@ import { makeTmp } from "../helpers/tmp.js";
 import type { CTRFReport } from "ctrf";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
-import { packageRoot } from "../../src/kernel/config.js";
 import {
   contextPackRelPath,
   PACK_SECTIONS,
@@ -14,14 +13,11 @@ import {
 } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runGates } from "../../src/kernel/gates.js";
-import { outcomeExampleVar } from "../../src/kernel/outcome-example.js";
 import { PACK_PREP_STEP } from "../../src/kernel/pack-prep.js";
-import { tierNamesVar } from "../../src/kernel/prompt-schema.js";
-import { loadPromptLibrary } from "../../src/kernel/prompts.js";
 import { finishChecks, startChecks } from "../../src/kernel/record.js";
 import { testRuntimeComparison } from "../../src/kernel/test-runtimes.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
-import { script, TEST_TASK_TYPES_VAR, task } from "./helpers.js";
+import { script, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -388,30 +384,4 @@ describe("boundary pack CTRF comparison", () => {
       cleanupFlowRepo(repo);
     }
   }, 60_000);
-
-  it("invites the architect to reduce test time on merit", () => {
-    const lib = loadPromptLibrary({
-      builtinDir: path.join(packageRoot, "prompts"),
-    });
-    const rendered = lib.render("architect", {
-      turn: "boundary",
-      iteration: "3",
-      intent_path: "/goal/intent.md",
-      plan_path: "/goal/plan.md",
-      checkout: "/worktrees/demo",
-      pack_path: "/goal/iterations/3/context-pack.md",
-      digest_path: "/goal/iterations/3/digest.md",
-      steers: "none",
-      outcome_path: "/goal/records/00042-i3-architect-r1/outcome.yaml",
-      validate_cmd: "bun /factory/bin/factory.ts validate",
-      outcome_schema: outcomeExampleVar("architect", "architect"),
-      task_types: TEST_TASK_TYPES_VAR,
-      tiers: tierNamesVar({ implementer: {}, escalation: {} }),
-      depth: "1",
-      saga_reminder: "",
-    });
-    expect(rendered).toContain(
-      "reduce test time while keeping tests on their merits",
-    );
-  });
 });
