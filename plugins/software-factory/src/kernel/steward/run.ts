@@ -24,6 +24,7 @@ import {
   stewardCandidates,
   stewardParks,
 } from "./candidates.js";
+import { baseConflictsOnOtherEpicWork } from "./cross-epic.js";
 
 /**
  * Steward-merge launch step: every conflict the wave left parked, including a
@@ -89,7 +90,10 @@ export async function runSteward(
   const unmerged = candidates.filter((candidate) =>
     result.unmerged.includes(candidate.slug),
   );
-  const crossEpic = candidatesSpanEpics(tasks, unmerged);
+  const crossEpic =
+    candidatesSpanEpics(tasks, unmerged) ||
+    (parallelArchitectFlows(runtime) &&
+      (await baseConflictsOnOtherEpicWork(runtime, tasks, state, unmerged)));
   const headStillRed =
     parallelArchitectFlows(runtime) &&
     result.cancelled !== true &&

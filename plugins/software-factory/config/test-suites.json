@@ -117,6 +117,7 @@
         "test/kernel/context-pack-fragments.test.ts",
         "test/kernel/context-pack.test.ts",
         "test/kernel/crash-summary.test.ts",
+        "test/kernel/cross-epic-conflict-paths.test.ts",
         "test/kernel/dag-late-step.test.ts",
         "test/kernel/dashboard-triage.test.ts",
         "test/kernel/dashboard.test.ts",
