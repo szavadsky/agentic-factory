@@ -70,7 +70,7 @@ gates:
       TMPDIR: .cache/gate  # this gate's own scratch root, never shared with another worktree
   - id: orchestration  # a slow suite: skipped by task checks, merge checks and baseline
     tier: slow
-    describe: "Kernel orchestration behaviour: steering, resume, flow and plan execution, saga hold-back, dispatch, tiers, agent turns and delivery, project-manager reconciliation."
+    describe: "Kernel orchestration behaviour: resume, flow and plan execution, saga hold-back, dispatch, tiers, agent turns and delivery, project-manager reconciliation."
     command: cd plugins/software-factory && bun scripts/run-tests-cached.ts --suite orchestration
     env:
       TMPDIR: .cache/gate  # this gate's own scratch root, never shared with another worktree
@@ -81,7 +81,7 @@ gates:
       noise: *testNoise
   - id: state-and-integration  # a slow suite: skipped by task checks, merge checks and baseline
     tier: slow
-    describe: "Kernel state and integration behaviour: record and store backends, merge and landing, base and gate handling, containment, boundaries, preflight, metrics and the long scenarios."
+    describe: "Kernel state and integration behaviour: record and store backends, merge and landing, base and gate handling, containment, boundaries, preflight, metrics, steering and the long scenarios."
     command: cd plugins/software-factory && bun scripts/run-tests-cached.ts --suite state-and-integration
     env:
       TMPDIR: .cache/gate  # this gate's own scratch root, never shared with another worktree
