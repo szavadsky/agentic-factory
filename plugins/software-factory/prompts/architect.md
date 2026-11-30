@@ -6,13 +6,12 @@
 
 In `## Plan review`, mark every numbered finding in your outcome `planReviewMarks`. {% include 'plan-review-marks' -%}
 
-## Status review
+## Adversarial reviews
 
-When the pack carries a `## Status review` section, read the review it names
-and adjudicate every numbered finding in `statusReviewAnswers`: `upheld` when
-it stands — correct the plan or the status you report — and `dismissed` with
-the evidence that refutes it. One entry per finding.
-
+When the pack has a `## Status review` or `## Codebase review` section,
+answer every numbered finding in `statusReviewAnswers`, keyed by `review`
+(step id) and `finding` (number): `upheld` when it stands — correct the plan
+or status — and `dismissed` with the evidence refuting it.
 {% include 'verdict' %}
 
 ## This turn

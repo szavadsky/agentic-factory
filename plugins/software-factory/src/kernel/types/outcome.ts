@@ -209,6 +209,14 @@ export const planReviewMarkSchema = z.object({
 });
 export type PlanReviewMark = z.infer<typeof planReviewMarkSchema>;
 
+/**
+ * The adversarial review steps a flow may run before the architect. An
+ * answer names its review's step id, so two reviews can both number their
+ * findings from 1.
+ */
+export const REVIEW_STEP_IDS = ["statusreview", "codebasereview"] as const;
+export type ReviewStepId = (typeof REVIEW_STEP_IDS)[number];
+
 /** Categories of goal-branch CI/CD problems a dev turn can raise. */
 export const cicdConcernKindSchema = z.preprocess(
   (val) => (val === "too slow" || val === "slow" ? "too-slow" : val),
@@ -245,10 +253,14 @@ export const devPipelineOutcomeSchema = z.enum(DEV_PIPELINE_OUTCOMES);
 export type DevPipelineOutcome = z.infer<typeof devPipelineOutcomeSchema>;
 
 /**
- * One architect adjudication of an adversarial status-review finding: the
- * finding's 1-based number, whether it stands, and the evidence that decides it.
+ * One architect adjudication of an adversarial review finding: the review step
+ * that made it, the finding's 1-based number within that review, whether it
+ * stands, and the evidence that decides it.
  */
 const statusReviewAnswerSchema = z.object({
+  review: z
+    .enum(REVIEW_STEP_IDS)
+    .describe("the review step that made the finding"),
   finding: z.number().int().positive(),
   adjudication: z
     .enum(["upheld", "dismissed"])
@@ -412,7 +424,7 @@ export const outcomeSchema = z.object({
     .array(statusReviewAnswerSchema)
     .optional()
     .describe(
-      "architect step only: one adjudication per adversarial status-review finding",
+      "architect step only: one adjudication per numbered finding of each adversarial review, keyed by review step id and finding number",
     ),
   cicdConcern: cicdConcernSchema
     .optional()

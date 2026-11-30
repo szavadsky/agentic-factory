@@ -159,6 +159,7 @@ function surfaceTest(): void {
       "config/process.yaml",
       "prompts/assess-run.md",
       "prompts/status-review.md",
+      "prompts/codebase-review.md",
     ]) {
       expect(skill).toContain(file);
       expect(fs.existsSync(path.join(PLUGIN_DIR, file))).toBe(true);
@@ -203,13 +204,21 @@ function overlayTest(): void {
           "planreview",
           "pm",
         ]);
-        expect(stepIds(architectureFlowForReason(process, reason, 3))).toEqual([
+        const odd = architectureFlowForReason(process, reason, 3);
+        expect(stepIds(odd)).toEqual([
           "assess",
           "statusreview",
+          "codebasereview",
           "architect",
           "planreview",
           "pm",
         ]);
+        expect(
+          odd.steps.find((step) => step.id === "statusreview"),
+        ).toMatchObject({ prompt: "status-review", alias: "architect" });
+        expect(
+          odd.steps.find((step) => step.id === "codebasereview"),
+        ).toMatchObject({ prompt: "codebase-review", alias: "architect" });
       }
     } finally {
       repo.cleanup();
@@ -237,6 +246,7 @@ async function runsRotatingFlows(): Promise<void> {
   const seen: LaunchVisibility = {
     assessmentInPack: new Map(),
     statusReviewInPack: new Map(),
+    codebaseReviewInPack: new Map(),
   };
   try {
     writeLaunchRepo(repo);
@@ -320,6 +330,7 @@ function flowSteps(started: Started[], iteration: number): string[] {
   const flow = new Set([
     "assess",
     "statusreview",
+    "codebasereview",
     "architect",
     "planreview",
     "pm",
@@ -343,6 +354,12 @@ function architectOf(started: Started[], iteration: number): Started {
 function recordedOutcome(recordsDir: string, record: Started): unknown {
   return yaml.parse(
     fs.readFileSync(path.join(recordsDir, record.dir, "outcome.yaml"), "utf8"),
+  );
+}
+
+function recordedEnd(recordsDir: string, record: Started): unknown {
+  return yaml.parse(
+    fs.readFileSync(path.join(recordsDir, record.dir, "end.yaml"), "utf8"),
   );
 }
 
@@ -391,8 +408,8 @@ function assertAssessmentTurn(
 
 /**
  * The initial flow runs alone; the even iteration keeps the architect's status
- * ownership; the odd iteration reviews it first and the architect answers every
- * number the review delivered.
+ * ownership; the odd iteration runs both adversarial reviews and the architect
+ * answers every number they delivered, repairing a missed answer.
  */
 function assertFlowRotation(
   goalDir: string,
@@ -404,40 +421,69 @@ function assertFlowRotation(
   expect(initial).toContain("architect");
   expect(initial).not.toContain("assess");
   expect(initial).not.toContain("statusreview");
+  expect(initial).not.toContain("codebasereview");
 
   const even = flowSteps(started, 2);
   expect(even).toContain("assess");
   expect(even).not.toContain("statusreview");
+  expect(even).not.toContain("codebasereview");
 
   const odd = flowSteps(started, 3);
-  expect(odd).toContain("assess");
-  expect(odd).toContain("statusreview");
-  expect(odd.indexOf("statusreview")).toBeGreaterThan(odd.indexOf("assess"));
-  expect(odd.indexOf("statusreview")).toBeLessThan(odd.indexOf("architect"));
+  const order = ["assess", "statusreview", "codebasereview", "architect"];
+  expect(odd.filter((step) => order.includes(step))).toEqual(order);
+  expect(odd.indexOf("codebasereview")).toBeLessThan(odd.indexOf("architect"));
 
   expect(seen.statusReviewInPack.get(2)).toBe(false);
+  expect(seen.codebaseReviewInPack.get(2)).toBe(false);
   expect(seen.statusReviewInPack.get(3)).toBe(true);
-  const review = path.join(goalDir, "iterations/3/status-review.md");
-  const reviewText = fs.readFileSync(review, "utf8");
-  const findings = reviewText
-    .split("\n")
-    .filter((line) => /^\d+\.\s/.test(line));
-  expect(findings.length).toBeGreaterThan(0);
-  expect(fs.readFileSync(packFile(goalDir, 3), "utf8")).toContain(
-    `- status review: ${review}`,
-  );
+  expect(seen.codebaseReviewInPack.get(3)).toBe(true);
+
+  const findingsOf = (file: string): number[] =>
+    fs
+      .readFileSync(file, "utf8")
+      .split("\n")
+      .filter((line) => /^\d+\.\s/.test(line))
+      .map((line) => Number(/^(\d+)\./.exec(line)![1]));
+  const statusReview = path.join(goalDir, "iterations/3/status-review.md");
+  const codebaseReview = path.join(goalDir, "iterations/3/codebase-review.md");
+  expect(findingsOf(statusReview)).toEqual([1]);
+  expect(findingsOf(codebaseReview)).toEqual([1]);
+  const pack = fs.readFileSync(packFile(goalDir, 3), "utf8");
+  expect(pack).toContain(`- status review: ${statusReview}`);
+  expect(pack).toContain(`- codebase review: ${codebaseReview}`);
 
   const answers = (
     recordedOutcome(recordsDir, architectOf(started, 3)) as {
-      statusReviewAnswers?: { finding: number; adjudication: string }[];
+      statusReviewAnswers?: {
+        review: string;
+        finding: number;
+        adjudication: string;
+        answer: string;
+      }[];
     }
   ).statusReviewAnswers;
-  expect(answers?.map((answer) => answer.finding)).toEqual(
-    findings.map((_line, index) => index + 1),
+  expect(answers).toEqual([
+    {
+      review: "statusreview",
+      finding: 1,
+      adjudication: "upheld",
+      answer: expect.any(String),
+    },
+    {
+      review: "codebasereview",
+      finding: 1,
+      adjudication: "dismissed",
+      answer: expect.any(String),
+    },
+  ]);
+  const end = recordedEnd(recordsDir, architectOf(started, 3)) as {
+    repairFindings?: string[];
+    repairFindingsResolved?: boolean;
+  };
+  expect(end.repairFindings?.join("\n")).toContain(
+    "codebasereview finding 1 is unanswered",
   );
-  expect(answers?.map((answer) => answer.adjudication)).toEqual(
-    findings.map((_line, index) => (index % 2 === 0 ? "upheld" : "dismissed")),
-  );
+  expect(end.repairFindingsResolved).toBe(true);
   expect(
     (
       recordedOutcome(recordsDir, architectOf(started, 2)) as Record<

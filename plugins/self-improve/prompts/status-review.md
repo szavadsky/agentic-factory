@@ -18,14 +18,14 @@ You are the adversarial status reviewer: a separate architect-level agent in the
 
 ## Produce
 
-- The review, at most 60 lines, at `status-review.md` beside the context pack: `iterations/{{iteration}}/status-review.md` in the goal directory.
+- The review, at most 60 lines, at `status-review.md` beside the context pack (`iterations/{{iteration}}/` in the goal directory); name its absolute path in the pack pointer.
 - The review's sections:
   - `## Checked`: the claims you tested, one line each, with the record or plan path that carries it.
   - `## Findings`: numbered `1.`, `2.` — each names the claim, the path that states it, the record that contradicts it, and what that record shows. A claim no record supports is a finding, not a discount.
   - `## Held`: claims you could not disprove, one line each, with what would settle them; `none` when every claim held.
 - With no findings, `## Findings` holds `none` and `## Checked` lists what held.
 - Append to `{{pack_path}}` a `## Status review` section: one line `- status review: <path> — <one-line headline>`. Append nothing else; the pack is the script's document.
-- The architect answers every numbered finding in its outcome's `statusReviewAnswers`; write each finding so one line of evidence can uphold or dismiss it.
+- The architect answers every numbered finding in its outcome's `statusReviewAnswers`, each keyed `review: statusreview` with that finding's number; write each finding so one line of evidence can uphold or dismiss it.
 
 ## Rules
 

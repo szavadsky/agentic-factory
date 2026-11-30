@@ -12,6 +12,7 @@ import type { PlanFile } from "./plan-file.js";
 import type { PlanSnapshot } from "./pm.js";
 import type {
   ArchitectReason,
+  ArchitectureFlow,
   GoalDecision,
   KernelRuntime,
   Outcome,
@@ -65,6 +66,8 @@ export interface ArchitectTurnResult {
 export interface ConsultContext {
   runtime: KernelRuntime;
   opts: BoundaryOptions;
+  /** The flow this consult selected, which names the steps before the architect. */
+  flow?: ArchitectureFlow;
   tasks: TaskFile[];
   records: StepRecord[];
   state: State;

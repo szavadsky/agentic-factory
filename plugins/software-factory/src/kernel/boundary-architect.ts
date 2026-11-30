@@ -38,6 +38,7 @@ import { architectIntentStatusFindings } from "./intent-slugs.js";
 import { formatSteers } from "./mailbox.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
 import { snapshotPlans } from "./pm.js";
+import { reviewAnswerFindings } from "./review-coverage.js";
 import { sagaReminderVar } from "./saga-reminder.js";
 import { MAIN_ARCHITECT } from "./tasks.js";
 import { DEFAULT_HIERARCHY_DEPTH } from "./types.js";
@@ -104,6 +105,17 @@ async function architectTurn(
             checkout: context.runtime.paths.goalCheckout,
             checkDone: true,
           })),
+          ...(context.packRel
+            ? reviewAnswerFindings({
+                packPath: context.runtime.store.pathOf({
+                  area: "goal",
+                  rel: context.packRel,
+                }),
+                goalDir: context.runtime.store.pathOf({ area: "goal" }),
+                steps: context.flow?.steps ?? [],
+                outcome,
+              })
+            : []),
         ],
         session,
         settle: async (_record, outcome, live) => {

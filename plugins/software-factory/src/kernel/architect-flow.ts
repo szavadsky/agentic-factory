@@ -311,6 +311,7 @@ export async function runArchitectureFlow(
   context: ConsultContext,
 ): Promise<BoundaryResult> {
   const flow = architectureFlowFor(context);
+  context.flow = flow;
   const lastSharing = flow.steps.findLast((step) => step.session)?.id;
   context.sharedArchitectSession = lastSharing !== undefined;
   for (const step of flow.steps) {

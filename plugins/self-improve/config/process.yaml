@@ -1,19 +1,22 @@
 # Self-improvement process overlay: copy this file to the target repo's
 # `.factory/process.yaml`. Everything it does not name is the package default;
 # its differences are the previous-run assessment, which also prepares the
-# flow's pack, and the adversarial status review, both configured agents that
-# run before the architect.
+# flow's pack, and the adversarial status and codebase reviews, configured
+# agents that run before the architect.
 #
 # Two architect flows rotate by iteration parity. Even iterations keep the
-# architect's ownership of the goal's status; odd iterations put the
-# adversarial architect-level status review before the architect, which
-# adjudicates every finding it makes. The flows share their launch reasons, so
-# the parity alone decides which one runs.
+# architect's ownership of the goal's status; odd iterations put two fresh
+# architect-level reviews before the architect, which adjudicates every
+# finding they make. The status review tests the previous architecture turn's
+# claims against the records and the plan; the codebase review tests the net
+# change since goal start (interfaces, edge cases, ArchClean/Compact/Test).
+# The flows share their launch reasons, so the parity alone decides which one
+# runs.
 #
 # The `assess` alias belongs to the run layer, which stays on the operator's
 # machine. Bind it there: the shipped example binds it to a cheap model, never
-# to the architect's. The status review runs on the architect's own alias: it
-# is architect-level work, a separate turn on the same model.
+# to the architect's. Both reviews run on the architect's own alias: they are
+# architect-level work, separate turns on the same model.
 # The assessment reads the previous run's kernel records and prepares the
 # flow's pack; every other turn sees no records under that root.
 recordsGrant: [assess]
@@ -46,10 +49,10 @@ architecture:
           deliverable: "code review findings"
         - id: planreview
         - id: pm
-    # Odd iterations add the adversarial status review: a separate
-    # architect-level agent tests the previous status claims against the
-    # records and the plan; the architect answers every finding in its outcome
-    # before it plans.
+    # Odd iterations add the two adversarial reviews: fresh architect-level
+    # agents test the previous status claims and the codebase change; each
+    # numbers its findings in its own file, and the architect answers every
+    # finding in its outcome before it plans.
     - when: [concerns, iteration-done, steer, relaunch]
       parity: odd
       steps:
@@ -62,6 +65,10 @@ architecture:
           prompt: status-review
           alias: architect
           deliverable: "adversarial status review"
+        - id: codebasereview
+          prompt: codebase-review
+          alias: architect
+          deliverable: "adversarial codebase review"
         - id: architect
         - id: planreview
         - id: pm
