@@ -164,6 +164,8 @@ export interface SteeredConsult {
   child?: SubagentInfo;
   /** The child spawns the subarchitect's session reported while hosted. */
   spawns?: SpawnRef[];
+  /** A failed registry read that may have left the spawns incomplete. */
+  spawnsNote?: string;
 }
 
 /**
