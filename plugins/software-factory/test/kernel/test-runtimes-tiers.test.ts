@@ -148,6 +148,52 @@ describe("tester tier comparison", () => {
     );
   });
 
+  it("reports the later tester run's times, not the first tester run's", () => {
+    const records = [
+      ...tierFixture(),
+      script(4, {
+        iteration: 1,
+        step: "tester",
+        checks: runtimeChecks({
+          "test/slow.test.ts > slow-a": 500,
+          "test/slow.test.ts > slow-b": 1500,
+        }),
+      }),
+    ];
+    const comparison = testRuntimeComparison(records);
+    expect(comparison?.current?.tests["test/slow.test.ts > slow-a"]).toBe(500);
+    expect(comparison?.current?.tests["test/slow.test.ts > slow-b"]).toBe(1500);
+  });
+
+  it("lets the tester's time win for a label timed in both head and tester runs", () => {
+    const label = "test/fast.test.ts > fast-a";
+    const records = [
+      script(1, {
+        iteration: 0,
+        step: "baseline",
+        checks: runtimeChecks({ [label]: 100 }),
+      }),
+      script(2, {
+        iteration: 1,
+        step: "baseline",
+        checks: runtimeChecks({ [label]: 110 }),
+      }),
+      script(3, {
+        iteration: 1,
+        step: "tester",
+        checks: runtimeChecks({ [label]: 900 }),
+      }),
+    ];
+    const comparison = testRuntimeComparison(records);
+    expect(comparison?.current?.tests[label]).toBe(900);
+    expect(comparison?.rows).toContainEqual({
+      name: label,
+      goalStartMs: 100,
+      currentMs: 900,
+      deltaMs: 800,
+    });
+  });
+
   it("keeps a tester record's per-test map through the store", async () => {
     const { repo, goal } = setupFlowRepo();
     try {
