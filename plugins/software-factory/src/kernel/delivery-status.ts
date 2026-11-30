@@ -1,5 +1,6 @@
 import { parseIntentSlugs, resolveGoalIntent } from "./intent-slugs.js";
 import { planBullets } from "./plan-file.js";
+import { parseArchitectRegister } from "./register.js";
 import type { DeliveryRow } from "./delivery-status-types.js";
 import type { ArtifactStore, Outcome } from "./types.js";
 
@@ -7,6 +8,14 @@ export type { DeliveryRow } from "./delivery-status-types.js";
 
 /** Goal-relative path of the architect-owned delivery status, beside `plan.md`. */
 export const DELIVERY_STATUS_REL = "delivery-status.md";
+
+/**
+ * Goal-relative path of one epic's delivery status, beside `epics/<epic>.md`.
+ * The directory keeps it out of `epics/*.md`, the plan ownership view.
+ */
+export function epicDeliveryStatusRel(epic: string): string {
+  return `epics/${epic}/delivery-status.md`;
+}
 
 const ROW = /^-\s+(\S+)\s+—\s*(.*)$/u;
 const SAGA_PART = /^in\s+(\S+?):\s*(.*)$/u;
@@ -61,8 +70,10 @@ function rowFindings(
   row: DeliveryRow,
   planSlugs: ReadonlySet<string>,
   decision: Outcome["decision"],
+  rel: string,
+  planName: string,
 ): string[] {
-  const where = `${DELIVERY_STATUS_REL}:${row.line}`;
+  const where = `${rel}:${row.line}`;
   const findings: string[] = [];
   const named =
     row.satisfied !== undefined ||
@@ -77,7 +88,7 @@ function rowFindings(
   for (const ref of row.planned) {
     if (!planSlugs.has(ref)) {
       findings.push(
-        `${where}: "${row.slug}" planned: \`${ref}\` is no task bullet in plan.md`,
+        `${where}: "${row.slug}" planned: \`${ref}\` is no task bullet in ${planName}`,
       );
     }
   }
@@ -94,6 +105,8 @@ function rowFindings(
  * any row still planned or tbd; an open milestone is the caller's concern.
  * `intentSlugs` undefined means no intent resolves: every row's own parts are
  * still checked, and no row is unknown against a vocabulary that is absent.
+ * `rel` names the file in findings: the goal file by default, an epic's own
+ * file when an epic turn checks its moved rows.
  */
 export function deliveryFindings(
   rows: readonly DeliveryRow[],
@@ -101,13 +114,15 @@ export function deliveryFindings(
   planSlugs: ReadonlySet<string>,
   decision: Outcome["decision"],
   ctxOnlySlugs: ReadonlySet<string> = new Set(),
+  rel: string = DELIVERY_STATUS_REL,
+  planName: string = "plan.md",
 ): string[] {
   const findings: string[] = [];
   const deliverables = intentSlugs && new Set(intentSlugs);
   const seen = new Set<string>();
   for (const row of rows) {
-    const where = `${DELIVERY_STATUS_REL}:${row.line}`;
-    findings.push(...rowFindings(row, planSlugs, decision));
+    const where = `${rel}:${row.line}`;
+    findings.push(...rowFindings(row, planSlugs, decision, rel, planName));
     if (seen.has(row.slug)) {
       findings.push(`${where}: duplicate row for slug "${row.slug}"`);
     } else if (deliverables) {
@@ -124,10 +139,77 @@ export function deliveryFindings(
   if (deliverables) {
     for (const slug of deliverables) {
       if (!seen.has(slug)) {
+        findings.push(`${rel}: no row for intent slug "${slug}"`);
+      }
+    }
+  }
+  return findings;
+}
+
+/** Whether a row carries a full-row part, not only a saga summary. */
+function hasFullParts(row: DeliveryRow): boolean {
+  return (
+    row.satisfied !== undefined ||
+    row.planned.length > 0 ||
+    row.tbd !== undefined
+  );
+}
+
+/** Every epic's own delivery status on disk, by epic name. */
+async function epicStatusRows(
+  store: ArtifactStore,
+): Promise<Map<string, DeliveryRow[]>> {
+  const rows = new Map<string, DeliveryRow[]>();
+  for (const name of await store.listDir("epics")) {
+    if (!/^[a-z0-9-]+$/.test(name)) continue;
+    const md = await store.readFile(epicDeliveryStatusRel(name));
+    if (md !== null) rows.set(name, parseDeliveryStatus(md));
+  }
+  return rows;
+}
+
+/**
+ * The goal file's saga rules: a moved slug keeps only its summary row, and a
+ * summary row names a registered epic whose own file carries the slug.
+ */
+function sagaDeliveryFindings(
+  rows: readonly DeliveryRow[],
+  knownEpics: ReadonlySet<string>,
+  epicRows: ReadonlyMap<string, readonly DeliveryRow[]>,
+): string[] {
+  const findings: string[] = [];
+  for (const row of rows) {
+    const where = `${DELIVERY_STATUS_REL}:${row.line}`;
+    const full = hasFullParts(row);
+    if (row.epic !== undefined) {
+      if (!knownEpics.has(row.epic)) {
         findings.push(
-          `${DELIVERY_STATUS_REL}: no row for intent slug "${slug}"`,
+          `${where}: "${row.slug}" names unknown epic "${row.epic}"; the register has no such epic`,
+        );
+      } else if (
+        !(epicRows.get(row.epic) ?? []).some(
+          (epicRow) => epicRow.slug === row.slug,
+        )
+      ) {
+        findings.push(
+          `${where}: "${row.slug}" is in epic "${row.epic}", whose ${epicDeliveryStatusRel(row.epic)} has no row for it`,
         );
       }
+      if (full) {
+        findings.push(
+          `${where}: "${row.slug}" is in epic "${row.epic}"; a moved slug keeps only the summary row`,
+        );
+      }
+      continue;
+    }
+    if (!full) continue;
+    const owner = [...epicRows].find(([, rowsOfEpic]) =>
+      rowsOfEpic.some((epicRow) => epicRow.slug === row.slug),
+    )?.[0];
+    if (owner !== undefined) {
+      findings.push(
+        `${where}: "${row.slug}" moved to epic "${owner}"; keep a summary row "- ${row.slug} — in ${owner}: <status>"`,
+      );
     }
   }
   return findings;
@@ -155,7 +237,8 @@ function awaitsFindings(planMd: string, outcome: Outcome): string[] {
  * With no intent no slug is unknown, yet every row's own parts and the `done`
  * gate are still checked; an intent with no deliverable slug needs no file, yet
  * any rows it has are checked. `checkDone` is false for a turn that does not
- * own the goal-level file.
+ * own the goal-level file. In a saga the goal file also carries the split: a
+ * moved slug keeps a summary row, and a full row beside its epic's copy fails.
  */
 export async function architectDeliveryFindings(
   store: ArtifactStore,
@@ -168,32 +251,45 @@ export async function architectDeliveryFindings(
   const planSlugs = new Set(planBullets(planMd).keys());
   const md = await store.readFile(DELIVERY_STATUS_REL);
   const rows = md === null ? [] : parseDeliveryStatus(md);
+  const register = parseArchitectRegister(planMd, {
+    depth: 2,
+    tasks: [],
+    exists: () => true,
+  });
+  const saga = sagaDeliveryFindings(
+    rows,
+    new Set(register.epics.map((row) => row.epic)),
+    await epicStatusRows(store),
+  );
   const resolved = await resolveGoalIntent(store, { checkout: opts.checkout });
   if (resolved.kind === "absent") {
     return [
       ...deliveryFindings(rows, undefined, planSlugs, decision),
       ...awaits,
+      ...saga,
     ];
   }
   if (resolved.kind === "missing-source") {
     const rowChecks = deliveryFindings(rows, undefined, planSlugs, decision);
     // The intent-status check already reports this when a status is given.
     return outcome.intentStatus && outcome.intentStatus.length > 0
-      ? [...rowChecks, ...awaits]
+      ? [...rowChecks, ...awaits, ...saga]
       : [
           `referenced intent file "${resolved.ref}" could not be resolved (${resolved.reason})`,
           ...rowChecks,
           ...awaits,
+          ...saga,
         ];
   }
   const slugs = parseIntentSlugs(resolved.text);
   const deliverables = slugs.filter((item) => !item.ctxOnly).map((i) => i.slug);
   if (md === null) {
     return deliverables.length === 0
-      ? awaits
+      ? [...awaits, ...saga]
       : [
           `${DELIVERY_STATUS_REL} is missing: write it beside plan.md with one row per deliverable intent slug`,
           ...awaits,
+          ...saga,
         ];
   }
   return [
@@ -203,6 +299,50 @@ export async function architectDeliveryFindings(
       planSlugs,
       decision,
       new Set(slugs.filter((item) => item.ctxOnly).map((item) => item.slug)),
+    ),
+    ...awaits,
+    ...saga,
+  ];
+}
+
+/**
+ * One epic turn's delivery-status findings, run on what the turn wrote: the
+ * epic owns the rows the goal file moves to it, and its `planned` refs resolve
+ * against its own plan. The goal plan is not its concern. No moved slug means
+ * the epic needs no file yet.
+ */
+export async function epicDeliveryFindings(
+  store: ArtifactStore,
+  epic: string,
+  outcome: Outcome,
+): Promise<string[]> {
+  const epicPlanRel = `epics/${epic}.md`;
+  const topMd = await store.readFile(DELIVERY_STATUS_REL);
+  const moved = (topMd === null ? [] : parseDeliveryStatus(topMd))
+    .filter((row) => row.epic === epic)
+    .map((row) => row.slug);
+  const rel = epicDeliveryStatusRel(epic);
+  const md = await store.readFile(rel);
+  const planMd = (await store.readFile(epicPlanRel)) ?? "";
+  const awaits = awaitsFindings(planMd, outcome);
+  if (md === null) {
+    return moved.length === 0
+      ? awaits
+      : [
+          `${rel} is missing: write it beside epics/${epic}.md with one row per moved intent slug`,
+          ...awaits,
+        ];
+  }
+  const planSlugs = new Set(planBullets(planMd).keys());
+  return [
+    ...deliveryFindings(
+      parseDeliveryStatus(md),
+      moved,
+      planSlugs,
+      outcome.decision,
+      new Set(),
+      rel,
+      epicPlanRel,
     ),
     ...awaits,
   ];

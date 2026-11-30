@@ -5,6 +5,7 @@ import { makeTmp } from "../helpers/tmp.js";
 import {
   architectDeliveryFindings,
   deliveryFindings,
+  epicDeliveryFindings,
   parseDeliveryStatus,
 } from "../../src/kernel/delivery-status.js";
 import { createFolderStore } from "../../src/kernel/store.js";
@@ -290,6 +291,175 @@ describe("architectDeliveryFindings", () => {
       fs.rmSync(absent.root, { recursive: true, force: true });
       fs.rmSync(ctxOnly.root, { recursive: true, force: true });
       fs.rmSync(pointer.root, { recursive: true, force: true });
+    }
+  });
+
+  const SAGA_PLAN = [
+    "# Milestone 1",
+    "",
+    "## Architect register",
+    "",
+    "- epic `alpha` | architect `subarchitect` | plan `epics/alpha.md` | scope `src/alpha/**` | opened i1 | active",
+    "",
+    "## Milestone 1",
+    "",
+    "- goal-only — top work.",
+  ].join("\n");
+
+  /** Writes one epic's delivery status below a setup goal directory. */
+  function epicStatus(root: string, epic: string, text: string): void {
+    const dir = path.join(root, "goal", "epics", epic);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "delivery-status.md"), text);
+  }
+
+  it("rejects a full goal row for a slug an epic file carries", async () => {
+    const { root, store } = setup(
+      {
+        "plan.md": SAGA_PLAN,
+        "delivery-status.md": "- Alpha — satisfied: top",
+      },
+      "- [[Alpha]] a\n",
+    );
+    try {
+      epicStatus(root, "alpha", "- Alpha — satisfied: epic");
+      const findings = await architectDeliveryFindings(
+        store,
+        outcome("continue"),
+        { checkDone: true },
+      );
+      expect(findings).toEqual([
+        'delivery-status.md:1: "Alpha" moved to epic "alpha"; keep a summary row "- Alpha — in alpha: <status>"',
+      ]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects a summary row whose epic file lacks the slug", async () => {
+    const { root, store } = setup(
+      {
+        "plan.md": SAGA_PLAN,
+        "delivery-status.md": "- Alpha — in alpha: satisfied",
+      },
+      "- [[Alpha]] a\n",
+    );
+    try {
+      epicStatus(root, "alpha", "- Other — satisfied: epic");
+      const findings = await architectDeliveryFindings(
+        store,
+        outcome("continue"),
+        { checkDone: true },
+      );
+      expect(findings).toEqual([
+        'delivery-status.md:1: "Alpha" is in epic "alpha", whose epics/alpha/delivery-status.md has no row for it',
+      ]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects a summary row naming an unknown epic", async () => {
+    const { root, store } = setup(
+      {
+        "plan.md": SAGA_PLAN,
+        "delivery-status.md": "- Alpha — in ghost: satisfied",
+      },
+      "- [[Alpha]] a\n",
+    );
+    try {
+      const findings = await architectDeliveryFindings(
+        store,
+        outcome("continue"),
+        { checkDone: true },
+      );
+      expect(findings).toEqual([
+        'delivery-status.md:1: "Alpha" names unknown epic "ghost"; the register has no such epic',
+      ]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("resolves an epic row's planned refs against its own plan", async () => {
+    const { root, store } = setup(
+      {
+        "plan.md": SAGA_PLAN,
+        "delivery-status.md": "- Alpha — in alpha: planned",
+      },
+      "- [[Alpha]] a\n",
+    );
+    try {
+      const epicPlan = path.join(root, "goal", "epics", "alpha.md");
+      fs.mkdirSync(path.dirname(epicPlan), { recursive: true });
+      fs.writeFileSync(epicPlan, "# Epic\n\n- a1 — epic work.");
+      epicStatus(root, "alpha", "- Alpha — planned: `goal-only`");
+      const findings = await epicDeliveryFindings(
+        store,
+        "alpha",
+        outcome("continue"),
+      );
+      expect(findings).toEqual([
+        'epics/alpha/delivery-status.md:1: "Alpha" planned: `goal-only` is no task bullet in epics/alpha.md',
+      ]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("requires an epic file once a slug moves there and gates its done", async () => {
+    const { root, store } = setup(
+      {
+        "plan.md": SAGA_PLAN,
+        "delivery-status.md": "- Alpha — in alpha: planned",
+      },
+      "- [[Alpha]] a\n",
+    );
+    try {
+      expect(
+        await epicDeliveryFindings(store, "alpha", outcome("continue")),
+      ).toEqual([
+        "epics/alpha/delivery-status.md is missing: write it beside epics/alpha.md with one row per moved intent slug",
+      ]);
+      epicStatus(root, "alpha", "- Alpha — planned: `a1`");
+      fs.writeFileSync(
+        path.join(root, "goal", "epics", "alpha.md"),
+        "# Epic\n\n- a1 — epic work.",
+      );
+      expect(
+        await epicDeliveryFindings(store, "alpha", outcome("done")),
+      ).toEqual([
+        'epics/alpha/delivery-status.md:1: decision done while "Alpha" is planned',
+      ]);
+      epicStatus(root, "alpha", "- Alpha — satisfied: src/alpha");
+      fs.appendFileSync(
+        path.join(root, "goal", "epics", "alpha.md"),
+        "\n## Later\n\n- awaits: spike-x\n",
+      );
+      expect(
+        await epicDeliveryFindings(store, "alpha", outcome("done")),
+      ).toEqual([
+        "decision done while a milestone still awaits: - awaits: spike-x",
+      ]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("needs no epic file when the goal file moves no slug", async () => {
+    const { root, store } = setup(
+      {
+        "plan.md": SAGA_PLAN,
+        "delivery-status.md": "- Alpha — satisfied: top",
+      },
+      "- [[Alpha]] a\n",
+    );
+    try {
+      expect(
+        await epicDeliveryFindings(store, "alpha", outcome("continue")),
+      ).toEqual([]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
     }
   });
 });

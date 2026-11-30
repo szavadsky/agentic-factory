@@ -4,14 +4,15 @@ import { recordedConcernId } from "../../src/core/concerns.js";
 import { runValidate, withTmp, writeFile } from "../helpers/validate.js";
 
 /** The fields inference reads from a record directory's started.yaml. */
-const STARTED = (step: string): string =>
-  `seq: 42\niteration: 1\nstep: ${step}\nround: 1\nactor: agent\n`;
+const STARTED = (step: string, architect?: string): string =>
+  `seq: 42\niteration: 1\nstep: ${step}\nround: 1\nactor: agent\n${architect === undefined ? "" : `architect: ${architect}\n`}`;
 
 /** A goal tree whose records live outside it at `.records/demo`, named by the marker. */
 function newLayoutGoal(
   root: string,
   record: string,
   step = "plancheck",
+  architect?: string,
 ): string {
   writeFile(
     root,
@@ -23,7 +24,11 @@ function newLayoutGoal(
     ".records/demo/goal.yaml",
     `goalDir: ${path.join(root, "artifacts/demo")}\n`,
   );
-  writeFile(root, `.records/demo/${record}/started.yaml`, STARTED(step));
+  writeFile(
+    root,
+    `.records/demo/${record}/started.yaml`,
+    STARTED(step, architect),
+  );
   return `.records/demo/${record}`;
 }
 
@@ -206,6 +211,103 @@ function unmappedRecords(): void {
   );
 }
 
+function newLayoutEpicDelivery(): void {
+  it(
+    "validates a subarchitect delivery status against its epic's file",
+    withTmp(async (root) => {
+      const record = newLayoutGoal(
+        root,
+        "00012-i1-alpha-subarchitect-r1",
+        "subarchitect",
+        "alpha",
+      );
+      writeFile(
+        root,
+        "artifacts/demo/plan.md",
+        [
+          "# Milestone 1",
+          "",
+          "## Architect register",
+          "",
+          "- epic `alpha` | architect `subarchitect` | plan `epics/alpha.md` | scope `src/alpha/**` | opened i1 | active",
+          "",
+        ].join("\n"),
+      );
+      writeFile(
+        root,
+        "artifacts/demo/intent.md",
+        "# Goal\n\n[[Alpha]] Works.\n",
+      );
+      writeFile(
+        root,
+        "artifacts/demo/delivery-status.md",
+        "- Alpha — in alpha: planned\n",
+      );
+      writeFile(
+        root,
+        "artifacts/demo/epics/alpha.md",
+        "# Epic alpha\n\n- a1 — epic work.\n",
+      );
+      writeFile(
+        root,
+        "artifacts/demo/epics/alpha/delivery-status.md",
+        "- Alpha — planned: `ghost`\n",
+      );
+      const rejected = await runValidate(
+        writeFile(
+          root,
+          `${record}/outcome.yaml`,
+          "status: done\nsummary: planned\ndecision: continue\n",
+        ),
+      );
+      expect(rejected.code).toBe(1);
+      expect(rejected.err).toContain(
+        'epics/alpha/delivery-status.md:1: "Alpha" planned: `ghost` is no task bullet in epics/alpha.md',
+      );
+
+      writeFile(
+        root,
+        "artifacts/demo/epics/alpha/delivery-status.md",
+        "- Alpha — planned: `a1`\n",
+      );
+      const accepted = await runValidate(
+        writeFile(
+          root,
+          `${record}/outcome.yaml`,
+          "status: done\nsummary: planned\ndecision: continue\n",
+        ),
+      );
+      expect(accepted.code).toBe(0);
+      expect(accepted.out).toContain(": valid");
+    }),
+  );
+
+  for (const architect of [undefined, "main"]) {
+    it(
+      `reports a subarchitect record naming no epic (architect: ${architect ?? "absent"}) instead of skipping`,
+      withTmp(async (root) => {
+        const record = newLayoutGoal(
+          root,
+          "00013-i1-alpha-subarchitect-r1",
+          "subarchitect",
+          architect,
+        );
+        writeFile(root, "artifacts/demo/plan.md", "# Milestone 1\n");
+        const outcome = writeFile(
+          root,
+          `${record}/outcome.yaml`,
+          "status: done\nsummary: planned\ndecision: continue\n",
+        );
+        for (const args of [[], ["--step", "subarchitect"]]) {
+          const result = await runValidate(outcome, args);
+          expect(result.code).toBe(1);
+          expect(result.err).toContain("to name the epic");
+        }
+      }),
+    );
+  }
+}
+
 describe("factory validate: new-layout records", () => {
   newLayoutPlanBullets();
 
@@ -214,6 +316,8 @@ describe("factory validate: new-layout records", () => {
   newLayoutTaskResolvedConcern();
 
   newLayoutIntentStatus();
+
+  newLayoutEpicDelivery();
 
   unmappedRecords();
 });
