@@ -5,7 +5,13 @@
  * Built-in ids run the kernel's architect, plan-review and PM stages; any
  * other id runs one agent turn with the prompt and alias it names.
  */
+import type { SessionRef } from "../harness/types.js";
 import { runAgentTurn } from "./agent.js";
+import {
+  lastOwnerSession,
+  planOwnerSelector,
+  resumableSession,
+} from "./architect-session.js";
 import { runArchitectStage } from "./boundary-architect.js";
 import { boundaryPassPlan } from "./boundary-context.js";
 import { infraCause } from "./cause.js";
@@ -20,7 +26,11 @@ import {
 } from "./boundary-tail.js";
 import { runConsults, runReportPass } from "./boundary-saga.js";
 import { assessmentRelPath, contextDataRelPath } from "./context-pack.js";
-import { resolveTurn } from "./flow-context.js";
+import {
+  compactSession,
+  resolveTurn,
+  type TurnTarget,
+} from "./flow-context.js";
 import { repairFields } from "./flow-context-targets.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import { hasStopFile } from "./launch-bounds.js";
@@ -33,6 +43,8 @@ import type {
   ArchitectureFlowStep,
   FlowParity,
   KernelRuntime,
+  Outcome,
+  PlanReviewFinding,
 } from "./types.js";
 import {
   DEFAULT_ARCHITECTURE_FLOWS,
@@ -153,22 +165,85 @@ function customStepInfraBlocked(
   });
 }
 
-/** Runs one non-built-in step as an ordinary agent turn. */
+/** The architect's latest session, when the step continues it. */
+async function sharedSession(
+  runtime: ConsultContext["runtime"],
+  step: ArchitectureFlowStep,
+): Promise<{ target: TurnTarget; session?: SessionRef }> {
+  const select = planOwnerSelector(runtime, MAIN_ARCHITECT);
+  const records = step.session ? await runtime.store.listRecords() : [];
+  const target = {
+    ...resolveTurn(
+      runtime,
+      step.prompt!,
+      step.alias!,
+      undefined,
+      lastOwnerSession(records, select),
+    ),
+    ...repairFields(step),
+  };
+  const session = step.session
+    ? await resumableSession(
+        runtime,
+        records,
+        select,
+        target,
+        `the ${step.id} step`,
+      )
+    : undefined;
+  return { target, ...(session ? { session } : {}) };
+}
+
+/** The step's numbered findings, each tagged with the step that raised it. */
+function collectStepFindings(
+  context: ConsultContext,
+  step: ArchitectureFlowStep,
+  outcome: Outcome | undefined,
+): void {
+  if (!context.architect || outcome?.status !== "done" || !outcome.planReview) {
+    return;
+  }
+  const tagged = (findings: readonly PlanReviewFinding[]) =>
+    findings.map((finding) => ({ ...finding, source: step.id }));
+  const collected = context.stepFindings ?? { technical: [], planNotes: [] };
+  collected.technical.push(...tagged(outcome.planReview.technical));
+  collected.planNotes.push(...tagged(outcome.planReview.planNotes));
+  context.stepFindings = collected;
+}
+
+/**
+ * Runs one non-built-in step as an ordinary agent turn. A step sharing the
+ * architect's session resumes it; the last such step compacts it, since the
+ * architect's own settle deferred that.
+ */
 async function runCustomStep(
   context: ConsultContext,
   step: ArchitectureFlowStep,
+  compactsSharedSession: boolean,
 ): Promise<BoundaryResult | undefined> {
   const { runtime } = context;
   const preparesPack = step.preparesPack === true;
+  const { target, session } = await sharedSession(runtime, step);
   const result = await runBoundaryTurn(
     runtime,
     { iteration: context.iteration, step: step.id },
     () =>
       runAgentTurn(runtime, {
-        target: {
-          ...resolveTurn(runtime, step.prompt!, step.alias!, undefined),
-          ...repairFields(step),
-        },
+        target,
+        session,
+        ...(compactsSharedSession
+          ? {
+              settle: async (_record, _outcome, live) => {
+                if (!live) return {};
+                const compacted = await compactSession(runtime, live);
+                if (!compacted) return {};
+                return {
+                  session: compacted.session,
+                  ...(compacted.usage ? { compactUsage: compacted.usage } : {}),
+                };
+              },
+            }
+          : {}),
         cwd: runtime.paths.goalCheckout,
         meta: {
           iteration: context.iteration,
@@ -190,6 +265,7 @@ async function runCustomStep(
   if (stop?.kind === "infra" && !result.outcome) {
     return customStepInfraBlocked(context, step, stop);
   }
+  collectStepFindings(context, step, result.outcome);
   if (preparesPack && result.outcome?.status === "done") {
     context.packFullSections = packFullSectionsOf(result.outcome);
     await writePack(context, { prepare: false });
@@ -235,6 +311,8 @@ export async function runArchitectureFlow(
   context: ConsultContext,
 ): Promise<BoundaryResult> {
   const flow = architectureFlowFor(context);
+  const lastSharing = flow.steps.findLast((step) => step.session)?.id;
+  context.sharedArchitectSession = lastSharing !== undefined;
   for (const step of flow.steps) {
     if (hasStopFile(context.runtime)) {
       return boundaryResult(context, "continue", {
@@ -254,7 +332,7 @@ export async function runArchitectureFlow(
       continue;
     }
     if (step.id === "pm") return runPmStage(context);
-    const result = await runCustomStep(context, step);
+    const result = await runCustomStep(context, step, step.id === lastSharing);
     if (result) return result;
   }
   return boundaryResult(context, "continue", {

@@ -1,5 +1,6 @@
 /** The prompt-variable descriptors, one entry per template variable. */
 
+import { CODEREVIEW_PAGE } from "./data-codereview.js";
 import { DECIDER_PAGE } from "./data-decider.js";
 import { FRAGMENT_PROMPT_VARIABLES } from "./data-fragments.js";
 import { INFRA_PROMPT_VARIABLES } from "./data-infra.js";
@@ -355,6 +356,7 @@ export const PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
         "run-config alias names, read by the included architect scope; renderer default",
     },
   },
+  CODEREVIEW_PAGE,
   {
     file: "architect-review-return.md",
     prompt: "architect-review-return",

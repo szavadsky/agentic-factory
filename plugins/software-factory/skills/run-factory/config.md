@@ -225,7 +225,12 @@ hierarchy:
   marks them, and `never` carries the findings to the next architect's pack
   instead. Findings never block the iteration. `preparesPack: true` marks the
   flow's pack-preparing step, which replaces the boundary's `packprep` turn
-  for that flow.
+  for that flow. `session: architect` on a custom step after the architect
+  continues the architect's session in a turn of its own and defers the
+  architect's compaction to the last such step; any custom step's numbered
+  `planReview` findings (tagged with the step id) join the plan review's in the
+  architect return. The shipped flow runs a `codereview` step this way on every
+  reason but `initial`.
 - `pm.steps` must name exactly one `derive`, which takes no turn fields; any
   other id runs one agent turn and must name `prompt` and `alias`.
 - `hierarchy.depth` is 2 (the default: one subarchitect per epic, with the live

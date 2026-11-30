@@ -120,6 +120,10 @@ export const PROMPT_COMPOSITIONS: readonly PromptComposition[] = [
     ],
   },
   {
+    prompt: "codereview",
+    partials: ["`calibration`", "`outcome`"],
+  },
+  {
     prompt: "architect-review-return",
     partials: [
       "`architect-assignment`",

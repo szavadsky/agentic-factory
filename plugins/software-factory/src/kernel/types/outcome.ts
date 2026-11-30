@@ -263,7 +263,10 @@ export const planReviewFindingSchema = z.object({
   planLine: z.string().min(1).describe("the plan line or bullet it concerns"),
   finding: z.string().min(1).describe("what fails and what would satisfy it"),
 });
-export type PlanReviewFinding = z.infer<typeof planReviewFindingSchema>;
+export type PlanReviewFinding = z.infer<typeof planReviewFindingSchema> & {
+  /** The architect-flow step that raised it; set by the kernel, never by the agent. */
+  source?: string;
+};
 
 /**
  * A plan review's findings: technical concerns first, then plan-and-dependency

@@ -39,6 +39,11 @@ architecture:
           deliverable: "previous-run assessment and pack section list"
           preparesPack: true
         - id: architect
+        - id: codereview
+          prompt: codereview
+          alias: architect
+          session: architect
+          deliverable: "code review findings"
         - id: planreview
         - id: pm
     # Odd iterations add the adversarial status review: a separate

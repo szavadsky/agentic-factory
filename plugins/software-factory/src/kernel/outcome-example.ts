@@ -38,6 +38,7 @@ const PROMPT_OUTCOME_FIELDS: Record<string, string[]> = {
   "pack-preparer": ["packFullSections"],
   pm: ["steerRoutes", "stallRoutes", "planCheckRoutes"],
   "plan-checker": ["planCheck"],
+  codereview: ["planReview"],
   "review-architect": ["planReview"],
 };
 

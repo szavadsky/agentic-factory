@@ -15,6 +15,7 @@ import type {
   GoalDecision,
   KernelRuntime,
   Outcome,
+  PlanReviewFinding,
   SpawnRef,
   State,
   StepRecord,
@@ -91,6 +92,13 @@ export interface ConsultContext {
   /** Epics a steered child already consulted inside the architect's session. */
   steeredDone?: Map<string, EpicConsult>;
   consults?: EpicConsult[];
+  /** The flow continues the architect's session after its turn: compaction waits for the last such step. */
+  sharedArchitectSession?: boolean;
+  /** Findings custom steps delivered after the architect, for the return turn. */
+  stepFindings?: {
+    technical: PlanReviewFinding[];
+    planNotes: PlanReviewFinding[];
+  };
 }
 
 export interface EpicConsult {

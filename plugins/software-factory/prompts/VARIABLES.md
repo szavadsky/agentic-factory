@@ -15,6 +15,7 @@ Template syntax: [LiquidJS](https://liquidjs.com), strict mode (unknown variable
 - `browser-qa` — `implementer-body` (`task-scope`), `browser-tests`, `qa-acceptance` (`qa-slow-overlay`), `qa-turn` (`repo-worktrees`)
 - `reviewer` — `<author>-body` (`implementer-body` by default, with `task-scope`), `review-<author>` duties, `review-<author>-turn` inputs, `repo-worktrees`, `verdict`
 - `review-architect` — `architect-assignment` (`architect-bounds`), `architect-body` (`architect-turn`, `plan-standard` (`plan-history`, `task-scope`, `task-size`), `architect-scope` (`plan-rules`, `calibration`)), `finding-standards`, `outcome`
+- `codereview` — `calibration`, `outcome`
 - `architect-review-return` — `architect-assignment`, `plan-review-marks`, `calibration`, `outcome`
 - `digest` — `calibration`, `outcome`
 - `steward` — `clean-code`, `calibration`, `outcome`, `repo-worktrees`
@@ -317,6 +318,18 @@ The plan-review prompt the architecture flow renders on each reviewer alias. It 
 - `outcome_schema` — outcome examples narrowed to `status`, `summary`, `concerns`, `steerAnswers`, `debtClosed` and `planReview`; supplied by the turn
 - `task_types` — configured task types with their flow, kind, output schema, nogit/promote flags and use-when, read by the included plan standard; renderer default
 - `tiers` — run-config alias names, read by the included architect scope; renderer default
+
+## codereview.md
+
+The architect's code-review step: a custom architect-flow step with `session: architect`, so it continues the architect's own session after its turn. It reviews the code landed since the architect's last turn and delivers `planReview` findings, which join the plan review's in the architect return. It never edits.
+
+- `iteration` — 1-based iteration number of this launch
+- `intent_path` — path to the goal's `intent.md`
+- `plan_path` — path to the goal plan; read-only this turn
+- `checkout` — goal checkout; the review reads the repo from it
+- `outcome_path` — path for the outcome file the harness asks for
+- `validate_cmd` — absolute validate command; renderer default
+- `outcome_schema` — outcome examples with `planReview`
 
 ## architect-review-return.md
 

@@ -199,6 +199,7 @@ function overlayTest(): void {
         expect(stepIds(architectureFlowForReason(process, reason, 2))).toEqual([
           "assess",
           "architect",
+          "codereview",
           "planreview",
           "pm",
         ]);

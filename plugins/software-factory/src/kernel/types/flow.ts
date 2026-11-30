@@ -119,6 +119,11 @@ export interface ArchitectureFlowStep extends RepairSpec {
   alias?: string;
   /** The flow's pack preparer: its outcome lists the sections the script pastes whole. */
   preparesPack?: boolean;
+  /**
+   * `architect` continues the architect's session in a turn after its own; the
+   * step's numbered findings join the plan review's in the architect return.
+   */
+  session?: "architect";
 }
 
 /**

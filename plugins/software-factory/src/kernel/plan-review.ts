@@ -332,7 +332,7 @@ async function planReturnSession(
   return resumableSession(
     runtime,
     records,
-    planOwnerSelector(architect),
+    planOwnerSelector(runtime, architect),
     target,
     `the plan return for "${plan.rel}"`,
   );
@@ -345,7 +345,10 @@ export async function runArchitectReturn(
   const plan = opts.plan;
   const architect = opts.architect ?? MAIN_ARCHITECT;
   const records = await runtime.store.listRecords();
-  const priorSession = lastOwnerSession(records, planOwnerSelector(architect));
+  const priorSession = lastOwnerSession(
+    records,
+    planOwnerSelector(runtime, architect),
+  );
   const target = architectureTarget(
     runtime,
     "planReturn",

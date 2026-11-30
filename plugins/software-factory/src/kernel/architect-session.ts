@@ -52,19 +52,33 @@ export function missingPlanFinding(
   return null;
 }
 
+/** Step ids any architect flow runs on the architect's own session. */
+function architectSessionSteps(runtime: KernelRuntime): ReadonlySet<string> {
+  const flows = runtime.configs.process.architecture.flows ?? [];
+  return new Set(
+    flows.flatMap((flow) =>
+      flow.steps.filter((step) => step.session).map((step) => step.id),
+    ),
+  );
+}
+
 /**
  * The boundary records that own a plan scope: the main architect's `architect`
- * turn, or one epic's `subarchitect` consult. The plan-review return continues
+ * turn (and any step sharing its session), or one epic's `subarchitect` consult. The plan-review return continues
  * its plan's owner, so this selects exactly what that owner's own turn resumes;
  * two subarchitects never resume each other and an epic never the main one.
  */
 export function planOwnerSelector(
+  runtime: KernelRuntime,
   architect: string | undefined,
 ): (record: StepRecord) => boolean {
   const owner = architect ?? MAIN_ARCHITECT;
+  const sharing = architectSessionSteps(runtime);
   return owner === MAIN_ARCHITECT
     ? (record) =>
-        record.step === "architect" || record.step === "subarchitecthost"
+        record.step === "architect" ||
+        record.step === "subarchitecthost" ||
+        sharing.has(record.step)
     : (record) => record.step === "subarchitect" && record.architect === owner;
 }
 

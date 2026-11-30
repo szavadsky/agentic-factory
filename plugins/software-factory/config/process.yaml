@@ -218,9 +218,22 @@ architecture:
   architectReturn: on-technical-concerns
   planReturn: { prompt: architect-review-return, deliverable: "plan edit and marks" }
   flows:
-    - when: [initial, concerns, iteration-done, steer, relaunch]
+    - when: [initial]
       steps:
         - id: architect
+        - id: planreview
+        - id: pm
+    # Later consults review the code that landed since the architect's last
+    # turn, on the architect's own session; its findings reach the plan
+    # return next to the plan review's.
+    - when: [concerns, iteration-done, steer, relaunch]
+      steps:
+        - id: architect
+        - id: codereview
+          prompt: codereview
+          alias: architect
+          session: architect
+          deliverable: "code review findings"
         - id: planreview
         - id: pm
 # The PM stage's step list. The built-in `derive` id runs the PM ladder; any

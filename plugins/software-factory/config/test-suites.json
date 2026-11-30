@@ -281,6 +281,7 @@
         "test/kernel/agent-turn-prompt-size.test.ts",
         "test/kernel/agent-unfinished-turn.test.ts",
         "test/kernel/agent.test.ts",
+        "test/kernel/architect-flow-session-step.test.ts",
         "test/kernel/chain-refusal-fresh-retry.test.ts",
         "test/kernel/concerns-funnel-2.test.ts",
         "test/kernel/concerns-funnel-reviewer.test.ts",
