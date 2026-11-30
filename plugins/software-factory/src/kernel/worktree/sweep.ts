@@ -104,7 +104,8 @@ type SweepState = {
 
 /**
  * Sweeps one repo: its task worktrees of terminal tasks and, for the manifest
- * repo, the merge scratch. Returns the absolute paths removed.
+ * repo, the merge, baseline and tester scratch. Returns the absolute paths
+ * removed.
  */
 async function sweepRepo(
   repo: Repo,
@@ -149,9 +150,10 @@ async function sweepRepo(
 /**
  * Sweeps this goal's disposable worktrees wherever git has them registered, in
  * every repo of the project: task worktrees of merged, finished or cancelled
- * tasks and the manifest repo's merge scratch. Parked and unmerged tasks keep
- * theirs, as does a terminal task whose tree has uncommitted work, and another
- * goal's worktree is never ours to remove. Returns the absolute paths removed.
+ * tasks and the manifest repo's merge, baseline and tester scratch. Parked and
+ * unmerged tasks keep theirs, as does a terminal task whose tree has
+ * uncommitted work, and another goal's worktree is never ours to remove.
+ * Returns the absolute paths removed.
  */
 export async function sweepWorktrees(
   runtime: Pick<
@@ -164,17 +166,19 @@ export async function sweepWorktrees(
     await runtime.store.listRecords(),
     runtime.configs.process.flows,
   );
-  // The baseline worktree is a setup cache while the goal runs; a finished
-  // goal has no next baseline to speed up.
+  // The baseline and tester worktrees are setup caches while the goal runs;
+  // a finished goal has no next run to speed up.
   const scratchNames = new Set([`${goalName(runtime)}-merge`]);
-  if (state.goal !== "active")
+  if (state.goal !== "active") {
     scratchNames.add(`${goalName(runtime)}-baseline`);
+    scratchNames.add(`${goalName(runtime)}-tester`);
+  }
   const scratch = canonicalPath(mergeScratchPath(runtime));
   const branchPrefix = `refs/heads/${taskBranchPrefix(runtime)}`;
   const removed: string[] = [];
   for (const [index, paths] of runtime.repoPaths.entries()) {
     const repo = runtime.repos[index] ?? runtime.repo;
-    // Only the manifest repo owns the merge and baseline scratch.
+    // Only the manifest repo owns the merge, baseline and tester scratch.
     const scratchForRepo = index === 0 ? scratch : "";
     removed.push(
       ...(await sweepRepo(
