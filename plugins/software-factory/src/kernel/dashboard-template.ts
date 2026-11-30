@@ -78,10 +78,10 @@ p { margin: .3rem 0; }
   font-size: .68rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
   white-space: nowrap;
 }
-.badge-pending, .badge-ready, .badge-running, .badge-open, .cal-architect, .kind-debt, .intent-not-built { --tone: var(--warn); }
-.badge-merged, .goal-done, .cal-fyi, .intent-works { --tone: var(--good); }
+.badge-pending, .badge-ready, .badge-running, .badge-open, .cal-architect, .kind-debt, .intent-planned { --tone: var(--warn); }
+.badge-merged, .goal-done, .cal-fyi, .intent-satisfied { --tone: var(--good); }
 .badge-finished, .kind-uncertainty { --tone: var(--info); }
-.badge-parked, .goal-blocked, .cal-owner, .kind-risk, .intent-friction { --tone: var(--bad); }
+.badge-parked, .goal-blocked, .cal-owner, .kind-risk, .intent-tbd, .intent-unnamed { --tone: var(--bad); }
 .badge-cancelled { --tone: var(--pico-muted-color); }
 .goal-active, .kind-choice { --tone: var(--pico-primary); }
 .stop-iteration-limit, .stop-launch-bound, .stop-stop-file, .stop-promote, .steer-routed { --tone: var(--info); }
@@ -152,7 +152,7 @@ footer { margin-top: 2rem; color: var(--pico-muted-color); font-size: .78rem; }
   <nav class="links" aria-label="Page sections">
     <a href="status.json">status.json</a>
     <a href="#status">Status</a>
-    <a href="#intent">Intent</a>
+    <a href="#intent">Delivery</a>
     <a href="#tasks">Tasks</a>
     <a href="#distance">Distance</a>
     <a href="#steers">Steers</a>
@@ -170,14 +170,18 @@ footer { margin-top: 2rem; color: var(--pico-muted-color); font-size: .78rem; }
 
 <div class="cards">
   <article class="card">
-    <span class="label">Intent status</span>
+    <span class="label">Delivery status</span>
     {% if summary.intent.known %}
     <strong class="value">{{ summary.intent.total }}</strong>
-    <p>intent sections · works {{ summary.intent.works }} · not built {{ summary.intent.notBuilt }} · friction {{ summary.intent.friction }}</p>
-    <p>architect summary, iteration {{ summary.intent.iteration }}</p>
+    <p>intent slugs · satisfied {{ summary.intent.satisfied }} · planned {{ summary.intent.planned }} · tbd {{ summary.intent.tbd }} · in epic {{ summary.intent.epic }}</p>
+    <p>from <code>delivery-status.md</code></p>
     {% else %}
     <strong class="value">not reported</strong>
-    <p>No architect intent status yet; the Status section names its source</p>
+    {% if summary.intent.hasFile %}
+    <p>No delivery status yet; <code>delivery-status.md</code> has no slug rows</p>
+    {% else %}
+    <p>No delivery status yet; the architect has written no <code>delivery-status.md</code> yet</p>
+    {% endif %}
     {% endif %}
   </article>
   <article class="card">
@@ -199,29 +203,30 @@ footer { margin-top: 2rem; color: var(--pico-muted-color); font-size: .78rem; }
 </div>
 
 <section id="intent" class="panel" aria-labelledby="intent-heading">
-  <h2 id="intent-heading">Intent status {% if summary.intent.known %}<span class="count">{{ summary.intent.total }}</span>{% endif %}</h2>
+  <h2 id="intent-heading">Delivery status {% if summary.intent.known %}<span class="count">{{ summary.intent.total }}</span>{% endif %}</h2>
   {% if summary.intent.known %}
-  <p class="muted">Per intent section, from the architect's iteration {{ summary.intent.iteration }} summary.</p>
+  <p class="muted">One row per intent slug, read from <code>delivery-status.md</code>.</p>
   <div class="stats">
-    <div><span>Works</span><strong>{{ summary.intent.works }}</strong></div>
-    <div><span>Not built</span><strong>{{ summary.intent.notBuilt }}</strong></div>
-    <div><span>Friction</span><strong>{{ summary.intent.friction }}</strong></div>
+    <div><span>Satisfied</span><strong>{{ summary.intent.satisfied }}</strong></div>
+    <div><span>Planned</span><strong>{{ summary.intent.planned }}</strong></div>
+    <div><span>Tbd</span><strong>{{ summary.intent.tbd }}</strong></div>
+    <div><span>In epic</span><strong>{{ summary.intent.epic }}</strong></div>
   </div>
-  <div class="chart-box"><canvas id="intent-chart" role="img" aria-label="Intent sections by status"></canvas></div>
+  <div class="chart-box"><canvas id="intent-chart" role="img" aria-label="Intent slugs by delivery state"></canvas></div>
   <div class="table-wrap">
   <table>
-    <thead><tr><th scope="col">Intent slug</th><th scope="col">Status</th><th scope="col">Note</th></tr></thead>
+    <thead><tr><th scope="col">Intent slug</th><th scope="col">State</th><th scope="col">Satisfied by</th><th scope="col">Planned</th><th scope="col">Tbd</th><th scope="col">Epic</th></tr></thead>
     <tbody>
     {% for row in summary.intent.rows %}
-      <tr><td><code class="slug">{{ row.slug | escape }}</code>{% if row.section %}<span class="title">{{ row.section | escape }}</span>{% endif %}</td><td><span class="badge intent-{{ row.status | escape }}">{{ row.label | escape }}</span></td><td>{% if row.note %}{{ row.note | escape }}{% else %}<span class="muted">—</span>{% endif %}</td></tr>
+      <tr><td><code class="slug">{{ row.slug | escape }}</code></td><td><span class="badge intent-{{ row.state | escape }}">{{ row.label | escape }}</span></td><td>{% if row.satisfied %}{{ row.satisfied | escape }}{% else %}<span class="muted">—</span>{% endif %}</td><td>{% if row.planned.size > 0 %}{% for ref in row.planned %}<code class="slug">{{ ref | escape }}</code> {% endfor %}{% else %}<span class="muted">—</span>{% endif %}</td><td>{% if row.tbd %}{{ row.tbd | escape }}{% else %}<span class="muted">—</span>{% endif %}</td><td>{% if row.epic %}{{ row.epic | escape }}{% else %}<span class="muted">—</span>{% endif %}</td></tr>
     {% endfor %}
     </tbody>
   </table>
   </div>
-  {% elsif summary.intent.hasArtifact %}
-  <p class="empty">not reported — the architect's iteration {{ summary.intent.iteration }} summary lists no intent sections. The Status section above names its source.</p>
+  {% elsif summary.intent.hasFile %}
+  <p class="empty">not reported — <code>delivery-status.md</code> has no slug rows. The Status section above names its source.</p>
   {% else %}
-  <p class="empty">not reported — the architect has written no intent-status artifact yet. The Status section above names its source; this section never falls back to task counts.</p>
+  <p class="empty">not reported — the architect has written no <code>delivery-status.md</code> yet. This section never falls back to task counts.</p>
   {% endif %}
 </section>
 
@@ -461,7 +466,7 @@ footer { margin-top: 2rem; color: var(--pico-muted-color); font-size: .78rem; }
 </section>
 
 <footer>
-  <p>Rendered from <a href="status.json">status.json</a> and the latest <code>intent-status.json</code> at {{ doc.updatedAt | escape }}. Pico CSS and Chart.js are vendored in <code>vendor/</code> and loaded locally; the page needs no server and no network.</p>
+  <p>Rendered from <a href="status.json">status.json</a> and the goal's <code>delivery-status.md</code> at {{ doc.updatedAt | escape }}. Pico CSS and Chart.js are vendored in <code>vendor/</code> and loaded locally; the page needs no server and no network.</p>
   {% if doc.runLog %}
   <p>Latest launch log: <code>{{ doc.runLog | escape }}</code> — every line the newest launch printed, timestamped.</p>
   {% endif %}
@@ -478,7 +483,7 @@ new Chart(document.getElementById("intent-chart"), {
     labels: data.labels,
     datasets: [{
       data: data.counts,
-      backgroundColor: ["#147a4b", "#9a6200", "#b3261e"],
+      backgroundColor: ["#147a4b", "#9a6200", "#b3261e", "#5a6b8c"],
       borderWidth: 0
     }]
   },

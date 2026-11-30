@@ -65,11 +65,11 @@ it into the repository or a separate one). The goal name must be kebab-case.
   class.yaml                  # the front's classification
   infra.yaml                  # the infra turn's gates, speeds and observed status
   mailbox/{inbox,processed,outbox,holds}/
-  iterations/<n>/{context-pack.md,summary.md,metrics.yaml,intent-status.json,plan-bullets.json}
+  iterations/<n>/{context-pack.md,summary.md,metrics.yaml,plan-bullets.json}
   vendor/{pico.min.css,chart.umd.min.js}
   metrics.yaml
   status.json                 # machine-readable snapshot
-  dashboard.html              # static page rendered from status.json + intent-status.json
+  dashboard.html              # static page rendered from status.json (delivery rows from delivery-status.md)
 ```
 
 ## Iteration lifecycle
@@ -323,10 +323,9 @@ removed.
   value is escaped. It leads with the status paragraph: the newest PM turn's
   summary, or the kernel's own mechanical account (goal, iteration, landed,
   open and parked tasks) when no PM turn wrote one, so records never read as
-  an unknown status. The architect's intent status is one input of that page:
-  its section reads the newest `iterations/<n>/intent-status.json` the
-  architect's summary wrote, and says `not reported` when none exists instead
-  of deriving intent status from tasks. Open the file directly in a browser
+  an unknown status. The goal's delivery status is one input of that page:
+  its section renders one row per slug of `delivery-status.md`, and says
+  `not reported` when the file is absent instead of deriving it from tasks. Open the file directly in a browser
   and refresh after a launch.
 - `status` text is the quick read; `--json` is for editors, scripts and the
   dashboard's data source. Both derive from the same records.

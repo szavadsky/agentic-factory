@@ -73,7 +73,6 @@ function planAfterTriage(goal: E2EGoal): FakeTurnHandler {
       outcome({
         summary: "planned",
         decision: "done",
-        intentStatus: [{ slug: "BuildDemo", status: "works" }],
       }),
     );
     return fakeTurnResult(req);

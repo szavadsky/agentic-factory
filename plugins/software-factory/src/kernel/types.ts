@@ -7,7 +7,6 @@ export {
   concernSchema,
   DEV_PIPELINE_OUTCOMES,
   devPipelineOutcomeSchema,
-  intentStatusEntrySchema,
   normalizeSlug,
   outcomeSchema,
   outcomeSlugSchema,
@@ -28,7 +27,6 @@ export {
 export type {
   Concern,
   DevPipelineOutcome,
-  IntentStatusEntry,
   ConcernId,
   Outcome,
   PlanCheck,

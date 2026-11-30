@@ -27,12 +27,7 @@ const BASE_OUTCOME_FIELDS = [
  * through `extraFields`, so an unasked step's example does not show it.
  */
 const PROMPT_OUTCOME_FIELDS: Record<string, string[]> = {
-  architect: [
-    "planReviewMarks",
-    "intentStatus",
-    "epicConsults",
-    "statusReviewAnswers",
-  ],
+  architect: ["planReviewMarks", "epicConsults", "statusReviewAnswers"],
   "architect-review-return": ["planReviewMarks"],
   implementer: ["replies"],
   "pack-preparer": ["packFullSections"],
@@ -45,10 +40,6 @@ const PROMPT_OUTCOME_FIELDS: Record<string, string[]> = {
 /** Sample prose per schema leaf; the path includes `[]` for an array's items. */
 const SAMPLE_TEXT: Readonly<Record<string, string>> = {
   summary: "the requested work is complete and the gates pass",
-  "intentStatus[].slug": "KernelCore",
-  "intentStatus[].section": "KernelCore",
-  "intentStatus[].note":
-    "satisfied by src/kernel/outcome-example.ts; delivery-status.md row updated",
   "concerns[].text": "the retry path has no test without a live harness",
   "concerns[].evidence": "test/prompts.test.ts",
   "steerAnswers[].steer": "s1",

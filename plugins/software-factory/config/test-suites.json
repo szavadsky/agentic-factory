@@ -148,7 +148,6 @@
         "test/kernel/inherited-red-merge.test.ts",
         "test/kernel/intent-diff.test.ts",
         "test/kernel/intent-slugs.test.ts",
-        "test/kernel/intent-status.test.ts",
         "test/kernel/kernel-parks-agentic.test.ts",
         "test/kernel/loop-optimization-doc.test.ts",
         "test/kernel/mailbox.test.ts",

@@ -16,7 +16,6 @@ import {
   architectDeliveryFindings,
   epicDeliveryFindings,
 } from "../../kernel/delivery-status.js";
-import { architectIntentStatusFindings } from "../../kernel/intent-slugs.js";
 import {
   expectationForStep,
   flowStepFor,
@@ -271,9 +270,7 @@ async function deliveryFileFindings(
     recordsDir,
   );
   const checkout = validationCheckoutRoot(abs, goalDir, opts.repo);
-  const findings = await architectIntentStatusFindings(store, outcome, {
-    checkout,
-  });
+  const findings: string[] = [];
   if (step !== "subarchitect") {
     findings.push(
       ...(await architectDeliveryFindings(store, outcome, {

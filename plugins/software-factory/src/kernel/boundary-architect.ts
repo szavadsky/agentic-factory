@@ -34,7 +34,6 @@ import { subarchitectDelivery } from "./hierarchy.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import { hasStopFile } from "./launch-bounds.js";
 import { architectDeliveryFindings } from "./delivery-status.js";
-import { architectIntentStatusFindings } from "./intent-slugs.js";
 import { formatSteers } from "./mailbox.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
 import { snapshotPlans } from "./pm.js";
@@ -96,11 +95,6 @@ async function architectTurn(
         },
         expectation: KERNEL_TURN_STEPS.architect,
         validate: async (outcome) => [
-          ...(await architectIntentStatusFindings(
-            context.runtime.store,
-            outcome,
-            { checkout: context.runtime.paths.goalCheckout },
-          )),
           ...(await architectDeliveryFindings(context.runtime.store, outcome, {
             checkout: context.runtime.paths.goalCheckout,
             checkDone: true,

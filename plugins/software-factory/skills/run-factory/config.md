@@ -244,8 +244,8 @@ hierarchy:
   turn before those agent steps: a bigger goal whose intent has no
   `[[Slug]]` annotation, or a heading section with prose and none, triggers it, its
   note names those headings, and the intent agent adds them in place without
-  changing the intent's wording, so the architect's per-slug `intentStatus`
-  validates against the intent. Any other id runs one agent turn with its
+  changing the intent's wording, so the architect's per-slug `delivery-status.md` rows
+  validate against the intent. Any other id runs one agent turn with its
   `prompt` on its `alias` (default `pm`) and must name a `prompt`;
   `deliverable` names what the turn produces.
 - `reminders` (default 1) bounds missing-outcome reminders; `repairPrompt`

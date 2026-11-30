@@ -131,57 +131,79 @@ describe("dashboard content", () => {
   });
 });
 
-describe("dashboard intent artifact", () => {
-  it("renders the architect's intent status per section, not a task ratio", () => {
+describe("dashboard delivery rows", () => {
+  it("renders one row per slug from the delivery status, not a task ratio", () => {
     const html = renderDashboard(fixture());
     const intent = intentSection(html);
 
     expect(html).not.toContain("Intent completion");
-    expect(intent).toContain("the architect's iteration 2 summary");
-    expect(intent).toContain("Status reporting &lt;and&gt; dashboard");
-    expect(intent).toContain("badge intent-works");
-    expect(intent).toContain("badge intent-not-built");
-    expect(intent).toContain("badge intent-friction");
-    expect(intent).toContain("Sandbox");
-    expect(intent).toContain("Steering");
-    expect(intent).toContain("Debounce &lt;tuning&gt; still open");
+    expect(intent).toContain("<code>delivery-status.md</code>");
+    expect(intent).toContain("badge intent-satisfied");
+    expect(intent).toContain("badge intent-planned");
+    expect(intent).toContain("badge intent-tbd");
+    expect(intent).toContain("badge intent-epic");
+    expect(intent).toContain("StatusAndDashboard");
+    expect(intent).toContain("src/kernel/dashboard.ts renders these rows");
+    expect(intent).toContain('<code class="slug">steer-debounce</code>');
+    expect(intent).toContain("no plan yet &lt;pending&gt; design");
+    expect(intent).toContain("reports-epic: 2 of 3 tasks merged");
     expect(intent).not.toContain("%");
     expect(intent).not.toContain("live tasks");
     expect(chartData(html)).toEqual({
-      labels: ["Works", "Not built", "Friction"],
-      counts: [1, 1, 1],
+      labels: ["Satisfied", "Planned", "Tbd", "In epic"],
+      counts: [1, 1, 1, 1],
     });
   });
-});
 
-describe("dashboard intent status", () => {
-  it("says the architect has not reported it instead of an unknown status", () => {
+  it("counts a row with a satisfied and a planned part as planned", () => {
     const doc = fixture();
-    delete doc.intentStatus;
+    doc.delivery = [
+      { slug: "Both", line: 1, satisfied: "x", planned: ["later"] },
+    ];
+
+    const html = renderDashboard(doc);
+
+    expect(chartData(html)).toEqual({
+      labels: ["Satisfied", "Planned", "Tbd", "In epic"],
+      counts: [0, 1, 0, 0],
+    });
+  });
+
+  it("says the architect has not written the file instead of an unknown status", () => {
+    const doc = fixture();
+    delete doc.delivery;
 
     const html = renderDashboard(doc);
     const intent = intentSection(html);
 
     expect(intent).toContain("not reported");
-    expect(intent).toContain("names its source");
+    expect(intent).toContain("no <code>delivery-status.md</code> yet");
     expect(intent).toContain("never falls back to task counts");
+    expect(html).toContain(
+      "No delivery status yet; the architect has written no <code>delivery-status.md</code> yet",
+    );
     expect(intent).not.toContain("unknown");
     expect(intent).not.toContain("%");
     expect(intent).not.toContain("Sandbox");
     expect(html).not.toContain("unknown");
     expect(html).not.toContain("intent-chart-data");
-    expect(html).not.toContain("vendor/chart.umd.min.js");
   });
 
-  it("says an architect artifact with no sections is not reported", () => {
+  it("says a file with no slug rows is not reported", () => {
     const doc = fixture();
-    doc.intentStatus = { iteration: 2, sections: [] };
+    doc.delivery = [];
 
     const html = renderDashboard(doc);
     const intent = intentSection(html);
 
     expect(intent).toContain("not reported");
-    expect(intent).toContain("iteration 2 summary lists no intent sections");
+    expect(intent).toContain("has no slug rows");
+    expect(html).toContain(
+      "No delivery status yet; <code>delivery-status.md</code> has no slug rows",
+    );
+    expect(html).not.toContain(
+      "No delivery status yet; the architect has written no",
+    );
     expect(html).not.toContain("unknown");
     expect(html).not.toContain("intent-chart-data");
   });
@@ -246,18 +268,16 @@ describe("dashboard escaping", () => {
     expect(html).not.toContain("<img");
   });
 
-  it("escapes an intent slug name and note", () => {
+  it("escapes a delivery row's slug and free text", () => {
     const doc = fixture();
-    doc.intentStatus = {
-      iteration: 3,
-      sections: [
-        {
-          slug: '<script>alert("section")</script>',
-          status: "friction",
-          note: "<img src=x onerror=alert(1)>",
-        },
-      ],
-    };
+    doc.delivery = [
+      {
+        slug: '<script>alert("section")</script>',
+        line: 1,
+        satisfied: "<img src=x onerror=alert(1)>",
+        planned: [],
+      },
+    ];
 
     const html = renderDashboard(doc);
     const intent = intentSection(html);
@@ -268,20 +288,6 @@ describe("dashboard escaping", () => {
     expect(intent).toContain("&lt;img src=x onerror=alert(1)&gt;");
     expect(intent).not.toContain('<script>alert("section")');
     expect(intent).not.toContain("<img");
-  });
-
-  it("renders a pre-slug artifact's section heading as the row key", () => {
-    const doc = fixture();
-    doc.intentStatus = {
-      iteration: 1,
-      sections: [{ section: "Sandbox", status: "not-built" }],
-    };
-
-    const html = renderDashboard(doc);
-    const intent = intentSection(html);
-
-    expect(intent).toContain('<code class="slug">Sandbox</code>');
-    expect(intent).not.toContain('<span class="title">Sandbox</span>');
   });
 });
 

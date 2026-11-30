@@ -47,8 +47,10 @@ import { compactSession, subarchitectTarget } from "./flow-context.js";
 import { packGates } from "./infra.js";
 import { contextCodeMap } from "./ingestion.js";
 import { runBoundaryTurn } from "./integration-lock.js";
-import { epicDeliveryFindings } from "./delivery-status.js";
-import { architectIntentStatusFindings } from "./intent-slugs.js";
+import {
+  architectDeliveryFindings,
+  epicDeliveryFindings,
+} from "./delivery-status.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
 import type { PlanFile } from "./plan-file.js";
 import { type PlanSnapshot, snapshotPlans } from "./pm.js";
@@ -218,8 +220,12 @@ async function runSubarchitectTurn(
         },
         expectation: KERNEL_TURN_STEPS.subarchitect,
         validate: async (outcome) => [
-          ...(await architectIntentStatusFindings(runtime.store, outcome, {
+          // The goal-level file is the main architect's, which the epic turn
+          // cannot edit: an epic's `done` would never pass if it closed the
+          // goal's rows.
+          ...(await architectDeliveryFindings(runtime.store, outcome, {
             checkout: runtime.paths.goalCheckout,
+            checkDone: false,
           })),
           ...(await epicDeliveryFindings(runtime.store, opts.epic, outcome)),
         ],

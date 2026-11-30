@@ -395,7 +395,6 @@ export type IterationFile =
   | "summary.md"
   | "digest.md"
   | "assessment.md"
-  | "intent-status.json"
   | "metrics.yaml"
   | "plan-bullets.json";
 

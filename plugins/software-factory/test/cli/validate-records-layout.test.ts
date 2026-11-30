@@ -158,9 +158,9 @@ function newLayoutTaskResolvedConcern(): void {
   );
 }
 
-function newLayoutIntentStatus(): void {
+function newLayoutDeliveryStatus(): void {
   it(
-    "validates architect intentStatus against goal intent via new-layout records marker",
+    "validates the architect delivery status against goal intent via new-layout records marker",
     withTmp(async (root) => {
       const record = newLayoutGoal(root, "00012-i1-architect-r1", "architect");
       writeFile(
@@ -173,25 +173,46 @@ function newLayoutIntentStatus(): void {
         "artifacts/demo/delivery-status.md",
         "- Alpha — satisfied: src/alpha.ts\n",
       );
+      writeFile(
+        root,
+        "artifacts/demo/delivery-status.md",
+        "- Ghost — satisfied: src/ghost\n- Alpha — satisfied: src/alpha\n",
+      );
       const unknown = await runValidate(
         writeFile(
           root,
           `${record}/outcome.yaml`,
-          "status: done\nsummary: planned\ndecision: continue\nintentStatus:\n  - slug: Ghost\n    status: not-built\n",
+          "status: done\nsummary: planned\ndecision: continue\n",
         ),
       );
       expect(unknown.code).toBe(1);
       expect(unknown.err).toContain('unknown intent slug "Ghost"');
 
+      writeFile(
+        root,
+        "artifacts/demo/delivery-status.md",
+        "- Alpha — satisfied: src/alpha\n",
+      );
       const known = await runValidate(
         writeFile(
           root,
           `${record}/outcome.yaml`,
-          "status: done\nsummary: planned\ndecision: continue\nintentStatus:\n  - slug: Alpha\n    status: works\n",
+          "status: done\nsummary: planned\ndecision: continue\n",
         ),
       );
       expect(known.code).toBe(0);
       expect(known.out).toContain(": valid");
+
+      // Replay only: a historic outcome still carries the retired field.
+      const historic = await runValidate(
+        writeFile(
+          root,
+          `${record}/outcome.yaml`,
+          "status: done\nsummary: planned\ndecision: continue\nintentStatus:\n  - slug: Ghost\n    status: works\n",
+        ),
+      );
+      expect(historic.code).toBe(0);
+      expect(historic.out).toContain(": valid");
     }),
   );
 }
@@ -315,7 +336,7 @@ describe("factory validate: new-layout records", () => {
 
   newLayoutTaskResolvedConcern();
 
-  newLayoutIntentStatus();
+  newLayoutDeliveryStatus();
 
   newLayoutEpicDelivery();
 

@@ -271,15 +271,12 @@ export async function architectDeliveryFindings(
   }
   if (resolved.kind === "missing-source") {
     const rowChecks = deliveryFindings(rows, undefined, planSlugs, decision);
-    // The intent-status check already reports this when a status is given.
-    return outcome.intentStatus && outcome.intentStatus.length > 0
-      ? [...rowChecks, ...awaits, ...saga]
-      : [
-          `referenced intent file "${resolved.ref}" could not be resolved (${resolved.reason})`,
-          ...rowChecks,
-          ...awaits,
-          ...saga,
-        ];
+    return [
+      `referenced intent file "${resolved.ref}" could not be resolved (${resolved.reason})`,
+      ...rowChecks,
+      ...awaits,
+      ...saga,
+    ];
   }
   const slugs = parseIntentSlugs(resolved.text);
   const deliverables = slugs.filter((item) => !item.ctxOnly).map((i) => i.slug);

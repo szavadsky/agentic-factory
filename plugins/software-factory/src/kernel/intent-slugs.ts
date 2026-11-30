@@ -2,11 +2,11 @@
  * Slug annotations in the goal intent: `[[SliceSlug]]`, or
  * `[[ctxOnly:SliceSlug]]` for context. The parsed set is what the
  * slug-footnote consumes and the slug-triage feeds; the architect's
- * intent status is keyed by slug and validated against it.
+ * delivery status is keyed by slug and validated against it.
  */
 import fs from "node:fs";
 import path from "node:path";
-import type { ArtifactStore, Outcome } from "./types.js";
+import type { ArtifactStore } from "./types.js";
 import type {
   IntentSlug,
   IntentSourceFile,
@@ -259,65 +259,4 @@ export function intentProse(md: string): string {
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
-}
-
-/**
- * An intent status keyed by slug, against the intent's parsed set. An absent
- * or empty status carries no claim; a duplicate names one slug twice; an
- * entry with no slug (a pre-slug record) has no key to check and is a finding.
- */
-export function intentStatusSlugFindings(
-  md: string,
-  outcome: Outcome,
-  sourcePath = "intent.md",
-): string[] {
-  const entries = outcome.intentStatus;
-  if (!entries || entries.length === 0) return [];
-  const known = new Set(parseIntentSlugs(md).map((item) => item.slug));
-  const findings: string[] = [];
-  const seen = new Set<string>();
-  for (const entry of entries) {
-    if (entry.slug === undefined) {
-      const section = entry.section ? ` for section "${entry.section}"` : "";
-      findings.push(
-        `intent status entry${section} has no slug: name the [[Slug]] it reports on`,
-      );
-      continue;
-    }
-    if (seen.has(entry.slug)) {
-      findings.push(
-        `intent slug "${entry.slug}" is named twice; one entry per slug`,
-      );
-      continue;
-    }
-    seen.add(entry.slug);
-    if (!known.has(entry.slug)) {
-      findings.push(
-        `unknown intent slug "${entry.slug}": no [[${entry.slug}]] annotation in ${sourcePath}`,
-      );
-    }
-  }
-  return findings;
-}
-
-/**
- * The architect turn's intent-status findings against the goal intent (or the
- * repo file a pointer intent names as its source). No `intent.md` skips the
- * check; a broken pointer reference is a validation finding, never an empty
- * slug set.
- */
-export async function architectIntentStatusFindings(
-  store: ArtifactStore,
-  outcome: Outcome,
-  opts?: { checkout?: string },
-): Promise<string[]> {
-  if (!outcome.intentStatus || outcome.intentStatus.length === 0) return [];
-  const resolved = await resolveGoalIntent(store, opts);
-  if (resolved.kind === "absent") return [];
-  if (resolved.kind === "missing-source") {
-    return [
-      `referenced intent file "${resolved.ref}" could not be resolved (${resolved.reason})`,
-    ];
-  }
-  return intentStatusSlugFindings(resolved.text, outcome, resolved.path);
 }

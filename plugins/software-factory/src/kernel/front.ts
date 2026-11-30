@@ -342,7 +342,7 @@ function ingestionStop(failed: IngestionResult): FrontResult {
 
 /**
  * The front's bigger-goal slug triage: one intent turn adds the annotations
- * that key the architect's intent status. A triage that did not deliver is the
+ * that key the architect's delivery status. A triage that did not deliver is the
  * front phase's stop, never a silent pass to the architect.
  */
 async function triageBiggerGoal(

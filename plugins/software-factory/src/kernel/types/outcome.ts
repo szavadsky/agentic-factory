@@ -301,24 +301,6 @@ export const planReviewOutcomeSchema = z.object({
 });
 export type PlanReviewOutcome = z.infer<typeof planReviewOutcomeSchema>;
 
-/**
- * One intent section's status in the architect's summary: what works, what
- * is not built yet, or where the owner meets friction.
- */
-export const intentStatusEntrySchema = z.object({
-  // The parser accepts a pre-slug entry (`section` only) so historical records
-  // stay valid; `intentStatusSlugFindings` reports a missing slug on new outcomes.
-  slug: z
-    .string()
-    .min(1)
-    .optional()
-    .describe("intent slug from a [[Slug]] annotation"),
-  section: z.string().min(1).optional().describe("intent section heading"),
-  status: z.enum(["works", "not-built", "friction"]),
-  note: z.string().optional().describe("short evidence or friction detail"),
-});
-export type IntentStatusEntry = z.infer<typeof intentStatusEntrySchema>;
-
 /** The only agent ↔ script surface; one schema for every step. Field
  * descriptions render into the outcome prompt skeleton, so they are the
  * prompt-facing wording; comments below keep kernel-only behavior. */
@@ -330,12 +312,6 @@ export const outcomeSchema = z.object({
     .string()
     .describe(
       "what is achieved: what changed or what was found, with the evidence that shows it",
-    ),
-  intentStatus: z
-    .array(intentStatusEntrySchema)
-    .optional()
-    .describe(
-      "architect step only: one entry per intent section — works, not built or friction — which the kernel writes to the dashboard's intent status",
     ),
   concerns: z
     .array(concernSchema)

@@ -33,7 +33,7 @@ const INTENT_FILE = "intent.md";
 
 /**
  * The front's triage note: a bigger goal's intent carries no slug annotation,
- * so the architect has no per-slug intent status to validate against it.
+ * so the architect has no per-slug delivery status to validate against it.
  */
 const SLUG_TRIAGE_NOTE =
   "the goal intent carries no [[Slug]] annotations; add them in place";

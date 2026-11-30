@@ -171,7 +171,7 @@ describe("architect and subarchitect turn validate callbacks", () => {
     }
   });
 
-  it("repairs an architect outcome whose intentStatus names an unknown slug", async () => {
+  it("repairs an architect outcome whose delivery status names an unknown slug", async () => {
     const { repo, goal, goalDir } = setupFlowRepo();
     try {
       fs.writeFileSync(path.join(goalDir, "intent.md"), INTENT, "utf8");
@@ -195,20 +195,22 @@ describe("architect and subarchitect turn validate callbacks", () => {
               "# Milestone 1\n\n## t1\nPlan.\n",
               "utf8",
             );
+            fs.writeFileSync(
+              path.join(goalDir, "delivery-status.md"),
+              `- Nope — satisfied: src/nope\n${STATUS}`,
+              "utf8",
+            );
             ctx.writeOutcome(
-              outcome({
-                summary: "bad slug",
-                decision: "continue",
-                intentStatus: [{ slug: "Nope", status: "works" }],
-              }),
+              outcome({ summary: "bad slug", decision: "continue" }),
             );
           } else {
+            fs.writeFileSync(
+              path.join(goalDir, "delivery-status.md"),
+              STATUS,
+              "utf8",
+            );
             ctx.writeOutcome(
-              outcome({
-                summary: "valid slug",
-                decision: "continue",
-                intentStatus: [{ slug: "KernelCore", status: "works" }],
-              }),
+              outcome({ summary: "valid slug", decision: "continue" }),
             );
           }
           return fakeTurnResult(req);
@@ -228,13 +230,13 @@ describe("architect and subarchitect turn validate callbacks", () => {
       expect(boundary.decision).toBe("continue");
       expect(archCalls).toBe(2);
       expect(prompts[1]).toContain(
-        'unknown intent slug "Nope": no [[Nope]] annotation in intent.md',
+        'delivery-status.md:1: unknown intent slug "Nope"',
       );
       const record = (await runtime.store.listRecords()).find(
         (r) => r.step === "architect",
       );
       expect(record?.repairFindings).toEqual([
-        'unknown intent slug "Nope": no [[Nope]] annotation in intent.md',
+        'delivery-status.md:1: unknown intent slug "Nope"',
       ]);
       expect(record?.repairFindingsResolved).toBe(true);
     } finally {
@@ -242,7 +244,7 @@ describe("architect and subarchitect turn validate callbacks", () => {
     }
   });
 
-  it("repairs a subarchitect outcome whose intentStatus names an unknown slug", async () => {
+  it("repairs a subarchitect outcome whose delivery status names an unknown slug", async () => {
     const { repo, goal, goalDir } = setupFlowRepo({
       process: { hierarchy: { depth: 2 } },
     });
@@ -265,7 +267,6 @@ describe("architect and subarchitect turn validate callbacks", () => {
             outcome({
               summary: "registered alpha",
               decision: "continue",
-              intentStatus: [{ slug: "KernelCore", status: "works" }],
             }),
           );
           return fakeTurnResult(req);
@@ -284,19 +285,27 @@ describe("architect and subarchitect turn validate callbacks", () => {
               "# Epic alpha\n\n## a1\nPlan.\n",
               "utf8",
             );
+            fs.writeFileSync(
+              path.join(goalDir, "delivery-status.md"),
+              `- MissingEpicSlug — satisfied: src/missing\n${STATUS}`,
+              "utf8",
+            );
             ctx.writeOutcome(
               outcome({
                 summary: "bad subarchitect slug",
                 decision: "continue",
-                intentStatus: [{ slug: "MissingEpicSlug", status: "works" }],
               }),
             );
           } else {
+            fs.writeFileSync(
+              path.join(goalDir, "delivery-status.md"),
+              STATUS,
+              "utf8",
+            );
             ctx.writeOutcome(
               outcome({
                 summary: "valid subarchitect slug",
                 decision: "continue",
-                intentStatus: [{ slug: "KernelCore", status: "works" }],
               }),
             );
           }
@@ -320,13 +329,13 @@ describe("architect and subarchitect turn validate callbacks", () => {
       expect(boundary.decision).toBe("continue");
       expect(subCalls).toBe(2);
       expect(subPrompts[1]).toContain(
-        'unknown intent slug "MissingEpicSlug": no [[MissingEpicSlug]] annotation in intent.md',
+        'delivery-status.md:1: unknown intent slug "MissingEpicSlug"',
       );
       const record = (await runtime.store.listRecords()).find(
         (r) => r.step === "subarchitect",
       );
       expect(record?.repairFindings).toEqual([
-        'unknown intent slug "MissingEpicSlug": no [[MissingEpicSlug]] annotation in intent.md',
+        'delivery-status.md:1: unknown intent slug "MissingEpicSlug"',
       ]);
       expect(record?.repairFindingsResolved).toBe(true);
     } finally {

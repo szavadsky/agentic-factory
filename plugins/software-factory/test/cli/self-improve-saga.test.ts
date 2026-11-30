@@ -17,6 +17,7 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { loadProcessConfig } from "../../src/kernel/config.js";
+import { parseDeliveryStatus } from "../../src/kernel/delivery-status.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { treeFile } from "../helpers/run-configs.js";
@@ -214,7 +215,7 @@ function intentPathOf(prompt: string): string {
 
 /**
  * The top architect splits the intent's layers into one epic each (the register
- * proves the intent arrived), each slug in `intentStatus` and the status file.
+ * proves the intent arrived), each slug in the delivery status.
  */
 function topArchitect(goalDir: string): FakeTurnHandler {
   return (req, ctx) => {
@@ -230,11 +231,6 @@ function topArchitect(goalDir: string): FakeTurnHandler {
       outcome({
         summary: `split into ${layers.join(" and ")}`,
         decision: "continue",
-        intentStatus: [...slugs].map(([section, slug]) => ({
-          slug,
-          section,
-          status: "not-built",
-        })),
       }),
     );
     return fakeTurnResult(req);
@@ -428,7 +424,11 @@ async function runsFixtureAtDepthTwo(): Promise<void> {
     expect(top[0]?.architect).toBe("main");
     expect(top[0]?.repairFindings ?? []).toEqual([]);
     expect(
-      top[0]?.outcome?.intentStatus?.map((entry) => entry.slug).sort(),
+      parseDeliveryStatus(
+        fs.readFileSync(path.join(goalDir, "delivery-status.md"), "utf8"),
+      )
+        .map((row) => row.slug)
+        .sort(),
     ).toEqual([...slugs.values()].sort());
     const epics = records.filter((record) => record.step === "subarchitect");
     expect(epics.map((record) => record.architect).sort()).toEqual(
