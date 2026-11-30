@@ -57,6 +57,7 @@ const SAMPLE_TEXT: Readonly<Record<string, string>> = {
     "the task merged in iteration 2; record 00042 carries the review verdict",
   "steerRoutes[].steer": "s1",
   "steerRoutes[].answer": "the API stays stable",
+  "steerRoutes[].epics[]": "alpha",
   "stallRoutes[].slug": "alpha",
   "stallRoutes[].reason": "the parked cause no longer applies",
   "planCheck.evidence[].item": "outcome-examples",
@@ -220,6 +221,18 @@ function exampleFields(
   ]);
 }
 
+/**
+ * `epics` is valid only on a depth-2 top PM's `architect` route, which the
+ * schema cannot say; the prompt documents it where it applies, so the shared
+ * example never shows an attribution a depth-1 or epic PM would be refused.
+ */
+function withoutEpicAttribution(routes: unknown[]): unknown[] {
+  return routes.map((route) => {
+    const { epics: _epics, ...rest } = route as Record<string, unknown>;
+    return rest;
+  });
+}
+
 /** One schema's filled sample for a step, narrowed to the fields it writes. */
 function sampleOutcome(
   prompt: string,
@@ -239,6 +252,9 @@ function sampleOutcome(
   }
   if (expectation === "qa") {
     sample.qa = { verdict: "accept", findings: [] };
+  }
+  if (Array.isArray(sample.steerRoutes)) {
+    sample.steerRoutes = withoutEpicAttribution(sample.steerRoutes);
   }
   if (expectation !== "review" && Array.isArray(sample.concerns)) {
     sample.concerns = (sample.concerns as Record<string, unknown>[]).map(

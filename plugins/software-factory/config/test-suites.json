@@ -363,6 +363,7 @@
         "test/kernel/saga-pms.test.ts",
         "test/kernel/saga-reminder.test.ts",
         "test/kernel/saga-retired-parks.test.ts",
+        "test/kernel/saga-steer-attribution.test.ts",
         "test/kernel/saga-steer-scope.test.ts",
         "test/kernel/saga-after-chain.test.ts",
         "test/kernel/saga-subset.test.ts",

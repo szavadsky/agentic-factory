@@ -50,7 +50,7 @@ export function epicPmScopes(runtime: KernelRuntime): PmScope[] {
  * Every active epic the register names, plan or not: a steer may belong to an
  * epic whose plan the top-down pass has not written yet.
  */
-function registeredEpicNames(runtime: KernelRuntime): Set<string> {
+export function registeredEpicNames(runtime: KernelRuntime): Set<string> {
   if (
     (runtime.configs.process.hierarchy?.depth ?? DEFAULT_HIERARCHY_DEPTH) !== 2
   )

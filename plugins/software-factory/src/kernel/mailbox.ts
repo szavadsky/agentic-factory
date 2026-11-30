@@ -28,6 +28,7 @@ export {
   planCheckProvenance,
   selfHeldSlugs,
   stallProvenance,
+  steerArchitectTargets,
   steerProvenance,
   steerResponses,
 } from "./mailbox/routes.js";
