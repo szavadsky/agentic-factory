@@ -296,6 +296,7 @@
         "test/kernel/dispatch-pass-signals-2.test.ts",
         "test/kernel/dispatch-pass-signals.test.ts",
         "test/kernel/dispatch.test.ts",
+        "test/kernel/epic-done-gate.test.ts",
         "test/kernel/flow-adjudicate.test.ts",
         "test/kernel/flow-delivery-gate-flake-re-run.test.ts",
         "test/kernel/flow-delivery-standalone-upscope.test.ts",
