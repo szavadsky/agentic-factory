@@ -100,7 +100,6 @@ describe("prompts: outcome example scalars", () => {
       "answer",
       "evidence",
       "finding",
-      "note",
       "planLine",
       "reason",
       "reply",

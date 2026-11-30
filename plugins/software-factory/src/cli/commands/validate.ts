@@ -12,8 +12,10 @@ import {
   resolveGoalPaths,
   resolveRoots,
 } from "../../kernel/config.js";
-import { architectDeliveryFindings } from "../../kernel/delivery-status.js";
-import { architectIntentStatusFindings } from "../../kernel/intent-slugs.js";
+import {
+  architectDeliveryFindings,
+  epicDeliveryFindings,
+} from "../../kernel/delivery-status.js";
 import {
   expectationForStep,
   flowStepFor,
@@ -37,6 +39,7 @@ import type {
   ConfigBundle,
   ConfigFiles,
   GoalRoots,
+  Outcome,
   ProcessConfig,
 } from "../../kernel/types.js";
 import { outcomeSchema } from "../../kernel/types.js";
@@ -87,13 +90,19 @@ function processForValidation(
 }
 
 /**
- * The step, sequence, slug and revision a record directory's `started.yaml`
- * gives its outcome. Absent when the file is not in a record directory; a
- * broken record is an error, never a silently weaker check.
+ * The step, sequence, architect, slug and revision a record directory's
+ * `started.yaml` gives its outcome. Absent when the file is not in a record
+ * directory; a broken record is an error, never a silently weaker check.
  */
-function startedMeta(
-  absPath: string,
-): { step: string; seq: number; slug?: string; revision?: number } | undefined {
+function startedMeta(absPath: string):
+  | {
+      step: string;
+      seq: number;
+      architect?: string;
+      slug?: string;
+      revision?: number;
+    }
+  | undefined {
   const started = path.join(path.dirname(absPath), "started.yaml");
   if (!fs.existsSync(started)) return undefined;
   let parsed: unknown;
@@ -105,6 +114,7 @@ function startedMeta(
   const meta = parsed as {
     step?: unknown;
     seq?: unknown;
+    architect?: unknown;
     slug?: unknown;
     revision?: unknown;
   } | null;
@@ -128,6 +138,9 @@ function startedMeta(
   return {
     step: meta.step,
     seq: meta.seq,
+    ...(typeof meta.architect === "string" && meta.architect
+      ? { architect: meta.architect }
+      : {}),
     ...(typeof meta.slug === "string" && meta.slug ? { slug: meta.slug } : {}),
     ...(revision !== undefined ? { revision } : {}),
   };
@@ -234,6 +247,52 @@ function validationCheckoutRoot(
 }
 
 /**
+ * The delivery-status findings an architect-like outcome owes: the goal file
+ * for the top architect, and the epic's own file for a subarchitect whose
+ * record names its epic. No record context means no file check.
+ */
+async function deliveryFileFindings(
+  abs: string,
+  process: ProcessConfig,
+  started: ReturnType<typeof startedMeta>,
+  outcome: Outcome,
+  opts: ValidateFileOptions,
+): Promise<string[]> {
+  const step = opts.step ?? started?.step;
+  const recordsDir = outcomeRecordsDir(abs);
+  const goalDir = await recordGoalDir(abs);
+  if (!goalDir || !recordsDir) return [];
+  const store = createFolderStore(
+    goalDir,
+    undefined,
+    process.taskTypes ?? {},
+    undefined,
+    recordsDir,
+  );
+  const checkout = validationCheckoutRoot(abs, goalDir, opts.repo);
+  const findings: string[] = [];
+  if (step !== "subarchitect") {
+    findings.push(
+      ...(await architectDeliveryFindings(store, outcome, {
+        checkout,
+        checkDone: true,
+      })),
+    );
+    return findings;
+  }
+  if (!started?.architect || started.architect === "main") {
+    findings.push(
+      "a subarchitect outcome needs its record's started.yaml to name the epic: the epic's delivery-status.md cannot be checked without it",
+    );
+    return findings;
+  }
+  findings.push(
+    ...(await epicDeliveryFindings(store, started.architect, outcome)),
+  );
+  return findings;
+}
+
+/**
  * One outcome's findings for the step it was given for: `--step` wins, the
  * record's `started.yaml` supplies it otherwise. Without either, only the
  * schema is enforced and the caller reports the narrower check.
@@ -288,26 +347,9 @@ async function outcomeResult(
       ...(records ? { records, excludeRecordId: recordId } : {}),
     });
     if (expectation === "architect") {
-      const recordsDir = outcomeRecordsDir(abs);
-      const goalDir = await recordGoalDir(abs);
-      if (goalDir && recordsDir) {
-        const store = createFolderStore(
-          goalDir,
-          undefined,
-          process.taskTypes ?? {},
-          undefined,
-          recordsDir,
-        );
-        delivery.push(
-          ...(await architectIntentStatusFindings(store, outcome, {
-            checkout: validationCheckoutRoot(abs, goalDir, opts.repo),
-          })),
-          ...(await architectDeliveryFindings(store, outcome, {
-            checkout: validationCheckoutRoot(abs, goalDir, opts.repo),
-            checkDone: true,
-          })),
-        );
-      }
+      delivery.push(
+        ...(await deliveryFileFindings(abs, process, started, outcome, opts)),
+      );
     }
     if (step === PLAN_REVIEW_STEP) {
       delivery.push(...validatePlanReviewDelivery(outcome));

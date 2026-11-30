@@ -7,8 +7,9 @@
 import { makeCause } from "./cause.js";
 import { recordBaseAdvance } from "./flow-meta.js";
 import type { TaskMeta, TaskSync } from "./flow-types.js";
+import { taskBranchAhead } from "./integrate/landing.js";
 import { scriptMeta } from "./record.js";
-import type { KernelRuntime } from "./types.js";
+import type { KernelRuntime, TaskFile } from "./types.js";
 import {
   type BranchSync,
   type EnsuredWorktree,
@@ -46,6 +47,19 @@ async function recordAdvance(
     await taskTreeTuple(runtime, meta.slug, target.path),
     headTree,
   );
+}
+
+/**
+ * Whether this task's branch must be kept current with the goal head. A
+ * `nogit` type may deliver outside git, so its branch syncs only once it
+ * carries its own commits: a no-commit branch never gains a sync merge commit
+ * that would make it look ahead and land.
+ */
+export async function branchSyncDue(
+  runtime: KernelRuntime,
+  task: TaskFile,
+): Promise<boolean> {
+  return task.nogit !== true || (await taskBranchAhead(runtime, task));
 }
 
 /**

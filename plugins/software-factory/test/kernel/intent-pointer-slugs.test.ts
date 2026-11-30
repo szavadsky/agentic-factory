@@ -42,16 +42,13 @@ const POINTER_NOTE = [
   "Footnote: `GAPS.md` lists known gaps.",
 ].join("\n");
 
-function architectOutcomeYaml(slug: string): string {
+function architectOutcomeYaml(): string {
   return [
     "status: done",
     "summary: planned against repo intent",
     "decision: done",
     "concerns: []",
     "forward: []",
-    "intentStatus:",
-    `  - slug: ${slug}`,
-    "    status: works",
   ].join("\n");
 }
 
@@ -76,7 +73,7 @@ describe("factory validate on a pointer intent", () => {
         repo.dir,
         ".factory",
         "architect",
-        architectOutcomeYaml("KernelCore"),
+        architectOutcomeYaml(),
       );
       expect(
         (await validateFile(validFile, { step: "architect" })).findings,
@@ -86,14 +83,18 @@ describe("factory validate on a pointer intent", () => {
         repo.dir,
         ".factory",
         "architect",
-        architectOutcomeYaml("Nope"),
+        architectOutcomeYaml(),
+      );
+      fs.writeFileSync(
+        path.join(goalDir, "delivery-status.md"),
+        "- Nope — satisfied: src/kernel\n- KernelCore — satisfied: src/kernel\n",
+        "utf8",
       );
       const unknownFindings = (
         await validateFile(unknownFile, { step: "architect" })
       ).findings;
       expect(unknownFindings).toHaveLength(1);
       expect(unknownFindings[0]).toContain('unknown intent slug "Nope"');
-      expect(unknownFindings[0]).toContain("INTENT.md");
     } finally {
       repo.cleanup();
     }
@@ -117,7 +118,7 @@ describe("factory validate on a pointer intent", () => {
         repo.dir,
         ".factory",
         "architect",
-        architectOutcomeYaml("KernelCore"),
+        architectOutcomeYaml(),
       );
       const findings = (await validateFile(file, { step: "architect" }))
         .findings;
@@ -158,7 +159,7 @@ describe("factory validate on a pointer intent", () => {
         repo.dir,
         ".factory",
         "architect",
-        architectOutcomeYaml("KernelCore"),
+        architectOutcomeYaml(),
       );
       expect(
         (await validateFile(file, { step: "architect" })).findings,
@@ -191,8 +192,12 @@ describe("architect boundary and dashboard on a pointer intent", () => {
           outcome({
             summary: "tried unknown slug",
             decision: "done",
-            intentStatus: [{ slug: "UnknownSlug", status: "works" }],
           }),
+        );
+        fs.writeFileSync(
+          path.join(goalDir, "delivery-status.md"),
+          "- UnknownSlug — satisfied: src/kernel\n",
+          "utf8",
         );
         return fakeTurnResult(req);
       });
@@ -202,15 +207,12 @@ describe("architect boundary and dashboard on a pointer intent", () => {
           outcome({
             summary: "verified against INTENT.md",
             decision: "done",
-            intentStatus: [
-              {
-                slug: "KernelCore",
-                section: "Core",
-                status: "works",
-                note: "deterministic loop",
-              },
-            ],
           }),
+        );
+        fs.writeFileSync(
+          path.join(goalDir, "delivery-status.md"),
+          STATUS,
+          "utf8",
         );
         return fakeTurnResult(req);
       });
@@ -246,8 +248,8 @@ describe("architect boundary and dashboard on a pointer intent", () => {
         "utf8",
       );
       expect(html).toContain('<code class="slug">KernelCore</code>');
-      expect(html).toContain("badge intent-works");
-      expect(html).toContain("deterministic loop");
+      expect(html).toContain("badge intent-satisfied");
+      expect(html).toContain("src/kernel");
     } finally {
       cleanupFlowRepo(repo);
     }

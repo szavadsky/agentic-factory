@@ -5,6 +5,8 @@ import {
   renderDashboard,
   writeDashboardAssets,
 } from "./dashboard.js";
+import { DELIVERY_STATUS_REL, parseDeliveryStatus } from "./delivery-status.js";
+import type { DeliveryRow } from "./delivery-status-types.js";
 import { derive } from "./derive.js";
 import { rolesByStep } from "./metrics.js";
 import { readCachedPriceTable } from "./openrouter.js";
@@ -27,7 +29,6 @@ import {
   mechanicalSummary,
   type StatusTaskCounts,
 } from "./status-summary.js";
-import { readLatestIntentStatus } from "./summary/intent-status.js";
 import type {
   StatusDocument,
   StatusInput,
@@ -113,7 +114,7 @@ export function buildStatus(input: StatusInput): StatusDocument {
     cost: account.cost,
     work: account.work,
     ...(epics ? { epics } : {}),
-    ...(input.intentStatus ? { intentStatus: input.intentStatus } : {}),
+    ...(input.delivery ? { delivery: input.delivery } : {}),
     ...(input.runLog ? { runLog: input.runLog } : {}),
     ...(input.stop ? { stop: input.stop } : {}),
   };
@@ -125,6 +126,13 @@ export function renderStatus(status: StatusDocument): string {
 
 export function renderStatusYaml(status: StatusDocument): string {
   return yaml.stringify(status);
+}
+
+async function readDeliveryRows(
+  store: StatusSource["store"],
+): Promise<DeliveryRow[] | undefined> {
+  const md = await store.readFile(DELIVERY_STATUS_REL);
+  return md === null ? undefined : parseDeliveryStatus(md);
 }
 
 /** Derives the snapshot from the goal's current task files and records. */
@@ -143,7 +151,7 @@ export async function collectStatus(
     records,
     mailbox: await readStatusMailbox(source.store),
     ...(stop ? { stop } : {}),
-    intentStatus: await readLatestIntentStatus(source.store, state.iteration),
+    delivery: await readDeliveryRows(source.store),
     runLog: await latestRunLog(source.store.recordsDir),
     account: cachedAccounting(
       source,

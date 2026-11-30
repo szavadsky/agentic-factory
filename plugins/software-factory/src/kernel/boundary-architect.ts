@@ -34,10 +34,10 @@ import { subarchitectDelivery } from "./hierarchy.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import { hasStopFile } from "./launch-bounds.js";
 import { architectDeliveryFindings } from "./delivery-status.js";
-import { architectIntentStatusFindings } from "./intent-slugs.js";
 import { formatSteers } from "./mailbox.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
 import { snapshotPlans } from "./pm.js";
+import { reviewAnswerFindings } from "./review-coverage.js";
 import { sagaReminderVar } from "./saga-reminder.js";
 import { MAIN_ARCHITECT } from "./tasks.js";
 import { DEFAULT_HIERARCHY_DEPTH } from "./types.js";
@@ -95,19 +95,31 @@ async function architectTurn(
         },
         expectation: KERNEL_TURN_STEPS.architect,
         validate: async (outcome) => [
-          ...(await architectIntentStatusFindings(
-            context.runtime.store,
-            outcome,
-            { checkout: context.runtime.paths.goalCheckout },
-          )),
           ...(await architectDeliveryFindings(context.runtime.store, outcome, {
             checkout: context.runtime.paths.goalCheckout,
             checkDone: true,
           })),
+          ...(context.packRel
+            ? reviewAnswerFindings({
+                packPath: context.runtime.store.pathOf({
+                  area: "goal",
+                  rel: context.packRel,
+                }),
+                goalDir: context.runtime.store.pathOf({ area: "goal" }),
+                steps: context.flow?.steps ?? [],
+                outcome,
+              })
+            : []),
         ],
         session,
         settle: async (_record, outcome, live) => {
-          if (!live || outcome?.decision !== "continue") return {};
+          if (
+            !live ||
+            outcome?.decision !== "continue" ||
+            context.sharedArchitectSession
+          ) {
+            return {};
+          }
           const compacted = await compactSession(context.runtime, live);
           if (!compacted) return {};
           return {
@@ -181,7 +193,10 @@ export async function runArchitectStage(
     runtime,
     "architect",
     undefined,
-    lastOwnerSession(context.records, planOwnerSelector(MAIN_ARCHITECT)),
+    lastOwnerSession(
+      context.records,
+      planOwnerSelector(context.flow, MAIN_ARCHITECT),
+    ),
   );
   context.tasksBefore = await taskSnapshot(runtime.store);
   context.plansBefore = await snapshotPlans(
@@ -192,7 +207,7 @@ export async function runArchitectStage(
   const session = await resumableSession(
     runtime,
     context.records,
-    planOwnerSelector(MAIN_ARCHITECT),
+    planOwnerSelector(context.flow, MAIN_ARCHITECT),
     target,
     "the architect turn",
   );
@@ -250,7 +265,7 @@ export async function runSteeredHost(
   const session = await resumableSession(
     runtime,
     records,
-    planOwnerSelector(MAIN_ARCHITECT),
+    planOwnerSelector(context.flow, MAIN_ARCHITECT),
     target,
     "the steered subarchitect host",
   );
@@ -278,7 +293,7 @@ export async function runSteeredHost(
         opaque: { agents: steered.agents },
         onLive: (agents: LiveAgents) => steered.start(agents),
         settle: async (_record, _outcome, live) => {
-          if (!live) return {};
+          if (!live || context.sharedArchitectSession) return {};
           const compacted = await compactSession(runtime, live);
           if (!compacted) return {};
           return {

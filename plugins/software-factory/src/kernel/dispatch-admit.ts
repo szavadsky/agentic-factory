@@ -122,9 +122,15 @@ function agentCount(state: DispatchState): number {
   return [...state.running.values()].filter((r) => r.agent).length;
 }
 
-/** A drain refuses unstarted work; tasks already started finish their flow. */
-function drainAllows(state: DispatchState, slug: string): boolean {
-  return state.drain === undefined || state.started.has(slug);
+/**
+ * A drain refuses unstarted work; tasks already started finish their flow. The
+ * goal drain refuses every task, an epic drain only its epic's unstarted
+ * tasks, and a goal-level task answers only to the goal drain.
+ */
+export function drainAllows(state: DispatchState, task: TaskFile): boolean {
+  if (state.started.has(task.slug)) return true;
+  if (state.drain !== undefined) return false;
+  return task.epic === undefined || !state.epicDrains.has(task.epic);
 }
 
 /** A hold keeps an unstarted task from starting; it never interrupts one. */
@@ -216,7 +222,7 @@ function admitStep(
   records: StepRecord[],
 ): void {
   if (hasStopFile(state.runtime)) return;
-  if (!drainAllows(state, action.slug)) return;
+  if (!drainAllows(state, task)) return;
   if (!holdAllows(state, action.slug, hold)) return;
   if (!turnAllows(state, turnsUsed)) return;
   // Admission reserves the semaphores of the first free tier and starts on it.

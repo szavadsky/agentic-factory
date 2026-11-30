@@ -12,7 +12,6 @@ import { shallowCodeMap } from "./context-pack.js";
 import { FrontClassError, readFrontClass } from "./flow-context.js";
 import { resolveTurn } from "./flow-context-targets.js";
 import type { TurnTarget } from "./flow-types.js";
-import { frontClassTypesVar } from "./front.js";
 import {
   gateCommandsText,
   INFRA_FILE,
@@ -195,7 +194,6 @@ function ingestionStepVars(
       runtime.store.goalDir,
       runtime.configs.repo.gates,
     ),
-    class_types: frontClassTypesVar(runtime.configs.process.taskTypes),
     code_map_path: extra.codeMapPath,
     infra_path: extra.infraPath,
     current_infra: readInfraRaw(runtime.store.goalDir),

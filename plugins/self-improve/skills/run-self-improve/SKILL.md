@@ -45,6 +45,7 @@ mkdir -p "$REPO/.factory/prompts"
 cp "$PLUGIN/config/process.yaml" "$REPO/.factory/process.yaml"
 cp "$PLUGIN/prompts/assess-run.md" "$REPO/.factory/prompts/assess-run.md"
 cp "$PLUGIN/prompts/status-review.md" "$REPO/.factory/prompts/status-review.md"
+cp "$PLUGIN/prompts/codebase-review.md" "$REPO/.factory/prompts/codebase-review.md"
 ```
 
 - `config/process.yaml` is a process-layer overlay: it keeps the package
@@ -56,9 +57,12 @@ cp "$PLUGIN/prompts/status-review.md" "$REPO/.factory/prompts/status-review.md"
   `preparesPack: true` and returns the pack sections the script pastes whole,
   so the boundary's separate pack-preparer turn does not run. The flows rotate
   by iteration parity, so odd iterations also run the adversarial
-  architect-level `status-review` agent between the assessment and the
-  architect, and the architect answers each of its numbered findings in
-  `statusReviewAnswers`.
+  architect-level `status-review` and `codebase-review` agents between the
+  assessment and the architect: the first tests the previous status claims,
+  the second the net change since goal start (interfaces, edge cases,
+  ArchClean/Compact/Test). The architect answers every numbered finding of
+  both in `statusReviewAnswers`, keyed by the review step id and the finding
+  number.
 - The overlay names the `assess` alias; the run layer binds it. Add it to the
   self-run's run config, on a cheap model — the assessment is evidence work,
   never the architect's model. The rest of the run layer stays yours:

@@ -12,9 +12,11 @@ import type { PlanFile } from "./plan-file.js";
 import type { PlanSnapshot } from "./pm.js";
 import type {
   ArchitectReason,
+  ArchitectureFlow,
   GoalDecision,
   KernelRuntime,
   Outcome,
+  PlanReviewFinding,
   SpawnRef,
   State,
   StepRecord,
@@ -64,6 +66,8 @@ export interface ArchitectTurnResult {
 export interface ConsultContext {
   runtime: KernelRuntime;
   opts: BoundaryOptions;
+  /** The flow this consult selected, which names the steps before the architect. */
+  flow?: ArchitectureFlow;
   tasks: TaskFile[];
   records: StepRecord[];
   state: State;
@@ -91,6 +95,15 @@ export interface ConsultContext {
   /** Epics a steered child already consulted inside the architect's session. */
   steeredDone?: Map<string, EpicConsult>;
   consults?: EpicConsult[];
+  /** The flow continues the architect's session after its turn: compaction waits for the last such step. */
+  sharedArchitectSession?: boolean;
+  /** The last sharing step's settle ran the deferred compaction; the flow's exit must not repeat it. */
+  sharedSessionCompacted?: boolean;
+  /** Findings custom steps delivered after the architect, for the return turn. */
+  stepFindings?: {
+    technical: PlanReviewFinding[];
+    planNotes: PlanReviewFinding[];
+  };
 }
 
 export interface EpicConsult {
@@ -151,6 +164,8 @@ export interface SteeredConsult {
   child?: SubagentInfo;
   /** The child spawns the subarchitect's session reported while hosted. */
   spawns?: SpawnRef[];
+  /** A failed registry read that may have left the spawns incomplete. */
+  spawnsNote?: string;
 }
 
 /**

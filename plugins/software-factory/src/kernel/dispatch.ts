@@ -62,6 +62,8 @@ async function prepareDispatch(
     ),
     infra: new Map(),
     cancelled: false,
+    epicDrains: new Map(),
+    epicConsultsInFlight: new Set(),
     seenSteers: new Set(opts.seenSteers ?? []),
     holds: [],
     liveSteers: new LiveSteerSessions(),

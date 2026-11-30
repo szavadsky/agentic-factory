@@ -24,6 +24,6 @@ Your top-down direction pass follows your turn. Name in `epicConsults` the subar
 
 Every steer gets one `steerAnswers: {steer, answer}` entry, citing the id from the pending steers. Silence is not an answer.
 
-## Intent status
+## Delivery status
 
-Every architect outcome carries `intentStatus`: one entry per intent section naming `works`, `not-built` or `friction`, with a short note where it helps.
+The intent's per-slug status is `delivery-status.md` beside the plan, not the outcome; the outcome carries no copy of it.

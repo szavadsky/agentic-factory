@@ -13,6 +13,7 @@ import {
   parseIntentSlugs,
   repoRel,
   sourceReferenceTokens,
+  unannotatedSections,
 } from "./intent-slugs.js";
 import type { IntentSourceFile } from "./intent-slugs-types.js";
 import { formatSteerTurn, type Steer } from "./mailbox.js";
@@ -32,10 +33,19 @@ const INTENT_FILE = "intent.md";
 
 /**
  * The front's triage note: a bigger goal's intent carries no slug annotation,
- * so the architect has no per-slug intent status to validate against it.
+ * so the architect has no per-slug delivery status to validate against it.
  */
 const SLUG_TRIAGE_NOTE =
   "the goal intent carries no [[Slug]] annotations; add them in place";
+
+/** The triage note for an intent: a partly annotated one names the sections to annotate. */
+function triageNoteFor(intent: string): string {
+  if (parseIntentSlugs(intent).length === 0) return SLUG_TRIAGE_NOTE;
+  const named = unannotatedSections(intent)
+    .map((heading) => `"${heading}"`)
+    .join(", ");
+  return `the goal intent has sections without a [[Slug]] annotation: ${named}; annotate each in place and keep the existing annotations`;
+}
 
 function intentPath(runtime: KernelRuntime): string {
   return path.join(runtime.store.goalDir, INTENT_FILE);
@@ -148,7 +158,7 @@ interface IntentTurn {
   dirtyBefore: readonly string[];
   /** What the commit message names: the steer id, or the front's triage. */
   label: string;
-  /** An annotation turn: the front found the intent has no slug annotation. */
+  /** An annotation turn: triage found the intent has unannotated sections. */
   annotate?: boolean;
 }
 
@@ -191,8 +201,8 @@ async function settleIntent(
 }
 
 /**
- * A triage edit adds slugs in place: at least one annotation, and not a word
- * changed. The prose comparison is the deterministic form of "no
+ * A triage edit adds slugs in place: at least one annotation, every earlier
+ * annotation kept, no section left unannotated, and not a word changed. The prose comparison is the deterministic form of "no
  * interpretation": the intent's words, headings and requirements survive.
  */
 function annotationFindings(turn: IntentTurn, after: string): string[] {
@@ -204,6 +214,21 @@ function annotationFindings(turn: IntentTurn, after: string): string[] {
   if (intentProse(after) !== intentProse(turn.before)) {
     return [
       `the intent ${turn.rel} changed beyond its slug annotations; add annotations in place and keep every word`,
+    ];
+  }
+  const kept = new Set(parseIntentSlugs(after).map((item) => item.slug));
+  const dropped = parseIntentSlugs(turn.before)
+    .map((item) => item.slug)
+    .filter((slug) => !kept.has(slug));
+  if (dropped.length > 0) {
+    return [
+      `the intent ${turn.rel} lost the existing annotation(s) ${dropped.map((slug) => `[[${slug}]]`).join(", ")}; keep every existing annotation`,
+    ];
+  }
+  const missing = unannotatedSections(after);
+  if (missing.length > 0) {
+    return [
+      `the intent ${turn.rel} still has sections without a [[Slug]] annotation: ${missing.map((heading) => `"${heading}"`).join(", ")}; annotate each in place`,
     ];
   }
   return [];
@@ -256,8 +281,8 @@ interface IntentTurnRequest {
   slug?: string;
   /** The prompt's `steer`: the formatted steer, or `none` on a triage turn. */
   steer: string;
-  /** The front's note on a triage turn; absent when carrying a steer. */
-  triageNote?: string;
+  /** The triage note for the intent text; absent when carrying a steer. */
+  triageNote?: (intent: string) => string;
 }
 
 /**
@@ -266,8 +291,8 @@ interface IntentTurnRequest {
  * goal note points at a tracked repo file as the intent's source of truth, the
  * turn edits that file and consolidates it on the goal branch; the note stays
  * untouched. A triage turn adds slug annotations in place instead of carrying
- * a steer, and runs only on an intent with none. A turn that delivers `done`
- * must have changed the intent; the reminder asks it again, and a still-
+ * a steer, and runs on an intent with no annotation or with an unannotated
+ * heading section. A turn that delivers `done` must have changed the intent; the reminder asks it again, and a still-
  * unchanged outcome fails.
  */
 async function runIntentTurn(
@@ -285,8 +310,13 @@ async function runIntentTurn(
   const source = await intentSource(runtime, noteBefore);
   const file = source?.abs ?? notePath;
   const before = fs.readFileSync(file, "utf8");
-  // An annotated intent needs no triage; a relaunch after the annotation is a no-op.
-  if (annotate && parseIntentSlugs(before).length > 0) return undefined;
+  // A fully annotated intent needs no triage turn.
+  if (
+    annotate &&
+    parseIntentSlugs(before).length > 0 &&
+    unannotatedSections(before).length === 0
+  )
+    return undefined;
   const dirtyBefore = (await porcelainStatus(runtime.paths.goalCheckout)).map(
     (entry) => entry.path,
   );
@@ -318,7 +348,7 @@ async function runIntentTurn(
       intent_path: file,
       steer: request.steer,
       annotate: annotate ? "true" : "false",
-      triage_note: request.triageNote ?? "",
+      triage_note: request.triageNote?.(before) ?? "",
     },
     expectation: KERNEL_TURN_STEPS.intent,
     validate: (outcome) => intentFindings(runtime, turn, outcome),
@@ -328,9 +358,10 @@ async function runIntentTurn(
 
 /**
  * The front's slug triage: a bigger goal whose intent carries no `[[Slug]]`
- * annotation gets one intent turn that adds them in place. Returns undefined
- * when the intent is absent or already annotated; otherwise the turn's stop
- * when it did not deliver, so the front phase reports it instead of letting
+ * annotation, or a heading section with prose and none, gets one intent turn
+ * that adds them in place; a partial intent's note names those headings.
+ * Returns undefined when the intent is absent or fully annotated; otherwise
+ * the turn's stop when it did not deliver, so the front phase reports it instead of letting
  * the architect read an intent it cannot key a status by.
  */
 export async function triageIntentSlugs(
@@ -339,7 +370,7 @@ export async function triageIntentSlugs(
 ): Promise<{ cause: string; blocked: boolean } | undefined> {
   const result = await runIntentTurn(runtime, iteration, {
     steer: "none",
-    triageNote: SLUG_TRIAGE_NOTE,
+    triageNote: triageNoteFor,
   });
   if (result === undefined || result.outcome?.status === "done")
     return undefined;

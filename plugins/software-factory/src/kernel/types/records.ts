@@ -125,7 +125,7 @@ export interface StepRecord {
   packBytes?: number;
   /** Raw stream transcript in the session store, when the harness keeps one. */
   transcript?: string;
-  /** Child agents this step's harness session spawned, in registry order. */
+  /** Child agents this step's session spawned: registry order, then transcript-only children by name. */
   spawns?: SpawnRef[];
   /** Tree of the resulting worktree, the per-step no-progress component. */
   tree?: string;
@@ -225,7 +225,7 @@ export interface RecordEnd {
   promptBytes?: number;
   packBytes?: number;
   transcript?: string;
-  /** Child agents the step's harness session spawned, in registry order. */
+  /** Child agents the step's session spawned: registry order, then transcript-only children by name. */
   spawns?: SpawnRef[];
   attempts?: TurnAttempt[];
   /** Per-model split of a turn whose harness resolved its model natively. */
@@ -395,7 +395,6 @@ export type IterationFile =
   | "summary.md"
   | "digest.md"
   | "assessment.md"
-  | "intent-status.json"
   | "metrics.yaml"
   | "plan-bullets.json";
 

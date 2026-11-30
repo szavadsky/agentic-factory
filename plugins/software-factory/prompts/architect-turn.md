@@ -28,6 +28,8 @@ Goal-level architect: keep `delivery-status.md` beside `plan.md`, one row per `[
 - <Slug> — in <epic>: <status>
 ```
 
+Saga: a moved slug keeps only its `in <epic>` summary row here; its full row lives in `epics/<epic>/delivery-status.md`. A full row for a moved slug, a summary row its epic file lacks, or an unknown epic is a finding.
+
 ### 5. Edit the plan
 
 Edit the one plan you own in place. First turn of a new scope (`turn` = `first`): create it if it does not exist. Never re-issue the plan whole for a schema, and never let anyone else edit it in flight.

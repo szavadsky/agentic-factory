@@ -2,11 +2,11 @@
  * Slug annotations in the goal intent: `[[SliceSlug]]`, or
  * `[[ctxOnly:SliceSlug]]` for context. The parsed set is what the
  * slug-footnote consumes and the slug-triage feeds; the architect's
- * intent status is keyed by slug and validated against it.
+ * delivery status is keyed by slug and validated against it.
  */
 import fs from "node:fs";
 import path from "node:path";
-import type { ArtifactStore, Outcome } from "./types.js";
+import type { ArtifactStore } from "./types.js";
 import type {
   IntentSlug,
   IntentSourceFile,
@@ -18,6 +18,8 @@ const ANNOTATION = /\[\[([^\[\]\n]*)\]\]/g;
 
 /** A markdown ATX heading opens with one to six hashes. */
 const HEADING = /^#{1,6}\s/;
+const LIST_MARKER = /^\s*(?:[-*+]|\d+[.)])\s+/;
+const LEADING_ANNOTATION = /^\[\[([^\[\]\n]*)\]\]/;
 
 /**
  * Phrases that make a path in the goal note the intent's source rather than a
@@ -130,9 +132,12 @@ export function parseIntentSlugs(md: string): IntentSlug[] {
   const seen = new Set<string>();
   let heading = "";
   for (const line of md.split("\n")) {
-    if (HEADING.test(line)) heading = headingOf(line);
-    for (const match of line.matchAll(ANNOTATION)) {
-      const raw = match[1] ?? "";
+    const isHeading = HEADING.test(line);
+    if (isHeading) heading = headingOf(line);
+    const raws = isHeading
+      ? [...line.matchAll(ANNOTATION)].map((match) => match[1] ?? "")
+      : leadingAnnotations(line);
+    for (const raw of raws) {
       const ctxOnly = raw.startsWith("ctxOnly:");
       const slug = (ctxOnly ? raw.slice("ctxOnly:".length) : raw).trim();
       if (slug.length === 0 || seen.has(slug)) continue;
@@ -141,6 +146,63 @@ export function parseIntentSlugs(md: string): IntentSlug[] {
     }
   }
   return found;
+}
+
+/**
+ * The annotations that open a source line, after optional indent and list
+ * marker. A `[[Slug]]` later in the text is a grammar mention, not a
+ * deliverable.
+ */
+function leadingAnnotations(line: string): string[] {
+  const raws: string[] = [];
+  let rest = line.replace(LIST_MARKER, "").trimStart();
+  for (
+    let m = LEADING_ANNOTATION.exec(rest);
+    m;
+    m = LEADING_ANNOTATION.exec(rest)
+  ) {
+    raws.push(m[1] ?? "");
+    rest = rest.slice(m[0].length).trimStart();
+  }
+  return raws;
+}
+
+/**
+ * The heading text of every section that is a slice yet carries no
+ * annotation. A section runs from a heading to the line before the next
+ * heading of any level; it is a slice when it has non-blank prose, and it is
+ * annotated when its heading or body names a slug. Prose before the first
+ * heading belongs to no section.
+ */
+export function unannotatedSections(md: string): string[] {
+  const unannotated: string[] = [];
+  let open: { heading: string; prose: boolean; annotated: boolean } | undefined;
+  const close = (): void => {
+    if (open?.prose && !open.annotated) unannotated.push(open.heading);
+  };
+  for (const line of md.split("\n")) {
+    if (HEADING.test(line)) {
+      close();
+      open = { heading: headingOf(line), prose: false, annotated: false };
+    } else if (open && line.trim().length > 0) {
+      open.prose = true;
+    }
+    if (open && namesSlug(line)) open.annotated = true;
+  }
+  close();
+  return unannotated;
+}
+
+/** Whether the line carries an annotation that names a slug. */
+function namesSlug(line: string): boolean {
+  for (const match of line.matchAll(ANNOTATION)) {
+    const raw = match[1] ?? "";
+    const slug = raw.startsWith("ctxOnly:")
+      ? raw.slice("ctxOnly:".length)
+      : raw;
+    if (slug.trim().length > 0) return true;
+  }
+  return false;
 }
 
 /**
@@ -197,65 +259,4 @@ export function intentProse(md: string): string {
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
-}
-
-/**
- * An intent status keyed by slug, against the intent's parsed set. An absent
- * or empty status carries no claim; a duplicate names one slug twice; an
- * entry with no slug (a pre-slug record) has no key to check and is a finding.
- */
-export function intentStatusSlugFindings(
-  md: string,
-  outcome: Outcome,
-  sourcePath = "intent.md",
-): string[] {
-  const entries = outcome.intentStatus;
-  if (!entries || entries.length === 0) return [];
-  const known = new Set(parseIntentSlugs(md).map((item) => item.slug));
-  const findings: string[] = [];
-  const seen = new Set<string>();
-  for (const entry of entries) {
-    if (entry.slug === undefined) {
-      const section = entry.section ? ` for section "${entry.section}"` : "";
-      findings.push(
-        `intent status entry${section} has no slug: name the [[Slug]] it reports on`,
-      );
-      continue;
-    }
-    if (seen.has(entry.slug)) {
-      findings.push(
-        `intent slug "${entry.slug}" is named twice; one entry per slug`,
-      );
-      continue;
-    }
-    seen.add(entry.slug);
-    if (!known.has(entry.slug)) {
-      findings.push(
-        `unknown intent slug "${entry.slug}": no [[${entry.slug}]] annotation in ${sourcePath}`,
-      );
-    }
-  }
-  return findings;
-}
-
-/**
- * The architect turn's intent-status findings against the goal intent (or the
- * repo file a pointer intent names as its source). No `intent.md` skips the
- * check; a broken pointer reference is a validation finding, never an empty
- * slug set.
- */
-export async function architectIntentStatusFindings(
-  store: ArtifactStore,
-  outcome: Outcome,
-  opts?: { checkout?: string },
-): Promise<string[]> {
-  if (!outcome.intentStatus || outcome.intentStatus.length === 0) return [];
-  const resolved = await resolveGoalIntent(store, opts);
-  if (resolved.kind === "absent") return [];
-  if (resolved.kind === "missing-source") {
-    return [
-      `referenced intent file "${resolved.ref}" could not be resolved (${resolved.reason})`,
-    ];
-  }
-  return intentStatusSlugFindings(resolved.text, outcome, resolved.path);
 }

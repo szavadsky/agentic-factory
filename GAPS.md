@@ -103,7 +103,7 @@ Goal `full` reads `INTENT.md` from `factory/full`, where INTENT last changed in 
 | Software list ([[ArchClean]] … [[ArchFastCICD]]) | partial | No project-type fragment mechanism: software text sits inline in the base architect prompt (`architect-turn.md`: test runtimes, "clean-code breach"). No architect prompt asks about compaction/reuse, stack or CI/CD scope; `clean-code.md` is written for implementers. |
 | [[NotwithstandingModelCostOptimization]] | conformant | The architect and the status review run on the architect alias. The pack preparer and the assessor judge relevance only. One overreach: 2.1. |
 | [[ConfigurableArchitectFlow]] | built | `architecture.flows` per launch reason; extra steps by config. The report to the operator is `summary` + concerns only (see ArchDesign). |
-| [[SelfBuildArchitectFlowRotation]] | partial | `plugins/self-improve/prompts/status-review.md` tests status claims only ("tests claims, not cost"): no codebase review, one agent. |
+| [[SelfBuildArchitectFlowRotation]] | conformant | Odd iterations run the status review and a separate codebase review (`plugins/self-improve/config/process.yaml`, `prompts/status-review.md`, `prompts/codebase-review.md`); the architect answers every numbered finding of both in `statusReviewAnswers`. |
 | [[SagaDepthAndLiveProof]] | unproven | No live multi-epic goal; `saga-live-runbook` is unlanded. |
 
 ## 2. Flow and role boundaries

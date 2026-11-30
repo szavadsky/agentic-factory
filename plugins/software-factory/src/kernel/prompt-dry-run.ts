@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { resolveRoots } from "./config.js";
-import { frontClassTypesVar } from "./front.js";
+import { FRONT_TYPE_PROMPT, frontClassTypesVar } from "./front.js";
 import { outcomeExampleVar } from "./outcome-example.js";
 import {
   expectationForStep,
@@ -92,7 +92,7 @@ export function promptNamesForConfig(configs: ConfigBundle): string[] {
     addPrompt(names, owner.prompt, owner.repairPrompt, owner.unfinishedPrompt),
   );
   names.add(configs.process.repairPrompt ?? "delivery-repair");
-  // The flow renders the rescue ask and runtime fragments directly, not through a step's config key.
+  // The flow renders the rescue ask, front type ask, and runtime fragments directly, not through a step's config key.
   names.add("rescue-turn");
   names.add("architect-subarchitects");
   names.add("subarchitect-agent");
@@ -106,6 +106,7 @@ export function promptNamesForConfig(configs: ConfigBundle): string[] {
   names.add("resume");
   names.add("saga-reminder");
   names.add("standalone-upscope");
+  names.add(FRONT_TYPE_PROMPT);
   return [...names].sort();
 }
 
@@ -205,6 +206,9 @@ function promptOutcome(
   configs: ConfigBundle,
   name: string,
 ): PromptOutcome | undefined {
+  if (name === FRONT_TYPE_PROMPT) {
+    return { prompt: "front", expectation: KERNEL_TURN_STEPS.front };
+  }
   const { process } = configs;
   return (
     taskFlowPromptOutcome(process, name) ??

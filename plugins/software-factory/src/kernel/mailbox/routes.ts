@@ -51,17 +51,21 @@ export function formatSteers(steers: Steer[]): string {
     .join("\n");
 }
 
+/** The attributed epics note on a steer line; absent for an unattributed steer. */
+function epicAttribution(steer: Steer): string {
+  return steer.epics?.length ? ` [epics: ${steer.epics.join(", ")}]` : "";
+}
+
 /** Full steer text for the PM's steer turn; the architect only needs the first line. */
 export function formatSteerTurn(steers: Steer[]): string {
   if (steers.length === 0) return "none";
   return steers
     .map(
       (s) =>
-        `- ${s.id} (${s.relPath})${s.urgent ? " [urgent]" : ""}:\n${s.text.trim().replace(/^/gm, "  ")}`,
+        `- ${s.id} (${s.relPath})${epicAttribution(s)}${s.urgent ? " [urgent]" : ""}:\n${s.text.trim().replace(/^/gm, "  ")}`,
     )
     .join("\n");
 }
-
 /** A PM-created task's provenance: its `source` frontmatter is `steer: <id>`. */
 export function steerProvenance(source: string): string | undefined {
   const match = /^steer:\s*(.+)$/.exec(source.trim());

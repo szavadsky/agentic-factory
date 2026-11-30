@@ -22,9 +22,10 @@ export function numberedPlanFindings(
   ].map((finding, index) => ({ ...finding, number: index + 1 }));
 }
 
-/** One finding line: `<n>. <plan line> — <what would satisfy it>`. */
+/** One finding line: `<n>. [<source step>] <plan line> — <what would satisfy it>`. */
 export function formatPlanFinding(finding: NumberedPlanFinding): string {
-  return `${finding.number}. ${finding.planLine} — ${finding.finding}`;
+  const source = finding.source ? `[${finding.source}] ` : "";
+  return `${finding.number}. ${source}${finding.planLine} — ${finding.finding}`;
 }
 
 /**

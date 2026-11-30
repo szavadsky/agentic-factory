@@ -404,7 +404,7 @@ async function expectLaunch2Steer(ctx: E2ECtx): Promise<void> {
   expect(summaryOf(ctx.goalDir, 2)).toContain("merged: beta2, gamma");
   const two = await metricsOf(ctx.goalDir);
   expect(two.iterations.map((i) => i.n)).toEqual([1, 2]);
-  expect(two.iterations[1]!.turns).toBe(12); // beta retired -> no wave-end plancheck
+  expect(two.iterations[1]!.turns).toBe(13); // beta retired -> no wave-end plancheck; the steer launch adds a codereview turn
   expect(two.iterations[1]!.humanInterventions).toBe(1);
   expect(two.iterations[1]!.merged).toEqual(["beta2", "gamma"]);
   expect(two.totals.merged).toEqual(["alpha", "beta2", "gamma"]);
