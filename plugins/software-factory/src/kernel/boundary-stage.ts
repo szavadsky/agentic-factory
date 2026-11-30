@@ -42,8 +42,8 @@ import { packGates } from "./infra.js";
 import { contextCodeMap } from "./ingestion.js";
 import { runKeptLand } from "./integrate.js";
 import { runBoundaryTurn } from "./integration-lock.js";
-import { hasStopFile } from "./launch-bounds.js";
 import { carryIntentSteers, intentChanges } from "./intent.js";
+import { hasStopFile } from "./launch-bounds.js";
 import {
   answerFromStoredRoute,
   collectSteerRoutes,
@@ -62,7 +62,7 @@ import {
 import { PACK_PREP_STEP, runPackPreparer } from "./pack-prep.js";
 import { latestPlanCheck } from "./plan-check.js";
 import { goalPlan } from "./plan-file.js";
-import { latestPlanReview } from "./plan-review.js";
+import { latestPlanReview } from "./plan-review-latest.js";
 import { planBulletEditFindings, runSteerPm, steerScopeGroups } from "./pm.js";
 import { scriptMeta } from "./record.js";
 import { testRuntimeComparison } from "./test-runtimes.js";

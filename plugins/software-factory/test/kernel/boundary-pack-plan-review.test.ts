@@ -8,10 +8,8 @@ import {
 } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
-import {
-  latestPlanReview,
-  PLAN_REVIEW_STEP,
-} from "../../src/kernel/plan-review.js";
+import { PLAN_REVIEW_STEP } from "../../src/kernel/plan-review.js";
+import { latestPlanReview } from "../../src/kernel/plan-review-latest.js";
 import type { Outcome } from "../../src/kernel/types.js";
 import { outcome } from "./e2e-helpers.js";
 import { rec } from "./helpers.js";

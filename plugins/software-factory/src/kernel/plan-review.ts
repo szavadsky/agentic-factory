@@ -13,6 +13,7 @@ import {
 } from "./context-pack.js";
 import { architectureTarget } from "./flow-context.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
+import { outcomeExampleVar } from "./outcome-example.js";
 import type { PlanFile } from "./plan-file.js";
 import {
   type PlanReviewRound,
@@ -27,7 +28,6 @@ import {
   snapshotTurn,
   type TurnSnapshot,
 } from "./pm.js";
-import { outcomeExampleVar } from "./outcome-example.js";
 import { scriptMeta } from "./record.js";
 import { MAIN_ARCHITECT } from "./tasks.js";
 import {
@@ -407,89 +407,4 @@ export async function runArchitectReturn(
       `architect return produced no marks: ${outcome?.summary ?? "no outcome"}`,
     ),
   );
-}
-
-/** Whether a return turn in this iteration answered one plan scope's review. */
-function reviewAnswered(
-  records: readonly StepRecord[],
-  iteration: number,
-  scope: string,
-  lastReview: number,
-): boolean {
-  return records.some(
-    (record) =>
-      record.step === PLAN_RETURN_STEP &&
-      record.actor === "agent" &&
-      record.endedAt &&
-      record.iteration === iteration &&
-      (record.architect ?? MAIN_ARCHITECT) === scope &&
-      record.seq > lastReview &&
-      (record.outcome?.planReviewMarks?.length ?? 0) > 0,
-  );
-}
-
-/**
- * The latest plan-review round the architect has not yet answered. A return
- * turn in the same iteration marks the findings, so they do not reappear in
- * the next pack; without one (policy `never`, or plan notes only) the next
- * architect marks them there. A newer failed attempt hides an older review:
- * the pack must not present stale findings about a plan the architect changed.
- */
-export function latestPlanReview(
-  records: StepRecord[],
-): PlanReviewPack | undefined {
-  const attempts = records.filter(
-    (record) =>
-      record.step === PLAN_REVIEW_STEP &&
-      record.actor === "agent" &&
-      record.endedAt,
-  );
-  if (attempts.length === 0) return undefined;
-  // The newest round is the newest iteration that ran a review, whether or not
-  // any reviewer delivered: a failed round must hide an older round's findings,
-  // because the plan may have changed since.
-  const iteration = Math.max(...attempts.map((record) => record.iteration));
-  // Findings group by plan owner and reviewer alias: one alias reviews every
-  // plan, so an alias-only map would keep the last plan's findings, while an
-  // owner-only map would append a newer attempt to a stale one. A return
-  // answers only its own plan, so an answered epic hides no other plan's
-  // findings from the next pack.
-  const byAttempt = new Map<
-    string,
-    { scope: string; alias: string; findings: PlanReviewOutcome }
-  >();
-  const lastReviewByScope = new Map<string, number>();
-  for (const record of attempts
-    .filter((entry) => entry.iteration === iteration)
-    .sort((a, b) => a.seq - b.seq)) {
-    const scope = record.architect ?? MAIN_ARCHITECT;
-    lastReviewByScope.set(scope, record.seq);
-    if (record.outcome?.status !== "done" || !record.outcome.planReview)
-      continue;
-    const alias = record.alias ?? "plan-reviewer";
-    byAttempt.set(`${scope}\u0000${alias}`, {
-      scope,
-      alias,
-      findings: record.outcome.planReview,
-    });
-  }
-  const unanswered = [...byAttempt.values()].filter(
-    (attempt) =>
-      !reviewAnswered(
-        records,
-        iteration,
-        attempt.scope,
-        lastReviewByScope.get(attempt.scope) ?? 0,
-      ),
-  );
-  if (unanswered.length === 0) return undefined;
-  const technical = unanswered.flatMap((entry) => entry.findings.technical);
-  const planNotes = unanswered.flatMap((entry) => entry.findings.planNotes);
-  if (technical.length + planNotes.length === 0) return undefined;
-  return {
-    iteration,
-    reviewers: [...new Set(unanswered.map((entry) => entry.alias))],
-    technical,
-    planNotes,
-  };
 }

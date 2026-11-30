@@ -332,6 +332,7 @@
         "test/kernel/plan-diff-pm.test.ts",
         "test/kernel/plan-return-session.test.ts",
         "test/kernel/plan-review-history.test.ts",
+        "test/kernel/plan-review-step-notes.test.ts",
         "test/kernel/plan-review.test.ts",
         "test/kernel/pm-flow-config.test.ts",
         "test/kernel/pm-ladder-baseline.test.ts",
