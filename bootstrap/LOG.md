@@ -1112,3 +1112,10 @@ Done-check (pin 9f38f1ba47ef, 13min, iteration 5): architect declared goal-met, 
 Run: pin 9f38f1ba47ef, self-parallel.yaml. 3.3h. Stop: repo.devPipeline not configured to handle failing CI/CD concern on arch-flow-step-context ("relaunch to retry"). Merged 10: analysis-task-type, epic-dag, hierarchy-depth-default-2, same-harness-model-resume, acpx-compact-default, epic-summary-vocab, delivery-status-core, fallback-leg-resume, subarchitect-spawn-records, saga-steer-propagation. Design finished 1 (parallel-flows-design). Pending 10, parks 0, 14 open debt. If the infra stop repeats on i2, it becomes operator repair debt.
 
 Landing: factory/scalability (c16eebff) into factory-v3 clean (49390dd8). Gates: 3029 tests 0 fail (521s), typecheck + lint clean.
+## 2026-11-30 — DIY repair (blocking): repo devPipeline + biome schema sync
+
+Infra stop repeated deterministically (scalability i1 + i2, 87s): dev-pipeline errored "repo.devPipeline is not configured to handle failing CI/CD concern on arch-flow-step-context". Root cause: repo.yaml never declared the intent-mandated devPipeline (FeatureCICDConcern: "config names what to run when main CICD is broken"), so ANY failing concern infra-stops the launch. The triggering concern was bogus (implementer blamed lint exit 1 on the biome 2.6.7-vs-2.6.9 schema advisory; checks went green with the advisory present), but the kernel cannot adjudicate without a pipeline.
+
+Fix (operator DIY, recovery rung 1): repo.yaml gains an inline devPipeline (no script file, so old-base worktrees run it too): re-run typecheck + lint + full tests in the raising worktree; green → `ok` (stale/transient); red → `architect design needed`. Probed end-to-end in V: outcome ok, 519s. Also synced biome.json $schema 2.6.7 → 2.6.9 (locked CLI), killing the advisory that caused the misattribution; lint output verified advisory-free.
+
+No kernel change; repo layer read at launch from V, so no re-promote needed.
