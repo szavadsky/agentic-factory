@@ -1107,3 +1107,8 @@ Landing: factory/gates-fastslow (c52aa6d5) into factory-v3 clean (4e9453ca). Gat
 
 Done-check (pin 9f38f1ba47ef, 13min, iteration 5): architect declared goal-met, no new work. Goal totals: 5 iterations, 30 merges, 5 spikes finished, 0 pending / 0 parks. All 12 goal slugs (Tester, TestSlowFast, IngestionFlow, TreeKeyedGateCache, CtrfSarif, TestRuntimeTracking, + 6 Factory-own-Gates) have landed, gated work. Goal branch fully landed already; no code to merge.
 
+## 2026-11-30 — scalability i1: exit 1 (infra stop), landed 10
+
+Run: pin 9f38f1ba47ef, self-parallel.yaml. 3.3h. Stop: repo.devPipeline not configured to handle failing CI/CD concern on arch-flow-step-context ("relaunch to retry"). Merged 10: analysis-task-type, epic-dag, hierarchy-depth-default-2, same-harness-model-resume, acpx-compact-default, epic-summary-vocab, delivery-status-core, fallback-leg-resume, subarchitect-spawn-records, saga-steer-propagation. Design finished 1 (parallel-flows-design). Pending 10, parks 0, 14 open debt. If the infra stop repeats on i2, it becomes operator repair debt.
+
+Landing: factory/scalability (c16eebff) into factory-v3 clean (49390dd8). Gates: 3029 tests 0 fail (521s), typecheck + lint clean.
