@@ -247,6 +247,8 @@ export interface HarnessCompactionConfig {
    * review round; non-review steps ignore the rule. Round numbers are 1-based.
    */
   reviewIterations?: number[];
+  /** Slash command replacing `/compact` for an acpx harness. */
+  command?: string;
 }
 
 /** One run-config harness entry: an adapter binding, executable override or opaque options. */
@@ -257,7 +259,7 @@ export interface HarnessConfig {
   binary?: string;
   /** Semaphore this harness's live sessions hold; absent means no harness limit. */
   semaphore?: string;
-  /** Compaction policy for this harness; every entry declares one. */
+  /** Compaction policy; the schema defaults an absent acpx policy from `acpx.compact`. */
   compaction: HarnessCompactionConfig;
   /** Opaque adapter options: acpx `args`/`env`, omp overlay keys. */
   options?: Record<string, unknown>;

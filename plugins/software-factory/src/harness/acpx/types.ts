@@ -12,6 +12,8 @@ export interface AcpxHarnessOptions {
   binary?: string;
   /** Run-config `acpx` block; a per-turn opaque overrides it. */
   acpx: AcpxConfig;
+  /** Slash command that compacts a session (run-config `compaction.command`); absent is `/compact`. */
+  compactCommand?: string;
   /** Harness-entry `options`: `args`/`env`, validated then passed to the acpx child. */
   options?: Record<string, unknown>;
   /** Run-config names this harness's children may inherit on top of the base set. */

@@ -319,14 +319,16 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   `options` untouched: acpx reads `args`/`env` (pre-flight refuses an `args`
   that is not a string array or an `env` that is not a string-to-string map),
   and omp merges the keys into its launch overlay, where `sessions.retention`
-  owns `providers.cacheRetention`. Every harness entry must declare
-  `compaction`; its
-  `enabled` flag turns session compaction on or off for that harness; disabling
-  it requires a `reason`, an acpx harness that enables it needs
-  `acpx.compact: true`, and `reviewIterations: [1, 2]` limits review compaction
-  to those 1-based rounds. `sessions.retention` is the
-  provider cache TTL (`auto|short|long|none`, required in a declared `sessions`
-  block); only `short`/`long` give a hot window, so `auto` and `none` do not
+  owns `providers.cacheRetention`. An acpx harness entry may omit `compaction`:
+  it defaults to on when `acpx.compact: true`, and otherwise defaults to off
+  with the refusal recorded. Its `enabled` flag overrides that default;
+  disabling requires a `reason`, and enabling compaction for an unverified
+  acpx agent requires a `reason` as well. `command` replaces the adapter's
+  `/compact` command, `reviewIterations: [1, 2]` limits review compaction to
+  those 1-based rounds, and an entry without an `acpx` binding must declare
+  `compaction`. `sessions.retention` is the provider cache TTL
+  (`auto|short|long|none`, required in a declared `sessions` block); only
+  `short`/`long` give a hot window, so `auto` and `none` do not
   compact. The factory repository's `bootstrap/run/base.yaml` and
   `bootstrap/run/self.yaml` are complete examples.
 - `lsp: true` enables artifact diagnostics where the harness supports them.
