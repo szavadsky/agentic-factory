@@ -336,10 +336,12 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   it defaults to on when `acpx.compact: true`, and otherwise defaults to off
   with the refusal recorded. Its `enabled` flag overrides that default;
   disabling requires a `reason`, and enabling compaction for an unverified
-  acpx agent requires a `reason` as well. `command` replaces the adapter's
-  `/compact` command, `reviewIterations: [1, 2]` limits review compaction to
-  those 1-based rounds, and an entry without an `acpx` binding must declare
-  `compaction`. `sessions.retention` is the provider cache TTL
+  acpx agent requires a `reason` as well. A partial policy (for example
+  only `command`) inherits `enabled` from that default. `command` replaces the
+  adapter's `/compact` command and is acpx-only: it is a schema error on an
+  entry without an `acpx` binding. `reviewIterations: [1, 2]` limits review
+  compaction to those 1-based rounds, and an entry without an `acpx` binding
+  must declare `compaction` with `enabled`. `sessions.retention` is the provider cache TTL
   (`auto|short|long|none`, required in a declared `sessions` block); only
   `short`/`long` give a hot window, so `auto` and `none` do not
   compact. The factory repository's `bootstrap/run/base.yaml` and

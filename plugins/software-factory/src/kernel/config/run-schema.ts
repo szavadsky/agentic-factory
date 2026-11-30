@@ -152,7 +152,8 @@ export const aliasSchema = z
  */
 export const compactionSchema = z
   .object({
-    enabled: z.boolean(),
+    /** Absent resolves from the entry default (acpx verified marker). */
+    enabled: z.boolean().optional(),
     /** Why this harness does not compact; required when `enabled` is false. */
     reason: z.string().min(1).optional(),
     /**
@@ -173,7 +174,7 @@ export const compactionSchema = z
   .strict()
   .refine(
     (compaction) =>
-      compaction.enabled ||
+      compaction.enabled !== false ||
       (compaction.reason !== undefined && compaction.reason.trim() !== ""),
     "compaction.reason is required when compaction is disabled",
   );
@@ -194,8 +195,9 @@ export const harnessEntrySchema = z
     /** Semaphore this harness's live sessions hold; names are global across layers. */
     semaphore: z.string().min(1).optional(),
     /**
-     * Absent defaults per the acpx verified marker (`acpx.compact: true` →
-     * enabled, otherwise off); non-acpx entries must declare a policy.
+     * Absent or partial policies inherit `enabled` from the acpx verified
+     * marker (`acpx.compact: true` → on, otherwise off); non-acpx entries must
+     * declare a policy with `enabled`, and may not set `command`.
      */
     compaction: compactionSchema.optional(),
     /**
@@ -223,6 +225,38 @@ export const harnessEntrySchema = z
       });
     }
     if (
+      entry.acpx === undefined &&
+      entry.compaction !== undefined &&
+      entry.compaction.enabled === undefined
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["compaction", "enabled"],
+        message:
+          "compaction.enabled is required for a harness entry without an acpx binding",
+      });
+    }
+    if (
+      entry.compaction?.enabled === undefined &&
+      entry.acpx?.compact !== true &&
+      entry.compaction?.reason !== undefined &&
+      entry.compaction.reason.trim() === ""
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["compaction", "reason"],
+        message: "compaction.reason is required when compaction is disabled",
+      });
+    }
+    if (entry.acpx === undefined && entry.compaction?.command !== undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["compaction", "command"],
+        message:
+          "compaction.command applies only to an acpx harness entry; remove it",
+      });
+    }
+    if (
       entry.acpx !== undefined &&
       entry.acpx.compact !== true &&
       entry.compaction?.enabled === true &&
@@ -238,15 +272,18 @@ export const harnessEntrySchema = z
     }
   })
   .transform((entry) => {
-    const compaction =
-      entry.compaction ??
-      (entry.acpx?.compact === true
-        ? { enabled: true }
-        : {
-            enabled: false,
+    const verified = entry.acpx?.compact === true;
+    const enabled = entry.compaction?.enabled ?? verified;
+    const compaction = {
+      ...entry.compaction,
+      enabled,
+      ...(!enabled && entry.compaction?.reason === undefined
+        ? {
             reason:
               "acpx agent is not verified to accept /compact (acpx.compact is not true)",
-          });
+          }
+        : {}),
+    };
     const acpx =
       compaction.enabled === true &&
       entry.acpx !== undefined &&
