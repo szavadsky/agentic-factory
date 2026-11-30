@@ -1091,3 +1091,9 @@ Run: pin 42b0007015ed, self-parallel.yaml. 1.1h continuation of iteration 2. Mer
 
 Landing: factory/gates-fastslow (1ab3122a) into factory-v3 clean (702e4bb5). Gates: 2960 tests 0 fail (536s), typecheck + lint clean. Note: first suite run showed 4 run-tests-cached failures — stale V node_modules (turbo 2.11.13 pinned by the goal but never installed in V); `bun install` fixed, 6/6 green. Operator environment refresh, no code change.
 
+## 2026-11-30 — gates-fastslow i3: exit 3 (iteration-limit), landed 6
+
+Run: pin 579ee9c90485, self-parallel.yaml. 1.2h debt-paydown iteration. Merged 6: qa-overlay-tester-modes, suite-describe-sync, dispatch-slot-test-load, tester-gate-concern-shape, readers-fixture-process, runtime-tier-comparison. Spike finished 1 (slow-suite-walls). 0 pending / 0 parks / 22 open debt. Goal not yet declared done.
+
+Landing: factory/gates-fastslow (bdc80cc1) into factory-v3 clean (ba236202). Gates: 2971 tests 0 fail (522s), typecheck + lint clean.
+
