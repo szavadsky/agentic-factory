@@ -4,7 +4,7 @@ import { z } from "zod";
 import { acpxConfigSchema } from "../../harness/acpx/config.js";
 import { CACHE_TTLS } from "../../harness/types.js";
 import { DEFAULT_POOL_RESET_MINUTES } from "../quota-pools.js";
-import { DEFAULT_TIMEOUTS } from "../types.js";
+import { DEFAULT_HIERARCHY_DEPTH, DEFAULT_TIMEOUTS } from "../types.js";
 import {
   architectureOverrideSchema,
   architectureSchema,
@@ -37,9 +37,9 @@ export const processConfigSchema = z
     architecture: architectureSchema,
     /** The PM stage's step list: the derive ladder and any turns around it. */
     pm: pmSchema.default(DEFAULT_PM_FLOW),
-    /** Depth and the epic architect's prompt; depth 1 is one architect. */
+    /** Depth and the epic architect's prompt; depth 2 is the default. */
     hierarchy: hierarchySchema.default({
-      depth: 1,
+      depth: DEFAULT_HIERARCHY_DEPTH,
       subarchitect: {
         prompt: "subarchitect",
         repairPrompt: "architect-repair",

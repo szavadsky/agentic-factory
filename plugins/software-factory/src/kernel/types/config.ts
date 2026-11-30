@@ -180,7 +180,7 @@ export interface ProcessConfig {
   architecture: ArchitectureConfig;
   /** The PM stage's step list: the derive ladder and any turns around it. */
   pm?: PmConfig;
-  /** Hierarchy depth and the epic architect's prompt; absent reads as depth 1. */
+  /** Hierarchy depth and the epic architect's prompt; absent reads as depth 2. */
   hierarchy?: HierarchyConfig;
   /** Repair template a step renders when it names none; defaults to `delivery-repair`. */
   repairPrompt?: string;

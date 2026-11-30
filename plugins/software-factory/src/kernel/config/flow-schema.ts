@@ -479,7 +479,7 @@ export const architectureOverrideSchema = z
   })
   .strict();
 
-/** The hierarchy knob: depth 1 (the norm) or 2, and the epic architect's prompt. */
+/** The hierarchy knob: depth 2 is the default, 1 the single-architect opt-out, and the epic architect's prompt. */
 export const hierarchySchema = z
   .object({
     depth: z.union([z.literal(1), z.literal(2)]),

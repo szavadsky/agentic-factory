@@ -23,7 +23,7 @@ import { answerEpicSteers } from "./boundary-tail.js";
 import { derive } from "./derive.js";
 import { hasStopFile } from "./launch-bounds.js";
 import { type EpicRow, subarchitectRows } from "./register.js";
-import type { StepRecord } from "./types.js";
+import { DEFAULT_HIERARCHY_DEPTH, type StepRecord } from "./types.js";
 
 type ConsultStep = { result: BoundaryResult } | { consult: EpicConsult };
 
@@ -103,7 +103,7 @@ export async function runReportPass(
   const { runtime } = context;
   const passPlan = boundaryPassPlan({
     plan: context.plan,
-    depth: runtime.configs.process.hierarchy?.depth ?? 1,
+    depth: runtime.configs.process.hierarchy?.depth ?? DEFAULT_HIERARCHY_DEPTH,
     tasks: context.tasks,
     state: context.state,
     records: context.records,
@@ -232,7 +232,8 @@ export async function runConsults(
   context: ConsultContext,
 ): Promise<BoundaryResult | undefined> {
   const { runtime } = context;
-  const depth = runtime.configs.process.hierarchy?.depth ?? 1;
+  const depth =
+    runtime.configs.process.hierarchy?.depth ?? DEFAULT_HIERARCHY_DEPTH;
   const register = parseRegister(
     context.plan,
     depth,

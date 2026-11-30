@@ -34,7 +34,10 @@ import type {
   FlowParity,
   KernelRuntime,
 } from "./types.js";
-import { DEFAULT_ARCHITECTURE_FLOWS } from "./types.js";
+import {
+  DEFAULT_ARCHITECTURE_FLOWS,
+  DEFAULT_HIERARCHY_DEPTH,
+} from "./types.js";
 
 /** Non-FYI, non-dismissed concerns the previous iteration recorded. */
 function previousConcerns(context: ConsultContext): boolean {
@@ -132,7 +135,9 @@ function customStepVars(context: ConsultContext): Record<string, string> {
     }),
     digest_path: context.digestPath ?? "",
     steers: formatSteers(context.forArchitect),
-    depth: String(runtime.configs.process.hierarchy?.depth ?? 1),
+    depth: String(
+      runtime.configs.process.hierarchy?.depth ?? DEFAULT_HIERARCHY_DEPTH,
+    ),
   };
 }
 
@@ -203,7 +208,9 @@ async function runArchitectAndTail(
 ): Promise<BoundaryResult | undefined> {
   const passPlan = boundaryPassPlan({
     plan: context.plan,
-    depth: context.runtime.configs.process.hierarchy?.depth ?? 1,
+    depth:
+      context.runtime.configs.process.hierarchy?.depth ??
+      DEFAULT_HIERARCHY_DEPTH,
     tasks: context.tasks,
     state: context.state,
     records: context.records,

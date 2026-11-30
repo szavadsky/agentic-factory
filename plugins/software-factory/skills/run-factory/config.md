@@ -178,7 +178,7 @@ architecture:                    # plan review, before the PM derives tasks
 pm:
   steps: [{ id: derive }]        # exactly one derive; any other id runs one agent turn
 hierarchy:
-  depth: 1                       # 2 makes the plan.md epic register live
+  depth: 2                       # the default: the plan.md epic register is live; 1 opts out to one architect
   subarchitect: { prompt: subarchitect, repairPrompt: architect-repair, deliverable: "epic plan edit or stop decision" }
 ```
 
@@ -228,8 +228,8 @@ hierarchy:
   for that flow.
 - `pm.steps` must name exactly one `derive`, which takes no turn fields; any
   other id runs one agent turn and must name `prompt` and `alias`.
-- `hierarchy.depth` is 1 (the default single architect) or 2 (one subarchitect
-  per epic, with the live `plan.md` register); `subarchitect` names the per-epic
+- `hierarchy.depth` is 2 (the default: one subarchitect per epic, with the live
+  `plan.md` register) or 1 (the opt-out: a single architect); `subarchitect` names the per-epic
   turn. See [kernel.md](kernel.md#hierarchy) for the boundary passes.
 - `ingestion` names the goal-start sequence: `branch` first, exactly one
   `front`, then configured agent steps such as the shipped `infra` (gate

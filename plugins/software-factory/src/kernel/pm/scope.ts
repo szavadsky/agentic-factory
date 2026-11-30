@@ -2,7 +2,7 @@
 
 import type { Steer } from "../mailbox.js";
 import { goalPlan, type PlanFile, resolvePlan } from "../plan-file.js";
-import type { KernelRuntime } from "../types.js";
+import { DEFAULT_HIERARCHY_DEPTH, type KernelRuntime } from "../types.js";
 import type { PmScope, SteerScopeGroup } from "./types.js";
 
 /** The goal-level PM, the scope a depth-1 goal has and every saga's top turn. */
@@ -33,7 +33,10 @@ export function pmScopeKey(scope: PmScope): string {
  * in epic order. Depth 1 has no epic PMs, so the single PM keeps the goal.
  */
 export function epicPmScopes(runtime: KernelRuntime): PmScope[] {
-  if ((runtime.configs.process.hierarchy?.depth ?? 1) !== 2) return [];
+  if (
+    (runtime.configs.process.hierarchy?.depth ?? DEFAULT_HIERARCHY_DEPTH) !== 2
+  )
+    return [];
   return runtime.store.plans
     .existing()
     .flatMap((plan) =>
@@ -48,7 +51,10 @@ export function epicPmScopes(runtime: KernelRuntime): PmScope[] {
  * epic whose plan the top-down pass has not written yet.
  */
 function registeredEpicNames(runtime: KernelRuntime): Set<string> {
-  if ((runtime.configs.process.hierarchy?.depth ?? 1) !== 2) return new Set();
+  if (
+    (runtime.configs.process.hierarchy?.depth ?? DEFAULT_HIERARCHY_DEPTH) !== 2
+  )
+    return new Set();
   return new Set(
     runtime.store.plans
       .registered()

@@ -230,11 +230,11 @@ architecture:
 pm:
   steps:
     - id: derive
-# Hierarchy depth: 1 is the norm (one architect); 2 adds one subarchitect
-# consult per active epic in the architect register, on the architect's alias.
-# At depth 1 nothing in this block runs.
+# Hierarchy depth: 2 is the default and adds one subarchitect consult per
+# active epic in the architect register, on the architect's alias. Set depth
+# to 1 to opt out; at depth 1 nothing in this block runs.
 hierarchy:
-  depth: 1
+  depth: 2
   subarchitect: { prompt: subarchitect, repairPrompt: architect-repair, deliverable: "epic plan edit or stop decision" }
 # A task file names one type; the type owns its flow, kind, output schema and
 # the `useWhen` line that tells a planner which work fits it. `development`

@@ -39,6 +39,7 @@ import { KERNEL_TURN_STEPS } from "./outcome.js";
 import { snapshotPlans } from "./pm.js";
 import { sagaReminderVar } from "./saga-reminder.js";
 import { MAIN_ARCHITECT } from "./tasks.js";
+import { DEFAULT_HIERARCHY_DEPTH } from "./types.js";
 
 /** The architect's turn with one de-novo retry after an infra death. */
 async function architectTurn(
@@ -81,7 +82,10 @@ async function architectTurn(
           }),
           digest_path: context.digestPath ?? "",
           steers: formatSteers(context.forArchitect),
-          depth: String(context.runtime.configs.process.hierarchy?.depth ?? 1),
+          depth: String(
+            context.runtime.configs.process.hierarchy?.depth ??
+              DEFAULT_HIERARCHY_DEPTH,
+          ),
           saga_reminder: sagaReminderVar(
             context.runtime.prompts,
             context.tasks.length,
@@ -201,7 +205,8 @@ export async function runSteeredHost(
   epics: readonly string[],
 ): Promise<ReturnType<typeof boundaryResult> | undefined> {
   const { runtime } = context;
-  const depth = runtime.configs.process.hierarchy?.depth ?? 1;
+  const depth =
+    runtime.configs.process.hierarchy?.depth ?? DEFAULT_HIERARCHY_DEPTH;
   if (depth !== 2 || epics.length === 0) return undefined;
   const delivery = await subarchitectDelivery(subarchitectTarget(runtime));
   if (delivery !== "steer") return undefined;
