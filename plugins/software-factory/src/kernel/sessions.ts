@@ -49,11 +49,54 @@ export function sessionCacheHot(
 }
 
 /**
- * The ref when this target can resume it, or undefined with the blocker named.
- * Resume needs the harness's capability, a portability edge and the same
- * checkout. A model switch resumes only on the session's own harness and only
- * when that harness reports `resumeAcrossModels`; a session carried to another
- * harness keeps the same-model rule.
+ * Why this target cannot resume the session, or undefined when it can. Resume
+ * needs the harness's capability, the same checkout and a portability edge. A
+ * model switch resumes only on the session's own harness and only when that
+ * harness reports `resumeAcrossModels`; a session carried to another harness
+ * keeps the same-model rule, so a cross-harness switch starts de novo.
+ */
+export async function resumeBlocker(
+  runtime: KernelRuntime,
+  target: { harness: Harness; model: ModelRef },
+  session: SessionRef,
+  worktree: string,
+): Promise<string | undefined> {
+  let caps: Caps;
+  try {
+    caps = await target.harness.caps(target.model);
+  } catch (err) {
+    return (
+      `harness "${target.harness.id}" cannot resume a session: ` +
+      (err as Error).message
+    );
+  }
+  if (!caps.resume)
+    return `harness "${target.harness.id}" cannot resume a session`;
+  if (path.resolve(session.cwd) !== path.resolve(worktree))
+    return `session cwd "${session.cwd}" does not match worktree "${worktree}"`;
+  if (
+    !portable(
+      session.harness,
+      target.harness.id,
+      runtime.configs.run.portability,
+    )
+  )
+    return `harness "${session.harness}" is not portable to "${target.harness.id}"`;
+  if (session.model.id !== target.model.id) {
+    if (session.harness !== target.harness.id)
+      return `session model "${session.model.id}" is not "${target.model.id}"`;
+    if (!caps.resumeAcrossModels)
+      return (
+        `harness "${target.harness.id}" cannot carry a session from model ` +
+        `"${session.model.id}" to "${target.model.id}"`
+      );
+  }
+  return undefined;
+}
+
+/**
+ * The ref when this target can resume it, or undefined with the blocker
+ * logged. The shared predicate decides every resume path.
  */
 export async function resumableRef(
   runtime: KernelRuntime,
@@ -61,36 +104,15 @@ export async function resumableRef(
   target: { harness: Harness; model: ModelRef },
   who: string,
 ): Promise<SessionRef | undefined> {
-  const { harness, model } = target;
-  const miss = (reason: string): undefined => {
-    logger.warn(`[factory] ${who} starts de novo: ${reason}`);
+  const blocker = await resumeBlocker(
+    runtime,
+    target,
+    session,
+    runtime.paths.goalCheckout,
+  );
+  if (blocker !== undefined) {
+    logger.warn(`[factory] ${who} starts de novo: ${blocker}`);
     return undefined;
-  };
-  let caps: Caps;
-  try {
-    caps = await harness.caps(model);
-  } catch (err) {
-    return miss(
-      `harness "${harness.id}" did not report its capabilities: ${(err as Error).message}`,
-    );
-  }
-  if (!caps.resume)
-    return miss(`harness "${harness.id}" cannot resume a session`);
-  if (!portable(session.harness, harness.id, runtime.configs.run.portability))
-    return miss(
-      `a "${session.harness}" session is not portable to "${harness.id}"`,
-    );
-  if (path.resolve(session.cwd) !== path.resolve(runtime.paths.goalCheckout))
-    return miss(
-      `session cwd "${session.cwd}" is not the goal checkout "${runtime.paths.goalCheckout}"`,
-    );
-  if (session.model.id !== model.id) {
-    if (session.harness !== harness.id)
-      return miss(`session model "${session.model.id}" is not "${model.id}"`);
-    if (!caps.resumeAcrossModels)
-      return miss(
-        `harness "${harness.id}" cannot carry a session from model "${session.model.id}" to "${model.id}"`,
-      );
   }
   return session;
 }

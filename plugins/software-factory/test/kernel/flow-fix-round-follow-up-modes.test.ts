@@ -275,9 +275,9 @@ function registerFixRoundFollowUpModesPart4(): void {
       );
       const causes = fallback.map((r) => formatCause(r.cause!));
       expect(causes).toHaveLength(2);
-      expect(causes.every((c) => c.includes("cannot resume sessions"))).toBe(
-        true,
-      );
+      expect(
+        causes.every((c) => c.includes("capability probe unavailable")),
+      ).toBe(true);
     } finally {
       cleanupFlowRepo(repo);
     }
