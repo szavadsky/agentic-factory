@@ -308,8 +308,9 @@ export const taskTypeSchema = z
     kind: z.enum(["spike", "development"]),
     schema: z.string().min(1),
     /**
-     * The type's product may live outside git: the task finishes without a
-     * committed report and never merges. A normal type defaults to false.
+     * The type's product may live outside git: the task may finish without a
+     * commit. A spike type then never merges; a development type merges only
+     * when it did commit. A normal type defaults to false.
      */
     nogit: z.boolean().default(false),
     /**
@@ -321,10 +322,6 @@ export const taskTypeSchema = z
     useWhen: z.string().min(1),
   })
   .strict()
-  .refine((type) => !type.nogit || type.kind === "spike", {
-    message: "a nogit task type needs kind spike: it finishes without a merge",
-    path: ["nogit"],
-  })
   .refine((type) => !type.promote || type.kind === "spike", {
     message: "a promote task type needs kind spike: it never merges",
     path: ["promote"],
@@ -482,7 +479,7 @@ export const architectureOverrideSchema = z
   })
   .strict();
 
-/** The hierarchy knob: depth 1 (the norm) or 2, and the epic architect's prompt. */
+/** The hierarchy knob: depth 2 is the default, 1 the single-architect opt-out, and the epic architect's prompt. */
 export const hierarchySchema = z
   .object({
     depth: z.union([z.literal(1), z.literal(2)]),

@@ -6,6 +6,7 @@
 import { boundaryPassPlan } from "./boundary-context.js";
 import { boundaryResult } from "./boundary-state.js";
 import type { ConsultContext } from "./boundary-types.js";
+import { DEFAULT_HIERARCHY_DEPTH } from "./types.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import { hasStopFile } from "./launch-bounds.js";
 import {
@@ -89,7 +90,7 @@ export async function runChecker(
     });
   const passPlan = boundaryPassPlan({
     plan: context.plan,
-    depth: runtime.configs.process.hierarchy?.depth ?? 1,
+    depth: runtime.configs.process.hierarchy?.depth ?? DEFAULT_HIERARCHY_DEPTH,
     tasks: context.tasks,
     state: context.state,
     records: context.records,

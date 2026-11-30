@@ -28,6 +28,7 @@ function threeConfigLayersPart1() {
     ).toBe(2);
     expect(configs.process.reminders).toBe(1);
     expect(configs.process.taskTypes).toEqual(SHIPPED_TASK_TYPES);
+    expect(configs.process.hierarchy?.depth).toBe(2);
     const paths = resolveGoalPaths(configs, root, "demo");
     expect(paths.goalDir).toBe(path.join(root, ".factory/artifacts/demo"));
     expect(paths.goalCheckout.startsWith(root)).toBe(false);
@@ -113,14 +114,17 @@ function nogitTaskTypes(): void {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
-  it("refuses a nogit type that would still merge", () => {
+  it("accepts a nogit development type", () => {
     const root = tmpRepo();
     fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
     fs.writeFileSync(
       path.join(root, ".factory/process.yaml"),
       "taskTypes:\n  odd: { flow: implement-review, kind: development, schema: outcome, nogit: true, useWhen: odd work }\n",
     );
-    expect(() => loadConfigs(root)).toThrow(/nogit task type needs kind spike/);
+    expect(loadConfigs(root).process.taskTypes.odd).toMatchObject({
+      kind: "development",
+      nogit: true,
+    });
     fs.rmSync(root, { recursive: true, force: true });
   });
 }
@@ -402,6 +406,34 @@ function threeConfigLayersPart12() {
   });
 }
 
+function threeConfigLayersHierarchy() {
+  it("defaults hierarchy depth to two when a caller process default omits it", () => {
+    const root = tmpRepo();
+    const fixture = yaml.parse(
+      fs.readFileSync(FIXTURE_PROCESS_DEFAULT, "utf8"),
+    );
+    delete fixture.hierarchy;
+    const processDefault = path.join(root, "process-default.yaml");
+    fs.writeFileSync(processDefault, yaml.stringify(fixture));
+    const configs = loadConfigs(root, { processDefaultPath: processDefault });
+    expect(configs.process.hierarchy?.depth).toBe(2);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it("keeps the package subarchitect prompt when a repo override lowers depth", () => {
+    const root = tmpRepo();
+    fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, ".factory/process.yaml"),
+      "hierarchy: { depth: 1 }\n",
+    );
+    const configs = loadConfigs(root);
+    expect(configs.process.hierarchy?.depth).toBe(1);
+    expect(configs.process.hierarchy?.subarchitect.prompt).toBe("subarchitect");
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+}
+
 describe("three config layers", () => {
   threeConfigLayersPart1();
 
@@ -428,4 +460,6 @@ describe("three config layers", () => {
   threeConfigLayersPart11();
 
   threeConfigLayersPart12();
+
+  threeConfigLayersHierarchy();
 });

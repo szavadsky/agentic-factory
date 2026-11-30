@@ -81,6 +81,24 @@ flows:
         alias: researcher
         alternates: [implementer, reviewer]
         unfinishedPrompt: unfinished-turn
+  # An analysis is a researcher turn then a review. It may finish with only its
+  # report, and then never merges; if it committed, it merges like development.
+  analysis:
+    steps:
+      - id: implement
+        prompt: implementer
+        alias: researcher
+        alternates: [implementer, reviewer]
+        unfinishedPrompt: unfinished-turn
+      - id: review
+        prompt: reviewer
+        alias: reviewer
+        review: true
+        changeRequests: 2
+        deliverable: verdict
+      - id: resolve
+        prompt: steward
+        alias: steward
   # A PoC keeps the spike's two-agent acceptance but has no committed report
   # and no merge: its product may live outside git.
   poc:
@@ -212,17 +230,19 @@ architecture:
 pm:
   steps:
     - id: derive
-# Hierarchy depth: 1 is the norm (one architect); 2 adds one subarchitect
-# consult per active epic in the architect register, on the architect's alias.
-# At depth 1 nothing in this block runs.
+# Hierarchy depth: 2 is the default and adds one subarchitect consult per
+# active epic in the architect register, on the architect's alias. Set depth
+# to 1 to opt out; at depth 1 nothing in this block runs.
 hierarchy:
-  depth: 1
+  depth: 2
   subarchitect: { prompt: subarchitect, repairPrompt: architect-repair, deliverable: "epic plan edit or stop decision" }
 # A task file names one type; the type owns its flow, kind, output schema and
 # the `useWhen` line that tells a planner which work fits it. `development`
 # merges, `spike` finishes with findings, `trivial` runs the front's
-# single-step path, and `nogit` marks a spike type whose product may live
-# outside git: it finishes without a committed report and never merges.
+# single-step path, and `nogit` marks a type whose product may live outside
+# git: a spike type finishes without a committed report and never merges, a
+# development type finishes with its report when it commits nothing and
+# merges when it does.
 taskTypes:
   development:
     flow: implement-review
@@ -246,6 +266,12 @@ taskTypes:
     schema: outcome
     nogit: true
     useWhen: explore an approach without production intent — implementer and reviewer, its product may live outside git
+  analysis:
+    flow: analysis
+    kind: development
+    schema: outcome
+    nogit: true
+    useWhen: focused tradeoff or demarcation analysis — a researcher turn then review; finishes with its report when it commits nothing, merges when it changes the tree
   computer-use:
     flow: computer-use
     kind: development

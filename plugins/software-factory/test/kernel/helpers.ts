@@ -125,6 +125,15 @@ export const SHIPPED_TASK_TYPES: Record<string, TaskTypeDefinition> = {
     useWhen:
       "explore an approach without production intent — implementer and reviewer, its product may live outside git",
   },
+  analysis: {
+    flow: "analysis",
+    kind: "development",
+    schema: "outcome",
+    nogit: true,
+    promote: false,
+    useWhen:
+      "focused tradeoff or demarcation analysis — a researcher turn then review; finishes with its report when it commits nothing, merges when it changes the tree",
+  },
   "computer-use": {
     flow: "computer-use",
     kind: "development",

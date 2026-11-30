@@ -15,6 +15,7 @@ import {
   type Usage,
 } from "../harness/types.js";
 import { slowFastModeSchema } from "./slow-fast-mode.js";
+import type { SpawnRef } from "./record-types.js";
 import type { StepRecord, WorkEdits } from "./types/records.js";
 import {
   cicdConcernKindSchema,
@@ -101,6 +102,12 @@ const sessionRefSchema = z.object({
   compacted: z.boolean(),
   cumulativeUsage: usageSchema.optional(),
   dir: z.string().optional(),
+});
+
+const spawnRefSchema = z.object({
+  name: z.string().min(1),
+  kind: z.string().min(1),
+  transcript: z.string().optional(),
 });
 
 const turnAttemptSchema = z.object({
@@ -202,6 +209,7 @@ const rawStepRecordSchema = z
     /** Pre-uncap history: the retired context-pack truncation flag. */
     packTruncated: z.boolean().optional(),
     transcript: z.string().optional(),
+    spawns: z.array(spawnRefSchema).optional(),
     tree: z.string().optional(),
     headTree: z.string().optional(),
     outside: z.array(z.string()).optional(),
@@ -227,6 +235,9 @@ export const stepRecordSchema: z.ZodType<StepRecord> = rawStepRecordSchema;
 type _ExactUsage = AssertTrue<ExactKeys<Usage, z.infer<typeof usageSchema>>>;
 type _ExactSession = AssertTrue<
   ExactKeys<SessionRef, z.infer<typeof sessionRefSchema>>
+>;
+type _ExactSpawn = AssertTrue<
+  ExactKeys<SpawnRef, z.infer<typeof spawnRefSchema>>
 >;
 type _ExactAttempt = AssertTrue<
   ExactKeys<TurnAttempt, z.infer<typeof turnAttemptSchema>>

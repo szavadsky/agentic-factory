@@ -8,8 +8,8 @@ import { failedOutcome } from "../outcome.js";
 import { pricedServed, pricedUsage } from "../pricing.js";
 import { statusSource, writeStatus } from "../status.js";
 import type { LaunchKind, RecordEnd } from "../types.js";
-import type { AgentTurnResult, AgentTurnState, TurnPricing } from "./types.js";
 import { isHalted } from "./chain.js";
+import type { AgentTurnResult, AgentTurnState, TurnPricing } from "./types.js";
 
 /** Prices the aggregate, the per-model split and the compaction input. */
 async function priceTurn(

@@ -222,6 +222,15 @@ function statusReviewTurn(): FakeTurnHandler {
   };
 }
 
+/** The architect-owned delivery status the kernel requires: every slug still tbd. */
+export function writeTbdDeliveryStatus(
+  goalDir: string,
+  slugs: Iterable<string>,
+): void {
+  const rows = [...slugs].map((slug) => `- ${slug} — tbd: not yet built\n`);
+  fs.writeFileSync(path.join(goalDir, "delivery-status.md"), rows.join(""));
+}
+
 /** The architect reads the pack it was handed and adjudicates a review it holds. */
 function architectTurn(
   goalDir: string,
@@ -251,6 +260,7 @@ function architectTurn(
       path.join(goalDir, "plan.md"),
       `${PLAN}\n<!-- iteration ${iteration} -->\n`,
     );
+    writeTbdDeliveryStatus(goalDir, ["Alpha"]);
     ctx.writeOutcome(
       outcome({
         summary: `planned iteration ${iteration}`,

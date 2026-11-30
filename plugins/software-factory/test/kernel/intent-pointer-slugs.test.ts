@@ -23,6 +23,8 @@ import {
 } from "./s2-helpers.js";
 import { writePlan } from "./steer-helpers.js";
 
+const STATUS = "- KernelCore — satisfied: src/kernel\n";
+
 const REPO_INTENT = [
   "# Repo Intent",
   "",
@@ -64,6 +66,11 @@ describe("factory validate on a pointer intent", () => {
       const goalDir = path.join(repo.dir, ".factory", "artifacts", "demo");
       fs.mkdirSync(goalDir, { recursive: true });
       fs.writeFileSync(path.join(goalDir, "intent.md"), POINTER_NOTE, "utf8");
+      fs.writeFileSync(
+        path.join(goalDir, "delivery-status.md"),
+        STATUS,
+        "utf8",
+      );
 
       const validFile = writeRecordOutcome(
         repo.dir,
@@ -141,6 +148,11 @@ describe("factory validate on a pointer intent", () => {
         cwd: runtime.paths.goalCheckout,
       });
       fs.writeFileSync(path.join(goalDir, "intent.md"), POINTER_NOTE, "utf8");
+      fs.writeFileSync(
+        path.join(goalDir, "delivery-status.md"),
+        STATUS,
+        "utf8",
+      );
 
       const file = writeRecordOutcome(
         repo.dir,
@@ -167,6 +179,11 @@ describe("architect boundary and dashboard on a pointer intent", () => {
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       fs.writeFileSync(path.join(goalDir, "intent.md"), POINTER_NOTE, "utf8");
+      fs.writeFileSync(
+        path.join(goalDir, "delivery-status.md"),
+        STATUS,
+        "utf8",
+      );
       writePlan(runtime);
 
       harness.script((req, ctx) => {

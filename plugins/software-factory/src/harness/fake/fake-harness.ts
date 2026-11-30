@@ -31,6 +31,7 @@ export type {
 
 export const DEFAULT_FAKE_CAPS: Caps = {
   resume: true,
+  resumeAcrossModels: true,
   compact: "local",
   subagents: "none",
   structuredOutput: "none",

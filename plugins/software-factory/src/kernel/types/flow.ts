@@ -183,9 +183,12 @@ export interface PmConfig {
 /** Today's PM stage: the derive ladder and nothing else. */
 export const DEFAULT_PM_FLOW_STEPS: PmFlowStep[] = [{ id: "derive" }];
 
+/** Default hierarchy depth. */
+export const DEFAULT_HIERARCHY_DEPTH = 2;
+
 /**
- * Hierarchy depth and the epic architect's prompt. Depth 1 (the default) is
- * one architect; depth 2 adds one subarchitect consult per active epic. The
+ * Hierarchy depth and the epic architect's prompt. Depth 2 is the default:
+ * one subarchitect consult per active epic. Depth 1 is one architect. The
  * subarchitect runs on the boundary architect's alias, so only the prompt
  * differs.
  */

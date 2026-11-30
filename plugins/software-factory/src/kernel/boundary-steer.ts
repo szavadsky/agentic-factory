@@ -34,7 +34,13 @@ import {
 import { type PlanFile, resolvePlan } from "./plan-file.js";
 import { scriptMeta } from "./record.js";
 import type { EpicRow } from "./register.js";
-import type { KernelRuntime, State, StepRecord, TaskFile } from "./types.js";
+import type {
+  KernelRuntime,
+  SpawnRef,
+  State,
+  StepRecord,
+  TaskFile,
+} from "./types.js";
 
 /** The agent id every steered subarchitect is launched under. */
 const SUBARCHITECT_AGENT = "subarchitect";
@@ -44,26 +50,76 @@ function subarchitectName(epic: string): string {
   return `epic-${epic.replace(/[^a-zA-Z0-9_-]+/g, "-")}`;
 }
 
-/** Steers each expected child once, retrying until the registry admits it or the turn closes. */
+/** Reads one consult's own children from the registry the parent session exposes. */
+function noteSpawns(
+  consults: readonly SteeredConsult[],
+  listed: readonly SubagentInfo[],
+): void {
+  for (const child of listed) {
+    const dot = child.id.indexOf(".");
+    if (dot <= 0) continue;
+    // A spawn's own children are dot-qualified under its name; a second dot is
+    // a grandchild and never belongs to this consult's record.
+    if (child.id.slice(dot + 1).includes(".")) continue;
+    const consult = consults.find(
+      (candidate) => candidate.name === child.id.slice(0, dot),
+    );
+    if (!consult) continue;
+    const next: SpawnRef = {
+      name: child.id,
+      kind: child.agent,
+      ...(child.sessionFile ? { transcript: child.sessionFile } : {}),
+    };
+    consult.spawns ??= [];
+    const index = consult.spawns.findIndex((spawn) => spawn.name === next.name);
+    const prior = index >= 0 ? consult.spawns[index] : undefined;
+    if (prior) {
+      consult.spawns[index] = {
+        name: next.name,
+        kind: next.kind,
+        ...((next.transcript ?? prior.transcript)
+          ? { transcript: next.transcript ?? prior.transcript }
+          : {}),
+      };
+    } else {
+      consult.spawns.push(next);
+    }
+  }
+}
+
+/**
+ * Steers each expected child once, retrying until the registry admits it or
+ * the turn closes, and keeps polling so the children a steered child spawns
+ * are recorded from the registry rather than read back from its prompt.
+ */
 async function monitorSteers(
   agents: LiveAgents,
   consults: readonly SteeredConsult[],
   cancelled: () => boolean,
+  drained: () => void,
 ): Promise<string[]> {
   const pending = new Map(consults.map((consult) => [consult.name, consult]));
   const failures: string[] = [];
   const note = (line: string) => {
     if (failures.length < 20) failures.push(line);
   };
-  while (pending.size > 0 && !cancelled()) {
-    let listed: SubagentInfo[];
+  const poll = async (): Promise<SubagentInfo[] | undefined> => {
     try {
-      listed = await agents.list();
+      return await agents.list();
     } catch (error) {
-      note(`list: ${(error as Error).message}`);
+      // Once every child is steered, a failed read only means the handle is
+      // closing; it must not turn into a steer failure.
+      if (pending.size > 0) note(`list: ${(error as Error).message}`);
+      return undefined;
+    }
+  };
+  while (!cancelled()) {
+    const listed = await poll();
+    if (!listed) {
       await sleep(250);
       continue;
     }
+    noteSpawns(consults, listed);
     for (const child of listed) {
       const consult = pending.get(child.id);
       if (!consult) continue;
@@ -76,8 +132,13 @@ async function monitorSteers(
         note(`steer ${child.id}: ${(error as Error).message}`);
       }
     }
-    if (pending.size > 0) await sleep(250);
+    if (pending.size === 0) drained();
+    await sleep(250);
   }
+  // A child admitted between the last poll and the close still gets one read;
+  // the handle dies with the turn, so a failed read is not a steer failure.
+  const listed = await poll();
+  if (listed) noteSpawns(consults, listed);
   for (const consult of pending.values()) {
     note(`no live child ${consult.name}`);
   }
@@ -205,6 +266,10 @@ export async function steeredHosting(
   );
   let cancelled = false;
   let running: Promise<string[]> | undefined;
+  let markDrained: () => void = () => {};
+  const drained = new Promise<void>((resolve) => {
+    markDrained = resolve;
+  });
   return {
     consults,
     agents: [
@@ -220,7 +285,7 @@ export async function steeredHosting(
       // One monitor per hosting: a repair turn reuses the same live process,
       // and a second monitor would steer the same child twice.
       if (running !== undefined) return;
-      running = monitorSteers(agents, consults, () => cancelled);
+      running = monitorSteers(agents, consults, () => cancelled, markDrained);
     },
     async stop() {
       if (running === undefined) {
@@ -228,12 +293,9 @@ export async function steeredHosting(
       }
       // The owning process has closed, but a child admitted just before the
       // close still gets its steer: give the monitor a few poll intervals,
-      // then cancel and report whatever it could not reach.
-      const early = await Promise.race([
-        running,
-        sleep(5_000).then(() => undefined),
-      ]);
-      if (early !== undefined) return early;
+      // then cancel. The monitor's last registry read collects the children
+      // spawned as the turn closed before its handle dies.
+      await Promise.race([drained, sleep(5_000)]);
       cancelled = true;
       return await running;
     },
@@ -359,6 +421,9 @@ async function recordConsult(
       outcome: source.outcome,
       ...(session ? { session } : {}),
       ...(childFile ? { transcript: childFile } : {}),
+      ...(consult.spawns && consult.spawns.length > 0
+        ? { spawns: consult.spawns }
+        : {}),
       promptBytes: consult.promptBytes,
     },
   );

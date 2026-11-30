@@ -15,6 +15,7 @@ import type {
   GoalDecision,
   KernelRuntime,
   Outcome,
+  SpawnRef,
   State,
   StepRecord,
   TaskFile,
@@ -148,6 +149,8 @@ export interface SteeredConsult {
   prompt: string;
   promptBytes: number;
   child?: SubagentInfo;
+  /** The child spawns the subarchitect's session reported while hosted. */
+  spawns?: SpawnRef[];
 }
 
 /**

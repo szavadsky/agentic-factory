@@ -81,6 +81,7 @@ export {
   BUILTIN_INGESTION_IDS,
   BUILTIN_PM_FLOW_STEPS,
   DEFAULT_ARCHITECTURE_FLOWS,
+  DEFAULT_HIERARCHY_DEPTH,
   DEFAULT_PM_FLOW_STEPS,
   DEFAULT_TIMEOUTS,
   FLOW_PARITIES,
@@ -107,6 +108,7 @@ export type {
   Timeouts,
   TurnSpec,
 } from "./types/flow.js";
+export type { SpawnRef } from "./record-types.js";
 export type {
   ArtifactRef,
   ArtifactStore,

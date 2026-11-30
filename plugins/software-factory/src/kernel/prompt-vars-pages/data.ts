@@ -210,6 +210,8 @@ export const PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
       iteration: "1-based iteration number of this launch",
       epic: "the epic this PM derives for; empty for the top PM",
       epic_scoped: "`true` for an epic's PM, `false` for the top",
+      epics_attributable:
+        "`true` for the top PM of a depth-2 goal, which may attribute a steer to epics; `false` otherwise",
       intent_path: "path to the goal's `intent.md`, for resolving wording only",
       plans:
         "the plan this PM owns, one `- goal: <path>` for the top PM or ``- epic `<epic>`: <path>`` for that epic's PM; derive every bullet from the plan that carries it; read-only to the PM",

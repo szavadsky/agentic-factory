@@ -56,6 +56,11 @@ export const acpxConfigSchema = z
      * forwarding refusal are recorded in config/acpx-verify.md.
      */
     compact: z.boolean().optional(),
+    /**
+     * A loaded session accepts a model switch. Defaults true; `false` only
+     * where a probe found the agent refuses it (config/acpx-verify.md).
+     */
+    resumeAcrossModels: z.boolean().optional(),
     effort: acpxEffortSchema.optional(),
     usage: acpxUsageSchema.optional(),
     /** Extra writable state directories this agent needs inside a sandbox. */

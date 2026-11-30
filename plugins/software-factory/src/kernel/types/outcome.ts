@@ -57,6 +57,13 @@ export const steerRouteEntrySchema = z.object({
   route: steerRouteSchema,
   /** The PM's answer for a `task` steer; absent for every other route. */
   answer: z.string().optional(),
+  epics: z
+    .array(z.string().min(1))
+    .min(1)
+    .optional()
+    .describe(
+      "goal PM steer turns at hierarchy depth 2 only, the active epics that own the steer; the kernel runs each epic's PM and queues the steer for its architect",
+    ),
 });
 
 /**

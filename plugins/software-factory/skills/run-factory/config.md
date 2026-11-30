@@ -178,7 +178,7 @@ architecture:                    # plan review, before the PM derives tasks
 pm:
   steps: [{ id: derive }]        # exactly one derive; any other id runs one agent turn
 hierarchy:
-  depth: 1                       # 2 makes the plan.md epic register live
+  depth: 2                       # the default: the plan.md epic register is live; 1 opts out to one architect
   subarchitect: { prompt: subarchitect, repairPrompt: architect-repair, deliverable: "epic plan edit or stop decision" }
 ```
 
@@ -200,9 +200,10 @@ hierarchy:
 - `decide.changeRequests` (default 2) is the decide turn's own bound: it counts
   both `approve` and `changes` calls, and its last call refuses `changes`
   (approve with debt concerns or reject); `decide` is not a step id.
-- `nogit: true` on a spike task type marks work whose product may live outside
-  git: the task finishes without a committed report and never merges. The shipped
-  `fact-finder` and `poc` types use it; `computer-use` is a development type
+- `nogit: true` marks work whose product may live outside git: a spike type
+  finishes without a committed report and never merges; a development type
+  finishes with its report when it commits nothing and merges when it does. The
+  shipped `fact-finder` and `poc` (spike) and `analysis` (development) types use it; `computer-use` is a development type
   with an extra browser acceptance turn before QA, and `noqa` is a development
   type for docs-only work that skips QA.
 - `promote: true` on a spike task type makes it an operator barrier: no flow
@@ -227,8 +228,8 @@ hierarchy:
   for that flow.
 - `pm.steps` must name exactly one `derive`, which takes no turn fields; any
   other id runs one agent turn and must name `prompt` and `alias`.
-- `hierarchy.depth` is 1 (the default single architect) or 2 (one subarchitect
-  per epic, with the live `plan.md` register); `subarchitect` names the per-epic
+- `hierarchy.depth` is 2 (the default: one subarchitect per epic, with the live
+  `plan.md` register) or 1 (the opt-out: a single architect); `subarchitect` names the per-epic
   turn. See [kernel.md](kernel.md#hierarchy) for the boundary passes.
 - `ingestion` names the goal-start sequence: `branch` first, exactly one
   `front`, then configured agent steps such as the shipped `infra` (gate
@@ -318,14 +319,16 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   `options` untouched: acpx reads `args`/`env` (pre-flight refuses an `args`
   that is not a string array or an `env` that is not a string-to-string map),
   and omp merges the keys into its launch overlay, where `sessions.retention`
-  owns `providers.cacheRetention`. Every harness entry must declare
-  `compaction`; its
-  `enabled` flag turns session compaction on or off for that harness; disabling
-  it requires a `reason`, an acpx harness that enables it needs
-  `acpx.compact: true`, and `reviewIterations: [1, 2]` limits review compaction
-  to those 1-based rounds. `sessions.retention` is the
-  provider cache TTL (`auto|short|long|none`, required in a declared `sessions`
-  block); only `short`/`long` give a hot window, so `auto` and `none` do not
+  owns `providers.cacheRetention`. An acpx harness entry may omit `compaction`:
+  it defaults to on when `acpx.compact: true`, and otherwise defaults to off
+  with the refusal recorded. Its `enabled` flag overrides that default;
+  disabling requires a `reason`, and enabling compaction for an unverified
+  acpx agent requires a `reason` as well. `command` replaces the adapter's
+  `/compact` command, `reviewIterations: [1, 2]` limits review compaction to
+  those 1-based rounds, and an entry without an `acpx` binding must declare
+  `compaction`. `sessions.retention` is the provider cache TTL
+  (`auto|short|long|none`, required in a declared `sessions` block); only
+  `short`/`long` give a hot window, so `auto` and `none` do not
   compact. The factory repository's `bootstrap/run/base.yaml` and
   `bootstrap/run/self.yaml` are complete examples.
 - `lsp: true` enables artifact diagnostics where the harness supports them.

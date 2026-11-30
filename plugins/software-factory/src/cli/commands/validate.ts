@@ -12,6 +12,7 @@ import {
   resolveGoalPaths,
   resolveRoots,
 } from "../../kernel/config.js";
+import { architectDeliveryFindings } from "../../kernel/delivery-status.js";
 import { architectIntentStatusFindings } from "../../kernel/intent-slugs.js";
 import {
   expectationForStep,
@@ -300,6 +301,10 @@ async function outcomeResult(
         delivery.push(
           ...(await architectIntentStatusFindings(store, outcome, {
             checkout: validationCheckoutRoot(abs, goalDir, opts.repo),
+          })),
+          ...(await architectDeliveryFindings(store, outcome, {
+            checkout: validationCheckoutRoot(abs, goalDir, opts.repo),
+            checkDone: true,
           })),
         );
       }

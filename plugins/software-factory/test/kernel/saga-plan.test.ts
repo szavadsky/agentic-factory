@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import { topoSort } from "../../src/kernel/dag.js";
 import {
   type EpicRow,
   sagaPassPlan,
@@ -81,5 +82,55 @@ describe("subarchitect rows", () => {
         epicRow("old", { closed: { iteration: 2, reason: "done" } }),
       ]).map((row) => row.epic),
     ).toEqual(["alpha", "beta"]);
+  });
+});
+
+describe("saga pass order by after", () => {
+  // Alphabetical order would be a, b, c; the chain makes c the foundation.
+  const chain = [
+    epicRow("a", { after: ["b"] }),
+    epicRow("b", { after: ["c"] }),
+    epicRow("c"),
+  ];
+
+  it("orders report and checker passes foundation first", () => {
+    const plan = sagaPassPlan({
+      started: true,
+      epics: chain,
+      epicDone: () => false,
+    });
+    expect(plan.reportEpics.map((row) => row.epic)).toEqual(["c", "b", "a"]);
+    expect(plan.checkerEpics.map((row) => row.epic)).toEqual(["c", "b", "a"]);
+    expect(subarchitectRows(chain).map((row) => row.epic)).toEqual([
+      "c",
+      "b",
+      "a",
+    ]);
+  });
+
+  it("lets a closed foundation order nothing and keeps alphabetical for independents", () => {
+    expect(
+      subarchitectRows([
+        epicRow("z"),
+        epicRow("m", { after: ["old"] }),
+        epicRow("old", { closed: { iteration: 1, reason: "done" } }),
+        epicRow("b"),
+      ]).map((row) => row.epic),
+    ).toEqual(["b", "m", "z"]);
+  });
+});
+
+describe("topoSort", () => {
+  it("breaks ties by list order and drops cycle members", () => {
+    const preds: Record<string, string[]> = {
+      x: ["y"],
+      y: ["x"],
+      p: [],
+      q: [],
+    };
+    expect(topoSort(["q", "p", "x", "y"], (id) => preds[id] ?? [])).toEqual([
+      "q",
+      "p",
+    ]);
   });
 });

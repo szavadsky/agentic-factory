@@ -5,7 +5,6 @@ import yaml from "yaml";
 import { z } from "zod";
 import { validateFile } from "../src/cli/commands.js";
 import { loadConfigs } from "../src/kernel/config.js";
-import { FIXTURE_PROCESS_DEFAULT } from "./helpers/fixture-process.js";
 import {
   expectationForStep,
   type OutcomeExpectation,
@@ -40,6 +39,7 @@ import {
   steerAnswerSchema,
   steerRouteEntrySchema,
 } from "../src/kernel/types.js";
+import { FIXTURE_PROCESS_DEFAULT } from "./helpers/fixture-process.js";
 import { makeTmp } from "./helpers/tmp.js";
 import { TEST_BOUNDARY } from "./kernel/helpers.js";
 import {
@@ -221,6 +221,10 @@ function promptsOutcomeExamplesNested() {
         const text = yaml.stringify(value, { lineWidth: 0 });
         for (const key of Object.keys(schema.shape)) {
           if (key === "dismiss" && field === "concerns" && exp !== "review")
+            expect(text).not.toContain(key);
+          // `epics` is valid only at a depth-2 top PM, so the prompt's
+          // `epics_attributable` paragraph documents it, not the shared example.
+          else if (key === "epics" && field === "steerRoutes")
             expect(text).not.toContain(key);
           else expect(text, `${prompt} ${field} missing ${key}`).toContain(key);
         }

@@ -258,6 +258,7 @@ function registerAcpxHarnessPart18(): void {
     });
     expect(await harness.caps({ id: "vendor/flash-3.8-high" })).toEqual({
       resume: true,
+      resumeAcrossModels: true,
       compact: "none",
       subagents: "none",
       structuredOutput: "none",
