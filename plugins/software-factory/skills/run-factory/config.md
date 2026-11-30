@@ -179,6 +179,7 @@ pm:
   steps: [{ id: derive }]        # exactly one derive; any other id runs one agent turn
 hierarchy:
   depth: 2                       # the default: the plan.md epic register is live; 1 opts out to one architect
+  allowParallelArchitectFlows: false  # accepted, inert until epic drains are written; read only at depth 2
   subarchitect: { prompt: subarchitect, repairPrompt: architect-repair, deliverable: "epic plan edit or stop decision" }
 ```
 
@@ -236,7 +237,10 @@ hierarchy:
   other id runs one agent turn and must name `prompt` and `alias`.
 - `hierarchy.depth` is 2 (the default: one subarchitect per epic, with the live
   `plan.md` register) or 1 (the opt-out: a single architect); `subarchitect` names the per-epic
-  turn. See [kernel.md](kernel.md#hierarchy) for the boundary passes.
+  turn. `allowParallelArchitectFlows` (default false) is read only at depth 2
+  and is accepted but inert until the epic-drain writer lands: on or off, every
+  architect involvement drains the whole goal. See
+  [kernel.md](kernel.md#hierarchy) for the boundary passes.
 - `ingestion` names the goal-start sequence: `branch` first, exactly one
   `front`, then configured agent steps such as the shipped `infra` (gate
   discovery and status) and `scout` (`when: [bigger]`); `when` cannot appear

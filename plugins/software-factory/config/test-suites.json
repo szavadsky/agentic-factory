@@ -133,6 +133,7 @@
         "test/kernel/dev-cicd-concern.test.ts",
         "test/kernel/digest.test.ts",
         "test/kernel/dispatch-watch.test.ts",
+        "test/kernel/drain-allows.test.ts",
         "test/kernel/drain-infra.test.ts",
         "test/kernel/effort-opaque.test.ts",
         "test/kernel/epic-summaries.test.ts",

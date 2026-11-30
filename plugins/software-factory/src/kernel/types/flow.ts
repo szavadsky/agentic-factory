@@ -199,6 +199,11 @@ export const DEFAULT_HIERARCHY_DEPTH = 2;
  */
 export interface HierarchyConfig {
   depth: 1 | 2;
+  /**
+   * Opt-in per-epic drains at depth 2; accepted but inert until the epic-drain
+   * writer lands. Off by default; at depth 1 it is never read.
+   */
+  allowParallelArchitectFlows: boolean;
   subarchitect: PromptSpec;
 }
 

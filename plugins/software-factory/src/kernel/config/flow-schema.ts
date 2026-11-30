@@ -376,18 +376,27 @@ export const architectureOverrideSchema = z
   })
   .strict();
 
-/** The hierarchy knob: depth 2 is the default, 1 the single-architect opt-out, and the epic architect's prompt. */
+/**
+ * The hierarchy knob: depth 2 is the default, 1 the single-architect opt-out,
+ * the epic architect's prompt, and the opt-in per-epic drain at depth 2.
+ */
 export const hierarchySchema = z
   .object({
     depth: z.union([z.literal(1), z.literal(2)]),
+    /**
+     * Accepted but inert until the epic-drain writer lands: every cause still
+     * drains the whole goal. Meant for depth 2 only; at depth 1 it is never read.
+     */
+    allowParallelArchitectFlows: z.boolean().default(false),
     subarchitect: promptSpecSchema,
   })
   .strict();
 
-/** A repo override may set the depth without restating the prompt. */
+/** A repo override may set the depth or flag without restating the prompt. */
 export const hierarchyOverrideSchema = z
   .object({
     depth: z.union([z.literal(1), z.literal(2)]).optional(),
+    allowParallelArchitectFlows: z.boolean().optional(),
     subarchitect: promptSpecSchema.optional(),
   })
   .strict();
