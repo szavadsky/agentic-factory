@@ -63,6 +63,9 @@ parkRoutes:                                    # optional; the PM stall turn's p
   head green. A task file's `advisory: true` makes every check of that task
   advisory the same way; the reviewer and steward still read the red, and only
   the kernel's blocking rules skip it.
+- `tier: fast | slow` on a gate (absent is `fast`); task checks, merge checks
+  and the baseline run only the fast tier, so a slow gate never runs on a
+  merge. `describe` is the one line naming what a slow gate checks.
 - `cleanliness` checks run by default without repo config to catch large
   files, disallowed or new extensions, and temp/weights/huge outputs. A hit
   sends the author one revision follow-up with three exits: clean the files,
@@ -342,6 +345,11 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   `infraRetrySeconds`, `steerDebounceSeconds`, `minTmpFreeBytes`. `onInfra`
   (`stop` default, or `wait-and-retry`) and `stopFile` (default `<goal>/STOP`)
   configure launch infra handling and the graceful stop file.
+- `slowFastGate` sets the per-launch slow/fast mode: `mode` is `off`, `steer`
+  or `separate`, or a list of them that rotates so each launch takes the entry
+  after the last recorded one (each mode once); `slow.prompt` is the slow tier's prompt. Each
+  launch writes its resolved mode as a `slow-fast-mode` record. Absent, the
+  mode is `off` and nothing is recorded.
 - `limits.iterationUsd` drains dispatch once the iteration's priced spend
   reaches it: no new task starts, started tasks finish their remaining steps
   and merge, and the summary records the cause and how many turns the brake

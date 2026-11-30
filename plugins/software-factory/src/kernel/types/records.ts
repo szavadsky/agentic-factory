@@ -10,6 +10,7 @@ import type {
   Usage,
 } from "../../harness/types.js";
 import type { PlanFile, PlanScope } from "../plan-file.js";
+import type { SlowFastMode } from "./config.js";
 import type { LaunchKind, StepActor } from "./flow.js";
 import type {
   CicdConcernKind,
@@ -152,6 +153,8 @@ export interface StepRecord {
   outcome?: RecordedOutcome;
   ok?: boolean;
   cause?: Cause;
+  /** The `slow-fast-mode` record only: the mode this launch resolved. */
+  slowFastMode?: SlowFastMode;
   startedAt: string;
   endedAt?: string;
 }
@@ -255,6 +258,8 @@ export interface RecordEnd {
   outcome?: Outcome;
   ok?: boolean;
   cause?: Cause;
+  /** The `slow-fast-mode` record only: the mode this launch resolved. */
+  slowFastMode?: SlowFastMode;
 }
 
 /** Handle for an in-flight turn; the directory exists but has no end. */

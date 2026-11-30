@@ -14,6 +14,7 @@ import {
   type TurnAttempt,
   type Usage,
 } from "../harness/types.js";
+import { slowFastModeSchema } from "./slow-fast-mode.js";
 import type { StepRecord, WorkEdits } from "./types/records.js";
 import {
   cicdConcernKindSchema,
@@ -212,6 +213,7 @@ const rawStepRecordSchema = z
     wallMs: z.number().int().optional(),
     cicdPipeline: cicdPipelineSchema.optional(),
     outcome: recordedOutcomeSchema.optional(),
+    slowFastMode: slowFastModeSchema.optional(),
     ok: z.boolean().optional(),
     cause: causeSchema.optional(),
     startedAt: z.string(),

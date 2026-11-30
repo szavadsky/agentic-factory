@@ -18,6 +18,7 @@ import {
   taskTypeSchema,
 } from "./flow-schema.js";
 import { DEFAULT_PM_FLOW, pmSchema } from "./pm-schema.js";
+import { slowFastModeSchema } from "../slow-fast-mode.js";
 import { semaphoreDeclarationsSchema } from "./semaphore-schema.js";
 
 /** Process layer: package default deep-merged with an optional repo override. */
@@ -354,5 +355,27 @@ export const runConfigSchema = z
     onInfra: z.enum(["stop", "wait-and-retry"]).default("stop"),
     /** Optional path to the graceful stop file; defaults to `<goal>/STOP`. */
     stopFile: z.string().min(1).optional(),
+    /** Slow/fast gate mode: one fixed mode, or a list rotating per launch. */
+    slowFastGate: z
+      .object({
+        mode: z
+          .union([
+            slowFastModeSchema,
+            z
+              .array(slowFastModeSchema)
+              .min(1)
+              .refine((modes) => new Set(modes).size === modes.length, {
+                message:
+                  "a rotation lists each mode once, so the entry after the last recorded one is unambiguous",
+              }),
+          ])
+          .default("off"),
+        slow: z
+          .object({ prompt: z.string().min(1).optional() })
+          .strict()
+          .optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();

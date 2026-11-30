@@ -79,7 +79,12 @@ function manifestXml(projects: readonly TmpRepo[]): string {
 
 export function makeWorkspace(
   projectsCount: number,
-  gates: { id: string; command: string }[],
+  gates: {
+    id: string;
+    command: string;
+    tier?: "fast" | "slow";
+    describe?: string;
+  }[],
   setup: string[] = [],
 ): Workspace {
   const { repo: app, goal } = setupFlowRepo({ goal: "multi", gates, setup });

@@ -204,6 +204,7 @@
         "test/kernel/shutdown.test.ts",
         "test/kernel/signal-decider-limits.test.ts",
         "test/kernel/since.test.ts",
+        "test/kernel/slow-fast.test.ts",
         "test/kernel/status-accounting.test.ts",
         "test/kernel/status-cost-split.test.ts",
         "test/kernel/status-json-fresh.test.ts",

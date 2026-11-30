@@ -45,6 +45,8 @@ export interface FlowRepoOptions {
       regex?: { pattern: string; tool?: string; rule?: string }[];
     };
     timeoutSec?: number;
+    tier?: "fast" | "slow";
+    describe?: string;
   }[];
   setup?: string[];
   /** `artifacts` in `.factory/repo.yaml`; absent keeps the schema default. */
@@ -188,6 +190,8 @@ export function setupFlowRepo(opts: FlowRepoOptions = {}): FlowRepo {
         ...(g.env ? { env: g.env } : {}),
         ...(g.format ? { format: g.format } : {}),
         ...(g.timeoutSec !== undefined ? { timeoutSec: g.timeoutSec } : {}),
+        ...(g.tier ? { tier: g.tier } : {}),
+        ...(g.describe ? { describe: g.describe } : {}),
       })),
       ...(opts.repoSemaphores ? { semaphores: opts.repoSemaphores } : {}),
       ...(opts.identity ? { identity: opts.identity } : {}),
