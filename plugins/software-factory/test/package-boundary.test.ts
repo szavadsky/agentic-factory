@@ -2,7 +2,13 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import ts from "typescript-compiler";
+import type { Node, Program } from "oxc-parser";
+import {
+  childNodes,
+  lineOf,
+  parseSource,
+  type ParsedSource,
+} from "../scripts/ast.js";
 import { makeTmp } from "./helpers/tmp.js";
 
 const PACKAGE_ROOT = path.join(import.meta.dir, "..");
@@ -17,7 +23,7 @@ interface Resolution {
 interface Context {
   root: string;
   file: string;
-  consts: Map<string, ts.Expression>;
+  consts: Map<string, Node>;
 }
 
 function testSources(dir: string): string[] {
@@ -34,73 +40,70 @@ function testSources(dir: string): string[] {
 }
 
 /** Top-level constants, so `const ROOT = path.resolve(...)` stays evaluable. */
-function topLevelConstants(source: ts.SourceFile): Map<string, ts.Expression> {
-  const map = new Map<string, ts.Expression>();
-  for (const statement of source.statements) {
-    if (!ts.isVariableStatement(statement)) continue;
-    for (const decl of statement.declarationList.declarations) {
-      if (ts.isIdentifier(decl.name) && decl.initializer) {
-        map.set(decl.name.text, decl.initializer);
+function topLevelConstants(program: Program): Map<string, Node> {
+  const map = new Map<string, Node>();
+  for (const statement of program.body) {
+    if (statement.type !== "VariableDeclaration") continue;
+    for (const decl of statement.declarations) {
+      if (decl.id.type === "Identifier" && decl.init !== null) {
+        map.set(decl.id.name, decl.init);
       }
     }
   }
   return map;
 }
 
-function unwrap(node: ts.Expression): ts.Expression {
-  if (
-    ts.isParenthesizedExpression(node) ||
-    ts.isAsExpression(node) ||
-    ts.isSatisfiesExpression(node) ||
-    ts.isNonNullExpression(node)
-  ) {
-    return unwrap(node.expression);
-  }
-  return node;
-}
-
 /** `import.meta.dir` and `import.meta.url` by their property name. */
-function metaName(node: ts.Expression): string | undefined {
-  if (!ts.isPropertyAccessExpression(node)) return undefined;
-  const meta = node.expression;
+function metaName(node: Node): string | undefined {
+  if (node.type !== "MemberExpression" || node.computed) return undefined;
+  const meta = node.object;
   if (
-    !ts.isMetaProperty(meta) ||
-    meta.keywordToken !== ts.SyntaxKind.ImportKeyword
+    meta.type !== "MetaProperty" ||
+    meta.meta.name !== "import" ||
+    meta.property.name !== "meta"
   ) {
     return undefined;
   }
-  if (meta.name.text !== "meta") return undefined;
-  return node.name.text;
+  return node.property.type === "Identifier" ? node.property.name : undefined;
+}
+
+interface Evaluated {
+  value: string;
+  anchored: boolean;
 }
 
 function evaluateName(
-  id: ts.Identifier,
+  id: Node,
   ctx: Context,
   seen: Set<string>,
 ): Evaluated | undefined {
-  if (id.text === "__dirname") {
+  if (id.type !== "Identifier") return undefined;
+  if (id.name === "__dirname") {
     return { value: path.dirname(ctx.file), anchored: true };
   }
-  if (id.text === "__filename") return { value: ctx.file, anchored: true };
-  const init = ctx.consts.get(id.text);
-  if (init === undefined || seen.has(id.text)) return undefined;
-  seen.add(id.text);
+  if (id.name === "__filename") return { value: ctx.file, anchored: true };
+  const init = ctx.consts.get(id.name);
+  if (init === undefined || seen.has(id.name)) return undefined;
+  seen.add(id.name);
   try {
     return evaluate(init, ctx, seen);
   } finally {
-    seen.delete(id.text);
+    seen.delete(id.name);
   }
 }
 
+/** `new URL(relative, base)` with both sides folded to a path. */
 function evaluateUrl(
-  node: ts.NewExpression,
+  node: Node,
   ctx: Context,
   seen: Set<string>,
 ): Evaluated | undefined {
-  if (!ts.isIdentifier(node.expression) || node.expression.text !== "URL") {
+  if (node.type !== "NewExpression" || node.callee.type !== "Identifier") {
     return undefined;
   }
-  const [relative, base] = node.arguments ?? [];
+  if (node.callee.name !== "URL") return undefined;
+  const args = node.arguments ?? [];
+  const [relative, base] = args;
   if (relative === undefined || base === undefined) return undefined;
   const href = evaluate(relative, ctx, seen);
   const root = evaluate(base, ctx, seen);
@@ -112,36 +115,8 @@ function evaluateUrl(
   };
 }
 
-interface Evaluated {
-  value: string;
-  anchored: boolean;
-}
-
-/** Constant-folds one path expression, keeping whether it derives from the file. */
-function evaluate(
-  node: ts.Expression,
-  ctx: Context,
-  seen: Set<string>,
-): Evaluated | undefined {
-  const expr = unwrap(node);
-  if (ts.isStringLiteralLike(expr)) {
-    return { value: expr.text, anchored: false };
-  }
-  if (ts.isIdentifier(expr)) return evaluateName(expr, ctx, seen);
-  const meta = metaName(expr);
-  if (meta === "dir") {
-    return { value: path.dirname(ctx.file), anchored: true };
-  }
-  if (meta === "url") {
-    return { value: pathToFileURL(ctx.file).href, anchored: true };
-  }
-  if (ts.isNewExpression(expr)) return evaluateUrl(expr, ctx, seen);
-  if (ts.isCallExpression(expr)) return evaluateCall(expr, ctx, seen);
-  return undefined;
-}
-
 function evaluateParts(
-  args: ts.NodeArray<ts.Expression>,
+  args: readonly Node[],
   ctx: Context,
   seen: Set<string>,
 ): Evaluated[] | undefined {
@@ -171,17 +146,19 @@ function evaluatePath(
     };
   }
   if (method === "join") return { value: path.join(...values), anchored };
-  if (method === "dirname" && values.length === 1) {
-    return { value: path.dirname(values[0]!), anchored };
+  const [single] = values;
+  if (method === "dirname" && values.length === 1 && single !== undefined) {
+    return { value: path.dirname(single), anchored };
   }
   return undefined;
 }
 
 function evaluateFileUrl(
-  call: ts.CallExpression,
+  call: Node,
   ctx: Context,
   seen: Set<string>,
 ): Evaluated | undefined {
+  if (call.type !== "CallExpression") return undefined;
   const [arg] = call.arguments;
   if (arg === undefined) return undefined;
   const href = evaluate(arg, ctx, seen);
@@ -189,44 +166,92 @@ function evaluateFileUrl(
   return { value: fileURLToPath(href.value), anchored: href.anchored };
 }
 
-function evaluateCall(
-  call: ts.CallExpression,
+/** One constant path expression, folded; `undefined` when it is not one. */
+function evaluate(
+  node: Node,
   ctx: Context,
   seen: Set<string>,
 ): Evaluated | undefined {
-  const callee = unwrap(call.expression);
-  if (!ts.isPropertyAccessExpression(callee)) {
-    if (ts.isIdentifier(callee) && callee.text === "fileURLToPath") {
+  const expr = unwrap(node);
+  if (expr.type === "Literal" && typeof expr.value === "string") {
+    return { value: expr.value, anchored: false };
+  }
+  if (expr.type === "TemplateLiteral" && expr.expressions.length === 0) {
+    const quasi = expr.quasis[0];
+    if (quasi === undefined) return undefined;
+    const value = quasi.value.cooked ?? quasi.value.raw;
+    return { value, anchored: false };
+  }
+  if (expr.type === "Identifier") return evaluateName(expr, ctx, seen);
+  const meta = metaName(expr);
+  if (meta === "dir") {
+    return { value: path.dirname(ctx.file), anchored: true };
+  }
+  if (meta === "url") {
+    return { value: pathToFileURL(ctx.file).href, anchored: true };
+  }
+  if (expr.type === "NewExpression") return evaluateUrl(expr, ctx, seen);
+  if (expr.type === "CallExpression") return evaluateCall(expr, ctx, seen);
+  return undefined;
+}
+
+/** Strips the TS and grouping wrappers a path expression wears. */
+function unwrap(node: Node): Node {
+  let current = node;
+  while (
+    current.type === "ParenthesizedExpression" ||
+    current.type === "TSAsExpression" ||
+    current.type === "TSSatisfiesExpression" ||
+    current.type === "TSNonNullExpression" ||
+    current.type === "ChainExpression"
+  ) {
+    current = current.expression;
+  }
+  return current;
+}
+
+function evaluateCall(
+  call: Node,
+  ctx: Context,
+  seen: Set<string>,
+): Evaluated | undefined {
+  if (call.type !== "CallExpression") return undefined;
+  const callee = unwrap(call.callee);
+  if (callee.type !== "MemberExpression") {
+    if (callee.type === "Identifier" && callee.name === "fileURLToPath") {
       return evaluateFileUrl(call, ctx, seen);
     }
     return undefined;
   }
-  const method = callee.name.text;
-  const owner = callee.expression;
-  if (!ts.isIdentifier(owner)) return undefined;
-  if (owner.text === "process" && method === "cwd") {
+  if (callee.computed || callee.property.type !== "Identifier")
+    return undefined;
+  const method = callee.property.name;
+  const owner = callee.object;
+  if (owner.type !== "Identifier") return undefined;
+  if (owner.name === "process" && method === "cwd") {
     return { value: ctx.root, anchored: true };
   }
-  if (owner.text !== "path") return undefined;
+  if (owner.name !== "path") return undefined;
   const parts = evaluateParts(call.arguments, ctx, seen);
   return parts === undefined
     ? undefined
     : evaluatePath(method, parts, ctx.root);
 }
 
-function escapes(ctx: Context, node: ts.Node): Resolution | undefined {
-  if (!ts.isCallExpression(node)) return undefined;
+function escapes(
+  parsed: ParsedSource,
+  ctx: Context,
+  node: Node,
+): Resolution | undefined {
+  if (node.type !== "CallExpression") return undefined;
   const target = evaluate(node, ctx, new Set());
   if (target === undefined || !target.anchored) return undefined;
   if (!path.isAbsolute(target.value)) return undefined;
   const within = path.relative(ctx.root, target.value);
   if (within !== ".." && !within.startsWith(`..${path.sep}`)) return undefined;
-  const { line } = node
-    .getSourceFile()
-    .getLineAndCharacterOfPosition(node.getStart());
   return {
     file: path.relative(ctx.root, ctx.file),
-    line: line + 1,
+    line: lineOf(parsed, node.start),
     target: target.value,
   };
 }
@@ -238,23 +263,18 @@ function escapes(ctx: Context, node: ts.Node): Resolution | undefined {
 function findEscapes(root: string, testRoot: string): Resolution[] {
   const found: Resolution[] = [];
   for (const file of testSources(testRoot)) {
-    const source = ts.createSourceFile(
-      file,
-      fs.readFileSync(file, "utf8"),
-      ts.ScriptTarget.Latest,
-      true,
-    );
+    const parsed = parseSource(file, fs.readFileSync(file, "utf8"));
     const ctx: Context = {
       root,
       file,
-      consts: topLevelConstants(source),
+      consts: topLevelConstants(parsed.program),
     };
-    const visit = (node: ts.Node): void => {
-      const hit = escapes(ctx, node);
+    const visit = (node: Node): void => {
+      const hit = escapes(parsed, ctx, node);
       if (hit) found.push(hit);
-      ts.forEachChild(node, visit);
+      for (const child of childNodes(node)) visit(child);
     };
-    visit(source);
+    visit(parsed.program);
   }
   return found;
 }

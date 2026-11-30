@@ -32,7 +32,7 @@
     "@types/bun": "^1.4.5",
     "@types/sarif": "^2.1.7",
     "knip": "^6.48.0",
-    "typescript": "^7.0.2",
-    "typescript-compiler": "npm:typescript@~5.9.3"
+    "oxc-parser": "^0.160.0",
+    "typescript": "^7.0.2"
   }
 }
