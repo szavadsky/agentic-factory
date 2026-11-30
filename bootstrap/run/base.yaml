@@ -144,6 +144,11 @@ worktreeRoot: ~/.local/share/factory/worktrees
 
 lsp: true
 
+# Slow/fast gate mode rotates per launch: each launch takes the entry after the
+# previous recorded one, so off, steer and separate are all exercised.
+slowFastGate:
+  mode: [off, steer, separate]
+
 # Base sandbox wrapper applied per turn to harness spawns (git and gates run
 # unwrapped; turnSandbox appends cwd, outcome dir, addDirs, sessionDir, TMPDIR
 # and per-harness state dirs, never recordsRoot).
