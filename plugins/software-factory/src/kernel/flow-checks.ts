@@ -8,7 +8,11 @@
 import { preexistingRed, recordedBaseGates } from "./baseline.js";
 import { runTaskGates } from "./flow-gates.js";
 import { taskMeta } from "./flow-meta.js";
-import { recordSyncConflict, syncTaskBranch } from "./flow-sync.js";
+import {
+  branchSyncDue,
+  recordSyncConflict,
+  syncTaskBranch,
+} from "./flow-sync.js";
 import type { TaskActionResult } from "./flow-state.js";
 import { openTaskWorktree } from "./flow-worktree.js";
 import type { KernelRuntime, TaskFile, TaskState } from "./types.js";
@@ -23,8 +27,9 @@ export async function runChecks(
   if ("result" in opened) return opened.result;
   const ensured = opened.ensured;
   const meta = taskMeta(task, state, iteration);
-  // A `nogit` type delivers outside git: there is no branch to keep current.
-  if (!task.nogit) {
+  // A `nogit` type with no commits of its own delivers outside git: there is
+  // no branch to keep current.
+  if (await branchSyncDue(runtime, task)) {
     // A continuation's creation merge is also an advance with no turn of its
     // own, so its record is written even when the head is already contained.
     const synced = await syncTaskBranch(runtime, meta, ensured, {
