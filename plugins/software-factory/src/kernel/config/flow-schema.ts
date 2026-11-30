@@ -384,8 +384,9 @@ export const hierarchySchema = z
   .object({
     depth: z.union([z.literal(1), z.literal(2)]),
     /**
-     * Accepted but inert until the epic-drain writer lands: every cause still
-     * drains the whole goal. Meant for depth 2 only; at depth 1 it is never read.
+     * An epic-scoped urgent steer or checker cause drains only that epic while
+     * the goal-wide causes keep the goal gate. Meant for depth 2 only; at depth
+     * 1 it is never read.
      */
     allowParallelArchitectFlows: z.boolean().default(false),
     subarchitect: promptSpecSchema,

@@ -1,10 +1,10 @@
 /** The dispatch loop's public shapes: its result and options, the running and fault state. */
 
+import type { Release } from "../core/semaphores-types.js";
 import type { Hold, Steer } from "./mailbox.js";
 import type { LiveSteerSessions } from "./sessions.js";
 import type { DrainController } from "./signals.js";
 import type { Cause, KernelRuntime } from "./types.js";
-import type { Release } from "../core/semaphores-types.js";
 
 export interface DispatchResult {
   reason:
@@ -129,13 +129,20 @@ export interface SteerBatch {
   waitMs: number;
 }
 
+/** The urgent steers of one scan: the goal-wide one that wins, else each epic's. */
+export interface UrgentSteers {
+  goal?: string;
+  epics: ReadonlyArray<{ id: string; epic: string }>;
+}
+
 /** An inbox claim result: the holds in force, whether a steer turn ran, and its fault. */
 export interface SteerPoll {
   hold: ActiveHolds;
   steerTurn: boolean;
   /** An inbox read failed: the iteration ends as an infra stop. */
   error?: string;
-  urgent?: string;
+  /** The urgent steers that drain the goal or, per epic, only their epic. */
+  urgent?: UrgentSteers;
   /** The batch is inside its debounce window; the loop waits this long before the next pass. */
   heldMs?: number;
 }

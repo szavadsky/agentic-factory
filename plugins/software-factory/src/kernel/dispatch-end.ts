@@ -6,6 +6,7 @@
 import { formatCause, makeCause } from "./cause.js";
 import { openConcernIds } from "./context-pack/misc.js";
 import { derive } from "./derive.js";
+import { runEpicCheckStage } from "./dispatch-epic-check.js";
 import {
   activeHolds,
   heldBoundaryCause,
@@ -17,12 +18,13 @@ import {
   INFRA_REDISPATCH_DELAYS_MS,
   noteInfra,
 } from "./dispatch-start.js";
+import { planCheckCause, settledTurns } from "./dispatch-state.js";
 import type {
   ActiveHolds,
   DispatchResult,
   DispatchState,
 } from "./dispatch-types.js";
-import { planCheckCause, settledTurns } from "./dispatch-state.js";
+import { applyUrgentDrain, urgentSteers } from "./dispatch-urgent.js";
 import { executeTaskAction } from "./flow.js";
 import { runKeptLand } from "./integrate.js";
 import { runBoundaryTurn } from "./integration-lock.js";
@@ -215,6 +217,7 @@ async function runPlanCheckStage(
   } else if (openWork(snapshot).length > 0) {
     state.planCheckVerdict = checked.at(-1)?.outcome?.planCheck?.verdict;
   }
+  await runEpicCheckStage(state);
   return undefined;
 }
 
@@ -344,12 +347,13 @@ async function drainOnUrgent(
   turns: number,
 ): Promise<DispatchResult | undefined> {
   if (state.cancelled || state.infra.size > 0) return undefined;
-  const urgent = (await scanInbox(state.runtime.store, { settleMs: 0 })).find(
-    (steer) => steer.urgent,
+  const urgent = urgentSteers(
+    state.runtime,
+    await scanInbox(state.runtime.store, { settleMs: 0 }),
   );
   if (!urgent) return undefined;
-  state.drain ??= makeCause("steer", `${urgent.id} marked urgent`);
-  return drainedResult(state, turns);
+  applyUrgentDrain(state, urgent);
+  return state.drain === undefined ? undefined : drainedResult(state, turns);
 }
 
 function infraStopResult(state: DispatchState, turns: number): DispatchResult {

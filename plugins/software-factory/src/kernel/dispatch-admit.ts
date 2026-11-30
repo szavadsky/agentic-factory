@@ -20,13 +20,14 @@ import type {
   SteerPoll,
   TurnHold,
 } from "./dispatch-types.js";
+import { applyUrgentDrain } from "./dispatch-urgent.js";
 import {
   findStep,
   flowOf,
-  stepTarget,
-  tierIdentity,
   type ResolvedTier,
+  stepTarget,
   type TurnTarget,
+  tierIdentity,
 } from "./flow-context.js";
 import {
   hasStopFile,
@@ -50,12 +51,13 @@ export async function updateDrain(
   records: StepRecord[],
   turnsUsed: number,
 ): Promise<void> {
-  if (state.drain || state.cancelled) return;
+  if (state.cancelled || state.drain) return;
   if (polled.urgent !== undefined) {
     // An urgent steer ends the iteration early: started work runs to the end,
-    // nothing new starts, and the next consult sees the steer.
-    state.drain = makeCause("steer", `${polled.urgent} marked urgent`);
-    return;
+    // nothing new starts, and the next consult sees the steer. An epic's
+    // steer drains that epic alone and the goal-wide checks below still apply.
+    applyUrgentDrain(state, polled.urgent);
+    if (state.drain !== undefined) return;
   }
   if (polled.hold.goal !== undefined) {
     // A goal hold is a drain with a name: started tasks run their flow to the
@@ -258,8 +260,7 @@ function admitScript(
   taskState: TaskState,
   hold: ActiveHolds,
 ): void {
-  if (state.drain && !state.started.has(action.slug) && taskState.turns === 0)
-    return;
+  if (taskState.turns === 0 && !drainAllows(state, task)) return;
   if (
     hold.slugs.has(action.slug) &&
     !state.started.has(action.slug) &&

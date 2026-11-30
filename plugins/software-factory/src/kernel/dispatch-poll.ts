@@ -8,7 +8,13 @@ import { answerSettledSpikeSteers } from "./boundary-spike.js";
 import { infraCause } from "./cause.js";
 import { openConcernIds } from "./context-pack/misc.js";
 import { activeHolds } from "./dispatch-holds.js";
-import type { DispatchState, SteerPoll, SteerWatch } from "./dispatch-types.js";
+import type {
+  DispatchState,
+  SteerPoll,
+  SteerWatch,
+  UrgentSteers,
+} from "./dispatch-types.js";
+import { urgentSteers } from "./dispatch-urgent.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import { hasStopFile } from "./launch-bounds.js";
 import {
@@ -21,7 +27,17 @@ import {
 } from "./mailbox.js";
 import { runSteerPm, steerScopeGroups } from "./pm.js";
 import { syncSeparateHolds } from "./separate-hold.js";
-import type { ArtifactStore, State, StepRecord, TaskFile } from "./types.js";
+import type {
+  ArtifactStore,
+  KernelRuntime,
+  State,
+  StepRecord,
+  TaskFile,
+} from "./types.js";
+
+function urgentOf(urgent: UrgentSteers | undefined): Pick<SteerPoll, "urgent"> {
+  return urgent ? { urgent } : {};
+}
 
 function claimSteers(state: DispatchState, steers: Steer[]): Steer[] {
   const claim = steers.filter((steer) => !state.seenSteers.has(steer.id));
@@ -219,14 +235,14 @@ export async function pollSteers(
   const pending = new Set(steers.map((steer) => steer.id));
   const openConcerns = openConcernIds(records, tasks);
   const hold = activeHolds(state.holds, pending, openConcerns);
-  const urgent = steers.find((steer) => steer.urgent)?.id;
+  const urgent = urgentSteers(state.runtime, steers);
   if (state.cancelled || hasStopFile(state.runtime)) {
-    return { hold, steerTurn: false, ...(urgent ? { urgent } : {}) };
+    return { hold, steerTurn: false, ...urgentOf(urgent) };
   }
   // Urgency is the owner's exception: no PM turn, no claim. The steer stays
   // pending for the consult the next iteration opens, and the caller drains.
   if (urgent !== undefined) {
-    return { hold, steerTurn: false, urgent };
+    return { hold, steerTurn: false, ...urgentOf(urgent) };
   }
   // The PM routes nothing before a plan exists, so a steer dropped that early
   // waits for the plan instead of being claimed into an architect hand-off.
@@ -252,11 +268,10 @@ export async function pollSteers(
   // immediately before the wave admits new work.
   const after = await scanInbox(state.runtime.store, { settleMs: 0 });
   const afterPending = new Set(after.map((steer) => steer.id));
-  const afterUrgent = after.find((steer) => steer.urgent)?.id;
   return {
     hold: activeHolds(state.holds, afterPending, openConcerns),
     steerTurn: true,
-    ...(afterUrgent ? { urgent: afterUrgent } : {}),
+    ...urgentOf(urgentSteers(state.runtime, after)),
     ...(holdError ? { error: holdError } : {}),
   };
 }
