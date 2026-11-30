@@ -144,6 +144,44 @@ export function parseIntentSlugs(md: string): IntentSlug[] {
 }
 
 /**
+ * The heading text of every section that is a slice yet carries no
+ * annotation. A section runs from a heading to the line before the next
+ * heading of any level; it is a slice when it has non-blank prose, and it is
+ * annotated when its heading or body names a slug. Prose before the first
+ * heading belongs to no section.
+ */
+export function unannotatedSections(md: string): string[] {
+  const unannotated: string[] = [];
+  let open: { heading: string; prose: boolean; annotated: boolean } | undefined;
+  const close = (): void => {
+    if (open?.prose && !open.annotated) unannotated.push(open.heading);
+  };
+  for (const line of md.split("\n")) {
+    if (HEADING.test(line)) {
+      close();
+      open = { heading: headingOf(line), prose: false, annotated: false };
+    } else if (open && line.trim().length > 0) {
+      open.prose = true;
+    }
+    if (open && namesSlug(line)) open.annotated = true;
+  }
+  close();
+  return unannotated;
+}
+
+/** Whether the line carries an annotation that names a slug. */
+function namesSlug(line: string): boolean {
+  for (const match of line.matchAll(ANNOTATION)) {
+    const raw = match[1] ?? "";
+    const slug = raw.startsWith("ctxOnly:")
+      ? raw.slice("ctxOnly:".length)
+      : raw;
+    if (slug.trim().length > 0) return true;
+  }
+  return false;
+}
+
+/**
  * Resolves the goal's intent and its parsed slug annotations. An inline
  * annotated `intent.md` keeps its own content; an unannotated pointer note
  * resolves its named repo source inside `checkout` and fails explicitly when

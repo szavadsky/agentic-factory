@@ -9,6 +9,7 @@ import {
 } from "../../src/harness/fake/index.js";
 import { runFront } from "../../src/kernel/front.js";
 import { triageIntentSlugs } from "../../src/kernel/intent.js";
+import { intentProse } from "../../src/kernel/intent-slugs.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { Outcome, StepRecord } from "../../src/kernel/types.js";
 import {
@@ -136,6 +137,95 @@ describe("front slug triage", () => {
       cleanup(goal);
     }
   }, 90_000);
+
+  it("annotates the unannotated slice of a partly annotated intent, keeping the prose", async () => {
+    const goal = makeGoal({ classYaml: null });
+    try {
+      const partial =
+        "# Build\n\n[[BuildDemo]] Build the demo.\n\n# Docs\n\nShip the docs.\n";
+      fs.writeFileSync(intentPath(goal.goalDir), partial, "utf8");
+      const harness = new FakeHarness({ id: "fake" });
+      harness.script(classifyBigger(goal));
+      harness.script((req, ctx) => {
+        expect(fakeTurnIdentity(req).step).toBe("intent");
+        expect(req.prompt).toContain('without a [[Slug]] annotation: "Docs"');
+        expect(req.prompt).not.toContain('"Build"');
+        fs.writeFileSync(
+          intentPath(goal.goalDir),
+          "# Build\n\n[[BuildDemo]] Build the demo.\n\n# Docs\n\n[[ShipDocs]] Ship the docs.\n",
+          "utf8",
+        );
+        ctx.writeOutcome(outcome({ summary: "annotated the slice" }));
+        return fakeTurnResult(req);
+      });
+      harness.script(planAfterTriage(goal));
+
+      await expectLaunch(0, goal.repo, harness);
+
+      const records = await recordsOf(goal);
+      const triage = records.find((record) => record.step === "intent");
+      expect(triage?.slug).toBeUndefined();
+      expect(triage?.outcome?.status).toBe("done");
+      expect(triage?.diff).toContain("[[ShipDocs]]");
+      expect(
+        intentProse(fs.readFileSync(intentPath(goal.goalDir), "utf8")),
+      ).toBe(intentProse(partial));
+    } finally {
+      cleanup(goal);
+    }
+  }, 90_000);
+
+  it.each([
+    {
+      name: "rewrites the prose",
+      before: "# One\n\n[[A]] One.\n\n# Two\n\nTwo.\n",
+      bad: "# One\n\n[[A]] One.\n\n# Two\n\n[[B]] Two reworded.\n",
+      good: "# One\n\n[[A]] One.\n\n# Two\n\n[[B]] Two.\n",
+    },
+    {
+      name: "adds no annotation to the unannotated section",
+      before: "# One\n\n[[A]] One.\n\n# Two\n\nTwo.\n",
+      bad: "# One\n\n[[A]] One.\n\n# Two\n\nTwo.\n\n",
+      good: "# One\n\n[[A]] One.\n\n# Two\n\n[[B]] Two.\n",
+    },
+    {
+      name: "drops an existing annotation",
+      before:
+        "# One\n\n[[A]] One.\n\n# Two\n\n[[B]] Two.\n\n# Three\n\nThree.\n",
+      bad: "# One\n\n[[A]] One.\n\n# Two\n\nTwo.\n\n# Three\n\n[[C]] Three.\n",
+      good: "# One\n\n[[A]] One.\n\n# Two\n\n[[B]] Two.\n\n# Three\n\n[[C]] Three.\n",
+    },
+    {
+      name: "drops a slug while every section stays annotated",
+      before:
+        "# One\n\n[[A]] One.\n\n# Two\n\n[[B]] Two.\n\n# Three\n\nThree.\n",
+      bad: "# One\n\n[[A]] One.\n\n# Two\n\n[[C]] Two.\n\n# Three\n\n[[D]] Three.\n",
+      good: "# One\n\n[[A]] One.\n\n# Two\n\n[[B]] Two.\n\n# Three\n\n[[C]] Three.\n",
+    },
+  ])(
+    "rejects a partial-annotation turn that $name, then repairs it",
+    async ({ before, bad, good }) => {
+      const { repo, goalDir } = setupFlowRepo();
+      try {
+        fs.writeFileSync(intentPath(goalDir), before, "utf8");
+        const harness = new FakeHarness({ id: "fake" });
+        for (const text of [bad, good]) {
+          harness.script((req, ctx) => {
+            fs.writeFileSync(intentPath(goalDir), text, "utf8");
+            ctx.writeOutcome(outcome({ summary: "annotated" }));
+            return fakeTurnResult(req);
+          });
+        }
+        const runtime = await makeRuntime(repo, "demo", { fake: harness });
+        expect(await triageIntentSlugs(runtime, 1)).toBeUndefined();
+        expect(harness.calls.length).toBe(2);
+        expect(fs.readFileSync(intentPath(goalDir), "utf8")).toBe(good);
+      } finally {
+        cleanupFlowRepo(repo);
+      }
+    },
+    90_000,
+  );
 
   it("runs no triage turn for an intent that already carries annotations", async () => {
     const goal = makeGoal({ classYaml: null });

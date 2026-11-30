@@ -10,6 +10,7 @@ import {
   intentStatusSlugFindings,
   parseIntentSlugs,
   resolveGoalIntent,
+  unannotatedSections,
 } from "../../src/kernel/intent-slugs.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { ArtifactStore, Outcome } from "../../src/kernel/types.js";
@@ -42,6 +43,46 @@ function archOutcome(intentStatus: Outcome["intentStatus"]): Outcome {
     ...(intentStatus ? { intentStatus } : {}),
   };
 }
+
+describe("unannotatedSections", () => {
+  it("lists only the unannotated section among annotated ones, heading cleaned", () => {
+    const md = [
+      "# Kernel [[KernelCore]]",
+      "Runs the loop.",
+      "## Status ##",
+      "Shows delivery.",
+      "## Ops",
+      "Pages the owner.",
+    ].join("\n");
+    expect(unannotatedSections(md)).toEqual(["Status", "Ops"]);
+    expect(
+      unannotatedSections(md.replace("Shows delivery.", "[[Status]] Shows.")),
+    ).toEqual(["Ops"]);
+  });
+
+  it("skips a heading with no prose, a body annotation's section and prose before the first heading", () => {
+    const md = [
+      "Preamble with no heading.",
+      "# Empty",
+      "",
+      "# Body",
+      "Text [[ctxOnly:Background]] here.",
+      "# Open",
+      "Needs a slug.",
+    ].join("\n");
+    expect(unannotatedSections(md)).toEqual(["Open"]);
+  });
+
+  it("ends a section at the next heading of any level", () => {
+    const md = "# A\n[[One]] a.\n## A.1\nsub prose\n# B\n[[Two]] b.\n";
+    expect(unannotatedSections(md)).toEqual(["A.1"]);
+  });
+
+  it("treats an empty annotation as none and returns [] for a fully annotated intent", () => {
+    expect(unannotatedSections("# A\ntext [[ ]]\n")).toEqual(["A"]);
+    expect(unannotatedSections(INTENT)).toEqual([]);
+  });
+});
 
 describe("parseIntentSlugs", () => {
   it("parses slugs with ctxOnly flags and their section headings", () => {

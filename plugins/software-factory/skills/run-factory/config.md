@@ -240,8 +240,9 @@ hierarchy:
   `front`, then configured agent steps such as the shipped `infra` (gate
   discovery and status) and `scout` (`when: [bigger]`); `when` cannot appear
   ahead of `front`. A bigger goal's unannotated intent gets one intent-agent
-  turn before those agent steps: the front notes the missing `[[Slug]]`
-  annotations for the intent turn, and the intent agent adds them in place without
+  turn before those agent steps: a bigger goal whose intent has no
+  `[[Slug]]` annotation, or a heading section with prose and none, triggers it, its
+  note names those headings, and the intent agent adds them in place without
   changing the intent's wording, so the architect's per-slug `intentStatus`
   validates against the intent. Any other id runs one agent turn with its
   `prompt` on its `alias` (default `pm`) and must name a `prompt`;

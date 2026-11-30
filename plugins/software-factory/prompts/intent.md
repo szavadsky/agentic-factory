@@ -6,7 +6,7 @@ When the goal's note names a repo file as the intent's source of truth, the kern
 
 ## Annotate
 
-Triage found this bigger goal's intent carries no slug annotations. Add them in place; this turn has no steer to carry.
+Triage found this bigger goal's intent has slices with no slug annotation. Annotate them in place, keeping every existing annotation; this turn has no steer to carry.
 
 - Mark each separately analyzable slice with one unique `[[SliceSlug]]` at the start of its paragraph, or in its subsection heading; mark context that is not a slice `[[ctxOnly:SliceSlug]]`.
 - Change no other text. Keep every word, heading and requirement; add, remove and interpret nothing. A triage edit differs from the intent only in its annotations.
