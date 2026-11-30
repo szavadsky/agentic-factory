@@ -458,6 +458,8 @@ export interface KernelRuntime {
   priceSource?: PriceSource;
   /** Resolved stop-file path; absent defaults to `<goalDir>/STOP`. */
   stopFile?: string;
+  /** The slow/fast mode this launch resolved; absent reads as `off`. */
+  slowFastMode?: SlowFastMode;
   /** Launch-bound clock; defaults to Date.now. */
   now?: () => number;
 }

@@ -399,6 +399,8 @@ export function loadPrompts(
       // A task with no environment notes renders none; promptVars supplies them per task.
       env_notes: "",
       prior_concerns: "",
+      // No launch mode or no slow gate renders no QA slow-suite overlay.
+      slow_gates: "",
       fix_dispositions: "",
       // A render that knows no flow step asks no standalone escalation.
       upscope_ask: "",

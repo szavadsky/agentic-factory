@@ -37,6 +37,8 @@ const QA_VARIABLES: Record<string, string> = {
     "the current fix round's summary plus one numbered reply per prior finding; round 1 carries the cleanliness revision turn's summary/replies and is otherwise empty; renderer default",
   upscope_ask:
     "standalone escalation ask on a flow's last acceptance; empty otherwise",
+  slow_gates:
+    "the slow gates as `- id — describe` lines while the launch's slow/fast mode is not `off`; empty otherwise, which omits the `qa-slow-overlay` partial; renderer default",
   outcome_path:
     "path where the outcome file must be written when the harness asks for a file",
   validate_cmd:

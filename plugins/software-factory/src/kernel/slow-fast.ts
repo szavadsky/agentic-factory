@@ -63,6 +63,20 @@ export function fastTierOnly(runtime: KernelRuntime): {
   return { only: new Set(fastGates(gates).map((gate) => gate.id)) };
 }
 
+/**
+ * The `slow_gates` prompt variable: one `- id — describe` line per slow gate
+ * while the launch's mode is not `off`; empty when the mode is off or no slow
+ * gate exists, which keeps the QA overlay out of the prompt.
+ */
+export function slowGatesText(runtime: KernelRuntime): string {
+  if ((runtime.slowFastMode ?? "off") === "off") return "";
+  const gates = resolveGates(runtime.store.goalDir, runtime.configs.repo.gates);
+  return gates
+    .filter((gate) => gate.tier === "slow")
+    .map((gate) => `- ${gate.id}${gate.describe ? ` — ${gate.describe}` : ""}`)
+    .join("\n");
+}
+
 /** `runGates` options selecting only the slow tier. */
 export function slowTierOnly(runtime: KernelRuntime): {
   only: ReadonlySet<string>;

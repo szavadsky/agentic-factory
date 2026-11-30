@@ -22,4 +22,7 @@ Record every blocking gap as a finding in `qa.findings`: the file and line, why 
 This is QA's last acceptance call: `changes` is not an available verdict. Accept with concerns, or return `blocked`/`failed` with the cause.
 {%- endif %}
 
+{% if slow_gates != '' -%}
+{% include 'qa-slow-overlay' %}
+{% endif %}
 {% include 'finding-standards' %}

@@ -43,6 +43,7 @@ import {
 } from "./review.js";
 import { spikeReportPath } from "./spike-report.js";
 import { repoWorktreesText } from "./prompt-worktrees.js";
+import { slowGatesText } from "./slow-fast.js";
 import type {
   FlowDefinition,
   KernelRuntime,
@@ -244,6 +245,7 @@ export function promptVars(
       handoff,
       state,
     ),
+    slow_gates: slowGatesText(runtime),
     prior_findings: priorFindings(qaStep, acceptance, review),
     prior_concerns: qaStep ? "" : authorConcerns(records, task.slug, flow),
     fix_dispositions: fixDispositions(records, task.slug, flow, round, state),
