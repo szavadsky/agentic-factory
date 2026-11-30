@@ -12,6 +12,7 @@ import { type ProcessResult, runProcess } from "../core/proc.js";
 import type { FlakyRecovery } from "./dev-cicd-types.js";
 import { isAdvisoryCheck, isInfraCheck, runGates } from "./gates.js";
 import { resolveGates } from "./infra.js";
+import { fastGates } from "./slow-fast.js";
 import type { GateConfig, KernelRuntime, OpenDevCicdConcern } from "./types.js";
 
 /** Re-runs of the named files before the red is judged real. */
@@ -80,9 +81,8 @@ export async function recoverFlakyConcern(
   worktree: string,
   timeoutSec: number,
 ): Promise<FlakyRecovery | { error: string }> {
-  const gate = testsGate(
-    resolveGates(runtime.store.goalDir, runtime.configs.repo.gates),
-  );
+  const gate = fastTestsGate(runtime);
+  if (!gate && declaredTestsGate(runtime)) return noFastTestsGate();
   const runnerDir = findRunnerDir(worktree, gate);
   if (runnerDir === undefined) return runDeclaredTestsGate(runtime, worktree);
   const files = namedTestFiles(concern, worktree)
@@ -157,14 +157,14 @@ async function runDeclaredTestsGate(
   runtime: KernelRuntime,
   worktree: string,
 ): Promise<FlakyRecovery | { error: string }> {
-  const gate = testsGate(
-    resolveGates(runtime.store.goalDir, runtime.configs.repo.gates),
-  );
+  const gate = fastTestsGate(runtime);
   if (!gate) {
-    return {
-      error:
-        'repo declares no tests gate to re-run the flaky CI/CD concern; add a gate with id "tests" or a JUnit report',
-    };
+    return declaredTestsGate(runtime)
+      ? noFastTestsGate()
+      : {
+          error:
+            'repo declares no tests gate to re-run the flaky CI/CD concern; add a gate with id "tests" or a JUnit report',
+        };
   }
   const checks = await runGates(runtime, worktree, {
     only: new Set([gate.id]),
@@ -186,6 +186,27 @@ async function runDeclaredTestsGate(
         isAdvisoryCheck(check) ? `${check.name}, advisory` : check.name,
       )
       .join("; ")})`,
+  };
+}
+
+/** The declared tests gate in the fast tier; a slow-tier gate never runs here. */
+function fastTestsGate(runtime: KernelRuntime): GateConfig | undefined {
+  return testsGate(
+    fastGates(resolveGates(runtime.store.goalDir, runtime.configs.repo.gates)),
+  );
+}
+
+/** The declared tests gate in any tier. */
+function declaredTestsGate(runtime: KernelRuntime): GateConfig | undefined {
+  return testsGate(
+    resolveGates(runtime.store.goalDir, runtime.configs.repo.gates),
+  );
+}
+
+function noFastTestsGate(): { error: string } {
+  return {
+    error:
+      "repo declares no fast tests gate to re-run the flaky CI/CD concern; its tests gate is slow-tier",
   };
 }
 

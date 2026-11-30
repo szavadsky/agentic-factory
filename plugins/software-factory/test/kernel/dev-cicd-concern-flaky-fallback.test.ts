@@ -156,9 +156,10 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
     runnerExit?: number;
     gateExit?: number;
     runnerSleep?: boolean;
+    tier?: "fast" | "slow";
   }) {
     const flowRepo = setupFlowRepo({
-      gates: [{ id: "tests", command: GATE_COMMAND }],
+      gates: [{ id: "tests", command: GATE_COMMAND, tier: opts.tier }],
     });
     repos.push(flowRepo.repo);
     const { repo, goal } = flowRepo;
@@ -306,6 +307,26 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
     expect(res.ok).toBe(false);
     expect(res.error).toContain("timed out");
   }, 60_000);
+
+  it("never runs a slow-tier tests gate and reports no fast tests gate", async () => {
+    for (const runnerExit of [undefined, 0]) {
+      const { runtime, runnerLog, gateLog } = await setup({
+        tier: "slow",
+        runnerExit,
+      });
+      const res = await runDevPipeline(
+        runtime,
+        1,
+        concern("dev-1", "pkg/test/a.test.ts flakes"),
+        [],
+      );
+
+      expect(res.ok).toBe(false);
+      expect(res.error).toContain("no fast tests gate");
+      expect(readLines(gateLog)).toEqual([]);
+      expect(readLines(runnerLog)).toEqual([]);
+    }
+  }, 120_000);
 
   it("keeps an advisory tests gate that cannot run loud", async () => {
     const { runtime } = await setup({ gateExit: 127 });
