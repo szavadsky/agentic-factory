@@ -429,6 +429,7 @@
         "test/kernel/front-ladder-2.test.ts",
         "test/kernel/front-ladder.test.ts",
         "test/kernel/front-task-type.test.ts",
+        "test/kernel/front-strand-recovery.test.ts",
         "test/kernel/front.test.ts",
         "test/kernel/gate-export.test.ts",
         "test/kernel/gate-handoff.test.ts",

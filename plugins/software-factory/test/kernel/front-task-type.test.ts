@@ -2,12 +2,10 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import {
-  FakeHarness,
   type FakeTurnHandler,
+  FakeHarness,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
-import { contextPackRelPath } from "../../src/kernel/context-pack.js";
-import { createFolderStore } from "../../src/kernel/store.js";
 import {
   cleanup,
   type E2EGoal,
@@ -19,16 +17,16 @@ import {
   writeTask,
 } from "./e2e-helpers.js";
 import { workCalls } from "./fake-defaults.js";
-
-/** The package types retyped as spikes, so `feature` is the only development type. */
-const SPIKE_ONLY_DEFAULTS = [
-  "taskTypes:",
-  "  development: { kind: spike }",
-  "  analysis: { kind: spike }",
-  "  computer-use: { kind: spike }",
-  "  noqa: { kind: spike }",
-  "  trivial: { kind: spike }",
-];
+import {
+  SPIKE_ONLY_DEFAULTS,
+  classifyOnlyFront,
+  recordsOf,
+  typedFollowUpFront,
+  typedTask,
+  twoTypeGoal,
+  writeClass,
+  writePack,
+} from "./front-task-type-fixtures.js";
 
 /** A process layer whose own development type runs a one-step flow. */
 const CUSTOM_TYPE_PROCESS = [
@@ -51,65 +49,6 @@ function customTypeGoal(): E2EGoal {
   return makeGoal({ classYaml: null, processYaml: CUSTOM_TYPE_PROCESS });
 }
 
-/** A process layer with two development types for the same task class. */
-const TWO_TYPE_PROCESS = [
-  "flows:",
-  "  feature:",
-  "    steps:",
-  "      - id: implement",
-  "        prompt: implementer",
-  "        alias: implementer",
-  "  quick:",
-  "    steps:",
-  "      - id: implement",
-  "        prompt: implementer",
-  "        alias: implementer",
-  ...SPIKE_ONLY_DEFAULTS,
-  "  feature:",
-  "    flow: feature",
-  "    kind: development",
-  "    schema: outcome",
-  "    useWhen: a feature-sized change that ships after one implement turn",
-  "  quick:",
-  "    flow: quick",
-  "    kind: development",
-  "    schema: outcome",
-  "    useWhen: a quick change that ships after one implement turn",
-  "",
-].join("\n");
-
-function twoTypeGoal(): E2EGoal {
-  return makeGoal({ classYaml: null, processYaml: TWO_TYPE_PROCESS });
-}
-
-function writeClass(goal: E2EGoal, text: string): void {
-  fs.writeFileSync(path.join(goal.goalDir, "class.yaml"), text, "utf8");
-}
-
-function writePack(goal: E2EGoal): void {
-  const file = path.join(goal.goalDir, contextPackRelPath(1));
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, "# Front pack\n\n- the change touches one file\n");
-}
-
-/** A front task file that names a configured task type instead of a flow. */
-function typedTask(slug: string, file: string, type: string): string {
-  return [
-    "---",
-    `slug: ${slug}`,
-    `title: Create ${file}`,
-    `type: ${type}`,
-    "deps: []",
-    "source: front",
-    "---",
-    "",
-    `Create ${file}.`,
-    "",
-    `Done when: ${file} exists.`,
-    "",
-  ].join("\n");
-}
-
 /** The front classifies a task and writes it with the given type. */
 function customTypeFront(goal: E2EGoal, type: string): FakeTurnHandler {
   return (req, ctx) => {
@@ -120,39 +59,6 @@ function customTypeFront(goal: E2EGoal, type: string): FakeTurnHandler {
     ctx.writeOutcome(outcome({ summary: "classified task" }));
     return fakeTurnResult(req);
   };
-}
-
-/** The front classifies a task but leaves the task file for a follow-up. */
-function classifyOnlyFront(goal: E2EGoal): FakeTurnHandler {
-  return (req, ctx) => {
-    expect(req.prompt).toContain("You are the front");
-    expect(req.prompt).not.toContain("`feature` or `quick` for task");
-    writePack(goal);
-    writeClass(goal, "class: task\nslug: feat\n");
-    ctx.writeOutcome(outcome({ summary: "classified task" }));
-    return fakeTurnResult(req);
-  };
-}
-
-/** A resumed front turn writes the typed task after learning the class. */
-function typedFollowUpFront(goal: E2EGoal, type: string): FakeTurnHandler {
-  return (req, ctx) => {
-    expect(req.session).toBeDefined();
-    expect(req.prompt).toContain("`feature` or `quick` for task");
-    writeTask(goal.goalDir, typedTask("feat", "feat.txt", type));
-    ctx.writeOutcome(outcome({ summary: "typed the task" }));
-    return fakeTurnResult(req);
-  };
-}
-
-async function recordsOf(goal: E2EGoal) {
-  return createFolderStore(
-    goal.goalDir,
-    undefined,
-    {},
-    undefined,
-    goal.recordsDir,
-  ).listRecords();
 }
 
 function registerTypeFollowUp(): void {

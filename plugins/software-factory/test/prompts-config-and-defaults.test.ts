@@ -3,7 +3,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { loadConfigs } from "../src/kernel/config.js";
-import { FRONT_TRIVIAL_FLOW, frontClassTypesVar } from "../src/kernel/front.js";
+import {
+  FRONT_TRIVIAL_FLOW,
+  frontClassTypesVar,
+} from "../src/kernel/front-type.js";
 import { outcomeExampleVar } from "../src/kernel/outcome-example.js";
 import { packPreparerOutcomeSchema } from "../src/kernel/pack-prep.js";
 import { dryRunPrompts } from "../src/kernel/prompt-dry-run.js";
