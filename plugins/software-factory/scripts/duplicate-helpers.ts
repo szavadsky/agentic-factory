@@ -2,7 +2,8 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import ts from "typescript-compiler";
+import type { Node } from "oxc-parser";
+import { parseSource, textOf, type ParsedSource } from "./ast.js";
 import { walkFiles } from "../src/core/files.js";
 
 /** Bodies shorter than this are small enough to restate without a utility seam. */
@@ -33,15 +34,39 @@ function addHelper(
   helpers: Helper[],
   root: string,
   file: string,
-  source: ts.SourceFile,
+  parsed: ParsedSource,
   name: string,
-  body: ts.ConciseBody,
+  body: Node,
 ): void {
   helpers.push({
     file: relative(root, file),
     name,
-    body: normalizeBody(body.getText(source)),
+    body: normalizeBody(textOf(parsed, body)),
   });
+}
+
+/** The function an initializer writes, when it is one. */
+function functionBody(initializer: Node | null): Node | undefined {
+  if (initializer === null) return undefined;
+  if (
+    initializer.type === "ArrowFunctionExpression" ||
+    initializer.type === "FunctionExpression"
+  ) {
+    return initializer.body ?? undefined;
+  }
+  return undefined;
+}
+
+/** The declaration an exported statement carries, when it carries one. */
+function unexported(statement: Node): Node {
+  if (
+    statement.type === "ExportNamedDeclaration" ||
+    statement.type === "ExportDefaultDeclaration"
+  ) {
+    const declaration = statement.declaration;
+    if (declaration !== null && declaration !== undefined) return declaration;
+  }
+  return statement;
 }
 
 /**
@@ -50,46 +75,23 @@ function addHelper(
  * method is part of its class, so neither is a helper a copy should share.
  */
 function helpersIn(root: string, file: string): Helper[] {
-  const source = ts.createSourceFile(
-    file,
-    fs.readFileSync(file, "utf8"),
-    ts.ScriptTarget.Latest,
-    true,
-  );
+  const parsed = parseSource(file, fs.readFileSync(file, "utf8"));
   const helpers: Helper[] = [];
-  for (const statement of source.statements) {
+  for (const exported of parsed.program.body) {
+    const statement = unexported(exported);
     if (
-      ts.isFunctionDeclaration(statement) &&
-      statement.name &&
-      statement.body
+      statement.type === "FunctionDeclaration" &&
+      statement.id !== null &&
+      statement.body !== null
     ) {
-      addHelper(
-        helpers,
-        root,
-        file,
-        source,
-        statement.name.text,
-        statement.body,
-      );
+      addHelper(helpers, root, file, parsed, statement.id.name, statement.body);
       continue;
     }
-    if (!ts.isVariableStatement(statement)) continue;
-    for (const declaration of statement.declarationList.declarations) {
-      const initializer = declaration.initializer;
-      if (
-        ts.isIdentifier(declaration.name) &&
-        initializer &&
-        (ts.isArrowFunction(initializer) ||
-          ts.isFunctionExpression(initializer))
-      ) {
-        addHelper(
-          helpers,
-          root,
-          file,
-          source,
-          declaration.name.text,
-          initializer.body,
-        );
+    if (statement.type !== "VariableDeclaration") continue;
+    for (const declaration of statement.declarations) {
+      const body = functionBody(declaration.init);
+      if (declaration.id.type === "Identifier" && body !== undefined) {
+        addHelper(helpers, root, file, parsed, declaration.id.name, body);
       }
     }
   }

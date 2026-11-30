@@ -2,7 +2,16 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import ts from "typescript-compiler";
+import type { Node } from "oxc-parser";
+import {
+  ancestors,
+  childNodes,
+  lineOf,
+  parseSource,
+  propertyName,
+  textOf,
+  type ParsedSource,
+} from "./ast.js";
 
 const ALLOWLIST_REL = "config/prompt-prose-allowlist.json";
 
@@ -15,6 +24,16 @@ const PROMPT_SINK_PROPS = new Set([
   "resume_note",
   "saga_reminder",
   "upscope_ask",
+]);
+
+/** Function forms a prompt sink cannot reach back through. */
+const FUNCTION_FORMS = new Set([
+  "FunctionDeclaration",
+  "FunctionExpression",
+  "ArrowFunctionExpression",
+  "MethodDefinition",
+  "PropertyDefinition",
+  "Constructor",
 ]);
 
 function collectTsFiles(dir: string): string[] {
@@ -35,21 +54,31 @@ function loadAllowlist(root: string): Record<string, string> {
   return JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, string>;
 }
 
-function literalText(node: ts.Node): string | null {
-  if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
-    return node.text;
-  }
-  if (ts.isTemplateExpression(node)) {
-    return [
-      node.head.text,
-      ...node.templateSpans.map((span) => span.literal.text),
-    ].join(" <expr> ");
-  }
-  return null;
+function isPropertyAssignment(node: Node): boolean {
+  return (
+    node.type === "Property" &&
+    node.kind === "init" &&
+    !node.method &&
+    !node.shorthand
+  );
 }
 
-function isIgnoredCall(call: ts.CallExpression): boolean {
-  const callee = call.expression.getText();
+/** A literal's text; `<expr>` stands in for each template substitution. */
+function literalText(node: Node): string | null {
+  if (node.type === "Literal" && typeof node.value === "string") {
+    return node.value;
+  }
+  if (node.type !== "TemplateLiteral") return null;
+  const quasis = node.quasis.map(
+    (quasi) => quasi.value.cooked ?? quasi.value.raw,
+  );
+  if (node.expressions.length === 0) return quasis[0] ?? null;
+  return quasis.join(" <expr> ");
+}
+
+function isIgnoredCall(parsed: ParsedSource, call: Node): boolean {
+  if (call.type !== "CallExpression") return false;
+  const callee = textOf(parsed, call.callee);
   return (
     callee.endsWith(".describe") ||
     callee.startsWith("console.") ||
@@ -59,15 +88,16 @@ function isIgnoredCall(call: ts.CallExpression): boolean {
   );
 }
 
-function isIgnoredSink(node: ts.Node): boolean {
-  let cur: ts.Node | undefined = node.parent;
-  while (cur) {
-    if (ts.isThrowStatement(cur)) return true;
-    if (ts.isNewExpression(cur) && cur.expression.getText().endsWith("Error")) {
+function isIgnoredSink(parsed: ParsedSource, node: Node): boolean {
+  for (const cur of ancestors(parsed, node)) {
+    if (cur.type === "ThrowStatement") return true;
+    if (
+      cur.type === "NewExpression" &&
+      textOf(parsed, cur.callee).endsWith("Error")
+    ) {
       return true;
     }
-    if (ts.isCallExpression(cur) && isIgnoredCall(cur)) return true;
-    cur = cur.parent;
+    if (isIgnoredCall(parsed, cur)) return true;
   }
   return false;
 }
@@ -76,52 +106,53 @@ function isIgnoredSink(node: ts.Node): boolean {
  * A prompt-variable page's `variables` record documents each variable; its
  * meanings are reference prose, not text any turn renders.
  */
-function isVariableDoc(node: ts.Node): boolean {
-  if (!ts.isPropertyAssignment(node)) return false;
-  const record = node.parent;
-  if (!ts.isObjectLiteralExpression(record)) return false;
-  const holder = record.parent;
-  if (!ts.isPropertyAssignment(holder) || holder.name.getText() !== "variables")
+function isVariableDoc(parsed: ParsedSource, node: Node): boolean {
+  if (!isPropertyAssignment(node)) return false;
+  const record = parsed.parent.get(node);
+  if (record?.type !== "ObjectExpression") return false;
+  const holder = parsed.parent.get(record);
+  if (holder?.type !== "Property" || propertyName(holder) !== "variables") {
     return false;
-  const page = holder.parent;
+  }
+  const page = parsed.parent.get(holder);
   return (
-    ts.isObjectLiteralExpression(page) &&
+    page?.type === "ObjectExpression" &&
     page.properties.some(
-      (prop) => ts.isPropertyAssignment(prop) && prop.name.getText() === "file",
+      (prop) => prop.type === "Property" && propertyName(prop) === "file",
     )
   );
 }
 
-function isPromptSinkAncestor(node: ts.Node): boolean {
-  if (ts.isPropertyAssignment(node) && !isVariableDoc(node)) {
-    const prop = node.name.getText();
+function isPromptSinkAncestor(parsed: ParsedSource, node: Node): boolean {
+  const prop = isPropertyAssignment(node) ? propertyName(node) : undefined;
+  if (prop !== undefined && !isVariableDoc(parsed, node)) {
     return (
-      PROMPT_SINK_PROPS.has(prop) || (prop === "message" && isHarnessCall(node))
+      PROMPT_SINK_PROPS.has(prop) ||
+      (prop === "message" && isHarnessCall(parsed, node))
     );
   }
-  if (!ts.isCallExpression(node)) return false;
-  const callee = node.expression.getText();
+  if (node.type !== "CallExpression") return false;
+  const callee = textOf(parsed, node.callee);
   return callee === "steerSession" || callee.endsWith(".steer");
 }
 
-function isAgentPromptSink(node: ts.Node): boolean {
-  let cur: ts.Node | undefined = node.parent;
-  while (cur) {
-    if (isPromptSinkAncestor(cur)) return true;
-    cur = cur.parent;
-  }
-  return false;
+function isAgentPromptSink(parsed: ParsedSource, node: Node): boolean {
+  return ancestors(parsed, node).some((cur) =>
+    isPromptSinkAncestor(parsed, cur),
+  );
 }
 
-function isHarnessCall(prop: ts.PropertyAssignment): boolean {
-  let cur: ts.Node | undefined = prop.parent;
-  while (cur) {
-    if (ts.isCallExpression(cur)) {
-      const callee = cur.expression.getText();
+function isHarnessCall(parsed: ParsedSource, prop: Node): boolean {
+  let cur = parsed.parent.get(prop);
+  while (cur !== undefined) {
+    if (cur.type === "CallExpression") {
+      const callee = textOf(parsed, cur.callee);
       return callee === "runHarness" || callee.endsWith(".steer");
     }
-    if (ts.isBlock(cur) || ts.isFunctionLike(cur)) return false;
-    cur = cur.parent;
+    if (cur.type === "BlockStatement" || FUNCTION_FORMS.has(cur.type)) {
+      return false;
+    }
+    cur = parsed.parent.get(cur);
   }
   return false;
 }
@@ -144,23 +175,24 @@ function looksLikeAgentProse(text: string, inPromptSink: boolean): boolean {
 function proseViolations(
   file: string,
 ): Array<{ line: number; sample: string }> {
-  const src = fs.readFileSync(file, "utf8");
-  const sf = ts.createSourceFile(file, src, ts.ScriptTarget.Latest, true);
+  const parsed = parseSource(file, fs.readFileSync(file, "utf8"));
   const hits: Array<{ line: number; sample: string }> = [];
-  function visit(node: ts.Node): void {
+  function visit(node: Node): void {
     const text = literalText(node);
     if (
       text !== null &&
-      !isIgnoredSink(node) &&
-      looksLikeAgentProse(text, isAgentPromptSink(node))
+      !isIgnoredSink(parsed, node) &&
+      looksLikeAgentProse(text, isAgentPromptSink(parsed, node))
     ) {
-      const line = sf.getLineAndCharacterOfPosition(node.getStart()).line + 1;
-      hits.push({ line, sample: text.trim().slice(0, 80) });
+      hits.push({
+        line: lineOf(parsed, node.start),
+        sample: text.trim().slice(0, 80),
+      });
       return;
     }
-    ts.forEachChild(node, visit);
+    for (const child of childNodes(node)) visit(child);
   }
-  visit(sf);
+  visit(parsed.program);
   return hits;
 }
 
