@@ -1085,3 +1085,9 @@ Run: pin d2ec4aa22dc9, self-parallel.yaml. 2.8h. Architect inserted `promote` ta
 
 Landing: factory/gates-fastslow (3cc9ea7e) into factory-v3 clean (cf5a5190). Gates: 2950 tests 0 fail (507s), typecheck + lint clean.
 
+## 2026-11-30 — gates-fastslow i2 completion: 0 pending, 0 parks, landed 3
+
+Run: pin 42b0007015ed, self-parallel.yaml. 1.1h continuation of iteration 2. Merged 3: factory-slow-fast-adopt, test-suite-cache (amend recovered), suite-gates-cached. Iteration 2 ends 0 pending / 0 parks / 31 open debt; goal not yet declared done (done-check next).
+
+Landing: factory/gates-fastslow (1ab3122a) into factory-v3 clean (702e4bb5). Gates: 2960 tests 0 fail (536s), typecheck + lint clean. Note: first suite run showed 4 run-tests-cached failures — stale V node_modules (turbo 2.11.13 pinned by the goal but never installed in V); `bun install` fixed, 6/6 green. Operator environment refresh, no code change.
+

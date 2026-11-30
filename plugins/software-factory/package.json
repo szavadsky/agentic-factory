@@ -9,6 +9,7 @@
     "factory": "bun run ./bin/factory.ts",
     "test": "bun test",
     "test:gate": "bun scripts/run-tests.ts",
+    "suite": "bun scripts/run-tests.ts --suite \"$FACTORY_SUITE\"",
     "typecheck": "tsc --noEmit",
     "format": "biome format .",
     "lint": "bun scripts/lint.ts && bun scripts/check-file-size.ts && bun scripts/check-test-suites.ts && bun scripts/real-names-gate.ts",
@@ -33,6 +34,8 @@
     "@types/sarif": "^2.1.7",
     "knip": "^6.48.0",
     "oxc-parser": "^0.160.0",
+    "turbo": "2.11.13",
     "typescript": "^7.0.2"
-  }
+  },
+  "packageManager": "bun@1.4.5"
 }

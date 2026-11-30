@@ -27,24 +27,23 @@ gates:
       noise:
         - '^\d+ errors?\b'
         - '^Found \d+ errors?(?: in \d+ files?)?\.$'
-  - id: tests  # the suite gate's name in reds and reruns, and the owner of the junit report
-    # the same entry point, with the gate id as its argument
-    command: plugins/software-factory/scripts/gates.sh plugins/software-factory tests
+  - id: tests  # the fast suite is the gate every task check, merge check and baseline runs; the slow suites below run elsewhere
+    # the fast suite alone, measured at 63 s alone against the 150 s budget; run-tests.ts
+    # hands bun test package-relative files, so the command runs from the package dir
+    command: cd plugins/software-factory && bun scripts/run-tests-cached.ts --suite fast
     # environment exported to the command, with each directory created per worktree
     env:
       TMPDIR: .cache/gate  # this gate's own scratch root, never shared with another worktree
-    # the suite's wall is the test-suite-optimize cut, not this ceiling: the clean
-    # full suite measured 292s and a green run 361.8s under the run's concurrent
-    # task checks, so 300 killed green runs (two timeouts, 75 of 392 files
-    # unstarted). 900 is the kernel default.
+    # the fast suite measured 63 s alone; 900 is the kernel default and leaves
+    # headroom for the shared tests-gate
     timeoutSec: 900
     # at most two run at once across worktrees, and the CPU share follows that cap
     semaphores: [tests-gate]
     # the machine report the kernel reads to name failed cases on base too
     format:
-      junit: .cache/gate/junit.xml  # run-tests.ts writes it here (FACTORY_JUNIT_PATH); missing or empty is red
+      junit: .cache/gate/junit.xml  # run-tests-cached.ts writes it here (FACTORY_JUNIT_PATH); missing or empty is red
       # bun test and run-tests.ts banner/summary lines when a fallback reads raw log lines
-      noise:
+      noise: &testNoise
         - '^-{3,}$'
         - '^bun test v\d'
         - '^tests gate: wall \d'
@@ -69,6 +68,28 @@ gates:
     # environment exported to the command, with each directory created per worktree
     env:
       TMPDIR: .cache/gate  # this gate's own scratch root, never shared with another worktree
+  - id: orchestration  # a slow suite: skipped by task checks, merge checks and baseline
+    tier: slow
+    describe: "Kernel orchestration behaviour: steering, resume, flow and plan execution, saga hold-back, dispatch, tiers, agent turns and delivery, project-manager reconciliation."
+    command: cd plugins/software-factory && bun scripts/run-tests-cached.ts --suite orchestration
+    env:
+      TMPDIR: .cache/gate  # this gate's own scratch root, never shared with another worktree
+    timeoutSec: 900
+    semaphores: [tests-gate]
+    format:
+      junit: .cache/gate/junit-orchestration.xml
+      noise: *testNoise
+  - id: state-and-integration  # a slow suite: skipped by task checks, merge checks and baseline
+    tier: slow
+    describe: "Kernel state and integration behaviour: record and store backends, merge and landing, base and gate handling, containment, boundaries, preflight, metrics and the long scenarios."
+    command: cd plugins/software-factory && bun scripts/run-tests-cached.ts --suite state-and-integration
+    env:
+      TMPDIR: .cache/gate  # this gate's own scratch root, never shared with another worktree
+    timeoutSec: 900
+    semaphores: [tests-gate]
+    format:
+      junit: .cache/gate/junit-state-and-integration.xml
+      noise: *testNoise
 
 # task checks, merge checks and baselines all hold it while their tests run
 semaphores:
