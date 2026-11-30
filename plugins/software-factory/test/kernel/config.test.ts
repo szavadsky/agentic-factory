@@ -113,14 +113,17 @@ function nogitTaskTypes(): void {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
-  it("refuses a nogit type that would still merge", () => {
+  it("accepts a nogit development type", () => {
     const root = tmpRepo();
     fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
     fs.writeFileSync(
       path.join(root, ".factory/process.yaml"),
       "taskTypes:\n  odd: { flow: implement-review, kind: development, schema: outcome, nogit: true, useWhen: odd work }\n",
     );
-    expect(() => loadConfigs(root)).toThrow(/nogit task type needs kind spike/);
+    expect(loadConfigs(root).process.taskTypes.odd).toMatchObject({
+      kind: "development",
+      nogit: true,
+    });
     fs.rmSync(root, { recursive: true, force: true });
   });
 }

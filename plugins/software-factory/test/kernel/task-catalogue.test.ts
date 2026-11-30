@@ -1,20 +1,18 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import {
   FakeHarness,
   type FakeTurnHandler,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
-import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import { loadConfigs } from "../../src/kernel/config.js";
+import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { State } from "../../src/kernel/types.js";
 import { testPriceSource } from "../helpers/price-source.js";
-import { withKernelRoleFallbacks } from "./fake-defaults.js";
 import {
   cleanup,
   type E2EGoal,
@@ -24,8 +22,17 @@ import {
   stateOf,
   writeTask,
 } from "./e2e-helpers.js";
-
-const PLAN = "# Plan\n\n## probe\nAnswer the probe question.\n";
+import { withKernelRoleFallbacks } from "./fake-defaults.js";
+import {
+  approve,
+  architect,
+  deliversOutside,
+  outsideFile,
+  PLAN,
+  pmWrites,
+  recordsOf,
+  typedTask,
+} from "./task-catalogue-helpers.js";
 
 /** A plan whose headings match the batch the PM files below. */
 const BATCH_PLAN = [
@@ -80,83 +87,6 @@ async function typedStateOf(goal: E2EGoal): Promise<State> {
     await store.listRecords(),
     configs.process.flows,
   );
-}
-
-function typedTask(
-  slug: string,
-  type: string,
-  body = "Answer the question.\n\nDone when: the answer is delivered.",
-): string {
-  return [
-    "---",
-    `slug: ${slug}`,
-    `title: ${slug}`,
-    `type: ${type}`,
-    "deps: []",
-    "source: front",
-    "---",
-    "",
-    body,
-    "",
-  ].join("\n");
-}
-
-function outsideFile(name: string): { dir: string; file: string } {
-  const dir = makeTmp("factory-nogit-");
-  return { dir, file: path.join(dir, name) };
-}
-
-function architect(
-  goal: E2EGoal,
-  decision: "continue" | "done",
-): FakeTurnHandler {
-  return (req, ctx) => {
-    expect(req.prompt).toContain("You are the architect");
-    if (decision === "continue")
-      fs.appendFileSync(goal.planPath, `\n${PLAN}`, "utf8");
-    ctx.writeOutcome(outcome({ summary: `architect ${decision}`, decision }));
-    return fakeTurnResult(req);
-  };
-}
-
-function pmWrites(goal: E2EGoal, task: string): FakeTurnHandler {
-  return (req, ctx) => {
-    expect(req.prompt).toContain("You are the PM");
-    writeTask(goal.goalDir, task);
-    ctx.writeOutcome(outcome({ summary: "filed the task" }));
-    return fakeTurnResult(req);
-  };
-}
-
-function deliversOutside(
-  file: string,
-  text: string,
-  summary: string,
-): FakeTurnHandler {
-  return (req, ctx) => {
-    expect(req.prompt).toContain("- spike report: ``");
-    expect(req.prompt).not.toContain("Commit the report at");
-    fs.writeFileSync(file, text);
-    ctx.writeOutcome(outcome({ summary }));
-    return fakeTurnResult(req);
-  };
-}
-
-function approve(): FakeTurnHandler {
-  return (req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
-    return fakeTurnResult(req);
-  };
-}
-
-async function recordsOf(goal: E2EGoal) {
-  return createFolderStore(
-    goal.goalDir,
-    undefined,
-    {},
-    undefined,
-    goal.recordsDir,
-  ).listRecords();
 }
 
 async function runFactFinder(goal: E2EGoal, file: string): Promise<void> {

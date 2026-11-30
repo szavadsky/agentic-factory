@@ -373,6 +373,7 @@
         "test/kernel/spike-report-check.test.ts",
         "test/kernel/steward-on-red.test.ts",
         "test/kernel/stop-details.test.ts",
+        "test/kernel/task-catalogue-analysis.test.ts",
         "test/kernel/task-catalogue.test.ts",
         "test/kernel/task-read-pure.test.ts",
         "test/kernel/tier-admission-identity.test.ts",

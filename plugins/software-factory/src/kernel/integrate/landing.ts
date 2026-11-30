@@ -138,6 +138,20 @@ async function squashRepo(
   }
 }
 
+/** Whether the task branch is ahead of the integration head in any repo; a missing branch counts, so the merge reports it. */
+export async function taskBranchAhead(
+  runtime: KernelRuntime,
+  task: TaskFile,
+): Promise<boolean> {
+  const branch = taskBranchName(runtime, task.slug);
+  for (const paths of repoPathsOf(runtime)) {
+    if (!(await branchExists(runtime, branch, paths))) return true;
+    const head = await integrationHead(runtime, paths);
+    if ((await aheadCount(paths.repoRoot, head, branch)) > 0) return true;
+  }
+  return false;
+}
+
 /**
  * Prepares a scratch in every repo and plans one squash per repo whose task
  * branch is ahead of its integration head. Undefined means the merge already

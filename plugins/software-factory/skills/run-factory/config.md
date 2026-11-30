@@ -200,9 +200,10 @@ hierarchy:
 - `decide.changeRequests` (default 2) is the decide turn's own bound: it counts
   both `approve` and `changes` calls, and its last call refuses `changes`
   (approve with debt concerns or reject); `decide` is not a step id.
-- `nogit: true` on a spike task type marks work whose product may live outside
-  git: the task finishes without a committed report and never merges. The shipped
-  `fact-finder` and `poc` types use it; `computer-use` is a development type
+- `nogit: true` marks work whose product may live outside git: a spike type
+  finishes without a committed report and never merges; a development type
+  finishes with its report when it commits nothing and merges when it does. The
+  shipped `fact-finder` and `poc` (spike) and `analysis` (development) types use it; `computer-use` is a development type
   with an extra browser acceptance turn before QA, and `noqa` is a development
   type for docs-only work that skips QA.
 - `promote: true` on a spike task type makes it an operator barrier: no flow
