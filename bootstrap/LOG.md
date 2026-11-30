@@ -1097,3 +1097,9 @@ Run: pin 579ee9c90485, self-parallel.yaml. 1.2h debt-paydown iteration. Merged 6
 
 Landing: factory/gates-fastslow (bdc80cc1) into factory-v3 clean (ba236202). Gates: 2971 tests 0 fail (522s), typecheck + lint clean.
 
+## 2026-11-30 — gates-fastslow i4: exit 3 (iteration-limit), landed 3
+
+Run: pin 9d122257fc46, self-parallel.yaml. 0.8h. Merged 3: runtime-join-latest-tests, gate-abort-after-grant, orchestration-rebalance. 0 pending / 0 parks; goal still in-progress (done-check next).
+
+Landing: factory/gates-fastslow (c52aa6d5) into factory-v3 clean (4e9453ca). Gates: 2974 tests 0 fail (516s), typecheck + lint clean.
+
