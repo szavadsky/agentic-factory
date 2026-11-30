@@ -327,6 +327,7 @@ async function runCustomStep(
  */
 async function runArchitectAndTail(
   context: ConsultContext,
+  steps: readonly ArchitectureFlowStep[],
 ): Promise<BoundaryResult | undefined> {
   const passPlan = boundaryPassPlan({
     plan: context.plan,
@@ -340,7 +341,7 @@ async function runArchitectAndTail(
   const reported = await runReportPass(context);
   if (reported) return reported;
   if (hasStopFile(context.runtime)) return undefined;
-  const architect = await runArchitectStage(context);
+  const architect = await runArchitectStage(context, steps);
   if (architect) return architect;
   const settled = await settleArchitectStage(context);
   if (settled) return settled;
@@ -368,7 +369,7 @@ async function runFlowSteps(
       });
     }
     if (step.id === "architect") {
-      const result = await runArchitectAndTail(context);
+      const result = await runArchitectAndTail(context, flow.steps);
       if (result) return result;
       continue;
     }
