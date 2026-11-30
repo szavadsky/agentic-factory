@@ -1,0 +1,196 @@
+import { describe, expect, it } from "bun:test";
+import { spawn, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { purgeStaleEntries } from "../../scripts/turbo-cache.js";
+import { makeTmp } from "../helpers/tmp.js";
+
+const REAL = path.resolve(import.meta.dir, "../..");
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * A tiny package that carries the real runner and wrapper: suite `fast` owns
+ * test/a.test.ts, which imports src/dep.ts; suite `other` owns test/b.test.ts.
+ * src/unrelated.ts is in neither closure.
+ */
+function miniPackage(): string {
+  const pkg = makeTmp("run-tests-cached-");
+  for (const dir of ["scripts", "src"]) {
+    fs.cpSync(path.join(REAL, dir), path.join(pkg, dir), { recursive: true });
+  }
+  for (const file of ["package.json", "bun.lock"]) {
+    fs.copyFileSync(path.join(REAL, file), path.join(pkg, file));
+  }
+  fs.symlinkSync(
+    path.join(REAL, "node_modules"),
+    path.join(pkg, "node_modules"),
+  );
+  const files: Record<string, string> = {
+    "config/test-suites.json": JSON.stringify({
+      suites: [
+        {
+          name: "fast",
+          description: "fast behaviour",
+          files: ["test/a.test.ts"],
+        },
+        {
+          name: "other",
+          description: "other behaviour",
+          files: ["test/b.test.ts"],
+        },
+      ],
+    }),
+    "src/dep.ts": "export const value = 1;\n",
+    "src/unrelated.ts": "export const unrelated = 1;\n",
+    "test/a.test.ts": `import { expect, it } from "bun:test";\nimport { value } from "../src/dep.js";\nit("a", () => expect(value).toBe(1));\n`,
+    "test/b.test.ts": `import { expect, it } from "bun:test";\nit("b", () => expect(1).toBe(1));\n`,
+  };
+  for (const [file, content] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(pkg, file)), { recursive: true });
+    fs.writeFileSync(path.join(pkg, file), content);
+  }
+  return pkg;
+}
+
+function wrapperArgs(suite: string): string[] {
+  return ["scripts/run-tests-cached.ts", "--suite", suite];
+}
+
+function wrapperEnv(cache: string, junit: string): NodeJS.ProcessEnv {
+  const env = { ...process.env };
+  delete env.FACTORY_GATE_CPUS;
+  delete env.FACTORY_FLAKE_PATH;
+  return { ...env, TURBO_CACHE_DIR: cache, FACTORY_JUNIT_PATH: junit };
+}
+
+interface Run {
+  code: number;
+  output: string;
+}
+
+function cached(pkg: string, suite: string, cache: string, junit: string): Run {
+  const result = spawnSync(process.execPath, wrapperArgs(suite), {
+    cwd: pkg,
+    encoding: "utf8",
+    env: wrapperEnv(cache, junit),
+  });
+  return {
+    code: result.status ?? -1,
+    output: `${result.stdout}${result.stderr}`,
+  };
+}
+
+const HIT = /cache hit/;
+const MISS = /cache miss/;
+
+describe("run-tests-cached", () => {
+  it("replays an unchanged suite from the cache on another export and copies the JUnit on hit and miss", () => {
+    const cache = makeTmp("turbo-cache-");
+    const first = miniPackage();
+    const second = miniPackage();
+    const junit = path.join(makeTmp("junit-"), "out", "junit.xml");
+
+    const miss = cached(first, "fast", cache, junit);
+    expect(miss.code).toBe(0);
+    expect(miss.output).toMatch(MISS);
+    const missReport = fs.readFileSync(junit, "utf8");
+    expect(missReport).toContain("<testcase");
+    fs.rmSync(junit);
+
+    const hitStart = performance.now();
+    const hit = cached(second, "fast", cache, junit);
+    expect(performance.now() - hitStart).toBeLessThan(10_000);
+    expect(hit.code).toBe(0);
+    expect(hit.output).toMatch(HIT);
+    expect(fs.readFileSync(junit, "utf8")).toBe(missReport);
+  });
+
+  it("keeps a hit across a change outside the closure and misses on a change inside it", () => {
+    const cache = makeTmp("turbo-cache-");
+    const pkg = miniPackage();
+    const junit = path.join(makeTmp("junit-"), "junit.xml");
+    expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
+
+    fs.appendFileSync(path.join(pkg, "src/unrelated.ts"), "// a comment\n");
+    expect(cached(pkg, "fast", cache, junit).output).toMatch(HIT);
+
+    fs.appendFileSync(path.join(pkg, "src/dep.ts"), "// a comment\n");
+    expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
+  });
+
+  it("never caches a red run and still delivers its report", () => {
+    const cache = makeTmp("turbo-cache-");
+    const pkg = miniPackage();
+    fs.writeFileSync(path.join(pkg, "src/dep.ts"), "export const value = 2;\n");
+    const junit = path.join(makeTmp("junit-"), "junit.xml");
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const red = cached(pkg, "fast", cache, junit);
+      expect(red.code).not.toBe(0);
+      expect(red.output).toMatch(MISS);
+      expect(fs.readFileSync(junit, "utf8")).toContain("<failure");
+    }
+  });
+
+  it("lets two exports write one hash concurrently and leaves one readable entry", async () => {
+    const cache = makeTmp("turbo-cache-");
+    const exports = [miniPackage(), miniPackage()];
+    const junits = exports.map((_, i) =>
+      path.join(makeTmp("junit-"), `junit-${i}.xml`),
+    );
+    const codes = await Promise.all(
+      exports.map(
+        (pkg, i) =>
+          new Promise<number>((resolve, reject) => {
+            const child = spawn(process.execPath, wrapperArgs("fast"), {
+              cwd: pkg,
+              env: wrapperEnv(cache, junits[i] as string),
+              stdio: "ignore",
+            });
+            child.on("error", reject);
+            child.on("close", (code) => resolve(code ?? -1));
+          }),
+      ),
+    );
+    expect(codes).toEqual([0, 0]);
+    const entries = fs
+      .readdirSync(cache)
+      .filter((name) => name.endsWith(".tar.zst"));
+    expect(entries).toHaveLength(1);
+
+    const third = miniPackage();
+    const hit = cached(third, "fast", cache, junits[0] as string);
+    expect(hit.code).toBe(0);
+    expect(hit.output).toMatch(HIT);
+  });
+
+  it("exits 1 for an unknown suite before running turbo", () => {
+    const cache = makeTmp("turbo-cache-");
+    const pkg = miniPackage();
+    const result = cached(pkg, "nope", cache, path.join(cache, "j.xml"));
+    expect(result.code).toBe(1);
+    expect(result.output).toContain("unknown suite nope; known: fast, other");
+  });
+});
+
+describe("purgeStaleEntries", () => {
+  function entry(dir: string, name: string, ageMs: number, now: number): void {
+    const file = path.join(dir, name);
+    fs.writeFileSync(file, "x");
+    fs.utimesSync(file, (now - ageMs) / 1000, (now - ageMs) / 1000);
+  }
+
+  it("removes week-old entries once a day and keeps fresh ones", () => {
+    const dir = makeTmp("turbo-purge-");
+    const now = Date.now();
+    entry(dir, "old.tar.zst", 8 * DAY_MS, now);
+    entry(dir, "new.tar.zst", DAY_MS, now);
+    purgeStaleEntries(dir, now);
+    expect(fs.readdirSync(dir).sort()).toEqual([".purged", "new.tar.zst"]);
+
+    entry(dir, "late.tar.zst", 9 * DAY_MS, now);
+    purgeStaleEntries(dir, now + DAY_MS / 2);
+    expect(fs.existsSync(path.join(dir, "late.tar.zst"))).toBe(true);
+    purgeStaleEntries(dir, now + 2 * DAY_MS);
+    expect(fs.existsSync(path.join(dir, "late.tar.zst"))).toBe(false);
+  });
+});
