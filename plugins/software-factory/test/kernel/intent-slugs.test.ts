@@ -43,7 +43,7 @@ function archOutcome(): Outcome {
 }
 
 describe("unannotatedSections", () => {
-  it("lists only the unannotated section among annotated ones, heading cleaned", () => {
+  it("lists only unannotated sections beside annotated siblings, heading cleaned", () => {
     const md = [
       "# Kernel [[KernelCore]]",
       "Runs the loop.",
@@ -51,6 +51,8 @@ describe("unannotatedSections", () => {
       "Shows delivery.",
       "## Ops",
       "Pages the owner.",
+      "## Gates [[GateChecks]]",
+      "Gate detail.",
     ].join("\n");
     expect(unannotatedSections(md)).toEqual(["Status", "Ops"]);
     expect(
@@ -72,13 +74,75 @@ describe("unannotatedSections", () => {
   });
 
   it("ends a section at the next heading of any level", () => {
-    const md = "# A\n[[One]] a.\n## A.1\nsub prose\n# B\n[[Two]] b.\n";
+    const md = [
+      "# A",
+      "[[One]] a.",
+      "## A.1",
+      "sub prose",
+      "## A.2 [[Sibling]]",
+      "sibling prose.",
+      "# B",
+      "[[Two]] b.",
+    ].join("\n");
     expect(unannotatedSections(md)).toEqual(["A.1"]);
   });
 
+  it("never treats the H1 title or prose before the first heading as a slice", () => {
+    const md = [
+      "Preamble prose.",
+      "# Title",
+      "Title context.",
+      "## Body [[Slice]]",
+      "Body prose.",
+    ].join("\n");
+    expect(unannotatedSections(md)).toEqual([]);
+    expect(unannotatedSections("# Title\nTitle context.\n")).toEqual([]);
+    expect(
+      unannotatedSections(md.replace("# Title", "# Title [[TitleSlice]]")),
+    ).toEqual([]);
+  });
+
+  it("requires an annotated sibling under the same parent heading", () => {
+    const md = [
+      "# Title",
+      "Context.",
+      "## Group",
+      "Group prose.",
+      "### One",
+      "One prose.",
+      "### Two [[TwoSlice]]",
+      "Two prose.",
+      "## Context",
+      "Context prose.",
+    ].join("\n");
+    expect(unannotatedSections(md)).toEqual(["One"]);
+    expect(
+      unannotatedSections("# Title [[Title]]\nContext.\n## One\nOne prose.\n"),
+    ).toEqual([]);
+  });
+
   it("treats an empty annotation as none and returns [] for a fully annotated intent", () => {
-    expect(unannotatedSections("# A\ntext [[ ]]\n")).toEqual(["A"]);
+    expect(
+      unannotatedSections("# Title [[Title]]\ntext\n# Open\ntext [[ ]]\n"),
+    ).toEqual(["Open"]);
     expect(unannotatedSections(INTENT)).toEqual([]);
+  });
+
+  it("finds no slice in the repo's real intents", () => {
+    const repo = path.resolve(packageRoot, "../..");
+    expect(
+      unannotatedSections(
+        fs.readFileSync(path.join(repo, "INTENT.md"), "utf8"),
+      ),
+    ).toEqual([]);
+    expect(
+      unannotatedSections(
+        fs.readFileSync(
+          path.resolve(packageRoot, "../self-improve/fixtures/saga/intent.md"),
+          "utf8",
+        ),
+      ),
+    ).toEqual([]);
   });
 });
 

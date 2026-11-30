@@ -62,11 +62,11 @@ function classifyBigger(goal: E2EGoal): FakeTurnHandler {
 }
 
 /** The architect's turn: prove the annotations landed, then plan and stop. */
-function planAfterTriage(goal: E2EGoal): FakeTurnHandler {
+function planAfterTriage(goal: E2EGoal, slug = "BuildDemo"): FakeTurnHandler {
   return (req, ctx) => {
     expect(fakeTurnIdentity(req).step).toBe("architect");
     expect(fs.readFileSync(intentPath(goal.goalDir), "utf8")).toContain(
-      "[[BuildDemo]]",
+      `[[${slug}]]`,
     );
     writePlan(goal.goalDir, "# Plan\n\n## demo\nBuild the demo.\n");
     ctx.writeOutcome(
@@ -226,17 +226,17 @@ describe("front slug triage", () => {
     90_000,
   );
 
-  it("runs no triage turn for an intent that already carries annotations", async () => {
+  it("runs no triage turn for an annotated slice beside unannotated context", async () => {
     const goal = makeGoal({ classYaml: null });
     try {
       fs.writeFileSync(
         intentPath(goal.goalDir),
-        "# Goal\n\n[[BuildDemo]] Build the demo.\n",
+        "# Goal\n\nContext prose.\n\n## Layers\n\n### Store [[StoreLayer]]\n\nStore prose.\n\n## Constraints\n\nNo network.\n",
         "utf8",
       );
       const harness = new FakeHarness({ id: "fake" });
       harness.script(classifyBigger(goal));
-      harness.script(planAfterTriage(goal));
+      harness.script(planAfterTriage(goal, "StoreLayer"));
 
       await expectLaunch(0, goal.repo, harness);
 
