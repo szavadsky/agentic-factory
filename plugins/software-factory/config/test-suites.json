@@ -318,6 +318,7 @@
         "test/kernel/interrupt-relaunch.test.ts",
         "test/kernel/kept-advance-carries.test.ts",
         "test/kernel/kept-land.test.ts",
+        "test/kernel/parallel-goal-cause-audit.test.ts",
         "test/kernel/park-recover.test.ts",
         "test/kernel/plan-bullet-edit.test.ts",
         "test/kernel/plan-check-checker-2.test.ts",
