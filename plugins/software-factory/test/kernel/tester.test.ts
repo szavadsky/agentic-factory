@@ -5,89 +5,19 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { judgedTesterChecks } from "../../src/kernel/gate-tree.js";
 import { runGates } from "../../src/kernel/gates.js";
 import { semaphoresFor } from "../../src/kernel/semaphores.js";
-import { runGoal } from "../../src/kernel/launch.js";
-import { createFolderStore } from "../../src/kernel/store.js";
 import type { KernelRuntime, StepRecord } from "../../src/kernel/types.js";
-import { testPriceSource } from "../helpers/price-source.js";
 import { makeTmp } from "../helpers/tmp.js";
-import {
-  cleanup,
-  DEFAULT_RUN_YAML,
-  makeGoal,
-  outcome as goalOutcome,
-  type E2EGoal,
-} from "./e2e-helpers.js";
-import { scriptKernelRoleFallbacks } from "./fake-defaults.js";
+import { cleanup, makeGoal, outcome as goalOutcome } from "./e2e-helpers.js";
 import { whenTurn } from "./s2-helpers.js";
-
-const REPO_HEAD = [
-  "baseBranch: main",
-  "artifactRoot: .factory/artifacts",
-  "setup: []",
-  "requireGates: false",
-].join("\n");
-
-function runYaml(mode: string, slowPrompt?: string): string {
-  return (
-    DEFAULT_RUN_YAML +
-    `slowFastGate:\n  mode: ${mode}\n` +
-    (slowPrompt ? `  slow: { prompt: ${slowPrompt} }\n` : "")
-  );
-}
-
-function gatesYaml(...gates: string[]): string {
-  return `${REPO_HEAD}\ngates:\n${gates.map((g) => `  - ${g}`).join("\n")}\n`;
-}
-
-function recordsOf(goal: E2EGoal): Promise<StepRecord[]> {
-  return createFolderStore(
-    goal.goalDir,
-    undefined,
-    {},
-    undefined,
-    goal.recordsDir,
-  ).listRecords();
-}
-
-async function until(check: () => boolean | Promise<boolean>): Promise<void> {
-  const deadline = Date.now() + 30_000;
-  while (!(await check())) {
-    if (Date.now() > deadline) throw new Error("condition never held");
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-}
-
-function launchWith(goal: E2EGoal, harness: FakeHarness) {
-  return runGoal({
-    repo: goal.repo.dir,
-    goal: "demo",
-    iterations: 1,
-    harnesses: { fake: harness },
-    baseGates: false,
-    priceSource: testPriceSource(goal.repo.dir),
-  });
-}
-
-/** A harness whose iteration turns wait on `gate` before they answer. */
-function harnessHolding(gate: () => Promise<void>): FakeHarness {
-  const harness = new FakeHarness({ id: "fake" });
-  harness.script(
-    async (req) => {
-      await gate();
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ step: "architect" }) },
-  );
-  harness.script(
-    (req, ctx) => {
-      ctx.writeOutcome(goalOutcome({ summary: "progress" }));
-      return fakeTurnResult(req);
-    },
-    { fallback: true },
-  );
-  scriptKernelRoleFallbacks(harness);
-  return harness;
-}
+import {
+  gatesYaml,
+  harnessHolding,
+  launchWith,
+  recordsOf,
+  REPO_HEAD,
+  runYaml,
+  until,
+} from "./tester-helpers.js";
 
 const testerCalls = (harness: FakeHarness) =>
   harness.calls.filter((call) => call.prompt.includes("You are the tester"));

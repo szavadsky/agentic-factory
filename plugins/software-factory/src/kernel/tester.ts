@@ -15,10 +15,17 @@ import { boundaryTarget } from "./flow-context.js";
 import { judgedTesterChecks } from "./gate-tree.js";
 import { reapGateProcesses, runGates } from "./gates.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
+import { postSteer } from "./mailbox.js";
 import { scriptMeta } from "./record.js";
+import { recordDirName } from "./store/folder-records.js";
 import { slowTierOnly } from "./slow-fast.js";
 import type { Tester } from "./tester-types.js";
-import type { KernelRuntime, SlowFastMode } from "./types.js";
+import type {
+  KernelRuntime,
+  RecordedConcern,
+  SlowFastMode,
+  StepRecord,
+} from "./types.js";
 import { integrationHead } from "./worktree.js";
 
 /** Step of the tester's records: the script record with the gate checks and the agent turn with the concerns. */
@@ -42,9 +49,74 @@ function gateResults(checks: readonly CheckResult[]): string {
     .join("\n");
 }
 
+/** The line names the id ingest will assign (`<recordId>#<n>`), so an answer can trace the concern. */
+function testerConcernLine(
+  concern: RecordedConcern,
+  recordId: string,
+  index: number,
+): string {
+  const evidence = concern.evidence ? ` (evidence: ${concern.evidence})` : "";
+  return `- ${recordId}#${index + 1} [${concern.kind}, ${concern.calibration}]: ${concern.text}${evidence}`;
+}
+
+/**
+ * Posts the tester's concerns as one steer, so the next architect or PM turn
+ * answers them whether or not an iteration is open. The id carries the turn's
+ * record seq: a replay is not delivered twice.
+ */
+async function postTesterSteer(
+  runtime: KernelRuntime,
+  record: StepRecord,
+  head: string,
+  concerns: readonly RecordedConcern[],
+): Promise<void> {
+  const recordId = recordDirName(record.seq, record);
+  const text = [
+    `# Tester concerns on goal head ${head.slice(0, 10)}`,
+    "",
+    "The tester raised these concerns beside the iteration loop. Route them like any steer. The PM routes this steer in `steerRoutes`; the architect answers each concern by its id in `steerAnswers`.",
+    "",
+    ...concerns.map((concern, index) =>
+      testerConcernLine(concern, recordId, index),
+    ),
+  ].join("\n");
+  await postSteer(runtime.store, `tester-${record.seq}`, text);
+}
+
+async function runTesterTurn(
+  runtime: KernelRuntime,
+  signal: AbortSignal,
+  mode: SlowFastMode,
+  input: {
+    scratch: string;
+    head: string;
+    slowPrompt: string;
+    gateResults: string;
+  },
+): Promise<void> {
+  const turn = await runAgentTurn(runtime, {
+    target: boundaryTarget(runtime, TESTER_STEP),
+    cwd: input.scratch,
+    meta: { iteration: 0, step: TESTER_STEP, round: 1 },
+    vars: {
+      checkout: input.scratch,
+      goal_head: input.head,
+      gate_results: input.gateResults,
+      slow_prompt: input.slowPrompt,
+    },
+    expectation: KERNEL_TURN_STEPS.tester,
+    signal,
+  });
+  const concerns = turn.outcome?.concerns ?? [];
+  // A tester killed at drain posts nothing after the drain.
+  if (mode === "steer" && concerns.length > 0 && !signal.aborted)
+    await postTesterSteer(runtime, turn.record, input.head, concerns);
+}
+
 async function runTester(
   runtime: KernelRuntime,
   signal: AbortSignal,
+  mode: SlowFastMode,
   slowIds: ReadonlySet<string>,
   slowPrompt: string | undefined,
 ): Promise<void> {
@@ -84,21 +156,13 @@ async function runTester(
     } else {
       checks = await runGates(runtime, scratch, { only: slowIds, signal });
     }
-    if (slowPrompt !== undefined && !signal.aborted) {
-      await runAgentTurn(runtime, {
-        target: boundaryTarget(runtime, TESTER_STEP),
-        cwd: scratch,
-        meta: { iteration: 0, step: TESTER_STEP, round: 1 },
-        vars: {
-          checkout: scratch,
-          goal_head: head,
-          gate_results: gateResults(checks),
-          slow_prompt: slowPrompt,
-        },
-        expectation: KERNEL_TURN_STEPS.tester,
-        signal,
+    if (slowPrompt !== undefined && !signal.aborted)
+      await runTesterTurn(runtime, signal, mode, {
+        scratch,
+        head,
+        slowPrompt,
+        gateResults: gateResults(checks),
       });
-    }
   } catch (err) {
     failure = (err as Error).message;
     logger.warn(`[factory] tester failed: ${failure}`);
@@ -141,7 +205,7 @@ export function startTester(
   const abort = new AbortController();
   let finished = false;
   let unrecorded: { error: unknown } | undefined;
-  const done = runTester(runtime, abort.signal, only, slowPrompt)
+  const done = runTester(runtime, abort.signal, mode, only, slowPrompt)
     .catch((error: unknown) => {
       unrecorded = { error };
     })
