@@ -17,6 +17,7 @@ import {
   epicDeliveryFindings,
 } from "../../kernel/delivery-status.js";
 import {
+  architectStepOutcomeSchemaFor,
   expectationForStep,
   flowStepFor,
   parseOutcome,
@@ -324,17 +325,20 @@ async function outcomeResult(
       opts.processDefaultPath,
     );
     const stepConfig = flowStepFor(step, process.flows);
+    const architectureFlows = process.architecture.flows ?? [];
     const outcome = parseOutcome(
       text,
-      stepConfig?.qa ? qaOutcomeSchema : outcomeSchema,
+      stepConfig?.qa
+        ? qaOutcomeSchema
+        : stepConfig
+          ? outcomeSchema
+          : architectStepOutcomeSchemaFor(step, architectureFlows),
     );
-    // Task flows resolve first, so a step's expectation and the QA schema above
-    // always come from the same configured flow.
     const expectation = expectationForStep(
       step,
       process.flows,
       process.ingestion?.map((entry) => entry.id),
-      process.architecture.flows ?? [],
+      architectureFlows,
     );
     const { recordId, records, lastCall } = await recordFacts(
       abs,

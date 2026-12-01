@@ -402,7 +402,51 @@ function registerFactoryValidatePart19(): void {
   );
 }
 
+const PACK_PREPARING_FLOW =
+  "architecture:\n  flows:\n" +
+  "    - when: [initial]\n" +
+  "      steps:\n" +
+  "        - id: assess\n" +
+  "          prompt: codereview\n" +
+  "          alias: architect\n" +
+  "          preparesPack: true\n" +
+  "        - id: architect\n" +
+  "        - id: planreview\n" +
+  "        - id: pm\n";
+
+function registerPreparesPackValidation(): void {
+  it(
+    "validates a preparesPack step's outcome with the pack-preparer schema",
+    withTmp(async (root) => {
+      writeFile(root, ".factory/process.yaml", PACK_PREPARING_FLOW);
+      const record = "records/00045-i3-assess-r1";
+      writeFile(root, `${record}/started.yaml`, STARTED("assess"));
+      const outcomePath = `${record}/outcome.yaml`;
+
+      const accepted = writeFile(
+        root,
+        outcomePath,
+        "status: done\nsummary: prepared\npackFullSections: [tasks, debts]\n",
+      );
+      const acceptedRes = await runValidate(accepted);
+      expect(acceptedRes.err).toBe("");
+      expect(acceptedRes.code).toBe(0);
+
+      const unknownSection = writeFile(
+        root,
+        outcomePath,
+        "status: done\nsummary: prepared\npackFullSections: [nonsense]\n",
+      );
+      const rejected = await runValidate(unknownSection);
+      expect(rejected.code).toBe(1);
+      expect(rejected.err).toContain("packFullSections");
+    }),
+  );
+}
+
 describe("factory validate", () => {
+  registerPreparesPackValidation();
+
   registerFactoryValidatePart15();
 
   registerFactoryValidatePart16();

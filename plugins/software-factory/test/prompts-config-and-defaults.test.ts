@@ -8,7 +8,7 @@ import {
   frontClassTypesVar,
 } from "../src/kernel/front-type.js";
 import { outcomeExampleVar } from "../src/kernel/outcome-example.js";
-import { packPreparerOutcomeSchema } from "../src/kernel/pack-prep.js";
+import { packPreparerOutcomeSchema } from "../src/kernel/pack-prep-outcome.js";
 import { dryRunPrompts } from "../src/kernel/prompt-dry-run.js";
 import { taskTypesVar, tierNamesVar } from "../src/kernel/prompt-schema.js";
 import { loadPrompts } from "../src/kernel/prompts.js";
