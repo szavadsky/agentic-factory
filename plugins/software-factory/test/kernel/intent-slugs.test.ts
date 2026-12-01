@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { treeFile } from "../helpers/run-configs.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { validateFile } from "../../src/cli/commands.js";
 import { packageRoot } from "../../src/kernel/config.js";
@@ -129,20 +130,15 @@ describe("unannotatedSections", () => {
   });
 
   it("finds no slice in the repo's real intents", () => {
-    const repo = path.resolve(packageRoot, "../..");
-    expect(
-      unannotatedSections(
-        fs.readFileSync(path.join(repo, "INTENT.md"), "utf8"),
-      ),
-    ).toEqual([]);
-    expect(
-      unannotatedSections(
-        fs.readFileSync(
-          path.resolve(packageRoot, "../self-improve/fixtures/saga/intent.md"),
-          "utf8",
-        ),
-      ),
-    ).toEqual([]);
+    // The gate runs from a package-only export: the tree arrives in
+    // FACTORY_TREE_ROOT, and an export with no tree named has no files to check.
+    const intent = treeFile("INTENT.md");
+    const sagaIntent = treeFile("plugins/self-improve/fixtures/saga/intent.md");
+    if (intent === undefined || sagaIntent === undefined) return;
+    expect(unannotatedSections(fs.readFileSync(intent, "utf8"))).toEqual([]);
+    expect(unannotatedSections(fs.readFileSync(sagaIntent, "utf8"))).toEqual(
+      [],
+    );
   });
 });
 
