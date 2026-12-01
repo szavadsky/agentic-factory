@@ -21,8 +21,10 @@ and is documented as the fallback.
   `brew install nicksenap/grove/grove`. The bun/TS kernel spawns `gw` as a
   subprocess — no library, no extra runtime.
 - **Version check:** `gw --version` prints `gw 1.1.21`; the kernel requires a
-  floor (≥ 1.1, which has `-o json`/`jsonl` and `preset`) and fails loudly
-  below it at goal setup. PoC ran on 1.1.21.
+  floor of `gw` ≥ 1.1.16, the first release with `list -o json` and `delete
+  --stdin` (`status -o jsonl` needs 1.1.17, but the backend never calls it),
+  and fails loudly below it at goal setup. PoC ran on 1.1.21. Corrected against
+  `plugins/software-factory/docs/multirepo/grove.md` (version floor).
 - **Repo-XML DIY path: retires as a mechanism, stays as a declaration.**
   `src/kernel/config/manifest.ts` currently resolves the repo set *and* the
   kernel hand-rolls worktree layout/sweep around it. Under grove, the kernel
@@ -71,6 +73,11 @@ CoW) · **G**oal-head merge · **C**wd combined tree · **A**ll-or-none land ·
 | **git submodules** | ● `.gitmodules`, repo-local | ○ | ◐ submodule checkout | ○ | ● superproject root | ○ gitlinks only | ○ | ○ | Native git, zero install; inverts ownership (superproject pins SHAs) | Git itself |
 | **DIY (current repo-XML)** `src/kernel/config/manifest.ts` | ● `repos.xml` | ● kernel | ● kernel (`git worktree`) | ● kernel | ● kernel | ● kernel journal | ● kernel (`worktree/sweep.ts`) | ● kernel JSON | Already paid; full control | This repo |
 
+Google `repo`'s worktree mode is scored: `repo init --worktree` keeps bare
+checkouts under `.repo/worktrees/`, but it still yields one client checkout per
+project, not a per-task tree, so the row's T stays ○. Corrected against
+`plugins/software-factory/docs/multirepo/grove.md` (other backends).
+
 Reading of the matrix: workspace-cli wins layout/machine-readability but owns
 none of tree creation, branching or merging — adopting it leaves the kernel
 doing the backend's job, i.e. DIY with a checker. Multree matches grove on
@@ -115,14 +122,19 @@ $ gw --version
 gw 1.1.21
 ```
 
-Grove notes: `delete` without `--stdin` is interactive (confirmation prompt);
-`--stdin --yes` is the non-interactive form the kernel must use. `doctor`
-reports workspace health. `--version` works; there is no `version` subcommand.
+Grove notes: `gw delete <name>` is destructive and unguarded — it removes the
+workspace's worktrees and deletes each repo's branch immediately, with no
+confirmation; `--yes` is rejected without `--stdin`. `--stdin --yes` is the
+non-interactive form the kernel uses, and it deletes branches too (`create`
+never sets `preserve_branch`), so the kernel records each branch tip and
+restores the refs after the delete. `doctor` reports workspace health.
+`--version` works; there is no `version` subcommand. Corrected against
+`plugins/software-factory/docs/multirepo/grove.md` (destructive commands).
 
 ### multree
 
 ```
-$ cat $MULTREE_HOME/default.yaml   # version: 1, worktree_root, repos.{alpha,beta,gamma}.path, branch_base: main
+$ cat $MULTREE_HOME/default.yaml   # version: 1, worktree_root, default_include: [alpha, beta, gamma], repos.{alpha,beta,gamma}.path, branch_base: main
 $ multree create feat-poc
 [alpha] creating worktree at /tmp/poc3/mt-wt/feat-poc/alpha (branch: multree/feat-poc)
 Preparing worktree (new branch 'multree/feat-poc')
@@ -138,6 +150,11 @@ $ multree destroy feat-poc        # again
 Group not found: feat-poc         # not idempotent
 $ multree --version               # 0.11.2; update notice suppressed when piped/CI
 ```
+
+The transcript was not re-run after adding `default_include`; multree is not
+installed here. multree 0.11.2 refuses `create` without it: "create requires
+--include <repo,...>, or set default_include". Corrected against
+`plugins/software-factory/docs/multirepo/grove.md` (other backends).
 
 Multree notes: config without `version: 1` fails (`Unsupported config version:
 undefined`). `destroy` leaves the branch behind, conflicting with kernel

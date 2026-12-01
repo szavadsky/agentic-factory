@@ -147,9 +147,11 @@ describe("repo manifest", () => {
 });
 
 describe("git back end selection", () => {
-  it("registers repo-xml with the doc the prompt note links", () => {
+  it("registers every backend with the doc the prompt note links", () => {
     for (const name of gitBackEndNames) {
-      expect(gitBackEndByName(name)?.name).toBe(name);
+      const backend = gitBackEndByName(name);
+      expect(backend?.name).toBe(name);
+      expect(fs.existsSync(backend?.docPath ?? "")).toBe(true);
     }
     expect(gitBackEndByName("repo-xml")?.docPath).toBe(
       path.join(packageRoot, "docs/multirepo/repo-xml.md"),
