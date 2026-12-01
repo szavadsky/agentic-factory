@@ -19,6 +19,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 type Repo = ReturnType<typeof setupFlowRepo>["repo"];
 
@@ -46,7 +47,7 @@ async function parkKeptRevision(
   scriptStallLeave(harness, ["beta"]);
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
-  await runDispatch(runtime, { iteration: 1 });
+  await runDispatch(runtime, { ...noBound, iteration: 1 });
   if (landOnHead) landOnHead(goalCheckout(repo, goal));
   bumpRevision(runtime, "beta");
   scriptStallLeave(harness, ["beta"]);
@@ -82,7 +83,7 @@ function scriptZeroEditRevision(harness: FakeHarness): void {
 
 /** Runs the revision to the boundary and returns its records and state. */
 async function runRevision(runtime: KernelRuntime) {
-  const result = await runDispatch(runtime, { iteration: 2 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 2 });
   expect(result.reason).toBe("boundary");
   const records = await runtime.store.listRecords();
   const state = derive(

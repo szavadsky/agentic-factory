@@ -23,6 +23,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 const ALIASES = {
   architect: { harness: "fake", model: "fake-architect" },
@@ -102,7 +103,7 @@ async function consultsArchitectArchitectVerdictPart2(
     "utf8",
   );
 
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("boundary");
 
   harness.script((req, ctx) => {
@@ -209,7 +210,7 @@ async function stopsCheckingOnceRoundsArePart2(
   );
 
   // No second checker script: an exhausted checker must not turn again.
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("boundary");
   const checks = (await runtime.store.listRecords()).filter(
     (r) => r.iteration === 1 && r.step === "plancheck" && r.endedAt,
@@ -358,7 +359,7 @@ async function resumesDispatchProgressReRunsPart3(
     "utf8",
   );
 
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("boundary");
 
   const records = await runtime.store.listRecords();

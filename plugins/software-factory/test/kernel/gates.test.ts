@@ -25,6 +25,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 function check(patch: Partial<CheckResult> = {}): CheckResult {
   return {
@@ -425,7 +426,7 @@ describe("advisory task checks", () => {
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { advisory: true }));
 
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       const records = await runtime.store.listRecords();
       const checks = records

@@ -20,6 +20,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 const BASE_ALIASES = {
   architect: { harness: "a", model: "ma-arch" },
@@ -110,7 +111,7 @@ async function runOnIdlePoolFallback(): Promise<void> {
   try {
     const { runtime, a, b } = await twoTasksOnBothPools(repo, goal);
 
-    const result = await runDispatch(runtime, { iteration: 1 });
+    const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
 
     expect(result.reason).toBe("boundary");
     expect(implementModelIds([...a.calls, ...b.calls])).toEqual(["ma", "mb"]);
@@ -200,7 +201,7 @@ async function waitsWhileEveryPoolIsCapped(): Promise<void> {
       await writeTask(runtime, task(slug, { scope: [`${slug}-area`] }));
     }
 
-    const dispatch = runDispatch(runtime, { iteration: 1 });
+    const dispatch = runDispatch(runtime, { ...noBound, iteration: 1 });
     await held.bothHeld();
     // Give the dispatch loop time to try gamma while both pools are full.
     await new Promise((resolve) => setTimeout(resolve, 500));

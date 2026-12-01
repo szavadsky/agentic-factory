@@ -16,6 +16,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { formatCause } from "../../src/kernel/cause.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 describe("KERNEL0 scenario 2 — last-call review decisions", () => {
   it("parks a last-call reject, leaves its dependent pending and merges an independent task", async () => {
@@ -124,7 +125,7 @@ async function mergesLastCallApproveConcernsPart1(
 
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
 
   return { runtime, result };
 }
@@ -224,7 +225,7 @@ async function parksLastCallRejectLeavesDependentPart2(
     task("gamma", { deps: ["alpha"], scope: ["gamma.txt"] }),
   );
 
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("boundary");
 
   const state = derive(

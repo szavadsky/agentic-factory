@@ -27,7 +27,7 @@ import {
   dispatchState,
   sagaGoal,
 } from "./epic-drain-helpers.js";
-import { causeText, task } from "./helpers.js";
+import { causeText, noBound, task } from "./helpers.js";
 import { cleanupFlowRepo, outcome, whenTurn, writeTask } from "./s2-helpers.js";
 
 /** The goal checker reads every plan; an epic checker reads only its own. */
@@ -66,7 +66,10 @@ async function waveEndSteers(steers: ReadonlyArray<readonly [string, string]>) {
     { when: goalCheck },
   );
   ctx.harness.script(cleanChecker(), { when: alphaCheck });
-  return { ctx, dispatched: await runDispatch(ctx.runtime, { iteration: 2 }) };
+  return {
+    ctx,
+    dispatched: await runDispatch(ctx.runtime, { ...noBound, iteration: 2 }),
+  };
 }
 
 describe("epic drain from a wave-end steer", () => {

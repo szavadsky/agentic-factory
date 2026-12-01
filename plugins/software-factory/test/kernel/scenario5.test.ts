@@ -25,6 +25,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { formatCause } from "../../src/kernel/cause.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 /** Drives one real action and returns the freshly derived state. */
 async function step(
@@ -109,7 +110,7 @@ async function recordsRedBaseOnceDoesNotTaxTaskOrPart2(
   scope: Awaited<ReturnType<typeof recordsRedBaseOnceDoesNotTaxTaskOrPart1>>,
 ) {
   const { runtime, harness } = scope;
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("boundary");
 
   const records = await runtime.store.listRecords();
@@ -303,7 +304,7 @@ function registerKERNEL0Scenario5RedGatesOnTheMergedResultPart2(): void {
       const poisonCommit = landConcurrentPoison(repo, checkout);
 
       await stepTaskThroughFixRound(runtime, file);
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
 
       await expectParkedAfterRedMergedResult(

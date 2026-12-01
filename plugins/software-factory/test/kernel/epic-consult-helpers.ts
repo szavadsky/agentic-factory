@@ -19,6 +19,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { ALPHA_PLAN, BETA_PLAN, GOAL_PLAN } from "./saga-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 export const FLAG_ON = {
   hierarchy: { depth: 2, allowParallelArchitectFlows: true },
@@ -57,7 +58,7 @@ export async function goal(
 export function drainedState(
   runtime: KernelRuntime,
   epics: string[],
-  opts: DispatchState["opts"] = {},
+  opts: DispatchState["opts"] = { ...noBound },
 ) {
   const state: DispatchState = {
     runtime,

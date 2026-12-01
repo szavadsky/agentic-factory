@@ -18,6 +18,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 function qaOutcome(
   verdict: "accept" | "changes",
@@ -91,7 +92,7 @@ async function runFirstDevFlow() {
     ),
   ).toEqual(["implement", "qa", "review", "resolve"]);
   await makeFlowRuntime(runtime);
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("boundary");
   return { repo, runtime };
 }
@@ -147,7 +148,7 @@ async function runQaVerdictRepair() {
 
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   await makeFlowRuntime(runtime);
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("boundary");
   return { repo, runtime, harness };
 }
@@ -229,7 +230,7 @@ async function runQaChangesFlow() {
   scriptQaChangesFlow(harness);
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   await makeFlowRuntime(runtime);
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("boundary");
   return { repo, runtime };
 }
@@ -305,7 +306,7 @@ async function runQaEditFlow() {
   scriptQaEditFlow(harness);
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   await writeTask(runtime, task("task", { scope: ["task.txt", "qa.test.ts"] }));
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("boundary");
   return { repo, runtime };
 }

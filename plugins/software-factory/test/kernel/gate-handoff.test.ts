@@ -11,6 +11,7 @@ import {
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 describe("gate-handoff-log", () => {
   it("passes the checks result, tree and log to the reviewer", async () => {
@@ -43,7 +44,7 @@ describe("gate-handoff-log", () => {
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["broken.txt"] }));
 
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       const checks = (await runtime.store.listRecords())
         .filter(

@@ -18,6 +18,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 type WriteCtx = { writeOutcome(value: unknown): void };
 
@@ -105,7 +106,7 @@ describe("per-agent rounds", () => {
     try {
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
       expectReviewCalls(reviews);
 

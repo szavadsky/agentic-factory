@@ -31,6 +31,7 @@ import {
   implementThenLand,
   mergeFixThenLand,
 } from "./continuation-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 describe("parked continuation", () => {
   it("continues a task with base from the parked task's kept branch", async () => {
@@ -72,9 +73,9 @@ async function landsFlakeParkedKeptBranchNoNewPart1(
   await implementThenLand(runtime, file, ["implement", "review"], repo);
   await mergeFixThenLand(runtime, file, repo);
 
-  expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
-    "boundary",
-  );
+  expect(
+    (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
+  ).toBe("boundary");
   // The wave end lands the kept branch: no boundary, no new task, no agent turn.
   expect((await stateOf(runtime)).tasks["kept-flake"]!.status).toBe("merged");
   expect(workCalls(harness)).toHaveLength(5);
@@ -232,7 +233,7 @@ async function continuesTaskBaseFromParkedTaskSPart1(
     task("beta", { base: "alpha", scope: ["beta.txt"] }),
   );
 
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("boundary");
 
   const records = await runtime.store.listRecords();
@@ -313,9 +314,9 @@ async function handsRedKeptBranchToStewardPart1(
   await implementThenLand(runtime, file, ["implement", "review"], repo);
   await mergeFixThenLand(runtime, file, repo);
 
-  expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
-    "boundary",
-  );
+  expect(
+    (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
+  ).toBe("boundary");
   expect((await stateOf(runtime)).tasks["kept-red"]!.status).toBe("parked");
 
   const records = await runtime.store.listRecords();
@@ -447,9 +448,9 @@ function registerKeptLandPart3(): void {
       await writeTask(runtime, task("kept-reject", { scope: ["feature.txt"] }));
       writePlan(runtime, ["kept-reject"]);
 
-      expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
-        "boundary",
-      );
+      expect(
+        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
+      ).toBe("boundary");
       expect((await stateOf(runtime)).tasks["kept-reject"]!.status).toBe(
         "parked",
       );

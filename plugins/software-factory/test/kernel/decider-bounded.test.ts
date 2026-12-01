@@ -28,6 +28,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 const IMPLEMENT: FlowStep = {
   id: "implement",
@@ -276,7 +277,7 @@ describe("decider bound", () => {
 
       const runtime = await makeRuntime(repo, "demo", { fake: harness });
       await writeTask(runtime, task("task"));
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       const decideCalls = harness.calls.filter(
         (call) => fakeTurnIdentity(call).step === DECIDE_STEP,

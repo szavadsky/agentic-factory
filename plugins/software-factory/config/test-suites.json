@@ -436,6 +436,7 @@
         "test/kernel/epic-consult-parallel.test.ts",
         "test/kernel/epic-consult-pm.test.ts",
         "test/kernel/epic-drain-checker-round.test.ts",
+        "test/kernel/epic-drain-lift.test.ts",
         "test/kernel/epic-drain-surfacing.test.ts",
         "test/kernel/epic-drain-urgent-steer.test.ts",
         "test/kernel/epic-drain-wave-end-steer.test.ts",

@@ -23,6 +23,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 const ALIASES: FlowRepoOptions["aliases"] = {
   architect: { harness: "fake", model: "fake-architect" },
@@ -87,6 +88,7 @@ async function backsOffSkipsExhaustedPoolLandsPart1(
 
   const sleeps: number[] = [];
   const result = await runDispatch(runtime, {
+    ...noBound,
     iteration: 1,
     sleep: async (ms) => {
       sleeps.push(ms);
@@ -177,6 +179,7 @@ async function runsStewardStallPMPlanCheckBeforePart1(
 
   const sleeps: number[] = [];
   const result = await runDispatch(runtime, {
+    ...noBound,
     iteration: 1,
     sleep: async (ms) => {
       sleeps.push(ms);
@@ -266,6 +269,7 @@ function registerTransientInfraNeverEndsALaunchWithDispatchableWorkLeftPart2(): 
 
       const sleeps: number[] = [];
       const result = await runDispatch(runtime, {
+        ...noBound,
         iteration: 1,
         sleep: async (ms) => {
           sleeps.push(ms);

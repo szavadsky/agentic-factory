@@ -20,6 +20,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 async function runPair(opts: {
   scopeA: string[];
@@ -72,7 +73,7 @@ async function runPair(opts: {
         ...(opts.tierB ? { tier: opts.tierB } : {}),
       }),
     );
-    const result = await runDispatch(runtime, { iteration: 1 });
+    const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
     const state = derive(
       await runtime.store.listTasks(),
       await runtime.store.listRecords(),
@@ -150,7 +151,7 @@ async function doesNotChargeArchitectPMOrInfraPart2(
     { stop: { kind: "infra", cause: "rate" } },
   );
 
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("drained");
   // Implement, QA and review are the task's turns; architect, PM and the
   // infra record are not charged.
@@ -232,7 +233,7 @@ async function runsDisjointAreasConcurrentlyEvenPart2(
   );
   await writeTask(runtime, task("alpha", { scope: ["alpha-area"] }));
   await writeTask(runtime, task("beta", { scope: ["beta-area"] }));
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("boundary");
   expect(counter.max).toBe(2);
   // Admission gates on limits, not files: both implement turns ran even

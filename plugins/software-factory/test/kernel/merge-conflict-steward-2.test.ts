@@ -31,6 +31,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 function scriptConflict(harness: FakeHarness): void {
   harness.script((req, ctx) => {
@@ -172,6 +173,7 @@ async function retriesTransientlyDeadStewardLegPart1(
   await twoParkedConflicts(runtime, repo, checkout);
   const sleeps: number[] = [];
   const result = await runDispatch(runtime, {
+    ...noBound,
     iteration: 1,
     sleep: async (ms) => {
       sleeps.push(ms);
@@ -235,7 +237,7 @@ async function keepsWaveGoingWhenOneConflictPart1(
 
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   await twoParkedConflicts(runtime, repo, checkout);
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
 
   // Alpha's leg died first, but beta's conflict was still resolved and
   // landed; only then does the launch stop, naming the dead candidate.
@@ -353,9 +355,9 @@ async function secondConflictScope(
   await ensureTaskWorktree(runtime, file);
   await runTaskSteps(runtime, file);
   landIntegrationChange(repo, checkout);
-  expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
-    "boundary",
-  );
+  expect(
+    (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
+  ).toBe("boundary");
 
   const records = await runtime.store.listRecords();
   const state = derive(

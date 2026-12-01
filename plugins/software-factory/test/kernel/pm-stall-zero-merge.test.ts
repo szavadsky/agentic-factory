@@ -18,6 +18,7 @@ import {
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 function stallSetup() {
   const { repo, goal } = setupFlowRepo({
@@ -159,7 +160,7 @@ async function amendsParkedTaskUnderSlugResumesPart3(
     { when: whenTurn({ slug: "alpha", step: "review" }) },
   );
 
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("boundary");
   expect(pmCalls(harness)).toBe(1);
   const records = await runtime.store.listRecords();
@@ -281,7 +282,7 @@ async function runsSecondStallWhenContinuationPart2(
     { when: whenTurn({ step: "pm" }) },
   );
 
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("boundary");
   // Each park gets one decision: alpha was replaced, and the new park of
   // alpha-2 got its own turn before the boundary.

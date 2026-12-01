@@ -18,6 +18,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 /** The task worktree demo-tasks/task beside the goal checkout. */
 function taskWorktree(runtime: KernelRuntime): string {
@@ -97,7 +98,7 @@ function rescuesTheWorkAfterTheReminder(): void {
         );
       });
 
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
       expect(harness.calls).toHaveLength(5);
       expect(implementCalls(harness)).toHaveLength(3);
@@ -147,7 +148,7 @@ function leavesAnEmptyBranchAsToday(): void {
       harness.script((req) => fakeTurnResult(req, { text: "still planned" }));
       scriptStallLeave(harness, ["task"]);
 
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       expect(implementCalls(harness)).toHaveLength(2);
       const { records } = await recordsOf(runtime);
@@ -174,7 +175,7 @@ function leavesAHaltedStopAsToday(): void {
       );
       scriptStallLeave(harness, ["task"]);
 
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       expect(implementCalls(harness)).toHaveLength(1);
       const { records } = await recordsOf(runtime);
@@ -204,7 +205,7 @@ function leavesASecondInvalidOutcomeAsToday(): void {
       });
       scriptStallLeave(harness, ["task"]);
 
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       expect(implementCalls(harness)).toHaveLength(3);
       const { records } = await recordsOf(runtime);
@@ -285,7 +286,7 @@ function countsAnUnchangedFixRound(): void {
         rescuePrompt = prompt;
       });
 
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       // Neither the fix nor its reminder touched the tree: the rescue call
       // proves the earlier round's committed work is the diff it read.
@@ -320,7 +321,7 @@ async function parkKeptTask(repo: Repo, goal: string) {
   scriptStallLeave(harness, ["task"]);
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-  await runDispatch(runtime, { iteration: 1 });
+  await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(
     repo.git(["show", "factory-task/demo/task:task.txt"]).stdout.trim(),
   ).toBe("task.txt");
@@ -357,7 +358,7 @@ function countsARevisionsKeptWork(): void {
         ).toBe("task.txt\n");
       });
 
-      const result = await runDispatch(runtime, { iteration: 2 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 2 });
 
       expect(result.reason).toBe("boundary");
       expect(rescuePrompt).toContain("no outcome after repair");

@@ -25,7 +25,7 @@ import {
   cleanChecker,
   sagaGoal,
 } from "./epic-drain-helpers.js";
-import { causeText, task } from "./helpers.js";
+import { causeText, noBound, task } from "./helpers.js";
 import { cleanupFlowRepo, outcome, whenTurn, writeTask } from "./s2-helpers.js";
 
 /** An implement turn that drops `steers` (id, text) in the inbox before it works. */
@@ -96,7 +96,7 @@ async function urgentEpicSteer(
     });
     return {
       ctx,
-      dispatched: await runDispatch(ctx.runtime, { iteration: 1 }),
+      dispatched: await runDispatch(ctx.runtime, { ...noBound, iteration: 1 }),
     };
   } catch (err) {
     cleanupFlowRepo(ctx.repo);

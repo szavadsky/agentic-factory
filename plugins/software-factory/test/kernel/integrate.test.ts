@@ -26,6 +26,7 @@ import {
   type GateProbe,
 } from "./multirepo-landing-helpers.js";
 import { formatCause } from "../../src/kernel/cause.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 function runs(probe: GateProbe): number {
   try {
@@ -152,7 +153,7 @@ async function skipsMergeChecksWhenMergedTreePart1(
 
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("boundary");
 
   const records = await runtime.store.listRecords();
@@ -300,7 +301,7 @@ async function countsGateFlakeReRunAsCheckedTreePart1(
 
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("boundary");
 
   const records = await runtime.store.listRecords();

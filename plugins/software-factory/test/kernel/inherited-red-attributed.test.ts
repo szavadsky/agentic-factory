@@ -32,6 +32,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 function check(
   name: string,
@@ -422,7 +423,7 @@ describe("inherited red attribution on a dispatch run", () => {
         runtime,
         task("task", { flow: "just-implement", scope: ["big.ts"] }),
       );
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       expectLandedRun(prompts, await runtime.store.listRecords());
     } finally {

@@ -16,6 +16,7 @@ import {
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 describe("infra-aware drain", () => {
   it("skips steward, stall-PM and checker stages when a drain ends in an infra fault", async () => {
@@ -67,7 +68,7 @@ describe("infra-aware drain", () => {
         task("gamma", { deps: ["ghost"], scope: ["gamma.txt"] }),
       );
 
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       expect(result.reason).toBe("infra");
       expect(result.cause?.detail).toContain("alpha: auth: invalid api key");

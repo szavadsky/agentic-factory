@@ -19,6 +19,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 function runtimeWith(
   root: string,
@@ -196,7 +197,7 @@ function testScriptGateGreenThroughMerge() {
         runtime,
         task("artifact-task", { scope: ["artifact.txt"] }),
       );
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
       expect(seen.qa).toBe(true);
       expect(seen.review).toBe(true);
@@ -265,7 +266,7 @@ function testScriptGateFailureTail() {
     const runtime = await makeRuntime(repo, goal, { fake: harness });
     try {
       await writeTask(runtime, task("fix-task", { scope: ["fixed.txt"] }));
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
       expect(seen.fix).toBe(true);
 
@@ -312,7 +313,7 @@ function testScriptGateTimeoutInfra() {
     const runtime = await makeRuntime(repo, goal, { fake: harness });
     try {
       await writeTask(runtime, task("hang-task", { scope: ["hang.txt"] }));
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("infra");
 
       const records = await runtime.store.listRecords();

@@ -19,6 +19,7 @@ import {
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 function stallSetup() {
   const { repo, goal } = setupFlowRepo({
@@ -115,7 +116,7 @@ async function startsAmendedTaskFreshWhenParkKeptPart3(
     { when: whenTurn({ slug: "alpha", step: "implement" }) },
   );
 
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("boundary");
   const records = await runtime.store.listRecords();
   const state = derive(
@@ -238,7 +239,7 @@ async function splitsParkedParkIntoOneTaskPerPart3(
     );
   }
 
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("boundary");
   const records = await runtime.store.listRecords();
   const state = derive(
@@ -314,7 +315,7 @@ function registerStallPMZeroMergeStallInTheRunningIterationPart5(): void {
         { when: whenTurn({ slug: "alpha", step: "implement" }) },
       );
 
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("drained");
       expect(pmCalls(harness)).toBe(0);
       const records = await runtime.store.listRecords();
@@ -359,7 +360,7 @@ function registerStallPMZeroMergeStallInTheRunningIterationPart6(): void {
         );
       }
 
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
       expect(pmCalls(harness)).toBe(2);
       const routes = (await runtime.store.listRecords()).filter(

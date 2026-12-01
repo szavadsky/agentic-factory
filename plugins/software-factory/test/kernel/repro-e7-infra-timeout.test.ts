@@ -15,6 +15,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 /**
  * E7 inverted: an infra timeout or crash counts as a turn and, on its second
@@ -75,7 +76,7 @@ async function parksInfraRepeatPart1(
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
 
-  const first = await runDispatch(runtime, { iteration: 1 });
+  const first = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(first.reason).toBe("infra");
   let records = await runtime.store.listRecords();
   let state = derive(
@@ -87,7 +88,7 @@ async function parksInfraRepeatPart1(
   expect(state.tasks.alpha!.phase).toBe("implement");
   expect(state.tasks.alpha!.park).toBeUndefined();
 
-  const second = await runDispatch(runtime, { iteration: 2 });
+  const second = await runDispatch(runtime, { ...noBound, iteration: 2 });
   expect(second.reason).toBe("infra");
   records = await runtime.store.listRecords();
   state = derive(
@@ -111,7 +112,7 @@ async function parksInfraRepeatPart2(
   const { runtime, harness } = scope;
   // A third launch hands the signal to the decider, whose reject parks it; the
   // stopped step is never re-dispatched.
-  const third = await runDispatch(runtime, { iteration: 3 });
+  const third = await runDispatch(runtime, { ...noBound, iteration: 3 });
   expect(third.reason).toBe("boundary");
   expect(harness.calls).toHaveLength(4);
   const records = await runtime.store.listRecords();
@@ -151,6 +152,7 @@ async function defersQuotaStopPart1(repo: TmpRepo, goal: string) {
   await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
 
   const result = await runDispatch(runtime, {
+    ...noBound,
     iteration: 1,
     sleep: async () => {},
   });

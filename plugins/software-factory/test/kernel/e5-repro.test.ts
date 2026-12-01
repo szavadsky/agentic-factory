@@ -20,6 +20,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { formatCause } from "../../src/kernel/cause.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 // One coarse gate, like the self repo's former single `package` gate: it is red
 // for whichever file is present and names the reason on stdout.
@@ -140,7 +141,7 @@ async function mergesTaskFixesInheritedRedPart1(
   );
   await writeTask(runtime, task("task", { scope: ["base-broken.txt"] }));
 
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("boundary");
 
   const records = await runtime.store.listRecords();
@@ -213,7 +214,7 @@ async function drivesThreeDifferingRedFixesParksPart1(
     }),
   );
 
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("boundary");
 
   const records = await runtime.store.listRecords();
@@ -330,7 +331,7 @@ async function failsTaskWhoseNewFailureHidesPart2(
     task("task", { scope: ["task-broken.txt", "fix-attempt.txt"] }),
   );
 
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("boundary");
 
   const records = await runtime.store.listRecords();
@@ -470,7 +471,7 @@ async function failsMergeWhoseNewFailureHidesPart3(
     { when: whenTurn({ step: "steward" }) },
   );
   scriptStallLeave(harness, ["task"]);
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("boundary");
 
   const records = await runtime.store.listRecords();

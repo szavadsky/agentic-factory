@@ -23,6 +23,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 const ALIASES = {
   architect: { harness: "fake", model: "fake-architect" },
@@ -104,7 +105,7 @@ async function discardsWhateverCheckerWritesPart2(
     { when: whenTurn({ step: PLAN_CHECK_STEP }) },
   );
 
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("boundary");
   expect(fs.readFileSync(planPath, "utf8")).toContain("- beta");
   expect(
@@ -222,7 +223,7 @@ async function unblocksTaskWaitingDeadDepThroughPart3(
     { when: whenTurn({ step: PLAN_CHECK_STEP }) },
   );
 
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("boundary");
   const state = derive(
     await runtime.store.listTasks(),

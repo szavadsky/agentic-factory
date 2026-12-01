@@ -11,6 +11,7 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import type { DispatchState } from "../../src/kernel/dispatch-types.js";
+import { noBound } from "../helpers/consult-bound.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import { LiveSteerSessions } from "../../src/kernel/sessions.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
@@ -58,7 +59,7 @@ export async function sagaGoal(
 export function dispatchState(runtime: KernelRuntime): DispatchState {
   return {
     runtime,
-    opts: {},
+    opts: { ...noBound },
     iteration: 1,
     taskTurnsStarted: 0,
     planCheckFindings: [],

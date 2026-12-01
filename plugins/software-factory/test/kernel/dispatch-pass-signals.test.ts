@@ -22,6 +22,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { writeHold } from "./steer-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 const PLAN = "# Plan\n\n## alpha\nDo alpha.\n";
 
@@ -77,7 +78,7 @@ async function countsOnlyImplementQAReviewTurnsPart1(
     task("beta", { deps: ["ghost"], scope: ["beta.txt"] }),
   );
 
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
 
   expect(result.reason).toBe("boundary");
   const records = await runtime.store.listRecords();
@@ -169,7 +170,7 @@ async function dispatchesTaskSteerPMTurnCreatedPart1(
 
   // No task existed when the pass began: only re-deriving after the steer
   // PM turn lets gamma run before the boundary.
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
 
   expect(result.reason).toBe("boundary");
   expect(stepsCalled(harness, "pm")).toBe(1);
@@ -238,7 +239,7 @@ function registerDispatchPassSignalsPart2(): void {
       );
       await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
 
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       expect(result.reason).toBe("boundary");
       expect(stepsCalled(harness, "plancheck")).toBe(0);
@@ -274,7 +275,7 @@ function registerDispatchPassSignalsPart3(): void {
       await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
       await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
 
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       expect(result.reason).toBe("boundary");
       const records = await runtime.store.listRecords();
@@ -308,7 +309,7 @@ function registerDispatchPassSignalsPart4(): void {
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, goal, { fake: harness });
 
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       expect(result.reason).toBe("boundary");
       expect(result.taskTurnsStarted).toBe(0);
@@ -359,7 +360,7 @@ function registerDispatchPassSignalsPart5(): void {
         );
       }
 
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       // No further checker turn ran; the newest record, not the older one, wins.
       expect(stepsCalled(harness, "plancheck")).toBe(0);
@@ -382,7 +383,7 @@ function registerDispatchPassSignalsPart6(): void {
 
       // The hold names both tasks, but s1 is not pending: the hold is expired.
       writeHold(runtime, "s1", ["a", "b"]);
-      const expired = await runDispatch(runtime, { iteration: 1 });
+      const expired = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(expired.reason).toBe("boundary");
       expect(expired.allReadyHeld).toBe(false);
       expect(expired.taskTurnsStarted).toBe(6);
@@ -403,6 +404,7 @@ function registerDispatchPassSignalsPart6(): void {
       writeHold(runtime, "s1", ["a", "b"]);
 
       const result = await runDispatch(runtime, {
+        ...noBound,
         iteration: 1,
         seenSteers: ["s1"],
       });
@@ -442,6 +444,7 @@ function registerDispatchPassSignalsPart7(): void {
       );
 
       const result = await runDispatch(runtime, {
+        ...noBound,
         iteration: 1,
         steerWatchTickMs: 20,
       });

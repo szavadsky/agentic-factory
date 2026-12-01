@@ -3,13 +3,14 @@
  * running entry under the integration lock, so other epics' task turns keep
  * dispatching while a landing merge waits for it and its plan and task
  * snapshots never race a merge. A settled consult runs its epic's PM derive in
- * the same lock; a failure of either is recorded and the epic stays drained,
- * so the wave continues.
+ * the same lock and, when both finish, lifts the epic's drain; a failure of
+ * either is recorded and the epic stays drained, so the wave continues.
  */
 import { runEpicConsult, writeEpicPack } from "./boundary-consult.js";
 import { epicTurnKind, ownedPlanText, rungTrace } from "./boundary-context.js";
 import { infraCause, makeCause } from "./cause.js";
 import { derive } from "./derive.js";
+import { liftEpicDrain } from "./dispatch-state.js";
 import type { DispatchState } from "./dispatch-types.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import { hasStopFile } from "./launch-bounds.js";
@@ -94,7 +95,9 @@ async function consultInLock(state: DispatchState, epic: string) {
   });
   if (!result.consult) return result;
   const failure = await deriveEpicTasks(state, epic);
-  return failure === undefined ? result : { failure: { cause: failure } };
+  if (failure !== undefined) return { failure: { cause: failure } };
+  liftEpicDrain(state, epic);
+  return result;
 }
 
 async function recordFailure(
@@ -111,18 +114,19 @@ async function recordFailure(
 /**
  * Spawns a consult for every drained epic that has none this iteration; a
  * second trigger for the same epic is dropped, a failed one included, so the
- * drained epic is not retried until the goal boundary. Each start spends one
- * unit of the launch's iteration bound; once it is spent no consult starts and
- * the epics stay drained. Returns whether any
- * consult started.
+ * drained epic is not retried until the goal boundary. A consult and PM that
+ * both finish lift the drain in the same lock, so the epic's new tasks
+ * dispatch in this wave and a later drain consults again. Each start spends
+ * one unit of the launch's iteration bound; once it is spent no consult starts
+ * and the epics stay drained. Returns whether any consult started.
  */
 export function spawnEpicConsults(state: DispatchState): boolean {
   let spawned = false;
   for (const epic of state.epicDrains.keys()) {
     if (state.epicConsultsInFlight.has(epic)) continue;
-    if (state.opts.consultBound && !state.opts.consultBound.hasUnit()) break;
+    if (!state.opts.consultBound.hasUnit()) break;
     state.epicConsultsInFlight.add(epic);
-    state.opts.consultBound?.spend();
+    state.opts.consultBound.spend();
     const key = `epic-consult:${epic}`;
     const promise = runBoundaryTurn(
       state.runtime,

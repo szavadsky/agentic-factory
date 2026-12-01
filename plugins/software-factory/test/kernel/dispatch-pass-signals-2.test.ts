@@ -20,6 +20,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { writeHold } from "./steer-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 /** Fallback work turns: implement writes `<slug>.txt` (and the spike report for `probe`), review approves. */
 function scriptWork(harness: FakeHarness): void {
@@ -58,6 +59,7 @@ function registerDispatchPassSignalsPart7(): void {
       writeHold(runtime, "s1", ["a"]);
 
       const result = await runDispatch(runtime, {
+        ...noBound,
         iteration: 1,
         seenSteers: ["s1"],
       });

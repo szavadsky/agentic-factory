@@ -35,6 +35,7 @@ import {
   writeTask as writeRuntimeTask,
 } from "./s2-helpers.js";
 import { ALPHA_PLAN, BETA_PLAN, epicTask, GOAL_PLAN } from "./saga-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 const FLAG_ON = { hierarchy: { depth: 2, allowParallelArchitectFlows: true } };
 const FLAG_ON_YAML =
@@ -135,7 +136,7 @@ describe("epic drain surfacing", () => {
       { fallback: true },
     );
 
-    const result = await runDispatch(runtime, { iteration: 1 });
+    const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
 
     expect(result.reason).toBe("stop-file");
     expect(
@@ -161,9 +162,15 @@ describe("epic drain surfacing", () => {
           makeCause("failed", "parked for the test"),
         );
       }
+      // The epic checkers drain both epics; their parallel consults then run
+      // within iteration 1, ahead of the second boundary.
+      let epicsDrained = false;
+      const secondBoundary = (req: Parameters<FakeTurnHandler>[0]) =>
+        fakeTurnIdentity(req).record.includes("-i2-");
       for (const epic of ["alpha", "beta"]) {
         harness.script(
           (req, ctx) => {
+            epicsDrained = true;
             ctx.writeOutcome(epicCheck(epic));
             return fakeTurnResult(req);
           },
@@ -172,7 +179,7 @@ describe("epic drain surfacing", () => {
       }
       harness.script(
         (req, ctx) => {
-          const secondConsult = fakeTurnIdentity(req).record.includes("-i2-");
+          const secondConsult = secondBoundary(req);
           if (!secondConsult)
             fs.appendFileSync(
               path.join(goal.goalDir, "plan.md"),
@@ -192,11 +199,14 @@ describe("epic drain surfacing", () => {
       harness.script(
         (req, ctx) => {
           const epic = /- epic: `([^`]+)`/.exec(req.prompt)?.[1];
-          fs.appendFileSync(
-            path.join(goal.goalDir, `epics/${epic}.md`),
-            "\n## next\n",
-            "utf8",
-          );
+          // A parallel consult that fails keeps its epic drained, a finished one
+          // lifts it; a continue decision with no plan change fails it.
+          if (!epicsDrained || secondBoundary(req))
+            fs.appendFileSync(
+              path.join(goal.goalDir, `epics/${epic}.md`),
+              "\n## next\n",
+              "utf8",
+            );
           ctx.writeOutcome(
             outcome({ summary: `${epic} consulted`, decision: "continue" }),
           );

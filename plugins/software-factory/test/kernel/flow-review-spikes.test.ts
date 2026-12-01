@@ -13,6 +13,7 @@ import {
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 async function finishesSpikeWithoutMergingKeepsPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
@@ -48,7 +49,7 @@ async function finishesSpikeWithoutMergingKeepsPart1(
     runtime,
     task("probe", { kind: "spike", flow: "spike", scope: ["finding.md"] }),
   );
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("boundary");
 
   const records = await runtime.store.listRecords();

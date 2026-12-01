@@ -31,6 +31,7 @@ import {
   writeHold,
   writePlan,
 } from "./steer-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 /** Where the steer lands relative to the run it interrupts. */
 type Arrival = "before-plan" | "architect" | "in-flight";
@@ -307,7 +308,10 @@ async function runSteerScenario(scenario: SteerScenario): Promise<void> {
       if (scenario.arrival === "architect") {
         scope.boundary = await runBoundary(runtime, { relaunch: false });
       }
-      scope.dispatched = await runDispatch(runtime, { iteration: 1 });
+      scope.dispatched = await runDispatch(runtime, {
+        ...noBound,
+        iteration: 1,
+      });
       if (scenario.answerBy === "architect") {
         scope.boundary = await runBoundary(runtime, { relaunch: false });
       }

@@ -13,6 +13,7 @@ import {
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 const aliases = {
   architect: { harness: "fake", model: "fake-architect" },
@@ -139,9 +140,9 @@ async function admitsRunsEscalatedImplementTurnPart1(
   const admitted = stepTarget(runtime, taskFile, initialState, "implement");
   expect(admitted.harness.id).toBe("expensive");
 
-  expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
-    "boundary",
-  );
+  expect(
+    (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
+  ).toBe("boundary");
 
   // Admission and the turn agree: the escalation harness is the one that ran it.
   expect(expensive.calls).toHaveLength(1);
@@ -225,7 +226,7 @@ function registerTaskTierResolutionPart2(): void {
         runtime,
         task("task", { tier: "escalation", scope: ["task.txt"] }),
       );
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       expect(expensive.calls).toHaveLength(2);
       expect(expensive.calls[1]!.session).toBeDefined();

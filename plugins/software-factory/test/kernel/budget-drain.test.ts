@@ -19,6 +19,7 @@ import {
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 describe("iteration USD brake", () => {
   registerIterationUSDBrakePart1();
@@ -47,7 +48,7 @@ async function pricesHarnessSilentTurnsFromPricePart1(
   await writeTask(runtime, task("a", { scope: ["a.txt"] }));
   await writeTask(runtime, task("b", { scope: ["b.txt"] }));
 
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("drained");
   // $1.00 of OpenRouter-priced input crossed the $1 brake; QA and the
   // review then finished.
@@ -129,7 +130,7 @@ async function countsEveryReportedAttemptTowardPart1(
     },
   );
 
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   const records = await runtime.store.listRecords();
   const metrics = iterationMetrics(
     1,
@@ -212,7 +213,7 @@ async function drainsWhenPricedSpendCrossesLimitPart2(
     },
   );
 
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("drained");
   expect(result.cause).toEqual(
     cause("budget: iteration USD limit $1.0000 reached (spent $1.1000)"),
@@ -341,7 +342,7 @@ function registerIterationUSDBrakePart2(): void {
         },
       );
 
-      const result = await runDispatch(runtime, { iteration: 2 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 2 });
       expect(result.reason).toBe("boundary");
       expect(result.cause).toBeUndefined();
       expect(harness.calls.length).toBe(6);
@@ -398,7 +399,7 @@ function registerIterationUSDBrakePart4(): void {
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
 
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
       expect(result.cause).toBeUndefined();
       const state = derive(
@@ -441,7 +442,7 @@ function registerIterationUSDBrakePart5(): void {
       await writeTask(runtime, task("a", { scope: ["a.txt"] }));
       await writeTask(runtime, task("b", { scope: ["b.txt"] }));
 
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
       const state = derive(
         await runtime.store.listTasks(),

@@ -26,6 +26,7 @@ import {
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 describe("dev CI/CD concern pipeline and spike dispatch", () => {
   const reposToClean: ReturnType<typeof setupFlowRepo>["repo"][] = [];
@@ -156,7 +157,10 @@ printf 'outcome: %s\\nsummary: resolved as %s\\n' ${JSON.stringify(closingOutcom
         { fallback: true },
       );
 
-      const dispatchPromise = runDispatch(runtime, { iteration: 1 });
+      const dispatchPromise = runDispatch(runtime, {
+        ...noBound,
+        iteration: 1,
+      });
       const poll = setInterval(() => {
         if (fs.existsSync(logFile)) {
           clearInterval(poll);

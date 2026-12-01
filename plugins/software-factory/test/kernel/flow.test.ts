@@ -19,6 +19,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 function scriptFix(harness: FakeHarness): void {
   harness.script((req, ctx) => {
@@ -112,7 +113,7 @@ async function mergesAfterGatesZeroReviewerTurnsPart1(
     runtime,
     task("task", { flow: "just-implement", scope: ["task.txt"] }),
   );
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("boundary");
 
   const records = await runtime.store.listRecords();
@@ -217,7 +218,7 @@ async function parksAfterRedMergedGateLetsOneGatePart1(
   await drive({ kind: "merge", slug: "task" });
   await drive({ kind: "step", slug: "task", step: "implement", round: 1 });
   await drive({ kind: "merge", slug: "task" });
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("boundary");
 
   const records = await runtime.store.listRecords();
@@ -264,7 +265,7 @@ function registerFixRoundFollowUpModesPart1(): void {
       scriptFix(harness);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       const records = await runtime.store.listRecords();
       const implement = records
@@ -315,7 +316,7 @@ function registerFixRoundFollowUpModesPart2(): void {
       scriptFix(harness);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(harness.calls[2]!.session).toBeUndefined();
     } finally {
       cleanupFlowRepo(repo);
@@ -337,7 +338,7 @@ function registerFixRoundFollowUpModesPart3(): void {
       scriptFix(harness);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       expect(harness.calls[2]!.model.id).toBe("fake-strong");
       expect(harness.calls[2]!.session).toBeUndefined();
@@ -399,7 +400,7 @@ describe("flow data drives the steps", () => {
         runtime,
         task("task", { flow: "draft-polish", scope: ["task.txt"] }),
       );
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
 
       const records = await runtime.store.listRecords();

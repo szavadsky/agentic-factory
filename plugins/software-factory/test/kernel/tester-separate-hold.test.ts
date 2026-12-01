@@ -25,6 +25,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { writeHold, writePlan } from "./steer-holds-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 const CONCERN = {
   kind: "risk" as const,
@@ -130,7 +131,10 @@ describe("separate hold on a tester concern", () => {
         },
         { when: whenTurn({ step: "pm" }) },
       );
-      const dispatched = await runDispatch(runtime, { iteration: 1 });
+      const dispatched = await runDispatch(runtime, {
+        ...noBound,
+        iteration: 1,
+      });
 
       expect(await mergedStatuses(runtime)).toEqual([
         "feat-a:ready",
@@ -176,7 +180,10 @@ describe("separate hold on a tester concern", () => {
       );
       scriptTask(harness, "fix-a");
       scriptTask(harness, "fix-b");
-      const dispatched = await runDispatch(runtime, { iteration: 1 });
+      const dispatched = await runDispatch(runtime, {
+        ...noBound,
+        iteration: 1,
+      });
 
       expect(await mergedStatuses(runtime)).toEqual([
         "feat-a:ready",
@@ -198,13 +205,16 @@ describe("separate hold on a tester concern", () => {
     const { repo, runtime, harness } = await fixture();
     try {
       await writeTask(runtime, feature("feat-a"));
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(fs.existsSync(holdFile(runtime))).toBe(true);
       expect(await mergedStatuses(runtime)).toEqual(["feat-a:ready"]);
 
       await resolveConcern(runtime);
       scriptTask(harness, "feat-a");
-      const dispatched = await runDispatch(runtime, { iteration: 2 });
+      const dispatched = await runDispatch(runtime, {
+        ...noBound,
+        iteration: 2,
+      });
 
       expect(fs.existsSync(holdFile(runtime))).toBe(false);
       expect(dispatched.allReadyHeld).toBe(false);
@@ -218,7 +228,10 @@ describe("separate hold on a tester concern", () => {
     const { repo, runtime } = await fixture();
     try {
       await writeTask(runtime, feature("feat-a"));
-      const dispatched = await runDispatch(runtime, { iteration: 1 });
+      const dispatched = await runDispatch(runtime, {
+        ...noBound,
+        iteration: 1,
+      });
 
       expect(dispatched.reason).toBe("boundary");
       expect(dispatched.allReadyHeld).toBe(true);
@@ -256,7 +269,7 @@ describe("separate hold on a tester concern", () => {
     try {
       await writeTask(runtime, feature("feat-done"));
       scriptTask(harness, "feat-done");
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       expect(await mergedStatuses(runtime)).toEqual(["feat-done:merged"]);
       expect(fs.existsSync(holdFile(runtime))).toBe(false);
@@ -272,7 +285,10 @@ describe("separate hold on a tester concern", () => {
         },
       });
       await writeTask(runtime, feature("feat-next"));
-      const dispatched = await runDispatch(runtime, { iteration: 2 });
+      const dispatched = await runDispatch(runtime, {
+        ...noBound,
+        iteration: 2,
+      });
 
       expect(dispatched.reason).toBe("boundary");
       expect(dispatched.allReadyHeld).toBe(true);
@@ -294,16 +310,19 @@ describe("separate hold on a tester concern", () => {
     const { repo, runtime, harness } = await fixture(2);
     try {
       await writeTask(runtime, feature("feat-a"));
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(readHold(runtime).openedIteration).toBe(1);
 
       // Iteration 2 is the cap's last held iteration.
-      await runDispatch(runtime, { iteration: 2 });
+      await runDispatch(runtime, { ...noBound, iteration: 2 });
       expect(fs.existsSync(holdFile(runtime))).toBe(true);
       expect(await mergedStatuses(runtime)).toEqual(["feat-a:ready"]);
 
       scriptTask(harness, "feat-a");
-      const dispatched = await runDispatch(runtime, { iteration: 3 });
+      const dispatched = await runDispatch(runtime, {
+        ...noBound,
+        iteration: 3,
+      });
 
       expect(fs.existsSync(holdFile(runtime))).toBe(false);
       expect(dispatched.allReadyHeld).toBe(false);
@@ -335,20 +354,23 @@ describe("separate hold on a tester concern", () => {
     const { repo, runtime, harness } = await fixture();
     try {
       await writeTask(runtime, feature("feat-a"));
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(readHold(runtime).openedIteration).toBe(1);
 
       // Iteration 3 is the default cap's last held iteration.
-      await runDispatch(runtime, { iteration: 2 });
+      await runDispatch(runtime, { ...noBound, iteration: 2 });
       expect(fs.existsSync(holdFile(runtime))).toBe(true);
       expect(await mergedStatuses(runtime)).toEqual(["feat-a:ready"]);
 
-      await runDispatch(runtime, { iteration: 3 });
+      await runDispatch(runtime, { ...noBound, iteration: 3 });
       expect(fs.existsSync(holdFile(runtime))).toBe(true);
       expect(await mergedStatuses(runtime)).toEqual(["feat-a:ready"]);
 
       scriptTask(harness, "feat-a");
-      const dispatched = await runDispatch(runtime, { iteration: 4 });
+      const dispatched = await runDispatch(runtime, {
+        ...noBound,
+        iteration: 4,
+      });
 
       expect(fs.existsSync(holdFile(runtime))).toBe(false);
       expect(dispatched.allReadyHeld).toBe(false);

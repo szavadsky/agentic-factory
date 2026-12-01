@@ -32,6 +32,7 @@ import {
   makeGateProbe,
   type GateProbe,
 } from "./multirepo-landing-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 function runs(probe: GateProbe): number {
   try {
@@ -149,7 +150,7 @@ describe("normal-landing merge gate retry", () => {
       await writeTask(runtime, file);
       await prepareMergeWithHeadMove(repo, runtime, goal, file);
 
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
 
       const records = await runtime.store.listRecords();
@@ -244,7 +245,7 @@ describe("normal-landing merge gate retry", () => {
       await writeTask(runtime, file);
       await prepareMergeWithHeadMove(repo, runtime, goal, file);
 
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
 
       const records = await runtime.store.listRecords();
@@ -319,7 +320,7 @@ describe("normal-landing merge gate retry", () => {
       await writeTask(runtime, file);
       await prepareMergeWithHeadMove(repo, runtime, goal, file);
 
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("infra");
 
       const records = await runtime.store.listRecords();

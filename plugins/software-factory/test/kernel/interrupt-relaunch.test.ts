@@ -18,6 +18,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 const PLAN = `# Milestone 1 — files
 
@@ -296,6 +297,7 @@ describe("an operator interrupt leaves the turn in flight", () => {
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("a", { scope: ["a-area"] }));
       const result = await runDispatch(runtime, {
+        ...noBound,
         iteration: 1,
         signals: controller,
       });

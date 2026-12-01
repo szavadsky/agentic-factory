@@ -29,6 +29,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 const ALIASES = {
   architect: { harness: "fake", model: "fake-architect" },
@@ -76,7 +77,7 @@ function dispatchState(
 ): DispatchState {
   return {
     runtime,
-    opts: { iteration: 1 },
+    opts: { iteration: 1, ...noBound },
     iteration: 1,
     taskTurnsStarted: 0,
     planCheckFindings: [],

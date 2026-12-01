@@ -25,6 +25,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 const INFRA_INGESTION = {
   ingestion: [
@@ -190,9 +191,9 @@ function testResumableTimeout() {
         runtime,
         task("a", { flow: "just-implement", scope: ["a.txt"] }),
       );
-      expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
-        "infra",
-      );
+      expect(
+        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
+      ).toBe("infra");
       const infraCalls = harness.calls.filter(
         (c) => fakeTurnIdentity(c).step === "infra",
       );
@@ -261,9 +262,9 @@ function testFreshWhenUnrecorded() {
         runtime,
         task("a", { flow: "just-implement", scope: ["a.txt"] }),
       );
-      expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
-        "infra",
-      );
+      expect(
+        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
+      ).toBe("infra");
       const infraCalls = harness.calls.filter(
         (c) => fakeTurnIdentity(c).step === "infra",
       );
@@ -298,7 +299,8 @@ function testFreshOnUnportableOrMissingSession() {
         task("a", { flow: "just-implement", scope: ["a.txt"] }),
       );
       expect(
-        (await runDispatch(noResume.runtime, { iteration: 1 })).reason,
+        (await runDispatch(noResume.runtime, { ...noBound, iteration: 1 }))
+          .reason,
       ).toBe("infra");
       const calls = noResume.harness.calls.filter(
         (c) => fakeTurnIdentity(c).step === "infra",
@@ -321,9 +323,9 @@ function testFreshOnUnportableOrMissingSession() {
         gone.runtime,
         task("a", { flow: "just-implement", scope: ["a.txt"] }),
       );
-      expect((await runDispatch(gone.runtime, { iteration: 1 })).reason).toBe(
-        "infra",
-      );
+      expect(
+        (await runDispatch(gone.runtime, { ...noBound, iteration: 1 })).reason,
+      ).toBe("infra");
       const calls = gone.harness.calls.filter(
         (c) => fakeTurnIdentity(c).step === "infra",
       );
@@ -390,9 +392,9 @@ function testLostResumeRetry() {
         runtime,
         task("a", { flow: "just-implement", scope: ["a.txt"] }),
       );
-      expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
-        "infra",
-      );
+      expect(
+        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
+      ).toBe("infra");
       expect(attempts()).toBe(2);
       const calls = harness.calls.filter(
         (c) => fakeTurnIdentity(c).step === "infra",
@@ -425,7 +427,7 @@ function testSingleTimeoutFlake() {
         runtime,
         task("a", { flow: "just-implement", scope: ["a.txt"] }),
       );
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(
         harness.calls.filter((c) => fakeTurnIdentity(c).step === "infra"),
       ).toHaveLength(0);

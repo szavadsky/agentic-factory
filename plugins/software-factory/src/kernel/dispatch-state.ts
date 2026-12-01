@@ -52,6 +52,16 @@ export function setEpicDrain(
   if (!state.epicDrains.has(epic)) state.epicDrains.set(epic, cause);
 }
 
+/**
+ * Lifts one epic's drain after its consult and scoped PM finished: clears the
+ * drain and the single-flight mark together, so a later drain of the same epic
+ * is consulted again instead of dropped.
+ */
+export function liftEpicDrain(state: DispatchState, epic: string): void {
+  state.epicDrains.delete(epic);
+  state.epicConsultsInFlight.delete(epic);
+}
+
 /** The iteration's epic drains in name order, for the result and the boundary pack. */
 export function drainsOf(state: DispatchState): DrainedEpic[] {
   return [...state.epicDrains.entries()]

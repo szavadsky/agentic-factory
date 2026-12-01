@@ -22,6 +22,7 @@ import {
   scriptStallLeave,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 async function refusesMergeWhoseIntegrationHeadPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
@@ -59,7 +60,7 @@ async function refusesMergeWhoseIntegrationHeadPart1(
   repo.git(["commit", "-m", "concurrent landing"], { cwd: checkout });
   await drive({ kind: "merge", slug: "task" });
   scriptStallLeave(harness, ["task"]);
-  await runDispatch(runtime, { iteration: 1 });
+  await runDispatch(runtime, { ...noBound, iteration: 1 });
 
   const records = await runtime.store.listRecords();
   const state = derive(
@@ -117,7 +118,7 @@ function registerAgentContainmentPart17(): void {
         "# Summary\nengine wrote this\n",
       );
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       const records = await runtime.store.listRecords();
       const state = derive(

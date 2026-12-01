@@ -26,6 +26,7 @@ import {
   writeHold,
   writePlan,
 } from "./steer-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 async function frozenSteerTurnCannotEditMergedPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
@@ -99,7 +100,7 @@ async function frozenSteerTurnCannotEditMergedPart2(
   harness.script(implementer("gamma.txt"));
   harness.script(approver("gamma is correct"));
 
-  const dispatched = await runDispatch(runtime, { iteration: 1 });
+  const dispatched = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(dispatched.reason).toBe("boundary");
   expect(
     fs.readFileSync(path.join(runtime.store.tasksDir, "alpha.md"), "utf8"),
@@ -164,7 +165,7 @@ async function exhaustedFailedTaskRouteReachesPart1(
   harness.script(implementer("beta.txt"));
   harness.script(approver("beta is correct"));
 
-  const dispatched = await runDispatch(runtime, { iteration: 1 });
+  const dispatched = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(dispatched.reason).toBe("boundary");
   expect(
     fs.readFileSync(path.join(runtime.store.tasksDir, "beta.md"), "utf8"),

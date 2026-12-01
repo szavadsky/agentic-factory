@@ -26,6 +26,7 @@ import {
   runYaml,
   until,
 } from "./tester-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 const TESTER_CONCERNS = [
   { kind: "risk", calibration: "architect", text: "e2e flakes on retry" },
@@ -112,7 +113,7 @@ describe("tester concerns routed as a steer", () => {
       );
       next.script(implementer("alpha.txt"));
       next.script(approver("alpha is correct"));
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
       for (const id of ids) expect(pmPrompt).toContain(id);
       expect(pmPrompt).toContain("e2e flakes on retry");
       expect(
