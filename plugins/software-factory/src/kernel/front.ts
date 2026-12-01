@@ -352,8 +352,7 @@ async function recoverStrandedTypeFollowUp(
   opts: FrontRunOptions,
   existing: FrontClass,
 ): Promise<FrontResult | undefined> {
-  if (existing.class !== "task" || !existing.slug || !asksTypeFollowUp(runtime))
-    return undefined;
+  if (existing.class !== "task" || !existing.slug) return undefined;
   if ((await runtime.store.tasks.texts()).has(existing.slug)) return undefined;
   return await runTypeFollowUp(
     runtime,
