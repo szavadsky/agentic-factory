@@ -27,6 +27,11 @@ const EPIC_PM_STEP = "subarchitect-parallel-pm";
 /** The step a failed consult-in-lock is recorded under, beside its cause. */
 type EpicFailureStep = typeof EPIC_CONSULT_STEP | typeof EPIC_PM_STEP;
 
+/** The cause text for a throw that escaped the epic's parallel flow. */
+function crashCause(epic: string, err: unknown): string {
+  return `parallel flow for epic ${epic} crashed: ${err instanceof Error ? err.message : String(err)}`;
+}
+
 /**
  * The epic's PM derive after its consult: the consult's outcome is the input,
  * read back through the records and the plan it wrote. The scope is the single
@@ -116,7 +121,12 @@ async function consultInLock(
       step: EPIC_CONSULT_STEP,
     };
   }
-  const failure = await deriveEpicTasks(state, epic);
+  let failure: string | undefined;
+  try {
+    failure = await deriveEpicTasks(state, epic);
+  } catch (err) {
+    return { failure: { cause: crashCause(epic, err) }, step: EPIC_PM_STEP };
+  }
   if (failure !== undefined) {
     return { failure: { cause: failure }, step: EPIC_PM_STEP };
   }
@@ -171,12 +181,7 @@ export function spawnEpicConsults(state: DispatchState): boolean {
         }
       })
       .catch((err) =>
-        recordFailure(
-          state,
-          epic,
-          EPIC_CONSULT_STEP,
-          `parallel flow for epic ${epic} crashed: ${err instanceof Error ? err.message : String(err)}`,
-        ),
+        recordFailure(state, epic, EPIC_CONSULT_STEP, crashCause(epic, err)),
       )
       .finally(() => {
         state.running.delete(key);
