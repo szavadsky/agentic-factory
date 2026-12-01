@@ -236,18 +236,18 @@ function awaitsFindings(planMd: string, outcome: Outcome): string[] {
  * the file is architect-authored, so it is checked after a turn, never before.
  * With no intent no slug is unknown, yet every row's own parts and the `done`
  * gate are still checked; an intent with no deliverable slug needs no file, yet
- * any rows it has are checked. `checkDone` is false for a turn that does not
- * own the goal-level file. In a saga the goal file also carries the split: a
+ * any rows it has are checked.
+ * In a saga the goal file also carries the split: a
  * moved slug keeps a summary row, and a full row beside its epic's copy fails.
  */
 export async function architectDeliveryFindings(
   store: ArtifactStore,
   outcome: Outcome,
-  opts: { checkout?: string; checkDone: boolean },
+  opts: { checkout?: string } = {},
 ): Promise<string[]> {
   const planMd = (await store.readFile("plan.md")) ?? "";
-  const awaits = opts.checkDone ? awaitsFindings(planMd, outcome) : [];
-  const decision = opts.checkDone ? outcome.decision : undefined;
+  const awaits = awaitsFindings(planMd, outcome);
+  const decision = outcome.decision;
   const planSlugs = new Set(planBullets(planMd).keys());
   const md = await store.readFile(DELIVERY_STATUS_REL);
   const rows = md === null ? [] : parseDeliveryStatus(md);

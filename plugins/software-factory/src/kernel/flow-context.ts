@@ -22,10 +22,10 @@ export {
   followUpResume,
   followUpSession,
   priorStepCommit,
-  resumeBlocker,
   resumeNote,
   trivialResumeSession,
 } from "./flow-context-sessions.js";
+export { resumeBlocker } from "./sessions.js";
 export {
   alternatePosition,
   checksDue,

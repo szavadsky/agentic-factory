@@ -5,7 +5,7 @@ import { Repo } from "../../src/core/git/repo.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
-import { frontClassTypesVar } from "../../src/kernel/front.js";
+import { frontClassTypesVar } from "../../src/kernel/front-type.js";
 import { loadPrompts } from "../../src/kernel/prompts.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type {
@@ -50,12 +50,14 @@ const frontVars = {
       flow: "implement-review",
       kind: "development",
       schema: "outcome",
+      group: "g",
       useWhen: "work that lands after review",
     },
     trivial: {
       flow: "just-implement",
       kind: "development",
       schema: "outcome",
+      group: "g",
       useWhen: "a small fully understood change",
     },
   }),

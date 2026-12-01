@@ -152,41 +152,52 @@ pm:
 hierarchy:
   depth: 1
   subarchitect: { prompt: subarchitect, repairPrompt: architect-repair, deliverable: "epic plan edit or stop decision" }
+taskTypeGroups:
+  delivery: { useWhen: work that lands }
+  knowledge: { useWhen: work that informs }
+  barrier: { useWhen: work that waits }
 taskTypes:
   development:
     flow: implement-review
+    group: delivery
     kind: development
     schema: outcome
     useWhen: change meant to land in the repo and merge after QA and review
   spike:
     flow: spike
+    group: knowledge
     kind: spike
     schema: outcome
     useWhen: question only evidence answers — finished with findings and never merged
   fact-finder:
     flow: fact-find
+    group: knowledge
     kind: spike
     schema: outcome
     nogit: true
     useWhen: document behavior or research libraries and best practices — one researcher turn, its file may live outside git
   poc:
     flow: poc
+    group: knowledge
     kind: spike
     schema: outcome
     nogit: true
     useWhen: explore an approach without production intent — implementer and reviewer, its product may live outside git
   computer-use:
     flow: computer-use
+    group: delivery
     kind: development
     schema: outcome
     useWhen: a delivery that needs browser tests — implementer, a browser acceptance turn, then QA and review
   noqa:
     flow: noqa
+    group: delivery
     kind: development
     schema: outcome
     useWhen: docs-only work with no functional changes — implementer and reviewer without QA, escalation allowed
   promote:
     flow: spike
+    group: barrier
     kind: spike
     schema: outcome
     nogit: true
@@ -194,6 +205,7 @@ taskTypes:
     useWhen: an operator barrier — landing this batch needs a build promotion before the work depending on it starts; the launch drains and stops so the operator promotes, then a relaunch continues
   trivial:
     flow: just-implement
+    group: delivery
     kind: development
     schema: outcome
     useWhen: small fully understood change with one implement turn and no acceptance step

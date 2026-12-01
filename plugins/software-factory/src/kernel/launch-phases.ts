@@ -90,6 +90,8 @@ export async function prepareIteration(
   }
   await run.store.sweepTasks(iteration);
   await sweepHolds(run.store, iteration, Object.keys(before.tasks));
+  const previousDrainedEpics = run.lastDrainedEpics ?? [];
+  run.lastDrainedEpics = undefined;
   return {
     run,
     before,
@@ -98,6 +100,7 @@ export async function prepareIteration(
     resumePhase,
     resumeHolds,
     iteration,
+    previousDrainedEpics,
     digestSteer: null,
     front: { action: "dispatch" },
     decision: "continue",
@@ -224,12 +227,17 @@ async function stopForBoundOrFile(
   return true;
 }
 
-/** The architect turn, when the front sent the iteration to the boundary. */
-async function runBoundaryStage(it: IterationRun): Promise<void> {
-  if (it.front.action !== "boundary") return;
+/** One architect consult in this iteration, its decision and stop applied. */
+async function admitBoundary(
+  it: IterationRun,
+  opts: { frontPack?: string; upscope?: boolean } = {},
+): Promise<void> {
   const { runtime } = it.run;
   if (await stopForBoundOrFile(it)) return;
   it.boundary = await runBoundary(runtime, {
+    ...(it.previousDrainedEpics.length > 0
+      ? { drainedEpics: it.previousDrainedEpics }
+      : {}),
     relaunch:
       it.run.relaunch && it.run.loopIndex === 0 && !it.run.resumeForcedOff,
     // A repair resume already wrote this iteration's digest and posted it as
@@ -237,7 +245,8 @@ async function runBoundaryStage(it: IterationRun): Promise<void> {
     // second scout turn would duplicate or invent evidence.
     ...(it.resume || interruptedRelaunch(it.run) ? { digest: false } : {}),
     iteration: it.iteration,
-    frontPack: it.front.packPath,
+    ...(opts.frontPack ? { frontPack: opts.frontPack } : {}),
+    ...(opts.upscope ? { upscope: true } : {}),
     runConfigPath: runtime.configs.files?.run,
   });
   it.iteration = it.boundary.iteration;
@@ -253,6 +262,12 @@ async function runBoundaryStage(it: IterationRun): Promise<void> {
     it.ended = "stop-file";
     it.stopCause = stopFileCause(runtime);
   }
+}
+
+/** The architect turn, when the front sent the iteration to the boundary. */
+async function runBoundaryStage(it: IterationRun): Promise<void> {
+  if (it.front.action !== "boundary") return;
+  await admitBoundary(it, { frontPack: it.front.packPath });
 }
 
 /** Dispatch, when the boundary did not decide and nothing stopped the launch. */
@@ -289,8 +304,19 @@ async function runDispatchStage(it: IterationRun): Promise<void> {
     signals: it.run.signals,
     launchStartedAt: it.run.launchStartedAt,
     launchSeqAfter: it.run.launchSeqAfter,
+    consultBound: {
+      // `loopIndex` is this in-flight iteration's index, so it already holds
+      // one unit of the bound; `+ 1` counts it beside the consults.
+      hasUnit: () =>
+        it.run.loopIndex + 1 + it.run.parallelConsults <
+        it.run.runtime.limits.iterations,
+      spend: () => {
+        it.run.parallelConsults += 1;
+      },
+    },
     sleep: it.run.sleep,
   });
+  it.run.lastDrainedEpics = it.dispatched.drainedEpics ?? [];
   it.dispatchCause = it.dispatched.cause;
   if (it.dispatched.reason === "promote") {
     // The promote tasks were recorded finished and the operator promotes the
@@ -347,8 +373,14 @@ async function resumeSeenSteers(it: IterationRun): Promise<string[]> {
   return seen;
 }
 
-/** A front path that landed records its own stop; an upscope keeps the goal active. */
-async function finishFront(it: IterationRun): Promise<boolean> {
+/**
+ * A front path that landed records its own stop. An upscope park rewrote the
+ * class mid-dispatch: no front stop is recorded and the caller admits the
+ * architect in this same iteration, so the escalation is not deferred.
+ */
+async function finishFront(
+  it: IterationRun,
+): Promise<"finished" | "escalated" | undefined> {
   // A decision-phase resume has no front path to stop: its dispatch is the
   // boundary's. A front-phase resume still owes the front's stop, and it is
   // this iteration's decision or the goal would report a phantom next one.
@@ -357,7 +389,7 @@ async function finishFront(it: IterationRun): Promise<boolean> {
     it.front.action !== "dispatch" ||
     it.dispatched?.reason !== "boundary"
   )
-    return false;
+    return undefined;
   const { runtime, store } = it.run;
   let escalated = false;
   try {
@@ -365,27 +397,35 @@ async function finishFront(it: IterationRun): Promise<boolean> {
   } catch {
     escalated = false;
   }
-  // An upscope escalation rewrote the class mid-dispatch: the goal stays active
-  // so the next launch runs the architect instead of stopping here.
-  if (!escalated) {
-    const afterDispatch = derive(
-      await store.listTasks(),
-      await store.listRecords(),
-      runtime.configs.process.flows,
-    );
-    const unfinished = unfinishedTasks(afterDispatch);
-    const landed =
-      Object.keys(afterDispatch.tasks).length > 0 && unfinished.length === 0;
-    await recordFrontStop(
-      store,
-      it.iteration,
-      landed ? "done" : "blocked",
-      landed
-        ? `front path landed every task in iteration ${it.iteration}`
-        : `front path stopped with ${unfinished.join(", ")} in iteration ${it.iteration}`,
-    );
-  }
-  return true;
+  if (escalated) return "escalated";
+  const afterDispatch = derive(
+    await store.listTasks(),
+    await store.listRecords(),
+    runtime.configs.process.flows,
+  );
+  const unfinished = unfinishedTasks(afterDispatch);
+  const landed =
+    Object.keys(afterDispatch.tasks).length > 0 && unfinished.length === 0;
+  await recordFrontStop(
+    store,
+    it.iteration,
+    landed ? "done" : "blocked",
+    landed
+      ? `front path landed every task in iteration ${it.iteration}`
+      : `front path stopped with ${unfinished.join(", ")} in iteration ${it.iteration}`,
+  );
+  return "finished";
+}
+
+/**
+ * The same-launch escalation: the standalone task answered upscope yes, so the
+ * architect consults now, on the branch and concerns the park kept, instead of
+ * ending the launch and rebuilding the task context next launch. The class is
+ * already bigger and no plan exists yet; the boundary handles that empty state
+ * as a bigger launch does.
+ */
+async function runEscalatedBoundary(it: IterationRun): Promise<void> {
+  await admitBoundary(it, { upscope: true });
 }
 
 /** True when a resumed dispatch left non-terminal work behind: the boundary must run next. */
@@ -492,11 +532,14 @@ export async function runIteration(
   await runBoundaryStage(it);
   it.run.iterations += 1;
   await runDispatchStage(it);
+  const frontEnd = await finishFront(it);
+  if (frontEnd === "escalated") await runEscalatedBoundary(it);
+  // Count after every turn this iteration ran, including the same-launch consult.
   it.humanInterventions = Math.max(
     0,
     (await processedSteers(it.run.store)) - it.processedBefore,
   );
-  it.frontFinished = await finishFront(it);
+  it.frontFinished = frontEnd !== undefined;
   return settleIteration(it);
 }
 

@@ -3,6 +3,7 @@
 import type { Finding } from "../core/checks/findings.js";
 import type { CheckResult } from "../core/checks/types.js";
 import type { ProcessResult } from "../core/proc.js";
+import type { TestRunConditions } from "./run-conditions-types.js";
 
 /** What a gate producer knows about its own run but the signature reader cannot. */
 export interface GateCheckMeta {
@@ -52,12 +53,14 @@ export interface GateArtifacts {
   junit?: string;
   ctrf?: string;
   sarif?: string;
+  /** The runner's conditions sidecar beside its JUnit report, when written. */
+  conditions?: string;
   /** The capped, root-normalised gate output. */
   log: string;
 }
 
 export interface GateReports {
-  contents: Pick<GateArtifacts, "junit" | "ctrf" | "sarif">;
+  contents: Pick<GateArtifacts, "junit" | "ctrf" | "sarif" | "conditions">;
   error?: string;
   /** A test report's failing cases are part of the verdict; SARIF is not. */
   testReport: boolean;
@@ -73,4 +76,6 @@ export interface DeclaredGateRun {
 export interface NormalisedGateReports {
   findings: Finding[];
   testRuntimes?: Record<string, number>;
+  /** The conditions the run reported, plus the report's distinct file count. */
+  testRunConditions?: TestRunConditions;
 }

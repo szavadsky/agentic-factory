@@ -2,7 +2,7 @@ import { z } from "zod";
 import { oneLine } from "../core/text.js";
 import { type JsonNode, resolveNode } from "./json-schema.js";
 import { taskFrontmatterSchema } from "./tasks.js";
-import type { TaskTypeDefinition } from "./types.js";
+import type { TaskTypeDefinition, TaskTypeGroup } from "./types.js";
 
 /**
  * Prompt variables rendered from kernel schemas and config, supplied as
@@ -186,20 +186,35 @@ export function taskFrontmatterVar(): string {
 }
 
 /**
- * The `task_types` prompt variable: configured type names in config order with
- * the flow, kind, output schema and use-when each supplies.
+ * The `task_types` prompt variable: one block per group in config order, the
+ * group's when-to-issue line first, then each of its types in config order with
+ * the flow, kind, output schema, flags and use-when it supplies.
  */
 export function taskTypesVar(
   taskTypes: Record<string, TaskTypeDefinition> | undefined,
+  groups: Record<string, TaskTypeGroup> | undefined,
 ): string {
   const entries = Object.entries(taskTypes ?? {});
   if (entries.length === 0) return "none";
-  return entries
-    .map(
-      ([name, definition]) =>
-        `${name} (flow: ${definition.flow}, kind: ${definition.kind}, schema: ${definition.schema}${definition.nogit ? ", nogit: true" : ""}${definition.promote ? ", promote: true" : ""}, use when: ${definition.useWhen})`,
-    )
-    .join(", ");
+  const known = groups ?? {};
+  for (const [name, definition] of entries) {
+    if (!(definition.group in known)) {
+      throw new Error(
+        `task type "${name}" names group "${definition.group}", which is not declared in taskTypeGroups`,
+      );
+    }
+  }
+  return Object.entries(known)
+    .map(([group, { useWhen }]) => {
+      const lines = entries
+        .filter(([, definition]) => definition.group === group)
+        .map(
+          ([name, definition]) =>
+            `- ${name} (flow: ${definition.flow}, kind: ${definition.kind}, schema: ${definition.schema}${definition.nogit ? ", nogit: true" : ""}${definition.promote ? ", promote: true" : ""}, use when: ${definition.useWhen})`,
+        );
+      return [`${group} — issue when: ${useWhen}`, ...lines].join("\n");
+    })
+    .join("\n\n");
 }
 
 /**

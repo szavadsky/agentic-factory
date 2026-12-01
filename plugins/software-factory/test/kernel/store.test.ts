@@ -107,6 +107,7 @@ function registerCreateFolderStorePart3(): void {
         flow: "spike",
         kind: "spike",
         schema: "outcome",
+        group: "g",
         useWhen: "a question only evidence answers",
       },
     });

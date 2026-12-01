@@ -202,7 +202,7 @@ async function settleIntent(
 
 /**
  * A triage edit adds slugs in place: at least one annotation, every earlier
- * annotation kept, no section left unannotated, and not a word changed. The prose comparison is the deterministic form of "no
+ * annotation kept, no slice left unannotated, and not a word changed. The prose comparison is the deterministic form of "no
  * interpretation": the intent's words, headings and requirements survive.
  */
 function annotationFindings(turn: IntentTurn, after: string): string[] {
@@ -292,7 +292,7 @@ interface IntentTurnRequest {
  * turn edits that file and consolidates it on the goal branch; the note stays
  * untouched. A triage turn adds slug annotations in place instead of carrying
  * a steer, and runs on an intent with no annotation or with an unannotated
- * heading section. A turn that delivers `done` must have changed the intent; the reminder asks it again, and a still-
+ * slice beside annotated siblings. A turn that delivers `done` must have changed the intent; the reminder asks it again, and a still-
  * unchanged outcome fails.
  */
 async function runIntentTurn(
@@ -358,8 +358,9 @@ async function runIntentTurn(
 
 /**
  * The front's slug triage: a bigger goal whose intent carries no `[[Slug]]`
- * annotation, or a heading section with prose and none, gets one intent turn
- * that adds them in place; a partial intent's note names those headings.
+ * annotation, or a heading section with prose beside an annotated sibling,
+ * gets one intent turn that adds them in place; a partial intent's note names
+ * those headings.
  * Returns undefined when the intent is absent or fully annotated; otherwise
  * the turn's stop when it did not deliver, so the front phase reports it instead of letting
  * the architect read an intent it cannot key a status by.

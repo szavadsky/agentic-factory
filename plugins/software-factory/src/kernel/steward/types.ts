@@ -41,6 +41,13 @@ export interface StewardResult {
   landed: string[];
   unmerged: string[];
   /**
+   * The unmerged candidates span more than one epic, or include goal-level
+   * work: the conflict is the goal's, never one epic consult's.
+   */
+  crossEpic: boolean;
+  /** The goal head was judged red and this wave's repairs did not land. */
+  headStillRed: boolean;
+  /**
    * Candidates whose leg stopped on infra. Dispatch books the fault against
    * the slug; the remaining candidates still ran.
    */

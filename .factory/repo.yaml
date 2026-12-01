@@ -49,6 +49,11 @@ gates:
     # the machine report the kernel reads to name failed cases on base too
     format:
       junit: .cache/gate/junit.xml  # run-tests-cached.ts writes it here (FACTORY_JUNIT_PATH); missing or empty is red
+      # the wrapper's own red when its report covers fewer files than the suite manifest
+      regex: &shortFileSet
+        - pattern: '^tests gate: short file set: (?<message>.+)$'
+          tool: tests
+          rule: short-file-set
       # bun test and run-tests.ts banner/summary lines when a fallback reads raw log lines
       noise: &testNoise
         - '^-{3,}$'
@@ -85,6 +90,7 @@ gates:
     semaphores: [tests-gate]
     format:
       junit: .cache/gate/junit-orchestration.xml
+      regex: *shortFileSet
       noise: *testNoise
   - id: state-and-integration  # a slow suite: skipped by task checks, merge checks and baseline
     tier: slow
@@ -96,6 +102,7 @@ gates:
     semaphores: [tests-gate]
     format:
       junit: .cache/gate/junit-state-and-integration.xml
+      regex: *shortFileSet
       noise: *testNoise
 
 # task checks, merge checks and baselines all hold it while their tests run

@@ -56,11 +56,21 @@ function wrapperArgs(suite: string): string[] {
   return ["scripts/run-tests-cached.ts", "--suite", suite];
 }
 
-function wrapperEnv(cache: string, junit: string): NodeJS.ProcessEnv {
+function wrapperEnv(
+  cache: string,
+  junit: string,
+  conditions?: string,
+): NodeJS.ProcessEnv {
   const env = { ...process.env };
   delete env.FACTORY_GATE_CPUS;
   delete env.FACTORY_FLAKE_PATH;
-  return { ...env, TURBO_CACHE_DIR: cache, FACTORY_JUNIT_PATH: junit };
+  delete env.FACTORY_RUN_CONDITIONS_PATH;
+  return {
+    ...env,
+    TURBO_CACHE_DIR: cache,
+    FACTORY_JUNIT_PATH: junit,
+    ...(conditions ? { FACTORY_RUN_CONDITIONS_PATH: conditions } : {}),
+  };
 }
 
 interface Run {
@@ -68,11 +78,17 @@ interface Run {
   output: string;
 }
 
-function cached(pkg: string, suite: string, cache: string, junit: string): Run {
+function cached(
+  pkg: string,
+  suite: string,
+  cache: string,
+  junit: string,
+  conditions?: string,
+): Run {
   const result = spawnSync(process.execPath, wrapperArgs(suite), {
     cwd: pkg,
     encoding: "utf8",
-    env: wrapperEnv(cache, junit),
+    env: wrapperEnv(cache, junit, conditions),
   });
   return {
     code: result.status ?? -1,
@@ -84,25 +100,59 @@ const HIT = /cache hit/;
 const MISS = /cache miss/;
 
 describe("run-tests-cached", () => {
-  it("replays an unchanged suite from the cache on another export and copies the JUnit on hit and miss", () => {
+  it("replays an unchanged suite from the cache on another export and records hit and miss conditions", () => {
     const cache = makeTmp("turbo-cache-");
     const first = miniPackage();
     const second = miniPackage();
     const junit = path.join(makeTmp("junit-"), "out", "junit.xml");
+    const conditions = path.join(makeTmp("conditions-"), "run.json");
 
-    const miss = cached(first, "fast", cache, junit);
+    const miss = cached(first, "fast", cache, junit, conditions);
     expect(miss.code).toBe(0);
     expect(miss.output).toMatch(MISS);
     const missReport = fs.readFileSync(junit, "utf8");
     expect(missReport).toContain("<testcase");
+    const missConditions = JSON.parse(fs.readFileSync(conditions, "utf8"));
+    expect(missConditions).toMatchObject({ cache: "miss", suite: "fast" });
+    expect(missConditions.workers).toBeGreaterThan(0);
     fs.rmSync(junit);
 
     const hitStart = performance.now();
-    const hit = cached(second, "fast", cache, junit);
+    const hit = cached(second, "fast", cache, junit, conditions);
     expect(performance.now() - hitStart).toBeLessThan(10_000);
     expect(hit.code).toBe(0);
     expect(hit.output).toMatch(HIT);
     expect(fs.readFileSync(junit, "utf8")).toBe(missReport);
+    expect(JSON.parse(fs.readFileSync(conditions, "utf8"))).toEqual({
+      ...missConditions,
+      cache: "hit",
+    });
+  });
+
+  it("fails a suite whose JUnit report covers fewer files than its manifest", () => {
+    const cache = makeTmp("turbo-cache-");
+    const pkg = miniPackage();
+    // An empty test file still counts as a suite manifest entry, but bun
+    // writes no testsuite for it, so the report names one of the two files.
+    fs.writeFileSync(
+      path.join(pkg, "test/empty.test.ts"),
+      'import { describe } from "bun:test";\ndescribe("empty", () => {});\n',
+    );
+    const manifestPath = path.join(pkg, "config/test-suites.json");
+    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+    manifest.suites[0].files = ["test/a.test.ts", "test/empty.test.ts"];
+    fs.writeFileSync(manifestPath, JSON.stringify(manifest));
+
+    const result = cached(
+      pkg,
+      "fast",
+      cache,
+      path.join(makeTmp("junit-"), "junit.xml"),
+    );
+    expect(result.code).toBe(1);
+    expect(result.output).toContain(
+      "tests gate: short file set: 1 of 2 files for suite fast",
+    );
   });
 
   it("keeps a hit across a change outside the closure and misses on a change inside it", () => {

@@ -2,7 +2,6 @@
  * Session continuity: compaction, the session a follow-up turn resumes, the
  * prior step's commit, and the front-session resume a trivial task depends on.
  */
-import path from "node:path";
 import { logger } from "../core/logger.js";
 import {
   type Caps,
@@ -25,7 +24,7 @@ import type {
 import { DECIDE_STEP } from "./pending-signal.js";
 import { bySeq, scriptMeta } from "./record.js";
 import type { PromptLibrary } from "./prompts.js";
-import { sessionCacheHot } from "./sessions.js";
+import { resumeBlocker, sessionCacheHot } from "./sessions.js";
 import type {
   FlowStep,
   FollowUp,
@@ -193,39 +192,6 @@ export async function deciderSession(
     reviewer ??
     followUpSession(runtime, task, target, DECIDE_STEP, meta, records, worktree)
   );
-}
-
-/** Why this target cannot resume the session, or undefined when it can. */
-export async function resumeBlocker(
-  runtime: KernelRuntime,
-  target: Pick<TurnTarget, "harness" | "model">,
-  session: SessionRef,
-  worktree: string,
-): Promise<string | undefined> {
-  const caps = await probeCaps(target);
-  if (!caps?.resume) {
-    return `harness "${target.harness.id}" cannot resume sessions`;
-  }
-  if (
-    session.harness === target.harness.id &&
-    session.model.id !== target.model.id &&
-    !caps.resumeAcrossModels
-  ) {
-    return `harness "${target.harness.id}" cannot carry a session from model "${session.model.id}" to "${target.model.id}"`;
-  }
-  if (path.resolve(session.cwd) !== path.resolve(worktree)) {
-    return `session cwd "${session.cwd}" does not match worktree "${worktree}"`;
-  }
-  if (
-    !portable(
-      session.harness,
-      target.harness.id,
-      runtime.configs.run.portability,
-    )
-  ) {
-    return `harness "${session.harness}" is not portable to "${target.harness.id}"`;
-  }
-  return undefined;
 }
 
 /** A failed capability probe reads as "cannot resume", never as a throw. */

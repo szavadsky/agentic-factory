@@ -54,6 +54,7 @@ export type {
   TaskPhase,
   TaskStatus,
   TaskTypeDefinition,
+  TaskTypeGroup,
 } from "./types/tasks.js";
 export { causeSchema } from "./types/state.js";
 export type {

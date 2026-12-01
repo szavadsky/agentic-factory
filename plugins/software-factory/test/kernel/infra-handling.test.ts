@@ -301,6 +301,7 @@ function testStopTaskTypes(): void {
             flow: "just-implement",
             kind: "development",
             schema: "outcome",
+            group: "delivery",
             useWhen: "test-only type that the infra verdict stops",
           },
         },

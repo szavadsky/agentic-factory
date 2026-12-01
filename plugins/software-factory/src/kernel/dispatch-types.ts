@@ -1,10 +1,16 @@
 /** The dispatch loop's public shapes: its result and options, the running and fault state. */
 
+import type { Release } from "../core/semaphores-types.js";
 import type { Hold, Steer } from "./mailbox.js";
 import type { LiveSteerSessions } from "./sessions.js";
 import type { DrainController } from "./signals.js";
 import type { Cause, KernelRuntime } from "./types.js";
-import type { Release } from "../core/semaphores-types.js";
+
+/** One epic drain the iteration set: the epic and the first cause it kept. */
+export interface DrainedEpic {
+  epic: string;
+  cause: Cause;
+}
 
 export interface DispatchResult {
   reason:
@@ -16,6 +22,8 @@ export interface DispatchResult {
     | "infra"
     | "cancelled";
   cause?: Cause;
+  /** Per-epic drains set this iteration, sorted by epic; absent when none. */
+  drainedEpics?: DrainedEpic[];
   /** Completed agent turns in this iteration. */
   turns: number;
   /** Started task turns in this iteration. */
@@ -48,6 +56,11 @@ export interface DispatchOptions {
   launchStartedAt?: number;
   /** Record sequence watermark at launch start, for launch-level spend/use bounds. */
   launchSeqAfter?: number;
+  /**
+   * The launch's architect-iteration bound: a parallel consult spends one unit
+   * when it starts. Absent outside a launch, where nothing bounds it.
+   */
+  consultBound?: { hasUnit: () => boolean; spend: () => void };
   /**
    * The inbox watch's timer cadence, in milliseconds; defaults to
    * `STEER_WATCH_TICK_MS`. Its stable window is the run's
@@ -129,13 +142,20 @@ export interface SteerBatch {
   waitMs: number;
 }
 
+/** The urgent steers of one scan: the goal-wide one that wins, else each epic's. */
+export interface UrgentSteers {
+  goal?: string;
+  epics: ReadonlyArray<{ id: string; epic: string }>;
+}
+
 /** An inbox claim result: the holds in force, whether a steer turn ran, and its fault. */
 export interface SteerPoll {
   hold: ActiveHolds;
   steerTurn: boolean;
   /** An inbox read failed: the iteration ends as an infra stop. */
   error?: string;
-  urgent?: string;
+  /** The urgent steers that drain the goal or, per epic, only their epic. */
+  urgent?: UrgentSteers;
   /** The batch is inside its debounce window; the loop waits this long before the next pass. */
   heldMs?: number;
 }

@@ -34,6 +34,8 @@ import {
   readyAging,
   renderContextData,
   renderContextPack,
+  upscopeEscalation,
+  withEscalationSection,
 } from "./context-pack.js";
 import { derive, openDebts } from "./derive.js";
 import { writeLaunchDigest } from "./digest.js";
@@ -59,8 +61,8 @@ import {
   readWasteMetrics,
   wasteSpikeProposals,
 } from "./metrics/recurring.js";
+import { packPlanChecks } from "./pack-plan-checks.js";
 import { PACK_PREP_STEP, runPackPreparer } from "./pack-prep.js";
-import { latestPlanCheck } from "./plan-check.js";
 import { goalPlan } from "./plan-file.js";
 import { latestPlanReview } from "./plan-review-latest.js";
 import { planBulletEditFindings, runSteerPm, steerScopeGroups } from "./pm.js";
@@ -364,10 +366,11 @@ type PackGovernance = Pick<
   | "forwarded"
   | "debts"
   | "openRecords"
-  | "planCheck"
   | "planReview"
   | "runConfigPath"
->;
+  | "escalation"
+> &
+  ReturnType<typeof packPlanChecks>;
 
 /** The goal-wide policy and evidence sections the pack templates render. */
 async function packGovernance(
@@ -391,8 +394,9 @@ async function packGovernance(
       planText,
     ),
     runConfigPath: context.opts.runConfigPath,
+    escalation: context.opts.upscope ? upscopeEscalation(context) : undefined,
     openRecords: await openRecords(runtime.store),
-    planCheck: latestPlanCheck(context.records),
+    ...packPlanChecks(context.records, context.opts.drainedEpics),
     planReview: await planReviewWithKernel(context),
   };
 }
@@ -458,12 +462,16 @@ export async function writePack(
   // section collapses to a summary and a pointer. No preparer (iteration 1,
   // a refresh without one, or a failed turn) keeps the whole pack, the safe
   // fallback when nothing judged which sections the architect needs.
-  const fullSections =
+  const selectedSections =
     opts.prepare === false
       ? (context.packFullSections ?? PACK_SECTIONS)
       : preparer && "fullSections" in preparer
         ? preparer.fullSections
         : PACK_SECTIONS;
+  const fullSections = withEscalationSection(
+    selectedSections,
+    input.escalation !== undefined,
+  );
   if (opts.prepare !== false && preparer && "fullSections" in preparer)
     context.packFullSections = preparer.fullSections;
   await runtime.store.writeFile(

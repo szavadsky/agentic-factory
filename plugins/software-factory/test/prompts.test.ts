@@ -375,6 +375,7 @@ function promptsSchemaSkeletonsPart6() {
           flow: "implement-review",
           kind: "development",
           schema: "outcome",
+          group: "g",
           useWhen: "work that lands after review",
         },
       },
@@ -491,10 +492,7 @@ describe("prompts: outcome examples", () => {
 
 describe("prompts: schema skeletons", () => {
   promptsSchemaSkeletonsPart3();
-
   promptsSchemaSkeletonsPart4();
-
   promptsSchemaSkeletonsPart5();
-
   promptsSchemaSkeletonsPart6();
 });

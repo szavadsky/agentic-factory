@@ -30,6 +30,13 @@ import type {
   TaskFile,
   TaskTypeDefinition,
 } from "./types.js";
+import {
+  asksTypeFollowUp,
+  developmentTypes,
+  FRONT_TRIVIAL_FLOW,
+  frontTypeTurn,
+  strandedFrontSession,
+} from "./front-type.js";
 import type { FrontResult } from "./front-types.js";
 export type { FrontResult } from "./front-types.js";
 
@@ -40,50 +47,6 @@ interface FrontRunOptions {
 }
 
 const CLASS_FILE = "class.yaml";
-
-/**
- * The flow a front class cannot do without: a trivial goal implements in the
- * front's own session, one implement turn and no review, which is this flow.
- * Every other class runs the development type its task names, so a repo's own
- * type is dispatched instead of a flow the kernel hardcodes.
- */
-export const FRONT_TRIVIAL_FLOW = "just-implement";
-
-/** The follow-up prompt a task-class front gets when several development types are configured: it writes the task file whose type the classifier did not choose. */
-export const FRONT_TYPE_PROMPT = "front-type";
-
-/** The configured development types, in config order. */
-function developmentTypes(
-  taskTypes: Record<string, TaskTypeDefinition> | undefined,
-): [string, TaskTypeDefinition][] {
-  return Object.entries(taskTypes ?? {}).filter(
-    ([, definition]) => definition.kind === "development",
-  );
-}
-
-/**
- * The `class_types` variable of the task-type follow-up: the configured
- * development types each front class may write. `trivial` is the type on the
- * kernel's trivial flow; `task` is every other development type, so the front
- * picks a repo's own type by its use-when rather than only the built-in one.
- */
-export function frontClassTypesVar(
-  taskTypes: Record<string, TaskTypeDefinition> | undefined,
-): string {
-  const development = developmentTypes(taskTypes);
-  const trivial = development.find(
-    ([, definition]) => definition.flow === FRONT_TRIVIAL_FLOW,
-  );
-  const task = development.filter(
-    ([, definition]) => definition.flow !== FRONT_TRIVIAL_FLOW,
-  );
-  return [
-    trivial ? `\`${trivial[0]}\` for trivial` : "none for trivial",
-    task.length > 0
-      ? `${task.map(([name]) => `\`${name}\``).join(" or ")} for task`
-      : "none for task",
-  ].join(", ");
-}
 
 /**
  * The flow finding for a front task whose class it does not fit: `trivial`
@@ -261,13 +224,23 @@ async function resultFor(
   return { action: "dispatch" };
 }
 
-/** The template variables a front turn reads. */
-function frontTurnVars(
+/**
+ * The template variables a front turn reads. The front writes its pack; the
+ * script owns the directory so the agent never has to create a path outside
+ * the goal artifacts.
+ */
+async function frontTurnVars(
   runtime: KernelRuntime,
   opts: FrontRunOptions,
-  packPath: string,
-  codeMapPath: string,
-): Record<string, string> {
+): Promise<Record<string, string>> {
+  const packPath = await runtime.store.localPath({
+    area: "iterations",
+    rel: `${opts.iteration}/context-pack.md`,
+  });
+  const codeMapPath = await runtime.store.localPath({
+    area: "goal",
+    rel: CODE_MAP_FILE,
+  });
   return {
     iteration: String(opts.iteration),
     intent_path: runtime.store.pathOf({ area: "goal", rel: "intent.md" }),
@@ -358,6 +331,48 @@ async function triageBiggerGoal(
   };
 }
 
+/** The type follow-up turn; a stop result when it did not finish cleanly. */
+async function runTypeFollowUp(
+  runtime: KernelRuntime,
+  opts: FrontRunOptions,
+  vars: Record<string, string>,
+  session: SessionRef | undefined,
+): Promise<FrontResult | undefined> {
+  const { target, classTypes } = frontTypeTurn(runtime, session);
+  const typed = await runFrontTurn(
+    runtime,
+    opts,
+    target,
+    { ...vars, class_types: classTypes },
+    session,
+  );
+  const failure = frontTurnFailure(typed);
+  if (failure) return failure;
+  return hasStopFile(runtime) ? { action: "stop-file" } : undefined;
+}
+
+/**
+ * A type follow-up killed before it wrote the task leaves a task class and no
+ * task file for its slug. Relaunch asks the follow-up once on the front's
+ * session (de novo when none resumes); a bad type file still fails the turn's
+ * own validation.
+ */
+async function recoverStrandedTypeFollowUp(
+  runtime: KernelRuntime,
+  opts: FrontRunOptions,
+  existing: FrontClass,
+): Promise<FrontResult | undefined> {
+  if (existing.class !== "task" || !existing.slug || !asksTypeFollowUp(runtime))
+    return undefined;
+  if ((await runtime.store.tasks.texts()).has(existing.slug)) return undefined;
+  return await runTypeFollowUp(
+    runtime,
+    opts,
+    await frontTurnVars(runtime, opts),
+    await strandedFrontSession(runtime),
+  );
+}
+
 /** Whether an earlier front turn started for this goal (sealed or unsealed). */
 async function frontClassified(runtime: KernelRuntime): Promise<boolean> {
   return (await runtime.store.listRecords()).some(
@@ -378,6 +393,8 @@ async function resumeClassified(
     const triage = await triageBiggerGoal(runtime, opts.iteration);
     if (triage) return triage;
   }
+  const stranded = await recoverStrandedTypeFollowUp(runtime, opts, existing);
+  if (stranded) return stranded;
   const resumed = await runIngestionSteps(runtime, opts.iteration, true);
   if (hasStopFile(runtime)) return { action: "stop-file" };
   if (resumed.cause) return ingestionStop(resumed);
@@ -395,20 +412,10 @@ async function classifyFront(
 ): Promise<FrontResult> {
   if (hasStopFile(runtime)) return { action: "stop-file" };
   const target = frontTarget(runtime);
-  // The front writes its pack; the script owns the directory so the agent
-  // never has to create a path outside the goal artifacts.
-  const packPath = await runtime.store.localPath({
-    area: "iterations",
-    rel: `${opts.iteration}/context-pack.md`,
-  });
-  const codeMapPath = await runtime.store.localPath({
-    area: "goal",
-    rel: CODE_MAP_FILE,
-  });
   const before = await runIngestionSteps(runtime, opts.iteration);
   if (hasStopFile(runtime)) return { action: "stop-file" };
   if (before.cause) return ingestionStop(before);
-  const vars = frontTurnVars(runtime, opts, packPath, codeMapPath);
+  const vars = await frontTurnVars(runtime, opts);
   const result = await runFrontTurn(runtime, opts, target, vars);
   const failure = frontTurnFailure(result);
   if (failure) return failure;
@@ -429,34 +436,21 @@ async function classifyFront(
   }
   // A task class with several development types writes its task in a
   // follow-up turn: the type choice gets its own ask on the same session.
-  if (
-    cls.class === "task" &&
-    developmentTypes(runtime.configs.process.taskTypes).length > 1
-  ) {
-    const typed = await runFrontTurn(
+  if (cls.class === "task" && asksTypeFollowUp(runtime)) {
+    const stop = await runTypeFollowUp(
       runtime,
       opts,
-      {
-        ...frontTarget(runtime, result.record.session),
-        prompt: FRONT_TYPE_PROMPT,
-        deliverable: "task file",
-      },
-      {
-        ...vars,
-        class_types: frontClassTypesVar(runtime.configs.process.taskTypes),
-      },
+      vars,
       result.record.session,
     );
-    const typedFailure = frontTurnFailure(typed);
-    if (typedFailure) return typedFailure;
-    if (hasStopFile(runtime)) return { action: "stop-file" };
+    if (stop) return stop;
   }
   const after = await runIngestionSteps(runtime, opts.iteration, true);
   if (hasStopFile(runtime)) return { action: "stop-file" };
   if (after.cause) return ingestionStop(after);
   // The infra step runs after the front in the shipped sequence: put the gates
   // and their observed status into the pack the architect reads next.
-  await attachInfraToPack(runtime, packPath);
+  await attachInfraToPack(runtime, vars.pack_path!);
   return await resultFor(runtime, cls, {
     ran: true,
     iteration: opts.iteration,

@@ -8,6 +8,7 @@
 import type { SessionRef } from "../harness/types.js";
 import { runAgentTurn } from "./agent.js";
 import {
+  ARCHITECT_COMPACT_STEP,
   lastOwnerSession,
   planOwnerSelector,
   resumableSession,
@@ -36,7 +37,11 @@ import { repairFields } from "./flow-context-targets.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import { hasStopFile } from "./launch-bounds.js";
 import { formatSteers } from "./mailbox.js";
+import { stepExpectation } from "./outcome.js";
 import { packFullSectionsOf, packPreparerOutcomeSchema } from "./pack-prep.js";
+import { loadPriceTable } from "./openrouter.js";
+import { pricedUsage } from "./pricing.js";
+import { scriptMeta } from "./record.js";
 import { MAIN_ARCHITECT } from "./tasks.js";
 import type {
   ArchitectReason,
@@ -216,17 +221,40 @@ function collectStepFindings(
 /**
  * Compacts the architect session a flow's sharing steps deferred when the span
  * ends without the last sharing step's settle: the consult blocked after the
- * architect's turn, or the sharing step died before its settle returned.
+ * architect's turn, or the sharing step died before its settle returned. The
+ * compacted ref and its priced usage land on an `architect-compact` record the
+ * next resume reads, so the next turn's usage excludes the compaction. A
+ * session an earlier consult already compacted is left alone.
  */
 async function compactDeferredSharedSession(
   context: ConsultContext,
 ): Promise<void> {
   if (!context.sharedArchitectSession || context.sharedSessionCompacted) return;
+  const { runtime } = context;
   const session = lastOwnerSession(
-    await context.runtime.store.listRecords(),
+    await runtime.store.listRecords(),
     planOwnerSelector(context.flow, MAIN_ARCHITECT),
   );
-  if (session) await compactSession(context.runtime, session);
+  if (!session || session.compacted) return;
+  const compacted = await compactSession(runtime, session);
+  if (!compacted) return;
+  const compactUsage = compacted.usage
+    ? pricedUsage(
+        compacted.usage,
+        compacted.session.model.id,
+        await loadPriceTable(runtime.priceSource),
+        { cachedPrefix: true, priceIds: runtime.configs.run.priceIds },
+      ).usage
+    : undefined;
+  await runtime.store.appendRecord(
+    scriptMeta(context.iteration, ARCHITECT_COMPACT_STEP),
+    {
+      ok: true,
+      model: compacted.session.model,
+      session: compacted.session,
+      ...(compactUsage ? { compactUsage } : {}),
+    },
+  );
 }
 
 /**
@@ -271,7 +299,7 @@ async function runCustomStep(
           architect: MAIN_ARCHITECT,
         },
         vars: customStepVars(context),
-        expectation: "any",
+        expectation: stepExpectation(step),
         ...(preparesPack
           ? {
               outcomeSchema: packPreparerOutcomeSchema,
@@ -300,6 +328,7 @@ async function runCustomStep(
  */
 async function runArchitectAndTail(
   context: ConsultContext,
+  steps: readonly ArchitectureFlowStep[],
 ): Promise<BoundaryResult | undefined> {
   const passPlan = boundaryPassPlan({
     plan: context.plan,
@@ -313,7 +342,7 @@ async function runArchitectAndTail(
   const reported = await runReportPass(context);
   if (reported) return reported;
   if (hasStopFile(context.runtime)) return undefined;
-  const architect = await runArchitectStage(context);
+  const architect = await runArchitectStage(context, steps);
   if (architect) return architect;
   const settled = await settleArchitectStage(context);
   if (settled) return settled;
@@ -341,7 +370,7 @@ async function runFlowSteps(
       });
     }
     if (step.id === "architect") {
-      const result = await runArchitectAndTail(context);
+      const result = await runArchitectAndTail(context, flow.steps);
       if (result) return result;
       continue;
     }

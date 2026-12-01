@@ -139,9 +139,6 @@ describe("architectDeliveryFindings", () => {
       const findings = await architectDeliveryFindings(
         store,
         outcome("continue"),
-        {
-          checkDone: true,
-        },
       );
       expect(findings[0]).toMatch(/delivery-status.md is missing/);
     } finally {
@@ -159,9 +156,6 @@ describe("architectDeliveryFindings", () => {
       const findings = await architectDeliveryFindings(
         store,
         outcome("continue"),
-        {
-          checkDone: true,
-        },
       );
       expect(findings).toHaveLength(1);
       expect(findings[0]).toMatch(/`prose-only` is no task bullet/);
@@ -188,9 +182,7 @@ describe("architectDeliveryFindings", () => {
         intent,
       );
       try {
-        return await architectDeliveryFindings(store, outcome("continue"), {
-          checkDone: true,
-        });
+        return await architectDeliveryFindings(store, outcome("continue"));
       } finally {
         fs.rmSync(root, { recursive: true, force: true });
       }
@@ -203,20 +195,15 @@ describe("architectDeliveryFindings", () => {
     expect(gone[0]).toMatch(/`gone-task` is no task bullet/);
   });
 
-  it("fails done while a milestone awaits, unless the turn does not own the file", async () => {
+  it("fails done while a milestone awaits", async () => {
     const { root, store } = setup({
       "plan.md": `${PLAN}\n\n## M2\n\n- awaits: spike-x\n`,
       "delivery-status.md": "- Alpha — satisfied: a\n- Beta — satisfied: b",
     });
     try {
-      const done = await architectDeliveryFindings(store, outcome("done"), {
-        checkDone: true,
-      });
+      const done = await architectDeliveryFindings(store, outcome("done"));
       expect(done).toHaveLength(1);
       expect(done[0]).toMatch(/milestone still awaits/);
-      await expect(
-        architectDeliveryFindings(store, outcome("done"), { checkDone: false }),
-      ).resolves.toEqual([]);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -236,7 +223,6 @@ describe("architectDeliveryFindings", () => {
       const findings = await architectDeliveryFindings(
         ctxOnly.store,
         outcome("done"),
-        { checkDone: true },
       );
       expect(findings).toHaveLength(2);
       expect(findings.join("\n")).toMatch(/ctxOnly/);
@@ -244,7 +230,6 @@ describe("architectDeliveryFindings", () => {
       const absent = await architectDeliveryFindings(
         noIntent.store,
         outcome("done"),
-        { checkDone: true },
       );
       expect(absent).toHaveLength(1);
       expect(absent[0]).toMatch(/milestone still awaits/);
@@ -286,7 +271,6 @@ describe("architectDeliveryFindings", () => {
       const done = await architectDeliveryFindings(
         absent.store,
         outcome("done"),
-        { checkDone: true },
       );
       expect(done).toEqual([
         'delivery-status.md:1: decision done while "Alpha" is planned',
@@ -297,15 +281,12 @@ describe("architectDeliveryFindings", () => {
       const cont = await architectDeliveryFindings(
         absent.store,
         outcome("continue"),
-        { checkDone: true },
       );
       expect(cont).toEqual([
         'delivery-status.md:2: "Beta" planned: `gone-task` is no task bullet in plan.md',
       ]);
       expect(
-        await architectDeliveryFindings(ctxOnly.store, outcome("done"), {
-          checkDone: true,
-        }),
+        await architectDeliveryFindings(ctxOnly.store, outcome("done")),
       ).toEqual([
         'delivery-status.md:1: decision done while "Ctx" is planned',
         'delivery-status.md:1: "Ctx" is [[ctxOnly:Ctx]] context, not a deliverable; remove the row',
@@ -313,7 +294,7 @@ describe("architectDeliveryFindings", () => {
       const missing = await architectDeliveryFindings(
         pointer.store,
         outcome("done"),
-        { checkout, checkDone: true },
+        { checkout },
       );
       expect(missing).toHaveLength(2);
       expect(missing[0]).toContain("MISSING.md");
@@ -359,7 +340,6 @@ describe("architectDeliveryFindings", () => {
       const findings = await architectDeliveryFindings(
         store,
         outcome("continue"),
-        { checkDone: true },
       );
       expect(findings).toEqual([
         'delivery-status.md:1: "Alpha" moved to epic "alpha"; keep a summary row "- Alpha — in alpha: <status>"',
@@ -382,7 +362,6 @@ describe("architectDeliveryFindings", () => {
       const findings = await architectDeliveryFindings(
         store,
         outcome("continue"),
-        { checkDone: true },
       );
       expect(findings).toEqual([
         'delivery-status.md:1: "Alpha" is in epic "alpha", whose epics/alpha/delivery-status.md has no row for it',
@@ -404,7 +383,6 @@ describe("architectDeliveryFindings", () => {
       const findings = await architectDeliveryFindings(
         store,
         outcome("continue"),
-        { checkDone: true },
       );
       expect(findings).toEqual([
         'delivery-status.md:1: "Alpha" names unknown epic "ghost"; the register has no such epic',

@@ -168,6 +168,15 @@ describe("review answer coverage", () => {
     ]);
   });
 
+  it("rejects a review that repeats a finding number", () => {
+    const scope = fixture({
+      codebase: "# Codebase review\n\n## Findings\n\n1. one\n1. two\n",
+    });
+    const problems = findings(scope, [answer("statusreview", 1)]);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("repeats a finding number");
+  });
+
   it("leaves a blocked architect outcome unjudged", () => {
     const scope = fixture();
     expect(findings(scope, undefined, "blocked")).toEqual([]);

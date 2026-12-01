@@ -19,7 +19,9 @@
  * `--suite <name>` runs the files config/test-suites.json assigns to that
  * suite (see scripts/test-suites.ts), as one parallel run; an unknown name or
  * a manifest that does not partition the test files exits 1 before any test
- * runs. Extra argv after it still forwards.
+ * runs. Extra argv after it still forwards. When the gate exports
+ * FACTORY_RUN_CONDITIONS_PATH the run writes its worker count and suite there
+ * for the kernel's runtime comparison.
  *
  * Extra argv forwards to `bun test` and skips the shard split: a focused run
  * names exact files and should not pay for, or silently include, the serial
@@ -38,6 +40,7 @@ import {
 } from "../src/core/checks/junit.js";
 import { hostOs } from "../src/core/os/index.js";
 import { GATE_CPUS_ENV } from "../src/kernel/gates-cpus.js";
+import type { GateRunConditions } from "../src/kernel/run-conditions-types.js";
 import { listTestFiles, loadSuites, suiteProblems } from "./test-suites.js";
 
 /**
@@ -359,6 +362,17 @@ try {
     fs.writeFileSync(flakePath, `${JSON.stringify(flakes, null, 2)}\n`);
   }
   const report = readJunitReport();
+  const conditionsPath = process.env.FACTORY_RUN_CONDITIONS_PATH;
+  if (conditionsPath) {
+    const conditions: GateRunConditions = {
+      cache: "miss",
+      workers: WORKERS,
+      suite: suiteName ?? null,
+    };
+    const resolved = path.resolve(conditionsPath);
+    fs.mkdirSync(path.dirname(resolved), { recursive: true });
+    fs.writeFileSync(resolved, `${JSON.stringify(conditions)}\n`);
+  }
   const wall = (performance.now() - started) / 1000;
   const slowest = slowestFiles(timingsPath, 5)
     .map(([file, ms]) => `${file} ${(ms / 1000).toFixed(1)}s`)

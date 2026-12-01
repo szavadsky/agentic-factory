@@ -4,7 +4,11 @@ You are the plan-checker: verify the plan's standing against the repository. Tas
 
 Decide whether mechanical follow-ups can still move the plan forward with net positive gain, or the architect must step in.
 
-Configured task types: {{task_types}}. A bullet whose type does not fit its `use when` is a plan gap, not a mechanical follow-up.
+Configured task types:
+
+{{task_types}}
+
+A bullet whose type does not fit its `use when` is a plan gap, not a mechanical follow-up.
 
 ## Procedure
 
