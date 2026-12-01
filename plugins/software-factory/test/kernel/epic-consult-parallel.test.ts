@@ -8,65 +8,25 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import {
-  emptyUsage,
-  FakeHarness,
-  type FakeTurnHandler,
-  fakeTurnResult,
-} from "../../src/harness/fake/index.js";
-import { makeCause } from "../../src/kernel/cause.js";
+import { emptyUsage, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { waveEnd } from "../../src/kernel/dispatch-end.js";
 import { spawnEpicConsults } from "../../src/kernel/dispatch-epic-consult.js";
-import type { DispatchState } from "../../src/kernel/dispatch-types.js";
-import { integrationExclusive } from "../../src/kernel/integration-lock.js";
 import {
   iterationSpend,
   settledTurns,
 } from "../../src/kernel/dispatch-state.js";
+import { integrationExclusive } from "../../src/kernel/integration-lock.js";
 import { semaphoresFor } from "../../src/kernel/semaphores.js";
-import { LiveSteerSessions } from "../../src/kernel/sessions.js";
-import type { KernelRuntime } from "../../src/kernel/types.js";
-import { task } from "./helpers.js";
 import {
-  cleanupFlowRepo,
-  makeRuntime,
-  outcome,
-  setupFlowRepo,
-  whenTurn,
-  writeTask,
-} from "./s2-helpers.js";
-import { ALPHA_PLAN, BETA_PLAN, GOAL_PLAN } from "./saga-helpers.js";
-
-const FLAG_ON = { hierarchy: { depth: 2, allowParallelArchitectFlows: true } };
-
-async function goal(options: { tasks?: boolean; semaphores?: boolean } = {}) {
-  const { repo, goal: name } = setupFlowRepo({
-    process: FLAG_ON,
-    ...(options.semaphores
-      ? {
-          semaphores: [
-            { name: "overall", max: 1 },
-            { name: "harness-sem", max: 1 },
-          ],
-          limits: { overallSemaphore: "overall" },
-          harnessSemaphores: { fake: "harness-sem" },
-        }
-      : {}),
-  });
-  const harness = new FakeHarness({ id: "fake" });
-  const runtime = await makeRuntime(repo, name, { fake: harness });
-  const goalDir = runtime.store.goalDir;
-  fs.mkdirSync(path.join(goalDir, "epics"), { recursive: true });
-  fs.writeFileSync(path.join(goalDir, "plan.md"), GOAL_PLAN, "utf8");
-  fs.writeFileSync(path.join(goalDir, "epics/alpha.md"), ALPHA_PLAN, "utf8");
-  fs.writeFileSync(path.join(goalDir, "epics/beta.md"), BETA_PLAN, "utf8");
-  if (options.tasks !== false) {
-    await writeTask(runtime, task("alpha.build", { epic: "alpha" }));
-    await writeTask(runtime, task("beta.build", { epic: "beta" }));
-  }
-  return { repo, runtime, harness, goalDir };
-}
+  decided,
+  drainedState,
+  goal,
+  isSubarchitect,
+  settle,
+} from "./epic-consult-helpers.js";
+import { cleanupFlowRepo, outcome } from "./s2-helpers.js";
+import { GOAL_PLAN } from "./saga-helpers.js";
 
 /** A launch bound with `units` left; counts what the consults spend. */
 function bound(units: number) {
@@ -82,49 +42,6 @@ function bound(units: number) {
     },
   };
 }
-
-function drainedState(
-  runtime: KernelRuntime,
-  epics: string[],
-  opts: DispatchState["opts"] = {},
-) {
-  const state: DispatchState = {
-    runtime,
-    opts,
-    iteration: 1,
-    taskTurnsStarted: 0,
-    planCheckFindings: [],
-    running: new Map(),
-    started: new Set(),
-    infra: new Map(),
-    cancelled: false,
-    epicDrains: new Map(),
-    epicConsultsInFlight: new Set(),
-    seenSteers: new Set(),
-    holds: [],
-    liveSteers: new LiveSteerSessions(),
-    sleep: async () => {},
-    launchStartedAt: 0,
-    launchSeqAfter: 0,
-  };
-  for (const epic of epics)
-    state.epicDrains.set(epic, makeCause("boundary", `${epic} drained`));
-  return state;
-}
-
-const isSubarchitect = whenTurn({ step: "subarchitect" });
-
-function decided(): FakeTurnHandler {
-  return (req, ctx) => {
-    ctx.writeOutcome(
-      outcome({ summary: "alpha plan stands", decision: "done" }),
-    );
-    return fakeTurnResult(req);
-  };
-}
-
-const settle = (state: DispatchState) =>
-  Promise.allSettled([...state.running.values()].map((r) => r.promise));
 
 describe("parallel epic consult", () => {
   it("runs beside a task turn while a landing merge waits for it", async () => {
@@ -250,38 +167,6 @@ describe("parallel epic consult", () => {
       expect(reconcile).toHaveLength(1);
       expect(JSON.stringify(reconcile[0])).toContain("plan.md");
       expect(JSON.stringify(reconcile[0])).not.toContain("epics/alpha.md");
-    } finally {
-      cleanupFlowRepo(ctx.repo);
-    }
-  }, 60_000);
-
-  it("records a failed consult, keeps the epic drained and drops a second trigger", async () => {
-    const ctx = await goal();
-    try {
-      ctx.harness.script(
-        (req) =>
-          fakeTurnResult(req, { stop: { kind: "infra", cause: "quota" } }),
-        { when: isSubarchitect },
-      );
-      const state = drainedState(ctx.runtime, ["alpha"]);
-      expect(spawnEpicConsults(state)).toBe(true);
-      // Same epic again while live: dropped.
-      expect(spawnEpicConsults(state)).toBe(false);
-      await settle(state);
-      // And again after it failed: still dropped, no retry this iteration.
-      expect(spawnEpicConsults(state)).toBe(false);
-
-      expect(state.epicDrains.has("alpha")).toBe(true);
-      expect(state.drain).toBeUndefined();
-      expect(ctx.harness.calls.filter((c) => isSubarchitect(c))).toHaveLength(
-        1,
-      );
-      const failed = (await ctx.runtime.store.listRecords()).filter(
-        (r) => r.step === "subarchitect-parallel",
-      );
-      expect(failed).toHaveLength(1);
-      expect(failed[0]!.architect).toBe("alpha");
-      expect(JSON.stringify(failed[0])).toContain("quota");
     } finally {
       cleanupFlowRepo(ctx.repo);
     }

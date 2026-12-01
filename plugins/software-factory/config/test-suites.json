@@ -432,6 +432,7 @@
         "test/kernel/e5-repro.test.ts",
         "test/kernel/epic-consult-launch-bound.test.ts",
         "test/kernel/epic-consult-parallel.test.ts",
+        "test/kernel/epic-consult-pm.test.ts",
         "test/kernel/epic-drain-sources.test.ts",
         "test/kernel/epic-drain-surfacing.test.ts",
         "test/kernel/friction-metrics.test.ts",

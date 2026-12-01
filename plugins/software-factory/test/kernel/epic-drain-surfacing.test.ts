@@ -216,7 +216,8 @@ describe("epic drain surfacing", () => {
         );
       }
 
-      await launch(goal.repo, harness, 2);
+      // Each drained epic's consult spends one unit of the iteration bound beside the goal iterations, so two epics and two goal iterations need four.
+      await launch(goal.repo, harness, 4);
 
       const pack = fs.readFileSync(
         path.join(goal.goalDir, contextPackRelPath(2)),
