@@ -104,7 +104,7 @@ export function makeWorkspace(
     ".factory/repo.yaml",
     yaml.stringify({
       baseBranch: "main",
-      manifest: "repos.xml",
+      gitBackEnd: { name: "repo-xml", layout: "repos.xml" },
       setup,
       gates,
     }),

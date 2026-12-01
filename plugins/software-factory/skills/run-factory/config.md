@@ -9,12 +9,12 @@ checks the three layers together (see
 
 ## Repo layer — `.factory/repo.yaml`
 
-Tracked. Names the base branch, the artifact backend and root, the setup
-commands and the gates every task branch runs.
+Tracked. Names the base branch, the project layout, the artifact backend and
+root, the setup commands and the gates every task branch runs.
 
 ```yaml
 baseBranch: main
-manifest: repos.xml      # optional; repo XML manifest naming the project's repos
+gitBackEnd: { name: repo-xml, layout: repos.xml }  # optional; multirepo backend and its layout
 artifactRoot: .factory/artifacts
 identity: { name: Factory, email: factory@example.com }   # optional commit identity
 setup: [bun install]
@@ -94,19 +94,20 @@ parkRoutes:                                    # optional; the PM stall turn's p
   the PM's stall brief renders the repo's route for the park's cause, and a
   cause with no entry is the architect's (`leave`). The PM may choose any
   decision the park's records and branch support.
-- `manifest` names a repo XML file (the `manifest`/`remote`/`default`/`project`
-  subset) at a repo-relative path; projects are checkouts beside the manifest
-  repo and each gets the goal's `factory/<goal>` branch, while goal artifacts
-  stay in the manifest repo. The manifest repo must list itself as a project.
+- `gitBackEnd` selects the project layout by backend name. Absent or `git` is
+  the single repository the config was loaded from. `{ name: repo-xml, layout:
+  <repo-relative path> }` reads a repo XML file (the `manifest`/`remote`/
+  `default`/`project` subset); projects are checkouts beside the manifest repo
+  and each gets the goal's `factory/<goal>` branch, while goal artifacts stay
+  in the manifest repo. The manifest repo must list itself as a project.
   A task gets one worktree per project under
   `<worktreeRoot>/<goal>-tasks/<slug>/`, each project's worktree named by its
   repository id, and its gates run once in that combined parent. Prompts name
   every project's worktree, and containment refuses a change outside them.
   Pre-flight checks every project's roots and base branch, and its base gates
   run once per project against that project's `factory/<goal>` branch. A
-  one-project manifest keeps the single worktree and today's prompt, unchanged.
+  one-project layout keeps the single worktree and today's prompt, unchanged.
   Elements and attributes outside the subset are config errors.
-  Without a manifest the project is the one repo.
 - `artifacts` selects the store by backend name, not by path:
 
   ```yaml
