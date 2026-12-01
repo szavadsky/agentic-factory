@@ -5,12 +5,21 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { waveEnd } from "../../src/kernel/dispatch-end.js";
 import type { DispatchState } from "../../src/kernel/dispatch-types.js";
-import { LiveSteerSessions } from "../../src/kernel/sessions.js";
 import { scriptMeta } from "../../src/kernel/record.js";
+import { LiveSteerSessions } from "../../src/kernel/sessions.js";
 import { baseConflictsOnOtherEpicWork } from "../../src/kernel/steward/cross-epic.js";
+import { runSteward } from "../../src/kernel/steward/run.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
-import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
+import {
+  ensureTaskWorktree,
+  taskBranchName,
+} from "../../src/kernel/worktree.js";
 import { cause, task } from "./helpers.js";
+import {
+  commitOnBranch,
+  makeRepoSetRuntime,
+  makeWorkspace,
+} from "./multirepo-landing-helpers.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
@@ -31,6 +40,10 @@ const ALIASES = {
 
 const FLAG_ON = {
   hierarchy: { depth: 2, allowParallelArchitectFlows: true },
+};
+
+const FLAG_OFF = {
+  hierarchy: { depth: 2, allowParallelArchitectFlows: false },
 };
 
 async function parked(
@@ -101,6 +114,9 @@ async function scenario(
     after: readonly Landing[];
     conflictFiles: string;
     branchFile?: string;
+    mutate?: (
+      runtime: Awaited<ReturnType<typeof makeRuntime>>,
+    ) => Promise<void>;
   },
 ) {
   const checkout = goalCheckout(repo, goal);
@@ -140,6 +156,7 @@ async function scenario(
   }
   land(opts.after);
   await parked(runtime, alpha.slug, `base-conflict: ${opts.conflictFiles}`);
+  if (opts.mutate) await opts.mutate(runtime);
   return { runtime, alpha, tasks };
 }
 
@@ -214,7 +231,10 @@ describe("base conflict attributed through the goal branch's merges", () => {
 });
 
 describe("a single base-conflict candidate at the wave end", () => {
-  async function drainAfter(landing: Landing) {
+  async function drainAfter(
+    landing: Landing,
+    mutate?: (runtime: KernelRuntime) => Promise<void>,
+  ) {
     const { repo, goal } = setupFlowRepo({
       aliases: ALIASES,
       process: FLAG_ON,
@@ -224,6 +244,7 @@ describe("a single base-conflict candidate at the wave end", () => {
         after: [landing],
         conflictFiles: "alpha.txt",
         branchFile: "alpha.txt",
+        ...(mutate ? { mutate } : {}),
       });
       const state = dispatchState(runtime, [alpha.slug]);
       await waveEnd(state, await currentState(runtime), 0, new Set());
@@ -244,4 +265,202 @@ describe("a single base-conflict candidate at the wave end", () => {
       await drainAfter({ slug: "e1.sibling", file: "alpha.txt" }),
     ).toBeUndefined();
   }, 60_000);
+
+  it("drains the goal when the landing has no task file", async () => {
+    const drain = await drainAfter({ slug: "e9.ghost", file: "alpha.txt" });
+    expect(drain?.kind).toBe("conflict");
+    expect(drain?.detail).toContain("cross-epic");
+  }, 60_000);
+
+  it("drains the goal when the landing task file was quarantined", async () => {
+    const drain = await drainAfter(
+      { slug: "e2.beta", file: "alpha.txt" },
+      async (runtime) => {
+        fs.writeFileSync(
+          runtime.store.tasks.path("e2.beta"),
+          "not a task file\n",
+          "utf8",
+        );
+        await runtime.store.sweepTasks(1);
+        expect(
+          (await runtime.store.listTasks()).map((t) => t.slug),
+        ).not.toContain("e2.beta");
+      },
+    );
+    expect(drain?.kind).toBe("conflict");
+    expect(drain?.detail).toContain("cross-epic");
+  }, 60_000);
+});
+
+describe("the parallel flag on the steward's path attribution", () => {
+  it("reports no cross-epic attribution while the flag is off", async () => {
+    const { repo, goal } = setupFlowRepo({
+      aliases: ALIASES,
+      process: FLAG_OFF,
+    });
+    try {
+      const { runtime, alpha } = await scenario(repo, goal, {
+        after: [{ slug: "e2.beta", file: "alpha.txt" }],
+        conflictFiles: "alpha.txt",
+        branchFile: "alpha.txt",
+      });
+      const result = await runSteward(runtime, 1);
+      expect(result.unmerged).toContain(alpha.slug);
+      expect(result.crossEpic).toBe(false);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+});
+
+describe("the parallel flag on the wave end's goal drain", () => {
+  it("leaves the goal drain unset for a cross-epic candidate set while the flag is off", async () => {
+    const { repo, goal } = setupFlowRepo({
+      aliases: ALIASES,
+      process: FLAG_OFF,
+    });
+    const checkout = goalCheckout(repo, goal);
+    try {
+      const harness = new FakeHarness({ id: "fake" });
+      harness.script(
+        (req, ctx) => {
+          ctx.writeOutcome(outcome({ summary: "could not settle the merge" }));
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "steward" }), fallback: true },
+      );
+      const runtime = await makeRuntime(repo, goal, { fake: harness });
+      const alpha = task("e1.alpha", { epic: "e1" });
+      const beta = task("e2.beta", { epic: "e2" });
+      await writeTask(runtime, alpha);
+      await writeTask(runtime, beta);
+      for (const [file, epicTask] of [
+        ["alpha.txt", alpha],
+        ["beta.txt", beta],
+      ] as const) {
+        const worktree = await ensureTaskWorktree(runtime, epicTask);
+        fs.writeFileSync(path.join(worktree.path, file), "task\n", "utf8");
+        repo.git(["add", "-A"], { cwd: worktree.path });
+        repo.git(["commit", "-m", `${epicTask.slug} work`], {
+          cwd: worktree.path,
+        });
+      }
+      commitOnHead(repo, checkout, "alpha.txt", "head\n", "head alpha.txt");
+      commitOnHead(repo, checkout, "beta.txt", "head\n", "head beta.txt");
+      await parked(runtime, alpha.slug, "conflict: alpha.txt");
+      await parked(runtime, beta.slug, "conflict: beta.txt");
+
+      const state = dispatchState(runtime, [alpha.slug, beta.slug]);
+      const wave = await waveEnd(
+        state,
+        await currentState(runtime),
+        0,
+        new Set(),
+      );
+
+      expect(wave).toBe("continue");
+      expect(state.drain).toBeUndefined();
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+});
+
+describe("a two-repo goal", () => {
+  it("drains the goal when another epic's landing in the second repo changed the conflicting paths", async () => {
+    const { projects, goal } = makeWorkspace(
+      2,
+      [{ id: "readme", command: "test -f README.md" }],
+      [],
+      { process: FLAG_ON },
+    );
+    const app = projects[0]!;
+    const sibling = projects[1]!;
+    try {
+      const harness = new FakeHarness({ id: "fake" });
+      harness.script(
+        (req, ctx) => {
+          ctx.writeOutcome(outcome({ summary: "could not settle the merge" }));
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "steward" }), fallback: true },
+      );
+      const runtime = await makeRepoSetRuntime(projects, goal, {
+        fake: harness,
+      });
+      const alpha = task("e1.alpha", { epic: "e1" });
+      const ownEpic = task("e1.sibling", { epic: "e1" });
+      const otherEpic = task("e2.beta", { epic: "e2" });
+      for (const t of [alpha, ownEpic, otherEpic]) await writeTask(runtime, t);
+
+      const worktree = await ensureTaskWorktree(runtime, alpha);
+      fs.writeFileSync(path.join(worktree.path, "alpha.txt"), "task\n", "utf8");
+      app.git(["add", "-A"], { cwd: worktree.path });
+      app.git(["commit", "-m", "alpha work"], { cwd: worktree.path });
+      // The primary repo's own epic lands on the path; only the second repo's
+      // landing is another epic's.
+      commitOnHead(
+        app,
+        goalCheckout(app, goal),
+        "alpha.txt",
+        "own epic\n",
+        "factory: merge e1.sibling",
+      );
+      commitOnBranch(
+        sibling,
+        runtime.paths.integrationBranch,
+        "alpha.txt",
+        "other epic\n",
+        "factory: merge e2.beta",
+      );
+      await parked(runtime, alpha.slug, "base-conflict: alpha.txt");
+
+      const state = dispatchState(runtime, [alpha.slug]);
+      await waveEnd(state, await currentState(runtime), 0, new Set());
+
+      expect(state.drain?.kind).toBe("conflict");
+      expect(state.drain?.detail).toContain("cross-epic");
+    } finally {
+      for (const project of projects) cleanupFlowRepo(project);
+    }
+  }, 90_000);
+
+  it("skips a repo that lacks the candidate's task branch", async () => {
+    const { projects, goal } = makeWorkspace(
+      2,
+      [{ id: "readme", command: "test -f README.md" }],
+      [],
+      { process: FLAG_ON },
+    );
+    const app = projects[0]!;
+    const sibling = projects[1]!;
+    try {
+      const runtime = await makeRepoSetRuntime(projects, goal);
+      const alpha = task("e1.alpha", { epic: "e1" });
+      const otherEpic = task("e2.beta", { epic: "e2" });
+      for (const t of [alpha, otherEpic]) await writeTask(runtime, t);
+      // The branch exists in the manifest repo only. Without a merge base in
+      // the sibling, its landing cannot be compared to the candidate's start.
+      app.createBranch(taskBranchName(runtime, alpha.slug));
+      commitOnBranch(
+        sibling,
+        runtime.paths.integrationBranch,
+        "alpha.txt",
+        "other epic\n",
+        "factory: merge e2.beta",
+      );
+      await parked(runtime, alpha.slug, "base-conflict: alpha.txt");
+
+      expect(
+        await baseConflictsOnOtherEpicWork(
+          runtime,
+          await runtime.store.listTasks(),
+          await currentState(runtime),
+          [{ slug: alpha.slug, kind: "conflict" }],
+        ),
+      ).toBe(false);
+    } finally {
+      for (const project of projects) cleanupFlowRepo(project);
+    }
+  }, 90_000);
 });

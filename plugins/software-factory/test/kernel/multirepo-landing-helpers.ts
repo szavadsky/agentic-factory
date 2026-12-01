@@ -6,6 +6,7 @@ import path from "node:path";
 import yaml from "yaml";
 import { commitAll } from "../../src/core/git/commit.js";
 import { Repo } from "../../src/core/git/repo.js";
+import type { FakeHarness } from "../../src/harness/fake/index.js";
 import {
   loadConfigs,
   resolveGoalRepos,
@@ -86,8 +87,14 @@ export function makeWorkspace(
     describe?: string;
   }[],
   setup: string[] = [],
+  options: { process?: Record<string, unknown> } = {},
 ): Workspace {
-  const { repo: app, goal } = setupFlowRepo({ goal: "multi", gates, setup });
+  const { repo: app, goal } = setupFlowRepo({
+    goal: "multi",
+    gates,
+    setup,
+    ...(options.process ? { process: options.process } : {}),
+  });
   const siblings = Array.from({ length: projectsCount - 1 }, () =>
     createTmpRepo({ dir: makeTmp("sibling-") }),
   );
@@ -109,6 +116,7 @@ export function makeWorkspace(
 export async function makeRepoSetRuntime(
   projects: readonly TmpRepo[],
   goal: string,
+  harnesses: Record<string, FakeHarness> = {},
 ): Promise<KernelRuntime> {
   const app = projects[0]!;
   const configs = loadConfigs(app.dir);
@@ -137,7 +145,7 @@ export async function makeRepoSetRuntime(
     repos,
     repoPaths,
     store,
-    harnesses: new Map(),
+    harnesses: new Map(Object.entries(harnesses)),
     prompts: loadPrompts(configs.process, app.dir, {
       aliases: configs.run.aliases,
       run: configs.run,
@@ -146,6 +154,13 @@ export async function makeRepoSetRuntime(
     exhaustedPools: new Map(),
     failedTiers: new Set(),
     infraHandling: await loadInfraHandling(paths.recordsDir),
+    // Hermetic prices: the repo-local cache, never the network.
+    priceSource: {
+      cachePath: path.join(app.dir, ".factory/price-cache.json"),
+      fetchModels: async () => {
+        throw new Error("price fetch disabled in tests");
+      },
+    },
   };
   await prepareIntegrationCheckout(runtime);
   return runtime;
