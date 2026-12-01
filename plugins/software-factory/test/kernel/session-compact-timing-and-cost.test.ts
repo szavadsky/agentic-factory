@@ -16,6 +16,7 @@ import {
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 /** Implement, get `changes`, fix, get `approve`: the resume path of a fix round. */
 function scriptFixRound(harness: FakeHarness): void {
@@ -92,7 +93,7 @@ async function resumesReviewsWhileImplementPart2(
     scriptFixRound(harness);
     const runtime = await makeRuntime(repo, goal, { fake: harness });
     await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-    await runDispatch(runtime, { iteration: 1 });
+    await runDispatch(runtime, { ...noBound, iteration: 1 });
 
     const records = await runtime.store.listRecords();
     const implement = records
@@ -144,7 +145,7 @@ async function compactsResumedSessionAtEndRecordsPart1(
 
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-  await runDispatch(runtime, { iteration: 1 });
+  await runDispatch(runtime, { ...noBound, iteration: 1 });
 
   const records = await runtime.store.listRecords();
   const implement = records
@@ -244,7 +245,7 @@ function registerReviewSessionResumePart1(): void {
       scriptFixRound(harness);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       const records = await runtime.store.listRecords();
       const impl = records
@@ -320,7 +321,7 @@ function registerReviewSessionResumePart2(): void {
         return fakeTurnResult(req);
       });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       expect(fake.calls).toHaveLength(5);
       expect(other.calls).toHaveLength(1);
@@ -353,7 +354,7 @@ function registerReviewSessionResumePart3(): void {
       scriptFixRound(harness);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       expect(harness.calls[5]!.session).toBeUndefined();
       const review = (await runtime.store.listRecords())
@@ -386,7 +387,7 @@ function registerReviewSessionResumePart4(): void {
         fake: { compaction: { enabled: true, reviewIterations: [2] } },
       };
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       const review = (await runtime.store.listRecords())
         .filter((r) => r.slug === "task" && r.step === "review")

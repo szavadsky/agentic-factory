@@ -58,9 +58,9 @@ export interface DispatchOptions {
   launchSeqAfter?: number;
   /**
    * The launch's architect-iteration bound: a parallel consult spends one unit
-   * when it starts. Absent outside a launch, where nothing bounds it.
+   * when it starts.
    */
-  consultBound?: { hasUnit: () => boolean; spend: () => void };
+  consultBound: { hasUnit: () => boolean; spend: () => void };
   /**
    * The inbox watch's timer cadence, in milliseconds; defaults to
    * `STEER_WATCH_TICK_MS`. Its stable window is the run's

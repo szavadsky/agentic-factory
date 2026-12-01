@@ -11,7 +11,7 @@ import type {
 } from "./dispatch-types.js";
 import { readHolds } from "./mailbox.js";
 import type { PriceTable } from "./pricing.js";
-import { pricedRecord } from "./pricing.js";
+import { compactSpend, pricedRecord } from "./pricing.js";
 import { syncSeparateHolds } from "./separate-hold.js";
 import {
   DEFAULT_HIERARCHY_DEPTH,
@@ -52,6 +52,16 @@ export function setEpicDrain(
   if (!state.epicDrains.has(epic)) state.epicDrains.set(epic, cause);
 }
 
+/**
+ * Lifts one epic's drain after its consult and scoped PM finished: clears the
+ * drain and the single-flight mark together, so a later drain of the same epic
+ * is consulted again instead of dropped.
+ */
+export function liftEpicDrain(state: DispatchState, epic: string): void {
+  state.epicDrains.delete(epic);
+  state.epicConsultsInFlight.delete(epic);
+}
+
 /** The iteration's epic drains in name order, for the result and the boundary pack. */
 export function drainsOf(state: DispatchState): DrainedEpic[] {
   return [...state.epicDrains.entries()]
@@ -89,7 +99,9 @@ export function iterationStart(
  * through `pricedRecord`, the same call metrics and digest make, so a retried
  * or fallen-back turn counts each reported attempt exactly once. A turn whose
  * cost is unknown adds $0 — the brake treats it as free because it has nothing
- * better to go on, and the summary reports how many turns were blind.
+ * better to go on, and the summary reports how many turns were blind. A
+ * non-agent record's compaction spend (the abort-path `architect-compact`)
+ * counts too.
  */
 export function iterationSpend(
   records: StepRecord[],
@@ -99,9 +111,11 @@ export function iterationSpend(
 ): number {
   let usd = 0;
   for (const rec of records) {
-    if (rec.iteration !== iteration || rec.actor !== "agent" || !rec.endedAt)
-      continue;
-    const cost = pricedRecord(rec, prices, priceIds).usage.costUsd;
+    if (rec.iteration !== iteration || !rec.endedAt) continue;
+    const cost =
+      rec.actor === "agent"
+        ? pricedRecord(rec, prices, priceIds).usage.costUsd
+        : compactSpend(rec, prices, priceIds)?.cost;
     if (cost !== undefined) usd += cost;
   }
   return usd;

@@ -19,6 +19,7 @@ import {
   writeHold,
   writePlan,
 } from "./steer-holds-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 function registerMidRunSteerHoldsPart6(): void {
   it("an urgent steer drains dispatch, leaves the steer for the next consult, and lets in-flight work finish", async () => {
@@ -43,7 +44,10 @@ function registerMidRunSteerHoldsPart6(): void {
       harness.script(implementer("gamma.txt"));
       harness.script(approver("gamma is correct"));
 
-      const dispatched = await runDispatch(runtime, { iteration: 1 });
+      const dispatched = await runDispatch(runtime, {
+        ...noBound,
+        iteration: 1,
+      });
       expect(dispatched.reason).toBe("drained");
       expect(dispatched.cause).toEqual(cause("steer: s1 marked urgent"));
 
@@ -95,7 +99,10 @@ function registerMidRunSteerHoldsPart7(): void {
       harness.script(implementer("gamma.txt"));
       harness.script(approver("gamma is correct"));
 
-      const dispatched = await runDispatch(runtime, { iteration: 1 });
+      const dispatched = await runDispatch(runtime, {
+        ...noBound,
+        iteration: 1,
+      });
       expect(dispatched.reason).toBe("drained");
       expect(causeText(dispatched.cause)).toContain(
         "budget: iteration USD limit $5.0000 reached",
@@ -141,6 +148,7 @@ function registerMidRunSteerHoldsPart8(): void {
       harness.script(approver("alpha is correct"));
 
       const dispatched = await runDispatch(runtime, {
+        ...noBound,
         iteration: 1,
         seenSteers: [],
       });

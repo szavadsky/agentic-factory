@@ -22,6 +22,7 @@ import {
 } from "./s2-helpers.js";
 import { Semaphores } from "../../src/core/semaphores.js";
 import type { GateConfig, KernelRuntime } from "../../src/kernel/types.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 const SHARED = "shared";
 
@@ -99,7 +100,7 @@ function registerOneNamePerTurn(): void {
       );
       await writeTask(runtime, task("probe", { type: "fact-finder" }));
 
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       // The step, the subscription and the harness all name `shared`; the
       // turn takes one count, not three, or max 1 would have blocked it.
@@ -145,7 +146,7 @@ function registerDistinctSourcesPerTurn(): void {
       );
       await writeTask(runtime, task("probe", { type: "fact-finder" }));
 
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       expect(heldDuringTurn).toEqual([
         {
@@ -259,7 +260,7 @@ function registerFallbackTier(): void {
         });
         await writeTask(runtime, task("probe", { type: "fact-finder" }));
 
-        await runDispatch(runtime, { iteration: 1 });
+        await runDispatch(runtime, { ...noBound, iteration: 1 });
 
         expect(primary.calls).toHaveLength(0);
         expect(fallback.calls).toHaveLength(1);

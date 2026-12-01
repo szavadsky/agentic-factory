@@ -31,6 +31,7 @@ import {
   writeHold,
   writePlan,
 } from "./steer-holds-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 async function ignoresMalformedHoldSteerTurnPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
@@ -86,6 +87,7 @@ async function ignoresMalformedHoldSteerTurnPart2(
 ) {
   const { runtime } = scope;
   const dispatched = await runDispatch(runtime, {
+    ...noBound,
     iteration: 1,
     seenSteers: [],
   });
@@ -159,6 +161,7 @@ async function expiresHoldNamesOwnSteerSSpikePart1(
   // The i5 deadlock: dispatch can start nothing, because the spike is held
   // by the steer that is waiting for that spike.
   const blocked = await runDispatch(runtime, {
+    ...noBound,
     iteration: 1,
     seenSteers: ["no-outcome-forensics"],
   });
@@ -227,6 +230,7 @@ async function expiresHoldNamesOwnSteerSSpikePart3(
   harness.script(approver("finding is solid"));
 
   const dispatched = await runDispatch(runtime, {
+    ...noBound,
     iteration: 1,
     seenSteers: boundary.seenSteers,
   });

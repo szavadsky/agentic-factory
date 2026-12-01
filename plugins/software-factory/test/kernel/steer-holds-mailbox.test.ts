@@ -18,6 +18,7 @@ import {
   tasks,
   writePlan,
 } from "./steer-holds-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 async function runGrowingSteerFirstPass(
   runtime: Awaited<ReturnType<typeof makeRuntime>>,
@@ -46,7 +47,11 @@ async function runGrowingSteerFirstPass(
 
     let first: DispatchResult;
     try {
-      first = await runDispatch(runtime, { iteration: 1, seenSteers: [] });
+      first = await runDispatch(runtime, {
+        ...noBound,
+        iteration: 1,
+        seenSteers: [],
+      });
     } finally {
       clearInterval(writer);
     }
@@ -81,6 +86,7 @@ async function runSettledSteerSecondPass(
   });
 
   const second = await runDispatch(runtime, {
+    ...noBound,
     iteration: 2,
     seenSteers: [],
   });
@@ -144,6 +150,7 @@ function registerMidRunSteerHoldsPart2(): void {
       harness.script(approver("gamma is correct"));
 
       const dispatched = await runDispatch(runtime, {
+        ...noBound,
         iteration: 1,
         seenSteers: [],
       });

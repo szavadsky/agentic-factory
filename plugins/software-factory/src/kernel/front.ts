@@ -1,21 +1,30 @@
-import { runAgentTurn } from "./agent.js";
 import type { SessionRef } from "../harness/types.js";
+import { runAgentTurn } from "./agent.js";
 import { formatStop } from "./cause.js";
-import { hasStopFile } from "./launch-bounds.js";
 import {
   type FrontClass,
   FrontClassError,
   frontTarget,
   readFrontClass,
 } from "./flow-context.js";
-import { attachInfraToPack, gateCommandsText, InfraError } from "./infra.js";
 import {
-  CODE_MAP_FILE,
-  type IngestionResult,
-  runIngestionSteps,
-} from "./ingestion.js";
+  frontPackPath,
+  ingestionStop,
+  runStepsAfterFront,
+} from "./front-steps.js";
+import {
+  asksTypeFollowUp,
+  developmentTypes,
+  FRONT_TRIVIAL_FLOW,
+  frontTypeTurn,
+  strandedFrontSession,
+} from "./front-type.js";
+import type { FrontResult } from "./front-types.js";
+import { gateCommandsText, InfraError } from "./infra.js";
+import { CODE_MAP_FILE, runIngestionSteps } from "./ingestion.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import { triageIntentSlugs } from "./intent.js";
+import { hasStopFile } from "./launch-bounds.js";
 import { scanInbox } from "./mailbox.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
 import {
@@ -30,14 +39,7 @@ import type {
   TaskFile,
   TaskTypeDefinition,
 } from "./types.js";
-import {
-  asksTypeFollowUp,
-  developmentTypes,
-  FRONT_TRIVIAL_FLOW,
-  frontTypeTurn,
-  strandedFrontSession,
-} from "./front-type.js";
-import type { FrontResult } from "./front-types.js";
+
 export type { FrontResult } from "./front-types.js";
 
 interface FrontRunOptions {
@@ -233,10 +235,7 @@ async function frontTurnVars(
   runtime: KernelRuntime,
   opts: FrontRunOptions,
 ): Promise<Record<string, string>> {
-  const packPath = await runtime.store.localPath({
-    area: "iterations",
-    rel: `${opts.iteration}/context-pack.md`,
-  });
+  const packPath = await frontPackPath(runtime, opts.iteration);
   const codeMapPath = await runtime.store.localPath({
     area: "goal",
     rel: CODE_MAP_FILE,
@@ -304,15 +303,6 @@ function frontTurnFailure(
   return undefined;
 }
 
-/** A step's stop: a blocked step needs the user; anything else is infra. */
-function ingestionStop(failed: IngestionResult): FrontResult {
-  return {
-    action: failed.blocked ? "blocked" : "infra",
-    cause: failed.cause,
-    step: failed.step,
-  };
-}
-
 /**
  * The front's bigger-goal slug triage: one intent turn adds the annotations
  * that key the architect's delivery status. A triage that did not deliver is the
@@ -362,8 +352,7 @@ async function recoverStrandedTypeFollowUp(
   opts: FrontRunOptions,
   existing: FrontClass,
 ): Promise<FrontResult | undefined> {
-  if (existing.class !== "task" || !existing.slug || !asksTypeFollowUp(runtime))
-    return undefined;
+  if (existing.class !== "task" || !existing.slug) return undefined;
   if ((await runtime.store.tasks.texts()).has(existing.slug)) return undefined;
   return await runTypeFollowUp(
     runtime,
@@ -395,9 +384,8 @@ async function resumeClassified(
   }
   const stranded = await recoverStrandedTypeFollowUp(runtime, opts, existing);
   if (stranded) return stranded;
-  const resumed = await runIngestionSteps(runtime, opts.iteration, true);
-  if (hasStopFile(runtime)) return { action: "stop-file" };
-  if (resumed.cause) return ingestionStop(resumed);
+  const stop = await runStepsAfterFront(runtime, opts.iteration);
+  if (stop) return stop;
   return await resultFor(runtime, existing, {
     ran: false,
     iteration: opts.iteration,
@@ -445,12 +433,8 @@ async function classifyFront(
     );
     if (stop) return stop;
   }
-  const after = await runIngestionSteps(runtime, opts.iteration, true);
-  if (hasStopFile(runtime)) return { action: "stop-file" };
-  if (after.cause) return ingestionStop(after);
-  // The infra step runs after the front in the shipped sequence: put the gates
-  // and their observed status into the pack the architect reads next.
-  await attachInfraToPack(runtime, vars.pack_path!);
+  const after = await runStepsAfterFront(runtime, opts.iteration);
+  if (after) return after;
   return await resultFor(runtime, cls, {
     ran: true,
     iteration: opts.iteration,

@@ -11,7 +11,7 @@ import type { KernelRuntime, TaskTypeDefinition } from "./types.js";
  */
 export const FRONT_TRIVIAL_FLOW = "just-implement";
 
-/** The follow-up prompt a task-class front gets when several development types are configured: it writes the task file whose type the classifier did not choose. */
+/** The follow-up prompt that writes a task-class front's task file: asked on fresh classification when several development types are configured, and on recovery of a stranded task class with no task file whatever the type count. */
 export const FRONT_TYPE_PROMPT = "front-type";
 
 /** The configured development types, in config order. */

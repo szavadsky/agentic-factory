@@ -26,6 +26,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 const GATED_POOL = "gated-pool";
 
@@ -151,7 +152,8 @@ async function dispatchConflict(
   for (const [slug, scope] of Object.entries(scopes))
     await runTaskSteps(runtime, task(slug, { scope }));
   landIntegrationChange(repo, checkout);
-  const reason = (await runDispatch(runtime, { iteration: 1 })).reason;
+  const reason = (await runDispatch(runtime, { ...noBound, iteration: 1 }))
+    .reason;
   return { runtime, repo, reason };
 }
 

@@ -17,6 +17,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 async function landsNoChangeFirstTurnCarryingKeptPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
@@ -35,7 +36,7 @@ async function landsNoChangeFirstTurnCarryingKeptPart1(
   scriptStallLeave(harness, ["alpha"]);
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
-  await runDispatch(runtime, { iteration: 1 });
+  await runDispatch(runtime, { ...noBound, iteration: 1 });
 
   harness.script((req, ctx) => {
     ctx.writeOutcome(
@@ -51,7 +52,7 @@ async function landsNoChangeFirstTurnCarryingKeptPart1(
       scope: ["alpha.txt"],
     }),
   );
-  const result = await runDispatch(runtime, { iteration: 2 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 2 });
   expect(result.reason).toBe("boundary");
 
   const records = await runtime.store.listRecords();
@@ -107,7 +108,7 @@ async function carriesEmptyGateFixReviewWhenPart1(
 
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("boundary");
 
   const records = await runtime.store.listRecords();
@@ -157,7 +158,7 @@ async function landsNoChangeFirstTurnCarryingKeptPart1_1(
   scriptStallLeave(harness, ["alpha"]);
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
-  await runDispatch(runtime, { iteration: 1 });
+  await runDispatch(runtime, { ...noBound, iteration: 1 });
 
   let sawAlpha = false;
   harness.script((req, ctx) => {
@@ -175,7 +176,7 @@ async function landsNoChangeFirstTurnCarryingKeptPart1_1(
     runtime,
     task("beta", { base: "alpha", scope: ["alpha.txt"] }),
   );
-  const result = await runDispatch(runtime, { iteration: 2 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 2 });
   expect(result.reason).toBe("boundary");
   expect(sawAlpha).toBe(true);
 
@@ -239,7 +240,7 @@ function registerEmptyDiffPart1(): void {
 
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
 
       const records = await runtime.store.listRecords();
@@ -356,7 +357,7 @@ function registerEmptyDiffPart3(): void {
         runtime,
         task("probe", { kind: "spike", flow: "spike", scope: ["finding.md"] }),
       );
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
 
       const records = await runtime.store.listRecords();

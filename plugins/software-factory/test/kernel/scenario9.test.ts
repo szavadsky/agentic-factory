@@ -15,6 +15,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { formatCause } from "../../src/kernel/cause.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 describe("KERNEL0 scenario 9 — no progress over the item history", () => {
   it("routes an A, B, A sequence that only a history comparison catches to the decider", async () => {
@@ -70,7 +71,7 @@ async function parksBSequenceOnlyHistoryPart1(
 
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("boundary");
 
   const records = await runtime.store.listRecords();

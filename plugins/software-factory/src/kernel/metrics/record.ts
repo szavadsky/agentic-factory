@@ -52,6 +52,7 @@ export const DEFAULT_ROLE_BY_STEP: Record<string, string> = {
   implement: "implementer",
   qa: "qa",
   review: "reviewer",
+  "architect-compact": "architect",
 };
 
 /** The step's current configured flow role, built-in map role, or its step id. */

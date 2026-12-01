@@ -16,6 +16,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 /**
  * Two parallel productive steps joining into one reviewer. Step ids are single
@@ -141,7 +142,10 @@ function runParallelMergedTest(): void {
   it("runs two parallel steps joining into a reviewer", async () => {
     const scope = await runParallelPart1();
     try {
-      const result = await runDispatch(scope.runtime, { iteration: 1 });
+      const result = await runDispatch(scope.runtime, {
+        ...noBound,
+        iteration: 1,
+      });
       expect(result.reason).toBe("boundary");
       await assertParallelMerged(scope.runtime, scope.repo);
     } finally {

@@ -14,6 +14,7 @@ import { workCalls } from "./fake-defaults.js";
 import {
   classifyOnlyFront,
   recordsOf,
+  singleTypeGoal,
   twoTypeGoal,
   typedFollowUpFront,
   typedTask,
@@ -29,6 +30,8 @@ describe("front stranded type recovery", () => {
   registerStrandedNoTask();
 
   registerStrandedTypeRepair();
+
+  registerStrandedSingleType();
 });
 
 function registerStrandedRecovery(): void {
@@ -182,6 +185,64 @@ function registerStrandedTypeRepair(): void {
       ]);
       expect((await stateOf(goal.goalDir)).tasks.feat!.status).toBe("merged");
       expect(workCalls(harness)).toHaveLength(3);
+    } finally {
+      cleanup(goal);
+    }
+  }, 90_000);
+}
+
+function registerStrandedSingleType(): void {
+  it("recovers a stranded single-type front de novo without manual class removal", async () => {
+    const goal = singleTypeGoal();
+    try {
+      writePack(goal);
+      writeClass(goal, "class: task\nslug: feat\n");
+      const harness = new FakeHarness({ id: "fake" });
+      harness.script((req, ctx) => {
+        expect(req.session).toBeUndefined();
+        expect(req.prompt).toContain("`feature` for task");
+        writeTask(goal.goalDir, typedTask("feat", "feat.txt", "feature"));
+        ctx.writeOutcome(outcome({ summary: "typed the task" }));
+        return fakeTurnResult(req);
+      });
+      harness.script(implementerTurn("feat.txt"));
+      await expectLaunch(0, goal.repo, harness, 3);
+
+      const front = (await recordsOf(goal)).filter((r) => r.step === "front");
+      expect(front).toHaveLength(1);
+      expect((await stateOf(goal.goalDir)).tasks.feat!.status).toBe("merged");
+      expect(workCalls(harness)).toHaveLength(2);
+    } finally {
+      cleanup(goal);
+    }
+  }, 90_000);
+
+  it("recovers a stranded single-type front on the resumed front session", async () => {
+    const goal = singleTypeGoal();
+    try {
+      const killed = new FakeHarness({ id: "fake" });
+      killed.script(classifyOnlyFront(goal));
+      await expectLaunch(1, goal.repo, killed, 1);
+      expect(fs.existsSync(path.join(goal.goalDir, "tasks/feat.md"))).toBe(
+        false,
+      );
+      const before = (await recordsOf(goal)).filter((r) => r.step === "front");
+
+      const harness = new FakeHarness({ id: "fake" });
+      harness.script((req, ctx) => {
+        expect(req.session?.id).toBe(before[0]!.session?.id);
+        expect(req.prompt).toContain("`feature` for task");
+        writeTask(goal.goalDir, typedTask("feat", "feat.txt", "feature"));
+        ctx.writeOutcome(outcome({ summary: "typed the task" }));
+        return fakeTurnResult(req);
+      });
+      harness.script(implementerTurn("feat.txt"));
+      await expectLaunch(0, goal.repo, harness, 3);
+
+      const front = (await recordsOf(goal)).filter((r) => r.step === "front");
+      expect(front).toHaveLength(2);
+      expect((await stateOf(goal.goalDir)).tasks.feat!.status).toBe("merged");
+      expect(workCalls(harness)).toHaveLength(2);
     } finally {
       cleanup(goal);
     }

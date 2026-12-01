@@ -4,6 +4,7 @@ import type { z } from "zod";
 import { knownDebtIds } from "./derive.js";
 import { issueText } from "./findings.js";
 import { DECIDE_STEP } from "./pending-signal.js";
+import { packPreparerOutcomeSchema } from "./pack-prep-outcome.js";
 import { qaReportOf } from "./qa.js";
 import {
   type ArchitectureFlow,
@@ -180,6 +181,26 @@ function architectureFlowStepFor(
     if (found) return found;
   }
   return undefined;
+}
+
+/**
+ * The schema an architecture-flow step's outcome is parsed with: the
+ * pack-preparer step adds `packFullSections`, every other step takes the kernel
+ * shape. The kernel turn and `factory validate` both choose through this.
+ */
+export function architectStepOutcomeSchema(
+  step: ArchitectureFlowStep,
+): z.ZodType<Outcome> {
+  return step.preparesPack ? packPreparerOutcomeSchema : outcomeSchema;
+}
+
+/** The same schema by step id, for a caller that holds the flows and not the step. */
+export function architectStepOutcomeSchemaFor(
+  stepId: string,
+  architectureFlows: readonly ArchitectureFlow[],
+): z.ZodType<Outcome> {
+  const step = architectureFlowStepFor(stepId, architectureFlows);
+  return step ? architectStepOutcomeSchema(step) : outcomeSchema;
 }
 
 /** A decision turn must decide. */

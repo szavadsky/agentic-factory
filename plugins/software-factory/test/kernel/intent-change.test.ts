@@ -35,6 +35,7 @@ import {
   writeHold,
   writePlan,
 } from "./steer-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 const BEFORE = "# Goal\n\nTest goal.\nDrop the export requirement.\n";
 const EXPORT = "# Goal\n\nTest goal.\nExport is in scope.\n";
@@ -129,7 +130,7 @@ async function dispatchWithIntentSteer(
   );
   harness.script(routeIntent(runtime));
   harness.script(approver("alpha is correct"));
-  return runDispatch(runtime, { iteration: 1 });
+  return runDispatch(runtime, { ...noBound, iteration: 1 });
 }
 
 /** Waits for a condition while other fake turns keep the dispatch loop moving. */
@@ -358,7 +359,7 @@ async function doesNotBlameConcurrentTurn(): Promise<void> {
     fs.writeFileSync(intentPath(runtime), BEFORE, "utf8");
     scriptConcurrentTasks(harness, runtime);
 
-    const dispatched = await runDispatch(runtime, { iteration: 1 });
+    const dispatched = await runDispatch(runtime, { ...noBound, iteration: 1 });
     expect(dispatched.reason).toBe("boundary");
     expect(readIntent(runtime)).toBe(EXPORT);
     const state = await stateOf(runtime);

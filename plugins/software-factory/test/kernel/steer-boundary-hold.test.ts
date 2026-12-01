@@ -26,6 +26,7 @@ import {
   scriptTask,
   setupScope,
 } from "./steer-urgent-boundary-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 describe("boundary steers held unprocessed until the next consult", () => {
   it("holds a steer saying 'wait for the boundary' unprocessed through dispatch and boundary PM", async () => {
@@ -72,6 +73,7 @@ describe("boundary steers held unprocessed until the next consult", () => {
       scriptTask(harness, "beta");
 
       const dispatched = await runDispatch(runtime, {
+        ...noBound,
         iteration: 1,
         steerWatchTickMs: WATCH_TICK_MS,
       });
@@ -147,6 +149,7 @@ describe("boundary steers held unprocessed until the next consult", () => {
       scriptTask(harness, "beta");
 
       const dispatched = await runDispatch(runtime, {
+        ...noBound,
         iteration: 1,
         steerWatchTickMs: WATCH_TICK_MS,
       });
@@ -212,6 +215,7 @@ describe("boundary steers held unprocessed until the next consult", () => {
       scriptTask(harness, "beta");
 
       const dispatched = await runDispatch(runtime, {
+        ...noBound,
         iteration: 1,
         steerWatchTickMs: WATCH_TICK_MS,
       });

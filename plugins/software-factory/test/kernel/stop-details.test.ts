@@ -24,6 +24,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 /** The scrubbed one-line text a provider.no-route stop carries. */
 const NO_ROUTE = "provider.no-route Model unavailable: local-host/missing-free";
@@ -49,7 +50,7 @@ function registerInfraStopDetailsPart1(): void {
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
 
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("infra");
       expect(result.cause).toEqual({
         kind: "boundary",
@@ -82,7 +83,7 @@ function registerInfraStopDetailsPart2(): void {
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
 
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("infra");
       expect(result.cause).toEqual({ kind: "boundary", detail: "task: auth" });
     } finally {
@@ -106,7 +107,7 @@ function registerInfraStopDetailsPart3(): void {
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
 
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
       const state = derive(
         await runtime.store.listTasks(),

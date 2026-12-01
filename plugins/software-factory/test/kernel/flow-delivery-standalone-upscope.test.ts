@@ -16,6 +16,7 @@ import {
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 function writeClass(goalDir: string, text: string): void {
   fs.writeFileSync(path.join(goalDir, "class.yaml"), text, "utf8");
@@ -52,7 +53,7 @@ function registerStandaloneUpscopePart2(): void {
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       writeClass(goalDir, "class: task\nslug: solo\n");
       await writeTask(runtime, task("solo", { scope: ["task.txt"] }));
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
 
       const reviewerPrompt = prompts.at(-1) ?? "";
@@ -132,7 +133,7 @@ function registerStandaloneUpscopePart3(): void {
       );
       expect(vars.upscope_ask).toBe("");
 
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
 
       await expectPlannedUpscopeLanded(runtime, goalDir);
@@ -162,7 +163,7 @@ function registerStandaloneUpscopePart4(): void {
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("solo", { scope: ["task.txt"] }));
 
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
 
       const state = derive(
@@ -213,9 +214,9 @@ function registerStandaloneUpscopePart5(): void {
         "utf8",
       );
 
-      await expect(runDispatch(runtime, { iteration: 1 })).rejects.toThrow(
-        "class.yaml is invalid",
-      );
+      await expect(
+        runDispatch(runtime, { ...noBound, iteration: 1 }),
+      ).rejects.toThrow("class.yaml is invalid");
       expect(fs.readFileSync(path.join(goalDir, "class.yaml"), "utf8")).toBe(
         "class: nope\n",
       );
@@ -246,7 +247,7 @@ function registerStandaloneUpscopePart6(): void {
       writeClass(goalDir, "class: bigger\n");
       await writeTask(runtime, task("planned", { scope: ["task.txt"] }));
 
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
 
       const state = derive(
@@ -357,7 +358,7 @@ function registerReviewerlessUpscope(): void {
         ).upscope_ask,
       ).toContain(pack);
 
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
 
       const ask = prompt

@@ -23,6 +23,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 const ALIASES = {
   architect: { harness: "fake", model: "fake-architect" },
@@ -115,7 +116,7 @@ async function fallsBackBoundaryWhenPMRoutesPart2(
     "utf8",
   );
 
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("boundary");
   expect(fs.existsSync(path.join(runtime.store.tasksDir, "beta-2.md"))).toBe(
     false,

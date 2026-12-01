@@ -15,6 +15,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { formatCause } from "../../src/kernel/cause.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 describe("KERNEL0 scenario 8 — drain", () => {
   it("stops dispatching at the iteration turn limit, lets in-flight work finish and writes the summary", async () => {
@@ -38,7 +39,7 @@ describe("KERNEL0 scenario 8 — drain", () => {
       runtime.limits.iterationWallMs = 0;
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
 
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("drained");
       expect(causeText(result.cause)).toContain("wall limit");
       expect(harness.calls.length).toBe(0);
@@ -76,7 +77,7 @@ async function stopsDispatchingAtIterationTurnPart1(
   await writeTask(runtime, task("b", { scope: ["b.txt"] }));
   await writeTask(runtime, task("c", { scope: ["c.txt"] }));
 
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("drained");
   expect(causeText(result.cause)).toContain("turn limit 1");
   expect(harness.calls.length).toBe(3);

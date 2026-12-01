@@ -18,6 +18,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 const implementerVars = {
   task_path: "/g/tasks/a.md",
@@ -103,7 +104,7 @@ async function skipsExhaustedPoolRestDispatchPart1(
   await writeTask(runtime, task("alpha", { scope: ["alpha-area"] }));
   await writeTask(runtime, task("beta", { scope: ["beta-area"] }));
 
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("boundary");
   const state = derive(
     await runtime.store.listTasks(),
@@ -189,7 +190,7 @@ function registerAliasFallbackTiersPart10(): void {
       runtime.exhaustedPools.set("fake+fake-impl", { resetAt });
       await writeTask(runtime, task("alpha", { scope: ["alpha-area"] }));
 
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       expect(result.reason).toBe("infra");
       expect(result.taskTurnsStarted).toBe(0);

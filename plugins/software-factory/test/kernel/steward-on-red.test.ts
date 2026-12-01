@@ -30,6 +30,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 const stewardAliases = {
   architect: { harness: "fake", model: "fake-architect" },
@@ -171,9 +172,9 @@ async function redHeadRun(
     cwd: checkout,
   });
   const headTree = headTreeOf(repo, checkout);
-  expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
-    "boundary",
-  );
+  expect(
+    (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
+  ).toBe("boundary");
   return { runtime, prompts, headTree };
 }
 
@@ -235,9 +236,9 @@ function registerGreenWave(): void {
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("alpha", { scope: ["feature.txt"] }));
 
-      expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
-        "boundary",
-      );
+      expect(
+        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
+      ).toBe("boundary");
 
       const records = await runtime.store.listRecords();
       expect((await stateOf(runtime)).tasks.alpha!.status).toBe("merged");

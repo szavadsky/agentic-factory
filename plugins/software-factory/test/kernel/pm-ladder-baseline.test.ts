@@ -30,6 +30,7 @@ import {
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 /** The graph finding a task file raises when it names a dep nothing declares. */
 const baselineFinding = (slug: string, dep: string): string =>
@@ -274,7 +275,7 @@ function registerStallPMZeroMergeStallInTheRunningIterationPart1(): void {
       });
       scriptAlpha2Continuation(harness);
 
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
 
       const records = await runtime.store.listRecords();
@@ -313,7 +314,7 @@ function registerStallPMZeroMergeStallInTheRunningIterationPart2(): void {
         "direction is wrong; needs architect",
       );
 
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
       expect(pmCalls(harness)).toBe(1);
       const files = await runtime.store.listDir("tasks");

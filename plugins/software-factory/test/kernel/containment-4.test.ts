@@ -24,6 +24,7 @@ import {
   writeTask,
   whenTurn,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 /** A flow repo whose artifact store commits into the main checkout. */
 function sameRepoFlow(): ReturnType<typeof setupFlowRepo> {
@@ -268,7 +269,7 @@ function registerTaskInfraWriteParks(): void {
 
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       const records = await runtime.store.listRecords();
       const state = derive(

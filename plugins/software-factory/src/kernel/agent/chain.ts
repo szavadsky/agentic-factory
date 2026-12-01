@@ -9,7 +9,6 @@ import type {
   TurnResult,
   Usage,
 } from "../../harness/types.js";
-import { portable } from "../../harness/types.js";
 import { addUsage, zeroUsage } from "../../harness/usage.js";
 import { latchFailedTier, tierPoolKey } from "../flow-context.js";
 import { hasStopFile } from "../launch-bounds.js";
@@ -190,7 +189,7 @@ function goalCheckoutAddDirs(
     : undefined;
 }
 
-/** One tier runs one harness call; a session crosses only when portable. */
+/** One tier runs one harness call; the caller has already gated the session. */
 async function runChainTier(
   runtime: KernelRuntime,
   spec: AgentTurnSpec,
@@ -207,10 +206,7 @@ async function runChainTier(
     ...(tier.effort ? { effort: tier.effort } : {}),
     cwd: spec.cwd,
     prompt: ask,
-    ...(current &&
-    portable(current.harness, tier.harness.id, runtime.configs.run.portability)
-      ? { session: current }
-      : {}),
+    ...(current ? { session: current } : {}),
     outcomePath,
     ...(addDirs ? { addDirs } : {}),
     records: {
@@ -324,7 +320,7 @@ async function retryRefusedResume(
 ): Promise<TurnResult> {
   if (
     refused.stop.kind !== "refusal" ||
-    !resumableOn(runtime, tier, resumed) ||
+    !(await resumableOn(runtime, tier, resumed)) ||
     hasStopFile(runtime)
   )
     return refused;
@@ -397,7 +393,7 @@ export async function callChain(
       spec.target.tiers,
       index,
       current,
-      result,
+      previousRefused,
     );
     if (latched === "park") break;
     if (latched === "skip") {
@@ -443,7 +439,7 @@ export async function callChain(
       state,
       result,
     );
-    priorSession = priorAfterRefusal(
+    priorSession = await priorAfterRefusal(
       runtime,
       tier,
       resumed,

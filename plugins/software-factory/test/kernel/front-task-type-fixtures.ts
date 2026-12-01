@@ -49,6 +49,28 @@ export const TWO_TYPE_PROCESS = [
   "",
 ].join("\n");
 
+/** A process layer with one development type for the task class. */
+export const SINGLE_TYPE_PROCESS = [
+  "flows:",
+  "  feature:",
+  "    steps:",
+  "      - id: implement",
+  "        prompt: implementer",
+  "        alias: implementer",
+  ...SPIKE_ONLY_DEFAULTS,
+  "  feature:",
+  "    flow: feature",
+  "    kind: development",
+  "    schema: outcome",
+  "    group: delivery",
+  "    useWhen: a feature-sized change that ships after one implement turn",
+  "",
+].join("\n");
+
+export function singleTypeGoal(): E2EGoal {
+  return makeGoal({ classYaml: null, processYaml: SINGLE_TYPE_PROCESS });
+}
+
 export function twoTypeGoal(): E2EGoal {
   return makeGoal({ classYaml: null, processYaml: TWO_TYPE_PROCESS });
 }

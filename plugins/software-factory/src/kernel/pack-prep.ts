@@ -1,30 +1,14 @@
-import { z } from "zod";
 import { runAgentTurn } from "./agent.js";
-import { packSectionSchema } from "./context-pack/sections.js";
 import type { PackSection } from "./context-pack/types.js";
 import { boundaryTarget } from "./flow-context.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
 import { outcomeExampleVar } from "./outcome-example.js";
+import { packPreparerOutcomeSchema } from "./pack-prep-outcome.js";
 import type { PackPreparerReport } from "./pack-prep-types.js";
 import type { KernelRuntime, Outcome } from "./types.js";
-import { outcomeSchema } from "./types.js";
 
 /** Agent step of the pack-preparer boundary turn; slug-less, outside task turn counts. */
 export const PACK_PREP_STEP = "packprep";
-
-/**
- * The pack-preparer's outcome: the kernel shape plus the sections to paste in
- * full. Every other section renders as a one-line summary and a pointer; the
- * turn writes no pack.
- */
-export const packPreparerOutcomeSchema = outcomeSchema.extend({
-  packFullSections: z
-    .array(packSectionSchema)
-    .optional()
-    .describe(
-      "sections to paste in full this iteration; every section you omit renders as a one-line summary plus a pointer to the data file",
-    ),
-});
 
 /** The `outcome_schema` example for a pack-preparer turn, including its `packFullSections`. */
 export function packPreparerOutcomeSchemaVar(): string {

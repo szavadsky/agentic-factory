@@ -14,6 +14,7 @@ import {
   outcome,
   setupFlowRepo,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 describe("script-step recovery", () => {
   recoveryRerunsChecksTest();
@@ -50,7 +51,7 @@ function recoveryRerunsChecksTest(): void {
         },
       );
 
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
 
       const records = await runtime.store.listRecords();

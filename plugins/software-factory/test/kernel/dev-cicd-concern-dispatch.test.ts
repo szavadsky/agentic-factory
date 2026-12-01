@@ -11,7 +11,7 @@ import { DEV_PIPELINE_STEP } from "../../src/kernel/dev-cicd-types.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { spikeReportPath } from "../../src/kernel/spike-report.js";
 import { taskWorktreePath } from "../../src/kernel/worktree/names.js";
-import { cause, task } from "./helpers.js";
+import { cause, noBound, task } from "./helpers.js";
 import {
   deferred,
   handleStandardTaskStep,
@@ -76,7 +76,7 @@ describe("dev CI/CD concern dispatch ordering", () => {
       { fallback: true },
     );
 
-    const res = await runDispatch(runtime, { iteration: 1 });
+    const res = await runDispatch(runtime, { ...noBound, iteration: 1 });
     expect(res.reason).toBe("boundary");
 
     const records = await runtime.store.listRecords();
@@ -167,7 +167,7 @@ describe("dev CI/CD concern architect and failure dispatch", () => {
       { fallback: true },
     );
 
-    const res = await runDispatch(runtime, { iteration: 1 });
+    const res = await runDispatch(runtime, { ...noBound, iteration: 1 });
     await spikeHoldingSlot.promise;
 
     expect(res.reason).toBe("boundary");
@@ -239,7 +239,7 @@ describe("dev CI/CD concern architect and failure dispatch", () => {
       { fallback: true },
     );
 
-    const res = await runDispatch(runtime, { iteration: 1 });
+    const res = await runDispatch(runtime, { ...noBound, iteration: 1 });
     expect(res.reason).toBe("boundary");
     expect(res.cause?.detail).toContain("open CI/CD concern (failing)");
     expect(dev2Started).toBe(false);
@@ -262,7 +262,7 @@ describe("dev CI/CD concern architect and failure dispatch", () => {
       });
       await writeTask(runtime, task("dev-1"));
 
-      const res = await runDispatch(runtime, { iteration: 1 });
+      const res = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(res.reason).toBe("infra");
       expect(res.cause?.detail).toContain("repo.devPipeline is not configured");
       const records = await runtime.store.listRecords();
@@ -321,7 +321,7 @@ describe("dev CI/CD concern kernel flaky recovery", () => {
       { fallback: true },
     );
 
-    const res = await runDispatch(runtime, { iteration: 1 });
+    const res = await runDispatch(runtime, { ...noBound, iteration: 1 });
 
     expect(res.reason).not.toBe("infra");
     const worktree = taskWorktreePath(runtime, "dev-1");
@@ -409,7 +409,7 @@ describe("dev CI/CD concern kernel flaky recovery", () => {
       { fallback: true },
     );
 
-    const res = await runDispatch(runtime, { iteration: 1 });
+    const res = await runDispatch(runtime, { ...noBound, iteration: 1 });
 
     expect(res.reason).not.toBe("infra");
     const worktree = taskWorktreePath(runtime, "dev-1");
@@ -468,7 +468,7 @@ describe("dev CI/CD concern kernel flaky recovery", () => {
       { fallback: true },
     );
 
-    const res = await runDispatch(runtime, { iteration: 1 });
+    const res = await runDispatch(runtime, { ...noBound, iteration: 1 });
 
     expect(res.reason).not.toBe("infra");
     const worktree = taskWorktreePath(runtime, "dev-1");

@@ -16,6 +16,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 /** The development flow with one adjudicator step after its review. */
 function adjudicatedFlow(mode: "last" | "all", changeRequests = 2) {
@@ -191,9 +192,9 @@ async function parksRejectingAdjudicatorKeepsPart1(
 
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-  expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
-    "boundary",
-  );
+  expect(
+    (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
+  ).toBe("boundary");
 
   const records = await runtime.store.listRecords();
   expect(agentRecords(records).map((r) => `${r.step} r${r.round}`)).toEqual([
@@ -298,9 +299,9 @@ async function adjudicatesOnlyLastChangeBearingPart2(
 
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-  expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
-    "boundary",
-  );
+  expect(
+    (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
+  ).toBe("boundary");
 
   const records = await runtime.store.listRecords();
   expect(agentRecords(records).map((r) => `${r.step} r${r.round}`)).toEqual([
@@ -406,9 +407,9 @@ async function neverHandsDiscardedFindingPart2(
 
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-  expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
-    "boundary",
-  );
+  expect(
+    (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
+  ).toBe("boundary");
 
   const records = await runtime.store.listRecords();
 

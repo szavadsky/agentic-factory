@@ -37,8 +37,8 @@ import { repairFields } from "./flow-context-targets.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import { hasStopFile } from "./launch-bounds.js";
 import { formatSteers } from "./mailbox.js";
-import { stepExpectation } from "./outcome.js";
-import { packFullSectionsOf, packPreparerOutcomeSchema } from "./pack-prep.js";
+import { architectStepOutcomeSchema, stepExpectation } from "./outcome.js";
+import { packFullSectionsOf } from "./pack-prep.js";
 import { loadPriceTable } from "./openrouter.js";
 import { pricedUsage } from "./pricing.js";
 import { scriptMeta } from "./record.js";
@@ -300,12 +300,8 @@ async function runCustomStep(
         },
         vars: customStepVars(context),
         expectation: stepExpectation(step),
-        ...(preparesPack
-          ? {
-              outcomeSchema: packPreparerOutcomeSchema,
-              exampleFields: ["packFullSections"],
-            }
-          : {}),
+        outcomeSchema: architectStepOutcomeSchema(step),
+        ...(preparesPack ? { exampleFields: ["packFullSections"] } : {}),
       }),
   );
   const stop = result.record.stop;

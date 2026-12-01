@@ -183,7 +183,7 @@ pm:
   steps: [{ id: derive }]        # exactly one derive; any other id runs one agent turn
 hierarchy:
   depth: 2                       # the default: the plan.md epic register is live; 1 opts out to one architect
-  allowParallelArchitectFlows: false  # accepted, inert until epic drains are written; read only at depth 2
+  allowParallelArchitectFlows: false  # live at depth 2: an epic's drain lets other epics keep dispatching; each consult spends limits.iterations
   subarchitect: { prompt: subarchitect, repairPrompt: architect-repair, deliverable: "epic plan edit or stop decision" }
 ```
 
@@ -244,8 +244,20 @@ hierarchy:
 - `hierarchy.depth` is 2 (the default: one subarchitect per epic, with the live
   `plan.md` register) or 1 (the opt-out: a single architect); `subarchitect` names the per-epic
   turn. `allowParallelArchitectFlows` (default false) is read only at depth 2
-  and is accepted but inert until the epic-drain writer lands: on or off, every
-  architect involvement drains the whole goal. See
+  and is live. Off, every architect involvement drains the whole goal. On, an
+  epic-attributed urgent steer, or an epic whose plan checker spent
+  `planCheckRounds`, drains only that epic: its tasks stop starting while the
+  other epics keep dispatching, and at wave end a `subarchitect` consult runs
+  for it, followed by that epic's scoped PM derive. When both finish, the
+  epic's drain lifts in the same wave and its new tasks dispatch before the
+  goal boundary; a failed consult or PM leaves the epic drained until the goal
+  boundary, and a later drain of the same epic consults again. Goal-wide causes
+  (a goal-wide urgent steer, a red goal head, a cross-epic conflict, an open
+  CI/CD concern, a goal plan-check finding) still drain the whole goal. Every
+  consult spends one unit of `limits.iterations`, the bound the goal
+  iterations spend: with the flag on and the default `iterations: 1`, the
+  running iteration holds the only unit, so no consult runs and drained epics
+  wait for the goal boundary. Raise `limits.iterations` to allow consults. See
   [kernel.md](kernel.md#hierarchy) for the boundary passes.
 - `ingestion` names the goal-start sequence: `branch` first, exactly one
   `front`, then configured agent steps such as the shipped `infra` (gate
@@ -363,7 +375,10 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   server, because a YAML server would parse a task's Markdown body as a second
   document. Harnesses without an LSP surface (opencode, pi, codex) ignore the
   flag and keep the validation command.
-- `limits`: `iterations` (default 1), `overallSemaphore`, `planCheckRounds` (default 2),
+- `limits`: `iterations` (default 1; the launch's architect-iteration bound, which
+  every parallel epic consult spends a unit of beside the goal iterations when
+  `allowParallelArchitectFlows` is on, so the default of 1 leaves no unit for a
+  consult and a spent bound starts none), `overallSemaphore`, `planCheckRounds` (default 2),
   `resumeAttempts`, `parkAmends`, `turns`, `wallMinutes`, `usd`,
   `iterationUsd`, `subscriptionUse`, `turnMinutes`, `iterationMinutes`,
   `infraRetrySeconds`, `steerDebounceSeconds`, `minTmpFreeBytes`. `onInfra`

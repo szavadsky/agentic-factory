@@ -25,6 +25,7 @@ import {
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 describe("dev CI/CD concern flaky declared tests gate", () => {
   const reposToClean: ReturnType<typeof setupFlowRepo>["repo"][] = [];
@@ -104,7 +105,7 @@ describe("dev CI/CD concern flaky declared tests gate", () => {
       { fallback: true },
     );
 
-    const res = await runDispatch(runtime, { iteration: 1 });
+    const res = await runDispatch(runtime, { ...noBound, iteration: 1 });
 
     expect(res.reason).not.toBe("infra");
     expect(architectRan).toBe(true);

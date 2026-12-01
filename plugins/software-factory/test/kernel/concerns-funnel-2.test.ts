@@ -31,6 +31,7 @@ import {
   stallLeave,
   stallWithConcern,
 } from "./concerns-funnel-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 function registerMarkedAmendment(): void {
   it("keeps a marked task out of the wave the same stall turn resumes", async () => {
@@ -39,7 +40,10 @@ function registerMarkedAmendment(): void {
       harness.script(amendWithMark(runtime), {
         when: whenTurn({ step: "pm" }),
       });
-      const dispatched = await runDispatch(runtime, { iteration: 1 });
+      const dispatched = await runDispatch(runtime, {
+        ...noBound,
+        iteration: 1,
+      });
       expect(dispatched.reason).toBe("boundary");
       expect(dispatched.allReadyHeld).toBe(true);
       expect(dispatched.cause).toEqual(
@@ -62,7 +66,10 @@ function registerHeldDispatch(): void {
     try {
       writeHold(runtime, CONCERN_ID, ["alpha"]);
       scriptTask(harness, "gamma");
-      const dispatched = await runDispatch(runtime, { iteration: 1 });
+      const dispatched = await runDispatch(runtime, {
+        ...noBound,
+        iteration: 1,
+      });
       expect(dispatched.reason).toBe("boundary");
       expect(dispatched.allReadyHeld).toBe(true);
       expect(dispatched.cause).toEqual(
@@ -84,7 +91,10 @@ function registerHeldDispatch(): void {
       writeHold(runtime, STALE_ID, ["alpha"]);
       scriptTask(harness, "alpha");
       scriptTask(harness, "gamma");
-      const dispatched = await runDispatch(runtime, { iteration: 1 });
+      const dispatched = await runDispatch(runtime, {
+        ...noBound,
+        iteration: 1,
+      });
       expect(dispatched.allReadyHeld).toBe(false);
       expect(await mergedStatuses(runtime)).toEqual([
         "alpha:merged",
@@ -312,7 +322,10 @@ function registerParklessBlockingConcern(): void {
         { when: whenTurn({ step: PLAN_CHECK_STEP }) },
       );
 
-      const dispatched = await runDispatch(runtime, { iteration: 1 });
+      const dispatched = await runDispatch(runtime, {
+        ...noBound,
+        iteration: 1,
+      });
       expect(checkerPrompt).toContain(
         `- ${CONCERN_ID} [risk/architect]: ${CONCERN_TEXT} · holds alpha — beta implement r1`,
       );
@@ -386,7 +399,10 @@ function registerSameWaveConcernStop(): void {
         { when: whenTurn({ step: PLAN_CHECK_STEP }) },
       );
 
-      const dispatched = await runDispatch(runtime, { iteration: 1 });
+      const dispatched = await runDispatch(runtime, {
+        ...noBound,
+        iteration: 1,
+      });
       expect(dispatched.reason).toBe("boundary");
       expect(dispatched.allReadyHeld).toBe(true);
       expect(dispatched.cause).toEqual(

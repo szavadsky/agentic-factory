@@ -13,6 +13,7 @@ import {
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 const ALIASES = {
   architect: { harness: "fake", model: "fake-architect" },
@@ -96,7 +97,7 @@ describe("plan-check openWork with retired parks", () => {
         "utf8",
       );
 
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
       const checks = harness.calls.filter(
         (call) => fakeTurnIdentity(call).step === PLAN_CHECK_STEP,

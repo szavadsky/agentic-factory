@@ -19,6 +19,7 @@ import {
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 function stallSetup() {
   const { repo, goal } = setupFlowRepo({
@@ -219,7 +220,7 @@ async function acceptsFreshTaskWithoutBaseWhenPart2(
     { when: whenTurn({ slug: "alpha-fresh", step: "review" }) },
   );
 
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("boundary");
   const state = derive(
     await runtime.store.listTasks(),

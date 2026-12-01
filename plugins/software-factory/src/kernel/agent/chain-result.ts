@@ -78,13 +78,14 @@ export function latchedLegAction(
   tiers: readonly Tier[],
   index: number,
   current: SessionRef | undefined,
-  previous: TurnResult | undefined,
+  previousRefused: boolean,
 ): "skip" | "park" | "call" {
   const tier = tiers[index]!;
   const keepsSession =
     current !== undefined && current.harness === tier.harness.id;
   if (keepsSession || !tierFailed(runtime, tier)) return "call";
   if (index + 1 < tiers.length) return "skip";
-  // A refusal parks rather than falling onto a dead last leg.
-  return previous?.stop.kind === "refusal" ? "park" : "call";
+  // A leg's refusal parks rather than falling onto a dead last leg, even when
+  // its fresh retry then ended infra.
+  return previousRefused ? "park" : "call";
 }

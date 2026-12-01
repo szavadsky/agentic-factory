@@ -17,6 +17,7 @@ import {
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 /** A harness whose capability probe throws; its turns run as the fake's. */
 class ProbeFailsHarness extends FakeHarness {
@@ -154,7 +155,7 @@ async function honorsChecksStepChangeRequests1ByPart2(
   scope: Awaited<ReturnType<typeof honorsChecksStepChangeRequests1ByPart1>>,
 ) {
   const { runtime, prompts } = scope;
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("boundary");
 
   const records = await runtime.store.listRecords();
@@ -190,7 +191,7 @@ function registerFixRoundFollowUpModesPart4(): void {
       scriptFix(harness);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       const records = await runtime.store.listRecords();
       const implement = records
@@ -236,7 +237,7 @@ function registerFixRoundFollowUpModesPart4(): void {
       scriptFix(harness);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       expect(harness.calls[2]!.model.id).toBe("fake-strong");
       expect(harness.calls[2]!.session).toBeUndefined();
@@ -266,7 +267,7 @@ function registerFixRoundFollowUpModesPart4(): void {
       scriptFix(harness);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       expect(harness.calls[2]!.model.id).toBe("fake-strong");
       expect(harness.calls[2]!.session).toBeUndefined();
@@ -299,7 +300,7 @@ function registerFixRoundFollowUpModesPart5(): void {
       scriptFix(harness);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       const records = await runtime.store.listRecords();
       const implement = records
@@ -351,7 +352,7 @@ function registerWorktreeSetupPart1(): void {
 
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
       const state = derive(
         await runtime.store.listTasks(),
@@ -386,7 +387,7 @@ function registerWorktreeSetupPart2(): void {
         runtime,
         task("auth.alpha", { scope: ["task.txt"], epic: "auth" }),
       );
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       const records = await runtime.store.listRecords();
       const park = records.find(

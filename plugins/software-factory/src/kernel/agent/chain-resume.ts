@@ -2,8 +2,7 @@
 
 import { branchStatus } from "../../core/git/status.js";
 import type { SessionRef } from "../../harness/types.js";
-import { portable } from "../../harness/types.js";
-import { resumeBlocker, resumeNote } from "../flow-context.js";
+import { resumeBlocker, resumeNote, sessionBlocker } from "../flow-context.js";
 import type { KernelRuntime } from "../types.js";
 import type { AgentTurnSpec, GitTreeState, Tier } from "./types.js";
 
@@ -79,13 +78,13 @@ export async function legSession(
 ): Promise<SessionRef | undefined> {
   if (
     current !== undefined &&
-    portable(current.harness, tier.harness.id, runtime.configs.run.portability)
+    (await sessionBlocker(runtime, tier, current)) === undefined
   )
     return current;
-  if (prior === undefined || previousRefused) return current;
+  if (prior === undefined || previousRefused) return undefined;
   return (await resumeBlocker(runtime, tier, prior, spec.cwd)) === undefined
     ? prior
-    : current;
+    : undefined;
 }
 
 /** Same harness session, possibly re-reported after a call refreshed it. */
@@ -101,15 +100,15 @@ function sameSession(
   );
 }
 
-/** Whether this leg may offer the session as a resume, the gate runChainTier applies. */
-export function resumableOn(
+/** Whether this leg may offer the session as a resume; retryRefusedResume and priorAfterRefusal ask this. */
+export async function resumableOn(
   runtime: KernelRuntime,
   tier: Tier,
   session: SessionRef | undefined,
-): boolean {
+): Promise<boolean> {
   return (
     session !== undefined &&
-    portable(session.harness, tier.harness.id, runtime.configs.run.portability)
+    (await sessionBlocker(runtime, tier, session)) === undefined
   );
 }
 
@@ -118,16 +117,16 @@ export function resumableOn(
  * resumed never offers it again, even when its fresh retry ended infra without
  * one; the other sessions of the turn stay untouched.
  */
-export function priorAfterRefusal(
+export async function priorAfterRefusal(
   runtime: KernelRuntime,
   tier: Tier,
   resumed: SessionRef | undefined,
   refused: boolean,
   prior: SessionRef | undefined,
-): SessionRef | undefined {
+): Promise<SessionRef | undefined> {
   return refused &&
-    resumableOn(runtime, tier, resumed) &&
-    sameSession(resumed, prior)
+    sameSession(resumed, prior) &&
+    (await resumableOn(runtime, tier, resumed))
     ? undefined
     : prior;
 }
@@ -141,14 +140,12 @@ export async function openChain(
   chainSession: SessionRef | undefined,
   dropped: SessionRef | undefined,
 ): Promise<{ startState: GitTreeState | undefined; tierAsk: string }> {
+  const first = spec.target.tiers[fromIndex];
   const droppedSession =
     dropped !== undefined ||
     (chainSession !== undefined &&
-      !portable(
-        chainSession.harness,
-        spec.target.tiers[fromIndex]?.harness.id ?? chainSession.harness,
-        runtime.configs.run.portability,
-      ));
+      first !== undefined &&
+      (await sessionBlocker(runtime, first, chainSession)) !== undefined);
   const startState =
     spec.target.tiers.length > fromIndex + 1 || droppedSession
       ? await gitTreeState(spec.cwd)

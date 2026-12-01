@@ -16,6 +16,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 const SLUGS = ["alpha", "beta", "gamma"] as const;
 
@@ -67,7 +68,7 @@ async function dispatchThreeTasks() {
     }),
   );
   await writeTask(runtime, task("gamma", { scope: ["gamma.txt"] }));
-  await runDispatch(runtime, { iteration: 1 });
+  await runDispatch(runtime, { ...noBound, iteration: 1 });
   return { repo, harness };
 }
 

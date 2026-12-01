@@ -28,6 +28,7 @@ import {
   stateOf,
   writePlan,
 } from "./steer-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 /** Watch cadence and settle window for the two mid-PM steer tests. */
 const WATCH_TICK_MS = 20;
@@ -216,6 +217,7 @@ function registerInjectedSteerPart1(): void {
       });
 
       const dispatched = await runDispatch(runtime, {
+        ...noBound,
         iteration: 1,
         steerWatchTickMs: WATCH_TICK_MS,
       });
@@ -275,6 +277,7 @@ function registerSlowDeliveryPart1(): void {
       });
 
       const dispatched = await runDispatch(runtime, {
+        ...noBound,
         iteration: 1,
         steerWatchTickMs: WATCH_TICK_MS,
       });
@@ -337,6 +340,7 @@ function registerQueuedSteerPart1(): void {
       });
 
       const dispatched = await runDispatch(runtime, {
+        ...noBound,
         iteration: 1,
         steerWatchTickMs: WATCH_TICK_MS,
       });
@@ -441,6 +445,7 @@ function registerRefusedSteerPart1(): void {
       scriptRefusedSteer(harness, runtime, pm, attempted.promise);
 
       const dispatched = await runDispatch(runtime, {
+        ...noBound,
         iteration: 1,
         steerWatchTickMs: WATCH_TICK_MS,
       });

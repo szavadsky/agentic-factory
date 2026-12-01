@@ -52,7 +52,7 @@ export const REVIEWER_PROMPT_PAGES: readonly PromptVariablesPage[] = [
     variables: {
       task_path: "path to the task file the diff is judged against",
       base_hash:
-        "commit hash before this task's first turn; the range spans every round",
+        "commit the range starts at: the task's own base, or the prior round's commit on a resumed review; a sync that absorbed a moved goal head moves it to the merge base, so the siblings merged there stay out of the range",
       head_hash: "commit hash after the latest implementer turn",
       round: "1-based review round of this step's own change-request budget",
       max_rounds:

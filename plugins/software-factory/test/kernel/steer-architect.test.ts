@@ -27,6 +27,7 @@ import {
   outboxOf,
   inboxHas,
 } from "./steer-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 async function architectRoutesIntentAmendmentNextPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
@@ -59,7 +60,7 @@ async function architectRoutesIntentAmendmentNextPart1(
   });
   harness.script(approver("alpha is correct"));
 
-  const dispatched = await runDispatch(runtime, { iteration: 1 });
+  const dispatched = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(dispatched.reason).toBe("boundary");
   expect(inboxHas(runtime, "s1")).toBe(true);
   expect(
@@ -163,7 +164,10 @@ function registerSteerArchitectRoutingPart2(): void {
       });
       harness.script(approver("alpha is correct"));
 
-      const dispatched = await runDispatch(runtime, { iteration: 1 });
+      const dispatched = await runDispatch(runtime, {
+        ...noBound,
+        iteration: 1,
+      });
       expect(dispatched.reason).toBe("boundary");
       expect(inboxHas(runtime, "s1")).toBe(true);
       const records = await runtime.store.listRecords();

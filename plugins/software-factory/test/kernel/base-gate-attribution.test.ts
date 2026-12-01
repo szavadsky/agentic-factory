@@ -14,6 +14,7 @@ import {
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 describe("base gate status", () => {
   it("distinguishes no record from a green base", () => {
@@ -112,7 +113,7 @@ describe("base gate attribution", () => {
       });
 
       await writeTask(runtime, task("task", { scope: ["feature.txt"] }));
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       expect(prompts).toHaveLength(2);
       const recorded = `base ${baseCommit.slice(0, 10)} was red before any task (pre-existing):`;

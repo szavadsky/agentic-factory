@@ -1,13 +1,27 @@
 import { describe, expect, it } from "bun:test";
-import { FakeHarness } from "../../src/harness/fake/index.js";
+import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import type { SessionRef } from "../../src/harness/types.js";
 import { resumableSession } from "../../src/kernel/architect-session.js";
-import { followUpSession } from "../../src/kernel/flow-context.js";
+import { runAgentTurn } from "../../src/kernel/agent.js";
+import {
+  followUpSession,
+  resolveTurn,
+  trivialResumeSession,
+} from "../../src/kernel/flow-context.js";
 import { resumableRef } from "../../src/kernel/sessions.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import { rec, task } from "./helpers.js";
-import { cleanupFlowRepo } from "./s2-helpers.js";
-import { tierRuntime } from "./tier-fallback-helpers.js";
+import {
+  cleanupFlowRepo,
+  makeRuntime,
+  outcome,
+  setupFlowRepo,
+} from "./s2-helpers.js";
+import {
+  BASE_ALIASES,
+  implementerVars,
+  tierRuntime,
+} from "./tier-fallback-helpers.js";
 
 function sessionOn(harness: string, model: string, cwd: string): SessionRef {
   return {
@@ -235,6 +249,102 @@ describe("one resume rule for the architect and the task-flow follow-up", () => 
       } finally {
         cleanupFlowRepo(t.repo);
       }
-    });
+    }, 60_000);
+  }
+});
+
+type SharedRuleCase = (typeof sharedResumeRuleCases)[number];
+
+/** Implementer and front both run the case's target; the front's boundary step names the front alias. */
+async function ruleRuntime(rule: SharedRuleCase) {
+  const alias = { harness: rule.target.harness, model: rule.target.model };
+  const { repo, goal } = setupFlowRepo({
+    semaphores: [{ name: "overall", max: 2 }],
+    limits: { overallSemaphore: "overall" },
+    aliases: { ...BASE_ALIASES, implementer: alias, front: alias },
+    process: { boundary: { front: { prompt: "front", alias: "front" } } },
+  });
+  const a = new FakeHarness({ id: "a", caps: rule.caps });
+  const b = new FakeHarness({ id: "b" });
+  const target = rule.target.harness === "a" ? a : b;
+  target.script((req, ctx) => {
+    ctx.writeOutcome(outcome({ summary: "done" }));
+    return fakeTurnResult(req);
+  });
+  const runtime = await makeRuntime(repo, goal, { a, b });
+  if (rule.edges) runtime.configs.run.portability = rule.edges;
+  return { repo, runtime, target };
+}
+
+describe("one resume rule for the chain and the trivial resume", () => {
+  for (const rule of sharedResumeRuleCases) {
+    for (const via of ["session", "droppedSession"] as const) {
+      it(`${rule.name}: chain ${via === "session" ? "same-turn current" : "prior"} session`, async () => {
+        const t = await ruleRuntime(rule);
+        try {
+          const prior = sessionOn(
+            rule.prior.harness,
+            rule.prior.model,
+            t.repo.dir,
+          );
+          await runAgentTurn(t.runtime, {
+            target: resolveTurn(t.runtime, "implementer", "implementer"),
+            cwd: t.repo.dir,
+            meta: { iteration: 1, slug: "a", step: "implement", round: 1 },
+            vars: implementerVars,
+            expectation: "any",
+            [via]: prior,
+          });
+          expect(t.target.calls).toHaveLength(1);
+          expect(t.target.calls[0]!.session?.id).toBe(
+            rule.resumes ? prior.id : undefined,
+          );
+        } finally {
+          cleanupFlowRepo(t.repo);
+        }
+      }, 60_000);
+    }
+
+    it(`${rule.name}: trivial front and fix turns`, async () => {
+      const t = await ruleRuntime(rule);
+      try {
+        // The front session lives in the goal checkout, the trivial turn runs
+        // elsewhere: the trivial paths never compare cwds.
+        const prior = sessionOn(rule.prior.harness, rule.prior.model, "/front");
+        const front = {
+          iteration: 1,
+          round: 1,
+          actor: "agent" as const,
+          alias: "front",
+          model: { id: rule.prior.model },
+        };
+        await t.runtime.store.appendRecord(
+          { ...front, step: "front" },
+          { session: prior },
+        );
+        await t.runtime.store.appendRecord(
+          { ...front, slug: "tiny", step: "implement" },
+          { session: prior },
+        );
+        const records = await t.runtime.store.listRecords();
+        const taskFile = task("tiny", { flow: "just-implement" });
+
+        for (const isFix of [false, true]) {
+          const resumed = await trivialResumeSession(
+            t.runtime,
+            taskFile,
+            records,
+            isFix,
+          );
+          if (rule.resumes) expect(resumed).toEqual({ session: prior });
+          else {
+            if (!("cause" in resumed)) throw new Error("expected a cause");
+            expect(resumed.cause.kind).toBe("resume");
+          }
+        }
+      } finally {
+        cleanupFlowRepo(t.repo);
+      }
+    }, 60_000);
   }
 });

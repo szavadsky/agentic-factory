@@ -2,13 +2,14 @@
 
 import type { Usage } from "../../harness/types.js";
 import { addUsage, tokenTotal, zeroUsage } from "../../harness/usage.js";
-import { pricedRecord } from "../pricing.js";
+import { compactSpend, pricedRecord } from "../pricing.js";
 import type { PriceTable } from "../pricing.js";
 import { qaCatches, type QaCatches } from "../qa.js";
 import type { SummaryStatus } from "../summary.js";
 import type { StepRecord, TaskFile } from "../types.js";
 import { wasteAccounting } from "../waste.js";
 import type { WasteAccounting } from "../waste.js";
+import { recordCompactSpend } from "./compact-spend.js";
 import { frictionEvents } from "./friction.js";
 import { parkMetrics } from "./parks.js";
 import { spikeSlugs, zeroEditCounts } from "./zero-edit.js";
@@ -130,6 +131,40 @@ function accumulateTurns(
   for (const rec of recs)
     accumulateTurn(acc, rec, roleByStep, prices, priceIds);
   return acc;
+}
+
+/**
+ * Adds the compaction spend of the iteration's non-agent records (the
+ * abort-path `architect-compact`) to the accumulator. An agent record's own
+ * compaction is already in its priced turn.
+ */
+function accumulateCompactSpend(
+  acc: TurnAccumulator,
+  all: StepRecord[],
+  roleByStep: Record<string, string>,
+  prices: PriceTable,
+  priceIds: Record<string, string> | undefined,
+): void {
+  for (const rec of all) {
+    if (rec.actor === "agent" || !rec.endedAt) continue;
+    const spend = compactSpend(rec, prices, priceIds);
+    if (!spend) continue;
+    const role =
+      roleByStep[rec.step] ?? DEFAULT_ROLE_BY_STEP[rec.step] ?? rec.step;
+    acc.usage = addUsage(acc.usage, spend.usage);
+    recordCompactSpend(
+      rec,
+      role,
+      spend.usage,
+      acc.roles,
+      acc.aliases,
+      acc.models,
+    );
+    if (role === "architect") {
+      acc.architect.usage = addUsage(acc.architect.usage, spend.usage);
+      acc.architect.tokens += tokenTotal(spend.usage);
+    }
+  }
 }
 
 /** The iteration's waste, incidents and review marks. */
@@ -351,6 +386,7 @@ export function iterationMetrics(
   );
   const acc = accumulateTurns(recs, roleByStep, prices, priceIds);
   const all = records.filter((r) => r.iteration === n);
+  accumulateCompactSpend(acc, all, roleByStep, prices, priceIds);
   const history = records.filter((r) => r.iteration !== n);
   const gateRecords = [...all, ...launchBaselines(records, n)];
   const { incidents, waste, planReviewMarks } = iterationIncidents(

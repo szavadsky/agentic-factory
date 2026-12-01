@@ -60,6 +60,13 @@ describe("boundary drained epic plan checks", () => {
         "alpha.build",
         "no gate covers alpha",
       );
+      // A second alpha report: the pack must show only the newer one.
+      await seedCheck(
+        "alpha",
+        "progress",
+        "alpha.build",
+        "gate covers alpha now",
+      );
       await seedCheck("beta", "progress", "beta.build", "gate covers beta");
       // Gamma has a check but did not drain: the pack must not list it.
       await seedCheck("gamma", "architect", "gamma.build", "gamma report");
@@ -103,12 +110,13 @@ describe("boundary drained epic plan checks", () => {
         "- iteration 1, verdict progress\n- plan (done): goal holds",
       );
       expect(pack).toContain(
-        "- epic `alpha` drained: steer: s1 marked urgent\n  - iteration 1, verdict architect\n  - alpha.build (done): no gate covers alpha",
+        "- epic `alpha` drained: steer: s1 marked urgent\n  - iteration 1, verdict progress\n  - alpha.build (done): gate covers alpha now",
       );
       expect(pack).toContain(
         "- epic `beta` drained: steer: s3 marked urgent\n  - iteration 1, verdict progress\n  - beta.build (done): gate covers beta",
       );
       expect(pack).not.toContain("gamma report");
+      expect(pack).not.toContain("no gate covers alpha");
     } finally {
       cleanupFlowRepo(repo);
     }

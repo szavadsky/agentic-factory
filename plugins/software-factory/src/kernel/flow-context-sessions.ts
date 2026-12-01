@@ -6,7 +6,6 @@ import { logger } from "../core/logger.js";
 import {
   type Caps,
   type CompactResult,
-  portable,
   type SessionRef,
 } from "../harness/types.js";
 import { makeCause } from "./cause.js";
@@ -24,7 +23,7 @@ import type {
 import { DECIDE_STEP } from "./pending-signal.js";
 import { bySeq, scriptMeta } from "./record.js";
 import type { PromptLibrary } from "./prompts.js";
-import { resumeBlocker, sessionCacheHot } from "./sessions.js";
+import { resumeBlocker, sessionBlocker, sessionCacheHot } from "./sessions.js";
 import type {
   FlowStep,
   FollowUp,
@@ -254,17 +253,17 @@ export async function trivialResumeSession(
     };
   }
   return isFix
-    ? fixResume(runtime, task, records, target)
-    : frontResume(runtime, task, records, target);
+    ? await fixResume(runtime, task, records, target)
+    : await frontResume(runtime, task, records, target);
 }
 
 /** The fix turn's own session on the front alias, else the last front session. */
-function fixResume(
+async function fixResume(
   runtime: KernelRuntime,
   task: TaskFile,
   records: StepRecord[],
   target: TurnTarget,
-): TrivialResume {
+): Promise<TrivialResume> {
   const own = records
     .filter(
       (r) =>
@@ -277,8 +276,8 @@ function fixResume(
     .sort(bySeq)
     .at(-1)?.session;
   const resumed =
-    keptSession(runtime, own, target) ??
-    keptSession(runtime, lastFrontRecord(records)?.session, target);
+    (await keptSession(runtime, own, target)) ??
+    (await keptSession(runtime, lastFrontRecord(records)?.session, target));
   if (resumed) return { session: resumed };
   return {
     cause: makeCause(
@@ -290,12 +289,12 @@ function fixResume(
 }
 
 /** The front's own session; a first trivial turn never starts de novo silently. */
-function frontResume(
+async function frontResume(
   runtime: KernelRuntime,
   task: TaskFile,
   records: StepRecord[],
   target: TurnTarget,
-): TrivialResume {
+): Promise<TrivialResume> {
   const front = lastFrontRecord(records)?.session;
   if (!front) {
     return {
@@ -306,28 +305,25 @@ function frontResume(
       ),
     };
   }
-  if (
-    !portable(front.harness, target.harness.id, runtime.configs.run.portability)
-  ) {
+  const blocker = await sessionBlocker(runtime, target, front);
+  if (blocker !== undefined) {
     return {
       cause: makeCause(
         "resume",
-        `trivial task "${task.slug}" cannot resume its front session: ` +
-          `harness "${front.harness}" is not the front alias harness "${target.harness.id}"`,
+        `trivial task "${task.slug}" cannot resume its front session: ${blocker}`,
       ),
     };
   }
   return { session: front };
 }
 
-/** A prior session is kept only when it is portable to the front harness. */
-function keptSession(
+/** A prior session is kept only when the shared rule lets the front target resume it. */
+async function keptSession(
   runtime: KernelRuntime,
   ref: SessionRef | undefined,
   target: TurnTarget,
-): SessionRef | undefined {
-  return ref &&
-    portable(ref.harness, target.harness.id, runtime.configs.run.portability)
+): Promise<SessionRef | undefined> {
+  return ref && (await sessionBlocker(runtime, target, ref)) === undefined
     ? ref
     : undefined;
 }

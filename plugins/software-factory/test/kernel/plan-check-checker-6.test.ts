@@ -22,6 +22,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 const ALIASES = {
   architect: { harness: "fake", model: "fake-architect" },
@@ -148,7 +149,7 @@ async function checksBeforeArchitectAtBoundaryPart3(
     },
     { when: whenTurn({ slug: "beta-2", step: "review" }) },
   );
-  const dispatched = await runDispatch(runtime, { iteration: 1 });
+  const dispatched = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(dispatched.reason).toBe("boundary");
   expect(
     derive(

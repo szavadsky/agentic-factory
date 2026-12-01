@@ -24,6 +24,7 @@ import {
   writeHold,
   writePlan,
 } from "./steer-holds-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 async function holdsUnstartedTasksWithoutParkingPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
@@ -63,7 +64,7 @@ async function holdsUnstartedTasksWithoutParkingPart1(
   harness.script(implementer("gamma.txt"));
   harness.script(approver("gamma is correct"));
 
-  const dispatched = await runDispatch(runtime, { iteration: 1 });
+  const dispatched = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(dispatched.reason).toBe("boundary");
 
   const held = await tasks(runtime);
@@ -187,7 +188,7 @@ async function holdsUnstartedTasksWithoutParkingPart3(
   harness.script(approver("beta is correct"));
   harness.script(implementer("delta.txt"));
   harness.script(approver("delta is correct"));
-  const resumed = await runDispatch(runtime, { iteration: 2 });
+  const resumed = await runDispatch(runtime, { ...noBound, iteration: 2 });
   expect(resumed.reason).toBe("boundary");
   expect((await tasks(runtime)).tasks.beta!.status).toBe("merged");
   expect((await tasks(runtime)).tasks.delta!.status).toBe("merged");
@@ -233,7 +234,10 @@ function registerMidRunSteerHoldsPart2(): void {
       });
       scriptStallLeave(harness, ["alpha"]);
 
-      const dispatched = await runDispatch(runtime, { iteration: 1 });
+      const dispatched = await runDispatch(runtime, {
+        ...noBound,
+        iteration: 1,
+      });
       expect(dispatched.reason).toBe("boundary");
       const state = await tasks(runtime);
       expect(state.tasks.alpha!.status).toBe("parked");
@@ -273,6 +277,7 @@ function registerMidRunSteerHoldsPart3(): void {
       harness.script(approver("alpha is correct"));
 
       const dispatched = await runDispatch(runtime, {
+        ...noBound,
         iteration: 1,
         seenSteers: ["s1"],
       });
@@ -315,7 +320,10 @@ function registerMidRunSteerHoldsPart4(): void {
       harness.script(implementer("gamma.txt"));
       harness.script(approver("gamma is correct"));
 
-      const dispatched = await runDispatch(runtime, { iteration: 1 });
+      const dispatched = await runDispatch(runtime, {
+        ...noBound,
+        iteration: 1,
+      });
       expect(dispatched.reason).toBe("boundary");
       const state = await tasks(runtime);
       expect(state.tasks.alpha!.status).toBe("merged");
@@ -358,7 +366,10 @@ function registerMidRunSteerHoldsPart5(): void {
       });
       harness.script(approver("alpha is correct"));
 
-      const dispatched = await runDispatch(runtime, { iteration: 1 });
+      const dispatched = await runDispatch(runtime, {
+        ...noBound,
+        iteration: 1,
+      });
       expect(dispatched.reason).toBe("drained");
       expect(dispatched.cause).toEqual(cause("steer: s1 goal hold"));
       const state = await tasks(runtime);

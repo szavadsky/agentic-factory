@@ -19,6 +19,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 function scriptConflict(harness: FakeHarness): void {
   harness.script((req, ctx) => {
@@ -103,7 +104,7 @@ function registerMergeConflictsPart1(): void {
       await ensureTaskWorktree(runtime, file);
       await runTaskSteps(runtime, file);
       landIntegrationChange(repo, checkout);
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("infra");
       // The dead candidate is named: the launch stops for its slug, not for a
       // bare cause that outlived the wave.
@@ -153,9 +154,9 @@ function registerMergeConflictsPart2(): void {
       await ensureTaskWorktree(runtime, file);
       await runTaskSteps(runtime, file);
       landIntegrationChange(repo, checkout);
-      expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
-        "boundary",
-      );
+      expect(
+        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
+      ).toBe("boundary");
       // Implement, QA and review compacted; the refused steward turn did not.
       expect(harness.compactions).toHaveLength(3);
       const records = await runtime.store.listRecords();
@@ -200,7 +201,7 @@ function registerMergeConflictsPart3(): void {
       await ensureTaskWorktree(runtime, file);
       await runTaskSteps(runtime, file);
       landIntegrationChange(repo, checkout);
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
 
       const records = await runtime.store.listRecords();
@@ -245,9 +246,9 @@ function registerStewardPart1(): void {
 
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["clean.txt"] }));
-      expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
-        "boundary",
-      );
+      expect(
+        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
+      ).toBe("boundary");
 
       const records = await runtime.store.listRecords();
       const state = derive(

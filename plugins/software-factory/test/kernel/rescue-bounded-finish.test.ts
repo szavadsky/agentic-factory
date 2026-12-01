@@ -20,6 +20,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 /** The bounded finish the rescue grants; a judge without it parks this tree. */
 const BOUNDED_FINISH = "## Bounded finish";
@@ -169,7 +170,7 @@ async function dispatchTask(
 ) {
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   await writeTask(runtime, task("task", { scope: ["impl.ts", "check.ts"] }));
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   const records = await runtime.store.listRecords();
   const state = derive(
     await runtime.store.listTasks(),
