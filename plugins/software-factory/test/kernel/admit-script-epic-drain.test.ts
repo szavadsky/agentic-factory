@@ -35,6 +35,7 @@ function dispatchState(over: Partial<DispatchState>): DispatchState {
     drain: undefined,
     epicDrains: new Map(),
     epicConsultsInFlight: new Set(),
+    boundarySteers: new Set(),
     seenSteers: new Set(),
     holds: [],
     liveSteers: new LiveSteerSessions(),

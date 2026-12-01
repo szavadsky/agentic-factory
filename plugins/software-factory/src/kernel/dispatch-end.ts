@@ -349,6 +349,7 @@ async function drainOnUrgent(
   const urgent = urgentSteers(
     state.runtime,
     await scanInbox(state.runtime.store, { settleMs: 0 }),
+    state.boundarySteers,
   );
   if (!urgent) return undefined;
   applyUrgentDrain(state, urgent);

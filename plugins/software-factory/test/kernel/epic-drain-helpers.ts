@@ -69,6 +69,7 @@ export function dispatchState(runtime: KernelRuntime): DispatchState {
     cancelled: false,
     epicDrains: new Map(),
     epicConsultsInFlight: new Set(),
+    boundarySteers: new Set(),
     seenSteers: new Set(),
     holds: [],
     liveSteers: new LiveSteerSessions(),
