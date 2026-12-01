@@ -35,6 +35,8 @@ import {
   fallbackAsk,
   legSession,
   openChain,
+  priorAfterRefusal,
+  resumableOn,
   worktreeEdited,
 } from "./chain-resume.js";
 import { turnWithTimeout } from "./turn-timeout.js";
@@ -322,12 +324,7 @@ async function retryRefusedResume(
 ): Promise<TurnResult> {
   if (
     refused.stop.kind !== "refusal" ||
-    resumed === undefined ||
-    !portable(
-      resumed.harness,
-      tier.harness.id,
-      runtime.configs.run.portability,
-    ) ||
+    !resumableOn(runtime, tier, resumed) ||
     hasStopFile(runtime)
   )
     return refused;
@@ -352,7 +349,8 @@ async function retryRefusedResume(
  * each with its own model, effort and opaque config, advancing on
  * infrastructure stops the tier's own retries could not cure and on refusals,
  * which leave the refusing leg live. A refusal's session is never resumed by
- * the next leg. A tier whose pool is latched makes no call; every attempt is
+ * the next leg, even when the refusal's fresh retry then ends infra without a
+ * session. A tier whose pool is latched makes no call; every attempt is
  * stamped with the harness that ran it. A fallback that continues edited work
  * gets the resume fragment as its own block before the ask, unless the ask
  * already carries it.
@@ -369,7 +367,8 @@ export async function callChain(
 ): Promise<ChainResult> {
   let index = fromIndex;
   let current = chainSession;
-  const priorSession = chainSession ?? droppedSession;
+  // A later leg may resume the turn's prior session until some leg refuses it.
+  let priorSession = chainSession ?? droppedSession;
   const { startState, tierAsk: openingAsk } = await openChain(
     runtime,
     spec,
@@ -386,6 +385,9 @@ export async function callChain(
     usage: undefined,
   };
   let result: TurnResult | undefined;
+  // A leg's refusal outlives its fresh retry: the next leg must never fall
+  // back to the session this leg refused.
+  let previousRefused = false;
   for (;;) {
     const tier = spec.target.tiers[index]!;
     // A concurrent turn may have latched this non-quota leg after target
@@ -416,7 +418,7 @@ export async function callChain(
       tier,
       current,
       priorSession,
-      result,
+      previousRefused,
     );
     result = await runTierCall(
       runtime,
@@ -429,6 +431,7 @@ export async function callChain(
       timeouts,
     );
     absorbChainCall(state, result, tier.harness.id);
+    previousRefused = result.stop.kind === "refusal";
     result = await retryRefusedResume(
       runtime,
       spec,
@@ -439,6 +442,13 @@ export async function callChain(
       timeouts,
       state,
       result,
+    );
+    priorSession = priorAfterRefusal(
+      runtime,
+      tier,
+      resumed,
+      previousRefused,
+      priorSession,
     );
     // A content-triggered refusal can repeat when its session is resumed, so the next leg starts fresh; the fallback ask carries the resume fragment.
     current = result.stop.kind === "refusal" ? undefined : result.session;

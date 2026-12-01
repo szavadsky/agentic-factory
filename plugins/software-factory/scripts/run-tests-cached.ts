@@ -4,14 +4,22 @@
  * `scripts/run-tests.ts --suite <name>`, behind Turborepo. The task's inputs
  * are the suite's cache key (scripts/suite-inputs.ts), so an unchanged
  * closure replays the stored result on any worktree; turbo never caches a
- * failed run. The JUnit report is a turbo output, restored on a hit, and this
- * wrapper copies it to FACTORY_JUNIT_PATH on hit and miss.
+ * failed run. The JUnit report and the runner's conditions sidecar are turbo
+ * outputs, restored on a hit; this wrapper copies both to their declared paths
+ * on hit and miss, and fails a report that covers fewer files than the suite
+ * manifest.
  *
  * Cache dir: TURBO_CACHE_DIR, default ~/.cache/factory/turbo.
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { parseJunit } from "../src/core/checks/junit.js";
+import { parseGateRunConditions } from "../src/kernel/run-conditions.js";
+import type {
+  GateRunConditions,
+  RunCacheState,
+} from "../src/kernel/run-conditions-types.js";
 import { suiteInputs } from "./suite-inputs.js";
 import { listTestFiles, loadSuites, suiteProblems } from "./test-suites.js";
 import { cacheDir, purgeStaleEntries } from "./turbo-cache.js";
@@ -22,6 +30,28 @@ const WORK_DIR = ".cache/suite";
 function fail(message: string): never {
   console.error(`tests cache: ${message}`);
   process.exit(1);
+}
+
+/** Distinct test files one JUnit report names. */
+function reportedFileCount(xml: string): number {
+  const files = new Set<string>();
+  for (const test of parseJunit(xml).cases) {
+    if (test.file) files.add(test.file);
+  }
+  return files.size;
+}
+
+/** The cache outcome turbo prints for this run. */
+function cacheState(output: string): RunCacheState {
+  if (/cache hit, replaying logs/.test(output)) return "hit";
+  if (/cache miss, executing/.test(output)) return "miss";
+  return "unknown";
+}
+
+/** Parallel workers the replayed runner line names, when the sidecar is absent. */
+function reportedWorkers(output: string): number | null {
+  const match = /--parallel=(\d+)/.exec(output);
+  return match ? Number(match[1]) : null;
 }
 
 const argv = process.argv.slice(2);
@@ -51,21 +81,29 @@ fs.mkdirSync(workDir, { recursive: true });
 const config = path.join(workDir, `${suiteName}.turbo.json`);
 const junitRel = `${WORK_DIR}/${suiteName}.xml`;
 const junit = path.join(packageDir, junitRel);
+const conditionsRel = `${WORK_DIR}/${suiteName}.conditions.json`;
+const conditions = path.join(packageDir, conditionsRel);
 const taskConfig = {
   $schema: "https://turborepo.com/schema.json",
   tasks: {
-    suite: { inputs, outputs: [junitRel], env: ["FACTORY_SUITE"] },
+    suite: {
+      inputs,
+      outputs: [junitRel, conditionsRel],
+      env: ["FACTORY_SUITE"],
+    },
   },
 };
 fs.writeFileSync(config, JSON.stringify(taskConfig, null, 2));
 // A report from an earlier run must not pass for this one's.
 fs.rmSync(junit, { force: true });
+fs.rmSync(conditions, { force: true });
 
 const cache = cacheDir();
 fs.mkdirSync(cache, { recursive: true });
 purgeStaleEntries(cache);
 
 const declaredJunit = process.env.FACTORY_JUNIT_PATH;
+const declaredConditions = process.env.FACTORY_RUN_CONDITIONS_PATH;
 const declaredFlakes = process.env.FACTORY_FLAKE_PATH;
 // A hit runs no tests, so it must not inherit the previous run's flake record.
 if (declaredFlakes) fs.rmSync(path.resolve(declaredFlakes), { force: true });
@@ -85,21 +123,67 @@ const run = spawnSync(
   ],
   {
     cwd: packageDir,
-    stdio: "inherit",
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
     env: {
       ...process.env,
       FACTORY_SUITE: suiteName,
       FACTORY_JUNIT_PATH: junit,
+      FACTORY_RUN_CONDITIONS_PATH: conditions,
       TURBO_TELEMETRY_DISABLED: "1",
       DO_NOT_TRACK: "1",
     },
   },
 );
+if (run.stdout) process.stdout.write(run.stdout);
+if (run.stderr) process.stderr.write(run.stderr);
 if (run.error) fail(`cannot run turbo: ${run.error.message}`);
+
+const cacheOutcome = cacheState(`${run.stdout ?? ""}${run.stderr ?? ""}`);
 
 if (declaredJunit && fs.existsSync(junit)) {
   const target = path.resolve(declaredJunit);
   fs.mkdirSync(path.dirname(target), { recursive: true });
   fs.copyFileSync(junit, target);
+}
+if (declaredConditions) {
+  let workers = reportedWorkers(`${run.stdout ?? ""}${run.stderr ?? ""}`);
+  if (fs.existsSync(conditions)) {
+    try {
+      const recorded = parseGateRunConditions(
+        fs.readFileSync(conditions, "utf8"),
+      );
+      workers = recorded.workers;
+    } catch (error) {
+      fail(
+        `run conditions unreadable: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+  const target = path.resolve(declaredConditions);
+  const recorded: GateRunConditions = {
+    cache: cacheOutcome,
+    workers,
+    suite: suiteName,
+  };
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, `${JSON.stringify(recorded)}\n`);
+}
+
+if (fs.existsSync(junit)) {
+  let files: number | undefined;
+  try {
+    files = reportedFileCount(fs.readFileSync(junit, "utf8"));
+  } catch (error) {
+    console.error(
+      `tests gate: cannot read ${junitRel}: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  if (files !== undefined && files !== suite.files.length) {
+    console.error(
+      `tests gate: short file set: ${files} of ${suite.files.length} files for suite ${suiteName} in ${junitRel}`,
+    );
+    process.exit(1);
+  }
 }
 process.exit(run.status ?? 1);

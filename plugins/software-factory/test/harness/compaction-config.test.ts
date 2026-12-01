@@ -226,6 +226,59 @@ function compactionSchemaTests(): void {
     ).toBe(false);
   });
 
+  it("a partial policy inherits the entry default", () => {
+    const verified = harnessEntrySchema.safeParse({
+      acpx: { agent: "a", compact: true },
+      compaction: { command: "/compact-now" },
+    });
+    expect(verified.success).toBe(true);
+    if (verified.success) {
+      expect(verified.data.compaction).toEqual({
+        enabled: true,
+        command: "/compact-now",
+      });
+    }
+    const unverified = harnessEntrySchema.safeParse({
+      acpx: { agent: "a" },
+      compaction: { command: "/compact-now" },
+    });
+    expect(unverified.success).toBe(true);
+    if (unverified.success) {
+      expect(unverified.data.compaction.enabled).toBe(false);
+      expect(Boolean(unverified.data.compaction.reason?.trim())).toBe(true);
+      expect(unverified.data.compaction.command).toBe("/compact-now");
+      expect(unverified.data.acpx?.compact).not.toBe(true);
+    }
+  });
+
+  it("rejects compaction.command on a native entry and a native partial policy", () => {
+    const native = harnessEntrySchema.safeParse({
+      binary: "omp",
+      compaction: { enabled: true, command: "/compact" },
+    });
+    expect(native.success).toBe(false);
+    if (!native.success) {
+      expect(JSON.stringify(native.error.issues)).toContain(
+        "compaction.command",
+      );
+    }
+    expect(
+      harnessEntrySchema.safeParse({
+        binary: "omp",
+        compaction: { reviewIterations: [1] },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects a blank reason on an inherited-off acpx policy", () => {
+    const blank = harnessEntrySchema.safeParse({
+      acpx: { agent: "a" },
+      compaction: { reason: "   " },
+    });
+    expect(blank.success).toBe(false);
+    expect(JSON.stringify(blank.error?.issues)).toContain("compaction.reason");
+  });
+
   it("an explicit disable on a verified entry still needs its reason", () => {
     expect(
       harnessEntrySchema.safeParse({

@@ -145,12 +145,16 @@ flows:
       - { id: review, prompt: reviewer, alias: reviewer, review: true, changeRequests: 2, deliverable: verdict }
       - { id: resolve, prompt: steward, alias: steward }   # merge-conflict turn only
     decide: { changeRequests: 2 }                        # rework budget for the flow's final decision
-taskTypes:
-  development: { flow: implement-review, kind: development, schema: outcome, useWhen: "change meant to land in the repo and merge after QA and review" }
-  spike: { flow: spike, kind: spike, schema: outcome, useWhen: "question only evidence answers — finished with findings and never merged" }
+taskTypeGroups:                  # render order; each line tells a planner when to issue the group's types
+  delivery: { useWhen: "the work changes the repo and lands through QA and review" }
+  knowledge: { useWhen: "the next decision needs an answer, a finding or a report rather than a merged change" }
+  barrier: { useWhen: "later work must wait for an operator action such as a build promotion" }
+taskTypes:                       # every type names one group above
+  development: { flow: implement-review, kind: development, schema: outcome, group: delivery, useWhen: "change meant to land in the repo and merge after QA and review" }
+  spike: { flow: spike, kind: spike, schema: outcome, group: knowledge, useWhen: "question only evidence answers — finished with findings and never merged" }
   # An operator barrier: no flow turn runs; its readiness drains the launch and
   # stops it so the operator promotes the build before dependent work starts.
-  promote: { flow: spike, kind: spike, schema: outcome, nogit: true, promote: true, useWhen: "a landed batch needs a build promotion before the work depending on it starts" }
+  promote: { flow: spike, kind: spike, schema: outcome, nogit: true, promote: true, group: barrier, useWhen: "a landed batch needs a build promotion before the work depending on it starts" }
 ingestion:                       # the goal-start step sequence, in list order
   - { id: branch }               # records the goal branch the launch created
   - { id: front }                # the classifier; exactly one
@@ -248,11 +252,12 @@ hierarchy:
   discovery and status) and `scout` (`when: [bigger]`); `when` cannot appear
   ahead of `front`. A bigger goal's unannotated intent gets one intent-agent
   turn before those agent steps: a bigger goal whose intent has no
-  `[[Slug]]` annotation, or a heading section with prose and none, triggers it, its
-  note names those headings, and the intent agent adds them in place without
-  changing the intent's wording, so the architect's per-slug `delivery-status.md` rows
-  validate against the intent. Any other id runs one agent turn with its
-  `prompt` on its `alias` (default `pm`) and must name a `prompt`;
+  `[[Slug]]` annotation, or a heading section with prose beside an annotated
+  sibling, triggers it, its note names those headings, and the intent agent
+  adds them in place without changing the intent's wording, so the
+  architect's per-slug `delivery-status.md` rows validate against the intent.
+  Any other id runs one agent turn with its `prompt` on its `alias`
+  (default `pm`) and must name a `prompt`;
   `deliverable` names what the turn produces.
 - `reminders` (default 1) bounds missing-outcome reminders; `repairPrompt`
   names the default missing-outcome template; `promptsDir` names the process
@@ -336,10 +341,12 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   it defaults to on when `acpx.compact: true`, and otherwise defaults to off
   with the refusal recorded. Its `enabled` flag overrides that default;
   disabling requires a `reason`, and enabling compaction for an unverified
-  acpx agent requires a `reason` as well. `command` replaces the adapter's
-  `/compact` command, `reviewIterations: [1, 2]` limits review compaction to
-  those 1-based rounds, and an entry without an `acpx` binding must declare
-  `compaction`. `sessions.retention` is the provider cache TTL
+  acpx agent requires a `reason` as well. A partial policy (for example
+  only `command`) inherits `enabled` from that default. `command` replaces the
+  adapter's `/compact` command and is acpx-only: it is a schema error on an
+  entry without an `acpx` binding. `reviewIterations: [1, 2]` limits review
+  compaction to those 1-based rounds, and an entry without an `acpx` binding
+  must declare `compaction` with `enabled`. `sessions.retention` is the provider cache TTL
   (`auto|short|long|none`, required in a declared `sessions` block); only
   `short`/`long` give a hot window, so `auto` and `none` do not
   compact. The factory repository's `bootstrap/run/base.yaml` and

@@ -2,7 +2,7 @@
 
 What differs from [INTENT.md](INTENT.md) in the factory's prompts, flows, docs, schemas and interfaces.
 
-- **Basis**: `f1c3538d` + the 2026-11-28 INTENT edits (architect flow ownership, hybrid plan, delivery status). Kernel internals were not read; the implementation-level entries of the previous GAPS.md (deleted in `f1c3538d`) are not re-checked here.
+- **Basis**: `c7278ba5` (head after the scalability goal's merges). §0 keeps its earlier basis (`f1c3538d` + the 2026-11-28 INTENT edits): it lists INTENT changes, not code. Kernel internals were not read except where an entry names them.
 - **Paths**: relative to `plugins/software-factory/` unless they start with `plugins/`, `docs/` or `.factory/`.
 - Delete an entry in the change that closes it.
 
@@ -97,40 +97,33 @@ Goal `full` reads `INTENT.md` from `factory/full`, where INTENT last changed in 
 |---|---|---|
 | [[ArchDesign]] | partial | `architect-assignment.md` names "above-task tradeoffs" and `architect-bounds.md` allows "prose only for rationale and tradeoffs". No prompt asks for the chosen design, the options weighed or tradeoff highlights for the operator. The outcome has only `summary`, so the iteration summary has nothing to render tradeoffs and key decisions from (StatusAndDashboard now expects them). |
 | [[ArchPlanDeliveryAndMaintenance]] | differs | `plan-standard.md` allows one bullet per task and says "Leave out: area breakdown, edge-case lists, ordering steps … the PM derives the edge cases". There is no design part (decomposition, flows, edge cases, blast radius). `pm.md` derives edges from the done-when instead of carrying design text. No design selectors in the task file, no kernel extraction, no PM validation step ([[PlanToTaskReconciliation]]). `review-architect.md` reviews bullets, not design. |
-| [[ArchTraceableDelivery]] | missing | No delivery-status file, line grammar or coverage/staleness check. The live shape is the outcome's `intentStatus` (`architect-goal.md`: "one entry per intent section", works / not-built / friction; the schema keeps `section` as a fallback and `slug` optional). Slug parsing exists in the kernel; the `slug-footnote` branch is mid-flow and unreviewed (bootstrap/LOG.md, 2026-11-28). Nothing converts the status when the goal is done. The saga split is missing too: per-epic files owned by subarchitects, with pointer rows in the top file. |
-| [[ArchScopeFocus]] | partial | The only trigger is `saga-reminder.md` past `sagaTaskCount: 20`. The pack carries no codebase-size or design-complexity signal, and no prompt offers the TBD-slugs option. Shipped `hierarchy.depth: 1` turns the saga option off by default, while INTENT's default is recursion 1 (= depth 2). |
-| [[UncertaintyHandling]] | partial | `plan-standard.md` has milestone-level deferral (`awaits: <spike>`) keyed to plan milestones, not intent slugs. "Needs architect adjudication" is not distinguished from "waits on a task". |
+| [[ArchTraceableDelivery]] | partial | Delivery status exists (`src/kernel/delivery-status.ts`: line grammar, coverage and staleness check, per-epic `epics/<epic>/delivery-status.md` with pointer rows, `done` gate, dashboard feed); `intentStatus` is gone. Nothing converts the status when the goal is done. |
+| [[ArchScopeFocus]] | partial | The only trigger is `saga-reminder.md` past `sagaTaskCount: 20`. The pack carries no codebase-size or design-complexity signal, and no prompt offers the TBD-slugs option as the alternative to a saga. |
+| [[UncertaintyHandling]] | partial | Delivery-status `tbd` rows defer a slug, and `awaits: <spike>` in `plan-standard.md` defers a milestone. No prompt ties `tbd` to an open question that needs architect adjudication, as distinct from a slug waiting on a task. |
 | Software list ([[ArchClean]] … [[ArchFastCICD]]) | partial | No project-type fragment mechanism: software text sits inline in the base architect prompt (`architect-turn.md`: test runtimes, "clean-code breach"). No architect prompt asks about compaction/reuse, stack or CI/CD scope; `clean-code.md` is written for implementers. |
 | [[NotwithstandingModelCostOptimization]] | conformant | The architect and the status review run on the architect alias. The pack preparer and the assessor judge relevance only. One overreach: 2.1. |
 | [[ConfigurableArchitectFlow]] | built | `architecture.flows` per launch reason; extra steps by config. The report to the operator is `summary` + concerns only (see ArchDesign). |
 | [[SelfBuildArchitectFlowRotation]] | conformant | Odd iterations run the status review and a separate codebase review (`plugins/self-improve/config/process.yaml`, `prompts/status-review.md`, `prompts/codebase-review.md`); the architect answers every numbered finding of both in `statusReviewAnswers`. |
-| [[SagaDepthAndLiveProof]] | unproven | No live multi-epic goal; `saga-live-runbook` is unlanded. |
+| [[SagaDepthAndLiveProof]] | unproven | The runbook landed (`plugins/self-improve/skills/run-self-improve/saga-live-proof.md`); no live multi-epic goal has run it. |
 
 ## 2. Flow and role boundaries
 
 - **2.1 Plan checker re-traces the intent.** `plan-checker.md` says "Read the intent … Trace every requirement into the repository", and "a requirement has no plan item" is an `architect` verdict. Intent coverage now belongs to the architect flow's delivery status (not a plan-checker concern). The task-tier checker should judge plan items against the repo, not re-derive coverage every round.
-- **2.2 One outcome schema for every role.** [[KernelSchemas]] requires one schema per role, built as a hierarchy over a shared base, with a step accepting only its role's fields. `src/kernel/types/outcome.ts` is instead "one schema for every step", with ~20 role-only optional fields (architect, plan checker, plan review, PM routes, CI/CD concern …). Prompts render role-tailored examples, but validation accepts any role's fields on any step, and QA has no schema of its own.
-- **2.3 PM prompt multiplexes six jobs.** `pm.md` (143 lines) carries derive, steer routing, follow-ups, stall, concerns and plan-check rules, while each turn uses one of them. Every PM turn pays for all six and loses focus ([[ctxOnly:ContextAndFocus]]).
+- **2.2 One outcome schema for most roles.** [[KernelSchemas]] requires one schema per role, built as a hierarchy over a shared base, with a step accepting only its role's fields. QA (`qaOutcomeSchema`) and plan review have their own schemas, but `src/kernel/types/outcome.ts` `outcomeSchema` is still "one schema for every step", with ~20 role-only optional fields (architect, plan checker, PM routes, CI/CD concern …). Validation accepts any of those fields on any step that uses it.
+- **2.3 PM prompt multiplexes six jobs.** `pm.md` (151 lines) carries derive, steer routing, follow-ups, stall, concerns and plan-check rules, while each turn uses one of them; only the epic and attribution blocks are conditional. Every PM turn pays for all six and loses focus ([[ctxOnly:ContextAndFocus]]).
 
 ## 3. Docs
 
 - **`skills/run-factory/SKILL.md` §5** says "The architect reads [a steer] at the next boundary and answers": stale against PM triage. `kernel.md` §Steering is correct.
-- **Vocabulary**: the skill docs do not use the new INTENT terms (delivery status, resume vs relaunch, design part of the plan). A comment in `src/kernel/epic-summary.ts:41` still cites the deleted `docs/ideology.md`.
+- **Vocabulary**: the skill docs use "delivery status" (`kernel.md`) but not the INTENT term "design part of the plan".
 - **Closed since the previous GAPS**: [[RootReadme]] (root README exists; the plugin README went from 705 to 56 lines), [[PromptGuide]] (overlay order and dry-run in SKILL.md §6).
 
 ## 4. Schemas and interfaces
 
-- **Delivery status**: the grammar, the coverage and staleness check, and the dashboard feed are missing (§1). `intentStatus` and `iterations/<n>/intent-status.json` should then derive from it or retire.
-- **Delivery status in a saga**: no per-epic file or pointer-row grammar (§1).
+- **Delivery status**: nothing converts it when the goal is done (§1).
 - **Plan design part**: markdown with no grammar, by design. The task file has no field for design selectors, and nothing extracts or validates them (§1, ArchPlanDeliveryAndMaintenance).
 - **Outcome schema**: per-role hierarchy (2.2).
 
 ## 5. Config
 
-- **`hierarchy.depth: 1`** is shipped (§1, ArchScopeFocus).
-- **Self-build `.factory/repo.yaml` has no `devPipeline`**: goal `full` stopped twice on a flaky-CI/CD concern with no pipeline to run it ([[FeatureCICDConcern]]; bootstrap/LOG.md, extra launches 1–2).
 - **Pre-flight drops a failing leg and rewrites the fallback chain instead of failing** (owner steer `79fe7274`, still in the inbox; [[SupportedHarnesses]]). INTENT says legs are probed but not what a failed probe does.
-
-## 6. Run state
-
-Goal `full`, iteration 7 open: 51 pending, 10 parks. Unreviewed branches are held (`auth-probe`, `status-json-fresh`, `saga-holdback`, `slug-footnote`, `saga-live-runbook`, …). Parallelism stays below the cap (steer `e33edccf`).

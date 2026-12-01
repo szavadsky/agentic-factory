@@ -8,6 +8,8 @@
  */
 
 import type { CheckResult } from "../core/checks/types.js";
+import { isTestRunConditions } from "./run-conditions.js";
+import type { TestRunConditions } from "./run-conditions-types.js";
 import type {
   TestRuntimeComparison,
   TestRuntimeDelta,
@@ -60,22 +62,73 @@ export function checkTestRuntimes(
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
+/** Reads the conditions stored beside one check's runtime map, if present. */
+function checkTestRunConditions(
+  check: CheckResult,
+): TestRunConditions | undefined {
+  const details = check.details;
+  if (typeof details !== "object" || details === null) return undefined;
+  const raw = (details as { testRunConditions?: unknown }).testRunConditions;
+  return isTestRunConditions(raw) ? raw : undefined;
+}
+
+/** Conditions a run recorded nothing about; legacy maps compare as unknown. */
+const UNKNOWN_CONDITIONS: TestRunConditions = {
+  cache: "unknown",
+  workers: null,
+  fileCount: 0,
+  suite: null,
+};
+
+function sameConditions(a: TestRunConditions, b: TestRunConditions): boolean {
+  return (
+    a.cache === b.cache &&
+    a.workers === b.workers &&
+    a.fileCount === b.fileCount &&
+    a.suite === b.suite
+  );
+}
+
+/**
+ * The conditions of one record's merged map: the shared conditions when every
+ * check agrees, an all-unknown map when they do not, so a mixed record never
+ * matches a single run.
+ */
+function mergedConditions(
+  collected: readonly TestRunConditions[],
+): TestRunConditions {
+  const first = collected[0];
+  if (
+    first &&
+    collected.every((conditions) => sameConditions(conditions, first))
+  ) {
+    return first;
+  }
+  return UNKNOWN_CONDITIONS;
+}
+
 /** Whether one gate step keeps its own per-test runtime map. */
 export function keepsTestRuntimes(step: string): boolean {
   return RUNTIME_MAP_STEPS.has(step);
 }
 
-/** Drops stored per-test runtimes from checks; the same array when none carry a map. */
+/**
+ * Drops stored per-test runtimes and the conditions that describe them from
+ * checks; the same array when none carry a map.
+ */
 export function withoutTestRuntimes(checks: CheckResult[]): CheckResult[] {
   let out: CheckResult[] | undefined;
   for (let i = 0; i < checks.length; i += 1) {
     const check = checks[i];
     const details = check?.details;
     if (typeof details !== "object" || details === null) continue;
-    if (!("testRuntimes" in details)) continue;
+    if (!("testRuntimes" in details) && !("testRunConditions" in details)) {
+      continue;
+    }
     out ??= [...checks];
     const copy = { ...(details as Record<string, unknown>) };
     delete copy.testRuntimes;
+    delete copy.testRunConditions;
     out[i] = { ...check, details: copy } as CheckResult;
   }
   return out ?? checks;
@@ -98,17 +151,17 @@ export function recordTestRuntimes(
 ): TestRuntimeRun | undefined {
   if (!hasGateChecks(rec)) return undefined;
   const merged = new Map<string, number>();
-  let found = false;
+  const collected: TestRunConditions[] = [];
   for (const check of rec.checks ?? []) {
     const runtimes = checkTestRuntimes(check);
     if (!runtimes) continue;
-    found = true;
+    collected.push(checkTestRunConditions(check) ?? UNKNOWN_CONDITIONS);
     for (const [name, durationMs] of Object.entries(runtimes)) {
       const key = merged.has(name) ? `${check.name}: ${name}` : name;
       merged.set(key, durationMs);
     }
   }
-  if (!found || merged.size === 0) return undefined;
+  if (merged.size === 0) return undefined;
   const tests = Object.fromEntries(
     [...merged.entries()].sort(([a], [b]) => a.localeCompare(b)),
   );
@@ -121,6 +174,7 @@ export function recordTestRuntimes(
     totalMs,
     testCount: merged.size,
     tests,
+    conditions: mergedConditions(collected),
   };
 }
 
@@ -152,6 +206,7 @@ function referencedRuntimeRun(
     totalMs: run.totalMs,
     testCount: run.testCount,
     tests: run.tests,
+    conditions: run.conditions,
   };
 }
 
@@ -170,15 +225,21 @@ function recordedRuntimeRuns(records: readonly StepRecord[]): TestRuntimeRun[] {
 }
 
 /**
- * The goal-start per-test runtimes: the earliest recorded baseline CTRF run,
- * falling back to the earliest recorded CTRF gate run when pre-flight had none.
+ * The goal-start per-test runtimes: the earliest recorded baseline run,
+ * replaced by a later real baseline when that first one is a cache replay, and
+ * falling back to the earliest recorded gate run when pre-flight had none. A
+ * replay cannot anchor a timing comparison, but returning it lets the pack say
+ * why no comparison exists instead of hiding a recorded run.
  */
 export function goalStartTestRuntimes(
   records: readonly StepRecord[],
 ): TestRuntimeRun | undefined {
   const runs = recordedRuntimeRuns(records);
   if (runs.length === 0) return undefined;
-  return runs.find((run) => run.step === "baseline") ?? runs[0];
+  const baselines = runs.filter((run) => run.step === "baseline");
+  const start = baselines[0] ?? runs[0];
+  if (start?.conditions.cache !== "hit") return start;
+  return baselines.find((run) => run.conditions.cache !== "hit") ?? start;
 }
 
 /** Merges the tester run's map over the head run's map, sorted by test name. */
@@ -296,7 +357,6 @@ export function testRuntimeComparison(
   const goalStart = goalStartTestRuntimes(records);
   if (!goalStart) return undefined;
   const current = currentTestRuntimes(records, goalStart.seq) ?? null;
-  const rows = current ? buildComparisonRows(goalStart, current) : [];
   if (!current) {
     return {
       goalStart,
@@ -308,9 +368,48 @@ export function testRuntimeComparison(
       onlyCurrentCount: 0,
       deltaMs: null,
       deltaPct: null,
-      rows,
+      rows: [],
     };
   }
+  if (goalStart.conditions.cache === "hit") {
+    return {
+      goalStart,
+      current,
+      noComparison: {
+        reason: "goal-start-cache-hit",
+        goalStart: goalStart.conditions,
+        current: current.conditions,
+      },
+      sharedTestCount: 0,
+      sharedGoalStartMs: 0,
+      sharedCurrentMs: 0,
+      onlyGoalStartCount: 0,
+      onlyCurrentCount: 0,
+      deltaMs: null,
+      deltaPct: null,
+      rows: [],
+    };
+  }
+  if (!sameConditions(goalStart.conditions, current.conditions)) {
+    return {
+      goalStart,
+      current,
+      noComparison: {
+        reason: "conditions-differ",
+        goalStart: goalStart.conditions,
+        current: current.conditions,
+      },
+      sharedTestCount: 0,
+      sharedGoalStartMs: 0,
+      sharedCurrentMs: 0,
+      onlyGoalStartCount: 0,
+      onlyCurrentCount: 0,
+      deltaMs: null,
+      deltaPct: null,
+      rows: [],
+    };
+  }
+  const rows = buildComparisonRows(goalStart, current);
   const totals = sharedTotals(rows);
   const deltaMs = totals.sharedCurrentMs - totals.sharedGoalStartMs;
   const deltaPct =

@@ -10,6 +10,7 @@ import type {
   OpenDevCicdConcern,
   PlanCheckEvidence,
   PlanReviewFinding,
+  RecordedConcern,
   State,
   StepRecord,
   TaskFile,
@@ -49,6 +50,15 @@ export interface PlanCheckPack {
   evidence: PlanCheckEvidence[];
   /** Why the checker could not run; absent when it reported normally. */
   reason?: string;
+}
+
+/** One drained epic's cause and latest plan-check report, for the goal pack. */
+export interface EpicPlanCheckPack {
+  epic: string;
+  /** The drain cause, formatted as the record renders it. */
+  cause: string;
+  /** The epic's latest report; absent when the checker never ran. */
+  check?: PlanCheckPack;
 }
 
 /** The latest plan-review round's advisory findings, for the next architect turn. */
@@ -128,6 +138,27 @@ export interface ReadyAgingInput {
   unavailableAliases?: ReadonlyMap<string, string>;
 }
 
+/**
+ * A standalone task that answered the upscope ask yes: the branch the last
+ * agent left, its head, and the outcome that parked it for the architect. The
+ * same-launch boundary renders this so the architect reads the kept work and
+ * the concerns without rebuilding the task context.
+ */
+export interface UpscopeEscalation {
+  slug: string;
+  /** The class the park rewrote: the architect plans in this launch. */
+  class: "bigger";
+  branch: string;
+  /** The task worktree root; a multi-repo project has one directory per repo under it. */
+  worktree: string;
+  /** The branch head the last agent record settled on; absent only when no turn committed. */
+  head?: string;
+  /** The last agent outcome summary, the answer the upscope ask received. */
+  summary: string;
+  /** The flow concerns the last agent raised beside its answer. */
+  concerns: readonly RecordedConcern[];
+}
+
 export interface ContextPackInput {
   goal: string;
   iteration: number;
@@ -195,12 +226,16 @@ export interface ContextPackInput {
   runConfigPath?: string;
   /** Records with started.yaml but no end.yaml, as paths the architect can drill into. */
   openRecords?: string[];
-  /** The latest plan-check report; absent when the checker never ran. */
+  /** The goal's latest plan-check report; absent when the goal checker never ran. */
   planCheck?: PlanCheckPack;
+  /** Each drained epic with its cause and latest plan-check report; absent when none drained. */
+  epicPlanChecks?: EpicPlanCheckPack[];
   /** The latest plan-review findings; absent when the reviewer never ran. */
   planReview?: PlanReviewPack;
   /** Ready tasks with no turn in the previous segment; absent before one exists. */
   agedReady?: ReadyAgingTask[];
+  /** A standalone upscope park this iteration put before the architect. */
+  escalation?: UpscopeEscalation;
   /**
    * Absolute path of the derived status JSON the pack renders from; the
    * pointer a collapsed section names.

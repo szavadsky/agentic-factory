@@ -101,7 +101,7 @@ export function standaloneUpscopeAsk(
     .trim();
 }
 
-/** Rewrites the front class to bigger so the next launch runs the architect. */
+/** Rewrites the front class to bigger, admitting the architect in the same launch. */
 export function escalateFrontClassToBigger(runtime: KernelRuntime): void {
   const file = runtime.store.pathOf({ area: "goal", rel: CLASS_FILE });
   fs.writeFileSync(file, yaml.stringify({ class: "bigger" }), "utf8");

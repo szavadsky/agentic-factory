@@ -57,6 +57,12 @@ function gateRuntime(
 
 function gateChecks(
   testRuntimes?: Record<string, number>,
+  testRunConditions?: {
+    cache: "hit" | "miss" | "unknown";
+    workers: number | null;
+    fileCount: number;
+    suite: string | null;
+  },
 ): StepRecord["checks"] {
   return [
     {
@@ -68,6 +74,7 @@ function gateChecks(
       details: {
         roots: ["/wt"],
         ...(testRuntimes ? { testRuntimes } : {}),
+        ...(testRunConditions ? { testRunConditions } : {}),
       },
     },
   ];
@@ -148,9 +155,14 @@ describe("gate runtime extraction", () => {
   </testsuite>
 </testsuites>`;
       fs.writeFileSync(path.join(rootB, "junit.xml"), junitXml);
+      fs.writeFileSync(
+        path.join(rootB, "conditions.json"),
+        JSON.stringify({ cache: "miss", workers: 10, suite: "fast" }),
+      );
       const junitGate = {
         id: "tests",
-        command: 'mkdir -p reports && cp junit.xml "$FACTORY_JUNIT_PATH"',
+        command:
+          'mkdir -p reports && cp junit.xml "$FACTORY_JUNIT_PATH" && cp conditions.json "$FACTORY_RUN_CONDITIONS_PATH"',
         format: { junit: "reports/junit.xml" },
       };
       const [checkB] = await runGates(gateRuntime(rootB, [junitGate]), rootB);
@@ -158,6 +170,15 @@ describe("gate runtime extraction", () => {
       expect(checkTestRuntimes(checkB as NonNullable<typeof checkB>)).toEqual({
         "test/a.test.ts > suite > fast": 35,
         "test/b.test.ts > suite > slow": 1250,
+      });
+      const runB = recordTestRuntimes(
+        script(1, { iteration: 0, step: "baseline", checks: [checkB!] }),
+      );
+      expect(runB?.conditions).toEqual({
+        cache: "miss",
+        workers: 10,
+        fileCount: 2,
+        suite: "fast",
       });
     } finally {
       fs.rmSync(rootA, { recursive: true, force: true });
@@ -227,6 +248,12 @@ describe("testRuntimeComparison", () => {
       totalMs: 150,
       testCount: 2,
       tests: { "a.test.ts > a": 100, "old.test.ts > old": 50 },
+      conditions: {
+        cache: "unknown",
+        workers: null,
+        fileCount: 0,
+        suite: null,
+      },
     });
     expect(recordTestRuntimes(records[1] as StepRecord)).toBeUndefined();
 
@@ -293,6 +320,12 @@ describe("testRuntimeComparison", () => {
       totalMs: 140,
       testCount: 1,
       tests: { "a.test.ts > a": 140 },
+      conditions: {
+        cache: "unknown",
+        workers: null,
+        fileCount: 0,
+        suite: null,
+      },
     });
     expect(comparison?.deltaMs).toBe(40);
   });
@@ -317,6 +350,115 @@ describe("testRuntimeComparison", () => {
     expect(comparison?.current?.step).toBe("merge");
     expect(comparison?.current?.tests).toEqual({ "a.test.ts > a": 140 });
     expect(comparison?.deltaMs).toBe(40);
+  });
+
+  it.each([
+    ["workers", { workers: 4 }],
+    ["file count", { fileCount: 153 }],
+    ["suite", { suite: "orchestration" }],
+  ])("refuses a delta when the pair differs only in %s", (_field, override) => {
+    const goalStartConditions = {
+      cache: "miss" as const,
+      workers: 10,
+      fileCount: 259,
+      suite: "fast",
+    };
+    const currentConditions = { ...goalStartConditions, ...override };
+    const records: StepRecord[] = [
+      script(1, {
+        iteration: 0,
+        step: "baseline",
+        checks: gateChecks({ "a.test.ts > a": 100 }, goalStartConditions),
+      }),
+      script(2, {
+        iteration: 1,
+        slug: "t1",
+        step: "merge-checks",
+        checks: gateChecks({ "a.test.ts > a": 140 }, currentConditions),
+      }),
+    ];
+
+    const comparison = testRuntimeComparison(records);
+    expect(comparison?.noComparison).toEqual({
+      reason: "conditions-differ",
+      goalStart: goalStartConditions,
+      current: currentConditions,
+    });
+    expect(comparison?.deltaMs).toBeNull();
+    expect(comparison?.rows).toEqual([]);
+  });
+
+  it("compares a pair whose conditions match", () => {
+    const conditions = {
+      cache: "miss" as const,
+      workers: 10,
+      fileCount: 259,
+      suite: "fast",
+    };
+    const records: StepRecord[] = [
+      script(1, {
+        iteration: 0,
+        step: "baseline",
+        checks: gateChecks({ "a.test.ts > a": 100 }, conditions),
+      }),
+      script(2, {
+        iteration: 1,
+        slug: "t1",
+        step: "merge-checks",
+        checks: gateChecks({ "a.test.ts > a": 140 }, conditions),
+      }),
+    ];
+
+    const comparison = testRuntimeComparison(records);
+    expect(comparison?.noComparison).toBeUndefined();
+    expect(comparison?.deltaMs).toBe(40);
+  });
+
+  it("never anchors on a cache-hit run and prefers a later real baseline", () => {
+    const hit = {
+      cache: "hit" as const,
+      workers: 10,
+      fileCount: 259,
+      suite: "fast",
+    };
+    const miss = { ...hit, cache: "miss" as const };
+    const records: StepRecord[] = [
+      script(1, {
+        iteration: 0,
+        step: "baseline",
+        checks: gateChecks({ "a.test.ts > a": 100 }, hit),
+      }),
+      script(2, {
+        iteration: 0,
+        step: "baseline",
+        checks: gateChecks({ "a.test.ts > a": 100 }, miss),
+      }),
+      script(3, {
+        iteration: 1,
+        slug: "t1",
+        step: "merge-checks",
+        checks: gateChecks({ "a.test.ts > a": 140 }, miss),
+      }),
+    ];
+    expect(testRuntimeComparison(records)?.goalStart.seq).toBe(2);
+    expect(testRuntimeComparison(records)?.deltaMs).toBe(40);
+
+    const replayOnly: StepRecord[] = [
+      script(1, {
+        iteration: 0,
+        step: "baseline",
+        checks: gateChecks({ "a.test.ts > a": 100 }, hit),
+      }),
+      script(2, {
+        iteration: 1,
+        slug: "t1",
+        step: "merge-checks",
+        checks: gateChecks({ "a.test.ts > a": 140 }, miss),
+      }),
+    ];
+    const comparison = testRuntimeComparison(replayOnly);
+    expect(comparison?.noComparison?.reason).toBe("goal-start-cache-hit");
+    expect(comparison?.deltaMs).toBeNull();
   });
 
   it("leaves current null when the referenced record kept no map", () => {

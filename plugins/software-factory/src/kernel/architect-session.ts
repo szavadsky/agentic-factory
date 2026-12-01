@@ -57,6 +57,9 @@ export function missingPlanFinding(
   return null;
 }
 
+/** Script record: the flow's exit compacted an architect session no settle did; it carries the compacted ref and the compaction's usage. */
+export const ARCHITECT_COMPACT_STEP = "architect-compact";
+
 /** Step ids the running flow runs on the architect's own session. */
 function architectSessionSteps(
   flow: ArchitectureFlow | undefined,
@@ -68,7 +71,8 @@ function architectSessionSteps(
 
 /**
  * The boundary records that own a plan scope: the main architect's `architect`
- * turn (and any step sharing its session), or one epic's `subarchitect` consult. The plan-review return continues
+ * turn (any step sharing its session, and the `architect-compact` record that
+ * persists the flow-exit compaction), or one epic's `subarchitect` consult. The plan-review return continues
  * its plan's owner, so this selects exactly what that owner's own turn resumes;
  * two subarchitects never resume each other and an epic never the main one.
  */
@@ -82,6 +86,7 @@ export function planOwnerSelector(
     ? (record) =>
         record.step === "architect" ||
         record.step === "subarchitecthost" ||
+        record.step === ARCHITECT_COMPACT_STEP ||
         sharing.has(record.step)
     : (record) => record.step === "subarchitect" && record.architect === owner;
 }

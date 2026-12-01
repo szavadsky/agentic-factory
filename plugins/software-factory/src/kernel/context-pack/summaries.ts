@@ -6,9 +6,8 @@ import {
   formatDurationMs,
   pluralSharedTests,
   pluralTests,
-  recordedHash,
-  short,
-} from "./append.js";
+} from "./append-test-runtimes.js";
+import { recordedHash, short } from "./append.js";
 import type { ContextPackInput, PackSection } from "./types.js";
 
 function plural(count: number, singular: string, pluralWord: string): string {
@@ -44,6 +43,12 @@ function summarizeParked(view: ReportView): string {
   return `${parked.length} parked ${parked.length === 1 ? "task" : "tasks"}: ${parked.map((t) => t.slug).join(", ")}`;
 }
 
+function summarizeEscalation(input: ContextPackInput): string {
+  const escalation = input.escalation;
+  if (!escalation) return "none";
+  return `${escalation.slug} parked for architecture; branch ${escalation.branch} at ${short(escalation.head)}`;
+}
+
 function summarizePending(
   input: ContextPackInput,
   view: ReportView,
@@ -73,11 +78,28 @@ function summarizeAgedReady(input: ContextPackInput): string {
 
 function summarizePlanCheck(input: ContextPackInput): string {
   const check = input.planCheck;
-  if (!check) return "none";
-  const detail = check.reason
-    ? check.reason
-    : `${plural(check.evidence.length, "evidence item", "evidence items")}`;
-  return `iteration ${check.iteration}, verdict ${check.verdict} (${detail})`;
+  const epics = input.epicPlanChecks ?? [];
+  if (!check && epics.length === 0) return "none";
+  const parts: string[] = [];
+  if (check) {
+    const detail = check.reason
+      ? check.reason
+      : `${plural(check.evidence.length, "evidence item", "evidence items")}`;
+    parts.push(
+      `iteration ${check.iteration}, verdict ${check.verdict} (${detail})`,
+    );
+  }
+  if (epics.length > 0) {
+    const reports = epics
+      .map((entry) =>
+        entry.check
+          ? `${entry.epic} iteration ${entry.check.iteration}, verdict ${entry.check.verdict}`
+          : `${entry.epic} no report`,
+      )
+      .join(", ");
+    parts.push(`drained epics: ${reports}`);
+  }
+  return parts.join("; ");
 }
 
 function summarizePlanReview(input: ContextPackInput): string {
@@ -153,6 +175,11 @@ function summarizeTestRuntimes(input: ContextPackInput): string {
   if (!current) {
     return `goal-start ${formatDurationMs(goalStart.totalMs)} across ${pluralTests(goalStart.testCount)}; current not recorded`;
   }
+  if (comparison.noComparison) {
+    return comparison.noComparison.reason === "goal-start-cache-hit"
+      ? "no comparison: goal-start is a cache hit, not a real run"
+      : "no comparison: goal-start and current ran under different conditions";
+  }
   const pct =
     deltaPct === null
       ? ""
@@ -191,6 +218,8 @@ export function sectionSummary(
       return summarizeTasks(input, view);
     case "parked":
       return summarizeParked(view);
+    case "escalation":
+      return summarizeEscalation(input);
     case "pending":
       return summarizePending(input, view, deps);
     case "agedReady":

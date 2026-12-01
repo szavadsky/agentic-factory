@@ -210,11 +210,13 @@ taskTypes:
     flow: implement-review
     kind: development
     schema: outcome
+    group: delivery
     useWhen: fixture work
   test-type:
     flow: implement-review
     kind: development
     schema: outcome
+    group: delivery
     useWhen: fixture work
 `,
     });

@@ -312,6 +312,8 @@ export const taskTypeSchema = z
      * launch for promotion, and the stop marks it finished for the relaunch.
      */
     promote: z.boolean().default(false),
+    /** The `taskTypeGroups` entry this type is rendered under; checked once the process bundle is parsed. */
+    group: z.string().min(1),
     /** One line naming the work this type fits; rendered to every planner. */
     useWhen: z.string().min(1),
   })
@@ -320,6 +322,11 @@ export const taskTypeSchema = z
     message: "a promote task type needs kind spike: it never merges",
     path: ["promote"],
   });
+
+/** One task type group: the line telling a planner when to issue any of its types. */
+export const taskTypeGroupSchema = z
+  .object({ useWhen: z.string().min(1) })
+  .strict();
 
 /** Every boundary step names its prompt and alias; unknown steps are refused. */
 export const boundarySchema = z
@@ -384,8 +391,9 @@ export const hierarchySchema = z
   .object({
     depth: z.union([z.literal(1), z.literal(2)]),
     /**
-     * Accepted but inert until the epic-drain writer lands: every cause still
-     * drains the whole goal. Meant for depth 2 only; at depth 1 it is never read.
+     * An epic-scoped urgent steer or checker cause drains only that epic while
+     * the goal-wide causes keep the goal gate. Meant for depth 2 only; at depth
+     * 1 it is never read.
      */
     allowParallelArchitectFlows: z.boolean().default(false),
     subarchitect: promptSpecSchema,

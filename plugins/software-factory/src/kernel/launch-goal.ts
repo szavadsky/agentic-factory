@@ -76,7 +76,7 @@ async function handleInfraWait(run: GoalRun): Promise<boolean> {
 }
 
 async function runIterations(run: GoalRun): Promise<void> {
-  while (run.loopIndex < run.runtime.limits.iterations) {
+  while (run.loopIndex + run.parallelConsults < run.runtime.limits.iterations) {
     if (await preIterationStop(run)) return;
     const before = derive(
       await run.store.listTasks(),
@@ -203,6 +203,7 @@ async function runPreparedLaunch(
       relaunch,
       iterations: 0,
       loopIndex: 0,
+      parallelConsults: 0,
       resumeForcedOff: false,
       launchStartedAt: (opts.now ?? Date.now)(),
       launchSeqAfter,

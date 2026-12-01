@@ -177,6 +177,57 @@ function registerPlanCheckerPart13(): void {
     expect(latestPlanCheck([silent])).toBeUndefined();
     expect(latestPlanCheck([])).toBeUndefined();
   });
+
+  it("scopes the latest reported check to the goal or one epic", () => {
+    const goal = rec(1, {
+      slug: undefined,
+      step: "plancheck",
+      outcome: outcome({
+        planCheck: {
+          verdict: "progress",
+          evidence: [{ item: "plan", status: "done", evidence: "goal holds" }],
+          followUps: [],
+        },
+      }),
+    });
+    const alpha = rec(2, {
+      slug: undefined,
+      step: "plancheck",
+      architect: "alpha",
+      outcome: outcome({
+        planCheck: {
+          verdict: "architect",
+          evidence: [
+            { item: "alpha.build", status: "missing", evidence: "no task" },
+          ],
+          followUps: [],
+        },
+      }),
+    });
+    const beta = rec(3, {
+      slug: undefined,
+      step: "plancheck",
+      architect: "beta",
+      outcome: outcome({
+        planCheck: {
+          verdict: "progress",
+          evidence: [{ item: "beta.build", status: "done", evidence: "held" }],
+          followUps: [],
+        },
+      }),
+    });
+
+    expect(latestPlanCheck([goal, alpha, beta])?.evidence).toEqual([
+      { item: "plan", status: "done", evidence: "goal holds" },
+    ]);
+    expect(latestPlanCheck([goal, alpha, beta], "alpha")?.verdict).toBe(
+      "architect",
+    );
+    expect(latestPlanCheck([goal, alpha, beta], "beta")?.verdict).toBe(
+      "progress",
+    );
+    expect(latestPlanCheck([goal, alpha, beta], "gamma")).toBeUndefined();
+  });
 }
 
 function registerPlanCheckerPart14(): void {

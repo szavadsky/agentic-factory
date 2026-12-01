@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { resolveRoots } from "./config.js";
-import { FRONT_TYPE_PROMPT, frontClassTypesVar } from "./front.js";
+import { FRONT_TYPE_PROMPT, frontClassTypesVar } from "./front-type.js";
 import { outcomeExampleVar } from "./outcome-example.js";
 import {
   expectationForStep,

@@ -112,6 +112,12 @@ describe("tester tier comparison", () => {
         "test/slow.test.ts > slow-a": 800,
         "test/slow.test.ts > slow-b": 1800,
       },
+      conditions: {
+        cache: "unknown",
+        workers: null,
+        fileCount: 0,
+        suite: null,
+      },
     });
     expect(comparison?.sharedTestCount).toBe(4);
     expect(comparison?.sharedGoalStartMs).toBe(3300);

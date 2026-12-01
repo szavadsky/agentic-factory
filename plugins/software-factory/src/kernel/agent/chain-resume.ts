@@ -1,7 +1,7 @@
 /** Worktree state a fallback leg compares against, and the resume fragment it carries. */
 
 import { branchStatus } from "../../core/git/status.js";
-import type { SessionRef, TurnResult } from "../../harness/types.js";
+import type { SessionRef } from "../../harness/types.js";
 import { portable } from "../../harness/types.js";
 import { resumeBlocker, resumeNote } from "../flow-context.js";
 import type { KernelRuntime } from "../types.js";
@@ -66,7 +66,8 @@ export function fallbackAsk(
  * previous turn ended on, or a primary leg could not resume) is gated against
  * this leg's own harness and model, so a fallback that lands on the leg that
  * session belongs to resumes it. A refused leg's content never reaches the
- * next leg, and a session its own leg refused is not offered again.
+ * next leg, and the prior session is not offered again after a refusal, even
+ * when the refusing leg's fresh retry then ended infra without a session.
  */
 export async function legSession(
   runtime: KernelRuntime,
@@ -74,17 +75,61 @@ export async function legSession(
   tier: Tier,
   current: SessionRef | undefined,
   prior: SessionRef | undefined,
-  previous: TurnResult | undefined,
+  previousRefused: boolean,
 ): Promise<SessionRef | undefined> {
   if (
     current !== undefined &&
     portable(current.harness, tier.harness.id, runtime.configs.run.portability)
   )
     return current;
-  if (prior === undefined || previous?.stop.kind === "refusal") return current;
+  if (prior === undefined || previousRefused) return current;
   return (await resumeBlocker(runtime, tier, prior, spec.cwd)) === undefined
     ? prior
     : current;
+}
+
+/** Same harness session, possibly re-reported after a call refreshed it. */
+function sameSession(
+  a: SessionRef | undefined,
+  b: SessionRef | undefined,
+): boolean {
+  return (
+    a !== undefined &&
+    b !== undefined &&
+    a.harness === b.harness &&
+    a.id === b.id
+  );
+}
+
+/** Whether this leg may offer the session as a resume, the gate runChainTier applies. */
+export function resumableOn(
+  runtime: KernelRuntime,
+  tier: Tier,
+  session: SessionRef | undefined,
+): boolean {
+  return (
+    session !== undefined &&
+    portable(session.harness, tier.harness.id, runtime.configs.run.portability)
+  );
+}
+
+/**
+ * The prior session later legs may offer. A leg that refused the session it
+ * resumed never offers it again, even when its fresh retry ended infra without
+ * one; the other sessions of the turn stay untouched.
+ */
+export function priorAfterRefusal(
+  runtime: KernelRuntime,
+  tier: Tier,
+  resumed: SessionRef | undefined,
+  refused: boolean,
+  prior: SessionRef | undefined,
+): SessionRef | undefined {
+  return refused &&
+    resumableOn(runtime, tier, resumed) &&
+    sameSession(resumed, prior)
+    ? undefined
+    : prior;
 }
 
 /** The tree state a fallback compares against and the first leg's ask: a session the first leg cannot resume starts fresh with the resume fragment. */

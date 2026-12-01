@@ -1,10 +1,20 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import {
+  FakeHarness,
+  type FakeTurnHandler,
+  fakeTurnResult,
+} from "../../src/harness/fake/index.js";
 import type { SessionRef } from "../../src/harness/types.js";
 import { architectureFlowsSchema } from "../../src/kernel/config/architect-flow-schema.js";
 import { architectureFlowForReason } from "../../src/kernel/architect-flow.js";
+import {
+  ARCHITECT_COMPACT_STEP,
+  lastOwnerSession,
+  planOwnerSelector,
+} from "../../src/kernel/architect-session.js";
+import { MAIN_ARCHITECT } from "../../src/kernel/tasks.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import {
   PLAN_RETURN_STEP,
@@ -278,29 +288,36 @@ describe("architect return without a planreview step", () => {
 
 describe("deferred compaction when the shared-session span aborts", () => {
   it("compacts the architect session when the consult blocks before the sharing step", async () => {
-    const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
+    const { repo, goal } = setupFlowRepo({
+      aliases: {
+        ...ALIASES,
+        "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
+      },
+    });
     const harness = new FakeHarness({ id: "fake" });
     const runtime = await makeRuntime(repo, goal, { fake: harness });
     try {
       const planPath = path.join(runtime.store.goalDir, "plan.md");
       fs.writeFileSync(planPath, "# Plan\n\n- alpha\n", "utf8");
-      harness.script(
+      // Only the PM writes task files: the boundary's post-turn guard blocks
+      // right after the architect, before the sharing step runs.
+      const blockAfterArchitect =
+        (task: string): FakeTurnHandler =>
         (req, ctx) => {
-          fs.appendFileSync(planPath, "\n## alpha\n", "utf8");
-          // Only the PM writes task files: the boundary's post-turn guard
-          // blocks here, before the sharing step runs.
+          fs.appendFileSync(planPath, `\n## ${task}\n`, "utf8");
           fs.writeFileSync(
-            path.join(runtime.store.goalDir, "tasks", "sneak.md"),
-            simpleTask("sneak", "sneak.txt"),
+            path.join(runtime.store.goalDir, "tasks", `${task}.md`),
+            simpleTask(task, `${task}.txt`),
             "utf8",
           );
           ctx.writeOutcome(
             outcome({ summary: "planned", decision: "continue" }),
           );
           return fakeTurnResult(req);
-        },
-        { when: whenTurn({ step: "architect" }) },
-      );
+        };
+      harness.script(blockAfterArchitect("sneak"), {
+        when: whenTurn({ step: "architect" }),
+      });
 
       const result = await runBoundary(runtime, {
         relaunch: false,
@@ -313,6 +330,7 @@ describe("deferred compaction when the shared-session span aborts", () => {
       const architect = records.find((record) => record.step === "architect");
       // The block reached the flow's exit before any sharing step settled.
       expect(architect?.session?.compacted).toBeFalsy();
+      expect(architect?.compactUsage).toBeUndefined();
       expect(records.some((record) => record.step === "codereview")).toBe(
         false,
       );
@@ -321,6 +339,41 @@ describe("deferred compaction when the shared-session span aborts", () => {
         throw new Error("the architect turn recorded no session");
       }
       expect(harness.compactions.map((ref) => ref.id)).toEqual([sessionId]);
+
+      // The compacted ref and the compaction's spend sit on one record the
+      // next resume reads; the architect's own record carries neither.
+      const compactRecords = records.filter(
+        (record) => record.step === ARCHITECT_COMPACT_STEP,
+      );
+      expect(compactRecords).toHaveLength(1);
+      expect(compactRecords[0]?.session?.id).toBe(sessionId);
+      expect(compactRecords[0]?.session?.compacted).toBe(true);
+      expect(compactRecords[0]?.compactUsage?.out).toBe(400);
+      const resumed = lastOwnerSession(
+        records,
+        planOwnerSelector(
+          architectureFlowForReason(runtime.configs.process, "relaunch", 1),
+          MAIN_ARCHITECT,
+        ),
+      );
+      expect(resumed?.compacted).toBe(true);
+
+      // A second consult blocks after the architect again, on the session the
+      // first compaction already compacted: the flow's exit must not compact
+      // it a second time.
+      harness.script(blockAfterArchitect("sneak-again"), {
+        when: whenTurn({ step: "architect" }),
+      });
+      const second = await runBoundary(runtime, {
+        relaunch: false,
+        launchReason: "relaunch",
+      });
+      expect(second.decision).toBe("blocked");
+      expect(harness.compactions).toHaveLength(1);
+      const after = await runtime.store.listRecords();
+      expect(
+        after.filter((record) => record.step === ARCHITECT_COMPACT_STEP),
+      ).toHaveLength(1);
     } finally {
       cleanupFlowRepo(repo);
     }

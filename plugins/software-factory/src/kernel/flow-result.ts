@@ -190,8 +190,9 @@ function upscopeDetail(summary: string | undefined, why: string): string {
 
 /**
  * Escalation parks with the status-upscope cause; a standalone task also
- * rewrites the class. The task is not relaunchable by dispatch — the next
- * launch's front reads the bigger class and runs the architect. A missing
+ * rewrites the class, which admits the architect consult in the same launch
+ * (a later launch runs it again only if the goal continues). The task is not
+ * relaunchable by dispatch. A missing
  * class.yaml records why and parks without rewriting; admission refuses an
  * invalid one and containment reports a mid-turn edit, so this read cannot
  * throw.

@@ -22,7 +22,7 @@ import type {
 import type { StallDecision } from "./outcome.js";
 import type { ArtifactStore } from "./records.js";
 import type { CauseKind } from "./state.js";
-import type { TaskTypeDefinition } from "./tasks.js";
+import type { TaskTypeDefinition, TaskTypeGroup } from "./tasks.js";
 import type { InfraHandling } from "../infra-types.js";
 
 /** A repo-declared regex over a gate log for a tool that emits no report. */
@@ -165,6 +165,8 @@ export interface ProcessConfig {
    * flow, kind and output schema; a task file names only the type.
    */
   taskTypes: Record<string, TaskTypeDefinition>;
+  /** Group name -> when to issue its types, in render order; every type names one. */
+  taskTypeGroups?: Record<string, TaskTypeGroup>;
   /** Named semaphores this layer declares: flow-step and agent limits. */
   semaphores?: SemaphoreDeclaration[];
   /**

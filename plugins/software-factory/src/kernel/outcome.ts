@@ -6,6 +6,8 @@ import { issueText } from "./findings.js";
 import { DECIDE_STEP } from "./pending-signal.js";
 import { qaReportOf } from "./qa.js";
 import {
+  type ArchitectureFlow,
+  type ArchitectureFlowStep,
   type FlowDefinition,
   type FlowStep,
   type Outcome,
@@ -111,16 +113,35 @@ export function expectationField(
 export { KERNEL_TURN_STEPS } from "./outcome-types.js";
 
 /**
+ * The one mapping a configured step's outcome contract uses: QA steps report
+ * accept-or-changes, review and adjudicator steps a verdict, and every other
+ * step accepts any outcome. Task-flow and architecture-flow steps share it.
+ */
+export function stepExpectation(step: {
+  id: string;
+  review?: boolean;
+  qa?: boolean;
+  adjudicate?: unknown;
+}): OutcomeExpectation {
+  if (step.qa) return "qa";
+  if (step.review || step.adjudicate !== undefined) return "review";
+  return "any";
+}
+
+/**
  * Maps a flow step id or kernel turn step to its outcome expectation: the
  * architect consult gates a decision, review steps a verdict, QA steps their
  * accept-or-changes report, kernel turn steps their expectation, and every
- * other configured step accepts any outcome. An id that is neither a flow step
- * nor a kernel turn step nor a configured ingestion step is an error, never an unenforced contract.
+ * other configured step accepts any outcome. Task flows are consulted before
+ * architecture flows. An id that is neither a flow step nor an architecture
+ * flow step nor a kernel turn step nor a configured ingestion step is an
+ * error, never an unenforced contract.
  */
 export function expectationForStep(
   step: string | undefined,
   flows: Record<string, FlowDefinition>,
   ingestionIds: readonly string[] = [],
+  architectureFlows: readonly ArchitectureFlow[] = [],
 ): OutcomeExpectation {
   if (!step) return "any";
   // A decide turn answers through a review verdict; it is no configured flow step.
@@ -129,14 +150,12 @@ export function expectationForStep(
     return KERNEL_TURN_STEPS[step as KernelTurnStep];
   }
   const found = flowStepFor(step, flows);
-  if (!found) {
-    // Ingestion agent steps are launched with no expectation, like any other.
-    if (ingestionIds.includes(step)) return "any";
-    throw new Error(`step "${step}" is not configured in the repo's flows`);
-  }
-  if (found.review || found.adjudicate !== undefined) return "review";
-  if (found.qa) return "qa";
-  return "any";
+  if (found) return stepExpectation(found);
+  const architecture = architectureFlowStepFor(step, architectureFlows);
+  if (architecture) return stepExpectation(architecture);
+  // Ingestion agent steps are launched with no expectation, like any other.
+  if (ingestionIds.includes(step)) return "any";
+  throw new Error(`step "${step}" is not configured in the repo's flows`);
 }
 
 /** The first configured step with this id; step ids are kernel flow vocabulary. */
@@ -145,6 +164,18 @@ export function flowStepFor(
   flows: Record<string, FlowDefinition>,
 ): FlowStep | undefined {
   for (const flow of Object.values(flows)) {
+    const found = flow.steps.find((s) => s.id === step);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/** The first configured architecture-flow step with this id; ids are the flow vocabulary. */
+function architectureFlowStepFor(
+  step: string,
+  flows: readonly ArchitectureFlow[],
+): ArchitectureFlowStep | undefined {
+  for (const flow of flows) {
     const found = flow.steps.find((s) => s.id === step);
     if (found) return found;
   }

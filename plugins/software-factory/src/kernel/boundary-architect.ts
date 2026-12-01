@@ -41,10 +41,12 @@ import { reviewAnswerFindings } from "./review-coverage.js";
 import { sagaReminderVar } from "./saga-reminder.js";
 import { MAIN_ARCHITECT } from "./tasks.js";
 import { DEFAULT_HIERARCHY_DEPTH } from "./types.js";
+import type { ArchitectureFlowStep } from "./types.js";
 
 /** The architect's turn with one de-novo retry after an infra death. */
 async function architectTurn(
   context: ConsultContext,
+  steps: readonly ArchitectureFlowStep[],
   session: SessionRef | undefined,
   turn: string,
 ) {
@@ -97,7 +99,6 @@ async function architectTurn(
         validate: async (outcome) => [
           ...(await architectDeliveryFindings(context.runtime.store, outcome, {
             checkout: context.runtime.paths.goalCheckout,
-            checkDone: true,
           })),
           ...(context.packRel
             ? reviewAnswerFindings({
@@ -106,7 +107,7 @@ async function architectTurn(
                   rel: context.packRel,
                 }),
                 goalDir: context.runtime.store.pathOf({ area: "goal" }),
-                steps: context.flow?.steps ?? [],
+                steps,
                 outcome,
               })
             : []),
@@ -153,15 +154,16 @@ function overflowOnResume(
 /** Runs the architect turn, retrying once de novo after an infra death. */
 async function architectTurnWithRetry(
   context: ConsultContext,
+  steps: readonly ArchitectureFlowStep[],
   session: Awaited<ReturnType<typeof resumableSession>>,
   turn: ReturnType<typeof architectTurnKind>,
 ): Promise<Awaited<ReturnType<typeof architectTurn>>> {
-  let result = await architectTurn(context, session, turn);
+  let result = await architectTurn(context, steps, session, turn);
   const stop = result.record.stop;
   const overflowTerminal = overflowOnResume(session, stop);
   const infraDied = stop?.kind === "infra" && !result.outcome?.decision;
   if (!overflowTerminal && infraDied && !hasStopFile(context.runtime))
-    result = await architectTurn(context, undefined, turn);
+    result = await architectTurn(context, steps, undefined, turn);
   return result;
 }
 
@@ -187,6 +189,7 @@ function architectInfraBlocked(
  */
 export async function runArchitectStage(
   context: ConsultContext,
+  steps: readonly ArchitectureFlowStep[],
 ): Promise<ReturnType<typeof boundaryResult> | undefined> {
   const { runtime } = context;
   const target = boundaryTarget(
@@ -212,7 +215,7 @@ export async function runArchitectStage(
     "the architect turn",
   );
   const turn = architectTurnKind(context.records, context.opts.relaunch);
-  const result = await architectTurnWithRetry(context, session, turn);
+  const result = await architectTurnWithRetry(context, steps, session, turn);
   context.architect = result;
   return architectInfraBlocked(context, result);
 }

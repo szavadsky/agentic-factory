@@ -1,7 +1,7 @@
 /** The launch's two mutable records: the goal run and one iteration's run. */
 
 import type { BoundaryResult } from "./boundary.js";
-import type { DispatchResult } from "./dispatch.js";
+import type { DispatchResult, DrainedEpic } from "./dispatch.js";
 import type { FrontResult } from "./front.js";
 import type { Hold, Steer } from "./mailbox.js";
 import type { SteerPmRun } from "./pm.js";
@@ -28,6 +28,8 @@ export interface GoalRun {
   relaunch: boolean;
   iterations: number;
   loopIndex: number;
+  /** Parallel epic consults started this launch; each spends one unit of `limits.iterations` beside the goal iterations. */
+  parallelConsults: number;
   resumeForcedOff: boolean;
   launchStartedAt: number;
   launchSeqAfter: number;
@@ -36,6 +38,8 @@ export interface GoalRun {
   ended?: LaunchEnded;
   stopCause?: Cause;
   recoveredRecords: number;
+  /** The previous iteration's epic drains, read by the next boundary pack. */
+  lastDrainedEpics?: readonly DrainedEpic[];
 }
 
 export interface IterationRun {
@@ -51,6 +55,8 @@ export interface IterationRun {
   resumePhase: "front" | "work";
   resumeHolds: Hold[];
   iteration: number;
+  /** The previous iteration's epic drains, for this iteration's boundary pack. */
+  previousDrainedEpics: readonly DrainedEpic[];
   digestSteer: Steer | null;
   resumeSteerPm?: SteerPmRun;
   front: FrontResult;

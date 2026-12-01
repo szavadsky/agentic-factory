@@ -16,7 +16,7 @@ import type {
   DispatchState,
   SteerWatch,
 } from "./dispatch-types.js";
-import { readInitialHolds, settledTurns } from "./dispatch-state.js";
+import { drainsOf, readInitialHolds, settledTurns } from "./dispatch-state.js";
 import { createSteerWatch, STEER_DEBOUNCE_MS } from "./dispatch-watch.js";
 import { taskTypeBlocked } from "./infra-handling.js";
 import { hasStopFile, stopFileCause } from "./launch-bounds.js";
@@ -26,7 +26,11 @@ import { LiveSteerSessions } from "./sessions.js";
 import type { Action, KernelRuntime, TaskFile } from "./types.js";
 
 export { INFRA_REDISPATCH_DELAYS_MS } from "./dispatch-start.js";
-export type { DispatchOptions, DispatchResult } from "./dispatch-types.js";
+export type {
+  DispatchOptions,
+  DispatchResult,
+  DrainedEpic,
+} from "./dispatch-types.js";
 export {
   iterationSpend,
   iterationStart,
@@ -104,12 +108,14 @@ async function maybeRunCicdArchitect(
     return undefined;
   }
   state.cicdArchitectHandledSeq = concern.pipelineSeq;
+  const drained = drainsOf(state);
   const boundary = await runBoundary(state.runtime, {
     relaunch: false,
     digest: false,
     iteration: state.iteration,
     cicdArchitect: true,
     launchReason: "concerns",
+    ...(drained.length > 0 ? { drainedEpics: drained } : {}),
   });
   for (const id of boundary.seenSteers) state.seenSteers.add(id);
   const currentTurns = async () =>
@@ -122,6 +128,7 @@ async function maybeRunCicdArchitect(
       turns: await currentTurns(),
       taskTurnsStarted: state.taskTurnsStarted,
       allReadyHeld: false,
+      ...(drained.length > 0 ? { drainedEpics: drained } : {}),
     };
   }
   if (boundary.stop) {
@@ -137,6 +144,7 @@ async function maybeRunCicdArchitect(
       turns: await currentTurns(),
       taskTurnsStarted: state.taskTurnsStarted,
       allReadyHeld: false,
+      ...(drained.length > 0 ? { drainedEpics: drained } : {}),
     };
   }
   if (boundary.decision === "done" || boundary.decision === "blocked") {
@@ -150,6 +158,7 @@ async function maybeRunCicdArchitect(
       turns: await currentTurns(),
       taskTurnsStarted: state.taskTurnsStarted,
       allReadyHeld: false,
+      ...(drained.length > 0 ? { drainedEpics: drained } : {}),
     };
   }
   return "continue";
@@ -265,6 +274,7 @@ async function pollStage(
   );
   if (polled.error) {
     await settleRunning(state);
+    const drained = drainsOf(state);
     return {
       reason: "infra",
       cause: makeCause("error", polled.error),
@@ -274,6 +284,7 @@ async function pollStage(
       ),
       taskTurnsStarted: state.taskTurnsStarted,
       allReadyHeld: false,
+      ...(drained.length > 0 ? { drainedEpics: drained } : {}),
     };
   }
   // A steer PM turn is an agent record written after the first read; re-read
@@ -392,11 +403,13 @@ export async function runDispatch(
         // A final settle must answer its spike steer before the launch stops:
         // a terminal goal never reaches the boundary that would answer it.
         await answerSettledSteersAtStop(state);
+        const drained = drainsOf(state);
         return {
           reason: "terminal",
           turns: settledTurns(read.recordsBefore, state.iteration),
           taskTurnsStarted: state.taskTurnsStarted,
           allReadyHeld: false,
+          ...(drained.length > 0 ? { drainedEpics: drained } : {}),
         };
       }
       const stage = await pollStage(state, read, watch);

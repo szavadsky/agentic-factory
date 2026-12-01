@@ -15,11 +15,9 @@ import {
   appendInfra,
   appendOpenRecords,
   appendPaths,
-  appendPlanCheck,
   appendPlanReview,
   appendSection,
   appendTaskStatus,
-  appendTestRuntimes,
   appendWaste,
   parkedLines,
   pendingLines,
@@ -27,6 +25,8 @@ import {
   sectionHeading,
   SECTION_HEADINGS,
 } from "./append.js";
+import { appendEscalation } from "./escalation.js";
+import { appendTestRuntimes } from "./append-test-runtimes.js";
 import {
   appendIntentChanges,
   appendPmAnswers,
@@ -34,6 +34,7 @@ import {
   appendSteers,
   appendTaskFiles,
 } from "./append-lists.js";
+import { appendPlanCheck } from "./plan-check.js";
 import { PACK_SECTIONS } from "./sections.js";
 import { sectionSummary } from "./summaries.js";
 import type { ContextPackInput, PackSection } from "./types.js";
@@ -105,6 +106,9 @@ function fullSection(
         sectionHeading("parked", prompts),
         parkedLines(view.groups.parked),
       );
+      break;
+    case "escalation":
+      appendEscalation(lines, input);
       break;
     case "pending":
       appendSection(
@@ -313,6 +317,7 @@ export function renderContextData(input: ContextPackInput): string {
       slug: task.slug,
       cause: task.cause ?? makeCause("unknown", "no recorded cause"),
     })),
+    escalation: input.escalation ?? null,
     pending: view.groups.pending.map((task) => ({
       slug: task.slug,
       waitsOn: (deps.get(task.slug) ?? []).filter((dep) => {
@@ -322,6 +327,7 @@ export function renderContextData(input: ContextPackInput): string {
     })),
     agedReady: input.agedReady ?? null,
     planCheck: input.planCheck ?? null,
+    epicPlanChecks: input.epicPlanChecks ?? [],
     planReview: input.planReview ?? null,
     previousWaste: input.previousWaste ?? null,
     assessment: input.assessment ?? null,

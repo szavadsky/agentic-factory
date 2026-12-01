@@ -17,7 +17,7 @@ import type {
 const ANNOTATION = /\[\[([^\[\]\n]*)\]\]/g;
 
 /** A markdown ATX heading opens with one to six hashes. */
-const HEADING = /^#{1,6}\s/;
+const HEADING = /^(#{1,6})\s/;
 const LIST_MARKER = /^\s*(?:[-*+]|\d+[.)])\s+/;
 const LEADING_ANNOTATION = /^\[\[([^\[\]\n]*)\]\]/;
 
@@ -167,30 +167,94 @@ function leadingAnnotations(line: string): string[] {
   return raws;
 }
 
+/** One heading section: its text, nesting, prose and annotation state. */
+interface IntentSection {
+  heading: string;
+  level: number;
+  parent: number | undefined;
+  prose: boolean;
+  annotated: boolean;
+}
+
+/** Sections are siblings when they share a parent heading and a level. */
+function siblingKey(section: IntentSection): string {
+  return `${section.parent ?? "root"}:${section.level}`;
+}
+
+/** Marks a section's body line as prose and, when it names one, annotated. */
+function markSection(section: IntentSection, line: string): void {
+  if (line.trim().length > 0) section.prose = true;
+  if (namesSlug(line)) section.annotated = true;
+}
+
+/** The parent index for a heading of `level`, retiring closed ancestors. */
+function parentIndex(
+  ancestors: number[],
+  sections: readonly IntentSection[],
+  level: number,
+): number | undefined {
+  let parent = ancestors[ancestors.length - 1];
+  while (parent !== undefined) {
+    const section = sections[parent];
+    if (section === undefined || section.level < level) break;
+    ancestors.pop();
+    parent = ancestors[ancestors.length - 1];
+  }
+  return parent;
+}
+
 /**
- * The heading text of every section that is a slice yet carries no
- * annotation. A section runs from a heading to the line before the next
- * heading of any level; it is a slice when it has non-blank prose, and it is
- * annotated when its heading or body names a slug. Prose before the first
- * heading belongs to no section.
+ * The intent's heading sections in order. A section runs from a heading to
+ * the line before the next heading of any level; its parent is the closest
+ * earlier heading of a lower level, and prose before the first heading
+ * belongs to no section.
+ */
+function intentSections(md: string): IntentSection[] {
+  const sections: IntentSection[] = [];
+  const ancestors: number[] = [];
+  let open: IntentSection | undefined;
+  for (const line of md.split("\n")) {
+    const heading = HEADING.exec(line);
+    if (!heading) {
+      if (open) markSection(open, line);
+      continue;
+    }
+    if (open) sections.push(open);
+    const level = (heading[1] ?? "").length;
+    open = {
+      heading: headingOf(line),
+      level,
+      parent: parentIndex(ancestors, sections, level),
+      prose: false,
+      annotated: namesSlug(line),
+    };
+    ancestors.push(sections.length);
+  }
+  if (open) sections.push(open);
+  return sections;
+}
+
+/**
+ * The heading text of every prose section that is an unannotated slice. The
+ * leading H1 is the document title, never a slice; another section counts
+ * only when a sibling under the same parent heading at the same level carries
+ * an annotation. Title and context sections therefore stay out of the triage.
  */
 export function unannotatedSections(md: string): string[] {
-  const unannotated: string[] = [];
-  let open: { heading: string; prose: boolean; annotated: boolean } | undefined;
-  const close = (): void => {
-    if (open?.prose && !open.annotated) unannotated.push(open.heading);
-  };
-  for (const line of md.split("\n")) {
-    if (HEADING.test(line)) {
-      close();
-      open = { heading: headingOf(line), prose: false, annotated: false };
-    } else if (open && line.trim().length > 0) {
-      open.prose = true;
-    }
-    if (open && namesSlug(line)) open.annotated = true;
-  }
-  close();
-  return unannotated;
+  const sections = intentSections(md);
+  const title = sections[0]?.level === 1 ? 0 : -1;
+  const annotated = new Set(
+    sections.filter((section) => section.annotated).map(siblingKey),
+  );
+  return sections
+    .filter(
+      (section, index) =>
+        index !== title &&
+        section.prose &&
+        !section.annotated &&
+        annotated.has(siblingKey(section)),
+    )
+    .map((section) => section.heading);
 }
 
 /** Whether the line carries an annotation that names a slug. */

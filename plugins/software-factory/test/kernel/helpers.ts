@@ -10,6 +10,7 @@ import type {
   StepRecord,
   TaskFile,
   TaskTypeDefinition,
+  TaskTypeGroup,
   TurnSpec,
 } from "../../src/kernel/types.js";
 
@@ -88,9 +89,25 @@ export const TEST_ARCHITECTURE: ArchitectureConfig = {
   planReturn: { prompt: "architect-review-return" },
 };
 
+/** The package-default task type groups, in render order. */
+export const SHIPPED_TASK_TYPE_GROUPS: Record<string, TaskTypeGroup> = {
+  delivery: {
+    useWhen: "the work changes the repo and lands through QA and review",
+  },
+  knowledge: {
+    useWhen:
+      "the next decision needs an answer, a finding or a report rather than a merged change",
+  },
+  barrier: {
+    useWhen:
+      "later work must wait for an operator action such as a build promotion",
+  },
+};
+
 /** The package-default task types: what `config/process.yaml` ships. */
 export const SHIPPED_TASK_TYPES: Record<string, TaskTypeDefinition> = {
   development: {
+    group: "delivery",
     flow: "implement-review",
     kind: "development",
     schema: "outcome",
@@ -99,6 +116,7 @@ export const SHIPPED_TASK_TYPES: Record<string, TaskTypeDefinition> = {
     useWhen: "change meant to land in the repo and merge after QA and review",
   },
   spike: {
+    group: "knowledge",
     flow: "spike",
     kind: "spike",
     schema: "outcome",
@@ -108,6 +126,7 @@ export const SHIPPED_TASK_TYPES: Record<string, TaskTypeDefinition> = {
       "question only evidence answers — finished with findings and never merged",
   },
   "fact-finder": {
+    group: "knowledge",
     flow: "fact-find",
     kind: "spike",
     schema: "outcome",
@@ -117,6 +136,7 @@ export const SHIPPED_TASK_TYPES: Record<string, TaskTypeDefinition> = {
       "document behavior or research libraries and best practices — one researcher turn, its file may live outside git",
   },
   poc: {
+    group: "knowledge",
     flow: "poc",
     kind: "spike",
     schema: "outcome",
@@ -126,6 +146,7 @@ export const SHIPPED_TASK_TYPES: Record<string, TaskTypeDefinition> = {
       "explore an approach without production intent — implementer and reviewer, its product may live outside git",
   },
   analysis: {
+    group: "knowledge",
     flow: "analysis",
     kind: "development",
     schema: "outcome",
@@ -135,6 +156,7 @@ export const SHIPPED_TASK_TYPES: Record<string, TaskTypeDefinition> = {
       "focused tradeoff or demarcation analysis — a researcher turn then review; finishes with its report when it commits nothing, merges when it changes the tree",
   },
   "computer-use": {
+    group: "delivery",
     flow: "computer-use",
     kind: "development",
     schema: "outcome",
@@ -144,6 +166,7 @@ export const SHIPPED_TASK_TYPES: Record<string, TaskTypeDefinition> = {
       "a delivery that needs browser tests — implementer, a browser acceptance turn, then QA and review",
   },
   noqa: {
+    group: "delivery",
     flow: "noqa",
     kind: "development",
     schema: "outcome",
@@ -153,6 +176,7 @@ export const SHIPPED_TASK_TYPES: Record<string, TaskTypeDefinition> = {
       "docs-only work with no functional changes — implementer and reviewer without QA, escalation allowed",
   },
   promote: {
+    group: "barrier",
     flow: "spike",
     kind: "spike",
     schema: "outcome",
@@ -162,6 +186,7 @@ export const SHIPPED_TASK_TYPES: Record<string, TaskTypeDefinition> = {
       "an operator barrier — landing this batch needs a build promotion before the work depending on it starts; the launch drains and stops so the operator promotes, then a relaunch continues",
   },
   trivial: {
+    group: "delivery",
     flow: "just-implement",
     kind: "development",
     schema: "outcome",
