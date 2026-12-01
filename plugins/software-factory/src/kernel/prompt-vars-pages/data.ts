@@ -17,7 +17,7 @@ const QA_VARIABLES: Record<string, string> = {
   worktrees:
     "every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project",
   base_hash:
-    "commit hash before this task's first turn; the range spans every round",
+    "commit the range starts at: the task's own base, or the prior round's commit on a resumed acceptance; a sync that absorbed a moved goal head moves it to the merge base, so the siblings merged there stay out of the range",
   head_hash: "commit hash after the latest turn",
   round: "1-based call of this QA step's own change-request budget",
   max_rounds:

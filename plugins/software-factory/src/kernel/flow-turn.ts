@@ -12,12 +12,12 @@ import { commitStep } from "./flow-commit.js";
 import {
   compactSession,
   firstBase,
-  priorStepCommit,
   promptVars,
   resumeNote,
   revisionBase,
 } from "./flow-context.js";
 import { parkTask, recordBaseAdvance, taskMeta } from "./flow-meta.js";
+import { acceptanceBase } from "./flow-range.js";
 import type { StepRun, TaskActionResult } from "./flow-state.js";
 import { trackHarnessTimeouts } from "./flow-timeouts.js";
 import {
@@ -45,6 +45,7 @@ import {
   containmentViolation,
   headSha,
   headTreeTuple,
+  integrationHead,
   resetWorktreeToCommit,
   taskTreeTuple,
 } from "./worktree.js";
@@ -82,7 +83,7 @@ export async function buildVars(run: StepRun): Promise<void> {
   run.vars = vars;
 }
 
-/** The range the turn judges: the revision base, or the prior step's commit on a resumed acceptance. */
+/** The range the turn judges: the task's own delta, or the prior step's commit on a resumed acceptance. */
 async function setRangeVars(run: StepRun, vars: Record<string, string>) {
   const { task, step } = run;
   run.baseHash = run.amendedFirstTurn
@@ -92,11 +93,11 @@ async function setRangeVars(run: StepRun, vars: Record<string, string>) {
       run.startPoint);
   vars.base_hash = run.baseHash;
   vars.head_hash = await headSha(run.ensured.path);
-  if (!isAcceptanceStep(step) || !run.session) return;
-  // A resumed review already holds the prior rounds: the range carries the
-  // delta since the last turn of this step, with the fix dispositions.
-  const delta = priorStepCommit(run.records, task.slug, step.id, task.revision);
-  if (delta) vars.base_hash = delta;
+  if (!isAcceptanceStep(step)) return;
+  const goalHead = await integrationHead(run.runtime);
+  // The acceptance judges the task's own delta: a sync that merged a moved
+  // goal head must not put the sibling files it brought into the range.
+  vars.base_hash = await acceptanceBase(run, run.baseHash, goalHead);
 }
 
 /** The acceptance's round budget and last-call flag, or the gate fix's last call. */

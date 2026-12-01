@@ -310,6 +310,7 @@
         "test/kernel/flow-delivery.test.ts",
         "test/kernel/flow-fix-round-follow-up-modes.test.ts",
         "test/kernel/flow-qa.test.ts",
+        "test/kernel/flow-range-own-delta.test.ts",
         "test/kernel/flow-review-continuation-carry.test.ts",
         "test/kernel/flow-review-spikes.test.ts",
         "test/kernel/flow-review.test.ts",
