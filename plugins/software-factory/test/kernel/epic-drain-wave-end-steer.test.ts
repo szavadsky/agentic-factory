@@ -92,11 +92,12 @@ describe("epic drain from a wave-end steer", () => {
     try {
       await postSteer(ctx.runtime.store, "s1", URGENT_ALPHA);
       await postSteer(ctx.runtime.store, "s3", URGENT_BETA);
+      const state = dispatchState(ctx.runtime);
       const urgent = urgentSteers(
         ctx.runtime,
         await scanInbox(ctx.runtime.store, { settleMs: 0 }),
+        state.boundarySteers,
       );
-      const state = dispatchState(ctx.runtime);
       applyUrgentDrain(state, urgent!);
 
       expect([...state.epicDrains.keys()]).toEqual(["alpha", "beta"]);
@@ -104,6 +105,25 @@ describe("epic drain from a wave-end steer", () => {
         "steer: s3 marked urgent",
       );
       expect(state.drain).toBeUndefined();
+    } finally {
+      cleanupFlowRepo(ctx.repo);
+    }
+  }, 60_000);
+
+  it("does not re-drain an epic on a held steer at the wave-end scan", async () => {
+    const ctx = await sagaGoal(FLAG_ON);
+    try {
+      await postSteer(ctx.runtime.store, "s1", URGENT_ALPHA);
+      const state = dispatchState(ctx.runtime);
+      state.boundarySteers.add("s1");
+
+      expect(
+        urgentSteers(
+          ctx.runtime,
+          await scanInbox(ctx.runtime.store, { settleMs: 0 }),
+          state.boundarySteers,
+        ),
+      ).toBeUndefined();
     } finally {
       cleanupFlowRepo(ctx.repo);
     }

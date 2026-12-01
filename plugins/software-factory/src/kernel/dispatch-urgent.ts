@@ -1,8 +1,10 @@
 /**
- * Urgent steers as drain causes. An urgent steer ends the iteration early:
- * started work runs to the end and nothing new starts. A goal-wide one drains
- * the goal; with the per-epic split on, an epic-attributed one drains only its
- * epic, and every attributed steer in a batch drains its own epic.
+ * Urgent steers as drain causes, minus the ones an epic consult left
+ * unanswered. An urgent steer ends the iteration early: started work runs to
+ * the end and nothing new starts. A goal-wide one drains the goal; with the
+ * per-epic split on, an epic-attributed one drains only its epic, and every
+ * attributed steer in a batch drains its own epic. A held steer stays in the
+ * inbox for the boundary, so it never re-drains its epic in this dispatch.
  */
 import { makeCause } from "./cause.js";
 import { epicDrainsEnabled, setEpicDrain } from "./dispatch-state.js";
@@ -19,8 +21,11 @@ import type { KernelRuntime } from "./types.js";
 export function urgentSteers(
   runtime: KernelRuntime,
   steers: readonly Steer[],
+  held: ReadonlySet<string>,
 ): UrgentSteers | undefined {
-  const urgent = steers.filter((candidate) => candidate.urgent);
+  const urgent = steers.filter(
+    (candidate) => candidate.urgent && !held.has(candidate.id),
+  );
   if (urgent.length === 0) return undefined;
   if (!epicDrainsEnabled(runtime)) return { goal: urgent[0]!.id, epics: [] };
   const epicOf = steerEpicOf(runtime, urgent);
