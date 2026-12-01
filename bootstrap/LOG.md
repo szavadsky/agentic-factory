@@ -1152,3 +1152,7 @@ Landing: factory/scalability (5a84495d) into factory-v3 clean. Gates: 3228 tests
 Run: pin 79949241384b, self-parallel.yaml. 2.6h. Architect scoped 2 parallel-flows follow-ups, both merged: epic-pm-throw-step, epic-steer-answer-route. 0 pending / 0 parks / 8 open debt (sharply down from 32); goal still in-progress (done-check next). Legs (18 agent turns): opus 6, go-deepseek 7, go-muse 2, @altslow→qwen4-max 2, cmdc 1. Zero sonnet.
 
 Landing: factory/scalability (69005328) into factory-v3 clean. Gates: 3232 tests 0 fail (591s), typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main).
+
+## 2026-12-01 — scalability DONE (exit 0, goal-met)
+
+Done-check (pin 70d6fac77b8a, 48min, iteration 7): architect declared goal-met, no new work. Goal totals: 7 iterations, 65 merges, 5 spikes/designs finished, 1 cancel, 0 pending / 0 parks, 2 open debt carried (both plancheck notes on epic-drain consult/steer semantics — accepted by the done verdict). Live 3-epic dogfood saga in i4 is the SagaDepthAndLiveProof evidence. Goal branch fully landed already; no code to merge. Pushing main to worktree feature branch per owner step 1.
