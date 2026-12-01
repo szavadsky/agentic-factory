@@ -16,7 +16,7 @@ Goal `full` reads `INTENT.md` from `factory/full`, where INTENT last changed in 
 - [[PreTurnBranchSync]] — new: merge the feature branch into the task branch before every check or turn; sync fallout is an extra dev turn outside the bounds. Reached the goal as steer `9d849189`.
 - [[KernelCliCommands]] — config reloads before each turn when it has changed (was: re-read on each launch). No steer recorded.
 
-**Uncommitted (2026-11-28)**
+**Committed in `bc429ba7` (2026-11-28)**
 
 - [[ConfigurableArchitectFlow]] — redefined as a multi-agent technical-oversight flow that reports top-level remarkables and traceable proof of the intent to the operator.
 - [[ArchitectRole]] — new, split out of the above: at least one frontier agent; the role may be split by config and by saga; produces the plan plus the delivery status; the reviewer duty points to the project-type responsibilities.
@@ -52,7 +52,7 @@ Goal `full` reads `INTENT.md` from `factory/full`, where INTENT last changed in 
 - [[MechanicalCommitsAndHashContext]] — changed: mechanical commit after each task-flow agent (was: between agents), subject to cleanliness checks before the commit.
 - [[WorkOnTip]] — new: the kernel merges the feature branch into task branches at least between agentic turns; the same dev repairs conflicts with the compacted context and no alternate.
 
-**Uncommitted in the working tree (after `b03e1aac`)**
+**Committed in `17d62b90` (2026-11-29), after `b03e1aac`**
 
 - [[CICDBlocking]] — changed: quick unblock turn to confirm and disable problematic tests, automatically launched dev repair task (at most one at a time), architecture flow turn if still unresolved.
 - [[AutoSemaphore]] — new: each subscription automatically has an associated semaphore.
@@ -88,6 +88,12 @@ Goal `full` reads `INTENT.md` from `factory/full`, where INTENT last changed in 
 - [[ReviewBoundsAndLaunchAccounting]] — the per-agent launch count also drives per-agent escalation; under adjudication the adjudicator's surviving-findings verdict is the change request.
 - [[ConfigurableFlowsAndOptions]] — a flow step names its role schema, outcome path and escalation policy; the flow maps each outcome to its next step, including whether it triggers another author iteration.
 - [[ctxOnly:OverallFlowDiagram]] — task-flow diagram gains the review-adjudication node and the per-agent escalation input.
+
+**Uncommitted (2026-11-30)**
+
+- [[MultiRepoProjects]] — redefined: the repo config selects the mode (`gitBackEnd`) — one plain git repo or one of the multirepo backends — instead of listing repos through an existing manifest format. A multirepo backend references its own layout config from the repo config; the backend is a CLI that does every factory operation atomically, chosen by research/PoC/install/select (workspace-cli, grove, multree as non-limiting examples) on functionality, implementation effort and maintenance/reputation, DIY only if nothing fits. Per-repo goal branch, per-repo worktree (or one copy-on-write tree), combined-tree gates and all-or-none landing stay. The rule "prompts and schemas name repos only through templates" is dropped.
+- [[MultiRepoProjectsIfPrompt]] — new: in multirepo mode, developers, architects, stewards and PM get a prompt note that the cwd is a multirepo checkout backed by XYZ, with a link to a short doc; research and PoC agents do not.
+- [[MultiRepoProjectsDogFeed]] — new: bootstrapping launches alternate single-repo and multirepo, the operator adding a few dummy repos to the local checkout.
 
 ## 1. Architect flow ownership — traced to prompts and output shapes
 
@@ -127,3 +133,6 @@ Goal `full` reads `INTENT.md` from `factory/full`, where INTENT last changed in 
 ## 5. Config
 
 - **Pre-flight drops a failing leg and rewrites the fallback chain instead of failing** (owner steer `79fe7274`, still in the inbox; [[SupportedHarnesses]]). INTENT says legs are probed but not what a failed probe does.
+- **Multirepo is inferred from `manifest:`, not selected** ([[MultiRepoProjects]]): `repo.yaml` takes `manifest` (a repo XML path; projects are checkouts beside the manifest repo) and has no `gitBackEnd`; no backend-native layout config is referenced; no backend choice is recorded — the per-repo worktrees, combined gates and landing are DIY (`src/kernel/worktree/`, `src/kernel/integrate/landing.ts`). `.factory/repo.yaml` sets no manifest: single-repo only.
+- **No multirepo cwd note in agent prompts** ([[MultiRepoProjectsIfPrompt]]): prompt vars carry per-repo `worktrees` (`test/kernel/multirepo-prompts.test.ts:93` names both in the implementer prompt), but no prompt says the cwd is a multirepo checkout or links a backend doc.
+- **No multirepo dogfeed** ([[MultiRepoProjectsDogFeed]]): every `bootstrap/run/*.yaml` is a single-repo variant; nothing adds dummy repos to the local checkout.
