@@ -169,13 +169,15 @@ async function epicStatusRows(
 }
 
 /**
- * The goal file's saga rules: a moved slug keeps only its summary row, and a
- * summary row names a registered epic whose own file carries the slug.
+ * The goal file's saga rules: a moved slug keeps only its summary row, a
+ * summary row names a registered epic, and goal `done` needs that epic's own
+ * file to carry the slug. The epic writes the row on its next consult.
  */
 function sagaDeliveryFindings(
   rows: readonly DeliveryRow[],
   knownEpics: ReadonlySet<string>,
   epicRows: ReadonlyMap<string, readonly DeliveryRow[]>,
+  decision: Outcome["decision"],
 ): string[] {
   const findings: string[] = [];
   for (const row of rows) {
@@ -187,6 +189,7 @@ function sagaDeliveryFindings(
           `${where}: "${row.slug}" names unknown epic "${row.epic}"; the register has no such epic`,
         );
       } else if (
+        decision === "done" &&
         !(epicRows.get(row.epic) ?? []).some(
           (epicRow) => epicRow.slug === row.slug,
         )
@@ -260,6 +263,7 @@ export async function architectDeliveryFindings(
     rows,
     new Set(register.epics.map((row) => row.epic)),
     await epicStatusRows(store),
+    decision,
   );
   const resolved = await resolveGoalIntent(store, { checkout: opts.checkout });
   if (resolved.kind === "absent") {

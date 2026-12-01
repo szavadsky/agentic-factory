@@ -91,8 +91,14 @@ export async function prepareIteration(
   }
   await run.store.sweepTasks(iteration);
   await sweepHolds(run.store, iteration, Object.keys(before.tasks));
+  // A front-phase resume re-enters an iteration that never dispatched, so the
+  // roster it owes its boundary pack is the previous iteration's. A work-phase
+  // resume and a fresh launch read the iteration before this pass, which for a
+  // work resume is the resumed iteration itself.
+  const drainIteration =
+    resumePhase === "front" ? before.iteration - 1 : before.iteration;
   const previousDrainedEpics =
-    run.lastDrainedEpics ?? recordedEpicDrains(recordsBefore, before.iteration);
+    run.lastDrainedEpics ?? recordedEpicDrains(recordsBefore, drainIteration);
   run.lastDrainedEpics = undefined;
   return {
     run,

@@ -28,7 +28,7 @@ Goal-level architect: keep `delivery-status.md` beside `plan.md`, one row per `[
 - <Slug> — in <epic>: <status>
 ```
 
-Saga: a moved slug keeps only its `in <epic>` summary row here; its full row lives in `epics/<epic>/delivery-status.md`. A full row for a moved slug, a summary row its epic file lacks, or an unknown epic is a finding.
+Saga: a moved slug keeps only its `in <epic>` summary row; the full row lives in `epics/<epic>/delivery-status.md`. A full row for a moved slug or an unknown epic is a finding; the missing row fails only goal `done`.
 
 ### 5. Edit the plan
 

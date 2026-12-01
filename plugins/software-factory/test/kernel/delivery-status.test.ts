@@ -117,22 +117,19 @@ describe("deliveryFindings", () => {
   });
 });
 
-describe("architectDeliveryFindings", () => {
-  function setup(
-    files: Record<string, string>,
-    intent: string | null = INTENT,
-  ) {
-    const root = makeTmp("delivery-status");
-    const goalDir = path.join(root, "goal");
-    fs.mkdirSync(goalDir, { recursive: true });
-    if (intent !== null)
-      fs.writeFileSync(path.join(goalDir, "intent.md"), intent);
-    for (const [name, text] of Object.entries(files)) {
-      fs.writeFileSync(path.join(goalDir, name), text);
-    }
-    return { root, store: createFolderStore(goalDir, undefined, {}) };
+function setup(files: Record<string, string>, intent: string | null = INTENT) {
+  const root = makeTmp("delivery-status");
+  const goalDir = path.join(root, "goal");
+  fs.mkdirSync(goalDir, { recursive: true });
+  if (intent !== null)
+    fs.writeFileSync(path.join(goalDir, "intent.md"), intent);
+  for (const [name, text] of Object.entries(files)) {
+    fs.writeFileSync(path.join(goalDir, name), text);
   }
+  return { root, store: createFolderStore(goalDir, undefined, {}) };
+}
 
+describe("architectDeliveryFindings", () => {
   it("fails when the file is missing", async () => {
     const { root, store } = setup({ "plan.md": PLAN });
     try {
@@ -307,7 +304,9 @@ describe("architectDeliveryFindings", () => {
       fs.rmSync(pointer.root, { recursive: true, force: true });
     }
   });
+});
 
+describe("saga delivery move", () => {
   const SAGA_PLAN = [
     "# Milestone 1",
     "",
@@ -343,28 +342,6 @@ describe("architectDeliveryFindings", () => {
       );
       expect(findings).toEqual([
         'delivery-status.md:1: "Alpha" moved to epic "alpha"; keep a summary row "- Alpha — in alpha: <status>"',
-      ]);
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true });
-    }
-  });
-
-  it("rejects a summary row whose epic file lacks the slug", async () => {
-    const { root, store } = setup(
-      {
-        "plan.md": SAGA_PLAN,
-        "delivery-status.md": "- Alpha — in alpha: satisfied",
-      },
-      "- [[Alpha]] a\n",
-    );
-    try {
-      epicStatus(root, "alpha", "- Other — satisfied: epic");
-      const findings = await architectDeliveryFindings(
-        store,
-        outcome("continue"),
-      );
-      expect(findings).toEqual([
-        'delivery-status.md:1: "Alpha" is in epic "alpha", whose epics/alpha/delivery-status.md has no row for it',
       ]);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
