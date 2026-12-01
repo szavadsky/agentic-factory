@@ -17,6 +17,8 @@ export const DECIDER_PAGE: PromptVariablesPage = {
     worktree: "path to the task worktree holding the branch",
     worktrees:
       "every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project",
+    multirepo_note:
+      "the multirepo cwd note naming the backend and its short doc; empty on a one-repo project and on a spike, research or PoC task",
     base_hash:
       "commit hash before this task's first turn; the range spans every round",
     head_hash: "commit hash after the latest turn",

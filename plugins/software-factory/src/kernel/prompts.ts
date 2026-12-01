@@ -10,6 +10,7 @@ import {
   taskTypesVar,
   tierNamesVar,
 } from "./prompt-schema.js";
+import { multirepoNote } from "./prompt-worktrees.js";
 import type { ProcessConfig, RepoConfig, RunConfig } from "./types.js";
 import type { PromptLibrary } from "./prompts-types.js";
 export type { PromptLibrary } from "./prompts-types.js";
@@ -396,6 +397,8 @@ export function loadPrompts(
       cleanliness_revision: "false",
       // A one-repo project has no second worktree line; promptVars supplies the set.
       worktrees: "",
+      // The multirepo cwd note; empty on a one-repo project.
+      multirepo_note: multirepoNote(repo?.gitBackEnd),
       // A task with no environment notes renders none; promptVars supplies them per task.
       env_notes: "",
       prior_concerns: "",

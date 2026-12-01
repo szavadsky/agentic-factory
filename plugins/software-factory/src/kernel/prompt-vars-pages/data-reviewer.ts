@@ -12,6 +12,8 @@ export const REVIEWER_PROMPT_PAGES: readonly PromptVariablesPage[] = [
         "task worktree for a task review; goal checkout for a plan review",
       worktrees:
         "every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project",
+      multirepo_note:
+        "the multirepo cwd note naming the backend and its short doc; empty on a one-repo project and on a spike, research or PoC task",
       author:
         "role whose body the reviewer includes (`implementer` by default); renderer default",
       checks_result:

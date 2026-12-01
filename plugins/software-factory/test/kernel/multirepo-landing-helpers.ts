@@ -149,6 +149,7 @@ export async function makeRepoSetRuntime(
     prompts: loadPrompts(configs.process, app.dir, {
       aliases: configs.run.aliases,
       run: configs.run,
+      repo: configs.repo,
     }),
     limits: toLimits(configs),
     exhaustedPools: new Map(),

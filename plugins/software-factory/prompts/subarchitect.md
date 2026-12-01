@@ -13,7 +13,7 @@ You are the subarchitect of epic `{{epic}}`: you own that epic's plan and the di
 - intent: `{{intent_path}}`
 - plan: `{{plan_path}}` (your epic plan; edit this file)
 - parent plan: `{{parent_plan_path}}` (read-only)
-- goal checkout: `{{checkout}}`
+- goal checkout: `{{checkout}}`{% include 'multirepo-note' %}
 - context pack: `{{pack_path}}`
 - previous-launch digest: `{{digest_path}}` (empty before this epic's first launch)
 - outcome path: `{{outcome_path}}`

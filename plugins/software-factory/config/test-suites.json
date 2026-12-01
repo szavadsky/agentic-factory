@@ -483,6 +483,7 @@
         "test/kernel/metrics.test.ts",
         "test/kernel/multirepo-landing-crash.test.ts",
         "test/kernel/multirepo-landing.test.ts",
+        "test/kernel/multirepo-prompt-note.test.ts",
         "test/kernel/multirepo-prompts.test.ts",
         "test/kernel/multirepo-tree-keys.test.ts",
         "test/kernel/outcome-rescue-turn.test.ts",
