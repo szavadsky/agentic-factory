@@ -117,6 +117,12 @@ export interface DispatchState {
   epicDrains: Map<string, Cause>;
   /** Epics with a live parallel consult this iteration; a second trigger is dropped (single flight). */
   epicConsultsInFlight: Set<string>;
+  /**
+   * Steers an epic consult left unanswered. They stay in the inbox, but for
+   * the rest of this dispatch they neither drain an epic again nor take a PM
+   * steer turn: the next boundary presents them and expires their holds.
+   */
+  boundarySteers: Set<string>;
   seenSteers: Set<string>;
   holds: Hold[];
   /** The running PM turn a due steer is injected into instead of a new turn. */

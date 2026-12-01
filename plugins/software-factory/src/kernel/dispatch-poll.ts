@@ -235,7 +235,7 @@ export async function pollSteers(
   const pending = new Set(steers.map((steer) => steer.id));
   const openConcerns = openConcernIds(records, tasks);
   const hold = activeHolds(state.holds, pending, openConcerns);
-  const urgent = urgentSteers(state.runtime, steers);
+  const urgent = urgentSteers(state.runtime, steers, state.boundarySteers);
   if (state.cancelled || hasStopFile(state.runtime)) {
     return { hold, steerTurn: false, ...urgentOf(urgent) };
   }
@@ -251,10 +251,14 @@ export async function pollSteers(
   }
   // A steer with a committed route was claimed already: the record is its
   // claim token, so a later pass never runs a second PM turn for it. Boundary
-  // steers stay unprocessed in the inbox until the next consult.
+  // steers stay unprocessed in the inbox until the next consult, and a steer
+  // a consult held stays for that consult's boundary too.
   const routed = collectSteerRoutes([...records]);
   const candidates = steers.filter(
-    (steer) => !routed.has(steer.id) && !isBoundarySteer(steer),
+    (steer) =>
+      !routed.has(steer.id) &&
+      !isBoundarySteer(steer) &&
+      !state.boundarySteers.has(steer.id),
   );
   // The batch claims only once its debounce has held; the watch's clocks
   // decide, and a routed or boundary steer never holds it open.
@@ -271,7 +275,7 @@ export async function pollSteers(
   return {
     hold: activeHolds(state.holds, afterPending, openConcerns),
     steerTurn: true,
-    ...urgentOf(urgentSteers(state.runtime, after)),
+    ...urgentOf(urgentSteers(state.runtime, after, state.boundarySteers)),
     ...(holdError ? { error: holdError } : {}),
   };
 }

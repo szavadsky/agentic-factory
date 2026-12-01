@@ -7,12 +7,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import {
-  FakeHarness,
-  type FakeTurnHandler,
-  fakeTurnIdentity,
-  fakeTurnResult,
-} from "../../src/harness/fake/index.js";
+import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { makeCause } from "../../src/kernel/cause.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { spawnEpicConsults } from "../../src/kernel/dispatch-epic-consult.js";
@@ -21,136 +16,50 @@ import {
   applyUrgentDrain,
   urgentSteers,
 } from "../../src/kernel/dispatch-urgent.js";
-import { postSteer, scanInbox } from "../../src/kernel/mailbox.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { holdsDir, postSteer, scanInbox } from "../../src/kernel/mailbox.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import {
+  URGENT_ALPHA,
+  answering,
+  bound,
   decided,
+  derivingPm,
   drainedState,
   goal,
+  implemented,
   isPm,
   isSubarchitect,
+  midWaveDrain,
   settle,
 } from "./epic-consult-helpers.js";
-import { task } from "./helpers.js";
-import {
-  cleanupFlowRepo,
-  makeRuntime,
-  outcome,
-  setupFlowRepo,
-  whenTurn,
-  writeTask,
-} from "./s2-helpers.js";
-import { ALPHA_PLAN, BETA_PLAN, epicTask, GOAL_PLAN } from "./saga-helpers.js";
+import { writeHold } from "./steer-holds-helpers.js";
+import { cleanupFlowRepo } from "./s2-helpers.js";
 
-const URGENT_ALPHA =
-  "---\nepic: alpha\nurgent: true\n---\nStop the alpha rollout and consult me.\n";
-
-/** A launch consult bound with `units` left; counts what the consults spend. */
-function bound(units: number) {
-  const counter = { left: units, spent: 0 };
-  return {
-    counter,
-    consultBound: {
-      hasUnit: () => counter.left > 0,
-      spend: () => {
-        counter.left -= 1;
-        counter.spent += 1;
-      },
-    },
-  };
+/** A failed consult or PM answers nothing: both snapshot steers stay unread. */
+async function expectBothUnanswered(runtime: KernelRuntime): Promise<void> {
+  const left = await scanInbox(runtime.store, { settleMs: 0 });
+  expect(left.map((steer) => steer.id)).toEqual(["s1", "s2"]);
+  const processed = await runtime.store.mailbox.files("processed");
+  expect(processed).not.toContain("s1.md");
+  expect(processed).not.toContain("s2.md");
+  for (const id of ["s1", "s2"]) {
+    expect(
+      fs.existsSync(
+        path.join(runtime.store.goalDir, `mailbox/outbox/steer-${id}.md`),
+      ),
+    ).toBe(false);
+  }
 }
-
-function working(): FakeTurnHandler {
-  return (req, turned) => {
-    const slug = fakeTurnIdentity(req).slug;
-    if (slug === undefined) throw new Error("implement turn names no slug");
-    fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
-    turned.writeOutcome(outcome({ summary: "implemented" }));
-    return fakeTurnResult(req);
-  };
-}
-
-/** The PM files `alpha.next` for the epic. */
-function derivingPm(runtime: KernelRuntime): FakeTurnHandler {
-  return (req, turned) => {
-    fs.writeFileSync(
-      path.join(runtime.store.tasks.dir, "alpha.next.md"),
-      epicTask("alpha.next", "alpha", "next.txt"),
-      "utf8",
-    );
-    turned.writeOutcome(outcome({ summary: "filed alpha.next" }));
-    return fakeTurnResult(req);
-  };
-}
-
-/**
- * A flag-on goal where alpha's first task drops an urgent alpha steer mid-wave,
- * so alpha drains while beta keeps dispatching.
- */
-async function midWaveDrain(
-  consultBound: ReturnType<typeof bound>["consultBound"],
-) {
-  const { repo, goal: name } = setupFlowRepo({
-    process: { hierarchy: { depth: 2, allowParallelArchitectFlows: true } },
-  });
-  const harness = new FakeHarness({ id: "fake" });
-  const runtime = await makeRuntime(repo, name, { fake: harness });
-  const goalDir = runtime.store.goalDir;
-  fs.mkdirSync(path.join(goalDir, "epics"), { recursive: true });
-  fs.writeFileSync(path.join(goalDir, "plan.md"), GOAL_PLAN, "utf8");
-  fs.writeFileSync(path.join(goalDir, "epics/alpha.md"), ALPHA_PLAN, "utf8");
-  fs.writeFileSync(path.join(goalDir, "epics/beta.md"), BETA_PLAN, "utf8");
-  await writeTask(runtime, task("alpha.build", { epic: "alpha" }));
-  await writeTask(runtime, task("beta.build", { epic: "beta" }));
-  await writeTask(
-    runtime,
-    task("beta.later", { epic: "beta", deps: ["beta.build"] }),
-  );
-  harness.script(
-    async (req, turned) => {
-      await postSteer(runtime.store, "s1", URGENT_ALPHA);
-      return working()(req, turned);
-    },
-    { when: whenTurn({ slug: "alpha.build", step: "implement" }) },
-  );
-  harness.script(working(), {
-    when: whenTurn({ step: "implement" }),
-    fallback: true,
-  });
-  harness.script(
-    (req, turned) => {
-      turned.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ step: "review" }), fallback: true },
-  );
-  harness.script(
-    (req, turned) => {
-      turned.writeOutcome(
-        outcome({
-          summary: "plan stands",
-          planCheck: { verdict: "architect", evidence: [], followUps: [] },
-        }),
-      );
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ step: PLAN_CHECK_STEP }), fallback: true },
-  );
-  harness.script(decided(), { when: isSubarchitect, fallback: true });
-  return { repo, runtime, harness, consultBound };
-}
-
-const implemented = (harness: FakeHarness) =>
-  harness.calls
-    .filter(whenTurn({ step: "implement" }))
-    .map((call) => fakeTurnIdentity(call).slug);
 
 describe("epic drain lift", () => {
   it("dispatches the PM-derived task in the same wave while other epics keep dispatching", async () => {
     const launch = bound(1);
     const ctx = await midWaveDrain(launch.consultBound);
     try {
+      ctx.harness.script(answering({ s1: "the alpha rollout is paused" }), {
+        when: isSubarchitect,
+        fallback: true,
+      });
       ctx.harness.script(derivingPm(ctx.runtime), {
         when: isPm,
         fallback: true,
@@ -176,6 +85,12 @@ describe("epic drain lift", () => {
       expect(await ctx.runtime.store.mailbox.files("processed")).toContain(
         "s1.md",
       );
+      expect(
+        fs.readFileSync(
+          path.join(ctx.runtime.store.goalDir, "mailbox/outbox/steer-s1.md"),
+          "utf8",
+        ),
+      ).toContain("the alpha rollout is paused");
       expect(await scanInbox(ctx.runtime.store, { settleMs: 0 })).toEqual([]);
     } finally {
       cleanupFlowRepo(ctx.repo);
@@ -260,7 +175,7 @@ describe("epic drain lift", () => {
     }
   }, 60_000);
 
-  it("lists the epic's urgent steer in its pack and consumes it before lifting", async () => {
+  it("answers the epic's urgent steer in its pack before lifting, leaving a non-urgent miss", async () => {
     const ctx = await goal();
     try {
       await postSteer(ctx.runtime.store, "s1", URGENT_ALPHA);
@@ -274,7 +189,11 @@ describe("epic drain lift", () => {
         "s3",
         "---\nepic: alpha\n---\nWait for the next boundary.\n",
       );
-      ctx.harness.script(decided(), { when: isSubarchitect, fallback: true });
+      writeHold(ctx.runtime, "s1", []);
+      ctx.harness.script(answering({ s1: "the alpha rollout stays paused" }), {
+        when: isSubarchitect,
+        fallback: true,
+      });
       ctx.harness.script(derivingPm(ctx.runtime), {
         when: isPm,
         fallback: true,
@@ -307,9 +226,23 @@ describe("epic drain lift", () => {
       expect(await ctx.runtime.store.mailbox.files("processed")).toContain(
         "s1.md",
       );
+      expect(
+        fs.readFileSync(
+          path.join(ctx.runtime.store.goalDir, "mailbox/outbox/steer-s1.md"),
+          "utf8",
+        ),
+      ).toContain("the alpha rollout stays paused");
+      expect(
+        fs.existsSync(path.join(holdsDir(ctx.runtime.store), "s1.yaml")),
+      ).toBe(false);
       expect(drainAtProcess).toEqual([true]);
       const left = await scanInbox(ctx.runtime.store, { settleMs: 0 });
       expect(left.map((steer) => steer.id)).toEqual(["s2", "s3"]);
+      expect(
+        fs.existsSync(
+          path.join(ctx.runtime.store.goalDir, "mailbox/outbox/steer-s3.md"),
+        ),
+      ).toBe(false);
       expect(state.epicDrains.has("alpha")).toBe(false);
       expect(state.epicConsultsInFlight.has("alpha")).toBe(false);
       expect(launch.counter.spent).toBe(1);
@@ -318,10 +251,11 @@ describe("epic drain lift", () => {
     }
   }, 60_000);
 
-  it("keeps the urgent steer in the inbox and the epic drained when the consult fails", async () => {
+  it("keeps both urgent steers in the inbox and the epic drained when the consult fails", async () => {
     const ctx = await goal();
     try {
       await postSteer(ctx.runtime.store, "s1", URGENT_ALPHA);
+      await postSteer(ctx.runtime.store, "s2", URGENT_ALPHA);
       ctx.harness.script(
         (req) =>
           fakeTurnResult(req, { stop: { kind: "infra", cause: "quota" } }),
@@ -332,21 +266,22 @@ describe("epic drain lift", () => {
       await settle(state);
 
       expect(state.epicDrains.has("alpha")).toBe(true);
-      const left = await scanInbox(ctx.runtime.store, { settleMs: 0 });
-      expect(left.map((steer) => steer.id)).toEqual(["s1"]);
-      expect(await ctx.runtime.store.mailbox.files("processed")).not.toContain(
-        "s1.md",
-      );
+      expect(state.boundarySteers).toEqual(new Set());
+      await expectBothUnanswered(ctx.runtime);
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
   }, 60_000);
 
-  it("keeps the urgent steer in the inbox and the epic drained when the scoped PM fails", async () => {
+  it("keeps both urgent steers in the inbox and the epic drained when the scoped PM fails", async () => {
     const ctx = await goal();
     try {
       await postSteer(ctx.runtime.store, "s1", URGENT_ALPHA);
-      ctx.harness.script(decided(), { when: isSubarchitect, fallback: true });
+      await postSteer(ctx.runtime.store, "s2", URGENT_ALPHA);
+      ctx.harness.script(answering({ s1: "the alpha rollout is paused" }), {
+        when: isSubarchitect,
+        fallback: true,
+      });
       ctx.harness.script(
         (req) =>
           fakeTurnResult(req, { stop: { kind: "infra", cause: "quota" } }),
@@ -357,24 +292,21 @@ describe("epic drain lift", () => {
       await settle(state);
 
       expect(state.epicDrains.has("alpha")).toBe(true);
-      const left = await scanInbox(ctx.runtime.store, { settleMs: 0 });
-      expect(left.map((steer) => steer.id)).toEqual(["s1"]);
-      expect(await ctx.runtime.store.mailbox.files("processed")).not.toContain(
-        "s1.md",
-      );
+      expect(state.boundarySteers).toEqual(new Set());
+      await expectBothUnanswered(ctx.runtime);
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
   }, 60_000);
 
-  it("consumes only the pack-time snapshot: a later urgent steer drains the epic again", async () => {
+  it("answers only the pack-time snapshot: a later urgent steer drains the epic again", async () => {
     const ctx = await goal();
     try {
       await postSteer(ctx.runtime.store, "s1", URGENT_ALPHA);
       ctx.harness.script(
         async (req, turned) => {
           await postSteer(ctx.runtime.store, "s2", URGENT_ALPHA);
-          return decided()(req, turned);
+          return answering({ s1: "the alpha rollout is paused" })(req, turned);
         },
         { when: isSubarchitect, fallback: true },
       );
@@ -391,13 +323,11 @@ describe("epic drain lift", () => {
       expect(await ctx.runtime.store.mailbox.files("processed")).toContain(
         "s1.md",
       );
+      expect(state.boundarySteers).toEqual(new Set());
       const left = await scanInbox(ctx.runtime.store, { settleMs: 0 });
       expect(left.map((steer) => steer.id)).toEqual(["s2"]);
-      expect(await ctx.runtime.store.mailbox.files("processed")).not.toContain(
-        "s2.md",
-      );
 
-      const urgent = urgentSteers(ctx.runtime, left);
+      const urgent = urgentSteers(ctx.runtime, left, state.boundarySteers);
       expect(urgent?.epics).toEqual([{ id: "s2", epic: "alpha" }]);
       applyUrgentDrain(state, urgent!);
       expect(state.epicDrains.has("alpha")).toBe(true);
@@ -407,7 +337,18 @@ describe("epic drain lift", () => {
       expect(launch.counter.spent).toBe(2);
       expect(ctx.harness.calls.filter(isSubarchitect)).toHaveLength(2);
       expect(state.epicDrains.has("alpha")).toBe(false);
-      expect(await scanInbox(ctx.runtime.store, { settleMs: 0 })).toEqual([]);
+      // The second consult left s2 unanswered, so it is held, not consumed.
+      expect(state.boundarySteers).toEqual(new Set(["s2"]));
+      const held = await scanInbox(ctx.runtime.store, { settleMs: 0 });
+      expect(held.map((steer) => steer.id)).toEqual(["s2"]);
+      expect(await ctx.runtime.store.mailbox.files("processed")).not.toContain(
+        "s2.md",
+      );
+      expect(
+        fs.existsSync(
+          path.join(ctx.runtime.store.goalDir, "mailbox/outbox/steer-s2.md"),
+        ),
+      ).toBe(false);
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
