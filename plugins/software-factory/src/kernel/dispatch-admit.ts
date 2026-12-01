@@ -20,13 +20,14 @@ import type {
   SteerPoll,
   TurnHold,
 } from "./dispatch-types.js";
+import { applyUrgentDrain } from "./dispatch-urgent.js";
 import {
   findStep,
   flowOf,
-  stepTarget,
-  tierIdentity,
   type ResolvedTier,
+  stepTarget,
   type TurnTarget,
+  tierIdentity,
 } from "./flow-context.js";
 import {
   hasStopFile,
@@ -50,12 +51,13 @@ export async function updateDrain(
   records: StepRecord[],
   turnsUsed: number,
 ): Promise<void> {
-  if (state.drain || state.cancelled) return;
+  if (state.cancelled || state.drain) return;
   if (polled.urgent !== undefined) {
     // An urgent steer ends the iteration early: started work runs to the end,
-    // nothing new starts, and the next consult sees the steer.
-    state.drain = makeCause("steer", `${polled.urgent} marked urgent`);
-    return;
+    // nothing new starts, and the next consult sees the steer. An epic's
+    // steer drains that epic alone and the goal-wide checks below still apply.
+    applyUrgentDrain(state, polled.urgent);
+    if (state.drain !== undefined) return;
   }
   if (polled.hold.goal !== undefined) {
     // A goal hold is a drain with a name: started tasks run their flow to the
@@ -122,9 +124,15 @@ function agentCount(state: DispatchState): number {
   return [...state.running.values()].filter((r) => r.agent).length;
 }
 
-/** A drain refuses unstarted work; tasks already started finish their flow. */
-function drainAllows(state: DispatchState, slug: string): boolean {
-  return state.drain === undefined || state.started.has(slug);
+/**
+ * A drain refuses unstarted work; tasks already started finish their flow. The
+ * goal drain refuses every task, an epic drain only its epic's unstarted
+ * tasks, and a goal-level task answers only to the goal drain.
+ */
+export function drainAllows(state: DispatchState, task: TaskFile): boolean {
+  if (state.started.has(task.slug)) return true;
+  if (state.drain !== undefined) return false;
+  return task.epic === undefined || !state.epicDrains.has(task.epic);
 }
 
 /** A hold keeps an unstarted task from starting; it never interrupts one. */
@@ -216,7 +224,7 @@ function admitStep(
   records: StepRecord[],
 ): void {
   if (hasStopFile(state.runtime)) return;
-  if (!drainAllows(state, action.slug)) return;
+  if (!drainAllows(state, task)) return;
   if (!holdAllows(state, action.slug, hold)) return;
   if (!turnAllows(state, turnsUsed)) return;
   // Admission reserves the semaphores of the first free tier and starts on it.
@@ -252,8 +260,7 @@ function admitScript(
   taskState: TaskState,
   hold: ActiveHolds,
 ): void {
-  if (state.drain && !state.started.has(action.slug) && taskState.turns === 0)
-    return;
+  if (taskState.turns === 0 && !drainAllows(state, task)) return;
   if (
     hold.slugs.has(action.slug) &&
     !state.started.has(action.slug) &&

@@ -39,6 +39,7 @@ import {
   steerAnswerSchema,
   steerRouteEntrySchema,
 } from "../src/kernel/types.js";
+import { FIXTURE_PROCESS_DEFAULT } from "./helpers/fixture-process.js";
 import { makeTmp } from "./helpers/tmp.js";
 import { TEST_BOUNDARY } from "./kernel/helpers.js";
 import {
@@ -184,7 +185,7 @@ function promptsOutcomeExamplesNarrowing() {
 
     const architect = outcomeExamples("architect", "architect").primary;
     expect(architect).toHaveProperty("decision");
-    expect(architect).toHaveProperty("intentStatus");
+    expect(architect).not.toHaveProperty("intentStatus");
     expect(architect).not.toHaveProperty("verdict");
 
     const qa = outcomeExamples("qa", "qa", qaOutcomeSchema).primary;
@@ -221,6 +222,10 @@ function promptsOutcomeExamplesNested() {
         for (const key of Object.keys(schema.shape)) {
           if (key === "dismiss" && field === "concerns" && exp !== "review")
             expect(text).not.toContain(key);
+          // `epics` is valid only at a depth-2 top PM, so the prompt's
+          // `epics_attributable` paragraph documents it, not the shared example.
+          else if (key === "epics" && field === "steerRoutes")
+            expect(text).not.toContain(key);
           else expect(text, `${prompt} ${field} missing ${key}`).toContain(key);
         }
       }
@@ -229,9 +234,11 @@ function promptsOutcomeExamplesNested() {
 }
 
 function promptsOutcomeExamplesPart2() {
-  it("renders both examples for every shipped flow step, and factory validate accepts them", async () => {
+  it("renders both examples for every fixture flow step, and factory validate accepts them", async () => {
     const root = makeTmp("prompts-examples-");
-    const configs = loadConfigs(root);
+    const configs = loadConfigs(root, {
+      processDefaultPath: FIXTURE_PROCESS_DEFAULT,
+    });
     writeExamplePrompts(
       root,
       Object.values(configs.process.flows).flatMap((f) =>
@@ -263,6 +270,7 @@ function promptsOutcomeExamplesPart2() {
           const result = await validateFile(file, {
             step: step.id,
             repo: root,
+            processDefaultPath: FIXTURE_PROCESS_DEFAULT,
           });
           expect(result.findings, `${step.id} example ${index}`).toEqual([]);
         }
@@ -367,6 +375,7 @@ function promptsSchemaSkeletonsPart6() {
           flow: "implement-review",
           kind: "development",
           schema: "outcome",
+          group: "g",
           useWhen: "work that lands after review",
         },
       },
@@ -483,10 +492,7 @@ describe("prompts: outcome examples", () => {
 
 describe("prompts: schema skeletons", () => {
   promptsSchemaSkeletonsPart3();
-
   promptsSchemaSkeletonsPart4();
-
   promptsSchemaSkeletonsPart5();
-
   promptsSchemaSkeletonsPart6();
 });

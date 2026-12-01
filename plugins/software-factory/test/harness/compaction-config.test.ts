@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
+import { createRealHarnesses } from "../../src/cli/harnesses.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import { ompOverlay } from "../../src/harness/omp/overlay.js";
 import { CACHE_TTLS, type SessionRef } from "../../src/harness/types.js";
@@ -148,13 +149,25 @@ function compactionSchemaTests(): void {
     ).toBe(true);
   });
 
-  it("rejects an acpx entry that enables compaction without the command", () => {
-    expect(
-      harnessEntrySchema.safeParse({
-        acpx: { agent: "some-agent" },
-        compaction: { enabled: true },
-      }).success,
-    ).toBe(false);
+  it("needs a reason to enable compaction on an unverified acpx entry", () => {
+    const unverified = harnessEntrySchema.safeParse({
+      acpx: { agent: "some-agent" },
+      compaction: { enabled: true },
+    });
+    expect(unverified.success).toBe(false);
+    const probed = harnessEntrySchema.safeParse({
+      acpx: { agent: "some-agent" },
+      compaction: { enabled: true, reason: "probed by hand" },
+    });
+    expect(probed.success).toBe(true);
+    if (probed.success) {
+      expect(probed.data.acpx?.compact).toBe(true);
+    }
+    if (!unverified.success) {
+      expect(JSON.stringify(unverified.error.issues)).toContain(
+        "compaction.reason",
+      );
+    }
     expect(
       harnessEntrySchema.safeParse({
         acpx: { agent: "some-agent", compact: true },
@@ -175,10 +188,109 @@ function compactionSchemaTests(): void {
       }).success,
     ).toBe(true);
   });
+
+  it("defaults a verified acpx entry to compaction on", () => {
+    const parsed = harnessEntrySchema.safeParse({
+      acpx: { agent: "a", compact: true },
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.compaction).toEqual({ enabled: true });
+    }
+  });
+
+  it("defaults an unverified acpx entry to compaction off with a reason", () => {
+    const parsed = harnessEntrySchema.safeParse({ acpx: { agent: "a" } });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.compaction?.enabled).toBe(false);
+      expect(Boolean(parsed.data.compaction?.reason?.trim())).toBe(true);
+      expect(parsed.data.acpx?.compact).not.toBe(true);
+    }
+  });
+
+  it("compaction.command overrides /compact and needs a leading slash", () => {
+    const parsed = harnessEntrySchema.safeParse({
+      acpx: { agent: "a", compact: true },
+      compaction: { enabled: true, command: "/compact-now" },
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.compaction?.command).toBe("/compact-now");
+    }
+    expect(
+      harnessEntrySchema.safeParse({
+        acpx: { agent: "a", compact: true },
+        compaction: { enabled: true, command: "compact" },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("a partial policy inherits the entry default", () => {
+    const verified = harnessEntrySchema.safeParse({
+      acpx: { agent: "a", compact: true },
+      compaction: { command: "/compact-now" },
+    });
+    expect(verified.success).toBe(true);
+    if (verified.success) {
+      expect(verified.data.compaction).toEqual({
+        enabled: true,
+        command: "/compact-now",
+      });
+    }
+    const unverified = harnessEntrySchema.safeParse({
+      acpx: { agent: "a" },
+      compaction: { command: "/compact-now" },
+    });
+    expect(unverified.success).toBe(true);
+    if (unverified.success) {
+      expect(unverified.data.compaction.enabled).toBe(false);
+      expect(Boolean(unverified.data.compaction.reason?.trim())).toBe(true);
+      expect(unverified.data.compaction.command).toBe("/compact-now");
+      expect(unverified.data.acpx?.compact).not.toBe(true);
+    }
+  });
+
+  it("rejects compaction.command on a native entry and a native partial policy", () => {
+    const native = harnessEntrySchema.safeParse({
+      binary: "omp",
+      compaction: { enabled: true, command: "/compact" },
+    });
+    expect(native.success).toBe(false);
+    if (!native.success) {
+      expect(JSON.stringify(native.error.issues)).toContain(
+        "compaction.command",
+      );
+    }
+    expect(
+      harnessEntrySchema.safeParse({
+        binary: "omp",
+        compaction: { reviewIterations: [1] },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects a blank reason on an inherited-off acpx policy", () => {
+    const blank = harnessEntrySchema.safeParse({
+      acpx: { agent: "a" },
+      compaction: { reason: "   " },
+    });
+    expect(blank.success).toBe(false);
+    expect(JSON.stringify(blank.error?.issues)).toContain("compaction.reason");
+  });
+
+  it("an explicit disable on a verified entry still needs its reason", () => {
+    expect(
+      harnessEntrySchema.safeParse({
+        acpx: { agent: "a", compact: true },
+        compaction: { enabled: false },
+      }).success,
+    ).toBe(false);
+  });
 }
 
 function compactionRequiredTests(): void {
-  it("requires every harness entry to declare a compaction policy", () => {
+  it("requires a non-acpx harness entry to declare a compaction policy", () => {
     expect(harnessEntrySchema.safeParse({ binary: "omp" }).success).toBe(false);
     expect(
       harnessEntrySchema.safeParse({
@@ -261,10 +373,64 @@ function compactionRuntimeTests(): void {
   });
 }
 
+function compactionCommandTests(): void {
+  it("carries compaction.command from the run config to the acpx harness", async () => {
+    const dir = makeTmp("factory-compaction-");
+    const stub = createAcpxStub();
+    const cwd = path.dirname(stub.binary);
+    try {
+      const file = path.join(dir, "run.yaml");
+      fs.writeFileSync(
+        file,
+        `harnesses:
+  agent-a:
+    binary: ${JSON.stringify(stub.binary)}
+    acpx: { agent: "agent-a", compact: true }
+    compaction: { enabled: true, command: "/compact-now" }
+`,
+        "utf8",
+      );
+      const run = loadRunConfig(file);
+      const harnesses = createRealHarnesses({
+        retention: "short",
+        sessionDir: cwd,
+        harnesses: run.harnesses,
+      });
+      const harness = harnesses["agent-a"]!;
+      const first = await harness.turn({
+        model: { id: "fake/model" },
+        cwd,
+        prompt: "first",
+        timeouts: { idleMs: 10_000, wallMs: 30_000 },
+      });
+      expect(first.stop).toEqual({ kind: "done" });
+      if (first.session === undefined) {
+        throw new Error("turn returned no session");
+      }
+      if (harness.compact === undefined) {
+        throw new Error("agent-a harness cannot compact");
+      }
+      await harness.compact(first.session);
+      const calls = stub.invocations();
+      expect(
+        calls.filter((args) => args.at(-1) === "/compact-now"),
+      ).not.toEqual([]);
+      expect(calls.filter((args) => args.at(-1) === "/compact")).toEqual([]);
+    } finally {
+      stub.cleanup();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+}
+
 describe("harness compaction policy", () => {
   compactionSchemaTests();
   compactionRequiredTests();
   compactionRuntimeTests();
+});
+
+describe("run config compaction command", () => {
+  compactionCommandTests();
 });
 
 describe("shipped compaction config", () => {

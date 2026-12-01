@@ -6,7 +6,7 @@ import { OMP_ID } from "../../harness/omp/types.js";
 import { formatFindings } from "../findings.js";
 import type { Finding } from "../findings.js";
 import { fallbackChangesPrimary } from "../flow-context-targets.js";
-import { FRONT_TRIVIAL_FLOW } from "../front.js";
+import { FRONT_TRIVIAL_FLOW } from "../front-type.js";
 import { BOUNDARY_STEPS, BUILTIN_INGESTION_IDS } from "../types.js";
 import type {
   AliasConfig,

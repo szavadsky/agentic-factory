@@ -139,12 +139,13 @@ export function phaseAfter(
 }
 
 export function committedNothing(
-  kind: TaskKind,
+  task: TaskFile,
   rec: StepRecord,
   priorTree: string | undefined,
 ): boolean {
   if (
-    kind === "spike" ||
+    task.kind === "spike" ||
+    task.nogit === true ||
     rec.outcome?.status !== "done" ||
     rec.tree === undefined
   )

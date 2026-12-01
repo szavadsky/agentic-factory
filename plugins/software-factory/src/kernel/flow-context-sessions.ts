@@ -2,9 +2,9 @@
  * Session continuity: compaction, the session a follow-up turn resumes, the
  * prior step's commit, and the front-session resume a trivial task depends on.
  */
-import path from "node:path";
 import { logger } from "../core/logger.js";
 import {
+  type Caps,
   type CompactResult,
   portable,
   type SessionRef,
@@ -24,7 +24,7 @@ import type {
 import { DECIDE_STEP } from "./pending-signal.js";
 import { bySeq, scriptMeta } from "./record.js";
 import type { PromptLibrary } from "./prompts.js";
-import { sessionCacheHot } from "./sessions.js";
+import { resumeBlocker, sessionCacheHot } from "./sessions.js";
 import type {
   FlowStep,
   FollowUp,
@@ -81,7 +81,7 @@ function followUpOf(step: FlowStep): FollowUp {
  * so an implementer and a reviewer sharing one alias never resume each other's
  * session. A first turn has no prior and starts de novo silently. A prior that
  * cannot be resumed (alias changed, cwd mismatch, a harness that cannot
- * resume, a non-portable crossing) is a logged kernel error record naming
+ * resume, a model switch the harness cannot carry, a non-portable crossing) is a logged kernel error record naming
  * the harness pair, then the turn starts de novo with the rendered prompt and
  * its links. Compaction belongs to the turn that ended the session, so a
  * resumed ref arrives compacted unless that compaction failed.
@@ -194,38 +194,19 @@ export async function deciderSession(
   );
 }
 
-/** Why this target cannot resume the session, or undefined when it can. */
-async function resumeBlocker(
-  runtime: KernelRuntime,
-  target: TurnTarget,
-  session: SessionRef,
-  worktree: string,
-): Promise<string | undefined> {
-  if (!(await canResume(target))) {
-    return `harness "${target.harness.id}" cannot resume sessions`;
+/** A failed capability probe reads as "cannot resume", never as a throw. */
+async function probeCaps(
+  target: Pick<TurnTarget, "harness" | "model">,
+): Promise<Caps | undefined> {
+  try {
+    return await target.harness.caps(target.model);
+  } catch {
+    return undefined;
   }
-  if (path.resolve(session.cwd) !== path.resolve(worktree)) {
-    return `session cwd "${session.cwd}" does not match worktree "${worktree}"`;
-  }
-  if (
-    !portable(
-      session.harness,
-      target.harness.id,
-      runtime.configs.run.portability,
-    )
-  ) {
-    return `harness "${session.harness}" is not portable to "${target.harness.id}"`;
-  }
-  return undefined;
 }
 
-/** A failed capability probe reads as "cannot resume", never as a throw. */
 async function canResume(target: TurnTarget): Promise<boolean> {
-  try {
-    return (await target.harness.caps(target.model)).resume;
-  } catch {
-    return false;
-  }
+  return (await probeCaps(target))?.resume === true;
 }
 
 export function priorStepCommit(

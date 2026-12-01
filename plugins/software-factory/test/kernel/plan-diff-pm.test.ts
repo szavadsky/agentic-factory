@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
 import { Repo } from "../../src/core/git/repo.js";
+import type { Caps } from "../../src/harness/types.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runPm } from "../../src/kernel/pm.js";
@@ -78,7 +79,7 @@ function runtimeFor(fake: FakeHarness, root: string): KernelRuntime {
   };
 }
 
-async function setup(caps?: { resume: boolean }): Promise<{
+async function setup(caps?: Partial<Caps>): Promise<{
   root: string;
   runtime: KernelRuntime;
   fake: FakeHarness;
@@ -159,6 +160,51 @@ describe("PM plan diff and session continuity", () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+});
+
+describe("PM session across models", () => {
+  for (const resumeAcrossModels of [true, false]) {
+    it(`${resumeAcrossModels ? "resumes" : "starts de novo for"} the second derive on another model of one harness`, async () => {
+      const { root, runtime, fake, planPath } = await setup({
+        resumeAcrossModels,
+      });
+      try {
+        fs.writeFileSync(
+          planPath,
+          "# Plan\n\n- alpha — Create alpha.\n",
+          "utf8",
+        );
+        fake.script((req, ctx) => {
+          ctx.writeOutcome(outcome({ summary: "first derive" }));
+          return fakeTurnResult(req);
+        });
+        await runDerive(runtime, root, 1);
+        const first = (await runtime.store.listRecords())
+          .filter((record) => record.step === "pm")
+          .at(-1);
+
+        runtime.configs.run.aliases.pm = {
+          harness: "fake",
+          model: "fake-pm-strong",
+        };
+        fake.script((req, ctx) => {
+          expect(req.model.id).toBe("fake-pm-strong");
+          if (resumeAcrossModels) {
+            expect(req.session?.id).toBe(first?.session?.id);
+            expect(req.session?.compacted).toBe(true);
+          } else {
+            expect(req.session).toBeUndefined();
+          }
+          ctx.writeOutcome(outcome({ summary: "second derive" }));
+          return fakeTurnResult(req);
+        });
+        await runDerive(runtime, root, 2);
+        expect(fake.calls.at(-1)?.model.id).toBe("fake-pm-strong");
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    });
+  }
 });
 
 describe("PM plan diff without resume", () => {

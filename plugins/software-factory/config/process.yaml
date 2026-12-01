@@ -81,6 +81,24 @@ flows:
         alias: researcher
         alternates: [implementer, reviewer]
         unfinishedPrompt: unfinished-turn
+  # An analysis is a researcher turn then a review. It may finish with only its
+  # report, and then never merges; if it committed, it merges like development.
+  analysis:
+    steps:
+      - id: implement
+        prompt: implementer
+        alias: researcher
+        alternates: [implementer, reviewer]
+        unfinishedPrompt: unfinished-turn
+      - id: review
+        prompt: reviewer
+        alias: reviewer
+        review: true
+        changeRequests: 2
+        deliverable: verdict
+      - id: resolve
+        prompt: steward
+        alias: steward
   # A PoC keeps the spike's two-agent acceptance but has no committed report
   # and no merge: its product may live outside git.
   poc:
@@ -200,9 +218,22 @@ architecture:
   architectReturn: on-technical-concerns
   planReturn: { prompt: architect-review-return, deliverable: "plan edit and marks" }
   flows:
-    - when: [initial, concerns, iteration-done, steer, relaunch]
+    - when: [initial]
       steps:
         - id: architect
+        - id: planreview
+        - id: pm
+    # Later consults review the code that landed since the architect's last
+    # turn, on the architect's own session; its findings reach the plan
+    # return next to the plan review's.
+    - when: [concerns, iteration-done, steer, relaunch]
+      steps:
+        - id: architect
+        - id: codereview
+          prompt: codereview
+          alias: architect
+          session: architect
+          deliverable: "code review findings"
         - id: planreview
         - id: pm
 # The PM stage's step list. The built-in `derive` id runs the PM ladder; any
@@ -212,47 +243,71 @@ architecture:
 pm:
   steps:
     - id: derive
-# Hierarchy depth: 1 is the norm (one architect); 2 adds one subarchitect
-# consult per active epic in the architect register, on the architect's alias.
-# At depth 1 nothing in this block runs.
+# Hierarchy depth: 2 is the default and adds one subarchitect consult per
+# active epic in the architect register, on the architect's alias. Set depth
+# to 1 to opt out; at depth 1 nothing in this block runs.
 hierarchy:
-  depth: 1
+  depth: 2
   subarchitect: { prompt: subarchitect, repairPrompt: architect-repair, deliverable: "epic plan edit or stop decision" }
+# Task type groups render in this order: each carries the `useWhen` line that
+# tells a planner when to issue its types, and every type names one group.
+taskTypeGroups:
+  delivery:
+    useWhen: the work changes the repo and lands through QA and review
+  knowledge:
+    useWhen: the next decision needs an answer, a finding or a report rather than a merged change
+  barrier:
+    useWhen: later work must wait for an operator action such as a build promotion
 # A task file names one type; the type owns its flow, kind, output schema and
 # the `useWhen` line that tells a planner which work fits it. `development`
 # merges, `spike` finishes with findings, `trivial` runs the front's
-# single-step path, and `nogit` marks a spike type whose product may live
-# outside git: it finishes without a committed report and never merges.
+# single-step path, and `nogit` marks a type whose product may live outside
+# git: a spike type finishes without a committed report and never merges, a
+# development type finishes with its report when it commits nothing and
+# merges when it does.
 taskTypes:
   development:
     flow: implement-review
+    group: delivery
     kind: development
     schema: outcome
     useWhen: change meant to land in the repo and merge after QA and review
   spike:
     flow: spike
+    group: knowledge
     kind: spike
     schema: outcome
     useWhen: question only evidence answers — finished with findings and never merged
   fact-finder:
     flow: fact-find
+    group: knowledge
     kind: spike
     schema: outcome
     nogit: true
     useWhen: document behavior or research libraries and best practices — one researcher turn, its file may live outside git
   poc:
     flow: poc
+    group: knowledge
     kind: spike
     schema: outcome
     nogit: true
     useWhen: explore an approach without production intent — implementer and reviewer, its product may live outside git
+  analysis:
+    flow: analysis
+    group: knowledge
+    kind: development
+    schema: outcome
+    nogit: true
+    useWhen: focused tradeoff or demarcation analysis — a researcher turn then review; finishes with its report when it commits nothing, merges when it changes the tree
   computer-use:
     flow: computer-use
+    group: delivery
     kind: development
     schema: outcome
     useWhen: a delivery that needs browser tests — implementer, a browser acceptance turn, then QA and review
   noqa:
     flow: noqa
+    group: delivery
     kind: development
     schema: outcome
     useWhen: docs-only work with no functional changes — implementer and reviewer without QA, escalation allowed
@@ -261,6 +316,7 @@ taskTypes:
   # The stop marks it finished, so a relaunch after promotion continues.
   promote:
     flow: spike
+    group: barrier
     kind: spike
     schema: outcome
     nogit: true
@@ -268,6 +324,7 @@ taskTypes:
     useWhen: an operator barrier — landing this batch needs a build promotion before the work depending on it starts; the launch drains and stops so the operator promotes, then a relaunch continues
   trivial:
     flow: just-implement
+    group: delivery
     kind: development
     schema: outcome
     useWhen: small fully understood change with one implement turn and no acceptance step

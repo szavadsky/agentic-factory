@@ -42,7 +42,7 @@ portability:
 `;
 
 const BROKEN_PROCESS = `taskTypes:
-  broken: { flow: ghost-flow, kind: development, schema: ghost-schema, useWhen: fixture work }
+  broken: { flow: ghost-flow, kind: development, schema: ghost-schema, group: delivery, useWhen: fixture work }
 flows:
   just-implement:
     steps:

@@ -6,7 +6,8 @@ Template syntax: [LiquidJS](https://liquidjs.com), strict mode (unknown variable
 
 - `architect` — `architect-assignment` (`architect-bounds`), `architect-goal`, `architect-body` (`architect-turn`, `plan-standard` (`plan-history`, `task-scope`, `task-size`), `architect-scope` (`plan-rules`, `calibration`)), `outcome`, `plan-review-marks`, `verdict`
 - `subarchitect` — `architect-bounds`, `architect-epic`, `architect-body` (`architect-turn`, `plan-standard` (`plan-history`, `task-scope`, `task-size`), `architect-scope` (`plan-rules`, `calibration`)), `outcome`
-- `front` — `task-scope`, `task-size`, `plan-read-only`, `calibration`, `outcome`, `task-frontmatter`
+- `front` — `task-scope`, `task-size`, `plan-read-only`, `calibration`, `outcome`, `task-frontmatter`, `front-file`, `front-turn`
+- `front-type` — `plan-read-only`, `task-frontmatter`, `calibration`, `outcome`, `front-file`, `front-turn`
 - `infra` — `plan-read-only`, `calibration`, `outcome`
 - `intent` — `calibration`, `outcome`
 - `pm` — `task-scope`, `task-size`, `plan-read-only`, `spike-report-general`, `calibration`, `outcome`, `task-frontmatter`
@@ -15,6 +16,7 @@ Template syntax: [LiquidJS](https://liquidjs.com), strict mode (unknown variable
 - `browser-qa` — `implementer-body` (`task-scope`), `browser-tests`, `qa-acceptance` (`qa-slow-overlay`), `qa-turn` (`repo-worktrees`)
 - `reviewer` — `<author>-body` (`implementer-body` by default, with `task-scope`), `review-<author>` duties, `review-<author>-turn` inputs, `repo-worktrees`, `verdict`
 - `review-architect` — `architect-assignment` (`architect-bounds`), `architect-body` (`architect-turn`, `plan-standard` (`plan-history`, `task-scope`, `task-size`), `architect-scope` (`plan-rules`, `calibration`)), `finding-standards`, `outcome`
+- `codereview` — `calibration`, `outcome`
 - `architect-review-return` — `architect-assignment`, `plan-review-marks`, `calibration`, `outcome`
 - `digest` — `calibration`, `outcome`
 - `steward` — `clean-code`, `calibration`, `outcome`, `repo-worktrees`
@@ -29,7 +31,7 @@ The architect's body is assembled from fragments so a reviewer and a subarchitec
 
 `calibration` is the default calibration partial. The process config may replace its content per repo; the prompt template does not change.
 
-Renderer defaults live outside any `This turn` block and the renderer supplies them, so turn code does not pass them: `validate_cmd` (the running build's absolute `bun <build>/bin/factory.ts validate`, stable only within one checkout), `outcome_schema` (a filled outcome YAML example and its alternative rendered from the task type's kernel output schema, or the QA step's own schema, and narrowed to the fields the step delivers, in the `outcome` partial), `task_frontmatter` (the frontmatter YAML skeleton rendered from the kernel task schema, in the `task-frontmatter` partial), `task_types` (configured task type names in config order with the flow, kind, output schema, nogit/promote flags and use-when each supplies, from the process config), `tiers` (run-config alias names in config order; `default` is kernel vocabulary for no tier override and stays literal), `depth` (`1` until the hierarchy config names `2`), `subagents` (the architect alias harness's `Caps.subagents`; `none` is the harness-generic default, and the steered hierarchy passes `steer` so only a steering harness renders the omp tool instructions), `author` (the reviewer's author role; it selects the `<role>-body` and `review-<role>` fragments) and `checks_result`/`checks_tree`/`checks_log` (the latest checks record's result, tree and log; a render with no checks record gets `no checks run`, `unknown` and `unknown`), and `base_gates` (the base tree's recorded gate result; a render with no base record gets `not recorded`, never a clean base) and `slow_gates` (the slow gates the QA overlay lists; empty without a slow gate or while the mode is `off`, which omits the overlay). `author` defaults to `implementer`; the plan-review turn overrides it with `architect`. `class_types` is a turn-supplied variable above the block: the front turn renders the development types each class may write from the process config, the same types the validator enforces. The turn code supplies its own narrowed `outcome_schema` from the step's prompt, expectation and schema, so the role prompt and its repair ask show the same examples.
+Renderer defaults live outside any `This turn` block and the renderer supplies them, so turn code does not pass them: `validate_cmd` (the running build's absolute `bun <build>/bin/factory.ts validate`, stable only within one checkout), `outcome_schema` (a filled outcome YAML example and its alternative rendered from the task type's kernel output schema, or the QA step's own schema, and narrowed to the fields the step delivers, in the `outcome` partial), `task_frontmatter` (the frontmatter YAML skeleton rendered from the kernel task schema, in the `task-frontmatter` partial), `task_types` (configured task types, one block per group in config order: the group's when-to-issue line, then its types with the flow, kind, output schema, nogit/promote flags and use-when each supplies, from the process config), `tiers` (run-config alias names in config order; `default` is kernel vocabulary for no tier override and stays literal), `depth` (`1` until the hierarchy config names `2`), `subagents` (the architect alias harness's `Caps.subagents`; `none` is the harness-generic default, and the steered hierarchy passes `steer` so only a steering harness renders the omp tool instructions), `author` (the reviewer's author role; it selects the `<role>-body` and `review-<role>` fragments) and `checks_result`/`checks_tree`/`checks_log` (the latest checks record's result, tree and log; a render with no checks record gets `no checks run`, `unknown` and `unknown`), and `base_gates` (the base tree's recorded gate result; a render with no base record gets `not recorded`, never a clean base) and `slow_gates` (the slow gates the QA overlay lists; empty without a slow gate or while the mode is `off`, which omits the overlay). `author` defaults to `implementer`; the plan-review turn overrides it with `architect`. `class_types` is a turn-supplied variable above the block: the front's type follow-up turns them into a task-file type from the process config, the same types the validator enforces. The turn code supplies its own narrowed `outcome_schema` from the step's prompt, expectation and schema, so the role prompt and its repair ask show the same examples.
 
 ## architect.md
 
@@ -44,7 +46,7 @@ Renderer defaults live outside any `This turn` block and the renderer supplies t
 - `outcome_path` — path where the outcome file must be written when the harness asks for a file
 - `validate_cmd` — absolute `bun <build>/bin/factory.ts validate` for this launch; renderer default
 - `outcome_schema` — outcome examples from the kernel schema; renderer default
-- `task_types` — configured task types with their flow, kind, output schema, nogit/promote flags and use-when; renderer default
+- `task_types` — configured task types, one block per group in config order (the group's when-to-issue line, then its types with their flow, kind, output schema, nogit/promote flags and use-when); renderer default
 - `tiers` — run-config alias names; renderer default
 - `depth` — `2` renders the architect register; `1` (renderer default) leaves it out
 - `saga_reminder` — the rendered consider-a-saga block, naming the goal's task count and the configured `sagaTaskCount`; empty at or below the threshold and when none is configured
@@ -81,7 +83,7 @@ The file opens with the agent's YAML frontmatter, so `biome.json` excludes it fr
 One epic's architect, below the top architect: the same bounds, turn order, plan format, granularity, debt and stop rules, plus its epic scope and the upward brief. It edits only its own epic plan and reports `done` for the epic, never for the goal.
 
 - `turn` — `first` on this epic's first turn; `relaunch` on the first turn of a relaunch; `boundary` otherwise
-- `pass` — `report` on the bottom-up pass before the top's turn; `direction` on the top-down consult after it
+- `pass` — `report` on the bottom-up pass before the top's turn; `direction` on the top-down consult after it; `parallel` on a drained epic's consult at a dispatch wave end
 - `iteration` — 1-based iteration number of this launch
 - `epic` — the epic name from the parent's register, `[a-z0-9-]+`
 - `intent_path` — path to the goal's `intent.md`
@@ -93,7 +95,7 @@ One epic's architect, below the top architect: the same bounds, turn order, plan
 - `outcome_path` — path where the outcome file must be written when the harness asks for a file
 - `validate_cmd` — absolute `bun <build>/bin/factory.ts validate` for this launch; renderer default
 - `outcome_schema` — outcome examples from the kernel schema; renderer default
-- `task_types` — configured task types with their flow, kind, output schema, nogit/promote flags and use-when; renderer default
+- `task_types` — configured task types, one block per group in config order (the group's when-to-issue line, then its types with their flow, kind, output schema, nogit/promote flags and use-when); renderer default
 - `tiers` — run-config alias names; renderer default
 
 ## front.md
@@ -111,9 +113,28 @@ One epic's architect, below the top architect: the same bounds, turn order, plan
 - `validate_cmd` — absolute `bun <build>/bin/factory.ts validate` for this launch; renderer default
 - `outcome_schema` — outcome examples from the kernel schema; renderer default
 - `task_frontmatter` — frontmatter YAML skeleton from the kernel schema; renderer default
-- `task_types` — configured task types with their flow, kind, output schema, nogit/promote flags and use-when; renderer default
+- `task_types` — configured task types, one block per group in config order (the group's when-to-issue line, then its types with their flow, kind, output schema, nogit/promote flags and use-when); renderer default
 - `tiers` — run-config alias names; renderer default
-- `class_types` — the configured development types each front class may write, rendered by the front turn
+- `code_map_path` — absolute path of the code map a `when: [bigger]` scout step writes; the file may not exist yet when the front runs
+
+## front-type.md
+
+- `iteration` — 1-based iteration number of this launch
+- `intent_path` — path to the goal's `intent.md`
+- `plan_path` — path to the goal's own markdown plan; may not exist yet
+- `tasks_dir` — directory where the one task file is written, `<slug>.md`
+- `class_path` — path to `class.yaml`: `{ class: trivial|task|bigger, slug? }` beside the plan
+- `pack_path` — path to the iteration context pack the front writes: the architect's input on `bigger`, the implementer's briefing on `trivial`/`task`
+- `checkout` — path to the stable goal checkout the front reads
+- `setup_command` — repository setup command; `none` when not needed
+- `gate_commands` — configured gate commands as `- id: command` lines; `none` when empty
+- `outcome_path` — path where the outcome file must be written when the harness asks for a file
+- `validate_cmd` — absolute `bun <build>/bin/factory.ts validate` for this launch; renderer default
+- `outcome_schema` — outcome examples from the kernel schema; renderer default
+- `task_frontmatter` — frontmatter YAML skeleton from the kernel schema; renderer default
+- `task_types` — configured task types, one block per group in config order (the group's when-to-issue line, then its types with their flow, kind, output schema, nogit/promote flags and use-when); renderer default
+- `tiers` — run-config alias names; renderer default
+- `class_types` — the configured development types each front class may write, rendered by this follow-up turn
 - `code_map_path` — absolute path of the code map a `when: [bigger]` scout step writes; the file may not exist yet when the front runs
 
 ## intent.md
@@ -134,6 +155,7 @@ The turn's record carries the unified diff of the edit; the next architect pack 
 - `iteration` — 1-based iteration number of this launch
 - `epic` — the epic this PM derives for; empty for the top PM
 - `epic_scoped` — `true` for an epic's PM, `false` for the top
+- `epics_attributable` — `true` for the top PM of a depth-2 goal, which may attribute a steer to epics; `false` otherwise
 - `intent_path` — path to the goal's `intent.md`, for resolving wording only
 - `plans` — the plan this PM owns, one `- goal: <path>` for the top PM or ``- epic `<epic>`: <path>`` for that epic's PM; derive every bullet from the plan that carries it; read-only to the PM
 - `plan_diff` — diff of the plan keyed by task slug against the previous derived plan (`none` on the first iteration or when the previous plan is missing)
@@ -149,7 +171,7 @@ The turn's record carries the unified diff of the edit; the next architect pack 
 - `validate_cmd` — absolute `bun <build>/bin/factory.ts validate` for this launch; renderer default
 - `outcome_schema` — outcome examples from the kernel schema; renderer default
 - `task_frontmatter` — frontmatter YAML skeleton from the kernel schema; renderer default
-- `task_types` — configured task types with their flow, kind, output schema, nogit/promote flags and use-when; renderer default
+- `task_types` — configured task types, one block per group in config order (the group's when-to-issue line, then its types with their flow, kind, output schema, nogit/promote flags and use-when); renderer default
 - `tiers` — run-config alias names; renderer default
 
 ## implementer.md
@@ -314,8 +336,20 @@ The plan-review prompt the architecture flow renders on each reviewer alias. It 
 - `outcome_path` — path where the outcome file must be written when the harness asks for a file
 - `validate_cmd` — absolute `bun <build>/bin/factory.ts validate` for this launch; renderer default
 - `outcome_schema` — outcome examples narrowed to `status`, `summary`, `concerns`, `steerAnswers`, `debtClosed` and `planReview`; supplied by the turn
-- `task_types` — configured task types with their flow, kind, output schema, nogit/promote flags and use-when, read by the included plan standard; renderer default
+- `task_types` — configured task types, one block per group in config order (the group's when-to-issue line, then its types with their flow, kind, output schema, nogit/promote flags and use-when), read by the included plan standard; renderer default
 - `tiers` — run-config alias names, read by the included architect scope; renderer default
+
+## codereview.md
+
+The architect's code-review step: a custom architect-flow step with `session: architect`, so it continues the architect's own session after its turn. It reviews the code landed since the architect's last turn and delivers `planReview` findings, which join the plan review's in the architect return. It never edits.
+
+- `iteration` — 1-based iteration number of this launch
+- `intent_path` — path to the goal's `intent.md`
+- `plan_path` — path to the goal plan; read-only this turn
+- `checkout` — goal checkout; the review reads the repo from it
+- `outcome_path` — path for the outcome file the harness asks for
+- `validate_cmd` — absolute validate command; renderer default
+- `outcome_schema` — outcome examples with `planReview`
 
 ## architect-review-return.md
 
@@ -387,7 +421,7 @@ The flow's `resolve` step renders this same prompt with the same variables: the 
 - `outcome_path` — path where the outcome file must be written when the harness asks for a file
 - `validate_cmd` — absolute `bun <build>/bin/factory.ts validate` for this launch; renderer default
 - `outcome_schema` — outcome examples from the kernel schema; renderer default
-- `task_types` — configured task types with their flow, kind, output schema, nogit/promote flags and use-when; renderer default
+- `task_types` — configured task types, one block per group in config order (the group's when-to-issue line, then its types with their flow, kind, output schema, nogit/promote flags and use-when); renderer default
 
 ## pack-preparer.md
 

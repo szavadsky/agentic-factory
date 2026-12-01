@@ -12,7 +12,9 @@ Each bullet starts with its slug: short kebab-case, unique across the goal, neve
 
 A bullet you delete cancels nothing: its task stays open. Retire a task with `cancelled: <slug> — reason`; replace or split one with that line plus the new bullets.
 
-Name a non-default task type ({{task_types}}) on the bullet, and a parked task's slug as `base` when this task continues it.
+Name a non-default task type on the bullet, from the fitting group, and a parked task's slug as `base` when it continues one. Types:
+
+{{task_types}}
 
 Leave out: area breakdown, edge-case lists, ordering steps, file-by-file steps, code bodies, line counts, test lists, and anything the repo's conventions already say. The PM derives the edge cases and the dependency order from what and why plus the done-when.
 

@@ -4,7 +4,7 @@ import { z } from "zod";
 import { acpxConfigSchema } from "../../harness/acpx/config.js";
 import { CACHE_TTLS } from "../../harness/types.js";
 import { DEFAULT_POOL_RESET_MINUTES } from "../quota-pools.js";
-import { DEFAULT_TIMEOUTS } from "../types.js";
+import { DEFAULT_HIERARCHY_DEPTH, DEFAULT_TIMEOUTS } from "../types.js";
 import {
   architectureOverrideSchema,
   architectureSchema,
@@ -15,6 +15,7 @@ import {
   hierarchyOverrideSchema,
   hierarchySchema,
   ingestionSchema,
+  taskTypeGroupSchema,
   taskTypeSchema,
 } from "./flow-schema.js";
 import { DEFAULT_PM_FLOW, pmSchema } from "./pm-schema.js";
@@ -22,9 +23,11 @@ import { slowFastModeSchema } from "../slow-fast-mode.js";
 import { semaphoreDeclarationsSchema } from "./semaphore-schema.js";
 
 /** Process layer: package default deep-merged with an optional repo override. */
-export const processConfigSchema = z
+const processObjectSchema = z
   .object({
     flows: z.record(z.string(), flowSchema).default({}),
+    /** Group name -> when to issue the group's types; config order is render order. */
+    taskTypeGroups: z.record(z.string(), taskTypeGroupSchema).default({}),
     taskTypes: z.record(z.string(), taskTypeSchema).default({}),
     /** Named semaphores the process layer owns: flow steps and agents reference them. */
     semaphores: semaphoreDeclarationsSchema,
@@ -37,9 +40,10 @@ export const processConfigSchema = z
     architecture: architectureSchema,
     /** The PM stage's step list: the derive ladder and any turns around it. */
     pm: pmSchema.default(DEFAULT_PM_FLOW),
-    /** Depth and the epic architect's prompt; depth 1 is one architect. */
+    /** Depth, the epic architect's prompt and the parallel-flow flag; depth 2 is the default. */
     hierarchy: hierarchySchema.default({
-      depth: 1,
+      depth: DEFAULT_HIERARCHY_DEPTH,
+      allowParallelArchitectFlows: false,
       subarchitect: {
         prompt: "subarchitect",
         repairPrompt: "architect-repair",
@@ -73,13 +77,27 @@ export const processConfigSchema = z
   })
   .strict();
 
+/** The group map is invisible to `taskTypeSchema`, so membership is checked on the whole bundle. */
+export const processConfigSchema = processObjectSchema.superRefine(
+  (process, ctx) => {
+    for (const [name, type] of Object.entries(process.taskTypes)) {
+      if (type.group in process.taskTypeGroups) continue;
+      ctx.addIssue({
+        code: "custom",
+        message: `task type "${name}" names group "${type.group}", which is not declared in taskTypeGroups`,
+        path: ["taskTypes", name, "group"],
+      });
+    }
+  },
+);
+
 /**
  * A repo process override on its own: every top-level block the package
  * default already supplies is optional here, and boundary entries merge one by
  * one. The merged layer parses with `processConfigSchema`, so an override that
  * leaves a boundary step out still resolves the package default.
  */
-export const processOverrideSchema = processConfigSchema.extend({
+export const processOverrideSchema = processObjectSchema.extend({
   boundary: boundaryOverrideSchema.optional(),
   architecture: architectureOverrideSchema.optional(),
   pm: pmSchema.optional(),
@@ -144,14 +162,15 @@ export const aliasSchema = z
   .strict();
 
 /**
- * A harness entry's compaction policy. Every entry declares one, so an absent
- * policy never silently means on. Disabling it needs a recorded reason: the run
- * config says why a harness's sessions stay uncompacted instead of leaving a
- * YAML comment to explain the absence.
+ * A harness entry's compaction policy. An absent policy defaults on the harness
+ * entry from the acpx verified marker: verified acpx → enabled, unverified
+ * acpx → off. Disabling needs a recorded reason; enabling an unverified acpx
+ * agent needs a reason.
  */
 export const compactionSchema = z
   .object({
-    enabled: z.boolean(),
+    /** Absent resolves from the entry default (acpx verified marker). */
+    enabled: z.boolean().optional(),
     /** Why this harness does not compact; required when `enabled` is false. */
     reason: z.string().min(1).optional(),
     /**
@@ -159,11 +178,20 @@ export const compactionSchema = z
      * review round; non-review steps ignore the rule. Round numbers are 1-based.
      */
     reviewIterations: z.array(z.number().int().positive()).optional(),
+    /** Slash command replacing `/compact` for acpx. */
+    command: z
+      .string()
+      .min(2)
+      .regex(
+        /^\//,
+        "compaction command must be an adapter slash command (leading /)",
+      )
+      .optional(),
   })
   .strict()
   .refine(
     (compaction) =>
-      compaction.enabled ||
+      compaction.enabled !== false ||
       (compaction.reason !== undefined && compaction.reason.trim() !== ""),
     "compaction.reason is required when compaction is disabled",
   );
@@ -183,8 +211,12 @@ export const harnessEntrySchema = z
     binary: z.string().min(1).optional(),
     /** Semaphore this harness's live sessions hold; names are global across layers. */
     semaphore: z.string().min(1).optional(),
-    /** Required: an absent policy would otherwise silently mean on. */
-    compaction: compactionSchema,
+    /**
+     * Absent or partial policies inherit `enabled` from the acpx verified
+     * marker (`acpx.compact: true` → on, otherwise off); non-acpx entries must
+     * declare a policy with `enabled`, and may not set `command`.
+     */
+    compaction: compactionSchema.optional(),
     /**
      * Adapter-specific keys, opaque to the kernel except pre-flight's shape
      * check of the acpx `args`/`env`; omp merges the rest into its launch
@@ -200,13 +232,87 @@ export const harnessEntrySchema = z
       entry.options !== undefined,
     "harness entry needs an acpx binding, a binary override or options",
   )
-  .refine(
-    (entry) =>
-      entry.acpx === undefined ||
-      entry.compaction?.enabled !== true ||
-      entry.acpx.compact === true,
-    "acpx compaction enabled needs acpx.compact: true",
-  );
+  .superRefine((entry, ctx) => {
+    if (entry.compaction === undefined && entry.acpx === undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["compaction"],
+        message:
+          "compaction policy is required for a harness entry without an acpx binding",
+      });
+    }
+    if (
+      entry.acpx === undefined &&
+      entry.compaction !== undefined &&
+      entry.compaction.enabled === undefined
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["compaction", "enabled"],
+        message:
+          "compaction.enabled is required for a harness entry without an acpx binding",
+      });
+    }
+    if (
+      entry.compaction?.enabled === undefined &&
+      entry.acpx?.compact !== true &&
+      entry.compaction?.reason !== undefined &&
+      entry.compaction.reason.trim() === ""
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["compaction", "reason"],
+        message: "compaction.reason is required when compaction is disabled",
+      });
+    }
+    if (entry.acpx === undefined && entry.compaction?.command !== undefined) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["compaction", "command"],
+        message:
+          "compaction.command applies only to an acpx harness entry; remove it",
+      });
+    }
+    if (
+      entry.acpx !== undefined &&
+      entry.acpx.compact !== true &&
+      entry.compaction?.enabled === true &&
+      (entry.compaction.reason === undefined ||
+        entry.compaction.reason.trim() === "")
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["compaction", "reason"],
+        message:
+          "compaction.reason is required to enable compaction on an acpx agent without acpx.compact: true",
+      });
+    }
+  })
+  .transform((entry) => {
+    const verified = entry.acpx?.compact === true;
+    const enabled = entry.compaction?.enabled ?? verified;
+    const compaction = {
+      ...entry.compaction,
+      enabled,
+      ...(!enabled && entry.compaction?.reason === undefined
+        ? {
+            reason:
+              "acpx agent is not verified to accept /compact (acpx.compact is not true)",
+          }
+        : {}),
+    };
+    const acpx =
+      compaction.enabled === true &&
+      entry.acpx !== undefined &&
+      entry.acpx.compact !== true
+        ? { ...entry.acpx, compact: true }
+        : entry.acpx;
+    return {
+      ...entry,
+      ...(acpx !== undefined ? { acpx } : {}),
+      compaction,
+    };
+  });
 
 /** Base sandbox wrapper for harness spawns; per-turn binds follow before `--`. */
 export const sandboxSchema = z

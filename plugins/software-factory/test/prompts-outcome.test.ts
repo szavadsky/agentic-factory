@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { validateFile } from "../src/cli/commands.js";
 import { loadConfigs } from "../src/kernel/config.js";
+import { FIXTURE_PROCESS_DEFAULT } from "./helpers/fixture-process.js";
 import {
   expectationForStep,
   type OutcomeExpectation,
@@ -25,7 +26,9 @@ function schemaFor(expectation: OutcomeExpectation) {
 describe("prompts: outcome repair examples", () => {
   it("shows the owner's example in the repair and unfinished asks", async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "prompts-repairs-"));
-    const configs = loadConfigs(root);
+    const configs = loadConfigs(root, {
+      processDefaultPath: FIXTURE_PROCESS_DEFAULT,
+    });
     writeExamplePrompts(root, ["architect-repair", "unfinished-turn"]);
     const renders = new Map(
       dryRunPrompts(configs, root).map((render) => [render.name, render.text]),
@@ -56,6 +59,7 @@ describe("prompts: outcome repair examples", () => {
           const result = await validateFile(file, {
             step,
             repo: root,
+            processDefaultPath: FIXTURE_PROCESS_DEFAULT,
           });
           expect(result.findings, `${name} example ${index}`).toEqual([]);
         }
@@ -96,7 +100,6 @@ describe("prompts: outcome example scalars", () => {
       "answer",
       "evidence",
       "finding",
-      "note",
       "planLine",
       "reason",
       "reply",

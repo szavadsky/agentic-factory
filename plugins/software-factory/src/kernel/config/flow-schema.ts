@@ -3,18 +3,12 @@
 import { z } from "zod";
 import { dagEdges } from "../dag.js";
 import type {
-  ArchitectureFlow,
   BoundaryStep,
   BuiltinIngestionId,
   IngestionStepConfig,
 } from "../types.js";
-import {
-  ARCHITECT_REASONS,
-  BOUNDARY_STEPS,
-  BUILTIN_ARCHITECTURE_FLOW_STEPS,
-  BUILTIN_INGESTION_IDS,
-  FLOW_PARITIES,
-} from "../types.js";
+import { BOUNDARY_STEPS, BUILTIN_INGESTION_IDS } from "../types.js";
+import { architectureFlowsSchema } from "./architect-flow-schema.js";
 import { followUpSchema } from "./follow-up-schema.js";
 
 const ingestionClassSchema = z.enum(["trivial", "task", "bigger"]);
@@ -308,8 +302,9 @@ export const taskTypeSchema = z
     kind: z.enum(["spike", "development"]),
     schema: z.string().min(1),
     /**
-     * The type's product may live outside git: the task finishes without a
-     * committed report and never merges. A normal type defaults to false.
+     * The type's product may live outside git: the task may finish without a
+     * commit. A spike type then never merges; a development type merges only
+     * when it did commit. A normal type defaults to false.
      */
     nogit: z.boolean().default(false),
     /**
@@ -317,18 +312,21 @@ export const taskTypeSchema = z
      * launch for promotion, and the stop marks it finished for the relaunch.
      */
     promote: z.boolean().default(false),
+    /** The `taskTypeGroups` entry this type is rendered under; checked once the process bundle is parsed. */
+    group: z.string().min(1),
     /** One line naming the work this type fits; rendered to every planner. */
     useWhen: z.string().min(1),
   })
   .strict()
-  .refine((type) => !type.nogit || type.kind === "spike", {
-    message: "a nogit task type needs kind spike: it finishes without a merge",
-    path: ["nogit"],
-  })
   .refine((type) => !type.promote || type.kind === "spike", {
     message: "a promote task type needs kind spike: it never merges",
     path: ["promote"],
   });
+
+/** One task type group: the line telling a planner when to issue any of its types. */
+export const taskTypeGroupSchema = z
+  .object({ useWhen: z.string().min(1) })
+  .strict();
 
 /** Every boundary step names its prompt and alias; unknown steps are refused. */
 export const boundarySchema = z
@@ -353,103 +351,6 @@ export const boundaryOverrideSchema = z
  * boundary step supplies the return's alias.
  */
 const promptSpecSchema = turnSchema.omit({ alias: true });
-
-/** A built-in architect-flow step binds its stage; a custom one names prompt and alias. */
-export const architectureFlowStepSchema = z
-  .object({
-    id: z
-      .string()
-      .min(1)
-      .regex(
-        /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/,
-        "step id must be a simple name (no path separators)",
-      ),
-    prompt: z.string().min(1).optional(),
-    alias: z.string().min(1).optional(),
-    repairPrompt: z.string().min(1).optional(),
-    unfinishedPrompt: z.string().min(1).optional(),
-    deliverable: z.string().min(1).optional(),
-    preparesPack: z.boolean().optional(),
-  })
-  .strict()
-  .refine(
-    (step) =>
-      BUILTIN_ARCHITECTURE_FLOW_STEPS.includes(
-        step.id as (typeof BUILTIN_ARCHITECTURE_FLOW_STEPS)[number],
-      ) ||
-      (step.prompt !== undefined && step.alias !== undefined),
-    {
-      message: "a non-built-in architect flow step needs a prompt and an alias",
-      path: ["prompt"],
-    },
-  )
-  .refine(
-    (step) =>
-      !BUILTIN_ARCHITECTURE_FLOW_STEPS.includes(
-        step.id as (typeof BUILTIN_ARCHITECTURE_FLOW_STEPS)[number],
-      ) ||
-      (step.prompt === undefined &&
-        step.alias === undefined &&
-        step.repairPrompt === undefined &&
-        step.unfinishedPrompt === undefined &&
-        step.deliverable === undefined &&
-        step.preparesPack === undefined),
-    {
-      message:
-        "a built-in architect flow step cannot name a prompt, alias, repair prompt, unfinished prompt, deliverable or pack preparation",
-      path: ["id"],
-    },
-  );
-
-/** One launch-reason flow: reasons, optional parity and steps ending in `pm`. */
-export const architectureFlowSchema = z
-  .object({
-    when: z.array(z.enum(ARCHITECT_REASONS)).min(1),
-    parity: z.enum(FLOW_PARITIES).optional(),
-    steps: z.array(architectureFlowStepSchema).min(1),
-  })
-  .strict()
-  .refine(
-    (flow) => {
-      const ids = flow.steps.map((step) => step.id);
-      return new Set(ids).size === ids.length;
-    },
-    {
-      message: "an architect flow's steps must not repeat a step id",
-      path: ["steps"],
-    },
-  )
-  .refine(
-    (flow) => flow.steps.filter((step) => step.id === "architect").length === 1,
-    {
-      message: "an architect flow must name exactly one architect step",
-      path: ["steps"],
-    },
-  )
-  .refine((flow) => flow.steps.at(-1)?.id === "pm", {
-    message: "an architect flow must end at the pm step",
-    path: ["steps"],
-  })
-  .refine(
-    (flow) =>
-      flow.steps.filter((step) => step.preparesPack).length <= 1 &&
-      flow.steps.every(
-        (step, index) =>
-          !step.preparesPack ||
-          flow.steps.slice(index + 1).some((next) => next.id === "architect"),
-      ),
-    {
-      message:
-        "a flow names at most one pack-preparing step, before the architect",
-      path: ["steps"],
-    },
-  );
-
-/** A step list per launch reason; a reason no list names runs the initial flow. */
-export const architectureFlowsSchema = z
-  .array(architectureFlowSchema)
-  .min(1)
-  .transform((flows) => flows as ArchitectureFlow[]);
 
 /** The plan review flow: its prompt, reviewers, and the architect's return. */
 export const architectureSchema = z
@@ -482,18 +383,28 @@ export const architectureOverrideSchema = z
   })
   .strict();
 
-/** The hierarchy knob: depth 1 (the norm) or 2, and the epic architect's prompt. */
+/**
+ * The hierarchy knob: depth 2 is the default, 1 the single-architect opt-out,
+ * the epic architect's prompt, and the opt-in per-epic drain at depth 2.
+ */
 export const hierarchySchema = z
   .object({
     depth: z.union([z.literal(1), z.literal(2)]),
+    /**
+     * An epic-scoped urgent steer or checker cause drains only that epic while
+     * the goal-wide causes keep the goal gate. Meant for depth 2 only; at depth
+     * 1 it is never read.
+     */
+    allowParallelArchitectFlows: z.boolean().default(false),
     subarchitect: promptSpecSchema,
   })
   .strict();
 
-/** A repo override may set the depth without restating the prompt. */
+/** A repo override may set the depth or flag without restating the prompt. */
 export const hierarchyOverrideSchema = z
   .object({
     depth: z.union([z.literal(1), z.literal(2)]).optional(),
+    allowParallelArchitectFlows: z.boolean().optional(),
     subarchitect: promptSpecSchema.optional(),
   })
   .strict();

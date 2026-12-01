@@ -21,6 +21,7 @@ import {
   unavailableAliases,
 } from "./boundary-context.js";
 import { runSpikeSteer } from "./boundary-spike.js";
+import { queueArchitectSteers } from "./boundary-steer-queue.js";
 import type { BoundaryOptions, ConsultContext } from "./boundary-types.js";
 import { makeCause } from "./cause.js";
 import {
@@ -33,6 +34,8 @@ import {
   readyAging,
   renderContextData,
   renderContextPack,
+  upscopeEscalation,
+  withEscalationSection,
 } from "./context-pack.js";
 import { derive, openDebts } from "./derive.js";
 import { writeLaunchDigest } from "./digest.js";
@@ -41,8 +44,8 @@ import { packGates } from "./infra.js";
 import { contextCodeMap } from "./ingestion.js";
 import { runKeptLand } from "./integrate.js";
 import { runBoundaryTurn } from "./integration-lock.js";
-import { hasStopFile } from "./launch-bounds.js";
 import { carryIntentSteers, intentChanges } from "./intent.js";
+import { hasStopFile } from "./launch-bounds.js";
 import {
   answerFromStoredRoute,
   collectSteerRoutes,
@@ -58,16 +61,11 @@ import {
   readWasteMetrics,
   wasteSpikeProposals,
 } from "./metrics/recurring.js";
+import { packPlanChecks } from "./pack-plan-checks.js";
 import { PACK_PREP_STEP, runPackPreparer } from "./pack-prep.js";
-import { latestPlanCheck } from "./plan-check.js";
 import { goalPlan } from "./plan-file.js";
-import { latestPlanReview } from "./plan-review.js";
-import {
-  planBulletEditFindings,
-  runSteerPm,
-  steerEpicOf,
-  steerScopeGroups,
-} from "./pm.js";
+import { latestPlanReview } from "./plan-review-latest.js";
+import { planBulletEditFindings, runSteerPm, steerScopeGroups } from "./pm.js";
 import { scriptMeta } from "./record.js";
 import { testRuntimeComparison } from "./test-runtimes.js";
 import type { KernelRuntime } from "./types.js";
@@ -251,23 +249,19 @@ export async function partitionSteers(context: ConsultContext): Promise<void> {
     steers: context.steers,
     routes,
   });
-  const epicOf = steerEpicOf(context.runtime, context.steers);
+  const waiting: Steer[] = [];
   for (const steer of context.steers) {
     const action = await steerAction(context, routes, steer);
     if (action !== "architect") continue;
-    const epic = epicOf.get(steer.id);
-    if (epic === undefined) {
-      context.forArchitect.push(steer);
-      continue;
-    }
-    const waiting = context.forEpicArchitect.get(epic) ?? [];
     waiting.push(steer);
-    context.forEpicArchitect.set(epic, waiting);
   }
+  queueArchitectSteers(context, waiting);
   // The top pack reads the goal's own steer answers; an epic's answer is its
   // architect's business, never the top's.
   const goalAnswers = new Map(
-    [...routes].filter(([, route]) => route.architect === undefined),
+    [...routes].filter(
+      ([, route]) => route.architect === undefined && route.epics === undefined,
+    ),
   );
   context.pmAnswers = formatPmAnswers(goalAnswers);
 }
@@ -372,10 +366,11 @@ type PackGovernance = Pick<
   | "forwarded"
   | "debts"
   | "openRecords"
-  | "planCheck"
   | "planReview"
   | "runConfigPath"
->;
+  | "escalation"
+> &
+  ReturnType<typeof packPlanChecks>;
 
 /** The goal-wide policy and evidence sections the pack templates render. */
 async function packGovernance(
@@ -399,8 +394,9 @@ async function packGovernance(
       planText,
     ),
     runConfigPath: context.opts.runConfigPath,
+    escalation: context.opts.upscope ? upscopeEscalation(context) : undefined,
     openRecords: await openRecords(runtime.store),
-    planCheck: latestPlanCheck(context.records),
+    ...packPlanChecks(context.records, context.opts.drainedEpics),
     planReview: await planReviewWithKernel(context),
   };
 }
@@ -466,12 +462,16 @@ export async function writePack(
   // section collapses to a summary and a pointer. No preparer (iteration 1,
   // a refresh without one, or a failed turn) keeps the whole pack, the safe
   // fallback when nothing judged which sections the architect needs.
-  const fullSections =
+  const selectedSections =
     opts.prepare === false
       ? (context.packFullSections ?? PACK_SECTIONS)
       : preparer && "fullSections" in preparer
         ? preparer.fullSections
         : PACK_SECTIONS;
+  const fullSections = withEscalationSection(
+    selectedSections,
+    input.escalation !== undefined,
+  );
   if (opts.prepare !== false && preparer && "fullSections" in preparer)
     context.packFullSections = preparer.fullSections;
   await runtime.store.writeFile(

@@ -17,46 +17,48 @@ import {
 } from "./s2-helpers.js";
 
 /** The implement step's fix switches to a second harness and keeps the transcript. */
-const crossHarnessFlow = {
-  process: {
-    flows: {
-      "implement-review": {
-        steps: [
-          {
-            id: "implement",
-            prompt: "implementer",
-            alias: "implementer",
-            followUp: {
-              mode: "different-model",
-              alias: "implementer-strong",
-              keepSession: true,
+function crossHarnessFlow(otherModel: string) {
+  return {
+    process: {
+      flows: {
+        "implement-review": {
+          steps: [
+            {
+              id: "implement",
+              prompt: "implementer",
+              alias: "implementer",
+              followUp: {
+                mode: "different-model",
+                alias: "implementer-other",
+                keepSession: true,
+              },
             },
-          },
-          {
-            id: "review",
-            prompt: "reviewer",
-            alias: "reviewer",
-            review: true,
-            changeRequests: 2,
-            deliverable: "verdict",
-          },
-        ],
+            {
+              id: "review",
+              prompt: "reviewer",
+              alias: "reviewer",
+              review: true,
+              changeRequests: 2,
+              deliverable: "verdict",
+            },
+          ],
+        },
       },
     },
-  },
-  aliases: {
-    architect: { harness: "fake", model: "fake-architect" },
-    pm: { harness: "fake", model: "fake-pm" },
-    implementer: { harness: "fake", model: "fake-impl" },
-    reviewer: { harness: "fake", model: "fake-review" },
-    steward: { harness: "fake", model: "fake-steward" },
-    "plan-checker": { harness: "fake", model: "fake-check" },
-    intent: { harness: "fake", model: "fake-intent" },
-    "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
-    "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
-    "implementer-strong": { harness: "other", model: "fake-strong" },
-  },
-};
+    aliases: {
+      architect: { harness: "fake", model: "fake-architect" },
+      pm: { harness: "fake", model: "fake-pm" },
+      implementer: { harness: "fake", model: "fake-impl" },
+      reviewer: { harness: "fake", model: "fake-review" },
+      steward: { harness: "fake", model: "fake-steward" },
+      "plan-checker": { harness: "fake", model: "fake-check" },
+      intent: { harness: "fake", model: "fake-intent" },
+      "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
+      "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
+      "implementer-other": { harness: "other", model: otherModel },
+    },
+  };
+}
 
 /** Implement and both reviews on `fake`; the fix runs on `other`. */
 function scriptCrossHarness(fake: FakeHarness, other: FakeHarness): void {
@@ -207,8 +209,8 @@ async function startsDeNovoReasonLoggedAliasPart3(
 }
 
 function registerReviewSessionResumePart4(): void {
-  it("keeps the compacted transcript across a declared cross-harness switch", async () => {
-    const { repo, goal } = setupFlowRepo(crossHarnessFlow);
+  it("keeps the compacted transcript across a declared same-model cross-harness switch", async () => {
+    const { repo, goal } = setupFlowRepo(crossHarnessFlow("fake-impl"));
     try {
       const fake = new FakeHarness({ id: "fake" });
       const other = new FakeHarness({ id: "other" });
@@ -223,10 +225,10 @@ function registerReviewSessionResumePart4(): void {
         .sort((a, b) => a.seq - b.seq);
       expect(implement.map((r) => r.alias)).toEqual([
         "implementer",
-        "implementer-strong",
+        "implementer-other",
       ]);
       expect(other.calls).toHaveLength(1);
-      expect(other.calls[0]!.model.id).toBe("fake-strong");
+      expect(other.calls[0]!.model.id).toBe("fake-impl");
       // The declared edge admits the compacted session; the fix continues it.
       expect(other.calls[0]!.session?.id).toBe(implement[0]!.session!.id);
       expect(other.calls[0]!.session?.compacted).toBe(true);
@@ -236,11 +238,41 @@ function registerReviewSessionResumePart4(): void {
       cleanupFlowRepo(repo);
     }
   }, 60_000);
+
+  it("starts de novo across a declared cross-harness model switch", async () => {
+    const { repo, goal } = setupFlowRepo(crossHarnessFlow("fake-strong"));
+    try {
+      const fake = new FakeHarness({ id: "fake" });
+      const other = new FakeHarness({ id: "other" });
+      scriptCrossHarness(fake, other);
+      const runtime = await makeRuntime(repo, goal, { fake, other });
+      runtime.configs.run.portability = [{ from: "fake", to: "other" }];
+      await writeTask(runtime, task("task", { scope: ["task.txt"] }));
+      await runDispatch(runtime, { iteration: 1 });
+
+      const records = await runtime.store.listRecords();
+      const implement = records
+        .filter((r) => r.slug === "task" && r.step === "implement")
+        .sort((a, b) => a.seq - b.seq);
+      expect(other.calls).toHaveLength(1);
+      expect(other.calls[0]!.model.id).toBe("fake-strong");
+      // Portability alone does not carry the session across a model switch.
+      expect(other.calls[0]!.session).toBeUndefined();
+      expect(implement[1]!.session?.harness).toBe("other");
+      const fallbacks = records.filter((r) => r.step === RESUME_FALLBACK_STEP);
+      expect(fallbacks).toHaveLength(1);
+      expect(fallbacks[0]!.cause?.detail).toContain(
+        'session model "fake-impl" is not "fake-strong"',
+      );
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
 }
 
 function registerReviewSessionResumePart5(): void {
   it("writes a resume error record before the de novo turn on an undeclared harness edge", async () => {
-    const { repo, goal } = setupFlowRepo(crossHarnessFlow);
+    const { repo, goal } = setupFlowRepo(crossHarnessFlow("fake-impl"));
     try {
       const fake = new FakeHarness({ id: "fake" });
       const other = new FakeHarness({ id: "other" });
@@ -255,7 +287,7 @@ function registerReviewSessionResumePart5(): void {
         .sort((a, b) => a.seq - b.seq);
       expect(implement.map((r) => r.alias)).toEqual([
         "implementer",
-        "implementer-strong",
+        "implementer-other",
       ]);
       expect(other.calls).toHaveLength(1);
       expect(other.calls[0]!.session).toBeUndefined();

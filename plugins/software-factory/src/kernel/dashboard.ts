@@ -13,8 +13,8 @@ import type {
   StatusWork,
   SteerState,
 } from "./status.js";
-import type { IntentStatusArtifact } from "./summary/types.js";
-import type { ArtifactStore, IntentStatusEntry } from "./types.js";
+import type { DeliveryRow } from "./delivery-status-types.js";
+import type { ArtifactStore } from "./types.js";
 import type { DashboardAsset } from "./dashboard-types.js";
 
 /** Goal-relative path of the static dashboard written beside status.json. */
@@ -66,31 +66,35 @@ interface WorkRow {
 
 type WorkTotals = Omit<WorkRow, "name">;
 
+type DeliveryState = "satisfied" | "planned" | "tbd" | "epic" | "unnamed";
+
 interface IntentRow {
   slug: string;
-  section: string | null;
   /** Enum value, also the badge modifier. */
-  status: IntentStatusEntry["status"];
-  /** Display wording: `not-built` reads as "not built". */
+  state: DeliveryState;
+  /** Display wording. */
   label: string;
-  note: string | null;
+  satisfied: string | null;
+  planned: string[];
+  tbd: string | null;
+  epic: string | null;
 }
 
 /**
- * The intent view derives only from the architect's artifact. `known` stays
- * false for a missing artifact and for an artifact that lists no sections;
- * neither case falls back to a task count.
+ * The intent view derives only from the delivery status file's rows. `known`
+ * stays false until the file exists with at least one row; it never falls
+ * back to a task count.
  */
 interface IntentView {
-  hasArtifact: boolean;
+  hasFile: boolean;
   known: boolean;
-  iteration: number | null;
-  works: number;
-  notBuilt: number;
-  friction: number;
+  satisfied: number;
+  planned: number;
+  tbd: number;
+  epic: number;
   total: number;
   rows: IntentRow[];
-  /** JSON for the chart script; `<` is escaped so a section name cannot close the tag. */
+  /** JSON for the chart script; `<` is escaped so a slug cannot close the tag. */
   chartJson: string;
 }
 
@@ -178,10 +182,12 @@ const USD_PRECISE = new Intl.NumberFormat("en-US", {
   maximumFractionDigits: 4,
 });
 
-const INTENT_LABEL: Record<IntentStatusEntry["status"], string> = {
-  works: "works",
-  "not-built": "not built",
-  friction: "friction",
+const DELIVERY_LABEL: Record<DeliveryState, string> = {
+  satisfied: "satisfied",
+  planned: "planned",
+  tbd: "tbd",
+  epic: "in epic",
+  unnamed: "no part named",
 };
 
 const STOP_LABEL: Record<string, string> = {
@@ -253,28 +259,46 @@ function statusView(summary: StatusDocument["summary"]): StatusView {
   };
 }
 
-function intentView(artifact: IntentStatusArtifact | undefined): IntentView {
-  const rows: IntentRow[] = (artifact?.sections ?? []).map((entry) => ({
-    slug: entry.slug ?? entry.section ?? "",
-    section: entry.slug === undefined ? null : (entry.section ?? null),
-    status: entry.status,
-    label: INTENT_LABEL[entry.status],
-    note: entry.note ?? null,
-  }));
-  const works = rows.filter((row) => row.status === "works").length;
-  const notBuilt = rows.filter((row) => row.status === "not-built").length;
-  const friction = rows.filter((row) => row.status === "friction").length;
+/** The open work wins: a row with a satisfied part and a planned part is still planned. */
+function deliveryState(row: DeliveryRow): DeliveryState {
+  if (row.tbd !== undefined) return "tbd";
+  if (row.planned.length > 0) return "planned";
+  if (row.epic !== undefined) return "epic";
+  return row.satisfied !== undefined ? "satisfied" : "unnamed";
+}
+
+function intentView(delivery: readonly DeliveryRow[] | undefined): IntentView {
+  const rows: IntentRow[] = (delivery ?? []).map((row) => {
+    const state = deliveryState(row);
+    return {
+      slug: row.slug,
+      state,
+      label: DELIVERY_LABEL[state],
+      satisfied: row.satisfied ?? null,
+      planned: row.planned,
+      tbd: row.tbd ?? null,
+      epic: row.epic
+        ? `${row.epic}${row.epicStatus ? `: ${row.epicStatus}` : ""}`
+        : null,
+    };
+  });
+  const of = (state: DeliveryState) =>
+    rows.filter((row) => row.state === state).length;
+  const satisfied = of("satisfied");
+  const planned = of("planned");
+  const tbd = of("tbd");
+  const epic = of("epic");
   const chartJson = JSON.stringify({
-    labels: ["Works", "Not built", "Friction"],
-    counts: [works, notBuilt, friction],
+    labels: ["Satisfied", "Planned", "Tbd", "In epic"],
+    counts: [satisfied, planned, tbd, epic],
   }).replace(/</g, "\\u003c");
   return {
-    hasArtifact: artifact !== undefined,
+    hasFile: delivery !== undefined,
     known: rows.length > 0,
-    iteration: artifact?.iteration ?? null,
-    works,
-    notBuilt,
-    friction,
+    satisfied,
+    planned,
+    tbd,
+    epic,
     total: rows.length,
     rows,
     chartJson,
@@ -289,7 +313,7 @@ function summaryOf(status: StatusDocument): DashboardSummary {
   const steers = status.steers ?? [];
   return {
     status: statusView(status.summary),
-    intent: intentView(status.intentStatus),
+    intent: intentView(status.delivery),
     tasks: [
       ...status.tasks.open,
       ...status.tasks.merged,

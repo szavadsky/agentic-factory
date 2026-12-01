@@ -12,7 +12,11 @@ import {
 } from "./flow-context.js";
 import { redGateCause, runTaskGates } from "./flow-gates.js";
 import { taskMeta } from "./flow-meta.js";
-import { recordSyncConflict, syncTaskBranch } from "./flow-sync.js";
+import {
+  branchSyncDue,
+  recordSyncConflict,
+  syncTaskBranch,
+} from "./flow-sync.js";
 import type { TaskActionResult } from "./flow-state.js";
 import type { TaskMeta } from "./flow-types.js";
 import { isDecideStep, isLastDecideCall } from "./pending-signal.js";
@@ -186,8 +190,9 @@ function upscopeDetail(summary: string | undefined, why: string): string {
 
 /**
  * Escalation parks with the status-upscope cause; a standalone task also
- * rewrites the class. The task is not relaunchable by dispatch — the next
- * launch's front reads the bigger class and runs the architect. A missing
+ * rewrites the class, which admits the architect consult in the same launch
+ * (a later launch runs it again only if the goal continues). The task is not
+ * relaunchable by dispatch. A missing
  * class.yaml records why and parks without rewriting; admission refuses an
  * invalid one and containment reports a mid-turn edit, so this read cannot
  * throw.
@@ -291,7 +296,7 @@ async function settleGates(
   if (!checksDue(flow, step.id)) return {};
   // Every check starts from a tree that includes the goal head, including the
   // gates a turn earns: a conflict hands the flow the one extra dev turn.
-  if (!task.nogit) {
+  if (await branchSyncDue(runtime, task)) {
     const synced = await syncTaskBranch(runtime, meta, { path: worktree });
     if (synced.kind === "conflict") {
       await recordSyncConflict(runtime, meta, synced.paths);

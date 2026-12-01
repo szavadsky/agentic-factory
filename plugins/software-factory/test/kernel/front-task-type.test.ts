@@ -2,12 +2,10 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import {
-  FakeHarness,
   type FakeTurnHandler,
+  FakeHarness,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
-import { contextPackRelPath } from "../../src/kernel/context-pack.js";
-import { createFolderStore } from "../../src/kernel/store.js";
 import {
   cleanup,
   type E2EGoal,
@@ -19,6 +17,16 @@ import {
   writeTask,
 } from "./e2e-helpers.js";
 import { workCalls } from "./fake-defaults.js";
+import {
+  SPIKE_ONLY_DEFAULTS,
+  classifyOnlyFront,
+  recordsOf,
+  typedFollowUpFront,
+  typedTask,
+  twoTypeGoal,
+  writeClass,
+  writePack,
+} from "./front-task-type-fixtures.js";
 
 /** A process layer whose own development type runs a one-step flow. */
 const CUSTOM_TYPE_PROCESS = [
@@ -28,45 +36,18 @@ const CUSTOM_TYPE_PROCESS = [
   "      - id: implement",
   "        prompt: implementer",
   "        alias: implementer",
-  "taskTypes:",
+  ...SPIKE_ONLY_DEFAULTS,
   "  feature:",
   "    flow: feature",
   "    kind: development",
   "    schema: outcome",
+  "    group: delivery",
   "    useWhen: a feature-sized change that ships after one implement turn",
   "",
 ].join("\n");
 
 function customTypeGoal(): E2EGoal {
   return makeGoal({ classYaml: null, processYaml: CUSTOM_TYPE_PROCESS });
-}
-
-function writeClass(goal: E2EGoal, text: string): void {
-  fs.writeFileSync(path.join(goal.goalDir, "class.yaml"), text, "utf8");
-}
-
-function writePack(goal: E2EGoal): void {
-  const file = path.join(goal.goalDir, contextPackRelPath(1));
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, "# Front pack\n\n- the change touches one file\n");
-}
-
-/** A front task file that names a configured task type instead of a flow. */
-function typedTask(slug: string, file: string, type: string): string {
-  return [
-    "---",
-    `slug: ${slug}`,
-    `title: Create ${file}`,
-    `type: ${type}`,
-    "deps: []",
-    "source: front",
-    "---",
-    "",
-    `Create ${file}.`,
-    "",
-    `Done when: ${file} exists.`,
-    "",
-  ].join("\n");
 }
 
 /** The front classifies a task and writes it with the given type. */
@@ -81,14 +62,86 @@ function customTypeFront(goal: E2EGoal, type: string): FakeTurnHandler {
   };
 }
 
-async function recordsOf(goal: E2EGoal) {
-  return createFolderStore(
-    goal.goalDir,
-    undefined,
-    {},
-    undefined,
-    goal.recordsDir,
-  ).listRecords();
+function registerTypeFollowUp(): void {
+  it("follows up with the front to type a multi-type task", async () => {
+    const goal = twoTypeGoal();
+    try {
+      const harness = new FakeHarness({ id: "fake" });
+      harness.script(classifyOnlyFront(goal));
+      harness.script(typedFollowUpFront(goal, "feature"));
+      harness.script(implementerTurn("feat.txt"));
+
+      await expectLaunch(0, goal.repo, harness, 3);
+
+      const records = await recordsOf(goal);
+      const front = records.filter((r) => r.step === "front");
+      expect(front).toHaveLength(2);
+      expect(front[1]!.session?.id).toBe(front[0]!.session?.id);
+      expect((await stateOf(goal.goalDir)).tasks.feat!.status).toBe("merged");
+      expect(workCalls(harness)).toHaveLength(3);
+    } finally {
+      cleanup(goal);
+    }
+  }, 90_000);
+}
+
+function registerSingleTypeSkipsFollowUp(): void {
+  it("skips the type follow-up when only one development type is configured", async () => {
+    const goal = customTypeGoal();
+    try {
+      const harness = new FakeHarness({ id: "fake" });
+      harness.script(customTypeFront(goal, "feature"));
+      harness.script(implementerTurn("feat.txt"));
+
+      await expectLaunch(0, goal.repo, harness, 3);
+
+      expect((await stateOf(goal.goalDir)).tasks.feat!.status).toBe("merged");
+      const records = await recordsOf(goal);
+      expect(records.filter((r) => r.step === "front")).toHaveLength(1);
+      expect(workCalls(harness)).toHaveLength(2);
+    } finally {
+      cleanup(goal);
+    }
+  }, 90_000);
+}
+
+function registerFollowUpUnknownTypeRepair(): void {
+  it("repairs an unknown type written during the front's type follow-up", async () => {
+    const goal = twoTypeGoal();
+    try {
+      const harness = new FakeHarness({ id: "fake" });
+      harness.script(classifyOnlyFront(goal));
+      harness.script((req, ctx) => {
+        expect(req.session).toBeDefined();
+        expect(req.prompt).toContain("`feature` or `quick` for task");
+        writeTask(goal.goalDir, typedTask("feat", "feat.txt", "ghost"));
+        ctx.writeOutcome(outcome({ summary: "typed the task" }));
+        return fakeTurnResult(req);
+      });
+      harness.script((req, ctx) => {
+        expect(req.session).toBeDefined();
+        expect(req.prompt).toContain("did not deliver its task file");
+        expect(req.prompt).toContain('type "ghost" is not configured');
+        writeTask(goal.goalDir, typedTask("feat", "feat.txt", "feature"));
+        ctx.writeOutcome(outcome({ summary: "typed the task" }));
+        return fakeTurnResult(req);
+      });
+      harness.script(implementerTurn("feat.txt"));
+
+      await expectLaunch(0, goal.repo, harness, 4);
+
+      const records = await recordsOf(goal);
+      const front = records.filter((r) => r.step === "front");
+      expect(front).toHaveLength(2);
+      expect(front[1]!.asks).toEqual(["outcome"]);
+      expect(front[1]!.repairFindings).toEqual([
+        'task "feat" has type "ghost": type "ghost" is not configured',
+      ]);
+      expect((await stateOf(goal.goalDir)).tasks.feat!.status).toBe("merged");
+    } finally {
+      cleanup(goal);
+    }
+  }, 90_000);
 }
 
 describe("front task type", () => {
@@ -99,6 +152,12 @@ describe("front task type", () => {
   registerUnknownTypeRepair();
 
   registerUnknownTypeNotRepaired();
+
+  registerTypeFollowUp();
+
+  registerSingleTypeSkipsFollowUp();
+
+  registerFollowUpUnknownTypeRepair();
 });
 
 function registerCustomTypeDispatch(): void {
@@ -107,8 +166,8 @@ function registerCustomTypeDispatch(): void {
     try {
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {
-        // The ask yields the repo's own development type for a task class.
-        expect(req.prompt).toContain("`feature` for task");
+        expect(req.prompt).toContain("feature (flow: feature");
+        expect(req.prompt).not.toContain("`feature` for task");
         return customTypeFront(goal, "feature")(req, ctx);
       });
       harness.script(implementerTurn("feat.txt"));

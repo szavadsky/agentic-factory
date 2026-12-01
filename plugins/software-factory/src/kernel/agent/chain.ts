@@ -31,15 +31,16 @@ import {
   chainOutcome,
   latchedLegAction,
 } from "./chain-result.js";
-import { fallbackAsk, gitTreeState, worktreeEdited } from "./chain-resume.js";
+import {
+  fallbackAsk,
+  legSession,
+  openChain,
+  priorAfterRefusal,
+  resumableOn,
+  worktreeEdited,
+} from "./chain-resume.js";
 import { turnWithTimeout } from "./turn-timeout.js";
-import type {
-  AgentTurnSpec,
-  ChainResult,
-  ChainState,
-  GitTreeState,
-  Tier,
-} from "./types.js";
+import type { AgentTurnSpec, ChainResult, ChainState, Tier } from "./types.js";
 
 /**
  * Bound on the detector's one settle re-read of the outcome path: a tool
@@ -309,32 +310,6 @@ async function runTierCall(
   return result;
 }
 
-/** The tree state a fallback compares against and the first leg's ask: a session the first leg cannot resume starts fresh with the resume fragment. */
-async function openChain(
-  runtime: KernelRuntime,
-  spec: AgentTurnSpec,
-  fromIndex: number,
-  ask: string,
-  chainSession: SessionRef | undefined,
-  dropped: SessionRef | undefined,
-): Promise<{ startState: GitTreeState | undefined; tierAsk: string }> {
-  const droppedSession =
-    dropped !== undefined ||
-    (chainSession !== undefined &&
-      !portable(
-        chainSession.harness,
-        spec.target.tiers[fromIndex]?.harness.id ?? chainSession.harness,
-        runtime.configs.run.portability,
-      ));
-  const startState =
-    spec.target.tiers.length > fromIndex + 1 || droppedSession
-      ? await gitTreeState(spec.cwd)
-      : undefined;
-  if (!droppedSession) return { startState, tierAsk: ask };
-  const edited = await worktreeEdited(spec.cwd, spec.meta.base, startState);
-  return { startState, tierAsk: fallbackAsk(runtime.prompts, ask, edited) };
-}
-
 /** A refusal of a resumed session retries the leg once, fresh with the resume fragment; a fresh-session refusal never does. */
 async function retryRefusedResume(
   runtime: KernelRuntime,
@@ -349,12 +324,7 @@ async function retryRefusedResume(
 ): Promise<TurnResult> {
   if (
     refused.stop.kind !== "refusal" ||
-    resumed === undefined ||
-    !portable(
-      resumed.harness,
-      tier.harness.id,
-      runtime.configs.run.portability,
-    ) ||
+    !resumableOn(runtime, tier, resumed) ||
     hasStopFile(runtime)
   )
     return refused;
@@ -379,7 +349,8 @@ async function retryRefusedResume(
  * each with its own model, effort and opaque config, advancing on
  * infrastructure stops the tier's own retries could not cure and on refusals,
  * which leave the refusing leg live. A refusal's session is never resumed by
- * the next leg. A tier whose pool is latched makes no call; every attempt is
+ * the next leg, even when the refusal's fresh retry then ends infra without a
+ * session. A tier whose pool is latched makes no call; every attempt is
  * stamped with the harness that ran it. A fallback that continues edited work
  * gets the resume fragment as its own block before the ask, unless the ask
  * already carries it.
@@ -396,6 +367,8 @@ export async function callChain(
 ): Promise<ChainResult> {
   let index = fromIndex;
   let current = chainSession;
+  // A later leg may resume the turn's prior session until some leg refuses it.
+  let priorSession = chainSession ?? droppedSession;
   const { startState, tierAsk: openingAsk } = await openChain(
     runtime,
     spec,
@@ -412,6 +385,9 @@ export async function callChain(
     usage: undefined,
   };
   let result: TurnResult | undefined;
+  // A leg's refusal outlives its fresh retry: the next leg must never fall
+  // back to the session this leg refused.
+  let previousRefused = false;
   for (;;) {
     const tier = spec.target.tiers[index]!;
     // A concurrent turn may have latched this non-quota leg after target
@@ -436,27 +412,43 @@ export async function callChain(
       index += 1;
       continue;
     }
+    const resumed = await legSession(
+      runtime,
+      spec,
+      tier,
+      current,
+      priorSession,
+      previousRefused,
+    );
     result = await runTierCall(
       runtime,
       spec,
       tier,
       call,
       tierAsk,
-      current,
+      resumed,
       outcomePath,
       timeouts,
     );
     absorbChainCall(state, result, tier.harness.id);
+    previousRefused = result.stop.kind === "refusal";
     result = await retryRefusedResume(
       runtime,
       spec,
       tier,
       ask,
-      current,
+      resumed,
       outcomePath,
       timeouts,
       state,
       result,
+    );
+    priorSession = priorAfterRefusal(
+      runtime,
+      tier,
+      resumed,
+      previousRefused,
+      priorSession,
     );
     // A content-triggered refusal can repeat when its session is resumed, so the next leg starts fresh; the fallback ask carries the resume fragment.
     current = result.stop.kind === "refusal" ? undefined : result.session;

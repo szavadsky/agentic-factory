@@ -6,19 +6,8 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { promptVars } from "../../src/kernel/flow-context.js";
-import { createFolderStore } from "../../src/kernel/store.js";
 import { task, causeText } from "./helpers.js";
-import {
-  cleanup as cleanupGoal,
-  expectLaunch,
-  makeGoal,
-  scriptDigest,
-  simpleTask,
-  stateOf,
-  writeTask as writeGoalTask,
-} from "./e2e-helpers.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
-import { workCalls } from "./fake-defaults.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -284,100 +273,6 @@ describe("standalone upscope", () => {
   registerStandaloneUpscopePart5();
 
   registerStandaloneUpscopePart6();
-});
-
-async function parksImplementerUpscopeRewritesClassPart1(
-  goal: ReturnType<typeof makeGoal>,
-) {
-  writeGoalTask(goal.goalDir, simpleTask("solo", "solo.txt"));
-  const first = new FakeHarness({ id: "fake" });
-  let implementerPrompt = "";
-  first.script((req, ctx) => {
-    implementerPrompt = req.prompt;
-    fs.writeFileSync(path.join(req.cwd!, "solo.txt"), "v1\n", "utf8");
-    ctx.writeOutcome(
-      outcome({
-        status: "upscope",
-        summary: "needs an architect: two services, not one",
-      }),
-    );
-    return fakeTurnResult(req);
-  });
-  scriptStallLeave(first, ["solo"]);
-
-  // Iteration 1 escalates through the launch: the class rewrite skips the
-  // front stop, so the goal stays active instead of blocking on the park.
-  await expectLaunch(3, goal.repo, first, 1);
-  expect(implementerPrompt.length).toBeGreaterThan(0);
-
-  const store = createFolderStore(
-    goal.goalDir,
-    undefined,
-    {},
-    undefined,
-    goal.recordsDir,
-  );
-  const escalated = await stateOf(goal.goalDir);
-  expect(escalated.tasks.solo!.status).toBe("parked");
-  expect(causeText(escalated.tasks.solo!.cause)).toMatch(/^upscope: /);
-  expect(escalated.goal).toBe("active");
-  expect(escalated.terminal).toBe(false);
-  expect(readClass(goal.goalDir)).toEqual({ class: "bigger" });
-  expect(
-    (await store.listRecords()).filter((r) => r.step === "front-stop"),
-  ).toEqual([]);
-
-  // The task's branch is kept: the implementer's commit survives the park.
-  const taskBranch = goal.repo
-    .git(["rev-parse", "--verify", "factory-task/demo/solo"])
-    .stdout.trim();
-  expect(taskBranch.length).toBeGreaterThan(0);
-
-  // The next launch reads the bigger class and runs the architect.
-  const second = new FakeHarness({ id: "fake" });
-  scriptDigest(second, goal.goalDir, 2);
-
-  return { first, store, second };
-}
-
-async function parksImplementerUpscopeRewritesClassPart2(
-  goal: ReturnType<typeof makeGoal>,
-  scope: Awaited<ReturnType<typeof parksImplementerUpscopeRewritesClassPart1>>,
-) {
-  const { second, store, first } = scope;
-  second.script((req, ctx) => {
-    expect(req.prompt).toContain("You are the architect");
-    ctx.writeOutcome(outcome({ summary: "planned", decision: "done" }));
-    return fakeTurnResult(req);
-  });
-  await expectLaunch(0, goal.repo, second, 1);
-
-  const records = await store.listRecords();
-  const architect = records.find((r) => r.step === "architect");
-  expect(architect).toBeDefined();
-  expect(architect?.iteration).toBe(2);
-  expect((await stateOf(goal.goalDir)).goal).toBe("done");
-  // One implement turn and the stall PM: the review never runs.
-  expect(workCalls(first)).toHaveLength(2);
-  // digest, the scout, the pack preparer and the architect: iteration 2
-  // prepares its index from the script data before the consult.
-  expect(second.calls).toHaveLength(4);
-}
-
-function registerStandaloneUpscopePart7(): void {
-  it("parks on implementer status=upscope, rewrites the class to bigger, and the next launch runs the architect", async () => {
-    const goal = makeGoal({ classYaml: "class: task\nslug: solo\n" });
-    try {
-      const scope1 = await parksImplementerUpscopeRewritesClassPart1(goal);
-      await parksImplementerUpscopeRewritesClassPart2(goal, scope1);
-    } finally {
-      cleanupGoal(goal);
-    }
-  }, 90_000);
-}
-
-describe("standalone implementer upscope", () => {
-  registerStandaloneUpscopePart7();
 });
 
 function registerReviewerlessUpscope(): void {

@@ -1,14 +1,16 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import yaml from "yaml";
 import {
   ConfigError,
   loadConfigs,
   resolveGoalPaths,
   toLimits,
 } from "../../src/kernel/config.js";
+import { FIXTURE_PROCESS_DEFAULT } from "../helpers/fixture-process.js";
 import { makeTmp } from "../helpers/tmp.js";
-import { SHIPPED_TASK_TYPES } from "./helpers.js";
+import { SHIPPED_TASK_TYPE_GROUPS, SHIPPED_TASK_TYPES } from "./helpers.js";
 
 function tmpRepo(): string {
   return makeTmp("factory-config-");
@@ -26,6 +28,13 @@ function threeConfigLayersPart1() {
     ).toBe(2);
     expect(configs.process.reminders).toBe(1);
     expect(configs.process.taskTypes).toEqual(SHIPPED_TASK_TYPES);
+    expect(configs.process.taskTypeGroups).toEqual(SHIPPED_TASK_TYPE_GROUPS);
+    expect(Object.keys(configs.process.taskTypeGroups ?? {})).toEqual([
+      "delivery",
+      "knowledge",
+      "barrier",
+    ]);
+    expect(configs.process.hierarchy?.depth).toBe(2);
     const paths = resolveGoalPaths(configs, root, "demo");
     expect(paths.goalDir).toBe(path.join(root, ".factory/artifacts/demo"));
     expect(paths.goalCheckout.startsWith(root)).toBe(false);
@@ -87,6 +96,30 @@ function threeConfigLayersPart3() {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
+  it("refuses a task type naming an undeclared group and names both", () => {
+    const root = tmpRepo();
+    fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, ".factory/process.yaml"),
+      "taskTypes:\n  stray: { flow: implement-review, kind: development, schema: outcome, group: ghost, useWhen: stray work }\n",
+    );
+    expect(() => loadConfigs(root)).toThrow(
+      /taskTypes\.stray\.group.*task type "stray" names group "ghost"/,
+    );
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it("refuses a task type with no group", () => {
+    const root = tmpRepo();
+    fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, ".factory/process.yaml"),
+      "taskTypes:\n  loose: { flow: implement-review, kind: development, schema: outcome, useWhen: loose work }\n",
+    );
+    expect(() => loadConfigs(root)).toThrow(/taskTypes\.loose\.group/);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
   it("refuses a task type without a use-when", () => {
     const root = tmpRepo();
     fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
@@ -105,20 +138,23 @@ function nogitTaskTypes(): void {
     fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
     fs.writeFileSync(
       path.join(root, ".factory/process.yaml"),
-      "taskTypes:\n  odd: { flow: implement-review, kind: spike, schema: outcome, nogit: yes, useWhen: odd work }\n",
+      "taskTypes:\n  odd: { flow: implement-review, kind: spike, schema: outcome, group: delivery, nogit: yes, useWhen: odd work }\n",
     );
     expect(() => loadConfigs(root)).toThrow(/taskTypes\.odd\.nogit/);
     fs.rmSync(root, { recursive: true, force: true });
   });
 
-  it("refuses a nogit type that would still merge", () => {
+  it("accepts a nogit development type", () => {
     const root = tmpRepo();
     fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
     fs.writeFileSync(
       path.join(root, ".factory/process.yaml"),
-      "taskTypes:\n  odd: { flow: implement-review, kind: development, schema: outcome, nogit: true, useWhen: odd work }\n",
+      "taskTypes:\n  odd: { flow: implement-review, kind: development, schema: outcome, group: delivery, nogit: true, useWhen: odd work }\n",
     );
-    expect(() => loadConfigs(root)).toThrow(/nogit task type needs kind spike/);
+    expect(loadConfigs(root).process.taskTypes.odd).toMatchObject({
+      kind: "development",
+      nogit: true,
+    });
     fs.rmSync(root, { recursive: true, force: true });
   });
 }
@@ -129,7 +165,7 @@ function promoteTaskType(): void {
     fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
     fs.writeFileSync(
       path.join(root, ".factory/process.yaml"),
-      "taskTypes:\n  odd: { flow: implement-review, kind: development, schema: outcome, promote: true, useWhen: odd work }\n",
+      "taskTypes:\n  odd: { flow: implement-review, kind: development, schema: outcome, group: delivery, promote: true, useWhen: odd work }\n",
     );
     expect(() => loadConfigs(root)).toThrow(
       /promote task type needs kind spike/,
@@ -372,6 +408,62 @@ function threeConfigLayersPart11() {
   });
 }
 
+function threeConfigLayersPart12() {
+  it("loads a caller's process default for that load only, and the shipped one without the option", () => {
+    const root = tmpRepo();
+    const fixture = yaml.parse(
+      fs.readFileSync(FIXTURE_PROCESS_DEFAULT, "utf8"),
+    );
+    const { "just-implement": justImplement, ...otherFlows } = fixture.flows;
+    const processDefault = path.join(root, "process-default.yaml");
+    fs.writeFileSync(
+      processDefault,
+      yaml.stringify({
+        ...fixture,
+        flows: { ...otherFlows, "caller-implement": justImplement },
+      }),
+    );
+    const caller = loadConfigs(root, { processDefaultPath: processDefault });
+    expect(Object.keys(caller.process.flows)).toContain("caller-implement");
+    expect(caller.process.flows).not.toHaveProperty("just-implement");
+    expect(
+      caller.process.flows["caller-implement"]!.steps.map((step) => step.id),
+    ).toEqual(["implement", "resolve"]);
+    const shipped = loadConfigs(root);
+    expect(shipped.process.flows).toHaveProperty("just-implement");
+    expect(shipped.process.flows).not.toHaveProperty("caller-implement");
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+}
+
+function threeConfigLayersHierarchy() {
+  it("defaults hierarchy depth to two when a caller process default omits it", () => {
+    const root = tmpRepo();
+    const fixture = yaml.parse(
+      fs.readFileSync(FIXTURE_PROCESS_DEFAULT, "utf8"),
+    );
+    delete fixture.hierarchy;
+    const processDefault = path.join(root, "process-default.yaml");
+    fs.writeFileSync(processDefault, yaml.stringify(fixture));
+    const configs = loadConfigs(root, { processDefaultPath: processDefault });
+    expect(configs.process.hierarchy?.depth).toBe(2);
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  it("keeps the package subarchitect prompt when a repo override lowers depth", () => {
+    const root = tmpRepo();
+    fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, ".factory/process.yaml"),
+      "hierarchy: { depth: 1 }\n",
+    );
+    const configs = loadConfigs(root);
+    expect(configs.process.hierarchy?.depth).toBe(1);
+    expect(configs.process.hierarchy?.subarchitect.prompt).toBe("subarchitect");
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+}
+
 describe("three config layers", () => {
   threeConfigLayersPart1();
 
@@ -396,4 +488,8 @@ describe("three config layers", () => {
   threeConfigLayersPart10();
 
   threeConfigLayersPart11();
+
+  threeConfigLayersPart12();
+
+  threeConfigLayersHierarchy();
 });

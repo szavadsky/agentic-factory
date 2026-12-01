@@ -440,3 +440,57 @@ function architectRegisterPart10() {
     expect(parsed.epics).toHaveLength(3);
   });
 }
+
+describe("register after field", () => {
+  const row = (epic: string, tail = "") =>
+    `- epic \`${epic}\` | architect \`subarchitect\` | plan \`epics/${epic}.md\` | scope \`${epic}/**\` | opened i1 | active${tail}`;
+
+  it("parses after lists, absent meaning bottom", () => {
+    const parsed = parseArchitectRegister(
+      register(row("a"), row("b", " | after `a`"), row("c", " | after `a, b`")),
+      ctx(),
+    );
+    expect(parsed.findings).toEqual([]);
+    expect(parsed.epics.map((r) => r.after)).toEqual([
+      undefined,
+      ["a"],
+      ["a", "b"],
+    ]);
+  });
+
+  it("reports unknown, self and cyclic after", () => {
+    const text = parseArchitectRegister(
+      register(
+        row("a", " | after `ghost`"),
+        row("b", " | after `b`"),
+        row("c", " | after `d`"),
+        row("d", " | after `c`"),
+      ),
+      ctx(),
+    ).findings.join("\n");
+    expect(text).toMatch(/"a" after names unknown epic "ghost"/);
+    expect(text).toMatch(/"b" names itself/);
+    expect(text).toMatch(/after cycle among "c", "d"/);
+  });
+
+  it("accepts a closed epic as a foundation", () => {
+    const parsed = parseArchitectRegister(
+      register(
+        `- epic \`old\` | architect \`subarchitect\` | plan \`epics/old.md\` | scope \`o/**\` | opened i1 | closed i2: done`,
+        row("a", " | after `old`"),
+      ),
+      ctx(),
+    );
+    expect(parsed.findings).toEqual([]);
+  });
+
+  it("names the optional after column when after is malformed", () => {
+    const parsed = parseArchitectRegister(
+      register(row("a", " | after `b")),
+      ctx(),
+    );
+    expect(parsed.epics).toEqual([]);
+    expect(parsed.findings[0]).toMatch(/cannot be parsed/);
+    expect(parsed.findings[0]).toContain("after `<epic>,…`");
+  });
+});

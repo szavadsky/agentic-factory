@@ -73,6 +73,52 @@ describe("collapsed pack sections", () => {
     expect(pack).toContain(`- full: ${input.dataPath} (#tasks)`);
   });
 
+  it("lists each drained epic's cause and latest report beside the goal's own", () => {
+    const input: ContextPackInput = {
+      ...sectionPackInput(),
+      epicPlanChecks: [
+        {
+          epic: "alpha",
+          cause: "steer: s1 marked urgent",
+          check: {
+            iteration: 1,
+            verdict: "architect",
+            evidence: [
+              {
+                item: "alpha.build",
+                status: "below-standard",
+                evidence: "no gate covers alpha.txt",
+              },
+            ],
+          },
+        },
+        { epic: "beta", cause: "steer: s3 marked urgent" },
+      ],
+    };
+    const pack = renderContextPack({ ...input, fullSections: ["planCheck"] });
+    const block = pack
+      .split("\n\n")
+      .find((entry) => entry.startsWith(SECTION_HEADINGS.planCheck))!;
+    expect(block.split("\n")).toEqual([
+      SECTION_HEADINGS.planCheck,
+      "- iteration 1, verdict architect",
+      "- a (missing): no task file",
+      "- epic `alpha` drained: steer: s1 marked urgent",
+      "  - iteration 1, verdict architect",
+      "  - alpha.build (below-standard): no gate covers alpha.txt",
+      "- epic `beta` drained: steer: s3 marked urgent",
+      "  - no plan-check report",
+    ]);
+    const collapsed = renderContextPack(input);
+    expect(collapsed).toContain(
+      "drained epics: alpha iteration 1, verdict architect, beta no report",
+    );
+    const data = JSON.parse(renderContextData(input)) as {
+      epicPlanChecks: unknown[];
+    };
+    expect(data.epicPlanChecks).toHaveLength(2);
+  });
+
   it("drops the pack size when most sections collapse", () => {
     const input = sectionPackInput();
     const findings = Array.from({ length: 20 }, (_, i) => ({

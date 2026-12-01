@@ -1091,3 +1091,44 @@ Run: pin 42b0007015ed, self-parallel.yaml. 1.1h continuation of iteration 2. Mer
 
 Landing: factory/gates-fastslow (1ab3122a) into factory-v3 clean (702e4bb5). Gates: 2960 tests 0 fail (536s), typecheck + lint clean. Note: first suite run showed 4 run-tests-cached failures — stale V node_modules (turbo 2.11.13 pinned by the goal but never installed in V); `bun install` fixed, 6/6 green. Operator environment refresh, no code change.
 
+## 2026-11-30 — gates-fastslow i3: exit 3 (iteration-limit), landed 6
+
+Run: pin 579ee9c90485, self-parallel.yaml. 1.2h debt-paydown iteration. Merged 6: qa-overlay-tester-modes, suite-describe-sync, dispatch-slot-test-load, tester-gate-concern-shape, readers-fixture-process, runtime-tier-comparison. Spike finished 1 (slow-suite-walls). 0 pending / 0 parks / 22 open debt. Goal not yet declared done.
+
+Landing: factory/gates-fastslow (bdc80cc1) into factory-v3 clean (ba236202). Gates: 2971 tests 0 fail (522s), typecheck + lint clean.
+
+## 2026-11-30 — gates-fastslow i4: exit 3 (iteration-limit), landed 3
+
+Run: pin 9d122257fc46, self-parallel.yaml. 0.8h. Merged 3: runtime-join-latest-tests, gate-abort-after-grant, orchestration-rebalance. 0 pending / 0 parks; goal still in-progress (done-check next).
+
+Landing: factory/gates-fastslow (c52aa6d5) into factory-v3 clean (4e9453ca). Gates: 2974 tests 0 fail (516s), typecheck + lint clean.
+
+## 2026-11-30 — gates-fastslow DONE (exit 0, goal-met)
+
+Done-check (pin 9f38f1ba47ef, 13min, iteration 5): architect declared goal-met, no new work. Goal totals: 5 iterations, 30 merges, 5 spikes finished, 0 pending / 0 parks. All 12 goal slugs (Tester, TestSlowFast, IngestionFlow, TreeKeyedGateCache, CtrfSarif, TestRuntimeTracking, + 6 Factory-own-Gates) have landed, gated work. Goal branch fully landed already; no code to merge.
+
+## 2026-11-30 — scalability i1: exit 1 (infra stop), landed 10
+
+Run: pin 9f38f1ba47ef, self-parallel.yaml. 3.3h. Stop: repo.devPipeline not configured to handle failing CI/CD concern on arch-flow-step-context ("relaunch to retry"). Merged 10: analysis-task-type, epic-dag, hierarchy-depth-default-2, same-harness-model-resume, acpx-compact-default, epic-summary-vocab, delivery-status-core, fallback-leg-resume, subarchitect-spawn-records, saga-steer-propagation. Design finished 1 (parallel-flows-design). Pending 10, parks 0, 14 open debt. If the infra stop repeats on i2, it becomes operator repair debt.
+
+Landing: factory/scalability (c16eebff) into factory-v3 clean (49390dd8). Gates: 3029 tests 0 fail (521s), typecheck + lint clean.
+## 2026-11-30 — DIY repair (blocking): repo devPipeline + biome schema sync
+
+Infra stop repeated deterministically (scalability i1 + i2, 87s): dev-pipeline errored "repo.devPipeline is not configured to handle failing CI/CD concern on arch-flow-step-context". Root cause: repo.yaml never declared the intent-mandated devPipeline (FeatureCICDConcern: "config names what to run when main CICD is broken"), so ANY failing concern infra-stops the launch. The triggering concern was bogus (implementer blamed lint exit 1 on the biome 2.6.7-vs-2.6.9 schema advisory; checks went green with the advisory present), but the kernel cannot adjudicate without a pipeline.
+
+Fix (operator DIY, recovery rung 1): repo.yaml gains an inline devPipeline (no script file, so old-base worktrees run it too): re-run typecheck + lint + full tests in the raising worktree; green → `ok` (stale/transient); red → `architect design needed`. Probed end-to-end in V: outcome ok, 519s. Also synced biome.json $schema 2.6.7 → 2.6.9 (locked CLI), killing the advisory that caused the misattribution; lint output verified advisory-free.
+
+No kernel change; repo layer read at launch from V, so no re-promote needed.
+## 2026-11-30 — scalability i2: exit 3 (promote task), landed 16
+
+Run: pin c9bf943a049d, self-parallel.yaml. 3.4h. Architect inserted `promote` task (goal build 334894956a35); launch stopped for promotion. Merged 16: arch-flow-step-context (unblocked by the DIY devPipeline repair — concern adjudicated stale), front-type-followup, delivery-status-saga, status-review-codebase, intent-partial-annotation, steer-epic-attribution-text, delivery-slug-parsing, epic-done-gate, arch-session-abort-compact, delivery-status-consumers, parallel-flows-flag-drain, arch-session-steps-per-flow, arch-step-findings-return, subarchitect-spawn-transcripts, arch-step-notes-pack, analysis-commit-sync. Spikes finished 2 (test-time-regression, saga-promote). Pending 13, parks 0.
+
+Landing: factory/scalability (33489495) into factory-v3 clean (51983124). Gates: 3082 tests 0 fail (523s), typecheck + lint clean. Note: first run showed 2 task-catalogue e2e failures — stale harness scripts asserting the pre-follow-up front contract (front-type-followup moved multi-type classification to a second turn); operator fixed the scripts to the two-turn flow (31a2b8c2), 5/5 green. Test-only change, no kernel edit.
+
+## 2026-11-30 — scalability i3: exit 3 (iteration-limit), landed 21, 0 pending / 0 parks
+
+Run: pin 01fd0c23b997, self-parallel.yaml. 3.8h, ~430 records. Merged 21: compaction-policy-schema, parallel-goal-cause-audit, epic-validate-scope, front-followup-recovery, abort-compact-record, intent-slice-rule, refused-resume-retry-guard, review-coverage-hardening, parallel-epic-drain-sources, cross-epic-conflict-paths, resume-rule-unify, task-type-groups, epic-drain-admit-script, test-runtime-conditions, validate-arch-flow-steps, parallel-epic-consult, upscope-same-launch, epic-drain-surfacing, parallel-consult-bound, parallel-epic-pm, gaps-refresh. Spikes finished 2 (saga-promote, saga-live-proof verdict b: nested live launch not drivable from spike session — no $RUN, no live binding, no quota visibility; fake-harness smoke 3/3 green). Cancelled 1 (parallel-counting-proof, replaced). 0 pending / 0 parks / 46 open debt; goal still in-progress (done-check next).
+
+Landing: factory/scalability (5f82e52f) into factory-v3 clean. Gates: 3166 tests 0 fail (613s), typecheck + lint clean.
+
+Owner order (chat, supersedes plan.md (b) owner-runbook fallback): saga proven by dogfooding. Steer filed to scalability inbox (20261130T004700Z-saga-dogfood.md): architect encouraged to run remaining work, if any in its opinion, as a live saga; other goals' architects carry saga/analysis as options only; operator monitors + repairs or splits separate goals.

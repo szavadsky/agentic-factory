@@ -12,6 +12,7 @@ export const PACK_SECTIONS = [
   "paths",
   "tasks",
   "parked",
+  "escalation",
   "pending",
   "agedReady",
   "planCheck",

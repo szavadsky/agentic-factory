@@ -18,6 +18,7 @@ import type { PromptLibrary } from "../prompts.js";
 export const SECTION_HEADINGS = {
   paths: "## Paths",
   tasks: "## Task status",
+  escalation: "## Escalated task (standalone upscope)",
   pending: "## Pending",
   agedReady: "## Ready, no turn in the last segment",
   planCheck: "## Plan check (the evidence that summoned the architect)",
@@ -208,30 +209,6 @@ export function appendAgedReady(
   }
 }
 
-export function appendPlanCheck(
-  lines: string[],
-  input: ContextPackInput,
-): void {
-  const check = input.planCheck;
-  if (!check) return;
-  lines.push(
-    "",
-    SECTION_HEADINGS.planCheck,
-    `- iteration ${check.iteration}, verdict ${check.verdict}`,
-  );
-  if (check.reason) {
-    lines.push(`- checker did not run: ${check.reason}`);
-    return;
-  }
-  if (check.evidence.length === 0) {
-    lines.push("- no evidence recorded");
-    return;
-  }
-  for (const entry of check.evidence) {
-    lines.push(`- ${entry.item} (${entry.status}): ${entry.evidence}`);
-  }
-}
-
 export function appendPlanReview(
   lines: string[],
   input: ContextPackInput,
@@ -385,71 +362,6 @@ export function appendInfra(lines: string[], input: ContextPackInput): void {
   lines.push(
     "- resolution: address the CI/CD architecture/design issue; ending the architect turn with decision `continue` or `done` resolves it unless `resolveCicdConcern: false` is set",
   );
-}
-
-const TEST_RUNTIME_ROW_CAP = 20;
-
-export function formatDurationMs(ms: number): string {
-  return ms < 1000 ? `${Math.round(ms)}ms` : `${(ms / 1000).toFixed(2)}s`;
-}
-
-export function formatDeltaMs(deltaMs: number): string {
-  if (deltaMs > 0) return `+${formatDurationMs(deltaMs)}`;
-  if (deltaMs < 0) return `-${formatDurationMs(-deltaMs)}`;
-  return "0ms";
-}
-
-export function pluralTests(count: number): string {
-  return `${count} ${count === 1 ? "test" : "tests"}`;
-}
-
-function escapeTableCell(value: string): string {
-  return value.replace(/\|/g, "\\|").replace(/\s+/g, " ").trim();
-}
-
-export function appendTestRuntimes(
-  lines: string[],
-  input: ContextPackInput,
-): void {
-  const comparison = input.testRuntimes;
-  if (!comparison) return;
-  lines.push("", SECTION_HEADINGS.testRuntimes);
-  const { goalStart, current, deltaMs, deltaPct, rows } = comparison;
-  if (!current) {
-    lines.push(
-      `- goal-start: ${formatDurationMs(goalStart.totalMs)} across ${pluralTests(goalStart.testCount)} (${goalStart.step})`,
-      "- current: not recorded",
-    );
-    return;
-  }
-  const pct =
-    deltaPct === null
-      ? ""
-      : `, ${deltaPct >= 0 ? "+" : ""}${deltaPct.toFixed(1)}%`;
-  lines.push(
-    `- total: ${formatDurationMs(current.totalMs)} across ${pluralTests(current.testCount)} vs goal-start ${formatDurationMs(goalStart.totalMs)} across ${pluralTests(goalStart.testCount)} (${formatDeltaMs(deltaMs ?? 0)}${pct})`,
-    "| test | current | goal-start | delta |",
-    "|---|---|---|---|",
-  );
-  for (const row of rows.slice(0, TEST_RUNTIME_ROW_CAP)) {
-    const cur = row.currentMs !== null ? formatDurationMs(row.currentMs) : "-";
-    const base =
-      row.goalStartMs !== null ? formatDurationMs(row.goalStartMs) : "-";
-    const delta =
-      row.currentMs === null
-        ? "removed"
-        : row.goalStartMs === null
-          ? "new"
-          : formatDeltaMs(row.deltaMs ?? 0);
-    lines.push(
-      `| ${escapeTableCell(row.name)} | ${cur} | ${base} | ${delta} |`,
-    );
-  }
-  if (rows.length > TEST_RUNTIME_ROW_CAP) {
-    lines.push(
-      `- ... +${rows.length - TEST_RUNTIME_ROW_CAP} more tests (full list in context-data.json)`,
-    );
-  }
 }
 
 export function appendBaseGates(

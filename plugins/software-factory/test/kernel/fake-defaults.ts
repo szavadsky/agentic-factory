@@ -24,6 +24,7 @@ const BACKGROUND_STEPS = new Set([
   PLAN_CHECK_STEP,
   PLAN_REVIEW_STEP,
   PACK_PREP_STEP,
+  "codereview",
   "digest",
   "infra",
   "scout",
@@ -39,6 +40,11 @@ const planCheckFallback: FakeTurnHandler = (req, ctx) => {
 };
 
 const planReviewFallback: FakeTurnHandler = (req, ctx) => {
+  ctx.writeOutcome({ ...EMPTY, planReview: { technical: [], planNotes: [] } });
+  return fakeTurnResult(req);
+};
+
+const codereviewFallback: FakeTurnHandler = (req, ctx) => {
   ctx.writeOutcome({ ...EMPTY, planReview: { technical: [], planNotes: [] } });
   return fakeTurnResult(req);
 };
@@ -109,6 +115,7 @@ export function scriptKernelRoleFallbacks(harness: FakeHarness): void {
   background(harness, PLAN_CHECK_STEP, planCheckFallback);
   background(harness, PLAN_REVIEW_STEP, planReviewFallback);
   background(harness, PACK_PREP_STEP, packPrepFallback);
+  background(harness, "codereview", codereviewFallback);
   background(harness, "digest", digestFallback);
   // The shipped ingestion sequence discovers gates and scouts a bigger goal
   // before the architect; tests focused on other turns still run those steps.

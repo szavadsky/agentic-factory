@@ -6,34 +6,34 @@ import { setTimeout as sleep } from "node:timers/promises";
 import type { Harness, ServedUsage, Usage } from "../../harness/types.js";
 import { addUsage, reportsUsage } from "../../harness/usage.js";
 import { missingPlanFinding, snapshotPlan } from "../architect-session.js";
+import { hasStopFile } from "../launch-bounds.js";
+import type { OutcomeSource } from "../outcome.js";
 import {
-  OutcomeInvalidError,
   fencedOutcome,
+  OutcomeInvalidError,
   parseOutcome,
   readDeliveredOutcome,
   validateExpectation,
 } from "../outcome.js";
-import type { OutcomeSource } from "../outcome.js";
 import { outcomeExampleVar } from "../outcome-example.js";
-import { DEFAULT_TIMEOUTS, outcomeSchema } from "../types.js";
-import { hasStopFile } from "../launch-bounds.js";
 import type { KernelRuntime, RepairAsk, TurnRecord } from "../types.js";
-import type {
-  AgentTurnSpec,
-  AgentTurnState,
-  TurnPreparation,
-} from "./types.js";
+import { DEFAULT_TIMEOUTS, outcomeSchema } from "../types.js";
 import {
-  OUTCOME_SETTLE_MS,
   callChain,
   deliverableOf,
   isHalted,
   measurePack,
   mergeServed,
   missingOutcomeFinding,
+  OUTCOME_SETTLE_MS,
   overflowed,
 } from "./chain.js";
 import { wallTimeoutStop } from "./turn-timeout.js";
+import type {
+  AgentTurnSpec,
+  AgentTurnState,
+  TurnPreparation,
+} from "./types.js";
 
 function turnExtraOutcomeFields(spec: AgentTurnSpec): readonly string[] {
   const fields = new Set([

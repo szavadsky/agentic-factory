@@ -5,6 +5,7 @@ import { derive } from "../derive.js";
 import { revisionStart } from "../derive-task-facts.js";
 import { parkTask, taskMeta } from "../flow-meta.js";
 import { judgeGoalHead } from "../integrate.js";
+import { parallelArchitectFlows } from "../parallel-flows.js";
 import { hasStopFile } from "../launch-bounds.js";
 import type { KernelRuntime, StepRecord, TaskFile } from "../types.js";
 import type {
@@ -15,6 +16,7 @@ import type {
 } from "./types.js";
 import {
   attemptedThisWave,
+  candidatesSpanEpics,
   keptLandLeft,
   skipStewardWave,
   stewardCandidate,
@@ -22,6 +24,7 @@ import {
   stewardCandidates,
   stewardParks,
 } from "./candidates.js";
+import { baseConflictsOnOtherEpicWork } from "./cross-epic.js";
 
 /**
  * Steward-merge launch step: every conflict the wave left parked, including a
@@ -69,10 +72,54 @@ export async function runSteward(
     goalHead,
     keptLeft,
   );
-  if (candidates.length === 0)
-    return await skipStewardWave(runtime, records, iteration);
-  return await runStewardCandidates(runtime, tasks, candidates, iteration);
+  if (candidates.length === 0) {
+    // No candidate still means the head can be red: kept-land may own every
+    // gates tip, and the goal gate must still see the head's own verdict.
+    const skipped = await skipStewardWave(runtime, records, iteration);
+    return {
+      ...skipped,
+      headStillRed: goalHead !== undefined && goalHead.red.length > 0,
+    };
+  }
+  const result = await runStewardCandidates(
+    runtime,
+    tasks,
+    candidates,
+    iteration,
+  );
+  const unmerged = candidates.filter((candidate) =>
+    result.unmerged.includes(candidate.slug),
+  );
+  const crossEpic =
+    candidatesSpanEpics(tasks, unmerged) ||
+    (parallelArchitectFlows(runtime) &&
+      (await baseConflictsOnOtherEpicWork(runtime, tasks, state, unmerged)));
+  const headStillRed =
+    parallelArchitectFlows(runtime) &&
+    result.cancelled !== true &&
+    goalHead !== undefined &&
+    goalHead.red.length > 0 &&
+    result.unmerged.length > 0
+      ? await goalHeadStillRed(runtime, iteration)
+      : false;
+  return { ...result, crossEpic, headStillRed };
 }
+
+/** Whether the head the wave left is still red: a failed repair does not clear it. */
+async function goalHeadStillRed(
+  runtime: KernelRuntime,
+  iteration: number,
+): Promise<boolean> {
+  const judged = await judgeGoalHead(
+    runtime,
+    iteration,
+    await runtime.store.listRecords(),
+  );
+  return judged !== undefined && judged.red.length > 0;
+}
+
+/** The wave's own outcome before the goal-wide span is judged. */
+type StewardWave = Omit<StewardResult, "crossEpic" | "headStillRed">;
 
 /** Runs the candidates through the steward in slug order, sharing one session. */
 async function runStewardCandidates(
@@ -80,7 +127,7 @@ async function runStewardCandidates(
   tasks: readonly TaskFile[],
   candidates: readonly StewardCandidate[],
   iteration: number,
-): Promise<StewardResult> {
+): Promise<StewardWave> {
   const attemptedSlugs: string[] = [];
   const landed: string[] = [];
   const unmerged: string[] = [];
@@ -131,7 +178,7 @@ function cancelledResult(
   landed: string[],
   unmerged: string[],
   dead: StewardDead[],
-): StewardResult {
+): StewardWave {
   return {
     skipped: false,
     attempted,

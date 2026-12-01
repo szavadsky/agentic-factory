@@ -406,7 +406,7 @@ export function loadPrompts(
       upscope_ask: "",
       outcome_schema: outcomeExampleVar(DEFAULT_PROMPT_AUTHOR, "any"),
       task_frontmatter: taskFrontmatterVar(),
-      task_types: taskTypesVar(process.taskTypes),
+      task_types: taskTypesVar(process.taskTypes, process.taskTypeGroups),
       tiers: tierNamesVar(aliases),
       ...CHECK_HANDOFF_DEFAULTS,
       // A render with no base record must never read as a clean base: the

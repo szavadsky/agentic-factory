@@ -14,6 +14,13 @@ artifacts:
 setup:
   # install from the lockfile so every task branch gates on the same dependencies
   - bun install --cwd plugins/software-factory --frozen-lockfile --silent
+# Adjudication for dev-raised goal-branch CI/CD concerns (FeatureCICDConcern):
+# re-runs the fast gates in the raising worktree. Green closes the concern as
+# stale or transient; red routes it to the architect with the log. Inline shell,
+# no script file, so it also runs in worktrees forked before any helper lands.
+devPipeline:
+  - >-
+    sh -c 'cd plugins/software-factory && { bun run typecheck && bun run lint && bun test; } > "$FACTORY_CICD_OUTCOME_PATH".log 2>&1 && printf "outcome: ok\nsummary: fast gates green in raising worktree; concern stale or transient\n" > "$FACTORY_CICD_OUTCOME_PATH" || printf "outcome: architect design needed\nsummary: fast gates red in raising worktree\n" > "$FACTORY_CICD_OUTCOME_PATH"'
 # the checks every task branch and the base run in this order; a base red is warned once, not fatal
 gates:
   - id: typecheck  # the compiler gate's name in reds and reruns; a type error anywhere fails the task
@@ -42,6 +49,11 @@ gates:
     # the machine report the kernel reads to name failed cases on base too
     format:
       junit: .cache/gate/junit.xml  # run-tests-cached.ts writes it here (FACTORY_JUNIT_PATH); missing or empty is red
+      # the wrapper's own red when its report covers fewer files than the suite manifest
+      regex: &shortFileSet
+        - pattern: '^tests gate: short file set: (?<message>.+)$'
+          tool: tests
+          rule: short-file-set
       # bun test and run-tests.ts banner/summary lines when a fallback reads raw log lines
       noise: &testNoise
         - '^-{3,}$'
@@ -70,7 +82,7 @@ gates:
       TMPDIR: .cache/gate  # this gate's own scratch root, never shared with another worktree
   - id: orchestration  # a slow suite: skipped by task checks, merge checks and baseline
     tier: slow
-    describe: "Kernel orchestration behaviour: steering, resume, flow and plan execution, saga hold-back, dispatch, tiers, agent turns and delivery, project-manager reconciliation."
+    describe: "Kernel orchestration behaviour: resume, flow and plan execution, saga hold-back, dispatch, tiers, agent turns and delivery, project-manager reconciliation."
     command: cd plugins/software-factory && bun scripts/run-tests-cached.ts --suite orchestration
     env:
       TMPDIR: .cache/gate  # this gate's own scratch root, never shared with another worktree
@@ -78,10 +90,11 @@ gates:
     semaphores: [tests-gate]
     format:
       junit: .cache/gate/junit-orchestration.xml
+      regex: *shortFileSet
       noise: *testNoise
   - id: state-and-integration  # a slow suite: skipped by task checks, merge checks and baseline
     tier: slow
-    describe: "Kernel state and integration behaviour: record and store backends, merge and landing, base and gate handling, containment, boundaries, preflight, metrics and the long scenarios."
+    describe: "Kernel state and integration behaviour: record and store backends, merge and landing, base and gate handling, containment, boundaries, preflight, metrics, steering and the long scenarios."
     command: cd plugins/software-factory && bun scripts/run-tests-cached.ts --suite state-and-integration
     env:
       TMPDIR: .cache/gate  # this gate's own scratch root, never shared with another worktree
@@ -89,6 +102,7 @@ gates:
     semaphores: [tests-gate]
     format:
       junit: .cache/gate/junit-state-and-integration.xml
+      regex: *shortFileSet
       noise: *testNoise
 
 # task checks, merge checks and baselines all hold it while their tests run

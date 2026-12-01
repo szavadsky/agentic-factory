@@ -29,3 +29,9 @@ source comments so the code carries no real harness names. Probe date
 Each new harness joins this list by probing behaviour, never by name
 matching in code; the run config declares `compact`, `usage.command`,
 `usage.fields` and effort splits per entry.
+
+- Model switch on resume: `resumeAcrossModels` (default true) lets a turn on
+  model B resume the session model A left on the same agent. No probe has yet
+  found a loaded session that refuses a model switch, so no entry sets it
+  `false`; set it `false` on the first agent that does, and a switch there
+  logs a de-novo start.

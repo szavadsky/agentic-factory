@@ -8,6 +8,7 @@ import {
   formatPlanList,
   goalPlan,
   isPlanPath,
+  planBullets,
   registeredPlans,
   resolvePlan,
 } from "../../src/kernel/plan-file.js";
@@ -196,5 +197,30 @@ describe("plan diff across plans", () => {
     const diff = formatPlanDiff(current, previous);
     expect(diff).toContain("changed:\n  - alpha — Alpha moved here.");
     expect(diff).toContain("cancelled:\n  - beta — removed");
+  });
+});
+
+describe("planBullets", () => {
+  it("yields the bare slug for plain, ticked and typed bullets", () => {
+    const plan = [
+      "- plain — Plain.",
+      "- `ticked` — Ticked.",
+      "- `typed` (spike) — Typed.",
+      "- plaintyped (task) — Typed plain.",
+      "  - nested — not a task.",
+      "- `merged` — merged.",
+    ].join("\n");
+    expect([...planBullets(plan).keys()]).toEqual([
+      "plain",
+      "ticked",
+      "typed",
+      "plaintyped",
+      "merged",
+    ]);
+    expect(planBullets(plan).get("typed")?.line).toBe(3);
+  });
+
+  it("drops lines that are not bullets", () => {
+    expect(planBullets("Prose `x` — mention.\n- no dash here\n").size).toBe(0);
   });
 });

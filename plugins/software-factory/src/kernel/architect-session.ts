@@ -4,7 +4,12 @@ import type { SessionRef } from "../harness/types.js";
 import type { TurnTarget } from "./flow-context.js";
 import { resumableRef } from "./sessions.js";
 import { MAIN_ARCHITECT } from "./tasks.js";
-import type { KernelRuntime, Outcome, StepRecord } from "./types.js";
+import type {
+  ArchitectureFlow,
+  KernelRuntime,
+  Outcome,
+  StepRecord,
+} from "./types.js";
 
 /**
  * The pre-turn plan bytes, hashed. Null when the plan is missing or unreadable
@@ -52,19 +57,37 @@ export function missingPlanFinding(
   return null;
 }
 
+/** Script record: the flow's exit compacted an architect session no settle did; it carries the compacted ref and the compaction's usage. */
+export const ARCHITECT_COMPACT_STEP = "architect-compact";
+
+/** Step ids the running flow runs on the architect's own session. */
+function architectSessionSteps(
+  flow: ArchitectureFlow | undefined,
+): ReadonlySet<string> {
+  return new Set(
+    (flow?.steps ?? []).filter((step) => step.session).map((step) => step.id),
+  );
+}
+
 /**
  * The boundary records that own a plan scope: the main architect's `architect`
- * turn, or one epic's `subarchitect` consult. The plan-review return continues
+ * turn (any step sharing its session, and the `architect-compact` record that
+ * persists the flow-exit compaction), or one epic's `subarchitect` consult. The plan-review return continues
  * its plan's owner, so this selects exactly what that owner's own turn resumes;
  * two subarchitects never resume each other and an epic never the main one.
  */
 export function planOwnerSelector(
+  flow: ArchitectureFlow | undefined,
   architect: string | undefined,
 ): (record: StepRecord) => boolean {
   const owner = architect ?? MAIN_ARCHITECT;
+  const sharing = architectSessionSteps(flow);
   return owner === MAIN_ARCHITECT
     ? (record) =>
-        record.step === "architect" || record.step === "subarchitecthost"
+        record.step === "architect" ||
+        record.step === "subarchitecthost" ||
+        record.step === ARCHITECT_COMPACT_STEP ||
+        sharing.has(record.step)
     : (record) => record.step === "subarchitect" && record.architect === owner;
 }
 

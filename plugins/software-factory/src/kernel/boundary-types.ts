@@ -6,15 +6,19 @@
  */
 import type { LiveAgents, SubagentInfo } from "../harness/types.js";
 import type { PackSection } from "./context-pack/types.js";
+import type { DrainedEpic } from "./dispatch-types.js";
 import type { IntentChange } from "./context-pack.js";
 import type { Steer } from "./mailbox.js";
 import type { PlanFile } from "./plan-file.js";
 import type { PlanSnapshot } from "./pm.js";
 import type {
   ArchitectReason,
+  ArchitectureFlow,
   GoalDecision,
   KernelRuntime,
   Outcome,
+  PlanReviewFinding,
+  SpawnRef,
   State,
   StepRecord,
   TaskFile,
@@ -52,6 +56,13 @@ export interface BoundaryOptions {
   launchReason?: ArchitectReason;
   /** Mid-dispatch consult triggered by `dev-pipeline` reporting `architect design needed`. */
   cicdArchitect?: boolean;
+  /** The previous iteration's epic drains, rendered per epic in the goal pack. */
+  drainedEpics?: readonly DrainedEpic[];
+  /**
+   * The same-launch consult a standalone task's upscope park admitted: the
+   * pack carries the parked branch, its head and the answer that escalated.
+   */
+  upscope?: boolean;
 }
 
 /** One architect turn's result, kept with the pre-turn snapshots it is judged against. */
@@ -63,6 +74,8 @@ export interface ArchitectTurnResult {
 export interface ConsultContext {
   runtime: KernelRuntime;
   opts: BoundaryOptions;
+  /** The flow this consult selected, which names the steps before the architect. */
+  flow?: ArchitectureFlow;
   tasks: TaskFile[];
   records: StepRecord[];
   state: State;
@@ -90,6 +103,15 @@ export interface ConsultContext {
   /** Epics a steered child already consulted inside the architect's session. */
   steeredDone?: Map<string, EpicConsult>;
   consults?: EpicConsult[];
+  /** The flow continues the architect's session after its turn: compaction waits for the last such step. */
+  sharedArchitectSession?: boolean;
+  /** The last sharing step's settle ran the deferred compaction; the flow's exit must not repeat it. */
+  sharedSessionCompacted?: boolean;
+  /** Findings custom steps delivered after the architect, for the return turn. */
+  stepFindings?: {
+    technical: PlanReviewFinding[];
+    planNotes: PlanReviewFinding[];
+  };
 }
 
 export interface EpicConsult {
@@ -116,8 +138,10 @@ export interface EpicConsultOptions {
   /**
    * `report` is the bottom-up pass: the epic reports upward and leaves its plan
    * to the top's direction pass. `direction` is the top-down consult.
+   * `parallel` is a drained epic's consult at wave end; its caller already
+   * holds the integration lock, so the turn does not take it again.
    */
-  pass: "report" | "direction";
+  pass: "report" | "direction" | "parallel";
 }
 
 export interface EpicPackOptions extends Omit<EpicConsultOptions, "packRel"> {
@@ -148,6 +172,10 @@ export interface SteeredConsult {
   prompt: string;
   promptBytes: number;
   child?: SubagentInfo;
+  /** The child spawns the subarchitect's session reported while hosted. */
+  spawns?: SpawnRef[];
+  /** A failed registry read that may have left the spawns incomplete. */
+  spawnsNote?: string;
 }
 
 /**

@@ -15,7 +15,6 @@ import type {
   TaskState,
 } from "../../src/kernel/types.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
-import { workCalls } from "./fake-defaults.js";
 import { task, causeText } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -30,9 +29,9 @@ import {
   cleanup as cleanupGoal,
   expectLaunch,
   makeGoal,
-  scriptDigest,
   simpleTask,
   stateOf,
+  writePlan,
   writeTask as writeGoalTask,
 } from "./e2e-helpers.js";
 import {
@@ -103,105 +102,74 @@ function readClass(goalDir: string): unknown {
   return yaml.parse(fs.readFileSync(path.join(goalDir, "class.yaml"), "utf8"));
 }
 
-async function parksReviewUpscopeYesRewritesClassPart1(
-  goal: ReturnType<typeof makeGoal>,
-  readClass: (goalDir: string) => unknown,
-) {
-  writeGoalTask(goal.goalDir, simpleTask("solo", "solo.txt"));
-  const first = new FakeHarness({ id: "fake" });
-  let reviewPrompt = "";
-  first.script((req, ctx) => {
-    fs.writeFileSync(path.join(req.cwd!, "solo.txt"), "v1\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "implemented" }));
-    return fakeTurnResult(req);
-  });
-  first.script((req, ctx) => {
-    reviewPrompt = req.prompt;
-    ctx.writeOutcome(
-      outcome({
-        summary: "needs an architect: two services, not one",
-        verdict: "approve",
-        upscope: "yes",
-      }),
-    );
-    return fakeTurnResult(req);
-  });
-  scriptStallLeave(first, ["solo"]);
-
-  // Iteration 1 escalates through the launch: the class rewrite skips the
-  // front stop, so the goal stays active instead of blocking on the park.
-  await expectLaunch(3, goal.repo, first, 1);
-  expect(reviewPrompt).toContain("standalone task");
-
-  const store = createFolderStore(
-    goal.goalDir,
-    undefined,
-    {},
-    undefined,
-    goal.recordsDir,
-  );
-  const escalated = await stateOf(goal.goalDir);
-  // The review approved the work and recorded the escalation park: the wave
-  // end lands the green branch, so the next launch plans from landed state.
-  expect(escalated.tasks.solo!.status).toBe("merged");
-  const parks = (await store.listRecords()).filter(
-    (r) => r.slug === "solo" && r.step === "park",
-  );
-  expect(parks).toHaveLength(1);
-  expect(causeText(parks[0]!.cause)).toMatch(/^upscope: /);
-  expect(escalated.goal).toBe("active");
-  expect(escalated.terminal).toBe(false);
-  expect(readClass(goal.goalDir)).toEqual({ class: "bigger" });
-  expect(
-    (await store.listRecords()).filter((r) => r.step === "front-stop"),
-  ).toEqual([]);
-
-  // The next launch reads the bigger class and runs the architect.
-  const second = new FakeHarness({ id: "fake" });
-  scriptDigest(second, goal.goalDir, 2);
-
-  return { first, store, second };
-}
-
-async function parksReviewUpscopeYesRewritesClassPart2(
-  goal: ReturnType<typeof makeGoal>,
-  scope: Awaited<ReturnType<typeof parksReviewUpscopeYesRewritesClassPart1>>,
-) {
-  const { second, store, first } = scope;
-  second.script((req, ctx) => {
-    expect(req.prompt).toContain("You are the architect");
-    ctx.writeOutcome(outcome({ summary: "planned", decision: "done" }));
-    return fakeTurnResult(req);
-  });
-  await expectLaunch(0, goal.repo, second, 1);
-
-  const records = await store.listRecords();
-  const architect = records.find((r) => r.step === "architect");
-  expect(architect).toBeDefined();
-  expect(architect?.iteration).toBe(2);
-  expect((await stateOf(goal.goalDir)).goal).toBe("done");
-  expect(workCalls(first)).toHaveLength(4);
-  // digest, the pack preparer and the architect: iteration 2 prepares its
-  // index from the script data before the consult; the bigger relaunch also
-  // scouted the plan-less goal first.
-  expect(second.calls).toHaveLength(4);
-}
-
 function registerStandaloneUpscopePart1(): void {
-  it("parks on review upscope=yes, rewrites the class to bigger, and the next launch runs the architect", async () => {
+  it("parks on review upscope=yes, rewrites the class to bigger, and runs the architect in the same launch", async () => {
     const goal = makeGoal({ classYaml: "class: task\nslug: solo\n" });
     try {
-      const scope1 = await parksReviewUpscopeYesRewritesClassPart1(
-        goal,
-        readClass,
+      writeGoalTask(goal.goalDir, simpleTask("solo", "solo.txt"));
+      const harness = new FakeHarness({ id: "fake" });
+      let reviewPrompt = "";
+      harness.script((req, ctx) => {
+        fs.writeFileSync(path.join(req.cwd!, "solo.txt"), "v1\n", "utf8");
+        ctx.writeOutcome(outcome({ summary: "implemented" }));
+        return fakeTurnResult(req);
+      });
+      harness.script((req, ctx) => {
+        reviewPrompt = req.prompt;
+        ctx.writeOutcome(
+          outcome({
+            summary: "needs an architect: two services, not one",
+            verdict: "approve",
+            upscope: "yes",
+          }),
+        );
+        return fakeTurnResult(req);
+      });
+      scriptStallLeave(harness, ["solo"]);
+      let architectPrompt = "";
+      harness.script((req, ctx) => {
+        architectPrompt = req.prompt;
+        writePlan(goal.goalDir, "# Plan\n\nSplit the boundary.\n");
+        ctx.writeOutcome(
+          outcome({ summary: "planned the split", decision: "done" }),
+        );
+        return fakeTurnResult(req);
+      });
+
+      // Iteration 1 escalates through the launch: the class rewrite skips the
+      // front stop and admits the architect instead of ending the launch.
+      await expectLaunch(0, goal.repo, harness, 1);
+      expect(reviewPrompt).toContain("standalone task");
+      expect(architectPrompt).toContain("You are the architect");
+
+      const store = createFolderStore(
+        goal.goalDir,
+        undefined,
+        {},
+        undefined,
+        goal.recordsDir,
       );
-      await parksReviewUpscopeYesRewritesClassPart2(goal, scope1);
+      const records = await store.listRecords();
+      expect(
+        records.find((record) => record.step === "architect")?.iteration,
+      ).toBe(1);
+      const escalated = await stateOf(goal.goalDir);
+      // The review approved the work and recorded the escalation park: the wave
+      // end lands the green branch before the same-launch consult.
+      expect(escalated.tasks.solo!.status).toBe("merged");
+      const parks = records.filter(
+        (r) => r.slug === "solo" && r.step === "park",
+      );
+      expect(parks).toHaveLength(1);
+      expect(causeText(parks[0]!.cause)).toMatch(/^upscope: /);
+      expect(escalated.goal).toBe("done");
+      expect(readClass(goal.goalDir)).toEqual({ class: "bigger" });
+      expect(records.filter((r) => r.step === "front-stop")).toEqual([]);
     } finally {
       cleanupGoal(goal);
     }
   }, 90_000);
 }
-
 function registerGateFlakeReRunPart2(): void {
   it("sends a still-red gate to the existing fix route with no gate-flake record", async () => {
     const green = makeGateProbe("factory-flake-");

@@ -7,7 +7,6 @@ export {
   concernSchema,
   DEV_PIPELINE_OUTCOMES,
   devPipelineOutcomeSchema,
-  intentStatusEntrySchema,
   normalizeSlug,
   outcomeSchema,
   outcomeSlugSchema,
@@ -19,6 +18,7 @@ export {
   planReviewMarkSchema,
   planReviewOutcomeSchema,
   replySchema,
+  REVIEW_STEP_IDS,
   stallRouteEntrySchema,
   steerAnswerSchema,
   steerRouteSchema,
@@ -27,7 +27,6 @@ export {
 export type {
   Concern,
   DevPipelineOutcome,
-  IntentStatusEntry,
   ConcernId,
   Outcome,
   PlanCheck,
@@ -41,6 +40,7 @@ export type {
   PlanReviewOutcome,
   RecordedConcern,
   RecordedOutcome,
+  ReviewStepId,
   ReviewVerdict,
   StallDecision,
   StallRouteEntry,
@@ -54,6 +54,7 @@ export type {
   TaskPhase,
   TaskStatus,
   TaskTypeDefinition,
+  TaskTypeGroup,
 } from "./types/tasks.js";
 export { causeSchema } from "./types/state.js";
 export type {
@@ -81,6 +82,7 @@ export {
   BUILTIN_INGESTION_IDS,
   BUILTIN_PM_FLOW_STEPS,
   DEFAULT_ARCHITECTURE_FLOWS,
+  DEFAULT_HIERARCHY_DEPTH,
   DEFAULT_PM_FLOW_STEPS,
   DEFAULT_TIMEOUTS,
   FLOW_PARITIES,
@@ -107,6 +109,7 @@ export type {
   Timeouts,
   TurnSpec,
 } from "./types/flow.js";
+export type { SpawnRef } from "./record-types.js";
 export type {
   ArtifactRef,
   ArtifactStore,

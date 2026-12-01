@@ -6,7 +6,7 @@ import {
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
-import type { Caps, LiveAgents } from "../../src/harness/types.js";
+import type { Caps } from "../../src/harness/types.js";
 import { subarchitectDelivery } from "../../src/kernel/hierarchy.js";
 import {
   cleanup,
@@ -24,12 +24,16 @@ import {
   epicTask,
   GOAL_PLAN,
   implementer,
+  ircLiveAgents,
   iterationOf as recordOf,
   packOf,
   passOf,
   readPack,
   SAGA_PROCESS as PROCESS,
+  type SagaIrcCtx,
+  type SagaIrcState,
   steeredOutcome,
+  writeBetaTranscripts,
   writeEpicSteer,
 } from "./saga-helpers.js";
 
@@ -67,26 +71,6 @@ function registerSubarchitectDeliveryStrategyPart1(): void {
       }),
     ).toBe("report");
   });
-}
-
-/** What the live-child monitor exposes to the test. */
-interface SagaIrcState {
-  childLive: boolean;
-  polls: number;
-  childSteer: ((id: string, message: string) => void) | undefined;
-  steers: Array<{ id: string; message: string }>;
-}
-
-/** The shared state of the steered-consult test. */
-interface SagaIrcCtx {
-  goal: ReturnType<typeof makeGoal>;
-  planPath: string;
-  alphaPlan: string;
-  betaPlan: string;
-  childFile: string;
-  alphaChildFile: string;
-  harness: FakeHarness;
-  live: SagaIrcState;
 }
 
 /** Iteration 1: the main architect registers two epics. */
@@ -336,6 +320,11 @@ function scriptIrcChildSteer(ctx: SagaIrcCtx): void {
       }),
       "utf8",
     );
+    if (path.basename(outcomePath).startsWith("i2-")) {
+      // The turn is closing; the next registry read fails, so the record
+      // must carry the reason its spawns lean on the transcripts.
+      ctx.live.listFailure = "registry closed";
+    }
   };
 }
 
@@ -388,10 +377,10 @@ function expectIrcSteered(ctx: SagaIrcCtx): void {
 async function expectIrcConsultAndState(ctx: SagaIrcCtx): Promise<void> {
   const store = storeOf(ctx.goal);
   const records = await store.listRecords();
-  const consultsOf = (epic: string) =>
+  const consultsOf = (epic: string, iteration = 2) =>
     records.filter(
       (record) =>
-        record.iteration === 2 &&
+        record.iteration === iteration &&
         record.step === "subarchitect" &&
         record.architect === epic,
     );
@@ -412,36 +401,44 @@ async function expectIrcConsultAndState(ctx: SagaIrcCtx): Promise<void> {
   ]);
   expect(betaConsults[1]?.session?.id).toBe(ctx.childFile);
   expect(betaConsults[1]?.session?.compacted).toBe(true);
+  // Iteration 1 saw the live registry too; its rows dedupe against the transcripts.
+  expect(
+    consultsOf("beta", 1)
+      .at(-1)
+      ?.spawns?.map((spawn) => spawn.name),
+  ).toEqual(["epic-beta.scout", "epic-beta.task", "epic-beta.extra"]);
+  const betaDir = ctx.childFile.replace(/\.jsonl$/, "");
+  // The registry listed none of beta's children; the transcripts supplied each.
+  expect(betaConsults[1]?.spawns).toEqual([
+    {
+      name: "epic-beta.extra",
+      kind: "scout",
+      transcript: path.join(betaDir, "epic-beta.extra.jsonl"),
+    },
+    {
+      name: "epic-beta.scout",
+      kind: "scout",
+      transcript: path.join(betaDir, "epic-beta.scout.jsonl"),
+    },
+    {
+      name: "epic-beta.task",
+      kind: "task",
+      transcript: path.join(betaDir, "epic-beta.task.jsonl"),
+    },
+  ]);
+  // The closing registry read failed; the record says so instead of swallowing it.
+  expect(betaConsults[1]?.cause).toEqual({
+    kind: "note",
+    detail: "subagent registry read failed: registry closed",
+  });
+  expect(betaConsults[0]?.spawns).toBeUndefined();
+  expect(betaConsults[0]?.cause).toBeUndefined();
+  const alphaI1 = consultsOf("alpha", 1).at(-1); // unreadable dir: note, no spawns
+  expect(alphaI1?.cause?.detail).toStartWith("transcript directory unreadable");
   expect(summaryOf("beta")).toContain("epic beta reviewed live");
   const state = await stateOf(ctx.goal.goalDir);
   expect(state.tasks["alpha.build"]?.status).toBe("merged");
   expect(state.tasks["beta.build"]?.status).toBe("merged");
-}
-
-/** The live child registry: first poll before admission, then steerable. */
-function ircLiveAgents(
-  state: SagaIrcState,
-  childFiles: { alpha: string; beta: string },
-): LiveAgents {
-  return {
-    // The first poll answers before the children are admitted, so the monitor
-    // exercises the retry the probe saw ("Subagent not running").
-    list: async () => {
-      state.polls += 1;
-      if (!state.childLive || state.polls <= 1) return [];
-      return (["alpha", "beta"] as const).map((epic) => ({
-        id: `epic-${epic}`,
-        agent: "subarchitect",
-        status: "running",
-        sessionFile: childFiles[epic],
-      }));
-    },
-    steer: async (id, message) => {
-      if (!state.childLive) throw new Error(`Subagent not running: ${id}`);
-      state.steers.push({ id, message });
-      state.childSteer?.(id, message);
-    },
-  };
 }
 
 function registerSubarchitectDeliveryStrategyPart2(): void {
@@ -478,6 +475,11 @@ function registerSubarchitectDeliveryStrategyPart2(): void {
         }),
         live,
       };
+      // The registry lists scout and task; the transcript directory also
+      // holds a child it never listed and a grandchild it must not flatten.
+      writeBetaTranscripts(childFile);
+      // Alpha's transcript directory path is a regular file: unreadable, not absent.
+      fs.writeFileSync(alphaChildFile.replace(/\.jsonl$/, ""), "", "utf8");
       scriptIrcRegister(ctx);
       scriptIrcHostI1(ctx);
       scriptIrcSteerPm(ctx);

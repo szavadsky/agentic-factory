@@ -33,16 +33,20 @@ import {
 import { subarchitectDelivery } from "./hierarchy.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import { hasStopFile } from "./launch-bounds.js";
-import { architectIntentStatusFindings } from "./intent-slugs.js";
+import { architectDeliveryFindings } from "./delivery-status.js";
 import { formatSteers } from "./mailbox.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
 import { snapshotPlans } from "./pm.js";
+import { reviewAnswerFindings } from "./review-coverage.js";
 import { sagaReminderVar } from "./saga-reminder.js";
 import { MAIN_ARCHITECT } from "./tasks.js";
+import { DEFAULT_HIERARCHY_DEPTH } from "./types.js";
+import type { ArchitectureFlowStep } from "./types.js";
 
 /** The architect's turn with one de-novo retry after an infra death. */
 async function architectTurn(
   context: ConsultContext,
+  steps: readonly ArchitectureFlowStep[],
   session: SessionRef | undefined,
   turn: string,
 ) {
@@ -81,7 +85,10 @@ async function architectTurn(
           }),
           digest_path: context.digestPath ?? "",
           steers: formatSteers(context.forArchitect),
-          depth: String(context.runtime.configs.process.hierarchy?.depth ?? 1),
+          depth: String(
+            context.runtime.configs.process.hierarchy?.depth ??
+              DEFAULT_HIERARCHY_DEPTH,
+          ),
           saga_reminder: sagaReminderVar(
             context.runtime.prompts,
             context.tasks.length,
@@ -89,13 +96,31 @@ async function architectTurn(
           ),
         },
         expectation: KERNEL_TURN_STEPS.architect,
-        validate: (outcome) =>
-          architectIntentStatusFindings(context.runtime.store, outcome, {
+        validate: async (outcome) => [
+          ...(await architectDeliveryFindings(context.runtime.store, outcome, {
             checkout: context.runtime.paths.goalCheckout,
-          }),
+          })),
+          ...(context.packRel
+            ? reviewAnswerFindings({
+                packPath: context.runtime.store.pathOf({
+                  area: "goal",
+                  rel: context.packRel,
+                }),
+                goalDir: context.runtime.store.pathOf({ area: "goal" }),
+                steps,
+                outcome,
+              })
+            : []),
+        ],
         session,
         settle: async (_record, outcome, live) => {
-          if (!live || outcome?.decision !== "continue") return {};
+          if (
+            !live ||
+            outcome?.decision !== "continue" ||
+            context.sharedArchitectSession
+          ) {
+            return {};
+          }
           const compacted = await compactSession(context.runtime, live);
           if (!compacted) return {};
           return {
@@ -129,15 +154,16 @@ function overflowOnResume(
 /** Runs the architect turn, retrying once de novo after an infra death. */
 async function architectTurnWithRetry(
   context: ConsultContext,
+  steps: readonly ArchitectureFlowStep[],
   session: Awaited<ReturnType<typeof resumableSession>>,
   turn: ReturnType<typeof architectTurnKind>,
 ): Promise<Awaited<ReturnType<typeof architectTurn>>> {
-  let result = await architectTurn(context, session, turn);
+  let result = await architectTurn(context, steps, session, turn);
   const stop = result.record.stop;
   const overflowTerminal = overflowOnResume(session, stop);
   const infraDied = stop?.kind === "infra" && !result.outcome?.decision;
   if (!overflowTerminal && infraDied && !hasStopFile(context.runtime))
-    result = await architectTurn(context, undefined, turn);
+    result = await architectTurn(context, steps, undefined, turn);
   return result;
 }
 
@@ -163,13 +189,17 @@ function architectInfraBlocked(
  */
 export async function runArchitectStage(
   context: ConsultContext,
+  steps: readonly ArchitectureFlowStep[],
 ): Promise<ReturnType<typeof boundaryResult> | undefined> {
   const { runtime } = context;
   const target = boundaryTarget(
     runtime,
     "architect",
     undefined,
-    lastOwnerSession(context.records, planOwnerSelector(MAIN_ARCHITECT)),
+    lastOwnerSession(
+      context.records,
+      planOwnerSelector(context.flow, MAIN_ARCHITECT),
+    ),
   );
   context.tasksBefore = await taskSnapshot(runtime.store);
   context.plansBefore = await snapshotPlans(
@@ -180,12 +210,12 @@ export async function runArchitectStage(
   const session = await resumableSession(
     runtime,
     context.records,
-    planOwnerSelector(MAIN_ARCHITECT),
+    planOwnerSelector(context.flow, MAIN_ARCHITECT),
     target,
     "the architect turn",
   );
   const turn = architectTurnKind(context.records, context.opts.relaunch);
-  const result = await architectTurnWithRetry(context, session, turn);
+  const result = await architectTurnWithRetry(context, steps, session, turn);
   context.architect = result;
   return architectInfraBlocked(context, result);
 }
@@ -201,7 +231,8 @@ export async function runSteeredHost(
   epics: readonly string[],
 ): Promise<ReturnType<typeof boundaryResult> | undefined> {
   const { runtime } = context;
-  const depth = runtime.configs.process.hierarchy?.depth ?? 1;
+  const depth =
+    runtime.configs.process.hierarchy?.depth ?? DEFAULT_HIERARCHY_DEPTH;
   if (depth !== 2 || epics.length === 0) return undefined;
   const delivery = await subarchitectDelivery(subarchitectTarget(runtime));
   if (delivery !== "steer") return undefined;
@@ -237,7 +268,7 @@ export async function runSteeredHost(
   const session = await resumableSession(
     runtime,
     records,
-    planOwnerSelector(MAIN_ARCHITECT),
+    planOwnerSelector(context.flow, MAIN_ARCHITECT),
     target,
     "the steered subarchitect host",
   );
@@ -265,7 +296,7 @@ export async function runSteeredHost(
         opaque: { agents: steered.agents },
         onLive: (agents: LiveAgents) => steered.start(agents),
         settle: async (_record, _outcome, live) => {
-          if (!live) return {};
+          if (!live || context.sharedArchitectSession) return {};
           const compacted = await compactSession(runtime, live);
           if (!compacted) return {};
           return {

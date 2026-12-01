@@ -20,7 +20,13 @@ import { isTimeoutGate, markInfraGates } from "../infra-gates.js";
 import { fastTierOnly } from "../slow-fast.js";
 import { adjudicateInfraChecks, rerunGateSubset } from "../infra-verdict.js";
 import { integrationExclusive } from "../integration-lock.js";
-import { finishChecks, scriptMeta, startChecks } from "../record.js";
+import { taskMeta } from "../flow-meta.js";
+import {
+  appendFinish,
+  finishChecks,
+  scriptMeta,
+  startChecks,
+} from "../record.js";
 import { taskArchitect } from "../tasks.js";
 import type {
   Cause,
@@ -47,6 +53,7 @@ import {
   recoverOpenMerge,
   rollbackRefMoves,
   squashTaskBranches,
+  taskBranchAhead,
 } from "./landing.js";
 import type { GoalHeadJudgement, MergePlan, MergeResult } from "./types.js";
 
@@ -289,6 +296,12 @@ export async function mergeTask(
       return {};
     }
 
+    // A nogit development task that committed nothing ends with its report
+    // and no merge; one that committed lands like any development task.
+    if (task.nogit && !(await taskBranchAhead(runtime, task))) {
+      await appendFinish(runtime.store, taskMeta(task, state, iteration), task);
+      return {};
+    }
     const landing = await squashTaskBranches(runtime, task, iteration, round);
     if (!landing) return {};
     const preexisting = preexistingRed(recordedBaseGates(records));

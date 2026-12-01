@@ -447,20 +447,22 @@ export async function runPlanCheckRound(
 }
 
 /**
- * The latest plan-check turn carrying a report, newest record wins. A check
- * that ended on infrastructure carries its reason instead of a report, so
- * the architect reads why the checker did not run. The boundary renders it
- * into the pack, so the architect sees the evidence that sent the goal its
- * way, or the reason there was none.
+ * The latest plan-check turn carrying a report for one architect scope: the
+ * goal's own check when `epic` is absent, else that epic's. Newest record
+ * wins within the scope. A check that ended on infrastructure carries its
+ * reason instead of a report, so the architect reads why the checker did not
+ * run.
  */
 export function latestPlanCheck(
   records: StepRecord[],
+  epic?: string,
 ): PlanCheckPack | undefined {
   const last = records
     .filter(
       (record) =>
         record.step === PLAN_CHECK_STEP &&
         record.actor === "agent" &&
+        record.architect === epic &&
         record.endedAt &&
         (record.outcome?.planCheck !== undefined ||
           record.stop?.kind === "infra"),

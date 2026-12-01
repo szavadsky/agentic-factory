@@ -51,17 +51,21 @@ export function formatSteers(steers: Steer[]): string {
     .join("\n");
 }
 
+/** The attributed epics note on a steer line; absent for an unattributed steer. */
+function epicAttribution(steer: Steer): string {
+  return steer.epics?.length ? ` [epics: ${steer.epics.join(", ")}]` : "";
+}
+
 /** Full steer text for the PM's steer turn; the architect only needs the first line. */
 export function formatSteerTurn(steers: Steer[]): string {
   if (steers.length === 0) return "none";
   return steers
     .map(
       (s) =>
-        `- ${s.id} (${s.relPath})${s.urgent ? " [urgent]" : ""}:\n${s.text.trim().replace(/^/gm, "  ")}`,
+        `- ${s.id} (${s.relPath})${epicAttribution(s)}${s.urgent ? " [urgent]" : ""}:\n${s.text.trim().replace(/^/gm, "  ")}`,
     )
     .join("\n");
 }
-
 /** A PM-created task's provenance: its `source` frontmatter is `steer: <id>`. */
 export function steerProvenance(source: string): string | undefined {
   const match = /^steer:\s*(.+)$/.exec(source.trim());
@@ -102,19 +106,28 @@ export function planCheckProvenance(source: string): string | undefined {
   return id ? id : undefined;
 }
 
+type SteerRouteInfo = {
+  route: SteerRoute;
+  answer?: string;
+  architect?: string;
+  epics?: NonNullable<Outcome["steerRoutes"]>[number]["epics"];
+};
+
+/** Committed script `steer-routes` records, in commit order. */
+function committedRouteRecords(records: StepRecord[]): StepRecord[] {
+  return [...records]
+    .filter(
+      (record) => record.step === "steer-routes" && record.actor === "script",
+    )
+    .sort((a, b) => a.seq - b.seq || a.startedAt.localeCompare(b.startedAt));
+}
+
 /** Latest committed PM route per steer, from successful steer turns only; last record wins. */
 export function collectSteerRoutes(
   records: StepRecord[],
-): Map<string, { route: SteerRoute; answer?: string; architect?: string }> {
-  const out = new Map<
-    string,
-    { route: SteerRoute; answer?: string; architect?: string }
-  >();
-  const sorted = [...records].sort(
-    (a, b) => a.seq - b.seq || a.startedAt.localeCompare(b.startedAt),
-  );
-  for (const record of sorted) {
-    if (record.step !== "steer-routes" || record.actor !== "script") continue;
+): Map<string, SteerRouteInfo> {
+  const out = new Map<string, SteerRouteInfo>();
+  for (const record of committedRouteRecords(records)) {
     const routes = record.outcome?.steerRoutes;
     if (!routes) continue;
     for (const entry of routes) {
@@ -123,10 +136,59 @@ export function collectSteerRoutes(
         route: entry.route,
         ...(answer ? { answer } : {}),
         ...(record.architect ? { architect: record.architect } : {}),
+        ...(entry.epics ? { epics: entry.epics } : {}),
       });
     }
   }
   return out;
+}
+
+/** Update architect targets for one routed steer entry. */
+function applyRouteTargets(
+  targets: Map<string, Set<string>>,
+  record: StepRecord,
+  entry: NonNullable<Outcome["steerRoutes"]>[number],
+): void {
+  const owners = new Set<string>([
+    ...(entry.epics ?? []),
+    ...(record.architect ? [record.architect] : []),
+  ]);
+  if (owners.size === 0) {
+    targets.delete(entry.steer);
+    return;
+  }
+  const steerTargets = targets.get(entry.steer) ?? new Set<string>();
+  const toArchitect = isArchitectRoute(entry.route);
+  for (const owner of owners) {
+    if (toArchitect) {
+      steerTargets.add(owner);
+    } else {
+      steerTargets.delete(owner);
+    }
+  }
+  if (steerTargets.size > 0) {
+    targets.set(entry.steer, steerTargets);
+  } else {
+    targets.delete(entry.steer);
+  }
+}
+
+/** Epics currently routed to an architect for each steer. */
+export function steerArchitectTargets(
+  records: StepRecord[],
+): Map<string, string[]> {
+  const targets = new Map<string, Set<string>>();
+  for (const record of committedRouteRecords(records)) {
+    for (const entry of record.outcome?.steerRoutes ?? []) {
+      applyRouteTargets(targets, record, entry);
+    }
+  }
+  return new Map(
+    [...targets.entries()].map(([steer, set]): [string, string[]] => [
+      steer,
+      [...set].sort(),
+    ]),
+  );
 }
 
 /** True when a route waits for an architect, generic or a named scope. */

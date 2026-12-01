@@ -145,12 +145,16 @@ flows:
       - { id: review, prompt: reviewer, alias: reviewer, review: true, changeRequests: 2, deliverable: verdict }
       - { id: resolve, prompt: steward, alias: steward }   # merge-conflict turn only
     decide: { changeRequests: 2 }                        # rework budget for the flow's final decision
-taskTypes:
-  development: { flow: implement-review, kind: development, schema: outcome, useWhen: "change meant to land in the repo and merge after QA and review" }
-  spike: { flow: spike, kind: spike, schema: outcome, useWhen: "question only evidence answers — finished with findings and never merged" }
+taskTypeGroups:                  # render order; each line tells a planner when to issue the group's types
+  delivery: { useWhen: "the work changes the repo and lands through QA and review" }
+  knowledge: { useWhen: "the next decision needs an answer, a finding or a report rather than a merged change" }
+  barrier: { useWhen: "later work must wait for an operator action such as a build promotion" }
+taskTypes:                       # every type names one group above
+  development: { flow: implement-review, kind: development, schema: outcome, group: delivery, useWhen: "change meant to land in the repo and merge after QA and review" }
+  spike: { flow: spike, kind: spike, schema: outcome, group: knowledge, useWhen: "question only evidence answers — finished with findings and never merged" }
   # An operator barrier: no flow turn runs; its readiness drains the launch and
   # stops it so the operator promotes the build before dependent work starts.
-  promote: { flow: spike, kind: spike, schema: outcome, nogit: true, promote: true, useWhen: "a landed batch needs a build promotion before the work depending on it starts" }
+  promote: { flow: spike, kind: spike, schema: outcome, nogit: true, promote: true, group: barrier, useWhen: "a landed batch needs a build promotion before the work depending on it starts" }
 ingestion:                       # the goal-start step sequence, in list order
   - { id: branch }               # records the goal branch the launch created
   - { id: front }                # the classifier; exactly one
@@ -178,7 +182,8 @@ architecture:                    # plan review, before the PM derives tasks
 pm:
   steps: [{ id: derive }]        # exactly one derive; any other id runs one agent turn
 hierarchy:
-  depth: 1                       # 2 makes the plan.md epic register live
+  depth: 2                       # the default: the plan.md epic register is live; 1 opts out to one architect
+  allowParallelArchitectFlows: false  # accepted, inert until epic drains are written; read only at depth 2
   subarchitect: { prompt: subarchitect, repairPrompt: architect-repair, deliverable: "epic plan edit or stop decision" }
 ```
 
@@ -200,9 +205,10 @@ hierarchy:
 - `decide.changeRequests` (default 2) is the decide turn's own bound: it counts
   both `approve` and `changes` calls, and its last call refuses `changes`
   (approve with debt concerns or reject); `decide` is not a step id.
-- `nogit: true` on a spike task type marks work whose product may live outside
-  git: the task finishes without a committed report and never merges. The shipped
-  `fact-finder` and `poc` types use it; `computer-use` is a development type
+- `nogit: true` marks work whose product may live outside git: a spike type
+  finishes without a committed report and never merges; a development type
+  finishes with its report when it commits nothing and merges when it does. The
+  shipped `fact-finder` and `poc` (spike) and `analysis` (development) types use it; `computer-use` is a development type
   with an extra browser acceptance turn before QA, and `noqa` is a development
   type for docs-only work that skips QA.
 - `promote: true` on a spike task type makes it an operator barrier: no flow
@@ -224,21 +230,34 @@ hierarchy:
   marks them, and `never` carries the findings to the next architect's pack
   instead. Findings never block the iteration. `preparesPack: true` marks the
   flow's pack-preparing step, which replaces the boundary's `packprep` turn
-  for that flow.
+  for that flow. `session: architect` on a custom step after the architect
+  continues the architect's session in a turn of its own and defers the
+  architect's compaction to the last such step, or to the flow's exit when the
+  consult aborts before that step settles; any custom step's numbered
+  `planReview` technical findings (tagged with the step id) drive the
+  architect return before `pm` whether or not the flow names `planreview`, and
+  join the plan review's findings when it does; a step with no technical
+  findings adds nothing. The shipped flow runs a `codereview` step this way on every
+  reason but `initial`.
 - `pm.steps` must name exactly one `derive`, which takes no turn fields; any
   other id runs one agent turn and must name `prompt` and `alias`.
-- `hierarchy.depth` is 1 (the default single architect) or 2 (one subarchitect
-  per epic, with the live `plan.md` register); `subarchitect` names the per-epic
-  turn. See [kernel.md](kernel.md#hierarchy) for the boundary passes.
+- `hierarchy.depth` is 2 (the default: one subarchitect per epic, with the live
+  `plan.md` register) or 1 (the opt-out: a single architect); `subarchitect` names the per-epic
+  turn. `allowParallelArchitectFlows` (default false) is read only at depth 2
+  and is accepted but inert until the epic-drain writer lands: on or off, every
+  architect involvement drains the whole goal. See
+  [kernel.md](kernel.md#hierarchy) for the boundary passes.
 - `ingestion` names the goal-start sequence: `branch` first, exactly one
   `front`, then configured agent steps such as the shipped `infra` (gate
   discovery and status) and `scout` (`when: [bigger]`); `when` cannot appear
   ahead of `front`. A bigger goal's unannotated intent gets one intent-agent
-  turn before those agent steps: the front notes the missing `[[Slug]]`
-  annotations for the intent turn, and the intent agent adds them in place without
-  changing the intent's wording, so the architect's per-slug `intentStatus`
-  validates against the intent. Any other id runs one agent turn with its
-  `prompt` on its `alias` (default `pm`) and must name a `prompt`;
+  turn before those agent steps: a bigger goal whose intent has no
+  `[[Slug]]` annotation, or a heading section with prose beside an annotated
+  sibling, triggers it, its note names those headings, and the intent agent
+  adds them in place without changing the intent's wording, so the
+  architect's per-slug `delivery-status.md` rows validate against the intent.
+  Any other id runs one agent turn with its `prompt` on its `alias`
+  (default `pm`) and must name a `prompt`;
   `deliverable` names what the turn produces.
 - `reminders` (default 1) bounds missing-outcome reminders; `repairPrompt`
   names the default missing-outcome template; `promptsDir` names the process
@@ -318,14 +337,18 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   `options` untouched: acpx reads `args`/`env` (pre-flight refuses an `args`
   that is not a string array or an `env` that is not a string-to-string map),
   and omp merges the keys into its launch overlay, where `sessions.retention`
-  owns `providers.cacheRetention`. Every harness entry must declare
-  `compaction`; its
-  `enabled` flag turns session compaction on or off for that harness; disabling
-  it requires a `reason`, an acpx harness that enables it needs
-  `acpx.compact: true`, and `reviewIterations: [1, 2]` limits review compaction
-  to those 1-based rounds. `sessions.retention` is the
-  provider cache TTL (`auto|short|long|none`, required in a declared `sessions`
-  block); only `short`/`long` give a hot window, so `auto` and `none` do not
+  owns `providers.cacheRetention`. An acpx harness entry may omit `compaction`:
+  it defaults to on when `acpx.compact: true`, and otherwise defaults to off
+  with the refusal recorded. Its `enabled` flag overrides that default;
+  disabling requires a `reason`, and enabling compaction for an unverified
+  acpx agent requires a `reason` as well. A partial policy (for example
+  only `command`) inherits `enabled` from that default. `command` replaces the
+  adapter's `/compact` command and is acpx-only: it is a schema error on an
+  entry without an `acpx` binding. `reviewIterations: [1, 2]` limits review
+  compaction to those 1-based rounds, and an entry without an `acpx` binding
+  must declare `compaction` with `enabled`. `sessions.retention` is the provider cache TTL
+  (`auto|short|long|none`, required in a declared `sessions` block); only
+  `short`/`long` give a hot window, so `auto` and `none` do not
   compact. The factory repository's `bootstrap/run/base.yaml` and
   `bootstrap/run/self.yaml` are complete examples.
 - `lsp: true` enables artifact diagnostics where the harness supports them.

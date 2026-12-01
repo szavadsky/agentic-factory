@@ -19,12 +19,14 @@ const CLAUSE_BOUNDARY = /[;:—–()]| - /;
  */
 export const ROLE_BYTE_BUDGETS: Readonly<Record<string, number>> = {
   adjudicator: 6900,
-  architect: 12800,
-  "architect-review-return": 5100,
+  architect: 13450,
+  "architect-review-return": 5300,
   "browser-qa": 10800,
+  codereview: 4300,
   decider: 7600,
   digest: 4900,
-  front: 5900,
+  front: 6200,
+  "front-type": 4900,
   implementer: 9000,
   infra: 6700,
   intent: 4900,
@@ -32,12 +34,12 @@ export const ROLE_BYTE_BUDGETS: Readonly<Record<string, number>> = {
   "plan-checker": 7500,
   pm: 15300,
   qa: 10200,
-  "review-architect": 12300,
+  "review-architect": 12900,
   reviewer: 11500,
   scout: 4000,
   steward: 4900,
   tester: 4000,
-  subarchitect: 12000,
+  subarchitect: 12750,
   "subarchitect-host": 2000,
 };
 

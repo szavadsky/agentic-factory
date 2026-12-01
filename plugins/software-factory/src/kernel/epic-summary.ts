@@ -38,7 +38,7 @@ function epicConcernLines(record: StepRecord): string[] {
  * One epic's iteration status summary: the facts this iteration derived for the
  * epic, plus the subarchitect's own paragraph and upward brief. The script
  * owns the facts so a relaunch rewrites the same file; the paragraph is the
- * architect's, as `docs/ideology.md` requires of a status summary.
+ * architect's: an epic's status is its architect's decision.
  */
 function epicSummaryText(
   iteration: number,

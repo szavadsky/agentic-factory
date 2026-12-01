@@ -119,6 +119,11 @@ export interface ArchitectureFlowStep extends RepairSpec {
   alias?: string;
   /** The flow's pack preparer: its outcome lists the sections the script pastes whole. */
   preparesPack?: boolean;
+  /**
+   * `architect` continues the architect's session in a turn after its own; the
+   * step's numbered findings join the plan review's in the architect return.
+   */
+  session?: "architect";
 }
 
 /**
@@ -183,14 +188,22 @@ export interface PmConfig {
 /** Today's PM stage: the derive ladder and nothing else. */
 export const DEFAULT_PM_FLOW_STEPS: PmFlowStep[] = [{ id: "derive" }];
 
+/** Default hierarchy depth. */
+export const DEFAULT_HIERARCHY_DEPTH = 2;
+
 /**
- * Hierarchy depth and the epic architect's prompt. Depth 1 (the default) is
- * one architect; depth 2 adds one subarchitect consult per active epic. The
+ * Hierarchy depth and the epic architect's prompt. Depth 2 is the default:
+ * one subarchitect consult per active epic. Depth 1 is one architect. The
  * subarchitect runs on the boundary architect's alias, so only the prompt
  * differs.
  */
 export interface HierarchyConfig {
   depth: 1 | 2;
+  /**
+   * Opt-in per-epic drains at depth 2: an epic-scoped urgent steer or checker
+   * cause drains only that epic. Off by default; at depth 1 it is never read.
+   */
+  allowParallelArchitectFlows: boolean;
   subarchitect: PromptSpec;
 }
 

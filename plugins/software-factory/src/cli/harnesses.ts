@@ -62,6 +62,9 @@ export function createRealHarnesses(
       recordsRoot: context.recordsRoot,
       retention: context.retention,
       acpx: entry.acpx,
+      ...(entry.compaction?.command !== undefined
+        ? { compactCommand: entry.compaction.command }
+        : {}),
       options: entry.options,
       envAllowlist: context.envAllowlist,
       sandbox: context.sandbox,

@@ -21,15 +21,15 @@ When in doubt, choose `bigger`.
    slug: the task slug   # trivial and task only
    ```
 
-2. For `trivial` or `task`, one task file in the tasks directory.
+2. For `trivial`, or a `task` with one configured development type, one task file in the tasks directory; a `task` with several takes it from a follow-up turn.
 
 {% include 'task-frontmatter' %}
 
-For the front's file: `type` ({{class_types}}; a class with no configured type is `bigger`), `deps: []`, `source: front`, a unique slug, no missing dependency, and a `tier` naming `default` or a configured alias. Body: the brief with a `Done when:` line.
+For the front's file: `type` is the development type the class takes — the one whose flow is `just-implement` for `trivial`, the only development type for a `task` with one; none means `bigger`. {% include 'front-file' %}
 
-3. The context pack at the pack path, for every class: a deterministic index — paths, risks, open questions; never paste file bodies. On `trivial` or `task`, carry the area and risks the task file leaves implicit. On `bigger`, when the intent carries no `[[Slug]]` annotation, note it in the pack; the intent agent adds the annotations in place and you never edit the intent.
+3. The context pack at the pack path, for every class: a deterministic index — paths, risks, open questions; never paste file bodies. On `trivial` or `task`, carry the area and risks the task file leaves implicit. On `bigger` with no `[[Slug]]` annotation, note it in the pack; the intent agent adds them in place.
 
-Write only `class.yaml`, the one task file, the pack and the outcome. Never change the checkout. Validate `class.yaml` and the task file before ending the turn: `{{validate_cmd}} <file>`.
+Write only `class.yaml`, its one task file when the class takes one, the pack and the outcome. Never change the checkout. Validate `class.yaml` and the task file when written: `{{validate_cmd}} <file>`.
 
 ## Calibration
 
@@ -39,17 +39,4 @@ Write only `class.yaml`, the one task file, the pack and the outcome. Never chan
 
 {% include 'outcome' %}
 
-## This turn
-
-- iteration: `{{iteration}}`
-- intent: `{{intent_path}}`
-- plan (may not exist yet): `{{plan_path}}`
-- tasks directory: `{{tasks_dir}}`
-- class file: `{{class_path}}`
-- context pack: `{{pack_path}}`
-- code map (when a bigger-goal scout step wrote one): `{{code_map_path}}`
-- goal checkout: `{{checkout}}`
-- setup: `{{setup_command}}`
-- gates:
-  {{gate_commands}}
-- outcome path: `{{outcome_path}}`
+{% include 'front-turn' %}

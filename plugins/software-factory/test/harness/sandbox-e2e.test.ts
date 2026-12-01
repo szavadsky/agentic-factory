@@ -35,6 +35,7 @@ const CUSTOM_TYPE_PROCESS = [
   "    flow: feature",
   "    kind: development",
   "    schema: outcome",
+  "    group: delivery",
   "    useWhen: a feature-sized change that ships after one implement turn",
   "",
 ].join("\n");
@@ -372,13 +373,18 @@ describe("sandboxed run leaves git and gates unwrapped", () => {
           "class: task\nslug: feat\n",
           "utf8",
         );
+        ctx.writeOutcome(outcome({ summary: "classified task" }));
+        return fakeTurnResult(req);
+      });
+      harness.script((req, ctx) => {
+        expect(req.session).toBeDefined();
         fs.mkdirSync(path.join(goal.goalDir, "tasks"), { recursive: true });
         fs.writeFileSync(
           path.join(goal.goalDir, "tasks/feat.md"),
           CUSTOM_TASK,
           "utf8",
         );
-        ctx.writeOutcome(outcome({ summary: "classified task" }));
+        ctx.writeOutcome(outcome({ summary: "typed the task" }));
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {

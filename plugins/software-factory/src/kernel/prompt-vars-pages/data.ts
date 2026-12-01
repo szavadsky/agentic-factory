@@ -1,6 +1,8 @@
 /** The prompt-variable descriptors, one entry per template variable. */
 
+import { CODEREVIEW_PAGE } from "./data-codereview.js";
 import { DECIDER_PAGE } from "./data-decider.js";
+import { FRONT_PROMPT_VARIABLES } from "./data-front.js";
 import { FRAGMENT_PROMPT_VARIABLES } from "./data-fragments.js";
 import { INFRA_PROMPT_VARIABLES } from "./data-infra.js";
 import { PLAN_CHECKER_PAGE } from "./data-plan-checker.js";
@@ -71,7 +73,7 @@ export const PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
       outcome_schema:
         "outcome examples from the kernel schema; renderer default",
       task_types:
-        "configured task types with their flow, kind, output schema, nogit/promote flags and use-when; renderer default",
+        "configured task types, one block per group in config order (the group's when-to-issue line, then its types with their flow, kind, output schema, nogit/promote flags and use-when); renderer default",
       tiers: "run-config alias names; renderer default",
       depth:
         "`2` renders the architect register; `1` (renderer default) leaves it out",
@@ -124,7 +126,7 @@ export const PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
       "One epic's architect, below the top architect: the same bounds, turn order, plan format, granularity, debt and stop rules, plus its epic scope and the upward brief. It edits only its own epic plan and reports `done` for the epic, never for the goal.",
     variables: {
       turn: "`first` on this epic's first turn; `relaunch` on the first turn of a relaunch; `boundary` otherwise",
-      pass: "`report` on the bottom-up pass before the top's turn; `direction` on the top-down consult after it",
+      pass: "`report` on the bottom-up pass before the top's turn; `direction` on the top-down consult after it; `parallel` on a drained epic's consult at a dispatch wave end",
       iteration: "1-based iteration number of this launch",
       epic: "the epic name from the parent's register, `[a-z0-9-]+`",
       intent_path: "path to the goal's `intent.md`",
@@ -143,43 +145,11 @@ export const PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
       outcome_schema:
         "outcome examples from the kernel schema; renderer default",
       task_types:
-        "configured task types with their flow, kind, output schema, nogit/promote flags and use-when; renderer default",
+        "configured task types, one block per group in config order (the group's when-to-issue line, then its types with their flow, kind, output schema, nogit/promote flags and use-when); renderer default",
       tiers: "run-config alias names; renderer default",
     },
   },
-  {
-    file: "front.md",
-    prompt: "front",
-    variables: {
-      iteration: "1-based iteration number of this launch",
-      intent_path: "path to the goal's `intent.md`",
-      plan_path: "path to the goal's own markdown plan; may not exist yet",
-      tasks_dir: "directory where the one task file is written, `<slug>.md`",
-      class_path:
-        "path to `class.yaml`: `{ class: trivial|task|bigger, slug? }` beside the plan",
-      pack_path:
-        "path to the iteration context pack the front writes: the architect's input on `bigger`, the implementer's briefing on `trivial`/`task`",
-      checkout: "path to the stable goal checkout the front reads",
-      setup_command: "repository setup command; `none` when not needed",
-      gate_commands:
-        "configured gate commands as `- id: command` lines; `none` when empty",
-      outcome_path:
-        "path where the outcome file must be written when the harness asks for a file",
-      validate_cmd:
-        "absolute `bun <build>/bin/factory.ts validate` for this launch; renderer default",
-      outcome_schema:
-        "outcome examples from the kernel schema; renderer default",
-      task_frontmatter:
-        "frontmatter YAML skeleton from the kernel schema; renderer default",
-      task_types:
-        "configured task types with their flow, kind, output schema, nogit/promote flags and use-when; renderer default",
-      tiers: "run-config alias names; renderer default",
-      class_types:
-        "the configured development types each front class may write, rendered by the front turn",
-      code_map_path:
-        "absolute path of the code map a `when: [bigger]` scout step writes; the file may not exist yet when the front runs",
-    },
-  },
+  ...FRONT_PROMPT_VARIABLES,
   {
     file: "intent.md",
     prompt: "intent",
@@ -210,6 +180,8 @@ export const PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
       iteration: "1-based iteration number of this launch",
       epic: "the epic this PM derives for; empty for the top PM",
       epic_scoped: "`true` for an epic's PM, `false` for the top",
+      epics_attributable:
+        "`true` for the top PM of a depth-2 goal, which may attribute a steer to epics; `false` otherwise",
       intent_path: "path to the goal's `intent.md`, for resolving wording only",
       plans:
         "the plan this PM owns, one `- goal: <path>` for the top PM or ``- epic `<epic>`: <path>`` for that epic's PM; derive every bullet from the plan that carries it; read-only to the PM",
@@ -238,7 +210,7 @@ export const PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
       task_frontmatter:
         "frontmatter YAML skeleton from the kernel schema; renderer default",
       task_types:
-        "configured task types with their flow, kind, output schema, nogit/promote flags and use-when; renderer default",
+        "configured task types, one block per group in config order (the group's when-to-issue line, then its types with their flow, kind, output schema, nogit/promote flags and use-when); renderer default",
       tiers: "run-config alias names; renderer default",
     },
   },
@@ -348,11 +320,12 @@ export const PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
       outcome_schema:
         "outcome examples narrowed to `status`, `summary`, `concerns`, `steerAnswers`, `debtClosed` and `planReview`; supplied by the turn",
       task_types:
-        "configured task types with their flow, kind, output schema, nogit/promote flags and use-when, read by the included plan standard; renderer default",
+        "configured task types, one block per group in config order (the group's when-to-issue line, then its types with their flow, kind, output schema, nogit/promote flags and use-when), read by the included plan standard; renderer default",
       tiers:
         "run-config alias names, read by the included architect scope; renderer default",
     },
   },
+  CODEREVIEW_PAGE,
   {
     file: "architect-review-return.md",
     prompt: "architect-review-return",

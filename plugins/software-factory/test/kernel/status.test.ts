@@ -20,7 +20,6 @@ import {
   writeStatus,
 } from "../../src/kernel/status.js";
 import { createFolderStore } from "../../src/kernel/store.js";
-import { writeIntentStatus } from "../../src/kernel/summary/intent-status.js";
 import type { RecordStart } from "../../src/kernel/types.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
@@ -312,7 +311,7 @@ describe("status dashboard assets", () => {
   it("writes the vendored assets the dashboard links", async () => {
     const { root, store } = await fixtureStore();
     try {
-      await writeIntentStatus(store, 1, [{ slug: "Status", status: "works" }]);
+      await store.writeFile("delivery-status.md", "- Status — satisfied: x\n");
       await writeStatus({
         store,
         flows: {},
@@ -337,31 +336,39 @@ describe("status dashboard assets", () => {
   });
 });
 
-describe("status intent artifact", () => {
-  it("carries the architect's intent artifact into the snapshot and dashboard", async () => {
+describe("status delivery rows", () => {
+  it("carries the delivery status file's rows into the snapshot and dashboard", async () => {
     const { root, store } = await fixtureStore();
     try {
-      await writeIntentStatus(store, 1, [
-        { slug: "Sandbox", status: "not-built", note: "no bwrap" },
-      ]);
+      await store.writeFile(
+        "delivery-status.md",
+        [
+          "# Delivery status",
+          "",
+          "- Sandbox — satisfied: `src/sandbox.ts` · planned: `bwrap-task`",
+          "- Steering — tbd: no plan yet",
+        ].join("\n"),
+      );
       await writeStatus({
         store,
         flows: {},
         priceSource: offlinePrices(root),
       });
-      const stored = await readStatus(store);
-      const parsed = JSON.parse(stored!);
-      expect(parsed.intentStatus).toEqual({
-        iteration: 1,
-        sections: [{ slug: "Sandbox", status: "not-built", note: "no bwrap" }],
-      });
+      const parsed = JSON.parse((await readStatus(store))!);
+      expect(parsed.delivery).toEqual([
+        {
+          slug: "Sandbox",
+          line: 3,
+          satisfied: "`src/sandbox.ts`",
+          planned: ["bwrap-task"],
+        },
+        { slug: "Steering", line: 4, planned: [], tbd: "no plan yet" },
+      ]);
       const dashboard = fs.readFileSync(
         path.join(store.goalDir, DASHBOARD_REL_PATH),
         "utf8",
       );
-      expect(dashboard).toContain("Sandbox");
-      expect(dashboard).toContain("badge intent-not-built");
-      expect(dashboard).toContain("no bwrap");
+      expect(dashboard).toContain("no plan yet");
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

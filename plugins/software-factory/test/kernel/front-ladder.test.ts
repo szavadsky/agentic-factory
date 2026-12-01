@@ -59,13 +59,23 @@ function trivialFront(goal: E2EGoal, slug: string): FakeTurnHandler {
 function taskFront(goal: E2EGoal, slug: string): FakeTurnHandler {
   return (req, ctx) => {
     expect(req.prompt).toContain("You are the front");
+    expect(req.prompt).not.toContain("for task");
     writePack(goal);
     writeClass(goal, `class: task\nslug: ${slug}\n`);
+    ctx.writeOutcome(outcome({ summary: "classified task" }));
+    return fakeTurnResult(req);
+  };
+}
+
+function typedFront(goal: E2EGoal, slug: string): FakeTurnHandler {
+  return (req, ctx) => {
+    expect(req.session).toBeDefined();
+    expect(req.prompt).toContain("for task");
     writeTask(
       goal.goalDir,
       simpleTask(slug, `${slug}.txt`, { body: `Create ${slug}.txt.` }),
     );
-    ctx.writeOutcome(outcome({ summary: "classified task" }));
+    ctx.writeOutcome(outcome({ summary: "typed the task" }));
     return fakeTurnResult(req);
   };
 }
@@ -118,6 +128,7 @@ function registerFrontLadderPart4(): void {
     try {
       const harness = new FakeHarness({ id: "fake" });
       harness.script(taskFront(goal, "alpha"));
+      harness.script(typedFront(goal, "alpha"));
       harness.script((req, ctx) => {
         const taskPath = /- task: `([^`]+)`/.exec(req.prompt)?.[1];
         expect(taskPath).toBeDefined();
@@ -139,7 +150,7 @@ function registerFrontLadderPart4(): void {
       await expectLaunch(0, goal.repo, harness, 3);
 
       const records = await recordsOf(goal);
-      expect(records.filter((r) => r.step === "front")).toHaveLength(1);
+      expect(records.filter((r) => r.step === "front")).toHaveLength(2);
       expect(records.filter((r) => r.step === "architect")).toEqual([]);
       expect(records.filter((r) => r.step === "pm")).toEqual([]);
       const implement = records.find(
@@ -157,7 +168,7 @@ function registerFrontLadderPart4(): void {
           (r) => r.slug === "alpha" && r.step === "merge" && r.ok === true,
         ),
       ).toBe(true);
-      expect(workCalls(harness)).toHaveLength(4);
+      expect(workCalls(harness)).toHaveLength(5);
     } finally {
       cleanup(goal);
     }
@@ -172,6 +183,7 @@ function registerFrontLadderPart5(): void {
       let resumedSession: string | undefined;
       const harness = new FakeHarness({ id: "fake" });
       harness.script(taskFront(goal, "alpha"));
+      harness.script(typedFront(goal, "alpha"));
       harness.script((req, ctx) => {
         expect(req.session).toBeUndefined();
         expect(req.prompt).toContain(`- front pack: \`${packPath}\``);

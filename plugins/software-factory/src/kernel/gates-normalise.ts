@@ -5,6 +5,7 @@ import type { CheckResult } from "../core/checks/types.js";
 import type { ParsedCase, ParsedJunit } from "../core/checks/junit.js";
 import {
   ctrfFindings,
+  ctrfTestFileCount,
   ctrfTestRuntimes,
   parseCtrfReport,
 } from "../core/checks/ctrf.js";
@@ -19,6 +20,8 @@ import type {
 import { junitToCtrf } from "../core/checks/junit-findings.js";
 import { logFindings, regexFindings } from "../core/checks/log-findings.js";
 import { parseSarifLog, sarifFindings } from "../core/checks/sarif.js";
+import { parseGateRunConditions } from "./run-conditions.js";
+import type { TestRunConditions } from "./run-conditions-types.js";
 import type { GateConfig } from "./types.js";
 
 /** Characters of gate output a fix turn gets to read. */
@@ -178,33 +181,47 @@ export async function normaliseGateReports(
   artifacts: GateArtifacts,
   cwd?: string,
 ): Promise<NormalisedGateReports> {
+  const reported = artifacts.conditions
+    ? parseGateRunConditions(artifacts.conditions)
+    : undefined;
   let testRuntimes: Record<string, number> | undefined;
+  let reportFileCount: number | undefined;
+  const withRuntimes = (findings: Finding[]): NormalisedGateReports => ({
+    findings: capFindings(findings),
+    ...(testRuntimes
+      ? {
+          testRuntimes,
+          testRunConditions: {
+            cache: reported?.cache ?? "unknown",
+            workers: reported?.workers ?? null,
+            suite: reported?.suite ?? null,
+            fileCount: reportFileCount ?? 0,
+          } satisfies TestRunConditions,
+        }
+      : {}),
+  });
   if (artifacts.ctrf) {
     const report = parseCtrfReport(artifacts.ctrf);
-    testRuntimes = nonEmptyRuntimes(ctrfTestRuntimes(report, cwd));
-    const findings = ctrfFindings(gate.id, report);
-    if (findings.length > 0) {
-      return {
-        findings: capFindings(findings),
-        ...(testRuntimes ? { testRuntimes } : {}),
-      };
+    const runtimes = nonEmptyRuntimes(ctrfTestRuntimes(report, cwd));
+    if (runtimes) {
+      testRuntimes = runtimes;
+      reportFileCount = ctrfTestFileCount(report, cwd);
     }
+    const findings = ctrfFindings(gate.id, report);
+    if (findings.length > 0) return withRuntimes(findings);
   }
   if (artifacts.junit) {
     const report = await junitToCtrf(gate.id, artifacts.junit);
-    testRuntimes ??= nonEmptyRuntimes(ctrfTestRuntimes(report, cwd));
-    const findings = ctrfFindings(gate.id, report);
-    if (findings.length > 0) {
-      return {
-        findings: capFindings(findings),
-        ...(testRuntimes ? { testRuntimes } : {}),
-      };
+    if (!testRuntimes) {
+      const runtimes = nonEmptyRuntimes(ctrfTestRuntimes(report, cwd));
+      if (runtimes) {
+        testRuntimes = runtimes;
+        reportFileCount = ctrfTestFileCount(report, cwd);
+      }
     }
+    const findings = ctrfFindings(gate.id, report);
+    if (findings.length > 0) return withRuntimes(findings);
   }
-  const withRuntimes = (findings: Finding[]): NormalisedGateReports => ({
-    findings: capFindings(findings),
-    ...(testRuntimes ? { testRuntimes } : {}),
-  });
   if (artifacts.sarif) {
     const findings = sarifFindings(gate.id, parseSarifLog(artifacts.sarif));
     if (findings.length > 0) return withRuntimes(findings);
@@ -265,14 +282,16 @@ function isFinding(value: unknown): value is Finding {
 
 /** The worktree-relative report paths a gate declares, resolved against its cwd. */
 export function gateReportPaths(gate: GateConfig, cwd: string) {
+  const junit = gate.format?.junit
+    ? path.resolve(cwd, gate.format.junit)
+    : undefined;
   return {
-    junit: gate.format?.junit
-      ? path.resolve(cwd, gate.format.junit)
-      : undefined,
+    junit,
     ctrf: gate.format?.ctrf ? path.resolve(cwd, gate.format.ctrf) : undefined,
     sarif: gate.format?.sarif
       ? path.resolve(cwd, gate.format.sarif)
       : undefined,
+    conditions: junit ? `${junit}.conditions.json` : undefined,
   };
 }
 
@@ -342,6 +361,11 @@ export function readGateReports(cwd: string, gate: GateConfig): GateReports {
     const report = readGateReport(file, label);
     if (report.error) error ??= report.error;
     else if (report.text !== undefined) contents[kind] = report.text;
+  }
+  if (paths.conditions && fs.existsSync(paths.conditions)) {
+    const report = readGateReport(paths.conditions, "run conditions");
+    if (report.error) error ??= report.error;
+    else if (report.text !== undefined) contents.conditions = report.text;
   }
   return {
     contents,

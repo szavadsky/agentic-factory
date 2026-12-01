@@ -15,6 +15,10 @@ import {
 } from "../../src/harness/fake/index.js";
 import type { LiveAgents } from "../../src/harness/types.js";
 import { derive } from "../../src/kernel/derive.js";
+import {
+  partitionSteers,
+  prepareBoundary,
+} from "../../src/kernel/boundary-stage.js";
 import { scanInbox } from "../../src/kernel/mailbox.js";
 import { runSteerPm } from "../../src/kernel/pm.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
@@ -44,9 +48,12 @@ const S1 = "s1";
 const S1_TEXT = "keep alpha's interface small";
 const S2 = "s2";
 const S2_TEXT = "late beta change";
+const S3 = "s3";
+const S3_TEXT = "tighten the shared API";
 
 const S1_STEER = `---\nepic: alpha\n---\n\n${S1_TEXT}.\n`;
 const S2_STEER = `---\nepic: beta\n---\n\n${S2_TEXT}.\n`;
+const S3_STEER = `${S3_TEXT}.\n`;
 
 interface ScopeCtx {
   repo: ReturnType<typeof setupFlowRepo>["repo"];
@@ -259,7 +266,189 @@ function registerForeignClaimRefusal(): void {
   }, 60_000);
 }
 
+function registerSteerAttribution(): void {
+  it("delivers an unscoped steer to every attributed epic PM and queues each architect", async () => {
+    const ctx = await scopeCtx(false);
+    try {
+      await ctx.runtime.store.mailbox.publish(`${S3}.md`, S3_STEER);
+      // The register still names beta, but its plan has not been written yet.
+      fs.rmSync(path.join(ctx.runtime.store.goalDir, "epics/beta.md"));
+      const epicPmCalls: string[] = [];
+      ctx.harness.script(
+        (req, turnedCtx) => {
+          expect(pmScopeOf(req)).toBe("goal");
+          expect(req.prompt).toContain(S3_TEXT);
+          turnedCtx.writeOutcome(
+            outcome({
+              summary: "goal attributes the shared steer",
+              steerRoutes: [
+                { steer: S3, route: "architect", epics: ["beta", "alpha"] },
+              ],
+            }),
+          );
+          return fakeTurnResult(req);
+        },
+        {
+          when: (req) =>
+            pmScopeOf(req) === "goal" && req.prompt.includes(S3_TEXT),
+        },
+      );
+      for (const epic of ["alpha", "beta"]) {
+        ctx.harness.script(
+          (req, turnedCtx) => {
+            expect(pmScopeOf(req)).toBe(epic);
+            expect(req.prompt).toContain(S3_TEXT);
+            epicPmCalls.push(epic);
+            turnedCtx.writeOutcome(
+              outcome({
+                summary: `${epic} routes the shared steer`,
+                steerRoutes: [{ steer: S3, route: "architect" }],
+              }),
+            );
+            return fakeTurnResult(req);
+          },
+          {
+            when: (req) =>
+              pmScopeOf(req) === epic && req.prompt.includes(S3_TEXT),
+          },
+        );
+      }
+      const tasks = await ctx.runtime.store.listTasks();
+      await runSteerPm(ctx.runtime, {
+        iteration: 1,
+        state: derive(tasks, []),
+        tasks,
+        steers: [await steerFrom(ctx.runtime, S3)],
+        cwd: ctx.runtime.paths.goalCheckout,
+      });
+      expect(epicPmCalls.slice().sort()).toEqual(["alpha", "beta"]);
+      const routeRecords = (await ctx.runtime.store.listRecords()).filter(
+        (record) => record.step === "steer-routes",
+      );
+      expect(
+        routeRecords.map((record) => ({
+          steer: record.outcome?.steerRoutes?.[0]?.steer,
+          architect: record.architect,
+        })),
+      ).toEqual([
+        { steer: S3, architect: undefined },
+        { steer: S3, architect: "alpha" },
+        { steer: S3, architect: "beta" },
+      ]);
+      expect(routeRecords[0]?.outcome?.steerRoutes?.[0]?.epics).toEqual([
+        "beta",
+        "alpha",
+      ]);
+      const context = await prepareBoundary(ctx.runtime, {
+        relaunch: false,
+        iteration: 1,
+      });
+      await partitionSteers(context);
+      expect([...context.forEpicArchitect.keys()]).toEqual(["alpha", "beta"]);
+      for (const epic of ["alpha", "beta"]) {
+        expect(
+          context.forEpicArchitect.get(epic)?.map((steer) => steer.id),
+        ).toEqual([S3]);
+      }
+      expect(context.forArchitect).toEqual([]);
+    } finally {
+      cleanupFlowRepo(ctx.repo);
+    }
+  }, 60_000);
+
+  it("rejects an attribution to an unregistered epic", async () => {
+    const ctx = await scopeCtx(false);
+    try {
+      await ctx.runtime.store.mailbox.publish(`${S3}.md`, S3_STEER);
+      let goalPmCalls = 0;
+      const badAttribution: FakeTurnHandler = (req, turnedCtx) => {
+        expect(pmScopeOf(req)).toBe("goal");
+        expect(req.prompt).toContain(S3_TEXT);
+        goalPmCalls++;
+        turnedCtx.writeOutcome(
+          outcome({
+            summary: "goal attributes to an unregistered epic",
+            steerRoutes: [{ steer: S3, route: "architect", epics: ["nope"] }],
+          }),
+        );
+        return fakeTurnResult(req);
+      };
+      ctx.harness.script(badAttribution);
+      ctx.harness.script(badAttribution);
+      ctx.harness.script(
+        (req) => {
+          throw new Error(
+            `epic PM ${pmScopeOf(req)} answered an invalid attribution`,
+          );
+        },
+        {
+          when: (req) =>
+            pmScopeOf(req) === "alpha" || pmScopeOf(req) === "beta",
+        },
+      );
+      const tasks = await ctx.runtime.store.listTasks();
+      const run = await runSteerPm(ctx.runtime, {
+        iteration: 1,
+        state: derive(tasks, []),
+        tasks,
+        steers: [await steerFrom(ctx.runtime, S3)],
+        cwd: ctx.runtime.paths.goalCheckout,
+      });
+      expect(run.status).toBe("architect");
+      if (run.status !== "architect")
+        throw new Error("the invalid attribution was accepted");
+      expect(goalPmCalls).toBeGreaterThan(0);
+      expect(run.findings.join("\n")).toContain(S3);
+      expect(run.findings.join("\n")).toContain("nope");
+      expect(await routesOf(ctx)).toEqual([]);
+    } finally {
+      cleanupFlowRepo(ctx.repo);
+    }
+  }, 60_000);
+
+  it("rejects attribution from an epic PM", async () => {
+    const ctx = await scopeCtx(false);
+    try {
+      await ctx.runtime.store.mailbox.publish(
+        `${S3}.md`,
+        `---\nepic: alpha\n---\n\n${S3_TEXT}.\n`,
+      );
+      const epicAttribution: FakeTurnHandler = (req, turnedCtx) => {
+        expect(pmScopeOf(req)).toBe("alpha");
+        expect(req.prompt).toContain(S3_TEXT);
+        turnedCtx.writeOutcome(
+          outcome({
+            summary: "alpha tries to attribute the steer",
+            steerRoutes: [{ steer: S3, route: "architect", epics: ["beta"] }],
+          }),
+        );
+        return fakeTurnResult(req);
+      };
+      ctx.harness.script(epicAttribution);
+      ctx.harness.script(epicAttribution);
+      const tasks = await ctx.runtime.store.listTasks();
+      const run = await runSteerPm(ctx.runtime, {
+        iteration: 1,
+        state: derive(tasks, []),
+        tasks,
+        steers: [await steerFrom(ctx.runtime, S3)],
+        scope: { kind: "epic", epic: "alpha" },
+        cwd: ctx.runtime.paths.goalCheckout,
+      });
+      expect(run.status).toBe("architect");
+      if (run.status !== "architect")
+        throw new Error("the invalid attribution was accepted");
+      expect(run.findings.join("\n")).toContain(S3);
+      expect(run.findings.join("\n")).toContain("goal");
+      expect(await routesOf(ctx)).toEqual([]);
+    } finally {
+      cleanupFlowRepo(ctx.repo);
+    }
+  }, 60_000);
+}
+
 describe("epic steer scope at the live PM", () => {
   registerLiveSteerScope();
   registerForeignClaimRefusal();
+  registerSteerAttribution();
 });

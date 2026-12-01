@@ -2,8 +2,10 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import type { Caps } from "../../src/harness/types.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
+import { RESUME_FALLBACK_STEP } from "../../src/kernel/flow-context-sessions.js";
 import { task } from "./helpers.js";
 import { formatCause } from "../../src/kernel/cause.js";
 import {
@@ -15,6 +17,13 @@ import {
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
+
+/** A harness whose capability probe throws; its turns run as the fake's. */
+class ProbeFailsHarness extends FakeHarness {
+  override async caps(): Promise<Caps> {
+    throw new Error("capability probe unavailable");
+  }
+}
 
 function scriptFix(harness: FakeHarness): void {
   harness.script((req, ctx) => {
@@ -205,6 +214,70 @@ function registerFixRoundFollowUpModesPart4(): void {
         implement[1]!.session!.id,
         review[1]!.session!.id,
       ]);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+
+  it("different-model keepSession starts de novo with a record when the harness cannot switch models", async () => {
+    const { repo, goal } = setupFlowRepo({
+      process: followUpFlow({
+        mode: "different-model",
+        alias: "implementer-strong",
+        keepSession: true,
+      }),
+      aliases: strongAliases,
+    });
+    try {
+      const harness = new FakeHarness({
+        id: "fake",
+        caps: { resumeAcrossModels: false },
+      });
+      scriptFix(harness);
+      const runtime = await makeRuntime(repo, goal, { fake: harness });
+      await writeTask(runtime, task("task", { scope: ["task.txt"] }));
+      await runDispatch(runtime, { iteration: 1 });
+
+      expect(harness.calls[2]!.model.id).toBe("fake-strong");
+      expect(harness.calls[2]!.session).toBeUndefined();
+      const fallback = (await runtime.store.listRecords()).filter(
+        (r) => r.slug === "task" && r.step === RESUME_FALLBACK_STEP,
+      );
+      expect(fallback).toHaveLength(1);
+      const cause = formatCause(fallback[0]!.cause!);
+      expect(cause).toContain("fake-impl");
+      expect(cause).toContain("fake-strong");
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+
+  it("different-model keepSession starts de novo with a record when the capability probe throws", async () => {
+    const { repo, goal } = setupFlowRepo({
+      process: followUpFlow({
+        mode: "different-model",
+        alias: "implementer-strong",
+        keepSession: true,
+      }),
+      aliases: strongAliases,
+    });
+    try {
+      const harness = new ProbeFailsHarness({ id: "fake" });
+      scriptFix(harness);
+      const runtime = await makeRuntime(repo, goal, { fake: harness });
+      await writeTask(runtime, task("task", { scope: ["task.txt"] }));
+      await runDispatch(runtime, { iteration: 1 });
+
+      expect(harness.calls[2]!.model.id).toBe("fake-strong");
+      expect(harness.calls[2]!.session).toBeUndefined();
+      const fallback = (await runtime.store.listRecords()).filter(
+        (r) => r.slug === "task" && r.step === RESUME_FALLBACK_STEP,
+      );
+      const causes = fallback.map((r) => formatCause(r.cause!));
+      expect(causes).toHaveLength(2);
+      expect(
+        causes.every((c) => c.includes("capability probe unavailable")),
+      ).toBe(true);
     } finally {
       cleanupFlowRepo(repo);
     }

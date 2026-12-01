@@ -1,12 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import { Repo } from "../../src/core/git/repo.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
-import { frontClassTypesVar } from "../../src/kernel/front.js";
+import { frontClassTypesVar } from "../../src/kernel/front-type.js";
 import { loadPrompts } from "../../src/kernel/prompts.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type {
@@ -16,6 +15,7 @@ import type {
   RepoConfig,
   RunConfig,
 } from "../../src/kernel/types.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { TEST_ARCHITECTURE, TEST_BOUNDARY } from "./helpers.js";
 
 function runtimeFor(fake: FakeHarness, root: string): KernelRuntime {
@@ -50,12 +50,14 @@ const frontVars = {
       flow: "implement-review",
       kind: "development",
       schema: "outcome",
+      group: "g",
       useWhen: "work that lands after review",
     },
     trivial: {
       flow: "just-implement",
       kind: "development",
       schema: "outcome",
+      group: "g",
       useWhen: "a small fully understood change",
     },
   }),
@@ -73,6 +75,7 @@ const pmVars = {
   iteration: "1",
   epic: "",
   epic_scoped: "false",
+  epics_attributable: "false",
   intent_path: "/g/intent.md",
   plans: "- goal: /g/plan.md",
   plan_diff: "none",

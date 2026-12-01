@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { FIXTURE_PROCESS_DEFAULT } from "../helpers/fixture-process.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import { loadConfigs } from "../../src/kernel/config.js";
@@ -53,7 +54,9 @@ describe("prompt fragment overrides", () => {
       writeOverride(name, `custom-${name}-marker\n`);
     }
 
-    const configs = loadConfigs(root);
+    const configs = loadConfigs(root, {
+      processDefaultPath: FIXTURE_PROCESS_DEFAULT,
+    });
     const renders = new Map(
       dryRunPrompts(configs, root).map((render) => [render.name, render.text]),
     );
@@ -124,7 +127,11 @@ Findings:
 describe("pm-ladder modes", () => {
   it("renders each ladder mode with its escalation, retry and findings variables", () => {
     writeOverride("pm-ladder", LADDER_FIXTURE);
-    const prompts = loadPrompts(loadConfigs(root).process, root);
+    const prompts = loadPrompts(
+      loadConfigs(root, { processDefaultPath: FIXTURE_PROCESS_DEFAULT })
+        .process,
+      root,
+    );
     const target = sampleTarget();
 
     expect(

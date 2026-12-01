@@ -28,6 +28,7 @@ import {
 } from "./gates-signatures.js";
 import type { DeclaredGateRun, GateLoad } from "./gates-types.js";
 import { resolveGates } from "./infra.js";
+import type { TestRunConditions } from "./run-conditions-types.js";
 import { semaphoresFor } from "./semaphores.js";
 import type { GateConfig, KernelRuntime } from "./types.js";
 
@@ -111,6 +112,7 @@ function gateDetails(
   load: GateLoad,
   res?: ProcessResult,
   testRuntimes?: Record<string, number>,
+  testRunConditions?: TestRunConditions,
 ): Record<string, unknown> {
   const details: Record<string, unknown> = {
     roots: [cwd],
@@ -125,6 +127,7 @@ function gateDetails(
   }
   if (findings.length > 0) details.findings = findings;
   if (testRuntimes) details.testRuntimes = testRuntimes;
+  if (testRunConditions) details.testRunConditions = testRunConditions;
   if (reportError) details.error = reportError;
   return details;
 }
@@ -143,6 +146,8 @@ export async function runDeclaredGate(
   const names = gate.semaphores ?? [];
   const release = await semaphores?.acquire(names, signal);
   try {
+    // A grant can land in the abort's tick; spawning now would outlive the reap.
+    if (signal?.aborted) throw new AcquireAborted();
     const env = gateCpusEnv(names, semaphores);
     return await runGateUnheld(cwd, gate, env);
   } finally {
@@ -188,6 +193,9 @@ async function runGateUnheld(
     ...(extraEnv ?? {}),
     ...(paths.junit ? { FACTORY_JUNIT_PATH: paths.junit } : {}),
     ...(flakePath ? { FACTORY_FLAKE_PATH: flakePath } : {}),
+    ...(paths.conditions
+      ? { FACTORY_RUN_CONDITIONS_PATH: paths.conditions }
+      : {}),
   };
   const { result: res, load } = await runGateCommand(
     cwd,
@@ -200,6 +208,7 @@ async function runGateUnheld(
   const capped = capGateOutput(`${res.stdout}\n${res.stderr}`, [cwd]);
   let findings: Finding[] = [];
   let testRuntimes: Record<string, number> | undefined;
+  let testRunConditions: TestRunConditions | undefined;
   let reportError = reports.error;
   const { flaky, error: flakeError } = readFlakes(flakePath);
   reportError ??= flakeError;
@@ -216,6 +225,7 @@ async function runGateUnheld(
       );
       findings = normalised.findings;
       testRuntimes = normalised.testRuntimes;
+      testRunConditions = normalised.testRunConditions;
     } catch (error) {
       reportError = error instanceof Error ? error.message : String(error);
     }
@@ -256,6 +266,7 @@ async function runGateUnheld(
         load,
         res,
         testRuntimes,
+        testRunConditions,
       ),
     },
   };

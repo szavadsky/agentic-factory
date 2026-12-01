@@ -25,7 +25,7 @@ import type {
 } from "../types.js";
 import { integrationHead, taskBranchName } from "../worktree.js";
 import { isFrozenStatus } from "./reconcile.js";
-import { scopeEpic } from "./scope.js";
+import { registeredEpicNames, scopeEpic } from "./scope.js";
 import type { PlanSnapshot, PmMandate, PmScope } from "./types.js";
 import { amendsUsed } from "./validation.js";
 
@@ -66,6 +66,11 @@ export function pmTurnVars(
     iteration: String(opts.iteration),
     epic: scopeEpic(opts.scope ?? { kind: "goal" }) ?? "",
     epic_scoped: scopeEpic(opts.scope ?? { kind: "goal" }) ? "true" : "false",
+    epics_attributable:
+      scopeEpic(opts.scope ?? { kind: "goal" }) === undefined &&
+      registeredEpicNames(runtime).size > 0
+        ? "true"
+        : "false",
     intent_path: runtime.store.pathOf({ area: "goal", rel: "intent.md" }),
     plans: input.planList,
     plan_diff: input.planDiff ?? "none",

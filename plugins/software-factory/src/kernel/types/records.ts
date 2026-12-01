@@ -1,6 +1,7 @@
 /** Step records, artifact references and the stores that read them. */
 
 import type { CheckResult } from "../../core/checks/types.js";
+import type { SpawnRef } from "../record-types.js";
 import type {
   ModelRef,
   ServedUsage,
@@ -124,6 +125,8 @@ export interface StepRecord {
   packBytes?: number;
   /** Raw stream transcript in the session store, when the harness keeps one. */
   transcript?: string;
+  /** Child agents this step's session spawned: registry order, then transcript-only children by name. */
+  spawns?: SpawnRef[];
   /** Tree of the resulting worktree, the per-step no-progress component. */
   tree?: string;
   /** base-advance only: the integration head's tree at the advance. */
@@ -222,6 +225,8 @@ export interface RecordEnd {
   promptBytes?: number;
   packBytes?: number;
   transcript?: string;
+  /** Child agents the step's session spawned: registry order, then transcript-only children by name. */
+  spawns?: SpawnRef[];
   attempts?: TurnAttempt[];
   /** Per-model split of a turn whose harness resolved its model natively. */
   served?: ServedUsage[];
@@ -390,7 +395,6 @@ export type IterationFile =
   | "summary.md"
   | "digest.md"
   | "assessment.md"
-  | "intent-status.json"
   | "metrics.yaml"
   | "plan-bullets.json";
 

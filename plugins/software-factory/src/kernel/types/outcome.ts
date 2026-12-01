@@ -57,6 +57,13 @@ export const steerRouteEntrySchema = z.object({
   route: steerRouteSchema,
   /** The PM's answer for a `task` steer; absent for every other route. */
   answer: z.string().optional(),
+  epics: z
+    .array(z.string().min(1))
+    .min(1)
+    .optional()
+    .describe(
+      "goal PM steer turns at hierarchy depth 2 only, the active epics that own the steer; the kernel runs each epic's PM and queues the steer for its architect",
+    ),
 });
 
 /**
@@ -202,6 +209,14 @@ export const planReviewMarkSchema = z.object({
 });
 export type PlanReviewMark = z.infer<typeof planReviewMarkSchema>;
 
+/**
+ * The adversarial review steps a flow may run before the architect. An
+ * answer names its review's step id, so two reviews can both number their
+ * findings from 1.
+ */
+export const REVIEW_STEP_IDS = ["statusreview", "codebasereview"] as const;
+export type ReviewStepId = (typeof REVIEW_STEP_IDS)[number];
+
 /** Categories of goal-branch CI/CD problems a dev turn can raise. */
 export const cicdConcernKindSchema = z.preprocess(
   (val) => (val === "too slow" || val === "slow" ? "too-slow" : val),
@@ -238,10 +253,14 @@ export const devPipelineOutcomeSchema = z.enum(DEV_PIPELINE_OUTCOMES);
 export type DevPipelineOutcome = z.infer<typeof devPipelineOutcomeSchema>;
 
 /**
- * One architect adjudication of an adversarial status-review finding: the
- * finding's 1-based number, whether it stands, and the evidence that decides it.
+ * One architect adjudication of an adversarial review finding: the review step
+ * that made it, the finding's 1-based number within that review, whether it
+ * stands, and the evidence that decides it.
  */
 const statusReviewAnswerSchema = z.object({
+  review: z
+    .enum(REVIEW_STEP_IDS)
+    .describe("the review step that made the finding"),
   finding: z.number().int().positive(),
   adjudication: z
     .enum(["upheld", "dismissed"])
@@ -256,7 +275,10 @@ export const planReviewFindingSchema = z.object({
   planLine: z.string().min(1).describe("the plan line or bullet it concerns"),
   finding: z.string().min(1).describe("what fails and what would satisfy it"),
 });
-export type PlanReviewFinding = z.infer<typeof planReviewFindingSchema>;
+export type PlanReviewFinding = z.infer<typeof planReviewFindingSchema> & {
+  /** The architect-flow step that raised it; set by the kernel, never by the agent. */
+  source?: string;
+};
 
 /**
  * A plan review's findings: technical concerns first, then plan-and-dependency
@@ -279,24 +301,6 @@ export const planReviewOutcomeSchema = z.object({
 });
 export type PlanReviewOutcome = z.infer<typeof planReviewOutcomeSchema>;
 
-/**
- * One intent section's status in the architect's summary: what works, what
- * is not built yet, or where the owner meets friction.
- */
-export const intentStatusEntrySchema = z.object({
-  // The parser accepts a pre-slug entry (`section` only) so historical records
-  // stay valid; `intentStatusSlugFindings` reports a missing slug on new outcomes.
-  slug: z
-    .string()
-    .min(1)
-    .optional()
-    .describe("intent slug from a [[Slug]] annotation"),
-  section: z.string().min(1).optional().describe("intent section heading"),
-  status: z.enum(["works", "not-built", "friction"]),
-  note: z.string().optional().describe("short evidence or friction detail"),
-});
-export type IntentStatusEntry = z.infer<typeof intentStatusEntrySchema>;
-
 /** The only agent ↔ script surface; one schema for every step. Field
  * descriptions render into the outcome prompt skeleton, so they are the
  * prompt-facing wording; comments below keep kernel-only behavior. */
@@ -308,12 +312,6 @@ export const outcomeSchema = z.object({
     .string()
     .describe(
       "what is achieved: what changed or what was found, with the evidence that shows it",
-    ),
-  intentStatus: z
-    .array(intentStatusEntrySchema)
-    .optional()
-    .describe(
-      "architect step only: one entry per intent section — works, not built or friction — which the kernel writes to the dashboard's intent status",
     ),
   concerns: z
     .array(concernSchema)
@@ -402,7 +400,7 @@ export const outcomeSchema = z.object({
     .array(statusReviewAnswerSchema)
     .optional()
     .describe(
-      "architect step only: one adjudication per adversarial status-review finding",
+      "architect step only: one adjudication per numbered finding of each adversarial review, keyed by review step id and finding number",
     ),
   cicdConcern: cicdConcernSchema
     .optional()

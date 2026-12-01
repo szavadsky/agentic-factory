@@ -3,7 +3,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { loadConfigs } from "../src/kernel/config.js";
-import { FRONT_TRIVIAL_FLOW, frontClassTypesVar } from "../src/kernel/front.js";
+import {
+  FRONT_TRIVIAL_FLOW,
+  frontClassTypesVar,
+} from "../src/kernel/front-type.js";
 import { outcomeExampleVar } from "../src/kernel/outcome-example.js";
 import { packPreparerOutcomeSchema } from "../src/kernel/pack-prep.js";
 import { dryRunPrompts } from "../src/kernel/prompt-dry-run.js";
@@ -14,30 +17,69 @@ import { makeTmp } from "./helpers/tmp.js";
 import { TEST_BOUNDARY } from "./kernel/helpers.js";
 
 describe("prompts: config names", () => {
-  it("lists task types in config order with what each supplies", () => {
+  it("renders one block per group in group order, each type under its own group", () => {
     expect(
-      taskTypesVar({
-        development: {
-          flow: "implement-review",
-          kind: "development",
-          schema: "outcome",
-          useWhen: "work that lands after review",
+      taskTypesVar(
+        {
+          spike: {
+            flow: "spike",
+            kind: "spike",
+            schema: "outcome",
+            group: "knowledge",
+            useWhen: "a question only evidence answers",
+          },
+          development: {
+            flow: "implement-review",
+            kind: "development",
+            schema: "outcome",
+            group: "delivery",
+            useWhen: "work that lands after review",
+          },
+          trivial: {
+            flow: "just-implement",
+            kind: "development",
+            schema: "outcome",
+            group: "delivery",
+            useWhen: "a small fully understood change",
+          },
         },
-        spike: {
-          flow: "spike",
-          kind: "spike",
-          schema: "outcome",
-          useWhen: "a question only evidence answers",
+        {
+          delivery: { useWhen: "the work merges" },
+          knowledge: { useWhen: "a decision needs a finding" },
         },
-      }),
+      ),
     ).toBe(
-      "development (flow: implement-review, kind: development, schema: outcome, use when: work that lands after review), spike (flow: spike, kind: spike, schema: outcome, use when: a question only evidence answers)",
+      [
+        "delivery — issue when: the work merges",
+        "- development (flow: implement-review, kind: development, schema: outcome, use when: work that lands after review)",
+        "- trivial (flow: just-implement, kind: development, schema: outcome, use when: a small fully understood change)",
+        "",
+        "knowledge — issue when: a decision needs a finding",
+        "- spike (flow: spike, kind: spike, schema: outcome, use when: a question only evidence answers)",
+      ].join("\n"),
     );
   });
 
+  it("refuses a type whose group is not declared", () => {
+    expect(() =>
+      taskTypesVar(
+        {
+          spike: {
+            flow: "spike",
+            kind: "spike",
+            schema: "outcome",
+            group: "ghost",
+            useWhen: "a question only evidence answers",
+          },
+        },
+        { knowledge: { useWhen: "a decision needs a finding" } },
+      ),
+    ).toThrow('task type "spike" names group "ghost"');
+  });
+
   it("renders an empty task type list as none", () => {
-    expect(taskTypesVar({})).toBe("none");
-    expect(taskTypesVar(undefined)).toBe("none");
+    expect(taskTypesVar({}, {})).toBe("none");
+    expect(taskTypesVar(undefined, undefined)).toBe("none");
   });
 
   it("lists run-config aliases in config order", () => {
@@ -53,38 +95,48 @@ describe("prompts: config names", () => {
   registerFrontClassTypes();
 });
 
+const GROUPS = { g: { useWhen: "any" } };
+
 /** A type's marker flags are part of the catalog planners read. */
 function registerTypeFlags(): void {
   it("marks a nogit type in the rendered catalog", () => {
     expect(
-      taskTypesVar({
-        "fact-finder": {
-          flow: "fact-find",
-          kind: "spike",
-          schema: "outcome",
-          nogit: true,
-          useWhen: "research a library",
+      taskTypesVar(
+        {
+          "fact-finder": {
+            flow: "fact-find",
+            kind: "spike",
+            schema: "outcome",
+            group: "g",
+            nogit: true,
+            useWhen: "research a library",
+          },
         },
-      }),
+        GROUPS,
+      ),
     ).toBe(
-      "fact-finder (flow: fact-find, kind: spike, schema: outcome, nogit: true, use when: research a library)",
+      "g — issue when: any\n- fact-finder (flow: fact-find, kind: spike, schema: outcome, nogit: true, use when: research a library)",
     );
   });
 
   it("marks a promote type in the rendered catalog", () => {
     expect(
-      taskTypesVar({
-        promote: {
-          flow: "spike",
-          kind: "spike",
-          schema: "outcome",
-          nogit: true,
-          promote: true,
-          useWhen: "a build must be promoted",
+      taskTypesVar(
+        {
+          promote: {
+            flow: "spike",
+            kind: "spike",
+            schema: "outcome",
+            group: "g",
+            nogit: true,
+            promote: true,
+            useWhen: "a build must be promoted",
+          },
         },
-      }),
+        GROUPS,
+      ),
     ).toBe(
-      "promote (flow: spike, kind: spike, schema: outcome, nogit: true, promote: true, use when: a build must be promoted)",
+      "g — issue when: any\n- promote (flow: spike, kind: spike, schema: outcome, nogit: true, promote: true, use when: a build must be promoted)",
     );
   });
 }
@@ -97,24 +149,28 @@ function registerFrontClassTypes(): void {
           flow: "feature",
           kind: "development",
           schema: "outcome",
+          group: "g",
           useWhen: "a repo's own delivery shape",
         },
         development: {
           flow: "implement-review",
           kind: "development",
           schema: "outcome",
+          group: "g",
           useWhen: "work that lands after review",
         },
         trivial: {
           flow: FRONT_TRIVIAL_FLOW,
           kind: "development",
           schema: "outcome",
+          group: "g",
           useWhen: "a small fully understood change",
         },
         spike: {
           flow: "spike",
           kind: "spike",
           schema: "outcome",
+          group: "g",
           useWhen: "a question only evidence answers",
         },
       }),
@@ -129,6 +185,7 @@ function registerFrontClassTypes(): void {
           flow: FRONT_TRIVIAL_FLOW,
           kind: "development",
           schema: "outcome",
+          group: "g",
           useWhen: "a small fully understood change",
         },
       }),
@@ -142,7 +199,7 @@ describe("prompts: configured use-when", () => {
     fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
     fs.writeFileSync(
       path.join(root, ".factory/process.yaml"),
-      "taskTypes:\n  development:\n    flow: implement-review\n    kind: development\n    schema: outcome\n    useWhen: touches the billing ledger\n",
+      "taskTypes:\n  development:\n    flow: implement-review\n    kind: development\n    schema: outcome\n    group: delivery\n    useWhen: touches the billing ledger\n",
     );
     try {
       const renders = new Map(
@@ -152,7 +209,7 @@ describe("prompts: configured use-when", () => {
         ]),
       );
       const configured =
-        "development (flow: implement-review, kind: development, schema: outcome, use when: touches the billing ledger)";
+        "- development (flow: implement-review, kind: development, schema: outcome, use when: touches the billing ledger)";
       for (const name of ["architect", "pm", "plan-checker"]) {
         expect(
           renders.get(name),
@@ -174,14 +231,14 @@ describe("prompts: configured use-when", () => {
           render.text,
         ]),
       );
-      const expected = `noqa (flow: noqa, kind: development, schema: outcome, use when: ${configs.process.taskTypes.noqa!.useWhen})`;
+      const expected = `- noqa (flow: noqa, kind: development, schema: outcome, use when: ${configs.process.taskTypes.noqa!.useWhen})`;
       for (const name of ["architect", "pm", "plan-checker", "front"]) {
         expect(
           renders.get(name),
           `dry-run has no render for ${name}`,
         ).toContain(expected);
       }
-      expect(renders.get("front")).toContain("`noqa`");
+      expect(renders.get("front-type")).toContain("`noqa`");
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -199,12 +256,14 @@ function promptsSchemaDefaultsPart1() {
       flow: "implement-review",
       kind: "development" as const,
       schema: "outcome",
+      group: "g",
       useWhen: "work that lands after review",
     },
     spike: {
       flow: "spike",
       kind: "spike" as const,
       schema: "outcome",
+      group: "g",
       useWhen: "a question only evidence answers",
     },
   };
@@ -217,9 +276,10 @@ function promptsSchemaDefaultsPart1() {
       {
         flows: {},
         taskTypes,
+        taskTypeGroups: { g: { useWhen: "any work" } },
         boundary: TEST_BOUNDARY,
         reminders: 1,
-      } as ProcessConfig,
+      } as unknown as ProcessConfig,
       os.tmpdir(),
       { aliases },
     );
@@ -249,7 +309,7 @@ function promptsSchemaDefaultsPart2(
       "type: one of the configured task types; it supplies flow, kind and schema",
     );
     expect(rendered).toContain(
-      "Configured task types: development (flow: implement-review, kind: development, schema: outcome, use when: work that lands after review), spike (flow: spike, kind: spike, schema: outcome, use when: a question only evidence answers).",
+      "g — issue when: any work\n- development (flow: implement-review, kind: development, schema: outcome, use when: work that lands after review)\n- spike (flow: spike, kind: spike, schema: outcome, use when: a question only evidence answers)",
     );
     expect(rendered).toContain("Configured tiers: escalation.");
     expect(rendered).not.toContain("{{");
@@ -263,7 +323,16 @@ function promptsSchemaDefaultsPart2(
         "task_frontmatter",
         "task_types",
         "tiers",
+      ]),
+    );
+    expect(lib.placeholders("front")).not.toContain("class_types");
+    expect(lib.placeholders("front-type")).toEqual(
+      expect.arrayContaining([
         "class_types",
+        "task_frontmatter",
+        "task_types",
+        "tiers",
+        "outcome_schema",
       ]),
     );
     expect(lib.placeholders("pm")).toEqual(
