@@ -3,7 +3,7 @@
   "ignoreExportsUsedInFile": true,
   "ignore": ["vendor/**"],
   "ignoreDependencies": ["turbo"],
-  "ignoreBinaries": ["tool-w", "tool-x", "tool-y", "tool-z"],
+  "ignoreBinaries": ["tool-w", "tool-x", "tool-y", "tool-z", "gw"],
   "entry": [
     "scripts/run-tests-cached.ts",
     "scripts/promote.ts",

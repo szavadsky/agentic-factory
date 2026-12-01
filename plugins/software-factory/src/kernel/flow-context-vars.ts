@@ -50,6 +50,7 @@ import type {
   StepRecord,
   TaskFile,
   TaskState,
+  TaskTreeRepo,
 } from "./types.js";
 
 interface Handoff {
@@ -143,13 +144,14 @@ function commonVars(
   round: number,
   handoff: Handoff,
   state?: TaskState,
+  repos?: readonly Pick<TaskTreeRepo, "repoRoot" | "path">[],
 ): Record<string, string> {
   const { checks } = handoff;
   return {
     task_path: runtime.store.tasks.path(task.slug),
     cleanliness_revision: state?.cleanlinessRevision ? "true" : "false",
     worktree,
-    worktrees: repoWorktreesText(runtime, task.slug),
+    worktrees: repoWorktreesText(runtime, task.slug, repos),
     // Spike, research and PoC turns deliver knowledge, not a cross-repo
     // change, so they never read the multirepo cwd note.
     multirepo_note:
@@ -208,6 +210,7 @@ export function promptVars(
   flow: FlowDefinition,
   state?: TaskState,
   stepId?: string,
+  repos?: readonly Pick<TaskTreeRepo, "repoRoot" | "path">[],
 ): Record<string, string> {
   const handoff = readHandoff(
     records,
@@ -250,6 +253,7 @@ export function promptVars(
       promptRound(flow, stepId, round, state),
       handoff,
       state,
+      repos,
     ),
     slow_gates: slowGatesText(runtime),
     prior_findings: priorFindings(qaStep, acceptance, review),

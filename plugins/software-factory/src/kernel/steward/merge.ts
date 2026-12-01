@@ -18,6 +18,7 @@ import type {
   TaskFile,
   TaskState,
 } from "../types.js";
+import type { EnsuredWorktree } from "../worktree.js";
 import {
   containmentSnapshot,
   containmentViolation,
@@ -25,7 +26,6 @@ import {
   headSha,
   integrationHead,
 } from "../worktree.js";
-import type { EnsuredWorktree } from "../worktree.js";
 import type {
   MergeAttempt,
   StewardAttempt,
@@ -333,6 +333,7 @@ async function runStewardTurn(
     head,
     conflicts,
     records,
+    ensured.repos,
     candidate.gateLogPath,
   );
   const contained = await containmentSnapshot(runtime, ensured.path);

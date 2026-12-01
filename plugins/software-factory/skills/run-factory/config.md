@@ -97,9 +97,11 @@ parkRoutes:                                    # optional; the PM stall turn's p
 - `gitBackEnd` selects the project layout by backend name. Absent or `git` is
   the single repository the config was loaded from. `{ name: repo-xml, layout:
   <repo-relative path> }` reads a repo XML file (the `manifest`/`remote`/
-  `default`/`project` subset); projects are checkouts beside the manifest repo
-  and each gets the goal's `factory/<goal>` branch, while goal artifacts stay
-  in the manifest repo. The manifest repo must list itself as a project.
+  `default`/`project` subset); projects are checkouts beside the manifest
+  repo; the manifest repo's goal checkout is on `factory/<goal>`, and landing
+  advances that same-named integration ref in each changed project, while goal
+  artifacts stay in the manifest repo. The manifest repo must list itself as a
+  project.
   A task gets one worktree per project under
   `<worktreeRoot>/<goal>-tasks/<slug>/`, each project's worktree named by its
   repository id, and its gates run once in that combined parent. Prompts name

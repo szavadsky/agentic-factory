@@ -29,8 +29,8 @@ import {
   settleMergeTurn,
   unresolvedResolve,
 } from "./merge-conflict.js";
-import { taskOutcomeSchema } from "./outcome-schemas.js";
 import { stepExpectation } from "./outcome.js";
+import { taskOutcomeSchema } from "./outcome-schemas.js";
 import { isDecideStep, isLastDecideCall } from "./pending-signal.js";
 import { qaOutcomeSchema } from "./qa.js";
 import {
@@ -62,6 +62,7 @@ export async function buildVars(run: StepRun): Promise<void> {
     flow,
     state,
     step.id,
+    ensured.repos,
   );
   if (run.resolve) {
     Object.assign(
@@ -73,6 +74,7 @@ export async function buildVars(run: StepRun): Promise<void> {
         run.resolve.head,
         run.resolve.conflicts,
         run.records,
+        ensured.repos,
       ),
     );
   }

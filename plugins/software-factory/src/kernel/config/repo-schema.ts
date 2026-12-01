@@ -92,7 +92,7 @@ const parkRouteSchema = z
   .strict();
 
 /** The backend names `gitBackEnd.name` accepts; the registry implements each. */
-export const gitBackEndNames = ["repo-xml"] as const;
+export const gitBackEndNames = ["repo-xml", "grove"] as const;
 
 /** `.factory/repo.yaml` — the tracked layer: branches, paths, gates. */
 export const repoConfigSchema = z

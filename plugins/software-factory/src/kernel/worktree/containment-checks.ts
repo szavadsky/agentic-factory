@@ -30,9 +30,8 @@ import {
   integrationBreaches,
   outsideBreaches,
   repoCheckoutStates,
-  repoRootForWorktree,
   repoRootStates,
-  taskWorktreeSet,
+  taskWorktreeRepos,
 } from "./containment-repos.js";
 import { taskSlugForWorktree } from "./names.js";
 
@@ -64,13 +63,14 @@ export async function containmentSnapshot(
   const artifacts = boundary
     ? new Map<string, string>()
     : artifactState(runtime.paths.goalDir, stopIgnoreSet(runtime));
-  const worktreePaths = taskWorktreeSet(runtime, taskWorktree);
+  const worktreeRepos = await taskWorktreeRepos(runtime, taskWorktree);
+  const worktreePaths = worktreeRepos.map((repo) => repo.path);
   const worktrees: RepoWorktreeState[] = [];
-  for (const worktree of worktreePaths) {
+  for (const repo of worktreeRepos) {
     worktrees.push({
-      repoRoot: repoRootForWorktree(runtime, worktree),
-      path: worktree,
-      ...(await worktreeState(worktree)),
+      repoRoot: repo.repoRoot,
+      path: repo.path,
+      ...(await worktreeState(repo.path)),
     });
   }
   const primaryWorktree =
