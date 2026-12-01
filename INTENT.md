@@ -408,12 +408,14 @@ flowchart TD
 - [[WorkspaceCleanlinessHeuristic]] Cleanliness: a heuristic check for the unusual — large files, new file extensions, temp files/model weights/huge outputs — an extra check for an agent that forgot `.gitignore` while mechanical commits are allowed. On a hit the author gets a follow-up prompt: clean up, change `.gitignore`, or write an explicit `.yaml` with the file list (override). Not a constraint by script: no loop; the agent may clean up or override. Tasks have no file scope (no `task.scope` file list or fence). Prefer OSS; where nothing exists, something simple. Prompt reminder to clean scaffolds; `.gitignore` is the hard floor.
 - [[WorkOnTip]] All tasks are merged to the feature branch; the KERNEL merges the feature branch into task branches frequently, at least between agentic turns. On conflict, the relevant dev (no alternate, reusing the **COMPACTED** context) gets an extra turn to repair.
 - [[IdempotentWorktreeCleanup]] Idempotently clean up all worktrees created by the kernel: at every launch and at goal end, remove worktrees of merged/cancelled tasks and finished spikes; parked/unmerged tasks keep their worktree.
-- [[MultiRepoProjects]] The repo config may list several repos, through an existing manifest format and library (e.g. Google `repo` XML or git submodules; no own format, minimal own code). Then:
+- [[MultiRepoProjects]] The factory support working with both single repo projec (plain git backend) and one of multirepo backends (part of repo config: gitBackEnd)
     - each repo gets its own goal branch `factory/<goal>`;
     - a task gets one worktree per repo, or one copy-on-write copy of the whole tree where the OS supports it (reflink, overlayfs/bwrap overlay);
     - gates run on the combined tree;
     - a task lands in every repo it changed or in none (merge all, gate, then advance all refs; roll back on failure);
-    - prompts and schemas name repos only through templates.
+    - If multirepo mode is selected, a "backend native" config of layout is referenced in config
+    - Choose a suitable cli backend that enables all operations needed for factory atomically. Examples - not limiting (research, PoC, install locally, select) https://github.com/wazootech/workspace-cli  https://github.com/nicksenap/grove https://github.com/gileze33/multree select based both on funtionality, easiness of our implementation, level of maintaince/reputation. DIY is option (at the end of the day, we have few operations), but a good third party library is always better then DIY
+    - [[MultiRepoProjectsIfPrompt]]  In multirepo mode (if based on config in template prompt creation) relevant agents (developers, architects, stewards, PM, no research/PoC) get in theier prompt "cwd is multirepo checkout supported by XYZ backend see <link to short md> for details"
 
 ### Sandbox and OS
 
@@ -466,6 +468,7 @@ flowchart TD
 - [[SelfBuildArchitectFlowRotation]] Rotate between architect flows: one where the architect owns overall status, and one where separate dedicated agents (still architect-level) adversarially review the status and the codebase, and the architect takes their review as input and adjudicates.
 - [[ctxOnly:AllFlowsAreConfigurable]] The flows above are the default config and what we believe works for scalable software development. Different situations may require extra flows, e.g. specialized requirement-traceability flows, gherkin test plan development, etc.
 - [[ArchitectPMPromptTemplatedByFlow]] Options to incorporate tasks of a certain kind into development flows are NOT hardcoded in the PM, architect, or architect-review prompts. They are templated: config specifies grouping and "when to issue", and the template engine creates the prompts.
+- [[MultiRepoProjectsDogFeed]] During bootstapping launches, operator alters single repo and multirepo (adding few dummy repos to local checkout)
 
 ## Mechanics
 
