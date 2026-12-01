@@ -1,0 +1,286 @@
+import { describe, expect, it } from "bun:test";
+import fs from "node:fs";
+import path from "node:path";
+import {
+  FakeHarness,
+  type FakeTurnHandler,
+  fakeTurnResult,
+} from "../../src/harness/fake/index.js";
+import { formatCause, makeCause } from "../../src/kernel/cause.js";
+import { contextPackRelPath } from "../../src/kernel/context-pack.js";
+import { derive } from "../../src/kernel/derive.js";
+import {
+  recordedEpicDrains,
+  recordEpicDrains,
+} from "../../src/kernel/epic-drain-roster.js";
+import { prepareIteration } from "../../src/kernel/launch-phases.js";
+import type { GoalRun } from "../../src/kernel/launch-run.js";
+import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { appendPark, scriptMeta } from "../../src/kernel/record.js";
+import { RESUME_STEP } from "../../src/kernel/resume.js";
+import { createDrainController } from "../../src/kernel/signals.js";
+import type { KernelRuntime, Outcome } from "../../src/kernel/types.js";
+import {
+  cleanup,
+  launch,
+  makeGoal,
+  outcome,
+  storeOf,
+  writeTask,
+} from "./e2e-helpers.js";
+import { ALPHA_PLAN, GOAL_PLAN, epicTask } from "./saga-helpers.js";
+import {
+  cleanupFlowRepo,
+  makeRuntime,
+  setupFlowRepo,
+  whenTurn,
+} from "./s2-helpers.js";
+
+const FLAG_ON = { hierarchy: { depth: 2, allowParallelArchitectFlows: true } };
+const FLAG_ON_YAML =
+  "hierarchy:\n  depth: 2\n  allowParallelArchitectFlows: true\n";
+
+const BRANCH_OUTCOME: Outcome = {
+  status: "done",
+  summary: "integration checkout on factory-v3",
+  concerns: [],
+  forward: [],
+};
+
+function writePlans(goalDir: string): void {
+  fs.mkdirSync(path.join(goalDir, "epics"), { recursive: true });
+  fs.writeFileSync(path.join(goalDir, "plan.md"), GOAL_PLAN, "utf8");
+  fs.writeFileSync(path.join(goalDir, "epics/alpha.md"), ALPHA_PLAN, "utf8");
+}
+
+/**
+ * The epic checker's turn only: the goal check reads every plan's text, so
+ * beta's registered path keeps the two prompts apart.
+ */
+function isAlphaCheck(req: Parameters<FakeTurnHandler>[0]): boolean {
+  return (
+    whenTurn({ step: PLAN_CHECK_STEP })(req) &&
+    req.prompt.includes("epics/alpha.md") &&
+    !req.prompt.includes("epics/beta.md")
+  );
+}
+
+/** Alpha's status-only checker drains the epic: it finds alpha.build missing. */
+const alphaCheck: FakeTurnHandler = (req, ctx) => {
+  ctx.writeOutcome(
+    outcome({
+      summary: "alpha checked",
+      planCheck: {
+        verdict: "architect",
+        evidence: [
+          { item: "alpha.build", status: "missing", evidence: "alpha gap" },
+        ],
+        followUps: [],
+      },
+    }),
+  );
+  return fakeTurnResult(req);
+};
+
+/** The first launch's boundary and epic consults, ending iteration 1 drained. */
+function scriptDrainedLaunch(goalDir: string, harness: FakeHarness): void {
+  harness.script(
+    (req, ctx) => {
+      fs.appendFileSync(path.join(goalDir, "plan.md"), "\n## next\n", "utf8");
+      ctx.writeOutcome(outcome({ summary: "consulted", decision: "continue" }));
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ step: "architect" }), fallback: true },
+  );
+  harness.script(alphaCheck, { when: isAlphaCheck });
+  harness.script(
+    (req, ctx) => {
+      const epic = /- epic: `([^`]+)`/.exec(req.prompt)?.[1];
+      if (epic !== undefined)
+        fs.appendFileSync(
+          path.join(goalDir, `epics/${epic}.md`),
+          "\n## next\n",
+          "utf8",
+        );
+      ctx.writeOutcome(
+        outcome({ summary: "epic consulted", decision: "continue" }),
+      );
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ step: "subarchitect" }), fallback: true },
+  );
+  for (const step of ["pm", "subarchitecthost"]) {
+    harness.script(
+      (req, ctx) => {
+        ctx.writeOutcome(outcome({ summary: `${step} has nothing to add` }));
+        return fakeTurnResult(req);
+      },
+      { when: whenTurn({ step }), fallback: true },
+    );
+  }
+}
+
+/** A fresh GoalRun as a relaunch builds it: no in-memory drain handoff. */
+function relaunchRun(runtime: KernelRuntime): GoalRun {
+  return {
+    runtime,
+    signals: createDrainController(),
+    store: runtime.store,
+    relaunch: true,
+    iterations: 0,
+    loopIndex: 0,
+    parallelConsults: 0,
+    resumeForcedOff: false,
+    launchStartedAt: Date.now(),
+    launchSeqAfter: 0,
+    recoveredRecords: 0,
+  };
+}
+
+async function stateOfRuntime(runtime: KernelRuntime) {
+  return derive(
+    await runtime.store.listTasks(),
+    await runtime.store.listRecords(),
+    runtime.configs.process.flows,
+  );
+}
+
+describe("drained-epic roster across a resume", () => {
+  it("names the iteration before the resumed front phase in its boundary pack", async () => {
+    const goal = makeGoal({ processYaml: FLAG_ON_YAML });
+    try {
+      writePlans(goal.goalDir);
+      writeTask(goal.goalDir, epicTask("alpha.build", "alpha", "alpha.txt"));
+      const first = new FakeHarness({ id: "fake" });
+      const firstRuntime = await makeRuntime(goal.repo, "demo", {
+        fake: first,
+      });
+      // The parked task keeps dispatch from starting it, so the epic checker's
+      // architect verdict is what ends iteration 1 drained.
+      await appendPark(
+        firstRuntime.store,
+        { iteration: 0, slug: "alpha.build", round: 1, revision: 0 },
+        makeCause("failed", "parked for the test"),
+      );
+      scriptDrainedLaunch(goal.goalDir, first);
+      await launch(goal.repo, first, 1);
+
+      const drained = recordedEpicDrains(await storeOf(goal).listRecords(), 1);
+      expect(drained.map(({ epic }) => epic)).toEqual(["alpha"]);
+      const cause = formatCause(drained[0]!.cause);
+      expect(cause).toContain("alpha plan checker: architect");
+
+      // Iteration 2 died in its front phase after ingestion started: only the
+      // persisted branch record remains, with no decision and no task turn.
+      await storeOf(goal).appendRecord(scriptMeta(2, "branch"), {
+        ok: true,
+        outcome: BRANCH_OUTCOME,
+      });
+
+      const second = new FakeHarness({ id: "fake" });
+      second.script(
+        (req, ctx) => {
+          ctx.writeOutcome(outcome({ summary: "goal met", decision: "done" }));
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "architect" }), fallback: true },
+      );
+      second.script(
+        (req, ctx) => {
+          ctx.writeOutcome(
+            outcome({ summary: "epic consulted", decision: "continue" }),
+          );
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "subarchitect" }), fallback: true },
+      );
+      for (const step of ["pm", "subarchitecthost"]) {
+        second.script(
+          (req, ctx) => {
+            ctx.writeOutcome(
+              outcome({ summary: `${step} has nothing to add` }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step }), fallback: true },
+        );
+      }
+
+      await launch(goal.repo, second, 1);
+
+      const records = await storeOf(goal).listRecords();
+      expect(
+        records.some(
+          (record) =>
+            record.iteration === 2 &&
+            record.step === RESUME_STEP &&
+            record.actor === "script",
+        ),
+      ).toBe(true);
+      const pack = fs.readFileSync(
+        path.join(goal.goalDir, contextPackRelPath(2)),
+        "utf8",
+      );
+      expect(pack).toContain(`- epic \`alpha\` drained: ${cause}`);
+    } finally {
+      cleanup(goal);
+    }
+  }, 90_000);
+
+  it("keeps a work-phase resume on its own iteration's roster", async () => {
+    const { repo, goal } = setupFlowRepo({ process: FLAG_ON, limits: {} });
+    try {
+      const runtime = await makeRuntime(repo, goal, {
+        fake: new FakeHarness({ id: "fake" }),
+      });
+      writeTask(
+        runtime.store.goalDir,
+        epicTask("alpha.build", "alpha", "alpha.txt"),
+      );
+      const planned = await runtime.store.startRecord({
+        iteration: 1,
+        step: "architect",
+        round: 1,
+        actor: "agent",
+      });
+      await planned.finish({
+        ok: true,
+        outcome: {
+          status: "done",
+          summary: "planned",
+          decision: "continue",
+          concerns: [],
+          forward: [],
+        },
+      });
+      const drained = [
+        { epic: "alpha", cause: makeCause("steer", "s1 marked urgent") },
+      ];
+      await recordEpicDrains(runtime.store, 1, drained);
+
+      const before = await stateOfRuntime(runtime);
+      expect(before.interrupted).toBe(true);
+      const work = await prepareIteration(relaunchRun(runtime), before);
+      expect(work.resume).toBe(true);
+      expect(work.resumePhase).toBe("work");
+      expect(work.iteration).toBe(1);
+      expect(work.previousDrainedEpics).toEqual(drained);
+
+      // The next pass dies after iteration 2's branch step; its relaunch is a
+      // front-phase resume and still owes the iteration-1 roster.
+      await runtime.store.appendRecord(scriptMeta(2, "branch"), {
+        ok: true,
+        outcome: BRANCH_OUTCOME,
+      });
+      const frontBefore = await stateOfRuntime(runtime);
+      expect(frontBefore.interrupted).toBe(true);
+      const front = await prepareIteration(relaunchRun(runtime), frontBefore);
+      expect(front.resume).toBe(true);
+      expect(front.resumePhase).toBe("front");
+      expect(front.iteration).toBe(2);
+      expect(front.previousDrainedEpics).toEqual(drained);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+});

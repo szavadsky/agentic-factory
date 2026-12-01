@@ -9,13 +9,21 @@ import type { ArtifactStore, StepRecord } from "./types.js";
 
 const EPIC_DRAINS_STEP = "epic-drains";
 
-/** Writes the roster a dispatch ended with; an empty roster writes nothing. */
+/**
+ * Writes the roster a dispatch ended with. An empty roster writes nothing
+ * unless an earlier roster for the iteration still reads non-empty: then it
+ * writes a superseder so the newest-wins read no longer sees the stale drains.
+ */
 export async function recordEpicDrains(
   store: ArtifactStore,
   iteration: number,
   drained: readonly DrainedEpic[],
 ): Promise<void> {
-  if (drained.length === 0) return;
+  if (
+    drained.length === 0 &&
+    recordedEpicDrains(await store.listRecords(), iteration).length === 0
+  )
+    return;
   await store.appendRecord(scriptMeta(iteration, EPIC_DRAINS_STEP), {
     ok: true,
     drainedEpics: [...drained],

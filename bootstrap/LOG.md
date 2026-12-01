@@ -1140,3 +1140,9 @@ Run: pin a06ae5b290e7, self-parallel.yaml (rewritten legs: first launch on them)
 Landing: factory/scalability (f4dda1d4) into factory-v3 clean. Gates: 3214 tests 0 fail (551s), typecheck + lint clean. First landing via bootstrap route (feature branch → local main → upstream main).
 
 Owner orders applied: sonnet off task tier, plan-reviewer = omp @altslow (both live next launch); saga fit criterion (bona fide saga only); final operator saga-steer filed (20261201T044000Z-saga-final.md) — no more saga steers.
+
+## 2026-12-01 — scalability i5: exit 3 (iteration-limit), landed 4, 0 pending / 0 parks
+
+Run: pin ab6b4c21ed00, self-parallel.yaml (first launch on sonnet-free task tier + @altslow plan-reviewer). 4.4h. Slow start: first @altslow plan-review turn ran ~80m (healthy, session active throughout), then PM scoped 4 follow-ups, all merged: epic-drain-roster-empty-supersede, saga-delivery-move-order, epic-urgent-steer-consume, epic-drain-roster-front-resume. 0 pending / 0 parks / 32 open debt; goal still in-progress (done-check next). Legs (36 agent turns): opus 8, go-deepseek 16, go-muse 7, @altslow→alibaba/qwen4-max 2, free 2, cmdc 1. Zero sonnet turns — order-0 confirmed live.
+
+Landing: factory/scalability (5a84495d) into factory-v3 clean. Gates: 3228 tests 0 fail (583s), typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main).

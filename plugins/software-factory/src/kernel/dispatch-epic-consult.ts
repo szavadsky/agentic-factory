@@ -3,9 +3,9 @@
  * running entry under the integration lock, so other epics' task turns keep
  * dispatching while a landing merge waits for it and its plan and task
  * snapshots never race a merge. A settled consult runs its epic's PM derive in
- * the same lock and, when both finish, lifts the epic's drain; a failure of
- * either is recorded, the PM's under its own step, and the epic stays
- * drained, so the wave continues.
+ * the same lock and, when both finish, consumes the urgent steers its pack
+ * listed and lifts the epic's drain; a failure of either is recorded, the
+ * PM's under its own step, and the epic stays drained, so the wave continues.
  */
 import { runEpicConsult, writeEpicPack } from "./boundary-consult.js";
 import { epicTurnKind, ownedPlanText, rungTrace } from "./boundary-context.js";
@@ -15,8 +15,9 @@ import { liftEpicDrain } from "./dispatch-state.js";
 import type { DispatchState } from "./dispatch-types.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import { hasStopFile } from "./launch-bounds.js";
+import { markProcessed, scanInbox } from "./mailbox.js";
 import { goalPlan } from "./plan-file.js";
-import { runScopedPmFlow } from "./pm.js";
+import { runScopedPmFlow, steerEpicOf } from "./pm.js";
 import { scriptMeta } from "./record.js";
 
 const EPIC_CONSULT_STEP = "subarchitect-parallel";
@@ -80,6 +81,12 @@ async function consultInLock(
   const tasks = await runtime.store.listTasks();
   const records = await runtime.store.listRecords();
   const snapshot = derive(tasks, records, runtime.configs.process.flows);
+  // The pack gets this consult's steer snapshot: only steers the inbox holds
+  // at pack time and `steerEpicOf` attributes to this epic, as the direction
+  // pass scopes its epic's.
+  const inbox = await scanInbox(runtime.store);
+  const epicOf = steerEpicOf(runtime, inbox);
+  const steers = inbox.filter((steer) => epicOf.get(steer.id) === epic);
   const goalPlanFile = goalPlan(runtime.store.goalDir);
   const turn = epicTurnKind(records, epic, undefined);
   const packRel = await writeEpicPack(runtime, {
@@ -92,6 +99,7 @@ async function consultInLock(
     tasks,
     state: snapshot,
     planText: await ownedPlanText(runtime),
+    steers,
   });
   const result = await runEpicConsult(runtime, {
     iteration,
@@ -111,6 +119,12 @@ async function consultInLock(
   const failure = await deriveEpicTasks(state, epic);
   if (failure !== undefined) {
     return { failure: { cause: failure }, step: EPIC_PM_STEP };
+  }
+  // Consume the snapshot's urgent steers before the drain leaves, so the
+  // next poll cannot re-drain the epic on a steer it already consulted. A
+  // non-urgent steer is no drain cause and stays for the boundary to answer.
+  for (const steer of steers) {
+    if (steer.urgent) await markProcessed(runtime.store, steer);
   }
   liftEpicDrain(state, epic);
   return { step: EPIC_CONSULT_STEP };
@@ -132,10 +146,11 @@ async function recordFailure(
  * Spawns a consult for every drained epic that has none this iteration; a
  * second trigger for the same epic is dropped, a failed one included, so the
  * drained epic is not retried until the goal boundary. A consult and PM that
- * both finish lift the drain in the same lock, so the epic's new tasks
- * dispatch in this wave and a later drain consults again. Each start spends
- * one unit of the launch's iteration bound; once it is spent no consult starts
- * and the epics stay drained. Returns whether any consult started.
+ * both finish consume the snapshot's urgent steers and lift the drain in the
+ * same lock, so the epic's new tasks dispatch in this wave and a later drain
+ * consults again. Each start spends one unit of the launch's iteration bound;
+ * once it is spent no consult starts and the epics stay drained. Returns
+ * whether any consult started.
  */
 export function spawnEpicConsults(state: DispatchState): boolean {
   let spawned = false;

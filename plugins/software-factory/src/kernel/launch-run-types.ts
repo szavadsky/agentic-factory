@@ -58,7 +58,11 @@ export interface IterationRun {
   resumePhase: "front" | "work";
   resumeHolds: Hold[];
   iteration: number;
-  /** The drains the last dispatch left, for this iteration's boundary pack. */
+  /**
+   * The drains the last dispatch left, for this iteration's boundary pack. A
+   * front-phase resume re-enters an iteration that never dispatched, so it
+   * reads the previous iteration's roster.
+   */
   previousDrainedEpics: readonly DrainedEpic[];
   digestSteer: Steer | null;
   resumeSteerPm?: SteerPmRun;
