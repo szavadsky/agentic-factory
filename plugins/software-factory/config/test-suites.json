@@ -149,6 +149,7 @@
         "test/kernel/gate-flaky.test.ts",
         "test/kernel/gate-load.test.ts",
         "test/kernel/glitch-turns.test.ts",
+        "test/kernel/grove-preflight.test.ts",
         "test/kernel/inherited-red-merge.test.ts",
         "test/kernel/intent-diff.test.ts",
         "test/kernel/intent-slugs.test.ts",

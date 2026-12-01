@@ -1,15 +1,21 @@
 /** The committed grove layout: parsing, repo_dirs resolution and the version floor. */
 
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { parse as parseToml } from "smol-toml";
 import { z } from "zod";
 import { canonicalPath } from "../../core/fs.js";
 import { ConfigError } from "../config/load.js";
+import type { Finding } from "../findings.js";
 import type { GitBackEndRepo } from "../types.js";
 import type { GroveLayout } from "./grove-types.js";
 
-/** The oldest `gw` release with `list -o json` and `delete --stdin --yes`. */
+/**
+ * The oldest `gw` release with `list -o json` and `delete --stdin --yes`.
+ * Raising it means re-running the grove e2e
+ * (`test/kernel/multirepo-grove.test.ts`) against the new release.
+ */
 export const GROVE_MIN_VERSION = "1.1.16";
 
 /** The release the backend is tested against, and the install the test names. */
@@ -40,6 +46,64 @@ export function groveMeetsFloor(
     if (have[index] !== want[index]) return have[index]! > want[index]!;
   }
   return true;
+}
+
+/** One goal-setup violation, blamed on the repo config's `gitBackEnd` key. */
+function setupFinding(file: string, message: string): Finding {
+  return { file, key: "gitBackEnd", message };
+}
+
+/**
+ * The `gw` probe goal setup refuses on: the binary must be on PATH at or above
+ * `GROVE_MIN_VERSION`. Every failure names the install command.
+ */
+export function grovePreflightFindings(file: string): Finding[] {
+  const result = spawnSync("gw", ["--version"], {
+    encoding: "utf8",
+    timeout: 5_000,
+  });
+  const output = `${String(result.stdout ?? "")}\n${String(result.stderr ?? "")}`;
+  const line = output
+    .split("\n")
+    .map((entry) => entry.trim())
+    .find((entry) => entry !== "");
+  if (result.error) {
+    const missing = (result.error as NodeJS.ErrnoException).code === "ENOENT";
+    return [
+      setupFinding(
+        file,
+        missing
+          ? `gw is not on PATH; install it with: ${GROVE_INSTALL_COMMAND}`
+          : `gw --version failed: ${result.error.message}; install ${GROVE_MIN_VERSION} or newer with: ${GROVE_INSTALL_COMMAND}`,
+      ),
+    ];
+  }
+  if (result.status !== 0) {
+    return [
+      setupFinding(
+        file,
+        `gw --version failed (${result.status ?? "no exit code"})${line ? `: ${line}` : ""}; install ${GROVE_MIN_VERSION} or newer with: ${GROVE_INSTALL_COMMAND}`,
+      ),
+    ];
+  }
+  const version = groveVersion(output);
+  if (version === undefined) {
+    return [
+      setupFinding(
+        file,
+        `gw --version printed no version${line ? `: ${line}` : ""}; install ${GROVE_MIN_VERSION} or newer with: ${GROVE_INSTALL_COMMAND}`,
+      ),
+    ];
+  }
+  if (!groveMeetsFloor(version)) {
+    return [
+      setupFinding(
+        file,
+        `gw ${version} is older than the version floor ${GROVE_MIN_VERSION}; upgrade with: ${GROVE_INSTALL_COMMAND}`,
+      ),
+    ];
+  }
+  return [];
 }
 
 const presetSchema = z
