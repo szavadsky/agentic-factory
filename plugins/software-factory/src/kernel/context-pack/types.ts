@@ -52,6 +52,15 @@ export interface PlanCheckPack {
   reason?: string;
 }
 
+/** One drained epic's cause and latest plan-check report, for the goal pack. */
+export interface EpicPlanCheckPack {
+  epic: string;
+  /** The drain cause, formatted as the record renders it. */
+  cause: string;
+  /** The epic's latest report; absent when the checker never ran. */
+  check?: PlanCheckPack;
+}
+
 /** The latest plan-review round's advisory findings, for the next architect turn. */
 export interface PlanReviewPack {
   iteration: number;
@@ -217,8 +226,10 @@ export interface ContextPackInput {
   runConfigPath?: string;
   /** Records with started.yaml but no end.yaml, as paths the architect can drill into. */
   openRecords?: string[];
-  /** The latest plan-check report; absent when the checker never ran. */
+  /** The goal's latest plan-check report; absent when the goal checker never ran. */
   planCheck?: PlanCheckPack;
+  /** Each drained epic with its cause and latest plan-check report; absent when none drained. */
+  epicPlanChecks?: EpicPlanCheckPack[];
   /** The latest plan-review findings; absent when the reviewer never ran. */
   planReview?: PlanReviewPack;
   /** Ready tasks with no turn in the previous segment; absent before one exists. */

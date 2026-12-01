@@ -90,6 +90,8 @@ export async function prepareIteration(
   }
   await run.store.sweepTasks(iteration);
   await sweepHolds(run.store, iteration, Object.keys(before.tasks));
+  const previousDrainedEpics = run.lastDrainedEpics ?? [];
+  run.lastDrainedEpics = undefined;
   return {
     run,
     before,
@@ -98,6 +100,7 @@ export async function prepareIteration(
     resumePhase,
     resumeHolds,
     iteration,
+    previousDrainedEpics,
     digestSteer: null,
     front: { action: "dispatch" },
     decision: "continue",
@@ -232,6 +235,9 @@ async function admitBoundary(
   const { runtime } = it.run;
   if (await stopForBoundOrFile(it)) return;
   it.boundary = await runBoundary(runtime, {
+    ...(it.previousDrainedEpics.length > 0
+      ? { drainedEpics: it.previousDrainedEpics }
+      : {}),
     relaunch:
       it.run.relaunch && it.run.loopIndex === 0 && !it.run.resumeForcedOff,
     // A repair resume already wrote this iteration's digest and posted it as
@@ -300,6 +306,7 @@ async function runDispatchStage(it: IterationRun): Promise<void> {
     launchSeqAfter: it.run.launchSeqAfter,
     sleep: it.run.sleep,
   });
+  it.run.lastDrainedEpics = it.dispatched.drainedEpics ?? [];
   it.dispatchCause = it.dispatched.cause;
   if (it.dispatched.reason === "promote") {
     // The promote tasks were recorded finished and the operator promotes the

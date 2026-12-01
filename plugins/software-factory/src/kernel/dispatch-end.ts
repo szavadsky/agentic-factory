@@ -19,7 +19,7 @@ import {
   INFRA_REDISPATCH_DELAYS_MS,
   noteInfra,
 } from "./dispatch-start.js";
-import { planCheckCause, settledTurns } from "./dispatch-state.js";
+import { drainsOf, planCheckCause, settledTurns } from "./dispatch-state.js";
 import type {
   ActiveHolds,
   DispatchResult,
@@ -60,6 +60,7 @@ function result(
     turns,
     taskTurnsStarted: state.taskTurnsStarted,
     allReadyHeld: false,
+    ...(state.epicDrains.size > 0 ? { drainedEpics: drainsOf(state) } : {}),
     ...extra,
   };
 }
@@ -279,15 +280,12 @@ async function promoteResult(
 function drainedResult(state: DispatchState, turns: number): DispatchResult {
   const checked = planCheckCause(state);
   const drain = state.drain ?? makeCause("boundary", "drain requested");
-  const extra =
-    checked !== undefined && formatCause(checked) !== formatCause(drain)
-      ? checked
-      : undefined;
+  const merged = checked && formatCause(checked) !== formatCause(drain);
   return result(state, "drained", turns, {
-    cause: extra
+    cause: merged
       ? makeCause(
           drain.kind === "budget" ? "budget" : "boundary",
-          `${formatCause(drain)}; ${formatCause(extra)}`,
+          `${formatCause(drain)}; ${formatCause(checked)}`,
         )
       : drain,
   });

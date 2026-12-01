@@ -15,7 +15,6 @@ import {
   appendInfra,
   appendOpenRecords,
   appendPaths,
-  appendPlanCheck,
   appendPlanReview,
   appendSection,
   appendTaskStatus,
@@ -35,6 +34,7 @@ import {
   appendSteers,
   appendTaskFiles,
 } from "./append-lists.js";
+import { appendPlanCheck } from "./plan-check.js";
 import { PACK_SECTIONS } from "./sections.js";
 import { sectionSummary } from "./summaries.js";
 import type { ContextPackInput, PackSection } from "./types.js";
@@ -327,6 +327,7 @@ export function renderContextData(input: ContextPackInput): string {
     })),
     agedReady: input.agedReady ?? null,
     planCheck: input.planCheck ?? null,
+    epicPlanChecks: input.epicPlanChecks ?? [],
     planReview: input.planReview ?? null,
     previousWaste: input.previousWaste ?? null,
     assessment: input.assessment ?? null,

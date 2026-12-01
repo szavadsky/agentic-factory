@@ -6,6 +6,12 @@ import type { LiveSteerSessions } from "./sessions.js";
 import type { DrainController } from "./signals.js";
 import type { Cause, KernelRuntime } from "./types.js";
 
+/** One epic drain the iteration set: the epic and the first cause it kept. */
+export interface DrainedEpic {
+  epic: string;
+  cause: Cause;
+}
+
 export interface DispatchResult {
   reason:
     | "boundary"
@@ -16,6 +22,8 @@ export interface DispatchResult {
     | "infra"
     | "cancelled";
   cause?: Cause;
+  /** Per-epic drains set this iteration, sorted by epic; absent when none. */
+  drainedEpics?: DrainedEpic[];
   /** Completed agent turns in this iteration. */
   turns: number;
   /** Started task turns in this iteration. */

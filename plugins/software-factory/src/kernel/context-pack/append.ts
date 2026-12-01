@@ -209,30 +209,6 @@ export function appendAgedReady(
   }
 }
 
-export function appendPlanCheck(
-  lines: string[],
-  input: ContextPackInput,
-): void {
-  const check = input.planCheck;
-  if (!check) return;
-  lines.push(
-    "",
-    SECTION_HEADINGS.planCheck,
-    `- iteration ${check.iteration}, verdict ${check.verdict}`,
-  );
-  if (check.reason) {
-    lines.push(`- checker did not run: ${check.reason}`);
-    return;
-  }
-  if (check.evidence.length === 0) {
-    lines.push("- no evidence recorded");
-    return;
-  }
-  for (const entry of check.evidence) {
-    lines.push(`- ${entry.item} (${entry.status}): ${entry.evidence}`);
-  }
-}
-
 export function appendPlanReview(
   lines: string[],
   input: ContextPackInput,

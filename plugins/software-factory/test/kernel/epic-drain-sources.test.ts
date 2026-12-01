@@ -317,6 +317,15 @@ function registerUrgentEpicSteer(): void {
     try {
       expect(dispatched.reason).toBe("boundary");
       expect(dispatched.cause).toBeUndefined();
+      expect(
+        dispatched.drainedEpics?.map(({ epic, cause }) => [
+          epic,
+          causeText(cause),
+        ]),
+      ).toEqual([
+        ["alpha", "steer: s1 marked urgent"],
+        ["beta", "steer: s3 marked urgent"],
+      ]);
       const state = await dispatchedState(ctx.runtime);
       expect(state.tasks["alpha.later"]!.status).toBe("ready");
       expect(state.tasks["beta.build"]!.status).toBe("ready");

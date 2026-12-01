@@ -61,8 +61,8 @@ import {
   readWasteMetrics,
   wasteSpikeProposals,
 } from "./metrics/recurring.js";
+import { packPlanChecks } from "./pack-plan-checks.js";
 import { PACK_PREP_STEP, runPackPreparer } from "./pack-prep.js";
-import { latestPlanCheck } from "./plan-check.js";
 import { goalPlan } from "./plan-file.js";
 import { latestPlanReview } from "./plan-review-latest.js";
 import { planBulletEditFindings, runSteerPm, steerScopeGroups } from "./pm.js";
@@ -366,11 +366,11 @@ type PackGovernance = Pick<
   | "forwarded"
   | "debts"
   | "openRecords"
-  | "planCheck"
   | "planReview"
   | "runConfigPath"
   | "escalation"
->;
+> &
+  ReturnType<typeof packPlanChecks>;
 
 /** The goal-wide policy and evidence sections the pack templates render. */
 async function packGovernance(
@@ -396,7 +396,7 @@ async function packGovernance(
     runConfigPath: context.opts.runConfigPath,
     escalation: context.opts.upscope ? upscopeEscalation(context) : undefined,
     openRecords: await openRecords(runtime.store),
-    planCheck: latestPlanCheck(context.records),
+    ...packPlanChecks(context.records, context.opts.drainedEpics),
     planReview: await planReviewWithKernel(context),
   };
 }

@@ -78,11 +78,28 @@ function summarizeAgedReady(input: ContextPackInput): string {
 
 function summarizePlanCheck(input: ContextPackInput): string {
   const check = input.planCheck;
-  if (!check) return "none";
-  const detail = check.reason
-    ? check.reason
-    : `${plural(check.evidence.length, "evidence item", "evidence items")}`;
-  return `iteration ${check.iteration}, verdict ${check.verdict} (${detail})`;
+  const epics = input.epicPlanChecks ?? [];
+  if (!check && epics.length === 0) return "none";
+  const parts: string[] = [];
+  if (check) {
+    const detail = check.reason
+      ? check.reason
+      : `${plural(check.evidence.length, "evidence item", "evidence items")}`;
+    parts.push(
+      `iteration ${check.iteration}, verdict ${check.verdict} (${detail})`,
+    );
+  }
+  if (epics.length > 0) {
+    const reports = epics
+      .map((entry) =>
+        entry.check
+          ? `${entry.epic} iteration ${entry.check.iteration}, verdict ${entry.check.verdict}`
+          : `${entry.epic} no report`,
+      )
+      .join(", ");
+    parts.push(`drained epics: ${reports}`);
+  }
+  return parts.join("; ");
 }
 
 function summarizePlanReview(input: ContextPackInput): string {

@@ -4,7 +4,11 @@
  * `dispatch-types.ts`.
  */
 import { makeCause } from "./cause.js";
-import type { DispatchResult, DispatchState } from "./dispatch-types.js";
+import type {
+  DispatchResult,
+  DispatchState,
+  DrainedEpic,
+} from "./dispatch-types.js";
 import { readHolds } from "./mailbox.js";
 import type { PriceTable } from "./pricing.js";
 import { pricedRecord } from "./pricing.js";
@@ -46,6 +50,13 @@ export function setEpicDrain(
   cause: Cause,
 ): void {
   if (!state.epicDrains.has(epic)) state.epicDrains.set(epic, cause);
+}
+
+/** The iteration's epic drains in name order, for the result and the boundary pack. */
+export function drainsOf(state: DispatchState): DrainedEpic[] {
+  return [...state.epicDrains.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([epic, cause]) => ({ epic, cause }));
 }
 
 /** Agent turns charged to the iteration's turn count; boundary roles and infra stops are free. */
