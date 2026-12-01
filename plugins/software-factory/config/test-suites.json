@@ -287,6 +287,7 @@
         "test/kernel/agent-unfinished-turn.test.ts",
         "test/kernel/agent.test.ts",
         "test/kernel/analysis-branch-sync.test.ts",
+        "test/kernel/architect-compact-spend.test.ts",
         "test/kernel/architect-flow-session-step.test.ts",
         "test/kernel/architect-session-owner.test.ts",
         "test/kernel/chain-refusal-fresh-retry.test.ts",

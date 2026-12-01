@@ -10,7 +10,7 @@ import {
   fallbackTierSubscription,
 } from "./flow-context-targets.js";
 import { loadPriceTable } from "./openrouter.js";
-import { pricedRecord, type PriceTable } from "./pricing.js";
+import { compactSpend, pricedRecord, type PriceTable } from "./pricing.js";
 import type { InfraWaitStop } from "./launch-types.js";
 import type { DrainController } from "./signals.js";
 import type { AliasConfig, Cause, KernelRuntime, StepRecord } from "./types.js";
@@ -47,7 +47,10 @@ export function stopFileCause(
   return makeCause("boundary", `stop file present: ${stopFilePath(runtime)}`);
 }
 
-/** Dollars spent by settled agent records created during this launch. */
+/**
+ * Dollars spent by settled agent records created during this launch, plus the
+ * compaction spend of any other settled record.
+ */
 export function launchSpend(
   records: readonly StepRecord[],
   afterSeq: number,
@@ -56,10 +59,11 @@ export function launchSpend(
 ): number {
   let usd = 0;
   for (const rec of records) {
-    if (rec.seq <= afterSeq || rec.actor !== "agent" || !rec.endedAt) {
-      continue;
-    }
-    const cost = pricedRecord(rec, prices, priceIds).usage.costUsd;
+    if (rec.seq <= afterSeq || !rec.endedAt) continue;
+    const cost =
+      rec.actor === "agent"
+        ? pricedRecord(rec, prices, priceIds).usage.costUsd
+        : compactSpend(rec, prices, priceIds)?.cost;
     if (cost !== undefined) usd += cost;
   }
   return usd;
