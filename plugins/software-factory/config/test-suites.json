@@ -138,6 +138,7 @@
         "test/kernel/drain-allows.test.ts",
         "test/kernel/drain-infra.test.ts",
         "test/kernel/effort-opaque.test.ts",
+        "test/kernel/epic-drain-roster.test.ts",
         "test/kernel/epic-summaries.test.ts",
         "test/kernel/flow-commit.test.ts",
         "test/kernel/friction-metrics-replay.test.ts",
