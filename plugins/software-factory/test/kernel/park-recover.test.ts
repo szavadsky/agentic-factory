@@ -32,6 +32,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 /** One red gate, then the fix arm: the first red asks for a fix, the second parks. */
 const process = {
@@ -288,7 +289,7 @@ function registerParkRecoveryInsideTheRunningIterationPart1(): void {
         task("beta", { scope: ["beta.txt"], body: BETA_BODY }),
       );
 
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
 
       const records = await runtime.store.listRecords();
@@ -461,7 +462,7 @@ function registerParkRecoveryInsideTheRunningIterationPart3(): void {
         task("zeta", { scope: ["zeta.txt", "clash.txt"], body: "Write zeta." }),
       );
 
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
       const records = await runtime.store.listRecords();
       const state = derive(

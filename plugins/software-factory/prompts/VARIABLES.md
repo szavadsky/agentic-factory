@@ -204,7 +204,7 @@ The QA step's acceptance prompt: the implementer's Work, Bounds and Code standar
 - `task_path` — path to the task file whose done-when this turn accepts
 - `worktree` — path to the task worktree holding the gated tree
 - `worktrees` — every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project
-- `base_hash` — commit hash before this task's first turn; the range spans every round
+- `base_hash` — commit the range starts at: the task's own base, or the prior round's commit on a resumed acceptance; a sync that absorbed a moved goal head moves it to the merge base, so the siblings merged there stay out of the range
 - `head_hash` — commit hash after the latest turn
 - `round` — 1-based call of this QA step's own change-request budget
 - `max_rounds` — this QA step's total acceptance calls: its change-request bound plus the last call
@@ -229,7 +229,7 @@ The browser-test acceptance prompt: the QA body plus one browser-surface turn be
 - `task_path` — path to the task file whose done-when this turn accepts
 - `worktree` — path to the task worktree holding the gated tree
 - `worktrees` — every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project
-- `base_hash` — commit hash before this task's first turn; the range spans every round
+- `base_hash` — commit the range starts at: the task's own base, or the prior round's commit on a resumed acceptance; a sync that absorbed a moved goal head moves it to the merge base, so the siblings merged there stay out of the range
 - `head_hash` — commit hash after the latest turn
 - `round` — 1-based call of this QA step's own change-request budget
 - `max_rounds` — this QA step's total acceptance calls: its change-request bound plus the last call
@@ -294,7 +294,7 @@ The ship-or-park decision, included by `review-implementer.md` on the last call.
 ## review-implementer-turn.md
 
 - `task_path` — path to the task file the diff is judged against
-- `base_hash` — commit hash before this task's first turn; the range spans every round
+- `base_hash` — commit the range starts at: the task's own base, or the prior round's commit on a resumed review; a sync that absorbed a moved goal head moves it to the merge base, so the siblings merged there stay out of the range
 - `head_hash` — commit hash after the latest implementer turn
 - `round` — 1-based review round of this step's own change-request budget
 - `max_rounds` — this review step's total review calls: its change-request bound plus the last call

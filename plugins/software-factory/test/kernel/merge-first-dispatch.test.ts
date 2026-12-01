@@ -21,6 +21,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 type WorkTurn = { slug: string; step: string };
 
@@ -213,7 +214,7 @@ async function servesMergeSideWorkBeforeFreshTurns(): Promise<void> {
     );
     // Iteration 2's containment park stands in for the load-time park a breached
     // turn records; it is on eta-parked, and the PM fallback must answer it.
-    const result = await runDispatch(runtime, { iteration: 2 });
+    const result = await runDispatch(runtime, { ...noBound, iteration: 2 });
     expect(result.reason).toBe("boundary");
     expect(
       turns

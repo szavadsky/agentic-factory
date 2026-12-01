@@ -28,6 +28,7 @@ export {
   recordModels,
   rolesByStep,
 } from "./metrics/record.js";
+export { recordCompactSpend } from "./metrics/compact-spend.js";
 export { goalTotals } from "./metrics/goals.js";
 export { iterationMetrics } from "./metrics/iteration.js";
 export { medianMs, steerLatency, worstMs } from "./metrics/steers.js";

@@ -15,6 +15,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 async function containsTurnTriesRewriteSealedPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
@@ -73,7 +74,7 @@ async function containsTurnTriesRewriteSealedPart2(
   );
 
   await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-  await runDispatch(runtime, { iteration: 1 });
+  await runDispatch(runtime, { ...noBound, iteration: 1 });
 
   const records = await runtime.store.listRecords();
   const state = derive(
@@ -108,7 +109,7 @@ function registerAgentContainmentPart1(): void {
       scriptStallLeave(harness, ["task"]);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
 
       const records = await runtime.store.listRecords();
@@ -151,7 +152,7 @@ function registerAgentContainmentPart2(): void {
 
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
 
       const records = await runtime.store.listRecords();
@@ -189,7 +190,7 @@ function registerAgentContainmentPart3(): void {
 
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
 
       const records = await runtime.store.listRecords();
@@ -232,7 +233,7 @@ function registerAgentContainmentPart4(): void {
       scriptStallLeave(harness, ["task"]);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       const records = await runtime.store.listRecords();
       const state = derive(
@@ -270,7 +271,7 @@ function registerAgentContainmentPart5(): void {
       scriptStallLeave(harness, ["task"]);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       const records = await runtime.store.listRecords();
       const state = derive(
@@ -320,7 +321,7 @@ function registerAgentContainmentPart7(): void {
       scriptStallLeave(harness, ["task"]);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       const records = await runtime.store.listRecords();
       const state = derive(
@@ -357,7 +358,7 @@ function registerAgentContainmentPart8(): void {
       scriptStallLeave(harness, ["task"]);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       const records = await runtime.store.listRecords();
       const state = derive(
@@ -397,7 +398,7 @@ function registerAgentContainmentPart9(): void {
       scriptStallLeave(harness, ["task"]);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       const records = await runtime.store.listRecords();
       const state = derive(

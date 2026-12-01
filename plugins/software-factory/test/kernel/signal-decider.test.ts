@@ -22,6 +22,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 const WORKTREE_FILE = "task.txt";
 const APPROVED_CONCERN = "the branch ships on the prior turn's evidence";
@@ -219,7 +220,7 @@ async function dispatchJustImplement(
     runtime,
     task("task", { flow: "just-implement", scope: [WORKTREE_FILE] }),
   );
-  await runDispatch(runtime, { iteration: 1 });
+  await runDispatch(runtime, { ...noBound, iteration: 1 });
   return { harness, runtime };
 }
 
@@ -239,7 +240,7 @@ function registerApproveShips(): void {
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: [WORKTREE_FILE] }));
 
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
 
       const records = await runtime.store.listRecords();

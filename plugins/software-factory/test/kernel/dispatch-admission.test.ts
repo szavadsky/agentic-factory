@@ -23,6 +23,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 async function drainsFirstSignalFlightTaskPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
@@ -65,6 +66,7 @@ async function drainsFirstSignalFlightTaskPart1(
   await writeTask(runtime, task("b", { scope: ["b-area"] }));
 
   const result = await runDispatch(runtime, {
+    ...noBound,
     iteration: 1,
     signals: controller,
   });
@@ -133,6 +135,7 @@ function registerDispatchAdmissionPart6(): void {
       await writeTask(runtime, task("b", { scope: ["b-area"] }));
 
       const result = await runDispatch(runtime, {
+        ...noBound,
         iteration: 1,
         signals: controller,
       });
@@ -186,7 +189,7 @@ async function scriptCrashBudgetFirstLaunch(
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   await writeTask(runtime, task("alpha", { scope: ["alpha-area"] }));
 
-  const first = await runDispatch(runtime, { iteration: 1 });
+  const first = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(first.reason).toBe("infra");
   expect(causeText(first.cause)).toContain(
     "alpha: crash: simulated pre-harness throw",
@@ -211,7 +214,7 @@ async function scriptCrashBudgetRelaunches(
   scope: Awaited<ReturnType<typeof scriptCrashBudgetFirstLaunch>>,
 ) {
   const { harness, runtime } = scope;
-  const second = await runDispatch(runtime, { iteration: 2 });
+  const second = await runDispatch(runtime, { ...noBound, iteration: 2 });
   expect(second.reason).toBe("infra");
   expect(second.turns).toBe(0);
   let records = await runtime.store.listRecords();
@@ -225,7 +228,7 @@ async function scriptCrashBudgetRelaunches(
   expect(state.tasks.alpha!.park).toBeUndefined();
   expect(state.tasks.alpha!.pendingSignal?.kind).toBe("infra-repeat");
   expect(state.tasks.alpha!.pendingSignal?.evidence).toContain("twice");
-  const third = await runDispatch(runtime, { iteration: 3 });
+  const third = await runDispatch(runtime, { ...noBound, iteration: 3 });
   expect(third.reason).toBe("boundary");
   expect(harness.calls).toHaveLength(4);
   records = await runtime.store.listRecords();
@@ -274,7 +277,7 @@ function registerScriptCrashBudgetPart2(): void {
         return append(meta, end);
       }) as typeof runtime.store.appendRecord;
 
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("infra");
       expect(causeText(result.cause)).toContain("a: crash: simulated kill");
       expect(causeText(result.cause)).not.toContain("store boom");
@@ -321,7 +324,7 @@ function registerScriptCrashBudgetPart3(): void {
         return append(meta, end);
       }) as typeof runtime.store.appendRecord;
 
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("infra");
       expect(causeText(result.cause)).toContain("a: crash: simulated kill");
       const logged = warnings.find((w) => w.includes("recordCrash"));
@@ -417,7 +420,7 @@ async function dispatchesStartedTaskFirst(): Promise<void> {
     await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
     await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
     await seedStartedTask(repo, runtime, "beta");
-    const result = await runDispatch(runtime, { iteration: 1 });
+    const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
     expect(result.reason).toBe("boundary");
     expect(turns[0]).toEqual({ slug: "beta", step: "qa" });
   } finally {
@@ -445,7 +448,7 @@ async function dispatchesMostDependentsFirst(): Promise<void> {
         task(slug, { deps: taskDeps, scope: [`${slug}.txt`] }),
       );
     }
-    const result = await runDispatch(runtime, { iteration: 1 });
+    const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
     expect(result.reason).toBe("boundary");
     expect(turns[0]).toEqual({ slug: "gamma", step: "implement" });
     const state = derive(

@@ -23,7 +23,7 @@ import { createFolderStore } from "../../src/kernel/store.js";
 import type { RecordStart } from "../../src/kernel/types.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
-import { task } from "./helpers.js";
+import { noBound, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -456,7 +456,7 @@ describe("status refresh points", () => {
       });
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       expect(launched).toHaveLength(2);
       const atImplement = logLaunch(launched[0]!.json);

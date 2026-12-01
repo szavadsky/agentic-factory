@@ -27,6 +27,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { formatCause } from "../../src/kernel/cause.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 describe("KERNEL0 scenario 4 — infra stops and item turns", () => {
   registerKERNEL0Scenario4InfraStopsAndItemTurnsPart1();
@@ -74,6 +75,7 @@ async function confinesInfraStopSlugLetsPart1(
 
   const sleeps: number[] = [];
   const result = await runDispatch(runtime, {
+    ...noBound,
     iteration: 1,
     sleep: async (ms) => {
       sleeps.push(ms);
@@ -153,10 +155,10 @@ async function drivesOneTaskThroughTenPlusTurnsPart1(
   await writeTask(runtime, task("task", { scope: ["task.txt"] }));
 
   for (let launch = 0; launch < 2; launch += 1) {
-    const stopped = await runDispatch(runtime, { iteration: 1 });
+    const stopped = await runDispatch(runtime, { ...noBound, iteration: 1 });
     expect(stopped.reason).toBe("infra");
   }
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("boundary");
 
   const records = await runtime.store.listRecords();
@@ -213,6 +215,7 @@ function registerKERNEL0Scenario4InfraStopsAndItemTurnsPart1(): void {
       // The rate stop is transient: the same dispatch backs off and retries
       // the turn instead of freezing the slug for the launch.
       const result = await runDispatch(runtime, {
+        ...noBound,
         iteration: 1,
         sleep: async () => {},
       });

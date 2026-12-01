@@ -3,13 +3,15 @@
  * running entry under the integration lock, so other epics' task turns keep
  * dispatching while a landing merge waits for it and its plan and task
  * snapshots never race a merge. A settled consult runs its epic's PM derive in
- * the same lock; a failure of either is recorded and the epic stays drained,
- * so the wave continues.
+ * the same lock and, when both finish, lifts the epic's drain; a failure of
+ * either is recorded, the PM's under its own step, and the epic stays
+ * drained, so the wave continues.
  */
 import { runEpicConsult, writeEpicPack } from "./boundary-consult.js";
 import { epicTurnKind, ownedPlanText, rungTrace } from "./boundary-context.js";
 import { infraCause, makeCause } from "./cause.js";
 import { derive } from "./derive.js";
+import { liftEpicDrain } from "./dispatch-state.js";
 import type { DispatchState } from "./dispatch-types.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import { hasStopFile } from "./launch-bounds.js";
@@ -18,6 +20,11 @@ import { runScopedPmFlow } from "./pm.js";
 import { scriptMeta } from "./record.js";
 
 const EPIC_CONSULT_STEP = "subarchitect-parallel";
+/** The epic's scoped PM failure record, apart from its consult's. */
+const EPIC_PM_STEP = "subarchitect-parallel-pm";
+
+/** The step a failed consult-in-lock is recorded under, beside its cause. */
+type EpicFailureStep = typeof EPIC_CONSULT_STEP | typeof EPIC_PM_STEP;
 
 /**
  * The epic's PM derive after its consult: the consult's outcome is the input,
@@ -65,7 +72,10 @@ function pmFailure(
   }
 }
 
-async function consultInLock(state: DispatchState, epic: string) {
+async function consultInLock(
+  state: DispatchState,
+  epic: string,
+): Promise<{ failure?: { cause: string }; step: EpicFailureStep }> {
   const { runtime, iteration } = state;
   const tasks = await runtime.store.listTasks();
   const records = await runtime.store.listRecords();
@@ -92,18 +102,28 @@ async function consultInLock(state: DispatchState, epic: string) {
     turn,
     pass: "parallel",
   });
-  if (!result.consult) return result;
+  if (!result.consult) {
+    return {
+      ...(result.failure ? { failure: { cause: result.failure.cause } } : {}),
+      step: EPIC_CONSULT_STEP,
+    };
+  }
   const failure = await deriveEpicTasks(state, epic);
-  return failure === undefined ? result : { failure: { cause: failure } };
+  if (failure !== undefined) {
+    return { failure: { cause: failure }, step: EPIC_PM_STEP };
+  }
+  liftEpicDrain(state, epic);
+  return { step: EPIC_CONSULT_STEP };
 }
 
 async function recordFailure(
   state: DispatchState,
   epic: string,
+  step: EpicFailureStep,
   detail: string,
 ): Promise<void> {
   await state.runtime.store.appendRecord(
-    scriptMeta(state.iteration, EPIC_CONSULT_STEP, { architect: epic }),
+    scriptMeta(state.iteration, step, { architect: epic }),
     { ok: false, cause: makeCause("error", detail) },
   );
 }
@@ -111,18 +131,19 @@ async function recordFailure(
 /**
  * Spawns a consult for every drained epic that has none this iteration; a
  * second trigger for the same epic is dropped, a failed one included, so the
- * drained epic is not retried until the goal boundary. Each start spends one
- * unit of the launch's iteration bound; once it is spent no consult starts and
- * the epics stay drained. Returns whether any
- * consult started.
+ * drained epic is not retried until the goal boundary. A consult and PM that
+ * both finish lift the drain in the same lock, so the epic's new tasks
+ * dispatch in this wave and a later drain consults again. Each start spends
+ * one unit of the launch's iteration bound; once it is spent no consult starts
+ * and the epics stay drained. Returns whether any consult started.
  */
 export function spawnEpicConsults(state: DispatchState): boolean {
   let spawned = false;
   for (const epic of state.epicDrains.keys()) {
     if (state.epicConsultsInFlight.has(epic)) continue;
-    if (state.opts.consultBound && !state.opts.consultBound.hasUnit()) break;
+    if (!state.opts.consultBound.hasUnit()) break;
     state.epicConsultsInFlight.add(epic);
-    state.opts.consultBound?.spend();
+    state.opts.consultBound.spend();
     const key = `epic-consult:${epic}`;
     const promise = runBoundaryTurn(
       state.runtime,
@@ -130,12 +151,15 @@ export function spawnEpicConsults(state: DispatchState): boolean {
       () => consultInLock(state, epic),
     )
       .then(async (res) => {
-        if (res.failure) await recordFailure(state, epic, res.failure.cause);
+        if (res.failure) {
+          await recordFailure(state, epic, res.step, res.failure.cause);
+        }
       })
       .catch((err) =>
         recordFailure(
           state,
           epic,
+          EPIC_CONSULT_STEP,
           `parallel flow for epic ${epic} crashed: ${err instanceof Error ? err.message : String(err)}`,
         ),
       )

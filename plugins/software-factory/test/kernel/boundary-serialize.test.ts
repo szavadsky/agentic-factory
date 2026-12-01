@@ -23,6 +23,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 const PLAN = `# Milestone 1
 
@@ -231,7 +232,7 @@ async function holdsSteerPMTurnUntilMergeReleasesPart2(
     { when: whenTurn({ step: "pm" }) },
   );
 
-  const dispatched = runDispatch(runtime, { iteration: 1 });
+  const dispatched = runDispatch(runtime, { ...noBound, iteration: 1 });
 
   return { ...scope, state, dispatched };
 }

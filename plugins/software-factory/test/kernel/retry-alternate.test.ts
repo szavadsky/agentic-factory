@@ -31,6 +31,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 describe("alternate position", () => {
   it("derives the alias from records: the step alias, then each alternate in order", async () => {
@@ -218,7 +219,7 @@ async function runsAmendedRetryNextAlternateAfterPart1(
 
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-  await runDispatch(runtime, { iteration: 1 });
+  await runDispatch(runtime, { ...noBound, iteration: 1 });
 
   const first = derive(
     await runtime.store.listTasks(),
@@ -256,7 +257,7 @@ async function runsAmendedRetryNextAlternateAfterPart2(
       body: "Retry it.\nDone when: it works.",
     }),
   );
-  await runDispatch(runtime, { iteration: 2 });
+  await runDispatch(runtime, { ...noBound, iteration: 2 });
 
   const records = await runtime.store.listRecords();
   const implementRecords = records.filter(
@@ -329,7 +330,7 @@ async function staysStepAliasWhenReminderPart2(
 ) {
   const { runtime } = scope;
   await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-  await runDispatch(runtime, { iteration: 1 });
+  await runDispatch(runtime, { ...noBound, iteration: 1 });
 
   const parked = derive(
     await runtime.store.listTasks(),
@@ -361,7 +362,7 @@ async function staysStepAliasWhenReminderPart2(
       body: "Retry it.\nDone when: it works.",
     }),
   );
-  await runDispatch(runtime, { iteration: 2 });
+  await runDispatch(runtime, { ...noBound, iteration: 2 });
 
   const records = await runtime.store.listRecords();
   const implementRecords = records.filter(

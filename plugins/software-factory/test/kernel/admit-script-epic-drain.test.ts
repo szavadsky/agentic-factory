@@ -12,6 +12,7 @@ import type {
   TaskState,
 } from "../../src/kernel/types.js";
 import { task } from "./helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 type Hierarchy = NonNullable<KernelRuntime["configs"]["process"]["hierarchy"]>;
 const FLAG_ON = { depth: 2, allowParallelArchitectFlows: true } as Hierarchy;
@@ -23,7 +24,7 @@ function dispatchState(over: Partial<DispatchState>): DispatchState {
       configs: { process: { hierarchy: FLAG_ON } },
       store: { appendRecord: async () => {} },
     } as unknown as KernelRuntime,
-    opts: {},
+    opts: { ...noBound },
     iteration: 1,
     taskTurnsStarted: 0,
     planCheckFindings: [],

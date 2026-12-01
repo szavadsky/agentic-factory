@@ -20,6 +20,7 @@ import {
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 function reviewCalls(harness: FakeHarness) {
   return harness.calls.filter((req) => fakeTurnIdentity(req).step === "review");
@@ -60,7 +61,7 @@ async function parksRejectSpikeSOnlyReviewKeepsPart1(
     runtime,
     task("probe", { kind: "spike", flow: "spike", scope: ["finding.md"] }),
   );
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("boundary");
 
   const reviews = reviewCalls(harness);
@@ -139,7 +140,7 @@ async function returnsReplyOnlyFixReviewConsumesPart1(
 
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
 
   return { harness, runtime, result };
 }
@@ -187,7 +188,7 @@ async function parksEmptyDiffWhenKeptWorkAlreadyPart1(
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   const checkout = goalCheckout(repo, goal);
   await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
-  await runDispatch(runtime, { iteration: 1 });
+  await runDispatch(runtime, { ...noBound, iteration: 1 });
 
   // Another landing puts the same tree on the head: the kept branch
   // carries nothing beyond it.
@@ -213,7 +214,7 @@ async function parksEmptyDiffWhenKeptWorkAlreadyPart1(
     runtime,
     task("beta", { base: "alpha", scope: ["alpha.txt"] }),
   );
-  const result = await runDispatch(runtime, { iteration: 2 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 2 });
   expect(result.reason).toBe("boundary");
 
   const records = await runtime.store.listRecords();
@@ -291,7 +292,7 @@ async function rendersLastCallPromptThirdReviewPart1(
 
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("boundary");
 
   const reviews = reviewCalls(harness);

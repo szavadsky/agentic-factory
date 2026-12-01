@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { Usage } from "../harness/types.js";
 import { runAgentTurn } from "./agent.js";
 import { boundaryTarget, type TurnTarget } from "./flow-context.js";
 import { postSteer, type Steer, scanInbox } from "./mailbox.js";
@@ -10,7 +11,7 @@ import {
 } from "./metrics.js";
 import { loadPriceTable } from "./openrouter.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
-import { type PriceTable, pricedRecord } from "./pricing.js";
+import { compactSpend, type PriceTable, pricedRecord } from "./pricing.js";
 import type { KernelRuntime, StepRecord } from "./types.js";
 
 interface RoleRow {
@@ -25,15 +26,12 @@ interface RoleRow {
   unpricedTurns: number;
 }
 
-/** Adds one past agent turn to its role/alias row. */
-function addRoleRow(
+/** The record's role/alias row, created on first use. */
+function roleRow(
   rows: Map<string, RoleRow>,
   rec: StepRecord,
-  prices: PriceTable,
-  priceIds: Record<string, string> | undefined,
   roleByStep: Record<string, string>,
-): void {
-  const priced = pricedRecord(rec, prices, priceIds);
+): RoleRow {
   const role = roleOf(rec, roleByStep);
   const alias = rec.alias ?? "-";
   const key = `${role}\u0000${alias}`;
@@ -50,16 +48,33 @@ function addRoleRow(
       costKnown: false,
       unpricedTurns: 0,
     } as RoleRow);
-  row.turns += 1;
-  row.in += priced.usage.in;
-  row.cacheRead += priced.usage.cacheRead;
-  row.out += priced.usage.out;
-  if (priced.usage.costUsd !== undefined) {
-    row.costUsd += priced.usage.costUsd;
+  rows.set(key, row);
+  return row;
+}
+
+function addRowUsage(row: RoleRow, usage: Usage): void {
+  row.in += usage.in;
+  row.cacheRead += usage.cacheRead;
+  row.out += usage.out;
+  if (usage.costUsd !== undefined) {
+    row.costUsd += usage.costUsd;
     row.costKnown = true;
   }
+}
+
+/** Adds one past agent turn to its role/alias row. */
+function addRoleRow(
+  rows: Map<string, RoleRow>,
+  rec: StepRecord,
+  prices: PriceTable,
+  priceIds: Record<string, string> | undefined,
+  roleByStep: Record<string, string>,
+): void {
+  const priced = pricedRecord(rec, prices, priceIds);
+  const row = roleRow(rows, rec, roleByStep);
+  row.turns += 1;
+  addRowUsage(row, priced.usage);
   if (!priced.costKnown) row.unpricedTurns += 1;
-  rows.set(key, row);
 }
 
 /** The transcript pointers, capped at the first twenty. */
@@ -104,10 +119,16 @@ function digestRoleRows(
   const rows = new Map<string, RoleRow>();
   let turns = 0;
   for (const rec of records) {
-    if (rec.actor !== "agent" || !rec.endedAt) continue;
-    if (rec.iteration >= iteration) continue;
-    turns += 1;
-    addRoleRow(rows, rec, prices, priceIds, roleByStep);
+    if (!rec.endedAt || rec.iteration >= iteration) continue;
+    if (rec.actor === "agent") {
+      turns += 1;
+      addRoleRow(rows, rec, prices, priceIds, roleByStep);
+      continue;
+    }
+    // A non-agent record's compaction (the abort-path `architect-compact`) is
+    // spend on its role's row, not a turn.
+    const spend = compactSpend(rec, prices, priceIds);
+    if (spend) addRowUsage(roleRow(rows, rec, roleByStep), spend.usage);
   }
   return { rows, turns };
 }

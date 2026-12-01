@@ -18,3 +18,19 @@ export interface SpawnRef {
   /** The spawn's session/transcript file, when the harness keeps one. */
   transcript?: string;
 }
+
+/**
+ * One git ref update a step declares before it makes it. The start record
+ * carries the plan; the end record carries the moves that stayed landed. An
+ * empty list marks a rolled-back journal resolved.
+ */
+export interface RefMovePlan {
+  /** Absolute root of the repository whose ref moves. */
+  repoRoot: string;
+  /** Full ref name, such as `refs/heads/main`. */
+  ref: string;
+  /** Integration head the ref held before the move; empty when it did not exist. */
+  from: string;
+  /** Planned squash commit to move the ref to; empty when the move deletes it. */
+  to: string;
+}

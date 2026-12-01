@@ -19,6 +19,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { formatCause } from "../../src/kernel/cause.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 describe("turn failures — outcome, crash and wall-clock handling", () => {
   turnFailuresOutcomeCrashWallClockPart1();
@@ -57,7 +58,7 @@ async function timesOutNeverResolvingHarnessAfterPart1(
   const startTree = await treeSha(wtPath);
 
   const start = Date.now();
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   const elapsed = Date.now() - start;
   expect(result.reason).toBe("infra");
   // Bound plus the fixed settle grace — the hung turn holds the launch for
@@ -89,7 +90,7 @@ async function timesOutNeverResolvingHarnessAfterPart2(
   expect(fs.existsSync(path.join(wtPath, "orphan.txt"))).toBe(false);
 
   // The launch moves on: a relaunch redispatches and merges the task.
-  const second = await runDispatch(runtime, { iteration: 2 });
+  const second = await runDispatch(runtime, { ...noBound, iteration: 2 });
   expect(second.reason).toBe("boundary");
   const state = derive(
     await runtime.store.listTasks(),
@@ -128,7 +129,7 @@ function turnFailuresOutcomeCrashWallClockPart1() {
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("a", { scope: ["a.txt"] }));
 
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(observed?.aborted).toBe(true);
     } finally {
       cleanupFlowRepo(repo);
@@ -149,7 +150,7 @@ function turnFailuresOutcomeCrashWallClockPart2() {
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("a", { scope: ["a.txt"] }));
 
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(harness.calls[0]?.signal).toBeDefined();
       expect(harness.calls[0]?.signal?.aborted).toBe(false);
     } finally {
@@ -168,7 +169,7 @@ function turnFailuresOutcomeCrashWallClockPart2() {
       expect(runtime.limits.iterationWallMs).toBe(0);
       await writeTask(runtime, task("a", { scope: ["a.txt"] }));
 
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("drained");
       expect(causeText(result.cause)).toContain("wall limit");
       expect(harness.calls).toHaveLength(0);
@@ -208,7 +209,7 @@ function turnFailuresOutcomeCrashWallClockPart3() {
         task("a", { scope: ["a.txt"], turnMinutes: 30 }),
       );
 
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
       expect(seen?.wallMs).toBe(30 * 60_000);
     } finally {
@@ -249,7 +250,7 @@ function turnFailuresOutcomeCrashWallClockPart4() {
         task("a", { scope: ["a.txt"], turnMinutes: 30 }),
       );
 
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
       expect(seen?.wallMs).toBe(5 * 60_000);
     } finally {
@@ -277,7 +278,7 @@ function turnFailuresOutcomeCrashWallClockPart5() {
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("a", { scope: ["a.txt"] }));
 
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("infra");
       const records = await runtime.store.listRecords();
       const turn = records.find((r) => r.slug === "a" && r.actor === "agent");

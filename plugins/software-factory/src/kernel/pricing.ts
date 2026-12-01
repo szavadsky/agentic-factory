@@ -297,6 +297,38 @@ export function pricedUsage(
   return { usage: priced, costKnown: true };
 }
 
+/** The record's compaction priced as the hot cache read it was, when it reported tokens. */
+function pricedCompact(
+  rec: UsageRecord,
+  table: PriceTable,
+  priceIds?: Record<string, string>,
+): PricedUsage | undefined {
+  if (!rec.compactUsage || !reportsUsage(rec.compactUsage)) return undefined;
+  return pricedUsage(rec.compactUsage, rec.model?.id, table, {
+    cachedPrefix: true,
+    priceIds,
+  });
+}
+
+/**
+ * The spend of a record's session-end compaction: its priced usage and cost,
+ * for every record whatever its actor. An abort-path `architect-compact`
+ * script record carries it with no turn of its own, so consumers that count
+ * only agent turns add this on top; an agent record already includes it
+ * through `pricedRecord`. A compaction whose cost is unknown has cost 0: it
+ * adds tokens, never a turn, so it cannot make a turn unpriced.
+ */
+export function compactSpend(
+  rec: UsageRecord,
+  table: PriceTable,
+  priceIds?: Record<string, string>,
+): { usage: Usage; cost: number } | undefined {
+  const compact = pricedCompact(rec, table, priceIds);
+  return compact
+    ? { usage: compact.usage, cost: compact.usage.costUsd ?? 0 }
+    : undefined;
+}
+
 /**
  * One record's usage with cost attached. `served`, when present, is the turn's
  * complete per-model split: summing it replaces both `usage` and `attempts`,
@@ -351,11 +383,8 @@ export function pricedRecord(
     };
   }
   let { usage, costKnown } = priced;
-  if (rec.compactUsage && reportsUsage(rec.compactUsage)) {
-    const compact = pricedUsage(rec.compactUsage, rec.model?.id, table, {
-      cachedPrefix: true,
-      priceIds,
-    });
+  const compact = pricedCompact(rec, table, priceIds);
+  if (compact) {
     usage = addUsage(usage, compact.usage);
     costKnown = costKnown && compact.costKnown;
     // The compaction ran on the session's own model, so its tokens join that

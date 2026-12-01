@@ -21,7 +21,7 @@ import {
   writePlan as writeLaunchPlan,
   writeTask as writeLaunchTask,
 } from "./e2e-helpers.js";
-import { task } from "./helpers.js";
+import { noBound, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -37,6 +37,8 @@ import {
   stateOf,
   writePlan,
 } from "./steer-helpers.js";
+
+const DISPATCH = { ...noBound, iteration: 1 };
 
 const PLAN =
   "# Milestone 1\n\n## alpha\nCreate alpha.txt.\nDone when: alpha.txt exists.\n";
@@ -118,7 +120,7 @@ function routedSteerIsNotClaimedAgain(): void {
       { steer: "s1", route: "architect" },
     ]);
     try {
-      const dispatched = await runDispatch(runtime, { iteration: 1 });
+      const dispatched = await runDispatch(runtime, DISPATCH);
 
       expect(dispatched.reason).toBe("boundary");
       expect(pmCalls()).toBe(0);
@@ -142,7 +144,7 @@ function storedTaskAnswerIsDelivered(): void {
       { steer: "s1", route: "task", answer: "alpha stays small" },
     ]);
     try {
-      const dispatched = await runDispatch(runtime, { iteration: 1 });
+      const dispatched = await runDispatch(runtime, DISPATCH);
 
       expect(dispatched.reason).toBe("boundary");
       expect(pmCalls()).toBe(0);
@@ -393,7 +395,7 @@ function injectedSteerIsClaimedOnce(): void {
       });
 
       const dispatched = await runDispatch(runtime, {
-        iteration: 1,
+        ...DISPATCH,
         steerWatchTickMs: WATCH_TICK_MS,
       });
 
@@ -463,7 +465,7 @@ function injectedSteerStaysSeenWithoutRoutes(): void {
       });
 
       const dispatched = await runDispatch(runtime, {
-        iteration: 1,
+        ...DISPATCH,
         steerWatchTickMs: WATCH_TICK_MS,
       });
 

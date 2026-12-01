@@ -21,6 +21,7 @@ import {
   makeGateProbe,
   type GateProbe,
 } from "./multirepo-landing-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 function runs(probe: GateProbe): number {
   try {
@@ -67,7 +68,7 @@ async function reRunsRedGateOnceMergesGateFlakePart1(
 
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("boundary");
 
   const records = await runtime.store.listRecords();
@@ -170,7 +171,7 @@ function registerDeliveryGuardPart1(): void {
 
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
 
       const records = await runtime.store.listRecords();
@@ -221,7 +222,7 @@ function registerDeliveryGuardPart2(): void {
 
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
 
       const records = await runtime.store.listRecords();
@@ -268,7 +269,7 @@ function registerDeliveryGuardPart3(): void {
         runtime,
         task("task", { scope: ["task.txt"], repairTurns: 2 }),
       );
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
       expect(harness.calls).toHaveLength(5);
 
@@ -304,7 +305,7 @@ function registerDeliveryGuardPart4(): void {
         runtime,
         task("task", { scope: ["task.txt"], repairTurns: 0 }),
       );
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
       expect(harness.calls).toHaveLength(2);
 

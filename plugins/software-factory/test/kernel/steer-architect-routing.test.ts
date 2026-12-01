@@ -28,6 +28,7 @@ import {
   outboxOf,
   inboxHas,
 } from "./steer-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 async function architectIdNamesRejectedTargetedPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
@@ -75,7 +76,7 @@ async function architectIdNamesRejectedTargetedPart1(
   });
   harness.script(approver("alpha is correct"));
 
-  const dispatched = await runDispatch(runtime, { iteration: 1 });
+  const dispatched = await runDispatch(runtime, { ...noBound, iteration: 1 });
 
   return { runtime, dispatched };
 }
@@ -123,7 +124,7 @@ async function stallDrainsGoalThenArchitectPart1(
   });
   harness.script(approver("alpha is correct"));
 
-  const dispatched = await runDispatch(runtime, { iteration: 1 });
+  const dispatched = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(dispatched.reason).toBe("drained");
   expect(dispatched.cause).toEqual(cause("steer: s1 goal hold"));
   const after = await stateOf(runtime);
@@ -198,7 +199,7 @@ async function architectIntentAmendmentHoldsPart1(
   });
   harness.script(approver("alpha is correct"));
 
-  const dispatched = await runDispatch(runtime, { iteration: 1 });
+  const dispatched = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(dispatched.reason).toBe("boundary");
   expect(causeText(dispatched.cause)).toContain("s1");
   expect(causeText(dispatched.cause)).toContain("beta");
@@ -261,7 +262,7 @@ async function architectIntentAmendmentHoldsPart2(
 
   harness.script(implementer("beta.txt"));
   harness.script(approver("beta is correct"));
-  const resumed = await runDispatch(runtime, { iteration: 2 });
+  const resumed = await runDispatch(runtime, { ...noBound, iteration: 2 });
   expect(resumed.reason).toBe("boundary");
   expect((await stateOf(runtime)).tasks.beta!.status).toBe("merged");
 }

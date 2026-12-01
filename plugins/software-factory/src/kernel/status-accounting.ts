@@ -8,6 +8,7 @@ import {
   deriveLaunchKind,
   emptyGroup,
   isGateRecord,
+  recordCompactSpend,
   recordGroups,
   recordModels,
 } from "./metrics.js";
@@ -17,7 +18,7 @@ import type {
   ModelMetrics,
   RoleMetrics,
 } from "./metrics.js";
-import { pricedRecord } from "./pricing.js";
+import { compactSpend, pricedRecord } from "./pricing.js";
 import type { PriceTable } from "./pricing.js";
 import type { StatusAccountingInput } from "./status-accounting-types.js";
 import type { StatusAccount, StatusCost, StatusWork } from "./status-types.js";
@@ -232,6 +233,7 @@ export class StatusAccounting {
         this.directTestRuns += runsOf(rec);
       }
       if (rec.actor === "agent") this.addTurn(rec);
+      else this.addCompactSpend(rec);
       return;
     }
     if (rec.endedAt === undefined) return;
@@ -307,6 +309,23 @@ export class StatusAccounting {
       }
     }
     return { runs, counted };
+  }
+
+  /** A non-agent record's compaction: usage and cost, never a turn. */
+  private addCompactSpend(rec: StepRecord): void {
+    const spend = compactSpend(rec, this.prices, this.priceIds);
+    if (!spend) return;
+    const role =
+      this.roleByStep[rec.step] ?? DEFAULT_ROLE_BY_STEP[rec.step] ?? rec.step;
+    this.aggregates.usage = addUsage(this.aggregates.usage, spend.usage);
+    recordCompactSpend(
+      rec,
+      role,
+      spend.usage,
+      this.aggregates.roles,
+      this.aggregates.aliases,
+      this.aggregates.models,
+    );
   }
 
   private addTurn(rec: StepRecord): void {

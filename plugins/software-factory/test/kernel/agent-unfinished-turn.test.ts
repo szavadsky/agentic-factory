@@ -27,6 +27,7 @@ import {
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 const implementerVars = {
   task_path: "/g/tasks/a.md",
@@ -426,7 +427,7 @@ function landsEditsInShippedFlow(): void {
 
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       const records = await runtime.store.listRecords();
       const state = derive(
         await runtime.store.listTasks(),

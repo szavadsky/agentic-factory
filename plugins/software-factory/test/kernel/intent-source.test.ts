@@ -33,6 +33,7 @@ import {
   writeHold,
   writePlan,
 } from "./steer-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 const REPO_BEFORE =
   "# Repo intent\n\nThe factory carries every intent bullet.\nDrop the export requirement.\n";
@@ -123,7 +124,7 @@ async function dispatchPointerSteer(
   harness.script(approver("alpha is correct"), {
     when: whenTurn({ slug: "alpha", step: "review" }),
   });
-  return runDispatch(runtime, { iteration: 1 });
+  return runDispatch(runtime, { ...noBound, iteration: 1 });
 }
 
 /** The one intent turn's record, or undefined when the turn never landed. */

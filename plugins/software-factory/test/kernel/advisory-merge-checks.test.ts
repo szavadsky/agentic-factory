@@ -12,6 +12,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 /** The implement and review turns of two advisory tasks, one file each. */
 function scriptTwoTasks(harness: FakeHarness): void {
@@ -49,7 +50,7 @@ describe("advisory merge gates", () => {
       await writeTask(runtime, task("a", { advisory: true }));
       await writeTask(runtime, task("b", { advisory: true }));
 
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       const records = await runtime.store.listRecords();
       const mergeChecks = records.filter(

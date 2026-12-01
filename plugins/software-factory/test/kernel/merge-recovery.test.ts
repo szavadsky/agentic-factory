@@ -23,6 +23,7 @@ import {
   outcome,
   setupFlowRepo,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 /** A task approved on its branch, with the integration head still untouched. */
 async function prepareApprovedTask(runtime: KernelRuntime) {
@@ -91,7 +92,7 @@ describe("merge queue crash recovery", () => {
         commit: planned,
       });
 
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
 
       const records = await runtime.store.listRecords();
@@ -143,7 +144,7 @@ async function completesRecordedMergeAfterCrashPart1(
   expect(sealed).toHaveLength(1);
   expect(sealed[0]!.stop).toEqual({ kind: "infra", cause: "crash" });
 
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("boundary");
 
   const records = await runtime.store.listRecords();

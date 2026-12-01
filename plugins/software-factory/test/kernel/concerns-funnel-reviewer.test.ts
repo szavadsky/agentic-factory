@@ -28,6 +28,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 const IMPL_CONCERN = "helper duplicates existing parser";
 const QA_CONCERN = "concurrency timeout is untested under load";
@@ -135,9 +136,9 @@ async function runFunnelScenario(): Promise<void> {
       runtime,
       task("beta", { deps: ["alpha"], scope: ["b.txt"] }),
     );
-    expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
-      "boundary",
-    );
+    expect(
+      (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
+    ).toBe("boundary");
 
     const reviewerPrompt = getReviewerPrompt();
     expect(reviewerPrompt).toContain(IMPL_CONCERN);
@@ -322,7 +323,7 @@ async function runDebtDismissalTest(): Promise<void> {
     scriptLastCallDebtDismissal(harness);
     const runtime = await makeRuntime(repo, goal, { fake: harness });
     await writeTask(runtime, task("alpha", { scope: ["a.txt"] }));
-    await runDispatch(runtime, { iteration: 1 });
+    await runDispatch(runtime, { ...noBound, iteration: 1 });
 
     const records = await runtime.store.listRecords();
     expect(records.filter((r) => r.step === "debt")).toEqual([]);

@@ -41,6 +41,7 @@ import {
   GOAL_PLAN,
   implementer,
 } from "./saga-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 const WATCH_TICK_MS = 20;
 const DEBOUNCE_SECONDS = 0.02;
@@ -190,6 +191,7 @@ function registerLiveSteerScope(): void {
     try {
       scriptLiveScope(ctx);
       const dispatched = await runDispatch(ctx.runtime, {
+        ...noBound,
         iteration: 1,
         steerWatchTickMs: WATCH_TICK_MS,
       });

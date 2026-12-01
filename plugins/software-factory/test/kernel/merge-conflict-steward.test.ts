@@ -26,6 +26,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 function scriptConflict(harness: FakeHarness): void {
   harness.script((req, ctx) => {
@@ -125,9 +126,9 @@ async function parksRedGateAfterFlowResolvePart1(
   await runTaskStep(runtime, file, "implement");
   await runTaskStep(runtime, file, "review");
   landIntegrationChange(repo, checkout);
-  expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
-    "boundary",
-  );
+  expect(
+    (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
+  ).toBe("boundary");
 
   const records = await runtime.store.listRecords();
   const state = derive(
@@ -188,9 +189,9 @@ async function resolvesParallelConflictFlowLandsPart1(
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   await writeTask(runtime, task("alpha", { scope: ["conflict.txt"] }));
   await writeTask(runtime, task("beta", { scope: ["conflict.txt"] }));
-  expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
-    "boundary",
-  );
+  expect(
+    (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
+  ).toBe("boundary");
 
   const records = await runtime.store.listRecords();
   const state = derive(
@@ -297,9 +298,9 @@ async function sendsResolveTurnSOutsideChangesPart2(
   await runTaskStep(runtime, file, "implement");
   await runTaskStep(runtime, file, "review");
   landIntegrationChange(repo, checkout);
-  expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
-    "boundary",
-  );
+  expect(
+    (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
+  ).toBe("boundary");
 
   const records = await runtime.store.listRecords();
   const state = derive(
@@ -337,7 +338,7 @@ async function baseConflictRun(
   scriptStallLeave(harness, ["alpha"]);
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   await writeTask(runtime, task("alpha", { scope: ["clash.txt"] }));
-  await runDispatch(runtime, { iteration: 1 });
+  await runDispatch(runtime, { ...noBound, iteration: 1 });
 
   // The head gains a change the continuation branch cannot take in, and the
   // first turn leaves the markers: the branch parks on base-conflict.
@@ -373,7 +374,7 @@ async function baseConflictRun(
     runtime,
     task("beta", { base: "alpha", scope: ["beta.txt"] }),
   );
-  await runDispatch(runtime, { iteration: 2 });
+  await runDispatch(runtime, { ...noBound, iteration: 2 });
   return { runtime, prompts };
 }
 

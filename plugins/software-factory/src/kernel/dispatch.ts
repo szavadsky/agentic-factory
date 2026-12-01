@@ -381,7 +381,7 @@ async function awaitHeldWindow(
 
 export async function runDispatch(
   runtime: KernelRuntime,
-  opts: DispatchOptions = {},
+  opts: DispatchOptions,
 ): Promise<DispatchResult> {
   const prepared = await prepareDispatch(runtime, opts);
   if ("reason" in prepared) return prepared;

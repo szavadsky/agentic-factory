@@ -28,6 +28,7 @@ import {
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 describe("parked continuation syncs to the integration head", () => {
   registerParkedContinuationSyncsToTheIntegrationHeadPart1();
@@ -47,7 +48,7 @@ async function parksBaseConflictWhenMarkersRemainPart1(
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   const checkout = goalCheckout(repo, goal);
   await writeTask(runtime, task("alpha", { scope: ["clash.txt"] }));
-  await runDispatch(runtime, { iteration: 1 });
+  await runDispatch(runtime, { ...noBound, iteration: 1 });
   const alphaTip = repo
     .git(["rev-parse", "factory-task/demo/alpha"])
     .stdout.trim();
@@ -131,7 +132,7 @@ async function resolvesFirstTurnCreationConflictPart1(
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   const checkout = goalCheckout(repo, goal);
   await writeTask(runtime, task("alpha", { scope: ["clash.txt"] }));
-  await runDispatch(runtime, { iteration: 1 });
+  await runDispatch(runtime, { ...noBound, iteration: 1 });
   const integrationSha = commitIn(
     repo,
     checkout,
@@ -176,7 +177,7 @@ async function resolvesFirstTurnCreationConflictPart2(
     runtime,
     task("beta", { base: "alpha", scope: ["beta.txt"] }),
   );
-  await runDispatch(runtime, { iteration: 2 });
+  await runDispatch(runtime, { ...noBound, iteration: 2 });
   const records = await runtime.store.listRecords();
   const state = derive(
     await runtime.store.listTasks(),
@@ -247,7 +248,7 @@ function registerParkedContinuationSyncsToTheIntegrationHeadPart1(): void {
       const checkout = goalCheckout(repo, goal);
       const alphaStart = head(repo, checkout);
       await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
       const alphaTip = repo
         .git(["rev-parse", "factory-task/demo/alpha"])
         .stdout.trim();
@@ -265,7 +266,7 @@ function registerParkedContinuationSyncsToTheIntegrationHeadPart1(): void {
         runtime,
         task("beta", { base: "alpha", scope: ["beta.txt"] }),
       );
-      const result = await runDispatch(runtime, { iteration: 2 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 2 });
       expect(result.reason).toBe("boundary");
 
       const records = await runtime.store.listRecords();
@@ -427,7 +428,7 @@ function registerParkedContinuationSyncsToTheIntegrationHeadPart5(): void {
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       const checkout = goalCheckout(repo, goal);
       await writeTask(runtime, task("alpha", { scope: ["clash.txt"] }));
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
       commitIn(
         repo,
         checkout,

@@ -18,6 +18,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 interface PromoteWave {
   repo: ReturnType<typeof setupFlowRepo>["repo"];
@@ -93,7 +94,7 @@ async function readyPromoteWave(): Promise<PromoteWave> {
     await writeTask(runtime, task(slug, { scope: [`${slug}.txt`] }));
   }
   await writeTask(runtime, task("gate", { type: "promote", deps: ["alpha"] }));
-  const result = await runDispatch(runtime, { iteration: 1 });
+  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   return { repo, runtime, result };
 }
 
@@ -135,7 +136,10 @@ async function expectPromoteStop(wave: PromoteWave): Promise<void> {
 
 /** A relaunch continues past the finished barrier and runs the dependent work. */
 async function expectRelaunchContinues(wave: PromoteWave): Promise<void> {
-  const relaunch = await runDispatch(wave.runtime, { iteration: 2 });
+  const relaunch = await runDispatch(wave.runtime, {
+    ...noBound,
+    iteration: 2,
+  });
   expect(relaunch.reason).not.toBe("promote");
   const after = derive(
     await wave.runtime.store.listTasks(),

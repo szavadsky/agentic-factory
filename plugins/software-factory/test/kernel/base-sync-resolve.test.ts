@@ -18,6 +18,7 @@ import {
 } from "./s2-helpers.js";
 import { commitIn, parkAlpha } from "./base-sync-helpers.js";
 import { formatCause } from "../../src/kernel/cause.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 describe("parked continuation syncs to the integration head", () => {
   registerParkedContinuationSyncsToTheIntegrationHeadPart1();
@@ -37,7 +38,7 @@ async function resolvesReusedWorktreeFirstTurnPart1(
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   const checkout = goalCheckout(repo, goal);
   await writeTask(runtime, task("alpha", { scope: ["clash.txt"] }));
-  await runDispatch(runtime, { iteration: 1 });
+  await runDispatch(runtime, { ...noBound, iteration: 1 });
   const early = await ensureTaskWorktree(
     runtime,
     task("beta", { base: "alpha", scope: ["beta.txt"] }),
@@ -79,7 +80,7 @@ async function resolvesReusedWorktreeFirstTurnPart2(
   scope: Awaited<ReturnType<typeof resolvesReusedWorktreeFirstTurnPart1>>,
 ) {
   const { runtime, probe } = scope;
-  await runDispatch(runtime, { iteration: 2 });
+  await runDispatch(runtime, { ...noBound, iteration: 2 });
   const state = derive(
     await runtime.store.listTasks(),
     await runtime.store.listRecords(),
@@ -100,7 +101,7 @@ async function parksEmptyDiffWhenRedChecksFixTurnPart1(
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   const checkout = goalCheckout(repo, goal);
   await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
-  await runDispatch(runtime, { iteration: 1 });
+  await runDispatch(runtime, { ...noBound, iteration: 1 });
 
   // Beta's first tree: one file on top of the parked branch.
   harness.script((req, ctx) => {
@@ -113,7 +114,7 @@ async function parksEmptyDiffWhenRedChecksFixTurnPart1(
     runtime,
     task("beta", { base: "alpha", scope: ["beta.txt"] }),
   );
-  await runDispatch(runtime, { iteration: 2 });
+  await runDispatch(runtime, { ...noBound, iteration: 2 });
 
   // Integration moves after beta's worktree was created.
   commitIn(
@@ -133,7 +134,7 @@ async function parksEmptyDiffWhenRedChecksFixTurnPart1(
   });
   scriptDecider(harness, { summary: "repeated red", verdict: "reject" });
   // A missed park would loop the implementer into an exhausted-harness crash.
-  await runDispatch(runtime, { iteration: 3 });
+  await runDispatch(runtime, { ...noBound, iteration: 3 });
   return { runtime, sawSince };
 }
 
@@ -217,7 +218,7 @@ async function resumesFirstTurnResolveAfterCrashPart1(
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   const checkout = goalCheckout(repo, goal);
   await writeTask(runtime, task("alpha", { scope: ["clash.txt"] }));
-  await runDispatch(runtime, { iteration: 1 });
+  await runDispatch(runtime, { ...noBound, iteration: 1 });
   const alphaTip = repo
     .git(["rev-parse", "factory-task/demo/alpha"])
     .stdout.trim();
@@ -235,7 +236,7 @@ async function resumesFirstTurnResolveAfterCrashPart1(
     runtime,
     task("beta", { base: "alpha", scope: ["beta.txt"] }),
   );
-  await runDispatch(runtime, { iteration: 2 });
+  await runDispatch(runtime, { ...noBound, iteration: 2 });
 
   return { runtime, harness, alphaTip };
 }
@@ -272,7 +273,7 @@ async function resumesFirstTurnResolveAfterCrashPart2(
     ctx.writeOutcome(outcome({ summary: "beta approved", verdict: "approve" }));
     return fakeTurnResult(req);
   });
-  await runDispatch(runtime, { iteration: 3 });
+  await runDispatch(runtime, { ...noBound, iteration: 3 });
   const state = derive(
     await runtime.store.listTasks(),
     await runtime.store.listRecords(),
@@ -292,7 +293,7 @@ async function advancesReusedBaseWorktreeToIntegrationHeadPart1(
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   const checkout = goalCheckout(repo, goal);
   await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
-  await runDispatch(runtime, { iteration: 1 });
+  await runDispatch(runtime, { ...noBound, iteration: 1 });
 
   // Beta runs one round; the reviewer asks for changes, so the reused
   // worktree survives into the fix turn.
@@ -311,7 +312,7 @@ async function advancesReusedBaseWorktreeToIntegrationHeadPart1(
     runtime,
     task("beta", { base: "alpha", scope: ["beta.txt"] }),
   );
-  await runDispatch(runtime, { iteration: 2 });
+  await runDispatch(runtime, { ...noBound, iteration: 2 });
 
   // The integration branch moves after beta's worktree was created.
   commitIn(
@@ -342,7 +343,7 @@ async function advancesReusedBaseWorktreeToIntegrationHeadPart2(
     ctx.writeOutcome(outcome({ summary: "beta approved", verdict: "approve" }));
     return fakeTurnResult(req);
   });
-  await runDispatch(runtime, { iteration: 3 });
+  await runDispatch(runtime, { ...noBound, iteration: 3 });
 
   expect(sawSince).toBe(true);
   const records = await runtime.store.listRecords();

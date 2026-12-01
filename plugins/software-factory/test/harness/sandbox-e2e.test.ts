@@ -135,12 +135,14 @@ process.stdin.on("data", (chunk) => {
       const match = /[^\\s]+outcome\\.yaml/.exec(req.message);
       const rawOutcomePath = match?.[0] ?? "";
       const outcomePath = match?.[0]?.replace(/^[^/]+/, "");
+      // The step is named by the record dir alone: a parent path may carry any slug.
+      const recordDir = path.basename(path.dirname(rawOutcomePath));
       // Only a step named in process recordsGrant sees the seeded record.
       let recordVisible = false;
       try {
         recordVisible = fs.readFileSync(seededRecord, "utf8").trim() === "seeded";
       } catch {}
-      if (recordVisible !== rawOutcomePath.includes("-front-")) {
+      if (recordVisible !== recordDir.includes("-front-")) {
         throw new Error("records visibility for " + rawOutcomePath + ": " + recordVisible);
       }
       // The seeded record is read-only even for the granted step.
@@ -158,14 +160,14 @@ process.stdin.on("data", (chunk) => {
         rootBlocked = true;
       }
       if (!rootBlocked) throw new Error("turn wrote into recordsRoot!");
-      if (outcomePath && outcomePath.includes("-front-")) {
+      if (outcomePath && recordDir.includes("-front-")) {
         fs.mkdirSync(path.dirname(${JSON.stringify(pack)}), { recursive: true });
         fs.writeFileSync(${JSON.stringify(pack)}, "# Front pack\\n\\n- one file\\n", "utf8");
         fs.writeFileSync(${JSON.stringify(path.join(goalDir, "class.yaml"))}, "class: task\\nslug: feat\\n", "utf8");
         fs.mkdirSync(${JSON.stringify(path.join(goalDir, "tasks"))}, { recursive: true });
         fs.writeFileSync(${JSON.stringify(path.join(goalDir, "tasks/feat.md"))}, ${JSON.stringify(CUSTOM_TASK)}, "utf8");
         fs.writeFileSync(outcomePath, "status: done\\nsummary: classified task\\nconcerns: []\\nforward: []\\n");
-      } else if (outcomePath && outcomePath.includes("-infra-")) {
+      } else if (outcomePath && recordDir.includes("-infra-")) {
         fs.writeFileSync(${JSON.stringify(path.join(goalDir, "infra.yaml"))}, "gates: []\\n", "utf8");
         fs.writeFileSync(outcomePath, "status: done\\nsummary: infra verified\\nconcerns: []\\nforward: []\\n");
       } else {

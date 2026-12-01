@@ -24,6 +24,7 @@ import {
   approver,
   outboxOf,
 } from "./steer-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 async function architectVoidingEveryPendingTaskPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
@@ -51,7 +52,7 @@ async function architectVoidingEveryPendingTaskPart1(
     return fakeTurnResult(req);
   });
 
-  const dispatched = await runDispatch(runtime, { iteration: 1 });
+  const dispatched = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(dispatched.reason).toBe("boundary");
   expect(causeText(dispatched.cause)).toContain("s1");
   expect(causeText(dispatched.cause)).toContain("alpha");
@@ -128,7 +129,7 @@ async function architectAfterNextPlanPMDerivePart1(
     return fakeTurnResult(req);
   });
 
-  const dispatched = await runDispatch(runtime, { iteration: 1 });
+  const dispatched = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(dispatched.reason).toBe("boundary");
   expect((await stateOf(runtime)).tasks.alpha!.status).toBe("ready");
   expect((await stateOf(runtime)).tasks.beta!.status).toBe("ready");
@@ -183,7 +184,7 @@ async function architectAfterNextPlanPMDerivePart2(
 
   harness.script(implementer("beta.txt"));
   harness.script(approver("beta is correct"));
-  const resumed = await runDispatch(runtime, { iteration: 2 });
+  const resumed = await runDispatch(runtime, { ...noBound, iteration: 2 });
   expect(resumed.reason).toBe("boundary");
   expect((await stateOf(runtime)).tasks.beta!.status).toBe("merged");
   expect((await stateOf(runtime)).tasks.alpha!.status).toBe("cancelled");
@@ -249,7 +250,10 @@ function registerSteerArchitectRoutingPart5(): void {
       });
       harness.script(approver("alpha is correct"));
 
-      const dispatched = await runDispatch(runtime, { iteration: 1 });
+      const dispatched = await runDispatch(runtime, {
+        ...noBound,
+        iteration: 1,
+      });
       expect(dispatched.reason).toBe("boundary");
       const records = await runtime.store.listRecords();
       const validates = records.filter((r) => r.step === "pm-validate");
@@ -302,7 +306,10 @@ function registerSteerArchitectRoutingPart6(): void {
       });
       harness.script(approver("alpha is correct"));
 
-      const dispatched = await runDispatch(runtime, { iteration: 1 });
+      const dispatched = await runDispatch(runtime, {
+        ...noBound,
+        iteration: 1,
+      });
       expect(dispatched.reason).toBe("boundary");
       const state = await stateOf(runtime);
       expect(state.tasks.alpha!.status).toBe("merged");

@@ -37,6 +37,7 @@ import {
   tasks as flowTasks,
   writePlan as writeFlowPlan,
 } from "./steer-holds-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 const PLAN = `# Milestone 1
 
@@ -398,6 +399,7 @@ async function runSteerScenario(
     when: whenTurn({ slug: "alpha", step: "review" }),
   });
   return runDispatch(runtime, {
+    ...noBound,
     iteration: 1,
     seenSteers: [],
     steerWatchTickMs: TICK_MS,

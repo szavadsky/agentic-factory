@@ -19,6 +19,8 @@ import type {
  * at layout time names it; an older `<goal>/records/<record>/` layout falls
  * back to the records directory's parent.
  */
+export { noBound } from "../helpers/consult-bound.js";
+
 export function goalDirOfOutcome(outcomePath: string): string {
   const recordsDir = path.dirname(path.dirname(outcomePath));
   const marker = path.join(recordsDir, "goal.yaml");

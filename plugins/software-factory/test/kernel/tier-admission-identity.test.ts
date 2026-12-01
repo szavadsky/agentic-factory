@@ -37,6 +37,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 const BASE_ALIASES = {
   architect: { harness: "a", model: "ma-arch" },
@@ -348,7 +349,7 @@ function registerAdmitStepEndToEnd(): void {
         task("beta", { flow: "just-implement", scope: ["beta-area"] }),
       );
 
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       expect(result.reason).toBe("boundary");
       expect(

@@ -21,6 +21,7 @@ import {
   scriptUrgentPm,
   setupScope,
 } from "./steer-urgent-boundary-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 describe("urgent steers arriving mid-PM-turn", () => {
   it("starts the drain immediately without injecting into a live PM turn", async () => {
@@ -44,6 +45,7 @@ describe("urgent steers arriving mid-PM-turn", () => {
       });
 
       const dispatched = await runDispatch(runtime, {
+        ...noBound,
         iteration: 1,
         steerWatchTickMs: WATCH_TICK_MS,
       });
@@ -86,6 +88,7 @@ describe("urgent steers arriving mid-PM-turn", () => {
       });
 
       const dispatched = await runDispatch(runtime, {
+        ...noBound,
         iteration: 1,
         steerWatchTickMs: WATCH_TICK_MS,
       });
@@ -130,6 +133,7 @@ describe("urgent steers arriving mid-PM-turn", () => {
       );
 
       const dispatched = await runDispatch(runtime, {
+        ...noBound,
         iteration: 1,
         steerWatchTickMs: WATCH_TICK_MS,
       });
@@ -158,6 +162,7 @@ describe("urgent steers arriving mid-PM-turn", () => {
         await sleep(SETTLE_WAIT_MS);
       });
       const dispatched = await runDispatch(runtime, {
+        ...noBound,
         iteration: 1,
         steerWatchTickMs: WATCH_TICK_MS,
       });

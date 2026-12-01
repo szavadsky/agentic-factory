@@ -20,6 +20,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 const ALIASES = {
   architect: { harness: "fake", model: "fake-architect" },
@@ -120,7 +121,7 @@ function registerPlanCheckerPart8(): void {
       scriptPlanCheckProgress(harness);
       scriptPlanCheckLeave(harness);
 
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
       expect(result.cause?.kind).toBe("boundary");
       expect(result.cause?.detail).toBe(

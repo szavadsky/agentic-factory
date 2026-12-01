@@ -24,6 +24,7 @@ import {
   tasks as flowTasks,
   writePlan,
 } from "./steer-holds-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 const TICK_MS = 20;
 
@@ -138,6 +139,7 @@ describe("steers dropped inside one debounce", () => {
       );
 
       const dispatched = await runDispatch(runtime, {
+        ...noBound,
         iteration: 1,
         seenSteers: [],
         steerWatchTickMs: TICK_MS,
@@ -185,6 +187,7 @@ describe("steers dropped inside one debounce", () => {
       await postSteer(runtime.store, ids[0]!, steers[0]!);
 
       const dispatched = runDispatch(runtime, {
+        ...noBound,
         iteration: 1,
         seenSteers: [],
         steerWatchTickMs: TICK_MS,

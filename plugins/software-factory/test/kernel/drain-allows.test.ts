@@ -13,6 +13,7 @@ import { LiveSteerSessions } from "../../src/kernel/sessions.js";
 import type { Cause, KernelRuntime } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { task } from "./helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 /** A dispatch state carrying only the drain fields the predicate reads. */
 function state(overrides: {
@@ -22,7 +23,7 @@ function state(overrides: {
 }): DispatchState {
   return {
     runtime: {} as KernelRuntime,
-    opts: {},
+    opts: { ...noBound },
     iteration: 1,
     taskTurnsStarted: 0,
     planCheckFindings: [],

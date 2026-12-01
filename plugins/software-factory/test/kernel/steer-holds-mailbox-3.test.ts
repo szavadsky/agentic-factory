@@ -25,6 +25,7 @@ import {
   writeHold,
   writePlan,
 } from "./steer-holds-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 /** The boundary's steer turn: route each pending steer before the architect. */
 function routesSteers(
@@ -119,6 +120,7 @@ async function leavesTaskAloneWhenSteerIdEqualsPart2(
   harness.script(implementer("alpha.txt"));
   harness.script(approver("alpha is correct"));
   const dispatched = await runDispatch(runtime, {
+    ...noBound,
     iteration: 3,
     seenSteers: ["alpha"],
   });

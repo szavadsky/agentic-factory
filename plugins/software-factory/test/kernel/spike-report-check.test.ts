@@ -30,6 +30,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { stateOf } from "./continuation-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 const spike = (slug: string) =>
   task(slug, { kind: "spike", flow: "spike", scope: ["spike area"] });
@@ -269,7 +270,7 @@ function spikeReportCheckPart1() {
       approveTurn(harness);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, spike("no-report"));
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       const records = await stepsOf(runtime, "no-report");
       expect(names(records)).toEqual([
@@ -314,7 +315,7 @@ function spikeReportCheckPart2() {
       scriptStallLeave(harness, ["never"]);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, spike("never"));
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       const parked = (await stateOf(runtime)).tasks.never!;
       expect(parked.status).toBe("parked");
@@ -338,7 +339,7 @@ function spikeReportCheckPart3() {
       approveTurn(harness);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, spike("reported"));
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       const records = await stepsOf(runtime, "reported");
       expect(names(records)).toEqual([
@@ -369,7 +370,7 @@ function spikeReportCheckPart4() {
       approveTurn(harness);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("dev", { scope: ["dev.txt"] }));
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       const checks = (await stepsOf(runtime, "dev")).filter(
         (r) => r.step === "checks",
@@ -396,7 +397,7 @@ function spikeReportCheckPart5() {
       approveTurn(harness);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, spike("sealed"));
-      await runDispatch(runtime, { iteration: 1 });
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
 
       const records = await stepsOf(runtime, "sealed");
       const finish = records.find((r) => r.step === "finish")!;

@@ -27,6 +27,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 const ALIASES = {
   architect: { harness: "fake", model: "fake-architect" },
@@ -74,7 +75,7 @@ function registerPlanCheckerPart11(): void {
 
       // No plan on disk and no checker script: the front path dispatches
       // through exhaustion without spending a checker turn.
-      const result = await runDispatch(runtime, { iteration: 1 });
+      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
       const checks = (await runtime.store.listRecords()).filter(
         (r) => r.step === "plancheck",
