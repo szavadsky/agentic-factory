@@ -208,7 +208,7 @@ function registerAliasFallbackTiersPart5(): void {
     const t = await tierRuntime({
       harness: "a",
       model: "ma",
-      fallbacks: [{ harness: "b", model: "mb" }],
+      fallbacks: [{ harness: "b", model: "ma" }],
     });
     try {
       t.a.scriptResult(quota());

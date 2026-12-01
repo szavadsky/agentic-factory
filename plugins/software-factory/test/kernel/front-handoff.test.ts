@@ -260,9 +260,7 @@ function registerTrivialSessionResumePart2(): void {
         false,
       );
       if (!("cause" in resumed)) throw new Error("expected a park cause");
-      expect(causeText(resumed.cause)).toContain(
-        "is not the front alias harness",
-      );
+      expect(causeText(resumed.cause)).toContain("is not portable to");
     } finally {
       cleanupFlowRepo(repo);
     }

@@ -49,17 +49,17 @@ export function sessionCacheHot(
 }
 
 /**
- * Why this target cannot resume the session, or undefined when it can. Resume
- * needs the harness's capability, the same checkout and a portability edge. A
- * model switch resumes only on the session's own harness and only when that
- * harness reports `resumeAcrossModels`; a session carried to another harness
- * keeps the same-model rule, so a cross-harness switch starts de novo.
+ * Why this target cannot carry the session, or undefined when it can. Resume
+ * needs the harness's capability and a portability edge. A model switch
+ * resumes only on the session's own harness and only when that harness reports
+ * `resumeAcrossModels`; a session carried to another harness keeps the
+ * same-model rule, so a cross-harness switch starts de novo. Every resume path
+ * asks this.
  */
-export async function resumeBlocker(
+export async function sessionBlocker(
   runtime: KernelRuntime,
   target: { harness: Harness; model: ModelRef },
   session: SessionRef,
-  worktree: string,
 ): Promise<string | undefined> {
   let caps: Caps;
   try {
@@ -72,8 +72,6 @@ export async function resumeBlocker(
   }
   if (!caps.resume)
     return `harness "${target.harness.id}" cannot resume a session`;
-  if (path.resolve(session.cwd) !== path.resolve(worktree))
-    return `session cwd "${session.cwd}" does not match worktree "${worktree}"`;
   if (
     !portable(
       session.harness,
@@ -91,6 +89,20 @@ export async function resumeBlocker(
         `"${session.model.id}" to "${target.model.id}"`
       );
   }
+  return undefined;
+}
+
+/** The shared rule plus the same-checkout check, for paths that run in the session's own cwd. */
+export async function resumeBlocker(
+  runtime: KernelRuntime,
+  target: { harness: Harness; model: ModelRef },
+  session: SessionRef,
+  worktree: string,
+): Promise<string | undefined> {
+  const blocker = await sessionBlocker(runtime, target, session);
+  if (blocker !== undefined) return blocker;
+  if (path.resolve(session.cwd) !== path.resolve(worktree))
+    return `session cwd "${session.cwd}" does not match worktree "${worktree}"`;
   return undefined;
 }
 
