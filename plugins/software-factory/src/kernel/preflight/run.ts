@@ -6,6 +6,7 @@ import { repositoryId } from "../config/paths.js";
 import { configFilePaths } from "../config.js";
 import { resolveGoalFollowTarget } from "../goal-base.js";
 import { checkScouts, resolveAliases } from "../preflight-aliases.js";
+import { ensureSiblingGoalRefs } from "../worktree/checkout.js";
 import { PreflightError } from "./checks.js";
 import { aliasContext, baseBranchFindings, uniqueFindings } from "./config.js";
 import type { Finding } from "../findings.js";
@@ -139,6 +140,10 @@ export async function preflight(
 
   const all = uniqueFindings(findings);
   if (all.length > 0) throw new PreflightError(all);
+
+  // The sibling base gates run against each sibling's `factory/<goal>`, so the
+  // refs exist before they do, on a first launch and after a deleted ref.
+  await ensureSiblingGoalRefs(repoPaths, configs.repo.baseBranch);
 
   const result: PreflightResult = { deadAuth };
   if (input.baseGates !== false) {
