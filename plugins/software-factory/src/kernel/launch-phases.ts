@@ -304,6 +304,16 @@ async function runDispatchStage(it: IterationRun): Promise<void> {
     signals: it.run.signals,
     launchStartedAt: it.run.launchStartedAt,
     launchSeqAfter: it.run.launchSeqAfter,
+    consultBound: {
+      // `loopIndex` is this in-flight iteration's index, so it already holds
+      // one unit of the bound; `+ 1` counts it beside the consults.
+      hasUnit: () =>
+        it.run.loopIndex + 1 + it.run.parallelConsults <
+        it.run.runtime.limits.iterations,
+      spend: () => {
+        it.run.parallelConsults += 1;
+      },
+    },
     sleep: it.run.sleep,
   });
   it.run.lastDrainedEpics = it.dispatched.drainedEpics ?? [];

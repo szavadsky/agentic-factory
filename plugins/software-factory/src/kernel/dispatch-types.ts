@@ -57,6 +57,11 @@ export interface DispatchOptions {
   /** Record sequence watermark at launch start, for launch-level spend/use bounds. */
   launchSeqAfter?: number;
   /**
+   * The launch's architect-iteration bound: a parallel consult spends one unit
+   * when it starts. Absent outside a launch, where nothing bounds it.
+   */
+  consultBound?: { hasUnit: () => boolean; spend: () => void };
+  /**
    * The inbox watch's timer cadence, in milliseconds; defaults to
    * `STEER_WATCH_TICK_MS`. Its stable window is the run's
    * `limits.steerDebounceSeconds`, so a test shortens the wait from its run

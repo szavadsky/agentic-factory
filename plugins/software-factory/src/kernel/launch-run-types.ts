@@ -28,6 +28,8 @@ export interface GoalRun {
   relaunch: boolean;
   iterations: number;
   loopIndex: number;
+  /** Parallel epic consults started this launch; each spends one unit of `limits.iterations` beside the goal iterations. */
+  parallelConsults: number;
   resumeForcedOff: boolean;
   launchStartedAt: number;
   launchSeqAfter: number;

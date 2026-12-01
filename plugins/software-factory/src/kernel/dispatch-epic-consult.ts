@@ -59,14 +59,18 @@ async function recordFailure(
 /**
  * Spawns a consult for every drained epic that has none this iteration; a
  * second trigger for the same epic is dropped, a failed one included, so the
- * drained epic is not retried until the goal boundary. Returns whether any
+ * drained epic is not retried until the goal boundary. Each start spends one
+ * unit of the launch's iteration bound; once it is spent no consult starts and
+ * the epics stay drained. Returns whether any
  * consult started.
  */
 export function spawnEpicConsults(state: DispatchState): boolean {
   let spawned = false;
   for (const epic of state.epicDrains.keys()) {
     if (state.epicConsultsInFlight.has(epic)) continue;
+    if (state.opts.consultBound && !state.opts.consultBound.hasUnit()) break;
     state.epicConsultsInFlight.add(epic);
+    state.opts.consultBound?.spend();
     const key = `epic-consult:${epic}`;
     const promise = runBoundaryTurn(
       state.runtime,
