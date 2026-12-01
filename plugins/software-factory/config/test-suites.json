@@ -397,6 +397,7 @@
         "test/kernel/tier-fallback-alias-tiers.test.ts",
         "test/kernel/tier-fallback-pool-cap.test.ts",
         "test/kernel/tier-fallback-refusal.test.ts",
+        "test/kernel/tier-fallback-refusal-infra.test.ts",
         "test/kernel/tier-fallback.test.ts",
         "test/kernel/tier-target.test.ts",
         "test/kernel/turn-failures-bounds.test.ts",

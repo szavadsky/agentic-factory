@@ -397,7 +397,7 @@ export async function callChain(
       spec.target.tiers,
       index,
       current,
-      result,
+      previousRefused,
     );
     if (latched === "park") break;
     if (latched === "skip") {
