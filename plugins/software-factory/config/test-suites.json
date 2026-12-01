@@ -434,6 +434,7 @@
         "test/kernel/e5-repro.test.ts",
         "test/kernel/epic-consult-launch-bound.test.ts",
         "test/kernel/epic-consult-parallel.test.ts",
+        "test/kernel/epic-consult-pm-failure.test.ts",
         "test/kernel/epic-consult-pm.test.ts",
         "test/kernel/epic-drain-checker-round.test.ts",
         "test/kernel/epic-drain-lift.test.ts",

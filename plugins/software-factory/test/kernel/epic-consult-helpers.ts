@@ -25,11 +25,14 @@ export const FLAG_ON = {
   hierarchy: { depth: 2, allowParallelArchitectFlows: true },
 };
 
+/** `pmSteps` configures the PM flow; each step may name the `preassess` prompt. */
 export async function goal(
-  options: { tasks?: boolean; semaphores?: boolean } = {},
+  options: { tasks?: boolean; semaphores?: boolean; pmSteps?: unknown[] } = {},
 ) {
   const { repo, goal: name } = setupFlowRepo({
-    process: FLAG_ON,
+    process: options.pmSteps
+      ? { ...FLAG_ON, pm: { steps: options.pmSteps } }
+      : FLAG_ON,
     ...(options.semaphores
       ? {
           semaphores: [
@@ -41,6 +44,14 @@ export async function goal(
         }
       : {}),
   });
+  if (options.pmSteps) {
+    fs.mkdirSync(path.join(repo.dir, ".factory/prompts"), { recursive: true });
+    fs.writeFileSync(
+      path.join(repo.dir, ".factory/prompts/preassess.md"),
+      "Assess the run before the derive turn.\n",
+      "utf8",
+    );
+  }
   const harness = new FakeHarness({ id: "fake" });
   const runtime = await makeRuntime(repo, name, { fake: harness });
   const goalDir = runtime.store.goalDir;

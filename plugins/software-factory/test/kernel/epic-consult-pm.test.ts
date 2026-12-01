@@ -10,7 +10,6 @@ import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { spawnEpicConsults } from "../../src/kernel/dispatch-epic-consult.js";
 import { renderTaskFile } from "../../src/kernel/tasks.js";
 import {
-  decided,
   drainedState,
   goal,
   isPm,
@@ -140,34 +139,6 @@ describe("parallel epic consult PM derive", () => {
       );
       expect(failed).toHaveLength(1);
       expect(failed[0]?.architect).toBe("alpha");
-      expect(JSON.stringify(failed[0])).toContain("quota");
-    } finally {
-      cleanupFlowRepo(ctx.repo);
-    }
-  }, 60_000);
-
-  it("keeps the epic drained when its scoped PM stops on infrastructure", async () => {
-    const ctx = await goal();
-    try {
-      ctx.harness.script(decided(), { when: isSubarchitect, fallback: true });
-      ctx.harness.script(
-        (req) =>
-          fakeTurnResult(req, { stop: { kind: "infra", cause: "quota" } }),
-        { when: isPm },
-      );
-      const state = drainedState(ctx.runtime, ["alpha"]);
-      spawnEpicConsults(state);
-      await settle(state);
-
-      expect(state.epicDrains.has("alpha")).toBe(true);
-      expect(ctx.harness.calls.filter(isPm)).toHaveLength(1);
-      const failed = (await ctx.runtime.store.listRecords()).filter(
-        (record) => record.step === "subarchitect-parallel",
-      );
-      expect(failed).toHaveLength(1);
-      expect(JSON.stringify(failed[0])).toContain(
-        "PM stopped on infrastructure",
-      );
       expect(JSON.stringify(failed[0])).toContain("quota");
     } finally {
       cleanupFlowRepo(ctx.repo);

@@ -4,7 +4,8 @@
  * dispatching while a landing merge waits for it and its plan and task
  * snapshots never race a merge. A settled consult runs its epic's PM derive in
  * the same lock and, when both finish, lifts the epic's drain; a failure of
- * either is recorded and the epic stays drained, so the wave continues.
+ * either is recorded, the PM's under its own step, and the epic stays
+ * drained, so the wave continues.
  */
 import { runEpicConsult, writeEpicPack } from "./boundary-consult.js";
 import { epicTurnKind, ownedPlanText, rungTrace } from "./boundary-context.js";
@@ -19,6 +20,11 @@ import { runScopedPmFlow } from "./pm.js";
 import { scriptMeta } from "./record.js";
 
 const EPIC_CONSULT_STEP = "subarchitect-parallel";
+/** The epic's scoped PM failure record, apart from its consult's. */
+const EPIC_PM_STEP = "subarchitect-parallel-pm";
+
+/** The step a failed consult-in-lock is recorded under, beside its cause. */
+type EpicFailureStep = typeof EPIC_CONSULT_STEP | typeof EPIC_PM_STEP;
 
 /**
  * The epic's PM derive after its consult: the consult's outcome is the input,
@@ -66,7 +72,10 @@ function pmFailure(
   }
 }
 
-async function consultInLock(state: DispatchState, epic: string) {
+async function consultInLock(
+  state: DispatchState,
+  epic: string,
+): Promise<{ failure?: { cause: string }; step: EpicFailureStep }> {
   const { runtime, iteration } = state;
   const tasks = await runtime.store.listTasks();
   const records = await runtime.store.listRecords();
@@ -93,20 +102,28 @@ async function consultInLock(state: DispatchState, epic: string) {
     turn,
     pass: "parallel",
   });
-  if (!result.consult) return result;
+  if (!result.consult) {
+    return {
+      ...(result.failure ? { failure: { cause: result.failure.cause } } : {}),
+      step: EPIC_CONSULT_STEP,
+    };
+  }
   const failure = await deriveEpicTasks(state, epic);
-  if (failure !== undefined) return { failure: { cause: failure } };
+  if (failure !== undefined) {
+    return { failure: { cause: failure }, step: EPIC_PM_STEP };
+  }
   liftEpicDrain(state, epic);
-  return result;
+  return { step: EPIC_CONSULT_STEP };
 }
 
 async function recordFailure(
   state: DispatchState,
   epic: string,
+  step: EpicFailureStep,
   detail: string,
 ): Promise<void> {
   await state.runtime.store.appendRecord(
-    scriptMeta(state.iteration, EPIC_CONSULT_STEP, { architect: epic }),
+    scriptMeta(state.iteration, step, { architect: epic }),
     { ok: false, cause: makeCause("error", detail) },
   );
 }
@@ -134,12 +151,15 @@ export function spawnEpicConsults(state: DispatchState): boolean {
       () => consultInLock(state, epic),
     )
       .then(async (res) => {
-        if (res.failure) await recordFailure(state, epic, res.failure.cause);
+        if (res.failure) {
+          await recordFailure(state, epic, res.step, res.failure.cause);
+        }
       })
       .catch((err) =>
         recordFailure(
           state,
           epic,
+          EPIC_CONSULT_STEP,
           `parallel flow for epic ${epic} crashed: ${err instanceof Error ? err.message : String(err)}`,
         ),
       )
