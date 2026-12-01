@@ -197,6 +197,7 @@
         "test/kernel/resume-verdict.test.ts",
         "test/kernel/review-coverage.test.ts",
         "test/kernel/run-log.test.ts",
+        "test/kernel/saga-delivery-move.test.ts",
         "test/kernel/saga-plan.test.ts",
         "test/kernel/scenario-dag.test.ts",
         "test/kernel/scenario5.test.ts",
