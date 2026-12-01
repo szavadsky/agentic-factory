@@ -24,6 +24,7 @@ import {
   outcomeSchema,
 } from "./types/outcome.js";
 import { causeSchema } from "./types/state.js";
+import type { DrainedEpic } from "./dispatch-types.js";
 
 /** Evaluates to `true` only when `Inferred` covers every key of `Target` (including optional) and admits no unretired extra keys. */
 type AssertTrue<T extends true> = T;
@@ -159,6 +160,11 @@ const recordedOutcomeSchema = outcomeSchema.extend({
   concerns: z.array(recordedConcernSchema),
 });
 
+const drainedEpicSchema = z.object({ epic: z.string(), cause: causeSchema });
+type _ExactDrainedEpic = AssertTrue<
+  ExactKeys<DrainedEpic, z.infer<typeof drainedEpicSchema>>
+>;
+
 const cicdPipelineSchema = z.object({
   concernSeq: z.number().int(),
   kind: cicdConcernKindSchema,
@@ -225,6 +231,7 @@ const rawStepRecordSchema = z
     skipped: z.literal(true).optional(),
     ok: z.boolean().optional(),
     cause: causeSchema.optional(),
+    drainedEpics: z.array(drainedEpicSchema).optional(),
     startedAt: z.string(),
     endedAt: z.string().optional(),
   })

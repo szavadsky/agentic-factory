@@ -1,7 +1,7 @@
 /** Step records, artifact references and the stores that read them. */
 
 import type { CheckResult } from "../../core/checks/types.js";
-import type { SpawnRef } from "../record-types.js";
+import type { RefMovePlan, SpawnRef } from "../record-types.js";
 import type {
   ModelRef,
   ServedUsage,
@@ -20,7 +20,10 @@ import type {
   RecordedOutcome,
 } from "./outcome.js";
 import type { Cause } from "./state.js";
+import type { DrainedEpic } from "../dispatch-types.js";
 import type { TaskFile, TaskFileFinding } from "./tasks.js";
+
+export type { RefMovePlan } from "../record-types.js";
 
 /** Result recorded by the kernel's `dev-pipeline` script for a dev CI/CD concern. */
 export interface CicdPipelineRecord {
@@ -29,22 +32,6 @@ export interface CicdPipelineRecord {
   outcome: DevPipelineOutcome;
   summary: string;
   worktree: string;
-}
-
-/**
- * One git ref update a step declares before it makes it. The start record
- * carries the plan; the end record carries the moves that stayed landed. An
- * empty list marks a rolled-back journal resolved.
- */
-export interface RefMovePlan {
-  /** Absolute root of the repository whose ref moves. */
-  repoRoot: string;
-  /** Full ref name, such as `refs/heads/main`. */
-  ref: string;
-  /** Integration head the ref held before the move; empty when it did not exist. */
-  from: string;
-  /** Planned squash commit to move the ref to; empty when the move deletes it. */
-  to: string;
 }
 
 /**
@@ -156,6 +143,8 @@ export interface StepRecord {
   outcome?: RecordedOutcome;
   ok?: boolean;
   cause?: Cause;
+  /** `epic-drains` records only: the epics a dispatch left drained, with their causes. */
+  drainedEpics?: DrainedEpic[];
   /** The `slow-fast-mode` record only: the mode this launch resolved. */
   slowFastMode?: SlowFastMode;
   /** The `tester` record only: the launch ended before the tester finished. */
@@ -265,6 +254,8 @@ export interface RecordEnd {
   outcome?: Outcome;
   ok?: boolean;
   cause?: Cause;
+  /** `epic-drains` records only: the epics a dispatch left drained, with their causes. */
+  drainedEpics?: DrainedEpic[];
   /** The `slow-fast-mode` record only: the mode this launch resolved. */
   slowFastMode?: SlowFastMode;
   /** The `tester` record only: the launch ended before the tester finished. */

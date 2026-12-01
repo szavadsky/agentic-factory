@@ -38,7 +38,10 @@ export interface GoalRun {
   ended?: LaunchEnded;
   stopCause?: Cause;
   recoveredRecords: number;
-  /** The previous iteration's epic drains, read by the next boundary pack. */
+  /**
+   * The drains the last dispatch left, for the next boundary pack. Unset on a
+   * relaunch, where `prepareIteration` reads the dispatch-end record.
+   */
   lastDrainedEpics?: readonly DrainedEpic[];
 }
 
@@ -55,7 +58,7 @@ export interface IterationRun {
   resumePhase: "front" | "work";
   resumeHolds: Hold[];
   iteration: number;
-  /** The previous iteration's epic drains, for this iteration's boundary pack. */
+  /** The drains the last dispatch left, for this iteration's boundary pack. */
   previousDrainedEpics: readonly DrainedEpic[];
   digestSteer: Steer | null;
   resumeSteerPm?: SteerPmRun;

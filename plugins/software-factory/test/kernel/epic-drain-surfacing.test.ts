@@ -219,6 +219,16 @@ describe("epic drain surfacing", () => {
       // Each drained epic's consult spends one unit of the iteration bound beside the goal iterations, so two epics and two goal iterations need four.
       await launch(goal.repo, harness, 4);
 
+      const summary = fs.readFileSync(
+        path.join(goal.goalDir, "iterations/1/summary.md"),
+        "utf8",
+      );
+      for (const epic of ["alpha", "beta"]) {
+        expect(summary).toContain(
+          `- epic \`${epic}\` drained: epic ${epic} plan checker: architect; ${epic}.build (missing): ${epic} gap`,
+        );
+      }
+
       const pack = fs.readFileSync(
         path.join(goal.goalDir, contextPackRelPath(2)),
         "utf8",
@@ -228,6 +238,106 @@ describe("epic drain surfacing", () => {
           `- epic \`${epic}\` drained: epic ${epic} plan checker: architect; ${epic}.build (missing): ${epic} gap\n  - iteration 1, verdict architect\n  - ${epic}.build (missing): ${epic} gap`,
         );
       }
+    } finally {
+      cleanup(goal);
+    }
+  }, 90_000);
+
+  it("keeps a drained epic's cause across a relaunch into the next boundary pack", async () => {
+    const goal = makeGoal({ processYaml: FLAG_ON_YAML });
+    try {
+      writePlans(goal.goalDir);
+      writeTask(goal.goalDir, epicTask("alpha.build", "alpha", "alpha.txt"));
+      const first = new FakeHarness({ id: "fake" });
+      const runtime = await makeRuntime(goal.repo, "demo", { fake: first });
+      await appendPark(
+        runtime.store,
+        { iteration: 0, slug: "alpha.build", round: 1, revision: 0 },
+        makeCause("failed", "parked for the test"),
+      );
+      const scriptBoundary = (harness: FakeHarness) => {
+        harness.script(
+          (req, ctx) => {
+            const relaunchConsult =
+              fakeTurnIdentity(req).record.includes("-i2-");
+            if (!relaunchConsult) {
+              fs.appendFileSync(
+                path.join(goal.goalDir, "plan.md"),
+                "\n## next\n",
+                "utf8",
+              );
+            }
+            ctx.writeOutcome(
+              outcome({
+                summary: "consulted",
+                decision: relaunchConsult ? "done" : "continue",
+              }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: "architect" }), fallback: true },
+        );
+        harness.script(
+          (req, ctx) => {
+            const epic = /- epic: `([^`]+)`/.exec(req.prompt)?.[1];
+            if (epic !== undefined) {
+              fs.appendFileSync(
+                path.join(goal.goalDir, `epics/${epic}.md`),
+                "\n## next\n",
+                "utf8",
+              );
+            }
+            ctx.writeOutcome(
+              outcome({
+                summary: `${epic ?? "epic"} consulted`,
+                decision: "continue",
+              }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: "subarchitect" }), fallback: true },
+        );
+        for (const step of ["pm", "subarchitecthost"]) {
+          harness.script(
+            (req, ctx) => {
+              ctx.writeOutcome(
+                outcome({ summary: `${step} has nothing to add` }),
+              );
+              return fakeTurnResult(req);
+            },
+            { when: whenTurn({ step }), fallback: true },
+          );
+        }
+      };
+      scriptBoundary(first);
+      first.script(
+        (req, ctx) => {
+          ctx.writeOutcome(epicCheck("alpha"));
+          return fakeTurnResult(req);
+        },
+        { when: epicCheckTurn("alpha") },
+      );
+      await launch(goal.repo, first, 1);
+
+      const summary = fs.readFileSync(
+        path.join(goal.goalDir, "iterations/1/summary.md"),
+        "utf8",
+      );
+      expect(summary).toContain(
+        "- epic `alpha` drained: epic alpha plan checker: architect; alpha.build (missing): alpha gap",
+      );
+
+      // A relaunch has no in-memory handoff: the next pack reads iteration 1's record.
+      const second = new FakeHarness({ id: "fake" });
+      scriptBoundary(second);
+      await launch(goal.repo, second, 1);
+      const pack = fs.readFileSync(
+        path.join(goal.goalDir, contextPackRelPath(2)),
+        "utf8",
+      );
+      expect(pack).toContain(
+        "- epic `alpha` drained: epic alpha plan checker: architect; alpha.build (missing): alpha gap",
+      );
     } finally {
       cleanup(goal);
     }

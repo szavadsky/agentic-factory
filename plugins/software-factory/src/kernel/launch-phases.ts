@@ -6,6 +6,7 @@
 import { runBoundary } from "./boundary.js";
 import { formatCause, infraCause, makeCause } from "./cause.js";
 import { derive, hasArchitectDecision } from "./derive.js";
+import { recordEpicDrains, recordedEpicDrains } from "./epic-drain-roster.js";
 import { postLaunchDigest } from "./digest.js";
 import { runDispatch } from "./dispatch.js";
 import { readFrontClass } from "./flow-context.js";
@@ -90,7 +91,8 @@ export async function prepareIteration(
   }
   await run.store.sweepTasks(iteration);
   await sweepHolds(run.store, iteration, Object.keys(before.tasks));
-  const previousDrainedEpics = run.lastDrainedEpics ?? [];
+  const previousDrainedEpics =
+    run.lastDrainedEpics ?? recordedEpicDrains(recordsBefore, before.iteration);
   run.lastDrainedEpics = undefined;
   return {
     run,
@@ -316,7 +318,9 @@ async function runDispatchStage(it: IterationRun): Promise<void> {
     },
     sleep: it.run.sleep,
   });
-  it.run.lastDrainedEpics = it.dispatched.drainedEpics ?? [];
+  const drained = it.dispatched.drainedEpics ?? [];
+  it.run.lastDrainedEpics = drained;
+  await recordEpicDrains(it.run.store, it.iteration, drained);
   it.dispatchCause = it.dispatched.cause;
   if (it.dispatched.reason === "promote") {
     // The promote tasks were recorded finished and the operator promotes the

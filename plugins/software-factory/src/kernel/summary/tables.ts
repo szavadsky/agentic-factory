@@ -243,6 +243,12 @@ export function summaryRemarks(
       remarks.push(forward);
     }
   }
+  const drainRecord = recs
+    .filter((rec) => rec.drainedEpics !== undefined)
+    .at(-1);
+  for (const { epic, cause } of drainRecord?.drainedEpics ?? []) {
+    remarks.push(`epic \`${epic}\` drained: ${formatCause(cause)}`);
+  }
   for (const rec of recs) {
     if (rec.actor === "script" && rec.ok === false && rec.cause) {
       remarks.push(`${rec.step}: ${formatCause(rec.cause)}`);
