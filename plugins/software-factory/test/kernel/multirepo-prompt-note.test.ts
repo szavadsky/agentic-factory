@@ -39,6 +39,30 @@ describe("multi-repo prompt note", () => {
       const worktrees = runtime.repoPaths.map((paths) =>
         repoTaskWorktreePath(runtime, file.slug, paths),
       );
+      // A backend's own tree paths feed the worktrees line; the kernel's
+      // path layout is only the fallback.
+      const backendTree = runtime.repoPaths.map((paths, index) => ({
+        repoRoot: paths.repoRoot,
+        path: path.join(worktrees[0]!, `grove-tree-${index}`),
+      }));
+      const treeVars = promptVars(
+        runtime,
+        file,
+        backendTree[0]!.path,
+        [],
+        1,
+        runtime.configs.process.flows["implement-review"]!,
+        undefined,
+        "implement",
+        backendTree,
+      );
+      for (const [index, entry] of backendTree.entries()) {
+        expect(treeVars.worktrees).toContain(entry.path);
+        expect(treeVars.worktrees).not.toContain(
+          `\`${repoTaskWorktreePath(runtime, file.slug, runtime.repoPaths[index]!)}\``,
+        );
+      }
+
       const extra = {
         last_call: "false",
         max_rounds: "3",

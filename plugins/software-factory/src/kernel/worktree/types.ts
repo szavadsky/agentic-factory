@@ -2,6 +2,7 @@
 
 import type { SetupResult } from "../../core/checks/setup.js";
 import type { StatusEntry } from "../../core/git/status.js";
+import type { GitBackEnd, TaskTreeContext } from "../types.js";
 
 export type MergeAttempt = { ok: true } | { ok: false; paths: string[] };
 
@@ -118,4 +119,10 @@ export interface ContainmentSnapshot {
   checkouts?: readonly RepoCheckoutState[];
   /** The combined parent outside its repo worktrees, when the project has several. */
   combined?: { path: string; outside: ReadonlyMap<string, string> };
+}
+
+/** The backend owning a project's task trees plus the context its methods read. */
+export interface TaskTreeSeam {
+  backend: GitBackEnd;
+  ctx: TaskTreeContext;
 }

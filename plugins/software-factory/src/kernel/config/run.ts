@@ -2,6 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { grovePreflightFindings } from "../backends/grove-layout.js";
 import type { Finding } from "../findings.js";
 import type {
   ConfigBundle,
@@ -281,16 +282,18 @@ export function loadConfigs(
       message: `coding rules file not found: ${repo.codingRules}`,
     });
   }
-  if (
-    repo?.gitBackEnd !== undefined &&
-    repo.gitBackEnd !== "git" &&
-    !fs.existsSync(path.join(path.resolve(repoRoot), repo.gitBackEnd.layout))
-  ) {
-    findings.push({
-      file: files.repo,
-      key: "gitBackEnd",
-      message: `git backend layout not found: ${repo.gitBackEnd.layout}`,
-    });
+  if (repo?.gitBackEnd !== undefined && repo.gitBackEnd !== "git") {
+    const layout = path.join(path.resolve(repoRoot), repo.gitBackEnd.layout);
+    if (!fs.existsSync(layout)) {
+      findings.push({
+        file: files.repo,
+        key: "gitBackEnd",
+        message: `git backend layout not found: ${repo.gitBackEnd.layout}`,
+      });
+    }
+    if (repo.gitBackEnd.name === "grove") {
+      findings.push(...grovePreflightFindings(files.repo));
+    }
   }
   const processData = processLayer(files, findings, opts.lenient === true);
   const run = runLayer(files.run, findings, opts.lenient === true);

@@ -16,3 +16,13 @@ export interface BranchStatus {
   head: string;
   entries: StatusEntry[];
 }
+
+/** One block of `git worktree list --porcelain`. */
+export interface WorktreeEntry {
+  /** Absolute worktree path. */
+  path: string;
+  /** Full ref checked out there (`refs/heads/...`); absent when detached. */
+  branch?: string;
+  /** True for a detached worktree. */
+  detached: boolean;
+}

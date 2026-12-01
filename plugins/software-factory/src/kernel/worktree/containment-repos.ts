@@ -14,11 +14,7 @@ import {
   summarizePaths,
   worktreeState,
 } from "./containment-state.js";
-import {
-  repoTaskWorktreePath,
-  taskSlugForWorktree,
-  taskWorktreesRoot,
-} from "./names.js";
+import { taskTreeSeam } from "./backend.js";
 import type { AsyncMutex } from "../../core/mutex.js";
 import { repoFor } from "./checkout.js";
 import type {
@@ -29,36 +25,34 @@ import type {
   WorktreeState,
 } from "./types.js";
 
-/** Every repo's task worktree for the task the passed worktree belongs to. */
-export function taskWorktreeSet(
-  runtime: KernelRuntime,
-  taskWorktree: string,
-): string[] {
-  if (runtime.repoPaths.length <= 1) return [taskWorktree];
-  const slug = taskSlugForWorktree(runtime, taskWorktree);
-  const expected = runtime.repoPaths.map((paths) =>
-    repoTaskWorktreePath(runtime, slug, paths),
-  );
-  return expected.some(
-    (candidate) => path.resolve(candidate) === path.resolve(taskWorktree),
-  )
-    ? expected
-    : [taskWorktree];
+/** One task worktree path and the repo that owns it. */
+interface TaskWorktreeRepo {
+  path: string;
+  repoRoot: string;
 }
 
-/** The repository that owns one task worktree, `runtime.paths` as the fallback. */
-export function repoRootForWorktree(
+/**
+ * Every repo's worktree of the task tree the passed worktree belongs to. A
+ * one-repo project has one tree; a backend names the tree's repo worktrees,
+ * and a path no tree claims is guarded alone under the primary repo.
+ */
+export async function taskWorktreeRepos(
   runtime: KernelRuntime,
   taskWorktree: string,
-): string {
-  const slug = taskSlugForWorktree(runtime, taskWorktree);
-  const resolved = path.resolve(taskWorktree);
-  return (
-    runtime.repoPaths.find(
-      (paths) =>
-        path.resolve(repoTaskWorktreePath(runtime, slug, paths)) === resolved,
-    )?.repoRoot ?? runtime.paths.repoRoot
-  );
+): Promise<TaskWorktreeRepo[]> {
+  const single = [{ path: taskWorktree, repoRoot: runtime.paths.repoRoot }];
+  const seam = taskTreeSeam(runtime);
+  if (seam === undefined) return single;
+  const wanted = path.resolve(taskWorktree);
+  for (const tree of await seam.backend.listTaskTrees(seam.ctx)) {
+    if (tree.repos.some((repo) => path.resolve(repo.path) === wanted)) {
+      return tree.repos.map((repo) => ({
+        path: repo.path,
+        repoRoot: repo.repoRoot,
+      }));
+    }
+  }
+  return single;
 }
 
 /** The integration ref of one repo, empty when the branch does not exist yet. */

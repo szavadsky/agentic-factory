@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { canonicalPath } from "../../src/core/fs.js";
 import { Repo } from "../../src/core/git/repo.js";
 import {
   loadConfigs,
@@ -14,7 +15,9 @@ import { createArtifactStore } from "../../src/kernel/store-backend.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import {
   ensureTaskWorktree,
+  type EnsuredWorktree,
   repoTaskWorktreePath,
+  resetMergeScratch,
   sweepWorktrees,
   taskWorktreesRoot,
 } from "../../src/kernel/worktree.js";
@@ -27,7 +30,7 @@ import {
   makeProbe,
   makeWorkspace,
 } from "./multirepo-landing-helpers.js";
-import { cleanupFlowRepo } from "./s2-helpers.js";
+import { cleanupFlowRepo, outcome as typedOutcome } from "./s2-helpers.js";
 
 /** A runtime over the manifest repo's repo set, built as a launch builds it. */
 async function makeRepoSetRuntime(
@@ -146,6 +149,85 @@ describe("multi-repo task worktrees", () => {
       for (const repo of projects) cleanupFlowRepo(repo);
       cleanupProbe(setupProbe);
       cleanupProbe(gateProbe);
+    }
+  }, 90_000);
+
+  it("sweeps a repo-xml tree only when its task is terminal and every repo is clean", async () => {
+    const { projects, goal } = makeWorkspace(2, [
+      { id: "noop", command: "true" },
+    ]);
+    const app = projects[0]!;
+    try {
+      const runtime = await makeRepoSetRuntime(app, goal);
+      for (const repo of projects)
+        repo.createBranch(runtime.paths.integrationBranch);
+      const trees = new Map<string, EnsuredWorktree>();
+      for (const file of [task("parked"), task("merged"), task("dirty")]) {
+        await runtime.store.writeTask(file);
+        const ensured = await ensureTaskWorktree(runtime, file);
+        expect(ensured.error).toBeUndefined();
+        trees.set(file.slug, ensured);
+      }
+      await runtime.store.records.append(
+        {
+          iteration: 1,
+          step: "park",
+          round: 1,
+          actor: "script",
+          slug: "parked",
+        },
+        { ok: false },
+      );
+      await markMerged(runtime, "merged");
+      await markMerged(runtime, "dirty");
+      // Uncommitted work in one repo keeps the terminal task's whole tree.
+      fs.writeFileSync(
+        path.join(trees.get("dirty")!.repos[1]!.path, "uncommitted.txt"),
+        "keep me\n",
+        "utf8",
+      );
+
+      const head = app.git(["rev-parse", "HEAD"]).stdout.trim();
+      const mergeScratch = await resetMergeScratch(runtime, head);
+      const testerScratch = path.join(
+        path.dirname(runtime.paths.goalCheckout),
+        `${goal}-tester`,
+      );
+      app.git(["worktree", "add", "--detach", testerScratch, "HEAD"]);
+
+      const removed = await sweepWorktrees(runtime);
+      for (const slug of ["parked", "dirty"]) {
+        for (const entry of trees.get(slug)!.repos)
+          expect(fs.existsSync(entry.path)).toBe(true);
+      }
+      for (const entry of trees.get("merged")!.repos) {
+        expect(fs.existsSync(entry.path)).toBe(false);
+        expect(removed).toContain(canonicalPath(entry.path));
+      }
+      expect(fs.existsSync(mergeScratch)).toBe(false);
+      // The tester scratch is a setup cache while the goal runs.
+      expect(fs.existsSync(testerScratch)).toBe(true);
+      for (const repo of projects) {
+        for (const slug of ["parked", "dirty", "merged"]) {
+          expect(
+            repo.git([
+              "rev-parse",
+              "--verify",
+              "--quiet",
+              `refs/heads/factory-task/${goal}/${slug}`,
+            ]).code,
+          ).toBe(0);
+        }
+      }
+
+      await runtime.store.records.append(
+        { iteration: 1, step: "architect", round: 1, actor: "agent" },
+        { outcome: typedOutcome({ summary: "goal met", decision: "done" }) },
+      );
+      await sweepWorktrees(runtime);
+      expect(fs.existsSync(testerScratch)).toBe(false);
+    } finally {
+      for (const repo of projects) cleanupFlowRepo(repo);
     }
   }, 90_000);
 

@@ -159,4 +159,7 @@ export type {
   GoalRepoSet,
   ManifestProject,
   RepoManifest,
+  TaskTree,
+  TaskTreeContext,
+  TaskTreeRepo,
 } from "./types/repos.js";

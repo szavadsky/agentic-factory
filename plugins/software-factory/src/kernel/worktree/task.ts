@@ -9,6 +9,8 @@ import { canonicalPath } from "../../core/fs.js";
 import type { Repo } from "../../core/git/repo.js";
 import { reapGateProcesses } from "../gates.js";
 import type { GoalPaths, KernelRuntime, TaskFile } from "../types.js";
+import { taskTreeSeam } from "./backend.js";
+import type { TaskTreeSeam } from "./types.js";
 import type {
   EnsuredWorktree,
   TaskRepoWorktree,
@@ -181,6 +183,152 @@ async function ensureRepoWorktree(
   };
 }
 
+/** A repo whose task branch is ready for its worktree. */
+interface PreparedRepo {
+  paths: GoalPaths;
+  repo: Repo;
+  branch: string;
+  startPoint: string;
+}
+
+/** A repo whose task branch cannot start: its branch point is missing. */
+interface MissingRepo {
+  paths: GoalPaths;
+  branch: string;
+  branchPoint: string;
+}
+
+/**
+ * Creates the repo's task branch at the kernel's start point when missing.
+ * The parked branch of a continuation is never rewritten; only the new task
+ * branch moves.
+ */
+async function prepareTaskBranch(
+  runtime: KernelRuntime,
+  task: TaskFile,
+  index: number,
+): Promise<PreparedRepo | MissingRepo> {
+  const paths = runtime.repoPaths[index]!;
+  const repo = runtime.repos[index]!;
+  const branch = taskBranchName(runtime, task.slug);
+  const branchPoint = task.base
+    ? taskBranchName(runtime, task.base)
+    : paths.integrationBranch;
+  if (!(await branchExists(runtime, branchPoint, paths)))
+    return { paths, branch, branchPoint };
+  const startSha = (
+    await git(paths.repoRoot, ["rev-parse", branchPoint])
+  ).stdout.trim();
+  const startPoint = task.base
+    ? await integrationHead(runtime, paths)
+    : startSha;
+  await repo.writeLock.runExclusive(async () => {
+    if (!(await branchExists(runtime, branch, paths))) {
+      await git(paths.repoRoot, ["branch", branch, startSha]);
+    }
+  });
+  return { paths, repo, branch, startPoint };
+}
+
+/** A task's per-repo outcomes, the singular fields aliasing the primary repo. */
+function assembleEnsured(
+  repos: TaskRepoWorktree[],
+  combinedPath: string,
+): EnsuredWorktree {
+  const primary = repos[0]!;
+  const failedSetup = repos.find((entry) => entry.setup && !entry.setup.ok);
+  const error = repos.find((entry) => entry.error !== undefined)?.error;
+  return {
+    ...primary,
+    ...(error === undefined ? {} : { error }),
+    ...(failedSetup?.setup ? { setup: failedSetup.setup } : {}),
+    repos,
+    combinedPath,
+  };
+}
+
+/** Ensures one worktree per repo through the backend that owns the project's trees. */
+async function ensureBackendTaskWorktree(
+  runtime: KernelRuntime,
+  task: TaskFile,
+  seam: TaskTreeSeam,
+): Promise<EnsuredWorktree> {
+  const prepared: (PreparedRepo | MissingRepo)[] = [];
+  for (let index = 0; index < runtime.repoPaths.length; index++) {
+    prepared.push(await prepareTaskBranch(runtime, task, index));
+  }
+  const tree = await seam.backend.createTaskTree(seam.ctx, task);
+  const repos: TaskRepoWorktree[] = [];
+  for (const plan of prepared) {
+    if (!("repo" in plan)) {
+      repos.push(
+        missingBranchWorktree(
+          plan.paths.repoRoot,
+          repoTaskWorktreePath(runtime, task.slug, plan.paths),
+          plan.branch,
+          plan.branchPoint,
+        ),
+      );
+      continue;
+    }
+    const entry = tree.repos.find(
+      (candidate) =>
+        canonicalPath(candidate.repoRoot) ===
+        canonicalPath(plan.paths.repoRoot),
+    );
+    if (entry === undefined)
+      throw new Error(
+        `git backend "${seam.backend.name}" made no tree for ${plan.paths.repoRoot}`,
+      );
+    let startPoint = plan.startPoint;
+    let conflict: WorktreeCreation["conflict"];
+    if (task.base && entry.created === true) {
+      await plan.repo.writeLock.runExclusive(async () => {
+        // A continuation's creation merge re-reads the head it advances to,
+        // exactly as the one-repo path does inside its creation lock.
+        const current = await integrationHead(runtime, plan.paths);
+        startPoint = current;
+        const attempt = await mergeRef(
+          entry.path,
+          current,
+          plan.repo.identityEnv(),
+          { leaveConflict: true },
+        );
+        if (!attempt.ok) conflict = { paths: attempt.paths, head: current };
+      });
+    }
+    const created = entry.created === true;
+    const setup = await ensureWorktreeSetup({
+      commands: runtime.configs.repo.setup,
+      cwd: entry.path,
+    });
+    if (setup && !setup.ok) {
+      if (conflict) await abortInFlightMerge(entry.path);
+      repos.push(
+        failedSetupWorktree(
+          plan.paths.repoRoot,
+          entry.path,
+          entry.branch,
+          created,
+          startPoint,
+          setup,
+        ),
+      );
+      continue;
+    }
+    repos.push({
+      repoRoot: plan.paths.repoRoot,
+      path: entry.path,
+      branch: entry.branch,
+      created,
+      startPoint,
+      setup,
+      ...(conflict ? { mergeConflict: conflict } : {}),
+    });
+  }
+  return assembleEnsured(repos, tree.root);
+}
+
 /**
  * Ensures one worktree per repo under the task's combined parent. Every repo
  * runs its setup; the singular fields alias the manifest repo's entry, so the
@@ -190,22 +338,15 @@ export async function ensureTaskWorktree(
   runtime: KernelRuntime,
   task: TaskFile,
 ): Promise<EnsuredWorktree> {
+  const seam = taskTreeSeam(runtime);
+  if (seam) return ensureBackendTaskWorktree(runtime, task, seam);
   const repos: TaskRepoWorktree[] = [];
   for (const [index, paths] of runtime.repoPaths.entries()) {
     repos.push(
       await ensureRepoWorktree(runtime, task, runtime.repos[index]!, paths),
     );
   }
-  const primary = repos[0]!;
-  const failedSetup = repos.find((entry) => entry.setup && !entry.setup.ok);
-  const error = repos.find((entry) => entry.error !== undefined)?.error;
-  return {
-    ...primary,
-    ...(error === undefined ? {} : { error }),
-    ...(failedSetup?.setup ? { setup: failedSetup.setup } : {}),
-    repos,
-    combinedPath: taskWorktreesRoot(runtime, task.slug),
-  };
+  return assembleEnsured(repos, taskWorktreesRoot(runtime, task.slug));
 }
 
 /** Head of the task worktree; also used as the reviewer's diff head. */

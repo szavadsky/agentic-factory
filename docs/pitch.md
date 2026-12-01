@@ -75,7 +75,16 @@ Context is kept small in four ways:
 - **No fixed size limit.** A goal may span many epics and tens of tasks per iteration, across as many resumable iterations as it needs. The architect plans the road to completion with risk and uncertainty first. Details that cannot be settled yet wait for a spike; unblocked work proceeds meanwhile.
 - **Parallelism is limited only by the DAG and semaphores.** Semaphores cap concurrent turns per subscription, harness, flow step or gate. Started work is prioritized to completion. Task branches are cut from the tip of the goal branch, which limits conflicts and the number of open worktrees.
 - **Integration.** Tasks merge one at a time as they pass. Before every turn or check, the goal branch is merged into the task branch. A red CI/CD on the goal branch is repaired before other work is dispatched.
-- **Multiple repositories.** Each repository gets its own goal branch. A task lands in every repository it changed, or in none.
+- **Multiple repositories.** See [Multi-repo projects](#multi-repo-projects).
+
+## Multi-repo projects
+
+`.factory/repo.yaml` selects the project layout with `gitBackEnd`: absent, or `git`, means the single repo the config sits in, while `{ name, layout }` names a backend and its repo-relative layout file. Two backends ship:
+
+- **grove.** Task trees are `gw` workspaces cut from the project's preset. The layout is a committed TOML file naming the directories to scan for checkouts and one preset of repos; the kernel renders it into a per-goal grove home, so grove's machine-global config stays inside the goal.
+- **repo-xml.** A Google repo XML manifest read directly by the kernel, with the checkouts under the manifest repo's parent. It needs no installed binary, so it is the zero-install path.
+
+The backend owns the layout and how a task tree is made and removed; the kernel keeps branch names, goal-head sync, gates and landing. The primary repo's goal checkout is on `factory/<goal>`, and landing advances that same-named integration ref in each changed repo; the primary repo also anchors the goal's artifacts, sessions and records. A task gets one worktree per repo under a combined parent, and its gates run once there. A merge squashes the task branch in every repo it changed into one combined scratch tree, gates that tree, then advances each integration ref in turn; a failed advance rolls back the refs that already moved. A task therefore lands in every repo it changed, or in none.
 
 ## Fast and slow gates
 

@@ -1162,3 +1162,11 @@ Done-check (pin 70d6fac77b8a, 48min, iteration 7): architect declared goal-met, 
 Run: pin b29e144712c1, self-parallel.yaml. 2h. Merged 2: mr-gitbackend-config (gitBackEnd key + backend registry, repo-xml first), mr-prompt-note. Spike finished: mr-backend-spike — verdict ADOPT grove (gw, nicksenap/grove): only maintained, machine-readable, non-interactive candidate owning layout + task trees; multree runner-up/fallback. Report picked to .factory/spikes/mr-backend-spike.md. 0 pending / 0 parks / 5 open debt (grove version-floor mis-pin ≥1.1.16, bare `gw delete` destructive, machine-global layout isolation, repo-score gaps). Legs (17 agent turns): opus 3, go-muse 4, go-deepseek 7, ember 1, cmdc 1, @altslow→qwen4-max 1, free 2. Zero sonnet.
 
 Landing: factory/multirepo (dfe11b0d) into factory-v3 clean. Gates: 3240 tests 0 fail (556s), typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main).
+
+## 2026-12-01 — multirepo i3: exit 3 (iteration-limit), landed 5, 0 pending / 0 parks
+
+Run: pin fa5f198a7251, self-parallel.yaml. 6.7h. Merged 5: mr-backend-tree-seam, mr-grove-backend, mr-grove-doc, mr-grove-preflight, mr-pitch-section. 0 pending / 0 parks / 11 open debt; goal still in-progress (done-check next). Legs (30 agent turns): go-deepseek 16, cmdc-deepseek 6, go-muse 3, opus 3, @altslow→qwen4-max 1. Zero sonnet (last launch on those legs).
+
+Landing: factory/multirepo (0e27d0a2) into factory-v3 clean. Gates: 3255 tests 0 fail (588s), typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main).
+
+Config (owner order, live next launch): implementer primary agy hydrogen high, fallback claude-code sonnet high; reviewer primary claude-code sonnet high, fallback cmdc deepseek max; claude pool 3→2. Canary agy/gemini-4-hydrogen: pass (quota back before 12-03).

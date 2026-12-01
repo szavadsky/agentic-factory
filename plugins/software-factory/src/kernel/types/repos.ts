@@ -1,6 +1,8 @@
 /** The repo set a repo XML manifest names, resolved against the workspace. */
 
-import type { GoalPaths } from "./config.js";
+import type { Repo } from "../../core/git/repo.js";
+import type { GoalPaths, RepoConfig } from "./config.js";
+import type { TaskFile } from "./tasks.js";
 
 /** One `<project>` of a repo manifest, resolved to its local checkout. */
 export interface ManifestProject {
@@ -30,9 +32,46 @@ export interface GitBackEndRepo {
   revision?: string;
 }
 
+/** One repo's worktree inside a task's tree. */
+export interface TaskTreeRepo {
+  /** The backend layout's name for the repo. */
+  name: string;
+  /** The repo's main checkout. */
+  repoRoot: string;
+  /** The task worktree path. */
+  path: string;
+  /** The task branch checked out there. */
+  branch: string;
+  /** True when the call that returned this entry created the worktree. */
+  created?: boolean;
+}
+
+/** One task's worktrees across the project's repos. */
+export interface TaskTree {
+  /** The task slug the tree belongs to. */
+  slug: string;
+  /** The combined parent holding this task's repo worktrees. */
+  root: string;
+  /** One entry per repo that has the task's worktree, primary first. */
+  repos: readonly TaskTreeRepo[];
+}
+
 /**
- * A git backend: the name `gitBackEnd.name` selects, its short doc and how its
- * native layout names the project's repos.
+ * What a backend's task-tree operations act on for one goal. The kernel keeps
+ * branch names and start points; a backend only attaches and removes trees.
+ */
+export interface TaskTreeContext {
+  /** Each repo's goal paths, primary first. */
+  repoPaths: readonly GoalPaths[];
+  /** Per-repo git handles, aligned with `repoPaths`. */
+  repos: readonly Repo[];
+  /** The repo config the backend's layout is read from. */
+  config: RepoConfig;
+}
+
+/**
+ * A git backend: the name `gitBackEnd.name` selects, its short doc, how its
+ * native layout names the project's repos, and the task trees it owns.
  */
 export interface GitBackEnd {
   /** The name repo config selects. */
@@ -44,6 +83,19 @@ export interface GitBackEnd {
    * the primary checkout; `layoutPath` is repo-relative.
    */
   resolveRepos(repoRoot: string, layoutPath: string): readonly GitBackEndRepo[];
+  /**
+   * Attaches one worktree per repo to the task's already-created branches,
+   * removing a stale directory at a tree path. Never picks a start point: a
+   * repo whose task branch the kernel did not create is left without a tree.
+   */
+  createTaskTree(ctx: TaskTreeContext, task: TaskFile): Promise<TaskTree>;
+  /** Every task tree of this goal's tasks, primary first inside each tree. */
+  listTaskTrees(ctx: TaskTreeContext): Promise<readonly TaskTree[]>;
+  /** Removes a task's tree in every repo, keeping its branches; idempotent. */
+  removeTaskTree(
+    ctx: TaskTreeContext,
+    task: Pick<TaskFile, "slug">,
+  ): Promise<void>;
 }
 
 /**

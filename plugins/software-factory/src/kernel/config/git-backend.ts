@@ -1,7 +1,23 @@
 /** The registered multi-repo backends and the repo set each layout resolves to. */
 
 import path from "node:path";
-import type { GitBackEnd, GitBackEndRepo, ManifestProject } from "../types.js";
+import {
+  createGroveTaskTree,
+  listGroveTaskTrees,
+  removeGroveTaskTree,
+  resolveGroveRepos,
+} from "../backends/grove.js";
+import {
+  createRepoXmlTaskTree,
+  listRepoXmlTaskTrees,
+  removeRepoXmlTaskTree,
+} from "../backends/repo-xml.js";
+import type {
+  GitBackEnd,
+  GitBackEndRepo,
+  ManifestProject,
+  RepoConfig,
+} from "../types.js";
 import { resolveRepoManifest } from "./manifest.js";
 import { packageRoot } from "./repo-schema.js";
 
@@ -28,11 +44,42 @@ const repoXml: GitBackEnd = {
     );
     return primaryFirst(manifest.projects, repoRoot);
   },
+  createTaskTree: createRepoXmlTaskTree,
+  listTaskTrees: listRepoXmlTaskTrees,
+  removeTaskTree: removeRepoXmlTaskTree,
 };
 
-const backends = new Map<string, GitBackEnd>([[repoXml.name, repoXml]]);
+/** Grove's task trees are `gw` workspaces cut from the project's preset layout. */
+const grove: GitBackEnd = {
+  name: "grove",
+  docPath: path.join(packageRoot, "docs/multirepo/grove.md"),
+  resolveRepos: resolveGroveRepos,
+  createTaskTree: createGroveTaskTree,
+  listTaskTrees: listGroveTaskTrees,
+  removeTaskTree: removeGroveTaskTree,
+};
+
+const backends = new Map<string, GitBackEnd>([
+  [repoXml.name, repoXml],
+  [grove.name, grove],
+]);
 
 /** The backend a `gitBackEnd.name` selects, or undefined for an unknown name. */
 export function gitBackEndByName(name: string): GitBackEnd | undefined {
   return backends.get(name);
+}
+
+/**
+ * The backend a repo config selects for its layout and task trees, or
+ * undefined for a plain one-repo project. Config validation admits only
+ * registered names, so an unknown one is a programming error here.
+ */
+export function gitBackEndFor(
+  selection: RepoConfig["gitBackEnd"],
+): GitBackEnd | undefined {
+  if (selection === undefined || selection === "git") return undefined;
+  const backend = gitBackEndByName(selection.name);
+  if (backend === undefined)
+    throw new Error(`unknown git backend "${selection.name}"`);
+  return backend;
 }
