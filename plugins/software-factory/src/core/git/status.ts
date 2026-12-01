@@ -1,5 +1,5 @@
 import { git } from "./exec.js";
-import type { BranchStatus, StatusEntry } from "./types.js";
+import type { BranchStatus, StatusEntry, WorktreeEntry } from "./types.js";
 
 export type { BranchStatus, StatusEntry } from "./types.js";
 
@@ -132,15 +132,29 @@ export async function branchStatus(
   return parseStatusV2(res.stdout);
 }
 
-/**
- * Parses `git worktree list --porcelain` stdout into registered worktree paths.
- */
-export function parseWorktreeList(stdout: string): string[] {
-  const paths: string[] = [];
-  for (const line of stdout.split("\n")) {
-    if (line.startsWith("worktree ")) {
-      paths.push(line.slice("worktree ".length).trim());
-    }
+/** Parses `git worktree list --porcelain` stdout into its entries. */
+export function parseWorktreeEntries(stdout: string): WorktreeEntry[] {
+  const fields = (block: string, key: string): string | undefined => {
+    const prefix = `${key} `;
+    const line = block
+      .split("\n")
+      .find((candidate) => candidate.startsWith(prefix));
+    return line?.slice(prefix.length);
+  };
+  const entries: WorktreeEntry[] = [];
+  for (const block of stdout.split("\n\n")) {
+    const path = fields(block, "worktree");
+    if (!path) continue;
+    entries.push({
+      path,
+      branch: fields(block, "branch"),
+      detached: block.split("\n").includes("detached"),
+    });
   }
-  return paths;
+  return entries;
+}
+
+/** Parses `git worktree list --porcelain` stdout into registered worktree paths. */
+export function parseWorktreeList(stdout: string): string[] {
+  return parseWorktreeEntries(stdout).map((entry) => entry.path);
 }

@@ -1,6 +1,6 @@
 /** The repo-set worktree text every task prompt reads. */
 
-import { gitBackEndByName } from "./config/git-backend.js";
+import { gitBackEndFor } from "./config/git-backend.js";
 import { repositoryId } from "./config/paths.js";
 import type { KernelRuntime, RepoConfig } from "./types.js";
 import { repoTaskWorktreePath } from "./worktree/names.js";
@@ -27,9 +27,7 @@ export function repoWorktreesText(
  * its short doc. Empty on a one-repo project, whose cwd is that repo alone.
  */
 export function multirepoNote(selection: RepoConfig["gitBackEnd"]): string {
-  if (selection === undefined || selection === "git") return "";
-  const backend = gitBackEndByName(selection.name);
-  if (backend === undefined)
-    throw new Error(`unknown git backend "${selection.name}"`);
+  const backend = gitBackEndFor(selection);
+  if (backend === undefined) return "";
   return `cwd is a multirepo checkout supported by \`${backend.name}\`; see \`${backend.docPath}\` for details`;
 }
