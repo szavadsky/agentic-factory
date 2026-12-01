@@ -1132,3 +1132,11 @@ Run: pin 01fd0c23b997, self-parallel.yaml. 3.8h, ~430 records. Merged 21: compac
 Landing: factory/scalability (5f82e52f) into factory-v3 clean. Gates: 3166 tests 0 fail (613s), typecheck + lint clean.
 
 Owner order (chat, supersedes plan.md (b) owner-runbook fallback): saga proven by dogfooding. Steer filed to scalability inbox (20261130T004700Z-saga-dogfood.md): architect encouraged to run remaining work, if any in its opinion, as a live saga; other goals' architects carry saga/analysis as options only; operator monitors + repairs or splits separate goals.
+
+## 2026-12-01 — scalability i4: exit 3 (iteration-limit), landed 13, 0 pending / 0 parks
+
+Run: pin a06ae5b290e7, self-parallel.yaml (rewritten legs: first launch on them). 3.7h. Live 3-epic dogfood saga per operator steer (parallel-flows 6, sessions 3, checks 4 — all 13 merged): refusal-infra-park, split-epic-drain-sources-tests, cross-epic-attribution-repos, review-range-own-delta, resume-rule-everywhere, epic-drain-roster-persist, front-pack-infra-resume, epic-drain-lift, parallel-flows-config-docs, epic-pm-record-step, abort-compact-spend, validate-prepares-pack-schema, front-single-type-recovery. 0 pending / 0 parks / 38 open debt; goal still in-progress (done-check next). Legs: sonnet 18, opus 9, go-deepseek 19, go-muse 18, ember 1, cmdc 2; qa ran on go-deepseek fallback (no free-tier turns).
+
+Landing: factory/scalability (f4dda1d4) into factory-v3 clean. Gates: 3214 tests 0 fail (551s), typecheck + lint clean. First landing via bootstrap route (feature branch → local main → upstream main).
+
+Owner orders applied: sonnet off task tier, plan-reviewer = omp @altslow (both live next launch); saga fit criterion (bona fide saga only); final operator saga-steer filed (20261201T044000Z-saga-final.md) — no more saga steers.
