@@ -136,7 +136,8 @@ export async function makeRepoSetRuntime(
       ["rev-parse", "--verify", "--quiet", paths.integrationBranch],
       { allowFail: true },
     ).code;
-    if (has !== 0) project.createBranch(paths.integrationBranch);
+    if (has !== 0)
+      project.createBranch(paths.integrationBranch, configs.repo.baseBranch);
   }
   const runtime: KernelRuntime = {
     paths,

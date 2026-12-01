@@ -2,6 +2,12 @@
 
 import path from "node:path";
 import {
+  createGroveTaskTree,
+  listGroveTaskTrees,
+  removeGroveTaskTree,
+  resolveGroveRepos,
+} from "../backends/grove.js";
+import {
   createRepoXmlTaskTree,
   listRepoXmlTaskTrees,
   removeRepoXmlTaskTree,
@@ -43,7 +49,20 @@ const repoXml: GitBackEnd = {
   removeTaskTree: removeRepoXmlTaskTree,
 };
 
-const backends = new Map<string, GitBackEnd>([[repoXml.name, repoXml]]);
+/** Grove's task trees are `gw` workspaces cut from the project's preset layout. */
+const grove: GitBackEnd = {
+  name: "grove",
+  docPath: path.join(packageRoot, "docs/multirepo/grove.md"),
+  resolveRepos: resolveGroveRepos,
+  createTaskTree: createGroveTaskTree,
+  listTaskTrees: listGroveTaskTrees,
+  removeTaskTree: removeGroveTaskTree,
+};
+
+const backends = new Map<string, GitBackEnd>([
+  [repoXml.name, repoXml],
+  [grove.name, grove],
+]);
 
 /** The backend a `gitBackEnd.name` selects, or undefined for an unknown name. */
 export function gitBackEndByName(name: string): GitBackEnd | undefined {

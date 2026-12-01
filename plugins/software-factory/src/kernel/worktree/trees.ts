@@ -1,13 +1,15 @@
 /** Per-repo tree tuple keys for task gates, goal heads, and merge checks. */
 
+import { canonicalPath } from "../../core/fs.js";
 import { git } from "../../core/git/exec.js";
-import type { GoalPaths, KernelRuntime } from "../types.js";
+import type { GoalPaths, KernelRuntime, TaskTree } from "../types.js";
+import { taskTreeSeam } from "./backend.js";
 import { integrationHead, treeSha } from "./checkout.js";
 import { repoTaskWorktreePath } from "./names.js";
 import type { EnsuredWorktree } from "./types.js";
 
 type RepoSetRuntime = Pick<KernelRuntime, "paths"> &
-  Partial<Pick<KernelRuntime, "repoPaths">>;
+  Partial<Pick<KernelRuntime, "repoPaths" | "configs" | "repos">>;
 
 function runtimeRepoPaths(runtime: RepoSetRuntime): readonly GoalPaths[] {
   return runtime.repoPaths && runtime.repoPaths.length > 0
@@ -24,10 +26,35 @@ async function refTreeSha(repoRoot: string, ref: string): Promise<string> {
   return res.stdout.trim();
 }
 
+/** The backend-owned tree of one task, or undefined for a kernel-owned layout. */
+async function taskTree(
+  runtime: RepoSetRuntime,
+  slug: string,
+): Promise<TaskTree | undefined> {
+  if (!runtime.configs || !runtime.repoPaths || !runtime.repos)
+    return undefined;
+  const seam = taskTreeSeam({
+    configs: runtime.configs,
+    repoPaths: runtime.repoPaths,
+    repos: runtime.repos,
+  });
+  if (seam === undefined) return undefined;
+  const tree = (await seam.backend.listTaskTrees(seam.ctx)).find(
+    (candidate) => candidate.slug === slug,
+  );
+  if (tree === undefined) {
+    throw new Error(
+      `git backend "${seam.backend.name}" has no tree for task "${slug}"`,
+    );
+  }
+  return tree;
+}
+
 /**
  * Per-repo tree tuple of a task's worktrees in manifest order. A one-repo
  * project produces its single SHA directly; `primaryWorktree` overrides repo 0's
- * worktree path when supplied.
+ * worktree path when supplied. A backend-owned tree names each repo's real
+ * worktree, so its repo directory names never have to match the kernel's.
  */
 export async function taskTreeTuple(
   runtime: RepoSetRuntime,
@@ -35,16 +62,26 @@ export async function taskTreeTuple(
   primaryWorktree?: string,
 ): Promise<string> {
   const repoPaths = runtimeRepoPaths(runtime);
+  const backendTree = await taskTree(runtime, slug);
   const trees: string[] = [];
   for (const [index, paths] of repoPaths.entries()) {
+    const backendRepo = backendTree?.repos.find(
+      (repo) => canonicalPath(repo.repoRoot) === canonicalPath(paths.repoRoot),
+    );
+    if (backendTree !== undefined && backendRepo === undefined) {
+      throw new Error(
+        `git backend tree for task "${slug}" has no worktree for ${paths.repoRoot}`,
+      );
+    }
     const wt =
       index === 0 && primaryWorktree !== undefined
         ? primaryWorktree
-        : repoTaskWorktreePath(
+        : (backendRepo?.path ??
+          repoTaskWorktreePath(
             { paths: runtime.paths, repoPaths },
             slug,
             paths,
-          );
+          ));
     trees.push(await treeSha(wt));
   }
   return formatTreeTuple(trees);

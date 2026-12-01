@@ -2,23 +2,30 @@
 
 import { gitBackEndFor } from "./config/git-backend.js";
 import { repositoryId } from "./config/paths.js";
-import type { KernelRuntime, RepoConfig } from "./types.js";
+import type { KernelRuntime, RepoConfig, TaskTreeRepo } from "./types.js";
 import { repoTaskWorktreePath } from "./worktree/names.js";
 
 /**
  * Every repo's task worktree as `<repo id>: <path>`, comma-separated. Empty on
  * a one-repo project, whose single `worktree` line already names the only tree.
+ * `repos` is the tree a backend actually made; the kernel's path layout is the
+ * fallback for callers that hold only a slug.
  */
 export function repoWorktreesText(
   runtime: KernelRuntime,
   slug: string,
+  repos?: readonly Pick<TaskTreeRepo, "repoRoot" | "path">[],
 ): string {
   if ((runtime.repoPaths?.length ?? 0) <= 1) return "";
-  return runtime.repoPaths
-    .map(
-      (paths) =>
-        `\`${repositoryId(paths.repoRoot)}\`: \`${repoTaskWorktreePath(runtime, slug, paths)}\``,
-    )
+  const entries =
+    repos && repos.length > 0
+      ? repos
+      : runtime.repoPaths.map((paths) => ({
+          repoRoot: paths.repoRoot,
+          path: repoTaskWorktreePath(runtime, slug, paths),
+        }));
+  return entries
+    .map((entry) => `\`${repositoryId(entry.repoRoot)}\`: \`${entry.path}\``)
     .join(", ");
 }
 

@@ -7,21 +7,27 @@ import { hasConflictMarkers, unmergedFiles } from "../core/git/merge.js";
 import { porcelainStatus } from "../core/git/status.js";
 import { formatBaseGates, recordedBaseGates } from "./baseline.js";
 import { gateCommandsText } from "./infra.js";
+import type {
+  ConflictSnapshot,
+  ResolvePreparation,
+} from "./merge-conflict-types.js";
 import { repoWorktreesText } from "./prompt-worktrees.js";
 import type { PromptLibrary } from "./prompts.js";
 import { commitEdits, scriptMeta } from "./record.js";
-import type { KernelRuntime, RecordEnd, StepRecord } from "./types.js";
+import type {
+  KernelRuntime,
+  RecordEnd,
+  StepRecord,
+  TaskTreeRepo,
+} from "./types.js";
+import { taskSlugForWorktree } from "./worktree/names.js";
 import {
   headSha,
   integrationHead,
   mergeRef,
   taskTreeTuple,
 } from "./worktree.js";
-import { taskSlugForWorktree } from "./worktree/names.js";
-import type {
-  ConflictSnapshot,
-  ResolvePreparation,
-} from "./merge-conflict-types.js";
+
 export type { ConflictSnapshot } from "./merge-conflict-types.js";
 
 /**
@@ -71,6 +77,7 @@ export function resolveVars(
   head: string,
   conflicts: string[],
   records: StepRecord[],
+  repos?: readonly Pick<TaskTreeRepo, "repoRoot" | "path">[],
   gateLogPath?: string,
 ): Record<string, string> {
   const base = recordedBaseGates(records);
@@ -79,6 +86,7 @@ export function resolveVars(
     worktrees: repoWorktreesText(
       runtime,
       taskSlugForWorktree(runtime, worktree),
+      repos,
     ),
     branch,
     integration_head: head,
