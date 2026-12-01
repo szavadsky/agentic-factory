@@ -124,10 +124,16 @@ export interface ParkRouteConfig {
 /** The routes a repo declares, keyed by the closed cause vocabulary. */
 export type ParkRoutes = Partial<Record<CauseKind, ParkRouteConfig>>;
 
+/** The project layout: `git` is this repo alone; an object names a registered backend and its layout file. */
+export interface GitBackEndConfig {
+  name: string;
+  layout: string;
+}
+
 export interface RepoConfig {
   baseBranch: string;
-  /** Repo-relative repo XML manifest naming the project's repos; absent is the one-repo project. */
-  manifest?: string;
+  /** The project layout; absent or `git` is the one-repo project. */
+  gitBackEnd?: "git" | GitBackEndConfig;
   /** Goal directories live at <repo>/<artifactRoot>/<goal> unless a backend names another root. */
   artifactRoot: string;
   /** How artifacts are stored; absent reads as the plain folder backend. */

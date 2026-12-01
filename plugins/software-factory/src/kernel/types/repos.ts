@@ -20,14 +20,40 @@ export interface RepoManifest {
   projects: readonly ManifestProject[];
 }
 
+/** One repo a git backend's layout resolves to. */
+export interface GitBackEndRepo {
+  /** The layout's name for the repo. */
+  name: string;
+  /** Absolute checkout root. */
+  root: string;
+  /** The branch this repo starts from, when the layout names one. */
+  revision?: string;
+}
+
+/**
+ * A git backend: the name `gitBackEnd.name` selects, its short doc and how its
+ * native layout names the project's repos.
+ */
+export interface GitBackEnd {
+  /** The name repo config selects. */
+  readonly name: string;
+  /** The short doc the multi-repo prompt note links. */
+  readonly docPath: string;
+  /**
+   * The project's repos in the backend's layout, primary first. `repoRoot` is
+   * the primary checkout; `layoutPath` is repo-relative.
+   */
+  resolveRepos(repoRoot: string, layoutPath: string): readonly GitBackEndRepo[];
+}
+
 /**
  * The goal's paths in every repo of the project. Every entry names the same
- * goal artifacts and sessions (single-homed in the manifest repo); only the
+ * goal artifacts and sessions (single-homed in the primary repo); only the
  * repo root, worktree root and goal checkout differ.
  */
 export interface GoalRepoSet {
-  /** The manifest repo's goal paths; the one-repo alias and index 0 of `repoPaths`. */
+  /** The primary repo's goal paths; the one-repo alias and index 0 of `repoPaths`. */
   paths: GoalPaths;
-  /** One entry per repo, the manifest repo first. */
+  /** One entry per repo, the primary repo first. */
   repoPaths: readonly GoalPaths[];
 }

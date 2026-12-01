@@ -42,7 +42,7 @@ import {
   launchCounts,
 } from "./review.js";
 import { spikeReportPath } from "./spike-report.js";
-import { repoWorktreesText } from "./prompt-worktrees.js";
+import { multirepoNote, repoWorktreesText } from "./prompt-worktrees.js";
 import { slowGatesText } from "./slow-fast.js";
 import type {
   FlowDefinition,
@@ -150,6 +150,12 @@ function commonVars(
     cleanliness_revision: state?.cleanlinessRevision ? "true" : "false",
     worktree,
     worktrees: repoWorktreesText(runtime, task.slug),
+    // Spike, research and PoC turns deliver knowledge, not a cross-repo
+    // change, so they never read the multirepo cwd note.
+    multirepo_note:
+      task.kind === "development" && task.nogit !== true
+        ? multirepoNote(runtime.configs.repo.gitBackEnd)
+        : "",
     // Where a spike commits its finding; empty for a development task and a
     // `nogit` task, whose product lives outside git.
     report_path:

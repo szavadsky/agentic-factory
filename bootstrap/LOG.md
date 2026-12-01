@@ -1156,3 +1156,9 @@ Landing: factory/scalability (69005328) into factory-v3 clean. Gates: 3232 tests
 ## 2026-12-01 — scalability DONE (exit 0, goal-met)
 
 Done-check (pin 70d6fac77b8a, 48min, iteration 7): architect declared goal-met, no new work. Goal totals: 7 iterations, 65 merges, 5 spikes/designs finished, 1 cancel, 0 pending / 0 parks, 2 open debt carried (both plancheck notes on epic-drain consult/steer semantics — accepted by the done verdict). Live 3-epic dogfood saga in i4 is the SagaDepthAndLiveProof evidence. Goal branch fully landed already; no code to merge. Pushing main to worktree feature branch per owner step 1.
+
+## 2026-12-01 — multirepo i2: exit 3 (iteration-limit), landed 2 + spike report, 0 pending / 0 parks
+
+Run: pin b29e144712c1, self-parallel.yaml. 2h. Merged 2: mr-gitbackend-config (gitBackEnd key + backend registry, repo-xml first), mr-prompt-note. Spike finished: mr-backend-spike — verdict ADOPT grove (gw, nicksenap/grove): only maintained, machine-readable, non-interactive candidate owning layout + task trees; multree runner-up/fallback. Report picked to .factory/spikes/mr-backend-spike.md. 0 pending / 0 parks / 5 open debt (grove version-floor mis-pin ≥1.1.16, bare `gw delete` destructive, machine-global layout isolation, repo-score gaps). Legs (17 agent turns): opus 3, go-muse 4, go-deepseek 7, ember 1, cmdc 1, @altslow→qwen4-max 1, free 2. Zero sonnet.
+
+Landing: factory/multirepo (dfe11b0d) into factory-v3 clean. Gates: 3240 tests 0 fail (556s), typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main).

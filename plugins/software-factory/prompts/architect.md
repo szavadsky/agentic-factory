@@ -20,7 +20,7 @@ or status — and `dismissed` with the evidence refuting it.
 - iteration: `{{iteration}}`
 - intent: `{{intent_path}}`
 - plan: `{{plan_path}}` (edit this file)
-- goal checkout: `{{checkout}}`
+- goal checkout: `{{checkout}}`{% include 'multirepo-note' %}
 - context pack: `{{pack_path}}`
 - previous-launch digest: `{{digest_path}}` — empty on a first launch
 - pending steers: `{{steers}}`

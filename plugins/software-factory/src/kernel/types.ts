@@ -154,6 +154,8 @@ export type {
   SlowFastMode,
 } from "./types/config.js";
 export type {
+  GitBackEnd,
+  GitBackEndRepo,
   GoalRepoSet,
   ManifestProject,
   RepoManifest,

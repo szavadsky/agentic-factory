@@ -16,6 +16,8 @@ const QA_VARIABLES: Record<string, string> = {
   worktree: "path to the task worktree holding the gated tree",
   worktrees:
     "every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project",
+  multirepo_note:
+    "the multirepo cwd note naming the backend and its short doc; empty on a one-repo project and on a spike, research or PoC task",
   base_hash:
     "commit the range starts at: the task's own base, or the prior round's commit on a resumed acceptance; a sync that absorbed a moved goal head moves it to the merge base, so the siblings merged there stay out of the range",
   head_hash: "commit hash after the latest turn",
@@ -60,6 +62,8 @@ export const PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
       intent_path: "path to the goal's `intent.md`",
       plan_path: "path to the goal's own markdown plan; the file to edit",
       checkout: "path to the stable goal checkout (integration worktree)",
+      multirepo_note:
+        "the multirepo cwd note naming the backend and its short doc; empty on a one-repo project (renderer default)",
       pack_path:
         "path to the iteration context pack (index: status, short hashes, per-task rounds, infra, code facts, paths)",
       digest_path:
@@ -135,6 +139,8 @@ export const PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
       parent_plan_path:
         "path to the top architect's `plan.md`; read-only to the subarchitect",
       checkout: "path to the stable goal checkout (integration worktree)",
+      multirepo_note:
+        "the multirepo cwd note naming the backend and its short doc; empty on a one-repo project (renderer default)",
       pack_path: "path to this epic's context pack",
       digest_path:
         "path to the previous launch's digest; empty string when this launch has none",
@@ -178,6 +184,8 @@ export const PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
     prompt: "pm",
     variables: {
       iteration: "1-based iteration number of this launch",
+      multirepo_note:
+        "the multirepo cwd note naming the backend and its short doc; empty on a one-repo project (renderer default)",
       epic: "the epic this PM derives for; empty for the top PM",
       epic_scoped: "`true` for an epic's PM, `false` for the top",
       epics_attributable:
@@ -226,6 +234,8 @@ export const PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
       worktree: "path to the task worktree to edit",
       worktrees:
         "every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project",
+      multirepo_note:
+        "the multirepo cwd note naming the backend and its short doc; empty on a one-repo project and on a spike, research or PoC task",
       resume_note:
         "follow-up notice for a relaunched or trivial turn: the task branch and the resume fragment; empty string on a de-novo turn",
       report_path:
@@ -288,6 +298,8 @@ export const PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
       worktree: "path to the task worktree holding the reviewed tree",
       worktrees:
         "every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project",
+      multirepo_note:
+        "the multirepo cwd note naming the backend and its short doc; empty on a one-repo project and on a spike, research or PoC task",
       checks_result:
         "latest checks text, or `pass` when green (renderer default)",
       checks_tree: "the checked tree's hash (renderer default)",
@@ -396,6 +408,8 @@ export const PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
       worktree: "path to the task worktree holding the conflicted merge",
       worktrees:
         "every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project",
+      multirepo_note:
+        "the multirepo cwd note naming the backend and its short doc; empty on a one-repo project and on a spike, research or PoC task",
       branch: "task branch the integration head merges into",
       integration_head: "integration head sha the branch must absorb",
       conflicts:

@@ -4,22 +4,22 @@ Template syntax: [LiquidJS](https://liquidjs.com), strict mode (unknown variable
 
 ## Prompts and their partials
 
-- `architect` — `architect-assignment` (`architect-bounds`), `architect-goal`, `architect-body` (`architect-turn`, `plan-standard` (`plan-history`, `task-scope`, `task-size`), `architect-scope` (`plan-rules`, `calibration`)), `outcome`, `plan-review-marks`, `verdict`
-- `subarchitect` — `architect-bounds`, `architect-epic`, `architect-body` (`architect-turn`, `plan-standard` (`plan-history`, `task-scope`, `task-size`), `architect-scope` (`plan-rules`, `calibration`)), `outcome`
+- `architect` — `architect-assignment` (`architect-bounds`), `architect-goal`, `multirepo-note`, `architect-body` (`architect-turn`, `plan-standard` (`plan-history`, `task-scope`, `task-size`), `architect-scope` (`plan-rules`, `calibration`)), `outcome`, `plan-review-marks`, `verdict`
+- `subarchitect` — `architect-bounds`, `architect-epic`, `multirepo-note`, `architect-body` (`architect-turn`, `plan-standard` (`plan-history`, `task-scope`, `task-size`), `architect-scope` (`plan-rules`, `calibration`)), `outcome`
 - `front` — `task-scope`, `task-size`, `plan-read-only`, `calibration`, `outcome`, `task-frontmatter`, `front-file`, `front-turn`
 - `front-type` — `plan-read-only`, `task-frontmatter`, `calibration`, `outcome`, `front-file`, `front-turn`
 - `infra` — `plan-read-only`, `calibration`, `outcome`
 - `intent` — `calibration`, `outcome`
-- `pm` — `task-scope`, `task-size`, `plan-read-only`, `spike-report-general`, `calibration`, `outcome`, `task-frontmatter`
-- `implementer` — `cleanliness-revision`, `implementer-body` (`task-scope`), `repo-worktrees`, `clean-code`, `scope` (`plan-read-only`), `calibration`, `outcome`
-- `qa` — `implementer-body` (`task-scope`), `qa-acceptance` (`qa-slow-overlay`), `qa-turn` (`repo-worktrees`)
-- `browser-qa` — `implementer-body` (`task-scope`), `browser-tests`, `qa-acceptance` (`qa-slow-overlay`), `qa-turn` (`repo-worktrees`)
-- `reviewer` — `<author>-body` (`implementer-body` by default, with `task-scope`), `review-<author>` duties, `review-<author>-turn` inputs, `repo-worktrees`, `verdict`
+- `pm` — `task-scope`, `task-size`, `plan-read-only`, `spike-report-general`, `calibration`, `outcome`, `task-frontmatter`, `multirepo-note`
+- `implementer` — `cleanliness-revision`, `implementer-body` (`task-scope`), `repo-worktrees` (`multirepo-note`), `clean-code`, `scope` (`plan-read-only`), `calibration`, `outcome`
+- `qa` — `implementer-body` (`task-scope`), `qa-acceptance` (`qa-slow-overlay`), `qa-turn` (`repo-worktrees` (`multirepo-note`))
+- `browser-qa` — `implementer-body` (`task-scope`), `browser-tests`, `qa-acceptance` (`qa-slow-overlay`), `qa-turn` (`repo-worktrees` (`multirepo-note`))
+- `reviewer` — `<author>-body` (`implementer-body` by default, with `task-scope`), `review-<author>` duties, `review-<author>-turn` inputs, `repo-worktrees` (`multirepo-note`), `verdict`
 - `review-architect` — `architect-assignment` (`architect-bounds`), `architect-body` (`architect-turn`, `plan-standard` (`plan-history`, `task-scope`, `task-size`), `architect-scope` (`plan-rules`, `calibration`)), `finding-standards`, `outcome`
 - `codereview` — `calibration`, `outcome`
 - `architect-review-return` — `architect-assignment`, `plan-review-marks`, `calibration`, `outcome`
 - `digest` — `calibration`, `outcome`
-- `steward` — `clean-code`, `calibration`, `outcome`, `repo-worktrees`
+- `steward` — `clean-code`, `calibration`, `outcome`, `repo-worktrees` (`multirepo-note`)
 - `tester` — `calibration`, `outcome`
 - `plan-checker` — `calibration`, `outcome`
 - `pack-preparer` — `calibration`, `outcome`
@@ -31,7 +31,7 @@ The architect's body is assembled from fragments so a reviewer and a subarchitec
 
 `calibration` is the default calibration partial. The process config may replace its content per repo; the prompt template does not change.
 
-Renderer defaults live outside any `This turn` block and the renderer supplies them, so turn code does not pass them: `validate_cmd` (the running build's absolute `bun <build>/bin/factory.ts validate`, stable only within one checkout), `outcome_schema` (a filled outcome YAML example and its alternative rendered from the task type's kernel output schema, or the QA step's own schema, and narrowed to the fields the step delivers, in the `outcome` partial), `task_frontmatter` (the frontmatter YAML skeleton rendered from the kernel task schema, in the `task-frontmatter` partial), `task_types` (configured task types, one block per group in config order: the group's when-to-issue line, then its types with the flow, kind, output schema, nogit/promote flags and use-when each supplies, from the process config), `tiers` (run-config alias names in config order; `default` is kernel vocabulary for no tier override and stays literal), `depth` (`1` until the hierarchy config names `2`), `subagents` (the architect alias harness's `Caps.subagents`; `none` is the harness-generic default, and the steered hierarchy passes `steer` so only a steering harness renders the omp tool instructions), `author` (the reviewer's author role; it selects the `<role>-body` and `review-<role>` fragments) and `checks_result`/`checks_tree`/`checks_log` (the latest checks record's result, tree and log; a render with no checks record gets `no checks run`, `unknown` and `unknown`), and `base_gates` (the base tree's recorded gate result; a render with no base record gets `not recorded`, never a clean base) and `slow_gates` (the slow gates the QA overlay lists; empty without a slow gate or while the mode is `off`, which omits the overlay). `author` defaults to `implementer`; the plan-review turn overrides it with `architect`. `class_types` is a turn-supplied variable above the block: the front's type follow-up turns them into a task-file type from the process config, the same types the validator enforces. The turn code supplies its own narrowed `outcome_schema` from the step's prompt, expectation and schema, so the role prompt and its repair ask show the same examples.
+Renderer defaults live outside any `This turn` block and the renderer supplies them, so turn code does not pass them: `validate_cmd` (the running build's absolute `bun <build>/bin/factory.ts validate`, stable only within one checkout), `outcome_schema` (a filled outcome YAML example and its alternative rendered from the task type's kernel output schema, or the QA step's own schema, and narrowed to the fields the step delivers, in the `outcome` partial), `task_frontmatter` (the frontmatter YAML skeleton rendered from the kernel task schema, in the `task-frontmatter` partial), `task_types` (configured task types, one block per group in config order: the group's when-to-issue line, then its types with the flow, kind, output schema, nogit/promote flags and use-when each supplies, from the process config), `tiers` (run-config alias names in config order; `default` is kernel vocabulary for no tier override and stays literal), `depth` (`1` until the hierarchy config names `2`), `subagents` (the architect alias harness's `Caps.subagents`; `none` is the harness-generic default, and the steered hierarchy passes `steer` so only a steering harness renders the omp tool instructions), `author` (the reviewer's author role; it selects the `<role>-body` and `review-<role>` fragments), `multirepo_note` (the one-line cwd note naming the selected backend and its short doc; empty on a one-repo project, and overridden empty on a spike, research or PoC task) and `checks_result`/`checks_tree`/`checks_log` (the latest checks record's result, tree and log; a render with no checks record gets `no checks run`, `unknown` and `unknown`), and `base_gates` (the base tree's recorded gate result; a render with no base record gets `not recorded`, never a clean base) and `slow_gates` (the slow gates the QA overlay lists; empty without a slow gate or while the mode is `off`, which omits the overlay). `author` defaults to `implementer`; the plan-review turn overrides it with `architect`. `class_types` is a turn-supplied variable above the block: the front's type follow-up turns them into a task-file type from the process config, the same types the validator enforces. The turn code supplies its own narrowed `outcome_schema` from the step's prompt, expectation and schema, so the role prompt and its repair ask show the same examples.
 
 ## architect.md
 
@@ -40,6 +40,7 @@ Renderer defaults live outside any `This turn` block and the renderer supplies t
 - `intent_path` — path to the goal's `intent.md`
 - `plan_path` — path to the goal's own markdown plan; the file to edit
 - `checkout` — path to the stable goal checkout (integration worktree)
+- `multirepo_note` — the multirepo cwd note naming the backend and its short doc; empty on a one-repo project (renderer default)
 - `pack_path` — path to the iteration context pack (index: status, short hashes, per-task rounds, infra, code facts, paths)
 - `digest_path` — path to the previous launch's digest; empty string on a first launch
 - `steers` — formatted pending steers: id, first line, file path; `none` when empty
@@ -90,6 +91,7 @@ One epic's architect, below the top architect: the same bounds, turn order, plan
 - `plan_path` — path to this epic's plan, `epics/<epic>.md`; the only plan the subarchitect edits
 - `parent_plan_path` — path to the top architect's `plan.md`; read-only to the subarchitect
 - `checkout` — path to the stable goal checkout (integration worktree)
+- `multirepo_note` — the multirepo cwd note naming the backend and its short doc; empty on a one-repo project (renderer default)
 - `pack_path` — path to this epic's context pack
 - `digest_path` — path to the previous launch's digest; empty string when this launch has none
 - `outcome_path` — path where the outcome file must be written when the harness asks for a file
@@ -153,6 +155,7 @@ The turn's record carries the unified diff of the edit; the next architect pack 
 ## pm.md
 
 - `iteration` — 1-based iteration number of this launch
+- `multirepo_note` — the multirepo cwd note naming the backend and its short doc; empty on a one-repo project (renderer default)
 - `epic` — the epic this PM derives for; empty for the top PM
 - `epic_scoped` — `true` for an epic's PM, `false` for the top
 - `epics_attributable` — `true` for the top PM of a depth-2 goal, which may attribute a steer to epics; `false` otherwise
@@ -181,6 +184,7 @@ The turn's record carries the unified diff of the edit; the next architect pack 
 - `front_pack` — path to the front's context pack for a front-classified trivial or task goal; empty string when no front classified this task
 - `worktree` — path to the task worktree to edit
 - `worktrees` — every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project
+- `multirepo_note` — the multirepo cwd note naming the backend and its short doc; empty on a one-repo project and on a spike, research or PoC task
 - `resume_note` — follow-up notice for a relaunched or trivial turn: the task branch and the resume fragment; empty string on a de-novo turn
 - `report_path` — repo-relative path a spike commits its finding to (`.factory/spikes/<slug>.md`); empty on a development task and on a `nogit` task, whose product lives outside git; when set, it also opens the prompt with the commit-first sentence
 - `env_notes` — the task file's environment notes as `- ` bullet lines (infra facts, known flakes, workarounds); empty string when the task has none
@@ -204,6 +208,7 @@ The QA step's acceptance prompt: the implementer's Work, Bounds and Code standar
 - `task_path` — path to the task file whose done-when this turn accepts
 - `worktree` — path to the task worktree holding the gated tree
 - `worktrees` — every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project
+- `multirepo_note` — the multirepo cwd note naming the backend and its short doc; empty on a one-repo project and on a spike, research or PoC task
 - `base_hash` — commit the range starts at: the task's own base, or the prior round's commit on a resumed acceptance; a sync that absorbed a moved goal head moves it to the merge base, so the siblings merged there stay out of the range
 - `head_hash` — commit hash after the latest turn
 - `round` — 1-based call of this QA step's own change-request budget
@@ -229,6 +234,7 @@ The browser-test acceptance prompt: the QA body plus one browser-surface turn be
 - `task_path` — path to the task file whose done-when this turn accepts
 - `worktree` — path to the task worktree holding the gated tree
 - `worktrees` — every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project
+- `multirepo_note` — the multirepo cwd note naming the backend and its short doc; empty on a one-repo project and on a spike, research or PoC task
 - `base_hash` — commit the range starts at: the task's own base, or the prior round's commit on a resumed acceptance; a sync that absorbed a moved goal head moves it to the merge base, so the siblings merged there stay out of the range
 - `head_hash` — commit hash after the latest turn
 - `round` — 1-based call of this QA step's own change-request budget
@@ -256,6 +262,7 @@ The decide turn's prompt: a mechanical signal (an empty diff, a spent round boun
 - `task_path` — path to the task file whose done-when the branch is judged against
 - `worktree` — path to the task worktree holding the branch
 - `worktrees` — every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project
+- `multirepo_note` — the multirepo cwd note naming the backend and its short doc; empty on a one-repo project and on a spike, research or PoC task
 - `base_hash` — commit hash before this task's first turn; the range spans every round
 - `head_hash` — commit hash after the latest turn
 - `findings` — the latest acceptance or red-check handoff; empty when none
@@ -273,6 +280,7 @@ The decide turn's prompt: a mechanical signal (an empty diff, a spent round boun
 
 - `worktree` — task worktree for a task review; goal checkout for a plan review
 - `worktrees` — every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project
+- `multirepo_note` — the multirepo cwd note naming the backend and its short doc; empty on a one-repo project and on a spike, research or PoC task
 - `author` — role whose body the reviewer includes (`implementer` by default); renderer default
 - `checks_result` — latest checks record's failing-check text, or `pass` when green; `no checks run` when the render has no checks record (renderer default)
 - `checks_tree` — the checked tree's hash; `unknown` without a checks record (renderer default)
@@ -316,6 +324,7 @@ The review-adjudication prompt: a step after a review re-judges that review's `c
 - `base_gates` — the base tree's recorded gate result
 - `worktree` — path to the task worktree holding the reviewed tree
 - `worktrees` — every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project
+- `multirepo_note` — the multirepo cwd note naming the backend and its short doc; empty on a one-repo project and on a spike, research or PoC task
 - `checks_result` — latest checks text, or `pass` when green (renderer default)
 - `checks_tree` — the checked tree's hash (renderer default)
 - `checks_log` — the checks record's directory (renderer default)
@@ -396,6 +405,7 @@ The tester runs when the launch's slow/fast mode is not `off` and a slow-tier ga
 
 - `worktree` — path to the task worktree holding the conflicted merge
 - `worktrees` — every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project
+- `multirepo_note` — the multirepo cwd note naming the backend and its short doc; empty on a one-repo project and on a spike, research or PoC task
 - `branch` — task branch the integration head merges into
 - `integration_head` — integration head sha the branch must absorb
 - `conflicts` — conflicted files, comma-separated; `none` when the merge needs no resolution

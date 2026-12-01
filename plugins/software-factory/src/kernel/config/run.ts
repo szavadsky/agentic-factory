@@ -282,13 +282,14 @@ export function loadConfigs(
     });
   }
   if (
-    repo?.manifest !== undefined &&
-    !fs.existsSync(path.join(path.resolve(repoRoot), repo.manifest))
+    repo?.gitBackEnd !== undefined &&
+    repo.gitBackEnd !== "git" &&
+    !fs.existsSync(path.join(path.resolve(repoRoot), repo.gitBackEnd.layout))
   ) {
     findings.push({
       file: files.repo,
-      key: "manifest",
-      message: `repo manifest not found: ${repo.manifest}`,
+      key: "gitBackEnd",
+      message: `git backend layout not found: ${repo.gitBackEnd.layout}`,
     });
   }
   const processData = processLayer(files, findings, opts.lenient === true);

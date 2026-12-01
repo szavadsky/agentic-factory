@@ -1,0 +1,38 @@
+/** The registered multi-repo backends and the repo set each layout resolves to. */
+
+import path from "node:path";
+import type { GitBackEnd, GitBackEndRepo, ManifestProject } from "../types.js";
+import { resolveRepoManifest } from "./manifest.js";
+import { packageRoot } from "./repo-schema.js";
+
+/** The repos with the checkout named by `primaryRoot` moved to the front. */
+function primaryFirst(
+  projects: readonly ManifestProject[],
+  primaryRoot: string,
+): readonly GitBackEndRepo[] {
+  const primary = path.resolve(primaryRoot);
+  return [
+    ...projects.filter((project) => project.root === primary),
+    ...projects.filter((project) => project.root !== primary),
+  ];
+}
+
+/** The repo XML manifest backend: projects are checkouts beside the manifest repo. */
+const repoXml: GitBackEnd = {
+  name: "repo-xml",
+  docPath: path.join(packageRoot, "docs/multirepo/repo-xml.md"),
+  resolveRepos(repoRoot, layoutPath) {
+    const manifest = resolveRepoManifest(
+      path.resolve(repoRoot, layoutPath),
+      repoRoot,
+    );
+    return primaryFirst(manifest.projects, repoRoot);
+  },
+};
+
+const backends = new Map<string, GitBackEnd>([[repoXml.name, repoXml]]);
+
+/** The backend a `gitBackEnd.name` selects, or undefined for an unknown name. */
+export function gitBackEndByName(name: string): GitBackEnd | undefined {
+  return backends.get(name);
+}

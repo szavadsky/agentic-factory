@@ -5,7 +5,11 @@ import { makeTmp } from "../helpers/tmp.js";
 import { removeAtFileEnd } from "../setup/tmp-cleanup.js";
 import {
   ConfigError,
+  gitBackEndByName,
+  gitBackEndNames,
   loadConfigs,
+  packageRoot,
+  repoConfigSchema,
   resolveGoalPaths,
   resolveGoalRepos,
   resolveRepoManifest,
@@ -21,7 +25,7 @@ const TWO_PROJECTS = `<?xml version="1.0" encoding="UTF-8"?>
 </manifest>
 `;
 
-/** A workspace with the manifest repo `app` (whose config names the manifest) and `lib`. */
+/** A workspace with the manifest repo `app` (whose config selects the backend) and `lib`. */
 function workspace(xml: string): { root: string; repoDir: string } {
   const root = makeTmp("factory-manifest-");
   removeAtFileEnd(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -30,10 +34,30 @@ function workspace(xml: string): { root: string; repoDir: string } {
   fs.mkdirSync(path.join(root, "lib"), { recursive: true });
   fs.writeFileSync(
     path.join(repoDir, ".factory/repo.yaml"),
-    "manifest: repos.xml\n",
+    "gitBackEnd:\n  name: repo-xml\n  layout: repos.xml\n",
   );
   fs.writeFileSync(path.join(repoDir, "repos.xml"), xml);
   return { root, repoDir };
+}
+
+/** A one-repo checkout with the given repo-layer body. */
+function oneRepo(body: string): string {
+  const repoDir = makeTmp("factory-one-repo-");
+  removeAtFileEnd(() => fs.rmSync(repoDir, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(repoDir, ".factory"), { recursive: true });
+  fs.writeFileSync(path.join(repoDir, ".factory/repo.yaml"), body);
+  return repoDir;
+}
+
+/** The findings a config throws with, or [] when it loads. */
+function configFindings(repoDir: string) {
+  try {
+    loadConfigs(repoDir);
+    return [];
+  } catch (err) {
+    if (err instanceof ConfigError) return err.findings;
+    throw err;
+  }
 }
 
 describe("repo manifest", () => {
@@ -110,11 +134,110 @@ describe("repo manifest", () => {
     ).toThrow(/repos\.xml/);
   });
 
-  it("refuses a manifest the repo config names but the tree lacks", () => {
+  it("refuses a layout the repo config names but the tree lacks", () => {
     const { repoDir } = workspace(TWO_PROJECTS);
     fs.rmSync(path.join(repoDir, "repos.xml"));
-    expect(() => loadConfigs(repoDir)).toThrow(
-      /repo manifest not found: repos\.xml/,
+    expect(configFindings(repoDir)).toContainEqual(
+      expect.objectContaining({
+        key: "gitBackEnd",
+        message: "git backend layout not found: repos.xml",
+      }),
+    );
+  });
+});
+
+describe("git back end selection", () => {
+  it("registers repo-xml with the doc the prompt note links", () => {
+    for (const name of gitBackEndNames) {
+      expect(gitBackEndByName(name)?.name).toBe(name);
+    }
+    expect(gitBackEndByName("repo-xml")?.docPath).toBe(
+      path.join(packageRoot, "docs/multirepo/repo-xml.md"),
+    );
+    expect(gitBackEndByName("unknown")).toBeUndefined();
+  });
+
+  it("accepts a backend and rejects the retired manifest key", () => {
+    expect(
+      repoConfigSchema.safeParse({
+        gitBackEnd: { name: "repo-xml", layout: "repos.xml" },
+      }).success,
+    ).toBe(true);
+    expect(repoConfigSchema.safeParse({ gitBackEnd: "git" }).success).toBe(
+      true,
+    );
+    const stale = repoConfigSchema.safeParse({ manifest: "repos.xml" });
+    expect(stale.success).toBe(false);
+    if (stale.success) return;
+    expect(stale.error.issues.map((issue) => issue.message)).toContainEqual(
+      expect.stringMatching(/gitBackEnd/),
+    );
+  });
+
+  it("rejects an unknown backend name and a layout outside the tree", () => {
+    expect(
+      repoConfigSchema.safeParse({
+        gitBackEnd: { name: "unknown", layout: "repos.xml" },
+      }).success,
+    ).toBe(false);
+    expect(
+      repoConfigSchema.safeParse({
+        gitBackEnd: { name: "repo-xml", layout: "../repos.xml" },
+      }).success,
+    ).toBe(false);
+  });
+
+  it("names gitBackEnd when a config still sets manifest", () => {
+    const repoDir = oneRepo("manifest: repos.xml\n");
+    expect(configFindings(repoDir)).toContainEqual(
+      expect.objectContaining({
+        key: "manifest",
+        message: expect.stringMatching(/gitBackEnd/),
+      }),
+    );
+  });
+
+  it("treats gitBackEnd: git as the one-repo project", () => {
+    const repoDir = oneRepo("gitBackEnd: git\n");
+    const configs = loadConfigs(repoDir);
+    const paths = resolveGoalPaths(configs, repoDir, "demo");
+    expect(configs.repo.gitBackEnd).toBe("git");
+    expect(resolveGoalRepos(configs, repoDir, "demo")).toEqual({
+      paths,
+      repoPaths: [paths],
+    });
+  });
+
+  it("orders the backend's repos with the primary first", () => {
+    const { repoDir } = workspace(
+      `<manifest>
+         <project name="lib" path="lib" />
+         <project name="app" path="app" />
+       </manifest>`,
+    );
+    const backend = gitBackEndByName("repo-xml");
+    if (backend === undefined) throw new Error("repo-xml is not registered");
+    expect(
+      backend.resolveRepos(repoDir, "repos.xml").map((repo) => repo.name),
+    ).toEqual(["app", "lib"]);
+    const configs = loadConfigs(repoDir);
+    expect(
+      resolveGoalRepos(configs, repoDir, "demo").repoPaths.map(
+        (entry) => entry.repoRoot,
+      ),
+    ).toEqual([repoDir, path.join(path.dirname(repoDir), "lib")]);
+  });
+
+  it("refuses a name the registry does not know", () => {
+    const repoDir = oneRepo(
+      "gitBackEnd:\n  name: unknown\n  layout: repos.xml\n",
+    );
+    fs.writeFileSync(path.join(repoDir, "repos.xml"), "<manifest />");
+    expect(configFindings(repoDir)).toContainEqual(
+      expect.objectContaining({
+        key: "gitBackEnd.name",
+        message: expect.stringMatching(/repo-xml/),
+      }),
     );
   });
 });
@@ -142,7 +265,7 @@ describe("goal repo set", () => {
     expect(set.repoPaths.map((entry) => entry.goalCheckout)).toEqual(
       set.repoPaths.map((entry) => path.join(entry.worktreeRoot, "demo")),
     );
-    // The goal is single-homed: artifacts and sessions stay in the manifest repo.
+    // The goal is single-homed: artifacts and sessions stay in the primary repo.
     for (const entry of set.repoPaths) {
       expect(entry.goalDir).toBe(paths.goalDir);
       expect(entry.artifacts).toEqual(paths.artifacts);
@@ -150,7 +273,7 @@ describe("goal repo set", () => {
     }
   });
 
-  it("builds one repo instance per project, manifest repo first", () => {
+  it("builds one repo instance per project, primary repo first", () => {
     const { repoDir } = workspace(TWO_PROJECTS);
     const configs = loadConfigs(repoDir);
     const set = resolveGoalRepos(configs, repoDir, "demo");
@@ -168,7 +291,7 @@ describe("goal repo set", () => {
     );
   });
 
-  it("reproduces the single-repo goal paths with a one-project manifest", () => {
+  it("reproduces the single-repo goal paths with a one-project layout", () => {
     const { repoDir } = workspace(
       `<manifest><project name="app" path="app" /></manifest>`,
     );
@@ -177,7 +300,7 @@ describe("goal repo set", () => {
     expect(set.repoPaths).toEqual([resolveGoalPaths(configs, repoDir, "demo")]);
   });
 
-  it("treats a config without a manifest as the one-repo project", () => {
+  it("treats a config without a gitBackEnd as the one-repo project", () => {
     const repoDir = makeTmp("factory-one-repo-");
     removeAtFileEnd(() => fs.rmSync(repoDir, { recursive: true, force: true }));
     const configs = loadConfigs(repoDir);
