@@ -135,7 +135,7 @@ The outcome file is the only other file you may write.
 
 ## This turn
 
-- iteration: `{{iteration}}`
+- iteration: `{{iteration}}`{% include 'multirepo-note' %}
 - intent: `{{intent_path}}`
 - plans:
   {{plans}}

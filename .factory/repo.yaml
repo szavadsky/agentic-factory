@@ -7,6 +7,11 @@
 baseBranch: factory-v3
 # goal directories live here, inside the repo but gitignored by the backend
 artifactRoot: .factory/artifacts
+# the project layout, selected by backend name and its native layout file;
+# absent or `git` is the single-repo checkout this file describes
+# gitBackEnd:
+#   name: repo-xml
+#   layout: repos.xml
 # the artifact store, selected by backend name rather than by where a path points
 artifacts:
   backend: folder  # a plain gitignored directory: artifacts stay local and out of task branches

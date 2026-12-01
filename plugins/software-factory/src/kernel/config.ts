@@ -1,6 +1,11 @@
 /** The config loader's public surface; the schemas, loaders and path resolution are split under `config/`. */
 
-export { packageRoot, repoConfigSchema } from "./config/repo-schema.js";
+export {
+  gitBackEndNames,
+  packageRoot,
+  repoConfigSchema,
+} from "./config/repo-schema.js";
+export { gitBackEndByName } from "./config/git-backend.js";
 export { architectureSchema } from "./config/flow-schema.js";
 export { pmSchema } from "./config/pm-schema.js";
 export {

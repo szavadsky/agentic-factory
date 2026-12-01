@@ -91,12 +91,45 @@ const parkRouteSchema = z
   })
   .strict();
 
+/** The backend names `gitBackEnd.name` accepts; the registry implements each. */
+export const gitBackEndNames = ["repo-xml"] as const;
+
 /** `.factory/repo.yaml` — the tracked layer: branches, paths, gates. */
 export const repoConfigSchema = z
   .object({
     baseBranch: z.string().min(1).default("main"),
-    /** Repo-relative path to a repo XML manifest; projects are checkouts beside the manifest repo. */
-    manifest: worktreePath("repo manifest").optional(),
+    /**
+     * The project layout: absent or `git` is this repo alone; an object selects
+     * a registered backend and its repo-relative layout file.
+     */
+    gitBackEnd: z
+      .union(
+        [
+          z.literal("git"),
+          z.strictObject({
+            name: z.string().min(1),
+            layout: worktreePath("git backend layout"),
+          }),
+        ],
+        { error: "gitBackEnd must be git or { name, layout }" },
+      )
+      .superRefine((value, ctx) => {
+        if (typeof value === "string") return;
+        if ((gitBackEndNames as readonly string[]).includes(value.name)) return;
+        ctx.addIssue({
+          code: "custom",
+          path: ["name"],
+          message: `unknown git backend "${value.name}"; known: ${gitBackEndNames.join(", ")}`,
+        });
+      })
+      .optional(),
+    /** Retired: multirepo is selected, not inferred. */
+    manifest: z
+      .never({
+        message:
+          "manifest is retired; set gitBackEnd: git for one repo or gitBackEnd: { name: repo-xml, layout: <repo-relative path> }",
+      })
+      .optional(),
     artifactRoot: z.string().min(1).default(".factory/artifacts"),
     /** Artifact backend by name; absent keeps the plain gitignored folder. */
     artifacts: z

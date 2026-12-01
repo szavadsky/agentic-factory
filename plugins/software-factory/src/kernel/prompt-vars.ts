@@ -25,6 +25,7 @@ export const PROMPT_COMPOSITIONS: readonly PromptComposition[] = [
     partials: [
       "`architect-assignment` (`architect-bounds`)",
       "`architect-goal`",
+      "`multirepo-note`",
       "`architect-body` (`architect-turn`, `plan-standard` (`plan-history`, `task-scope`, `task-size`), `architect-scope` (`plan-rules`, `calibration`))",
       "`outcome`",
       "`plan-review-marks`",
@@ -36,6 +37,7 @@ export const PROMPT_COMPOSITIONS: readonly PromptComposition[] = [
     partials: [
       "`architect-bounds`",
       "`architect-epic`",
+      "`multirepo-note`",
       "`architect-body` (`architect-turn`, `plan-standard` (`plan-history`, `task-scope`, `task-size`), `architect-scope` (`plan-rules`, `calibration`))",
       "`outcome`",
     ],
@@ -82,6 +84,7 @@ export const PROMPT_COMPOSITIONS: readonly PromptComposition[] = [
       "`calibration`",
       "`outcome`",
       "`task-frontmatter`",
+      "`multirepo-note`",
     ],
   },
   {
@@ -89,7 +92,7 @@ export const PROMPT_COMPOSITIONS: readonly PromptComposition[] = [
     partials: [
       "`cleanliness-revision`",
       "`implementer-body` (`task-scope`)",
-      "`repo-worktrees`",
+      "`repo-worktrees` (`multirepo-note`)",
       "`clean-code`",
       "`scope` (`plan-read-only`)",
       "`calibration`",
@@ -101,7 +104,7 @@ export const PROMPT_COMPOSITIONS: readonly PromptComposition[] = [
     partials: [
       "`implementer-body` (`task-scope`)",
       "`qa-acceptance` (`qa-slow-overlay`)",
-      "`qa-turn` (`repo-worktrees`)",
+      "`qa-turn` (`repo-worktrees` (`multirepo-note`))",
     ],
   },
   {
@@ -110,7 +113,7 @@ export const PROMPT_COMPOSITIONS: readonly PromptComposition[] = [
       "`implementer-body` (`task-scope`)",
       "`browser-tests`",
       "`qa-acceptance` (`qa-slow-overlay`)",
-      "`qa-turn` (`repo-worktrees`)",
+      "`qa-turn` (`repo-worktrees` (`multirepo-note`))",
     ],
   },
   {
@@ -119,7 +122,7 @@ export const PROMPT_COMPOSITIONS: readonly PromptComposition[] = [
       "`<author>-body` (`implementer-body` by default, with `task-scope`)",
       "`review-<author>` duties",
       "`review-<author>-turn` inputs",
-      "`repo-worktrees`",
+      "`repo-worktrees` (`multirepo-note`)",
       "`verdict`",
     ],
   },
@@ -155,7 +158,7 @@ export const PROMPT_COMPOSITIONS: readonly PromptComposition[] = [
       "`clean-code`",
       "`calibration`",
       "`outcome`",
-      "`repo-worktrees`",
+      "`repo-worktrees` (`multirepo-note`)",
     ],
   },
   {
@@ -190,7 +193,7 @@ export const CALIBRATION_PARTIAL =
 
 /** Renderer defaults: supplied by the library, never passed by turn code. */
 export const RENDERER_DEFAULTS =
-  "Renderer defaults live outside any `This turn` block and the renderer supplies them, so turn code does not pass them: `validate_cmd` (the running build's absolute `bun <build>/bin/factory.ts validate`, stable only within one checkout), `outcome_schema` (a filled outcome YAML example and its alternative rendered from the task type's kernel output schema, or the QA step's own schema, and narrowed to the fields the step delivers, in the `outcome` partial), `task_frontmatter` (the frontmatter YAML skeleton rendered from the kernel task schema, in the `task-frontmatter` partial), `task_types` (configured task types, one block per group in config order: the group's when-to-issue line, then its types with the flow, kind, output schema, nogit/promote flags and use-when each supplies, from the process config), `tiers` (run-config alias names in config order; `default` is kernel vocabulary for no tier override and stays literal), `depth` (`1` until the hierarchy config names `2`), `subagents` (the architect alias harness's `Caps.subagents`; `none` is the harness-generic default, and the steered hierarchy passes `steer` so only a steering harness renders the omp tool instructions), `author` (the reviewer's author role; it selects the `<role>-body` and `review-<role>` fragments) and `checks_result`/`checks_tree`/`checks_log` (the latest checks record's result, tree and log; a render with no checks record gets `no checks run`, `unknown` and `unknown`), and `base_gates` (the base tree's recorded gate result; a render with no base record gets `not recorded`, never a clean base) and `slow_gates` (the slow gates the QA overlay lists; empty without a slow gate or while the mode is `off`, which omits the overlay). `author` defaults to `implementer`; the plan-review turn overrides it with `architect`. `class_types` is a turn-supplied variable above the block: the front's type follow-up turns them into a task-file type from the process config, the same types the validator enforces. The turn code supplies its own narrowed `outcome_schema` from the step's prompt, expectation and schema, so the role prompt and its repair ask show the same examples.";
+  "Renderer defaults live outside any `This turn` block and the renderer supplies them, so turn code does not pass them: `validate_cmd` (the running build's absolute `bun <build>/bin/factory.ts validate`, stable only within one checkout), `outcome_schema` (a filled outcome YAML example and its alternative rendered from the task type's kernel output schema, or the QA step's own schema, and narrowed to the fields the step delivers, in the `outcome` partial), `task_frontmatter` (the frontmatter YAML skeleton rendered from the kernel task schema, in the `task-frontmatter` partial), `task_types` (configured task types, one block per group in config order: the group's when-to-issue line, then its types with the flow, kind, output schema, nogit/promote flags and use-when each supplies, from the process config), `tiers` (run-config alias names in config order; `default` is kernel vocabulary for no tier override and stays literal), `depth` (`1` until the hierarchy config names `2`), `subagents` (the architect alias harness's `Caps.subagents`; `none` is the harness-generic default, and the steered hierarchy passes `steer` so only a steering harness renders the omp tool instructions), `author` (the reviewer's author role; it selects the `<role>-body` and `review-<role>` fragments), `multirepo_note` (the one-line cwd note naming the selected backend and its short doc; empty on a one-repo project, and overridden empty on a spike, research or PoC task) and `checks_result`/`checks_tree`/`checks_log` (the latest checks record's result, tree and log; a render with no checks record gets `no checks run`, `unknown` and `unknown`), and `base_gates` (the base tree's recorded gate result; a render with no base record gets `not recorded`, never a clean base) and `slow_gates` (the slow gates the QA overlay lists; empty without a slow gate or while the mode is `off`, which omits the overlay). `author` defaults to `implementer`; the plan-review turn overrides it with `architect`. `class_types` is a turn-supplied variable above the block: the front's type follow-up turns them into a task-file type from the process config, the same types the validator enforces. The turn code supplies its own narrowed `outcome_schema` from the step's prompt, expectation and schema, so the role prompt and its repair ask show the same examples.";
 
 function variableLine(variable: PromptVariable): string {
   return `- \`${variable.name}\` — ${variable.meaning}`;
