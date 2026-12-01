@@ -457,6 +457,7 @@
         "test/kernel/infra-agent.test.ts",
         "test/kernel/infra-continue.test.ts",
         "test/kernel/infra-handling.test.ts",
+        "test/kernel/infra-resume.test.ts",
         "test/kernel/infra-verdict-routing.test.ts",
         "test/kernel/infra-verdict.test.ts",
         "test/kernel/ingestion-crash-relaunch.test.ts",
