@@ -1220,3 +1220,7 @@ Landing: factory/dogfeed (11de7dec) into factory-v3 clean. Gates: 3330 tests 0 f
 Run: pin 85c6ded01b6a, self-parallel.yaml. 1.9h. Merged 5: split-rotation-list, rotate-propose-pool-revert, rotate-record-config, rotate-render-gate-pin, rotation-fixture-gates. 0 pending / 0 parks / 3 open debt (same fixture run-config/validate concern 3×); goal in-progress (done-check next). Legs (35 agent turns): sonnet 14 (7 implementer + 7 reviewer), go-deepseek 10, agy/hydrogen 3, ember 3, opus 3, @altslow→qwen4-max 1, go-muse 1. Seq 193: zero-token resume refusals on agy+sonnet, ember served (as designed).
 
 Landing: factory/dogfeed (b362fee1) into factory-v3 clean. Gates: 3341 tests 0 fail (595s), typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main).
+
+## 2026-12-02 — dogfeed i3 preflight refusal: repaired, relaunching
+
+Run-config repair (rung 1 DIY, measured failure): dogfeed i1's own rotation-model-coverage merge (live in pin 949ca5b0) added a preflight model-coverage check; it refused i3 because aliases.pm.fallbacks.1 (omp anthropic/claude-sonnet-5-5) is not in omp's current model list. Repointed that one fallback to ~anthropic/claude-sonnet-latest (backup self-parallel.pre-2026-12-02-pm-sonnet.yaml); priceIds untouched. `factory validate` passes. No kernel change — the factory correctly dogfooded its new rule.
