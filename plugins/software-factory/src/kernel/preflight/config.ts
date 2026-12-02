@@ -10,7 +10,6 @@ import { resolveBaseCommit } from "../baseline.js";
 import { processFilePath, type configFilePaths } from "../config.js";
 import type { Finding } from "../findings.js";
 import { outcomeSchemaFor, outcomeSchemaNames } from "../outcome-schemas.js";
-import type { AliasContext } from "../preflight-aliases.js";
 import { mergeSemaphoreDeclarations } from "../semaphores.js";
 import type {
   AliasConfig,
@@ -31,7 +30,6 @@ import {
   subscriptionPoolFindings,
   trivialFollowUpFindings,
 } from "./checks.js";
-import type { PreflightInput } from "./types.js";
 
 /**
  * The acpx adapter reads `options.args` and `options.env`; every other option
@@ -257,24 +255,6 @@ export function harnessBinaries(
     });
   }
   return { findings, unavailable };
-}
-
-export function aliasContext(
-  input: PreflightInput,
-  files: ReturnType<typeof configFilePaths>,
-  findings: Finding[],
-  unavailable: ReadonlySet<string>,
-): AliasContext {
-  return {
-    findings,
-    files,
-    harnesses: input.harnesses,
-    catalog: input.catalog,
-    unavailable,
-    modelCache: new Map(),
-    probeCache: new Map(),
-    authCache: new Map(),
-  };
 }
 
 /** Writable-root checks for the scratch worktree root, the sessions dir and the records root. */

@@ -149,6 +149,60 @@ const runConfig: ValueOptionSpec = {
   },
 };
 
+const policy: ValueOptionSpec = {
+  type: "string",
+  flag: "--policy",
+  value: "<path>",
+  description: "Rotation policy file",
+  apply: (result, value) => {
+    if (!value) throw new Error("--policy requires a path");
+    result.policy = value;
+  },
+};
+
+const journal: ValueOptionSpec = {
+  type: "string",
+  flag: "--journal",
+  value: "<LOG.md>",
+  description: "Rotation journal file (`rotate propose`, `render`, `record`)",
+  apply: (result, value) => {
+    if (!value) throw new Error("--journal requires a path");
+    result.journal = value;
+  },
+};
+
+const probe: BooleanOptionSpec = {
+  type: "boolean",
+  flag: "--probe",
+  description:
+    "Run pre-flight leg probes on the rendered config (`rotate render`)",
+  apply: (result) => {
+    result.probe = true;
+  },
+};
+
+const launch: ValueOptionSpec = {
+  type: "string",
+  flag: "--launch",
+  value: "<runId>",
+  description: "Launch run id to record (`rotate record`)",
+  apply: (result, value) => {
+    if (!value) throw new Error("--launch requires a run id");
+    result.launch = value;
+  },
+};
+
+const dir: ValueOptionSpec = {
+  type: "string",
+  flag: "--dir",
+  value: "<path>",
+  description: "Target directory (`rotate fixture`)",
+  apply: (result, value) => {
+    if (!value) throw new Error("--dir requires a path");
+    result.dir = value;
+  },
+};
+
 const pinGateOverride: ValueOptionSpec = {
   type: "string",
   flag: "--pin-gate-override",
@@ -277,6 +331,16 @@ const dryRun: BooleanOptionSpec = {
   },
 };
 
+const offline: BooleanOptionSpec = {
+  type: "boolean",
+  flag: "--offline",
+  description:
+    "Never fetch prices; skip the model price check on a cold cache (for `validate`)",
+  apply: (result) => {
+    result.offline = true;
+  },
+};
+
 const bigger: BooleanOptionSpec = {
   type: "boolean",
   flag: "--bigger",
@@ -321,6 +385,11 @@ export const OPTIONS: readonly OptionSpec[] = [
   stopFile,
   iteration,
   runConfig,
+  policy,
+  journal,
+  probe,
+  launch,
+  dir,
   pinGateOverride,
   intent,
   step,
@@ -332,6 +401,7 @@ export const OPTIONS: readonly OptionSpec[] = [
   logLevel,
   json,
   dryRun,
+  offline,
   bigger,
   help,
   version,
@@ -483,18 +553,26 @@ at the next iteration boundary and answers in mailbox/outbox. A leading
       { option: repo },
       { option: step },
       { option: runConfig, value: "<file>" },
+      { option: policy, value: "<file>" },
+      { option: offline },
     ],
     positionals: "[<file>]",
     description: `Validates one schema-enforced file with the same validators as the
 schema-validation gate: tasks/*.md (with its directory's dependency graph and
 flow existence against the merged process config), class.yaml, outcome.yaml,
-mailbox/holds/*.yaml, repo.yaml, run.yaml, process.yaml and infra.yaml. A repo,
-process or run file also gets the non-model pre-flight checks — required
-aliases and chains, unregistered alias, fallback harnesses, quota pools, task
-types and trivial-flow follow-ups, portability edges, configured executables,
-writable roots outside the repo — without launching a harness or probing a
-model. --run-config <file> names a run config explicitly, including a file not
-named run.yaml, and is the validated file when no positional file is given.
+mailbox/holds/*.yaml, repo.yaml, run.yaml, process.yaml, infra.yaml,
+policy.yaml and rotation-policy.yaml. A repo, process or run file also gets the
+non-model pre-flight checks — required aliases and chains, unregistered alias,
+fallback harnesses, quota pools, task types and trivial-flow follow-ups,
+portability edges, configured executables, writable roots outside the repo —
+without launching a harness or probing a model. --run-config <file> names a run
+config explicitly, including a file not named run.yaml, and is the validated
+file when no positional file is given; --policy <file> does the same for a
+rotation policy. A run file also has every routed model (aliases, fallback
+tiers and the scouts model) matched against the OpenRouter price table: an id it
+cannot price fails, and an empty price cache fetches once, failing with "price
+table unavailable" if the fetch fails. --offline never fetches and downgrades
+that cold-cache failure to a warning naming the skipped check.
 --step names the flow step an outcome is given for and overrides the step in
 the sibling started.yaml; a standalone outcome without either gets
 step-independent checks only. Exit: 0 valid, 1 invalid or unknown kind.`,
@@ -530,5 +608,79 @@ variable change is one descriptor line plus this render. Exit: 0 written.`,
     description: `Renders every prompt the loaded config names, one \`<name>.md\` file per
 render under --out; without --out the renders go to stdout. Exit: 0 written,
 1 error.`,
+  },
+  {
+    name: "rotate",
+    summary: "List, propose, render and record dogfeeding config rotations",
+    positionals: "<subcommand>",
+    options: [],
+    subcommands: [
+      {
+        name: "list",
+        summary: "List dimensions, value sets and current values",
+        options: [
+          { option: policy, value: "<f>", required: true },
+          { option: runConfig, value: "<f>", required: true },
+          { option: repo, value: "<r>" },
+        ],
+        description: `Resolves the run-config \`extends\` chain, process/repo layers, last recorded
+slow/fast mode and read-only quota pool state, then prints each rotation
+dimension with its layer, location, value set and current value. Exit: 0
+printed, 1 error.`,
+      },
+      {
+        name: "propose",
+        summary: "Propose the next launch's single dimension change",
+        options: [
+          { option: policy, value: "<f>", required: true },
+          { option: runConfig, value: "<f>", required: true },
+          { option: journal, value: "<LOG.md>", required: true },
+        ],
+        description: `Reads the last journal rotation entry and proposes the next dimension and
+value in policy order according to hold rules.`,
+      },
+      {
+        name: "render",
+        summary: "Render a validated child run config for the next launch",
+        options: [
+          { option: policy, value: "<f>", required: true },
+          { option: runConfig, value: "<f>", required: true },
+          { option: journal, value: "<LOG.md>", required: true },
+          { option: out, value: "<f>", required: true },
+          { option: probe },
+        ],
+        description: `Renders the proposed next launch config as a minimal \`extends\` child and
+validates it before writing --out. With --probe, runs pre-flight leg probes.`,
+      },
+      {
+        name: "record",
+        summary: "Record a completed launch's yardsticks in the journal",
+        options: [
+          { option: policy, value: "<f>", required: true },
+          { option: repo, value: "<r>", required: true },
+          { option: goal, value: "<g>", required: true },
+          { option: launch, value: "<runId>", required: true },
+          { option: journal, value: "<LOG.md>", required: true },
+        ],
+        description: `Computes yardsticks for --launch from kernel records and appends one
+rotation entry block to --journal.`,
+      },
+      {
+        name: "fixture",
+        summary: "Create or update a dogfeeding repo fixture",
+        positionals: "multirepo",
+        options: [
+          { option: dir, value: "<path>", required: true },
+          { option: repo, value: "<r>" },
+        ],
+        description: `Creates or fast-forwards the external multirepo umbrella fixture under
+--dir: a clone of --repo's main plus two dummy repos and a repo-xml layout.
+A --dir inside a git worktree is refused. See docs/multirepo/dogfeed-fixture.md.`,
+      },
+    ],
+    description: `Operator tooling for dogfeeding config rotation: lists dimensions and current
+values, proposes and renders validated child run configs, records launch
+yardsticks and prepares multirepo fixtures. Run \`factory rotate <sub> --help\`
+for subcommand details.`,
   },
 ];

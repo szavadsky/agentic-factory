@@ -17,6 +17,7 @@ import {
   resolveLaunchTarget,
   resolveRoots,
 } from "../../kernel/config.js";
+import { modelCoverage } from "../../kernel/model-coverage.js";
 import { launchBinaries, nonModelFindings } from "../../kernel/preflight.js";
 import type {
   ConfigBundle,
@@ -109,10 +110,14 @@ export async function crossLayerFindings(
   abs: string,
   kind: ValidateKind,
   opts: ValidateFileOptions = {},
-): Promise<string[]> {
-  if (kind !== "repo" && kind !== "process" && kind !== "run") return [];
+): Promise<{ findings: string[]; warnings: string[] }> {
+  if (kind !== "repo" && kind !== "process" && kind !== "run") {
+    return { findings: [], warnings: [] };
+  }
   const bundleOrError = crossLayerBundle(abs, kind, opts);
-  if (Array.isArray(bundleOrError)) return bundleOrError;
+  if (Array.isArray(bundleOrError)) {
+    return { findings: bundleOrError, warnings: [] };
+  }
   const bundle = bundleOrError;
   const registered = registeredHarnesses(bundle.configs);
   const nonModel = await nonModelFindings({
@@ -127,10 +132,19 @@ export async function crossLayerFindings(
     ...(bundle.roots ? { roots: bundle.roots } : {}),
     ...(bundle.repoRoots ? { repoRoots: bundle.repoRoots } : {}),
   });
-  return [
+  const findings = [
     ...nonModel.findings.map(
       (finding) => `${finding.file}: ${finding.key}: ${finding.message}`,
     ),
     ...flowPromptFindings(bundle.process, bundle.processFile, bundle.target),
   ];
+  if (kind !== "run") return { findings, warnings: [] };
+  const coverage = await modelCoverage(bundle.configs.run, opts);
+  return {
+    findings: [
+      ...findings,
+      ...coverage.findings.map((finding) => `${abs}: ${finding}`),
+    ],
+    warnings: coverage.warnings.map((warning) => `${abs}: ${warning}`),
+  };
 }

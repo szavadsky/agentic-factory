@@ -67,12 +67,20 @@ export interface ValidateFileOptions {
   repo?: string;
   /** Names the run layer explicitly, including differently named files. */
   runConfig?: string;
+  /** Names the rotation policy explicitly, including differently named files. */
+  policy?: string;
   /** Process default file for the merged process config; defaults to the shipped one. */
   processDefaultPath?: string;
+  /** Price cache and fetcher for the run config's model coverage check. */
+  priceSource?: PriceSource;
+  /** Never fetch prices; an empty cache skips the coverage check with a warning. */
+  offline?: boolean;
 }
 
 export interface ValidateResult {
   findings: string[];
+  /** Checks that were skipped or downgraded; they do not fail validation. */
+  warnings?: string[];
   /** No `--step` and no started.yaml: only step-independent checks ran. */
   stepIndependent?: boolean;
 }
@@ -86,7 +94,8 @@ export type ValidateKind =
   | "repo"
   | "run"
   | "process"
-  | "infra";
+  | "infra"
+  | "policy";
 
 /** One schema-enforced file for the checks `validate` and the schema gate share. */
 export interface FileCheckInput {

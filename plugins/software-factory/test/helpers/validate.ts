@@ -59,7 +59,8 @@ export async function runValidate(
     errors.push(args.map(String).join(" "));
   };
   try {
-    const args = ["validate", ...extraArgs];
+    // Offline keeps run-file checks off the price table and the network.
+    const args = ["validate", "--offline", ...extraArgs];
     if (file !== undefined) {
       args.push(file);
     }
