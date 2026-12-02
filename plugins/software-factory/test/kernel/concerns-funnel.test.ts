@@ -225,7 +225,9 @@ function registerConcernOnlyPm(): void {
         cwd: runtime.paths.goalCheckout,
       });
       expect(res).toEqual({ continued: [], left: [] });
-      expect(retryPrompt).toContain("Restated PM concerns contract:");
+      expect(retryPrompt).toContain(
+        "per blocking concern and pass on the rest",
+      );
       expect(retryPrompt).not.toContain("Route every parked slug");
       expect([...(await liveHolds(runtime)).slugs.keys()]).toEqual(["alpha"]);
       const records = await runtime.store.listRecords();

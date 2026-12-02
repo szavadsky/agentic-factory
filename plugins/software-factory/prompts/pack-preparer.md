@@ -8,7 +8,7 @@ The intent and the plan are the architect's own documents. Point at them; quote 
 
 ## Return the full sections
 
-The script renders the pack and you never write it. Every section renders as its heading, one deterministic summary line and a pointer into `{{context_data_path}}`. Return `packFullSections` in your outcome: the section names to paste whole this iteration. A section you omit stays a summary and a pointer, which is the default.
+Every section renders as its heading, one deterministic summary line and a pointer into `{{context_data_path}}`. Return `packFullSections` in your outcome: the section names to paste whole this iteration. A section you omit stays a summary and a pointer, which is the default.
 
 - Name only sections whose full text could change what the architect does now: the exact evidence behind a failed plan check, a forwarded concern with its hold, an open debt, a pending steer, a red gate, the code-map areas this iteration touches.
 - Leave a section collapsed when its detail is unchanged, stale or obvious from its summary. A hidden finding that changes the plan is a failure; a long section pasted beside its pointer is waste.

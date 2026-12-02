@@ -28,12 +28,12 @@ This is the decide turn's last call. No further change request is honored, and o
   Answer with `status: done` and one `verdict`:
 
 - `approve`: the branch is sufficient. On `empty-diff`, a last-call `changes` and `round-limit`/`change-requests-exhausted` it continues past the step the signal stopped, through its checks and acceptance, and ships through the normal path. On a `gates` task-checks signal it accepts the red and continues to acceptance; on a merge-gates or `conflict` signal it retries the landing. On `infra-repeat` and `overflow` it retries the step that stopped. Record any risk you accept as a concern.
-- `changes`: the branch needs another turn. Put the numbered ask in the summary; the next implement turn reads it as its findings. For a `gates` signal this grants a fresh fix budget; for the others it grants the next fix round, and for `round-limit`/`change-requests-exhausted` one more call of that step. Never send a turn back without naming what would change.
+- `changes`: the branch needs another turn. Put the numbered ask in the summary. For a `gates` signal this grants a fresh fix budget; for the others it grants the next fix round, and for `round-limit`/`change-requests-exhausted` one more call of that step. Never send a turn back without naming what would change.
 - `reject`: the work must not continue or merge, and the task parks for the PM and architect. Name the failing evidence in the summary.
 - A `blocked`, `failed` or `upscope` status parks the task with that cause; use it only when the signal is an input you cannot obtain or a direction decision.
   {%- endif %}
 
-The verdict applies to the branch as it stands; no further code from you is part of this turn.
+The verdict applies to the branch as it stands.
 
 {% include 'finding-standards' %}
 {% include 'calibration' %}

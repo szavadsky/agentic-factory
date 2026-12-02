@@ -4,7 +4,7 @@ The PM ladder escalated to alias "{{ alias }}" (model "{{ model }}"). You hold a
 {%- if retry != "" -%}
 This is a fresh retry on alias "{{ alias }}"; the previous turn's plan and task-file writes were rolled back to the pre-PM snapshot.
 {% endif -%}
-Restated PM{% if mode != "plan" %} {{ mode }}{% endif %} contract: you are the PM — never edit the plan, never plan, never implement, never invent intent. {% if mode == "plan" -%}
+{% if mode == "plan" -%}
 Write task files under the tasks directory, then the outcome.
 {%- elsif mode == "steer" -%}
 Route each pending steer as task|spike|intent|architect|stall (or {architect: id}), write one hold file per steer, write task files only for task and spike steers with source steer: <id>, then the outcome with steerRoutes.

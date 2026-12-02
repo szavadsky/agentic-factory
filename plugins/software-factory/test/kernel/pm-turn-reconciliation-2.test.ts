@@ -40,7 +40,9 @@ async function climbsFromBaseTierFailedBlockedPart1(
   fake.script((req, ctx) => {
     expect(req.session).toBeUndefined();
     expect(req.prompt).toContain("status failed: plan underivable");
-    expect(req.prompt).toContain("Restated PM contract");
+    expect(req.prompt).toContain(
+      "Write task files under the tasks directory, then the outcome.",
+    );
     ctx.writeOutcome(
       outcome({ status: "blocked", summary: "Which task owns the API?" }),
     );
@@ -149,7 +151,7 @@ function registerPMTurnReconciliationPart6(): void {
 }
 
 function registerPMTurnReconciliationPart7(): void {
-  it("retries once de novo on the same alias with the findings and the restated contract", async () => {
+  it("retries once de novo on the same alias with the findings and the plan instruction", async () => {
     const { root, runtime, fake, planPath } = await pmSetup();
     try {
       fake.script((req, ctx) => {
@@ -161,7 +163,9 @@ function registerPMTurnReconciliationPart7(): void {
       fake.script((req, ctx) => {
         expect(req.session).toBeUndefined();
         expect(req.prompt).toContain('depends on missing task "missing"');
-        expect(req.prompt).toContain("Restated PM contract");
+        expect(req.prompt).toContain(
+          "Write task files under the tasks directory, then the outcome.",
+        );
         fs.writeFileSync(
           path.join(runtime.store.tasksDir, "alpha.md"),
           simpleTask("alpha", "alpha.txt"),
@@ -238,7 +242,9 @@ function registerPMTurnReconciliationPart9(): void {
         expect(req.session).toBeUndefined();
         expect(req.model.id).toBe("fake-escalation");
         expect(req.prompt).toContain("broader mandate");
-        expect(req.prompt).toContain("Restated PM contract");
+        expect(req.prompt).toContain(
+          "Write task files under the tasks directory, then the outcome.",
+        );
         fs.writeFileSync(
           path.join(runtime.store.tasksDir, "alpha.md"),
           simpleTask("alpha", "alpha.txt"),

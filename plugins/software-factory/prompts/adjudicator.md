@@ -11,7 +11,7 @@ Judge every reviewed finding against the task file, the diff and your own read-o
 - Keep it only when the diff or the task file shows the defect the finding names and the task's done-when covers it. Restate it with `file:line`, why it fails, and what would satisfy it.
 - Discard it when the diff does not show it, the code already answers it, it is taste without a rule or an observable consequence, it misreads the done-when or scope, or it lies outside the done-when: a defect outside the done-when is not this diff's finding and the implementer cannot be asked to fix it.
 
-Do not add a finding the reviewer did not raise. Do not re-review the whole diff for new defects.
+Do not add a finding the reviewer did not raise.
 
 {% include 'finding-standards' %}
 {% include 'clean-code' %}
