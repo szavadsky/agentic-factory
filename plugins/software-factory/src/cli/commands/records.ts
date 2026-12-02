@@ -1,8 +1,11 @@
 /** `factory records`: read-only queries over a goal's append-only step records. */
 
 import fs from "node:fs";
-import path from "node:path";
-import { loadConfigs, resolveGoalPaths } from "../../kernel/config.js";
+import {
+  loadConfigs,
+  resolveGoalPaths,
+  resolveLaunchTarget,
+} from "../../kernel/config.js";
 import {
   DEFAULT_ROLE_BY_STEP,
   roleOf,
@@ -30,9 +33,9 @@ export async function queryRecords(
 ): Promise<StepRecord[]> {
   const cause =
     query.cause === undefined ? undefined : causeFilter(query.cause);
-  const repoRoot = path.resolve(repo);
-  const configs = loadConfigs(repoRoot, { runConfigPath: opts.runConfig });
-  const paths = resolveGoalPaths(configs, repoRoot, goal);
+  const target = resolveLaunchTarget(repo);
+  const configs = loadConfigs(target, { runConfigPath: opts.runConfig });
+  const paths = resolveGoalPaths(configs, target, goal);
   if (!fs.existsSync(paths.goalDir))
     throw new Error(`goal "${goal}" has no directory at ${paths.goalDir}`);
   const store = createArtifactStore(paths, configs.process.taskTypes);

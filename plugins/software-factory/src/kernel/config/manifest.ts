@@ -5,8 +5,8 @@ import path from "node:path";
 import { parseString } from "xml2js";
 import { z } from "zod";
 import type { Finding } from "../findings.js";
-import type { ManifestProject, RepoManifest } from "../types.js";
-import { ConfigError } from "./load.js";
+import type { LaunchTarget, ManifestProject, RepoManifest } from "../types.js";
+import { ConfigError, repoTarget } from "./load.js";
 
 /**
  * A project path is workspace-relative: absolute paths, `~` and `..` would
@@ -38,6 +38,7 @@ const projectSchema = z.strictObject({
   path: projectPathSchema.optional(),
   revision: z.string().min(1).optional(),
   upstream: z.string().min(1).optional(),
+  primary: z.enum(["true", "false"]).optional(),
 });
 
 /** xml2js with `explicitArray: false` yields one element as an object, many as a list. */
@@ -91,19 +92,81 @@ function insideWorkspace(root: string, workspaceRoot: string): boolean {
   return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
 }
 
+function resolveManifestProjects(
+  projectList: readonly z.infer<typeof projectSchema>[],
+  workspaceRoot: string,
+  target: LaunchTarget,
+  defaultRevision: string | undefined,
+  file: string,
+  findings: Finding[],
+): ManifestProject[] {
+  const projects: ManifestProject[] = [];
+  const roots = new Set<string>();
+  let primaryCount = 0;
+  for (const [index, entry] of projectList.entries()) {
+    const root = path.resolve(workspaceRoot, entry.path ?? entry.name);
+    if (!insideWorkspace(root, workspaceRoot)) {
+      findings.push({
+        file,
+        key: `manifest.project.${index}.path`,
+        message: `project "${entry.name}" resolves outside the workspace: ${root}`,
+      });
+      continue;
+    }
+    if (roots.has(root)) {
+      findings.push({
+        file,
+        key: `manifest.project.${index}.path`,
+        message: `project "${entry.name}" names a checkout another project already names: ${root}`,
+      });
+      continue;
+    }
+    roots.add(root);
+    const isPrimary = entry.primary === "true";
+    if (isPrimary) {
+      primaryCount += 1;
+      if (primaryCount > 1) {
+        findings.push({
+          file,
+          key: `manifest.project.${index}.primary`,
+          message: "manifest declares more than one primary <project>",
+        });
+      }
+      if (target.kind === "repo" && root !== target.root) {
+        findings.push({
+          file,
+          key: `manifest.project.${index}.primary`,
+          message: `repo-kind manifest primary must be the manifest repo ${target.root}`,
+        });
+      }
+    }
+    const revision = entry.revision ?? defaultRevision;
+    projects.push({
+      name: entry.name,
+      root,
+      ...(revision === undefined ? {} : { revision }),
+      ...(isPrimary ? { primary: true } : {}),
+    });
+  }
+  return projects;
+}
+
 /**
- * Parses one repo manifest and resolves its projects to local roots. The
- * workspace root is the manifest repo's parent: `<project path="x">` names the
- * sibling checkout, as the `repo` tool reads it. The manifest repo itself must
- * be a project, so it gets a goal branch and keeps the goal's artifacts.
+ * Parses one repo manifest and resolves its projects to local roots. In `repo`
+ * kind the workspace root is the manifest repo's parent and the manifest repo
+ * must be listed as a project; in `workspace` kind the launch root itself is
+ * the workspace root and the carrier rule does not apply.
  */
 export function resolveRepoManifest(
   manifestFile: string,
-  repoRoot: string,
+  targetOrRoot: LaunchTarget | string,
 ): RepoManifest {
   const file = path.resolve(manifestFile);
-  const manifestRoot = path.resolve(repoRoot);
-  const workspaceRoot = path.dirname(manifestRoot);
+  const target =
+    typeof targetOrRoot === "string" ? repoTarget(targetOrRoot) : targetOrRoot;
+  const manifestRoot = target.root;
+  const workspaceRoot =
+    target.kind === "workspace" ? target.root : path.dirname(manifestRoot);
   const parsed = parseXml(fs.readFileSync(file, "utf8"), file);
   const result = manifestXmlSchema.safeParse(parsed);
   if (!result.success) {
@@ -141,34 +204,14 @@ export function resolveRepoManifest(
     });
   }
 
-  const projects: ManifestProject[] = [];
-  const roots = new Set<string>();
-  for (const [index, entry] of project.entries()) {
-    const root = path.resolve(workspaceRoot, entry.path ?? entry.name);
-    if (!insideWorkspace(root, workspaceRoot)) {
-      findings.push({
-        file,
-        key: `manifest.project.${index}.path`,
-        message: `project "${entry.name}" resolves outside the workspace: ${root}`,
-      });
-      continue;
-    }
-    if (roots.has(root)) {
-      findings.push({
-        file,
-        key: `manifest.project.${index}.path`,
-        message: `project "${entry.name}" names a checkout another project already names: ${root}`,
-      });
-      continue;
-    }
-    roots.add(root);
-    const revision = entry.revision ?? defaultElement?.revision;
-    projects.push({
-      name: entry.name,
-      root,
-      ...(revision === undefined ? {} : { revision }),
-    });
-  }
+  const projects = resolveManifestProjects(
+    project,
+    workspaceRoot,
+    target,
+    defaultElement?.revision,
+    file,
+    findings,
+  );
   if (projects.length === 0) {
     findings.push({
       file,
@@ -177,6 +220,7 @@ export function resolveRepoManifest(
     });
   }
   if (
+    target.kind === "repo" &&
     projects.length > 0 &&
     !projects.some((entry) => entry.root === manifestRoot)
   ) {

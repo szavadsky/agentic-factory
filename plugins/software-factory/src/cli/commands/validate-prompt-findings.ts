@@ -5,7 +5,7 @@ import {
   pmFlowPromptNames,
 } from "../../kernel/prompt-dry-run.js";
 import { loadPrompts } from "../../kernel/prompts.js";
-import type { ProcessConfig } from "../../kernel/types.js";
+import type { LaunchTarget, ProcessConfig } from "../../kernel/types.js";
 
 /**
  * Every prompt template the process's architecture and pm flow steps name,
@@ -14,20 +14,20 @@ import type { ProcessConfig } from "../../kernel/types.js";
 export function flowPromptFindings(
   process: ProcessConfig,
   processFile: string,
-  root: string,
+  target: LaunchTarget | string,
 ): string[] {
   return [
     ...promptFindings(
       process,
       processFile,
-      root,
+      target,
       architectureFlowPromptNames(process.architecture.flows ?? []),
       "architecture.flows",
     ),
     ...promptFindings(
       process,
       processFile,
-      root,
+      target,
       pmFlowPromptNames(process.pm?.steps ?? []),
       "pm.steps",
     ),
@@ -38,14 +38,14 @@ export function flowPromptFindings(
 function promptFindings(
   process: ProcessConfig,
   processFile: string,
-  root: string,
+  target: LaunchTarget | string,
   names: ReadonlySet<string>,
   label: string,
 ): string[] {
   if (names.size === 0) return [];
   let library: ReturnType<typeof loadPrompts>;
   try {
-    library = loadPrompts(process, root);
+    library = loadPrompts(process, target);
   } catch (err) {
     return [`${processFile}: ${label}: ${(err as Error).message}`];
   }

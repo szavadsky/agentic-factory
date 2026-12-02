@@ -7,8 +7,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { canonicalPath } from "../../core/fs.js";
 import { git } from "../../core/git/exec.js";
+import { repoTarget } from "../config/load.js";
 import { reapGateProcesses } from "../gates.js";
 import type {
+  LaunchTarget,
   TaskFile,
   TaskTree,
   TaskTreeContext,
@@ -307,7 +309,7 @@ export async function createGroveTaskTree(
   ctx: TaskTreeContext,
   task: TaskFile,
 ): Promise<TaskTree> {
-  const layout = readLayout(primaryGoalPaths(ctx).repoRoot, layoutPath(ctx));
+  const layout = readLayout(ctxTarget(ctx), layoutPath(ctx));
   const home = writeGroveConfig(ctx, layout);
   const branch = taskBranchName({ paths: primaryGoalPaths(ctx) }, task.slug);
   const wanted = new Set<number>();
@@ -370,7 +372,7 @@ export async function createGroveTaskTree(
 export async function listGroveTaskTrees(
   ctx: TaskTreeContext,
 ): Promise<readonly TaskTree[]> {
-  const layout = readLayout(primaryGoalPaths(ctx).repoRoot, layoutPath(ctx));
+  const layout = readLayout(ctxTarget(ctx), layoutPath(ctx));
   const home = writeGroveConfig(ctx, layout);
   const prefix = taskBranchPrefix({ paths: primaryGoalPaths(ctx) });
   const trees = new Map<string, TaskTree>();
@@ -401,7 +403,7 @@ export async function removeGroveTaskTree(
   ctx: TaskTreeContext,
   task: Pick<TaskFile, "slug">,
 ): Promise<void> {
-  const layout = readLayout(primaryGoalPaths(ctx).repoRoot, layoutPath(ctx));
+  const layout = readLayout(ctxTarget(ctx), layoutPath(ctx));
   const home = writeGroveConfig(ctx, layout);
   const branch = taskBranchName({ paths: primaryGoalPaths(ctx) }, task.slug);
   const doomed = (await listWorkspaces(home)).filter(
@@ -414,7 +416,11 @@ export async function removeGroveTaskTree(
   );
 }
 
-/** The repo-relative layout file this project's config selects. */
+function ctxTarget(ctx: TaskTreeContext): LaunchTarget {
+  return ctx.target ?? repoTarget(primaryGoalPaths(ctx).repoRoot);
+}
+
+/** The layout file this project's config selects, relative to the launch target. */
 function layoutPath(ctx: TaskTreeContext): string {
   const selection = ctx.config.gitBackEnd;
   if (selection === undefined || selection === "git") {

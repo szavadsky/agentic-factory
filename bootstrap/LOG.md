@@ -1190,3 +1190,9 @@ Landing: factory/multirepo (14ad7e23) into factory-v3 clean. Gates: 3270 tests 0
 Run: pin f23b06c2b8d7, self-parallel.yaml. 1.5h. Merged 3: mr-config-howto (owner how-to steer), mr-backend-real-e2e (owner slow-test steer, real git + real gw), mr-unused-imports-cleanup. Analysis finished 1: mr-config-shape-analysis. 0 pending / 0 parks / 2 open debt; goal still in-progress (done-check next). Legs (16 agent turns): sonnet 5 (2 implementer + 3 reviewer), go-deepseek 4, go-muse 2, opus 2, @altslow→qwen4-max 1, agy/hydrogen 1 (the e2e, single-shot), ember 1 (researcher/analysis), free 1. Agy served 1 of 4 parallel r1 turns, rest spilled by overlap design.
 
 Landing: factory/multirepo (86d20709) into factory-v3 clean. Gates: 3273 tests 0 fail (603s), typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main).
+
+## 2026-12-02 — multirepo i7: exit 3 (iteration-limit), landed 2, 2 pending / 0 parks
+
+Run: pin 6b774040dc4a, self-parallel.yaml. 1.8h. Merged 2: mr-workspace-launch, mr-multirepo-separate-state. Pending 2: mr-config-howto-refresh, mr-workspace-tree-layout. 0 parks / 1 open debt; goal still in-progress (done-check next). Legs (17 agent turns): opus 3, go-muse 3, go-deepseek 3, agy/hydrogen 2 (both implement turns single-shot), sonnet 2 (reviewer), @altslow→qwen4-max 1, free 3. Owner backend-selection steer (grove not required) still unconsumed in inbox.
+
+Landing: factory/multirepo (7308a20a) into factory-v3 clean. Gates: 3284 tests 0 fail (615s), typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main).

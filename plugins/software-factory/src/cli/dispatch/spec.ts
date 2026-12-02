@@ -36,7 +36,8 @@ const repo: ValueOptionSpec = {
   type: "string",
   flag: "--repo",
   value: "<path>",
-  description: "Repository root (defaults to the current directory)",
+  description:
+    "Repository or workspace root (defaults to the current directory)",
   global: true,
   apply: (result, value) => {
     if (!value) throw new Error("--repo requires a path");

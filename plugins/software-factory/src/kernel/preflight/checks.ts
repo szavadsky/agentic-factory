@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { OMP_ID } from "../../harness/omp/types.js";
+import { isMultiRepoBackEnd } from "../config.js";
 import { formatFindings } from "../findings.js";
 import type { Finding } from "../findings.js";
 import { fallbackChangesPrimary } from "../flow-context-targets.js";
@@ -437,4 +438,28 @@ export function subscriptionPoolFindings(
     }
   }
   return findings;
+}
+
+/**
+ * `same-repo` replays store commits onto the primary checkout's goal branch
+ * only, so it cannot cover a multi-repo backend's sibling repositories.
+ */
+export function sameRepoMultiRepoFindings(
+  configs: ConfigBundle,
+  repoFile: string,
+): Finding[] {
+  const selection = configs.repo.gitBackEnd;
+  if (
+    !isMultiRepoBackEnd(selection) ||
+    configs.repo.artifacts?.backend !== "same-repo"
+  ) {
+    return [];
+  }
+  return [
+    {
+      file: repoFile,
+      key: "artifacts.backend",
+      message: `same-repo artifacts are not supported with multi-repo gitBackEnd "${selection.name}": store landing commits reach only the primary repository`,
+    },
+  ];
 }

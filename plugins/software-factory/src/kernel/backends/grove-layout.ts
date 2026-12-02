@@ -6,9 +6,9 @@ import path from "node:path";
 import { parse as parseToml } from "smol-toml";
 import { z } from "zod";
 import { canonicalPath } from "../../core/fs.js";
-import { ConfigError } from "../config/load.js";
+import { ConfigError, repoTarget, resolveLayoutFile } from "../config/load.js";
 import type { Finding } from "../findings.js";
-import type { GitBackEndRepo } from "../types.js";
+import type { GitBackEndRepo, LaunchTarget } from "../types.js";
 import type { GroveLayout } from "./grove-types.js";
 
 /**
@@ -121,9 +121,9 @@ function layoutError(file: string, key: string, message: string): ConfigError {
   return new ConfigError([{ file, key, message }]);
 }
 
-/** A `repo_dirs` entry is repo-root relative so a committed layout survives checkouts. */
+/** A `repo_dirs` entry is relative to the launch root (`repo` or `workspace`). */
 function resolveRepoDir(
-  repoRoot: string,
+  target: LaunchTarget,
   value: string,
   file: string,
   index: number,
@@ -132,10 +132,10 @@ function resolveRepoDir(
     throw layoutError(
       file,
       `repo_dirs.${index}`,
-      `repo_dirs entries must be relative to the repo root: ${value}`,
+      `repo_dirs entries must be relative to the ${target.kind === "workspace" ? "workspace" : "repo"} root: ${value}`,
     );
   }
-  const resolved = path.resolve(repoRoot, value);
+  const resolved = path.resolve(target.root, value);
   if (!fs.existsSync(resolved) || !fs.statSync(resolved).isDirectory()) {
     throw layoutError(
       file,
@@ -229,9 +229,19 @@ function checkoutFor(
   return unique[0]!;
 }
 
-/** Reads the committed layout and resolves its single preset to checkouts. */
-export function readLayout(repoRoot: string, layoutPath: string): GroveLayout {
-  const file = path.resolve(repoRoot, layoutPath);
+/**
+ * Reads the grove layout and resolves its single preset to checkouts. In `repo`
+ * kind the carrier rule requires the preset to name the launch repo; in
+ * `workspace` kind `repo_dirs` resolves against the workspace root and the
+ * first preset repo is the kernel's primary.
+ */
+export function readLayout(
+  targetOrRoot: LaunchTarget | string,
+  layoutPath: string,
+): GroveLayout {
+  const target =
+    typeof targetOrRoot === "string" ? repoTarget(targetOrRoot) : targetOrRoot;
+  const file = resolveLayoutFile(target, layoutPath);
   let text: string;
   try {
     text = fs.readFileSync(file, "utf8");
@@ -272,19 +282,22 @@ export function readLayout(repoRoot: string, layoutPath: string): GroveLayout {
   }
   const preset = presetNames[0]!;
   const repoDirs = parsed.data.repo_dirs.map((value, index) =>
-    resolveRepoDir(repoRoot, value, file, index),
+    resolveRepoDir(target, value, file, index),
   );
   const byName = checkoutsByName(repoDirs);
   const repos = parsed.data.presets[preset]!.repos.map((name) => ({
     name,
     root: checkoutFor(byName, name, file, repoDirs),
   }));
-  const primary = canonicalPath(repoRoot);
+  if (target.kind === "workspace") {
+    return { file, raw, repoDirs, repos };
+  }
+  const primary = canonicalPath(target.root);
   if (!repos.some((repo) => canonicalPath(repo.root) === primary)) {
     throw layoutError(
       file,
       "presets",
-      `preset "${preset}" must name the repo it is committed in: ${repoRoot}`,
+      `preset "${preset}" must name the repo it is committed in: ${target.root}`,
     );
   }
   return {
@@ -300,8 +313,8 @@ export function readLayout(repoRoot: string, layoutPath: string): GroveLayout {
 
 /** The project's repos in layout order, primary first. */
 export function resolveGroveRepos(
-  repoRoot: string,
+  targetOrRoot: LaunchTarget | string,
   layoutPath: string,
 ): readonly GitBackEndRepo[] {
-  return readLayout(repoRoot, layoutPath).repos;
+  return readLayout(targetOrRoot, layoutPath).repos;
 }

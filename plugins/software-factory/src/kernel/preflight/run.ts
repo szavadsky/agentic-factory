@@ -1,9 +1,10 @@
 /** The preflight entry point. */
 
+import { logger } from "../../core/logger.js";
 import { checkBase, resolveBaseCommit } from "../baseline.js";
 import type { BaselineResult } from "../baseline-types.js";
 import { repositoryId } from "../config/paths.js";
-import { configFilePaths } from "../config.js";
+import { configFilePaths, repoTarget, resolveRoots } from "../config.js";
 import { resolveGoalFollowTarget } from "../goal-base.js";
 import { checkScouts, resolveAliases } from "../preflight-aliases.js";
 import { ensureSiblingGoalCheckouts } from "../worktree/sibling-checkout.js";
@@ -12,7 +13,7 @@ import { aliasContext, baseBranchFindings, uniqueFindings } from "./config.js";
 import type { Finding } from "../findings.js";
 import { launchBinaries, nonModelFindings } from "./non-model.js";
 import type { ArtifactStore, ConfigBundle, GoalPaths } from "../types.js";
-import type { PreflightInput, PreflightResult } from "./types.js";
+import type { LaunchShape, PreflightInput, PreflightResult } from "./types.js";
 
 interface BranchCheck {
   paths: GoalPaths;
@@ -57,6 +58,7 @@ async function checkRepoBase(
       target.branch,
       target.commit,
       repoId,
+      repo.goalCheckout,
     );
   const integrationCommit = await resolveBaseCommit(
     repo.repoRoot,
@@ -70,6 +72,7 @@ async function checkRepoBase(
         repo.integrationBranch,
         integrationCommit,
         repoId,
+        repo.goalCheckout,
       )
     : undefined;
 }
@@ -96,6 +99,19 @@ async function repoBaseResults(
   return { base: bases[0], ...(multi ? { bases } : {}) };
 }
 
+function selectedLaunchShape(input: PreflightInput): LaunchShape {
+  const target = input.target ?? repoTarget(input.paths.repoRoot);
+  const selection = input.configs.repo.gitBackEnd;
+  const backend =
+    selection === undefined || selection === "git" ? "git" : selection.name;
+  return {
+    kind: target.kind,
+    backend,
+    root: target.root,
+    primary: input.paths.repoRoot,
+  };
+}
+
 /**
  * Validates configs, aliases, models, effort levels, fallbacks, binaries, the
  * roots and the base branch — collecting every violation into one report. A red
@@ -105,9 +121,14 @@ export async function preflight(
   input: PreflightInput,
 ): Promise<PreflightResult> {
   const { configs, paths, store } = input;
+  const target = input.target ?? repoTarget(paths.repoRoot);
   const repoPaths = input.repoPaths ?? [paths];
   const multi = repoPaths.length > 1;
-  const files = configs.files ?? configFilePaths(paths.repoRoot);
+  const files = configs.files ?? configFilePaths(target);
+  const launchShape = selectedLaunchShape(input);
+  logger.info(
+    `[factory] preflight: launch shape ${launchShape.kind} (${launchShape.backend}) at ${launchShape.root} (primary ${launchShape.primary})`,
+  );
 
   const binaries = input.binaries;
   const registered: ReadonlySet<string> = new Set(input.harnesses.keys());
@@ -119,8 +140,13 @@ export async function preflight(
     binaries: binaries
       ? launchBinaries(configs.run.aliases, registered, binaries)
       : undefined,
-    roots: paths,
-    repoRoots: multi ? repoPaths.slice(1) : undefined,
+    roots: target.kind === "workspace" ? resolveRoots(configs, target) : paths,
+    repoRoots:
+      target.kind === "workspace"
+        ? repoPaths
+        : multi
+          ? repoPaths.slice(1)
+          : undefined,
     store,
     harnesses: registered,
   });
@@ -135,7 +161,7 @@ export async function preflight(
     configs,
     files,
     findings,
-    multi,
+    multi || target.kind === "workspace",
   );
 
   const all = uniqueFindings(findings);
@@ -145,7 +171,7 @@ export async function preflight(
   // refs exist before they do, on a first launch and after a deleted ref.
   await ensureSiblingGoalCheckouts(repoPaths, configs.repo.baseBranch);
 
-  const result: PreflightResult = { deadAuth };
+  const result: PreflightResult = { deadAuth, launchShape };
   if (input.baseGates !== false) {
     Object.assign(
       result,

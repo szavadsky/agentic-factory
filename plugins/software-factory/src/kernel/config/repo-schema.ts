@@ -94,6 +94,9 @@ const parkRouteSchema = z
 /** The backend names `gitBackEnd.name` accepts; the registry implements each. */
 export const gitBackEndNames = ["repo-xml", "grove"] as const;
 
+/** Default repo-relative artifact root for single-repo folder/same-repo stores. */
+export const DEFAULT_ARTIFACT_ROOT = ".factory/artifacts";
+
 /** `.factory/repo.yaml` — the tracked layer: branches, paths, gates. */
 export const repoConfigSchema = z
   .object({
@@ -130,7 +133,7 @@ export const repoConfigSchema = z
           "manifest is retired; set gitBackEnd: git for one repo or gitBackEnd: { name: repo-xml, layout: <repo-relative path> }",
       })
       .optional(),
-    artifactRoot: z.string().min(1).default(".factory/artifacts"),
+    artifactRoot: z.string().min(1).default(DEFAULT_ARTIFACT_ROOT),
     /** Artifact backend by name; absent keeps the plain gitignored folder. */
     artifacts: z
       .object({
