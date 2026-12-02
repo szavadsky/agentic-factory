@@ -21,8 +21,16 @@ export interface ParsedArgs {
   /** `factory records --iteration <n>`: one iteration only. */
   iteration?: number;
   runConfig?: string;
-  /** Rotation policy file (`factory validate --policy <file>`). */
+  /** Rotation policy file (`factory validate --policy <file>`, `factory rotate`). */
   policy?: string;
+  /** Rotation journal file (`factory rotate propose/render/record --journal <LOG.md>`). */
+  journal?: string;
+  /** Run pre-flight leg probes (`factory rotate render --probe`). */
+  probe?: boolean;
+  /** Launch run id (`factory rotate record --launch <runId>`). */
+  launch?: string;
+  /** Target directory (`factory rotate fixture multirepo --dir <path>`). */
+  dir?: string;
   pinGateOverride?: string;
   intent?: string;
   file?: string;
@@ -116,6 +124,8 @@ export interface CommandSpec {
   options: readonly CommandOption[];
   /** Positional syntax shown after the command name, e.g. `<file | ->`. */
   positionals?: string;
+  /** Subcommands under this command (e.g. `factory rotate <sub>`). */
+  subcommands?: readonly CommandSpec[];
   /** Help paragraph under the synopsis. */
   description: string;
 }

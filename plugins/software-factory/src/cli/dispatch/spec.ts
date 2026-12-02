@@ -160,6 +160,49 @@ const policy: ValueOptionSpec = {
   },
 };
 
+const journal: ValueOptionSpec = {
+  type: "string",
+  flag: "--journal",
+  value: "<LOG.md>",
+  description: "Rotation journal file (`rotate propose`, `render`, `record`)",
+  apply: (result, value) => {
+    if (!value) throw new Error("--journal requires a path");
+    result.journal = value;
+  },
+};
+
+const probe: BooleanOptionSpec = {
+  type: "boolean",
+  flag: "--probe",
+  description:
+    "Run pre-flight leg probes on the rendered config (`rotate render`)",
+  apply: (result) => {
+    result.probe = true;
+  },
+};
+
+const launch: ValueOptionSpec = {
+  type: "string",
+  flag: "--launch",
+  value: "<runId>",
+  description: "Launch run id to record (`rotate record`)",
+  apply: (result, value) => {
+    if (!value) throw new Error("--launch requires a run id");
+    result.launch = value;
+  },
+};
+
+const dir: ValueOptionSpec = {
+  type: "string",
+  flag: "--dir",
+  value: "<path>",
+  description: "Target directory (`rotate fixture`)",
+  apply: (result, value) => {
+    if (!value) throw new Error("--dir requires a path");
+    result.dir = value;
+  },
+};
+
 const pinGateOverride: ValueOptionSpec = {
   type: "string",
   flag: "--pin-gate-override",
@@ -343,6 +386,10 @@ export const OPTIONS: readonly OptionSpec[] = [
   iteration,
   runConfig,
   policy,
+  journal,
+  probe,
+  launch,
+  dir,
   pinGateOverride,
   intent,
   step,
@@ -561,5 +608,75 @@ variable change is one descriptor line plus this render. Exit: 0 written.`,
     description: `Renders every prompt the loaded config names, one \`<name>.md\` file per
 render under --out; without --out the renders go to stdout. Exit: 0 written,
 1 error.`,
+  },
+  {
+    name: "rotate",
+    summary: "List, propose, render and record dogfeeding config rotations",
+    positionals: "<subcommand>",
+    options: [],
+    subcommands: [
+      {
+        name: "list",
+        summary: "List dimensions, value sets and current values",
+        options: [
+          { option: policy, value: "<f>", required: true },
+          { option: runConfig, value: "<f>", required: true },
+          { option: repo, value: "<r>" },
+        ],
+        description: `Resolves the run-config \`extends\` chain, process/repo layers, last recorded
+slow/fast mode and read-only quota pool state, then prints each rotation
+dimension with its layer, location, value set and current value. Exit: 0
+printed, 1 error.`,
+      },
+      {
+        name: "propose",
+        summary: "Propose the next launch's single dimension change",
+        options: [
+          { option: policy, value: "<f>", required: true },
+          { option: runConfig, value: "<f>", required: true },
+          { option: journal, value: "<LOG.md>", required: true },
+        ],
+        description: `Reads the last journal rotation entry and proposes the next dimension and
+value in policy order according to hold rules.`,
+      },
+      {
+        name: "render",
+        summary: "Render a validated child run config for the next launch",
+        options: [
+          { option: policy, value: "<f>", required: true },
+          { option: runConfig, value: "<f>", required: true },
+          { option: journal, value: "<LOG.md>", required: true },
+          { option: out, value: "<f>", required: true },
+          { option: probe },
+        ],
+        description: `Renders the proposed next launch config as a minimal \`extends\` child and
+validates it before writing --out. With --probe, runs pre-flight leg probes.`,
+      },
+      {
+        name: "record",
+        summary: "Record a completed launch's yardsticks in the journal",
+        options: [
+          { option: policy, value: "<f>", required: true },
+          { option: repo, value: "<r>", required: true },
+          { option: goal, value: "<g>", required: true },
+          { option: launch, value: "<runId>", required: true },
+          { option: journal, value: "<LOG.md>", required: true },
+        ],
+        description: `Computes yardsticks for --launch from kernel records and appends one
+rotation entry block to --journal.`,
+      },
+      {
+        name: "fixture",
+        summary: "Create or update a dogfeeding repo fixture",
+        positionals: "multirepo",
+        options: [{ option: dir, value: "<path>", required: true }],
+        description: `Creates or fast-forwards the external multirepo umbrella fixture under
+--dir.`,
+      },
+    ],
+    description: `Operator tooling for dogfeeding config rotation: lists dimensions and current
+values, proposes and renders validated child run configs, records launch
+yardsticks and prepares multirepo fixtures. Run \`factory rotate <sub> --help\`
+for subcommand details.`,
   },
 ];

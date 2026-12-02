@@ -36,6 +36,7 @@ import {
   validateFile,
 } from "../commands.js";
 import { canaryCommand } from "../canary.js";
+import { rotateCommand } from "../commands/rotate.js";
 import {
   createRealHarnesses,
   createRealModelCatalog,
@@ -402,6 +403,7 @@ const COMMANDS: Record<string, CommandHandler> = {
   variables: variablesCommand,
   schemas: schemasCommand,
   prompts: promptsCommand,
+  rotate: rotateCommand,
 };
 
 /** Every command the dispatcher accepts; the usage test holds the text to it. */
@@ -424,7 +426,7 @@ export async function dispatch(
   setLogLevel(parsed.logLevel ?? "info");
 
   if (parsed.help) {
-    const usage = usageFor(parsed.command);
+    const usage = usageFor(parsed.command, parsed.file);
     if (usage !== undefined) {
       logger.info(usage);
       return 0;
