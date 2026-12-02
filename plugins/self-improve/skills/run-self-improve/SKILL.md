@@ -118,6 +118,56 @@ bun run "$PIN/bin/factory.ts" run --repo "$V3" --goal "$GOAL" \
   --run-config "$V3/.factory/run.yaml" --iterations 1
 ```
 
+## 4a. Rotate the launch config
+
+Rotate the machine's launch config between launches; the dimension table is rendered
+by `factory rotate list`, never restated. The live policy sits alongside the run
+configs (this repo example: `bootstrap/run/rotation-policy.yaml`; the shipped example
+lives at `plugins/self-improve/config/rotation-policy.yaml`), adapted to the live
+model ids, paths and relative weights.
+
+```bash self-improve-rotate-example
+PIN=$HOME/.local/share/factory/pins/current
+POLICY=$V3/bootstrap/run/rotation-policy.yaml
+RUN=$V3/bootstrap/run/self.yaml
+JOURNAL=$V3/bootstrap/LOG.md
+bun run $PIN/bin/factory.ts rotate list --policy $POLICY --run-config $RUN --repo $V3
+bun run $PIN/bin/factory.ts rotate propose --policy $POLICY --run-config $RUN --journal $JOURNAL
+bun run $PIN/bin/factory.ts rotate render --policy $POLICY --run-config $RUN --journal $JOURNAL --out $V3/bootstrap/run/self-next.yaml --probe
+```
+
+`list` resolves the run-config `extends` chain, process/repo layers and quota pool
+state and prints each dimension with layer, location, value set and current value.
+`propose` reads the last journal rotation entry and names the single dimension and
+value to change next, in policy order. `render --probe` writes the minimal
+`extends` child at `--out`, validates it and runs pre-flight leg probes, writing
+nothing on failure. Launch that child with `--run-config`; writers (`render`,
+`record`) refuse a live goal lock, readers (`list`, `propose`) never do.
+For the launch-layer repo switch, launch with `--repo <umbrella>` instead of the
+single checkout; build or fast-forward the umbrella with
+`bun run $PIN/bin/factory.ts rotate fixture multirepo --dir <path>`
+(a `--dir` inside any git worktree is refused), and after a goal lands in the
+umbrella bring it back by hand (`git fetch <umbrella>/self factory/<goal>`, merge,
+then re-run the fixture).
+
+After the launch, record the yardsticks:
+
+```bash self-improve-record-example
+bun run $PIN/bin/factory.ts rotate record --policy $POLICY --repo $V3 --goal "$GOAL" --launch <runId> --journal $JOURNAL
+```
+
+`record` appends one fenced `rotation` YAML block to the journal and prints the
+yardstick delta against the previous entry. The verdict is that delta read with the
+iteration summary; there is no verdict subcommand, and the next `propose` reads the
+recorded entry. If the price table is cold and the fetch fails, validate with
+`factory validate --offline`: `--offline` never fetches and downgrades the
+model-price coverage check to a warning naming the skipped check.
+
+Fixed unless the policy says otherwise: the sandbox is a run-layer dimension whose
+`present` value is the `/usr/bin/bwrap` fragment; `--repo` selects the repo
+mode, it is not a run fragment; `allowParallelArchitectFlows` stays off (hold:
+on-evidence); warm starts are unconfigurable (hold: unconfigurable, not built).
+
 ## 5. Triage: facts, not judgement
 
 Read inside a checkpoint; give deep record or transcript reads to a scout and

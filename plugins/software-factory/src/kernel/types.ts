@@ -166,3 +166,10 @@ export type {
   TaskTreeContext,
   TaskTreeRepo,
 } from "./types/repos.js";
+export type {
+  RotationDimension,
+  RotationDimensionValue,
+  RotationHold,
+  RotationLayer,
+  RotationPolicy,
+} from "./config/rotation-policy-types.js";

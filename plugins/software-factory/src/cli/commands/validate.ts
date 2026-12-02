@@ -349,13 +349,19 @@ export async function validateFile(
 ): Promise<ValidateResult> {
   const abs = path.resolve(file);
   const runConfig = opts.runConfig ? path.resolve(opts.runConfig) : undefined;
+  const policy = opts.policy ? path.resolve(opts.policy) : undefined;
   const stat = await fs.promises.stat(abs).catch(() => null);
   if (!stat) throw new Error(`no such file: ${file}`);
   if (!stat.isFile()) throw new Error(`not a file: ${file}`);
-  const kind = runConfig === abs ? "run" : inferValidateKind(abs);
+  const kind =
+    runConfig === abs
+      ? "run"
+      : policy === abs
+        ? "policy"
+        : inferValidateKind(abs);
   if (!kind) {
     throw new Error(
-      `unknown file kind: ${file} (expected ${KNOWN_VALIDATE_KINDS}; use --run-config for run files)`,
+      `unknown file kind: ${file} (expected ${KNOWN_VALIDATE_KINDS}; use --run-config for run files or --policy for rotation policy files)`,
     );
   }
   const text = await fs.promises.readFile(abs, "utf8");
@@ -372,8 +378,10 @@ export async function validateFile(
       ),
     flows: true,
   });
-  findings.push(
-    ...(await crossLayerFindings(abs, kind, { ...opts, runConfig })),
-  );
-  return { findings };
+  const crossLayer = await crossLayerFindings(abs, kind, {
+    ...opts,
+    runConfig,
+  });
+  findings.push(...crossLayer.findings);
+  return { findings, warnings: crossLayer.warnings };
 }

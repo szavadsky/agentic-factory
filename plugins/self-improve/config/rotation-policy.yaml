@@ -1,0 +1,397 @@
+# Example dogfeeding rotation policy: copy alongside your machine's run
+# configs (e.g. bootstrap/run/rotation-policy.yaml) and adapt model ids,
+# paths and relative weights to your live setup. `factory rotate list` renders
+# this table; `factory validate` checks its structure.
+dimensions:
+  - id: implementer-harness
+    slug: SupportedHarnesses
+    layer: run
+    location: aliases.implementer.harness
+    hold: rotate
+    note: Rotate task implementer across supported harnesses.
+    values:
+      - name: opencode
+        fragment:
+          aliases:
+            implementer:
+              harness: opencode
+              model: opencode/deepseek-v4.1-flash-free
+      - name: omp
+        fragment:
+          aliases:
+            implementer:
+              harness: omp
+              model: opencode-go/deepseek-v4.1-flash
+              effort: max
+      - name: pi
+        fragment:
+          aliases:
+            implementer:
+              harness: pi
+              model: opencode-go/deepseek-v4.1-flash
+              effort: max
+      - name: codex
+        fragment:
+          aliases:
+            implementer:
+              harness: codex
+              model: opencode-go/deepseek-v4.1-flash
+      - name: agy
+        fragment:
+          aliases:
+            implementer:
+              harness: agy
+              model: gemini-3.8-flash
+              effort: high
+      - name: cmdc
+        fragment:
+          aliases:
+            implementer:
+              harness: cmdc
+              model: qwen/qwen3.8-flash
+              effort: max
+
+  - id: reviewer-harness
+    slug: SupportedHarnesses
+    layer: run
+    location: aliases.reviewer.harness
+    hold: rotate
+    note: Rotate task reviewer harness independently of the implementer.
+    values:
+      - name: opencode
+        fragment:
+          aliases:
+            reviewer:
+              harness: opencode
+              model: opencode/minimax-m3.1-flash-free
+      - name: omp
+        fragment:
+          aliases:
+            reviewer:
+              harness: omp
+              model: opencode-go/deepseek-v4.1-flash
+              effort: max
+      - name: pi
+        fragment:
+          aliases:
+            reviewer:
+              harness: pi
+              model: opencode-go/hy4-flash-free
+              effort: xhigh
+      - name: codex
+        fragment:
+          aliases:
+            reviewer:
+              harness: codex
+              model: opencode-go/hy4-flash-free
+
+  - id: architect-harness
+    slug: SupportedHarnesses
+    layer: run
+    location: aliases.architect.harness
+    hold: rotate
+    note: Architect stays on Claude across omp or claude-code.
+    values:
+      - name: omp
+        fragment:
+          aliases:
+            architect:
+              harness: omp
+              model: anthropic/claude-opus-5-5
+              effort: xhigh
+      - name: claude-code
+        fragment:
+          aliases:
+            architect:
+              harness: claude-code
+              model: opus
+              effort: xhigh
+
+  - id: implementer-model
+    slug: ModelDiversityRotation
+    layer: run
+    location: aliases.implementer.{model,effort}
+    hold: rotate
+    note: Model and effort level for the primary task implementer.
+    values:
+      - name: deepseek-free
+        fragment:
+          aliases:
+            implementer:
+              model: opencode/deepseek-v4.1-flash-free
+              effort: null
+      - name: deepseek-go-max
+        fragment:
+          aliases:
+            implementer:
+              model: opencode-go/deepseek-v4.1-flash
+              effort: max
+      - name: muse-spark-max
+        fragment:
+          aliases:
+            implementer:
+              model: opencode-go/muse-spark-1.3-contributor
+              effort: max
+      - name: hy4-free-high
+        fragment:
+          aliases:
+            implementer:
+              model: opencode/hy4-flash-free
+              effort: high
+
+  - id: reviewer-model
+    slug: ModelDiversityRotation
+    layer: run
+    location: aliases.reviewer.{model,effort}
+    hold: rotate
+    note: Model and effort level for the task reviewer.
+    values:
+      - name: minimax-free
+        fragment:
+          aliases:
+            reviewer:
+              model: opencode/minimax-m3.1-flash-free
+              effort: null
+      - name: deepseek-go-max
+        fragment:
+          aliases:
+            reviewer:
+              model: opencode-go/deepseek-v4.1-flash
+              effort: max
+      - name: ernie-free-high
+        fragment:
+          aliases:
+            reviewer:
+              model: openrouter/baidu/ernie-5.5-flash-preview:free
+              effort: high
+
+  - id: quota-pool
+    slug: QuotaPoolExhaustion
+    layer: run
+    location: aliases.*.subscription, quota
+    hold: while-pool-exhausted
+    note: Off-subscription fallback routing (e.g. self-quota) used while a paid pool is exhausted.
+    values:
+      - name: normal
+        fragment:
+          aliases:
+            implementer:
+              harness: opencode
+              model: opencode/deepseek-v4.1-flash-free
+              subscription: null
+      - name: pool-exhausted
+        fragment:
+          aliases:
+            pm:
+              harness: omp
+              model: openrouter/baidu/ernie-5.5-flash-preview:free
+              subscription: openrouter-free
+            implementer:
+              harness: opencode
+              model: opencode/hy4-flash-free
+              effort: high
+              subscription: opencode-free
+
+  - id: architect-flow
+    slug: SelfBuildArchitectFlowRotation
+    layer: process
+    location: plugins/self-improve/config/process.yaml (architecture.flows)
+    hold: kernel
+    note: Kernel rotates by iteration parity between architect-owned status (even) and adversarial status/codebase reviews (odd).
+    values:
+      - name: even
+      - name: odd
+
+  - id: allow-parallel-architect-flows
+    slug: ParallelArchitectFlows
+    layer: process
+    location: .factory/process.yaml (hierarchy.allowParallelArchitectFlows)
+    hold: on-evidence
+    note: Process-layer flag; held off until multi-epic evidence justifies parallel epic consults.
+    values:
+      - name: off
+      - name: on
+
+  - id: slow-fast-gate
+    slug: FastSlowRotate
+    layer: run
+    location: slowFastGate.mode
+    hold: rotate
+    note: Pinned to a scalar per launch so one dimension changes; set hold to kernel to delegate rotation to resolveSlowFastMode.
+    values:
+      - name: "off"
+        fragment:
+          slowFastGate:
+            mode: "off"
+      - name: steer
+        fragment:
+          slowFastGate:
+            mode: steer
+      - name: separate
+        fragment:
+          slowFastGate:
+            mode: separate
+
+  - id: sandbox
+    slug: ProcessSandbox
+    layer: run
+    location: sandbox
+    hold: on-evidence
+    note: Machine-specific wrapper binary; absent only on evidence.
+    values:
+      - name: present
+        fragment:
+          sandbox:
+            binary: /usr/bin/bwrap
+            args:
+              - --ro-bind
+              - /
+              - /
+              - --dev
+              - /dev
+              - --proc
+              - /proc
+              - --unshare-all
+              - --share-net
+              - --die-with-parent
+      - name: absent
+        fragment:
+          sandbox: null
+
+  - id: repo-mode
+    slug: MultiRepoProjectsDogFeed
+    layer: launch
+    location: --repo
+    hold: rotate
+    note: Alternate single-repo checkout and the external multirepo umbrella fixture.
+    values:
+      - name: single
+        target: .
+      - name: multi
+        target: ../dogfeed-multirepo
+
+  - id: compaction
+    slug: EndOfSessionCompaction
+    layer: run
+    location: harnesses.<id>.compaction.enabled
+    hold: on-evidence
+    note: End-of-session compaction toggle per harness entry.
+    values:
+      - name: enabled
+        fragment:
+          harnesses:
+            opencode:
+              compaction:
+                enabled: true
+                reason: null
+      - name: disabled
+        fragment:
+          harnesses:
+            opencode:
+              compaction:
+                enabled: false
+                reason: ablation without end-of-session compaction
+
+  - id: cache-ttl
+    slug: EndOfSessionCompaction
+    layer: run
+    location: sessions.retention
+    hold: on-evidence
+    note: Provider prompt cache retention window; short avoids 1-hour subscriber write surcharge.
+    values:
+      - name: short
+        fragment:
+          sessions:
+            retention: short
+      - name: long
+        fragment:
+          sessions:
+            retention: long
+      - name: auto
+        fragment:
+          sessions:
+            retention: auto
+      - name: none
+        fragment:
+          sessions:
+            retention: none
+
+  - id: warm-starts
+    slug: GatedWarmStarts
+    layer: process
+    location: unconfigured (GatedWarmStarts)
+    hold: unconfigurable
+    note: Not built and spike-gated outside dogfeed-rotation; no config key yet.
+    values: []
+
+  - id: plan-review-tier
+    slug: AdvisoryPlanReview
+    layer: run
+    location: aliases.plan-reviewer
+    hold: rotate
+    note: Rotate advisory plan review between task-tier and frontier models.
+    values:
+      - name: task-tier
+        fragment:
+          aliases:
+            plan-reviewer:
+              harness: opencode
+              model: opencode/minimax-m3.1-flash-free
+              effort: null
+      - name: frontier
+        fragment:
+          aliases:
+            plan-reviewer:
+              harness: omp
+              model: anthropic/claude-sonnet-5-5
+              effort: high
+
+  - id: semaphores
+    slug: ConfigSemaphores
+    layer: run
+    location: semaphores, limits.overallSemaphore
+    hold: on-evidence
+    note: Overall turn and subscription concurrency limits.
+    values:
+      - name: overall-3
+        fragment:
+          semaphores:
+            - name: all-turns
+              max: 3
+          limits:
+            overallSemaphore: all-turns
+      - name: overall-2
+        fragment:
+          semaphores:
+            - name: all-turns
+              max: 2
+          limits:
+            overallSemaphore: all-turns
+
+order:
+  - implementer-harness
+  - implementer-model
+  - reviewer-harness
+  - reviewer-model
+  - architect-harness
+  - plan-review-tier
+  - slow-fast-gate
+  - repo-mode
+  - quota-pool
+
+relativeCost:
+  architect: 50
+  escalation: 20
+  plan-reviewer: 2
+  implementer: 2
+  implementer-b: 2
+  researcher: 2
+  reviewer: 1
+  qa: 1
+  pm: 1
+  steward: 1
+  plan-checker: 1
+  pack-preparer: 1
+  assess: 0.5
+  digest: 0.5
+  intent: 0.5

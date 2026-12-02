@@ -13,6 +13,7 @@ import {
   loadRunConfig,
   processOverrideSchema,
   repoConfigSchema,
+  rotationPolicySchema,
 } from "../../kernel/config.js";
 import { issueText } from "../../kernel/findings.js";
 import { classSchema } from "../../kernel/flow-context.js";
@@ -29,17 +30,23 @@ import type { FileCheckInput, TaskDirFindings, ValidateKind } from "./types.js";
 
 /** The file kinds `factory validate` recognizes, as the unknown-kind message lists them. */
 export const KNOWN_VALIDATE_KINDS =
-  "tasks/*.md, holds/*.yaml, class.yaml, outcome.yaml, repo.yaml, run.yaml, process.yaml, infra.yaml";
+  "tasks/*.md, holds/*.yaml, class.yaml, outcome.yaml, repo.yaml, run.yaml, process.yaml, infra.yaml, policy.yaml, rotation-policy.yaml";
 
-const KIND_BY_BASENAME = Object.fromEntries(
-  (["class", "outcome", "repo", "run", "process", "infra"] as const).flatMap(
-    (kind) =>
-      [
-        [`${kind}.yaml`, kind],
-        [`${kind}.yml`, kind],
-      ] as const,
+const KIND_BY_BASENAME: Record<string, ValidateKind> = {
+  ...Object.fromEntries(
+    (
+      ["class", "outcome", "repo", "run", "process", "infra", "policy"] as const
+    ).flatMap(
+      (kind) =>
+        [
+          [`${kind}.yaml`, kind],
+          [`${kind}.yml`, kind],
+        ] as const,
+    ),
   ),
-);
+  "rotation-policy.yaml": "policy",
+  "rotation-policy.yml": "policy",
+};
 
 /** The kind a path names, or null when the path names no schema-enforced file. */
 export function inferValidateKind(absPath: string): ValidateKind | null {
@@ -171,6 +178,7 @@ const FILE_CHECKS: Record<ValidateKind, FileCheck> = {
   process: ({ file, text }) =>
     schemaFindings(text, file, processOverrideSchema),
   infra: ({ file, text }) => schemaFindings(text, file, infraSchema),
+  policy: ({ file, text }) => schemaFindings(text, file, rotationPolicySchema),
 };
 
 /** Every finding one schema-enforced file has; empty means the file is valid. */
