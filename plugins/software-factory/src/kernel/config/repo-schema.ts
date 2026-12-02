@@ -92,7 +92,7 @@ const parkRouteSchema = z
   .strict();
 
 /** The backend names `gitBackEnd.name` accepts; the registry implements each. */
-export const gitBackEndNames = ["repo-xml", "grove"] as const;
+export const gitBackEndNames = ["repo-xml"] as const;
 
 /** Default repo-relative artifact root for single-repo folder/same-repo stores. */
 export const DEFAULT_ARTIFACT_ROOT = ".factory/artifacts";
@@ -122,7 +122,10 @@ export const repoConfigSchema = z
         ctx.addIssue({
           code: "custom",
           path: ["name"],
-          message: `unknown git backend "${value.name}"; known: ${gitBackEndNames.join(", ")}`,
+          message:
+            value.name === "grove"
+              ? 'gitBackEnd "grove" is retired; use repo-xml'
+              : `unknown git backend "${value.name}"; known: ${gitBackEndNames.join(", ")}`,
         });
       })
       .optional(),

@@ -115,7 +115,11 @@ export async function createRepoXmlTaskTree(
   for (const [index, paths] of ctx.repoPaths.entries()) {
     if (!(await hasBranch(paths.repoRoot, branch))) continue;
     const wt = repoTaskWorktreePath(
-      { paths: root, repoPaths: ctx.repoPaths },
+      {
+        paths: root,
+        repoPaths: ctx.repoPaths,
+        ...(ctx.target ? { target: ctx.target } : {}),
+      },
       task.slug,
       paths,
     );

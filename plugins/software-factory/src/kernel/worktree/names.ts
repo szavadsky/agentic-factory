@@ -1,7 +1,6 @@
 /** Goal-scoped branch and path names a sweep can recognise without the checkout. */
 
 import path from "node:path";
-import { repositoryId } from "../config/paths.js";
 import type { GoalPaths, KernelRuntime } from "../types.js";
 
 /** The goal slug every one of its branches, worktrees and checkouts carries. */
@@ -41,31 +40,60 @@ export function taskWorktreesRoot(
   );
 }
 
+type WorkspaceRuntime = Pick<KernelRuntime, "paths"> &
+  Partial<Pick<KernelRuntime, "repoPaths" | "target">>;
+
 /**
- * One repo's task worktree under the combined parent, keyed by its repository
- * id so two projects sharing a basename never nest or collide.
+ * The directory every repo's workspace-relative path resolves under: the
+ * launch root of a workspace, else the manifest repo's parent.
  */
+function workspaceRootOf(runtime: WorkspaceRuntime): string {
+  return runtime.target?.kind === "workspace"
+    ? runtime.target.root
+    : path.dirname(runtime.paths.repoRoot);
+}
+
+/**
+ * One repo's directory under a mirrored root, at its workspace-relative path
+ * (nested allowed), so a command written against the workspace runs unchanged
+ * in the combined tree. A one-repo project is the root itself.
+ */
+function mirroredRepoPath(
+  runtime: WorkspaceRuntime,
+  root: string,
+  paths: GoalPaths,
+): string {
+  if (!runtime.repoPaths || runtime.repoPaths.length <= 1) return root;
+  return path.join(
+    root,
+    path.relative(workspaceRootOf(runtime), paths.repoRoot),
+  );
+}
+
+/** One repo's task worktree under the combined parent, at its workspace-relative path. */
 export function repoTaskWorktreePath(
-  runtime: Pick<KernelRuntime, "paths" | "repoPaths">,
+  runtime: WorkspaceRuntime,
   slug: string,
   paths: GoalPaths,
 ): string {
-  const root = taskWorktreesRoot(runtime, slug);
-  if (runtime.repoPaths.length <= 1) return root;
-  return path.join(root, repositoryId(paths.repoRoot));
+  return mirroredRepoPath(runtime, taskWorktreesRoot(runtime, slug), paths);
 }
 
-/** The task slug a worktree path names; a sibling path shares the task's parent. */
+/**
+ * The task slug a worktree path names: the first segment under the tasks
+ * directory when the path lies in a task's mirrored tree, else its basename.
+ */
 export function taskSlugForWorktree(
-  runtime: Pick<KernelRuntime, "paths" | "repoPaths">,
+  runtime: WorkspaceRuntime,
   taskWorktree: string,
 ): string {
   if ((runtime.repoPaths?.length ?? 0) <= 1) return path.basename(taskWorktree);
-  const parent = path.dirname(path.resolve(taskWorktree));
-  const slug = path.basename(parent);
-  return path.resolve(taskWorktreesRoot(runtime, slug)) === parent
-    ? slug
-    : path.basename(taskWorktree);
+  const tasksDir = path.dirname(taskWorktreesRoot(runtime, "x"));
+  const rel = path.relative(tasksDir, path.resolve(taskWorktree));
+  const [slug] = rel.split(path.sep);
+  return rel.startsWith("..") || path.isAbsolute(rel) || !slug
+    ? path.basename(taskWorktree)
+    : slug;
 }
 
 /**
@@ -74,7 +102,7 @@ export function taskSlugForWorktree(
  * this repo's git state; the siblings live in the same parent.
  */
 export function taskWorktreePath(
-  runtime: Pick<KernelRuntime, "paths" | "repoPaths">,
+  runtime: WorkspaceRuntime,
   slug: string,
 ): string {
   return repoTaskWorktreePath(runtime, slug, runtime.paths);
@@ -103,15 +131,12 @@ export function mergeScratchRoot(
 }
 
 /**
- * One repo's merge scratch worktree under the shared root: the root itself
- * for a one-repo project, else its own directory keyed by repository id.
+ * One repo's merge scratch worktree under the shared root, mirroring the
+ * workspace layout like a task tree; the root itself for a one-repo project.
  */
 export function mergeScratchPath(
-  runtime: Pick<KernelRuntime, "paths"> &
-    Partial<Pick<KernelRuntime, "repoPaths">>,
+  runtime: WorkspaceRuntime,
   paths: GoalPaths = runtime.paths,
 ): string {
-  const root = mergeScratchRoot(runtime);
-  if (!runtime.repoPaths || runtime.repoPaths.length <= 1) return root;
-  return path.join(root, repositoryId(paths.repoRoot));
+  return mirroredRepoPath(runtime, mergeScratchRoot(runtime), paths);
 }

@@ -63,7 +63,7 @@ export function resolveGoalRepos(
         {
           file: repoConfigFile,
           key: "gitBackEnd",
-          message: `workspace launch requires a multirepo gitBackEnd (repo-xml or grove); "${target.root}" is not a git repository`,
+          message: `workspace launch requires a multirepo gitBackEnd (repo-xml); "${target.root}" is not a git repository`,
         },
       ]);
     }
