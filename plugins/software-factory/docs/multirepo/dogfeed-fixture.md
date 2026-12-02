@@ -26,7 +26,8 @@ builds, outside every checkout, the umbrella that the repo-mode dimension's
   live checkout by accident.
 - The umbrella has no `run.yaml`. Launch with `--repo <umbrella>` plus the
   run config of the rotation (`--run-config`); that is how a rotation selects
-  repo mode `multi`.
+  repo mode `multi`. Validate the same pair before launching:
+  `factory validate --repo <umbrella> --run-config <rendered child>`.
 
 Task merges land on the clone's own `factory/<goal>` branches in `self/`.
 
