@@ -108,6 +108,18 @@ describe("plugin manifest schema", () => {
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain("/name");
   });
+
+  it("fails skills that are neither a path string nor an array, in ajv wording", () => {
+    for (const skills of [123, {}]) {
+      writeManifest({ ...VALID, skills });
+
+      expect(pluginManifestProblems(root)).toEqual([
+        `plugin manifest: ${MANIFEST}: /skills must be string`,
+        `plugin manifest: ${MANIFEST}: /skills must be array`,
+        `plugin manifest: ${MANIFEST}: /skills must match a schema in anyOf`,
+      ]);
+    }
+  });
 });
 
 describe("plugin manifest skills paths", () => {
