@@ -61,6 +61,12 @@ describe("multi-repo goal refs", () => {
         "later\n",
         "later",
       );
+      second.git([
+        "worktree",
+        "remove",
+        "--force",
+        runtime.repoPaths[2]!.goalCheckout,
+      ]);
       second.git(["branch", "-D", branch]);
       expect(hasRef(second, branch)).toBe(false);
       const checked = await preflight({

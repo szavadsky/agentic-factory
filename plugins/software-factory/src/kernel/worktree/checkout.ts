@@ -25,6 +25,7 @@ import {
   mergeScratchPath,
   mergeScratchRoot,
 } from "./names.js";
+import { ensureSiblingGoalCheckouts } from "./sibling-checkout.js";
 import { sweepWorktrees } from "./sweep.js";
 import type { MergeAttempt } from "./types.js";
 
@@ -83,14 +84,17 @@ export async function registeredWorktrees(
 
 /** A base advance that cannot merge cleanly into the integration branch. */
 export class BaseFollowConflictError extends Error {
+  /** `repoRoot` names the sibling whose follow conflicted; the primary leaves it out. */
   constructor(
     baseBranch: string,
     readonly paths: string[],
+    readonly repoRoot?: string,
   ) {
     const named =
       paths.length > 0 ? paths.join(", ") : "git reported no unmerged paths";
+    const repo = repoRoot === undefined ? "" : ` in repo ${repoRoot}`;
     super(
-      `base "${baseBranch}" conflicts with the integration branch in: ${named}; ` +
+      `base "${baseBranch}" conflicts with the integration branch${repo} in: ${named}; ` +
         "the integration branch was left untouched — resolve the conflict on base and relaunch",
     );
     this.name = "BaseFollowConflictError";
@@ -216,9 +220,11 @@ async function isStoreConflictFollow(
  */
 async function followBase(
   runtime: KernelRuntime,
+  paths: GoalPaths,
+  repo: Repo,
   storeConflicts: readonly StorePickConflict[] = [],
 ): Promise<void> {
-  const { goalCheckout, repoRoot, integrationBranch } = runtime.paths;
+  const { goalCheckout, repoRoot, integrationBranch } = paths;
   const target = await resolveGoalFollowTarget(
     repoRoot,
     goalCheckout,
@@ -230,16 +236,12 @@ async function followBase(
   const head = (await git(goalCheckout, ["rev-parse", "HEAD"])).stdout.trim();
   if (await isAncestor(goalCheckout, base, head)) return;
 
-  await runtime.repo.writeLock.runExclusive(async () => {
+  await repo.writeLock.runExclusive(async () => {
     if (await isAncestor(goalCheckout, head, base)) {
       await git(goalCheckout, ["merge", "--ff-only", base]);
       return;
     }
-    const attempt = await mergeRef(
-      goalCheckout,
-      base,
-      runtime.repo.identityEnv(),
-    );
+    const attempt = await mergeRef(goalCheckout, base, repo.identityEnv());
     if (!attempt.ok) {
       if (
         await isStoreConflictFollow(
@@ -252,7 +254,11 @@ async function followBase(
       ) {
         return;
       }
-      throw new BaseFollowConflictError(baseBranch, attempt.paths);
+      throw new BaseFollowConflictError(
+        baseBranch,
+        attempt.paths,
+        paths === runtime.paths ? undefined : repoRoot,
+      );
     }
   });
 }
@@ -311,30 +317,12 @@ async function ensureIntegrationCheckout(
   }
 }
 
-/**
- * Gives every sibling repo its `factory/<goal>` ref, so a task tree, its base
- * gates and a landing all find it. A missing ref (first launch, or deleted
- * since) is cut from the repo's current checkout commit, detached or not, as
- * the primary's is; the configured base branch serves only an unborn HEAD.
- */
-export async function ensureSiblingGoalRefs(
-  repoPaths: readonly GoalPaths[],
-  baseBranch: string,
-): Promise<void> {
-  for (const sibling of repoPaths.slice(1)) {
-    const ref = `refs/heads/${sibling.integrationBranch}`;
-    const has = await git(
-      sibling.repoRoot,
-      ["rev-parse", "--verify", "--quiet", ref],
-      { allowFail: true },
-    );
-    if (has.code === 0) continue;
-    const checkout = await resolveCurrentCheckout(sibling.repoRoot);
-    await git(sibling.repoRoot, [
-      "branch",
-      sibling.integrationBranch,
-      checkout?.commit ?? baseBranch,
-    ]);
+/** Follows each sibling's base in turn; a conflict names the repo and the rest wait for the next launch. */
+async function followSiblingBases(runtime: KernelRuntime): Promise<void> {
+  const repoPaths = runtime.repoPaths ?? [];
+  for (const [index, sibling] of repoPaths.entries()) {
+    if (index === 0) continue;
+    await followBase(runtime, sibling, runtime.repos?.[index] ?? runtime.repo);
   }
 }
 
@@ -350,7 +338,7 @@ export async function prepareIntegrationCheckout(
   await removeMergeScratches(runtime);
   await sweepWorktrees(runtime);
   await ensureIntegrationCheckout(runtime, goalCheckout, integrationBranch);
-  await ensureSiblingGoalRefs(
+  await ensureSiblingGoalCheckouts(
     runtime.repoPaths ?? [],
     runtime.configs.repo.baseBranch,
   );
@@ -362,7 +350,8 @@ export async function prepareIntegrationCheckout(
   const landing = await landStoreCommitsWithReport(runtime.paths, {
     store: runtime.store,
   });
-  await followBase(runtime, landing.conflicts);
+  await followBase(runtime, runtime.paths, runtime.repo, landing.conflicts);
+  await followSiblingBases(runtime);
 }
 
 /** Removes the merge scratch; the path when a directory was there to remove. */

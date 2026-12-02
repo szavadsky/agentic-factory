@@ -15,6 +15,7 @@ import { repoWorktreesText } from "./prompt-worktrees.js";
 import type { PromptLibrary } from "./prompts.js";
 import { commitEdits, scriptMeta } from "./record.js";
 import type {
+  GoalPaths,
   KernelRuntime,
   RecordEnd,
   StepRecord,
@@ -25,6 +26,7 @@ import {
   headSha,
   integrationHead,
   mergeRef,
+  repoFor,
   taskTreeTuple,
 } from "./worktree.js";
 
@@ -218,6 +220,7 @@ async function unmergedOrDiff(cwd: string, ref: string): Promise<string[]> {
 async function mergeFreshHead(
   runtime: KernelRuntime,
   cwd: string,
+  paths: GoalPaths,
 ): Promise<PendingMerge | ResolvePreparation> {
   const status = await git(cwd, ["status", "--porcelain"], {
     allowFail: true,
@@ -229,10 +232,13 @@ async function mergeFreshHead(
         "the task worktree has uncommitted changes; a resolve turn needs a clean branch",
     };
   }
-  const head = await integrationHead(runtime);
-  const attempt = await mergeRef(cwd, head, runtime.repo.identityEnv(), {
-    leaveConflict: true,
-  });
+  const head = await integrationHead(runtime, paths);
+  const attempt = await mergeRef(
+    cwd,
+    head,
+    repoFor(runtime, paths).identityEnv(),
+    { leaveConflict: true },
+  );
   if (attempt.ok) return { kind: "clean" };
   return { kind: "pending", head, conflicts: attempt.paths };
 }
@@ -241,12 +247,14 @@ async function mergeFreshHead(
  * Puts the task branch into the merge the resolve turn settles: a creation
  * merge already in flight is kept, a crashed turn's MERGE_HEAD resumes its
  * partial work, and a clean tree merges the current integration head with the
- * conflict left in place. A head that merges cleanly needs no turn.
+ * conflict left in place. A head that merges cleanly needs no turn. `paths`
+ * names the repo the worktree belongs to; it defaults to the primary's.
  */
 export async function prepareResolve(
   runtime: KernelRuntime,
   cwd: string,
   creation: { head: string; paths: string[] } | undefined,
+  paths: GoalPaths = runtime.paths,
 ): Promise<ResolvePreparation> {
   let pending: PendingMerge;
   if (creation) {
@@ -265,7 +273,7 @@ export async function prepareResolve(
         conflicts: await unmergedOrDiff(cwd, inFlight),
       };
     } else {
-      const fresh = await mergeFreshHead(runtime, cwd);
+      const fresh = await mergeFreshHead(runtime, cwd, paths);
       if (fresh.kind !== "pending") return fresh;
       pending = fresh;
     }

@@ -1178,3 +1178,9 @@ Run: pin 9398955ff8b3, self-parallel.yaml (first launch on agy/sonnet legs). 1.5
 Incident: agy primary never fired — all implementer turns single-attempt sonnet. Root cause: stale `antigravity` latch in sessions/quota-pools.yaml (resetAt 12-03) while the pool served (canary pass); callChain skips latched primaries silently, no trace. Operator cleared the latch (rung 1 DIY, backup quota-pools.yaml.bak-20261202) and filed an observation steer (20261202T002100Z-silent-primary-skip.md) on whether skipped primaries should leave a trace.
 
 Landing: factory/multirepo (42d3bb7c) into factory-v3 clean. Gates: 3259 tests 0 fail (619s), typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main).
+
+## 2026-12-02 — multirepo i5: exit 3 (iteration-limit), landed 3, 0 pending / 0 parks
+
+Run: pin c4ff0296d420, self-parallel.yaml. 1.9h. Merged 3: mr-grove-prompt-wiring, mr-sibling-conflict-resolve, mr-sibling-follow-base. 0 pending / 0 parks / 2 open debt; goal still in-progress (done-check next). Legs (19 agent turns): go-muse 3, opus 3, go-deepseek 6, sonnet 4 (2 implementer + 2 reviewer), @altslow→qwen4-max 1, agy/hydrogen 1, ember 1. Agy primary served 1 of 3 parallel r1 turns (seq 165 single-shot); the other two spilled to sonnet by overlap design. Seq 187: zero-token resume refusals on agy + sonnet (harness not portable), ember served de novo — as designed. Owner how-to steer filed live (inbox 20261202T003448906Z-075433c8.md); silent-skip steer consumed as risk.
+
+Landing: factory/multirepo (14ad7e23) into factory-v3 clean. Gates: 3270 tests 0 fail (628s), typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main).
