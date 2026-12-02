@@ -1224,3 +1224,9 @@ Landing: factory/dogfeed (b362fee1) into factory-v3 clean. Gates: 3341 tests 0 f
 ## 2026-12-02 — dogfeed i3 preflight refusal: repaired, relaunching
 
 Run-config repair (rung 1 DIY, measured failure): dogfeed i1's own rotation-model-coverage merge (live in pin 949ca5b0) added a preflight model-coverage check; it refused i3 because aliases.pm.fallbacks.1 (omp anthropic/claude-sonnet-5-5) is not in omp's current model list. Repointed that one fallback to ~anthropic/claude-sonnet-latest (backup self-parallel.pre-2026-12-02-pm-sonnet.yaml); priceIds untouched. `factory validate` passes. No kernel change — the factory correctly dogfooded its new rule.
+
+## 2026-12-02 — dogfeed DONE (goal-met, iteration 3)
+
+Run: pin 949ca5b0e2d4, self-parallel.yaml (repaired pm fallback). 31m. No merges — done-check only (4 agent turns: opus architect + 3 go-deepseek). Architect verified at head: all 13 tasks merged (M1–M6), every done-when located in code+tests, rotation-list 159 lines (allowlist gone), every rotate file under 500, gate-tempdir flake fixed by c2c2d7bb (tmpBase), base gates green. 0 pending / 0 parks / 0 debt. Goal total: i1–i2, 13 merges, 0 parks.
+
+Landing: DONE journal only (no code delta since i2). Bootstrap route (feature branch → local main → upstream main). Next: debloat to done.
