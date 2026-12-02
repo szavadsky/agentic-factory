@@ -21,19 +21,24 @@ ${DUMMY_NAMES.map((name) => `  <project name="${name}" path="${name}" />`).join(
 </manifest>
 `;
 
-// Setup runs in every project's worktree, so the install is guarded to the self clone.
+// Setup runs in every project's worktree, so the install is guarded to the self clone:
+// a no-op in the dummy repos, and a failed install fails the setup there (never `|| true`).
+// Gates run from each repo's own root (base gates) and from the combined task parent,
+// so each gate resolves the self clone's package from either root and no-ops in a dummy repo.
 const REPO_YAML = `baseBranch: ${BASE_BRANCH}
 gitBackEnd:
   name: repo-xml
   layout: .factory/repos.xml
 setup:
   - >-
-    sh -c 'test -d plugins/software-factory && bun install --cwd plugins/software-factory --frozen-lockfile --silent || true'
+    sh -c 'if test -d plugins/software-factory; then bun install --cwd plugins/software-factory --frozen-lockfile --silent; fi'
 gates:
   - id: typecheck
-    command: sh -c 'cd ${SELF_NAME}/plugins/software-factory && bun run typecheck'
+    command: >-
+      sh -c 'if test -d plugins/software-factory; then PKG=plugins/software-factory; elif test -d ${SELF_NAME}/plugins/software-factory; then PKG=${SELF_NAME}/plugins/software-factory; else exit 0; fi; cd "$PKG" && exec bun run typecheck'
   - id: tests
-    command: sh -c 'cd ${SELF_NAME}/plugins/software-factory && bun scripts/run-tests-cached.ts --suite fast'
+    command: >-
+      sh -c 'if test -d plugins/software-factory; then PKG=plugins/software-factory; elif test -d ${SELF_NAME}/plugins/software-factory; then PKG=${SELF_NAME}/plugins/software-factory; else exit 0; fi; cd "$PKG" && exec bun scripts/run-tests-cached.ts --suite fast'
     timeoutSec: 900
 `;
 
