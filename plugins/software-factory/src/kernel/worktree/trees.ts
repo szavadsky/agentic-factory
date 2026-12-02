@@ -51,6 +51,42 @@ async function taskTree(
 }
 
 /**
+ * Each repo's worktree of a task in manifest order, with `primaryWorktree`
+ * overriding repo 0's path. A backend-owned tree names each repo's real
+ * worktree, so its repo directory names never have to match the kernel's.
+ */
+export async function taskRepoWorktrees(
+  runtime: RepoSetRuntime,
+  slug: string,
+  primaryWorktree?: string,
+): Promise<{ paths: GoalPaths; path: string }[]> {
+  const repoPaths = runtimeRepoPaths(runtime);
+  const backendTree = await taskTree(runtime, slug);
+  const worktrees: { paths: GoalPaths; path: string }[] = [];
+  for (const [index, paths] of repoPaths.entries()) {
+    const backendRepo = backendTree?.repos.find(
+      (repo) => canonicalPath(repo.repoRoot) === canonicalPath(paths.repoRoot),
+    );
+    if (backendTree !== undefined && backendRepo === undefined) {
+      throw new Error(
+        `git backend tree for task "${slug}" has no worktree for ${paths.repoRoot}`,
+      );
+    }
+    const path =
+      index === 0 && primaryWorktree !== undefined
+        ? primaryWorktree
+        : (backendRepo?.path ??
+          repoTaskWorktreePath(
+            { paths: runtime.paths, repoPaths },
+            slug,
+            paths,
+          ));
+    worktrees.push({ paths, path });
+  }
+  return worktrees;
+}
+
+/**
  * Per-repo tree tuple of a task's worktrees in manifest order. A one-repo
  * project produces its single SHA directly; `primaryWorktree` overrides repo 0's
  * worktree path when supplied. A backend-owned tree names each repo's real
@@ -61,29 +97,13 @@ export async function taskTreeTuple(
   slug: string,
   primaryWorktree?: string,
 ): Promise<string> {
-  const repoPaths = runtimeRepoPaths(runtime);
-  const backendTree = await taskTree(runtime, slug);
   const trees: string[] = [];
-  for (const [index, paths] of repoPaths.entries()) {
-    const backendRepo = backendTree?.repos.find(
-      (repo) => canonicalPath(repo.repoRoot) === canonicalPath(paths.repoRoot),
-    );
-    if (backendTree !== undefined && backendRepo === undefined) {
-      throw new Error(
-        `git backend tree for task "${slug}" has no worktree for ${paths.repoRoot}`,
-      );
-    }
-    const wt =
-      index === 0 && primaryWorktree !== undefined
-        ? primaryWorktree
-        : (backendRepo?.path ??
-          repoTaskWorktreePath(
-            { paths: runtime.paths, repoPaths },
-            slug,
-            paths,
-          ));
-    trees.push(await treeSha(wt));
-  }
+  for (const { path } of await taskRepoWorktrees(
+    runtime,
+    slug,
+    primaryWorktree,
+  ))
+    trees.push(await treeSha(path));
   return formatTreeTuple(trees);
 }
 

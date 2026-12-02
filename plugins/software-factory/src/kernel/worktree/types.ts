@@ -17,6 +17,14 @@ export type BranchSync =
   | { kind: "dirty"; head: string; commit: string }
   | { kind: "conflict"; head: string; paths: string[] };
 
+/** What syncing the goal head found in one repo of a task's worktrees. */
+export interface RepoBranchSync {
+  /** The repo's name: its directory's basename. */
+  repo: string;
+  repoRoot: string;
+  sync: BranchSync;
+}
+
 /** One worktree as created or reused: its branch, base and setup outcome. */
 export interface WorktreeOutcome {
   path: string;

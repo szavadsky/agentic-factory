@@ -1,11 +1,13 @@
 /** Merging the goal head into a task branch before a check or an agent turn. */
 
+import path from "node:path";
 import { isAncestor } from "../../core/git/commit.js";
 import { GitError, git } from "../../core/git/exec.js";
 import { unmergedFiles } from "../../core/git/merge.js";
-import type { KernelRuntime } from "../types.js";
-import { integrationHead, mergeRef } from "./checkout.js";
-import type { BranchSync } from "./types.js";
+import type { GoalPaths, KernelRuntime } from "../types.js";
+import { integrationHead, mergeRef, repoFor } from "./checkout.js";
+import { taskRepoWorktrees } from "./trees.js";
+import type { BranchSync, RepoBranchSync } from "./types.js";
 
 async function headCommit(cwd: string): Promise<string> {
   return (await git(cwd, ["rev-parse", "HEAD"])).stdout.trim();
@@ -60,7 +62,8 @@ async function inFlightPaths(cwd: string, head: string): Promise<string[]> {
 }
 
 /**
- * Merges the current goal head into the task branch checked out at `worktree`.
+ * Merges the repo's current goal head into the task branch checked out at
+ * `worktree`.
  * A branch that already contains the head merges nothing, so consecutive
  * checks stay idempotent. A dirty tree is left untouched: those edits are the
  * agent's, not the kernel's to fold into a merge. A clean merge is committed
@@ -70,8 +73,9 @@ async function inFlightPaths(cwd: string, head: string): Promise<string[]> {
 export async function syncBranch(
   runtime: KernelRuntime,
   worktree: string,
+  paths: GoalPaths = runtime.paths,
 ): Promise<BranchSync> {
-  const head = await integrationHead(runtime);
+  const head = await integrationHead(runtime, paths);
   const { commit, inFlight } = await headAndMergeHead(worktree);
   if (inFlight) {
     return {
@@ -83,9 +87,48 @@ export async function syncBranch(
   if (await isAncestor(worktree, head, commit))
     return { kind: "current", head, commit };
   if (!(await cleanTree(worktree))) return { kind: "dirty", head, commit };
-  const attempt = await mergeRef(worktree, head, runtime.repo.identityEnv(), {
-    leaveConflict: true,
-  });
+  const attempt = await mergeRef(
+    worktree,
+    head,
+    repoFor(runtime, paths).identityEnv(),
+    {
+      leaveConflict: true,
+    },
+  );
   if (!attempt.ok) return { kind: "conflict", head, paths: attempt.paths };
   return { kind: "merged", head, commit: await headCommit(worktree) };
+}
+
+/**
+ * Syncs every repo's task worktree to that repo's own goal head. Each repo
+ * merges independently: a conflict or dirty tree in one is reported under its
+ * name and never stops or undoes another's merge. The result lists every repo
+ * in manifest order, those with nothing new included.
+ */
+export async function syncTaskRepos(
+  runtime: KernelRuntime,
+  slug: string,
+  primaryWorktree: string,
+): Promise<RepoBranchSync[]> {
+  const results: RepoBranchSync[] = [];
+  for (const { paths, path: worktree } of await taskRepoWorktrees(
+    runtime,
+    slug,
+    primaryWorktree,
+  )) {
+    const repo = path.basename(paths.repoRoot);
+    try {
+      results.push({
+        repo,
+        repoRoot: paths.repoRoot,
+        sync: await syncBranch(runtime, worktree, paths),
+      });
+    } catch (error) {
+      throw new Error(
+        `syncing the goal head into repo ${repo} failed: ${error instanceof Error ? error.message : String(error)}`,
+        { cause: error },
+      );
+    }
+  }
+  return results;
 }
