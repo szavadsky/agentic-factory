@@ -1,52 +1,20 @@
 import { describe, expect, it } from "bun:test";
-import fs from "node:fs";
-import path from "node:path";
-import {
-  FakeHarness,
-  type FakeTurnHandler,
-  fakeTurnResult,
-} from "../../src/harness/fake/index.js";
+import { FakeHarness } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
-import { spikeReportPath } from "../../src/kernel/spike-report.js";
 import { task, cause } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
+  scriptWork,
   setupFlowRepo,
-  whenTurn,
   writeTask,
 } from "./s2-helpers.js";
 import { writeHold } from "./steer-helpers.js";
 import { noBound } from "../helpers/consult-bound.js";
 
-/** Fallback work turns: implement writes `<slug>.txt` (and the spike report for `probe`), review approves. */
-function scriptWork(harness: FakeHarness): void {
-  const handler: FakeTurnHandler = (req, ctx) => {
-    const slug = path.basename(req.cwd!);
-    if (req.prompt.startsWith("You review")) {
-      ctx.writeOutcome(
-        outcome({ summary: `${slug} approved`, verdict: "approve" }),
-      );
-    } else {
-      fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
-      if (slug === "probe") {
-        const report = path.join(req.cwd!, spikeReportPath("probe"));
-        fs.mkdirSync(path.dirname(report), { recursive: true });
-        fs.writeFileSync(report, "# Finding\n\nIt works.\n", "utf8");
-      }
-      ctx.writeOutcome(outcome({ summary: `${slug} implemented` }));
-    }
-    return fakeTurnResult(req);
-  };
-  for (const step of ["implement", "review"]) {
-    harness.script(handler, { when: whenTurn({ step }), fallback: true });
-  }
-}
-
-function registerDispatchPassSignalsPart7(): void {
+function registerDispatchPassSignalsPart8(): void {
   it("reports allReadyHeld after the unheld work ran and only held tasks remain", async () => {
     const { repo, goal } = setupFlowRepo({});
     try {
@@ -83,5 +51,5 @@ function registerDispatchPassSignalsPart7(): void {
 }
 
 describe("dispatch pass signals", () => {
-  registerDispatchPassSignalsPart7();
+  registerDispatchPassSignalsPart8();
 });

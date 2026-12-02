@@ -1,31 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import { recordedConcernId } from "../../src/core/concerns.js";
-import { runValidate, withTmp, writeFile } from "../helpers/validate.js";
-
-/** The fields inference reads from a record directory's started.yaml. */
-const STARTED = (step: string, round = 1, revision?: number): string =>
-  `seq: 42\niteration: 1\nstep: ${step}\nround: ${round}\nactor: agent\n${revision === undefined ? "" : `revision: ${revision}\n`}`;
-
-/** An earlier ended launch of the same step, recorded as a change request. */
-function priorChange(
-  root: string,
-  dir: string,
-  step: string,
-  seq: number,
-  revision?: number,
-): void {
-  const record = `artifacts/demo/records/${dir}`;
-  writeFile(
-    root,
-    `${record}/started.yaml`,
-    `seq: ${seq}\niteration: 1\nstep: ${step}\nround: 1\nactor: agent\n${revision === undefined ? "" : `revision: ${revision}\n`}`,
-  );
-  writeFile(
-    root,
-    `${record}/end.yaml`,
-    `endedAt: 2024-01-01T00:00:00.000Z\nlaunchKind: ${step === "qa" ? "qa-finding" : "change-request"}\n`,
-  );
-}
+import {
+  priorChange,
+  runValidate,
+  STARTED,
+  withTmp,
+  writeFile,
+} from "../helpers/validate.js";
 
 /** A park that ends an earlier revision. */
 function priorPark(
@@ -110,8 +91,8 @@ function factoryValidateQAOutcomesPart2() {
       expect(first.code).toBe(0);
       expect(first.out).toContain(": valid");
 
-      priorChange(root, "00002-i1-alpha-qa-r1", "qa", 2);
-      priorChange(root, "00003-i1-alpha-qa-r2", "qa", 3);
+      priorChange(root, "artifacts/demo/records/00002-i1-alpha-qa-r1", "qa", 2);
+      priorChange(root, "artifacts/demo/records/00003-i1-alpha-qa-r2", "qa", 3);
       writeFile(
         root,
         "artifacts/demo/records/00001-i1-alpha-qa-r1/started.yaml",
@@ -157,8 +138,18 @@ function factoryValidateQAOutcomesPart3() {
         "artifacts/demo/records/00001-i1-alpha-qa-r1/outcome.yaml",
         'status: done\nsummary: needs work\nqa:\n  verdict: changes\n  findings: ["task.txt:1 needs v2"]\n',
       );
-      priorChange(root, "00043-i1-alpha-qa-r2", "qa", 43);
-      priorChange(root, "00044-i1-alpha-qa-r3", "qa", 44);
+      priorChange(
+        root,
+        "artifacts/demo/records/00043-i1-alpha-qa-r2",
+        "qa",
+        43,
+      );
+      priorChange(
+        root,
+        "artifacts/demo/records/00044-i1-alpha-qa-r3",
+        "qa",
+        44,
+      );
       const result = await runValidate(file);
       expect(result.code).toBe(0);
       expect(result.out).toContain(": valid");
@@ -178,8 +169,20 @@ function factoryValidateQAOutcomesPart3() {
         "artifacts/demo/records/00001-i1-alpha-qa-r1/outcome.yaml",
         'status: done\nsummary: needs work\nqa:\n  verdict: changes\n  findings: ["task.txt:1 needs v2"]\n',
       );
-      priorChange(root, "00002-i1-alpha-qa-r1", "qa", 2, 0);
-      priorChange(root, "00003-i1-alpha-qa-r2", "qa", 3, 0);
+      priorChange(
+        root,
+        "artifacts/demo/records/00002-i1-alpha-qa-r1",
+        "qa",
+        2,
+        0,
+      );
+      priorChange(
+        root,
+        "artifacts/demo/records/00003-i1-alpha-qa-r2",
+        "qa",
+        3,
+        0,
+      );
       priorPark(root, "00004-i1-alpha-park-r1", 4, 0);
       const result = await runValidate(file);
       expect(result.code).toBe(0);
@@ -188,7 +191,7 @@ function factoryValidateQAOutcomesPart3() {
   );
 }
 
-function registerFactoryValidatePart15(): void {
+function registerFactoryValidatePart17(): void {
   it(
     "bounds a plan-check follow-up by the plan's bullets",
     withTmp(async (root) => {
@@ -239,7 +242,7 @@ function registerFactoryValidatePart15(): void {
   );
 }
 
-function registerFactoryValidatePart16(): void {
+function registerFactoryValidatePart18(): void {
   it(
     "rejects retired steps from old records as unknown",
     withTmp(async (root) => {
@@ -272,7 +275,7 @@ function registerFactoryValidatePart16(): void {
   );
 }
 
-function registerFactoryValidatePart17(): void {
+function registerFactoryValidatePart19(): void {
   it(
     "fails loud on prototype-named steps",
     withTmp(async (root) => {
@@ -303,7 +306,7 @@ function registerFactoryValidatePart17(): void {
   );
 }
 
-function registerFactoryValidatePart18(): void {
+function registerFactoryValidatePart20(): void {
   it(
     "resolves a plan-check concern id against the record tree",
     withTmp(async (root) => {
@@ -355,7 +358,7 @@ const CUSTOM_ARCHITECTURE_FLOW =
   "        - id: planreview\n" +
   "        - id: pm\n";
 
-function registerFactoryValidatePart19(): void {
+function registerFactoryValidatePart21(): void {
   it(
     "applies an architecture-flow step's expectation from the configured flows",
     withTmp(async (root) => {
@@ -447,15 +450,15 @@ function registerPreparesPackValidation(): void {
 describe("factory validate", () => {
   registerPreparesPackValidation();
 
-  registerFactoryValidatePart15();
-
-  registerFactoryValidatePart16();
-
   registerFactoryValidatePart17();
 
   registerFactoryValidatePart18();
 
   registerFactoryValidatePart19();
+
+  registerFactoryValidatePart20();
+
+  registerFactoryValidatePart21();
 });
 
 describe("factory validate: QA outcomes", () => {

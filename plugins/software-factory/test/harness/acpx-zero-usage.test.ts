@@ -4,9 +4,8 @@ import type { AcpxConfig } from "../../src/harness/acpx/config.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
 import { isRetryableInfra } from "../../src/harness/fallback.js";
 import { countOutcomeRepairs } from "../../src/harness/usage.js";
+import { acpxRequest } from "./acpx-request.js";
 import { createAcpxStub } from "./acpx-stub.js";
-
-const TIMEOUTS = { idleMs: 10_000, wallMs: 30_000 };
 
 // Default backoff sleeps 1s + 2s on every retryable turn; classification tests
 // keep the retries (same attempts) but not the wait.
@@ -24,19 +23,7 @@ const AGENT_A_ACPX: AcpxConfig = {
   usage: { cache: true, command: "/session" },
 };
 
-function request(
-  cwd: string,
-  prompt: string,
-  extra: Record<string, unknown> = {},
-) {
-  return {
-    model: { id: "fake-host/primary" },
-    cwd,
-    prompt,
-    timeouts: TIMEOUTS,
-    ...extra,
-  };
-}
+const request = acpxRequest("fake-host/primary");
 
 async function test3BothShapesNextFallbackModelRunsNoPart1() {
   const codexStub = createAcpxStub({
