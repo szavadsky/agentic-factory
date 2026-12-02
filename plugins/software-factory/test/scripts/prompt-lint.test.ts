@@ -218,6 +218,70 @@ describe("duplicate helper check", () => {
 
     expect(duplicateHelperProblems(root)).toEqual([]);
   });
+
+  it("reports the same helper body across test files", () => {
+    write("test/alpha.test.ts", `${HELPER}\n`);
+    write("test/beta.test.ts", `${HELPER}\n`);
+
+    const problems = duplicateHelperProblems(root);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain('duplicated helper "copied"');
+    expect(problems[0]).toContain("test/alpha.test.ts");
+    expect(problems[0]).toContain("test/beta.test.ts");
+  });
+
+  it("reports a body copied between shipped code and a test", () => {
+    write("src/alpha.ts", `${HELPER}\n`);
+    write("test/alpha.test.ts", `${HELPER}\n`);
+
+    const problems = duplicateHelperProblems(root);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain('duplicated helper "copied"');
+    expect(problems[0]).toContain("src/alpha.ts");
+    expect(problems[0]).toContain("test/alpha.test.ts");
+  });
+
+  it("leaves a helper name shared across test files alone", () => {
+    write(
+      "test/alpha.test.ts",
+      "export const copied = (value: number): number => value + 1;\n",
+    );
+    write(
+      "test/beta.test.ts",
+      "export const copied = (value: string): string => value.trim();\n",
+    );
+
+    expect(duplicateHelperProblems(root)).toEqual([]);
+  });
+
+  it("leaves a helper name shared between shipped code and a test alone", () => {
+    write(
+      "src/alpha.ts",
+      "export const copied = (value: number): number => value + 1;\n",
+    );
+    write(
+      "test/alpha.test.ts",
+      "export const copied = (value: string): string => value.trim();\n",
+    );
+
+    expect(duplicateHelperProblems(root)).toEqual([]);
+  });
+
+  it("excuses an allowlisted duplicate and rejects a stale entry", () => {
+    write("test/alpha.test.ts", `${HELPER}\n`);
+    write("test/beta.test.ts", `${HELPER}\n`);
+    const [problem] = duplicateHelperProblems(root);
+    expect(problem).toContain("(same body)");
+
+    write("config/duplicate-helpers-allowlist.json", JSON.stringify([problem]));
+    expect(duplicateHelperProblems(root)).toEqual([]);
+
+    fs.rmSync(path.join(root, "test/beta.test.ts"));
+    const stale = duplicateHelperProblems(root);
+    expect(stale).toHaveLength(1);
+    expect(stale[0]).toContain("stale entry");
+    expect(stale[0]).toContain("duplicate-helpers-allowlist.json");
+  });
 });
 
 describe("lint gate", () => {
