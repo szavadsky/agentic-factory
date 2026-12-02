@@ -139,6 +139,7 @@ export type {
   DeadAuthLegs,
   FallbackModelConfig,
   GateConfig,
+  GitBackEndConfig,
   GoalPaths,
   GoalRoots,
   HarnessConfig,

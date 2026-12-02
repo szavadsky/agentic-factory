@@ -20,6 +20,7 @@ export {
   configFilePaths,
   findLaunchRoot,
   hasFactoryConfig,
+  isMultiRepoBackEnd,
   processFilePath,
   repoTarget,
   resolveLaunchTarget,

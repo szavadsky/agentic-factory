@@ -6,9 +6,21 @@ import yaml from "yaml";
 import { z } from "zod";
 import { formatFindings } from "../findings.js";
 import type { Finding } from "../findings.js";
-import type { ConfigFiles, LaunchTarget } from "../types.js";
+import type {
+  ConfigFiles,
+  GitBackEndConfig,
+  LaunchTarget,
+  RepoConfig,
+} from "../types.js";
 import { packageRoot } from "./repo-schema.js";
 import type { LoadConfigOptions } from "./types.js";
+
+/** True when `gitBackEnd` selects a multi-repo backend instead of single-repo `git`. */
+export function isMultiRepoBackEnd(
+  selection: RepoConfig["gitBackEnd"],
+): selection is GitBackEndConfig {
+  return selection !== undefined && selection !== "git";
+}
 
 /** True when `dir` holds at least one `.factory/{repo,process,run}.yaml` config layer. */
 export function hasFactoryConfig(dir: string): boolean {

@@ -101,8 +101,9 @@ parkRoutes:                                    # optional; the PM stall turn's p
   repo; the manifest repo's goal checkout is on `factory/<goal>`, goal setup
   gives every other project the same-named ref too (cut from that project's
   current checkout, and recut on relaunch if it was deleted), and landing
-  advances that ref in each changed project, while goal
-  artifacts stay in the manifest repo. The manifest repo must list itself as a
+  advances that ref in each changed project, while default folder artifacts
+  live outside every checkout at `<worktreeRoot>/artifacts` (beside
+  `.records` and `.sessions`). The manifest repo must list itself as a
   project.
   A task gets one worktree per project under
   `<worktreeRoot>/<goal>-tasks/<slug>/`, each project's worktree named by its
@@ -121,9 +122,12 @@ parkRoutes:                                    # optional; the PM stall turn's p
     remote: ../factory-artifacts.git # git-repo only: local path or URL
   ```
 
-  `folder` keeps a plain, gitignored directory and writes a `*` `.gitignore`
-  when it sits inside the repo. `same-repo` requires a root inside the repo
-  that the repository does not ignore, and commits every kernel write to the
+  `folder` keeps a plain, gitignored directory (defaulting to `artifactRoot` in
+  single-repo projects and `<worktreeRoot>/artifacts` in multi-repo projects)
+  and writes a `*` `.gitignore` when it sits inside the repo. `same-repo`
+  requires a root inside the repo that the repository does not ignore, and is
+  refused with multi-repo `gitBackEnd` because store landing commits reach only
+  the primary repository; it commits every kernel write to the
   main checkout's branch, so artifacts never sit unmerged on a task branch;
   the store replaces its own folder `.gitignore` and commits nothing under
   `sessions/`, `logs/`, `raw/` or a `.jsonl`/`.ndjson`/`.log`/`.tmp` name.

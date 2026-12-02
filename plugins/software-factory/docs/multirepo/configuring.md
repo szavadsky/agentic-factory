@@ -5,11 +5,15 @@ One key in `.factory/repo.yaml` picks the layout: `gitBackEnd`. The other
 every mode; `src/kernel/config/repo-schema.ts` is the closed list, and an unknown key is a
 config error.
 
-Common to all modes: point the factory at the **primary repo**, the one that
-carries `.factory/repo.yaml`. Its goal checkout is on `factory/<goal>`, and the
-goal's artifacts, sessions and kernel records live there. Goal setup creates
-the same-named `factory/<goal>` ref in every other repo; landing advances it in
-each repo a task changed, all or none.
+Common to all modes: point the factory at the **primary repo** (or workspace
+root), the one that carries `.factory/repo.yaml`. Each repo's goal checkout is on
+`factory/<goal>`. For single-repo projects, default folder artifacts live under
+`artifactRoot` (`.factory/artifacts`) in the repo; for multi-repo backends,
+default folder artifacts live outside every checkout under
+`<worktreeRoot>/artifacts` beside sessions and kernel records, and `same-repo`
+is invalid because store landing commits reach only the primary repo. Goal
+setup creates the same-named `factory/<goal>` ref in every other repo; landing
+advances it in each repo a task changed, all or none.
 
 ## Single repo
 
@@ -82,8 +86,10 @@ rejected.
 
 ## Where goal state lives
 
-In the primary repo only: under `artifactRoot` (default `.factory/artifacts`)
-plus the goal's sessions and records. Task worktrees live under
+For multi-repo modes (`repo-xml` and `grove`), goal state lives outside every
+repo checkout by default: folder artifacts live under `<worktreeRoot>/artifacts`
+beside `.records` and `.sessions`. Task worktrees live under
 `<worktreeRoot>/<goal>-tasks/<slug>/`, one per repo for the multi-repo modes.
 Grove additionally keeps a per-goal home at
-`<worktreeRoot>/.factory-runtime/grove/<goal>`.
+`<worktreeRoot>/.factory-runtime/grove/<goal>`. For single-repo `git`, folder
+artifacts default to `artifactRoot` (`.factory/artifacts`).

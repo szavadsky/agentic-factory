@@ -93,7 +93,8 @@ export interface ArtifactBackendConfig {
   backend: ArtifactBackend;
   /**
    * Store location, repo-relative or absolute. Defaults to `artifactRoot` for
-   * `folder`/`same-repo` and to `<worktreeRoot>/artifacts` for `git-repo`.
+   * single-repo `folder`/`same-repo` and to `<worktreeRoot>/artifacts` for
+   * `git-repo` and multi-repo `folder`.
    */
   root?: string;
   /**

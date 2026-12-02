@@ -17,7 +17,8 @@ import type {
   LaunchTarget,
   Limits,
 } from "../types.js";
-import { asLaunchTarget } from "./load.js";
+import { asLaunchTarget, isMultiRepoBackEnd } from "./load.js";
+import { DEFAULT_ARTIFACT_ROOT } from "./repo-schema.js";
 import { DEFAULT_PARK_AMENDS, limitsSchema } from "./run-schema.js";
 
 function fromRoot(root: string, value: string): string {
@@ -119,7 +120,10 @@ function resolveRemote(repoRoot: string, remote: string): string {
 /**
  * The configured backend resolved to one root. A same-repo store must live
  * inside the repository it is committed to; a separate repository must not sit
- * inside the main checkout, where a stray `git add` would absorb it.
+ * inside the main checkout, where a stray `git add` would absorb it. For a
+ * multi-repo backend, default folder artifacts live under
+ * `<worktreeRoot>/artifacts` beside records and sessions so no checkout holds
+ * goal state.
  */
 function resolveArtifacts(
   configs: ConfigBundle,
@@ -129,8 +133,12 @@ function resolveArtifacts(
   const configured: ArtifactBackendConfig = configs.repo.artifacts ?? {
     backend: "folder",
   };
+  const multiRepo = isMultiRepoBackEnd(configs.repo.gitBackEnd);
   const fallback =
-    configured.backend === "git-repo"
+    configured.backend === "git-repo" ||
+    (multiRepo &&
+      configured.backend === "folder" &&
+      configs.repo.artifactRoot === DEFAULT_ARTIFACT_ROOT)
       ? path.join(worktreeRoot, "artifacts")
       : configs.repo.artifactRoot;
   const location = fromRoot(root, configured.root ?? fallback);

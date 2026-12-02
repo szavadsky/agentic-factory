@@ -38,6 +38,7 @@ import {
   pinBuildOf,
   pinRefusal,
   type PreflightResult,
+  sameRepoMultiRepoFindings,
   sandboxFindings,
   tmpHeadroom,
 } from "./preflight.js";
@@ -273,8 +274,11 @@ export async function prepareLaunch(
 ): Promise<PreparedLaunch> {
   const setup = resolveLaunch(opts);
   const files = setup.configs.files ?? configFilePaths(setup.target);
-  const sandboxProblems = sandboxFindings(setup.configs, files.run);
-  if (sandboxProblems.length > 0) throw new PreflightError(sandboxProblems);
+  const earlyFindings = [
+    ...sandboxFindings(setup.configs, files.run),
+    ...sameRepoMultiRepoFindings(setup.configs, files.repo),
+  ];
+  if (earlyFindings.length > 0) throw new PreflightError(earlyFindings);
   return prepareRun(opts, setup);
 }
 

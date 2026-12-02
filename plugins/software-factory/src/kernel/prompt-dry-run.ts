@@ -2,7 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { asLaunchTarget, resolveRoots } from "./config.js";
+import { asLaunchTarget, resolveArtifactRoot, resolveRoots } from "./config.js";
 import { FRONT_TYPE_PROMPT, frontClassTypesVar } from "./front-type.js";
 import { outcomeExampleVar } from "./outcome-example.js";
 import {
@@ -346,7 +346,7 @@ function sampleVars(
   target: LaunchTarget,
   library: ReturnType<typeof loadPrompts>,
 ): Record<string, string> {
-  const artifacts = path.resolve(target.root, configs.repo.artifactRoot);
+  const artifacts = resolveArtifactRoot(configs, target);
   const roots = resolveRoots(configs, target);
   const goal = path.join(artifacts, "dry-run");
   const worktree = path.join(target.configDir, "worktrees", "dry-run");
