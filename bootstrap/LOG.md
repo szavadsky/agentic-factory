@@ -1208,3 +1208,9 @@ Landing: factory/multirepo (c69e250a) into factory-v3 clean. Gates: 3271 tests 0
 Run: pin 95905e26a12c, self-parallel.yaml. 26m. No merges — done-check only (4 agent turns: opus architect + 3 go-deepseek). Architect verified at head: 26 tasks terminal (22 merged, 2 finished, 2 cancelled), grove retired (only retire error + compat note remain), mirror tree + git umbrella covered, configuring.md rewritten and reviewed. 0 pending / 0 parks / 1 stale-listing debt auto-closed. Goal total: i2–i8, 22 merges, 2 analyses finished, 2 cancels, 0 parks across the goal.
 
 Landing: DONE journal only (no code delta since i8). Bootstrap route (feature branch → local main → upstream main). Next: goal-dogfeed-rotation.
+
+## 2026-12-02 — dogfeed i1: exit 3 (iteration-limit), landed 8, 0 pending / 0 parks
+
+Run: pin cf1f4187e67e, self-parallel.yaml. 3.8h. Merged 8: rotation-policy-schema, rotation-model-coverage, rotation-policy-list, rotation-evidence-record, multirepo-dogfeed-fixture, rotation-propose-render, rotation-launch-guard, rotation-runbook. 0 pending / 0 parks / 8 open debt (fixture validate/run.yaml, fixture gate cwd + setup || true, rotation-list size allowlist, probe e2e coverage); goal in-progress (done-check next). Legs (42 agent turns): go-deepseek 8 QA, go-muse 8 (7 reviewer + 1 pm), ember 6 implementer, sonnet 8 (5 implementer + 3 reviewer), agy/hydrogen 4 implementer, opus 3, @altslow→qwen4-max 1, free 4 QA. Agy served 2 early parallel r1 turns; seq 59 infra on agy+sonnet, ember served.
+
+Landing: factory/dogfeed (11de7dec) into factory-v3 clean. Gates: 3330 tests 0 fail (584s), typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main).
