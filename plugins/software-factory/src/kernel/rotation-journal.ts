@@ -6,6 +6,49 @@
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
+import type { RotationJournalTail } from "./rotation-types.js";
+
+const ROTATION_BLOCK = /^```rotation[^\S\n]*\n([\s\S]*?)^```[^\S\n]*$/gm;
+
+/**
+ * The last rotation entry's `launch` and `changed`, or undefined when the
+ * journal holds no rotation block yet. A missing file or a block that does not
+ * say what it changed is an error, never an empty history.
+ */
+export function readLastRotationEntry(
+  journalPath: string,
+): RotationJournalTail | undefined {
+  const resolved = path.resolve(journalPath);
+  if (!fs.existsSync(resolved)) {
+    throw new Error(`rotation journal not found: ${journalPath}`);
+  }
+  const text = fs.readFileSync(resolved, "utf8");
+  const blocks = [...text.matchAll(ROTATION_BLOCK)];
+  const last = blocks[blocks.length - 1];
+  if (!last) return undefined;
+  let entry: unknown;
+  try {
+    entry = yaml.parse(last[1] ?? "");
+  } catch (err) {
+    throw new Error(
+      `${resolved}: last rotation entry is invalid YAML: ${(err as Error).message.split("\n")[0]}`,
+    );
+  }
+  if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+    throw new Error(`${resolved}: last rotation entry is not a mapping`);
+  }
+  const { launch, changed } = entry as Record<string, unknown>;
+  if (changed !== null && typeof changed !== "string") {
+    throw new Error(
+      `${resolved}: last rotation entry needs "changed" as a dimension id or null`,
+    );
+  }
+  return {
+    ...(typeof launch === "string" ? { launch } : {}),
+    changed,
+  };
+}
+
 import { z } from "zod";
 import { issueText } from "./findings.js";
 import type { RotationEntry, RotationYardsticks } from "./rotation-types.js";

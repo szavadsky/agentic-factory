@@ -6,13 +6,16 @@ import {
   renderRotationList,
   resolveRotationList,
 } from "../../kernel/rotation-list.js";
+import { proposeRotation } from "../../kernel/rotation-propose.js";
+import type { RotationProposal } from "../../kernel/rotation-types.js";
 import {
   recordRotation,
   renderRotationRecord,
 } from "../../kernel/rotation-record.js";
 import type { CliDeps, ParsedArgs } from "../dispatch/types.js";
+import { renderRotation } from "./rotate-render.js";
 
-const UNIMPLEMENTED_SUBCOMMANDS = new Set(["propose", "render"]);
+const UNIMPLEMENTED_SUBCOMMANDS: ReadonlySet<string> = new Set();
 
 async function rotateList(parsed: ParsedArgs, deps: CliDeps): Promise<number> {
   if (parsed.extra && parsed.extra.length > 0) {
@@ -31,6 +34,73 @@ async function rotateList(parsed: ParsedArgs, deps: CliDeps): Promise<number> {
     now: deps.now,
   });
   logger.info(renderRotationList(report));
+  return 0;
+}
+
+function requireRotateFlags(
+  parsed: ParsedArgs,
+  sub: string,
+): { policy: string; runConfig: string; journal: string } {
+  if (parsed.extra && parsed.extra.length > 0) {
+    throw new Error(
+      `unexpected positional argument "${parsed.extra[0]}" for rotate ${sub}`,
+    );
+  }
+  if (!parsed.policy) throw new Error(`rotate ${sub} requires --policy <path>`);
+  if (!parsed.runConfig) {
+    throw new Error(`rotate ${sub} requires --run-config <path>`);
+  }
+  if (!parsed.journal) {
+    throw new Error(`rotate ${sub} requires --journal <path>`);
+  }
+  return {
+    policy: parsed.policy,
+    runConfig: parsed.runConfig,
+    journal: parsed.journal,
+  };
+}
+
+function proposalLine(proposal: RotationProposal): string {
+  return `${proposal.dimensionId}: ${proposal.from} -> ${proposal.to}`;
+}
+
+async function rotatePropose(
+  parsed: ParsedArgs,
+  deps: CliDeps,
+): Promise<number> {
+  const flags = requireRotateFlags(parsed, "propose");
+  const proposal = await proposeRotation({
+    policyPath: flags.policy,
+    runConfigPath: flags.runConfig,
+    journalPath: flags.journal,
+    now: deps.now,
+  });
+  logger.info(proposalLine(proposal));
+  return 0;
+}
+
+async function rotateRender(
+  parsed: ParsedArgs,
+  deps: CliDeps,
+): Promise<number> {
+  const flags = requireRotateFlags(parsed, "render");
+  if (!parsed.out) throw new Error("rotate render requires --out <path>");
+  if (parsed.probe) throw new Error("rotate render --probe: not implemented");
+  const result = await renderRotation({
+    policyPath: flags.policy,
+    runConfigPath: flags.runConfig,
+    journalPath: flags.journal,
+    outPath: parsed.out,
+    now: deps.now,
+    priceSource: deps.priceSource,
+  });
+  const note =
+    result.proposal.layer === "launch"
+      ? " (launch-layer change: pass the target with --repo; the config is unchanged)"
+      : "";
+  logger.info(
+    `wrote ${result.outPath} extends ${result.base}: ${proposalLine(result.proposal)}${note}`,
+  );
   return 0;
 }
 
@@ -89,7 +159,7 @@ async function rotateFixture(parsed: ParsedArgs): Promise<number> {
   return 0;
 }
 
-/** Handles `factory rotate <sub>`: `list`, `record` and `fixture` are live; remaining subcommands report not implemented. */
+/** Handles `factory rotate <sub>`: `list`, `propose`, `render`, `record` and `fixture` are live; remaining subcommands report not implemented. */
 export async function rotateCommand(
   parsed: ParsedArgs,
   deps: CliDeps,
@@ -101,6 +171,8 @@ export async function rotateCommand(
     );
   }
   if (sub === "list") return await rotateList(parsed, deps);
+  if (sub === "propose") return await rotatePropose(parsed, deps);
+  if (sub === "render") return await rotateRender(parsed, deps);
   if (sub === "record") return await rotateRecord(parsed, deps);
   if (sub === "fixture") return await rotateFixture(parsed);
   if (UNIMPLEMENTED_SUBCOMMANDS.has(sub)) {

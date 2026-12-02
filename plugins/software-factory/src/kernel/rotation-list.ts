@@ -8,6 +8,11 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { canonicalPath } from "../core/fs.js";
+import type {
+  RotationDimension,
+  RotationDimensionValue,
+  RotationPolicy,
+} from "./config/rotation-policy-types.js";
 import {
   isMultiRepoBackEnd,
   loadConfigs,
@@ -17,10 +22,6 @@ import {
   resolveRoots,
   rotationPolicySchema,
 } from "./config.js";
-import type {
-  RotationDimension,
-  RotationPolicy,
-} from "./config/rotation-policy-types.js";
 import { issueText } from "./findings.js";
 import { loadPoolResets, poolExhausted } from "./quota-pools.js";
 import type { PoolResets } from "./quota-pools-types.js";
@@ -40,11 +41,13 @@ import type {
 
 const GOAL_DIR_NAME = /^[a-z0-9][a-z0-9-]*$/;
 
-function isRecordObject(value: unknown): value is Record<string, unknown> {
+export function isRecordObject(
+  value: unknown,
+): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function deepEqual(a: unknown, b: unknown): boolean {
+export function deepEqual(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
   if (Array.isArray(a) && Array.isArray(b)) {
     return (
@@ -67,7 +70,7 @@ function deepEqual(a: unknown, b: unknown): boolean {
  * Matches a partial run-config fragment against a resolved `RunConfig`.
  * `null` in a fragment asserts the key is absent (`undefined` or `null`).
  */
-function matchesFragment(target: unknown, fragment: unknown): boolean {
+export function matchesFragment(target: unknown, fragment: unknown): boolean {
   if (fragment === null) return target === undefined || target === null;
   if (Array.isArray(fragment)) {
     return (
@@ -197,7 +200,7 @@ function isQuotaDimension(dim: RotationDimension): boolean {
   );
 }
 
-function isSlowFastDimension(dim: RotationDimension): boolean {
+export function isSlowFastDimension(dim: RotationDimension): boolean {
   return (
     dim.location.includes("slowFastGate") ||
     dim.values.some(
@@ -294,11 +297,23 @@ function resolveLaunchDimension(
   return { current: "custom" };
 }
 
+/** The value a quota dimension takes while a pool is exhausted. */
+export function exhaustedQuotaValue(
+  dim: RotationDimension,
+): RotationDimensionValue | undefined {
+  return (
+    dim.values.find((value) => /exhaust/i.test(value.name)) ??
+    dim.values.find((value) => !/^normal$/i.test(value.name))
+  );
+}
+
 async function resolveQuotaDimension(
   dim: RotationDimension,
   getPoolResets: () => Promise<PoolResets>,
   nowMs: number,
-): Promise<Pick<RotationDimensionState, "current" | "detail">> {
+): Promise<
+  Pick<RotationDimensionState, "current" | "detail" | "exhaustedPools">
+> {
   const pools = await getPoolResets();
   const exhausted: string[] = [];
   for (const pool of pools.keys()) {
@@ -306,12 +321,10 @@ async function resolveQuotaDimension(
   }
   exhausted.sort();
   if (exhausted.length > 0) {
-    const match =
-      dim.values.find((value) => /exhaust/i.test(value.name)) ??
-      dim.values.find((value) => !/^normal$/i.test(value.name));
     return {
-      current: match?.name ?? "exhausted",
+      current: exhaustedQuotaValue(dim)?.name ?? "exhausted",
       detail: `source: persisted pool state (exhausted: ${exhausted.join(", ")})`,
+      exhaustedPools: exhausted,
     };
   }
   const normal = dim.values.find((value) => /^normal$/i.test(value.name));
@@ -358,7 +371,10 @@ async function resolveDimension(
     getLastSlowFastMode: () => Promise<SlowFastMode | undefined>;
   },
 ): Promise<RotationDimensionState> {
-  let resolved: Pick<RotationDimensionState, "current" | "detail">;
+  let resolved: Pick<
+    RotationDimensionState,
+    "current" | "detail" | "exhaustedPools"
+  >;
   if (dim.hold === "unconfigurable") {
     resolved = { current: "no config value" };
   } else if (dim.layer === "process") {
@@ -396,6 +412,9 @@ async function resolveDimension(
     values: dim.values.map((value) => value.name),
     current: resolved.current,
     ...(resolved.detail !== undefined ? { detail: resolved.detail } : {}),
+    ...(resolved.exhaustedPools !== undefined
+      ? { exhaustedPools: resolved.exhaustedPools }
+      : {}),
     ...(dim.note !== undefined ? { note: dim.note } : {}),
   };
 }

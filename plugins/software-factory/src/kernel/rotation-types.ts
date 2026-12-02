@@ -1,9 +1,13 @@
 /** Public shapes for resolving and reporting the rotation dimension table. */
 
 import type {
+  RotationDimension,
+  RotationDimensionValue,
   RotationHold,
   RotationLayer,
+  RotationPolicy,
 } from "./config/rotation-policy-types.js";
+import type { PriceSource } from "./openrouter.js";
 
 export interface RotationDimensionState {
   id: string;
@@ -15,6 +19,8 @@ export interface RotationDimensionState {
   current: string;
   /** Kernel rotation source or read-only runtime note when applicable. */
   detail?: string;
+  /** Quota pools exhausted now, set only on a resolved quota dimension. */
+  exhaustedPools?: string[];
   note?: string;
 }
 
@@ -30,6 +36,47 @@ export interface RotationListOptions {
   runConfigPath: string;
   repo?: string;
   now?: () => number;
+}
+
+/** The last journal rotation entry's fields that choose the next change. */
+export interface RotationJournalTail {
+  launch?: string;
+  /** Dimension id the launch changed; `null` when it changed none. */
+  changed: string | null;
+}
+
+export interface RotationProposeOptions extends RotationListOptions {
+  journalPath: string;
+}
+
+/** One dimension's next value: the single change of the next launch. */
+export interface RotationProposal {
+  dimensionId: string;
+  layer: RotationLayer;
+  from: string;
+  to: string;
+}
+
+export interface RotationRenderOptions extends RotationProposeOptions {
+  outPath: string;
+  /** Price cache and fetcher for the model coverage check. */
+  priceSource?: PriceSource;
+}
+
+export interface RotationRenderResult {
+  proposal: RotationProposal;
+  outPath: string;
+  /** The `extends` path the child names, as written. */
+  base: string;
+}
+
+/** A proposal with the policy facts render needs to build the target. */
+export interface RotationSelection {
+  proposal: RotationProposal;
+  dimension: RotationDimension;
+  value: RotationDimensionValue;
+  policy: RotationPolicy;
+  report: RotationListReport;
 }
 
 /** Per-launch economic and quality yardsticks recorded in the rotation journal. */

@@ -224,13 +224,7 @@ function registerHelpAndStubTests(): void {
     }
   });
 
-  it("exits non-zero with 'not implemented' on unbuilt subcommands and rejects unknown ones", async () => {
-    for (const sub of ["propose", "render"]) {
-      const res = await captureDispatch(["rotate", sub]);
-      expect(res.code).toBe(1);
-      expect(res.err).toContain("not implemented");
-    }
-
+  it("rejects unknown subcommands and a missing subcommand", async () => {
     const unknown = await captureDispatch(["rotate", "bogus"]);
     expect(unknown.code).toBe(1);
     expect(unknown.err).toContain('unknown rotate subcommand "bogus"');
