@@ -9,18 +9,15 @@ import type {
   ValueOptionSpec,
 } from "./types.js";
 
-function parsePositiveInt(flag: string, value: string): number {
+function parsePositive(
+  flag: string,
+  value: string,
+  kind: "integer" | "number",
+): number {
   const n = Number(value);
-  if (!Number.isInteger(n) || n <= 0) {
-    throw new Error(`${flag} requires a positive integer, got "${value}"`);
-  }
-  return n;
-}
-
-function parsePositiveNumber(flag: string, value: string): number {
-  const n = Number(value);
-  if (!Number.isFinite(n) || n <= 0) {
-    throw new Error(`${flag} requires a positive number, got "${value}"`);
+  const valid = kind === "integer" ? Number.isInteger(n) : Number.isFinite(n);
+  if (!valid || n <= 0) {
+    throw new Error(`${flag} requires a positive ${kind}, got "${value}"`);
   }
   return n;
 }
@@ -63,7 +60,7 @@ const iterations: ValueOptionSpec = {
   value: "N",
   description: "Iterations this run may take (overrides the run config limit)",
   apply: (result, value) => {
-    result.iterations = parsePositiveInt("--iterations", value);
+    result.iterations = parsePositive("--iterations", value, "integer");
   },
 };
 
@@ -73,7 +70,11 @@ const planCheckRounds: ValueOptionSpec = {
   value: "N",
   description: "Plan-check rounds per plan (overrides the run config limit)",
   apply: (result, value) => {
-    result.planCheckRounds = parsePositiveInt("--plan-check-rounds", value);
+    result.planCheckRounds = parsePositive(
+      "--plan-check-rounds",
+      value,
+      "integer",
+    );
   },
 };
 
@@ -83,7 +84,7 @@ const wallMinutes: ValueOptionSpec = {
   value: "M",
   description: "Launch wall-clock limit in minutes (overrides the run config)",
   apply: (result, value) => {
-    result.wallMinutes = parsePositiveNumber("--wall-minutes", value);
+    result.wallMinutes = parsePositive("--wall-minutes", value, "number");
   },
 };
 
@@ -93,7 +94,7 @@ const usd: ValueOptionSpec = {
   value: "N",
   description: "Launch spend limit in dollars (overrides the run config)",
   apply: (result, value) => {
-    result.usd = parsePositiveNumber("--usd", value);
+    result.usd = parsePositive("--usd", value, "number");
   },
 };
 
@@ -103,7 +104,11 @@ const subscriptionUse: ValueOptionSpec = {
   value: "N",
   description: "Launches against subscription pools (overrides the run config)",
   apply: (result, value) => {
-    result.subscriptionUse = parsePositiveInt("--subscription-use", value);
+    result.subscriptionUse = parsePositive(
+      "--subscription-use",
+      value,
+      "integer",
+    );
   },
 };
 
@@ -134,7 +139,7 @@ const iteration: ValueOptionSpec = {
   value: "<n>",
   description: "Iteration to list (`records`)",
   apply: (result, value) => {
-    result.iteration = parsePositiveInt("--iteration", value);
+    result.iteration = parsePositive("--iteration", value, "integer");
   },
 };
 
