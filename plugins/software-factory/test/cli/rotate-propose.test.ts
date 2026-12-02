@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { loadRunConfig } from "../../src/kernel/config.js";
 import { quotaPoolsPath } from "../../src/kernel/quota-pools.js";
 import { proposeRotation } from "../../src/kernel/rotation-propose.js";
 import type { RotationPolicy } from "../../src/kernel/types.js";
@@ -11,6 +12,7 @@ import {
   fixture,
   NOW,
   policyOf,
+  renderIn,
   run,
   write,
 } from "../helpers/rotate-fixture.js";
@@ -150,6 +152,103 @@ describe("rotate propose", () => {
       expect((await propose(alreadyFallback)).dimensionId).toBe("a");
     }),
   );
+
+  describe("pool recovery revert", () => {
+    const POOL: RotationPolicy["dimensions"][number] = {
+      id: "q",
+      slug: "Fake",
+      layer: "run",
+      location: "priceIds",
+      hold: "while-pool-exhausted",
+      values: [
+        { name: "normal", fragment: { priceIds: { m: "n", k: "n" } } },
+        { name: "pool-exhausted", fragment: { priceIds: { m: "f", k: "f" } } },
+      ],
+    };
+    const POLICY = policyOf([POOL, dim("a", "rotate")]);
+
+    function exhaustPool(root: string): void {
+      write(quotaPoolsPath({ sessionsDir: path.join(root, "sessions") }), {
+        pools: { "pool-a": { resetAt: new Date(NOW + 60_000).toISOString() } },
+      });
+    }
+
+    it(
+      "proposes values[0] for a recovered pool on the fallback and renders every fallback key",
+      withTmp(async (root) => {
+        const f = fixture(root, POLICY, {
+          priceIds: { m: "f", k: "f", a: "x" },
+        });
+        exhaustPool(root);
+        // exhausted and already on the fallback: the walk moves on
+        expect((await propose(f)).dimensionId).toBe("a");
+        expect(await propose(f, NOW + 120_000)).toMatchObject({
+          dimensionId: "q",
+          from: "pool-exhausted",
+          to: "normal",
+        });
+        // the render CLI reads the real clock, long past the reset
+        const res = await renderIn(f);
+        expect(res.err).toBe("");
+        expect(res.code).toBe(0);
+        expect(loadRunConfig(f.out).priceIds).toEqual({
+          m: "n",
+          k: "n",
+          a: "x",
+        });
+      }),
+    );
+
+    it(
+      "returns the revert ahead of the order walk even when a rotate dimension comes first",
+      withTmp(async (root) => {
+        const policy = policyOf([dim("a", "rotate"), POOL]);
+        const f = fixture(root, policy, {
+          priceIds: { m: "f", k: "f", a: "x" },
+        });
+        expect(await propose(f, NOW + 120_000)).toMatchObject({
+          dimensionId: "q",
+          to: "normal",
+        });
+        // once the config is back on values[0], the walk resumes from the journal
+        const reverted = fixture(makeTmp("factory-rotate-v-"), policy, {
+          priceIds: { m: "n", k: "n", a: "x" },
+        });
+        appendEntry(reverted.journal, "q");
+        expect((await propose(reverted, NOW + 120_000)).dimensionId).toBe("a");
+      }),
+    );
+
+    it(
+      "falls through for a recovered pool whose config matches no value, or already sits at values[0]",
+      withTmp(async (root) => {
+        const custom = fixture(root, POLICY, {
+          priceIds: { m: "f", k: "other", a: "x" },
+        });
+        expect((await propose(custom, NOW + 120_000)).dimensionId).toBe("a");
+
+        const atNormal = fixture(makeTmp("factory-rotate-r-"), POLICY, {
+          priceIds: { m: "n", k: "n", a: "x" },
+        });
+        expect((await propose(atNormal, NOW + 120_000)).dimensionId).toBe("a");
+      }),
+    );
+
+    it(
+      "still proposes the fallback while a pool is exhausted and the config is on normal",
+      withTmp(async (root) => {
+        const f = fixture(root, POLICY, {
+          priceIds: { m: "n", k: "n", a: "x" },
+        });
+        exhaustPool(root);
+        expect(await propose(f)).toMatchObject({
+          dimensionId: "q",
+          from: "normal",
+          to: "pool-exhausted",
+        });
+      }),
+    );
+  });
 
   it(
     "fails loudly on a missing journal, an unknown changed id and a policy with nothing to rotate",

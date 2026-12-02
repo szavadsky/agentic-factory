@@ -35,6 +35,35 @@ const rotationDimensionValueSchema = z
   })
   .strict();
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Paths to every leaf a fragment sets; null, scalars, arrays and empty objects are leaves. */
+function fragmentKeyPaths(
+  fragment: unknown,
+  prefix: string[] = [],
+): string[][] {
+  if (!isPlainRecord(fragment) || Object.keys(fragment).length === 0) {
+    return [prefix];
+  }
+  return Object.entries(fragment).flatMap(([key, value]) =>
+    fragmentKeyPaths(value, [...prefix, key]),
+  );
+}
+
+/** Whether the fragment sets the path, directly or through a leaf at one of its prefixes. */
+function fragmentCovers(fragment: unknown, keyPath: string[]): boolean {
+  let node: unknown = fragment;
+  for (const key of keyPath) {
+    // An empty object merges as a no-op, so only a non-object leaf replaces the whole subtree.
+    if (!isPlainRecord(node)) return true;
+    if (!(key in node)) return false;
+    node = node[key];
+  }
+  return true;
+}
+
 const rotationDimensionSchema = z
   .object({
     id: z.string().min(1),
@@ -74,6 +103,22 @@ const rotationDimensionSchema = z
           path: ["values", index, "fragment"],
           message: `run dimension "${dim.id}" value "${value.name}" is missing fragment`,
         });
+      }
+    }
+    if (dim.hold !== "while-pool-exhausted") return;
+    const normal = dim.values[0];
+    if (normal?.fragment === undefined) return;
+    // A revert renders values[0] alone, so it must overwrite every key a fallback sets.
+    for (const other of dim.values.slice(1)) {
+      if (other.fragment === undefined) continue;
+      for (const keyPath of fragmentKeyPaths(other.fragment)) {
+        if (!fragmentCovers(normal.fragment, keyPath)) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["values", 0, "fragment"],
+            message: `dimension "${dim.id}" values[0] "${normal.name}" fragment misses key "${keyPath.join(".")}" set by value "${other.name}"`,
+          });
+        }
       }
     }
   });

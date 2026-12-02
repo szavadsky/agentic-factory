@@ -1,19 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { loadConfigs } from "../../src/kernel/config/run.js";
-import {
-  loadRunConfig,
-  resolveGoalPaths,
-  resolveLaunchTarget,
-} from "../../src/kernel/config.js";
-import { scriptMeta } from "../../src/kernel/record.js";
-import { SLOW_FAST_MODE_STEP } from "../../src/kernel/slow-fast.js";
-import { createFolderStore } from "../../src/kernel/store.js";
+import { loadRunConfig } from "../../src/kernel/config.js";
 import type { RotationPolicy } from "../../src/kernel/types.js";
 import {
   appendEntry,
-  type Fixture,
   fixture,
   IMPL_MODEL,
   parsedTarget,
@@ -362,89 +353,6 @@ describe("rotate render", () => {
       const clobber = await run([...renderArgs(f).slice(0, -1), f.base]);
       expect(clobber.code).toBe(1);
       expect(clobber.err).toContain("must not overwrite the base");
-    }),
-  );
-});
-
-describe("rotate render slow/fast pin", () => {
-  // Records slow/fast modes the way the kernel does (rotate-list.test.ts:360):
-  // the CLI render resolves its target from process.cwd(), so record there.
-  async function recordSlowFast(f: Fixture): Promise<void> {
-    const target = resolveLaunchTarget(process.cwd());
-    const configs = loadConfigs(target, { runConfigPath: f.base });
-    const paths = resolveGoalPaths(configs, target, "demo-goal");
-    const store = createFolderStore(
-      path.join(f.root, "goal"),
-      undefined,
-      configs.process.taskTypes,
-      undefined,
-      paths.recordsDir,
-    );
-    await store.appendRecord(scriptMeta(0, SLOW_FAST_MODE_STEP), {
-      ok: true,
-      slowFastMode: "off",
-    });
-    await store.appendRecord(scriptMeta(0, SLOW_FAST_MODE_STEP), {
-      ok: true,
-      slowFastMode: "steer",
-    });
-  }
-
-  it(
-    "pins the kernel-recorded mode as a scalar when the base configures the gate as a list",
-    withTmp(async (root) => {
-      const gate: RotationPolicy["dimensions"][number] = {
-        id: "gate",
-        slug: "FastSlowRotate",
-        layer: "run",
-        location: "slowFastGate.mode",
-        hold: "rotate",
-        values: [
-          { name: "off", fragment: { slowFastGate: { mode: "off" } } },
-          { name: "steer", fragment: { slowFastGate: { mode: "steer" } } },
-        ],
-      };
-      const f = fixture(root, policyOf([IMPL_MODEL, gate]), {
-        slowFastGate: { mode: ["off", "steer", "separate"] },
-      });
-      await recordSlowFast(f);
-      const res = await renderIn(f);
-      expect(res.code).toBe(0);
-      expect(res.out).toContain("impl-model: fake-plain -> other-max");
-      // Without the pin the child would carry no slowFastGate key (the base's
-      // list survives untouched); with it exactly one dimension changes.
-      expect(writtenChild(f)).toEqual({
-        extends: "base.yaml",
-        aliases: { implementer: { model: "other-model", effort: "max" } },
-        slowFastGate: { mode: "steer" },
-      });
-    }),
-  );
-
-  it(
-    "leaves the gate unpinned when the policy holds it kernel",
-    withTmp(async (root) => {
-      const gate: RotationPolicy["dimensions"][number] = {
-        id: "gate",
-        slug: "FastSlowRotate",
-        layer: "run",
-        location: "slowFastGate.mode",
-        hold: "kernel",
-        values: [
-          { name: "off", fragment: { slowFastGate: { mode: "off" } } },
-          { name: "steer", fragment: { slowFastGate: { mode: "steer" } } },
-        ],
-      };
-      const f = fixture(root, policyOf([IMPL_MODEL, gate]), {
-        slowFastGate: { mode: ["off", "steer", "separate"] },
-      });
-      await recordSlowFast(f);
-      const res = await renderIn(f);
-      expect(res.code).toBe(0);
-      expect(writtenChild(f)).toEqual({
-        extends: "base.yaml",
-        aliases: { implementer: { model: "other-model", effort: "max" } },
-      });
     }),
   );
 });

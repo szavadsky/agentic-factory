@@ -209,6 +209,9 @@ async function rotateRecord(
   if (!parsed.journal) {
     throw new Error("rotate record requires --journal <path>");
   }
+  if (!parsed.runConfig) {
+    throw new Error("rotate record requires --run-config <path>");
+  }
   assertRotationWriteAllowed({
     repo: parsed.repo,
     goal: parsed.goal,

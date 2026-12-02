@@ -45,15 +45,32 @@ function pickValue(
     return dim.values[nextValueIndex(dim, state.current)];
   }
   if (dim.hold === "while-pool-exhausted") {
-    if ((state.exhaustedPools ?? []).length === 0) return undefined;
     const exhausted = exhaustedQuotaValue(dim);
     if (exhausted?.fragment === undefined) return undefined;
     // The reported current follows pool state, so the config decides whether the change is already made.
+    if ((state.exhaustedPools ?? []).length === 0) return undefined;
     return matchesFragment(runConfig, exhausted.fragment)
       ? undefined
       : exhausted;
   }
   return undefined;
+}
+
+/** A recovered pool's dimension whose config still sits on the exhausted fragment: values[0] is the normal value. A config on neither fragment is the operator's own choice. */
+function revertValue(
+  dim: RotationDimension,
+  state: RotationDimensionState,
+  runConfig: ReturnType<typeof loadRunConfig>,
+): RotationDimension["values"][number] | undefined {
+  if (dim.layer !== "run" || dim.hold !== "while-pool-exhausted") {
+    return undefined;
+  }
+  if ((state.exhaustedPools ?? []).length > 0) return undefined;
+  const exhausted = exhaustedQuotaValue(dim);
+  if (exhausted?.fragment === undefined) return undefined;
+  return matchesFragment(runConfig, exhausted.fragment)
+    ? dim.values[0]
+    : undefined;
 }
 
 /** The value the run config itself is on, matched against the dimension's fragments. */
@@ -70,7 +87,7 @@ function configCurrent(
   );
 }
 
-/** Walks policy `order` from the dimension after the journal's last `changed`; the first eligible dimension wins. */
+/** Reverts a recovered pool's fallback ahead of the walk; otherwise walks policy `order` from the dimension after the journal's last `changed`, the first eligible dimension winning. */
 export async function selectRotation(
   opts: RotationProposeOptions,
 ): Promise<RotationSelection> {
@@ -80,16 +97,18 @@ export async function selectRotation(
   const runConfigPath = path.resolve(opts.runConfigPath);
   const runConfig = loadRunConfig(runConfigPath);
   const start = startIndex(policy.order, last?.changed ?? null);
-  for (let step = 0; step < policy.order.length; step++) {
-    const id = policy.order[(start + step) % policy.order.length] as string;
+  const entries = policy.order.map((id) => {
     const dimension = policy.dimensions.find((dim) => dim.id === id);
     const state = report.dimensions.find((dim) => dim.id === id);
     if (!dimension || !state) {
       throw new Error(`policy order names unknown dimension "${id}"`);
     }
-    if (dimension.layer !== "run" && dimension.layer !== "launch") continue;
-    const value = pickValue(dimension, state, runConfig);
-    if (!value) continue;
+    return { id, dimension, state };
+  });
+  const select = (
+    { id, dimension, state }: (typeof entries)[number],
+    value: RotationDimension["values"][number],
+  ): RotationSelection => {
     if (dimension.layer === "run" && value.fragment === undefined) {
       throw new Error(
         `dimension "${id}" value "${value.name}" has no fragment to render`,
@@ -112,6 +131,20 @@ export async function selectRotation(
       policy,
       report,
     };
+  };
+  for (const entry of entries) {
+    const value = revertValue(entry.dimension, entry.state, runConfig);
+    if (value) return select(entry, value);
+  }
+  for (let step = 0; step < entries.length; step++) {
+    const entry = entries[
+      (start + step) % entries.length
+    ] as (typeof entries)[number];
+    if (entry.dimension.layer !== "run" && entry.dimension.layer !== "launch") {
+      continue;
+    }
+    const value = pickValue(entry.dimension, entry.state, runConfig);
+    if (value) return select(entry, value);
   }
   throw new Error("no eligible dimension to rotate");
 }

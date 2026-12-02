@@ -150,10 +150,18 @@ single checkout; build or fast-forward the umbrella with
 umbrella bring it back by hand (`git fetch <umbrella>/self factory/<goal>`, merge,
 then re-run the fixture).
 
-After the launch, record the yardsticks:
+Before a launch against the umbrella, validate it with the rendered child (the
+umbrella has no `run.yaml`, so `--run-config` names the file to validate):
+
+```bash self-improve-validate-umbrella-example
+bun run $PIN/bin/factory.ts validate --repo <umbrella> --run-config $V3/bootstrap/run/self-next.yaml
+```
+
+After the launch, record the yardsticks with the rendered child the launch ran
+with (`record` requires `--run-config`):
 
 ```bash self-improve-record-example
-bun run $PIN/bin/factory.ts rotate record --policy $POLICY --repo $V3 --goal "$GOAL" --launch <runId> --journal $JOURNAL
+bun run $PIN/bin/factory.ts rotate record --policy $POLICY --repo $V3 --goal "$GOAL" --launch <runId> --journal $JOURNAL --run-config $V3/bootstrap/run/self-next.yaml
 ```
 
 `record` appends one fenced `rotation` YAML block to the journal and prints the
@@ -241,7 +249,8 @@ operator rule, not owner intent.
 - **Benchmark** — run once at the end of the phase, and compare it with the
   previous baseline.
 - **Quota rotation** — when a paid pool is exhausted, relaunch with the
-  off-subscription run config; revert when it resets. Fallback and rotation
+  off-subscription run config; once it resets, `rotate propose` reverts the
+  fallback keys to the dimension's normal value. Fallback and rotation
   rules, with the owner's machine as an example: `run-config-example.md`.
 - **Saga live proof** — one live multi-epic launch with `hierarchy.depth: 2`,
   from the shipped `fixtures/saga/` intent and process overlay. It passes when

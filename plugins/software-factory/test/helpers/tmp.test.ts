@@ -33,6 +33,24 @@ describe("makeTmp", () => {
     }
   });
 
+  test("falls back to /tmp when TMPDIR sits inside a git repository", () => {
+    const repo = makeTmp("tmp-helper-repo-");
+    fs.mkdirSync(path.join(repo, ".git"));
+    const gateTmp = path.join(repo, ".cache/gate");
+    fs.mkdirSync(gateTmp, { recursive: true });
+    const priorTmpdir = process.env.TMPDIR;
+    process.env.TMPDIR = gateTmp;
+    try {
+      const dir = makeTmp("tmp-helper-repo-guard-");
+
+      expect(tmpBase()).toBe("/tmp");
+      expect(path.dirname(dir)).toBe("/tmp");
+    } finally {
+      if (priorTmpdir === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = priorTmpdir;
+    }
+  });
+
   test("removes its directory when the test file ends", () => {
     const work = makeTmp("tmp-helper-cleanup-");
     const reported = path.join(work, "dir.txt");

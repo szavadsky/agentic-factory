@@ -1,8 +1,8 @@
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { dispatch } from "../../src/cli/dispatch.js";
 import { BOUNDARY_STEPS } from "../../src/kernel/types.js";
+import { tmpBase } from "./tmp.js";
 
 export function taskFile(slug: string, deps: string[]): string {
   return `---\nslug: ${slug}\ntitle: ${slug}\nkind: task\nflow: implement-review\ndeps: [${deps.join(", ")}]\nscope:\n  - "src/**"\n---\n\nDone when: ${slug} works\n`;
@@ -76,7 +76,7 @@ export function withTmp(
   fn: (root: string) => Promise<void>,
 ): () => Promise<void> {
   return async () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-validate-"));
+    const root = fs.mkdtempSync(path.join(tmpBase(), "factory-validate-"));
     try {
       await fn(root);
     } finally {
