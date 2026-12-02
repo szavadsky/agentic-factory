@@ -58,6 +58,7 @@ async function setup() {
 
 const pmVars = {
   iteration: "1",
+  pm_mode: "derive",
   epic: "",
   epic_scoped: "false",
   epics_attributable: "false",
