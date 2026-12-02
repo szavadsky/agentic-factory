@@ -18,6 +18,12 @@ export interface RotationDimensionValue {
   target?: string;
 }
 
+/**
+ * For a `while-pool-exhausted` run dimension, `values[0]` is the normal value
+ * and the revert target: its fragment must set every key path another value's
+ * fragment sets, and a revert is proposed when no pool is exhausted and the
+ * run config matches the exhausted value's fragment.
+ */
 export interface RotationDimension {
   id: string;
   slug: string;

@@ -241,7 +241,8 @@ operator rule, not owner intent.
 - **Benchmark** — run once at the end of the phase, and compare it with the
   previous baseline.
 - **Quota rotation** — when a paid pool is exhausted, relaunch with the
-  off-subscription run config; revert when it resets. Fallback and rotation
+  off-subscription run config; once it resets, `rotate propose` reverts the
+  fallback keys to the dimension's normal value. Fallback and rotation
   rules, with the owner's machine as an example: `run-config-example.md`.
 - **Saga live proof** — one live multi-epic launch with `hierarchy.depth: 2`,
   from the shipped `fixtures/saga/` intent and process overlay. It passes when

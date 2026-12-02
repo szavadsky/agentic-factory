@@ -222,6 +222,44 @@ function registerPolicyRejectionCases(): void {
   );
 
   it(
+    "rejects a while-pool-exhausted dimension whose values[0] misses a fallback key, naming it",
+    withTmp(async (root) => {
+      const policy = validPolicyObject();
+      const quota = dimAt(policy, 2);
+      const exhausted = quota.values[1];
+      if (!exhausted) throw new Error("missing fixture value");
+      exhausted.fragment = {
+        aliases: {
+          pm: { model: "fake/m3" },
+          implementer: { subscription: "pool-b", effort: "high" },
+        },
+      };
+      const file = writeFile(root, "policy.yaml", yaml.stringify(policy));
+      const res = await runValidate(file);
+      expect(res.code).toBe(1);
+      expect(res.err).toContain('misses key "aliases.pm.model"');
+      expect(res.err).toContain('misses key "aliases.implementer.effort"');
+      expect(res.err).not.toContain("aliases.implementer.subscription");
+    }),
+  );
+
+  it(
+    "rejects a values[0] empty-object prefix that leaves a nested fallback key unset",
+    withTmp(async (root) => {
+      const policy = validPolicyObject();
+      const quota = dimAt(policy, 2);
+      const [normal, exhausted] = quota.values;
+      if (!normal || !exhausted) throw new Error("missing fixture value");
+      normal.fragment = { aliases: { pm: {} } };
+      exhausted.fragment = { aliases: { pm: { model: "fake/m3" } } };
+      const file = writeFile(root, "policy.yaml", yaml.stringify(policy));
+      const res = await runValidate(file);
+      expect(res.code).toBe(1);
+      expect(res.err).toContain('misses key "aliases.pm.model"');
+    }),
+  );
+
+  it(
     "rejects duplicate dimension ids and duplicate value names",
     withTmp(async (root) => {
       const dupDim = validPolicyObject();
