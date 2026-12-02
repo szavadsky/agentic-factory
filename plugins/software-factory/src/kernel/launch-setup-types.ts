@@ -2,9 +2,10 @@
 
 import { type RunLockHandle } from "../cli/lock.js";
 import { type DrainController } from "./signals.js";
-import type { KernelRuntime, SlowFastMode } from "./types.js";
+import type { KernelRuntime, LaunchTarget, SlowFastMode } from "./types.js";
 
 export interface LaunchSetup {
+  target: LaunchTarget;
   repoRoot: string;
   configs: KernelRuntime["configs"];
   paths: KernelRuntime["paths"];

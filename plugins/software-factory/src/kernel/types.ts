@@ -146,6 +146,8 @@ export type {
   InfraHandlingState,
   InfraIncidentSource,
   KernelRuntime,
+  LaunchTarget,
+  LaunchTargetKind,
   ParkRouteConfig,
   ParkRoutes,
   ProcessConfig,

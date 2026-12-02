@@ -14,8 +14,10 @@ import type {
   ConfigBundle,
   GoalPaths,
   GoalRoots,
+  LaunchTarget,
   Limits,
 } from "../types.js";
+import { asLaunchTarget } from "./load.js";
 import { DEFAULT_PARK_AMENDS, limitsSchema } from "./run-schema.js";
 
 function fromRoot(root: string, value: string): string {
@@ -156,9 +158,9 @@ function resolveArtifacts(
 
 export function resolveRoots(
   configs: ConfigBundle,
-  repoRoot: string,
+  targetOrRoot: LaunchTarget | string,
 ): GoalRoots {
-  const root = path.resolve(repoRoot);
+  const root = asLaunchTarget(targetOrRoot).root;
   const baseRoot = configs.run.worktreeRoot
     ? fromRoot(root, configs.run.worktreeRoot)
     : path.resolve(root, "..", ".factory-worktrees", path.basename(root));
@@ -179,15 +181,15 @@ export function resolveRoots(
 /** The root every goal directory lives under; `clean` and `stats` list them there. */
 export function resolveArtifactRoot(
   configs: ConfigBundle,
-  repoRoot: string,
+  targetOrRoot: LaunchTarget | string,
 ): string {
-  const roots = resolveRoots(configs, repoRoot);
+  const roots = resolveRoots(configs, targetOrRoot);
   return resolveArtifacts(configs, roots.repoRoot, roots.worktreeRoot).root;
 }
 
 export function resolveGoalPaths(
   configs: ConfigBundle,
-  repoRoot: string,
+  targetOrRoot: LaunchTarget | string,
   goal: string,
 ): GoalPaths {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(goal)) {
@@ -195,7 +197,8 @@ export function resolveGoalPaths(
       `goal name "${goal}" must be kebab-case (a-z, 0-9, dashes)`,
     );
   }
-  const roots = resolveRoots(configs, repoRoot);
+  const target = asLaunchTarget(targetOrRoot);
+  const roots = resolveRoots(configs, target);
   const artifacts = resolveArtifacts(
     configs,
     roots.repoRoot,
@@ -205,7 +208,7 @@ export function resolveGoalPaths(
   const goalDir = path.join(artifacts.root, goal);
   if (isAtOrInside(roots.recordsRoot, roots.repoRoot)) {
     throw new Error(
-      `records.dir "${roots.recordsRoot}" must be outside the repository`,
+      `records.dir "${roots.recordsRoot}" must be outside the ${target.kind === "workspace" ? "workspace" : "repository"}`,
     );
   }
   if (
@@ -221,8 +224,9 @@ export function resolveGoalPaths(
     goalDir,
     recordsDir,
     goalCheckout:
-      legacyCheckout(path.dirname(roots.worktreeRoot), goal, roots.repoRoot) ??
-      path.join(roots.worktreeRoot, goal),
+      (target.kind === "repo"
+        ? legacyCheckout(path.dirname(roots.worktreeRoot), goal, roots.repoRoot)
+        : undefined) ?? path.join(roots.worktreeRoot, goal),
     integrationBranch: `factory/${goal}`,
     artifacts,
   };

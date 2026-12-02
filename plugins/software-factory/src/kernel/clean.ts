@@ -6,7 +6,11 @@ import { acquireRunLock } from "../cli/lock.js";
 import { isENOENT } from "../core/fs.js";
 import { Repo } from "../core/git/repo.js";
 import type { CleanResult } from "./clean-types.js";
-import { loadConfigs, resolveGoalRepos } from "./config.js";
+import {
+  loadConfigs,
+  resolveGoalRepos,
+  resolveLaunchTarget,
+} from "./config.js";
 import { pruneLaunchSessions } from "./sessions.js";
 import { createArtifactStore } from "./store-backend.js";
 import { removeMergeScratches } from "./worktree/checkout.js";
@@ -58,13 +62,13 @@ export async function cleanGoal(
   goal: string,
   runConfigPath?: string,
 ): Promise<CleanResult> {
-  const repoRoot = path.resolve(repo);
-  const configs = loadConfigs(repoRoot, { runConfigPath });
-  const { paths, repoPaths } = resolveGoalRepos(configs, repoRoot, goal);
+  const target = resolveLaunchTarget(repo);
+  const configs = loadConfigs(target, { runConfigPath });
+  const { paths, repoPaths } = resolveGoalRepos(configs, target, goal);
   if (!fs.existsSync(paths.goalDir)) {
     throw new Error(`goal "${goal}" has no directory at ${paths.goalDir}`);
   }
-  const lock = acquireRunLock(paths.repoRoot, `goal-${goal}`, {
+  const lock = acquireRunLock(target.root, `goal-${goal}`, {
     runtimeDir: path.join(paths.worktreeRoot, ".factory-runtime"),
   });
   if (!lock) {
@@ -81,6 +85,7 @@ export async function cleanGoal(
         }),
     );
     const runtime = {
+      target,
       paths,
       repoPaths,
       configs,

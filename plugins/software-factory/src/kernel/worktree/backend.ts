@@ -9,7 +9,7 @@ import type { TaskTreeSeam } from "./types.js";
  * one-repo project, whose tree the kernel makes itself.
  */
 export function taskTreeSeam(
-  runtime: Pick<KernelRuntime, "configs" | "repoPaths" | "repos">,
+  runtime: Pick<KernelRuntime, "configs" | "repoPaths" | "repos" | "target">,
 ): TaskTreeSeam | undefined {
   const backend = gitBackEndFor(runtime.configs.repo.gitBackEnd);
   if (backend === undefined) return undefined;
@@ -19,6 +19,7 @@ export function taskTreeSeam(
       repoPaths: runtime.repoPaths,
       repos: runtime.repos,
       config: runtime.configs.repo,
+      ...(runtime.target ? { target: runtime.target } : {}),
     },
   };
 }

@@ -15,9 +15,11 @@ import {
 import type {
   GitBackEnd,
   GitBackEndRepo,
+  LaunchTarget,
   ManifestProject,
   RepoConfig,
 } from "../types.js";
+import { repoTarget, resolveLayoutFile } from "./load.js";
 import { resolveRepoManifest } from "./manifest.js";
 import { packageRoot } from "./repo-schema.js";
 
@@ -33,16 +35,25 @@ function primaryFirst(
   ];
 }
 
-/** The repo XML manifest backend: projects are checkouts beside the manifest repo. */
+/** The repo XML manifest backend: projects are checkouts beside the manifest repo, or under a workspace. */
 const repoXml: GitBackEnd = {
   name: "repo-xml",
   docPath: path.join(packageRoot, "docs/multirepo/repo-xml.md"),
-  resolveRepos(repoRoot, layoutPath) {
+  resolveRepos(targetOrRoot: LaunchTarget | string, layoutPath: string) {
+    const target =
+      typeof targetOrRoot === "string"
+        ? repoTarget(targetOrRoot)
+        : targetOrRoot;
     const manifest = resolveRepoManifest(
-      path.resolve(repoRoot, layoutPath),
-      repoRoot,
+      resolveLayoutFile(target, layoutPath),
+      target,
     );
-    return primaryFirst(manifest.projects, repoRoot);
+    const primary =
+      target.kind === "repo"
+        ? target.root
+        : (manifest.projects.find((project) => project.primary)?.root ??
+          manifest.projects[0]!.root);
+    return primaryFirst(manifest.projects, primary);
   },
   createTaskTree: createRepoXmlTaskTree,
   listTaskTrees: listRepoXmlTaskTrees,

@@ -6,9 +6,140 @@ import yaml from "yaml";
 import { z } from "zod";
 import { formatFindings } from "../findings.js";
 import type { Finding } from "../findings.js";
-import type { ConfigFiles } from "../types.js";
+import type { ConfigFiles, LaunchTarget } from "../types.js";
 import { packageRoot } from "./repo-schema.js";
 import type { LoadConfigOptions } from "./types.js";
+
+/** True when `dir` holds at least one `.factory/{repo,process,run}.yaml` config layer. */
+export function hasFactoryConfig(dir: string): boolean {
+  return (
+    fs.existsSync(path.join(dir, ".factory", "repo.yaml")) ||
+    fs.existsSync(path.join(dir, ".factory", "process.yaml")) ||
+    fs.existsSync(path.join(dir, ".factory", "run.yaml"))
+  );
+}
+
+/**
+ * Nearest launch root above `fromDir`: prefers the nearest `.factory/` config
+ * directory (so a checked-out repo inside a workspace resolves to the workspace
+ * holding `.factory/`), falling back to the nearest `.git` root.
+ */
+export function findLaunchRoot(fromDir: string): string | null {
+  const start = path.resolve(fromDir);
+  for (let dir = start; ; ) {
+    if (hasFactoryConfig(dir)) return dir;
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
+  }
+  for (let dir = start; ; ) {
+    if (fs.existsSync(path.join(dir, ".git"))) return dir;
+    const parent = path.dirname(dir);
+    if (parent === dir) return null;
+    dir = parent;
+  }
+}
+
+/** Builds a `repo`-kind launch target for a repository root. */
+export function repoTarget(root: string): LaunchTarget {
+  const resolved = path.resolve(root);
+  return {
+    kind: "repo",
+    root: resolved,
+    configDir: path.join(resolved, ".factory"),
+  };
+}
+
+function configuredBackEndLayout(repoFile: string): string | undefined {
+  if (!fs.existsSync(repoFile)) return undefined;
+  let parsed: unknown;
+  try {
+    parsed = yaml.parse(fs.readFileSync(repoFile, "utf8"));
+  } catch {
+    return undefined;
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return undefined;
+  }
+  const backEnd = (parsed as { gitBackEnd?: unknown }).gitBackEnd;
+  if (!backEnd || typeof backEnd !== "object" || Array.isArray(backEnd)) {
+    return undefined;
+  }
+  const layout = (backEnd as { layout?: unknown }).layout;
+  return typeof layout === "string" && layout.length > 0 ? layout : undefined;
+}
+
+function isWorkspaceLayout(
+  root: string,
+  configDir: string,
+  layout: string,
+): boolean {
+  const fromRoot = path.resolve(root, layout);
+  const rel = path.relative(configDir, fromRoot);
+  if (rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel))) {
+    return true;
+  }
+  return (
+    !fs.existsSync(fromRoot) && fs.existsSync(path.resolve(configDir, layout))
+  );
+}
+
+/**
+ * Resolves the launch target (`repo` or `workspace`) once from the launch directory.
+ * Git repositories resolve as `repo`; non-git directories holding `.factory/` config
+ * and workspace layouts resolve as `workspace`.
+ */
+export function resolveLaunchTarget(launchDir: string): LaunchTarget {
+  const root = path.resolve(launchDir);
+  const configDir = path.join(root, ".factory");
+  if (fs.existsSync(path.join(root, ".git"))) {
+    return { kind: "repo", root, configDir };
+  }
+  const layout = configuredBackEndLayout(path.join(configDir, "repo.yaml"));
+  if (layout !== undefined) {
+    if (isWorkspaceLayout(root, configDir, layout)) {
+      return { kind: "workspace", root, configDir };
+    }
+    // Preserve repo-kind resolution for non-git unit fixtures whose layout sits at repo root.
+    if (fs.existsSync(path.resolve(root, layout))) {
+      return { kind: "repo", root, configDir };
+    }
+    return { kind: "workspace", root, configDir };
+  }
+  if (
+    fs.existsSync(path.join(configDir, "grove.toml")) ||
+    fs.existsSync(path.join(configDir, "repos.xml"))
+  ) {
+    return { kind: "workspace", root, configDir };
+  }
+  return { kind: "repo", root, configDir };
+}
+
+/** Normalizes a launch target or directory path into a resolved `LaunchTarget`. */
+export function asLaunchTarget(
+  targetOrRoot: LaunchTarget | string,
+): LaunchTarget {
+  return typeof targetOrRoot === "string"
+    ? resolveLaunchTarget(targetOrRoot)
+    : targetOrRoot;
+}
+
+/** Resolves a `gitBackEnd.layout` path against a `repo` or `workspace` launch target. */
+export function resolveLayoutFile(
+  target: LaunchTarget,
+  layout: string,
+): string {
+  const fromRoot = path.resolve(target.root, layout);
+  if (target.kind === "repo") return fromRoot;
+  const rel = path.relative(target.configDir, fromRoot);
+  if (rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel))) {
+    return fromRoot;
+  }
+  const fromConfig = path.resolve(target.configDir, layout);
+  if (fs.existsSync(fromConfig)) return fromConfig;
+  if (fs.existsSync(fromRoot)) return fromRoot;
+  return fromConfig;
+}
 
 export class ConfigError extends Error {
   readonly findings: Finding[];
@@ -27,20 +158,20 @@ export class ConfigError extends Error {
 }
 
 export function configFilePaths(
-  repoRoot: string,
+  targetOrRoot: LaunchTarget | string,
   opts: LoadConfigOptions = {},
 ): ConfigFiles {
-  const root = path.resolve(repoRoot);
+  const target = asLaunchTarget(targetOrRoot);
   return {
-    repo: path.join(root, ".factory", "repo.yaml"),
+    repo: path.join(target.configDir, "repo.yaml"),
     processDefault: opts.processDefaultPath
       ? path.resolve(opts.processDefaultPath)
       : path.join(packageRoot, "config", "process.yaml"),
-    processOverride: path.join(root, ".factory", "process.yaml"),
+    processOverride: path.join(target.configDir, "process.yaml"),
     run: path.resolve(
       opts.runConfigPath ??
         globalThis.process.env.FACTORY_RUN_CONFIG ??
-        path.join(root, ".factory", "run.yaml"),
+        path.join(target.configDir, "run.yaml"),
     ),
   };
 }

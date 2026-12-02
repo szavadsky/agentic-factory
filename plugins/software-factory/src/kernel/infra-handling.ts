@@ -15,7 +15,7 @@ import { isENOENT } from "../core/fs.js";
 import { KeyedMutex } from "../core/mutex.js";
 import { writeYamlAtomic } from "../core/records/io.js";
 import { makeCause } from "./cause.js";
-import { loadConfigs, toLimits } from "./config.js";
+import { loadConfigs, repoTarget, toLimits } from "./config.js";
 import { latchFailedTier, resolveTurn } from "./flow-context.js";
 import type { TurnTarget } from "./flow-types.js";
 import { isInfraCheck, newGateFailures, runGates } from "./gates.js";
@@ -284,10 +284,13 @@ function advisoryFor(
  * stay fixed; a limit fix takes effect on the next launch.
  */
 function reloadConfigs(runtime: KernelRuntime): void {
-  const root = runtime.paths.goalCheckout;
+  const target =
+    runtime.target?.kind === "workspace"
+      ? runtime.target
+      : repoTarget(runtime.paths.goalCheckout);
   const launch = runtime.configs;
   const limits = runtime.limits;
-  const configs = loadConfigs(root, {
+  const configs = loadConfigs(target, {
     ...(launch.files?.run ? { runConfigPath: launch.files.run } : {}),
     iterations: limits.iterations,
     planCheckRounds: limits.planCheckRounds,
@@ -302,7 +305,7 @@ function reloadConfigs(runtime: KernelRuntime): void {
   });
   runtime.configs = configs;
   runtime.limits = toLimits(configs);
-  runtime.prompts = loadPrompts(configs.process, root, {
+  runtime.prompts = loadPrompts(configs.process, target, {
     aliases: configs.run.aliases,
     run: configs.run,
     repo: configs.repo,

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { type FS, Liquid } from "liquidjs";
 import { BASE_GATES_NOT_RECORDED } from "./baseline.js";
-import { packageRoot } from "./config.js";
+import { asLaunchTarget, packageRoot } from "./config.js";
 import { expandHome } from "./config/paths.js";
 import { outcomeExampleVar } from "./outcome-example.js";
 import {
@@ -11,7 +11,12 @@ import {
   tierNamesVar,
 } from "./prompt-schema.js";
 import { multirepoNote } from "./prompt-worktrees.js";
-import type { ProcessConfig, RepoConfig, RunConfig } from "./types.js";
+import type {
+  LaunchTarget,
+  ProcessConfig,
+  RepoConfig,
+  RunConfig,
+} from "./types.js";
 import type { PromptLibrary } from "./prompts-types.js";
 export type { PromptLibrary } from "./prompts-types.js";
 
@@ -321,13 +326,14 @@ const HIERARCHY_DEFAULTS = {
  */
 export function loadPrompts(
   process: ProcessConfig,
-  repoRoot: string,
+  targetOrRoot: LaunchTarget | string,
   options?: {
     aliases?: Record<string, unknown>;
     run?: RunConfig;
     repo?: RepoConfig;
   },
 ): PromptLibrary {
+  const target = asLaunchTarget(targetOrRoot);
   const { aliases, run, repo } = options ?? {};
   const builtinDir = path.join(packageRoot, "prompts");
   const preset = run?.preset;
@@ -335,17 +341,17 @@ export function loadPrompts(
     ? process.presets?.[preset]?.calibration?.trim()
     : undefined;
 
-  // Most specific first: run, repo, process, then the shipped templates.
+  // Most specific first: run, repo/workspace, process, then the shipped templates.
   const runLayer: PromptOverlayLayer = {
-    dir: overlayDir(repoRoot, run?.promptsDir),
+    dir: overlayDir(target.root, run?.promptsDir),
     overrides: {},
   };
   const repoLayer: PromptOverlayLayer = {
-    dir: path.join(repoRoot, ".factory", "prompts"),
+    dir: path.join(target.configDir, "prompts"),
     overrides: {},
   };
   const processLayer: PromptOverlayLayer = {
-    dir: overlayDir(repoRoot, process.promptsDir),
+    dir: overlayDir(target.root, process.promptsDir),
     overrides:
       process.calibration === undefined
         ? {}
@@ -353,7 +359,7 @@ export function loadPrompts(
   };
   const layers = [runLayer, repoLayer, processLayer];
   if (repo?.codingRules !== undefined) {
-    const codingRulesPath = path.resolve(repoRoot, repo.codingRules);
+    const codingRulesPath = path.resolve(target.root, repo.codingRules);
     if (!fs.existsSync(codingRulesPath)) {
       throw new Error(
         `coding rules file not found: ${repo.codingRules} (resolved to ${codingRulesPath})`,

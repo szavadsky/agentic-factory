@@ -3,14 +3,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
-import { OMP_ID } from "../../harness/omp/types.js";
 import {
   ConfigError,
-  configFilePaths,
+  findLaunchRoot,
+  hasFactoryConfig,
   loadConfigs,
-  processFilePath,
-  resolveGoalPaths,
-  resolveRoots,
+  resolveGoalRepos,
+  resolveLaunchTarget,
 } from "../../kernel/config.js";
 import {
   architectDeliveryFindings,
@@ -24,7 +23,6 @@ import {
   validateExpectation,
 } from "../../kernel/outcome.js";
 import { PLAN_CHECK_STEP } from "../../kernel/plan-check.js";
-import { launchBinaries, nonModelFindings } from "../../kernel/preflight.js";
 import {
   PLAN_REVIEW_STEP,
   validatePlanReviewDelivery,
@@ -36,48 +34,20 @@ import {
   launchesBefore,
 } from "../../kernel/review.js";
 import { createFolderStore, recordsGoalDir } from "../../kernel/store.js";
-import type {
-  ConfigBundle,
-  ConfigFiles,
-  GoalRoots,
-  Outcome,
-  ProcessConfig,
-} from "../../kernel/types.js";
+import type { Outcome, ProcessConfig } from "../../kernel/types.js";
 import { outcomeSchema } from "../../kernel/types.js";
-import { resolveHarnessBinaries } from "../harnesses.js";
-import type {
-  ValidateFileOptions,
-  ValidateKind,
-  ValidateResult,
-} from "./types.js";
+import type { ValidateFileOptions, ValidateResult } from "./types.js";
+import { crossLayerFindings } from "./validate-cross-layer.js";
 import {
   KNOWN_VALIDATE_KINDS,
   fileFindings,
   inferValidateKind,
 } from "./validate-files.js";
 import { planCheckFindings } from "./validate-plan-check.js";
-import { flowPromptFindings } from "./validate-prompt-findings.js";
-
-/** Nearest repo root above `fromDir`; null for a file outside any repo. */
-function findRepoRoot(fromDir: string): string | null {
-  let dir = path.resolve(fromDir);
-  while (true) {
-    if (
-      fs.existsSync(path.join(dir, ".factory", "repo.yaml")) ||
-      fs.existsSync(path.join(dir, ".factory", "process.yaml")) ||
-      fs.existsSync(path.join(dir, ".git"))
-    ) {
-      return dir;
-    }
-    const parent = path.dirname(dir);
-    if (parent === dir) return null;
-    dir = parent;
-  }
-}
 
 /**
- * Merged process config for validation: the repo owning the file, or the
- * `--repo` fallback; an invalid config throws.
+ * Merged process config for validation: the repo or workspace owning the file,
+ * or the `--repo` fallback; an invalid config throws.
  */
 function processForValidation(
   startDir: string,
@@ -85,9 +55,11 @@ function processForValidation(
   processDefaultPath?: string,
 ): ProcessConfig {
   const root =
-    findRepoRoot(startDir) ??
-    (repoFallback ? path.resolve(repoFallback) : process.cwd());
-  return loadConfigs(root, { processDefaultPath }).process;
+    findLaunchRoot(startDir) ??
+    (repoFallback
+      ? (findLaunchRoot(repoFallback) ?? path.resolve(repoFallback))
+      : process.cwd());
+  return loadConfigs(resolveLaunchTarget(root), { processDefaultPath }).process;
 }
 
 /**
@@ -209,28 +181,24 @@ async function recordGoalDir(abs: string): Promise<string | undefined> {
   return recordsDir ? await recordsGoalDir(recordsDir) : undefined;
 }
 
-function hasFactoryConfig(dir: string): boolean {
-  return (
-    fs.existsSync(path.join(dir, ".factory", "repo.yaml")) ||
-    fs.existsSync(path.join(dir, ".factory", "process.yaml"))
-  );
-}
-
 /**
  * The checkout root for resolving a pointer `intent.md`: prefers the goal's
  * active worktree checkout when it exists on disk so committed triage/steer
- * edits on the goal branch apply, and falls back to the repo root.
+ * edits on the goal branch apply, and falls back to the launch root.
  */
 function validationCheckoutRoot(
   abs: string,
   goalDir: string,
   repoFallback?: string,
 ): string {
-  const fromFile = findRepoRoot(path.dirname(abs));
-  const fromCwd = findRepoRoot(process.cwd());
+  const fromFile = findLaunchRoot(path.dirname(abs));
+  const fromCwd = findLaunchRoot(process.cwd());
+  const fromRepo = repoFallback
+    ? (findLaunchRoot(repoFallback) ?? path.resolve(repoFallback))
+    : undefined;
   const root =
     (fromFile && hasFactoryConfig(fromFile) ? fromFile : undefined) ??
-    (repoFallback ? path.resolve(repoFallback) : undefined) ??
+    fromRepo ??
     (fromCwd && hasFactoryConfig(fromCwd) ? fromCwd : undefined) ??
     fromFile ??
     fromCwd ??
@@ -238,8 +206,9 @@ function validationCheckoutRoot(
   const goal = path.basename(goalDir);
   if (/^[a-z0-9][a-z0-9-]*$/.test(goal) && hasFactoryConfig(root)) {
     try {
-      const { goalCheckout } = resolveGoalPaths(loadConfigs(root), root, goal);
-      if (fs.existsSync(goalCheckout)) return goalCheckout;
+      const target = resolveLaunchTarget(root);
+      const { paths } = resolveGoalRepos(loadConfigs(target), target, goal);
+      if (fs.existsSync(paths.goalCheckout)) return paths.goalCheckout;
     } catch (err) {
       if (!(err instanceof ConfigError)) throw err;
     }
@@ -367,96 +336,6 @@ async function outcomeResult(
   } catch (err) {
     return { findings: [`${abs}: ${(err as Error).message}`] };
   }
-}
-
-/**
- * Cross-layer consistency for a repo/process/run file, in one pass with the
- * non-model pre-flight checks: required aliases, escalating and fallback
- * chains, quota pools, task types, trivial-flow follow-ups, configured
- * executables and the repository roots. Static only: no harness is built, no
- * model list or pool is called, and findings name the owning file and key.
- */
-interface CrossLayerBundle {
-  configs: ConfigBundle;
-  files: ConfigFiles;
-  process: ProcessConfig;
-  processFile: string;
-  root: string;
-  roots?: GoalRoots;
-}
-
-function crossLayerBundle(
-  abs: string,
-  kind: ValidateKind,
-  opts: ValidateFileOptions,
-): CrossLayerBundle | string[] {
-  const dir = path.dirname(abs);
-  const fileRepoRoot =
-    findRepoRoot(dir) ??
-    (path.basename(dir) === ".factory" ? path.dirname(dir) : undefined) ??
-    (opts.repo ? path.resolve(opts.repo) : undefined);
-  const root = fileRepoRoot ?? process.cwd();
-  const files = configFilePaths(root);
-  let bundle: ReturnType<typeof loadConfigs>;
-  try {
-    bundle = loadConfigs(root, {
-      runConfigPath: kind === "run" ? abs : opts.runConfig,
-    });
-  } catch (err) {
-    return [`${abs}: ${(err as Error).message}`];
-  }
-  const bundleFiles = bundle.files ?? files;
-  const processFile = processFilePath(bundleFiles);
-  return {
-    configs: bundle,
-    files: bundleFiles,
-    process: bundle.process,
-    processFile,
-    root,
-    ...(fileRepoRoot ? { roots: resolveRoots(bundle, fileRepoRoot) } : {}),
-  };
-}
-
-/**
- * The harness ids a launch registers from a run config: omp always, plus each
- * declared acpx adapter. A bare alias harness has no entry, so it stays a
- * launch check.
- */
-function registeredHarnesses(configs: ConfigBundle): ReadonlySet<string> {
-  const ids = new Set([OMP_ID]);
-  for (const [id, entry] of Object.entries(configs.run.harnesses ?? {})) {
-    if (entry.acpx) ids.add(id);
-  }
-  return ids;
-}
-
-async function crossLayerFindings(
-  abs: string,
-  kind: ValidateKind,
-  opts: ValidateFileOptions = {},
-): Promise<string[]> {
-  if (kind !== "repo" && kind !== "process" && kind !== "run") return [];
-  const bundleOrError = crossLayerBundle(abs, kind, opts);
-  if (Array.isArray(bundleOrError)) return bundleOrError;
-  const bundle = bundleOrError;
-  const registered = registeredHarnesses(bundle.configs);
-  const nonModel = await nonModelFindings({
-    configs: bundle.configs,
-    files: bundle.files,
-    binaries: launchBinaries(
-      bundle.configs.run.aliases,
-      registered,
-      resolveHarnessBinaries(bundle.configs.run.harnesses),
-    ),
-    harnesses: registered,
-    ...(bundle.roots ? { roots: bundle.roots } : {}),
-  });
-  return [
-    ...nonModel.findings.map(
-      (finding) => `${finding.file}: ${finding.key}: ${finding.message}`,
-    ),
-    ...flowPromptFindings(bundle.process, bundle.processFile, bundle.root),
-  ];
 }
 
 /**

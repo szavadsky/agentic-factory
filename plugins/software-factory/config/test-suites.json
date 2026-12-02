@@ -495,6 +495,7 @@
         "test/kernel/multirepo-prompt-note.test.ts",
         "test/kernel/multirepo-prompts.test.ts",
         "test/kernel/multirepo-tree-keys.test.ts",
+        "test/kernel/multirepo-workspace-launch.test.ts",
         "test/kernel/outcome-rescue-turn.test.ts",
         "test/kernel/per-agent-rounds.test.ts",
         "test/kernel/pin-gate.test.ts",

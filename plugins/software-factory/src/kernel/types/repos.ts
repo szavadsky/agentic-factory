@@ -1,7 +1,7 @@
 /** The repo set a repo XML manifest names, resolved against the workspace. */
 
 import type { Repo } from "../../core/git/repo.js";
-import type { GoalPaths, RepoConfig } from "./config.js";
+import type { GoalPaths, LaunchTarget, RepoConfig } from "./config.js";
 import type { TaskFile } from "./tasks.js";
 
 /** One `<project>` of a repo manifest, resolved to its local checkout. */
@@ -12,6 +12,8 @@ export interface ManifestProject {
   root: string;
   /** The branch the project starts from: its revision, else the manifest default. */
   revision?: string;
+  /** Explicit primary-repo marker on a workspace manifest project. */
+  primary?: boolean;
 }
 
 /** A repo manifest parsed against the manifest repo's workspace. */
@@ -67,6 +69,8 @@ export interface TaskTreeContext {
   repos: readonly Repo[];
   /** The repo config the backend's layout is read from. */
   config: RepoConfig;
+  /** Launch target (`repo` or `workspace`) the backend's layout resolves against. */
+  target?: LaunchTarget;
 }
 
 /**
@@ -79,10 +83,13 @@ export interface GitBackEnd {
   /** The short doc the multi-repo prompt note links. */
   readonly docPath: string;
   /**
-   * The project's repos in the backend's layout, primary first. `repoRoot` is
-   * the primary checkout; `layoutPath` is repo-relative.
+   * The project's repos in the backend's layout, primary first. `target` is
+   * the launch target (`repo` or `workspace`); `layoutPath` is relative to it.
    */
-  resolveRepos(repoRoot: string, layoutPath: string): readonly GitBackEndRepo[];
+  resolveRepos(
+    target: LaunchTarget | string,
+    layoutPath: string,
+  ): readonly GitBackEndRepo[];
   /**
    * Attaches one worktree per repo to the task's already-created branches,
    * removing a stale directory at a tree path. Never picks a start point: a

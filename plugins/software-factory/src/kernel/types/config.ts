@@ -356,6 +356,22 @@ export interface RunConfig {
   };
 }
 
+/** Whether the factory launches from a git checkout (`repo`) or a workspace folder (`workspace`). */
+export type LaunchTargetKind = "repo" | "workspace";
+
+/**
+ * The resolved launch root and its `.factory` config directory. Everything
+ * reading `<root>/.factory` goes through this target rather than assuming the
+ * primary repo holds it.
+ */
+export interface LaunchTarget {
+  kind: LaunchTargetKind;
+  /** Repository checkout root in `repo` kind, or workspace directory in `workspace` kind. */
+  root: string;
+  /** Directory holding `repo.yaml`, `process.yaml`, `run.yaml` (and layout in workspace kind). */
+  configDir: string;
+}
+
 /** Absolute paths of the three layers, for findings that must name the file. */
 export interface ConfigFiles {
   repo: string;
@@ -428,6 +444,8 @@ export interface InfraHandlingState {
 
 /** Everything a boundary or flow step needs; built once by the launch. */
 export interface KernelRuntime {
+  /** Resolved launch target (`repo` or `workspace`); absent only on synthetic test runtimes. */
+  target?: LaunchTarget;
   paths: GoalPaths;
   configs: ConfigBundle;
   /** The manifest repo: its goal paths are `paths`, and it is `repos[0]` and `repoPaths[0]`. */

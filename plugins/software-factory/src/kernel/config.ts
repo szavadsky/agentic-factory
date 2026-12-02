@@ -15,9 +15,14 @@ export {
   runConfigSchema,
 } from "./config/run-schema.js";
 export {
+  asLaunchTarget,
   ConfigError,
   configFilePaths,
+  findLaunchRoot,
+  hasFactoryConfig,
   processFilePath,
+  repoTarget,
+  resolveLaunchTarget,
 } from "./config/load.js";
 export { resolveRepoManifest } from "./config/manifest.js";
 

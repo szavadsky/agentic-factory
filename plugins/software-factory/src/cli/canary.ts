@@ -9,9 +9,13 @@ import os from "node:os";
 import path from "node:path";
 import { logger } from "../core/logger.js";
 import type { Harness } from "../harness/types.js";
-import { loadConfigs, resolveRoots } from "../kernel/config.js";
+import {
+  loadConfigs,
+  resolveLaunchTarget,
+  resolveRoots,
+} from "../kernel/config.js";
 import type { HarnessFactoryContext } from "../kernel/launch.js";
-import type { ConfigBundle } from "../kernel/types.js";
+import type { ConfigBundle, LaunchTarget } from "../kernel/types.js";
 import type { CliDeps, ParsedArgs } from "./dispatch/types.js";
 import { createRealHarnesses } from "./harnesses.js";
 
@@ -57,10 +61,10 @@ function canaryBigger(parsed: ParsedArgs): boolean {
 function canaryContext(
   configs: ConfigBundle,
   sessionDir: string,
-  repoRoot: string,
+  target: LaunchTarget,
 ): HarnessFactoryContext {
   const run = configs.run;
-  const recordsRoot = resolveRoots(configs, repoRoot).recordsRoot;
+  const recordsRoot = resolveRoots(configs, target).recordsRoot;
   return {
     sessionDir,
     recordsRoot,
@@ -83,7 +87,7 @@ function canaryContext(
 async function canaryHarnesses(
   configs: ConfigBundle,
   deps: CliDeps,
-  repoRoot: string,
+  target: LaunchTarget,
 ): Promise<CanaryHarnessSet> {
   if (deps.harnesses) return { harnesses: deps.harnesses };
   const sessionDir = fs.mkdtempSync(
@@ -92,7 +96,7 @@ async function canaryHarnesses(
   try {
     const factory = deps.harnessFactory ?? createRealHarnesses;
     return {
-      harnesses: await factory(canaryContext(configs, sessionDir, repoRoot)),
+      harnesses: await factory(canaryContext(configs, sessionDir, target)),
       sessionDir,
     };
   } catch (err) {
@@ -140,18 +144,15 @@ export async function canaryCommand(
   deps: CliDeps,
 ): Promise<number> {
   const combination = canaryCombination(parsed);
-  const configs = loadConfigs(path.resolve(parsed.repo), {
+  const target = resolveLaunchTarget(parsed.repo);
+  const configs = loadConfigs(target, {
     runConfigPath: parsed.runConfig,
   });
   const bigger = canaryBigger(parsed);
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "factory-canary-"));
   let sessionDir: string | undefined;
   try {
-    const built = await canaryHarnesses(
-      configs,
-      deps,
-      path.resolve(parsed.repo),
-    );
+    const built = await canaryHarnesses(configs, deps, target);
     sessionDir = built.sessionDir;
     const harness = built.harnesses[combination.harnessId];
     if (!harness) {
