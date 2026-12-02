@@ -1,89 +1,16 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
-import { Repo } from "../../src/core/git/repo.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runPm } from "../../src/kernel/pm.js";
-import { loadPrompts } from "../../src/kernel/prompts.js";
-import { createFolderStore } from "../../src/kernel/store.js";
 import { renderTaskFile } from "../../src/kernel/tasks.js";
-import type {
-  GoalPaths,
-  KernelRuntime,
-  ProcessConfig,
-  RepoConfig,
-  RunConfig,
-} from "../../src/kernel/types.js";
+import type { KernelRuntime } from "../../src/kernel/types.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { outcome } from "./e2e-helpers.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
-import {
-  causeText,
-  TEST_ARCHITECTURE,
-  TEST_BOUNDARY,
-  task,
-} from "./helpers.js";
-
-function runtimeFor(fake: FakeHarness, root: string): KernelRuntime {
-  const process: ProcessConfig = {
-    taskTypes: {},
-    flows: {},
-    boundary: TEST_BOUNDARY,
-    architecture: TEST_ARCHITECTURE,
-    reminders: 1,
-  };
-  const repo: RepoConfig = {
-    baseBranch: "main",
-    artifactRoot: ".factory/artifacts",
-    setup: [],
-    gates: [],
-  };
-  const run: RunConfig = {
-    aliases: { pm: { harness: "fake", model: "fake-pm" } },
-    limits: {
-      iterations: 1,
-      planCheckRounds: 2,
-    },
-    sessions: { dir: "", keepRuns: 1, retention: "short" },
-    records: { dir: "" },
-  };
-  const paths: GoalPaths = {
-    repoRoot: root,
-    goalDir: path.join(root, "goal"),
-    goalCheckout: root,
-    integrationBranch: "factory/g",
-    worktreeRoot: root,
-    sessionsDir: path.join(root, "sessions"),
-    recordsRoot: path.join(root, "goal", "records"),
-    recordsDir: path.join(root, "goal", "records"),
-    artifacts: { backend: "folder", root },
-  };
-  const repoInstance = new Repo({ mainRoot: root, worktreeRoot: root });
-  return {
-    paths,
-    configs: { repo, process, run },
-    repo: repoInstance,
-    repos: [repoInstance],
-    repoPaths: [paths],
-    store: createFolderStore(path.join(root, "goal"), undefined, {}),
-    harnesses: new Map([["fake", fake]]),
-    prompts: loadPrompts(process, root, {}),
-    limits: {
-      flows: {},
-      iterations: 1,
-      planCheckRounds: 2,
-    },
-    exhaustedPools: new Map(),
-    // Hermetic prices: the test-local cache, never the network.
-    priceSource: {
-      cachePath: path.join(root, "price-cache.json"),
-      fetchModels: async () => {
-        throw new Error("price fetch disabled in tests");
-      },
-    },
-  };
-}
+import { causeText, task } from "./helpers.js";
+import { pmRuntimeFor } from "./pm-reconciliation-helpers.js";
 
 function scopedRuntime(): {
   root: string;
@@ -92,7 +19,7 @@ function scopedRuntime(): {
 } {
   const root = makeTmp("factory-pm-scopes-");
   const fake = withKernelRoleFallbacks(new FakeHarness({ id: "fake" }));
-  const runtime = runtimeFor(fake, root);
+  const runtime = pmRuntimeFor(fake, root);
   fs.mkdirSync(path.join(runtime.store.goalDir, "epics"), {
     recursive: true,
   });
