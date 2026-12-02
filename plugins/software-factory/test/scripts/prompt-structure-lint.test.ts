@@ -182,3 +182,103 @@ describe("architect and subarchitect shared body", () => {
     ]);
   });
 });
+
+describe("self-improve shared fragments", () => {
+  const TURN_OK = "## Rules\n\n- Fine.\n\n## This turn\n\n- plan: `{{a}}`\n";
+  const BIG = {
+    "assess-run": 10_000,
+    "codebase-review": 10_000,
+    "status-review": 10_000,
+  };
+
+  it("accepts roles that include the shared fragments and keep cuts cut", () => {
+    expect(
+      problems(
+        {
+          "assess-run": `{% include 'goal-directory' %}\n\nAssess.\n\n${TURN_OK}`,
+          "codebase-review": `{% include 'goal-directory' %}\n{% include 'review-output' %}\n\nCodebase.\n\n${TURN_OK}`,
+          "status-review": `{% include 'goal-directory' %}\n{% include 'review-output' %}\n\nStatus.\n\n${TURN_OK}`,
+        },
+        BIG,
+      ),
+    ).toEqual([]);
+  });
+
+  it("flags a missing goal-directory include and its repeated sentence", () => {
+    expect(
+      problems(
+        {
+          "assess-run": `You assess.\n\nThe goal directory is the directory holding the intent at X.\n\n${TURN_OK}`,
+        },
+        BIG,
+      ),
+    ).toEqual([
+      "prompt structure: assess-run does not include the shared goal-directory",
+      "prompt structure: assess-run repeats the shared goal-directory sentence instead of including goal-directory",
+    ]);
+  });
+
+  it("flags a missing review-output include and a repeated line", () => {
+    const found = problems(
+      {
+        "status-review": `{% include 'goal-directory' %}\n\n- With no findings, \`## Findings\` holds \`none\` and \`## Checked\` lists what held.\n\n${TURN_OK}`,
+      },
+      BIG,
+    );
+    expect(found[0]).toBe(
+      "prompt structure: status-review does not include the shared review-output",
+    );
+    expect(
+      found.some((problem) =>
+        problem.includes("repeats a shared review-output line"),
+      ),
+    ).toBe(true);
+  });
+
+  it("flags Rules restatements and the cut pack-render clause", () => {
+    const found = problems(
+      {
+        "assess-run": `{% include 'goal-directory' %}\n\nAssess.\n\n## Rules\n\n- no plan edits, no code change.\n\n## This turn\n\n- plan: \`{{a}}\`\nWrite the file; the script renders the pack from it after your turn.\n`,
+        "status-review": `{% include 'goal-directory' %}\n{% include 'review-output' %}\n\nStatus.\n\n## Rules\n\n- no verdict on the plan.\n\n## This turn\n\n- plan: \`{{b}}\`\n`,
+      },
+      BIG,
+    );
+    expect(found).toContain(
+      'prompt structure: assess-run Rules restates "no plan edits" already in its intro',
+    );
+    expect(found).toContain(
+      'prompt structure: assess-run Rules restates "no code change" already in its intro',
+    );
+    expect(found).toContain(
+      'prompt structure: status-review Rules restates "no verdict on the plan" already in its intro',
+    );
+    expect(found).toContain(
+      "prompt structure: assess-run repeats the cut pack-render clause",
+    );
+  });
+
+  it("ignores a Rules-matching phrase outside the Rules section", () => {
+    expect(
+      problems(
+        {
+          "assess-run": `{% include 'goal-directory' %}\n\nAn intro can say no plan edits are possible here.\n\n${TURN_OK}`,
+        },
+        BIG,
+      ),
+    ).toEqual([]);
+  });
+
+  it("ignores the turn block when comparing definitions", () => {
+    const turnLine =
+      "- plan: `{{plan_path}}` (read-only for you; the architect edits it)";
+    expect(
+      problems(
+        {
+          "assess-run": `{% include 'goal-directory' %}\n\nIntro about one thing here now.\n\n## This turn\n\n${turnLine}\n`,
+          "status-review": `{% include 'goal-directory' %}\n{% include 'review-output' %}\n\nIntro about another thing here.\n\n## This turn\n\n${turnLine}\n`,
+        },
+        BIG,
+      ),
+    ).toEqual([]);
+  });
+});

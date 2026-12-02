@@ -527,6 +527,10 @@ The architect's repair ask, named by the architect boundary step's `repairPrompt
 - `validate_cmd` — absolute `bun <build>/bin/factory.ts validate` for this launch; renderer default
 - `outcome_schema` — outcome examples from the kernel schema, narrowed to the fields this turn delivers; supplied by the repair ask
 
+## adversarial-reviewer.md
+
+The adversary clause the self-improve reviews include: the architect-level agent in the architect flow who plans and edits nothing.
+
 ## bootstrap-assignment.md
 
 The dispatch message passed to a bootstrapped agent slot by `bootstrap-dispatch`. Read directly from the repo override or package `prompts/` directory without LiquidJS because an operator checkout may have no `node_modules`.
@@ -605,6 +609,10 @@ The optional architect reminder rendered into `saga_reminder` when open task cou
 The standalone-task scope question rendered into `upscope_ask` for the last agent of a flow when no architect planned the task.
 
 - `front_pack` — path to the front's context pack carrying the predicted area and risks; empty when no front record classified this task
+
+## transcripts.md
+
+The transcript-sampling rule the assess-run and status-review prompts include: locate by path, sample, cite path and turn count.
 
 ## pack-plan-review.md
 

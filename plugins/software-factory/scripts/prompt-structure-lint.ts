@@ -1,12 +1,13 @@
 /**
  * Prompt structure lint: role heading order, one definition per rule, role
- * size ceilings and the architect/subarchitect shared body. It reads the
- * template sources, so it holds without a rendered prompt.
+ * size ceilings, the architect/subarchitect shared body and the self-improve
+ * shared fragments. It reads the template sources, so it holds without a
+ * rendered prompt.
  */
 
 import type { PromptFragment, PromptInventory } from "./prompt-inventory.js";
 
-const TURN_HEADING = "## This turn";
+export const TURN_HEADING = "## This turn";
 const INCLUDE = /\{%-?\s*include\s+['"]([^'"]+)['"][^%]*%\}/g;
 const SINGLE_DEFINITION_WORDS = 8;
 /** A repeated rule hides in a clause of two differently worded sentences. */
@@ -41,6 +42,9 @@ export const ROLE_BYTE_BUDGETS: Readonly<Record<string, number>> = {
   tester: 4000,
   subarchitect: 12882,
   "subarchitect-host": 2000,
+  "assess-run": 3987,
+  "codebase-review": 3433,
+  "status-review": 2934,
 };
 
 function fragmentsByName(
@@ -195,7 +199,10 @@ function normalizePart(part: string): string {
 /** Sentences and the clauses inside them, once per occurrence in the text. */
 function promptUnits(text: string): string[] {
   const units: string[] = [];
-  for (const line of promptLines(text)) {
+  // The turn block holds variables only; excluding it keeps the check
+  // aligned with the paragraph pass's turn exclusion.
+  const beforeTurn = text.split(TURN_HEADING)[0] ?? "";
+  for (const line of promptLines(beforeTurn)) {
     for (const sentence of line.split(/(?<=[.!?])\s+/)) {
       const own = new Set<string>();
       for (const part of [sentence, ...sentence.split(CLAUSE_BOUNDARY)]) {
@@ -263,6 +270,108 @@ function architectProblems(
   return problems;
 }
 
+/** The `## Rules` section of a self-improve role, without its heading. */
+function rulesSection(text: string): string {
+  const lines = text.split("\n");
+  const start = lines.findIndex((line) => line.startsWith("## Rules"));
+  if (start < 0) return "";
+  const rest = lines.slice(start + 1);
+  const end = rest.findIndex((line) => line.startsWith("## "));
+  return rest.slice(0, end < 0 ? undefined : end).join("\n");
+}
+
+const SELF_IMPROVE_ROLES = ["assess-run", "codebase-review", "status-review"];
+const SELF_IMPROVE_REVIEWS = ["codebase-review", "status-review"];
+const GOAL_DIRECTORY_SENTENCE =
+  "The goal directory is the directory holding the intent";
+const REVIEW_OUTPUT_LINES = [
+  "With no findings, `## Findings` holds `none`",
+  "Append to `{{pack_path}}` a `##",
+  "The architect answers every numbered finding",
+  "Write the review file and its pointer before you write the outcome",
+];
+const CUT_RULES_PHRASES = ["no plan edits", "no code change"];
+const CUT_PACK_RENDER_CLAUSE =
+  "the script renders the pack from it after your turn";
+
+/** A role's goal-directory include and the sentence it replaces. */
+function goalDirectoryProblems(
+  role: string,
+  fragment: PromptFragment,
+): string[] {
+  const problems: string[] = [];
+  if (!fragment.includes.includes("goal-directory")) {
+    problems.push(`${role} does not include the shared goal-directory`);
+  }
+  if (fragment.text.includes(GOAL_DIRECTORY_SENTENCE)) {
+    problems.push(
+      `${role} repeats the shared goal-directory sentence instead of including goal-directory`,
+    );
+  }
+  return problems;
+}
+
+/** The cut Rules restatements of one role: phrases its intro already states. */
+function cutRulesProblems(role: string, rules: string): string[] {
+  const phrases =
+    role === "assess-run"
+      ? CUT_RULES_PHRASES
+      : [...CUT_RULES_PHRASES, "no verdict on the plan"];
+  return phrases
+    .filter((phrase) => rules.includes(phrase))
+    .map((phrase) => `${role} Rules restates "${phrase}" already in its intro`);
+}
+
+/** A review's review-output include and the four lines it replaces. */
+function reviewOutputProblems(
+  role: string,
+  fragment: PromptFragment,
+): string[] {
+  const problems: string[] = [];
+  if (!fragment.includes.includes("review-output")) {
+    problems.push(`${role} does not include the shared review-output`);
+  }
+  for (const line of REVIEW_OUTPUT_LINES) {
+    if (fragment.text.includes(line)) {
+      problems.push(
+        `${role} repeats a shared review-output line instead of including review-output: ${line}`,
+      );
+    }
+  }
+  return problems;
+}
+
+/**
+ * The self-improve dedup holds through its shared fragments: the three roles
+ * include `goal-directory` instead of repeating its sentence, both reviews
+ * include `review-output` instead of repeating its four lines, and the cut
+ * Rules restatements and pack-render clause stay cut. Direct includes, not
+ * reachable ones: the shared fragments live in the factory prompts dir, which
+ * a sibling-only inventory does not carry.
+ */
+function selfImproveProblems(byName: Map<string, PromptFragment>): string[] {
+  const problems: string[] = [];
+  for (const role of SELF_IMPROVE_ROLES) {
+    const fragment = byName.get(role);
+    if (fragment === undefined) continue;
+    problems.push(
+      ...goalDirectoryProblems(role, fragment),
+      ...cutRulesProblems(role, rulesSection(fragment.text)),
+    );
+  }
+  for (const role of SELF_IMPROVE_REVIEWS) {
+    const fragment = byName.get(role);
+    if (fragment === undefined) continue;
+    problems.push(...reviewOutputProblems(role, fragment));
+  }
+  if (
+    byName.get("assess-run")?.text.includes(CUT_PACK_RENDER_CLAUSE) === true
+  ) {
+    problems.push("assess-run repeats the cut pack-render clause");
+  }
+  return problems;
+}
+
 /** Every structure problem across the inventory, one line each. */
 export function structureProblems(
   inventory: PromptInventory,
@@ -282,6 +391,7 @@ export function structureProblems(
   problems.push(
     ...singleDefinitionProblems(inventory),
     ...architectProblems(byName, inventory),
+    ...selfImproveProblems(byName),
   );
   return problems.map((problem) => `prompt structure: ${problem}`);
 }

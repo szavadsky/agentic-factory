@@ -4,6 +4,13 @@ import type { PromptVariablesPage } from "./types.js";
 
 export const FRAGMENT_PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
   {
+    file: "adversarial-reviewer.md",
+    prompt: "adversarial-reviewer",
+    intro:
+      "The adversary clause the self-improve reviews include: the architect-level agent in the architect flow who plans and edits nothing.",
+    variables: {},
+  },
+  {
     file: "bootstrap-assignment.md",
     prompt: "bootstrap-assignment",
     intro:
@@ -125,6 +132,13 @@ export const FRAGMENT_PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
       front_pack:
         "path to the front's context pack carrying the predicted area and risks; empty when no front record classified this task",
     },
+  },
+  {
+    file: "transcripts.md",
+    prompt: "transcripts",
+    intro:
+      "The transcript-sampling rule the assess-run and status-review prompts include: locate by path, sample, cite path and turn count.",
+    variables: {},
   },
   {
     file: "pack-plan-review.md",
