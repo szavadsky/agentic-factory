@@ -3,11 +3,11 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { dispatch } from "../../src/cli/dispatch.js";
+import { loadConfigs } from "../../src/kernel/config/run.js";
 import {
   resolveGoalPaths,
   resolveLaunchTarget,
 } from "../../src/kernel/config.js";
-import { loadConfigs } from "../../src/kernel/config/run.js";
 import { quotaPoolsPath } from "../../src/kernel/quota-pools.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { resolveRotationList } from "../../src/kernel/rotation-list.js";
@@ -225,7 +225,7 @@ function registerHelpAndStubTests(): void {
   });
 
   it("exits non-zero with 'not implemented' on unbuilt subcommands and rejects unknown ones", async () => {
-    for (const sub of ["propose", "render", "fixture"]) {
+    for (const sub of ["propose", "render"]) {
       const res = await captureDispatch(["rotate", sub]);
       expect(res.code).toBe(1);
       expect(res.err).toContain("not implemented");

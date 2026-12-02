@@ -669,9 +669,13 @@ rotation entry block to --journal.`,
         name: "fixture",
         summary: "Create or update a dogfeeding repo fixture",
         positionals: "multirepo",
-        options: [{ option: dir, value: "<path>", required: true }],
+        options: [
+          { option: dir, value: "<path>", required: true },
+          { option: repo, value: "<r>" },
+        ],
         description: `Creates or fast-forwards the external multirepo umbrella fixture under
---dir.`,
+--dir: a clone of --repo's main plus two dummy repos and a repo-xml layout.
+A --dir inside a git worktree is refused. See docs/multirepo/dogfeed-fixture.md.`,
       },
     ],
     description: `Operator tooling for dogfeeding config rotation: lists dimensions and current

@@ -1,6 +1,7 @@
 /** `factory rotate`: list rotation dimensions, record yardsticks and dispatch subcommands. */
 
 import { logger } from "../../core/logger.js";
+import { ensureMultirepoFixture } from "../../kernel/rotation-fixture.js";
 import {
   renderRotationList,
   resolveRotationList,
@@ -11,7 +12,7 @@ import {
 } from "../../kernel/rotation-record.js";
 import type { CliDeps, ParsedArgs } from "../dispatch/types.js";
 
-const UNIMPLEMENTED_SUBCOMMANDS = new Set(["propose", "render", "fixture"]);
+const UNIMPLEMENTED_SUBCOMMANDS = new Set(["propose", "render"]);
 
 async function rotateList(parsed: ParsedArgs, deps: CliDeps): Promise<number> {
   if (parsed.extra && parsed.extra.length > 0) {
@@ -65,7 +66,30 @@ async function rotateRecord(
   return 0;
 }
 
-/** Handles `factory rotate <sub>`: `list` and `record` are live; remaining subcommands report not implemented. */
+async function rotateFixture(parsed: ParsedArgs): Promise<number> {
+  const [which, ...rest] = parsed.extra ?? [];
+  if (which !== "multirepo") {
+    throw new Error("rotate fixture requires the fixture name: multirepo");
+  }
+  if (rest.length > 0) {
+    throw new Error(
+      `unexpected positional argument "${rest[0]}" for rotate fixture`,
+    );
+  }
+  if (!parsed.dir) throw new Error("rotate fixture requires --dir <path>");
+  const report = await ensureMultirepoFixture({
+    dir: parsed.dir,
+    selfRepo: parsed.repo,
+  });
+  logger.info(
+    report.changes.length === 0
+      ? `fixture ${report.dir} is up to date`
+      : report.changes.join("\n"),
+  );
+  return 0;
+}
+
+/** Handles `factory rotate <sub>`: `list`, `record` and `fixture` are live; remaining subcommands report not implemented. */
 export async function rotateCommand(
   parsed: ParsedArgs,
   deps: CliDeps,
@@ -78,6 +102,7 @@ export async function rotateCommand(
   }
   if (sub === "list") return await rotateList(parsed, deps);
   if (sub === "record") return await rotateRecord(parsed, deps);
+  if (sub === "fixture") return await rotateFixture(parsed);
   if (UNIMPLEMENTED_SUBCOMMANDS.has(sub)) {
     throw new Error(`rotate ${sub}: not implemented`);
   }

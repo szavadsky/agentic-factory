@@ -72,3 +72,9 @@ export interface RotationRecordResult {
   previous?: RotationEntry;
   journalPath: string;
 }
+
+export interface MultirepoFixtureReport {
+  dir: string;
+  /** What this run wrote or moved, one line each; empty when nothing changed. */
+  changes: string[];
+}
