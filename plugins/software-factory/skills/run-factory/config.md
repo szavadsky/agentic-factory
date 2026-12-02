@@ -97,22 +97,27 @@ parkRoutes:                                    # optional; the PM stall turn's p
 - `gitBackEnd` selects the project layout by backend name. Absent or `git` is
   the single repository the config was loaded from. `{ name: repo-xml, layout:
   <repo-relative path> }` reads a repo XML file (the `manifest`/`remote`/
-  `default`/`project` subset); projects are checkouts beside the manifest
-  repo; the manifest repo's goal checkout is on `factory/<goal>`, goal setup
+  `default`/`project` subset) in a workspace launch — the factory points at
+  the workspace root, a plain folder or a git folder (a repo whose only
+  commit tracks the factory config and layout) — and projects are checkouts
+  under that workspace root (nested `a/b/app` allowed; default `path` is the
+  `name`). The primary repo's goal checkout is on `factory/<goal>`, goal setup
   gives every other project the same-named ref too (cut from that project's
   current checkout, and recut on relaunch if it was deleted), and landing
-  advances that ref in each changed project, while default folder artifacts
-  live outside every checkout at `<worktreeRoot>/artifacts` (beside
-  `.records` and `.sessions`). The manifest repo must list itself as a
-  project.
-  A task gets one worktree per project under
-  `<worktreeRoot>/<goal>-tasks/<slug>/`, each project's worktree named by its
-  repository id, and its gates run once in that combined parent. Prompts name
-  every project's worktree, and containment refuses a change outside them.
-  Pre-flight checks every project's roots and base branch, and its base gates
-  run once per project against that project's `factory/<goal>` branch. A
-  one-project layout keeps the single worktree and today's prompt, unchanged.
-  Elements and attributes outside the subset are config errors.
+  advances that ref in each changed project; goal artifacts, sessions and
+  records live under `<worktreeRoot>` (`artifacts/<goal>`, `.records`,
+  `.sessions`), outside every checkout. `primary="true"` (one project at
+  most) names the primary, default the first project. A task gets one
+  worktree per project under `<worktreeRoot>/<goal>-tasks/<slug>/`, mirrored
+  to each project's workspace-relative path, and its gates run once in that
+  combined parent. Prompts name every project's worktree, and containment
+  refuses a change outside them. Pre-flight checks every project's roots and
+  base branch, and its base gates run once per project against that project's
+  `factory/<goal>` branch. A one-project layout keeps the single worktree and
+  today's prompt, unchanged. Elements and attributes outside the subset are
+  config errors. (Compatibility: launching from the manifest repo itself
+  still works — the manifest must list that repo as a project, it is the
+  primary, and `primary="true"` on any other project is a config error.)
 - `artifacts` selects the store by backend name, not by path:
 
   ```yaml
