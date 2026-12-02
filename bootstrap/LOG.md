@@ -1202,3 +1202,9 @@ Landing: factory/multirepo (7308a20a) into factory-v3 clean. Gates: 3284 tests 0
 Run: pin e0c07f007e99, self-parallel.yaml. 2.3h. Merged 4: mr-retire-grove (owner backend-selection steer — DIY-only), mr-workspace-mirror-tree, mr-workspace-git-umbrella, mr-config-howto-final. Cancelled 2 (grove-dependent: tree-layout, howto-refresh). 0 pending / 0 parks / 1 open debt; goal still in-progress (done-check next). Legs (22 agent turns): go-deepseek 5, ember 3 (implementer), opus 3, agy/hydrogen 2 (both r1 single-shot), sonnet 2, cmdc-deepseek 2 (reviewer), go-muse 3, @altslow→qwen4-max 1. Agy served 2 of 3 parallel r1 turns; seq 300 infra on agy+sonnet, ember served.
 
 Landing: factory/multirepo (c69e250a) into factory-v3 clean. Gates: 3271 tests 0 fail (577s; down from 3284 — grove tests retired), typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main).
+
+## 2026-12-02 — multirepo DONE (goal-met, iteration 9)
+
+Run: pin 95905e26a12c, self-parallel.yaml. 26m. No merges — done-check only (4 agent turns: opus architect + 3 go-deepseek). Architect verified at head: 26 tasks terminal (22 merged, 2 finished, 2 cancelled), grove retired (only retire error + compat note remain), mirror tree + git umbrella covered, configuring.md rewritten and reviewed. 0 pending / 0 parks / 1 stale-listing debt auto-closed. Goal total: i2–i8, 22 merges, 2 analyses finished, 2 cancels, 0 parks across the goal.
+
+Landing: DONE journal only (no code delta since i8). Bootstrap route (feature branch → local main → upstream main). Next: goal-dogfeed-rotation.
