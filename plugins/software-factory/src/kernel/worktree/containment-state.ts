@@ -129,11 +129,17 @@ export function outsideWorktreesState(
   combined: string,
   worktrees: readonly string[],
 ): Map<string, string> {
-  return artifactState(
-    combined,
-    new Set(worktrees.map((worktree) => path.basename(worktree))),
-    true,
+  // Exclude each worktree by its path relative to the combined parent,
+  // so a nested worktree (`a/b/app`) is skipped whole, not just a direct
+  // child whose basename matches.
+  const ignored = new Set(
+    worktrees
+      .map((worktree) =>
+        path.relative(combined, worktree).split(path.sep).join("/"),
+      )
+      .filter((rel) => rel !== "" && !rel.startsWith("../") && rel !== ".."),
   );
+  return artifactState(combined, ignored, true);
 }
 
 /**

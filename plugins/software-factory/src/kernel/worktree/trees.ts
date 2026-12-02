@@ -78,7 +78,11 @@ export async function taskRepoWorktrees(
         ? primaryWorktree
         : (backendRepo?.path ??
           repoTaskWorktreePath(
-            { paths: runtime.paths, repoPaths },
+            {
+              paths: runtime.paths,
+              repoPaths,
+              ...(runtime.target ? { target: runtime.target } : {}),
+            },
             slug,
             paths,
           ));

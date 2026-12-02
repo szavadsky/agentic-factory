@@ -52,6 +52,8 @@ export const GOAL = "demo";
 export interface BackendFixture {
   spec: LayoutSpec;
   root: string;
+  /** The directory the factory launches from: the primary repo, or a workspace. */
+  launchDir?: string;
   projects: TmpRepo[];
   app: TmpRepo;
   probe: ReturnType<typeof makeProbe>;
@@ -140,7 +142,7 @@ export async function withPreparedRuntime<T>(
   fn: (runtime: KernelRuntime) => Promise<T>,
 ): Promise<T> {
   const prepared = await prepareLaunch({
-    repo: fixture.app.dir,
+    repo: fixture.launchDir ?? fixture.app.dir,
     goal: GOAL,
     harnesses: { fake: fixture.harness },
     priceSource: testPriceSource(fixture.app.dir),

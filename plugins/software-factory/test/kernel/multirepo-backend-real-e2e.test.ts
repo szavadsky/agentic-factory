@@ -11,14 +11,16 @@ import { refMove } from "../../src/kernel/integrate/merge.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { recoverLaunch } from "../../src/kernel/recovery.js";
 import type { TaskFile } from "../../src/kernel/types.js";
+import { taskTreeSeam } from "../../src/kernel/worktree/backend.js";
 import {
+  containmentSnapshot,
+  containmentViolation,
   ensureTaskWorktree,
   mergeScratchRoot,
   resetMergeScratch,
   taskBranchName,
   taskWorktreesRoot,
 } from "../../src/kernel/worktree.js";
-import { taskTreeSeam } from "../../src/kernel/worktree/backend.js";
 import { outcome } from "./e2e-helpers.js";
 import { task } from "./helpers.js";
 import {
@@ -41,6 +43,10 @@ import {
   seedApprovedReview,
   taskStateOf,
 } from "./multirepo-landing-helpers.js";
+import {
+  buildNestedWorkspaceFixture,
+  verifyNestedWorkspace,
+} from "./multirepo-nested-workspace-helpers.js";
 
 /** Phase 3: task-tree create, list, and crash leftovers sweep. */
 async function verifyTaskTreesAndCrashSweep(
@@ -414,4 +420,15 @@ describe("real backend end-to-end across git and repo-xml", () => {
     },
     180_000,
   );
+});
+
+describe("nested workspace layout in repo-xml task trees", () => {
+  it("mirrors a nested primary beside a sibling, lands through a workspace-relative gate and attributes containment", async () => {
+    const fixture = buildNestedWorkspaceFixture();
+    try {
+      await verifyNestedWorkspace(fixture);
+    } finally {
+      cleanupFixture(fixture);
+    }
+  }, 180_000);
 });

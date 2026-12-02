@@ -30,7 +30,7 @@ import { sweepWorktrees } from "./sweep.js";
 import type { MergeAttempt } from "./types.js";
 
 type RepoSetRuntime = Pick<KernelRuntime, "paths"> &
-  Partial<Pick<KernelRuntime, "repo" | "repos" | "repoPaths">> & {
+  Partial<Pick<KernelRuntime, "repo" | "repos" | "repoPaths" | "target">> & {
     repo: Repo;
   };
 
