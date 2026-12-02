@@ -413,8 +413,7 @@ flowchart TD
     - a task gets one worktree per repo, or one copy-on-write copy of the whole tree where the OS supports it (reflink, overlayfs/bwrap overlay);
     - gates run on the combined tree;
     - a task lands in every repo it changed or in none (merge all, gate, then advance all refs; roll back on failure);
-    - If multirepo mode is selected, a "backend native" config of layout is referenced in config
-    - Choose a suitable cli backend that enables all operations needed for factory atomically. Examples - not limiting (research, PoC, install locally, select) https://github.com/wazootech/workspace-cli  https://github.com/nicksenap/grove https://github.com/gileze33/multree select based both on funtionality, easiness of our implementation, level of maintaince/reputation. DIY is option (at the end of the day, we have few operations), but a good third party library is always better then DIY
+    - If multirepo mode is selected, the layout is described in repo xml format referenced in config
     - [[MultiRepoProjectsIfPrompt]]  In multirepo mode (if based on config in template prompt creation) relevant agents (developers, architects, stewards, PM, no research/PoC) get in theier prompt "cwd is multirepo checkout supported by XYZ backend see <link to short md> for details"
 
 ### Sandbox and OS
@@ -422,6 +421,7 @@ flowchart TD
 - [[ProcessSandbox]] The sandbox is one predefined process-level wrapper for the whole run (e.g. bwrap, sandbox-runtime), shipped as config. A configured sandbox must be present on the machine. Configurations with and without sandbox are both tested. bwrap is used during bootstrap.
     - Per-flow or per-agent overrides only on evidence: each harness may need extra ro/rw folders configured separately, which is not trivial.
 - [[MultiOS]] Linux and macOS are supported; Windows through WSL. OS-specific calls (process tree and liveness, sandbox wrapper, shell) live behind one small interface with one implementation per OS; nothing else checks the platform. The suite runs on Linux with and without bwrap, and on macOS (sandbox-exec / sandbox-runtime) when a Mac is available.
+- [[ProcessSeamCleanup]] After each process seam (harness turn, gate or test run), the kernel cleans up remaining processes it started — no strays accumulate across turns or launches.
 
 ### Orchestration artifacts
 
