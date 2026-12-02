@@ -32,6 +32,7 @@ import type { ConfigBundle, LaunchTarget, SlowFastMode } from "./types.js";
 export {
   deepEqual,
   exhaustedQuotaValue,
+  findLastRecordedSlowFastMode,
   isRecordObject,
   isSlowFastDimension,
   matchesFragment,

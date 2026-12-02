@@ -5,16 +5,26 @@ import path from "node:path";
 import yaml from "yaml";
 import { expandHome } from "../../core/env.js";
 import { deepMerge } from "../../kernel/config/load.js";
-import { loadRunConfig, runConfigSchema } from "../../kernel/config.js";
+import {
+  loadConfigs,
+  loadRunConfig,
+  resolveLaunchTarget,
+  runConfigSchema,
+} from "../../kernel/config.js";
 import { issueText } from "../../kernel/findings.js";
 import { minimalRunDiff } from "../../kernel/rotation-diff.js";
-import { isSlowFastDimension } from "../../kernel/rotation-list.js";
+import {
+  findLastRecordedSlowFastMode,
+  isSlowFastDimension,
+} from "../../kernel/rotation-list.js";
 import { selectRotation } from "../../kernel/rotation-propose.js";
 import type {
   RotationRenderOptions,
   RotationRenderResult,
   RotationSelection,
 } from "../../kernel/rotation-types.js";
+import { resolveSlowFastMode } from "../../kernel/slow-fast-mode.js";
+import type { RunConfig } from "../../kernel/types.js";
 import { validateFile } from "./validate.js";
 
 /** The root of a run config's `extends` chain: the file the child extends. */
@@ -31,31 +41,44 @@ function baseRunConfig(file: string): string {
 }
 
 /**
- * Fragments that hold every other dimension at its current value. Only the
- * slow/fast gate needs one: its current can come from the kernel's own
- * rotation, so it is pinned to a scalar unless the policy delegates it.
+ * Fragments that hold every other dimension at its current value. Only a
+ * list-configured slow/fast gate needs one: without a scalar pin, the kernel
+ * rotates it on the same launch unless the policy delegates it with `kernel`.
  */
-function pinFragments(selection: RotationSelection): Record<string, unknown>[] {
-  const pins: Record<string, unknown>[] = [];
-  for (const dim of selection.policy.dimensions) {
-    if (dim.id === selection.dimension.id || dim.layer !== "run") continue;
-    if (dim.hold === "kernel" || !isSlowFastDimension(dim)) continue;
-    const current = selection.report.dimensions.find(
-      (state) => state.id === dim.id,
-    )?.current;
-    const fragment = dim.values.find(
-      (value) => value.name === current,
-    )?.fragment;
-    if (fragment) pins.push(fragment);
+async function pinFragments(
+  selection: RotationSelection,
+  current: RunConfig,
+  opts: RotationRenderOptions,
+): Promise<Record<string, unknown>[]> {
+  if (
+    selection.policy.dimensions.some(
+      (dim) => isSlowFastDimension(dim) && dim.hold === "kernel",
+    )
+  ) {
+    return [];
   }
-  return pins;
+  if (
+    selection.dimension.layer === "run" &&
+    isSlowFastDimension(selection.dimension)
+  ) {
+    return [];
+  }
+  if (!Array.isArray(current.slowFastGate?.mode)) return [];
+  const target = resolveLaunchTarget(opts.repo ?? process.cwd());
+  const configs = loadConfigs(target, {
+    runConfigPath: path.resolve(opts.runConfigPath),
+  });
+  const lastMode = await findLastRecordedSlowFastMode(configs, target);
+  const mode = lastMode ?? resolveSlowFastMode(current);
+  return [{ slowFastGate: { mode } }];
 }
 
-function buildTarget(
+async function buildTarget(
   selection: RotationSelection,
-  current: unknown,
-): Record<string, unknown> {
-  const fragments = [...pinFragments(selection)];
+  current: RunConfig,
+  opts: RotationRenderOptions,
+): Promise<Record<string, unknown>> {
+  const fragments = await pinFragments(selection, current, opts);
   if (selection.dimension.layer === "run" && selection.value.fragment) {
     fragments.push(selection.value.fragment);
   }
@@ -85,7 +108,11 @@ export async function renderRotation(
     throw new Error(`--out must not overwrite the base run config: ${outPath}`);
   }
   const selection = await selectRotation(opts);
-  const target = buildTarget(selection, loadRunConfig(opts.runConfigPath));
+  const target = await buildTarget(
+    selection,
+    loadRunConfig(opts.runConfigPath),
+    opts,
+  );
   const diff = minimalRunDiff(loadRunConfig(basePath), target);
 
   const relative = path.relative(path.dirname(outPath), basePath);

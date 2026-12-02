@@ -21,6 +21,7 @@ import { poolExhausted } from "./quota-pools.js";
 import type { PoolResets } from "./quota-pools-types.js";
 import type { RotationDimensionState } from "./rotation-types.js";
 import { SLOW_FAST_MODE_STEP } from "./slow-fast.js";
+import { slowFastModeSchema } from "./slow-fast-mode.js";
 import { createFolderStore } from "./store.js";
 import type {
   ConfigBundle,
@@ -112,7 +113,10 @@ function lastSlowFastRecord(
 ): StepRecord | undefined {
   for (let i = records.length - 1; i >= 0; i--) {
     const record = records[i];
-    if (record?.step === SLOW_FAST_MODE_STEP && record.slowFastMode) {
+    if (
+      record?.step === SLOW_FAST_MODE_STEP &&
+      record.slowFastMode !== undefined
+    ) {
       return record;
     }
   }
@@ -151,7 +155,14 @@ export async function findLastRecordedSlowFastMode(
       latest = candidate;
     }
   }
-  return latest?.slowFastMode;
+  if (latest === undefined) return undefined;
+  const parsed = slowFastModeSchema.safeParse(latest.slowFastMode);
+  if (!parsed.success) {
+    throw new Error(
+      `invalid recorded slowFastMode ${JSON.stringify(latest.slowFastMode)} (expected ${slowFastModeSchema.options.join(", ")})`,
+    );
+  }
+  return parsed.data;
 }
 
 function isQuotaDimension(dim: RotationDimension): boolean {
