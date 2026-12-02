@@ -147,6 +147,49 @@ describe("multi-repo prompts", () => {
   }, 60_000);
 });
 
+describe("multi-repo prompts over a grove task tree", () => {
+  it("names the tree's own paths, not the repo-xml fallback", async () => {
+    const workspace = makeWorkspace(2, [
+      { id: "readme", command: "test -f README.md" },
+    ]);
+    try {
+      const runtime = await makeRepoSetRuntime(
+        workspace.projects[0]!,
+        workspace.goal,
+      );
+      const file = task("alpha");
+      const fallback = runtime.repoPaths.map((paths) =>
+        repoTaskWorktreePath(runtime, file.slug, paths),
+      );
+      const groveRoot = path.join(makeTmp("grove-workspace-"), "alpha");
+      const grove = runtime.repoPaths.map((paths) => ({
+        repoRoot: paths.repoRoot,
+        path: path.join(groveRoot, path.basename(paths.repoRoot)),
+      }));
+      const flow = runtime.configs.process.flows[file.flow]!;
+      const vars = promptVars(
+        runtime,
+        file,
+        groveRoot,
+        [],
+        1,
+        flow,
+        undefined,
+        "implement",
+        grove,
+      );
+      for (const [index, repo] of grove.entries()) {
+        expect(vars.worktrees).toContain(
+          `\`${repositoryId(repo.repoRoot)}\`: \`${repo.path}\``,
+        );
+        expect(vars.worktrees).not.toContain(fallback[index]!);
+      }
+    } finally {
+      cleanupWorkspace(workspace);
+    }
+  }, 60_000);
+});
+
 describe("multi-repo containment", () => {
   it("allows every repo's worktree and refuses a combined-parent write or a branch switch", async () => {
     const workspace = makeWorkspace(2, [

@@ -483,6 +483,8 @@
         "test/kernel/merge-first-dispatch.test.ts",
         "test/kernel/merge-gate-retry.test.ts",
         "test/kernel/metrics.test.ts",
+        "test/kernel/multirepo-goal-refs.test.ts",
+        "test/kernel/multirepo-sibling-sync.test.ts",
         "test/kernel/multirepo-grove.test.ts",
         "test/kernel/multirepo-landing-crash.test.ts",
         "test/kernel/multirepo-landing.test.ts",
