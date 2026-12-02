@@ -323,12 +323,14 @@ async function steerCommand(parsed: ParsedArgs): Promise<number> {
 }
 
 async function validateCommand(parsed: ParsedArgs): Promise<number> {
-  const file = parsed.file ?? parsed.runConfig;
-  if (!file) throw new Error("validate requires a file path or --run-config");
+  const file = parsed.file ?? parsed.runConfig ?? parsed.policy;
+  if (!file)
+    throw new Error("validate requires a file path, --run-config or --policy");
   const result = await validateFile(file, {
     step: parsed.step,
     repo: parsed.repo,
     runConfig: parsed.runConfig,
+    policy: parsed.policy,
   });
   for (const finding of result.findings) logger.error(finding);
   if (result.findings.length > 0) return 1;

@@ -149,6 +149,17 @@ const runConfig: ValueOptionSpec = {
   },
 };
 
+const policy: ValueOptionSpec = {
+  type: "string",
+  flag: "--policy",
+  value: "<path>",
+  description: "Rotation policy file",
+  apply: (result, value) => {
+    if (!value) throw new Error("--policy requires a path");
+    result.policy = value;
+  },
+};
+
 const pinGateOverride: ValueOptionSpec = {
   type: "string",
   flag: "--pin-gate-override",
@@ -321,6 +332,7 @@ export const OPTIONS: readonly OptionSpec[] = [
   stopFile,
   iteration,
   runConfig,
+  policy,
   pinGateOverride,
   intent,
   step,
@@ -483,21 +495,24 @@ at the next iteration boundary and answers in mailbox/outbox. A leading
       { option: repo },
       { option: step },
       { option: runConfig, value: "<file>" },
+      { option: policy, value: "<file>" },
     ],
     positionals: "[<file>]",
     description: `Validates one schema-enforced file with the same validators as the
 schema-validation gate: tasks/*.md (with its directory's dependency graph and
 flow existence against the merged process config), class.yaml, outcome.yaml,
-mailbox/holds/*.yaml, repo.yaml, run.yaml, process.yaml and infra.yaml. A repo,
-process or run file also gets the non-model pre-flight checks — required
-aliases and chains, unregistered alias, fallback harnesses, quota pools, task
-types and trivial-flow follow-ups, portability edges, configured executables,
-writable roots outside the repo — without launching a harness or probing a
-model. --run-config <file> names a run config explicitly, including a file not
-named run.yaml, and is the validated file when no positional file is given.
---step names the flow step an outcome is given for and overrides the step in
-the sibling started.yaml; a standalone outcome without either gets
-step-independent checks only. Exit: 0 valid, 1 invalid or unknown kind.`,
+mailbox/holds/*.yaml, repo.yaml, run.yaml, process.yaml, infra.yaml,
+policy.yaml and rotation-policy.yaml. A repo, process or run file also gets the
+non-model pre-flight checks — required aliases and chains, unregistered alias,
+fallback harnesses, quota pools, task types and trivial-flow follow-ups,
+portability edges, configured executables, writable roots outside the repo —
+without launching a harness or probing a model. --run-config <file> names a run
+config explicitly, including a file not named run.yaml, and is the validated
+file when no positional file is given; --policy <file> does the same for a
+rotation policy. --step names the flow step an outcome is given for and
+overrides the step in the sibling started.yaml; a standalone outcome without
+either gets step-independent checks only. Exit: 0 valid, 1 invalid or unknown
+kind.`,
   },
   {
     name: "schemas",

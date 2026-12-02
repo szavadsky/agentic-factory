@@ -31,6 +31,7 @@
         "test/cli/validate-factory.test.ts",
         "test/cli/validate-non-model.test.ts",
         "test/cli/validate-records-layout.test.ts",
+        "test/cli/validate-rotation-policy.test.ts",
         "test/cli/validate-run-config.test.ts",
         "test/cli/validate.test.ts",
         "test/cli/variables.test.ts",

@@ -21,6 +21,8 @@ export interface ParsedArgs {
   /** `factory records --iteration <n>`: one iteration only. */
   iteration?: number;
   runConfig?: string;
+  /** Rotation policy file (`factory validate --policy <file>`). */
+  policy?: string;
   pinGateOverride?: string;
   intent?: string;
   file?: string;

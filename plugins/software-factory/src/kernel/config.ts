@@ -15,6 +15,11 @@ export {
   runConfigSchema,
 } from "./config/run-schema.js";
 export {
+  ROTATION_HOLDS,
+  ROTATION_LAYERS,
+  rotationPolicySchema,
+} from "./config/rotation-policy-schema.js";
+export {
   asLaunchTarget,
   ConfigError,
   configFilePaths,

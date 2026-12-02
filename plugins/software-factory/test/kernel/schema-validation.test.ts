@@ -467,4 +467,30 @@ function registerTreeUnderTestPart2(): void {
     expect(result.code).toBe(1);
     expect(result.output).toContain(path.join(tree, "ops", "current.yaml"));
   });
+
+  it("validates the tree's rotation-policy.yaml when present", async () => {
+    const policyRel = "plugins/self-improve/config/rotation-policy.yaml";
+    const policyPath = path.join(tree, policyRel);
+    freshTwoRoots({
+      treeMutate: () =>
+        writeInto(
+          tree,
+          policyRel,
+          "dimensions:\n  - { id: d1, slug: S1, layer: launch, location: --repo, hold: rotate, values: [{ name: a }] }\norder: [d1]\nrelativeCost: { impl: 1 }\n",
+        ),
+    });
+    try {
+      expect((await twoRootRun()).code).toBe(0);
+      writeInto(
+        tree,
+        policyRel,
+        "dimensions: []\norder: [ghost]\nrelativeCost: {}\n",
+      );
+      const bad = await twoRootRun();
+      expect(bad.code).toBe(1);
+      expect(bad.output).toContain(policyPath);
+    } finally {
+      fs.rmSync(path.join(tree, "plugins"), { recursive: true, force: true });
+    }
+  });
 }
