@@ -11,24 +11,30 @@ import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { DEFAULT_RUN_YAML, outcome } from "./e2e-helpers.js";
 import { scriptKernelRoleFallbacks } from "./fake-defaults.js";
-import { assertGroveAvailable } from "./multirepo-landing-helpers.js";
 import { cleanupFlowRepo } from "./s2-helpers.js";
 
 export interface LaunchShapeCase {
   label: string;
   kind: "workspace" | "repo";
-  backend: "repo-xml" | "grove";
+  backend: "repo-xml";
+  gitUmbrella?: boolean;
 }
 
 export const LAUNCH_CASES: readonly LaunchShapeCase[] = [
   { label: "workspace repo-xml", kind: "workspace", backend: "repo-xml" },
-  { label: "workspace grove", kind: "workspace", backend: "grove" },
+  {
+    label: "git umbrella workspace repo-xml",
+    kind: "workspace",
+    backend: "repo-xml",
+    gitUmbrella: true,
+  },
   { label: "manifest repo repo-xml", kind: "repo", backend: "repo-xml" },
 ];
 
 export interface WorkspaceFixture {
   baseDir: string;
   launchDir: string;
+  umbrella?: TmpRepo;
   app: TmpRepo;
   lib: TmpRepo;
   sessionsDir: string;
@@ -38,49 +44,36 @@ export interface WorkspaceFixture {
 export function writeLayoutFiles(
   targetDir: string,
   layoutRel: string,
-  backend: "repo-xml" | "grove",
-  kind: "workspace" | "repo",
+  _backend: "repo-xml",
+  _kind: "workspace" | "repo",
   repoNames: readonly string[],
 ): void {
   const full = path.join(targetDir, layoutRel);
   fs.mkdirSync(path.dirname(full), { recursive: true });
-  if (backend === "repo-xml") {
-    const projects = repoNames
-      .map((name) => `  <project name="${name}" path="${name}" />`)
-      .join("\n");
-    fs.writeFileSync(
-      full,
-      `<?xml version="1.0" encoding="UTF-8"?>\n<manifest>\n  <default revision="main" />\n${projects}\n</manifest>\n`,
-      "utf8",
-    );
-    return;
-  }
-  const repoDirEntry = kind === "workspace" ? "." : "..";
+  const projects = repoNames
+    .map((name) => `  <project name="${name}" path="${name}" />`)
+    .join("\n");
   fs.writeFileSync(
     full,
-    `repo_dirs = [${JSON.stringify(repoDirEntry)}]\n\n[presets.demo]\nrepos = [${repoNames
-      .map((name) => JSON.stringify(name))
-      .join(", ")}]\n`,
+    `<?xml version="1.0" encoding="UTF-8"?>\n<manifest>\n  <default revision="main" />\n${projects}\n</manifest>\n`,
     "utf8",
   );
 }
 
 export function buildWorkspaceFixture(spec: LaunchShapeCase): WorkspaceFixture {
-  if (spec.backend === "grove") assertGroveAvailable();
   const baseDir = makeTmp(`factory-ws-launch-${spec.kind}-${spec.backend}-`);
   const wsDir = path.join(baseDir, "ws");
-  fs.mkdirSync(wsDir, { recursive: true });
+  let umbrella: TmpRepo | undefined;
+  if (spec.gitUmbrella) {
+    umbrella = createTmpRepo({ dir: wsDir });
+  } else {
+    fs.mkdirSync(wsDir, { recursive: true });
+  }
   const app = createTmpRepo({ dir: path.join(wsDir, "app") });
   const lib = createTmpRepo({ dir: path.join(wsDir, "lib") });
   const launchDir = spec.kind === "workspace" ? wsDir : app.dir;
   const layoutRel =
-    spec.kind === "workspace"
-      ? spec.backend === "repo-xml"
-        ? ".factory/repos.xml"
-        : ".factory/grove.toml"
-      : spec.backend === "repo-xml"
-        ? "repos.xml"
-        : "grove.toml";
+    spec.kind === "workspace" ? ".factory/repos.xml" : "repos.xml";
   const sessionsDir = path.join(baseDir, "sessions");
   const worktreeBase = path.join(baseDir, "wt");
 
@@ -118,13 +111,25 @@ export function buildWorkspaceFixture(spec: LaunchShapeCase): WorkspaceFixture {
   ]);
   if (spec.kind === "repo") {
     app.commit("factory config and layout");
+  } else if (umbrella) {
+    umbrella.writeFile(".gitignore", "app/\nlib/\n");
+    umbrella.commit("factory workspace config and layout");
   }
-  return { baseDir, launchDir, app, lib, sessionsDir, worktreeBase };
+  return {
+    baseDir,
+    launchDir,
+    ...(umbrella ? { umbrella } : {}),
+    app,
+    lib,
+    sessionsDir,
+    worktreeBase,
+  };
 }
 
 export function cleanupWorkspaceFixture(fixture: WorkspaceFixture): void {
   cleanupFlowRepo(fixture.app);
   cleanupFlowRepo(fixture.lib);
+  if (fixture.umbrella) cleanupFlowRepo(fixture.umbrella);
   fs.rmSync(fixture.baseDir, { recursive: true, force: true });
 }
 

@@ -43,7 +43,7 @@ describe("multi-repo prompt note", () => {
       // path layout is only the fallback.
       const backendTree = runtime.repoPaths.map((paths, index) => ({
         repoRoot: paths.repoRoot,
-        path: path.join(worktrees[0]!, `grove-tree-${index}`),
+        path: path.join(worktrees[0]!, `backend-tree-${index}`),
       }));
       const treeVars = promptVars(
         runtime,

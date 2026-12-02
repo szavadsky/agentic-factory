@@ -242,6 +242,28 @@ describe("git back end selection", () => {
       }),
     );
   });
+
+  it("refuses the retired grove backend with an error naming repo-xml", () => {
+    const retired = repoConfigSchema.safeParse({
+      gitBackEnd: { name: "grove", layout: "grove.toml" },
+    });
+    expect(retired.success).toBe(false);
+    if (!retired.success) {
+      expect(retired.error.issues.map((issue) => issue.message)).toContainEqual(
+        expect.stringMatching(/grove.*repo-xml/),
+      );
+    }
+
+    const repoDir = oneRepo(
+      "gitBackEnd:\n  name: grove\n  layout: grove.toml\n",
+    );
+    expect(configFindings(repoDir)).toContainEqual(
+      expect.objectContaining({
+        key: "gitBackEnd.name",
+        message: expect.stringMatching(/grove.*repo-xml/),
+      }),
+    );
+  });
 });
 
 describe("goal repo set", () => {

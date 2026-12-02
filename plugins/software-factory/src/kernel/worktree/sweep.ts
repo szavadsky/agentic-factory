@@ -24,7 +24,8 @@ const TERMINAL: ReadonlySet<TaskStatus> = new Set<TaskStatus>([
 type SweepRuntime = Pick<
   KernelRuntime,
   "paths" | "configs" | "repo" | "repos" | "repoPaths" | "store"
->;
+> &
+  Partial<Pick<KernelRuntime, "target">>;
 
 type SweepState = {
   tasks: ReturnType<typeof derive>["tasks"];

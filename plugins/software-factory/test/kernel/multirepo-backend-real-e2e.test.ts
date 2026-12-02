@@ -1,6 +1,5 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { commitAll } from "../../src/core/git/commit.js";
 import { fakeTurnResult } from "../../src/harness/fake/index.js";
@@ -12,14 +11,16 @@ import { refMove } from "../../src/kernel/integrate/merge.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { recoverLaunch } from "../../src/kernel/recovery.js";
 import type { TaskFile } from "../../src/kernel/types.js";
+import { taskTreeSeam } from "../../src/kernel/worktree/backend.js";
 import {
+  containmentSnapshot,
+  containmentViolation,
   ensureTaskWorktree,
   mergeScratchRoot,
   resetMergeScratch,
   taskBranchName,
   taskWorktreesRoot,
 } from "../../src/kernel/worktree.js";
-import { taskTreeSeam } from "../../src/kernel/worktree/backend.js";
 import { outcome } from "./e2e-helpers.js";
 import { task } from "./helpers.js";
 import {
@@ -42,8 +43,12 @@ import {
   seedApprovedReview,
   taskStateOf,
 } from "./multirepo-landing-helpers.js";
+import {
+  buildNestedWorkspaceFixture,
+  verifyNestedWorkspace,
+} from "./multirepo-nested-workspace-helpers.js";
 
-/** Phase 3: task-tree create, list, crash leftovers sweep, and grove home isolation. */
+/** Phase 3: task-tree create, list, and crash leftovers sweep. */
 async function verifyTaskTreesAndCrashSweep(
   fixture: BackendFixture,
 ): Promise<{ alphaFile: TaskFile; alphaPaths: string[] }> {
@@ -56,43 +61,6 @@ async function verifyTaskTreesAndCrashSweep(
     expect(alphaTree.error).toBeUndefined();
     expect(alphaTree.repos).toHaveLength(fixture.projects.length);
     alphaPaths = alphaTree.repos.map((entry) => entry.path);
-
-    if (fixture.spec.layout === "grove") {
-      const groveHome = path.join(
-        runtime.paths.worktreeRoot,
-        ".factory-runtime",
-        "grove",
-        GOAL,
-      );
-      expect(fs.existsSync(path.join(groveHome, ".grove/config.toml"))).toBe(
-        true,
-      );
-      expect(
-        groveHome.startsWith(`${path.resolve(fixture.root)}${path.sep}`),
-      ).toBe(true);
-      expect(
-        fs.existsSync(path.join(os.homedir(), ".grove", "workspaces", "alpha")),
-      ).toBe(false);
-
-      // A stale directory left by a killed `gw create` clears on retry.
-      const ghostFile = task("ghost", { flow: "just-implement" });
-      await runtime.store.writeTask(ghostFile);
-      const ghostRoot = taskWorktreesRoot(runtime, "ghost");
-      fs.mkdirSync(path.join(ghostRoot, "app"), { recursive: true });
-      fs.writeFileSync(path.join(ghostRoot, "app", "leftover.txt"), "stale\n");
-      const ghostTree = await ensureTaskWorktree(runtime, ghostFile);
-      expect(ghostTree.error).toBeUndefined();
-      await runtime.store.records.append(
-        {
-          iteration: 1,
-          step: "cancel",
-          round: 1,
-          actor: "script",
-          slug: "ghost",
-        },
-        { ok: true },
-      );
-    }
 
     const seam = taskTreeSeam(runtime);
     if (seam) {
@@ -125,7 +93,6 @@ async function verifyTaskTreesAndCrashSweep(
   await withPreparedRuntime(fixture, async (runtime) => {
     await recoverLaunch(runtime);
     for (const dir of crashedPaths) expect(fs.existsSync(dir)).toBe(false);
-    expect(fs.existsSync(taskWorktreesRoot(runtime, "ghost"))).toBe(false);
     expect(fs.existsSync(mergeScratchRoot(runtime))).toBe(false);
     for (const dir of alphaPaths) expect(fs.existsSync(dir)).toBe(true);
     for (const repo of fixture.projects) {
@@ -434,7 +401,7 @@ async function verifyCleanup(
   }
 }
 
-describe("real backend end-to-end across git, repo-xml and grove", () => {
+describe("real backend end-to-end across git and repo-xml", () => {
   it.each(LAYOUTS)(
     "drives every backend operation through kernel entry points for $layout",
     async (spec) => {
@@ -453,4 +420,15 @@ describe("real backend end-to-end across git, repo-xml and grove", () => {
     },
     180_000,
   );
+});
+
+describe("nested workspace layout in repo-xml task trees", () => {
+  it("mirrors a nested primary beside a sibling, lands through a workspace-relative gate and attributes containment", async () => {
+    const fixture = buildNestedWorkspaceFixture();
+    try {
+      await verifyNestedWorkspace(fixture);
+    } finally {
+      cleanupFixture(fixture);
+    }
+  }, 180_000);
 });

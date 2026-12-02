@@ -2,6 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { parseString } from "xml2js";
 import yaml from "yaml";
 import { z } from "zod";
 import { formatFindings } from "../findings.js";
@@ -62,7 +63,18 @@ export function repoTarget(root: string): LaunchTarget {
   };
 }
 
-function configuredBackEndLayout(repoFile: string): string | undefined {
+function asMapping(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : undefined;
+}
+
+interface ConfiguredBackEnd {
+  name?: string;
+  layout: string;
+}
+
+function configuredBackEnd(repoFile: string): ConfiguredBackEnd | undefined {
   if (!fs.existsSync(repoFile)) return undefined;
   let parsed: unknown;
   try {
@@ -70,15 +82,14 @@ function configuredBackEndLayout(repoFile: string): string | undefined {
   } catch {
     return undefined;
   }
-  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return undefined;
-  }
-  const backEnd = (parsed as { gitBackEnd?: unknown }).gitBackEnd;
-  if (!backEnd || typeof backEnd !== "object" || Array.isArray(backEnd)) {
-    return undefined;
-  }
-  const layout = (backEnd as { layout?: unknown }).layout;
-  return typeof layout === "string" && layout.length > 0 ? layout : undefined;
+  const backEnd = asMapping(asMapping(parsed)?.gitBackEnd);
+  if (!backEnd) return undefined;
+  const { name, layout } = backEnd;
+  if (typeof layout !== "string" || layout.length === 0) return undefined;
+  return {
+    ...(typeof name === "string" && name.length > 0 ? { name } : {}),
+    layout,
+  };
 }
 
 function isWorkspaceLayout(
@@ -96,35 +107,135 @@ function isWorkspaceLayout(
   );
 }
 
+function existingLayoutFile(
+  root: string,
+  configDir: string,
+  layout: string,
+): string | undefined {
+  const fromRoot = path.resolve(root, layout);
+  const rel = path.relative(configDir, fromRoot);
+  if (rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel))) {
+    return fs.existsSync(fromRoot) ? fromRoot : undefined;
+  }
+  if (fs.existsSync(fromRoot)) return fromRoot;
+  const fromConfig = path.resolve(configDir, layout);
+  return fs.existsSync(fromConfig) ? fromConfig : undefined;
+}
+
+function isWorkspaceRelativePath(value: string): boolean {
+  return (
+    value.length > 0 &&
+    !path.isAbsolute(value) &&
+    !value.startsWith("~") &&
+    !value.split(/[\\/]/).includes("..")
+  );
+}
+
+function projectRelativePath(entry: unknown): string | undefined {
+  const obj = asMapping(entry);
+  if (!obj) return undefined;
+  const candidate =
+    typeof obj.path === "string" && obj.path.length > 0
+      ? obj.path
+      : typeof obj.name === "string" && obj.name.length > 0
+        ? obj.name
+        : undefined;
+  return candidate !== undefined && isWorkspaceRelativePath(candidate)
+    ? candidate
+    : undefined;
+}
+
+function parseManifestProjects(manifestFile: string): unknown[] | undefined {
+  let xml: string;
+  try {
+    xml = fs.readFileSync(manifestFile, "utf8");
+  } catch {
+    return undefined;
+  }
+  let parsed: unknown;
+  let failed = false;
+  parseString(
+    xml,
+    { async: false, explicitArray: false, mergeAttrs: true, trim: true },
+    (err, result) => {
+      if (err) failed = true;
+      else parsed = result;
+    },
+  );
+  const rootObj = failed ? undefined : asMapping(parsed);
+  if (!rootObj || !("manifest" in rootObj)) return undefined;
+  const manifestNode = rootObj.manifest;
+  if (manifestNode === "" || manifestNode === undefined) return [];
+  const manifestObj = asMapping(manifestNode);
+  if (!manifestObj) return undefined;
+  const rawProjects = manifestObj.project;
+  if (rawProjects === undefined) return [];
+  return Array.isArray(rawProjects) ? rawProjects : [rawProjects];
+}
+
+/**
+ * True when an XML manifest lists `root` under `repo`-kind resolution
+ * (project paths relative to `root`'s parent), false when parsed without
+ * listing `root`, and undefined when unreadable or unparseable.
+ */
+function manifestListsLaunchRepo(
+  manifestFile: string,
+  root: string,
+): boolean | undefined {
+  const entries = parseManifestProjects(manifestFile);
+  if (entries === undefined) return undefined;
+  const parentDir = path.dirname(root);
+  return entries.some((entry) => {
+    const rel = projectRelativePath(entry);
+    return rel !== undefined && path.resolve(parentDir, rel) === root;
+  });
+}
+
+function resolveGitRepoKind(
+  root: string,
+  configDir: string,
+  backEnd: ConfiguredBackEnd | undefined,
+): LaunchTarget["kind"] {
+  if (backEnd?.name !== "repo-xml") return "repo";
+  const manifestFile = existingLayoutFile(root, configDir, backEnd.layout);
+  if (manifestFile !== undefined) {
+    const listed = manifestListsLaunchRepo(manifestFile, root);
+    if (listed !== undefined) return listed ? "repo" : "workspace";
+  }
+  return isWorkspaceLayout(root, configDir, backEnd.layout)
+    ? "workspace"
+    : "repo";
+}
+
+function resolveNonGitKind(
+  root: string,
+  configDir: string,
+  layout: string | undefined,
+): LaunchTarget["kind"] {
+  if (layout !== undefined) {
+    if (isWorkspaceLayout(root, configDir, layout)) return "workspace";
+    // Preserve repo-kind resolution for non-git unit fixtures whose layout sits at repo root.
+    return fs.existsSync(path.resolve(root, layout)) ? "repo" : "workspace";
+  }
+  return fs.existsSync(path.join(configDir, "repos.xml"))
+    ? "workspace"
+    : "repo";
+}
+
 /**
  * Resolves the launch target (`repo` or `workspace`) once from the launch directory.
- * Git repositories resolve as `repo`; non-git directories holding `.factory/` config
- * and workspace layouts resolve as `workspace`.
+ * A git repository stays `repo` unless it configures a `repo-xml` manifest that does
+ * not list the launch directory itself (a git-initialized umbrella); non-git
+ * directories holding `.factory/` config and workspace layouts resolve as `workspace`.
  */
 export function resolveLaunchTarget(launchDir: string): LaunchTarget {
   const root = path.resolve(launchDir);
   const configDir = path.join(root, ".factory");
-  if (fs.existsSync(path.join(root, ".git"))) {
-    return { kind: "repo", root, configDir };
-  }
-  const layout = configuredBackEndLayout(path.join(configDir, "repo.yaml"));
-  if (layout !== undefined) {
-    if (isWorkspaceLayout(root, configDir, layout)) {
-      return { kind: "workspace", root, configDir };
-    }
-    // Preserve repo-kind resolution for non-git unit fixtures whose layout sits at repo root.
-    if (fs.existsSync(path.resolve(root, layout))) {
-      return { kind: "repo", root, configDir };
-    }
-    return { kind: "workspace", root, configDir };
-  }
-  if (
-    fs.existsSync(path.join(configDir, "grove.toml")) ||
-    fs.existsSync(path.join(configDir, "repos.xml"))
-  ) {
-    return { kind: "workspace", root, configDir };
-  }
-  return { kind: "repo", root, configDir };
+  const backEnd = configuredBackEnd(path.join(configDir, "repo.yaml"));
+  const kind = fs.existsSync(path.join(root, ".git"))
+    ? resolveGitRepoKind(root, configDir, backEnd)
+    : resolveNonGitKind(root, configDir, backEnd?.layout);
+  return { kind, root, configDir };
 }
 
 /** Normalizes a launch target or directory path into a resolved `LaunchTarget`. */

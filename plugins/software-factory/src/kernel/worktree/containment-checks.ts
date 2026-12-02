@@ -33,7 +33,7 @@ import {
   repoRootStates,
   taskWorktreeRepos,
 } from "./containment-repos.js";
-import { taskSlugForWorktree } from "./names.js";
+import { taskSlugForWorktree, taskWorktreesRoot } from "./names.js";
 
 /**
  * The worktree a turn runs in is the only place it may change (implementer.md).
@@ -90,7 +90,9 @@ export async function containmentSnapshot(
         path.resolve(entry.path) === path.resolve(runtime.paths.goalCheckout),
     ) ?? checkouts[0];
   const combinedPath =
-    worktreePaths.length > 1 ? path.dirname(worktreePaths[0]!) : undefined;
+    worktreePaths.length > 1
+      ? taskWorktreesRoot(runtime, taskSlugForWorktree(runtime, taskWorktree))
+      : undefined;
   return {
     branch: primaryWorktree.branch,
     at,

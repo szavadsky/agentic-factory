@@ -25,11 +25,7 @@ import { testPriceSource } from "../helpers/price-source.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { DEFAULT_RUN_YAML } from "./e2e-helpers.js";
-import {
-  assertGroveAvailable,
-  cleanupProbe,
-  makeProbe,
-} from "./multirepo-landing-helpers.js";
+import { cleanupProbe, makeProbe } from "./multirepo-landing-helpers.js";
 import {
   captureConsoleLog,
   scriptTwoRepoGoal,
@@ -326,45 +322,6 @@ describe("multi-repo separate state", () => {
       expect(fixture.app.git(["status", "--porcelain"]).stdout).toBe("");
     } finally {
       cleanupProbe(priceDir);
-      cleanupFixture(fixture);
-    }
-  });
-
-  it("refuses artifacts.backend: same-repo with grove gitBackEnd as well", async () => {
-    assertGroveAvailable();
-    const fixture = buildDefaultMultiRepo("workspace");
-    try {
-      writeLayoutFiles(
-        fixture.launchDir,
-        ".factory/grove.toml",
-        "grove",
-        "workspace",
-        ["app", "lib"],
-      );
-      fs.writeFileSync(
-        path.join(fixture.launchDir, ".factory/repo.yaml"),
-        yaml.stringify({
-          baseBranch: "main",
-          artifacts: { backend: "same-repo" },
-          gitBackEnd: { name: "grove", layout: ".factory/grove.toml" },
-          setup: [],
-          gates: [{ id: "ok", command: "true" }],
-        }),
-        "utf8",
-      );
-
-      const configs = loadConfigs(fixture.launchDir);
-      const check = await nonModelFindings({
-        configs,
-        files: configs.files!,
-      });
-      expect(check.findings).toContainEqual(
-        expect.objectContaining({
-          key: "artifacts.backend",
-          message: expect.stringMatching(/primary.*landing|landing.*primary/i),
-        }),
-      );
-    } finally {
       cleanupFixture(fixture);
     }
   });
