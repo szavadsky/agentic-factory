@@ -1170,3 +1170,11 @@ Run: pin fa5f198a7251, self-parallel.yaml. 6.7h. Merged 5: mr-backend-tree-seam,
 Landing: factory/multirepo (0e27d0a2) into factory-v3 clean. Gates: 3255 tests 0 fail (588s), typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main).
 
 Config (owner order, live next launch): implementer primary agy hydrogen high, fallback claude-code sonnet high; reviewer primary claude-code sonnet high, fallback cmdc deepseek max; claude pool 3→2. Canary agy/gemini-4-hydrogen: pass (quota back before 12-03).
+
+## 2026-12-02 — multirepo i4: exit 3 (iteration-limit), landed 3, 0 pending / 0 parks
+
+Run: pin 9398955ff8b3, self-parallel.yaml (first launch on agy/sonnet legs). 1.5h. Merged 3: mr-grove-prompt-paths, mr-sibling-goal-refs, mr-sibling-sync. 0 pending / 0 parks / 5 open debt; goal still in-progress (done-check next). Legs (16 agent turns): sonnet 6 (4 implementer + 2 reviewer), go-deepseek 7, opus 2, @altslow→qwen4-max 1, go-muse 1, free 1.
+
+Incident: agy primary never fired — all implementer turns single-attempt sonnet. Root cause: stale `antigravity` latch in sessions/quota-pools.yaml (resetAt 12-03) while the pool served (canary pass); callChain skips latched primaries silently, no trace. Operator cleared the latch (rung 1 DIY, backup quota-pools.yaml.bak-20261202) and filed an observation steer (20261202T002100Z-silent-primary-skip.md) on whether skipped primaries should leave a trace.
+
+Landing: factory/multirepo (42d3bb7c) into factory-v3 clean. Gates: 3259 tests 0 fail (619s), typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main).
