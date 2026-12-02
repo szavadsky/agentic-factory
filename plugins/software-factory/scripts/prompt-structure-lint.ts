@@ -18,12 +18,12 @@ const CLAUSE_BOUNDARY = /[;:—–()]| - /;
  * prompt shrinks.
  */
 export const ROLE_BYTE_BUDGETS: Readonly<Record<string, number>> = {
-  adjudicator: 6950,
-  architect: 13505,
+  adjudicator: 7096,
+  architect: 13545,
   "architect-review-return": 5300,
-  "browser-qa": 10842,
+  "browser-qa": 10884,
   codereview: 4300,
-  decider: 7619,
+  decider: 7679,
   digest: 4900,
   front: 6200,
   "front-type": 4900,
@@ -31,23 +31,16 @@ export const ROLE_BYTE_BUDGETS: Readonly<Record<string, number>> = {
   infra: 6700,
   intent: 4900,
   "pack-preparer": 5200,
-  "plan-checker": 7500,
+  "plan-checker": 7503,
   pm: 15387,
-  qa: 10276,
-  "review-architect": 12900,
-  reviewer: 11590,
+  qa: 10318,
+  "review-architect": 13014,
+  reviewer: 11664,
   scout: 4000,
   steward: 4956,
   tester: 4000,
-  subarchitect: 12842,
+  subarchitect: 12882,
   "subarchitect-host": 2000,
-};
-
-/** Sentences and clauses a rule may repeat, by the fragment that holds them. */
-const ALLOWED_REPEATS: Readonly<Record<string, readonly string[]>> = {
-  "qa-turn": [
-    "round 1 carries the cleanliness revision turn's summary/replies and is otherwise empty",
-  ],
 };
 
 function fragmentsByName(
@@ -225,10 +218,6 @@ function singleDefinitionProblems(inventory: PromptInventory): string[] {
   }
   return [...holders]
     .filter(([, names]) => names.length > 1)
-    .filter(
-      ([unit, names]) =>
-        !names.some((name) => ALLOWED_REPEATS[name]?.includes(unit)),
-    )
     .map(([unit, names]) => {
       const where =
         new Set(names).size === 1 ? `${names[0]} twice` : names.join(" + ");

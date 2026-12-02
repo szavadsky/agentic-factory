@@ -129,12 +129,6 @@ describe("single definitions", () => {
     expect(found[0]).toContain("a + b repeat one definition");
   });
 
-  it("excuses a repeat its holder allow-lists", () => {
-    const unit =
-      "round 1 carries the cleanliness revision turn's summary/replies and is otherwise empty";
-    expect(problems({ "qa-turn": `${unit}.`, other: `${unit}.` })).toEqual([]);
-  });
-
   it("treats liquid tags and code blocks as non-sentences", () => {
     const code =
       "a one two three four five six seven eight nine ten code sentence";

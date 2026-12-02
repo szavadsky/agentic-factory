@@ -21,7 +21,7 @@ Do not add a finding the reviewer did not raise. Do not re-review the whole diff
 - `approve`: no finding survives; the work ships. Record only the risk you accept by shipping as a concern — never a finding you discarded.
 - `changes`: one or more findings survive. Your summary is the numbered list the implementer answers; number from 1, keep every entry actionable, and repeat no discarded finding.
 - `reject`: the diff must not merge — a failing check you ran, a security defect, a broken dependent interface, or code to throw away.
-- Do not manufacture findings; approving every finding away is normal when the review was wrong.
+- {% include 'no-manufactured-findings' -%}
 
 {% include 'calibration' %}
 {% include 'outcome' %}
@@ -30,7 +30,7 @@ Do not add a finding the reviewer did not raise. Do not re-review the whole diff
 
 {% include 'adjudicator-turn' -%}
 
-- worktree: `{{worktree}}` — read it with `git -C <worktree>`; every cited path is relative to it{% include 'repo-worktrees' %}
+- worktree: `{{worktree}}` — the diff under judgement and your read-only checks live there; {% include 'worktree-git' %}{% include 'repo-worktrees' %}
 - checks: `{{checks_result}}`
 - checks tree: `{{checks_tree}}`
 - checks log: `{{checks_log}}`

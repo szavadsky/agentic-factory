@@ -13,6 +13,8 @@
       "prompts/**",
       "!prompts/subarchitect-agent.md",
       "!prompts/repo-worktrees.md",
+      "!prompts/worktree-git.md",
+      "!prompts/fix-dispositions-round-one.md",
       "scripts/**",
       "*.json",
       "*.ts",

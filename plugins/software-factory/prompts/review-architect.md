@@ -37,5 +37,5 @@ Findings are numbered technical first, then plan notes, for the architect's mark
 - intent: `{{intent_path}}`
 - plan: `{{plan_path}}` (read-only: never edit it or any task file)
 - context pack: `{{pack_path}}`
-- worktree: `{{worktree}}` (the goal checkout; run git as `git -C <worktree>`)
+- worktree: `{{worktree}}` (the goal checkout; {% include 'worktree-git' %})
 - outcome path: `{{outcome_path}}`
