@@ -428,6 +428,41 @@ function acpxZeroUsageClassificationPart13() {
   });
 }
 
+function acpxZeroUsageClassificationPart14() {
+  it("measures zero usage from usage config without command regardless of agent name", async () => {
+    const stub = createAcpxStub({
+      modelBehaviors: {
+        "fake-host/primary": {
+          reply: "some unclassified reply",
+        },
+      },
+    });
+    const harness = new AcpxHarness({
+      retention: "short" as const,
+      id: "agent-a-no-command",
+      binary: stub.binary,
+      sessionDir: path.dirname(stub.binary),
+      acpx: {
+        agent: "fake-agent",
+        usage: { cache: true },
+      },
+      retry: FAST_RETRY,
+    });
+    try {
+      const cwd = path.dirname(stub.binary);
+      const result = await harness.turn(request(cwd, "task prompt"));
+
+      expect(result.stop.kind).toBe("infra");
+      if (result.stop.kind === "infra") {
+        expect(result.stop.cause).toBe("rate");
+        expect(result.stop.details).toBe("some unclassified reply");
+      }
+    } finally {
+      stub.cleanup();
+    }
+  });
+}
+
 describe("acpx-zero-usage classification", () => {
   acpxZeroUsageClassificationPart8();
 
@@ -440,4 +475,6 @@ describe("acpx-zero-usage classification", () => {
   acpxZeroUsageClassificationPart12();
 
   acpxZeroUsageClassificationPart13();
+
+  acpxZeroUsageClassificationPart14();
 });
