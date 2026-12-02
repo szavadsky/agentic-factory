@@ -312,6 +312,33 @@ async function ensureIntegrationCheckout(
 }
 
 /**
+ * Gives every sibling repo its `factory/<goal>` ref, so a task tree, its base
+ * gates and a landing all find it. A missing ref (first launch, or deleted
+ * since) is cut from the repo's current checkout commit, detached or not, as
+ * the primary's is; the configured base branch serves only an unborn HEAD.
+ */
+export async function ensureSiblingGoalRefs(
+  repoPaths: readonly GoalPaths[],
+  baseBranch: string,
+): Promise<void> {
+  for (const sibling of repoPaths.slice(1)) {
+    const ref = `refs/heads/${sibling.integrationBranch}`;
+    const has = await git(
+      sibling.repoRoot,
+      ["rev-parse", "--verify", "--quiet", ref],
+      { allowFail: true },
+    );
+    if (has.code === 0) continue;
+    const checkout = await resolveCurrentCheckout(sibling.repoRoot);
+    await git(sibling.repoRoot, [
+      "branch",
+      sibling.integrationBranch,
+      checkout?.commit ?? baseBranch,
+    ]);
+  }
+}
+
+/**
  * Creates (or recovers) the stable integration checkout. It is the only
  * worktree the merge queue moves; task worktrees are disposable.
  */
@@ -323,6 +350,10 @@ export async function prepareIntegrationCheckout(
   await removeMergeScratches(runtime);
   await sweepWorktrees(runtime);
   await ensureIntegrationCheckout(runtime, goalCheckout, integrationBranch);
+  await ensureSiblingGoalRefs(
+    runtime.repoPaths ?? [],
+    runtime.configs.repo.baseBranch,
+  );
   // A crashed merge must not leave staged or conflicted state for the next launch.
   await git(goalCheckout, ["reset", "--hard", "HEAD"]);
   await git(goalCheckout, ["clean", "-fd"]);

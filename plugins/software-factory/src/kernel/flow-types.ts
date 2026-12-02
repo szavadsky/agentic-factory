@@ -9,6 +9,7 @@ import type {
   TurnRequest,
 } from "../harness/types.js";
 import type { ConflictSnapshot } from "./merge-conflict.js";
+import type { RepoBranchSync } from "./worktree/types.js";
 import type { DrainController } from "./signals.js";
 import type {
   AdmittedTier,
@@ -106,9 +107,19 @@ export interface TaskMeta {
 
 /** The pre-check/pre-turn sync result: ready, skipped on a dirty tree, or a conflict. */
 export type TaskSync =
-  | { kind: "ready"; head: string; merged: boolean }
-  | { kind: "skipped" }
-  | { kind: "conflict"; head: string; paths: string[] };
+  | {
+      kind: "ready";
+      head: string;
+      merged: boolean;
+      repos: readonly RepoBranchSync[];
+    }
+  | { kind: "skipped"; repos: readonly RepoBranchSync[] }
+  | {
+      kind: "conflict";
+      head: string;
+      paths: string[];
+      repos: readonly RepoBranchSync[];
+    };
 
 export interface TaskActionResult {
   /** The classified fault, unflattened so dispatch can judge its cause. */

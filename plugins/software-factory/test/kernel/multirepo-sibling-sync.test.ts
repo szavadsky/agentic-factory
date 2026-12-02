@@ -1,0 +1,126 @@
+import { describe, expect, it } from "bun:test";
+import fs from "node:fs";
+import path from "node:path";
+import { commitAll } from "../../src/core/git/commit.js";
+import { syncTaskBranch } from "../../src/kernel/flow-sync.js";
+import type { TaskMeta } from "../../src/kernel/flow-types.js";
+import type { TmpRepo } from "../helpers/tmp-repo.js";
+import {
+  commitOnBranch,
+  makeRepoSetRuntime,
+  makeWorkspace,
+  prepareApprovedTask,
+} from "./multirepo-landing-helpers.js";
+import { cleanupFlowRepo } from "./s2-helpers.js";
+
+const meta = (slug: string): TaskMeta => ({
+  iteration: 1,
+  slug,
+  round: 1,
+  revision: 0,
+});
+
+const contains = (repo: TmpRepo, worktree: string, file: string): boolean =>
+  fs.existsSync(path.join(worktree, file)) &&
+  repo.git(["status", "--porcelain"], { cwd: worktree }).stdout.trim() === "";
+
+describe("multi-repo goal-head sync", () => {
+  it("merges each repo's goal advance into its own task worktree and names every repo", async () => {
+    const { projects, goal } = makeWorkspace(3, [
+      { id: "green", command: "true" },
+    ]);
+    const [app, first] = projects as [TmpRepo, TmpRepo];
+    try {
+      const runtime = await makeRepoSetRuntime(projects, goal);
+      const { ensured } = await prepareApprovedTask(
+        runtime,
+        projects,
+        "alpha",
+        true,
+      );
+      const branch = `factory/${goal}`;
+      const wts = ensured.repos.map((repo) => repo.path);
+
+      // The goal advances in the primary and the first sibling, not the second.
+      fs.writeFileSync(path.join(runtime.paths.goalCheckout, "p.txt"), "p\n");
+      await commitAll(runtime.repo, runtime.paths.goalCheckout, "advance p");
+      commitOnBranch(first, branch, "s1.txt", "s1\n", "advance s1");
+
+      const synced = await syncTaskBranch(runtime, meta("alpha"), ensured);
+      expect(synced.kind).toBe("ready");
+      expect(synced.repos.map((entry) => entry.repo)).toEqual(
+        projects.map((repo) => path.basename(repo.dir)),
+      );
+      expect(synced.repos.map((entry) => entry.sync.kind)).toEqual([
+        "merged",
+        "merged",
+        "current",
+      ]);
+      expect(contains(app, wts[0]!, "p.txt")).toBe(true);
+      expect(contains(first, wts[1]!, "s1.txt")).toBe(true);
+      expect(fs.existsSync(path.join(wts[2]!, "s1.txt"))).toBe(false);
+
+      // Syncing again merges nothing and still lists every repo.
+      const again = await syncTaskBranch(runtime, meta("alpha"), ensured);
+      expect(again).toMatchObject({ kind: "ready", merged: false });
+      expect(again.repos.map((entry) => entry.sync.kind)).toEqual([
+        "current",
+        "current",
+        "current",
+      ]);
+    } finally {
+      for (const repo of projects) cleanupFlowRepo(repo);
+    }
+  }, 90_000);
+
+  it("reports a sibling conflict or dirty tree under its repo and still merges the others", async () => {
+    const { projects, goal } = makeWorkspace(3, [
+      { id: "green", command: "true" },
+    ]);
+    const [app, first, second] = projects as [TmpRepo, TmpRepo, TmpRepo];
+    try {
+      const runtime = await makeRepoSetRuntime(projects, goal);
+      const { ensured } = await prepareApprovedTask(
+        runtime,
+        projects,
+        "beta",
+        true,
+      );
+      const branch = `factory/${goal}`;
+      const wts = ensured.repos.map((repo) => repo.path);
+      const firstName = path.basename(first.dir);
+      const secondName = path.basename(second.dir);
+
+      // Sibling one conflicts: the task and the goal both write clash.txt.
+      fs.writeFileSync(path.join(wts[1]!, "clash.txt"), "task\n");
+      await commitAll(runtime.repos[1]!, wts[1]!, "task clash");
+      commitOnBranch(first, branch, "clash.txt", "goal\n", "goal clash");
+      // Sibling two is dirty: an uncommitted edit while the goal advances.
+      fs.writeFileSync(path.join(wts[2]!, "wip.txt"), "wip\n");
+      commitOnBranch(second, branch, "s2.txt", "s2\n", "advance s2");
+      // The primary advances cleanly.
+      fs.writeFileSync(path.join(runtime.paths.goalCheckout, "p.txt"), "p\n");
+      await commitAll(runtime.repo, runtime.paths.goalCheckout, "advance p");
+
+      const synced = await syncTaskBranch(runtime, meta("beta"), ensured);
+      expect(synced.kind).toBe("conflict");
+      if (synced.kind !== "conflict") return;
+      expect(synced.paths).toEqual([`${firstName}/clash.txt`]);
+      expect(synced.repos.map((entry) => entry.sync.kind)).toEqual([
+        "merged",
+        "conflict",
+        "dirty",
+      ]);
+      expect(synced.repos[1]!.repo).toBe(firstName);
+      expect(synced.repos[2]!.repo).toBe(secondName);
+      // The primary's merge stood; the dirty sibling kept its edit unmerged.
+      expect(contains(app, wts[0]!, "p.txt")).toBe(true);
+      expect(fs.existsSync(path.join(wts[2]!, "s2.txt"))).toBe(false);
+      expect(fs.readFileSync(path.join(wts[2]!, "wip.txt"), "utf8")).toBe(
+        "wip\n",
+      );
+    } finally {
+      for (const repo of projects) cleanupFlowRepo(repo);
+    }
+  }, 90_000);
+});

@@ -98,8 +98,10 @@ parkRoutes:                                    # optional; the PM stall turn's p
   the single repository the config was loaded from. `{ name: repo-xml, layout:
   <repo-relative path> }` reads a repo XML file (the `manifest`/`remote`/
   `default`/`project` subset); projects are checkouts beside the manifest
-  repo; the manifest repo's goal checkout is on `factory/<goal>`, and landing
-  advances that same-named integration ref in each changed project, while goal
+  repo; the manifest repo's goal checkout is on `factory/<goal>`, goal setup
+  gives every other project the same-named ref too (cut from that project's
+  current checkout, and recut on relaunch if it was deleted), and landing
+  advances that ref in each changed project, while goal
   artifacts stay in the manifest repo. The manifest repo must list itself as a
   project.
   A task gets one worktree per project under
