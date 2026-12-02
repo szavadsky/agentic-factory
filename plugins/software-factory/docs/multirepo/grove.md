@@ -6,6 +6,8 @@
 gitBackEnd: { name: grove, layout: grove.toml }
 ```
 
+See [configuring.md](configuring.md) for the config in context.
+
 `layout` is a repo-relative path to a committed grove config fragment. The
 layout repo must name itself in the preset; checkouts usually sit beside it, so
 `repo_dirs` is often `[".."]`.

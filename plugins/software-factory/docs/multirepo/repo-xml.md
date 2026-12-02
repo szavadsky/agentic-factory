@@ -6,6 +6,8 @@
 gitBackEnd: { name: repo-xml, layout: repos.xml }
 ```
 
+See [configuring.md](configuring.md) for the config in context.
+
 `layout` is a repo-relative path to a repo manifest. The manifest's project
 checkouts are siblings of the manifest repo: the workspace root is that repo's
 parent, and `<project path>` is workspace-relative. The manifest repo must list
