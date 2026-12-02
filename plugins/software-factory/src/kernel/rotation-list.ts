@@ -97,7 +97,7 @@ function matchRunDimension(
   return "custom";
 }
 
-function assertExistingFile(file: string, label: string): string {
+export function assertExistingFile(file: string, label: string): string {
   const resolved = path.resolve(file);
   const stat = fs.statSync(resolved, { throwIfNoEntry: false });
   if (!stat) throw new Error(`${label} not found: ${file}`);
@@ -105,7 +105,7 @@ function assertExistingFile(file: string, label: string): string {
   return resolved;
 }
 
-function loadRotationPolicy(file: string): RotationPolicy {
+export function loadRotationPolicy(file: string): RotationPolicy {
   const resolved = assertExistingFile(file, "rotation policy");
   const text = fs.readFileSync(resolved, "utf8");
   let raw: unknown;
@@ -400,6 +400,52 @@ async function resolveDimension(
   };
 }
 
+/** Resolves policy dimensions against pre-loaded configs and kernel state. */
+export async function resolvePolicyDimensions(opts: {
+  policy: RotationPolicy;
+  policyPath: string;
+  configs: ConfigBundle;
+  target: LaunchTarget;
+  now?: () => number;
+  slowFastModeOverride?: SlowFastMode;
+}): Promise<RotationDimensionState[]> {
+  const roots = resolveRoots(opts.configs, opts.target);
+
+  let poolResetsPromise: Promise<PoolResets> | undefined;
+  const getPoolResets = () => {
+    poolResetsPromise ??= loadPoolResets({ sessionsDir: roots.sessionsDir });
+    return poolResetsPromise;
+  };
+  let lastSlowFastPromise: Promise<SlowFastMode | undefined> | undefined;
+  const getLastSlowFastMode = () => {
+    if (opts.slowFastModeOverride !== undefined) {
+      return Promise.resolve(opts.slowFastModeOverride);
+    }
+    lastSlowFastPromise ??= findLastRecordedSlowFastMode(
+      opts.configs,
+      opts.target,
+    );
+    return lastSlowFastPromise;
+  };
+
+  const nowMs = opts.now?.() ?? Date.now();
+  const policyDir = path.dirname(opts.policyPath);
+  const dimensions: RotationDimensionState[] = [];
+  for (const dim of opts.policy.dimensions) {
+    dimensions.push(
+      await resolveDimension(dim, {
+        configs: opts.configs,
+        target: opts.target,
+        policyDir,
+        nowMs,
+        getPoolResets,
+        getLastSlowFastMode,
+      }),
+    );
+  }
+  return dimensions;
+}
+
 /** Resolves every dimension in a rotation policy against the target configs and kernel state. */
 export async function resolveRotationList(
   opts: RotationListOptions,
@@ -412,34 +458,13 @@ export async function resolveRotationList(
   }
   const target = resolveLaunchTarget(opts.repo ?? process.cwd());
   const configs = loadConfigs(target, { runConfigPath });
-  const roots = resolveRoots(configs, target);
-
-  let poolResetsPromise: Promise<PoolResets> | undefined;
-  const getPoolResets = () => {
-    poolResetsPromise ??= loadPoolResets({ sessionsDir: roots.sessionsDir });
-    return poolResetsPromise;
-  };
-  let lastSlowFastPromise: Promise<SlowFastMode | undefined> | undefined;
-  const getLastSlowFastMode = () => {
-    lastSlowFastPromise ??= findLastRecordedSlowFastMode(configs, target);
-    return lastSlowFastPromise;
-  };
-
-  const nowMs = opts.now?.() ?? Date.now();
-  const policyDir = path.dirname(policyPath);
-  const dimensions: RotationDimensionState[] = [];
-  for (const dim of policy.dimensions) {
-    dimensions.push(
-      await resolveDimension(dim, {
-        configs,
-        target,
-        policyDir,
-        nowMs,
-        getPoolResets,
-        getLastSlowFastMode,
-      }),
-    );
-  }
+  const dimensions = await resolvePolicyDimensions({
+    policy,
+    policyPath,
+    configs,
+    target,
+    now: opts.now,
+  });
 
   return {
     policyPath,
