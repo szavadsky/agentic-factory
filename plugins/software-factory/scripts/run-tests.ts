@@ -3,9 +3,7 @@
  * Tests gate runner.
  * `--parallel` implies `--isolate`: Bun gives every file a
  * fresh global object, module registry, environment and process listeners, so
- * files share neither tmp repos nor process-wide state. A file that still
- * races under the sweep is listed in SERIAL and runs in one `--parallel=1`
- * worker; the sweep ignores it.
+ * files share neither tmp repos nor process-wide state.
  *
  * Re-run policy: A red run re-runs its red files once. A test red in the sweep
  * and green in the retry is a flake; when the gate exports FACTORY_FLAKE_PATH
@@ -23,9 +21,7 @@
  * FACTORY_RUN_CONDITIONS_PATH the run writes its worker count and suite there
  * for the kernel's runtime comparison.
  *
- * Extra argv forwards to `bun test` and skips the shard split: a focused run
- * names exact files and should not pay for, or silently include, the serial
- * shard.
+ * Extra argv forwards to `bun test`: a focused run names exact files.
  */
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -59,12 +55,6 @@ function exportedWorkers(): number | undefined {
  * workers than that exhausts small tmpfs.
  */
 const WORKERS = Math.min(12, exportedWorkers() ?? os.cpus().length);
-
-/**
- * Files that run with `--parallel=1` ahead of the parallel sweep because they
- * race under parallel isolation. Empty: every file runs in the sweep.
- */
-const SERIAL: readonly string[] = [];
 
 /**
  * The host runs several worktrees' gates at once, and spawn-heavy tests exceed
@@ -208,15 +198,7 @@ const forwarded = [...suiteFiles(), ...rest];
 const runs: string[][] =
   forwarded.length > 0
     ? [[`--parallel=${WORKERS}`, ...forwarded]]
-    : SERIAL.length > 0
-      ? [
-          ["--parallel=1", ...SERIAL],
-          [
-            `--parallel=${WORKERS}`,
-            ...SERIAL.flatMap((file) => ["--path-ignore-patterns", file]),
-          ],
-        ]
-      : [[`--parallel=${WORKERS}`]];
+    : [[`--parallel=${WORKERS}`]];
 const started = performance.now();
 /** The bun test process group running now, if any. */
 let active: ReturnType<typeof spawn> | undefined;
@@ -285,7 +267,7 @@ function spawnBun(
 }
 
 function runBun(argv: string[]): Promise<RunResult> {
-  // Each run's report must describe that run, not the previous shard's.
+  // Each run's report must describe that run, not the previous run's.
   fs.rmSync(junitPath, { force: true });
   return spawnBun(argv, junitPath, true);
 }
@@ -382,9 +364,7 @@ try {
       ? `suite ${suiteName}; --parallel=${WORKERS}; slowest: ${slowest}`
       : forwarded.length > 0
         ? `focused; slowest: ${slowest}`
-        : SERIAL.length > 0
-          ? `--parallel=${WORKERS}; serial: ${SERIAL.length} files; slowest: ${slowest}`
-          : `--parallel=${WORKERS}; slowest: ${slowest}`;
+        : `--parallel=${WORKERS}; slowest: ${slowest}`;
   console.error(`tests gate: wall ${wall.toFixed(1)}s (${shape})`);
   if (failed) {
     for (const test of failedTests(report)) {
