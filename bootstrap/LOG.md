@@ -1214,3 +1214,9 @@ Landing: DONE journal only (no code delta since i8). Bootstrap route (feature br
 Run: pin cf1f4187e67e, self-parallel.yaml. 3.8h. Merged 8: rotation-policy-schema, rotation-model-coverage, rotation-policy-list, rotation-evidence-record, multirepo-dogfeed-fixture, rotation-propose-render, rotation-launch-guard, rotation-runbook. 0 pending / 0 parks / 8 open debt (fixture validate/run.yaml, fixture gate cwd + setup || true, rotation-list size allowlist, probe e2e coverage); goal in-progress (done-check next). Legs (42 agent turns): go-deepseek 8 QA, go-muse 8 (7 reviewer + 1 pm), ember 6 implementer, sonnet 8 (5 implementer + 3 reviewer), agy/hydrogen 4 implementer, opus 3, @altslow→qwen4-max 1, free 4 QA. Agy served 2 early parallel r1 turns; seq 59 infra on agy+sonnet, ember served.
 
 Landing: factory/dogfeed (11de7dec) into factory-v3 clean. Gates: 3330 tests 0 fail (584s), typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main).
+
+## 2026-12-02 — dogfeed i2: exit 3 (iteration-limit), landed 5, 0 pending / 0 parks
+
+Run: pin 85c6ded01b6a, self-parallel.yaml. 1.9h. Merged 5: split-rotation-list, rotate-propose-pool-revert, rotate-record-config, rotate-render-gate-pin, rotation-fixture-gates. 0 pending / 0 parks / 3 open debt (same fixture run-config/validate concern 3×); goal in-progress (done-check next). Legs (35 agent turns): sonnet 14 (7 implementer + 7 reviewer), go-deepseek 10, agy/hydrogen 3, ember 3, opus 3, @altslow→qwen4-max 1, go-muse 1. Seq 193: zero-token resume refusals on agy+sonnet, ember served (as designed).
+
+Landing: factory/dogfeed (b362fee1) into factory-v3 clean. Gates: 3341 tests 0 fail (595s), typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main).
