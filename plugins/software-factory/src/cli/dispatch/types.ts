@@ -46,6 +46,8 @@ export interface ParsedArgs {
   json?: boolean;
   /** `factory prompts --dry-run`: render every prompt for the loaded config. */
   dryRun?: boolean;
+  /** `factory validate --offline`: never fetch prices. */
+  offline?: boolean;
   /** `factory canary --bigger`: add the bigger architect leg. */
   bigger?: boolean;
   help: boolean;

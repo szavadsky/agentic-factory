@@ -231,7 +231,7 @@ describe("workspace and manifest-repo launches", () => {
       console.log = () => {};
       try {
         expect(await dispatch(["validate", repoYaml])).toBe(0);
-        expect(await dispatch(["validate", runYaml])).toBe(0);
+        expect(await dispatch(["validate", "--offline", runYaml])).toBe(0);
         expect(await dispatch(["validate", procYaml])).toBe(0);
         expect(await dispatch(["validate", taskInWs])).toBe(0);
         expect(

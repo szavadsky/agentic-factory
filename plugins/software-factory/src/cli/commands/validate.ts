@@ -378,8 +378,10 @@ export async function validateFile(
       ),
     flows: true,
   });
-  findings.push(
-    ...(await crossLayerFindings(abs, kind, { ...opts, runConfig })),
-  );
-  return { findings };
+  const crossLayer = await crossLayerFindings(abs, kind, {
+    ...opts,
+    runConfig,
+  });
+  findings.push(...crossLayer.findings);
+  return { findings, warnings: crossLayer.warnings };
 }

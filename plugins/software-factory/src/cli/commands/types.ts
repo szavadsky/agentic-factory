@@ -71,10 +71,16 @@ export interface ValidateFileOptions {
   policy?: string;
   /** Process default file for the merged process config; defaults to the shipped one. */
   processDefaultPath?: string;
+  /** Price cache and fetcher for the run config's model coverage check. */
+  priceSource?: PriceSource;
+  /** Never fetch prices; an empty cache skips the coverage check with a warning. */
+  offline?: boolean;
 }
 
 export interface ValidateResult {
   findings: string[];
+  /** Checks that were skipped or downgraded; they do not fail validation. */
+  warnings?: string[];
   /** No `--step` and no started.yaml: only step-independent checks ran. */
   stepIndependent?: boolean;
 }

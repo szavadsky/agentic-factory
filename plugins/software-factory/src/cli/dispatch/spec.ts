@@ -288,6 +288,16 @@ const dryRun: BooleanOptionSpec = {
   },
 };
 
+const offline: BooleanOptionSpec = {
+  type: "boolean",
+  flag: "--offline",
+  description:
+    "Never fetch prices; skip the model price check on a cold cache (for `validate`)",
+  apply: (result) => {
+    result.offline = true;
+  },
+};
+
 const bigger: BooleanOptionSpec = {
   type: "boolean",
   flag: "--bigger",
@@ -344,6 +354,7 @@ export const OPTIONS: readonly OptionSpec[] = [
   logLevel,
   json,
   dryRun,
+  offline,
   bigger,
   help,
   version,
@@ -496,6 +507,7 @@ at the next iteration boundary and answers in mailbox/outbox. A leading
       { option: step },
       { option: runConfig, value: "<file>" },
       { option: policy, value: "<file>" },
+      { option: offline },
     ],
     positionals: "[<file>]",
     description: `Validates one schema-enforced file with the same validators as the
@@ -509,10 +521,14 @@ portability edges, configured executables, writable roots outside the repo —
 without launching a harness or probing a model. --run-config <file> names a run
 config explicitly, including a file not named run.yaml, and is the validated
 file when no positional file is given; --policy <file> does the same for a
-rotation policy. --step names the flow step an outcome is given for and
-overrides the step in the sibling started.yaml; a standalone outcome without
-either gets step-independent checks only. Exit: 0 valid, 1 invalid or unknown
-kind.`,
+rotation policy. A run file also has every routed model (aliases, fallback
+tiers and the scouts model) matched against the OpenRouter price table: an id it
+cannot price fails, and an empty price cache fetches once, failing with "price
+table unavailable" if the fetch fails. --offline never fetches and downgrades
+that cold-cache failure to a warning naming the skipped check.
+--step names the flow step an outcome is given for and overrides the step in
+the sibling started.yaml; a standalone outcome without either gets
+step-independent checks only. Exit: 0 valid, 1 invalid or unknown kind.`,
   },
   {
     name: "schemas",

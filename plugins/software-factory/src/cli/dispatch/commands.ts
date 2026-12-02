@@ -322,7 +322,10 @@ async function steerCommand(parsed: ParsedArgs): Promise<number> {
   return 0;
 }
 
-async function validateCommand(parsed: ParsedArgs): Promise<number> {
+async function validateCommand(
+  parsed: ParsedArgs,
+  deps: CliDeps,
+): Promise<number> {
   const file = parsed.file ?? parsed.runConfig ?? parsed.policy;
   if (!file)
     throw new Error("validate requires a file path, --run-config or --policy");
@@ -331,7 +334,10 @@ async function validateCommand(parsed: ParsedArgs): Promise<number> {
     repo: parsed.repo,
     runConfig: parsed.runConfig,
     policy: parsed.policy,
+    priceSource: deps.priceSource,
+    offline: parsed.offline,
   });
+  for (const warning of result.warnings ?? []) logger.warn(warning);
   for (const finding of result.findings) logger.error(finding);
   if (result.findings.length > 0) return 1;
   if (result.stepIndependent)
