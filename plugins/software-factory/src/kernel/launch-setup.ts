@@ -18,6 +18,7 @@ import {
   loadConfigs,
   packageRoot,
   resolveGoalRepos,
+  resolveLaunchTarget,
   resolveStopFile,
   toLimits,
 } from "./config.js";
@@ -37,6 +38,7 @@ import {
   pinBuildOf,
   pinRefusal,
   type PreflightResult,
+  sameRepoMultiRepoFindings,
   sandboxFindings,
   tmpHeadroom,
 } from "./preflight.js";
@@ -77,8 +79,8 @@ async function recordPinOverride(
 
 /** Config, goal paths and the tmp-headroom refusal; the intent refusal is in openStore. */
 function resolveLaunch(opts: RunGoalOptions): LaunchSetup {
-  const repoRoot = path.resolve(opts.repo);
-  const configs = loadConfigs(repoRoot, {
+  const target = resolveLaunchTarget(opts.repo);
+  const configs = loadConfigs(target, {
     iterations: opts.iterations,
     planCheckRounds: opts.planCheckRounds,
     wallMinutes: opts.wallMinutes,
@@ -87,7 +89,7 @@ function resolveLaunch(opts: RunGoalOptions): LaunchSetup {
     onInfra: opts.onInfra,
     runConfigPath: opts.runConfigPath,
   });
-  const { paths, repoPaths } = resolveGoalRepos(configs, repoRoot, opts.goal);
+  const { paths, repoPaths } = resolveGoalRepos(configs, target, opts.goal);
   // First: everything below writes to disk, and a full tmp filesystem must
   // read as infrastructure loss, not as a failure of the work.
   const headroom = tmpHeadroom(
@@ -96,7 +98,7 @@ function resolveLaunch(opts: RunGoalOptions): LaunchSetup {
     toLimits(configs).minTmpFreeBytes ?? DEFAULT_MIN_TMP_FREE_BYTES,
   );
   if (!headroom.ok) throw new LaunchError(headroom.cause);
-  return { repoRoot, configs, paths, repoPaths };
+  return { target, repoRoot: target.root, configs, paths, repoPaths };
 }
 
 async function openStore(
@@ -131,7 +133,7 @@ async function buildHarnesses(
   // operator sees the config key instead of a constructor stack.
   const optionFindings = acpxOptionFindings(
     configs.run.harnesses,
-    (configs.files ?? configFilePaths(setup.repoRoot)).run,
+    (configs.files ?? configFilePaths(setup.target)).run,
   );
   if (optionFindings.length > 0) throw new PreflightError(optionFindings);
   return opts.harnessFactory({
@@ -178,9 +180,10 @@ async function buildRuntime(
   checked: PreflightResult,
   slowFastMode: SlowFastMode,
 ): Promise<KernelRuntime> {
-  const { repoRoot, configs, paths, repoPaths } = setup;
+  const { target, configs, paths, repoPaths } = setup;
   const repos = repoInstances(repoPaths, configs.repo.identity);
   return {
+    target,
     paths,
     configs,
     repo: repos[0]!,
@@ -188,7 +191,7 @@ async function buildRuntime(
     repoPaths,
     store,
     harnesses: new Map(Object.entries(harnesses)),
-    prompts: loadPrompts(configs.process, repoRoot, {
+    prompts: loadPrompts(configs.process, target, {
       aliases: configs.run.aliases,
       run: configs.run,
       repo: configs.repo,
@@ -202,7 +205,7 @@ async function buildRuntime(
     slowFastMode,
     now: opts.now,
     stopFile: resolveStopFile(
-      repoRoot,
+      target.root,
       paths.goalDir,
       opts.stopFile,
       configs.run.stopFile,
@@ -223,7 +226,7 @@ function acquireLaunchLock(
 ): LaunchLock {
   const signals = opts.signals ?? createDrainController();
   const uninstall = opts.signals ? undefined : signals.install();
-  const lock = acquireRunLock(setup.repoRoot, `goal-${opts.goal}`, {
+  const lock = acquireRunLock(setup.target.root, `goal-${opts.goal}`, {
     runtimeDir: path.join(setup.paths.worktreeRoot, ".factory-runtime"),
   });
   if (!lock) {
@@ -270,9 +273,12 @@ export async function prepareLaunch(
   opts: RunGoalOptions,
 ): Promise<PreparedLaunch> {
   const setup = resolveLaunch(opts);
-  const files = setup.configs.files ?? configFilePaths(setup.repoRoot);
-  const sandboxProblems = sandboxFindings(setup.configs, files.run);
-  if (sandboxProblems.length > 0) throw new PreflightError(sandboxProblems);
+  const files = setup.configs.files ?? configFilePaths(setup.target);
+  const earlyFindings = [
+    ...sandboxFindings(setup.configs, files.run),
+    ...sameRepoMultiRepoFindings(setup.configs, files.repo),
+  ];
+  if (earlyFindings.length > 0) throw new PreflightError(earlyFindings);
   return prepareRun(opts, setup);
 }
 
@@ -292,7 +298,7 @@ async function prepareRun(
     setup.paths.sessionsDir,
     opts.goal,
     setup.configs.run.sessions.keepRuns,
-    { repo: setup.repoRoot },
+    { repo: setup.target.root },
   );
   // The goal exists, so the launch's own file may: one log per launch, opened
   // before any line can print. A mistyped goal still creates nothing.
@@ -305,6 +311,7 @@ async function prepareRun(
     const harnesses = await buildHarnesses(opts, setup, sessions.dir);
     const checked = await preflight({
       configs: setup.configs,
+      target: setup.target,
       paths: setup.paths,
       repoPaths: setup.repoPaths,
       store,

@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import { fastGates } from "./slow-fast.js";
 import { ensureWorktreeSetup } from "../core/checks/setup.js";
@@ -333,6 +334,7 @@ export async function checkBase(
   baseBranch: string,
   commit: string,
   repo?: string,
+  goalCheckout?: string,
 ): Promise<BaselineResult> {
   // Same naming as resolveGoalPaths: the goal's stable integration branch.
   const integrationBranch = `factory/${path.basename(store.goalDir)}`;
@@ -378,7 +380,12 @@ export async function checkBase(
     ? `base "${targetBranch}" at ${target.slice(0, 8)} with "${baseBranch}" merged${where}`
     : `base "${targetBranch}" at ${target.slice(0, 8)}${where}`;
   const gates = fastGates(resolveGates(store.goalDir, configs.repo.gates));
-  const dir = baselineScratchPath(configs, repoRoot, store.goalDir);
+  const dir = baselineScratchPath(
+    configs,
+    repoRoot,
+    store.goalDir,
+    goalCheckout,
+  );
   const startedAt = new Date().toISOString();
   const startedMs = Date.now();
   const checks = await runBaseGates(
@@ -426,6 +433,7 @@ export async function resolveBaseCommit(
   repoRoot: string,
   baseBranch: string,
 ): Promise<string | undefined> {
+  if (!fs.existsSync(repoRoot)) return undefined;
   const res = await git(
     repoRoot,
     ["rev-parse", "--verify", "--quiet", `refs/heads/${baseBranch}`],

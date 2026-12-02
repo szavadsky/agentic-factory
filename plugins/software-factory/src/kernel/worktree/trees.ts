@@ -9,7 +9,7 @@ import { repoTaskWorktreePath } from "./names.js";
 import type { EnsuredWorktree } from "./types.js";
 
 type RepoSetRuntime = Pick<KernelRuntime, "paths"> &
-  Partial<Pick<KernelRuntime, "repoPaths" | "configs" | "repos">>;
+  Partial<Pick<KernelRuntime, "repoPaths" | "configs" | "repos" | "target">>;
 
 function runtimeRepoPaths(runtime: RepoSetRuntime): readonly GoalPaths[] {
   return runtime.repoPaths && runtime.repoPaths.length > 0
@@ -37,6 +37,7 @@ async function taskTree(
     configs: runtime.configs,
     repoPaths: runtime.repoPaths,
     repos: runtime.repos,
+    ...(runtime.target ? { target: runtime.target } : {}),
   });
   if (seam === undefined) return undefined;
   const tree = (await seam.backend.listTaskTrees(seam.ctx)).find(

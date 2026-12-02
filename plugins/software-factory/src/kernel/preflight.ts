@@ -9,6 +9,7 @@ export {
   DEFAULT_MIN_TMP_FREE_BYTES,
   PreflightError,
   fallbackAliasFindings,
+  sameRepoMultiRepoFindings,
   sandboxFindings,
   tmpHeadroom,
 } from "./preflight/checks.js";

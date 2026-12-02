@@ -5,6 +5,7 @@ import path from "node:path";
 import { canonicalPath } from "../../core/fs.js";
 import { git } from "../../core/git/exec.js";
 import { parseWorktreeEntries } from "../../core/git/status.js";
+import { repoTarget, resolveLayoutFile } from "../config/load.js";
 import { resolveRepoManifest } from "../config/manifest.js";
 import { repositoryId } from "../config/paths.js";
 import { reapGateProcesses } from "../gates.js";
@@ -36,9 +37,10 @@ function branchFor(ctx: TaskTreeContext, slug: string): string {
 function repoNames(ctx: TaskTreeContext): ReadonlyMap<string, string> {
   const selection = ctx.config.gitBackEnd;
   if (selection === undefined || selection === "git") return new Map();
+  const target = ctx.target ?? repoTarget(primary(ctx).repoRoot);
   const manifest = resolveRepoManifest(
-    path.resolve(primary(ctx).repoRoot, selection.layout),
-    primary(ctx).repoRoot,
+    resolveLayoutFile(target, selection.layout),
+    target,
   );
   return new Map(
     manifest.projects.map((project) => [

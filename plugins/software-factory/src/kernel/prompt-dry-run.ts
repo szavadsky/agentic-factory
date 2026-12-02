@@ -2,7 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { resolveRoots } from "./config.js";
+import { asLaunchTarget, resolveArtifactRoot, resolveRoots } from "./config.js";
 import { FRONT_TYPE_PROMPT, frontClassTypesVar } from "./front-type.js";
 import { outcomeExampleVar } from "./outcome-example.js";
 import {
@@ -14,7 +14,12 @@ import { qaOutcomeSchema } from "./qa.js";
 import { loadPrompts } from "./prompts.js";
 import { sagaReminderVar } from "./saga-reminder.js";
 import { DEFAULT_HIERARCHY_DEPTH, outcomeSchema } from "./types.js";
-import type { ArchitectureFlow, ConfigBundle, PmFlowStep } from "./types.js";
+import type {
+  ArchitectureFlow,
+  ConfigBundle,
+  LaunchTarget,
+  PmFlowStep,
+} from "./types.js";
 import type { PromptRender } from "./prompt-types.js";
 
 /** Adds a step's prompt, repair ask and unfinished-turn ask; script-only steps name none. */
@@ -338,13 +343,13 @@ const SAGA_SAMPLE_TASKS = 24;
 
 function sampleVars(
   configs: ConfigBundle,
-  repoRoot: string,
+  target: LaunchTarget,
   library: ReturnType<typeof loadPrompts>,
 ): Record<string, string> {
-  const artifacts = path.resolve(repoRoot, configs.repo.artifactRoot);
-  const roots = resolveRoots(configs, repoRoot);
+  const artifacts = resolveArtifactRoot(configs, target);
+  const roots = resolveRoots(configs, target);
   const goal = path.join(artifacts, "dry-run");
-  const worktree = path.join(repoRoot, ".factory", "worktrees", "dry-run");
+  const worktree = path.join(target.configDir, "worktrees", "dry-run");
   return {
     ...goalVars(goal),
     ...taskVars(configs, goal, worktree),
@@ -365,14 +370,15 @@ function sampleVars(
 /** Renders every configured prompt with representative turn values. */
 export function dryRunPrompts(
   configs: ConfigBundle,
-  repoRoot: string,
+  targetOrRoot: LaunchTarget | string,
 ): PromptRender[] {
-  const library = loadPrompts(configs.process, repoRoot, {
+  const target = asLaunchTarget(targetOrRoot);
+  const library = loadPrompts(configs.process, target, {
     aliases: configs.run.aliases,
     run: configs.run,
     repo: configs.repo,
   });
-  const vars = sampleVars(configs, repoRoot, library);
+  const vars = sampleVars(configs, target, library);
   const repairAsks = repairPromptNames(configs);
   return promptNamesForConfig(configs).map((name) => {
     const promptVars: Record<string, string> = { ...vars };

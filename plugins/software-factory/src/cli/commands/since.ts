@@ -1,8 +1,11 @@
 /** `factory since`: what happened in a goal after a record or an instant. */
 
 import fs from "node:fs";
-import path from "node:path";
-import { loadConfigs, resolveGoalPaths } from "../../kernel/config.js";
+import {
+  loadConfigs,
+  resolveGoalPaths,
+  resolveLaunchTarget,
+} from "../../kernel/config.js";
 import { derive } from "../../kernel/derive.js";
 import { parseSinceBound } from "../../kernel/record-window.js";
 import { collectSince } from "../../kernel/since.js";
@@ -17,12 +20,12 @@ export async function sinceGoal(
 ): Promise<SinceResult> {
   if (!opts.since) throw new Error("since requires --since <seq|timestamp>");
   const bound = parseSinceBound(opts.since);
-  const repoRoot = path.resolve(repo);
-  const configs = loadConfigs(repoRoot, {
+  const target = resolveLaunchTarget(repo);
+  const configs = loadConfigs(target, {
     runConfigPath: opts.runConfig,
     lenient: true,
   });
-  const paths = resolveGoalPaths(configs, repoRoot, goal);
+  const paths = resolveGoalPaths(configs, target, goal);
   if (!fs.existsSync(paths.goalDir))
     throw new Error(`goal "${goal}" has no directory at ${paths.goalDir}`);
   const store = createArtifactStore(paths, configs.process.taskTypes);

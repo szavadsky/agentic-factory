@@ -19,9 +19,11 @@ export function baselineScratchPath(
   configs: ConfigBundle,
   repoRoot: string,
   goalDir: string,
+  goalCheckout?: string,
 ): string {
   const goal = path.basename(goalDir);
-  const checkout = resolveGoalPaths(configs, repoRoot, goal).goalCheckout;
+  const checkout =
+    goalCheckout ?? resolveGoalPaths(configs, repoRoot, goal).goalCheckout;
   return path.join(path.dirname(checkout), `${goal}-baseline`);
 }
 

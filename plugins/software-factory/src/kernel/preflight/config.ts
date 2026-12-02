@@ -26,6 +26,7 @@ import {
   fallbackAliasFindings,
   isExecutable,
   requiredAliases,
+  sameRepoMultiRepoFindings,
   scoutsConsumerFindings,
   subscriptionPoolFindings,
   trivialFollowUpFindings,
@@ -461,6 +462,7 @@ export async function configFindings(
   store?: ArtifactStore,
 ): Promise<Finding[]> {
   const findings: Finding[] = [];
+  findings.push(...sameRepoMultiRepoFindings(configs, files.repo));
   findings.push(
     ...requiredAliasFindings(configs.process, configs.run.aliases, files.run),
   );

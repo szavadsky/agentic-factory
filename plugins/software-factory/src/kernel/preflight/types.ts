@@ -13,14 +13,26 @@ import type {
   DeadAuthLegs,
   GoalPaths,
   GoalRoots,
+  LaunchTarget,
+  LaunchTargetKind,
 } from "../types.js";
 
 /** One pin's gate result, read back from its `gate.yaml`. */
 export type PinGate = z.infer<typeof pinGateSchema>;
 
+/** The selected launch shape reported by preflight. */
+export interface LaunchShape {
+  kind: LaunchTargetKind;
+  backend: string;
+  root: string;
+  primary: string;
+}
+
 export interface PreflightInput {
   configs: ConfigBundle;
   paths: GoalPaths;
+  /** Resolved launch target (`repo` or `workspace`); omitted defaults to `repo` at `paths.repoRoot`. */
+  target?: LaunchTarget;
   /** Every repo's goal paths; omitted means the one repo at `paths`. */
   repoPaths?: readonly GoalPaths[];
   store: ArtifactStore;
@@ -39,6 +51,8 @@ export interface PreflightResult {
   bases?: BaselineResult[];
   /** Legs pre-flight dropped because their auth probe failed; chain resolution never sees them. */
   deadAuth: DeadAuthLegs;
+  /** The launch shape preflight resolved and reported. */
+  launchShape?: LaunchShape;
 }
 
 /**

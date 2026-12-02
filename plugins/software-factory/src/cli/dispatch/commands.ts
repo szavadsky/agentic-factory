@@ -10,6 +10,7 @@ import {
   loadConfigs,
   resolveArtifactRoot,
   resolveGoalPaths,
+  resolveLaunchTarget,
   resolveRoots,
 } from "../../kernel/config.js";
 import type { LaunchResult } from "../../kernel/launch.js";
@@ -75,9 +76,11 @@ async function runCommand(parsed: ParsedArgs, deps: CliDeps): Promise<number> {
   // harness ids, so it is loaded here as well as in the launch.
   const needBinaries = deps.binaries === undefined && !injected;
   const needCatalog = deps.modelCatalog === undefined && !injected;
+  const target =
+    needBinaries || needCatalog ? resolveLaunchTarget(parsed.repo) : undefined;
   const loadedConfigs =
-    needBinaries || needCatalog
-      ? loadConfigs(path.resolve(parsed.repo), {
+    target !== undefined
+      ? loadConfigs(target, {
           runConfigPath: parsed.runConfig,
         })
       : undefined;
@@ -107,9 +110,8 @@ async function runCommand(parsed: ParsedArgs, deps: CliDeps): Promise<number> {
             binaries,
             runSettings?.envAllowlist,
             runSettings?.sandbox,
-            loadedConfigs
-              ? resolveRoots(loadedConfigs, path.resolve(parsed.repo))
-                  .recordsRoot
+            loadedConfigs && target
+              ? resolveRoots(loadedConfigs, target).recordsRoot
               : undefined,
           )
         : undefined),
@@ -218,13 +220,13 @@ async function statsCommand(
   parsed: ParsedArgs,
   deps: CliDeps,
 ): Promise<number> {
-  const repoRoot = path.resolve(parsed.repo);
-  const configs = loadConfigs(repoRoot, { runConfigPath: parsed.runConfig });
-  const artifactRoot = resolveArtifactRoot(configs, repoRoot);
+  const target = resolveLaunchTarget(parsed.repo);
+  const configs = loadConfigs(target, { runConfigPath: parsed.runConfig });
+  const artifactRoot = resolveArtifactRoot(configs, target);
   const names = parsed.goal ? [parsed.goal] : goalNames(artifactRoot);
   // Resolve every directory before the price load: a typo fails without I/O.
   const targets = names.map((goal) => {
-    const paths = resolveGoalPaths(configs, repoRoot, goal);
+    const paths = resolveGoalPaths(configs, target, goal);
     if (!fs.existsSync(paths.goalDir)) {
       throw new Error(`goal "${goal}" has no directory at ${paths.goalDir}`);
     }
@@ -358,11 +360,11 @@ function schemasCommand(parsed: ParsedArgs): number {
 /** `prompts`: render every prompt for the loaded config, printing or writing them to a dir. */
 function promptsCommand(parsed: ParsedArgs): number {
   if (!parsed.dryRun) throw new Error("prompts requires --dry-run");
-  const repoRoot = path.resolve(parsed.repo);
-  const config = loadConfigs(repoRoot, {
+  const target = resolveLaunchTarget(parsed.repo);
+  const config = loadConfigs(target, {
     runConfigPath: parsed.runConfig,
   });
-  const renders = dryRunPrompts(config, repoRoot);
+  const renders = dryRunPrompts(config, target);
   if (parsed.out) {
     const written = writePromptRenders(renders, parsed.out);
     for (const file of written) logger.info(file);

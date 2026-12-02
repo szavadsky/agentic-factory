@@ -7,17 +7,20 @@ import type { Finding } from "../findings.js";
 import type {
   ConfigBundle,
   ConfigFiles,
+  LaunchTarget,
   ProcessConfig,
   RepoConfig,
   RunConfig,
 } from "../types.js";
 import {
+  asLaunchTarget,
   ConfigError,
   configFilePaths,
   deepMerge,
   parseLayer,
   parseLayerLenient,
   readLayer,
+  resolveLayoutFile,
 } from "./load.js";
 import type { LoadConfigOptions } from "./types.js";
 import { processConfigSchema, runConfigSchema } from "./run-schema.js";
@@ -51,8 +54,10 @@ function processFileFor(
  * Exported for callers that read process vocabulary without validating a
  * repo/run config they do not own.
  */
-export function loadProcessConfig(repoRoot: string): ProcessConfig {
-  const files = configFilePaths(repoRoot);
+export function loadProcessConfig(
+  targetOrRoot: LaunchTarget | string,
+): ProcessConfig {
+  const files = configFilePaths(targetOrRoot);
   const findings: Finding[] = [];
   const process = processLayer(files, findings);
   if (findings.length > 0) throw new ConfigError(findings);
@@ -262,10 +267,11 @@ function applyConfigOverrides(run: RunConfig, opts: LoadConfigOptions): void {
  * the process config requires instead of inventing a harness.
  */
 export function loadConfigs(
-  repoRoot: string,
+  targetOrRoot: LaunchTarget | string,
   opts: LoadConfigOptions = {},
 ): ConfigBundle {
-  const files = configFilePaths(repoRoot, opts);
+  const target = asLaunchTarget(targetOrRoot);
+  const files = configFilePaths(target, opts);
   const findings: Finding[] = [];
   const repoLayer = readLayer(files.repo);
   findings.push(...repoLayer.findings);
@@ -274,7 +280,7 @@ export function loadConfigs(
   const repo = parse(repoConfigSchema, repoLayer.data, files.repo, findings);
   if (
     repo?.codingRules !== undefined &&
-    !fs.existsSync(path.join(path.resolve(repoRoot), repo.codingRules))
+    !fs.existsSync(path.join(target.root, repo.codingRules))
   ) {
     findings.push({
       file: files.repo,
@@ -283,7 +289,7 @@ export function loadConfigs(
     });
   }
   if (repo?.gitBackEnd !== undefined && repo.gitBackEnd !== "git") {
-    const layout = path.join(path.resolve(repoRoot), repo.gitBackEnd.layout);
+    const layout = resolveLayoutFile(target, repo.gitBackEnd.layout);
     if (!fs.existsSync(layout)) {
       findings.push({
         file: files.repo,

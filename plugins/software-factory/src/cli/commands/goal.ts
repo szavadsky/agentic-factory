@@ -11,6 +11,8 @@ import {
   loadConfigs,
   repoConfigSchema,
   resolveGoalPaths,
+  resolveGoalRepos,
+  resolveLaunchTarget,
 } from "../../kernel/config.js";
 import { summaryRelPath } from "../../kernel/context-pack.js";
 import { derive } from "../../kernel/derive.js";
@@ -37,17 +39,19 @@ export async function initGoal(opts: {
   goal: string;
   intent?: string;
 }): Promise<InitResult> {
-  const repoRoot = path.resolve(opts.repo);
-  const repoProbe = await git(repoRoot, ["rev-parse", "--git-dir"], {
-    allowFail: true,
-  });
-  if (repoProbe.code !== 0)
-    throw new Error(`not a git repository: ${repoRoot}`);
-
-  const files = configFilePaths(repoRoot);
+  const target = resolveLaunchTarget(opts.repo);
+  const files = configFilePaths(target);
   const created = !fs.existsSync(files.repo);
   if (created) {
-    const head = await git(repoRoot, ["rev-parse", "--abbrev-ref", "HEAD"], {
+    const repoProbe = await git(target.root, ["rev-parse", "--git-dir"], {
+      allowFail: true,
+    });
+    if (repoProbe.code !== 0) {
+      throw new Error(
+        `not a git repository or configured workspace: ${target.root}`,
+      );
+    }
+    const head = await git(target.root, ["rev-parse", "--abbrev-ref", "HEAD"], {
       allowFail: true,
     });
     const current = head.code === 0 ? head.stdout.trim() : "";
@@ -58,8 +62,8 @@ export async function initGoal(opts: {
     );
   }
 
-  const configs = loadConfigs(repoRoot);
-  const paths = resolveGoalPaths(configs, repoRoot, opts.goal);
+  const configs = loadConfigs(target);
+  const { paths } = resolveGoalRepos(configs, target, opts.goal);
   const taskTypes = configs.process.taskTypes;
   const store = createArtifactStore(paths, taskTypes);
   await store.ensureLayout();
@@ -102,9 +106,9 @@ export async function statusGoal(
 ): Promise<StatusResult> {
   if (opts.json && opts.yaml)
     throw new Error("status takes either --json or --yaml, not both");
-  const repoRoot = path.resolve(repo);
-  const configs = loadConfigs(repoRoot, { runConfigPath: opts.runConfig });
-  const paths = resolveGoalPaths(configs, repoRoot, goal);
+  const target = resolveLaunchTarget(repo);
+  const configs = loadConfigs(target, { runConfigPath: opts.runConfig });
+  const paths = resolveGoalPaths(configs, target, goal);
   if (!fs.existsSync(paths.goalDir))
     throw new Error(`goal "${goal}" has no directory at ${paths.goalDir}`);
   const taskTypes = configs.process.taskTypes;
@@ -193,9 +197,9 @@ export async function steerGoal(
   goal: string,
   source: SteerSource,
 ): Promise<string> {
-  const repoRoot = path.resolve(repo);
-  const configs = loadConfigs(repoRoot);
-  const paths = resolveGoalPaths(configs, repoRoot, goal);
+  const target = resolveLaunchTarget(repo);
+  const configs = loadConfigs(target);
+  const paths = resolveGoalPaths(configs, target, goal);
   if (!fs.existsSync(paths.goalDir))
     throw new Error(`goal "${goal}" has no directory at ${paths.goalDir}`);
   const taskTypes = configs.process.taskTypes;
