@@ -18,7 +18,6 @@ import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { DEFAULT_RUN_YAML } from "./e2e-helpers.js";
 import {
-  assertGroveAvailable,
   cleanupProbe,
   commitOnBranch,
   countCwd,
@@ -27,12 +26,12 @@ import {
 } from "./multirepo-landing-helpers.js";
 import { cleanupFlowRepo } from "./s2-helpers.js";
 
-export type LayoutKind = "git" | "repo-xml" | "grove";
+export type LayoutKind = "git" | "repo-xml";
 
 export interface LayoutSpec {
   layout: LayoutKind;
   repoNames: readonly string[];
-  gitBackEnd: "git" | { name: "repo-xml" | "grove"; layout: string };
+  gitBackEnd: "git" | { name: "repo-xml"; layout: string };
 }
 
 export const LAYOUTS: readonly LayoutSpec[] = [
@@ -45,11 +44,6 @@ export const LAYOUTS: readonly LayoutSpec[] = [
     layout: "repo-xml",
     repoNames: ["app", "lib", "backend"],
     gitBackEnd: { name: "repo-xml", layout: "repos.xml" },
-  },
-  {
-    layout: "grove",
-    repoNames: ["app", "lib", "backend"],
-    gitBackEnd: { name: "grove", layout: "grove.toml" },
   },
 ];
 
@@ -83,19 +77,10 @@ function layoutConfigBody(
       "repos.xml": `<?xml version="1.0" encoding="UTF-8"?>\n<manifest>\n  <default revision="main" />\n${projects}\n</manifest>\n`,
     };
   }
-  if (spec.layout === "grove") {
-    return {
-      "grove.toml": `repo_dirs = [".."]\n\n[presets.${GOAL}]\nrepos = [${spec.repoNames
-        .map((name) => JSON.stringify(name))
-        .join(", ")}]\n`,
-    };
-  }
   return undefined;
 }
 
 export function buildFixture(spec: LayoutSpec): BackendFixture {
-  if (spec.layout === "grove") assertGroveAvailable();
-
   const root = makeTmp(`factory-real-e2e-${spec.layout}-`);
   const bareDir = path.join(root, "bare");
   const wsDir = path.join(root, "ws");

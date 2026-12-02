@@ -1,19 +1,12 @@
 /** Fixtures shared by the multi-repo landing tests. */
 
 import { expect } from "bun:test";
-import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { commitAll } from "../../src/core/git/commit.js";
 import { Repo } from "../../src/core/git/repo.js";
 import type { FakeHarness } from "../../src/harness/fake/index.js";
-import {
-  GROVE_INSTALL_COMMAND,
-  GROVE_MIN_VERSION,
-  groveMeetsFloor,
-  groveVersion,
-} from "../../src/kernel/backends/grove.js";
 import {
   loadConfigs,
   resolveGoalRepos,
@@ -293,33 +286,4 @@ export function branchTips(
   branch: string,
 ): string[] {
   return projects.map((repo) => headOf(repo, branch));
-}
-
-/**
- * Ensures the real `gw` binary is on PATH at or above `GROVE_MIN_VERSION`.
- * Missing or below-floor binaries fail loudly with the install command — never a skip.
- */
-export function assertGroveAvailable(): string {
-  const result = spawnSync("gw", ["--version"], {
-    encoding: "utf8",
-    env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
-  });
-  if (result.error || result.status !== 0) {
-    const reason = result.error
-      ? "gw is not on PATH"
-      : `gw --version failed (${result.status ?? "no exit code"})`;
-    throw new Error(`${reason}; install with: ${GROVE_INSTALL_COMMAND}`);
-  }
-  const version = groveVersion(`${result.stdout}\n${result.stderr}`);
-  if (version === undefined) {
-    throw new Error(
-      `gw --version printed no version; install with: ${GROVE_INSTALL_COMMAND}`,
-    );
-  }
-  if (!groveMeetsFloor(version)) {
-    throw new Error(
-      `gw ${version} is older than the floor ${GROVE_MIN_VERSION}; upgrade with: ${GROVE_INSTALL_COMMAND}`,
-    );
-  }
-  return version;
 }

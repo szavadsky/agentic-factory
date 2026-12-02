@@ -2,7 +2,6 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { grovePreflightFindings } from "../backends/grove-layout.js";
 import type { Finding } from "../findings.js";
 import type {
   ConfigBundle,
@@ -296,9 +295,6 @@ export function loadConfigs(
         key: "gitBackEnd",
         message: `git backend layout not found: ${repo.gitBackEnd.layout}`,
       });
-    }
-    if (repo.gitBackEnd.name === "grove") {
-      findings.push(...grovePreflightFindings(files.repo));
     }
   }
   const processData = processLayer(files, findings, opts.lenient === true);

@@ -24,7 +24,6 @@ import {
   cleanupWorkspaceFixture,
   LAUNCH_CASES,
   scriptTwoRepoGoal,
-  writeLayoutFiles,
 } from "./multirepo-workspace-launch-helpers.js";
 
 describe("workspace and manifest-repo launches", () => {
@@ -87,15 +86,6 @@ describe("workspace and manifest-repo launches", () => {
           fixture.lib.git(["show", "factory/demo:alpha.txt"]).stdout,
         ).toContain("from ");
 
-        if (spec.kind === "workspace" && spec.backend === "grove") {
-          expect(
-            fixture.app.git(["ls-files", "--", "grove.toml"]).stdout.trim(),
-          ).toBe("");
-          expect(
-            fixture.lib.git(["ls-files", "--", "grove.toml"]).stdout.trim(),
-          ).toBe("");
-        }
-
         const status = await statusGoal(fixture.launchDir, "demo");
         expect(status.state.goal).toBe("done");
         const cleaned = await cleanGoal(fixture.launchDir, "demo");
@@ -147,27 +137,6 @@ describe("workspace and manifest-repo launches", () => {
       expect(() => resolveGoalRepos(configs, target, "demo")).toThrow(
         ConfigError,
       );
-
-      fs.writeFileSync(
-        path.join(fixture.launchDir, ".factory/repo.yaml"),
-        yaml.stringify({
-          baseBranch: "main",
-          gitBackEnd: { name: "grove", layout: ".factory/grove.toml" },
-        }),
-        "utf8",
-      );
-      writeLayoutFiles(
-        fixture.launchDir,
-        ".factory/grove.toml",
-        "grove",
-        "workspace",
-        ["lib", "app"],
-      );
-      const groveTarget = resolveLaunchTarget(fixture.launchDir);
-      expect(groveTarget.kind).toBe("workspace");
-      const groveConfigs = loadConfigs(groveTarget);
-      const groveRepos = resolveGoalRepos(groveConfigs, groveTarget, "demo");
-      expect(groveRepos.paths.repoRoot).toBe(path.resolve(fixture.lib.dir));
     } finally {
       cleanupWorkspaceFixture(fixture);
     }

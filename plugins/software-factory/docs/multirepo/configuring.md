@@ -1,4 +1,4 @@
-# Configuring single-repo, repo-xml and grove
+# Configuring single-repo and repo-xml
 
 One key in `.factory/repo.yaml` picks the layout: `gitBackEnd`. The other
 `repo.yaml` keys (`baseBranch`, `gates`, `artifactRoot`, ...) mean the same in
@@ -52,44 +52,16 @@ gitBackEnd: { name: repo-xml, layout: repos.xml }
 
 Details: [repo-xml.md](repo-xml.md).
 
-## grove
-
-```yaml
-baseBranch: main
-gitBackEnd: { name: grove, layout: grove.toml }
-```
-
-```toml
-repo_dirs = [".."]
-
-[presets.demo]
-repos = ["app", "lib", "backend"]
-```
-
-- Install `gw` at 1.1.16 or later, pinned by tag (`go install
-  github.com/nicksenap/grove/cmd/gw@v1.1.21`). `git` is the only other
-  dependency.
-- Point the factory at the repo that carries the layout, with the other
-  checkouts under `repo_dirs`, each on its base branch.
-- Layout rules: `repo_dirs` is non-empty with existing directories; exactly one
-  preset; its repo names resolve by checkout basename (three levels deep,
-  skipping dot-directories, `node_modules`, `__pycache__`, and refusing a name
-  two dirs both hold); the preset names the layout's own repo.
-
-Details: [grove.md](grove.md).
-
 ## The layout key
 
-`gitBackEnd.name` is `repo-xml` or `grove`; `layout` is a path relative to the
+`gitBackEnd.name` is `repo-xml`; `layout` is a path relative to the
 primary repo root (no absolute, `~` or `..`). The retired `manifest:` key is
 rejected.
 
 ## Where goal state lives
 
-For multi-repo modes (`repo-xml` and `grove`), goal state lives outside every
+For multi-repo mode (`repo-xml`), goal state lives outside every
 repo checkout by default: folder artifacts live under `<worktreeRoot>/artifacts`
 beside `.records` and `.sessions`. Task worktrees live under
-`<worktreeRoot>/<goal>-tasks/<slug>/`, one per repo for the multi-repo modes.
-Grove additionally keeps a per-goal home at
-`<worktreeRoot>/.factory-runtime/grove/<goal>`. For single-repo `git`, folder
-artifacts default to `artifactRoot` (`.factory/artifacts`).
+`<worktreeRoot>/<goal>-tasks/<slug>/`, one per repo. For single-repo `git`,
+folder artifacts default to `artifactRoot` (`.factory/artifacts`).

@@ -118,10 +118,7 @@ export function resolveLaunchTarget(launchDir: string): LaunchTarget {
     }
     return { kind: "workspace", root, configDir };
   }
-  if (
-    fs.existsSync(path.join(configDir, "grove.toml")) ||
-    fs.existsSync(path.join(configDir, "repos.xml"))
-  ) {
+  if (fs.existsSync(path.join(configDir, "repos.xml"))) {
     return { kind: "workspace", root, configDir };
   }
   return { kind: "repo", root, configDir };
