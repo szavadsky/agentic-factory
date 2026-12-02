@@ -1,15 +1,8 @@
-import { describe, expect, it } from "bun:test";
-import { spawnSync } from "node:child_process";
+import { beforeEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
-import {
-  GROVE_INSTALL_COMMAND,
-  GROVE_MIN_VERSION,
-  groveMeetsFloor,
-  groveVersion,
-  resolveGroveRepos,
-} from "../../src/kernel/backends/grove.js";
+import { resolveGroveRepos } from "../../src/kernel/backends/grove.js";
 import { gitBackEndByName } from "../../src/kernel/config.js";
 import { mergeTask } from "../../src/kernel/integrate/merge-checks.js";
 import type { TaskTreeContext } from "../../src/kernel/types.js";
@@ -22,6 +15,7 @@ import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { task } from "./helpers.js";
 import {
+  assertGroveAvailable,
   branchTips,
   cleanupProbe,
   commitOnBranch,
@@ -97,29 +91,6 @@ function treeContext(runtime: Awaited<ReturnType<typeof makeRepoSetRuntime>>) {
   } satisfies TaskTreeContext;
 }
 
-function probeGrove():
-  | { ok: true; version: string }
-  | { ok: false; reason: string } {
-  const result = spawnSync("gw", ["--version"], {
-    encoding: "utf8",
-    env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
-  });
-  if (result.error || result.status !== 0) {
-    return { ok: false, reason: "gw is not on PATH" };
-  }
-  const version = groveVersion(`${result.stdout}\n${result.stderr}`);
-  if (version === undefined) {
-    return { ok: false, reason: "gw --version printed no version" };
-  }
-  if (!groveMeetsFloor(version)) {
-    return {
-      ok: false,
-      reason: `gw ${version} is older than the floor ${GROVE_MIN_VERSION}`,
-    };
-  }
-  return { ok: true, version };
-}
-
 describe("grove layout", () => {
   it("resolves the single preset's checkouts relative to the repo root, primary first", () => {
     const root = makeTmp("factory-grove-layout-");
@@ -173,11 +144,9 @@ describe("grove layout", () => {
 });
 
 describe("grove backend e2e", () => {
-  const gw = probeGrove();
-  if (!gw.ok) {
-    it.skip(`grove triple-repo e2e (install with: ${GROVE_INSTALL_COMMAND}): ${gw.reason}`, () => {});
-    return;
-  }
+  beforeEach(() => {
+    assertGroveAvailable();
+  });
 
   it("starts every tree at the kernel's start point and lands a two-repo task in both", async () => {
     const probe = makeProbe("factory-grove-gates-");
