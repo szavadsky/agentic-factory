@@ -19,6 +19,7 @@
         "test/cli/prompts.test.ts",
         "test/cli/records.test.ts",
         "test/cli/rotate-fixture.test.ts",
+        "test/cli/rotate-guard.test.ts",
         "test/cli/rotate-list.test.ts",
         "test/cli/rotate-propose.test.ts",
         "test/cli/rotate-record.test.ts",

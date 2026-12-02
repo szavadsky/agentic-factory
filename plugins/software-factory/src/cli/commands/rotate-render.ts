@@ -107,6 +107,7 @@ export async function renderRotation(
         `rendered config is invalid, nothing written:\n${result.findings.join("\n")}`,
       );
     }
+    if (opts.probe) await opts.probe(staging);
     fs.renameSync(staging, outPath);
   } finally {
     fs.rmSync(staging, { force: true });

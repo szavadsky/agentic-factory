@@ -1,20 +1,20 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { loadConfigs } from "../../src/kernel/config/run.js";
 import {
   loadRunConfig,
   resolveGoalPaths,
   resolveLaunchTarget,
 } from "../../src/kernel/config.js";
-import { loadConfigs } from "../../src/kernel/config/run.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { SLOW_FAST_MODE_STEP } from "../../src/kernel/slow-fast.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { RotationPolicy } from "../../src/kernel/types.js";
 import {
   appendEntry,
-  fixture,
   type Fixture,
+  fixture,
   IMPL_MODEL,
   parsedTarget,
   policyOf,
@@ -352,14 +352,9 @@ describe("rotate render", () => {
   );
 
   it(
-    "refuses --probe, a missing flag and an --out that would overwrite the base",
+    "refuses a missing flag and an --out that would overwrite the base",
     withTmp(async (root) => {
       const f = fixture(root, policyOf([IMPL_MODEL]));
-      const probe = await run([...renderArgs(f), "--probe"]);
-      expect(probe.code).toBe(1);
-      expect(probe.err).toContain("--probe: not implemented");
-      expect(fs.existsSync(f.out)).toBe(false);
-
       const noOut = await run(renderArgs(f).slice(0, -2));
       expect(noOut.code).toBe(1);
       expect(noOut.err).toContain("requires --out");

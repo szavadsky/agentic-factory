@@ -5,14 +5,14 @@ import { checkBase, resolveBaseCommit } from "../baseline.js";
 import type { BaselineResult } from "../baseline-types.js";
 import { repositoryId } from "../config/paths.js";
 import { configFilePaths, repoTarget, resolveRoots } from "../config.js";
+import type { Finding } from "../findings.js";
 import { resolveGoalFollowTarget } from "../goal-base.js";
-import { checkScouts, resolveAliases } from "../preflight-aliases.js";
+import type { ArtifactStore, ConfigBundle, GoalPaths } from "../types.js";
 import { ensureSiblingGoalCheckouts } from "../worktree/sibling-checkout.js";
 import { PreflightError } from "./checks.js";
-import { aliasContext, baseBranchFindings, uniqueFindings } from "./config.js";
-import type { Finding } from "../findings.js";
+import { baseBranchFindings, uniqueFindings } from "./config.js";
+import { probeLegs } from "./legs.js";
 import { launchBinaries, nonModelFindings } from "./non-model.js";
-import type { ArtifactStore, ConfigBundle, GoalPaths } from "../types.js";
 import type { LaunchShape, PreflightInput, PreflightResult } from "./types.js";
 
 interface BranchCheck {
@@ -152,9 +152,15 @@ export async function preflight(
   });
   const findings = [...nonModel.findings];
 
-  const ctx = aliasContext(input, files, findings, nonModel.unavailable);
-  const deadAuth = await resolveAliases(ctx, configs.run.aliases);
-  await checkScouts(ctx, configs);
+  const legs = await probeLegs({
+    configs,
+    files,
+    harnesses: input.harnesses,
+    ...(input.catalog ? { catalog: input.catalog } : {}),
+    unavailable: nonModel.unavailable,
+  });
+  findings.push(...legs.findings);
+  const deadAuth = legs.deadAuth;
 
   const branchChecks = await repoBranchChecks(
     repoPaths,

@@ -1,18 +1,33 @@
 /** `factory rotate`: list rotation dimensions, record yardsticks and dispatch subcommands. */
 
+import path from "node:path";
 import { logger } from "../../core/logger.js";
+import {
+  configFilePaths,
+  findLaunchRoot,
+  loadConfigs,
+  resolveLaunchTarget,
+  resolveRoots,
+} from "../../kernel/config.js";
+import { probeLegs } from "../../kernel/preflight.js";
 import { ensureMultirepoFixture } from "../../kernel/rotation-fixture.js";
+import { assertRotationWriteAllowed } from "../../kernel/rotation-guard.js";
 import {
   renderRotationList,
   resolveRotationList,
 } from "../../kernel/rotation-list.js";
 import { proposeRotation } from "../../kernel/rotation-propose.js";
-import type { RotationProposal } from "../../kernel/rotation-types.js";
 import {
   recordRotation,
   renderRotationRecord,
 } from "../../kernel/rotation-record.js";
+import type { RotationProposal } from "../../kernel/rotation-types.js";
 import type { CliDeps, ParsedArgs } from "../dispatch/types.js";
+import {
+  createRealHarnesses,
+  createRealModelCatalog,
+  resolveHarnessBinaries,
+} from "../harnesses.js";
 import { renderRotation } from "./rotate-render.js";
 
 const UNIMPLEMENTED_SUBCOMMANDS: ReadonlySet<string> = new Set();
@@ -79,13 +94,81 @@ async function rotatePropose(
   return 0;
 }
 
+/** Runs the pre-flight leg probe over the staged rendered config. */
+async function probeRenderedLegs(
+  stagedPath: string,
+  parsed: ParsedArgs,
+  deps: CliDeps,
+): Promise<void> {
+  const dir = path.dirname(stagedPath);
+  const root =
+    findLaunchRoot(dir) ??
+    (parsed.repo
+      ? (findLaunchRoot(parsed.repo) ?? path.resolve(parsed.repo))
+      : undefined) ??
+    process.cwd();
+  const target = resolveLaunchTarget(root);
+  const configs = loadConfigs(target, { runConfigPath: stagedPath });
+  const files = configs.files ?? configFilePaths(target);
+  const roots = resolveRoots(configs, target);
+  const injected =
+    deps.harnesses !== undefined || deps.harnessFactory !== undefined;
+  const binaries =
+    deps.binaries ??
+    (injected ? undefined : resolveHarnessBinaries(configs.run.harnesses));
+  const harnesses = deps.harnesses
+    ? new Map(Object.entries(deps.harnesses))
+    : injected
+      ? new Map()
+      : new Map(
+          Object.entries(
+            createRealHarnesses({
+              sessionDir: roots.sessionsDir,
+              recordsRoot: roots.recordsRoot,
+              retention: configs.run.sessions.retention,
+              harnesses: configs.run.harnesses,
+              envAllowlist: configs.run.envAllowlist,
+              sandbox: configs.run.sandbox,
+            }),
+          ),
+        );
+  const catalog =
+    deps.modelCatalog ??
+    (injected
+      ? undefined
+      : createRealModelCatalog(
+          binaries,
+          configs.run.envAllowlist,
+          configs.run.sandbox,
+          roots.recordsRoot,
+        ));
+  const { findings } = await probeLegs({
+    configs,
+    files,
+    harnesses,
+    ...(binaries ? { binaries } : {}),
+    ...(catalog ? { catalog } : {}),
+  });
+  if (findings.length > 0) {
+    throw new Error(
+      `rendered config failed the leg probe, nothing written:\n${findings
+        .map((finding) => `${finding.file}: ${finding.key}: ${finding.message}`)
+        .join("\n")}`,
+    );
+  }
+}
+
 async function rotateRender(
   parsed: ParsedArgs,
   deps: CliDeps,
 ): Promise<number> {
   const flags = requireRotateFlags(parsed, "render");
   if (!parsed.out) throw new Error("rotate render requires --out <path>");
-  if (parsed.probe) throw new Error("rotate render --probe: not implemented");
+  assertRotationWriteAllowed({
+    repo: parsed.repo,
+    runConfigPath: flags.runConfig,
+    outPath: parsed.out,
+  });
   const result = await renderRotation({
     policyPath: flags.policy,
     runConfigPath: flags.runConfig,
@@ -93,6 +176,9 @@ async function rotateRender(
     outPath: parsed.out,
     now: deps.now,
     priceSource: deps.priceSource,
+    ...(parsed.probe
+      ? { probe: (staged) => probeRenderedLegs(staged, parsed, deps) }
+      : {}),
   });
   const note =
     result.proposal.layer === "launch"
@@ -123,6 +209,11 @@ async function rotateRecord(
   if (!parsed.journal) {
     throw new Error("rotate record requires --journal <path>");
   }
+  assertRotationWriteAllowed({
+    repo: parsed.repo,
+    goal: parsed.goal,
+    runConfigPath: parsed.runConfig,
+  });
   const result = await recordRotation({
     policyPath: parsed.policy,
     repo: parsed.repo,

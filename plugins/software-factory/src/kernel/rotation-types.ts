@@ -61,6 +61,8 @@ export interface RotationRenderOptions extends RotationProposeOptions {
   outPath: string;
   /** Price cache and fetcher for the model coverage check. */
   priceSource?: PriceSource;
+  /** Probes the staged rendered config before it is written; a refusal writes nothing. */
+  probe?: (stagedPath: string) => Promise<void>;
 }
 
 export interface RotationRenderResult {
@@ -124,4 +126,14 @@ export interface MultirepoFixtureReport {
   dir: string;
   /** What this run wrote or moved, one line each; empty when nothing changed. */
   changes: string[];
+}
+
+/** What a rotation writer must clear: a live run lock and a worktree output. */
+export interface RotationWriteGuard {
+  repo: string;
+  /** The goal whose lock guards the write; omitted scans every goal lock. */
+  goal?: string;
+  runConfigPath?: string;
+  /** The file the write would create; omitted skips the worktree check. */
+  outPath?: string;
 }
