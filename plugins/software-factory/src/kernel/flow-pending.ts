@@ -6,7 +6,6 @@ import path from "node:path";
 import { commitAll, isAncestor } from "../core/git/commit.js";
 import { git } from "../core/git/exec.js";
 import { hasConflictMarkers } from "../core/git/merge.js";
-import type { Repo } from "../core/git/repo.js";
 import { makeCause } from "./cause.js";
 import { parkTask, recordBaseAdvance, taskMeta } from "./flow-meta.js";
 import type { StepRun } from "./flow-state.js";

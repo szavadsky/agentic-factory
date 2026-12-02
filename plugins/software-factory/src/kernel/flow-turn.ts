@@ -2,9 +2,7 @@
  * The turn's vars, timeouts, tracked harnesses and post-turn settlement:
  * containment, the resolve or pending merge, the commit, and the timeout reset.
  */
-import { isAncestor } from "../core/git/commit.js";
 import { git } from "../core/git/exec.js";
-import { hasConflictMarkers } from "../core/git/merge.js";
 import type { SessionRef } from "../harness/types.js";
 import { DEFAULT_TIMEOUTS, runAgentTurn } from "./agent.js";
 import { makeCause } from "./cause.js";
@@ -16,14 +14,12 @@ import {
   resumeNote,
   revisionBase,
 } from "./flow-context.js";
-import { parkTask, recordBaseAdvance, taskMeta } from "./flow-meta.js";
+import { parkTask, taskMeta } from "./flow-meta.js";
 import {
   abortPendingMerges,
   commitPendingSiblings,
   pendingMergeLanded,
   pendingPaths,
-  pendingTargets,
-  repoFile,
   stagePendingMerges,
 } from "./flow-pending.js";
 import { acceptanceBase } from "./flow-range.js";
@@ -32,7 +28,6 @@ import { trackHarnessTimeouts } from "./flow-timeouts.js";
 import {
   abortMerge,
   mergeConflictAsk,
-  mergeHeadSha,
   outsideConflictChanges,
   resolveVars,
   settleMergeTurn,
@@ -53,10 +48,8 @@ import type { StepRecord } from "./types.js";
 import {
   containmentViolation,
   headSha,
-  headTreeTuple,
   integrationHead,
   resetWorktreeToCommit,
-  taskTreeTuple,
 } from "./worktree.js";
 
 /** The prompt vars: the step's facts, the resolve ask, the range and the last-call lines. */
