@@ -6,17 +6,17 @@
 
 import { makeCause } from "./cause.js";
 import { recordBaseAdvance } from "./flow-meta.js";
-import type { TaskMeta, TaskSync } from "./flow-types.js";
+import type { PendingResolve, TaskMeta, TaskSync } from "./flow-types.js";
 import { taskBranchAhead } from "./integrate/landing.js";
 import { scriptMeta } from "./record.js";
 import type { KernelRuntime, TaskFile } from "./types.js";
 import {
   type BranchSync,
   type EnsuredWorktree,
-  type RepoBranchSync,
   ensuredHeadTreeTuple,
   headSha,
   headTreeTuple,
+  type RepoBranchSync,
   syncTaskRepos,
   taskTreeTuple,
 } from "./worktree.js";
@@ -84,7 +84,7 @@ export async function syncTaskBranch(
   if (conflicted?.sync.kind === "conflict") {
     return {
       kind: "conflict",
-      head: conflicted.sync.head,
+      head: primary.head,
       paths: conflictPaths(repos),
       repos,
     };
@@ -100,6 +100,17 @@ export async function syncTaskBranch(
       repos.slice(1).some(({ sync }) => sync.kind === "merged"),
     );
   return { kind: "ready", head: primary.head, merged, repos };
+}
+
+/** Every conflicted repo's merge, each with its own goal head and unprefixed paths. */
+export function conflictedRepos(
+  repos: readonly RepoBranchSync[],
+): PendingResolve[] {
+  return repos.flatMap(({ repo, sync }) =>
+    sync.kind === "conflict"
+      ? [{ repo, head: sync.head, paths: sync.paths }]
+      : [],
+  );
 }
 
 /** Conflicted paths of every repo; a multi-repo set prefixes each with its repo's name. */

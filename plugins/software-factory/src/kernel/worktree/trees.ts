@@ -109,19 +109,23 @@ export async function taskTreeTuple(
 
 /**
  * Per-repo tree tuple of the goal's integration heads in manifest order.
- * `primaryHead` overrides repo 0's ref/commit when already resolved.
+ * `primaryHead` overrides repo 0's ref/commit when already resolved;
+ * `repoHeads` overrides any repo's by its repo root, so a sibling's head is
+ * only ever read in the sibling's own repository.
  */
 export async function headTreeTuple(
   runtime: RepoSetRuntime,
   primaryHead?: string,
+  repoHeads?: ReadonlyMap<string, string>,
 ): Promise<string> {
   const repoPaths = runtimeRepoPaths(runtime);
   const trees: string[] = [];
   for (const [index, paths] of repoPaths.entries()) {
     const head =
-      index === 0 && primaryHead !== undefined
+      repoHeads?.get(paths.repoRoot) ??
+      (index === 0 && primaryHead !== undefined
         ? primaryHead
-        : await integrationHead(runtime, paths);
+        : await integrationHead(runtime, paths));
     trees.push(await refTreeSha(paths.repoRoot, head));
   }
   return formatTreeTuple(trees);

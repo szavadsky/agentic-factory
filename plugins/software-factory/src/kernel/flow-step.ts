@@ -13,10 +13,16 @@ import {
 } from "./flow-context.js";
 import { finishCleanResolve } from "./flow-gates.js";
 import { parkTask, taskMeta } from "./flow-meta.js";
+import {
+  creationConflicts,
+  pendingPaths,
+  prepareSiblingResolves,
+} from "./flow-pending.js";
 import { handleStepResult } from "./flow-result.js";
 import type { StepRun, TaskActionResult } from "./flow-state.js";
 import {
   branchSyncDue,
+  conflictedRepos,
   recordSyncConflict,
   syncTaskBranch,
 } from "./flow-sync.js";
@@ -28,10 +34,10 @@ import {
   turnTimeouts,
 } from "./flow-turn.js";
 import { openTaskWorktree } from "./flow-worktree.js";
-import { prepareResolve } from "./merge-conflict.js";
+import { abortMerge, prepareResolve } from "./merge-conflict.js";
 import { isDecideStep } from "./pending-signal.js";
-import type { DrainController } from "./signals.js";
 import { isAcceptanceStep, isVerdictStep } from "./review.js";
+import type { DrainController } from "./signals.js";
 import type {
   AdmittedTier,
   FlowDefinition,
@@ -115,17 +121,17 @@ async function openStep(deps: StepDeps): Promise<StepRun | TaskActionResult> {
 async function initialConflict(
   run: StepRun,
 ): Promise<TaskActionResult | undefined> {
-  const conflict = run.ensured.mergeConflict;
-  if (run.resolveStep || !conflict) return undefined;
+  const conflicts = creationConflicts(run);
+  if (run.resolveStep || conflicts.length === 0) return undefined;
   if (isVerdictStep(run.step)) {
     await recordSyncConflict(
       run.runtime,
       taskMeta(run.task, run.state, run.iteration),
-      conflict.paths,
+      pendingPaths(run, conflicts),
     );
     return {};
   }
-  run.pendingResolve = { head: conflict.head, paths: conflict.paths };
+  run.pendingResolve = conflicts;
   run.resolveIsCreation = true;
   run.resolveIsFirstTurn = !run.fix;
   return undefined;
@@ -152,7 +158,7 @@ async function syncTurn(run: StepRun): Promise<TaskActionResult | undefined> {
       await recordSyncConflict(run.runtime, meta, synced.paths);
       return {};
     }
-    run.pendingResolve = { head: synced.head, paths: synced.paths };
+    run.pendingResolve = conflictedRepos(synced.repos);
   }
   run.startPoint = synced.head;
   return undefined;
@@ -166,30 +172,39 @@ async function prepareBase(
   return syncTurn(run);
 }
 
-/** A clean head resolve commits and gates without a turn; a conflicted one becomes the turn's job. */
+/**
+ * A clean head resolve commits and gates without a turn; a conflicted one
+ * becomes the turn's job. Every repo merges its own fresh head: the primary's
+ * conflict is the turn's resolve, a sibling's a pending merge beside it.
+ */
 async function prepareResolveStage(
   run: StepRun,
 ): Promise<TaskActionResult | undefined> {
   run.preexisting = preexistingRed(recordedBaseGates(run.records));
   if (!run.resolveStep) return undefined;
+  const meta = taskMeta(run.task, run.state, run.iteration);
   const prepared = await prepareResolve(
     run.runtime,
     run.ensured.path,
     run.ensured.mergeConflict,
   );
   if (prepared.kind === "error") {
-    await parkTask(
-      run.runtime,
-      taskMeta(run.task, run.state, run.iteration),
-      makeCause("conflict", prepared.cause),
-    );
+    await parkTask(run.runtime, meta, makeCause("conflict", prepared.cause));
     return {};
   }
+  const siblings = await prepareSiblingResolves(run);
+  if (siblings.kind === "error") {
+    if (prepared.kind === "conflict") await abortMerge(run.ensured.path);
+    await parkTask(run.runtime, meta, makeCause("conflict", siblings.cause));
+    return {};
+  }
+  if (siblings.pending.length > 0) run.pendingResolve = siblings.pending;
   if (prepared.kind === "clean") {
+    if (run.pendingResolve) return undefined;
     return finishCleanResolve(
       run.runtime,
       run.task,
-      taskMeta(run.task, run.state, run.iteration),
+      meta,
       run.ensured.path,
       run.preexisting,
       run.records,

@@ -485,6 +485,7 @@
         "test/kernel/merge-gate-retry.test.ts",
         "test/kernel/metrics.test.ts",
         "test/kernel/multirepo-goal-refs.test.ts",
+        "test/kernel/multirepo-sibling-conflict-resolve.test.ts",
         "test/kernel/multirepo-sibling-sync.test.ts",
         "test/kernel/multirepo-grove.test.ts",
         "test/kernel/multirepo-landing-crash.test.ts",

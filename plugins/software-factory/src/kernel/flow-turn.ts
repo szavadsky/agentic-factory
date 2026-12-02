@@ -17,6 +17,15 @@ import {
   revisionBase,
 } from "./flow-context.js";
 import { parkTask, recordBaseAdvance, taskMeta } from "./flow-meta.js";
+import {
+  abortPendingMerges,
+  commitPendingSiblings,
+  pendingMergeLanded,
+  pendingPaths,
+  pendingTargets,
+  repoFile,
+  stagePendingMerges,
+} from "./flow-pending.js";
 import { acceptanceBase } from "./flow-range.js";
 import type { StepRun, TaskActionResult } from "./flow-state.js";
 import { trackHarnessTimeouts } from "./flow-timeouts.js";
@@ -64,15 +73,25 @@ export async function buildVars(run: StepRun): Promise<void> {
     step.id,
     ensured.repos,
   );
-  if (run.resolve) {
+  // A sibling-only resolve step has no primary conflict: the steward's vars
+  // name the siblings' merges instead.
+  const resolving =
+    run.resolve ??
+    (run.resolveStep && run.pendingResolve
+      ? {
+          head: run.pendingResolve[0]!.head,
+          conflicts: pendingPaths(run, run.pendingResolve),
+        }
+      : undefined);
+  if (resolving) {
     Object.assign(
       vars,
       resolveVars(
         runtime,
         ensured.path,
         ensured.branch,
-        run.resolve.head,
-        run.resolve.conflicts,
+        resolving.head,
+        resolving.conflicts,
         run.records,
         ensured.repos,
       ),
@@ -146,11 +165,15 @@ function setResumeNote(run: StepRun, vars: Record<string, string>): void {
 
 function setResolveAsk(run: StepRun, vars: Record<string, string>): void {
   if (!run.pendingResolve) return;
-  const ask = mergeConflictAsk(
-    run.runtime.prompts,
-    run.pendingResolve.head,
-    run.pendingResolve.paths,
-  );
+  const ask = run.pendingResolve
+    .map((pending) =>
+      mergeConflictAsk(
+        run.runtime.prompts,
+        pending.head,
+        pendingPaths(run, [pending]),
+      ),
+    )
+    .join("\n\n");
   vars.findings = vars.findings ? `${ask}\n\n${vars.findings}` : ask;
 }
 
@@ -222,12 +245,6 @@ async function finishResolveMerge(run: StepRun) {
   return { ...settled, outside };
 }
 
-/** Stage a pending merge so edited files leave the unmerged set; markers refuse the commit. */
-async function stagePendingMerge(run: StepRun): Promise<boolean> {
-  await git(run.ensured.path, ["add", "-A"], { allowFail: true });
-  return (await hasConflictMarkers(run.ensured.path)).length === 0;
-}
-
 /** The turn's commit, compacted where its session ends. */
 async function commitTurn(
   run: StepRun,
@@ -272,9 +289,15 @@ function settleTurn(run: StepRun) {
     const breach = await containmentBreach(run);
     if (interrupted()) return {};
     if (breach) return { ok: false, cause: makeCause("containment", breach) };
-    if (run.resolve) return finishResolveMerge(run);
-    if (run.pendingResolve && !(await stagePendingMerge(run))) return {};
+    // The siblings commit first so the primary's tree tuple covers them.
+    const staged = !run.pendingResolve || (await stagePendingMerges(run));
+    if (run.resolve) {
+      if (staged) await commitPendingSiblings(run);
+      return finishResolveMerge(run);
+    }
+    if (!staged) return {};
     if (interrupted()) return {};
+    await commitPendingSiblings(run);
     return commitTurn(run, outcome, live);
   };
 }
@@ -388,6 +411,7 @@ async function settleResolveTurn(
     );
     if (problem) {
       await abortMerge(run.ensured.path);
+      await abortPendingMerges(run);
       await parkTask(
         run.runtime,
         taskMeta(run.task, run.state, run.iteration),
@@ -401,63 +425,6 @@ async function settleResolveTurn(
     await abortMerge(run.ensured.path);
   }
   return undefined;
-}
-
-/** The merge the turn completed must have landed and left no conflict behind. */
-async function pendingMergeLanded(run: StepRun): Promise<boolean> {
-  const flagged = await hasConflictMarkers(run.ensured.path);
-  const stillInFlight = await mergeHeadSha(run.ensured.path);
-  let contains = false;
-  try {
-    contains = await isAncestor(
-      run.ensured.path,
-      run.pendingResolve!.head,
-      await headSha(run.ensured.path),
-    );
-  } catch {
-    contains = false;
-  }
-  if (flagged.length === 0 && !stillInFlight && contains) {
-    await recordPendingAdvance(run);
-    return true;
-  }
-  const files = flagged.length > 0 ? flagged : run.pendingResolve!.paths;
-  const named = files.join(", ") || "git reported no unmerged paths";
-  await abortMerge(run.ensured.path);
-  await parkTask(
-    run.runtime,
-    taskMeta(run.task, run.state, run.iteration),
-    makeCause("base-conflict", named),
-  );
-  return false;
-}
-
-async function recordPendingAdvance(run: StepRun): Promise<void> {
-  const commit = await headSha(run.ensured.path);
-  const tree = await taskTreeTuple(
-    run.runtime,
-    run.task.slug,
-    run.ensured.path,
-  );
-  const needsHeadTree =
-    run.resolveIsCreation ||
-    run.resolveIsFirstTurn ||
-    !run.records.some(
-      (rec) =>
-        rec.slug === run.task.slug &&
-        rec.step === "base-advance" &&
-        rec.endedAt,
-    );
-  const headTree = needsHeadTree
-    ? await headTreeTuple(run.runtime, run.pendingResolve!.head)
-    : undefined;
-  await recordBaseAdvance(
-    run.runtime,
-    taskMeta(run.task, run.state, run.iteration),
-    commit,
-    tree,
-    headTree,
-  );
 }
 
 /** The pending merge the turn carried: landed with the turn, or parked as a conflict. */
@@ -484,6 +451,7 @@ export async function settleAfterTurn(
   await settleTimeout(run, run.startHead!);
   if (run.breach) {
     if (run.pendingResolve || run.resolve) await abortMerge(run.ensured.path);
+    await abortPendingMerges(run);
     await parkTask(
       run.runtime,
       taskMeta(run.task, run.state, run.iteration),
