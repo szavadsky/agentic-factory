@@ -20,6 +20,7 @@ import os from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { envOr } from "../../core/env.js";
+import { parseJsonLine } from "../../core/json.js";
 import { logger } from "../../core/logger.js";
 import { hostOs } from "../../core/os/index.js";
 import { runSync } from "./promote.js";
@@ -205,12 +206,10 @@ export async function summarizeLog(log: string): Promise<LogSummary> {
     crlfDelay: Infinity,
   });
   for await (const line of lines) {
-    if (!line.trim()) continue;
-    try {
-      applyEvent(summary, JSON.parse(line));
-    } catch {
-      // A malformed JSONL line is not an event; the summary copies the rest.
-    }
+    // A malformed JSONL line is not an event; the summary copies the rest.
+    const event = parseJsonLine(line);
+    if (event === undefined) continue;
+    applyEvent(summary, event);
   }
   return summary;
 }

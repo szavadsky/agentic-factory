@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { parseJsonLine } from "../../core/json.js";
 import { runProcess } from "../../core/proc.js";
 import { scrubSecrets } from "../details.js";
 import type { AuthProbe, ModelProbe, ModelRef } from "../types.js";
@@ -69,11 +70,9 @@ function records(text: string): Record<string, unknown>[] {
   for (const line of text.split(/\r?\n/)) {
     const trimmed = line.trim();
     if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) continue;
-    try {
-      found.push(...recordItems(JSON.parse(trimmed)));
-    } catch (err) {
-      if (!(err instanceof SyntaxError)) throw err;
-    }
+    const parsed = parseJsonLine(trimmed);
+    if (parsed === undefined) continue;
+    found.push(...recordItems(parsed));
   }
   return found;
 }

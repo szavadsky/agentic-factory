@@ -96,6 +96,7 @@
         "test/harness/stated-wait.test.ts",
         "test/helpers/tmp-repo.test.ts",
         "test/helpers/tmp.test.ts",
+        "test/json.test.ts",
         "test/kernel/advisory-merge-checks.test.ts",
         "test/kernel/agent-turn-outcome-delivery.test.ts",
         "test/kernel/architect-turn-share.test.ts",
