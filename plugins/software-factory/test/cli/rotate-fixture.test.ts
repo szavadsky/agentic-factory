@@ -1,6 +1,8 @@
 import { describe, expect, it } from "bun:test";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import yaml from "yaml";
 import { initGoal } from "../../src/cli/commands.js";
 import { dispatch } from "../../src/cli/dispatch.js";
 import {
@@ -47,6 +49,49 @@ function snapshot(root: string, skip?: string): string[] {
   };
   walk(root);
   return out.sort();
+}
+
+/** A fake `bun` on PATH: logs `$PWD` and its args, exits $FAKE_BUN_EXIT (default 0). No real install, typecheck or test run. */
+function fakeBun(root: string): { dir: string; log: string; read(): string[] } {
+  const dir = path.join(root, "bin");
+  const log = path.join(root, "bun.log");
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, "bun"),
+    [
+      "#!/bin/sh",
+      'printf \'%s %s\\n\' "$PWD" "$*" >> "$FAKE_BUN_LOG"',
+      'exit "${FAKE_BUN_EXIT:-0}"',
+      "",
+    ].join("\n"),
+  );
+  fs.chmodSync(path.join(dir, "bun"), 0o755);
+  return {
+    dir,
+    log,
+    read: () =>
+      fs.existsSync(log)
+        ? fs.readFileSync(log, "utf8").trim().split("\n").filter(Boolean)
+        : [],
+  };
+}
+
+function runShipped(
+  cmd: string,
+  cwd: string,
+  fake: ReturnType<typeof fakeBun>,
+  extra: Record<string, string> = {},
+) {
+  return spawnSync("sh", ["-c", cmd], {
+    cwd,
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      PATH: `${fake.dir}${path.delimiter}${process.env.PATH}`,
+      FAKE_BUN_LOG: fake.log,
+      ...extra,
+    },
+  });
 }
 
 async function quiet<T>(fn: () => Promise<T>): Promise<T> {
@@ -283,4 +328,51 @@ describe("rotate fixture multirepo", () => {
     ).toBe("alpha");
     expect(source.git(["branch", "--list"]).stdout).toBe(liveBranches);
   }, 180_000);
+  it("runs the shipped setup and gates with a fake bun from every root", async () => {
+    const source = selfSource();
+    const dir = umbrellaDir();
+    await ensureMultirepoFixture({ dir, selfRepo: source.dir });
+    const shipped = yaml.parse(
+      fs.readFileSync(path.join(dir, ".factory/repo.yaml"), "utf8"),
+    ) as { setup: string[]; gates: { id: string; command: string }[] };
+    const setup = shipped.setup[0]!;
+    const gateCmd = (id: string) =>
+      shipped.gates.find((g) => g.id === id)!.command;
+    const fake = fakeBun(makeTmp("fixture-fakebun-"));
+    const pkg = path.join(dir, "self/plugins/software-factory");
+
+    // Dummy repo root: gates exit 0 without invoking bun; setup is a no-op.
+    for (const dummy of ["dummy-a", "dummy-b"]) {
+      for (const id of ["typecheck", "tests"]) {
+        const res = runShipped(gateCmd(id), path.join(dir, dummy), fake);
+        expect(res.status).toBe(0);
+      }
+      expect(runShipped(setup, path.join(dir, dummy), fake).status).toBe(0);
+    }
+    expect(fake.read()).toEqual([]);
+
+    // Self clone root and task parent: both invoke bun inside the self package.
+    const expected = [
+      `${pkg} run typecheck`,
+      `${pkg} scripts/run-tests-cached.ts --suite fast`,
+    ];
+    for (const cwd of [path.join(dir, "self"), dir]) {
+      fs.rmSync(fake.log, { force: true });
+      for (const id of ["typecheck", "tests"]) {
+        expect(runShipped(gateCmd(id), cwd, fake).status).toBe(0);
+      }
+      expect(fake.read()).toEqual(expected);
+    }
+
+    // Setup installs from the self clone root and fails loudly on a failed install.
+    fs.rmSync(fake.log, { force: true });
+    expect(runShipped(setup, path.join(dir, "self"), fake).status).toBe(0);
+    expect(fake.read()).toEqual([
+      `${path.join(dir, "self")} install --cwd plugins/software-factory --frozen-lockfile --silent`,
+    ]);
+    const failed = runShipped(setup, path.join(dir, "self"), fake, {
+      FAKE_BUN_EXIT: "1",
+    });
+    expect(failed.status).not.toBe(0);
+  });
 });

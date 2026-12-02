@@ -268,6 +268,8 @@ function registerErrorAndDefaultConfigTests(): void {
         "does-not-exist",
         "--journal",
         fx.journalPath,
+        "--run-config",
+        fx.runConfigPath,
       ]);
       expect(missingLog.code).toBe(1);
       expect(missingLog.err).toContain(
@@ -315,6 +317,8 @@ function registerErrorAndDefaultConfigTests(): void {
         "../escape",
         "--journal",
         fx.journalPath,
+        "--run-config",
+        fx.runConfigPath,
       ]);
       expect(badLaunch.code).toBe(1);
       expect(badLaunch.err).toContain("invalid launch id");
@@ -349,7 +353,7 @@ function registerErrorAndDefaultConfigTests(): void {
         { stamp: "2026-01-01T13:00:00.000Z", text: "start" },
         { stamp: "2026-01-01T13:00:10.000Z", text: "end" },
       ]);
-      const defaultCfg = await captureDispatch([
+      const noRunConfig = await captureDispatch([
         "rotate",
         "record",
         "--policy",
@@ -363,9 +367,17 @@ function registerErrorAndDefaultConfigTests(): void {
         "--journal",
         fx.journalPath,
       ]);
-      expect(defaultCfg.err).toBe("");
-      expect(defaultCfg.code).toBe(0);
-      expect(readRotationJournal(fx.journalPath)).toHaveLength(1);
+      expect(noRunConfig.code).toBe(1);
+      expect(noRunConfig.err).toContain("rotate record requires --run-config");
+      expect(fs.existsSync(fx.journalPath)).toBe(false);
+
+      const help = await captureDispatch(["rotate", "record", "--help"]);
+      expect(help.code).toBe(0);
+      expect(help.out).toContain("--run-config");
+      expect(help.out).toContain(
+        "Rendered child run config the launch ran with",
+      );
+      expect(help.out).not.toContain("defaults to .factory/run.yaml");
     }),
   );
 }

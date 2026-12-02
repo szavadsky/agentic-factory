@@ -170,14 +170,25 @@ dimensions:
     layer: run
     location: aliases.*.subscription, quota
     hold: while-pool-exhausted
-    note: Off-subscription fallback routing (e.g. self-quota) used while a paid pool is exhausted.
+    note: >-
+      Off-subscription fallback routing (e.g. self-quota) used while a paid pool
+      is exhausted. values[0] is the normal value and the revert target: its
+      fragment must set every key any fallback fragment sets, with the values
+      base.yaml resolves (validation rejects a miss). Propose reverts to it once
+      no pool is exhausted and the run config is on the fallback; a config on
+      neither is left alone.
     values:
       - name: normal
         fragment:
           aliases:
+            pm:
+              harness: opencode
+              model: opencode-go/deepseek-v4.1-flash
+              subscription: null
             implementer:
               harness: opencode
               model: opencode/deepseek-v4.1-flash-free
+              effort: null
               subscription: null
       - name: pool-exhausted
         fragment:

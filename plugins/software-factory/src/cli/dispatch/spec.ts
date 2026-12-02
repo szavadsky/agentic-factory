@@ -149,6 +149,11 @@ const runConfig: ValueOptionSpec = {
   },
 };
 
+const renderedRunConfig: ValueOptionSpec = {
+  ...runConfig,
+  description: "Rendered child run config the launch ran with (required)",
+};
+
 const policy: ValueOptionSpec = {
   type: "string",
   flag: "--policy",
@@ -620,7 +625,7 @@ render under --out; without --out the renders go to stdout. Exit: 0 written,
         summary: "List dimensions, value sets and current values",
         options: [
           { option: policy, value: "<f>", required: true },
-          { option: runConfig, value: "<f>", required: true },
+          { option: renderedRunConfig, value: "<f>", required: true },
           { option: repo, value: "<r>" },
         ],
         description: `Resolves the run-config \`extends\` chain, process/repo layers, last recorded
@@ -633,7 +638,7 @@ printed, 1 error.`,
         summary: "Propose the next launch's single dimension change",
         options: [
           { option: policy, value: "<f>", required: true },
-          { option: runConfig, value: "<f>", required: true },
+          { option: renderedRunConfig, value: "<f>", required: true },
           { option: journal, value: "<LOG.md>", required: true },
         ],
         description: `Reads the last journal rotation entry and proposes the next dimension and
@@ -644,7 +649,7 @@ value in policy order according to hold rules.`,
         summary: "Render a validated child run config for the next launch",
         options: [
           { option: policy, value: "<f>", required: true },
-          { option: runConfig, value: "<f>", required: true },
+          { option: renderedRunConfig, value: "<f>", required: true },
           { option: journal, value: "<LOG.md>", required: true },
           { option: out, value: "<f>", required: true },
           { option: probe },
@@ -661,9 +666,11 @@ validates it before writing --out. With --probe, runs pre-flight leg probes.`,
           { option: goal, value: "<g>", required: true },
           { option: launch, value: "<runId>", required: true },
           { option: journal, value: "<LOG.md>", required: true },
+          { option: renderedRunConfig, value: "<file>", required: true },
         ],
         description: `Computes yardsticks for --launch from kernel records and appends one
-rotation entry block to --journal.`,
+rotation entry block to --journal. --run-config is the rendered child the
+launch ran with; it locates the run log and the recorded values.`,
       },
       {
         name: "fixture",

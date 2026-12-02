@@ -208,7 +208,7 @@ function registerHelpAndStubTests(): void {
       ],
       [
         "record",
-        "factory rotate record --policy <f> --repo <r> --goal <g> --launch <runId> --journal <LOG.md>",
+        "factory rotate record --policy <f> --repo <r> --goal <g> --launch <runId> --journal <LOG.md> --run-config <file>",
       ],
       ["fixture", "factory rotate fixture multirepo --dir <path>"],
     ];

@@ -49,15 +49,24 @@ value to change next; `render --probe` writes the minimal `extends` child at `--
 validates it and runs pre-flight leg probes, writing nothing on failure. Writers
 (`render`, `record`) are refused while a run holds the goal lock; readers (`list`,
 `propose`) never are. Launch the rendered child with `factory run --run-config` as
-above. For the launch-layer repo switch, pass `--repo <umbrella>` instead of the
+above, and pass the same child to `record`. For the launch-layer repo switch, pass `--repo <umbrella>` instead of the
 self checkout; build or fast-forward the umbrella first with
 `factory rotate fixture multirepo --dir <path>` (a `--dir` inside any git worktree
 is refused), and after a goal lands in the umbrella bring the work back by hand
 (`git fetch <umbrella>/self factory/<goal>`, merge, then re-run the fixture to
-fast-forward the clone). After the launch:
+fast-forward the clone). Before a launch against the umbrella, validate it with the rendered child (the
+umbrella has no `run.yaml`, so `--run-config` names the file to validate):
 
 ```bash
-bun run $PIN/bin/factory.ts rotate record --policy $POLICY --repo /home/slava/aiexp/agentic-swarm.wt/v3 --goal self --launch <runId> --journal $JOURNAL
+bun run $PIN/bin/factory.ts validate --repo <umbrella> --run-config /home/slava/aiexp/agentic-swarm.wt/v3/bootstrap/run/self-next.yaml
+```
+
+After the launch, record with the rendered child the launch ran with (`record`
+requires `--run-config`; without it the run log and recorded values resolve against
+the wrong config):
+
+```bash
+bun run $PIN/bin/factory.ts rotate record --policy $POLICY --repo /home/slava/aiexp/agentic-swarm.wt/v3 --goal self --launch <runId> --journal $JOURNAL --run-config /home/slava/aiexp/agentic-swarm.wt/v3/bootstrap/run/self-next.yaml
 ```
 
 `record` appends one fenced `rotation` YAML block to the journal and prints the

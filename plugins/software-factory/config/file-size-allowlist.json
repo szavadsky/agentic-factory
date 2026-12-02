@@ -1,5 +1,4 @@
 {
   "src/cli/dispatch/spec.ts": "split-dispatch-spec",
-  "src/kernel/launch-phases.ts": "split-launch-phases",
-  "src/kernel/rotation-list.ts": "split-rotation-list"
+  "src/kernel/launch-phases.ts": "split-launch-phases"
 }

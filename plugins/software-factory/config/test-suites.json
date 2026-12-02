@@ -23,6 +23,7 @@
         "test/cli/rotate-list.test.ts",
         "test/cli/rotate-propose.test.ts",
         "test/cli/rotate-record.test.ts",
+        "test/cli/rotate-render-pin.test.ts",
         "test/cli/rotate-render.test.ts",
         "test/cli/run-factory-skill.test.ts",
         "test/cli/schemas.test.ts",
