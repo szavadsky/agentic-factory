@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
+import { readText } from "../../core/records/io.js";
 import {
   ConfigError,
   findLaunchRoot,
@@ -364,7 +365,7 @@ export async function validateFile(
       `unknown file kind: ${file} (expected ${KNOWN_VALIDATE_KINDS}; use --run-config for run files or --policy for rotation policy files)`,
     );
   }
-  const text = await fs.promises.readFile(abs, "utf8");
+  const text = await readText(abs);
   if (kind === "outcome") return await outcomeResult(abs, text, opts);
   const findings = await fileFindings({
     file: abs,

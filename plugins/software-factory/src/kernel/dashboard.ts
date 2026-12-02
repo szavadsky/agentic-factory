@@ -1,6 +1,6 @@
-import fs from "node:fs";
 import path from "node:path";
 import { Liquid } from "liquidjs";
+import { readText } from "../core/records/io.js";
 import { DASHBOARD_TEMPLATE } from "./dashboard-template.js";
 import { formatSteerRoute } from "./mailbox/routes.js";
 import type {
@@ -37,10 +37,7 @@ export async function writeDashboardAssets(
   store: ArtifactStore,
 ): Promise<void> {
   for (const asset of DASHBOARD_ASSETS) {
-    const text = await fs.promises.readFile(
-      path.join(PLUGIN_ROOT, asset.source),
-      "utf8",
-    );
+    const text = await readText(path.join(PLUGIN_ROOT, asset.source));
     if ((await store.readFile(asset.rel)) === text) continue;
     await store.writeFile(asset.rel, text);
   }

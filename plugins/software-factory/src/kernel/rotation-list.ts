@@ -7,7 +7,6 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import yaml from "yaml";
 import type { RotationPolicy } from "./config/rotation-policy-types.js";
 import {
   loadConfigs,
@@ -15,7 +14,7 @@ import {
   resolveRoots,
   rotationPolicySchema,
 } from "./config.js";
-import { issueText } from "./findings.js";
+import { parseRecord } from "./findings.js";
 import { loadPoolResets } from "./quota-pools.js";
 import type { PoolResets } from "./quota-pools-types.js";
 import {
@@ -49,20 +48,13 @@ export function assertExistingFile(file: string, label: string): string {
 export function loadRotationPolicy(file: string): RotationPolicy {
   const resolved = assertExistingFile(file, "rotation policy");
   const text = fs.readFileSync(resolved, "utf8");
-  let raw: unknown;
-  try {
-    raw = yaml.parse(text);
-  } catch (err) {
+  const parsed = parseRecord(text, rotationPolicySchema, { empty: {} });
+  if (!parsed.ok) {
     throw new Error(
-      `${resolved}: invalid YAML: ${(err as Error).message.split("\n")[0]}`,
+      parsed.kind === "yaml"
+        ? `${resolved}: invalid YAML: ${parsed.message.split("\n")[0]}`
+        : `${resolved}: invalid rotation policy: ${parsed.findings.join("; ")}`,
     );
-  }
-  const parsed = rotationPolicySchema.safeParse(raw ?? {});
-  if (!parsed.success) {
-    const issues = parsed.error.issues
-      .map((issue) => issueText(issue))
-      .join("; ");
-    throw new Error(`${resolved}: invalid rotation policy: ${issues}`);
   }
   return parsed.data;
 }

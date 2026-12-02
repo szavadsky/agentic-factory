@@ -1,5 +1,5 @@
-import fs from "node:fs";
 import path from "node:path";
+import { readText } from "../records/io.js";
 import { git } from "./exec.js";
 import { porcelainStatus } from "./status.js";
 
@@ -77,7 +77,7 @@ export async function hasConflictMarkers(wt: string): Promise<string[]> {
       continue;
     }
     try {
-      const content = await fs.promises.readFile(path.join(wt, f), "utf8");
+      const content = await readText(path.join(wt, f));
       if (hasMarkerPair(content)) {
         flagged.push(f);
       }
