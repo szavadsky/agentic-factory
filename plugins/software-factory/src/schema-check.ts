@@ -25,6 +25,7 @@ import {
   processConfigSchema,
   processOverrideSchema,
   repoConfigSchema,
+  rotationPolicySchema,
 } from "./kernel/config.js";
 import type { ProcessConfig } from "./kernel/types.js";
 
@@ -90,6 +91,16 @@ function validatePackage(gate: GateState, packageRoot: string): void {
  * green; the base checkout's unmigrated copies are not the tree's.
  */
 function validateTree(gate: GateState, treeRoot: string): void {
+  const shippedPolicy = path.join(
+    treeRoot,
+    "plugins",
+    "self-improve",
+    "config",
+    "rotation-policy.yaml",
+  );
+  if (fs.existsSync(shippedPolicy)) {
+    validateYamlFile(gate, shippedPolicy, rotationPolicySchema);
+  }
   const factoryDir = path.join(treeRoot, ".factory");
   if (!fs.existsSync(factoryDir)) {
     gate.missing.push(`${factoryDir} (tree-level: repo/run config)`);

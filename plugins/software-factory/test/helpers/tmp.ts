@@ -3,15 +3,29 @@ import os from "node:os";
 import path from "node:path";
 import { removeAtFileEnd } from "../setup/tmp-cleanup.js";
 
+function insideGitRepo(dir: string): boolean {
+  let current = fs.realpathSync(dir);
+  for (;;) {
+    if (fs.existsSync(path.join(current, ".git"))) return true;
+    const parent = path.dirname(current);
+    if (parent === current) return false;
+    current = parent;
+  }
+}
+
 /**
  * The temp base with the test harness's normalization: os.tmpdir() inherits
- * TMPDIR, and head-guard path math breaks when TMPDIR sits under
- * `/.factory-runtime`. Fall back to /tmp whenever the inherited dir looks
- * factory-owned or is missing.
+ * TMPDIR, and head-guard, fixture and config-root checks break when TMPDIR
+ * sits under `/.factory-runtime` or inside a git repository (such as a gate's
+ * worktree-relative `.cache/gate`). Fall back to /tmp whenever the inherited
+ * dir is missing, factory-owned, or inside a git checkout.
  */
 export function tmpBase(): string {
   const rawTmp = os.tmpdir() ?? "";
-  return rawTmp && fs.existsSync(rawTmp) && !rawTmp.includes(".factory")
+  return rawTmp &&
+    fs.existsSync(rawTmp) &&
+    !rawTmp.includes(".factory") &&
+    !insideGitRepo(rawTmp)
     ? rawTmp
     : "/tmp";
 }

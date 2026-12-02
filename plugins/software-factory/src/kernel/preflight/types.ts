@@ -5,7 +5,6 @@ import type { Harness } from "../../harness/types.js";
 import type { BaselineResult } from "../baseline.js";
 import type { Finding } from "../findings.js";
 import type { ModelCatalog } from "../preflight-aliases.js";
-import type { pinGateSchema } from "./pin.js";
 import type {
   ArtifactStore,
   ConfigBundle,
@@ -16,6 +15,7 @@ import type {
   LaunchTarget,
   LaunchTargetKind,
 } from "../types.js";
+import type { pinGateSchema } from "./pin.js";
 
 /** One pin's gate result, read back from its `gate.yaml`. */
 export type PinGate = z.infer<typeof pinGateSchema>;
@@ -87,4 +87,25 @@ export interface NonModelResult {
   findings: Finding[];
   /** Harnesses whose executable could not be found. */
   unavailable: Set<string>;
+}
+
+/** What the leg probe reads: configs, harnesses and optional executable surface. */
+export interface LegProbeInput {
+  configs: ConfigBundle;
+  files: ConfigFiles;
+  harnesses: ReadonlyMap<string, Harness>;
+  catalog?: ModelCatalog;
+  /**
+   * Resolved harness executables; omitted skips the binary check, as an
+   * injected harness has no executable surface.
+   */
+  binaries?: Record<string, string | undefined>;
+  /** Harnesses whose executable could not be found, already known by the caller. */
+  unavailable?: ReadonlySet<string>;
+}
+
+export interface LegProbeResult {
+  findings: Finding[];
+  /** Legs dropped because their auth probe failed; chain resolution never sees them. */
+  deadAuth: DeadAuthLegs;
 }
