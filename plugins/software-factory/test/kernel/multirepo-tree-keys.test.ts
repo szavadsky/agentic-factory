@@ -99,7 +99,7 @@ function commitOnBranch(
 ): string {
   const wt = makeTmp("factory-branch-wt-");
   try {
-    repo.git(["worktree", "add", wt, branch]);
+    repo.git(["worktree", "add", "--force", wt, branch]);
     fs.writeFileSync(path.join(wt, rel), content, "utf8");
     repo.git(["add", rel], { cwd: wt });
     repo.git(["commit", "-m", message], { cwd: wt });

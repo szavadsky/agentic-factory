@@ -1,6 +1,7 @@
 /** The flow's public shapes: front class, turn targets, sessions, step state and timeouts. */
 
 import { z } from "zod";
+import type { Repo } from "../core/git/repo.js";
 import type {
   Harness,
   InfraCause,
@@ -9,7 +10,6 @@ import type {
   TurnRequest,
 } from "../harness/types.js";
 import type { ConflictSnapshot } from "./merge-conflict.js";
-import type { RepoBranchSync } from "./worktree/types.js";
 import type { DrainController } from "./signals.js";
 import type {
   AdmittedTier,
@@ -22,6 +22,7 @@ import type {
   TaskState,
   Timeouts,
 } from "./types.js";
+import type { RepoBranchSync } from "./worktree/types.js";
 
 export const classSchema = z
   .object({
@@ -105,6 +106,21 @@ export interface TaskMeta {
   architect?: string;
 }
 
+/** One repo's merge left in flight for the turn to resolve; `repo` is its directory name. */
+export interface PendingResolve {
+  repo: string;
+  head: string;
+  paths: string[];
+}
+
+/** A pending merge with the worktree and repo it runs in. */
+export interface PendingTarget {
+  pending: PendingResolve;
+  worktree: string;
+  repoRoot: string;
+  repo: Repo;
+}
+
 /** The pre-check/pre-turn sync result: ready, skipped on a dirty tree, or a conflict. */
 export type TaskSync =
   | {
@@ -152,7 +168,7 @@ export interface StepRun {
   resolveStep: boolean;
   amendedFirstTurn: boolean;
   keptBranch: boolean;
-  pendingResolve: { head: string; paths: string[] } | null;
+  pendingResolve: PendingResolve[] | null;
   resolveIsCreation: boolean;
   resolveIsFirstTurn: boolean;
   startPoint: string;
