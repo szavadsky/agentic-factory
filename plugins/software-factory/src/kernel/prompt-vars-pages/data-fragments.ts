@@ -32,6 +32,15 @@ export const FRAGMENT_PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
     variables: {},
   },
   {
+    file: "goal-directory.md",
+    prompt: "goal-directory",
+    intro:
+      "The goal-directory sentence the self-improve prompts include: the directory holding the intent.",
+    variables: {
+      intent_path: "path to the goal's `intent.md`",
+    },
+  },
+  {
     file: "merge-conflict.md",
     prompt: "merge-conflict",
     intro:
@@ -79,6 +88,22 @@ export const FRAGMENT_PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
       worktree: "absolute worktree a trivial turn must use; trivial turns only",
       worktrees:
         "every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project",
+    },
+  },
+  {
+    file: "review-output.md",
+    prompt: "review-output",
+    intro:
+      "The review-closing lines both self-improve reviews include: the empty-findings rule, the pack pointer, the architect's answer key, and the file-before-outcome order. The include passes `pack_heading`, `review_label` and `review_id`; `pack_path` comes from the outer scope.",
+    variables: {
+      pack_path:
+        "path to the iteration context pack the review appends its pointer to",
+      pack_heading:
+        "review section heading appended to the pack (`Codebase review` or `Status review`)",
+      review_label:
+        "review label for the pack pointer line (`codebase` or `status`)",
+      review_id:
+        "review step id keying the architect's `statusReviewAnswers` (`codebasereview` or `statusreview`)",
     },
   },
   {

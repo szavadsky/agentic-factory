@@ -545,6 +545,12 @@ The synthetic steer body posted to PM on resume when an interrupted iteration le
 
 The final-round ask prepended to `findings` when a checks fix turn reaches its last call.
 
+## goal-directory.md
+
+The goal-directory sentence the self-improve prompts include: the directory holding the intent.
+
+- `intent_path` — path to the goal's `intent.md`
+
 ## merge-conflict.md
 
 The merge-conflict resolution ask prepended to `findings` before an integration resolve turn.
@@ -576,6 +582,15 @@ The mid-turn message injected into a live PM steer turn when another steer arriv
 - `session_cwd` — directory the resumed session's tools run in; trivial turns only
 - `worktree` — absolute worktree a trivial turn must use; trivial turns only
 - `worktrees` — every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project
+
+## review-output.md
+
+The review-closing lines both self-improve reviews include: the empty-findings rule, the pack pointer, the architect's answer key, and the file-before-outcome order. The include passes `pack_heading`, `review_label` and `review_id`; `pack_path` comes from the outer scope.
+
+- `pack_path` — path to the iteration context pack the review appends its pointer to
+- `pack_heading` — review section heading appended to the pack (`Codebase review` or `Status review`)
+- `review_label` — review label for the pack pointer line (`codebase` or `status`)
+- `review_id` — review step id keying the architect's `statusReviewAnswers` (`codebasereview` or `statusreview`)
 
 ## saga-reminder.md
 

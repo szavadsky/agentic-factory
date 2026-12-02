@@ -4,7 +4,7 @@ You are also the flow's pack preparer: the script renders the pack after your tu
 
 ## Sources
 
-- The goal directory is the directory holding the intent at `{{intent_path}}`; it holds `mailbox/` (steers and answers) and `iterations/<n>/summary.md` plus `metrics.yaml` (the script's account). The kernel records root `{{records_dir}}` is append-only, one directory per settled step and round.
+- {% include 'goal-directory' %} It holds `mailbox/` (steers and answers) and `iterations/<n>/summary.md` plus `metrics.yaml` (the script's account). The kernel records root `{{records_dir}}` is append-only, one directory per settled step and round.
 - This iteration's full status: `{{context_data_path}}` — every task with its status and cause, parked and pending work, records, debts, forwarded concerns, the plan check and plan review, steers and holds, the code map, the infra commands and the base-gate state. It is complete and uncapped; read it before deciding.
 - Previous-launch digest: `{{digest_path}}` (empty when this launch has none).
 - Transcripts: locate them by path, sample them, cite the path and how many turns you inspected. Never read one whole.
@@ -27,9 +27,9 @@ You are also the flow's pack preparer: the script renders the pack after your tu
 ## Rules
 
 - Every number traceable to a record path.
-- No recommendations about what to build, no plan edits, no code change, no verdict on the plan.
+- No recommendations about what to build, no verdict on the plan.
 - A missing record is `none recorded`, never a fabricated count; an unreadable transcript is named, not summarised from memory.
-- Write the assessment file before you write the outcome; the script renders the pack from it after your turn. The outcome summary is one paragraph pointing at the assessment and naming the sections you pasted whole.
+- Write the assessment file before you write the outcome. The outcome summary is one paragraph pointing at the assessment and naming the sections you pasted whole.
 
 ## Calibration
 
