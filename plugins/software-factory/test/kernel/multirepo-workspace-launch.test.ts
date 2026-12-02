@@ -32,6 +32,14 @@ describe("workspace and manifest-repo launches", () => {
     async (spec) => {
       const fixture = buildWorkspaceFixture(spec);
       try {
+        const umbrellaBefore = fixture.umbrella
+          ? {
+              status: fixture.umbrella.git(["status", "--porcelain"]).stdout,
+              head: fixture.umbrella.git(["rev-parse", "HEAD"]).stdout,
+            }
+          : undefined;
+        expect(resolveLaunchTarget(fixture.launchDir).kind).toBe(spec.kind);
+
         const intentFile = path.join(fixture.baseDir, "INTENT.md");
         fs.writeFileSync(intentFile, "# Goal\n\n[[Alpha]] Ship both repos.\n");
         const initRes = await initGoal({
@@ -90,6 +98,19 @@ describe("workspace and manifest-repo launches", () => {
         expect(status.state.goal).toBe("done");
         const cleaned = await cleanGoal(fixture.launchDir, "demo");
         expect(cleaned.goalDir).toBe(initRes.goalDir);
+        if (fixture.umbrella && umbrellaBefore) {
+          expect(fixture.umbrella.git(["status", "--porcelain"]).stdout).toBe(
+            umbrellaBefore.status,
+          );
+          expect(fixture.umbrella.git(["rev-parse", "HEAD"]).stdout).toBe(
+            umbrellaBefore.head,
+          );
+          expect(
+            fixture.umbrella
+              .git(["branch", "--list", "factory/*"])
+              .stdout.trim(),
+          ).toBe("");
+        }
       } finally {
         cleanupWorkspaceFixture(fixture);
       }
@@ -306,6 +327,112 @@ describe("workspace and manifest-repo launches", () => {
       });
     } finally {
       cleanupWorkspaceFixture(fixture);
+    }
+  });
+});
+
+describe("git umbrella resolution", () => {
+  it("resolves git umbrella without self-listing as workspace and keeps self-listing manifest as repo", async () => {
+    const umbrellaFixture = buildWorkspaceFixture({
+      label: "git umbrella edges",
+      kind: "workspace",
+      backend: "repo-xml",
+      gitUmbrella: true,
+    });
+    const repoFixture = buildWorkspaceFixture({
+      label: "self-listing repo edges",
+      kind: "repo",
+      backend: "repo-xml",
+    });
+    try {
+      const umbrellaTarget = resolveLaunchTarget(umbrellaFixture.launchDir);
+      expect(umbrellaTarget.kind).toBe("workspace");
+
+      // A root-level layout in a git umbrella without self-listing also resolves as workspace.
+      fs.writeFileSync(
+        path.join(umbrellaFixture.launchDir, ".factory/repo.yaml"),
+        yaml.stringify({
+          baseBranch: "main",
+          gitBackEnd: { name: "repo-xml", layout: "repos.xml" },
+          setup: [],
+          gates: [{ id: "ok", command: "true" }],
+        }),
+        "utf8",
+      );
+      fs.renameSync(
+        path.join(umbrellaFixture.launchDir, ".factory/repos.xml"),
+        path.join(umbrellaFixture.launchDir, "repos.xml"),
+      );
+      const rootLayoutTarget = resolveLaunchTarget(umbrellaFixture.launchDir);
+      expect(rootLayoutTarget.kind).toBe("workspace");
+
+      const umbrellaConfigs = loadConfigs(rootLayoutTarget);
+      const { paths, repoPaths } = resolveGoalRepos(
+        umbrellaConfigs,
+        rootLayoutTarget,
+        "demo",
+      );
+      const store = createArtifactStore(
+        paths,
+        umbrellaConfigs.process.taskTypes,
+      );
+      await store.ensureLayout();
+      const harnesses = new Map([["fake", new FakeHarness({ id: "fake" })]]);
+      const { value: checked, logs } = await captureConsoleLog(() =>
+        preflight({
+          configs: umbrellaConfigs,
+          target: rootLayoutTarget,
+          paths,
+          repoPaths,
+          store,
+          harnesses,
+          baseGates: false,
+        }),
+      );
+      expect(checked.launchShape).toEqual({
+        kind: "workspace",
+        backend: "repo-xml",
+        root: path.resolve(umbrellaFixture.launchDir),
+        primary: path.resolve(umbrellaFixture.app.dir),
+      });
+      expect(logs).toContain(
+        `launch shape workspace (repo-xml) at ${path.resolve(umbrellaFixture.launchDir)}`,
+      );
+
+      // A git-initialized launch repo listed in its own manifest stays repo kind,
+      // even when the manifest sits inside .factory/.
+      expect(resolveLaunchTarget(repoFixture.launchDir).kind).toBe("repo");
+      fs.writeFileSync(
+        path.join(repoFixture.launchDir, ".factory/repo.yaml"),
+        yaml.stringify({
+          baseBranch: "main",
+          gitBackEnd: { name: "repo-xml", layout: ".factory/repos.xml" },
+          setup: [],
+          gates: [{ id: "ok", command: "true" }],
+        }),
+        "utf8",
+      );
+      fs.renameSync(
+        path.join(repoFixture.launchDir, "repos.xml"),
+        path.join(repoFixture.launchDir, ".factory/repos.xml"),
+      );
+      expect(resolveLaunchTarget(repoFixture.launchDir).kind).toBe("repo");
+
+      // A plain git repo without a multirepo backend stays repo kind.
+      fs.writeFileSync(
+        path.join(repoFixture.launchDir, ".factory/repo.yaml"),
+        yaml.stringify({
+          baseBranch: "main",
+          gitBackEnd: "git",
+          setup: [],
+          gates: [{ id: "ok", command: "true" }],
+        }),
+        "utf8",
+      );
+      expect(resolveLaunchTarget(repoFixture.launchDir).kind).toBe("repo");
+    } finally {
+      cleanupWorkspaceFixture(umbrellaFixture);
+      cleanupWorkspaceFixture(repoFixture);
     }
   });
 });
