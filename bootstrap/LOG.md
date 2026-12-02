@@ -1230,3 +1230,9 @@ Run-config repair (rung 1 DIY, measured failure): dogfeed i1's own rotation-mode
 Run: pin 949ca5b0e2d4, self-parallel.yaml (repaired pm fallback). 31m. No merges — done-check only (4 agent turns: opus architect + 3 go-deepseek). Architect verified at head: all 13 tasks merged (M1–M6), every done-when located in code+tests, rotation-list 159 lines (allowlist gone), every rotate file under 500, gate-tempdir flake fixed by c2c2d7bb (tmpBase), base gates green. 0 pending / 0 parks / 0 debt. Goal total: i1–i2, 13 merges, 0 parks.
 
 Landing: DONE journal only (no code delta since i2). Bootstrap route (feature branch → local main → upstream main). Next: debloat to done.
+
+## 2026-12-02 — debloat i1: exit 3 (iteration-limit), 10 surveys finished, 0 merges
+
+Run: pin 5b0ac102786b, self-parallel.yaml. 48m. Survey-only iteration (M1): 10 analyses finished (4 lib-surveys by layer + overlap audit, source-dupe survey, 2 test surveys, prompt-debloat audit). 0 merges / 0 pending / 0 parks / 1 open debt (duplicate-helpers lint src+scripts only); M2–M5 adoption deferred to surveys. Legs (25 agent turns): go-muse 13 (9 researcher + 3 reviewer + 1 pm), sonnet 7 reviewer, opus 3, @altslow→qwen4-max 1, ember 1 researcher. Zero implementer turns (analysis only).
+
+Landing: journal only (no code delta). Bootstrap route (feature branch → local main → upstream main).
