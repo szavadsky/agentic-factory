@@ -496,8 +496,11 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   repo root; within a layer, the process `calibration` and repo `codingRules`
   text beat a same-named file in that layer and lose to a higher layer's file.
   An active preset's `calibration` appends to the resolved calibration.
-- Every child runs on a fixed base environment; only names in `envAllowlist`
-  (and an acpx entry's `options.env`) inherit from the factory.
+- Every child runs on a fixed base environment; proxy and TLS-trust variables
+  (HTTP_PROXY, HTTPS_PROXY, NO_PROXY, ALL_PROXY and their lowercase variants,
+  plus NODE_EXTRA_CA_CERTS, SSL_CERT_FILE, SSL_CERT_DIR) are in the base set;
+  only names in `envAllowlist` (and an acpx entry's `options.env`) inherit
+  from the factory.
 - `portability: [{ from, to }]` declares harness edges a session may resume
   across. `scouts.model` pins the omp architect's subagent model.
 
