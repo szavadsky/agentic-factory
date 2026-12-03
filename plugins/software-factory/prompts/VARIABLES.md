@@ -22,6 +22,7 @@ Template syntax: [LiquidJS](https://liquidjs.com), strict mode (unknown variable
 - `steward` — `clean-code`, `calibration`, `outcome`, `repo-worktrees` (`multirepo-note`)
 - `tester` — `calibration`, `outcome`
 - `plan-checker` — `calibration`, `outcome`
+- `decider` — the pending signal's `decider-signal-<key>` glossary line, the pending signal's `decider-verdict-<key>` approve/changes text, `finding-standards`, `calibration` (`remarkable`), `outcome`, `worktree-git`, `repo-worktrees` (`multirepo-note`)
 - `pack-preparer` — `calibration`, `outcome`
 - `scout` — `plan-read-only`, `calibration`, `outcome`
 
@@ -256,10 +257,12 @@ The browser-test acceptance prompt: the QA body plus one browser-surface turn be
 
 ## decider.md
 
-The decide turn's prompt: a mechanical signal (an empty diff, a spent round bound, red gates that survived their fixes, a crash, an overflow, a repeated tree, a merge that would not settle) stopped the task and the kernel raised it instead of parking. The decider reads the signal, the branch, the checks log and the prior findings, then answers through its outcome verdict: approve continues past the stopped point, retries the stopped step or the landing, and ships (accepting a red on a gates signal), changes grants the next fix round or fix budget, reject parks. It reuses the reviewer alias and session. The last call (`last_call`) refuses `changes`; the `decide.changeRequests` flow budget governs how many change rounds remain.
+The decide turn's prompt: a mechanical signal (an empty diff, a spent round bound, red gates that survived their fixes, a crash, an overflow, a repeated tree, a merge that would not settle) stopped the task and the kernel raised it instead of parking. The decider reads the signal, the branch, the checks log and the prior findings, then answers through its outcome verdict: approve continues past the stopped point, retries the stopped step or the landing, and ships (accepting a red on a gates signal), changes grants the next fix round or fix budget, reject parks. It renders only the pending signal's `decider-signal-<key>` glossary line and `decider-verdict-<key>` approve/changes text. It reuses the reviewer alias and session. The last call (`last_call`) refuses `changes`; the `decide.changeRequests` flow budget governs how many change rounds remain.
 
 - `last_call` — `true` when this decide turn is the decider's last call: `changes` is refused
 - `pending_signal` — the raised signal as `<kind>: <evidence>`; the sentence the kernel would have parked with
+- `signal_fragment` — the pending signal's glossary-line fragment (`decider-signal-<key>`); empty without a signal
+- `verdict_fragment` — the pending signal's approve/changes verdict fragment (`decider-verdict-<key>`); empty without a signal
 - `task_path` — path to the task file whose done-when the branch is judged against
 - `worktree` — path to the task worktree holding the branch
 - `worktrees` — every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project

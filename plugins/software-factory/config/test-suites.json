@@ -128,6 +128,7 @@
         "test/kernel/dashboard-triage.test.ts",
         "test/kernel/dashboard.test.ts",
         "test/kernel/decider-bounded.test.ts",
+        "test/kernel/decider-signal-fragment.test.ts",
         "test/kernel/derive-2.test.ts",
         "test/kernel/derive-3.test.ts",
         "test/kernel/derive-4.test.ts",

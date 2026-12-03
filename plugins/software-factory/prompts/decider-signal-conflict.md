@@ -1,0 +1,1 @@
+- `conflict`: the merge conflicted again after its one resolve turn, or the flow has no resolve step. The branch and the head it will not take in are the evidence.

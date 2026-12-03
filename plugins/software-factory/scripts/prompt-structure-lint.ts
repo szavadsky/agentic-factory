@@ -24,7 +24,7 @@ export const ROLE_BYTE_BUDGETS: Readonly<Record<string, number>> = {
   "architect-review-return": 5300,
   "browser-qa": 10884,
   codereview: 4300,
-  decider: 7679,
+  decider: 8240,
   digest: 4900,
   front: 6200,
   "front-type": 4900,

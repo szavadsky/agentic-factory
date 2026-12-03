@@ -170,6 +170,18 @@ export const PROMPT_COMPOSITIONS: readonly PromptComposition[] = [
     partials: ["`calibration`", "`outcome`"],
   },
   {
+    prompt: "decider",
+    partials: [
+      "the pending signal's `decider-signal-<key>` glossary line",
+      "the pending signal's `decider-verdict-<key>` approve/changes text",
+      "`finding-standards`",
+      "`calibration` (`remarkable`)",
+      "`outcome`",
+      "`worktree-git`",
+      "`repo-worktrees` (`multirepo-note`)",
+    ],
+  },
+  {
     prompt: "pack-preparer",
     partials: ["`calibration`", "`outcome`"],
   },
