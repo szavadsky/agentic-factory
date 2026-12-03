@@ -117,11 +117,19 @@ describe("merged fixture runtime retention", () => {
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "v1" }));
+        ctx.writeOutcome(
+          outcome({ summary: "v1", changeSummary: "add task.txt" }),
+        );
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "approved",
+            verdict: "approve",
+            changeSummary: "add task.txt",
+          }),
+        );
         return fakeTurnResult(req);
       });
       const runtime = await makeRuntime(repo, goal, { fake: harness });

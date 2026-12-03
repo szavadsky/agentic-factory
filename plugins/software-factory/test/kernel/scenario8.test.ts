@@ -59,14 +59,25 @@ async function stopsDispatchingAtIterationTurnPart1(
   harness.script(
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "a.txt"), "a\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "a implemented" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "a implemented",
+          changeSummary: "a implemented",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug: "a", step: "implement" }) },
   );
   harness.script(
     (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "a approved", verdict: "approve" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "a approved",
+          verdict: "approve",
+          changeSummary: "a approved",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug: "a", step: "review" }) },

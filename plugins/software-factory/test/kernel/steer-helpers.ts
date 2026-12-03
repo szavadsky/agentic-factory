@@ -52,7 +52,12 @@ export function implementer(
   return async (req, ctx) => {
     await before?.(req.cwd!);
     fs.writeFileSync(path.join(req.cwd!, file), `${file}\n`, "utf8");
-    ctx.writeOutcome(outcome({ summary: `${file} implemented` }));
+    ctx.writeOutcome(
+      outcome({
+        summary: `${file} implemented`,
+        changeSummary: `${file} implemented`,
+      }),
+    );
     return fakeTurnResult(req);
   };
 }

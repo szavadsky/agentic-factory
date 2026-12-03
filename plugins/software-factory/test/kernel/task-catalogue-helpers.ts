@@ -60,12 +60,15 @@ export function deliversOutside(
   file: string,
   text: string,
   summary: string,
+  changeSummary?: string,
 ): FakeTurnHandler {
   return (req, ctx) => {
     expect(req.prompt).toContain("- spike report: ``");
     expect(req.prompt).not.toContain("Commit the report at");
     fs.writeFileSync(file, text);
-    ctx.writeOutcome(outcome({ summary }));
+    ctx.writeOutcome(
+      outcome({ summary, ...(changeSummary ? { changeSummary } : {}) }),
+    );
     return fakeTurnResult(req);
   };
 }

@@ -36,11 +36,19 @@ async function pricesHarnessSilentTurnsFromPricePart1(
   const harness = new FakeHarness({ id: "fake" });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "a.txt"), "a\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "a implemented" }));
+    ctx.writeOutcome(
+      outcome({ summary: "a implemented", changeSummary: "add a.txt" }),
+    );
     return fakeTurnResult(req, { usage: { in: 1_000_000 } });
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "a approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "a approved",
+        verdict: "approve",
+        changeSummary: "add a.txt",
+      }),
+    );
     return fakeTurnResult(req, { usage: { in: 100_000 } });
   });
 
@@ -163,11 +171,19 @@ async function drainsWhenPricedSpendCrossesLimitPart1(
   const harness = new FakeHarness({ id: "fake" });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "a.txt"), "a\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "a implemented" }));
+    ctx.writeOutcome(
+      outcome({ summary: "a implemented", changeSummary: "add a.txt" }),
+    );
     return fakeTurnResult(req, { usage: { costUsd: 0.7 } });
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "a approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "a approved",
+        verdict: "approve",
+        changeSummary: "add a.txt",
+      }),
+    );
     return fakeTurnResult(req, { usage: { costUsd: 0.2 } });
   });
 
@@ -308,7 +324,11 @@ function registerIterationUSDBrakePart2(): void {
           const slug = path.basename(req.cwd!);
           if (req.prompt.startsWith("You review")) {
             ctx.writeOutcome(
-              outcome({ summary: `${slug} review`, verdict: "approve" }),
+              outcome({
+                summary: `${slug} review`,
+                verdict: "approve",
+                changeSummary: `add ${slug}.txt`,
+              }),
             );
           } else {
             fs.writeFileSync(
@@ -316,7 +336,12 @@ function registerIterationUSDBrakePart2(): void {
               `${slug}\n`,
               "utf8",
             );
-            ctx.writeOutcome(outcome({ summary: `${slug} implemented` }));
+            ctx.writeOutcome(
+              outcome({
+                summary: `${slug} implemented`,
+                changeSummary: `add ${slug}.txt`,
+              }),
+            );
           }
           return fakeTurnResult(req, { usage: emptyUsage() });
         });
@@ -386,13 +411,21 @@ function registerIterationUSDBrakePart4(): void {
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "implemented" }));
+        ctx.writeOutcome(
+          outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+        );
         return fakeTurnResult(req, {
           usage: { in: 5_000_000, out: 1_000_000 },
         });
       });
       harness.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "approved",
+            verdict: "approve",
+            changeSummary: "add task.txt",
+          }),
+        );
         return fakeTurnResult(req, { usage: { in: 2_000_000 } });
       });
 
@@ -424,7 +457,11 @@ function registerIterationUSDBrakePart5(): void {
           const slug = path.basename(req.cwd!);
           if (req.prompt.startsWith("You review")) {
             ctx.writeOutcome(
-              outcome({ summary: `${slug} review`, verdict: "approve" }),
+              outcome({
+                summary: `${slug} review`,
+                verdict: "approve",
+                changeSummary: `add ${slug}.txt`,
+              }),
             );
           } else {
             fs.writeFileSync(
@@ -432,7 +469,12 @@ function registerIterationUSDBrakePart5(): void {
               `${slug}\n`,
               "utf8",
             );
-            ctx.writeOutcome(outcome({ summary: `${slug} implemented` }));
+            ctx.writeOutcome(
+              outcome({
+                summary: `${slug} implemented`,
+                changeSummary: `add ${slug}.txt`,
+              }),
+            );
           }
           return fakeTurnResult(req, { usage: { costUsd: 5 } });
         });

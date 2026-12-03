@@ -122,13 +122,22 @@ function scriptOneWireShort(
   harness.script((req, ctx) => {
     onRescue(req);
     ctx.writeOutcome(
-      outcome({ summary: "wired render(label); the check is green" }),
+      outcome({
+        summary: "wired render(label); the check is green",
+        changeSummary: "wire render(label)",
+      }),
     );
     return fakeTurnResult(req);
   });
   harness.script(
     (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "approved",
+          verdict: "approve",
+          changeSummary: "wire render(label)",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: "review" }) },

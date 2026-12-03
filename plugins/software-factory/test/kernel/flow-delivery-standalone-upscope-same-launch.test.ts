@@ -104,7 +104,12 @@ function registerSameLaunchUpscope(): void {
       harness.script((req, ctx) => {
         implementerWorktree = req.cwd!;
         fs.writeFileSync(path.join(req.cwd!, "solo.txt"), "v1\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "implemented the first seam" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "implemented the first seam",
+            changeSummary: "add solo.txt",
+          }),
+        );
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
@@ -112,6 +117,7 @@ function registerSameLaunchUpscope(): void {
           outcome({
             summary: "needs an architect: two services, not one",
             verdict: "approve",
+            changeSummary: "add solo.txt",
             upscope: "yes",
             concerns: [
               {

@@ -95,14 +95,25 @@ function scriptTaskTurns(harness: FakeHarness): void {
     (req, ctx) => {
       const slug = fakeTurnIdentity(req).slug!;
       fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
-      ctx.writeOutcome(outcome({ summary: `${slug} implemented` }));
+      ctx.writeOutcome(
+        outcome({
+          summary: `${slug} implemented`,
+          changeSummary: `add ${slug}.txt`,
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: "implement" }), fallback: true },
   );
   harness.script(
     (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "approved",
+          verdict: "approve",
+          changeSummary: "approve change",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: "review" }), fallback: true },
@@ -118,7 +129,12 @@ function steerDropper(
   return async (req, ctx) => {
     await postSteer(runtime.store, "s1", steer);
     fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
-    ctx.writeOutcome(outcome({ summary: `${slug} implemented` }));
+    ctx.writeOutcome(
+      outcome({
+        summary: `${slug} implemented`,
+        changeSummary: `add ${slug}.txt`,
+      }),
+    );
     return fakeTurnResult(req);
   };
 }

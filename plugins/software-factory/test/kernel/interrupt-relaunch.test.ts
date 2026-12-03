@@ -147,7 +147,9 @@ function scriptResumedFinish(
         "second\n",
       );
       fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "alpha finished" }));
+      ctx.writeOutcome(
+        outcome({ summary: "alpha finished", changeSummary: "add alpha.txt" }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug: "alpha", step: "implement" }) },
@@ -155,7 +157,11 @@ function scriptResumedFinish(
   harness.script(
     (req, ctx) => {
       ctx.writeOutcome(
-        outcome({ summary: "alpha approved", verdict: "approve" }),
+        outcome({
+          summary: "alpha approved",
+          verdict: "approve",
+          changeSummary: "add alpha.txt",
+        }),
       );
       return fakeTurnResult(req);
     },
@@ -286,7 +292,12 @@ describe("an operator interrupt leaves the turn in flight", () => {
         worktree.path = req.cwd;
         worktree.outcomePath = req.outcomePath;
         fs.writeFileSync(path.join(req.cwd!, "partial.txt"), "half\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "delivered before the abort" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "delivered before the abort",
+            changeSummary: "add partial.txt",
+          }),
+        );
         // The result is built and delivered; the abort reaches the kernel
         // after it and before the step settles.
         const result = fakeTurnResult(req);

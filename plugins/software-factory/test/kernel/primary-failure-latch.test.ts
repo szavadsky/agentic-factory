@@ -45,7 +45,7 @@ function implementHandler(summary = "implemented") {
   return (req: TurnRequest, ctx: { writeOutcome(v: unknown): void }) => {
     const name = `${path.basename(req.cwd!)}.txt`;
     fs.writeFileSync(path.join(req.cwd!, name), "done\n", "utf8");
-    ctx.writeOutcome(outcome({ summary }));
+    ctx.writeOutcome(outcome({ summary, changeSummary: summary }));
     return fakeTurnResult(req);
   };
 }

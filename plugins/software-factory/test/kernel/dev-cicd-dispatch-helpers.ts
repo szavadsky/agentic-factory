@@ -92,14 +92,23 @@ export function handleStandardTaskStep(
 ): ReturnType<typeof fakeTurnResult> {
   if (step === "implement") {
     fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
-    ctx.writeOutcome(outcome({ summary: `${slug} implemented` }));
+    ctx.writeOutcome(
+      outcome({
+        summary: `${slug} implemented`,
+        changeSummary: `add ${slug}.txt`,
+      }),
+    );
   } else if (step === "qa") {
     ctx.writeOutcome(
       outcome({ summary: `${slug} qa`, qa: { verdict: "accept" } }),
     );
   } else {
     ctx.writeOutcome(
-      outcome({ summary: `${slug} approved`, verdict: "approve" }),
+      outcome({
+        summary: `${slug} approved`,
+        verdict: "approve",
+        changeSummary: `add ${slug}.txt`,
+      }),
     );
   }
   return fakeTurnResult(req);

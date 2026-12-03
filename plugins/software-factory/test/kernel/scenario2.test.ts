@@ -86,7 +86,9 @@ async function mergesLastCallApproveConcernsPart1(
   const harness = new FakeHarness({ id: "fake" });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "v1" }));
+    ctx.writeOutcome(
+      outcome({ summary: "v1", changeSummary: "add task.txt v1" }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
@@ -94,6 +96,7 @@ async function mergesLastCallApproveConcernsPart1(
       outcome({
         summary: "first pass needs work",
         verdict: "changes",
+        changeSummary: "request v2 changes",
         concerns: [
           { kind: "risk", calibration: "architect", text: "first concern" },
         ],
@@ -103,7 +106,9 @@ async function mergesLastCallApproveConcernsPart1(
   });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v2\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "v2" }));
+    ctx.writeOutcome(
+      outcome({ summary: "v2", changeSummary: "update task.txt v2" }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
@@ -111,6 +116,7 @@ async function mergesLastCallApproveConcernsPart1(
       outcome({
         summary: "ships with its remaining risk recorded",
         verdict: "approve",
+        changeSummary: "approve task.txt v2",
         concerns: [
           {
             kind: "uncertainty",
@@ -167,7 +173,9 @@ async function parksLastCallRejectLeavesDependentPart1() {
   scriptStallLeave(harness, ["alpha"]);
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "v1\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "alpha v1" }));
+    ctx.writeOutcome(
+      outcome({ summary: "alpha v1", changeSummary: "add alpha.txt v1" }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
@@ -175,6 +183,7 @@ async function parksLastCallRejectLeavesDependentPart1() {
       outcome({
         summary: "alpha needs work",
         verdict: "changes",
+        changeSummary: "request alpha v2",
         concerns: [
           {
             kind: "risk",
@@ -188,18 +197,26 @@ async function parksLastCallRejectLeavesDependentPart1() {
   });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "v2\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "alpha v2" }));
+    ctx.writeOutcome(
+      outcome({ summary: "alpha v2", changeSummary: "update alpha.txt v2" }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "not salvageable", verdict: "reject" }),
+      outcome({
+        summary: "not salvageable",
+        verdict: "reject",
+        changeSummary: "reject alpha",
+      }),
     );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "beta implemented" }));
+    ctx.writeOutcome(
+      outcome({ summary: "beta implemented", changeSummary: "add beta.txt" }),
+    );
     return fakeTurnResult(req);
   });
 
@@ -213,7 +230,13 @@ async function parksLastCallRejectLeavesDependentPart2(
 ) {
   const { harness } = scope;
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "beta approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "beta approved",
+        verdict: "approve",
+        changeSummary: "add beta.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
 

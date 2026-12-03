@@ -144,6 +144,7 @@ printf 'outcome: %s\\nsummary: resolved as %s\\n' ${JSON.stringify(closingOutcom
             ctx.writeOutcome(
               outcome({
                 summary: `${slug} implemented`,
+                changeSummary: `add ${slug}.txt`,
                 cicdConcern: {
                   kind: "too slow",
                   summary: "CI gate exceeds timeout",

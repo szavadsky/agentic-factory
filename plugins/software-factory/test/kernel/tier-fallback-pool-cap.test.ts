@@ -59,7 +59,9 @@ function implementAfterBarrier(barrier: () => Promise<void>): FakeTurnHandler {
       "done\n",
       "utf8",
     );
-    ctx.writeOutcome(outcome({ summary: "implemented" }));
+    ctx.writeOutcome(
+      outcome({ summary: "implemented", changeSummary: "add task file" }),
+    );
     return fakeTurnResult(req);
   };
 }
@@ -153,7 +155,9 @@ function heldPools(): HeldPools {
       holding -= 1;
     }
     fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), "done\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "implemented" }));
+    ctx.writeOutcome(
+      outcome({ summary: "implemented", changeSummary: `add ${slug}.txt` }),
+    );
     return fakeTurnResult(req);
   };
   return {

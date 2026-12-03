@@ -56,14 +56,22 @@ async function confinesInfraStopSlugLetsPart1(
   harness.script(
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "beta implemented" }));
+      ctx.writeOutcome(
+        outcome({ summary: "beta implemented", changeSummary: "add beta.txt" }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug: "beta", step: "implement" }) },
   );
   harness.script(
     (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "approved",
+          verdict: "approve",
+          changeSummary: "add beta.txt",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug: "beta", step: "review" }) },
@@ -124,13 +132,18 @@ async function drivesOneTaskThroughTenPlusTurnsPart1(
   const harness = new FakeHarness({ id: "fake" });
   const implement = (content: string) => (req: any, ctx: any) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), `${content}\n`, "utf8");
-    ctx.writeOutcome(outcome({ summary: `wrote ${content}` }));
+    ctx.writeOutcome(
+      outcome({
+        summary: `wrote ${content}`,
+        changeSummary: `write ${content}`,
+      }),
+    );
     return fakeTurnResult(req);
   };
   const review =
     (summary: string, verdict: "changes" | "approve") =>
     (req: any, ctx: any) => {
-      ctx.writeOutcome(outcome({ summary, verdict }));
+      ctx.writeOutcome(outcome({ summary, verdict, changeSummary: summary }));
       return fakeTurnResult(req);
     };
   // Reported timeouts count as turns; each is a glitch the launch survives.
@@ -201,11 +214,19 @@ function registerKERNEL0Scenario4InfraStopsAndItemTurnsPart1(): void {
       );
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "done\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "implemented" }));
+        ctx.writeOutcome(
+          outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+        );
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "approved",
+            verdict: "approve",
+            changeSummary: "add task.txt",
+          }),
+        );
         return fakeTurnResult(req);
       });
 

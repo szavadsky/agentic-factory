@@ -46,6 +46,7 @@ async function mergesAfterGatesZeroReviewerTurnsPart1(
     ctx.writeOutcome(
       outcome({
         summary: "implemented directly",
+        changeSummary: "add task.txt",
         concerns: [
           {
             kind: "debt",
@@ -123,12 +124,14 @@ async function parksAfterRedMergedGateLetsOneGatePart1(
   const harness = new FakeHarness({ id: "fake" });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "v1" }));
+    ctx.writeOutcome(outcome({ summary: "v1", changeSummary: "add task.txt" }));
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v2\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "v2" }));
+    ctx.writeOutcome(
+      outcome({ summary: "v2", changeSummary: "update task.txt" }),
+    );
     return fakeTurnResult(req);
   });
   scriptDecider(harness, {
@@ -331,17 +334,27 @@ describe("flow data drives the steps", () => {
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "draft\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "drafted" }));
+        ctx.writeOutcome(
+          outcome({ summary: "drafted", changeSummary: "draft task.txt" }),
+        );
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
         expect(fs.existsSync(path.join(req.cwd!, "task.txt"))).toBe(true);
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "polished\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "polished" }));
+        ctx.writeOutcome(
+          outcome({ summary: "polished", changeSummary: "polish task.txt" }),
+        );
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "approved",
+            verdict: "approve",
+            changeSummary: "approve task.txt",
+          }),
+        );
         return fakeTurnResult(req);
       });
 

@@ -142,7 +142,12 @@ function bindGreenTurns(
 ) {
   harness.script((req: TurnRequest, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "artifact.txt"), "built\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "artifact generated" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "artifact generated",
+        changeSummary: "add artifact.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
   harness.script(
@@ -163,7 +168,13 @@ function bindGreenTurns(
     expect(req.prompt).toMatch(/- checks tree: `[0-9a-f]+`/);
     expect(req.prompt).toMatch(/- checks log: `\S+`/);
     seen.review = true;
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "approved",
+        verdict: "approve",
+        changeSummary: "add artifact.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
 }
@@ -213,7 +224,9 @@ function testScriptGateGreenThroughMerge() {
 function bindFixTurns(harness: FakeHarness, seen: { fix: boolean }) {
   harness.script((req: TurnRequest, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "temp.txt"), "temp\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "attempt 1" }));
+    ctx.writeOutcome(
+      outcome({ summary: "attempt 1", changeSummary: "add temp.txt" }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req: TurnRequest, ctx) => {
@@ -221,7 +234,12 @@ function bindFixTurns(harness: FakeHarness, seen: { fix: boolean }) {
     expect(req.prompt).toContain("error: fixed.txt is missing");
     seen.fix = true;
     fs.writeFileSync(path.join(req.cwd!, "fixed.txt"), "fixed\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "fixed missing file" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "fixed missing file",
+        changeSummary: "add fixed.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
   harness.script(
@@ -234,7 +252,13 @@ function bindFixTurns(harness: FakeHarness, seen: { fix: boolean }) {
     { when: whenTurn({ step: "qa" }) },
   );
   harness.script((req: TurnRequest, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "approved",
+        verdict: "approve",
+        changeSummary: "add fixed.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
 }
@@ -279,7 +303,9 @@ function testScriptGateTimeoutInfra() {
     harness.script(
       (req: TurnRequest, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "hang.txt"), "hang\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "v1" }));
+        ctx.writeOutcome(
+          outcome({ summary: "v1", changeSummary: "add hang.txt" }),
+        );
         return fakeTurnResult(req);
       },
       { when: whenTurn({ step: "implement" }) },

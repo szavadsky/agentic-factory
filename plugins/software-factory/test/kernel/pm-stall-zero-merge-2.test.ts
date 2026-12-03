@@ -91,7 +91,12 @@ async function startsAmendedTaskFreshWhenParkKeptPart3(
   harness.script(
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "alpha implemented" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "alpha implemented",
+          changeSummary: "add alpha.txt",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug: "alpha", step: "implement" }) },
@@ -204,7 +209,12 @@ async function splitsParkedParkIntoOneTaskPerPart3(
           `${half}\n`,
           "utf8",
         );
-        ctx.writeOutcome(outcome({ summary: `${half} implemented` }));
+        ctx.writeOutcome(
+          outcome({
+            summary: `${half} implemented`,
+            changeSummary: `add ${half}.txt`,
+          }),
+        );
         return fakeTurnResult(req);
       },
       { when: whenTurn({ slug: half, step: "implement" }) },
@@ -212,7 +222,11 @@ async function splitsParkedParkIntoOneTaskPerPart3(
     harness.script(
       (req, ctx) => {
         ctx.writeOutcome(
-          outcome({ summary: `${half} approved`, verdict: "approve" }),
+          outcome({
+            summary: `${half} approved`,
+            verdict: "approve",
+            changeSummary: `add ${half}.txt`,
+          }),
         );
         return fakeTurnResult(req);
       },

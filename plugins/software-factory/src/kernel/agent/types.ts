@@ -59,6 +59,8 @@ export interface AgentTurnSpec {
    * kernel turns and legacy tasks.
    */
   outcomeSchema?: z.ZodType<Outcome>;
+  /** Completed outcomes of development implement/review steps require `changeSummary`. */
+  requireChangeSummary?: boolean;
   /** Outcome fields beyond the base shape whose filled example the prompt shows. */
   exampleFields?: readonly string[];
   /** Review steps only: the last call refuses a `changes` verdict. */

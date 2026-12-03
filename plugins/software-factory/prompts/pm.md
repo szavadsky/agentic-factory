@@ -34,6 +34,7 @@ The bullet gives what, why and the done-when; you formalize the rest from it and
 - `slug` — keep the architect's slug; assign a short kebab-case one only when the bullet has none. Immutable, never reused, safe as a branch and file name, unique across the goal including dropped tasks.
 - `flow` — the flow named on the bullet, or the marked default when the bullet names none.
 - `deps` — slugs that must merge first, per the order above.
+- `relatedIntentSlugs` — the slugs in the bullet's `reqs: [[Slug]]…`, copied without brackets; `[]` when the bullet has none. Never add a slug the bullet does not name; a slug that is not a deliverable `[[Slug]]` of the goal intent is rejected.
 - `epic` — the epic that owns the task, when you derive it from an epic plan; the slug must start with `<epic>.`. Omit it for a goal-level bullet.
 - `tier` — `default` unless the plan names one of the configured tiers.
 - `base` — the parked task this continues, only when the plan names one.

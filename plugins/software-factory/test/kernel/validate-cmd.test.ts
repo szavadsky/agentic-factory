@@ -298,7 +298,10 @@ function validateCmdPart4() {
       expect(missing.code).not.toBe(0);
       expect(missing.err).toContain("verdict is required");
 
-      fs.writeFileSync(outcome, `${VALID_OUTCOME}verdict: approve\n`);
+      fs.writeFileSync(
+        outcome,
+        `${VALID_OUTCOME}verdict: approve\nchangeSummary: approved change\n`,
+      );
       const valid = await run();
       expect(valid.code).toBe(0);
       expect(valid.out).toContain("valid");

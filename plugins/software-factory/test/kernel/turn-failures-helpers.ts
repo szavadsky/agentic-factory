@@ -31,14 +31,22 @@ export async function recordsThrowingTaskAsInfraCrashPart1(
   harness.script(
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "b.txt"), "b\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "b implemented" }));
+      ctx.writeOutcome(
+        outcome({ summary: "b implemented", changeSummary: "add b.txt" }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug: "b", step: "implement" }) },
   );
   harness.script(
     (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "b approved", verdict: "approve" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "b approved",
+          verdict: "approve",
+          changeSummary: "add b.txt",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug: "b", step: "review" }) },

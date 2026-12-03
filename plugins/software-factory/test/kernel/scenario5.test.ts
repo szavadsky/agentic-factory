@@ -68,11 +68,22 @@ async function recordsRedBaseOnceDoesNotTaxTaskOrPart1(
     expect(req.prompt).toContain("always-red");
     expect(req.prompt).toContain("pre-existing");
     fs.writeFileSync(path.join(req.cwd!, "feature.txt"), "feature\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "feature implemented" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "feature implemented",
+        changeSummary: "feature implemented",
+      }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "approved",
+        verdict: "approve",
+        changeSummary: "feature approved",
+      }),
+    );
     return fakeTurnResult(req);
   });
 
@@ -158,19 +169,33 @@ function scriptRedMergedResultHarness(): FakeHarness {
   const harness = new FakeHarness({ id: "fake" });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "feature.txt"), "feature\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "feature implemented" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "feature implemented",
+        changeSummary: "feature implemented",
+      }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "feature approved", verdict: "approve" }),
+      outcome({
+        summary: "feature approved",
+        verdict: "approve",
+        changeSummary: "feature approved",
+      }),
     );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     expect(req.prompt).toContain("poison-gate");
     fs.writeFileSync(path.join(req.cwd!, "fix.txt"), "fix\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "gate fix attempt" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "gate fix attempt",
+        changeSummary: "gate fix attempt",
+      }),
+    );
     return fakeTurnResult(req);
   });
   // The merge gates' red is the head's, not the branch's: the decider parks it.

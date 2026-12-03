@@ -323,12 +323,26 @@ function registerFactoryValidatePart9(): void {
   );
 
   it(
-    "accepts a valid review outcome for --step review",
+    "rejects a review outcome without changeSummary for --step review",
     withTmp(async (root) => {
       const file = writeFile(
         root,
         "outcome.yaml",
         "status: done\nsummary: reviewed\nverdict: approve\n",
+      );
+      const result = await runValidate(file, ["--step", "review"]);
+      expect(result.code).toBe(1);
+      expect(result.err).toContain("changeSummary is required");
+    }),
+  );
+
+  it(
+    "accepts a valid review outcome for --step review",
+    withTmp(async (root) => {
+      const file = writeFile(
+        root,
+        "outcome.yaml",
+        "status: done\nsummary: reviewed\nverdict: approve\nchangeSummary: approve reviewed changes\n",
       );
       const result = await runValidate(file, ["--step", "review"]);
       expect(result.code).toBe(0);

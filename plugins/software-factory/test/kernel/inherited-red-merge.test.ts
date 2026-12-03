@@ -101,7 +101,12 @@ describe("a red merge record carries the stamp", () => {
       harness.script(
         (req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "feature.txt"), "ok\n");
-          ctx.writeOutcome(outcome({ summary: "added the feature" }));
+          ctx.writeOutcome(
+            outcome({
+              summary: "added the feature",
+              changeSummary: "added the feature",
+            }),
+          );
           return fakeTurnResult(req);
         },
         { when: whenTurn({ step: "implement" }) },

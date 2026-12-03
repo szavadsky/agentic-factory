@@ -42,13 +42,23 @@ async function consultsArchitectArchitectVerdictPart1(
   harness.script(writeFileTurn("alpha.txt", "alpha implemented"));
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "alpha approved", verdict: "approve" }),
+      outcome({
+        summary: "alpha approved",
+        verdict: "approve",
+        changeSummary: "add alpha.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
   harness.script(writeFileTurn("beta.txt", "beta implemented"));
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "beta rejected", verdict: "reject" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "beta rejected",
+        verdict: "reject",
+        changeSummary: "reject beta",
+      }),
+    );
     return fakeTurnResult(req);
   });
   harness.script(
@@ -118,7 +128,11 @@ async function stopsCheckingOnceRoundsArePart1(
   harness.script(writeFileTurn("alpha.txt", "alpha implemented"));
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "alpha approved", verdict: "approve" }),
+      outcome({
+        summary: "alpha approved",
+        verdict: "approve",
+        changeSummary: "add alpha.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
@@ -185,7 +199,11 @@ async function stopsCheckingOnceRoundsArePart2(
   harness.script(writeFileTurn("beta.txt", "beta-2 implemented"));
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "beta-2 approved", verdict: "approve" }),
+      outcome({
+        summary: "beta-2 approved",
+        verdict: "approve",
+        changeSummary: "add beta.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
@@ -212,7 +230,11 @@ async function resumesDispatchProgressReRunsPart1() {
   harness.script(writeFileTurn("alpha.txt", "alpha implemented"));
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "alpha approved", verdict: "approve" }),
+      outcome({
+        summary: "alpha approved",
+        verdict: "approve",
+        changeSummary: "add alpha.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
@@ -234,7 +256,11 @@ async function resumesDispatchProgressReRunsPart1() {
   harness.script(
     (req, ctx) => {
       ctx.writeOutcome(
-        outcome({ summary: "gamma rejected", verdict: "reject" }),
+        outcome({
+          summary: "gamma rejected",
+          verdict: "reject",
+          changeSummary: "reject gamma.txt",
+        }),
       );
       return fakeTurnResult(req);
     },
@@ -304,7 +330,11 @@ async function resumesDispatchProgressReRunsPart2(
   harness.script(writeFileTurn("beta.txt", "beta-2 implemented"));
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "beta-2 approved", verdict: "approve" }),
+      outcome({
+        summary: "beta-2 approved",
+        verdict: "approve",
+        changeSummary: "add beta.txt",
+      }),
     );
     return fakeTurnResult(req);
   });

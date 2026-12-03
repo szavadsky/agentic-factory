@@ -204,14 +204,25 @@ async function runsAmendedRetryNextAlternateAfterPart1(
   harness.script(
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "task.txt"), "second\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "implemented on the alternate" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "implemented on the alternate",
+          changeSummary: "add task.txt",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: implement },
   );
   harness.script(
     (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "approved",
+          verdict: "approve",
+          changeSummary: "add task.txt",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug: "task", step: "review" }) },
@@ -291,14 +302,25 @@ async function staysStepAliasWhenReminderPart1(
   );
   harness.script(
     (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "repaired delivery" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "repaired delivery",
+          changeSummary: "add task.txt",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: implement },
   );
   harness.script(
     (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "rejected", verdict: "reject" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "rejected",
+          verdict: "reject",
+          changeSummary: "reject task.txt",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug: "task", step: "review" }) },
@@ -307,14 +329,25 @@ async function staysStepAliasWhenReminderPart1(
   harness.script(
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "task.txt"), "second\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "implemented after amend" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "implemented after amend",
+          changeSummary: "update task.txt",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: implement },
   );
   harness.script(
     (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "approved",
+          verdict: "approve",
+          changeSummary: "update task.txt",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug: "task", step: "review" }) },

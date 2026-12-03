@@ -128,11 +128,19 @@ async function recoversMergeKilledRefMoveWindowPart2(
   });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "beta implemented" }));
+    ctx.writeOutcome(
+      outcome({ summary: "beta implemented", changeSummary: "add beta.txt" }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "beta approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "beta approved",
+        verdict: "approve",
+        changeSummary: "add beta.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
 

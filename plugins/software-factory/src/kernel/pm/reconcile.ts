@@ -7,6 +7,7 @@ import {
 import type { PlanFile } from "../plan-file.js";
 import { planCancellations } from "../plan-file.js";
 import { appendCancel, scriptMeta } from "../record.js";
+import { relatedIntentFindings } from "../task-intent-slugs.js";
 import {
   parseTaskFile,
   TaskFileError,
@@ -318,6 +319,7 @@ export async function graphFindings(
   findings.push(
     ...validateTaskGraph(tasks, { status: taskStatuses(opts.state) }),
   );
+  findings.push(...(await relatedIntentFindings(runtime, tasks)));
   return [...new Set(findings)];
 }
 
@@ -426,6 +428,7 @@ export async function reconcileTurn(
   findings.push(
     ...validateTaskGraph(tasks, { status: taskStatuses(opts.state) }),
   );
+  findings.push(...(await relatedIntentFindings(runtime, tasks)));
   return { findings, texts, tasks, parseFindings };
 }
 

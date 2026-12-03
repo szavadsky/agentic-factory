@@ -161,7 +161,7 @@ describe("gate reuse in the iteration metrics", () => {
       harness.script(
         (req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-          ctx.writeOutcome(outcome({ summary: "v1" }));
+          ctx.writeOutcome(outcome({ summary: "v1", changeSummary: "add v1" }));
           return fakeTurnResult(req);
         },
         { when: whenTurn({ step: "implement" }) },
@@ -169,7 +169,11 @@ describe("gate reuse in the iteration metrics", () => {
       harness.script(
         (req, ctx) => {
           ctx.writeOutcome(
-            outcome({ summary: "task.txt: needs v2", verdict: "changes" }),
+            outcome({
+              summary: "task.txt: needs v2",
+              verdict: "changes",
+              changeSummary: "request v2 change",
+            }),
           );
           return fakeTurnResult(req);
         },
@@ -180,6 +184,7 @@ describe("gate reuse in the iteration metrics", () => {
           ctx.writeOutcome(
             outcome({
               summary: "replied without a change",
+              changeSummary: "reply to review finding",
               replies: [{ finding: 1, reply: "already covered in v1" }],
             }),
           );
@@ -190,7 +195,11 @@ describe("gate reuse in the iteration metrics", () => {
       harness.script(
         (req, ctx) => {
           ctx.writeOutcome(
-            outcome({ summary: "approved", verdict: "approve" }),
+            outcome({
+              summary: "approved",
+              verdict: "approve",
+              changeSummary: "approve task.txt",
+            }),
           );
           return fakeTurnResult(req);
         },

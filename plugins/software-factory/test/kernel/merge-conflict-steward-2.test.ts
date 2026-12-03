@@ -48,14 +48,25 @@ function scriptConflictPair(harness: FakeHarness): void {
           `${slug}\n`,
           "utf8",
         );
-        ctx.writeOutcome(outcome({ summary: `${slug} side` }));
+        ctx.writeOutcome(
+          outcome({
+            summary: `${slug} side`,
+            changeSummary: "write conflict.txt",
+          }),
+        );
         return fakeTurnResult(req);
       },
       { when: whenTurn({ slug, step: "implement" }) },
     );
     harness.script(
       (req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "approved",
+            verdict: "approve",
+            changeSummary: "write conflict.txt",
+          }),
+        );
         return fakeTurnResult(req);
       },
       { when: whenTurn({ slug, step: "review" }) },
@@ -272,7 +283,10 @@ async function secondConflictScope(
         "utf8",
       );
       ctx.writeOutcome(
-        outcome({ summary: `implement turn ${implementTurns}` }),
+        outcome({
+          summary: `implement turn ${implementTurns}`,
+          changeSummary: "update conflict.txt",
+        }),
       );
       return fakeTurnResult(req);
     },
@@ -280,7 +294,13 @@ async function secondConflictScope(
   );
   harness.script(
     (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "approved",
+          verdict: "approve",
+          changeSummary: "update conflict.txt",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: "review" }), fallback: true },

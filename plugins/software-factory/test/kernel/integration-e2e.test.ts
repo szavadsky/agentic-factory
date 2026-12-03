@@ -94,7 +94,9 @@ function scriptWriteTurn(harness: FakeHarness, slug: string, text: string) {
   harness.script(
     (req, ctx) => {
       write(req.cwd!, `${slug}.txt`, text);
-      ctx.writeOutcome(outcome({ summary: `${slug} implemented` }));
+      ctx.writeOutcome(
+        outcome({ summary: `${slug} implemented`, changeSummary: `${slug}` }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug, step: "implement" }) },
@@ -110,7 +112,7 @@ function scriptVerdictTurn(
 ): void {
   harness.script(
     (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary, verdict }));
+      ctx.writeOutcome(outcome({ summary, verdict, changeSummary: `${slug}` }));
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug, step: "review" }) },
@@ -331,7 +333,7 @@ function scriptLaunch2Tasks(second: FakeHarness): void {
       );
       write(req.cwd!, "beta2.txt", "beta2\n");
       turnedCtx.writeOutcome(
-        outcome({ summary: "beta2 completed on beta's branch" }),
+        outcome({ summary: "beta2 done", changeSummary: "beta2" }),
       );
       return fakeTurnResult(req);
     },
@@ -343,7 +345,7 @@ function scriptLaunch2Tasks(second: FakeHarness): void {
       expect(fs.existsSync(path.join(req.cwd!, "beta2.txt"))).toBe(true);
       write(req.cwd!, "gamma.txt", "gamma\n");
       turnedCtx.writeOutcome(
-        outcome({ summary: "gamma implemented on beta2" }),
+        outcome({ summary: "gamma done", changeSummary: "gamma" }),
       );
       return fakeTurnResult(req);
     },

@@ -131,24 +131,39 @@ function scriptPlanning(
   });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "alpha added" }));
+    ctx.writeOutcome(
+      outcome({ summary: "alpha added", changeSummary: "add alpha.txt" }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "alpha is correct", verdict: "approve" }),
+      outcome({
+        summary: "alpha is correct",
+        verdict: "approve",
+        changeSummary: "add alpha.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     expect(fs.existsSync(path.join(req.cwd!, "alpha.txt"))).toBe(true);
     fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "beta added on alpha" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "beta added on alpha",
+        changeSummary: "add beta.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "beta is correct", verdict: "approve" }),
+      outcome({
+        summary: "beta is correct",
+        verdict: "approve",
+        changeSummary: "add beta.txt",
+      }),
     );
     return fakeTurnResult(req);
   });

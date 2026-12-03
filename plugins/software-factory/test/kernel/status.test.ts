@@ -424,12 +424,20 @@ describe("status refresh points", () => {
       harness.script((req, ctx) => {
         capture();
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "implemented" }));
+        ctx.writeOutcome(
+          outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+        );
         return fakeTurnResult(req, { usage: usageCosting(0.01, 10, 5) });
       });
       harness.script((req, ctx) => {
         capture();
-        ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "approved",
+            verdict: "approve",
+            changeSummary: "add task.txt",
+          }),
+        );
         return fakeTurnResult(req, { usage: usageCosting(0.02, 20, 5) });
       });
       const runtime = await makeRuntime(repo, goal, { fake: harness });

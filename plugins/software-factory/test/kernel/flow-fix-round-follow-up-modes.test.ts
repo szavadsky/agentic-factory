@@ -69,21 +69,27 @@ async function honorsChecksStepChangeRequests1ByPart1(
   harness.script((req, ctx) => {
     prompts.push(req.prompt ?? "");
     fs.writeFileSync(path.join(req.cwd!, "broken.txt"), "bad\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "wrote broken" }));
+    ctx.writeOutcome(
+      outcome({ summary: "wrote broken", changeSummary: "add broken.txt" }),
+    );
     return fakeTurnResult(req);
   });
   // Fix 1
   harness.script((req, ctx) => {
     prompts.push(req.prompt ?? "");
     fs.writeFileSync(path.join(req.cwd!, "fix-1.txt"), "f1\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "fix 1" }));
+    ctx.writeOutcome(
+      outcome({ summary: "fix 1", changeSummary: "add fix-1.txt" }),
+    );
     return fakeTurnResult(req);
   });
   // Fix 2 (last call)
   harness.script((req, ctx) => {
     prompts.push(req.prompt ?? "");
     fs.writeFileSync(path.join(req.cwd!, "fix-2.txt"), "f2\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "fix 2" }));
+    ctx.writeOutcome(
+      outcome({ summary: "fix 2", changeSummary: "add fix-2.txt" }),
+    );
     return fakeTurnResult(req);
   });
   scriptDecider(harness, {
@@ -292,11 +298,19 @@ function registerWorktreeSetupPart1(): void {
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "implemented" }));
+        ctx.writeOutcome(
+          outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+        );
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "approved",
+            verdict: "approve",
+            changeSummary: "add task.txt",
+          }),
+        );
         return fakeTurnResult(req);
       });
 

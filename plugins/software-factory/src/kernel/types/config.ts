@@ -163,6 +163,12 @@ export interface RepoConfig {
     allowedExtensions?: string[];
     allowedFiles?: string[];
   };
+  /**
+   * Template for landing squash commit messages; absent keeps `factory: merge <slug>`.
+   * Supports `{{taskSlug}}`, `{{taskShortDescription}}`,
+   * `{{shortAgenticDescriptionOfChanges}}`, `{{relatedIntentSlugs}}`, and `\n` escapes.
+   */
+  commitMessageTemplate?: string;
 }
 
 export interface ProcessConfig {

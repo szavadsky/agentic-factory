@@ -100,7 +100,9 @@ function scriptSimpleImplement(harness: FakeHarness, fileName = "a.txt"): void {
   harness.script(
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, fileName), "v1\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "implemented" }));
+      ctx.writeOutcome(
+        outcome({ summary: "implemented", changeSummary: `add ${fileName}` }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: "implement" }) },

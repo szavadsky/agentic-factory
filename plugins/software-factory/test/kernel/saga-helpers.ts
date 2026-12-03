@@ -71,14 +71,16 @@ export function implementer(
   return async (req, ctx) => {
     await before?.();
     fs.writeFileSync(path.join(req.cwd!, file), `${file}\n`, "utf8");
-    ctx.writeOutcome(outcome({ summary: `${file} created` }));
+    const msg = `${file} created`;
+    ctx.writeOutcome(outcome({ summary: msg, changeSummary: msg }));
     return fakeTurnResult(req);
   };
 }
 
 export function approver(summary = "approved"): FakeTurnHandler {
+  const patch = { summary, verdict: "approve", changeSummary: summary };
   return (req, ctx) => {
-    ctx.writeOutcome(outcome({ summary, verdict: "approve" }));
+    ctx.writeOutcome(outcome(patch));
     return fakeTurnResult(req);
   };
 }
@@ -212,10 +214,7 @@ function writeChildTranscript(
   return file;
 }
 
-/**
- * The beta child's transcript directory: the children the closing registry
- * read never returned, plus a nested grandchild the scan must not flatten.
- */
+/** Beta child transcript fixtures (including nested grandchildren). */
 export function writeBetaTranscripts(sessionFile: string): void {
   writeChildTranscript(sessionFile, "epic-beta.scout", "scout");
   writeChildTranscript(sessionFile, "epic-beta.task", "task");
@@ -411,6 +410,7 @@ export function scriptConcernTasks(harness: FakeHarness): void {
         ctx.writeOutcome(
           outcome({
             summary: `${file} created`,
+            changeSummary: file,
             concerns: [
               {
                 kind: "risk",

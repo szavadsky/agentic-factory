@@ -55,6 +55,7 @@ function scriptImplementFirstWrites(harness: FakeHarness): void {
       ctx.writeOutcome(
         outcome({
           summary: calls === 1 ? "wrote the file" : "nothing to change",
+          changeSummary: calls === 1 ? "write worktree file" : "no change",
         }),
       );
       return fakeTurnResult(req);
@@ -72,6 +73,7 @@ function scriptImplementSecondWrites(harness: FakeHarness): void {
       ctx.writeOutcome(
         outcome({
           summary: calls === 1 ? "nothing to change" : "wrote the file",
+          changeSummary: calls === 1 ? "no change" : "write worktree file",
         }),
       );
       return fakeTurnResult(req);
@@ -83,7 +85,9 @@ function scriptImplementSecondWrites(harness: FakeHarness): void {
 function scriptImplementNothing(harness: FakeHarness): void {
   harness.script(
     (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "nothing to change" }));
+      ctx.writeOutcome(
+        outcome({ summary: "nothing to change", changeSummary: "no change" }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: "implement" }), fallback: true },
@@ -95,10 +99,12 @@ function scriptReviewChangesThenApprove(harness: FakeHarness): void {
   harness.script(
     (req, ctx) => {
       calls += 1;
+      const summary = calls === 1 ? "1. confirm the fix" : "the work ships";
       ctx.writeOutcome(
         outcome({
-          summary: calls === 1 ? "1. confirm the fix" : "the work ships",
+          summary,
           verdict: calls === 1 ? "changes" : "approve",
+          changeSummary: summary,
         }),
       );
       return fakeTurnResult(req);

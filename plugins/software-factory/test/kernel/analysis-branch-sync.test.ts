@@ -115,7 +115,12 @@ async function analysisCommitsSyncThenMerge(): Promise<void> {
     await writeTask(runtime, probe);
     harness.script((req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "analysis.md"), "# Demarcation\n");
-      ctx.writeOutcome(outcome({ summary: "committed the analysis" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "committed the analysis",
+          changeSummary: "add analysis.md",
+        }),
+      );
       return fakeTurnResult(req);
     });
     await runStep(runtime, probe, "implement");
@@ -160,7 +165,13 @@ async function analysisCommitsSyncThenMerge(): Promise<void> {
       seen.moved = fs.existsSync(
         path.join(req.cwd!, "moved-before-review.txt"),
       );
-      ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "approved",
+          verdict: "approve",
+          changeSummary: "approve analysis",
+        }),
+      );
       return fakeTurnResult(req);
     });
     await runStep(runtime, probe, "review");
@@ -198,7 +209,12 @@ async function analysisWithoutCommitsSkipsSync(): Promise<void> {
     const probe = analysisTask("probe");
     await writeTask(runtime, probe);
     harness.script((req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "weighed the options" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "weighed the options",
+          changeSummary: "analyze options",
+        }),
+      );
       return fakeTurnResult(req);
     });
     await runStep(runtime, probe, "implement");
@@ -227,7 +243,13 @@ async function analysisWithoutCommitsSkipsSync(): Promise<void> {
       seen.moved = fs.existsSync(
         path.join(req.cwd!, "moved-before-review.txt"),
       );
-      ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "approved",
+          verdict: "approve",
+          changeSummary: "approve analysis",
+        }),
+      );
       return fakeTurnResult(req);
     });
     await runStep(runtime, probe, "review");
@@ -254,7 +276,12 @@ async function analysisConflictRecordsSyncConflict(): Promise<void> {
     await writeTask(runtime, probe);
     harness.script((req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "analysis.md"), "# Demarcation\n");
-      ctx.writeOutcome(outcome({ summary: "committed the analysis" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "committed the analysis",
+          changeSummary: "add analysis.md",
+        }),
+      );
       return fakeTurnResult(req);
     });
     await runStep(runtime, probe, "implement");

@@ -212,12 +212,21 @@ export function scriptTwoRepoGoal(
           fixture.app.git(["commit", "-m", "alpha work"], { cwd: dir });
         }
         ctx.writeOutcome(
-          outcome({ summary: "implemented alpha in both repos" }),
+          outcome({
+            summary: "implemented alpha in both repos",
+            changeSummary: "add alpha.txt in both repos",
+          }),
         );
         return fakeTurnResult(req);
       }
       if (step === "review") {
-        ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "approved",
+            verdict: "approve",
+            changeSummary: "add alpha.txt in both repos",
+          }),
+        );
         return fakeTurnResult(req);
       }
       ctx.writeOutcome(outcome({ summary: "ok" }));

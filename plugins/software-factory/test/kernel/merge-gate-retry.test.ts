@@ -93,14 +93,22 @@ function scriptSimpleImplementAndApprove(harness: FakeHarness): void {
   harness.script(
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "feature.txt"), "feature\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "implemented" }));
+      ctx.writeOutcome(
+        outcome({ summary: "implemented", changeSummary: "add feature.txt" }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: "implement" }) },
   );
   harness.script(
     (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "approved",
+          verdict: "approve",
+          changeSummary: "add feature.txt",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: "review" }) },
@@ -181,7 +189,12 @@ describe("normal-landing merge gate retry", () => {
             `v${implementCalls}\n`,
             "utf8",
           );
-          ctx.writeOutcome(outcome({ summary: `impl ${implementCalls}` }));
+          ctx.writeOutcome(
+            outcome({
+              summary: `impl ${implementCalls}`,
+              changeSummary: "update feature.txt",
+            }),
+          );
           return fakeTurnResult(req);
         },
         { when: whenTurn({ step: "implement" }), fallback: true },
@@ -189,7 +202,11 @@ describe("normal-landing merge gate retry", () => {
       harness.script(
         (req, ctx) => {
           ctx.writeOutcome(
-            outcome({ summary: "approved", verdict: "approve" }),
+            outcome({
+              summary: "approved",
+              verdict: "approve",
+              changeSummary: "update feature.txt",
+            }),
           );
           return fakeTurnResult(req);
         },

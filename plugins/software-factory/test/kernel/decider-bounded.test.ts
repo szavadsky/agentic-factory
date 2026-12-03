@@ -220,7 +220,12 @@ describe("decider bound", () => {
             `v${implemented}\n`,
             "utf8",
           );
-          ctx.writeOutcome(outcome({ summary: `implemented v${implemented}` }));
+          ctx.writeOutcome(
+            outcome({
+              summary: `implemented v${implemented}`,
+              changeSummary: `implemented v${implemented}`,
+            }),
+          );
           return fakeTurnResult(req);
         },
         { when: whenTurn({ step: "implement" }), fallback: true },

@@ -61,11 +61,22 @@ async function resolvesReusedWorktreeFirstTurnPart1(
       "utf8",
     );
     fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "beta resolved on reuse" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "beta resolved on reuse",
+        changeSummary: "resolve clash.txt and add beta.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "beta approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "beta approved",
+        verdict: "approve",
+        changeSummary: "add beta.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
   await writeTask(
@@ -106,7 +117,9 @@ async function parksEmptyDiffWhenRedChecksFixTurnPart1(
   // Beta's first tree: one file on top of the parked branch.
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "beta implemented" }));
+    ctx.writeOutcome(
+      outcome({ summary: "beta implemented", changeSummary: "add beta.txt" }),
+    );
     return fakeTurnResult(req);
   });
   // No review scripted: beta's checks stay red and its fix loops on implement.
@@ -129,7 +142,9 @@ async function parksEmptyDiffWhenRedChecksFixTurnPart1(
   harness.script((req, ctx) => {
     sawSince = fs.existsSync(path.join(req.cwd!, "merged-since.txt"));
     // Writes nothing: the tree stays at the post-advance head.
-    ctx.writeOutcome(outcome({ summary: "beta fixed" }));
+    ctx.writeOutcome(
+      outcome({ summary: "beta fixed", changeSummary: "no-op fix" }),
+    );
     return fakeTurnResult(req);
   });
   scriptDecider(harness, { summary: "repeated red", verdict: "reject" });
@@ -266,11 +281,22 @@ async function resumesFirstTurnResolveAfterCrashPart2(
       "utf8",
     );
     fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "beta resolved after crash" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "beta resolved after crash",
+        changeSummary: "resolve clash.txt and add beta.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "beta approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "beta approved",
+        verdict: "approve",
+        changeSummary: "add beta.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
   await runDispatch(runtime, { ...noBound, iteration: 3 });
@@ -299,12 +325,18 @@ async function advancesReusedBaseWorktreeToIntegrationHeadPart1(
   // worktree survives into the fix turn.
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "beta implemented" }));
+    ctx.writeOutcome(
+      outcome({ summary: "beta implemented", changeSummary: "add beta.txt" }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "beta needs changes", verdict: "changes" }),
+      outcome({
+        summary: "beta needs changes",
+        verdict: "changes",
+        changeSummary: "request changes on beta.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
@@ -336,11 +368,19 @@ async function advancesReusedBaseWorktreeToIntegrationHeadPart2(
   harness.script((req, ctx) => {
     sawSince = fs.existsSync(path.join(req.cwd!, "merged-since.txt"));
     fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta v2\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "beta fixed" }));
+    ctx.writeOutcome(
+      outcome({ summary: "beta fixed", changeSummary: "update beta.txt" }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "beta approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "beta approved",
+        verdict: "approve",
+        changeSummary: "update beta.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
   await runDispatch(runtime, { ...noBound, iteration: 3 });

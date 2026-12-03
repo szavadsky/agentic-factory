@@ -222,6 +222,7 @@ export function task(
     kind: "development",
     flow: "implement-review",
     deps: [],
+    relatedIntentSlugs: [],
     revision: 0,
     source: "test",
     body: "Do it.\nDone when: it works.",

@@ -51,7 +51,9 @@ function scriptSpanningMergeImplementTurns(
         else await new Promise((resolve) => setTimeout(resolve, 10));
       }
       fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "alpha implemented" }));
+      ctx.writeOutcome(
+        outcome({ summary: "alpha implemented", changeSummary: "add alpha" }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug: "alpha", step: "implement" }) },
@@ -59,7 +61,9 @@ function scriptSpanningMergeImplementTurns(
   harness.script(
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "beta implemented" }));
+      ctx.writeOutcome(
+        outcome({ summary: "beta implemented", changeSummary: "add beta" }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug: "beta", step: "implement" }) },
@@ -70,7 +74,11 @@ function scriptSpanningMergeReviewTurns(harness: FakeHarness): void {
   harness.script(
     (req, ctx) => {
       ctx.writeOutcome(
-        outcome({ summary: "beta approved", verdict: "approve" }),
+        outcome({
+          summary: "beta approved",
+          verdict: "approve",
+          changeSummary: "add beta",
+        }),
       );
       return fakeTurnResult(req);
     },
@@ -79,7 +87,11 @@ function scriptSpanningMergeReviewTurns(harness: FakeHarness): void {
   harness.script(
     (req, ctx) => {
       ctx.writeOutcome(
-        outcome({ summary: "alpha approved", verdict: "approve" }),
+        outcome({
+          summary: "alpha approved",
+          verdict: "approve",
+          changeSummary: "add alpha",
+        }),
       );
       return fakeTurnResult(req);
     },
@@ -335,11 +347,19 @@ function registerAgentContainmentPart15(): void {
           "# Finding\nOne copy.\n",
         );
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "implemented" }));
+        ctx.writeOutcome(
+          outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+        );
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "approved",
+            verdict: "approve",
+            changeSummary: "add task.txt",
+          }),
+        );
         return fakeTurnResult(req);
       });
 
@@ -381,7 +401,9 @@ function registerAgentContainmentPart16(): void {
           "utf8",
         );
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "implemented" }));
+        ctx.writeOutcome(
+          outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+        );
         return fakeTurnResult(req);
       });
 

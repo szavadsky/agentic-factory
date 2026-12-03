@@ -101,7 +101,12 @@ function digestSpikeTurn(taskDir: string): FakeTurnHandler {
 function writesTaskFile(slug: string, file: string): FakeTurnHandler {
   return (req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, file), `${slug}\n`, "utf8");
-    ctx.writeOutcome(outcome({ summary: `${slug} added ${file}` }));
+    ctx.writeOutcome(
+      outcome({
+        summary: `${slug} added ${file}`,
+        changeSummary: `add ${file}`,
+      }),
+    );
     return fakeTurnResult(req);
   };
 }

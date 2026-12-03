@@ -42,20 +42,38 @@ async function answersChangesReviewRepliesNoDiffPart1(
   ];
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "implemented" }));
-    return fakeTurnResult(req);
-  });
-  harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: FINDINGS, verdict: "changes" }));
-    return fakeTurnResult(req);
-  });
-  harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "replied without a change", replies }));
+    ctx.writeOutcome(
+      outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "both findings answered", verdict: "approve" }),
+      outcome({
+        summary: FINDINGS,
+        verdict: "changes",
+        changeSummary: "request changes",
+      }),
+    );
+    return fakeTurnResult(req);
+  });
+  harness.script((req, ctx) => {
+    ctx.writeOutcome(
+      outcome({
+        summary: "replied without a change",
+        changeSummary: "reply to findings",
+        replies,
+      }),
+    );
+    return fakeTurnResult(req);
+  });
+  harness.script((req, ctx) => {
+    ctx.writeOutcome(
+      outcome({
+        summary: "both findings answered",
+        verdict: "approve",
+        changeSummary: "approve task.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
@@ -109,17 +127,26 @@ async function boundsReplyPingPongByChangeRequestPart1(
   const harness = new FakeHarness({ id: "fake" });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "implemented" }));
+    ctx.writeOutcome(
+      outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: FINDINGS, verdict: "changes" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: FINDINGS,
+        verdict: "changes",
+        changeSummary: "request changes",
+      }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
         summary: "replied without a change",
+        changeSummary: "reply to findings",
         replies: [
           { finding: 1, reply: "already checked" },
           { finding: 2, reply: "already asserted" },
@@ -133,6 +160,7 @@ async function boundsReplyPingPongByChangeRequestPart1(
       outcome({
         summary: "1. one finding remains; shipping with it recorded",
         verdict: "approve",
+        changeSummary: "approve with recorded concern",
         concerns: [
           {
             kind: "uncertainty",
@@ -191,15 +219,28 @@ function kERNEL0Scenario10ReviewReplyRoundPart2() {
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "implemented" }));
+        ctx.writeOutcome(
+          outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+        );
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: FINDINGS, verdict: "changes" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: FINDINGS,
+            verdict: "changes",
+            changeSummary: "request changes",
+          }),
+        );
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "nothing to report" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "nothing to report",
+            changeSummary: "no changes",
+          }),
+        );
         return fakeTurnResult(req);
       });
       scriptDecider(harness, {

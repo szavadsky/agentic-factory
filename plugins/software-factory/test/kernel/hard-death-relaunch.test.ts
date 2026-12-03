@@ -165,7 +165,9 @@ async function hardDeathRelaunch(
       );
       expect(req.session).toEqual(scope.session);
       fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "beta finished" }));
+      ctx.writeOutcome(
+        outcome({ summary: "beta finished", changeSummary: "add beta.txt" }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug: "beta", step: "implement" }) },
@@ -173,7 +175,11 @@ async function hardDeathRelaunch(
   second.script(
     (req, ctx) => {
       ctx.writeOutcome(
-        outcome({ summary: "beta approved", verdict: "approve" }),
+        outcome({
+          summary: "beta approved",
+          verdict: "approve",
+          changeSummary: "add beta.txt",
+        }),
       );
       return fakeTurnResult(req);
     },

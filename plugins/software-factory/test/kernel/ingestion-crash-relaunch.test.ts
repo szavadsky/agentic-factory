@@ -132,7 +132,11 @@ async function relaunchAfterScoutCrash(goal: Goal): Promise<FakeHarness> {
   second.script(
     (req, ctx) => {
       ctx.writeOutcome(
-        outcome({ summary: "alpha approved", verdict: "approve" }),
+        outcome({
+          summary: "alpha approved",
+          verdict: "approve",
+          changeSummary: "add alpha.txt",
+        }),
       );
       return fakeTurnResult(req);
     },
@@ -249,7 +253,11 @@ describe("crash in a front path", () => {
       second.script(
         (req, ctx) => {
           ctx.writeOutcome(
-            outcome({ summary: "alpha approved", verdict: "approve" }),
+            outcome({
+              summary: "alpha approved",
+              verdict: "approve",
+              changeSummary: "add alpha.txt",
+            }),
           );
           return fakeTurnResult(req);
         },

@@ -116,11 +116,17 @@ async function matchesUsageRecordsScriptedRunPart2(
   });
   handled(harness, usageCosting(0.2, 200, 20), (req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "alpha added" }));
+    ctx.writeOutcome(
+      outcome({ summary: "alpha added", changeSummary: "add alpha.txt" }),
+    );
   });
   handled(harness, usageCosting(0.08, 80, 8), (_req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "alpha is correct", verdict: "approve" }),
+      outcome({
+        summary: "alpha is correct",
+        verdict: "approve",
+        changeSummary: "add alpha.txt",
+      }),
     );
   });
   await expectDispatch(

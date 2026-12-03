@@ -112,12 +112,21 @@ async function resolvesParallelConflictFlowLandsPart1(
       "utf8",
     );
     ctx.writeOutcome(
-      outcome({ summary: `${path.basename(req.cwd!)} implemented` }),
+      outcome({
+        summary: `${path.basename(req.cwd!)} implemented`,
+        changeSummary: "write conflict.txt",
+      }),
     );
     return fakeTurnResult(req);
   };
   const review: FakeTurnHandler = async (req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "approved",
+        verdict: "approve",
+        changeSummary: "write conflict.txt",
+      }),
+    );
     return fakeTurnResult(req);
   };
   for (let i = 0; i < 2; i += 1) {
@@ -212,7 +221,13 @@ async function sendsResolveTurnSOutsideChangesPart1(
   harness.script(
     (req, ctx) => {
       probe.sawReview = true;
-      ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "approved",
+          verdict: "approve",
+          changeSummary: "approve resolved conflict",
+        }),
+      );
       return fakeTurnResult(req);
     },
     {
@@ -292,7 +307,12 @@ async function baseConflictRun(
   );
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "beta left the conflict" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "beta left the conflict",
+        changeSummary: "add beta.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
   const prompts: string[] = [];

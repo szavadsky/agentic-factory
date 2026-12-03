@@ -37,11 +37,19 @@ async function refusesMergeWhoseIntegrationHeadPart1(
   const harness = new FakeHarness({ id: "fake" });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "implemented" }));
+    ctx.writeOutcome(
+      outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "approved",
+        verdict: "approve",
+        changeSummary: "add task.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
 
@@ -112,7 +120,9 @@ function registerAgentContainmentPart17(): void {
           "utf8",
         );
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "implemented" }));
+        ctx.writeOutcome(
+          outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+        );
         return fakeTurnResult(req);
       });
 
@@ -431,7 +441,9 @@ function registerTaskInfraWriteParks(): void {
         (req, ctx) => {
           fs.writeFileSync(infraPath(goalDir), INCIDENT_REPORT, "utf8");
           fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
-          ctx.writeOutcome(outcome({ summary: "implemented" }));
+          ctx.writeOutcome(
+            outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+          );
           return fakeTurnResult(req);
         },
         { when: whenTurn({ slug: "task", step: "implement" }) },
