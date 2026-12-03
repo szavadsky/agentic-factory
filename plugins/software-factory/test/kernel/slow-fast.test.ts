@@ -46,20 +46,8 @@ import {
   outcome as goalOutcome,
 } from "./e2e-helpers.js";
 import { scriptKernelRoleFallbacks } from "./fake-defaults.js";
-import {
-  cleanupFlowRepo,
-  makeRuntime,
-  setupFlowRepo,
-  whenTurn,
-} from "./s2-helpers.js";
-
-function runtimeWith(root: string, gates: GateConfig[]): KernelRuntime {
-  return {
-    paths: { repoRoot: root },
-    store: { goalDir: root },
-    configs: { repo: { gates } },
-  } as unknown as KernelRuntime;
-}
+import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
+import { runtimeWith } from "./helpers.js";
 
 function runWith(mode: unknown): RunConfig {
   return { slowFastGate: { mode } } as unknown as RunConfig;

@@ -3,7 +3,8 @@ import { derive } from "../../src/kernel/derive.js";
 import { fixDispositions } from "../../src/kernel/flow-context-history.js";
 import { promptVars } from "../../src/kernel/flow-context-vars.js";
 import type { KernelRuntime, StepRecord } from "../../src/kernel/types.js";
-import { rec, script, task } from "./helpers.js";
+import { script, task } from "./helpers.js";
+import { implement } from "./derive-builders.js";
 
 const cleanlinessRedCheck = (
   seq: number,
@@ -37,24 +38,6 @@ const doneCheck = (seq: number): StepRecord =>
       },
     ],
     startedAt: new Date(seq).toISOString(),
-  });
-
-const implement = (
-  seq: number,
-  round = 1,
-  patch: Partial<StepRecord> = {},
-): StepRecord =>
-  rec(seq, {
-    step: "implement",
-    round,
-    startedAt: new Date(seq).toISOString(),
-    outcome: {
-      status: "done",
-      summary: "implemented",
-      concerns: [],
-      forward: [],
-    },
-    ...patch,
   });
 
 const sharedTasks = [task("a")];

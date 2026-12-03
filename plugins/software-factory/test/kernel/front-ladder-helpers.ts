@@ -6,7 +6,6 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
-import { createFolderStore } from "../../src/kernel/store.js";
 import { type E2EGoal, outcome, simpleTask, writeTask } from "./e2e-helpers.js";
 
 export function writeClass(goal: E2EGoal, text: string): void {
@@ -39,14 +38,4 @@ export function trivialFront(goal: E2EGoal, slug: string): FakeTurnHandler {
     ctx.writeOutcome(outcome({ summary: "classified trivial" }));
     return fakeTurnResult(req);
   };
-}
-
-export async function recordsOf(goal: E2EGoal) {
-  return createFolderStore(
-    goal.goalDir,
-    undefined,
-    {},
-    undefined,
-    goal.recordsDir,
-  ).listRecords();
 }

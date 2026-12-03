@@ -14,9 +14,9 @@ import {
   runGates,
 } from "../../src/kernel/gates.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
-import type { GateConfig, KernelRuntime } from "../../src/kernel/types.js";
+import type { GateConfig } from "../../src/kernel/types.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import { task } from "./helpers.js";
+import { runtimeWith, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -40,17 +40,6 @@ function check(patch: Partial<CheckResult> = {}): CheckResult {
 
 function declaredGate(patch: Partial<GateConfig> = {}): GateConfig {
   return { id: "gate", command: "true", ...patch };
-}
-
-function runtimeWith(
-  root: string,
-  gates: KernelRuntime["configs"]["repo"]["gates"],
-): KernelRuntime {
-  return {
-    paths: { repoRoot: root },
-    store: { goalDir: root },
-    configs: { repo: { gates } },
-  } as unknown as KernelRuntime;
 }
 
 /** Scripts the implement and review turns an advisory task runs. */

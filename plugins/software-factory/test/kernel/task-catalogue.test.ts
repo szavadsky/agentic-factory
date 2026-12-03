@@ -21,6 +21,7 @@ import {
   outcome,
   stateOf,
   writeTask,
+  recordsOf,
 } from "./e2e-helpers.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
 import {
@@ -28,9 +29,7 @@ import {
   architect,
   deliversOutside,
   outsideFile,
-  PLAN,
   pmWrites,
-  recordsOf,
   typedTask,
 } from "./task-catalogue-helpers.js";
 

@@ -9,6 +9,7 @@ import {
   makeGoal,
   outcome as goalOutcome,
   type E2EGoal,
+  recordsOf,
 } from "./e2e-helpers.js";
 import { task } from "./helpers.js";
 import { makeRuntime, outcome, writeTask } from "./s2-helpers.js";
@@ -22,7 +23,6 @@ import {
   gatesYaml,
   harnessHolding,
   launchWith,
-  recordsOf,
   runYaml,
   until,
 } from "./tester-helpers.js";

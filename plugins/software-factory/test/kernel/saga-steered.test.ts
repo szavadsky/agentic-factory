@@ -28,7 +28,6 @@ import {
   passOf,
   readPack,
   SAGA_PROCESS,
-  type SagaIrcState,
   steeredOutcome,
   writeBetaTranscripts,
   writeEpicSteer,

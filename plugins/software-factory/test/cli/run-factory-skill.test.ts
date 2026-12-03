@@ -9,6 +9,7 @@ import { testPriceSource } from "../helpers/price-source.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { scriptKernelRoleFallbacks } from "../kernel/fake-defaults.js";
 import { MANIFEST } from "../../scripts/plugin-manifest.js";
+import { doneHarness } from "../kernel/e2e-helpers.js";
 
 const SKILL_DIR = path.resolve(import.meta.dir, "../../skills/run-factory");
 const PLUGIN_DIR = path.resolve(SKILL_DIR, "../..");
@@ -122,16 +123,6 @@ function alphaRun(goalDir: string, taskDir: string): FakeHarness {
     ctx.writeOutcome(
       outcome({ summary: "alpha is correct", verdict: "approve" }),
     );
-    return fakeTurnResult(req);
-  });
-  scriptKernelRoleFallbacks(harness);
-  return harness;
-}
-
-function doneHarness(): FakeHarness {
-  const harness = new FakeHarness({ id: "fake" });
-  harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "goal met", decision: "done" }));
     return fakeTurnResult(req);
   });
   scriptKernelRoleFallbacks(harness);

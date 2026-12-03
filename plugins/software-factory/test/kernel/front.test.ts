@@ -9,13 +9,13 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
-import { createFolderStore } from "../../src/kernel/store.js";
 import {
+  E2EGoal,
   cleanup,
-  type E2EGoal,
   expectLaunch,
   makeGoal,
   outcome,
+  recordsOf,
   scriptDigest,
   simpleTask,
   stateOf,
@@ -78,16 +78,6 @@ function trivialImplementerTurn(file: string): FakeTurnHandler {
     ctx.writeOutcome(outcome({ summary: `${file} created` }));
     return fakeTurnResult(req);
   };
-}
-
-async function recordsOf(goal: E2EGoal) {
-  return createFolderStore(
-    goal.goalDir,
-    undefined,
-    {},
-    undefined,
-    goal.recordsDir,
-  ).listRecords();
 }
 
 /** The `factory status` output, with console.log captured. */

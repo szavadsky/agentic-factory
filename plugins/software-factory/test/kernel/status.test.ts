@@ -4,7 +4,6 @@ import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
 import { statusGoal } from "../../src/cli/commands.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import type { Usage } from "../../src/harness/types.js";
 import {
   DASHBOARD_ASSETS,
   DASHBOARD_REL_PATH,
@@ -31,18 +30,7 @@ import {
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
-
-function usage(costUsd: number, input: number, output: number): Usage {
-  return {
-    in: input,
-    cacheRead: 0,
-    cacheWrite5m: 0,
-    cacheWrite1h: 0,
-    out: output,
-    reasoningOut: 0,
-    costUsd,
-  };
-}
+import { usageCosting } from "../helpers/usage.js";
 
 /** A price source that never fetches; the logged records keep their own usage. */
 function offlinePrices(root: string) {
@@ -86,7 +74,7 @@ async function writeArchitect(
   await store.appendRecord(
     { ...AGENT, step: "architect", alias: "architect" },
     {
-      usage: usage(0.1, 100, 50),
+      usage: usageCosting(0.1, 100, 50),
       outcome: {
         status: "done",
         summary: "planned",
@@ -110,7 +98,7 @@ async function writeMergedTask(
   await store.appendRecord(
     { ...AGENT, slug: "merged1", step: "implement" },
     {
-      usage: usage(0.5, 1000, 200),
+      usage: usageCosting(0.5, 1000, 200),
       edits: { files: 2, added: 10, removed: 3 },
       outcome: {
         status: "done",
@@ -447,12 +435,12 @@ describe("status refresh points", () => {
         capture();
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
         ctx.writeOutcome(outcome({ summary: "implemented" }));
-        return fakeTurnResult(req, { usage: usage(0.01, 10, 5) });
+        return fakeTurnResult(req, { usage: usageCosting(0.01, 10, 5) });
       });
       harness.script((req, ctx) => {
         capture();
         ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
-        return fakeTurnResult(req, { usage: usage(0.02, 20, 5) });
+        return fakeTurnResult(req, { usage: usageCosting(0.02, 20, 5) });
       });
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));

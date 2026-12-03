@@ -18,33 +18,13 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { noBound } from "../helpers/consult-bound.js";
+import { scriptFix } from "./e2e-helpers.js";
 
 /** A harness whose capability probe throws; its turns run as the fake's. */
 class ProbeFailsHarness extends FakeHarness {
   override async caps(): Promise<Caps> {
     throw new Error("capability probe unavailable");
   }
-}
-
-function scriptFix(harness: FakeHarness): void {
-  harness.script((req, ctx) => {
-    fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "v1" }));
-    return fakeTurnResult(req);
-  });
-  harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "needs a fix", verdict: "changes" }));
-    return fakeTurnResult(req);
-  });
-  harness.script((req, ctx) => {
-    fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v2\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "v2" }));
-    return fakeTurnResult(req);
-  });
-  harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
-    return fakeTurnResult(req);
-  });
 }
 
 /** The packaged implement-review flow with per-step follow-up overrides. */

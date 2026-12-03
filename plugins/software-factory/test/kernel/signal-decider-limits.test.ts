@@ -9,46 +9,11 @@ import type {
   Limits,
   StepRecord,
 } from "../../src/kernel/types.js";
-import { cause, causeText, rec, script, task } from "./helpers.js";
+import { cause, rec, script, task } from "./helpers.js";
+import { implement, review } from "./derive-builders.js";
 
 const FLOW = DEFAULT_FLOWS["implement-review"]!;
 const JUST = DEFAULT_FLOWS["just-implement"]!;
-
-const implement = (
-  seq: number,
-  round = 1,
-  patch: Partial<StepRecord> = {},
-): StepRecord =>
-  rec(seq, {
-    step: "implement",
-    round,
-    startedAt: new Date(seq).toISOString(),
-    outcome: {
-      status: "done",
-      summary: "implemented",
-      concerns: [],
-      forward: [],
-    },
-    ...patch,
-  });
-
-const review = (
-  seq: number,
-  verdict: "approve" | "changes",
-  round = 1,
-): StepRecord =>
-  rec(seq, {
-    step: "review",
-    round,
-    startedAt: new Date(seq).toISOString(),
-    outcome: {
-      status: "done",
-      summary: `review r${round}`,
-      concerns: [],
-      forward: [],
-      verdict,
-    },
-  });
 
 const checks = (seq: number, ok = true): StepRecord =>
   script(seq, {

@@ -363,3 +363,47 @@ export function implementerTurn(
     return fakeTurnResult(req);
   };
 }
+
+/** Every step record the goal's store holds. */
+export async function recordsOf(goal: E2EGoal) {
+  return createFolderStore(
+    goal.goalDir,
+    undefined,
+    {},
+    undefined,
+    goal.recordsDir,
+  ).listRecords();
+}
+
+/** A harness whose every turn finishes the goal. */
+export function doneHarness(): FakeHarness {
+  const harness = new FakeHarness({ id: "fake" });
+  harness.script((req, ctx) => {
+    ctx.writeOutcome(outcome({ summary: "goal met", decision: "done" }));
+    return fakeTurnResult(req);
+  });
+  scriptKernelRoleFallbacks(harness);
+  return harness;
+}
+
+/** Implement, get `changes`, fix, get `approve`: the resume path of a fix round. */
+export function scriptFix(harness: FakeHarness): void {
+  harness.script((req, ctx) => {
+    fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
+    ctx.writeOutcome(outcome({ summary: "v1" }));
+    return fakeTurnResult(req);
+  });
+  harness.script((req, ctx) => {
+    ctx.writeOutcome(outcome({ summary: "needs a fix", verdict: "changes" }));
+    return fakeTurnResult(req);
+  });
+  harness.script((req, ctx) => {
+    fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v2\n", "utf8");
+    ctx.writeOutcome(outcome({ summary: "v2" }));
+    return fakeTurnResult(req);
+  });
+  harness.script((req, ctx) => {
+    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+    return fakeTurnResult(req);
+  });
+}

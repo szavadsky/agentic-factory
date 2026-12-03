@@ -14,18 +14,7 @@ import { createFolderStore } from "../../src/kernel/store.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";
 import { rec, script, task, cause } from "./helpers.js";
-
-function usage(costUsd: number, tin: number, out: number): Usage {
-  return {
-    in: tin,
-    cacheRead: 0,
-    cacheWrite5m: 0,
-    cacheWrite1h: 0,
-    out,
-    reasoningOut: 0,
-    costUsd,
-  };
-}
+import { usageCosting } from "../helpers/usage.js";
 
 function attempt(
   model: string,
@@ -36,7 +25,7 @@ function attempt(
   return {
     model: { id: model },
     stop,
-    usage: usageValue ?? usage(0, 0, 0),
+    usage: usageValue ?? usageCosting(0, 0, 0),
     ...(harness ? { harness } : {}),
   };
 }
@@ -53,10 +42,10 @@ function registerIterationMetricsIncidentsAndSpendTablesPart4(): void {
         rec(1, {
           step: "architect",
           slug: undefined,
-          usage: usage(0.01, 10, 1),
+          usage: usageCosting(0.01, 10, 1),
         }),
         // A spike's knowledge-only turn and its normal finish record.
-        rec(2, { slug: "probe", usage: usage(0.02, 20, 2) }),
+        rec(2, { slug: "probe", usage: usageCosting(0.02, 20, 2) }),
         script(3, { slug: "probe", step: "finish", ok: true }),
         script(4, {
           slug: "b",
@@ -104,12 +93,12 @@ function registerIterationMetricsIncidentsAndSpendTablesPart5(): void {
       const records = [
         rec(1, {
           slug: "a",
-          usage: usage(0.02, 20, 2),
+          usage: usageCosting(0.02, 20, 2),
           attempts: [
-            attempt("model-a", OK, usage(0.01, 10, 1)),
-            attempt("model-a", OK, usage(0.01, 10, 1)),
-            attempt("model-a", OK, usage(0.01, 10, 1)),
-            attempt("model-a", OK, usage(0.01, 10, 1)),
+            attempt("model-a", OK, usageCosting(0.01, 10, 1)),
+            attempt("model-a", OK, usageCosting(0.01, 10, 1)),
+            attempt("model-a", OK, usageCosting(0.01, 10, 1)),
+            attempt("model-a", OK, usageCosting(0.01, 10, 1)),
           ],
         }),
       ];
@@ -137,7 +126,7 @@ function launchKindTurnRecords(): StepRecord[] {
     rec(1, {
       slug: "a",
       alias: "cheap",
-      usage: usage(0.01, 10, 1),
+      usage: usageCosting(0.01, 10, 1),
       launchKind: "glitch",
       stop: { kind: "infra", cause: "quota" },
     }),
@@ -145,7 +134,7 @@ function launchKindTurnRecords(): StepRecord[] {
       slug: "a",
       step: "review",
       alias: "reviewer",
-      usage: usage(0.01, 10, 1),
+      usage: usageCosting(0.01, 10, 1),
       launchKind: "change-request",
       outcome: {
         status: "done",
@@ -158,7 +147,7 @@ function launchKindTurnRecords(): StepRecord[] {
     rec(3, {
       slug: "b",
       alias: "cheap",
-      usage: usage(0.01, 10, 1),
+      usage: usageCosting(0.01, 10, 1),
       launchKind: "failure",
       outcome: {
         status: "failed",
@@ -175,7 +164,7 @@ function launchKindLateRecords(): StepRecord[] {
     rec(4, {
       slug: "c",
       alias: "cheap",
-      usage: usage(0.01, 10, 1),
+      usage: usageCosting(0.01, 10, 1),
       outcome: {
         status: "failed",
         summary: "old failure",
@@ -183,12 +172,12 @@ function launchKindLateRecords(): StepRecord[] {
         forward: [],
       },
     }),
-    rec(5, { slug: "d", alias: "cheap", usage: usage(0.01, 10, 1) }),
+    rec(5, { slug: "d", alias: "cheap", usage: usageCosting(0.01, 10, 1) }),
     rec(6, {
       slug: "e",
       step: "qa",
       alias: "qa",
-      usage: usage(0.01, 10, 1),
+      usage: usageCosting(0.01, 10, 1),
       launchKind: "qa-finding",
       outcome: {
         status: "done",
@@ -311,8 +300,8 @@ function registerIterationMetricsIncidentsAndSpendTablesPart7(): void {
       },
       repairFindings: ["no outcome written to the outcome path"],
       attempts: [
-        attempt("model-a", OK, usage(0.01, 10, 1)),
-        attempt("model-a", OK, usage(0.01, 10, 1)),
+        attempt("model-a", OK, usageCosting(0.01, 10, 1)),
+        attempt("model-a", OK, usageCosting(0.01, 10, 1)),
       ],
     });
     expect(deriveLaunchKind(delivered)).toBeUndefined();
@@ -321,7 +310,7 @@ function registerIterationMetricsIncidentsAndSpendTablesPart7(): void {
       stop: { kind: "refusal", details: "declined" },
       repairFindings: ["no outcome written to the outcome path"],
       attempts: [
-        attempt("model-a", OK, usage(0.01, 10, 1)),
+        attempt("model-a", OK, usageCosting(0.01, 10, 1)),
         attempt("model-a", { kind: "refusal", details: "declined" }),
       ],
     });

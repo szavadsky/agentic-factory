@@ -288,6 +288,20 @@ describe("duplicate helper check", () => {
     expect(stale[0]).toContain("stale entry");
     expect(stale[0]).toContain("duplicate-helpers-allowlist.json");
   });
+
+  it("fails when the allowlist grows past its ceiling", () => {
+    const entries = Array.from(
+      { length: 1000 },
+      (_, index) =>
+        `code lint: duplicated helper "h${index}" in a and b (same body)`,
+    );
+    write("config/duplicate-helpers-allowlist.json", JSON.stringify(entries));
+    const ceilingProblems = duplicateHelperProblems(root).filter((problem) =>
+      problem.includes("ceiling"),
+    );
+    expect(ceilingProblems).toHaveLength(1);
+    expect(ceilingProblems[0]).toContain("1000 entries");
+  });
 });
 
 describe("lint gate", () => {

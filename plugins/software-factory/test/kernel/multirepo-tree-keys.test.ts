@@ -24,20 +24,12 @@ import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { task } from "./helpers.js";
 import { cleanupFlowRepo } from "./s2-helpers.js";
 import {
+  Probe,
   cleanupProbe,
   makeProbe,
   makeWorkspace,
-  type Probe,
+  runs,
 } from "./multirepo-landing-helpers.js";
-
-function gateRuns(probe: Probe): number {
-  try {
-    const text = fs.readFileSync(probe.count, "utf8").trim();
-    return text === "" ? 0 : text.split("\n").length;
-  } catch {
-    return 0;
-  }
-}
 
 const countCommand = (probe: Probe): string => `echo run >> '${probe.count}'`;
 
@@ -221,11 +213,11 @@ describe("multi-repo tree tuple keys", () => {
       const t1 = treeOf(sibling, "HEAD", wt1);
 
       const first = await runChecksFor(runtime, file, ensured.path);
-      expect(gateRuns(probe)).toBe(1);
+      expect(runs(probe)).toBe(1);
       expect(first[0]!.tree).toBe(`${t0}:${t1}`);
 
       const reused = await runChecksFor(runtime, file, ensured.path);
-      expect(gateRuns(probe)).toBe(1);
+      expect(runs(probe)).toBe(1);
       expect(reused).toHaveLength(2);
       expect(reused[1]!.reusedFrom).toBe(reused[0]!.seq);
       expect(reused[1]!.tree).toBe(`${t0}:${t1}`);
@@ -241,12 +233,12 @@ describe("multi-repo tree tuple keys", () => {
       );
       expect(t1Next).not.toBe(t1);
       const afterSib = await runChecksFor(runtime, file, ensured.path);
-      expect(gateRuns(probe)).toBe(2);
+      expect(runs(probe)).toBe(2);
       expect(afterSib[2]!.reusedFrom).toBeUndefined();
       expect(afterSib[2]!.tree).toBe(`${t0}:${t1Next}`);
 
       const reusedSib = await runChecksFor(runtime, file, ensured.path);
-      expect(gateRuns(probe)).toBe(2);
+      expect(runs(probe)).toBe(2);
       expect(reusedSib[3]!.reusedFrom).toBe(afterSib[2]!.seq);
 
       // Change only the manifest repo: invalidates again and re-runs gates.
@@ -260,7 +252,7 @@ describe("multi-repo tree tuple keys", () => {
       );
       expect(t0Next).not.toBe(t0);
       const afterApp = await runChecksFor(runtime, file, ensured.path);
-      expect(gateRuns(probe)).toBe(3);
+      expect(runs(probe)).toBe(3);
       expect(afterApp[4]!.reusedFrom).toBeUndefined();
       expect(afterApp[4]!.tree).toBe(`${t0Next}:${t1Next}`);
     } finally {
@@ -286,7 +278,7 @@ describe("multi-repo tree tuple keys", () => {
         1,
         await runtime.store.listRecords(),
       );
-      expect(gateRuns(probe)).toBe(1);
+      expect(runs(probe)).toBe(1);
       expect(first?.record.tree).toBe(`${h0}:${h1}`);
 
       const again = await judgeGoalHead(
@@ -294,7 +286,7 @@ describe("multi-repo tree tuple keys", () => {
         1,
         await runtime.store.listRecords(),
       );
-      expect(gateRuns(probe)).toBe(1);
+      expect(runs(probe)).toBe(1);
       expect(again?.record.seq).toBe(first!.record.seq);
 
       // Move only the sibling repo's integration head: re-runs goal-head.
@@ -310,7 +302,7 @@ describe("multi-repo tree tuple keys", () => {
         1,
         await runtime.store.listRecords(),
       );
-      expect(gateRuns(probe)).toBe(2);
+      expect(runs(probe)).toBe(2);
       expect(movedSibling?.record.seq).toBeGreaterThan(first!.record.seq);
       expect(movedSibling?.record.tree).toBe(`${h0}:${h1Next}`);
 
@@ -319,7 +311,7 @@ describe("multi-repo tree tuple keys", () => {
         2,
         await runtime.store.listRecords(),
       );
-      expect(gateRuns(probe)).toBe(2);
+      expect(runs(probe)).toBe(2);
       expect(reusedSibling?.record.seq).toBe(movedSibling!.record.seq);
 
       // Move only the manifest repo's integration head: re-runs goal-head.
@@ -333,7 +325,7 @@ describe("multi-repo tree tuple keys", () => {
         2,
         await runtime.store.listRecords(),
       );
-      expect(gateRuns(probe)).toBe(3);
+      expect(runs(probe)).toBe(3);
       expect(movedApp?.record.seq).toBeGreaterThan(movedSibling!.record.seq);
       expect(movedApp?.record.tree).toBe(`${h0Next}:${h1Next}`);
     } finally {
@@ -360,10 +352,10 @@ describe("multi-repo tree tuple keys", () => {
         "alpha",
         "alpha.txt",
       );
-      expect(gateRuns(probe)).toBe(1);
+      expect(runs(probe)).toBe(1);
 
       await mergeTask(runtime, alpha, 1, await taskStateOf(runtime, "alpha"));
-      expect(gateRuns(probe)).toBe(1);
+      expect(runs(probe)).toBe(1);
       const alphaRecords = await runtime.store.listRecords();
       expect(
         alphaRecords.filter(
@@ -384,7 +376,7 @@ describe("multi-repo tree tuple keys", () => {
         "beta",
         "beta.txt",
       );
-      expect(gateRuns(probe)).toBe(2);
+      expect(runs(probe)).toBe(2);
 
       // Move sibling's integration head while app's remains unchanged since beta gated.
       const h1Next = commitOnBranch(
@@ -396,7 +388,7 @@ describe("multi-repo tree tuple keys", () => {
       );
 
       await mergeTask(runtime, beta, 1, await taskStateOf(runtime, "beta"));
-      expect(gateRuns(probe)).toBe(3);
+      expect(runs(probe)).toBe(3);
 
       const recordsAfterBeta = await runtime.store.listRecords();
       const betaMergeChecks = recordsAfterBeta.filter(
@@ -407,7 +399,7 @@ describe("multi-repo tree tuple keys", () => {
 
       // Goal-head reuses the merge-checks verdict on the same landed tuple.
       const headJudgement = await judgeGoalHead(runtime, 1, recordsAfterBeta);
-      expect(gateRuns(probe)).toBe(3);
+      expect(runs(probe)).toBe(3);
       expect(headJudgement?.record.seq).toBe(betaMergeChecks[0]!.seq);
     } finally {
       for (const repo of projects) cleanupFlowRepo(repo);
@@ -436,14 +428,14 @@ describe("multi-repo tree tuple keys", () => {
       expect(checks[0]!.tree).not.toContain(":");
 
       await mergeTask(runtime, file, 1, await taskStateOf(runtime, "solo"));
-      expect(gateRuns(probe)).toBe(1);
+      expect(runs(probe)).toBe(1);
 
       const headJudgement = await judgeGoalHead(
         runtime,
         1,
         await runtime.store.listRecords(),
       );
-      expect(gateRuns(probe)).toBe(1);
+      expect(runs(probe)).toBe(1);
       expect(headJudgement?.record.seq).toBe(checks[0]!.seq);
     } finally {
       cleanupFlowRepo(app);

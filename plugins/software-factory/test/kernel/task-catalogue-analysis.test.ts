@@ -13,6 +13,7 @@ import {
   makeGoal,
   outcome,
   stateOf,
+  recordsOf,
 } from "./e2e-helpers.js";
 import {
   approve,
@@ -20,7 +21,6 @@ import {
   deliversOutside,
   outsideFile,
   pmWrites,
-  recordsOf,
   typedTask,
 } from "./task-catalogue-helpers.js";
 

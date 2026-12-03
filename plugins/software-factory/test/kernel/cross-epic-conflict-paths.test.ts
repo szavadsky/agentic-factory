@@ -2,7 +2,6 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import { derive } from "../../src/kernel/derive.js";
 import { waveEnd } from "../../src/kernel/dispatch-end.js";
 import type { DispatchState } from "../../src/kernel/dispatch-types.js";
 import { scriptMeta } from "../../src/kernel/record.js";
@@ -14,7 +13,7 @@ import {
   ensureTaskWorktree,
   taskBranchName,
 } from "../../src/kernel/worktree.js";
-import { cause, task } from "./helpers.js";
+import { cause, deriveState, task } from "./helpers.js";
 import {
   commitOnBranch,
   makeRepoSetRuntime,
@@ -162,14 +161,6 @@ async function scenario(
   return { runtime, alpha, tasks };
 }
 
-async function currentState(runtime: KernelRuntime) {
-  return derive(
-    await runtime.store.listTasks(),
-    await runtime.store.listRecords(),
-    runtime.configs.process.flows,
-  );
-}
-
 describe("base conflict attributed through the goal branch's merges", () => {
   async function attribute(
     opts: Parameters<typeof scenario>[2],
@@ -183,7 +174,7 @@ describe("base conflict attributed through the goal branch's merges", () => {
       return await baseConflictsOnOtherEpicWork(
         runtime,
         tasks,
-        await currentState(runtime),
+        await deriveState(runtime),
         [{ slug: alpha.slug, kind: "conflict" }],
       );
     } finally {
@@ -249,7 +240,7 @@ describe("a single base-conflict candidate at the wave end", () => {
         ...(mutate ? { mutate } : {}),
       });
       const state = dispatchState(runtime, [alpha.slug]);
-      await waveEnd(state, await currentState(runtime), 0, new Set());
+      await waveEnd(state, await deriveState(runtime), 0, new Set());
       return state.drain;
     } finally {
       cleanupFlowRepo(repo);
@@ -355,7 +346,7 @@ describe("the parallel flag on the wave end's goal drain", () => {
       const state = dispatchState(runtime, [alpha.slug, beta.slug]);
       const wave = await waveEnd(
         state,
-        await currentState(runtime),
+        await deriveState(runtime),
         0,
         new Set(),
       );
@@ -418,7 +409,7 @@ describe("a two-repo goal", () => {
       await parked(runtime, alpha.slug, "base-conflict: alpha.txt");
 
       const state = dispatchState(runtime, [alpha.slug]);
-      await waveEnd(state, await currentState(runtime), 0, new Set());
+      await waveEnd(state, await deriveState(runtime), 0, new Set());
 
       expect(state.drain?.kind).toBe("conflict");
       expect(state.drain?.detail).toContain("cross-epic");
@@ -457,7 +448,7 @@ describe("a two-repo goal", () => {
         await baseConflictsOnOtherEpicWork(
           runtime,
           await runtime.store.listTasks(),
-          await currentState(runtime),
+          await deriveState(runtime),
           [{ slug: alpha.slug, kind: "conflict" }],
         ),
       ).toBe(false);

@@ -5,7 +5,6 @@ import {
   type FakeTurnHandler,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
-import { derive } from "../../src/kernel/derive.js";
 import { holdsDir } from "../../src/kernel/mailbox.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { outcome } from "./s2-helpers.js";
@@ -46,14 +45,6 @@ export function writeHold(
   );
 }
 
-export async function stateOf(runtime: KernelRuntime) {
-  return derive(
-    await runtime.store.listTasks(),
-    await runtime.store.listRecords(),
-    runtime.configs.process.flows,
-  );
-}
-
 export function implementer(
   file: string,
   before?: (cwd: string) => Promise<void> | void,
@@ -80,3 +71,4 @@ export function inboxHas(runtime: KernelRuntime, steer: string): boolean {
     path.join(runtime.store.goalDir, "mailbox/inbox", `${steer}.md`),
   );
 }
+export { deriveState as stateOf } from "./helpers.js";

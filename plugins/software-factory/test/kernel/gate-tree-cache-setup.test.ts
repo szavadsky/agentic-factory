@@ -8,14 +8,6 @@ import { CLEANLINESS_CHECK } from "../../src/kernel/cleanliness.js";
 import { runTaskGates } from "../../src/kernel/flow-gates.js";
 import { judgeGoalHead } from "../../src/kernel/integrate.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
-import { derive } from "../../src/kernel/derive.js";
-import { executeTaskAction } from "../../src/kernel/flow.js";
-import type {
-  Action,
-  KernelRuntime,
-  TaskFile,
-  TaskState,
-} from "../../src/kernel/types.js";
 import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -31,6 +23,7 @@ import {
   makeProbe,
   type Probe,
 } from "./multirepo-landing-helpers.js";
+import { driveAction } from "./drive-action.js";
 
 function lines(probe: Probe): string[] {
   try {
@@ -65,26 +58,6 @@ function commitFile(
   repo.git(["add", file], { cwd });
   repo.git(["commit", "-m", message], { cwd });
   return repo.git(["rev-parse", "HEAD"], { cwd }).stdout.trim();
-}
-
-/** Drives one real action and returns the freshly derived state. */
-async function drive(
-  runtime: KernelRuntime,
-  file: TaskFile,
-  action: Action,
-): Promise<TaskState> {
-  const state = derive(
-    await runtime.store.listTasks(),
-    await runtime.store.listRecords(),
-    runtime.configs.process.flows,
-  );
-  await executeTaskAction(runtime, file, action, 1, state.tasks[file.slug]!);
-  const after = derive(
-    await runtime.store.listTasks(),
-    await runtime.store.listRecords(),
-    runtime.configs.process.flows,
-  );
-  return after.tasks[file.slug]!;
 }
 
 describe("baseline setup reuse", () => {
@@ -378,13 +351,13 @@ describe("merge-check setup reuse", () => {
       await writeTask(runtime, a);
       await writeTask(runtime, b);
 
-      await drive(runtime, a, {
+      await driveAction(runtime, a, {
         kind: "step",
         slug: "a",
         step: "implement",
         round: 1,
       });
-      await drive(runtime, a, {
+      await driveAction(runtime, a, {
         kind: "step",
         slug: "a",
         step: "review",
@@ -397,15 +370,15 @@ describe("merge-check setup reuse", () => {
         "one\n",
         "factory: landing one",
       );
-      await drive(runtime, a, { kind: "merge", slug: "a" });
+      await driveAction(runtime, a, { kind: "merge", slug: "a" });
 
-      await drive(runtime, b, {
+      await driveAction(runtime, b, {
         kind: "step",
         slug: "b",
         step: "implement",
         round: 1,
       });
-      await drive(runtime, b, {
+      await driveAction(runtime, b, {
         kind: "step",
         slug: "b",
         step: "review",
@@ -418,7 +391,7 @@ describe("merge-check setup reuse", () => {
         "two\n",
         "factory: landing two",
       );
-      await drive(runtime, b, { kind: "merge", slug: "b" });
+      await driveAction(runtime, b, { kind: "merge", slug: "b" });
 
       const records = await runtime.store.listRecords();
       expect(

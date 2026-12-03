@@ -16,8 +16,7 @@ import { runGates } from "../../src/kernel/gates.js";
 import { PACK_PREP_STEP } from "../../src/kernel/pack-prep.js";
 import { finishChecks, startChecks } from "../../src/kernel/record.js";
 import { testRuntimeComparison } from "../../src/kernel/test-runtimes.js";
-import type { KernelRuntime } from "../../src/kernel/types.js";
-import { script, task } from "./helpers.js";
+import { runtimeWith, script, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -53,17 +52,6 @@ function makeCtrfReport(
       tests,
     },
   };
-}
-
-function gateRuntime(
-  root: string,
-  gates: KernelRuntime["configs"]["repo"]["gates"],
-): KernelRuntime {
-  return {
-    paths: { repoRoot: root },
-    store: { goalDir: root },
-    configs: { repo: { gates } },
-  } as unknown as KernelRuntime;
 }
 
 function basePackInput(
@@ -343,7 +331,7 @@ describe("boundary pack CTRF comparison", () => {
           ),
         );
         const [baseCheck] = await runGates(
-          gateRuntime(workA, [ctrfGate]),
+          runtimeWith(workA, [ctrfGate]),
           workA,
         );
         if (!baseCheck) throw new Error("expected baseCheck");
@@ -378,7 +366,7 @@ describe("boundary pack CTRF comparison", () => {
           ),
         );
         const [curCheck] = await runGates(
-          gateRuntime(workB, [ctrfGate]),
+          runtimeWith(workB, [ctrfGate]),
           workB,
         );
         if (!curCheck) throw new Error("expected curCheck");

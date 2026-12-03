@@ -15,6 +15,7 @@ import {
   makeGoal,
   outcome as goalOutcome,
   type E2EGoal,
+  recordsOf,
 } from "./e2e-helpers.js";
 import { task } from "./helpers.js";
 import {
@@ -27,7 +28,6 @@ import {
   gatesYaml,
   harnessHolding,
   launchWith,
-  recordsOf,
   runYaml,
   until,
 } from "./tester-helpers.js";

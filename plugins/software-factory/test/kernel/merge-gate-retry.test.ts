@@ -28,20 +28,12 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import {
+  GateProbe,
   cleanupProbe,
   makeGateProbe,
-  type GateProbe,
+  runs,
 } from "./multirepo-landing-helpers.js";
 import { noBound } from "../helpers/consult-bound.js";
-
-function runs(probe: GateProbe): number {
-  try {
-    const text = fs.readFileSync(probe.count, "utf8").trim();
-    return text === "" ? 0 : text.split("\n").length;
-  } catch {
-    return 0;
-  }
-}
 
 const quote = (value: string): string => `'${value}'`;
 

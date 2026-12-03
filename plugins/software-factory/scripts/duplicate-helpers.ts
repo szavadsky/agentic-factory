@@ -4,7 +4,7 @@
  * Test files join the body rule only: a copied body is a copy wherever it
  * sits, but a test-local fixture name is local by design, and a src/test name
  * match is coincidence rather than drift. The allowlist grandfathers
- * pre-existing test copies; entries are only ever removed. To list the raw
+ * pre-existing test copies; entries are only ever removed, and the entry count is capped by a ceiling. To list the raw
  * problems after fixing entries:
  *   bun scripts/duplicate-helpers.ts <root>
  * then drop the fixed entries from the allowlist. Never add a new violation
@@ -25,6 +25,9 @@ const ENTRY_POINTS: ReadonlySet<string> = new Set(["main"]);
 
 /** Pre-existing duplicates the gate grandfathers; a stale entry fails. */
 const ALLOWLIST_REL = "config/duplicate-helpers-allowlist.json";
+
+/** The most entries the allowlist may hold; lower it as entries leave, never raise it. */
+const ALLOWLIST_CEILING = 75;
 
 interface Helper {
   file: string;
@@ -212,6 +215,11 @@ export function duplicateHelperProblems(root: string): string[] {
   const current = new Set(fresh);
   const allowed = loadAllowlistEntries(root);
   const problems = fresh.filter((problem) => !allowed.includes(problem));
+  if (allowed.length > ALLOWLIST_CEILING) {
+    problems.push(
+      `code lint: ${ALLOWLIST_REL} holds ${allowed.length} entries, over its ceiling of ${ALLOWLIST_CEILING}; the list only shrinks`,
+    );
+  }
   for (const entry of [...allowed].sort()) {
     if (!current.has(entry)) {
       problems.push(

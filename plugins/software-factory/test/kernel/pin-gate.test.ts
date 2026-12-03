@@ -7,7 +7,6 @@ import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import { writePinGate } from "../../src/cli/commands/promote.js";
 import { parseCliArgs } from "../../src/cli/dispatch.js";
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import { pinsRoot } from "../../src/kernel/pins-root.js";
 import {
@@ -20,8 +19,7 @@ import type { PinGate } from "../../src/kernel/preflight/types.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import { testPriceSource } from "../helpers/price-source.js";
-import { cleanup, type E2EGoal, makeGoal, outcome } from "./e2e-helpers.js";
-import { scriptKernelRoleFallbacks } from "./fake-defaults.js";
+import { E2EGoal, cleanup, doneHarness, makeGoal } from "./e2e-helpers.js";
 
 const PACKAGE_ROOT = path.resolve(import.meta.dir, "../..");
 const GREEN_AT = "2026-11-23T00:00:00.000Z";
@@ -62,16 +60,6 @@ function recordsIn(recordsDir: string): Promise<StepRecord[]> {
     undefined,
     recordsDir,
   ).listRecords();
-}
-
-function doneHarness(): FakeHarness {
-  const harness = new FakeHarness({ id: "fake" });
-  harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "goal met", decision: "done" }));
-    return fakeTurnResult(req);
-  });
-  scriptKernelRoleFallbacks(harness);
-  return harness;
 }
 
 /** A real pin copy: the spawned CLI resolves its package root inside it. */

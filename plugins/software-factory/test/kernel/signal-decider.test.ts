@@ -8,11 +8,10 @@ import {
 } from "../../src/harness/fake/index.js";
 import { forwardedConcerns } from "../../src/kernel/context-pack.js";
 import { DEFAULT_FLOWS, reduceTask } from "../../src/kernel/derive-task.js";
-import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
 import type { StepRecord } from "../../src/kernel/types.js";
-import { causeText, rec, script, task } from "./helpers.js";
+import { causeText, deriveState, rec, script, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -23,27 +22,10 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { noBound } from "../helpers/consult-bound.js";
+import { implement, review } from "./derive-builders.js";
 
 const WORKTREE_FILE = "task.txt";
 const APPROVED_CONCERN = "the branch ships on the prior turn's evidence";
-
-const implement = (
-  seq: number,
-  round = 1,
-  patch: Partial<StepRecord> = {},
-): StepRecord =>
-  rec(seq, {
-    step: "implement",
-    round,
-    startedAt: new Date(seq).toISOString(),
-    outcome: {
-      status: "done",
-      summary: "implemented",
-      concerns: [],
-      forward: [],
-    },
-    ...patch,
-  });
 
 const decide = (
   seq: number,
@@ -58,24 +40,6 @@ const decide = (
     outcome: {
       status: "done",
       summary,
-      concerns: [],
-      forward: [],
-      verdict,
-    },
-  });
-
-const review = (
-  seq: number,
-  verdict: "approve" | "changes",
-  round = 1,
-): StepRecord =>
-  rec(seq, {
-    step: "review",
-    round,
-    startedAt: new Date(seq).toISOString(),
-    outcome: {
-      status: "done",
-      summary: `review r${round}`,
       concerns: [],
       forward: [],
       verdict,
@@ -198,14 +162,6 @@ function deciderCalls(harness: FakeHarness) {
   );
 }
 
-async function stateOf(runtime: Awaited<ReturnType<typeof makeRuntime>>) {
-  return derive(
-    await runtime.store.listTasks(),
-    await runtime.store.listRecords(),
-    runtime.configs.process.flows,
-  );
-}
-
 async function dispatchJustImplement(
   scripts: (harness: FakeHarness) => void,
 ): Promise<{
@@ -253,7 +209,7 @@ function registerApproveShips(): void {
         "You decide one task's mechanical signal",
       );
       expect(deciderCalls(harness)[0]!.session).toBeDefined();
-      expect((await stateOf(runtime)).tasks.task!.status).toBe("merged");
+      expect((await deriveState(runtime)).tasks.task!.status).toBe("merged");
       // The decider's concern reaches the pack that reads these records.
       expect(
         forwardedConcerns(records).some(
@@ -289,7 +245,7 @@ function registerChangesContinues(): void {
     );
     // No reviewer session exists on this flow: a fresh reviewer-alias turn.
     expect(deciderCalls(harness)[0]!.model.id).toBe("fake-review");
-    expect((await stateOf(runtime)).tasks.task!.status).toBe("merged");
+    expect((await deriveState(runtime)).tasks.task!.status).toBe("merged");
   }, 60_000);
 }
 
@@ -300,7 +256,7 @@ function registerRejectParks(): void {
       scriptDecider(fake, "the branch contradicts the done-when", "reject");
       scriptStallLeave(fake, ["task"]);
     });
-    const state = await stateOf(runtime);
+    const state = await deriveState(runtime);
     expect(state.tasks.task!.status).toBe("parked");
     expect(causeText(state.tasks.task!.cause)).toContain(
       "the branch contradicts the done-when",
@@ -327,7 +283,7 @@ function registerNoOutcomeStops(): void {
     expect(decides[0]!.outcome?.status).toBe("failed");
     // One decide turn and its one outcome reminder; the signal never loops.
     expect(deciderCalls(harness)).toHaveLength(2);
-    expect((await stateOf(runtime)).tasks.task!.status).toBe("parked");
+    expect((await deriveState(runtime)).tasks.task!.status).toBe("parked");
   }, 60_000);
 }
 

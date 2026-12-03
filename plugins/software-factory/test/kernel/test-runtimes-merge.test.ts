@@ -20,7 +20,7 @@ import type {
   KernelRuntime,
   TaskFile,
 } from "../../src/kernel/types.js";
-import { task } from "./helpers.js";
+import { runtimeWith, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
@@ -57,17 +57,6 @@ function makeCtrfReport(
       tests,
     },
   };
-}
-
-function gateRuntime(
-  root: string,
-  gates: KernelRuntime["configs"]["repo"]["gates"],
-): KernelRuntime {
-  return {
-    paths: { repoRoot: root },
-    store: { goalDir: root },
-    configs: { repo: { gates } },
-  } as unknown as KernelRuntime;
 }
 
 /** One task action with the state derived from the records it already wrote. */
@@ -181,7 +170,7 @@ describe("merged fixture runtime retention", () => {
         format: { ctrf: "reports/ctrf.json" },
       };
       const [baseCheck] = await runGates(
-        gateRuntime(baseWork, [baseGate]),
+        runtimeWith(baseWork, [baseGate]),
         baseWork,
       );
       if (!baseCheck) throw new Error("expected baseCheck");

@@ -1,8 +1,6 @@
 /** Shared fixtures for the tester's launch tests. */
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runGoal } from "../../src/kernel/launch.js";
-import { createFolderStore } from "../../src/kernel/store.js";
-import type { StepRecord } from "../../src/kernel/types.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import {
   DEFAULT_RUN_YAML,
@@ -29,16 +27,6 @@ export function runYaml(mode: string, slowPrompt?: string): string {
 
 export function gatesYaml(...gates: string[]): string {
   return `${REPO_HEAD}\ngates:\n${gates.map((g) => `  - ${g}`).join("\n")}\n`;
-}
-
-export function recordsOf(goal: E2EGoal): Promise<StepRecord[]> {
-  return createFolderStore(
-    goal.goalDir,
-    undefined,
-    {},
-    undefined,
-    goal.recordsDir,
-  ).listRecords();
 }
 
 export async function until(

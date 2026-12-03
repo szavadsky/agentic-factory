@@ -287,3 +287,8 @@ export function branchTips(
 ): string[] {
   return projects.map((repo) => headOf(repo, branch));
 }
+
+/** How many times the probed command has run. */
+export function runs(probe: Probe): number {
+  return gateLines(probe).length;
+}

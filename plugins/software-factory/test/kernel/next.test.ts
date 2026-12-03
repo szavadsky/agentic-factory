@@ -4,6 +4,7 @@ import { next } from "../../src/kernel/next.js";
 import type { Limits, StepRecord } from "../../src/kernel/types.js";
 import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
 import { rec, script, task, cause } from "./helpers.js";
+import { implement, review } from "./derive-builders.js";
 
 const limits: Limits = {
   flows: {
@@ -44,40 +45,6 @@ function deriveFlow(
   return derive(tasks, records, limits.flows);
 }
 
-const review = (
-  seq: number,
-  verdict: "approve" | "changes" | "reject",
-  round = 1,
-): StepRecord =>
-  rec(seq, {
-    step: "review",
-    round,
-    startedAt: new Date(seq).toISOString(),
-    outcome: {
-      status: "done",
-      summary: "review",
-      concerns: [],
-      forward: [],
-      verdict,
-    },
-  });
-const implement = (
-  seq: number,
-  round = 1,
-  patch: Partial<StepRecord> = {},
-): StepRecord =>
-  rec(seq, {
-    step: "implement",
-    round,
-    startedAt: new Date(seq).toISOString(),
-    outcome: {
-      status: "done",
-      summary: "implemented",
-      concerns: [],
-      forward: [],
-    },
-    ...patch,
-  });
 const check = (seq: number): StepRecord =>
   script(seq, { step: "checks", ok: true, checks: [] });
 

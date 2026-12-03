@@ -8,7 +8,6 @@ import {
 } from "../../src/harness/fake/index.js";
 import { formatCause, makeCause } from "../../src/kernel/cause.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
-import { derive } from "../../src/kernel/derive.js";
 import {
   recordedEpicDrains,
   recordEpicDrains,
@@ -35,6 +34,7 @@ import {
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
+import { deriveState } from "./helpers.js";
 
 const FLAG_ON = { hierarchy: { depth: 2, allowParallelArchitectFlows: true } };
 const FLAG_ON_YAML =
@@ -135,14 +135,6 @@ function relaunchRun(runtime: KernelRuntime): GoalRun {
     launchSeqAfter: 0,
     recoveredRecords: 0,
   };
-}
-
-async function stateOfRuntime(runtime: KernelRuntime) {
-  return derive(
-    await runtime.store.listTasks(),
-    await runtime.store.listRecords(),
-    runtime.configs.process.flows,
-  );
 }
 
 describe("drained-epic roster across a resume", () => {
@@ -258,7 +250,7 @@ describe("drained-epic roster across a resume", () => {
       ];
       await recordEpicDrains(runtime.store, 1, drained);
 
-      const before = await stateOfRuntime(runtime);
+      const before = await deriveState(runtime);
       expect(before.interrupted).toBe(true);
       const work = await prepareIteration(relaunchRun(runtime), before);
       expect(work.resume).toBe(true);
@@ -272,7 +264,7 @@ describe("drained-epic roster across a resume", () => {
         ok: true,
         outcome: BRANCH_OUTCOME,
       });
-      const frontBefore = await stateOfRuntime(runtime);
+      const frontBefore = await deriveState(runtime);
       expect(frontBefore.interrupted).toBe(true);
       const front = await prepareIteration(relaunchRun(runtime), frontBefore);
       expect(front.resume).toBe(true);

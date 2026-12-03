@@ -7,14 +7,16 @@ import { runGates } from "../../src/kernel/gates.js";
 import { semaphoresFor } from "../../src/kernel/semaphores.js";
 import type { KernelRuntime, StepRecord } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
-import { cleanup, makeGoal, outcome as goalOutcome } from "./e2e-helpers.js";
-import { whenTurn } from "./s2-helpers.js";
+import {
+  cleanup,
+  makeGoal,
+  outcome as goalOutcome,
+  recordsOf,
+} from "./e2e-helpers.js";
 import {
   gatesYaml,
   harnessHolding,
   launchWith,
-  recordsOf,
-  REPO_HEAD,
   runYaml,
   until,
 } from "./tester-helpers.js";

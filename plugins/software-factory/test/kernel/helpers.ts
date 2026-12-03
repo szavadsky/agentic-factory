@@ -2,10 +2,12 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { formatCause, readCause } from "../../src/kernel/cause.js";
+import { derive } from "../../src/kernel/derive.js";
 import type {
   ArchitectureConfig,
   BoundaryStep,
   Cause,
+  KernelRuntime,
   RecordStart,
   StepRecord,
   TaskFile,
@@ -256,4 +258,25 @@ export function recordStart(patch: Partial<RecordStart> = {}): RecordStart {
     model: { id: "fake" },
     ...patch,
   };
+}
+
+/** The derived state of every task, from the files on disk. */
+export async function deriveState(runtime: KernelRuntime) {
+  return derive(
+    await runtime.store.listTasks(),
+    await runtime.store.listRecords(),
+    runtime.configs.process.flows,
+  );
+}
+
+/** A runtime stub carrying only what the gate runners read: root and gates. */
+export function runtimeWith(
+  root: string,
+  gates: KernelRuntime["configs"]["repo"]["gates"],
+): KernelRuntime {
+  return {
+    paths: { repoRoot: root },
+    store: { goalDir: root },
+    configs: { repo: { gates } },
+  } as unknown as KernelRuntime;
 }
