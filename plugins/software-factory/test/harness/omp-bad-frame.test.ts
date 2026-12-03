@@ -26,7 +26,6 @@ rl.on("line", (line) => {
   }) + "\\n");
 });
 rl.on("close", () => process.exit(0));
-setInterval(() => {}, 1000);
 `;
 
 /** One turn against a fake that answers the baseline stats and then emits a bad line. */

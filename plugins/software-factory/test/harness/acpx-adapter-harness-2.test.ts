@@ -383,8 +383,8 @@ function registerAcpxHarnessPart21(): void {
         binary: stub.binary,
         sessionDir: path.dirname(stub.binary),
         acpx: AGENT_A_ACPX,
-        // A quota stop is final; backoff never sleeps.
-        retry: { baseDelayMs: 1, maxDelayMs: 1 },
+        // A quota stop is final; zero backoff keeps retries free when one applies.
+        retry: { baseDelayMs: 0, maxDelayMs: 0 },
       });
       try {
         const deadStops: Stop[] = [];

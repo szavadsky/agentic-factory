@@ -19,7 +19,9 @@ if (argv[0] === "models") {
 }
 process.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1 }) + "\\n");
 let stats = { tokens: { input: 0, output: 0 }, cost: 0 };
-readline.createInterface({ input: process.stdin }).on("line", (line) => {
+const rl = readline.createInterface({ input: process.stdin });
+rl.on("close", () => process.exit(0));
+rl.on("line", (line) => {
   let frame;
   try { frame = JSON.parse(line); } catch { return; }
   if (frame.type === "prompt") {
@@ -47,7 +49,6 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
     }) + "\\n");
   }
 });
-setInterval(() => {}, 1000);
 `;
 
 function fixture(lspConfig?: string): {
@@ -189,13 +190,7 @@ class YamlLspClient {
       const frame = await this.nextFrame();
       if (!frame) return latest;
       if (frame.method === "workspace/configuration") {
-        const items = frame.params?.items ?? [];
-        const result = items.map((item) => {
-          if (item.section === "yaml" || item.section === "[yaml]")
-            return this.settings["yaml"];
-          return {};
-        });
-        this.send({ id: frame.id, result });
+        this.answerConfiguration(frame);
         continue;
       }
       if (
@@ -207,6 +202,41 @@ class YamlLspClient {
       }
     }
     return latest;
+  }
+
+  /** Answers a config request from the server's pull-based settings. */
+  private answerConfiguration(frame: LspFrame): void {
+    const items = frame.params?.items ?? [];
+    const result = items.map((item) => {
+      if (item.section === "yaml" || item.section === "[yaml]")
+        return this.settings["yaml"];
+      return {};
+    });
+    this.send({ id: frame.id, result });
+  }
+
+  /**
+   * Reads frames, answering config requests, until the server's first
+   * diagnostics report for the file. After a change the schema is already
+   * loaded, so the first report is the re-validated answer: no settle sweep,
+   * and no wait for frames the server never sends.
+   */
+  async firstDiagnostics(): Promise<{ message?: string }[]> {
+    for (let count = 0; count < 30; count++) {
+      const frame = await this.nextFrame();
+      if (!frame) return [];
+      if (frame.method === "workspace/configuration") {
+        this.answerConfiguration(frame);
+        continue;
+      }
+      if (
+        frame.method === "textDocument/publishDiagnostics" &&
+        frame.params?.uri === this.fileUri
+      ) {
+        return frame.params.diagnostics ?? [];
+      }
+    }
+    return [];
   }
 
   /** Opens the file with `text`, awaiting the server's diagnostics. */
@@ -234,7 +264,7 @@ class YamlLspClient {
         contentChanges: [{ text }],
       },
     });
-    return this.diagnostics();
+    return this.firstDiagnostics();
   }
 
   async close(): Promise<void> {

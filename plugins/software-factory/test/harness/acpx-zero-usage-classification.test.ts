@@ -7,9 +7,8 @@ import { isRetryableInfra } from "../../src/harness/fallback.js";
 import { acpxRequest } from "./acpx-request.js";
 import { createAcpxStub } from "./acpx-stub.js";
 
-// Default backoff sleeps 1s + 2s on every retryable turn; classification tests
-// keep the retries (same attempts) but not the wait.
-const FAST_RETRY = { baseDelayMs: 1, maxDelayMs: 1 };
+// Zero backoff keeps the retries (same attempts) with no wait at all.
+const FAST_RETRY = { baseDelayMs: 0, maxDelayMs: 0 };
 
 const AGENT_B_ACPX: AcpxConfig = {
   agent: "agent-b",

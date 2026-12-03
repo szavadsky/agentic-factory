@@ -50,6 +50,8 @@ function acpxHarnessPromptResultPrecedencePart1() {
       binary: stub.binary,
       sessionDir: path.dirname(stub.binary),
       acpx: AGENT_A_ACPX,
+      // Zero backoff keeps the retries (same attempts) with no wait at all.
+      retry: { baseDelayMs: 0, maxDelayMs: 0 },
     });
     return harness.turn(request(path.dirname(stub.binary), prompt, extra));
   }
@@ -154,6 +156,8 @@ function acpxHarnessPromptResultPrecedencePart3(
           throw new Error("expected an infra stop");
         expect(result.stop.cause).toBe("network");
         expect(result.stop.details).toContain(testCase.needle);
+        // Zero backoff keeps every retry: the primary plus two retries.
+        expect(result.attempts).toHaveLength(3);
       } finally {
         stub.cleanup();
       }

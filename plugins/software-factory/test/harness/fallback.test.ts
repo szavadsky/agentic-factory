@@ -259,6 +259,22 @@ function runWithFallbacksPart4() {
     expect(result.outcome.stop).toEqual(done);
   });
 
+  it("backs off exponentially and caps at maxDelayMs", async () => {
+    const sleeps: number[] = [];
+    const result = await runWithFallbacks({
+      primary: A,
+      retry: { retries: 3, baseDelayMs: 10, maxDelayMs: 25 },
+      run: async () => output(rate),
+      sleep: async (ms) => {
+        sleeps.push(ms);
+      },
+    });
+    // base * 2^index, capped: 10, 20, min(40, 25).
+    expect(sleeps).toEqual([10, 20, 25]);
+    expect(result.attempts).toHaveLength(4);
+    expect(result.outcome.stop).toEqual(rate);
+  });
+
   it("walks the chain after the retry budget is spent and keeps every hop", async () => {
     const calls: string[] = [];
     const result = await runWithFallbacks({
