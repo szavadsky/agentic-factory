@@ -6,16 +6,9 @@ import { commitAll } from "../../src/core/git/commit.js";
 import { checkBase } from "../../src/kernel/baseline.js";
 import { judgeGoalHead } from "../../src/kernel/integrate.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
-import { executeTaskAction } from "../../src/kernel/flow.js";
 import { type GoalMetrics, writeMetrics } from "../../src/kernel/metrics.js";
-import type {
-  Action,
-  KernelRuntime,
-  TaskFile,
-  TaskState,
-} from "../../src/kernel/types.js";
+import type { KernelRuntime } from "../../src/kernel/types.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
 import { task } from "./helpers.js";
 import {
@@ -27,45 +20,18 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import {
+  Probe,
   cleanupProbe,
   makeProbe,
-  type Probe,
+  runs,
 } from "./multirepo-landing-helpers.js";
 import { noBound } from "../helpers/consult-bound.js";
-
-function runs(probe: Probe): number {
-  try {
-    const text = fs.readFileSync(probe.count, "utf8").trim();
-    return text === "" ? 0 : text.split("\n").length;
-  } catch {
-    return 0;
-  }
-}
+import { driveAction } from "./drive-action.js";
 
 const quote = (value: string): string => `'${value}'`;
 
 function greenCommand(probe: Probe): string {
   return `echo run >> ${quote(probe.count)}`;
-}
-
-/** Drives one real action and returns the freshly derived state. */
-async function drive(
-  runtime: KernelRuntime,
-  file: TaskFile,
-  action: Action,
-): Promise<TaskState> {
-  const state = derive(
-    await runtime.store.listTasks(),
-    await runtime.store.listRecords(),
-    runtime.configs.process.flows,
-  );
-  await executeTaskAction(runtime, file, action, 1, state.tasks[file.slug]!);
-  const after = derive(
-    await runtime.store.listTasks(),
-    await runtime.store.listRecords(),
-    runtime.configs.process.flows,
-  );
-  return after.tasks[file.slug]!;
 }
 
 /** The task's checks records, in record order. */
@@ -87,13 +53,13 @@ describe("tree-keyed task gate reuse", () => {
       const file = task("a", { scope: ["a.txt"] });
       await writeTask(runtime, file);
 
-      await drive(runtime, file, { kind: "checks", slug: "a" });
+      await driveAction(runtime, file, { kind: "checks", slug: "a" });
       expect(runs(probe)).toBe(1);
       const [first] = await checksRecords(runtime);
       expect(first!.reusedFrom).toBeUndefined();
       expect(first!.testRuns).toBe(1);
 
-      await drive(runtime, file, { kind: "checks", slug: "a" });
+      await driveAction(runtime, file, { kind: "checks", slug: "a" });
       expect(runs(probe)).toBe(1);
       const sameTree = await checksRecords(runtime);
       expect(sameTree).toHaveLength(2);
@@ -108,7 +74,7 @@ describe("tree-keyed task gate reuse", () => {
       fs.writeFileSync(path.join(ensured.path!, "a.txt"), "a\n", "utf8");
       await commitAll(runtime.repo, ensured.path!, "factory: tree change");
 
-      await drive(runtime, file, { kind: "checks", slug: "a" });
+      await driveAction(runtime, file, { kind: "checks", slug: "a" });
       expect(runs(probe)).toBe(2);
       const changed = await checksRecords(runtime);
       expect(changed).toHaveLength(3);
@@ -157,7 +123,7 @@ describe("tree-keyed task gate reuse", () => {
         { ok: true, checks: [] },
       );
 
-      await drive(runtime, file, { kind: "checks", slug: "a" });
+      await driveAction(runtime, file, { kind: "checks", slug: "a" });
       const [first] = await checksRecords(runtime);
       expect(first!.ok).toBe(true);
       expect(first!.checks).toHaveLength(1);
@@ -166,7 +132,7 @@ describe("tree-keyed task gate reuse", () => {
       expect(first!.checks![0]!.attribution).toBe("inherited");
       expect(runs(probe)).toBe(2);
 
-      await drive(runtime, file, { kind: "checks", slug: "a" });
+      await driveAction(runtime, file, { kind: "checks", slug: "a" });
       const checks = await checksRecords(runtime);
       expect(checks).toHaveLength(2);
       expect(checks[1]!.reusedFrom).toBe(first!.seq);
@@ -308,7 +274,7 @@ describe("cross-step reuse under a pre-existing red", () => {
         { ok: true, checks: [] },
       );
 
-      await drive(runtime, file, { kind: "checks", slug: "a" });
+      await driveAction(runtime, file, { kind: "checks", slug: "a" });
       const [first] = await checksRecords(runtime);
       expect(first!.ok).toBe(true);
       expect(runs(probe)).toBe(2);

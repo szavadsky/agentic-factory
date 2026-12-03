@@ -8,20 +8,17 @@ import {
 } from "../../scripts/doc-links.js";
 import { runLintGate } from "../../scripts/lint.js";
 import { MANIFEST } from "../../scripts/plugin-manifest.js";
-import { makeTmp } from "../helpers/tmp.js";
+import { makeTmp, writeTmpFile } from "../helpers/tmp.js";
+import { stubTools } from "./lint-helpers.js";
 
 const PACKAGE = path.join(import.meta.dir, "..", "..");
 const LINT_GATE = path.join(PACKAGE, "scripts", "lint.ts");
 
-function write(root: string, rel: string, content: string): void {
-  const file = path.join(root, rel);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, content);
-}
-
 function fixture(files: Record<string, string>): string {
   const root = makeTmp("doc-links-");
-  for (const [rel, content] of Object.entries(files)) write(root, rel, content);
+  for (const [rel, content] of Object.entries(files)) {
+    writeTmpFile(root, rel, content);
+  }
   return root;
 }
 
@@ -124,16 +121,6 @@ describe("doc links", () => {
     expect(linksOf(found)).toEqual(["missing.md"]);
   });
 });
-
-/** Exit-0 biome and knip stand-ins, so the gate test runs only its checks. */
-function stubTools(root: string): void {
-  for (const tool of ["biome", "knip"]) {
-    const file = path.join(root, "node_modules", ".bin", tool);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, "#!/usr/bin/env bash\nexit 0\n");
-    fs.chmodSync(file, 0o755);
-  }
-}
 
 /**
  * The lint gate on `root`. A tree root here replaces any FACTORY_TREE_ROOT the

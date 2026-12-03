@@ -11,7 +11,7 @@ import {
 import { derive } from "../../src/kernel/derive.js";
 import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
 import { makeTmp } from "../helpers/tmp.js";
-import { runtimeFor } from "./agent-runtime-fixtures.js";
+import { runtimeFor, setupAgentRuntime } from "./agent-runtime-fixtures.js";
 import { task } from "./helpers.js";
 
 const vars = {
@@ -78,14 +78,6 @@ function packFixture(): string {
   });
 }
 
-async function setupLocal() {
-  const root = makeTmp("factory-repair-");
-  const fake = new FakeHarness({ id: "fake" });
-  const runtime = runtimeFor(fake, root);
-  await runtime.store.ensureLayout();
-  return { root, fake, runtime };
-}
-
 function agentTurnPromptSizePart2() {
   it("records pack bytes on architect and PM records", async () => {
     const root = makeTmp("factory-agent-");
@@ -130,7 +122,7 @@ function agentTurnPromptSizePart2() {
 
 function registerBoundedRepairsPart1(): void {
   it("defaults to one reminder from process config", async () => {
-    const { root, fake, runtime } = await setupLocal();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-repair-");
     try {
       expect(runtime.configs.process.reminders).toBe(1);
       fake.script((req) => fakeTurnResult(req, { text: "nothing" }));
@@ -155,7 +147,7 @@ function registerBoundedRepairsPart1(): void {
 
 function registerBoundedRepairsPart2(): void {
   it("delivers when the second repair fixes the outcome", async () => {
-    const { root, fake, runtime } = await setupLocal();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-repair-");
     try {
       fake.script((req) => fakeTurnResult(req, { text: "nothing" }));
       fake.script((req) => fakeTurnResult(req, { text: "still nothing" }));
@@ -186,7 +178,7 @@ function registerBoundedRepairsPart2(): void {
 
 function registerBoundedRepairsPart3(): void {
   it("delivers when the third repair fixes the outcome", async () => {
-    const { root, fake, runtime } = await setupLocal();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-repair-");
     try {
       fake.script((req) => fakeTurnResult(req, { text: "nothing" }));
       fake.script((req) => fakeTurnResult(req, { text: "still nothing" }));
@@ -218,7 +210,7 @@ function registerBoundedRepairsPart3(): void {
 
 function registerBoundedRepairsPart4(): void {
   it("stops at once on a valid outcome", async () => {
-    const { root, fake, runtime } = await setupLocal();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-repair-");
     try {
       fake.script((req, ctx) => {
         ctx.writeOutcome({ status: "done", summary: "clean" });
@@ -244,7 +236,7 @@ function registerBoundedRepairsPart4(): void {
 
 function registerBoundedRepairsPart5(): void {
   it("accepts an outcome written just after the harness returns", async () => {
-    const { root, fake, runtime } = await setupLocal();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-repair-");
     try {
       fake.script((req) => {
         const outcomePath = req.outcomePath!;
@@ -281,7 +273,7 @@ function registerBoundedRepairsPart5(): void {
 
 function registerBoundedRepairsPart6(): void {
   it("settles a missing outcome once for the whole turn", async () => {
-    const { root, fake, runtime } = await setupLocal();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-repair-");
     try {
       fake.script((req) => fakeTurnResult(req, { text: "nothing" }));
       fake.script((req) => fakeTurnResult(req, { text: "still nothing" }));

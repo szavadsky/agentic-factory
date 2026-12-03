@@ -4,13 +4,6 @@ import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
-import { executeTaskAction } from "../../src/kernel/flow.js";
-import type {
-  Action,
-  KernelRuntime,
-  TaskFile,
-  TaskState,
-} from "../../src/kernel/types.js";
 import { task, causeText } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -21,55 +14,19 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import {
+  GateProbe,
   cleanupProbe,
+  flakyCommand,
   makeGateProbe,
-  type GateProbe,
+  runs,
 } from "./multirepo-landing-helpers.js";
-import { formatCause } from "../../src/kernel/cause.js";
 import { noBound } from "../helpers/consult-bound.js";
-
-function runs(probe: GateProbe): number {
-  try {
-    const text = fs.readFileSync(probe.count, "utf8").trim();
-    return text === "" ? 0 : text.split("\n").length;
-  } catch {
-    return 0;
-  }
-}
+import { driveAction } from "./drive-action.js";
 
 const quote = (value: string): string => `'${value}'`;
 
 function greenCommand(probe: GateProbe): string {
   return `echo run >> ${quote(probe.count)}`;
-}
-
-/** Red once with a bun-style failure, then green on the same tree. */
-function flakyCommand(probe: GateProbe): string {
-  return (
-    `echo run >> ${quote(probe.count)}; ` +
-    `if [ -f ${quote(probe.marker)} ]; then exit 0; ` +
-    `else touch ${quote(probe.marker)}; ` +
-    `printf 'src/a.test.ts:\\n(fail) suite > flaky test\\n'; exit 1; fi`
-  );
-}
-
-async function step(
-  runtime: KernelRuntime,
-  file: TaskFile,
-  action: Action,
-): Promise<TaskState> {
-  const state = derive(
-    await runtime.store.listTasks(),
-    await runtime.store.listRecords(),
-    runtime.configs.process.flows,
-  );
-  await executeTaskAction(runtime, file, action, 1, state.tasks[file.slug]!);
-  const after = derive(
-    await runtime.store.listTasks(),
-    await runtime.store.listRecords(),
-    runtime.configs.process.flows,
-  );
-  return after.tasks[file.slug]!;
 }
 
 describe("merge-check skip", () => {
@@ -223,14 +180,14 @@ async function runsMergeChecksWhenMergedTreePart1(
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   const file = task("task", { scope: ["feature.txt"] });
   await writeTask(runtime, file);
-  await step(runtime, file, {
+  await driveAction(runtime, file, {
     kind: "step",
     slug: "task",
     step: "implement",
     round: 1,
   });
   // No separate checks step: the implement turn already gated its tree.
-  await step(runtime, file, {
+  await driveAction(runtime, file, {
     kind: "step",
     slug: "task",
     step: "review",
@@ -242,7 +199,7 @@ async function runsMergeChecksWhenMergedTreePart1(
   repo.git(["add", "other.txt"], { cwd: checkout });
   repo.git(["commit", "-m", "concurrent landing"], { cwd: checkout });
 
-  await step(runtime, file, { kind: "merge", slug: "task" });
+  await driveAction(runtime, file, { kind: "merge", slug: "task" });
 
   const records = await runtime.store.listRecords();
   const state = derive(

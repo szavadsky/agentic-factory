@@ -1,14 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import yaml from "yaml";
 import { promotePin, writePinGate } from "../../src/cli/commands/promote.js";
-import {
-  PIN_GATE_FILE,
-  pinGateSchema,
-  pinRefusal,
-} from "../../src/kernel/preflight/pin.js";
-import type { PinGate } from "../../src/kernel/preflight/types.js";
+import { pinRefusal } from "../../src/kernel/preflight/pin.js";
+import { gateAt } from "../helpers/pin-gate.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 
@@ -66,12 +61,6 @@ function fakeRepo(scripts: Record<string, string> = {}): TmpRepo {
   repo.writeFile("bootstrap/promote.sh", 'exec true "$@"\n');
   repo.commit("fake pin package");
   return repo;
-}
-
-function gateAt(build: string): PinGate {
-  return pinGateSchema.parse(
-    yaml.parse(fs.readFileSync(path.join(build, PIN_GATE_FILE), "utf8")),
-  );
 }
 
 /** Run one promote with the operator env overridden, returning its code. */

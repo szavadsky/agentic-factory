@@ -195,6 +195,9 @@ export function turnTimeouts(run: StepRun): NonNullable<StepRun["timeouts"]> {
 export function trackedTarget(run: StepRun) {
   const tracked = trackHarnessTimeouts(
     run.target!.tiers.map((tier) => tier.harness),
+    run.runtime.limits.timeoutSettleGraceMs !== undefined
+      ? { graceMs: run.runtime.limits.timeoutSettleGraceMs }
+      : {},
   );
   run.tracked = tracked;
   return {

@@ -3,7 +3,6 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { createRealHarnesses } from "../../src/cli/harnesses.js";
-import type { SandboxCommand } from "../../src/core/sandbox.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
@@ -19,8 +18,7 @@ import {
   outcome,
   stateOf,
 } from "../kernel/e2e-helpers.js";
-
-const BWRAP = Bun.which("bwrap");
+import { BWRAP, bwrapBase, recordingWrapper } from "./sandbox-helpers.js";
 
 const CUSTOM_TYPE_PROCESS = [
   "flows:",
@@ -54,37 +52,6 @@ const CUSTOM_TASK = [
   "Done when: feat.txt exists.",
   "",
 ].join("\n");
-
-function bwrapBase(extraArgs: readonly string[] = []): SandboxCommand {
-  if (!BWRAP) throw new Error("bwrap is not installed");
-  return {
-    binary: BWRAP,
-    args: [
-      "--ro-bind",
-      "/",
-      "/",
-      "--dev",
-      "/dev",
-      "--proc",
-      "/proc",
-      "--unshare-all",
-      "--share-net",
-      "--die-with-parent",
-      ...extraArgs,
-    ],
-  };
-}
-
-function recordingWrapper(dir: string, log: string): string {
-  if (!BWRAP) throw new Error("bwrap is not installed");
-  const file = path.join(dir, "factory-sandbox");
-  fs.writeFileSync(
-    file,
-    `#!/bin/sh\nprintf '%s\\n' "$*" >> ${JSON.stringify(log)}\nexec ${JSON.stringify(BWRAP)} "$@"\n`,
-    { mode: 0o755 },
-  );
-  return file;
-}
 
 /** Fake omp binary that honors --cwd and writes feat.txt + outcome.yaml inside the turn. */
 function fakeOmpForGoal(

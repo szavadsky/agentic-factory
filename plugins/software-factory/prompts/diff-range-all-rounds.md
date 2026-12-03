@@ -1,0 +1,1 @@
+`{{base_hash}}..{{head_hash}}` — spans every round of this task

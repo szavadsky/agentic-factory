@@ -30,6 +30,7 @@ import {
   whenTurn,
   writeTask as writeRuntimeTask,
 } from "./s2-helpers.js";
+import { scriptBoundaryFollowThrough } from "./boundary-helpers.js";
 
 const PLAN = `# Milestone 1
 
@@ -59,32 +60,6 @@ const TEST_ALIASES = {
     model: "fake-pack-prep-backup",
   },
 };
-
-function scriptBoundaryFollowThrough(
-  harness: FakeHarness,
-  runtime: Awaited<ReturnType<typeof makeRuntime>>,
-) {
-  harness.script(
-    (req, ctx) => {
-      fs.appendFileSync(
-        path.join(runtime.store.goalDir, "plan.md"),
-        "\n## architect edit\n",
-        "utf8",
-      );
-      ctx.writeOutcome(outcome({ summary: "planned", decision: "continue" }));
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ step: "architect" }) },
-  );
-
-  harness.script(
-    (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "no tasks to file" }));
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ step: "pm" }) },
-  );
-}
 
 function scriptFallbackPreparer(harness: FakeHarness) {
   harness.script(

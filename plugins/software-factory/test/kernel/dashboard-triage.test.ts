@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
+import { offlinePrices } from "../helpers/price-source.js";
 import { recordedConcernId } from "../../src/core/concerns.js";
 import { renderDashboard } from "../../src/kernel/dashboard.js";
 import { createFolderStore, recordDirName } from "../../src/kernel/store.js";
@@ -29,15 +30,6 @@ function outcome(patch: Partial<Outcome> = {}): Outcome {
     forward: [],
     ...patch,
   } as Outcome;
-}
-
-function offlinePrices(root: string) {
-  return {
-    cachePath: path.join(root, "no-prices.json"),
-    fetchModels: async () => {
-      throw new Error("prices disabled in test");
-    },
-  };
 }
 
 type TriageStore = ReturnType<typeof createFolderStore>;

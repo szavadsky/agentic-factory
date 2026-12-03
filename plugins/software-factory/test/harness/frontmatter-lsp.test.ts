@@ -200,28 +200,48 @@ interface Message {
   };
 }
 
+/** First-frame budget: the spawned server boots Bun and the kernel parser before it answers `initialize`. */
+const BOOT_TIMEOUT_MS = 30_000;
+/** Steady-state budget: the booted server answers from memory. */
+const FRAME_TIMEOUT_MS = 5_000;
+
 /** Reads Content-Length LSP frames from a stream, one at a time. */
 class FrameReader {
   private buffer = Buffer.alloc(0);
   private queued: Message[] = [];
   private readonly reader: ReadableStreamDefaultReader<Uint8Array>;
+  /** Whether the server has answered: boot ends with the first frame. */
+  private booted = false;
+  /** The boot ends here even if the server never answers. */
+  private readonly bootDeadline: number;
 
   constructor(stream: ReadableStream<Uint8Array>) {
     this.reader =
       stream.getReader() as unknown as ReadableStreamDefaultReader<Uint8Array>;
+    this.bootDeadline = Date.now() + BOOT_TIMEOUT_MS;
   }
 
   async next(): Promise<Message> {
     for (;;) {
       const queued = this.queued.shift();
-      if (queued) return queued;
+      if (queued) {
+        this.booted = true;
+        return queued;
+      }
+      // The first frame waits on the boot budget; later frames on the
+      // steady-state budget, since the booted server answers from memory.
+      const booting = !this.booted;
+      const timeoutMs = booting
+        ? this.bootDeadline - Date.now()
+        : FRAME_TIMEOUT_MS;
+      const message = booting
+        ? "timed out waiting for LSP server boot"
+        : "timed out waiting for LSP frame";
+      if (timeoutMs <= 0) throw new Error(message);
       let timer: ReturnType<typeof setTimeout> | undefined;
       const read = this.reader.read();
       const timeout = new Promise<never>((_, reject) => {
-        timer = setTimeout(
-          () => reject(new Error("timed out waiting for LSP frame")),
-          5_000,
-        );
+        timer = setTimeout(() => reject(new Error(message)), timeoutMs);
       });
       let result: Awaited<typeof read>;
       try {
@@ -287,7 +307,7 @@ describe("task frontmatter LSP protocol", () => {
       proc.kill();
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 20_000);
+  }, 60_000);
 
   it("starts only when run as a script", () => {
     // The test imports the module; importing must not attach stdin handlers

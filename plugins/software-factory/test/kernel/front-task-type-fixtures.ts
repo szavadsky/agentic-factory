@@ -7,7 +7,6 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
-import { createFolderStore } from "../../src/kernel/store.js";
 import { type E2EGoal, makeGoal, outcome, writeTask } from "./e2e-helpers.js";
 
 /** The package types retyped as spikes, so `feature` is the only development type. */
@@ -127,14 +126,4 @@ export function typedFollowUpFront(
     ctx.writeOutcome(outcome({ summary: "typed the task" }));
     return fakeTurnResult(req);
   };
-}
-
-export async function recordsOf(goal: E2EGoal) {
-  return createFolderStore(
-    goal.goalDir,
-    undefined,
-    {},
-    undefined,
-    goal.recordsDir,
-  ).listRecords();
 }

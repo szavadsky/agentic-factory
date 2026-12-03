@@ -10,7 +10,7 @@ One section per milestone; one bullet per task:
 
 Each bullet starts with its slug: short kebab-case, unique across the goal, never renamed or reused. Rework is a new bullet with a new slug.
 
-A bullet you delete cancels nothing: its task stays open. Retire a task with `cancelled: <slug> — reason`; replace or split one with that line plus the new bullets.
+{% include 'bullet-delete-cancels' %} Retire a task with `cancelled: <slug> — reason`; replace or split one with that line plus the new bullets.
 
 Name a non-default task type on the bullet, from the fitting group, and a parked task's slug as `base` when it continues one. Types:
 

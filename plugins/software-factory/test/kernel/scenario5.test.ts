@@ -21,9 +21,9 @@ import {
   setupFlowRepo,
   scriptDecider,
   scriptStallLeave,
-  whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { scriptStewardNoRepair } from "./continuation-helpers.js";
 import { formatCause } from "../../src/kernel/cause.js";
 import { noBound } from "../helpers/consult-bound.js";
 
@@ -151,20 +151,6 @@ function registerKERNEL0Scenario5RedGatesOnTheMergedResultPart1(): void {
       cleanupFlowRepo(repo);
     }
   }, 60_000);
-}
-
-/**
- * The gate fix is spent, so the wave-end steward owns the red merged result;
- * the turn leaves it untouched and holds with a pointer.
- */
-function scriptStewardNoRepair(harness: FakeHarness): void {
-  harness.script(
-    (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "steward found no repair" }));
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ step: "steward" }) },
-  );
 }
 
 /** Scripts the implement, approve, and poison-gate fix turns, then stalls. */

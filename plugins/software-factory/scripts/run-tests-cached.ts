@@ -34,9 +34,9 @@ const SHARED_INPUTS = [
   "bunfig.toml",
   "tsconfig.json",
   "README.md",
-  "test/setup/**",
-  "test/helpers/**",
-  "test/fixtures/**",
+  // Every helper under test/ is shared; each suite's own *.test.ts rejoins below via suite.files.
+  "test/**",
+  "!test/**/*.test.ts",
   // Read at runtime by src (templates, schemas, config), never imported.
   "prompts/**",
   "schemas/**",

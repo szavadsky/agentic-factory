@@ -169,6 +169,24 @@ describe("run-tests-cached", () => {
     // The inputs take src/** whole, so even an unimported source misses.
     fs.appendFileSync(path.join(pkg, "src/unrelated.ts"), "// a comment\n");
     expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
+
+    // The suite's own test file rejoins the inputs after the shared *.test.ts exclusion.
+    fs.appendFileSync(path.join(pkg, "test/a.test.ts"), "// a comment\n");
+    expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
+  });
+
+  it("misses when a non-test module under test/ changes", () => {
+    const cache = makeTmp("turbo-cache-");
+    const pkg = miniPackage();
+    const junit = path.join(makeTmp("junit-"), "junit.xml");
+    fs.writeFileSync(
+      path.join(pkg, "test/helper.ts"),
+      "export const helper = 1;\n",
+    );
+    expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
+    expect(cached(pkg, "fast", cache, junit).output).toMatch(HIT);
+    fs.appendFileSync(path.join(pkg, "test/helper.ts"), "// a comment\n");
+    expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
   });
 
   it("never caches a red run and still delivers its report", () => {

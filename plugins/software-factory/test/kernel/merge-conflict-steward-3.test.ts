@@ -1,11 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import {
-  FakeHarness,
-  type FakeTurnHandler,
-  fakeTurnResult,
-} from "../../src/harness/fake/index.js";
+import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { forwardedConcerns } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
@@ -14,6 +10,7 @@ import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { implementerTurn } from "./e2e-helpers.js";
 import { task } from "./helpers.js";
+import { approver } from "./saga-helpers.js";
 import {
   landIntegrationChange,
   scriptConflict,
@@ -33,24 +30,18 @@ import {
 } from "./s2-helpers.js";
 import { noBound } from "../helpers/consult-bound.js";
 
-/** A review turn that approves whatever it reads. */
-const approveTurn: FakeTurnHandler = (req, ctx) => {
-  ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
-  return fakeTurnResult(req);
-};
-
 /** Alpha merges clean; beta conflicts with work that landed while it waited. */
 function scriptAlphaAndBeta(harness: FakeHarness): void {
   harness.script(implementerTurn("alpha.txt"), {
     when: whenTurn({ slug: "alpha", step: "implement" }),
   });
-  harness.script(approveTurn, {
+  harness.script(approver("approved"), {
     when: whenTurn({ slug: "alpha", step: "review" }),
   });
   harness.script(implementerTurn("conflict.txt"), {
     when: whenTurn({ slug: "beta", step: "implement" }),
   });
-  harness.script(approveTurn, {
+  harness.script(approver("approved"), {
     when: whenTurn({ slug: "beta", step: "review" }),
   });
 }
@@ -72,7 +63,7 @@ function scriptStewardAndGamma(harness: FakeHarness): void {
   harness.script(implementerTurn("gamma.txt"), {
     when: whenTurn({ slug: "gamma", step: "implement" }),
   });
-  harness.script(approveTurn, {
+  harness.script(approver("approved"), {
     when: whenTurn({ slug: "gamma", step: "review" }),
   });
 }

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { OmpHarness } from "../../src/harness/omp/harness.js";
+import { waitForPid } from "../helpers/process.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 const FAKE_OMP = `#!/usr/bin/env bun
@@ -110,19 +111,6 @@ function fakeHarness(): {
     dir: tmp,
     cleanup: () => fs.rmSync(tmp, { recursive: true, force: true }),
   };
-}
-
-/** Pids the fake binary reports through FAKE_OMP_PID_FILE. */
-async function waitForPid(pidFile: string): Promise<number> {
-  const deadline = Date.now() + 5_000;
-  while (Date.now() < deadline) {
-    try {
-      const pid = Number.parseInt(fs.readFileSync(pidFile, "utf8").trim(), 10);
-      if (Number.isInteger(pid) && pid > 0) return pid;
-    } catch {}
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-  throw new Error(`timed out waiting for pid file ${pidFile}`);
 }
 
 function expectDead(pid: number): void {

@@ -29,6 +29,7 @@ import {
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
+import { scriptBoundaryFollowThrough as scriptArchitectAndPm } from "./boundary-helpers.js";
 
 const GOAL_START = "1".repeat(40);
 const LAST_ITERATION = "2".repeat(40);
@@ -210,31 +211,6 @@ describe("recorded pack hashes", () => {
     }
   });
 });
-
-function scriptArchitectAndPm(
-  harness: FakeHarness,
-  runtime: Awaited<ReturnType<typeof makeRuntime>>,
-): void {
-  harness.script(
-    (req, ctx) => {
-      fs.appendFileSync(
-        path.join(runtime.store.goalDir, "plan.md"),
-        "\n## architect edit\n",
-        "utf8",
-      );
-      ctx.writeOutcome(outcome({ summary: "planned", decision: "continue" }));
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ step: "architect" }) },
-  );
-  harness.script(
-    (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "no tasks to file" }));
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ step: "pm" }) },
-  );
-}
 
 /** Iteration 2 with a recorded pre-flight base and a recorded iteration-1 head. */
 async function boundaryPackFromRecords() {

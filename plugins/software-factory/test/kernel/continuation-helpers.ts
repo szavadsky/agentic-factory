@@ -2,7 +2,6 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import { derive } from "../../src/kernel/derive.js";
 import { executeTaskAction } from "../../src/kernel/flow.js";
 import type {
   Action,
@@ -10,7 +9,8 @@ import type {
   TaskFile,
 } from "../../src/kernel/types.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
-import { outcome } from "./s2-helpers.js";
+import { outcome, whenTurn } from "./s2-helpers.js";
+import { deriveState } from "./helpers.js";
 
 let counterSeq = 0;
 
@@ -82,14 +82,6 @@ export function scriptContinueBoundary(
   });
 }
 
-export async function stateOf(runtime: KernelRuntime) {
-  return derive(
-    await runtime.store.listTasks(),
-    await runtime.store.listRecords(),
-    runtime.configs.process.flows,
-  );
-}
-
 export function scriptImplementApprove(
   harness: FakeHarness,
   file: string,
@@ -131,7 +123,7 @@ export async function implementThenLand(
   repo: TmpRepo,
 ): Promise<void> {
   for (const step of steps) {
-    const state = await stateOf(runtime);
+    const state = await deriveState(runtime);
     const action: Action = { kind: "step", slug: file.slug, step, round: 1 };
     await executeTaskAction(runtime, file, action, 1, state.tasks[file.slug]!);
   }
@@ -150,7 +142,7 @@ export async function mergeFixThenLand(
   repo: TmpRepo,
   later = "concurrent-later.txt",
 ): Promise<void> {
-  const before = await stateOf(runtime);
+  const before = await deriveState(runtime);
   await executeTaskAction(
     runtime,
     file,
@@ -158,7 +150,7 @@ export async function mergeFixThenLand(
     1,
     before.tasks[file.slug]!,
   );
-  const fix = (await stateOf(runtime)).tasks[file.slug]!;
+  const fix = (await deriveState(runtime)).tasks[file.slug]!;
   await executeTaskAction(
     runtime,
     file,
@@ -167,4 +159,19 @@ export async function mergeFixThenLand(
     fix,
   );
   await landConcurrent(runtime, repo, later);
+}
+export { deriveState as stateOf } from "./helpers.js";
+
+/**
+ * A steward turn that repairs nothing: it leaves the merged result as red as it
+ * found it, so the attempt holds with a pointer instead of landing.
+ */
+export function scriptStewardNoRepair(harness: FakeHarness): void {
+  harness.script(
+    (req, ctx) => {
+      ctx.writeOutcome(outcome({ summary: "steward found no repair" }));
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ step: "steward" }) },
+  );
 }

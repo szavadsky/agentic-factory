@@ -10,14 +10,14 @@ import {
 import { runFront } from "../../src/kernel/front.js";
 import { triageIntentSlugs } from "../../src/kernel/intent.js";
 import { intentProse } from "../../src/kernel/intent-slugs.js";
-import { createFolderStore } from "../../src/kernel/store.js";
-import type { Outcome, StepRecord } from "../../src/kernel/types.js";
+import type { Outcome } from "../../src/kernel/types.js";
 import {
+  E2EGoal,
   cleanup,
-  type E2EGoal,
   expectLaunch,
   makeGoal,
   outcome,
+  recordsOf,
   stateOf,
   writePlan,
 } from "./e2e-helpers.js";
@@ -27,16 +27,6 @@ const ANNOTATED = "# Goal\n\n[[TestGoal]] Test goal.\n";
 
 function intentPath(goalDir: string): string {
   return path.join(goalDir, "intent.md");
-}
-
-async function recordsOf(goal: E2EGoal): Promise<StepRecord[]> {
-  return createFolderStore(
-    goal.goalDir,
-    undefined,
-    {},
-    undefined,
-    goal.recordsDir,
-  ).listRecords();
 }
 
 /** The front's bigger classification: class and pack, never the intent. */

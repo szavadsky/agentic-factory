@@ -9,6 +9,8 @@ import { testPriceSource } from "../helpers/price-source.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { scriptKernelRoleFallbacks } from "../kernel/fake-defaults.js";
 import { MANIFEST } from "../../scripts/plugin-manifest.js";
+import { doneHarness } from "../kernel/e2e-helpers.js";
+import { type Captured, captured } from "./capture-helpers.js";
 
 const SKILL_DIR = path.resolve(import.meta.dir, "../../skills/run-factory");
 const PLUGIN_DIR = path.resolve(SKILL_DIR, "../..");
@@ -126,37 +128,6 @@ function alphaRun(goalDir: string, taskDir: string): FakeHarness {
   });
   scriptKernelRoleFallbacks(harness);
   return harness;
-}
-
-function doneHarness(): FakeHarness {
-  const harness = new FakeHarness({ id: "fake" });
-  harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "goal met", decision: "done" }));
-    return fakeTurnResult(req);
-  });
-  scriptKernelRoleFallbacks(harness);
-  return harness;
-}
-
-interface Captured {
-  code: number;
-  out: string;
-}
-
-/** Capture both streams: dispatch reports argument errors on stderr. */
-async function captured(fn: () => Promise<number>): Promise<Captured> {
-  const log = console.log;
-  const error = console.error;
-  const lines: string[] = [];
-  console.log = (...args: unknown[]) => lines.push(args.map(String).join(" "));
-  console.error = (...args: unknown[]) =>
-    lines.push(args.map(String).join(" "));
-  try {
-    return { code: await fn(), out: lines.join("\n") };
-  } finally {
-    console.log = log;
-    console.error = error;
-  }
 }
 
 /** The walkthrough fence, as shell lines. */

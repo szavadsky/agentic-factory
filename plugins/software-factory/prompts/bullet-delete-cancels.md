@@ -1,0 +1,1 @@
+A bullet deleted from the plan cancels nothing: its task stays open.

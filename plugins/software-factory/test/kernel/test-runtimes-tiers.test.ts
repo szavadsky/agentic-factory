@@ -1,42 +1,12 @@
 import { describe, expect, it } from "bun:test";
-import {
-  PACK_SECTIONS,
-  renderContextPack,
-} from "../../src/kernel/context-pack.js";
-import { derive } from "../../src/kernel/derive.js";
+import { renderContextPack } from "../../src/kernel/context-pack.js";
 import {
   checkTestRuntimes,
   recordTestRuntimes,
   testRuntimeComparison,
 } from "../../src/kernel/test-runtimes.js";
-import { script, task } from "./helpers.js";
+import { basePackInput, script, task } from "./helpers.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
-
-function basePackInput(
-  testRuntimes?: ReturnType<typeof testRuntimeComparison>,
-) {
-  const tasks = [task("alpha")];
-  return {
-    goal: "demo",
-    iteration: 2,
-    intentPath: "/goal/intent.md",
-    planPath: "/goal/plan.md",
-    checkout: "/wt/demo",
-    integrationBranch: "factory/demo",
-    headHash: "abcdef1234567890",
-    tasksDir: "/goal/tasks",
-    dataPath: "/goal/iterations/2/context-data.json",
-    tasks,
-    state: derive(tasks, []),
-    steers: [],
-    setup: [],
-    gates: [],
-    ...(testRuntimes ? { testRuntimes } : {}),
-    forwarded: [],
-    debts: [],
-    fullSections: PACK_SECTIONS,
-  };
-}
 
 describe("tester tier comparison", () => {
   function runtimeChecks(testRuntimes: Record<string, number>) {

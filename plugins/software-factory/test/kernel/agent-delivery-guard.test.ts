@@ -1,12 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
 import { frontClassTypesVar } from "../../src/kernel/front-type.js";
-import { makeTmp } from "../helpers/tmp.js";
-import { runtimeFor } from "./agent-runtime-fixtures.js";
+import { setupAgentRuntime } from "./agent-runtime-fixtures.js";
 
 const vars = {
   turn: "boundary",
@@ -48,14 +47,6 @@ const frontVars = {
   }),
 };
 
-async function setup() {
-  const root = makeTmp("factory-guard-");
-  const fake = new FakeHarness({ id: "fake" });
-  const runtime = runtimeFor(fake, root);
-  await runtime.store.ensureLayout();
-  return { root, fake, runtime };
-}
-
 const pmVars = {
   iteration: "1",
   pm_mode: "derive",
@@ -89,7 +80,7 @@ const implementerVars = {
 
 function registerDeliveryGuardPart5(): void {
   it("omits the verdict and decision lines when a bare done delivers", async () => {
-    const { root, fake, runtime } = await setup();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-guard-");
     try {
       fake.script((req) => fakeTurnResult(req, { text: "nothing" }));
       fake.script((req, ctx) => {
@@ -121,7 +112,7 @@ function registerDeliveryGuardPart5(): void {
 
 function registerDeliveryGuardPart6(): void {
   it("keeps the decision line but no verdict in an architect repair", async () => {
-    const { root, fake, runtime } = await setup();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-guard-");
     try {
       fake.script((req) => fakeTurnResult(req, { text: "nothing" }));
       fake.script((req, ctx) => {
@@ -158,7 +149,7 @@ function registerDeliveryGuardPart6(): void {
 
 function registerDeliveryGuardPart7(): void {
   it("names task files when a PM turn delivers no outcome", async () => {
-    const { root, fake, runtime } = await setup();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-guard-");
     try {
       fake.script((req) => fakeTurnResult(req, { text: "nothing" }));
       fake.script((req) => fakeTurnResult(req, { text: "still nothing" }));
@@ -190,7 +181,7 @@ function registerDeliveryGuardPart7(): void {
 
 function registerDeliveryGuardPart8(): void {
   it("names class, task, and pack when a front turn delivers no outcome", async () => {
-    const { root, fake, runtime } = await setup();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-guard-");
     try {
       fake.script((req) => fakeTurnResult(req, { text: "nothing" }));
       fake.script((req) => fakeTurnResult(req, { text: "still nothing" }));
@@ -222,7 +213,7 @@ function registerDeliveryGuardPart8(): void {
 
 function registerDeliveryGuardPart9(): void {
   it("repairs an architect continue with no plan on disk, then fails naming the plan", async () => {
-    const { root, fake, runtime } = await setup();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-guard-");
     try {
       const planPath = path.join(runtime.store.goalDir, "plan.md");
       const turn = () =>

@@ -15,15 +15,12 @@ import {
 import { resolveTurn } from "../../src/kernel/flow-context.js";
 import { matchPrice, type PriceTable } from "../../src/kernel/pricing.js";
 import { requiredAliases } from "../../src/kernel/preflight/checks.js";
-import {
-  PreflightError,
-  type PreflightInput,
-  preflight,
-} from "../../src/kernel/preflight.js";
+import { type PreflightInput, preflight } from "../../src/kernel/preflight.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { createAcpxStub, type AcpxStub } from "../harness/acpx-stub.js";
+import { preflightRefusal } from "./preflight-helpers.js";
 
 const FIXTURE_DIR = path.resolve(import.meta.dir, "../fixtures/run-configs");
 const PACKAGE_ROOT = path.resolve(import.meta.dir, "../..");
@@ -279,7 +276,7 @@ async function expectMissingAliasRefused(): Promise<void> {
     expect(f.configs.run.aliases["implementer-b"]).toBeUndefined();
     // The overlay loaded: a surviving alias proves the refusal is the drop.
     expect(f.configs.run.aliases.implementer).toBeDefined();
-    const err = await refusal(f.input);
+    const err = await preflightRefusal(f.input);
     const finding = err.findings.find(
       (entry) => entry.key === "aliases.implementer-b",
     );
@@ -309,16 +306,6 @@ function overlayWithRetiredRotate(): string {
     ].join("\n"),
   );
   return dir;
-}
-
-async function refusal(input: PreflightInput): Promise<PreflightError> {
-  try {
-    await preflight(input);
-  } catch (err) {
-    expect(err).toBeInstanceOf(PreflightError);
-    return err as PreflightError;
-  }
-  throw new Error("pre-flight unexpectedly passed");
 }
 
 function tierChain(f: Fixture, alias: string): (string | undefined)[][] {

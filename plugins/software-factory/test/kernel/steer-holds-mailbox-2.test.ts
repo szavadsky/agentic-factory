@@ -16,22 +16,12 @@ import {
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
-import { editPlan, writeHold, writePlan } from "./steer-holds-helpers.js";
-
-/** The boundary's steer turn: route each pending steer before the architect. */
-function routesSteers(
-  routes: { steer: string; route: "architect" | "stall" }[],
-): FakeTurnHandler {
-  return (req, ctx) => {
-    ctx.writeOutcome(
-      outcome({
-        summary: `routed ${routes.map((entry) => entry.steer).join(", ")}`,
-        steerRoutes: routes,
-      }),
-    );
-    return fakeTurnResult(req);
-  };
-}
+import {
+  editPlan,
+  routesSteers,
+  writeHold,
+  writePlan,
+} from "./steer-holds-helpers.js";
 
 async function answersSteerFileNamedSpacesOrColonPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],

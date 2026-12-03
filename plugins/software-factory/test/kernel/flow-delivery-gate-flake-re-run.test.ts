@@ -4,16 +4,8 @@ import path from "node:path";
 import yaml from "yaml";
 import { commitAll } from "../../src/core/git/commit.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import { derive } from "../../src/kernel/derive.js";
-import { executeTaskAction } from "../../src/kernel/flow.js";
 import { infraPath } from "../../src/kernel/infra.js";
 import { createFolderStore } from "../../src/kernel/store.js";
-import type {
-  Action,
-  KernelRuntime,
-  TaskFile,
-  TaskState,
-} from "../../src/kernel/types.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
 import { task, causeText } from "./helpers.js";
 import {
@@ -35,19 +27,12 @@ import {
   writeTask as writeGoalTask,
 } from "./e2e-helpers.js";
 import {
+  GateProbe,
   cleanupProbe,
   makeGateProbe,
-  type GateProbe,
+  runs,
 } from "./multirepo-landing-helpers.js";
-
-function runs(probe: GateProbe): number {
-  try {
-    const text = fs.readFileSync(probe.count, "utf8").trim();
-    return text === "" ? 0 : text.split("\n").length;
-  } catch {
-    return 0;
-  }
-}
+import { driveAction } from "./drive-action.js";
 
 const quote = (value: string): string => `'${value}'`;
 
@@ -76,26 +61,6 @@ function longRedCommand(probe: GateProbe): string {
     `echo run >> ${quote(probe.count)}; ` +
     `printf 'src/long.test.ts:\n(fail) suite > hidden red [1.2ms]\n${detail}\n'; exit 1`
   );
-}
-
-/** Drives one real action and returns the freshly derived state. */
-async function driveAction(
-  runtime: KernelRuntime,
-  file: TaskFile,
-  action: Action,
-): Promise<TaskState> {
-  const state = derive(
-    await runtime.store.listTasks(),
-    await runtime.store.listRecords(),
-    runtime.configs.process.flows,
-  );
-  await executeTaskAction(runtime, file, action, 1, state.tasks[file.slug]!);
-  const after = derive(
-    await runtime.store.listTasks(),
-    await runtime.store.listRecords(),
-    runtime.configs.process.flows,
-  );
-  return after.tasks[file.slug]!;
 }
 
 function readClass(goalDir: string): unknown {

@@ -5,7 +5,6 @@ import {
   type FakeTurnHandler,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
-import { createFolderStore } from "../../src/kernel/store.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { type E2EGoal, outcome, writeTask } from "./e2e-helpers.js";
 
@@ -71,19 +70,4 @@ export function deliversOutside(
   };
 }
 
-export function approve(): FakeTurnHandler {
-  return (req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
-    return fakeTurnResult(req);
-  };
-}
-
-export async function recordsOf(goal: E2EGoal) {
-  return createFolderStore(
-    goal.goalDir,
-    undefined,
-    {},
-    undefined,
-    goal.recordsDir,
-  ).listRecords();
-}
+export { approver as approve } from "./saga-helpers.js";

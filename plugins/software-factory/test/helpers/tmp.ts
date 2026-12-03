@@ -43,3 +43,8 @@ export function makeTmp(prefix: string): string {
   removeAtFileEnd(() => fs.rmSync(dir, { recursive: true, force: true }));
   return dir;
 }
+
+export function tempPoolPaths(): { sessionsDir: string; goalDir: string } {
+  const sessionsDir = makeTmp("quota-pools-");
+  return { sessionsDir, goalDir: path.join(sessionsDir, "demo") };
+}

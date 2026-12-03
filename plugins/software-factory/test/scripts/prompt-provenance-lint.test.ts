@@ -28,6 +28,10 @@ function inventoryOf(
   };
 }
 
+function sourceOf(entries: ReadonlyArray<{ file: string; text: string }>) {
+  return [{ label: "prompts", inventory: inventoryOf(entries) }];
+}
+
 describe("provenanceProblems", () => {
   it("flags each provenance cue family with file and line", () => {
     const lines = [
@@ -43,7 +47,7 @@ describe("provenanceProblems", () => {
       "You answer these next, in a return turn numbered with the findings.",
     ];
     const problems = provenanceProblems(
-      inventoryOf([{ file: "seed.md", text: `${lines.join("\n")}\n` }]),
+      sourceOf([{ file: "seed.md", text: `${lines.join("\n")}\n` }]),
       root,
     );
 
@@ -71,7 +75,7 @@ describe("provenanceProblems", () => {
     ].join("\n");
 
     expect(
-      provenanceProblems(inventoryOf([{ file: "kept.md", text }]), root),
+      provenanceProblems(sourceOf([{ file: "kept.md", text }]), root),
     ).toEqual([]);
   });
 
@@ -85,9 +89,7 @@ describe("provenanceProblems", () => {
       }),
     );
     const problems = provenanceProblems(
-      inventoryOf([
-        { file: "seed.md", text: "The script renders the pack.\n" },
-      ]),
+      sourceOf([{ file: "seed.md", text: "The script renders the pack.\n" }]),
       root,
     );
 

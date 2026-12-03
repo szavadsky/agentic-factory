@@ -9,13 +9,9 @@ import {
 } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
-import { executeTaskAction } from "../../src/kernel/flow.js";
 import { infraPath } from "../../src/kernel/infra.js";
-import type {
-  Action,
-  KernelRuntime,
-  TaskFile,
-} from "../../src/kernel/types.js";
+import type { KernelRuntime, TaskFile } from "../../src/kernel/types.js";
+import { driveAction } from "./drive-action.js";
 import { causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -28,20 +24,12 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import {
+  GateProbe,
   cleanupProbe,
   makeGateProbe,
-  type GateProbe,
+  runs,
 } from "./multirepo-landing-helpers.js";
 import { noBound } from "../helpers/consult-bound.js";
-
-function runs(probe: GateProbe): number {
-  try {
-    const text = fs.readFileSync(probe.count, "utf8").trim();
-    return text === "" ? 0 : text.split("\n").length;
-  } catch {
-    return 0;
-  }
-}
 
 const quote = (value: string): string => `'${value}'`;
 
@@ -74,19 +62,6 @@ function timeoutMergeGate(probe: GateProbe): string {
   return `if [ -f check-merge.txt ]; then echo run >> ${quote(probe.count)}; sleep 10; fi; exit 0`;
 }
 
-async function driveStep(
-  runtime: KernelRuntime,
-  file: TaskFile,
-  action: Action,
-): Promise<void> {
-  const state = derive(
-    await runtime.store.listTasks(),
-    await runtime.store.listRecords(),
-    runtime.configs.process.flows,
-  );
-  await executeTaskAction(runtime, file, action, 1, state.tasks[file.slug]!);
-}
-
 /** Runs implement and review, then lands a concurrent commit so merge-checks must run. */
 async function prepareMergeWithHeadMove(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
@@ -94,13 +69,13 @@ async function prepareMergeWithHeadMove(
   goal: string,
   file: TaskFile,
 ): Promise<void> {
-  await driveStep(runtime, file, {
+  await driveAction(runtime, file, {
     kind: "step",
     slug: file.slug,
     step: "implement",
     round: 1,
   });
-  await driveStep(runtime, file, {
+  await driveAction(runtime, file, {
     kind: "step",
     slug: file.slug,
     step: "review",

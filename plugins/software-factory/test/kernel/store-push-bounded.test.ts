@@ -129,7 +129,7 @@ describe("git-repo push timeout and recovery", () => {
       const store = createArtifactStore(
         tempGoalPaths(goal.repo),
         {},
-        { pushTimeoutSec: 1.5 },
+        { pushTimeoutSec: 0.5 },
       );
 
       let firstSettled = false;
@@ -145,7 +145,7 @@ describe("git-repo push timeout and recovery", () => {
       const secondWrite = store.writeFile("second.txt", "2\n");
 
       // The second write must acquire the checkout queue and commit locally BEFORE
-      // the first write's 1.5s push timeout expires.
+      // the first write's 0.5s push timeout expires.
       await waitFor(() =>
         gitIn(storeRoot, ["ls-tree", "-r", "--name-only", "HEAD"])
           .split("\n")

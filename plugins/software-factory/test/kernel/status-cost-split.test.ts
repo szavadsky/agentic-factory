@@ -10,18 +10,7 @@ import { createFolderStore } from "../../src/kernel/store.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";
 import type { RecordStart } from "../../src/kernel/types.js";
 import { rec, script, task } from "./helpers.js";
-
-function usage(costUsd: number, input: number, output: number): Usage {
-  return {
-    in: input,
-    cacheRead: 0,
-    cacheWrite5m: 0,
-    cacheWrite1h: 0,
-    out: output,
-    reasoningOut: 0,
-    costUsd,
-  };
-}
+import { usageCosting } from "../helpers/usage.js";
 
 const AGENT: RecordStart = {
   iteration: 1,
@@ -74,7 +63,7 @@ async function writeSplitCostGoal(
   await store.appendRecord(
     { ...AGENT, slug: "a", step: "implement" },
     {
-      usage: usage(0.25, 0, 0),
+      usage: usageCosting(0.25, 0, 0),
       outcome: {
         status: "done",
         summary: "implemented",
@@ -227,7 +216,7 @@ describe("incremental status accounting", () => {
     const records = Array.from({ length: 1000 }, (_, i) =>
       rec(i + 1, {
         iteration: i + 1,
-        usage: usage(0.001, 10, 5),
+        usage: usageCosting(0.001, 10, 5),
         edits: { files: 1, added: 2, removed: 1 },
       }),
     );
@@ -240,7 +229,7 @@ describe("incremental status accounting", () => {
 
     const appended = rec(1001, {
       iteration: 1001,
-      usage: usage(0.25, 0, 0),
+      usage: usageCosting(0.25, 0, 0),
       edits: { files: 1, added: 1, removed: 0 },
     });
     records.push(appended);
@@ -314,7 +303,7 @@ describe("incremental status accounting", () => {
     const records = [
       rec(1, {
         iteration: 1,
-        usage: usage(0.5, 1000, 200),
+        usage: usageCosting(0.5, 1000, 200),
         edits: { files: 2, added: 10, removed: 3 },
       }),
       script(2, { iteration: 1, step: "checks", testRuns: 2 }),

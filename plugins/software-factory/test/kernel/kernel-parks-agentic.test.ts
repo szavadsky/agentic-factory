@@ -15,6 +15,7 @@ import type {
   StepRecord,
 } from "../../src/kernel/types.js";
 import { cause, rec, script, task } from "./helpers.js";
+import { implement, review } from "./derive-builders.js";
 
 const IMPLEMENT = {
   id: "implement",
@@ -30,48 +31,12 @@ const REVIEW = {
   changeRequests: 3,
 } as const;
 
-const implement = (
-  seq: number,
-  round = 1,
-  patch: Partial<StepRecord> = {},
-): StepRecord =>
-  rec(seq, {
-    step: "implement",
-    round,
-    startedAt: new Date(seq).toISOString(),
-    outcome: {
-      status: "done",
-      summary: "implemented",
-      concerns: [],
-      forward: [],
-    },
-    ...patch,
-  });
-
 const checks = (seq: number): StepRecord =>
   script(seq, {
     step: "checks",
     ok: true,
     checks: [],
     startedAt: new Date(seq).toISOString(),
-  });
-
-const review = (
-  seq: number,
-  verdict: "approve" | "changes",
-  round = 1,
-): StepRecord =>
-  rec(seq, {
-    step: "review",
-    round,
-    startedAt: new Date(seq).toISOString(),
-    outcome: {
-      status: "done",
-      summary: `review r${round}`,
-      concerns: [],
-      forward: [],
-      verdict,
-    },
   });
 
 const mergeConflict = (seq: number): StepRecord =>

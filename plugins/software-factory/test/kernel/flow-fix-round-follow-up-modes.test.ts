@@ -6,7 +6,7 @@ import type { Caps } from "../../src/harness/types.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { RESUME_FALLBACK_STEP } from "../../src/kernel/flow-context-sessions.js";
-import { task } from "./helpers.js";
+import { followUpFlow, task } from "./helpers.js";
 import { formatCause } from "../../src/kernel/cause.js";
 import {
   cleanupFlowRepo,
@@ -18,63 +18,13 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { noBound } from "../helpers/consult-bound.js";
+import { scriptFix } from "./e2e-helpers.js";
 
 /** A harness whose capability probe throws; its turns run as the fake's. */
 class ProbeFailsHarness extends FakeHarness {
   override async caps(): Promise<Caps> {
     throw new Error("capability probe unavailable");
   }
-}
-
-function scriptFix(harness: FakeHarness): void {
-  harness.script((req, ctx) => {
-    fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "v1" }));
-    return fakeTurnResult(req);
-  });
-  harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "needs a fix", verdict: "changes" }));
-    return fakeTurnResult(req);
-  });
-  harness.script((req, ctx) => {
-    fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v2\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "v2" }));
-    return fakeTurnResult(req);
-  });
-  harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
-    return fakeTurnResult(req);
-  });
-}
-
-/** The packaged implement-review flow with per-step follow-up overrides. */
-function followUpFlow(
-  implement?: Record<string, unknown>,
-  review?: Record<string, unknown>,
-): Record<string, unknown> {
-  return {
-    flows: {
-      "implement-review": {
-        steps: [
-          {
-            id: "implement",
-            prompt: "implementer",
-            alias: "implementer",
-            ...(implement ? { followUp: implement } : {}),
-          },
-          {
-            id: "review",
-            prompt: "reviewer",
-            alias: "reviewer",
-            review: true,
-            changeRequests: 2,
-            deliverable: "verdict",
-            ...(review ? { followUp: review } : {}),
-          },
-        ],
-      },
-    },
-  };
 }
 
 const strongAliases = {

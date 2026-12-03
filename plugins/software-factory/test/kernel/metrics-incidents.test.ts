@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
-import type { Stop, Usage } from "../../src/harness/types.js";
+import type { Stop } from "../../src/harness/types.js";
 import { countOutcomeRepairs } from "../../src/harness/usage.js";
 import { derive } from "../../src/kernel/derive.js";
 import {
@@ -14,32 +14,7 @@ import {
 import { createFolderStore } from "../../src/kernel/store.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";
 import { rec, script, task, cause } from "./helpers.js";
-
-function usage(costUsd: number, tin: number, out: number): Usage {
-  return {
-    in: tin,
-    cacheRead: 0,
-    cacheWrite5m: 0,
-    cacheWrite1h: 0,
-    out,
-    reasoningOut: 0,
-    costUsd,
-  };
-}
-
-function attempt(
-  model: string,
-  stop: Stop,
-  usageValue?: Usage,
-  harness?: string,
-) {
-  return {
-    model: { id: model },
-    stop,
-    usage: usageValue ?? usage(0, 0, 0),
-    ...(harness ? { harness } : {}),
-  };
-}
+import { attempt, usageCosting } from "../helpers/usage.js";
 
 const OK: Stop = { kind: "done" };
 
@@ -53,23 +28,23 @@ function retryIncidentRecords() {
       step: "architect",
       slug: undefined,
       alias: "architect",
-      usage: usage(0.01, 10, 1),
+      usage: usageCosting(0.01, 10, 1),
       promptBytes: 100,
       attempts: [
         attempt("model-a", QUOTA),
-        attempt("model-a", OK, usage(0.01, 10, 1)),
+        attempt("model-a", OK, usageCosting(0.01, 10, 1)),
       ],
     }),
     // A repair turn (prev stop done) whose own first call was retried.
     rec(2, {
       slug: "a",
       alias: "cheap",
-      usage: usage(0.02, 20, 2),
+      usage: usageCosting(0.02, 20, 2),
       promptBytes: 200,
       attempts: [
-        attempt("model-a", OK, usage(0.01, 10, 1)),
+        attempt("model-a", OK, usageCosting(0.01, 10, 1)),
         attempt("model-a", QUOTA),
-        attempt("model-a", OK, usage(0.01, 10, 1)),
+        attempt("model-a", OK, usageCosting(0.01, 10, 1)),
       ],
     }),
   ];
@@ -83,11 +58,11 @@ function hopIncidentRecords() {
       slug: "a",
       round: 2,
       alias: "escalated",
-      usage: usage(0.03, 30, 3),
+      usage: usageCosting(0.03, 30, 3),
       promptBytes: 300,
       attempts: [
         attempt("model-a", QUOTA),
-        attempt("model-b", OK, usage(0.03, 30, 3)),
+        attempt("model-b", OK, usageCosting(0.03, 30, 3)),
       ],
     }),
     // A final infra stop without a retry is not an infra retry; its usage counts.
@@ -95,9 +70,9 @@ function hopIncidentRecords() {
       slug: "a",
       step: "review",
       alias: "reviewer",
-      usage: usage(0.04, 40, 4),
+      usage: usageCosting(0.04, 40, 4),
       promptBytes: 400,
-      attempts: [attempt("model-a", QUOTA, usage(0.04, 40, 4))],
+      attempts: [attempt("model-a", QUOTA, usageCosting(0.04, 40, 4))],
     }),
   ];
 }
@@ -306,7 +281,7 @@ function registerIterationMetricsIncidentsAndSpendTablesPart2(): void {
         rec(1, {
           step: "architect",
           slug: undefined,
-          usage: usage(0.01, 10, 1),
+          usage: usageCosting(0.01, 10, 1),
         }),
         script(2, {
           slug: "a",
@@ -370,10 +345,10 @@ function registerIterationMetricsIncidentsAndSpendTablesPart3(): void {
         rec(1, {
           slug: "a",
           alias: "implementer",
-          usage: usage(0.01, 10, 1),
+          usage: usageCosting(0.01, 10, 1),
           attempts: [
-            attempt("model-a", QUOTA, usage(0, 0, 0), "harness-a"),
-            attempt("model-a", OK, usage(0.01, 10, 1), "harness-b"),
+            attempt("model-a", QUOTA, usageCosting(0, 0, 0), "harness-a"),
+            attempt("model-a", OK, usageCosting(0.01, 10, 1), "harness-b"),
           ],
         }),
       ];

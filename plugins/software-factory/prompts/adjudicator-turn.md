@@ -1,7 +1,7 @@
 - task: `{{task_path}}`
-- diff range: `{{base_hash}}..{{head_hash}}` — spans every round of this task
+- diff range: {% include 'diff-range-all-rounds' %}
 - round: `{{round}}`
-- base gates: {{base_gates}} — the base tree's recorded gate result; a failure this record does not list belongs to this task, not the base
+- base gates: {{base_gates}} — {% include 'base-gates-record' %}
 - reviewed findings: the review's summary, concerns and forward lines, the only findings you judge:
   {{findings}}
   {%- if upscope_ask != '' %}

@@ -20,7 +20,7 @@ Do not add a finding the reviewer did not raise.
 
 - `approve`: no finding survives; the work ships. Record only the risk you accept by shipping as a concern — never a finding you discarded.
 - `changes`: one or more findings survive. Your summary is the numbered list the implementer answers; number from 1, keep every entry actionable, and repeat no discarded finding.
-- `reject`: the diff must not merge — a failing check you ran, a security defect, a broken dependent interface, or code to throw away.
+- `reject`: {% include 'reject-merge' %}
 - {% include 'no-manufactured-findings' -%}
 
 {% include 'calibration' %}

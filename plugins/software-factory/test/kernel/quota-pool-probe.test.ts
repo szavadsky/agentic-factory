@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
+import { makeTmp, tempPoolPaths } from "../helpers/tmp.js";
 import yaml from "yaml";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
@@ -84,11 +84,6 @@ describe("pool retry interval", () => {
     );
   });
 });
-
-function tempPoolPaths(): { sessionsDir: string; goalDir: string } {
-  const sessionsDir = makeTmp("quota-pools-");
-  return { sessionsDir, goalDir: path.join(sessionsDir, "demo") };
-}
 
 describe("pool latch claim", () => {
   it("replaces a probe's claim, so a stated reset shorter than the interval wins", async () => {

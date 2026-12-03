@@ -26,6 +26,7 @@ import {
 import {
   approver,
   epicTask,
+  epicTurn,
   iterationOf,
   passOf,
   readPack,
@@ -100,19 +101,6 @@ function writes(file: string, text: string): FakeTurnHandler {
     ctx.writeOutcome(outcome({ summary: `${file} written` }));
     return fakeTurnResult(req);
   };
-}
-
-function epicTurn(
-  req: TurnRequest,
-  iteration: string,
-  epic: string,
-  pass: "report" | "direction",
-): boolean {
-  return (
-    iterationOf(req).includes(iteration) &&
-    req.prompt.includes(`- epic: \`${epic}\``) &&
-    passOf(req) === pass
-  );
 }
 
 function taskTurn(slug: string, step: string): (req: TurnRequest) => boolean {

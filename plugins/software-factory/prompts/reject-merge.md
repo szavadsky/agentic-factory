@@ -1,0 +1,1 @@
+the diff must not merge — a failing check you ran, a security defect, a broken dependent interface, or code to throw away.

@@ -76,7 +76,7 @@ export function implementer(
   };
 }
 
-export function approver(summary: string): FakeTurnHandler {
+export function approver(summary = "approved"): FakeTurnHandler {
   return (req, ctx) => {
     ctx.writeOutcome(outcome({ summary, verdict: "approve" }));
     return fakeTurnResult(req);
@@ -95,6 +95,19 @@ export function iterationOf(req: Parameters<FakeTurnHandler>[0]): string {
 export function passOf(req: Parameters<FakeTurnHandler>[0]): string {
   const match = /- pass: `([^`]+)`/.exec(req.prompt);
   return match?.[1] ?? "";
+}
+
+export function epicTurn(
+  req: Parameters<FakeTurnHandler>[0],
+  iteration: string,
+  epic: string,
+  pass: "report" | "direction",
+): boolean {
+  return (
+    iterationOf(req).includes(iteration) &&
+    req.prompt.includes(`- epic: \`${epic}\``) &&
+    passOf(req) === pass
+  );
 }
 
 /** The context pack a rendered turn names. */

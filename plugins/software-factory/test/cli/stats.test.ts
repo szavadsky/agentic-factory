@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { dispatch, type CliDeps } from "../../src/cli/dispatch.js";
 import {
   loadConfigs,
   resolveArtifactRoot,
@@ -9,7 +8,6 @@ import {
 } from "../../src/kernel/config.js";
 import type { GoalStats } from "../../src/kernel/stats-types.js";
 import { createArtifactStore } from "../../src/kernel/store-backend.js";
-import type { Usage } from "../../src/harness/types.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { task } from "../kernel/helpers.js";
 import {
@@ -17,41 +15,8 @@ import {
   outcome,
   setupFlowRepo,
 } from "../kernel/s2-helpers.js";
-
-function usage(costUsd: number, input: number, output: number): Usage {
-  return {
-    in: input,
-    cacheRead: 0,
-    cacheWrite5m: 0,
-    cacheWrite1h: 0,
-    out: output,
-    reasoningOut: 0,
-    costUsd,
-  };
-}
-
-async function run(
-  args: string[],
-  deps: CliDeps = {},
-): Promise<{ code: number; out: string; err: string }> {
-  const logs: string[] = [];
-  const errors: string[] = [];
-  const originalLog = console.log;
-  const originalError = console.error;
-  console.log = (...parts: unknown[]) => {
-    logs.push(parts.map(String).join(" "));
-  };
-  console.error = (...parts: unknown[]) => {
-    errors.push(parts.map(String).join(" "));
-  };
-  try {
-    const code = await dispatch(args, deps);
-    return { code, out: logs.join("\n"), err: errors.join("\n") };
-  } finally {
-    console.log = originalLog;
-    console.error = originalError;
-  }
-}
+import { usageCosting } from "../helpers/usage.js";
+import { runDispatch as run } from "./capture-helpers.js";
 
 /** One store per goal, from the repo config; used to seed records. */
 function storeFor(repoDir: string, goal: string) {
@@ -79,7 +44,7 @@ describe("factory stats", () => {
           slug: "alpha",
         },
         {
-          usage: usage(0.25, 100, 50),
+          usage: usageCosting(0.25, 100, 50),
           edits: { files: 1, added: 2, removed: 1 },
           outcome: outcome({ status: "failed", summary: "gave up" }),
         },
@@ -95,7 +60,7 @@ describe("factory stats", () => {
           slug: "alpha",
         },
         {
-          usage: usage(0, 7, 3),
+          usage: usageCosting(0, 7, 3),
           outcome: outcome({ verdict: "approve" }),
         },
       );
@@ -123,7 +88,7 @@ describe("factory stats", () => {
           slug: "beta",
         },
         {
-          usage: usage(0.1, 10, 5),
+          usage: usageCosting(0.1, 10, 5),
           outcome: outcome({ summary: "done" }),
         },
       );

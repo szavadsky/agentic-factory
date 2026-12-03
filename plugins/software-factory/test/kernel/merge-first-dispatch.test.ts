@@ -1,17 +1,13 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import {
-  FakeHarness,
-  type FakeTurnHandler,
-  fakeTurnIdentity,
-  fakeTurnResult,
-} from "../../src/harness/fake/index.js";
+import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { undecidedParked } from "../../src/kernel/dispatch-holds.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { type KernelRuntime } from "../../src/kernel/types.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
+import { scriptOrderedWork, type WorkTurn } from "./e2e-helpers.js";
 import { cause, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -22,32 +18,6 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { noBound } from "../helpers/consult-bound.js";
-
-type WorkTurn = { slug: string; step: string };
-
-/** Every task turn in start order: implement writes its file, the verdicts accept. */
-function scriptOrderedWork(harness: FakeHarness, turns: WorkTurn[]): void {
-  const handler: FakeTurnHandler = (req, ctx) => {
-    const { slug, step } = fakeTurnIdentity(req);
-    turns.push({ slug: slug!, step: step! });
-    if (step === "implement") {
-      fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
-      ctx.writeOutcome(outcome({ summary: `${slug} implemented` }));
-    } else if (step === "qa") {
-      ctx.writeOutcome(
-        outcome({ summary: `${slug} qa accepted`, qa: { verdict: "accept" } }),
-      );
-    } else {
-      ctx.writeOutcome(
-        outcome({ summary: `${slug} approved`, verdict: "approve" }),
-      );
-    }
-    return fakeTurnResult(req);
-  };
-  for (const step of ["implement", "qa", "review"]) {
-    harness.script(handler, { when: whenTurn({ step }), fallback: true });
-  }
-}
 
 /** PM leaves every still-undecided park for this iteration parked, so the boundary still sees it. */
 function scriptPmLeaveParks(

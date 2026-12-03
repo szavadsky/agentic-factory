@@ -6,7 +6,7 @@ import { runAgentTurn } from "../../src/kernel/agent.js";
 import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
-import { runtimeFor } from "./agent-runtime-fixtures.js";
+import { runtimeFor, setupAgentRuntime } from "./agent-runtime-fixtures.js";
 
 const vars = {
   turn: "boundary",
@@ -18,14 +18,6 @@ const vars = {
   digest_path: "",
   steers: "none",
 };
-
-async function setup() {
-  const root = makeTmp("factory-guard-");
-  const fake = new FakeHarness({ id: "fake" });
-  const runtime = runtimeFor(fake, root);
-  await runtime.store.ensureLayout();
-  return { root, fake, runtime };
-}
 
 const implementerVars = {
   task_path: "/g/tasks/a.md",
@@ -140,7 +132,7 @@ function agentTurnPromptSizePart1() {
 
 function registerDeliveryGuardPart10(): void {
   it("repairs an architect continue over an untouched plan, then fails naming the plan edit", async () => {
-    const { root, fake, runtime } = await setup();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-guard-");
     try {
       const scope1 = await repairsArchitectContinueOverPart1(
         runtime,
@@ -156,7 +148,7 @@ function registerDeliveryGuardPart10(): void {
 
 function registerDeliveryGuardPart11(): void {
   it("spends no repair turn when the architect edits or creates the continued plan", async () => {
-    const { root, fake, runtime } = await setup();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-guard-");
     try {
       const planPath = path.join(runtime.store.goalDir, "plan.md");
       fs.writeFileSync(planPath, "# Plan\n", "utf8");
@@ -205,7 +197,7 @@ function registerDeliveryGuardPart11(): void {
 
 function registerDeliveryGuardPart12(): void {
   it("compares the repair turn against the pre-turn plan, not the first attempt's", async () => {
-    const { root, fake, runtime } = await setup();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-guard-");
     try {
       const planPath = path.join(runtime.store.goalDir, "plan.md");
       fs.writeFileSync(planPath, "# Plan\n", "utf8");
@@ -244,7 +236,7 @@ function registerDeliveryGuardPart12(): void {
 
 function registerDeliveryGuardPart13(): void {
   it("spends no repair turn when the architect stops without touching the plan", async () => {
-    const { root, fake, runtime } = await setup();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-guard-");
     try {
       const planPath = path.join(runtime.store.goalDir, "plan.md");
       fs.writeFileSync(planPath, "# Plan\n", "utf8");

@@ -14,7 +14,7 @@ import {
   stepTarget,
 } from "../../src/kernel/flow-context.js";
 import type { StepRecord } from "../../src/kernel/types.js";
-import { cause, causeText, script, task } from "./helpers.js";
+import { cause, causeText, expectTaskMerged, script, task } from "./helpers.js";
 import {
   aliases,
   failedOutcome,
@@ -80,7 +80,7 @@ describe("alternates switch the alias on retry", () => {
     try {
       const scope1 = await staysStepAliasWhenReminderPart1(repo, goal);
       const scope2 = await staysStepAliasWhenReminderPart2(scope1);
-      await staysStepAliasWhenReminderPart3(scope2);
+      await expectTaskMerged(scope2.runtime, scope2.records);
     } finally {
       cleanupFlowRepo(repo);
     }
@@ -374,18 +374,6 @@ async function staysStepAliasWhenReminderPart2(
   ]);
 
   return { ...scope, records };
-}
-
-async function staysStepAliasWhenReminderPart3(
-  scope: Awaited<ReturnType<typeof staysStepAliasWhenReminderPart2>>,
-) {
-  const { runtime, records } = scope;
-  const state = derive(
-    await runtime.store.listTasks(),
-    records,
-    runtime.configs.process.flows,
-  );
-  expect(state.tasks.task!.status).toBe("merged");
 }
 
 async function derivesTheAliasFromRecordsPart1(
