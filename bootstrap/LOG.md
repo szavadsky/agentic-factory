@@ -1302,3 +1302,9 @@ Landing: factory/antizombie (b5e9e800) into factory-v3 clean. Gates GREEN: 3496 
 Run: pin 6da9e6f1b414, self-parallel.yaml. 28m. Done-check only (4 agent turns: opus architect + 3 go-deepseek). Architect verified at head: all 11 tasks merged (6 plan + 5 repairs), every done-when located in code+tests, base gates green. 0 pending / 0 parks / 0 debt. Goal total: i1–i2, 11 merges, 0 parks.
 
 Landing: DONE journal only (no code delta since i2). Bootstrap route (feature branch → local main → upstream main). Next: goal-bug-reports.
+
+## 2026-12-03 — bug-reports i1: exit 3 (iteration-limit), landed 6, 0 pending / 0 parks — GREEN
+
+Run: pin 369eb7dbf7f1, self-parallel.yaml. 1.3h. All 6 merged: proxy-env-default, multirepo-steward-merge, reviewer-last-call-weighting, multirepo-turn-commit, tester-multirepo-tree, containment-ignore-config (merge conflict auto-resolved). 0 pending / 0 parks / 4 debt (tester-scratch sweep leak ×2, dirty-sibling skip, infra-types relocation note). Legs (28 agent turns): go-deepseek 9, go-muse 6, sonnet 5, opus/ember 3, hydrogen/qwen 1.
+
+Landing: factory/bug-reports (1be87638) into factory-v3 clean. Gates GREEN: 3521 tests 0 fail (537s). Typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: bug-reports i2 done-check.
