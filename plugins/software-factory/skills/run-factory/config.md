@@ -38,6 +38,7 @@ parkRoutes:                                    # optional; the PM stall turn's p
     action: amend                              # amend | cancel | replace | split | leave
     reason: fix the named gate on the kept branch
     exception: the gate is already red on base or the repo config
+commitMessageTemplate: 'ABCD {{taskSlug}}: {{taskShortDescription}}\n\n{{shortAgenticDescriptionOfChanges}}\n\nRelated reqs: {{relatedIntentSlugs}}'  # optional; landing squash commit template
 ```
 
 - Gate `env` values are worktree-relative directories; the kernel creates them
@@ -94,6 +95,23 @@ parkRoutes:                                    # optional; the PM stall turn's p
   the PM's stall brief renders the repo's route for the park's cause, and a
   cause with no entry is the architect's (`leave`). The PM may choose any
   decision the park's records and branch support.
+- `commitMessageTemplate` configures the squash commit message landed on the
+  goal branch for every merged task (including steward- and conflict-resolved
+  landings, whose commits sit on the task branch and reach the goal branch only
+  through that squash). Absent, the kernel keeps `factory: merge {{taskSlug}}`.
+  Supported parameters:
+  - `{{taskSlug}}` — the task slug.
+  - `{{taskShortDescription}}` — the task file's one-line `title`.
+  - `{{shortAgenticDescriptionOfChanges}}` — the latest reviewer `changeSummary`,
+    falling back to the latest implementer `changeSummary` (for review-less
+    flows), or empty when none is recorded.
+  - `{{relatedIntentSlugs}}` — the task file's `relatedIntentSlugs`, rendered
+    comma-separated.
+  `\n` escapes become real newlines. An unknown `{{param}}` fails repo-config
+  load rather than rendering silently. In multi-repo mode, only the manifest
+  repo's (or workspace's) `.factory/repo.yaml` is read — a sibling repo's
+  `repo.yaml` is never read — and the template is rendered once per landing and
+  used verbatim for every changed repo's squash commit.
 - `gitBackEnd` selects the project layout by backend name. Absent or `git` is
   the single repository the config was loaded from. `{ name: repo-xml, layout:
   <repo-relative path> }` reads a repo XML file (the `manifest`/`remote`/

@@ -73,7 +73,12 @@ gitBackEnd: { name: repo-xml, layout: .factory/repos.xml }
   mirrored tree (`cd a/b/app && …`), so a command written against the
   workspace runs unchanged there.
 - Keys: `baseBranch`, `gitBackEnd` (object), `artifactRoot`, `artifacts`,
-  `gates`, plus the full key list below. `artifactRoot` in multi-repo is an
+  `gates`, `commitMessageTemplate`, plus the full key list below. Only the
+  manifest repo's (or workspace's) `.factory/repo.yaml` is loaded for a goal —
+  a sibling repo's `repo.yaml` is never read. When `commitMessageTemplate` is
+  set, it is rendered once per landing and used verbatim for every changed
+  repo's squash commit (including steward-resolved landings); absent, every
+  changed repo keeps `factory: merge {{taskSlug}}`. `artifactRoot` in multi-repo is an
   override, not just the default: without it (or left at the single-repo
   default `.factory/artifacts`) folder artifacts live under
   `<worktreeRoot>/artifacts`; a non-default value (e.g. `custom-artifacts`)
@@ -95,5 +100,8 @@ optional `semaphores`, `timeoutSec`, `advisory`, `tier` `fast`/`slow`,
 `describe`, `env`, `format` with `junit`/`ctrf`/`sarif`/`regex{pattern, tool?,
 rule?, severity?}`/`noise`), `semaphores`, `requireGates` (default `true`),
 `codingRules`, `parkRoutes` (per cause: `action`, `reason`, `exception`),
-`cleanliness` (`maxFileSizeBytes`, `allowedExtensions`, `allowedFiles`).
+`cleanliness` (`maxFileSizeBytes`, `allowedExtensions`, `allowedFiles`),
+`commitMessageTemplate` (supports `{{taskSlug}}`, `{{taskShortDescription}}`,
+`{{shortAgenticDescriptionOfChanges}}`, `{{relatedIntentSlugs}}` comma-separated,
+and `\n` escapes; unknown `{{param}}` fails load; manifest repo only).
 `gitBackEnd.name` is `repo-xml`; `layout` is repo-relative.
