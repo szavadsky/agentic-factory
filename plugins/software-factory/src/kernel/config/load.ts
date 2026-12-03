@@ -2,7 +2,6 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { parseString } from "xml2js";
 import type { z } from "zod";
 import { formatFindings, parseSchema, parseYaml } from "../findings.js";
 import type { Finding } from "../findings.js";
@@ -12,6 +11,7 @@ import type {
   LaunchTarget,
   RepoConfig,
 } from "../types.js";
+import { parseManifestXml } from "./manifest-xml.js";
 import { packageRoot } from "./repo-schema.js";
 import type { LoadConfigOptions } from "./types.js";
 
@@ -154,16 +154,12 @@ function parseManifestProjects(manifestFile: string): unknown[] | undefined {
     return undefined;
   }
   let parsed: unknown;
-  let failed = false;
-  parseString(
-    xml,
-    { async: false, explicitArray: false, mergeAttrs: true, trim: true },
-    (err, result) => {
-      if (err) failed = true;
-      else parsed = result;
-    },
-  );
-  const rootObj = failed ? undefined : asMapping(parsed);
+  try {
+    parsed = parseManifestXml(xml);
+  } catch {
+    return undefined;
+  }
+  const rootObj = asMapping(parsed);
   if (!rootObj || !("manifest" in rootObj)) return undefined;
   const manifestNode = rootObj.manifest;
   if (manifestNode === "" || manifestNode === undefined) return [];
