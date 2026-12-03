@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
+import nodeOs from "node:os";
 import path from "node:path";
 import { darwinOs } from "../../src/core/os/darwin.js";
 import { createOs } from "../../src/core/os/index.js";
@@ -282,7 +283,12 @@ describe("lowerPriority", () => {
         console.log(fields[16]);
       `;
       const result = Bun.spawnSync([process.execPath, "-e", script]);
-      expect(result.stdout.toString().trim()).toBe("5");
+      // An unprivileged process cannot lower its nice, so the child reads the
+      // higher of the parent's current nice and the requested one.
+      const parentNice = nodeOs.getPriority();
+      expect(result.stdout.toString().trim()).toBe(
+        String(Math.max(parentNice, 5)),
+      );
     },
   );
 });
