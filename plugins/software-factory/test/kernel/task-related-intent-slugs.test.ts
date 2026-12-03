@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { graphFindings } from "../../src/kernel/pm/reconcile.js";
+import { graphFindings, reconcileTurn } from "../../src/kernel/pm/reconcile.js";
 import { loadPrompts } from "../../src/kernel/prompts.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
 import type {
@@ -126,6 +126,135 @@ describe("task relatedIntentSlugs", () => {
     );
     expect(findings).toHaveLength(1);
     expect(findings[0]).toContain('"Cart"');
+  });
+
+  it("skips removed slugs on terminal tasks while still rejecting open tasks", async () => {
+    const { runtime } = await pmSetup();
+    fs.writeFileSync(
+      path.join(runtime.store.goalDir, "intent.md"),
+      "# Intent\n\n[[Cart]] Carts persist.\n",
+    );
+    const write = (slug: string, slugs: string[]) =>
+      pmWriteTaskText(
+        runtime,
+        simpleTask(slug, `${slug}.txt`).replace(
+          "source: plan",
+          `relatedIntentSlugs: [${slugs.join(", ")}]\nsource: plan`,
+        ),
+      );
+    write("merged-task", ["Removed"]);
+    write("finished-task", ["Removed"]);
+    write("cancelled-task", ["Removed"]);
+    const terminalOnly = {
+      tasks: {
+        "merged-task": { status: "merged" },
+        "finished-task": { status: "finished" },
+        "cancelled-task": { status: "cancelled" },
+      },
+    } as unknown as State;
+    const snapshot = await runtime.store.tasks.texts();
+    expect(
+      await graphFindings(
+        runtime,
+        { iteration: 1, state: terminalOnly, round: 1 },
+        [],
+        snapshot,
+      ),
+    ).toEqual([]);
+    expect(
+      (
+        await reconcileTurn(
+          runtime,
+          { iteration: 1, state: terminalOnly, round: 1 },
+          [],
+          snapshot,
+        )
+      ).findings,
+    ).toEqual([]);
+
+    write("open-task", ["Removed"]);
+    const withOpen = {
+      tasks: {
+        ...terminalOnly.tasks,
+        "open-task": { status: "pending" },
+      },
+    } as unknown as State;
+    const openSnapshot = await runtime.store.tasks.texts();
+    const expected = [
+      'task "open-task" relatedIntentSlugs names "Removed", which is not a [[Slug]] of the goal intent',
+    ];
+    expect(
+      await graphFindings(
+        runtime,
+        { iteration: 1, state: withOpen, round: 1 },
+        [],
+        openSnapshot,
+      ),
+    ).toEqual(expected);
+    expect(
+      (
+        await reconcileTurn(
+          runtime,
+          { iteration: 1, state: withOpen, round: 1 },
+          [],
+          openSnapshot,
+        )
+      ).findings,
+    ).toEqual(expected);
+  });
+
+  it("skips an unresolvable intent ref when only terminal tasks name slugs", async () => {
+    const { runtime } = await pmSetup();
+    fs.writeFileSync(
+      path.join(runtime.store.goalDir, "intent.md"),
+      "# Intent\n\nAs specified in `docs/missing-intent.md`.\n",
+    );
+    const write = (slug: string, slugs: string[]) =>
+      pmWriteTaskText(
+        runtime,
+        simpleTask(slug, `${slug}.txt`).replace(
+          "source: plan",
+          `relatedIntentSlugs: [${slugs.join(", ")}]\nsource: plan`,
+        ),
+      );
+    write("merged-task", ["Cart"]);
+    write("finished-task", ["Cart"]);
+    write("cancelled-task", ["Cart"]);
+    write("idle-task", []);
+    const terminalNaming = {
+      tasks: {
+        "merged-task": { status: "merged" },
+        "finished-task": { status: "finished" },
+        "cancelled-task": { status: "cancelled" },
+        "idle-task": { status: "pending" },
+      },
+    } as unknown as State;
+    const snapshot = await runtime.store.tasks.texts();
+    expect(
+      await graphFindings(
+        runtime,
+        { iteration: 1, state: terminalNaming, round: 1 },
+        [],
+        snapshot,
+      ),
+    ).toEqual([]);
+
+    write("open-task", ["Cart"]);
+    const withOpenNaming = {
+      tasks: {
+        ...terminalNaming.tasks,
+        "open-task": { status: "pending" },
+      },
+    } as unknown as State;
+    const openSnapshot = await runtime.store.tasks.texts();
+    const findings = await graphFindings(
+      runtime,
+      { iteration: 1, state: withOpenNaming, round: 1 },
+      [],
+      openSnapshot,
+    );
+    expect(findings).toHaveLength(1);
+    expect(findings[0]).toContain("docs/missing-intent.md");
   });
 });
 
