@@ -8,7 +8,7 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { PLAN_REVIEW_STEP } from "../../src/kernel/plan-review.js";
-import { createFolderStore } from "../../src/kernel/store.js";
+import type { createFolderStore } from "../../src/kernel/store.js";
 import {
   cleanup,
   expectLaunch,
@@ -19,6 +19,19 @@ import {
   storeOf,
 } from "./e2e-helpers.js";
 import { causeText } from "./helpers.js";
+import {
+  ALPHA_BRIEF,
+  ALPHA_RISK,
+  BETA_RISK,
+  expectBoundarySummaries,
+  expectChainPacks,
+  expectChainState,
+  iterationOf,
+  passOf,
+  readPack,
+  reviewedPlan,
+  scriptConcernTasks,
+} from "./saga-helpers.js";
 const PROCESS = "hierarchy:\n  depth: 2\n";
 
 const GOAL_PLAN = `# Milestone 1
@@ -65,44 +78,6 @@ function epicTask(slug: string, epic: string, file: string): string {
   ].join("\n");
 }
 
-function implementer(file: string): FakeTurnHandler {
-  return (req, ctx) => {
-    fs.writeFileSync(path.join(req.cwd!, file), `${file}\n`, "utf8");
-    ctx.writeOutcome(outcome({ summary: `${file} created` }));
-    return fakeTurnResult(req);
-  };
-}
-
-function approver(summary: string): FakeTurnHandler {
-  return (req, ctx) => {
-    ctx.writeOutcome(outcome({ summary, verdict: "approve" }));
-    return fakeTurnResult(req);
-  };
-}
-
-function iterationOf(req: Parameters<FakeTurnHandler>[0]): string {
-  return fakeTurnIdentity(req).record;
-}
-
-/** The saga pass a subarchitect turn runs, from its rendered turn block. */
-function passOf(req: Parameters<FakeTurnHandler>[0]): string {
-  const match = /- pass: `([^`]+)`/.exec(req.prompt);
-  return match?.[1] ?? "";
-}
-
-/** The pack a turn was pointed at, read from disk. */
-function readPack(req: Parameters<FakeTurnHandler>[0]): string {
-  const match = /- context pack: `([^`]+)`/.exec(req.prompt);
-  if (!match?.[1]) throw new Error("turn prompt names no context pack");
-  return fs.readFileSync(match[1], "utf8");
-}
-
-/** The plan a plan-review turn read, from its rendered turn block. */
-function reviewedPlan(req: Parameters<FakeTurnHandler>[0]): string {
-  const match = /- plan: `([^`]+)`/.exec(req.prompt);
-  return match?.[1] ?? "";
-}
-
 describe("saga boundary at depth 2", () => {
   registerSagaBoundaryAtDepth2Part1();
 });
@@ -114,7 +89,8 @@ interface SagaBoundaryCtx {
   alphaPlan: string;
   betaPlan: string;
   harness: FakeHarness;
-  betaSecondSession: string | undefined;
+  alphaSecondSession: string | undefined;
+  topDonePack: string;
 }
 
 /** Iteration 1: the main architect registers two epics. */
@@ -135,7 +111,7 @@ function scriptBoundaryArchitectI1(ctx: SagaBoundaryCtx): void {
   );
 }
 
-/** Alpha plans, then tries to edit the main plan it does not own. */
+/** Alpha plans and keeps its epic open, then edits the main plan it does not own. */
 function scriptBoundaryAlphaPlan(ctx: SagaBoundaryCtx): void {
   ctx.harness.script(
     (req, turnedCtx) => {
@@ -147,7 +123,7 @@ function scriptBoundaryAlphaPlan(ctx: SagaBoundaryCtx): void {
       fs.writeFileSync(ctx.alphaPlan, ALPHA_PLAN, "utf8");
       fs.appendFileSync(ctx.planPath, "\nforeign alpha write\n", "utf8");
       turnedCtx.writeOutcome(
-        outcome({ summary: "epic alpha planned", decision: "done" }),
+        outcome({ summary: "epic alpha planned", decision: "continue" }),
       );
       return fakeTurnResult(req);
     },
@@ -155,7 +131,7 @@ function scriptBoundaryAlphaPlan(ctx: SagaBoundaryCtx): void {
   );
 }
 
-/** Beta plans its epic. */
+/** Beta plans its epic and closes it: the middle iteration leaves beta out. */
 function scriptBoundaryBetaPlan(ctx: SagaBoundaryCtx): void {
   ctx.harness.script(
     (req, turnedCtx) => {
@@ -164,7 +140,7 @@ function scriptBoundaryBetaPlan(ctx: SagaBoundaryCtx): void {
       fs.mkdirSync(path.dirname(ctx.betaPlan), { recursive: true });
       fs.writeFileSync(ctx.betaPlan, BETA_PLAN, "utf8");
       turnedCtx.writeOutcome(
-        outcome({ summary: "epic beta planned", decision: "continue" }),
+        outcome({ summary: "epic beta planned", decision: "done" }),
       );
       return fakeTurnResult(req);
     },
@@ -205,49 +181,30 @@ function scriptBoundaryPmI1(ctx: SagaBoundaryCtx): void {
     );
   }
 }
-/** Both epics' task implement/approve turns. */
-function scriptBoundaryTasks(
-  ctx: Pick<SagaBoundaryCtx, "goal" | "harness">,
-): void {
-  ctx.harness.script(implementer("alpha.txt"), {
-    when: (req) =>
-      fakeTurnIdentity(req).slug === "alpha.build" &&
-      fakeTurnIdentity(req).step === "implement",
-  });
-  ctx.harness.script(approver("alpha is correct"), {
-    when: (req) =>
-      fakeTurnIdentity(req).slug === "alpha.build" &&
-      fakeTurnIdentity(req).step === "review",
-  });
-  ctx.harness.script(implementer("beta.txt"), {
-    when: (req) =>
-      fakeTurnIdentity(req).slug === "beta.build" &&
-      fakeTurnIdentity(req).step === "implement",
-  });
-  ctx.harness.script(approver("beta is correct"), {
-    when: (req) =>
-      fakeTurnIdentity(req).slug === "beta.build" &&
-      fakeTurnIdentity(req).step === "review",
-  });
-}
 
-/** Iteration 2's bottom-up report: beta reports upward before the top turn. */
+/** Iteration 2's bottom-up report: alpha reports its own concern upward. */
 function scriptBoundaryI2Report(ctx: SagaBoundaryCtx): void {
   ctx.harness.script(
     (req, turnedCtx) => {
       // The report changes no plan and the top turn has not run yet.
       expect(passOf(req)).toBe("report");
-      expect(readPack(req)).toContain("- `beta`: open");
+      const pack = readPack(req);
+      expect(pack).toContain(
+        "# Context pack — goal demo, epic `alpha`, iteration 2",
+      );
+      expect(pack).toContain(ALPHA_RISK);
+      expect(pack).not.toContain(BETA_RISK);
+      expect(pack).toContain("- `alpha`: open");
       turnedCtx.writeOutcome(
         outcome({
-          summary: "beta reports one gap",
+          summary: "alpha reports its brief",
           decision: "continue",
           concerns: [
             {
               kind: "risk",
               calibration: "architect",
-              text: "beta needs a goal-level decision",
-              evidence: "beta.txt:1",
+              text: ALPHA_BRIEF,
+              evidence: "alpha.txt:1",
             },
           ],
         }),
@@ -258,23 +215,28 @@ function scriptBoundaryI2Report(ctx: SagaBoundaryCtx): void {
   );
 }
 
-/** Iteration 2's top turn chooses beta; the report brief already reached its pack. */
+/** Iteration 2's top turn chooses alpha; the report brief already reached its pack. */
 function scriptBoundaryI2Architect(ctx: SagaBoundaryCtx): void {
   ctx.harness.script(
     (req, turnedCtx) => {
       expect(req.prompt).toContain("## Architect register");
-      expect(readPack(req)).toContain("beta needs a goal-level decision");
+      const pack = readPack(req);
+      expect(pack).not.toContain(ALPHA_RISK);
+      expect(pack).not.toContain(BETA_RISK);
+      expect(pack).toContain(ALPHA_BRIEF);
+      expect(pack).toContain("- `alpha`: open");
+      expect(pack).toContain("- `beta`: done");
       fs.appendFileSync(
         ctx.planPath,
         "\n## Milestone 2\n- keep the cross-epic interface stable.\n",
         "utf8",
       );
-      fs.appendFileSync(ctx.betaPlan, "\nforeign main write\n", "utf8");
+      fs.appendFileSync(ctx.alphaPlan, "\nforeign main write\n", "utf8");
       turnedCtx.writeOutcome(
         outcome({
           summary: "direction holds",
           decision: "continue",
-          epicConsults: ["beta"],
+          epicConsults: ["alpha"],
         }),
       );
       return fakeTurnResult(req);
@@ -283,41 +245,41 @@ function scriptBoundaryI2Architect(ctx: SagaBoundaryCtx): void {
   );
 }
 
-/** Iteration 2's top-down direction: only beta runs, in its own session. */
+/** Iteration 2's top-down direction: only alpha runs, in its own session. */
 function scriptBoundaryI2Direction(ctx: SagaBoundaryCtx): void {
   ctx.harness.script(
     (req, turnedCtx) => {
       expect(passOf(req)).toBe("direction");
       // The main architect's foreign write was rolled back before this turn.
-      expect(fs.existsSync(ctx.betaPlan)).toBe(true);
-      expect(fs.readFileSync(ctx.betaPlan, "utf8")).not.toContain(
+      expect(fs.existsSync(ctx.alphaPlan)).toBe(true);
+      expect(fs.readFileSync(ctx.alphaPlan, "utf8")).not.toContain(
         "foreign main write",
       );
       expect(req.prompt).toContain("Completeness check");
       expect(req.prompt).toContain("- turn: `boundary`");
       expect(req.session?.compacted).toBe(true);
-      ctx.betaSecondSession = req.session?.id;
+      ctx.alphaSecondSession = req.session?.id;
       fs.writeFileSync(
-        ctx.betaPlan,
-        `${BETA_PLAN.replace(
-          "- `beta.build` — create beta.txt.\n  - done: beta.txt exists.\n",
-          "- `beta.build` — merged.\n",
+        ctx.alphaPlan,
+        `${ALPHA_PLAN.replace(
+          "- `alpha.build` — create alpha.txt.\n  - done: alpha.txt exists.\n",
+          "- `alpha.build` — merged.\n",
         )}\n## Milestone 2\n- hold.\n`,
         "utf8",
       );
       turnedCtx.writeOutcome(
-        outcome({ summary: "epic beta reviewed", decision: "continue" }),
+        outcome({ summary: "epic alpha reviewed", decision: "done" }),
       );
       return fakeTurnResult(req);
     },
     {
       when: (req) =>
-        req.prompt.includes("- epic: `beta`") && passOf(req) === "direction",
+        req.prompt.includes("- epic: `alpha`") && passOf(req) === "direction",
     },
   );
 }
 
-/** Iteration 2: beta reports upward, the architect chooses, beta takes direction. */
+/** Iteration 2: alpha reports upward, the architect chooses, alpha takes direction. */
 function scriptBoundaryIteration2(ctx: SagaBoundaryCtx): void {
   scriptBoundaryI2Report(ctx);
   scriptBoundaryI2Architect(ctx);
@@ -332,6 +294,53 @@ function scriptBoundaryIteration2(ctx: SagaBoundaryCtx): void {
       when: (req) =>
         pmScopeOf(req) !== undefined && iterationOf(req).includes("-i2-"),
     },
+  );
+}
+
+/** Iteration 3 is the goal's last: both epics report upward and take no direction. */
+function scriptBoundaryReportsI3(ctx: SagaBoundaryCtx): void {
+  for (const epic of ["alpha", "beta"] as const) {
+    ctx.harness.script(
+      (req, turnedCtx) => {
+        expect(passOf(req)).toBe("report");
+        const pack = readPack(req);
+        expect(pack).toContain(`- \`${epic}\`: done`);
+        // Beta sat the middle iteration out, so its pack still carries the
+        // task concern the middle iteration never showed it.
+        if (epic === "beta") {
+          expect(pack).toContain(BETA_RISK);
+          expect(pack).not.toContain(ALPHA_RISK);
+        }
+        turnedCtx.writeOutcome(
+          outcome({ summary: `${epic} final report`, decision: "done" }),
+        );
+        return fakeTurnResult(req);
+      },
+      {
+        when: (req) =>
+          iterationOf(req).includes("-i3-subarchitect-") &&
+          req.prompt.includes(`- epic: \`${epic}\``),
+      },
+    );
+  }
+}
+
+/** Iteration 3: only the brief reaches the top; both epics are done. */
+function scriptBoundaryArchitectI3(ctx: SagaBoundaryCtx): void {
+  ctx.harness.script(
+    (req, turnedCtx) => {
+      ctx.topDonePack = readPack(req);
+      expect(ctx.topDonePack).toContain(ALPHA_BRIEF);
+      expect(ctx.topDonePack).not.toContain(BETA_RISK);
+      expect(ctx.topDonePack).not.toContain(ALPHA_RISK);
+      expect(ctx.topDonePack).toContain("- `alpha`: done");
+      expect(ctx.topDonePack).toContain("- `beta`: done");
+      turnedCtx.writeOutcome(
+        outcome({ summary: "goal complete", decision: "done" }),
+      );
+      return fakeTurnResult(req);
+    },
+    { when: (req) => iterationOf(req).includes("-i3-architect-") },
   );
 }
 
@@ -384,16 +393,16 @@ function expectBoundaryFirstIteration(
   );
   expect(causeText(alphaReconcile?.cause)).toContain("plan.md");
   // The main architect's epic-plan write was rolled back and recorded.
-  expect(fs.readFileSync(ctx.betaPlan, "utf8")).not.toContain(
+  expect(fs.readFileSync(ctx.alphaPlan, "utf8")).not.toContain(
     "foreign main write",
   );
   const mainReconcile = records.find(
     (record) => record.step === "architect-reconcile",
   );
-  expect(causeText(mainReconcile?.cause)).toContain("epics/beta.md");
+  expect(causeText(mainReconcile?.cause)).toContain("epics/alpha.md");
 }
 
-/** Iteration 2: only beta's subarchitect runs, reusing its session. */
+/** Iteration 2: only alpha's subarchitect runs, reusing its session. */
 function expectBoundarySecondIteration(
   ctx: SagaBoundaryCtx,
   records: Awaited<
@@ -405,20 +414,20 @@ function expectBoundarySecondIteration(
     (record) => record.step === "subarchitect",
   );
   const second = subarchitectRecords.filter((record) => record.iteration === 2);
-  // The middle iteration reports beta upward before the top turn and takes its
-  // direction after; alpha is job-done, so neither pass consults it.
-  expect(second.map((record) => record.architect)).toEqual(["beta", "beta"]);
+  // The middle iteration reports alpha upward before the top turn and takes
+  // its direction after; beta is job-done, so neither pass consults it.
+  expect(second.map((record) => record.architect)).toEqual(["alpha", "alpha"]);
   const architectRecord = records.find(
     (record) => record.step === "architect" && record.iteration === 2,
   );
   expect(second[0]?.seq).toBeLessThan(architectRecord?.seq ?? 0);
   expect(second[1]?.seq).toBeGreaterThan(architectRecord?.seq ?? 0);
-  const betaSession = subarchitectRecords.find(
-    (record) => record.architect === "beta" && record.iteration === 1,
+  const alphaSession = subarchitectRecords.find(
+    (record) => record.architect === "alpha" && record.iteration === 1,
   )?.session;
-  expect(ctx.betaSecondSession).toBe(betaSession?.id);
-  // Plan review ran once per changed plan: both in i1, the goal and beta
-  // plans (not alpha's unchanged one) in i2.
+  expect(ctx.alphaSecondSession).toBe(alphaSession?.id);
+  // Plan review ran once per changed plan: both in i1, the goal and alpha
+  // plans (not beta's unchanged one) in i2.
   const reviews = harness.calls
     .filter((call) => fakeTurnIdentity(call).step === PLAN_REVIEW_STEP)
     .map((call) => ({
@@ -436,37 +445,11 @@ function expectBoundarySecondIteration(
       .filter((review) => review.iteration === 2)
       .map((review) => path.relative(ctx.goal.goalDir, review.plan))
       .sort(),
-  ).toEqual(["epics/beta.md", "plan.md"]);
-}
-
-/** Each subarchitect wrote its iteration's status summary; alpha has none in i2. */
-function expectBoundarySummaries(ctx: SagaBoundaryCtx): void {
-  const alphaSummary = fs.readFileSync(
-    path.join(ctx.goal.goalDir, "iterations/1/epics/alpha/summary.md"),
-    "utf8",
-  );
-  expect(alphaSummary).toContain("epic alpha planned");
-  expect(alphaSummary).toContain("decision: done");
-  expect(alphaSummary).toContain("merged (1): alpha.build");
-  expect(
-    fs.existsSync(
-      path.join(ctx.goal.goalDir, "iterations/1/epics/beta/summary.md"),
-    ),
-  ).toBe(true);
-  expect(
-    fs.existsSync(
-      path.join(ctx.goal.goalDir, "iterations/2/epics/alpha/summary.md"),
-    ),
-  ).toBe(false);
-  const betaSummary = fs.readFileSync(
-    path.join(ctx.goal.goalDir, "iterations/2/epics/beta/summary.md"),
-    "utf8",
-  );
-  expect(betaSummary).toContain("epic beta reviewed");
+  ).toEqual(["epics/alpha.md", "plan.md"]);
 }
 
 function registerSagaBoundaryAtDepth2Part1(): void {
-  it("runs one subarchitect per epic, then leaves a done epic out on the second iteration", async () => {
+  it("runs one subarchitect per epic, chains concerns upward, and leaves a done epic out of the middle iteration", async () => {
     const goal = makeGoal({ processYaml: PROCESS });
     try {
       const ctx: SagaBoundaryCtx = {
@@ -475,24 +458,28 @@ function registerSagaBoundaryAtDepth2Part1(): void {
         alphaPlan: path.join(goal.goalDir, "epics/alpha.md"),
         betaPlan: path.join(goal.goalDir, "epics/beta.md"),
         harness: new FakeHarness({ id: "fake" }),
-        betaSecondSession: undefined,
+        alphaSecondSession: undefined,
+        topDonePack: "",
       };
       scriptBoundaryArchitectI1(ctx);
       scriptBoundaryAlphaPlan(ctx);
       scriptBoundaryBetaPlan(ctx);
       scriptBoundaryPmI1(ctx);
-      scriptBoundaryTasks(ctx);
+      scriptConcernTasks(ctx.harness);
       scriptBoundaryIteration2(ctx);
+      scriptBoundaryReportsI3(ctx);
+      scriptBoundaryArchitectI3(ctx);
 
-      // Two iterations end an active goal at the iteration limit.
-      await expectLaunch(3, goal.repo, ctx.harness, 2);
+      await expectLaunch(0, goal.repo, ctx.harness, 3);
 
       const store = storeOf(goal);
       const records = await store.listRecords();
       const state = await stateOf(goal.goalDir);
       expectBoundaryFirstIteration(ctx, records, state);
       expectBoundarySecondIteration(ctx, records, ctx.harness);
-      expectBoundarySummaries(ctx);
+      expectBoundarySummaries(goal);
+      expectChainPacks(goal, ctx.topDonePack);
+      await expectChainState(goal);
     } finally {
       cleanup(goal);
     }

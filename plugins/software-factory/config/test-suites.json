@@ -379,20 +379,14 @@
         "test/kernel/resume-terminal.test.ts",
         "test/kernel/retry-alternate.test.ts",
         "test/kernel/saga-boundary.test.ts",
-        "test/kernel/saga-chain.test.ts",
         "test/kernel/saga-checker-budget.test.ts",
         "test/kernel/saga-e2e.test.ts",
-        "test/kernel/saga-first-steered.test.ts",
-        "test/kernel/saga-holdback.test.ts",
-        "test/kernel/saga-omp-irc.test.ts",
         "test/kernel/saga-passes.test.ts",
-        "test/kernel/saga-pms.test.ts",
         "test/kernel/saga-reminder.test.ts",
         "test/kernel/saga-retired-parks.test.ts",
         "test/kernel/saga-steer-attribution.test.ts",
         "test/kernel/saga-steer-scope.test.ts",
         "test/kernel/saga-after-chain.test.ts",
-        "test/kernel/saga-subset.test.ts",
         "test/kernel/session-compact-review-session-resume.test.ts",
         "test/kernel/fallback-leg-resume.test.ts",
         "test/kernel/resume-across-models.test.ts",
@@ -415,7 +409,8 @@
         "test/kernel/tier-fallback.test.ts",
         "test/kernel/tier-target.test.ts",
         "test/kernel/turn-failures-bounds.test.ts",
-        "test/kernel/turn-failures.test.ts"
+        "test/kernel/turn-failures.test.ts",
+        "test/kernel/saga-steered.test.ts"
       ]
     },
     {
