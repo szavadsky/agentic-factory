@@ -9,7 +9,20 @@ import type { PromptFragment, PromptInventory } from "./prompt-inventory.js";
 
 export const TURN_HEADING = "## This turn";
 const INCLUDE = /\{%-?\s*include\s+['"]([^'"]+)['"][^%]*%\}/g;
-const SINGLE_DEFINITION_WORDS = 8;
+const SINGLE_DEFINITION_WORDS = 6;
+/**
+ * Short units two fragments may share, each with why one owner cannot hold
+ * it. A paraphrase check was measured and not landed: at 0.60 overlap it
+ * flags 77 fragment pairs in the factory prompts, far past a reviewable list.
+ */
+const ALLOWED_SHORT_REPEATS: Readonly<Record<string, string>> = {
+  "approve : the branch is sufficient":
+    "the label of each decider verdict fragment; only one renders per turn",
+  "iterations/ / in the goal directory":
+    "each self-improve review names its own review file's location",
+  "no recommendations about what to build":
+    "a rule of each self-improve role, which render separately",
+};
 /** A repeated rule hides in a clause of two differently worded sentences. */
 const CLAUSE_BOUNDARY = /[;:—–()]| - /;
 
@@ -224,7 +237,9 @@ function singleDefinitionProblems(inventory: PromptInventory): string[] {
     }
   }
   return [...holders]
-    .filter(([, names]) => names.length > 1)
+    .filter(
+      ([unit, names]) => names.length > 1 && !(unit in ALLOWED_SHORT_REPEATS),
+    )
     .map(([unit, names]) => {
       const where =
         new Set(names).size === 1 ? `${names[0]} twice` : names.join(" + ");

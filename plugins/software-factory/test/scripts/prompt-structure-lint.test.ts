@@ -111,6 +111,35 @@ describe("single definitions", () => {
     ]);
   });
 
+  it("flags a six-word sentence repeated across fragments", () => {
+    expect(
+      problems({
+        a: "A plausible diff is not evidence.",
+        b: "A plausible diff is not evidence.",
+      }),
+    ).toEqual([
+      "prompt structure: a + b repeat one definition (own it in one fragment): a plausible diff is not evidence",
+    ]);
+  });
+
+  it("lets a five-word sentence repeat", () => {
+    expect(
+      problems({
+        a: "Do not manufacture findings here.",
+        b: "Do not manufacture findings here.",
+      }),
+    ).toEqual([]);
+  });
+
+  it("lets an allowlisted short repeat stand", () => {
+    expect(
+      problems({
+        a: "- `approve`: the branch is sufficient. Continue.",
+        b: "- `approve`: the branch is sufficient. Retry.",
+      }),
+    ).toEqual([]);
+  });
+
   it("flags a sentence repeated inside one fragment", () => {
     const sentence = "A rule sentence that is more than eight words long here.";
     expect(
