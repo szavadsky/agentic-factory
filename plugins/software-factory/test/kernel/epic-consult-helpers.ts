@@ -91,6 +91,7 @@ export function drainedState(
     holds: [],
     liveSteers: new LiveSteerSessions(),
     sleep: async () => {},
+    now: Date.now,
     launchStartedAt: 0,
     launchSeqAfter: 0,
   };

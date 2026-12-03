@@ -91,6 +91,7 @@ function dispatchState(
     holds: [],
     liveSteers: new LiveSteerSessions(),
     sleep: async () => {},
+    now: Date.now,
     launchStartedAt: Date.now(),
     launchSeqAfter: 0,
     usdLimit: runtime.limits.iterationUsd,

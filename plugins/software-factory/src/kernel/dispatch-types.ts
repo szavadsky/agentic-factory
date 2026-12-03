@@ -6,6 +6,12 @@ import type { LiveSteerSessions } from "./sessions.js";
 import type { DrainController } from "./signals.js";
 import type { Cause, KernelRuntime } from "./types.js";
 
+/** Sleeps out a wait; a test injects a recorder or a fake clock instead of waiting. Races pass an AbortSignal the loser observes: the default sleep clears its timer on abort so it never holds the process. */
+export type SleepFn = (
+  ms: number,
+  opts?: { signal?: AbortSignal },
+) => Promise<void>;
+
 /** One epic drain the iteration set: the epic and the first cause it kept. */
 export interface DrainedEpic {
   epic: string;
@@ -51,7 +57,7 @@ export interface DispatchOptions {
    * Sleeps out a transient fault's backoff before it is re-dispatched. Tests
    * inject a recorder instead of waiting.
    */
-  sleep?: (ms: number) => Promise<void>;
+  sleep?: SleepFn;
   /** Launch start epoch ms, for launch-level wall bounds. */
   launchStartedAt?: number;
   /** Record sequence watermark at launch start, for launch-level spend/use bounds. */
@@ -68,6 +74,12 @@ export interface DispatchOptions {
    * config.
    */
   steerWatchTickMs?: number;
+  /**
+   * Wall-clock seam; defaults to `Date.now`. A test replaces it with a fake
+   * clock and advances it through `sleep`, so a debounce window passes in
+   * virtual time.
+   */
+  now?: () => number;
 }
 
 /**
@@ -127,7 +139,9 @@ export interface DispatchState {
   holds: Hold[];
   /** The running PM turn a due steer is injected into instead of a new turn. */
   liveSteers: LiveSteerSessions;
-  sleep: (ms: number) => Promise<void>;
+  sleep: SleepFn;
+  /** Wall-clock seam; defaults to `Date.now`, replaced by tests with a fake clock. */
+  now: () => number;
   /** Launch start epoch ms, for launch-level wall bounds. */
   launchStartedAt: number;
   /** Record sequence watermark at launch start, for launch-level spend/use bounds. */
@@ -171,6 +185,8 @@ export interface SteerWatchOptions {
   tickMs?: number;
   /** Stable-window before an announcement; defaults to `STEER_DEBOUNCE_MS`. */
   debounceMs?: number;
+  /** Wall-clock seam; defaults to `Date.now`. A test replaces it with a fake clock. */
+  now?: () => number;
   /**
    * Tries to hand a due steer to the live session before waking the loop. True
    * means the running turn took it; false (or absent) leaves it for the loop's
