@@ -111,6 +111,7 @@
         "test/kernel/coding-rules-config.test.ts",
         "test/kernel/config-dag-2.test.ts",
         "test/kernel/config-dag.test.ts",
+        "test/kernel/config-error-pins.test.ts",
         "test/kernel/config-lenient.test.ts",
         "test/kernel/config-manifest.test.ts",
         "test/kernel/config-run-config-extends.test.ts",
