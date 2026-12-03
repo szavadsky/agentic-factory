@@ -117,6 +117,7 @@
         "test/kernel/config-three-layers-2.test.ts",
         "test/kernel/config-three-layers.test.ts",
         "test/kernel/config.test.ts",
+        "test/kernel/config-yaml-cache.test.ts",
         "test/kernel/containment-settle.test.ts",
         "test/kernel/context-pack-2.test.ts",
         "test/kernel/context-pack-3.test.ts",

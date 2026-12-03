@@ -311,6 +311,33 @@ interface Layer {
   findings: Finding[];
 }
 
+/**
+ * Parsed YAML by exact text. `makeGoal` and every launch re-read the same
+ * default layers, and the 15KB package `process.yaml` alone costs 40-230ms
+ * to re-parse; text is the key so distinct configs never collide. The cached
+ * value stays in the map: every hit returns a fresh deep clone, so a
+ * `z.unknown()` leaf (e.g. harness `options`) that zod passes through by
+ * reference can never be mutated into the next load. Capped so long-lived
+ * CLIs cannot grow it.
+ */
+const parsedYamlByText = new Map<string, ReturnType<typeof parseYaml>>();
+const MAX_CACHED_LAYERS = 32;
+
+function cachedYaml(text: string): ReturnType<typeof parseYaml> {
+  const hit = parsedYamlByText.get(text);
+  if (hit !== undefined)
+    return hit.ok ? { ok: true, value: structuredClone(hit.value) } : hit;
+  const parsed = parseYaml(text);
+  if (parsedYamlByText.size >= MAX_CACHED_LAYERS) {
+    const oldest = parsedYamlByText.keys().next().value;
+    if (oldest !== undefined) parsedYamlByText.delete(oldest);
+  }
+  parsedYamlByText.set(text, parsed);
+  return parsed.ok
+    ? { ok: true, value: structuredClone(parsed.value) }
+    : parsed;
+}
+
 export function readLayer(file: string): Layer {
   if (!fs.existsSync(file)) return { findings: [] };
   let text: string;
@@ -327,7 +354,7 @@ export function readLayer(file: string): Layer {
       ],
     };
   }
-  const parsed = parseYaml(text);
+  const parsed = cachedYaml(text);
   if (!parsed.ok) {
     return {
       findings: [
