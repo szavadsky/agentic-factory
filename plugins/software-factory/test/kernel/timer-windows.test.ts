@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import path from "node:path";
 import { waitForBatch } from "../../src/kernel/dispatch.js";
 import type { SteerWatch } from "../../src/kernel/dispatch-types.js";
 import {
@@ -122,35 +123,46 @@ describe("production timer windows", () => {
     }
   });
 
-  it("clears the default sleep's timer when the race loser aborts", async () => {
-    const realSetTimeout = globalThis.setTimeout;
-    const realClearTimeout = globalThis.clearTimeout;
-    const created: unknown[] = [];
-    const cleared: unknown[] = [];
-    globalThis.setTimeout = ((...args: [unknown, ...unknown[]]) => {
-      const timer = (realSetTimeout as (...a: unknown[]) => unknown)(...args);
-      created.push(timer);
-      return timer;
-    }) as typeof setTimeout;
-    globalThis.clearTimeout = ((timer: unknown) => {
-      cleared.push(timer);
-      (realClearTimeout as (t: unknown) => void)(timer);
-    }) as typeof clearTimeout;
-    try {
-      const loser = new AbortController();
-      const start = Date.now();
-      const slept = defaultSleep(5_000, { signal: loser.signal });
-      const timer = created.at(-1);
-      await realSleep(10);
-      loser.abort();
-      await slept;
-      expect(timer).toBeDefined();
-      expect(cleared).toContain(timer);
-      expect(Date.now() - start).toBeLessThan(1_000);
-    } finally {
-      globalThis.setTimeout = realSetTimeout;
-      globalThis.clearTimeout = realClearTimeout;
-    }
+  it("releases the default sleep's timer and settles quickly when aborted", async () => {
+    const loser = new AbortController();
+    const start = Date.now();
+    const slept = defaultSleep(5_000, { signal: loser.signal });
+    await realSleep(10);
+    loser.abort();
+    await slept;
+    expect(Date.now() - start).toBeLessThan(1_000);
+
+    // An unreleased 5s timer keeps a standalone process alive past 1s.
+    const pkgRoot = path.resolve(import.meta.dir, "../..");
+    const procStart = Date.now();
+    const result = Bun.spawnSync(
+      [
+        process.execPath,
+        "-e",
+        [
+          'import { defaultSleep } from "./src/kernel/sleep.js";',
+          "const ac = new AbortController();",
+          "const pending = defaultSleep(5_000, { signal: ac.signal });",
+          "setTimeout(() => ac.abort(), 10);",
+          "await pending;",
+        ].join("\n"),
+      ],
+      { cwd: pkgRoot, timeout: 1_500 },
+    );
+    expect(result.exitCode).toBe(0);
+    expect(Date.now() - procStart).toBeLessThan(1_000);
+  });
+
+  it("resolves immediately on a pre-aborted signal and rejects non-AbortError", async () => {
+    const preAborted = new AbortController();
+    preAborted.abort();
+    const start = Date.now();
+    await defaultSleep(5_000, { signal: preAborted.signal });
+    expect(Date.now() - start).toBeLessThan(1_000);
+
+    await expect(
+      defaultSleep(100, { signal: {} as AbortSignal }),
+    ).rejects.toThrow(TypeError);
   });
 
   it("aborts the grace sleep when the orphan settles first", async () => {
