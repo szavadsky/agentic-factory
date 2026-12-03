@@ -45,6 +45,7 @@ import { hostOs } from "../src/core/os/index.js";
 import {
   acquireTestSlot,
   TEST_SLOT_HELD_ENV,
+  TEST_SLOT_RUNNER_ENV,
   testSlotCount,
   testSlotDir,
   workersPerSlot,
@@ -262,6 +263,7 @@ function testEnv(): Record<string, string | undefined> {
   delete env.FACTORY_JUNIT_PATH;
   delete env.FACTORY_FLAKE_PATH;
   delete env[TEST_SLOT_HELD_ENV];
+  env[TEST_SLOT_RUNNER_ENV] = "1";
   return env;
 }
 

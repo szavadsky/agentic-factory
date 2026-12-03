@@ -7,7 +7,8 @@ import { hostOs } from "../../src/core/os/index.js";
 import { acquireTestSlot } from "../../src/core/test-slots.js";
 import { makeTmp } from "../helpers/tmp.js";
 
-const RUNNER = path.resolve(import.meta.dir, "../../scripts/run-tests.ts");
+const PACKAGE_ROOT = path.resolve(import.meta.dir, "../..");
+const RUNNER = path.resolve(PACKAGE_ROOT, "scripts/run-tests.ts");
 
 /** A `bun` stand-in that logs start and end around a short sleep and passes. */
 function writeSleepShim(dir: string): void {
@@ -268,5 +269,189 @@ describe("host test slots", () => {
     });
     expect(code).toBe(0);
     expect(fs.readFileSync(env.log, "utf8").trim()).toBe("unset|unset|unset");
+  });
+});
+
+describe("shared and unslotted slot admission", () => {
+  it("reuses an existing slot when shareClaim is set for the same invocation pid", async () => {
+    const env = setup();
+    const [first, second] = await Promise.all([
+      acquireTestSlot({
+        dir: env.slotDir,
+        slots: 2,
+        hostOs: hostOs(),
+        pid: process.pid,
+        shareClaim: true,
+      }),
+      acquireTestSlot({
+        dir: env.slotDir,
+        slots: 2,
+        hostOs: hostOs(),
+        pid: process.pid,
+        shareClaim: true,
+      }),
+    ]);
+    expect(first).toBeDefined();
+    expect(second).toBeDefined();
+    expect(
+      fs.readdirSync(env.slotDir).filter((name) => name.startsWith("slot-")),
+    ).toHaveLength(1);
+    first?.();
+    second?.();
+    expect(
+      fs.readdirSync(env.slotDir).filter((name) => name.startsWith("slot-")),
+    ).toEqual([]);
+
+    // Also when slot-0 is held by another holder, shareClaim claims slot-1
+    // once and reuses it without blocking on slot-0 or taking a third slot.
+    const other = await acquireTestSlot({
+      dir: env.slotDir,
+      slots: 2,
+      hostOs: hostOs(),
+    });
+    expect(other).toBeDefined();
+    const sharedA = await acquireTestSlot({
+      dir: env.slotDir,
+      slots: 2,
+      hostOs: hostOs(),
+      pid: process.ppid,
+      shareClaim: true,
+    });
+    const sharedB = await acquireTestSlot({
+      dir: env.slotDir,
+      slots: 2,
+      hostOs: hostOs(),
+      pid: process.ppid,
+      shareClaim: true,
+    });
+    expect(sharedA).toBeDefined();
+    expect(sharedB).toBeDefined();
+    expect(
+      fs
+        .readdirSync(env.slotDir)
+        .filter((name) => name.startsWith("slot-"))
+        .sort(),
+    ).toEqual(["slot-0", "slot-1"]);
+    sharedA?.();
+    other?.();
+  });
+
+  it("lets test workers under a runner slot skip admission without self-deadlock", async () => {
+    const env = setup();
+    const marker = path.join(env.dir, "worker-env.txt");
+    const innerTest = path.join(env.dir, "inner.test.ts");
+    fs.writeFileSync(
+      innerTest,
+      [
+        'import { expect, it } from "bun:test";',
+        'import fs from "node:fs";',
+        `it("records worker markers", () => {`,
+        `  fs.writeFileSync(${JSON.stringify(marker)}, JSON.stringify({`,
+        "    held: process.env.FACTORY_TEST_SLOT_HELD,",
+        "    runner: process.env.FACTORY_TEST_SLOT_RUNNER,",
+        "    worker: process.env.BUN_TEST_WORKER_ID,",
+        "  }));",
+        "  expect(process.env.FACTORY_TEST_SLOT_HELD).toBe('1');",
+        "});",
+      ].join("\n"),
+    );
+
+    const childEnv = { ...process.env };
+    for (const name of [
+      "FACTORY_TEST_SLOT_HELD",
+      "FACTORY_TEST_SLOT_RUNNER",
+      "FACTORY_GATE_CPUS",
+      "FACTORY_JUNIT_PATH",
+      "FACTORY_FLAKE_PATH",
+      "BUN_TEST_WORKER_ID",
+    ]) {
+      delete childEnv[name];
+    }
+    const code = await new Promise<number>((resolve, reject) => {
+      const child = spawn(process.execPath, [RUNNER, innerTest], {
+        cwd: PACKAGE_ROOT,
+        env: {
+          ...childEnv,
+          FACTORY_TEST_SLOTS: "1",
+          FACTORY_TEST_SLOT_DIR: env.slotDir,
+        },
+        stdio: "ignore",
+      });
+      child.on("error", reject);
+      child.on("close", (status) => resolve(status ?? -1));
+    });
+    expect(code).toBe(0);
+    expect(JSON.parse(fs.readFileSync(marker, "utf8"))).toEqual({
+      held: "1",
+    });
+    expect(
+      fs.readdirSync(env.slotDir).filter((name) => name.startsWith("slot-")),
+    ).toEqual([]);
+  });
+
+  it("acquires a slot when a runner is spawned under an unslotted process", async () => {
+    const env = setup();
+    const release = await acquireTestSlot({
+      dir: env.slotDir,
+      slots: 1,
+      hostOs: hostOs(),
+    });
+    expect(release).toBeDefined();
+
+    const childEnv = runnerEnv(env, { FACTORY_TEST_SLOTS: "1" });
+    delete childEnv.FACTORY_TEST_SLOT_RUNNER;
+    delete childEnv.BUN_TEST_WORKER_ID;
+
+    const child = spawn(
+      process.execPath,
+      [
+        "-e",
+        `const { spawn } = await import("node:child_process");
+         const child = spawn(process.execPath, [${JSON.stringify(RUNNER)}, "a.test.ts"], {
+           cwd: ${JSON.stringify(env.dir)},
+           stdio: "inherit",
+         });
+         child.on("close", (code) => process.exit(code ?? 1));`,
+      ],
+      {
+        cwd: env.dir,
+        env: childEnv,
+        stdio: ["ignore", "pipe", "pipe"],
+      },
+    );
+
+    try {
+      await new Promise<void>((resolve, reject) => {
+        let stderr = "";
+        const onData = (chunk: Buffer) => {
+          stderr += chunk.toString();
+          if (
+            stderr.includes("tests gate: waiting for one of 1 host test slots")
+          ) {
+            child.stderr.off("data", onData);
+            child.off("close", onClose);
+            resolve();
+          }
+        };
+        const onClose = (code: number | null) => {
+          child.stderr.off("data", onData);
+          reject(new Error(`runner exited early (${code}): ${stderr}`));
+        };
+        child.stderr.on("data", onData);
+        child.on("close", onClose);
+      });
+      expect(fs.existsSync(env.log)).toBe(false);
+      release?.();
+      const code = await new Promise<number>((resolve) => {
+        child.on("close", (status) => resolve(status ?? -1));
+      });
+      expect(code).toBe(0);
+      expect(fs.existsSync(env.log)).toBe(true);
+    } catch (error) {
+      child.kill("SIGKILL");
+      throw error;
+    } finally {
+      release?.();
+    }
   });
 });

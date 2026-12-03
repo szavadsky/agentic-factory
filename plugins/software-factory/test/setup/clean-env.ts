@@ -11,11 +11,41 @@ delete process.env.FACTORY_RUN_CONFIG;
 // so every test path is already real.
 import fs from "node:fs";
 import os from "node:os";
+import { hostOs } from "../../src/core/os/index.js";
+import {
+  acquireTestSlot,
+  TEST_SLOT_HELD_ENV,
+  TEST_SLOT_RUNNER_ENV,
+  testSlotCount,
+  testSlotDir,
+} from "../../src/core/test-slots.js";
 
 process.env.TMPDIR = fs.realpathSync(os.tmpdir());
 
-// A test process runs under a full run's slot (or a focused run that needs
-// none), so a runner it spawns is nested and skips host admission instead of
-// queueing behind its own parent. The runner strips this from the env it gives
-// tests, so the preload sets it again in each worker.
-process.env.FACTORY_TEST_SLOT_HELD = "1";
+const workerId = process.env.BUN_TEST_WORKER_ID;
+delete process.env.BUN_TEST_WORKER_ID;
+
+const runnerHeld = Boolean(process.env[TEST_SLOT_RUNNER_ENV]);
+delete process.env[TEST_SLOT_RUNNER_ENV];
+
+// A test process marks `FACTORY_TEST_SLOT_HELD` only when a slot is actually
+// held — by the enclosing test, by `scripts/run-tests.ts` (`runnerHeld`), or
+// acquired here for a raw `bun test` invocation.
+if (!process.env[TEST_SLOT_HELD_ENV]) {
+  if (!runnerHeld) {
+    const slots = testSlotCount(process.env);
+    // Parallel workers share one slot keyed by the top `bun test` PID (`ppid`).
+    const invocationPid =
+      workerId && process.ppid > 1 ? process.ppid : process.pid;
+    await acquireTestSlot({
+      dir: testSlotDir(process.env),
+      slots,
+      hostOs: hostOs(),
+      pid: invocationPid,
+      shareClaim: true,
+      onWait: () =>
+        console.error(`bun test: waiting for one of ${slots} host test slots`),
+    });
+  }
+  process.env[TEST_SLOT_HELD_ENV] = "1";
+}

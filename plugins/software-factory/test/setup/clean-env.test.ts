@@ -1,5 +1,269 @@
-import { expect, it } from "bun:test";
+import { describe, expect, it } from "bun:test";
+import { spawn, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { hostOs } from "../../src/core/os/index.js";
+import { runProcess } from "../../src/core/proc.js";
+import { acquireTestSlot } from "../../src/core/test-slots.js";
+import { makeTmp } from "../helpers/tmp.js";
 
-it("test runs do not inherit the operator's FACTORY_RUN_CONFIG", () => {
-  expect(process.env.FACTORY_RUN_CONFIG).toBeUndefined();
+const PACKAGE_ROOT = path.resolve(import.meta.dir, "../..");
+const RUNNER = path.resolve(PACKAGE_ROOT, "scripts/run-tests.ts");
+
+function unslottedEnv(extra: Record<string, string>): NodeJS.ProcessEnv {
+  const env = { ...process.env };
+  for (const name of [
+    "FACTORY_TEST_SLOT_HELD",
+    "FACTORY_TEST_SLOT_RUNNER",
+    "BUN_TEST_WORKER_ID",
+  ]) {
+    delete env[name];
+  }
+  return { ...env, ...extra };
+}
+
+function writeTestFile(dir: string, name: string, body: string): string {
+  const file = path.join(dir, name);
+  fs.writeFileSync(file, body);
+  return file;
+}
+
+describe("clean-env preload", () => {
+  it("test runs do not inherit the operator's FACTORY_RUN_CONFIG", () => {
+    expect(process.env.FACTORY_RUN_CONFIG).toBeUndefined();
+  });
+
+  it("exposes FACTORY_TEST_SLOT_HELD and clears runner and worker markers", () => {
+    expect(process.env.FACTORY_TEST_SLOT_HELD).toBe("1");
+    expect(process.env.FACTORY_TEST_SLOT_RUNNER).toBeUndefined();
+    expect(process.env.BUN_TEST_WORKER_ID).toBeUndefined();
+  });
+
+  it("queues a raw bun test until a held slot frees", async () => {
+    const dir = makeTmp("clean-env-queue-");
+    const slotDir = path.join(dir, "slots");
+    const marker = path.join(dir, "ran.txt");
+    const testFile = writeTestFile(
+      dir,
+      "queued.test.ts",
+      [
+        'import { expect, it } from "bun:test";',
+        'import fs from "node:fs";',
+        'it("marks run", () => {',
+        `  fs.writeFileSync(${JSON.stringify(marker)}, process.env.FACTORY_TEST_SLOT_HELD ?? "");`,
+        '  expect(process.env.FACTORY_TEST_SLOT_HELD).toBe("1");',
+        "});",
+      ].join("\n"),
+    );
+
+    const release = await acquireTestSlot({
+      dir: slotDir,
+      slots: 1,
+      hostOs: hostOs(),
+    });
+    expect(release).toBeDefined();
+
+    const child = spawn(process.execPath, ["test", testFile], {
+      cwd: PACKAGE_ROOT,
+      env: unslottedEnv({
+        FACTORY_TEST_SLOTS: "1",
+        FACTORY_TEST_SLOT_DIR: slotDir,
+      }),
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+
+    try {
+      await new Promise<void>((resolve, reject) => {
+        let stderr = "";
+        const onData = (chunk: Buffer) => {
+          stderr += chunk.toString();
+          if (
+            stderr.includes("bun test: waiting for one of 1 host test slots")
+          ) {
+            child.stderr.off("data", onData);
+            child.off("close", onClose);
+            resolve();
+          }
+        };
+        const onClose = (code: number | null) => {
+          child.stderr.off("data", onData);
+          reject(new Error(`raw bun test exited early (${code}): ${stderr}`));
+        };
+        child.stderr.on("data", onData);
+        child.on("close", onClose);
+      });
+      expect(fs.existsSync(marker)).toBe(false);
+      release?.();
+      const code = await new Promise<number>((resolve) => {
+        child.on("close", (status) => resolve(status ?? -1));
+      });
+      expect(code).toBe(0);
+      expect(fs.readFileSync(marker, "utf8")).toBe("1");
+    } catch (error) {
+      child.kill("SIGKILL");
+      throw error;
+    } finally {
+      release?.();
+    }
+  });
+
+  it("takes one slot per raw invocation across parallel workers and isolate files", async () => {
+    const dir = makeTmp("clean-env-parallel-");
+    const slotDir = path.join(dir, "slots");
+    const observed = path.join(dir, "observed.log");
+    const files = ["a.test.ts", "b.test.ts", "c.test.ts"].map((name) =>
+      writeTestFile(
+        dir,
+        name,
+        [
+          'import { expect, it } from "bun:test";',
+          'import fs from "node:fs";',
+          `it(${JSON.stringify(name)}, () => {`,
+          `  const slots = fs.readdirSync(${JSON.stringify(slotDir)}).filter((n) => n.startsWith("slot-")).sort();`,
+          `  fs.appendFileSync(${JSON.stringify(observed)}, JSON.stringify(slots) + "\\n");`,
+          '  expect(process.env.FACTORY_TEST_SLOT_HELD).toBe("1");',
+          "});",
+        ].join("\n"),
+      ),
+    );
+
+    const release = await acquireTestSlot({
+      dir: slotDir,
+      slots: 2,
+      hostOs: hostOs(),
+    });
+    expect(release).toBeDefined();
+    try {
+      const child = spawn(
+        process.execPath,
+        ["test", "--parallel=3", ...files],
+        {
+          cwd: PACKAGE_ROOT,
+          env: unslottedEnv({
+            FACTORY_TEST_SLOTS: "2",
+            FACTORY_TEST_SLOT_DIR: slotDir,
+          }),
+          stdio: "pipe",
+        },
+      );
+      const code = await new Promise<number>((resolve, reject) => {
+        child.on("error", reject);
+        child.on("close", (status) => resolve(status ?? -1));
+      });
+      expect(code).toBe(0);
+      const lines = fs.readFileSync(observed, "utf8").trim().split("\n");
+      expect(lines).toHaveLength(3);
+      for (const line of lines) {
+        expect(JSON.parse(line)).toEqual(["slot-0", "slot-1"]);
+      }
+      expect(
+        fs
+          .readFileSync(path.join(slotDir, "slot-1"), "utf8")
+          .startsWith(`${child.pid} `),
+      ).toBe(true);
+    } finally {
+      release?.();
+    }
+
+    // Also verify sequential --isolate files in one invocation share one slot.
+    const isoResult = spawnSync(
+      process.execPath,
+      ["test", "--isolate", ...files.slice(0, 2)],
+      {
+        cwd: PACKAGE_ROOT,
+        encoding: "utf8",
+        env: unslottedEnv({
+          FACTORY_TEST_SLOTS: "1",
+          FACTORY_TEST_SLOT_DIR: slotDir,
+        }),
+      },
+    );
+    expect(isoResult.status).toBe(0);
+  });
+
+  it("lets a runner and a raw run spawned inside a raw test skip admission", () => {
+    const dir = makeTmp("clean-env-nested-");
+    const outerPool = path.join(dir, "outer-slots");
+    const innerPool = path.join(dir, "inner-slots");
+    const innerTest = writeTestFile(
+      dir,
+      "inner.test.ts",
+      [
+        'import { expect, it } from "bun:test";',
+        'it("nested passes", () => {',
+        '  expect(process.env.FACTORY_TEST_SLOT_HELD).toBe("1");',
+        "});",
+      ].join("\n"),
+    );
+    const outerTest = writeTestFile(
+      dir,
+      "outer.test.ts",
+      [
+        'import { expect, it } from "bun:test";',
+        'import { spawnSync } from "node:child_process";',
+        'import fs from "node:fs";',
+        'import path from "node:path";',
+        `import { hostOs } from ${JSON.stringify(path.resolve(PACKAGE_ROOT, "src/core/os/index.js"))};`,
+        'it("spawns nested raw bun test and runner while inner pool is full", () => {',
+        `  fs.mkdirSync(${JSON.stringify(innerPool)}, { recursive: true });`,
+        `  fs.writeFileSync(path.join(${JSON.stringify(innerPool)}, "slot-0"), \`\${process.pid} \${hostOs().processStartTime(process.pid)}\`);`,
+        "  const env = { ...process.env, FACTORY_TEST_SLOTS: '1', FACTORY_TEST_SLOT_DIR: " +
+          JSON.stringify(innerPool) +
+          " };",
+        "  delete env.FACTORY_JUNIT_PATH;",
+        "  delete env.FACTORY_FLAKE_PATH;",
+        `  const raw = spawnSync(process.execPath, ["test", ${JSON.stringify(innerTest)}], { cwd: ${JSON.stringify(PACKAGE_ROOT)}, env, encoding: "utf8" });`,
+        "  expect(raw.status).toBe(0);",
+        `  const run = spawnSync(process.execPath, [${JSON.stringify(RUNNER)}, ${JSON.stringify(innerTest)}], { cwd: ${JSON.stringify(PACKAGE_ROOT)}, env, encoding: "utf8" });`,
+        "  expect(run.status).toBe(0);",
+        "});",
+      ].join("\n"),
+    );
+
+    const result = spawnSync(process.execPath, ["test", outerTest], {
+      cwd: PACKAGE_ROOT,
+      encoding: "utf8",
+      env: unslottedEnv({
+        FACTORY_TEST_SLOTS: "1",
+        FACTORY_TEST_SLOT_DIR: outerPool,
+      }),
+    });
+    expect(result.status).toBe(0);
+  });
+
+  it("lets a runner spawned via runProcess inside a test skip admission", async () => {
+    const dir = makeTmp("clean-env-runprocess-");
+    const slotDir = path.join(dir, "slots");
+    const innerTest = writeTestFile(
+      dir,
+      "inner.test.ts",
+      [
+        'import { expect, it } from "bun:test";',
+        'it("passes", () => {',
+        '  expect(process.env.FACTORY_TEST_SLOT_HELD).toBe("1");',
+        "});",
+      ].join("\n"),
+    );
+
+    const release = await acquireTestSlot({
+      dir: slotDir,
+      slots: 1,
+      hostOs: hostOs(),
+    });
+    expect(release).toBeDefined();
+    try {
+      const res = await runProcess({
+        cmd: [process.execPath, RUNNER, innerTest],
+        cwd: PACKAGE_ROOT,
+        timeoutSec: 5,
+        env: {
+          FACTORY_TEST_SLOTS: "1",
+          FACTORY_TEST_SLOT_DIR: slotDir,
+        },
+      });
+      expect(res.code).toBe(0);
+    } finally {
+      release?.();
+    }
+  });
 });

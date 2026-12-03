@@ -93,6 +93,14 @@ describe("child environment allowlist", () => {
     expect(env[PLANTED]).toBe("explicit");
     expect(env.UNLISTED).toBeUndefined();
   });
+
+  it("preserves FACTORY_TEST_SLOT_HELD when set so nested test children skip admission", () => {
+    expect(
+      childEnv({ source: { FACTORY_TEST_SLOT_HELD: "1" } })
+        .FACTORY_TEST_SLOT_HELD,
+    ).toBe("1");
+    expect(childEnv({ source: {} }).FACTORY_TEST_SLOT_HELD).toBeUndefined();
+  });
 });
 
 describe("seam marker", () => {

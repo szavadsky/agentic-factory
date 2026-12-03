@@ -20,10 +20,17 @@ export const TEST_SLOTS_ENV = "FACTORY_TEST_SLOTS";
 /** Overrides the slot directory; tests set it to keep off the host pool. */
 export const TEST_SLOT_DIR_ENV = "FACTORY_TEST_SLOT_DIR";
 /**
- * Set by an outer run (a test process): a runner it spawns is nested and skips
- * admission, since its parent already holds the capacity it would wait for.
+ * Set by an outer run (a test process): a runner or raw `bun test` it spawns
+ * is nested and skips admission, since its parent already holds the capacity
+ * it would wait for.
  */
 export const TEST_SLOT_HELD_ENV = "FACTORY_TEST_SLOT_HELD";
+/**
+ * Set by `scripts/run-tests.ts` on the `bun test` process it spawns: the
+ * runner already holds a slot, so the preload skips admission and sets
+ * `TEST_SLOT_HELD_ENV` for its test workers.
+ */
+export const TEST_SLOT_RUNNER_ENV = "FACTORY_TEST_SLOT_RUNNER";
 
 /** The `tests-gate` semaphore's max in `.factory/repo.yaml`. */
 const DEFAULT_SLOTS = 2;
@@ -82,15 +89,15 @@ function readClaim(file: string): string | undefined {
  * file it moved is not the stale claim (another waiter reclaimed first and the
  * slot is fresh), the winner puts it back.
  */
-function evict(file: string, stale: string, pid: number): void {
-  const aside = `${file}.evicted-${pid}`;
+function evict(file: string, expected: string, callerPid: number): void {
+  const aside = `${file}.evicted-${callerPid}-${Math.random().toString(36).slice(2)}`;
   try {
     fs.renameSync(file, aside);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
     throw error;
   }
-  if (readClaim(aside) !== stale) {
+  if (readClaim(aside) !== expected) {
     try {
       fs.linkSync(aside, file);
     } catch (error) {
@@ -100,29 +107,86 @@ function evict(file: string, stale: string, pid: number): void {
   fs.rmSync(aside, { force: true });
 }
 
-/** Tries each slot once; returns the claimed slot file, if any. */
-function tryClaim(request: SlotRequest, pending: string): string | undefined {
-  const pid = request.pid ?? process.pid;
+/**
+ * Keeps only the lowest-indexed slot if two workers of the same invocation
+ * claimed different slots concurrently during startup.
+ */
+function deduplicateClaim(
+  request: SlotRequest,
+  index: number,
+  file: string,
+  text: string,
+): string {
+  for (let j = 0; j < index; j++) {
+    const earlier = path.join(request.dir, `slot-${j}`);
+    if (readClaim(earlier) === text) {
+      evict(file, text, process.pid);
+      return earlier;
+    }
+  }
+  for (let k = index + 1; k < request.slots; k++) {
+    const later = path.join(request.dir, `slot-${k}`);
+    if (readClaim(later) === text) {
+      evict(later, text, process.pid);
+    }
+  }
+  return file;
+}
+
+function findHeldSlot(request: SlotRequest, text: string): string | undefined {
   for (let index = 0; index < request.slots; index++) {
     const file = path.join(request.dir, `slot-${index}`);
-    for (;;) {
-      try {
-        fs.linkSync(pending, file);
-        return file;
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      }
-      const holder = readClaim(file);
-      if (holder !== undefined && !isStale(holder, request.hostOs)) break;
-      if (holder !== undefined) evict(file, holder, pid);
+    if (readClaim(file) === text) return file;
+  }
+  return undefined;
+}
+
+function claimOneSlot(
+  request: SlotRequest,
+  index: number,
+  pending: string,
+  text: string,
+): string | undefined {
+  const file = path.join(request.dir, `slot-${index}`);
+  for (;;) {
+    try {
+      fs.linkSync(pending, file);
+      return request.shareClaim
+        ? deduplicateClaim(request, index, file, text)
+        : file;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
     }
+    const holder = readClaim(file);
+    if (request.shareClaim && holder === text) return file;
+    if (holder !== undefined && !isStale(holder, request.hostOs)) {
+      return undefined;
+    }
+    if (holder !== undefined) evict(file, holder, process.pid);
+  }
+}
+
+/** Tries each slot once; returns the claimed slot file, if any. */
+function tryClaim(
+  request: SlotRequest,
+  pending: string,
+  text: string,
+): string | undefined {
+  if (request.shareClaim) {
+    const existing = findHeldSlot(request, text);
+    if (existing !== undefined) return existing;
+  }
+  for (let index = 0; index < request.slots; index++) {
+    const claimed = claimOneSlot(request, index, pending, text);
+    if (claimed !== undefined) return claimed;
   }
   return undefined;
 }
 
 /**
  * Waits for a free slot and takes it; resolves undefined when `cancelled`
- * ends the wait first.
+ * ends the wait first. Reuses an existing slot held by the same `text` so
+ * multiple workers of one invocation share a single slot.
  */
 export async function acquireTestSlot(
   request: SlotRequest,
@@ -131,14 +195,14 @@ export async function acquireTestSlot(
   const text = claimText(request);
   const pending = path.join(
     request.dir,
-    `.claim-${request.pid ?? process.pid}-${Math.random().toString(36).slice(2)}`,
+    `.claim-${process.pid}-${Math.random().toString(36).slice(2)}`,
   );
   fs.writeFileSync(pending, text);
   try {
     let announced = false;
     for (;;) {
       if (request.cancelled?.()) return undefined;
-      const file = tryClaim(request, pending);
+      const file = tryClaim(request, pending, text);
       if (file !== undefined) {
         return () => {
           if (readClaim(file) === text) fs.rmSync(file, { force: true });

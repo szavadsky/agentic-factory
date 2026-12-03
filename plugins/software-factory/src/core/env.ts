@@ -45,6 +45,10 @@ const BASE_ENV_NAMES: readonly string[] = [
   "XDG_DATA_HOME",
   "XDG_CACHE_HOME",
   "XDG_STATE_HOME",
+  // Set only inside a test run holding a host test slot; children spawned via
+  // runProcess/runGates inside tests keep it so nested runners skip admission
+  // instead of queueing behind their parent. Unset outside tests.
+  "FACTORY_TEST_SLOT_HELD",
 ];
 
 /** Localized message settings (LC_ALL, LC_CTYPE, ...) carry no secret. */
