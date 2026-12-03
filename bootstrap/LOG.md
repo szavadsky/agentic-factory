@@ -1260,3 +1260,9 @@ Landing: factory/debloat (587f659d) into factory-v3 clean. Gates: 3406 tests 0 f
 Run: pin b3ab84729f48, self-parallel.yaml. 25m. Done-check only (4 agent turns: opus architect + 3 deepseek). Architect verified at head: 55 tasks terminal (42 merged, 10 surveys finished, 4 cancelled/retired), every done-when located in code+tests, M4 medians under target (239.3/594.3/743.5 vs 293/675/936), base gates green. 0 pending / 0 parks / 0 debt. Goal total: i3–i5, 42 merges, 0 parks.
 
 Landing: DONE journal only (no code delta since i5). Bootstrap route (feature branch → local main → upstream main). Next: goal-commit-messages.
+
+## 2026-12-03 — commit-messages i3: exit 3 (iteration-limit), landed 3, 0 pending / 0 parks
+
+Run: pin 597933adbdf3, self-parallel.yaml. 2.4h. All 3 plan tasks merged: task-related-intent-slugs, outcome-change-summary, landing-commit-template. Register-row blocker fixed via operator steer (architect rewrote plan.md:7 into a parseable row). 0 pending / 0 parks / 0 debt. Legs (22 agent turns): go-deepseek 7, sonnet 5, hydrogen 4, opus 3, go-muse 2, qwen 1.
+
+Landing: factory/commit-messages (80e08a36) into factory-v3 clean. Gates: 3432 tests 0 fail (476s), typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: commit-messages i4 done-check.
