@@ -39,6 +39,7 @@ import {
   expectIrcConsultAndState,
   expectIrcSteered,
   expectSteeredHosts,
+  scriptSteeredI3Reports,
   STEER,
   STEER_TEXT,
   type SteeredCtx,
@@ -334,13 +335,13 @@ function scriptSteered(ctx: SteeredCtx): void {
       expect(readPack(req)).not.toContain(STEER);
       fs.appendFileSync(
         ctx.goal.planPath,
-        "\n## Milestone 2\n- hold.\n",
+        "- epic `gamma` | architect `subarchitect` | plan `epics/gamma.md` | scope `gamma.txt` | opened i2 | active\n",
         "utf8",
       );
       fs.appendFileSync(ctx.alphaPlan, "\nforeign main write\n", "utf8");
       fs.appendFileSync(
         ctx.goal.planPath,
-        "- epic `gamma` | architect `subarchitect` | plan `epics/gamma.md` | scope `gamma.txt` | opened i2 | active\n",
+        "\n## Milestone 2\n- hold.\n",
         "utf8",
       );
       turnedCtx.writeOutcome(
@@ -378,27 +379,7 @@ function scriptSteered(ctx: SteeredCtx): void {
     },
     { when: (req) => recordOf(req).includes("-i2-subarchitecthost-") },
   );
-  // Iteration 3 reports the two open epics; gamma stays held back.
-  for (const epic of ["alpha", "beta"] as const) {
-    harness.script(
-      (req, turnedCtx) => {
-        // A written report compacts its epic's child session, so the
-        // iteration-2 compactions are captured before the first one runs.
-        if (epic === "alpha")
-          ctx.compactionsI2 = harness.compactions.map((ref) => ref.id);
-        expect(passOf(req)).toBe("report");
-        turnedCtx.writeOutcome(
-          outcome({ summary: `${epic} report`, decision: "continue" }),
-        );
-        return fakeTurnResult(req);
-      },
-      {
-        when: (req) =>
-          recordOf(req).includes("-i3-subarchitect-") &&
-          req.prompt.includes(`- epic: \`${epic}\``),
-      },
-    );
-  }
+  scriptSteeredI3Reports(ctx);
   // Iteration 3 names epicConsults: []: no host turn, no child writes.
   harness.script(
     (req, turnedCtx) => {
@@ -439,7 +420,7 @@ function scriptSteered(ctx: SteeredCtx): void {
       },
     );
   }
-  // Iteration 4 omits epicConsults: the host takes every active epic.
+  // Iteration 4 omits epicConsults: the host takes every open active epic; done gamma stays skipped.
   harness.script(
     (req, turnedCtx) => {
       ctx.steerSnaps[3] = live.steers.map((steer) => steer.id);
@@ -462,6 +443,7 @@ function scriptSteered(ctx: SteeredCtx): void {
     (req, turnedCtx) => {
       expect(req.prompt).toContain("- epic `alpha`");
       expect(req.prompt).toContain("- epic `beta`");
+      expect(req.prompt).not.toContain("gamma");
       live.childLive = true;
       turnedCtx.writeOutcome(outcome({ summary: "hosted" }));
       return fakeTurnResult(req);
