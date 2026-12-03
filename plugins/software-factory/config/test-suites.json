@@ -272,7 +272,6 @@
         "test/scripts/run-tests-cached.test.ts",
         "test/scripts/run-tests.test.ts",
         "test/scripts/shell-lint.test.ts",
-        "test/scripts/suite-inputs.test.ts",
         "test/scripts/test-policy-lint.test.ts",
         "test/scripts/test-suites.test.ts",
         "test/semaphores.test.ts",
