@@ -23,7 +23,15 @@ import type {
   KernelRuntime,
   StepRecord,
 } from "../../src/kernel/types.js";
-import { cause, causeText, rec, script, task } from "./helpers.js";
+import {
+  cause,
+  causeText,
+  checksRecord,
+  promptVarsRuntime,
+  rec,
+  script,
+  task,
+} from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -55,15 +63,6 @@ function red(
   patch: Partial<CheckResult> = {},
 ): CheckResult {
   return check(name, false, { attribution, ...patch });
-}
-
-function checksRecord(seq: number, checks: CheckResult[]): StepRecord {
-  return script(seq, {
-    step: "checks",
-    ok: false,
-    checks,
-    startedAt: new Date(seq).toISOString(),
-  });
 }
 
 function implement(seq: number, tree = "tree-1"): StepRecord {
@@ -286,30 +285,6 @@ describe("a stamped record keeps a non-task red out of the fix", () => {
     expect(reduction.park).toBeUndefined();
   });
 });
-
-/** A runtime stub with only what `promptVars` reads. */
-function promptVarsRuntime(): KernelRuntime {
-  return {
-    store: {
-      goalDir: "/goal",
-      pathOf: () => "/nonexistent/class.yaml",
-      tasks: { path: (slug: string) => `/tasks/${slug}.md` },
-      records: { checksLog: () => "/logs/checks" },
-    },
-    configs: {
-      repo: { setup: [], gates: [] },
-      process: {
-        taskTypes: {
-          development: {
-            flow: "implement-review",
-            kind: "development",
-            schema: "outcome",
-          },
-        },
-      },
-    },
-  } as unknown as KernelRuntime;
-}
 
 describe("the fix ask reads the close-time attribution", () => {
   it("names only the task's own red, not the inherited gate", () => {

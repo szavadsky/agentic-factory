@@ -17,36 +17,19 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import {
+  GateProbe,
   cleanupProbe,
+  flakyCommand,
   makeGateProbe,
-  type GateProbe,
+  runs,
 } from "./multirepo-landing-helpers.js";
 import { noBound } from "../helpers/consult-bound.js";
-
-function runs(probe: GateProbe): number {
-  try {
-    const text = fs.readFileSync(probe.count, "utf8").trim();
-    return text === "" ? 0 : text.split("\n").length;
-  } catch {
-    return 0;
-  }
-}
 
 const quote = (value: string): string => `'${value}'`;
 
 /** Always green; its count proves green gates never re-run. */
 function greenCommand(probe: GateProbe): string {
   return `echo run >> ${quote(probe.count)}`;
-}
-
-/** Red once with a bun-style failure, then green on the same tree. */
-function flakyCommand(probe: GateProbe): string {
-  return (
-    `echo run >> ${quote(probe.count)}; ` +
-    `if [ -f ${quote(probe.marker)} ]; then exit 0; ` +
-    `else touch ${quote(probe.marker)}; ` +
-    `printf 'src/a.test.ts:\\n(fail) suite > flaky test\\n'; exit 1; fi`
-  );
 }
 
 async function reRunsRedGateOnceMergesGateFlakePart1(

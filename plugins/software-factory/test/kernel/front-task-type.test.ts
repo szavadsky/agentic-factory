@@ -15,12 +15,12 @@ import {
   outcome,
   stateOf,
   writeTask,
+  recordsOf,
 } from "./e2e-helpers.js";
 import { workCalls } from "./fake-defaults.js";
 import {
   SPIKE_ONLY_DEFAULTS,
   classifyOnlyFront,
-  recordsOf,
   typedFollowUpFront,
   typedTask,
   twoTypeGoal,

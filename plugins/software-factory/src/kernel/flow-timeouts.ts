@@ -5,6 +5,8 @@
  */
 import type { Harness, TurnRequest, TurnResult } from "../harness/types.js";
 import type { TimeoutTracker } from "./flow-types.js";
+import type { SleepFn } from "./dispatch-types.js";
+import { defaultSleep } from "./sleep.js";
 
 /**
  * Bound on settling orphaned turns after the wall bound fired: the agent
@@ -16,7 +18,10 @@ export const TIMEOUT_SETTLE_GRACE_MS = 5_000;
 /** Wraps every tier harness with one shared orphan account for the turn. */
 export function trackHarnessTimeouts(
   inners: readonly Harness[],
+  opts: { graceMs?: number; sleep?: SleepFn } = {},
 ): TimeoutTracker {
+  const graceMs = opts.graceMs ?? TIMEOUT_SETTLE_GRACE_MS;
+  const sleep = opts.sleep ?? defaultSleep;
   let sawTimeout = false;
   let pending = 0;
   const orphans = new Set<Promise<TurnResult>>();
@@ -58,16 +63,14 @@ export function trackHarnessTimeouts(
     waitSettled: async () => {
       const pendingTurns = [...orphans];
       if (pendingTurns.length === 0) return;
-      let grace: ReturnType<typeof setTimeout> | undefined;
+      const loser = new AbortController();
       try {
         await Promise.race([
           Promise.allSettled(pendingTurns),
-          new Promise<void>((resolve) => {
-            grace = setTimeout(resolve, TIMEOUT_SETTLE_GRACE_MS);
-          }),
+          sleep(graceMs, { signal: loser.signal }),
         ]);
       } finally {
-        if (grace) clearTimeout(grace);
+        loser.abort();
       }
     },
   };

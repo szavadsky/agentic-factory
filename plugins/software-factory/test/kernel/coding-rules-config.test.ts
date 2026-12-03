@@ -9,21 +9,11 @@ import {
   repoConfigSchema,
 } from "../../src/kernel/config.js";
 import { loadPrompts } from "../../src/kernel/prompts.js";
-import type { ProcessConfig, RunConfig } from "../../src/kernel/types.js";
-import { TEST_ARCHITECTURE, TEST_BOUNDARY } from "./helpers.js";
+import type { RunConfig } from "../../src/kernel/types.js";
+import { processConfig } from "./helpers.js";
 
 const DEFAULT_RULE = "Repository conventions win";
 const CUSTOM_RULES = "CUSTOM REPO RULES ONE\nCUSTOM REPO RULES TWO\n";
-
-function processConfig(): ProcessConfig {
-  return {
-    taskTypes: {},
-    flows: {},
-    boundary: TEST_BOUNDARY,
-    architecture: TEST_ARCHITECTURE,
-    reminders: 1,
-  };
-}
 
 const IMPLEMENTER_VARS = {
   task_path: "/goal/tasks/alpha.md",

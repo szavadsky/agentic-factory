@@ -9,14 +9,14 @@ import {
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import { PreflightError } from "../../src/kernel/preflight.js";
-import { createFolderStore } from "../../src/kernel/store.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import {
+  E2EGoal,
   cleanup,
-  type E2EGoal,
   expectLaunch,
   makeGoal,
   outcome,
+  recordsOf,
   simpleTask,
   writeTask,
 } from "./e2e-helpers.js";
@@ -112,16 +112,6 @@ function trivialGoal(opts: {
     runYaml: runConfig(opts.fallback),
     processYaml: "boundary:\n  front: { prompt: front, alias: front }\n",
   });
-}
-
-async function recordsOf(goal: E2EGoal) {
-  return createFolderStore(
-    goal.goalDir,
-    undefined,
-    {},
-    undefined,
-    goal.recordsDir,
-  ).listRecords();
 }
 
 describe("auth-dropped legs", () => {

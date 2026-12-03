@@ -23,28 +23,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { noBound } from "../helpers/consult-bound.js";
-
-/** Implement, get `changes`, fix, get `approve`: the resume path of a fix round. */
-function scriptFixRound(harness: FakeHarness): void {
-  harness.script((req, ctx) => {
-    fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "v1" }));
-    return fakeTurnResult(req);
-  });
-  harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "needs a fix", verdict: "changes" }));
-    return fakeTurnResult(req);
-  });
-  harness.script((req, ctx) => {
-    fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v2\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "v2" }));
-    return fakeTurnResult(req);
-  });
-  harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
-    return fakeTurnResult(req);
-  });
-}
+import { scriptFix } from "./e2e-helpers.js";
 
 /** A harness whose compaction backend is down; every other behaviour is the fake's. */
 class FailingCompactHarness extends FakeHarness {
@@ -114,7 +93,7 @@ function registerEndOfTurnCompactionPart3(): void {
     const { repo, goal } = setupFlowRepo();
     try {
       const harness = new FailingCompactHarness({ id: "fake" });
-      scriptFixRound(harness);
+      scriptFix(harness);
 
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
@@ -154,7 +133,7 @@ function registerEndOfTurnCompactionPart4(): void {
         id: "fake",
         caps: { compact: "none" },
       });
-      scriptFixRound(harness);
+      scriptFix(harness);
 
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));

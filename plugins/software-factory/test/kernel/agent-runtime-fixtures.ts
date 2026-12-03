@@ -1,6 +1,6 @@
 import path from "node:path";
 import { Repo } from "../../src/core/git/repo.js";
-import type { FakeHarness } from "../../src/harness/fake/index.js";
+import { FakeHarness } from "../../src/harness/fake/index.js";
 import { loadPrompts } from "../../src/kernel/prompts.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type {
@@ -10,6 +10,7 @@ import type {
   RepoConfig,
   RunConfig,
 } from "../../src/kernel/types.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { TEST_ARCHITECTURE, TEST_BOUNDARY } from "./helpers.js";
 
 /** The direct-runtime fixture the agent-turn and glitch-turn suites share. */
@@ -82,4 +83,12 @@ export function runtimeFor(fake: FakeHarness, root: string): KernelRuntime {
       },
     },
   };
+}
+
+export async function setupAgentRuntime(prefix = "factory-agent-") {
+  const root = makeTmp(prefix);
+  const fake = new FakeHarness({ id: "fake" });
+  const runtime = runtimeFor(fake, root);
+  await runtime.store.ensureLayout();
+  return { root, fake, runtime };
 }

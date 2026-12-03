@@ -8,14 +8,12 @@ import {
 } from "../../src/harness/fake/index.js";
 import { formatCause, makeCause } from "../../src/kernel/cause.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
-import { derive } from "../../src/kernel/derive.js";
 import {
   recordedEpicDrains,
   recordEpicDrains,
 } from "../../src/kernel/epic-drain-roster.js";
 import { prepareIteration } from "../../src/kernel/launch-phases.js";
 import type { GoalRun } from "../../src/kernel/launch-run.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import { appendPark, scriptMeta } from "../../src/kernel/record.js";
 import { RESUME_STEP } from "../../src/kernel/resume.js";
 import { createDrainController } from "../../src/kernel/signals.js";
@@ -29,12 +27,14 @@ import {
   writeTask,
 } from "./e2e-helpers.js";
 import { ALPHA_PLAN, GOAL_PLAN, epicTask } from "./saga-helpers.js";
+import { alphaCheck as isAlphaCheck } from "./epic-drain-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
+import { deriveState } from "./helpers.js";
 
 const FLAG_ON = { hierarchy: { depth: 2, allowParallelArchitectFlows: true } };
 const FLAG_ON_YAML =
@@ -51,18 +51,6 @@ function writePlans(goalDir: string): void {
   fs.mkdirSync(path.join(goalDir, "epics"), { recursive: true });
   fs.writeFileSync(path.join(goalDir, "plan.md"), GOAL_PLAN, "utf8");
   fs.writeFileSync(path.join(goalDir, "epics/alpha.md"), ALPHA_PLAN, "utf8");
-}
-
-/**
- * The epic checker's turn only: the goal check reads every plan's text, so
- * beta's registered path keeps the two prompts apart.
- */
-function isAlphaCheck(req: Parameters<FakeTurnHandler>[0]): boolean {
-  return (
-    whenTurn({ step: PLAN_CHECK_STEP })(req) &&
-    req.prompt.includes("epics/alpha.md") &&
-    !req.prompt.includes("epics/beta.md")
-  );
 }
 
 /** Alpha's status-only checker drains the epic: it finds alpha.build missing. */
@@ -135,14 +123,6 @@ function relaunchRun(runtime: KernelRuntime): GoalRun {
     launchSeqAfter: 0,
     recoveredRecords: 0,
   };
-}
-
-async function stateOfRuntime(runtime: KernelRuntime) {
-  return derive(
-    await runtime.store.listTasks(),
-    await runtime.store.listRecords(),
-    runtime.configs.process.flows,
-  );
 }
 
 describe("drained-epic roster across a resume", () => {
@@ -258,7 +238,7 @@ describe("drained-epic roster across a resume", () => {
       ];
       await recordEpicDrains(runtime.store, 1, drained);
 
-      const before = await stateOfRuntime(runtime);
+      const before = await deriveState(runtime);
       expect(before.interrupted).toBe(true);
       const work = await prepareIteration(relaunchRun(runtime), before);
       expect(work.resume).toBe(true);
@@ -272,7 +252,7 @@ describe("drained-epic roster across a resume", () => {
         ok: true,
         outcome: BRANCH_OUTCOME,
       });
-      const frontBefore = await stateOfRuntime(runtime);
+      const frontBefore = await deriveState(runtime);
       expect(frontBefore.interrupted).toBe(true);
       const front = await prepareIteration(relaunchRun(runtime), frontBefore);
       expect(front.resume).toBe(true);

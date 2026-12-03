@@ -10,16 +10,12 @@ import {
 } from "../../src/harness/fake/index.js";
 import type { TurnRequest } from "../../src/harness/types.js";
 import { forwardedConcerns } from "../../src/kernel/context-pack/misc.js";
-import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
-import {
-  infraHandlingPath,
-  loadInfraHandling,
-} from "../../src/kernel/infra-handling.js";
+import { loadInfraHandling } from "../../src/kernel/infra-handling.js";
 import { infraPath } from "../../src/kernel/infra.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
-import { task } from "./helpers.js";
+import { deriveState, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   type FlowRepoOptions,
@@ -100,14 +96,6 @@ function scriptImplement(
     { when: whenTurn({ step: "implement" }), fallback: true },
   );
   return () => calls;
-}
-
-async function deriveState(runtime: KernelRuntime) {
-  return derive(
-    await runtime.store.listTasks(),
-    await runtime.store.listRecords(),
-    runtime.configs.process.flows,
-  );
 }
 
 function incidentState(recordsDir: string) {

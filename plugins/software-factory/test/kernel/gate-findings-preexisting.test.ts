@@ -21,7 +21,13 @@ import { gateSignatures, newGateFailures } from "../../src/kernel/gates.js";
 import { finishChecks, startChecks } from "../../src/kernel/record.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { KernelRuntime, StepRecord } from "../../src/kernel/types.js";
-import { rec, script, task } from "./helpers.js";
+import {
+  checksRecord,
+  promptVarsRuntime,
+  rec,
+  script,
+  task,
+} from "./helpers.js";
 
 /**
  * A red check as `runGates` records a report. Each entry is the report's stable
@@ -196,39 +202,6 @@ describe("the pre-existing mark reaches the checks", () => {
     ]);
   });
 });
-
-/** A runtime stub with only what `promptVars` reads. */
-function promptVarsRuntime(): KernelRuntime {
-  return {
-    store: {
-      goalDir: "/goal",
-      pathOf: () => "/nonexistent/class.yaml",
-      tasks: { path: (slug: string) => `/tasks/${slug}.md` },
-      records: { checksLog: () => "/logs/checks" },
-    },
-    configs: {
-      repo: { setup: [], gates: [] },
-      process: {
-        taskTypes: {
-          development: {
-            flow: "implement-review",
-            kind: "development",
-            schema: "outcome",
-          },
-        },
-      },
-    },
-  } as unknown as KernelRuntime;
-}
-
-function checksRecord(seq: number, checks: CheckResult[]): StepRecord {
-  return script(seq, {
-    step: "checks",
-    ok: false,
-    checks,
-    startedAt: new Date(seq).toISOString(),
-  });
-}
 
 describe("the pre-existing mark reaches the reviewer's input", () => {
   it("names the base finding and withholds an inherited red from the fix ask", () => {

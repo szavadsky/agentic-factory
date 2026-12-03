@@ -6,7 +6,7 @@ import { derive } from "../../src/kernel/derive.js";
 import { reduceTask } from "../../src/kernel/derive-task.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import type { FlowDefinition, StepRecord } from "../../src/kernel/types.js";
-import { rec, task } from "./helpers.js";
+import { expectTaskMerged, rec, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -134,7 +134,7 @@ describe("review adjudication", () => {
         goal,
         scope1,
       );
-      await adjudicatesOnlyLastChangeBearingPart3(scope2);
+      await expectTaskMerged(scope2.runtime, scope2.records);
     } finally {
       cleanupFlowRepo(repo);
     }
@@ -313,18 +313,6 @@ async function adjudicatesOnlyLastChangeBearingPart2(
   ]);
 
   return { ...scope, runtime, records };
-}
-
-async function adjudicatesOnlyLastChangeBearingPart3(
-  scope: Awaited<ReturnType<typeof adjudicatesOnlyLastChangeBearingPart2>>,
-) {
-  const { runtime, records } = scope;
-  const state = derive(
-    await runtime.store.listTasks(),
-    records,
-    runtime.configs.process.flows,
-  );
-  expect(state.tasks.task!.status).toBe("merged");
 }
 
 async function neverHandsDiscardedFindingPart1() {

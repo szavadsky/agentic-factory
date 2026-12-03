@@ -9,8 +9,10 @@ import path from "node:path";
 import {
   type FakeHarness,
   fakeTurnIdentity,
+  fakeTurnResult,
 } from "../../src/harness/fake/index.js";
-import { makeGoal, stateOf, storeOf } from "./e2e-helpers.js";
+import { parseArchitectRegister } from "../../src/kernel/register.js";
+import { makeGoal, outcome, stateOf, storeOf } from "./e2e-helpers.js";
 import {
   ALPHA_PLAN,
   iterationOf as recordOf,
@@ -57,7 +59,7 @@ export function expectSteeredHosts(ctx: SteeredCtx): void {
     ctx.harness.calls
       .filter((call) => recordOf(call).includes("-i3-subarchitect-"))
       .map((call) => passOf(call)),
-  ).toEqual(["report", "report"]);
+  ).toEqual(["report", "report", "report"]);
   expect(ctx.alphaPreI4).toBe(ctx.alphaPreI3);
   expect(ctx.betaPreI4).toBe(ctx.betaPreI3);
   expect(fs.readFileSync(ctx.alphaPlan, "utf8")).toContain("child review");
@@ -214,15 +216,70 @@ export async function expectIrcConsultAndState(ctx: SteeredCtx): Promise<void> {
   expect(state.tasks["beta.build"]?.status).toBe("merged");
 }
 
-/** Gamma stayed held back: registered, never consulted, never planned. */
+/** Iteration 3 reports alpha, beta, and gamma; gamma's report proves its row parsed and closes it. */
+export function scriptSteeredI3Reports(ctx: SteeredCtx): void {
+  const { harness } = ctx;
+  for (const epic of ["alpha", "beta", "gamma"] as const) {
+    harness.script(
+      (req, turnedCtx) => {
+        // A written report compacts its epic's child session, so the
+        // iteration-2 compactions are captured before the first one runs.
+        if (epic === "alpha")
+          ctx.compactionsI2 = harness.compactions.map((ref) => ref.id);
+        expect(passOf(req)).toBe("report");
+        if (epic === "gamma") {
+          fs.mkdirSync(path.join(ctx.goal.goalDir, "epics"), {
+            recursive: true,
+          });
+          fs.writeFileSync(
+            path.join(ctx.goal.goalDir, "epics/gamma.md"),
+            "# Epic gamma\n\n## Milestone 1\n\n- done.\n",
+            "utf8",
+          );
+        }
+        turnedCtx.writeOutcome(
+          outcome(
+            epic === "gamma"
+              ? { summary: "gamma done", decision: "done" }
+              : { summary: `${epic} report`, decision: "continue" },
+          ),
+        );
+        return fakeTurnResult(req);
+      },
+      {
+        when: (req) =>
+          recordOf(req).includes("-i3-subarchitect-") &&
+          req.prompt.includes(`- epic: \`${epic}\``),
+      },
+    );
+  }
+}
+
+/** Gamma was registered, reported once, then held from every direction/host. */
 export function expectHeldBack(ctx: SteeredCtx): void {
-  const gammaTurns = ctx.harness.calls.filter((call) => {
-    const { step } = fakeTurnIdentity(call);
-    const consult = step === "subarchitect" || step === "subarchitecthost";
-    return consult && call.prompt.includes("gamma");
-  });
-  expect(gammaTurns).toEqual([]);
+  const register = parseArchitectRegister(
+    fs.readFileSync(ctx.goal.planPath, "utf8"),
+    { depth: 2, tasks: [], exists: () => true },
+  );
+  expect(register.epics.map((row) => row.epic).sort()).toEqual([
+    "alpha",
+    "beta",
+    "gamma",
+  ]);
+  const gammaSub = ctx.harness.calls.filter(
+    (call) =>
+      fakeTurnIdentity(call).step === "subarchitect" &&
+      call.prompt.includes("- epic: `gamma`"),
+  );
+  expect(gammaSub.filter((call) => passOf(call) === "report")).toHaveLength(1);
+  expect(gammaSub.filter((call) => passOf(call) === "direction")).toEqual([]);
+  const gammaHosts = ctx.harness.calls.filter(
+    (call) =>
+      fakeTurnIdentity(call).step === "subarchitecthost" &&
+      call.prompt.includes("gamma"),
+  );
+  expect(gammaHosts).toEqual([]);
   expect(fs.existsSync(path.join(ctx.goal.goalDir, "epics/gamma.md"))).toBe(
-    false,
+    true,
   );
 }

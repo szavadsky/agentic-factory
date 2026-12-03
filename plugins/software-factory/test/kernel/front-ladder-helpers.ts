@@ -1,12 +1,12 @@
 import { expect } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { dispatch } from "../../src/cli/dispatch.js";
 import {
   type FakeTurnHandler,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
-import { createFolderStore } from "../../src/kernel/store.js";
 import { type E2EGoal, outcome, simpleTask, writeTask } from "./e2e-helpers.js";
 
 export function writeClass(goal: E2EGoal, text: string): void {
@@ -41,12 +41,17 @@ export function trivialFront(goal: E2EGoal, slug: string): FakeTurnHandler {
   };
 }
 
-export async function recordsOf(goal: E2EGoal) {
-  return createFolderStore(
-    goal.goalDir,
-    undefined,
-    {},
-    undefined,
-    goal.recordsDir,
-  ).listRecords();
+/** The `factory status` output, with console.log captured. */
+export async function statusLine(goal: E2EGoal): Promise<string> {
+  const lines: string[] = [];
+  const original = console.log;
+  console.log = (...args: unknown[]) => lines.push(args.map(String).join(" "));
+  try {
+    expect(
+      await dispatch(["status", "--repo", goal.repo.dir, "--goal", "demo"]),
+    ).toBe(0);
+  } finally {
+    console.log = original;
+  }
+  return lines.join("\n");
 }

@@ -270,7 +270,7 @@ export function builtinPrompts(): PromptLibrary {
  * Double-quotes a shell word only when it needs it; backslash-escapes the
  * characters a double-quoted word still interprets.
  */
-function shellQuote(word: string): string {
+export function shellQuote(word: string): string {
   if (/^[A-Za-z0-9_@%+=:,./-]+$/.test(word)) return word;
   return `"${word.replace(/([\\"$`!])/g, "\\$1")}"`;
 }

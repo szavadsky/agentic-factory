@@ -25,6 +25,7 @@ import {
   approver,
   editPlan,
   implementer,
+  routesSteers,
   tasks,
   writeHold,
   writePlan,
@@ -181,21 +182,6 @@ function registerMidRunSteerHoldsPart2(): void {
       cleanupFlowRepo(repo);
     }
   }, 60_000);
-}
-
-/** The boundary's steer turn: route each pending steer before the architect. */
-function routesSteers(
-  routes: { steer: string; route: "architect" | "stall" }[],
-): FakeTurnHandler {
-  return (req, ctx) => {
-    ctx.writeOutcome(
-      outcome({
-        summary: `routed ${routes.map((entry) => entry.steer).join(", ")}`,
-        steerRoutes: routes,
-      }),
-    );
-    return fakeTurnResult(req);
-  };
 }
 
 async function leavesTaskAloneWhenSteerIdEqualsPart1(

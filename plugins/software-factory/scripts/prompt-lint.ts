@@ -7,7 +7,10 @@ import {
   type PromptInventory,
   readPromptInventory,
 } from "./prompt-inventory.js";
-import { provenanceProblems } from "./prompt-provenance-lint.js";
+import {
+  provenanceProblems,
+  type PromptInventorySource,
+} from "./prompt-provenance-lint.js";
 import { TURN_HEADING, structureProblems } from "./prompt-structure-lint.js";
 import { walkFiles } from "../src/core/files.js";
 
@@ -218,13 +221,35 @@ function siblingPromptsDir(root: string): string {
   return path.join(path.dirname(path.resolve(root)), "self-improve", "prompts");
 }
 
+/** The path sibling files report and allowlist under. */
+const SIBLING_LABEL = "plugins/self-improve/prompts";
+
+/**
+ * The failure when a package under `plugins/` ships without the sibling
+ * prompts, so a move cannot drop their coverage silently. A bare export
+ * outside the plugins layout has no sibling and stays silent.
+ */
+function missingSiblingProblem(
+  root: string,
+  sibDir: string,
+): string | undefined {
+  if (fs.existsSync(sibDir)) return undefined;
+  if (path.basename(path.dirname(path.resolve(root))) !== "plugins") {
+    return undefined;
+  }
+  return `prompt lint: sibling prompts missing at ${sibDir}; restore ${SIBLING_LABEL} so its coverage holds`;
+}
+
 /** Every prompt problem the lint gate reports, in one list. */
 export function promptProblems(root: string): string[] {
   const promptsDir = path.join(root, "prompts");
   const sibDir = siblingPromptsDir(root);
   const hasFactory = fs.existsSync(promptsDir);
   const hasSib = fs.existsSync(sibDir);
-  if (!hasFactory && !hasSib) return [];
+  const missingProblem = missingSiblingProblem(root, sibDir);
+  if (!hasFactory && !hasSib) {
+    return missingProblem === undefined ? [] : [missingProblem];
+  }
   let factoryInventory: PromptInventory = { fragments: [] };
   let sibInventory: PromptInventory = { fragments: [] };
   try {
@@ -237,12 +262,18 @@ export function promptProblems(root: string): string[] {
   const merged: PromptInventory = {
     fragments: [...factoryInventory.fragments, ...sibInventory.fragments],
   };
+  const provenance: PromptInventorySource[] = [
+    { label: "prompts", inventory: factoryInventory },
+  ];
+  if (hasSib)
+    provenance.push({ label: SIBLING_LABEL, inventory: sibInventory });
   return [
+    ...(missingProblem === undefined ? [] : [missingProblem]),
     ...duplicateProblems(factoryInventory),
     ...(hasSib ? duplicateProblems(sibInventory) : []),
     ...structureProblems(factoryInventory),
     ...(hasSib ? structureProblems(sibInventory) : []),
-    ...provenanceProblems(factoryInventory, root),
+    ...provenanceProblems(provenance, root),
     ...orphanProblems(roots, merged),
   ];
 }

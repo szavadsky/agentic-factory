@@ -10,13 +10,7 @@ import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
 import { task } from "./helpers.js";
 import { outcome, setupFlowRepo } from "./s2-helpers.js";
 
-export function deferred(): { promise: Promise<void>; resolve: () => void } {
-  let resolve!: () => void;
-  const promise = new Promise<void>((res) => {
-    resolve = res;
-  });
-  return { promise, resolve };
-}
+export { deferred } from "./helpers.js";
 
 export function setDevPipeline(
   repo: ReturnType<typeof setupFlowRepo>["repo"],

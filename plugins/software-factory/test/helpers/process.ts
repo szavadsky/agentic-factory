@@ -52,6 +52,15 @@ export async function waitForPids(file: string): Promise<number[]> {
   throw new Error(`timed out waiting for pids in ${file}`);
 }
 
+/** Waits for a fake worker to record a single pid in `pidFile`. */
+export async function waitForPid(pidFile: string): Promise<number> {
+  const [pid] = await waitForPids(pidFile);
+  if (pid === undefined) {
+    throw new Error(`timed out waiting for pids in ${pidFile}`);
+  }
+  return pid;
+}
+
 /** Best-effort cleanup so a failed assertion leaks no fake worker. */
 export function killPids(pids: number[]): void {
   for (const pid of pids) {

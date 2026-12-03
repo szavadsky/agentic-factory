@@ -22,6 +22,7 @@ import {
   BETA_PLAN,
   directionEpics,
   epicTask,
+  epicTurn,
   expectPmScopes,
   expectScopedTasks,
   expectSteerIsolated,
@@ -46,19 +47,6 @@ function pmTurn(req: Parameters<FakeTurnHandler>[0], epic?: string): boolean {
   return epic
     ? req.prompt.includes(`- epic: \`${epic}\``)
     : !req.prompt.includes("- epic:");
-}
-
-function epicTurn(
-  req: Parameters<FakeTurnHandler>[0],
-  iteration: string,
-  epic: string,
-  pass: "report" | "direction",
-): boolean {
-  return (
-    iterationOf(req).includes(iteration) &&
-    req.prompt.includes(`- epic: \`${epic}\``) &&
-    passOf(req) === pass
-  );
 }
 
 /** Both epics' task implement/approve turns. */

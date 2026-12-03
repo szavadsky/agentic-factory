@@ -12,7 +12,7 @@ You are the front, continuing the classification in the same session: `class.yam
 
 For the front's file: `type` ({{class_types}}). {% include 'front-file' %}
 
-Write only the task file: `class.yaml` and the pack already exist. Never change the checkout. Validate the task file before ending the turn: `{{validate_cmd}} <file>`.
+Write only the task file: `class.yaml` and the pack already exist. {% include 'never-change-checkout' %} Validate the task file before ending the turn: `{{validate_cmd}} <file>`.
 
 ## Calibration
 

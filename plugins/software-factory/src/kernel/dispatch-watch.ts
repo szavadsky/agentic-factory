@@ -172,6 +172,7 @@ export function createSteerWatch(
   seen: ReadonlySet<string>,
   opts: SteerWatchOptions = {},
 ): SteerWatch {
+  const now = opts.now ?? Date.now;
   const state: WatchState = {
     seen,
     debounceMs: opts.debounceMs ?? STEER_DEBOUNCE_MS,
@@ -199,7 +200,7 @@ export function createSteerWatch(
       announce();
       return;
     }
-    const due = await dueSteers(store, state, steers, Date.now());
+    const due = await dueSteers(store, state, steers, now());
     await deliverDue(state, due, announce);
   };
 
@@ -223,7 +224,7 @@ export function createSteerWatch(
       return failed;
     },
     batch(steers: readonly Steer[]): SteerBatch {
-      const pending = pendingBatch(state, [...steers], Date.now(), (steer) =>
+      const pending = pendingBatch(state, [...steers], now(), (steer) =>
         state.seen.has(steer.id),
       );
       return { pending: pending.steers.length, waitMs: pending.waitMs };

@@ -1,11 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
 import { appendPark, parkLaunchKind } from "../../src/kernel/record.js";
-import { makeTmp } from "../helpers/tmp.js";
-import { runtimeFor } from "./agent-runtime-fixtures.js";
+import { setupAgentRuntime } from "./agent-runtime-fixtures.js";
 import { cause } from "./helpers.js";
 
 const implementerVars = {
@@ -19,14 +18,6 @@ const implementerVars = {
   base_gates: "not recorded",
   findings: "",
 };
-
-async function setupLocal2() {
-  const root = makeTmp("factory-launch-");
-  const fake = new FakeHarness({ id: "fake" });
-  const runtime = runtimeFor(fake, root);
-  await runtime.store.ensureLayout();
-  return { root, fake, runtime };
-}
 
 const reviewerVarsLocal = {
   task_path: "/g/tasks/a.md",
@@ -43,7 +34,7 @@ const reviewerVarsLocal = {
 
 function registerRepairFindingsAndLaunchKindsPart3(): void {
   it("marks fallback hops as glitches", async () => {
-    const { root, fake, runtime } = await setupLocal2();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-launch-");
     try {
       const base = resolveTurn(runtime, "implementer", "implementer");
       const target = {
@@ -81,7 +72,8 @@ function registerRepairFindingsAndLaunchKindsPart3(): void {
 function registerRepairFindingsAndLaunchKindsPart4(): void {
   it("records exhausted pool on quota stop but not on timeout, rate, or crash", async () => {
     for (const cause of ["timeout", "rate", "crash"] as const) {
-      const { root, fake, runtime } = await setupLocal2();
+      const { root, fake, runtime } =
+        await setupAgentRuntime("factory-launch-");
       try {
         const base = resolveTurn(runtime, "implementer", "implementer");
         const target = {
@@ -117,7 +109,7 @@ function registerRepairFindingsAndLaunchKindsPart4(): void {
 
 function registerRepairFindingsAndLaunchKindsPart5(): void {
   it("marks review changes as change-request and failed outcomes as failure", async () => {
-    const { root, fake, runtime } = await setupLocal2();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-launch-");
     try {
       fake.script((req, ctx) => {
         ctx.writeOutcome({
@@ -168,7 +160,7 @@ function registerRepairFindingsAndLaunchKindsPart5(): void {
 
 function registerRepairFindingsAndLaunchKindsPart6(): void {
   it("reads the reminder count from process config", async () => {
-    const { root, fake, runtime } = await setupLocal2();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-launch-");
     try {
       runtime.configs.process.reminders = 0;
       fake.script((req) => fakeTurnResult(req, { text: "nothing" }));
@@ -206,7 +198,7 @@ function registerRepairFindingsAndLaunchKindsPart6(): void {
 
 function registerRepairFindingsAndLaunchKindsPart7(): void {
   it("stores a typed kind on every park", async () => {
-    const { root, runtime } = await setupLocal2();
+    const { root, runtime } = await setupAgentRuntime("factory-launch-");
     try {
       expect(parkLaunchKind(cause("overflow"))).toBe("glitch");
       expect(parkLaunchKind(cause("infra-repeat: timeout"))).toBe("glitch");

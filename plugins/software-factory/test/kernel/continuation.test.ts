@@ -30,6 +30,7 @@ import {
   scriptImplementApprove,
   implementThenLand,
   mergeFixThenLand,
+  scriptStewardNoRepair,
 } from "./continuation-helpers.js";
 import { noBound } from "../helpers/consult-bound.js";
 
@@ -275,20 +276,6 @@ async function continuesTaskBaseFromParkedTaskSPart2(
     repo.git(["rev-parse", "--verify", "refs/heads/factory-task/demo/alpha"])
       .code,
   ).toBe(0);
-}
-
-/**
- * A steward turn that repairs nothing: it leaves the merged result as red as it
- * found it, so the attempt holds with a pointer instead of landing.
- */
-function scriptStewardNoRepair(harness: FakeHarness): void {
-  harness.script(
-    (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "steward found no repair" }));
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ step: "steward" }) },
-  );
 }
 
 async function handsRedKeptBranchToStewardPart1(

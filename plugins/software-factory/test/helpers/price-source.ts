@@ -14,3 +14,13 @@ export function testPriceSource(repoDir: string): PriceSource {
     },
   };
 }
+
+/** A price source at `root/no-prices.json` that never fetches. */
+export function offlinePrices(root: string): PriceSource {
+  return {
+    cachePath: path.join(root, "no-prices.json"),
+    fetchModels: async () => {
+      throw new Error("prices disabled in test");
+    },
+  };
+}

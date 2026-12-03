@@ -19,6 +19,7 @@ import {
 import { integrationExclusive } from "../../src/kernel/integration-lock.js";
 import { semaphoresFor } from "../../src/kernel/semaphores.js";
 import {
+  bound,
   decided,
   drainedState,
   goal,
@@ -27,21 +28,6 @@ import {
 } from "./epic-consult-helpers.js";
 import { cleanupFlowRepo, outcome } from "./s2-helpers.js";
 import { GOAL_PLAN } from "./saga-helpers.js";
-
-/** A launch bound with `units` left; counts what the consults spend. */
-function bound(units: number) {
-  const counter = { left: units, spent: 0 };
-  return {
-    counter,
-    consultBound: {
-      hasUnit: () => counter.left > 0,
-      spend: () => {
-        counter.left -= 1;
-        counter.spent += 1;
-      },
-    },
-  };
-}
 
 describe("parallel epic consult", () => {
   it("runs beside a task turn while a landing merge waits for it", async () => {

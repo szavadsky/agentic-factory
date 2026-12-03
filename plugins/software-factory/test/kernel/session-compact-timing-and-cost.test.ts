@@ -17,28 +17,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { noBound } from "../helpers/consult-bound.js";
-
-/** Implement, get `changes`, fix, get `approve`: the resume path of a fix round. */
-function scriptFixRound(harness: FakeHarness): void {
-  harness.script((req, ctx) => {
-    fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "v1" }));
-    return fakeTurnResult(req);
-  });
-  harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "needs a fix", verdict: "changes" }));
-    return fakeTurnResult(req);
-  });
-  harness.script((req, ctx) => {
-    fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v2\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "v2" }));
-    return fakeTurnResult(req);
-  });
-  harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
-    return fakeTurnResult(req);
-  });
-}
+import { scriptFix } from "./e2e-helpers.js";
 
 async function resumesReviewsWhileImplementPart1() {
   const { repo, goal } = setupFlowRepo({
@@ -90,7 +69,7 @@ async function resumesReviewsWhileImplementPart2(
   const { repo, goal } = scope;
   try {
     const harness = new FakeHarness({ id: "fake" });
-    scriptFixRound(harness);
+    scriptFix(harness);
     const runtime = await makeRuntime(repo, goal, { fake: harness });
     await writeTask(runtime, task("task", { scope: ["task.txt"] }));
     await runDispatch(runtime, { ...noBound, iteration: 1 });
@@ -242,7 +221,7 @@ function registerReviewSessionResumePart1(): void {
     };
     try {
       const harness = new FakeHarness({ id: "fake" });
-      scriptFixRound(harness);
+      scriptFix(harness);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
       await runDispatch(runtime, { ...noBound, iteration: 1 });
@@ -351,7 +330,7 @@ function registerReviewSessionResumePart3(): void {
     };
     try {
       const harness = new FakeHarness({ id: "fake", caps: { resume: false } });
-      scriptFixRound(harness);
+      scriptFix(harness);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
       await runDispatch(runtime, { ...noBound, iteration: 1 });
@@ -381,7 +360,7 @@ function registerReviewSessionResumePart4(): void {
     const { repo, goal } = await resumesReviewsWhileImplementPart1();
     try {
       const harness = new FakeHarness({ id: "fake" });
-      scriptFixRound(harness);
+      scriptFix(harness);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       runtime.configs.run.harnesses = {
         fake: { compaction: { enabled: true, reviewIterations: [2] } },

@@ -2,11 +2,10 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import { derive } from "../../src/kernel/derive.js";
 import { executeTaskAction } from "../../src/kernel/flow.js";
 import type { KernelRuntime, TaskFile } from "../../src/kernel/types.js";
 import { commitIn } from "./base-sync-helpers.js";
-import { task } from "./helpers.js";
+import { deriveState, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
@@ -18,14 +17,6 @@ import {
 } from "./s2-helpers.js";
 
 const KERNEL = { name: "Kernel Test", email: "kernel@test" };
-
-async function deriveState(runtime: KernelRuntime) {
-  return derive(
-    await runtime.store.listTasks(),
-    await runtime.store.listRecords(),
-    runtime.configs.process.flows,
-  );
-}
 
 async function runStep(
   runtime: KernelRuntime,

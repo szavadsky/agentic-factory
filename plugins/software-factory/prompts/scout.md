@@ -16,7 +16,7 @@ Fold vendored trees, generated output and dependency directories into their pare
 ## Rules
 
 - Write only `{{code_map_path}}` in the checkout; the outcome file is the only other file this turn creates.
-- Never change the checkout. A map you cannot support is a `blocked` outcome with the cause.
+- {% include 'never-change-checkout' %} A map you cannot support is a `blocked` outcome with the cause.
 
 ## Calibration
 

@@ -48,9 +48,10 @@ function steerTurnPm(
 }
 
 describe("steers dropped inside one debounce", () => {
-  it("claims three steers across three dispatch passes as one PM turn", async () => {
-    // Under induced load the three drops can span ~7.5s, so 15s keeps every
-    // drop inside one debounce window while leaving the run under its 60s budget.
+  it("claims three queued steers as one PM turn after the debounce window", async () => {
+    // The threes-drop scenario runs on the injected clock: the 15s window
+    // passes in virtual time, so the batching runs without the real wait.
+    // The live-drop case stays real-clock in the next test.
     const DEBOUNCE_MS = 15000;
     const { repo, goal } = setupFlowRepo({
       limits: {
@@ -59,29 +60,27 @@ describe("steers dropped inside one debounce", () => {
     });
     const harness = new FakeHarness({ id: "fake" });
     const runtime = await makeRuntime(repo, goal, { fake: harness });
+    // The 15s window passes in virtual time: the clock advances only through
+    // the injected sleep, so the debounce logic runs without the real wait.
+    let fakeNow = Date.now();
+    const fakeSleep = async (ms: number): Promise<void> => {
+      fakeNow += ms;
+    };
     writePlan(runtime);
     const slugs = ["alpha", "beta", "gamma"];
     for (const slug of slugs) {
       await writeTask(runtime, task(slug, { scope: [`${slug}.txt`] }));
     }
     const steers = slugs.map((slug) => `Keep ${slug} unmerged.`);
-    let drops = 0;
-    let markPmRan!: () => void;
-    const pmRan = new Promise<void>((resolve) => {
-      markPmRan = resolve;
-    });
+    // Queue the batch up front: the debounce must claim all three together.
+    for (const slug of slugs) {
+      await postSteer(runtime.store, `s-${slug}`, `Keep ${slug} unmerged.`);
+    }
 
     try {
       harness.script(
         async (req, ctx) => {
           const slug = path.basename(req.cwd!);
-          drops += 1;
-          await postSteer(runtime.store, `s-${slug}`, `Keep ${slug} unmerged.`);
-          if (drops === slugs.length) {
-            // The batch's PM turn must run while the last task is still live:
-            // only the watch can bring it in before this turn ends.
-            await pmRan;
-          }
           fs.writeFileSync(
             path.join(req.cwd!, `${slug}.txt`),
             `${slug}\n`,
@@ -100,7 +99,6 @@ describe("steers dropped inside one debounce", () => {
         steerTurnPm(
           slugs.map((slug) => `s-${slug}`),
           steers,
-          markPmRan,
         ),
         { when: whenTurn({ step: "pm" }) },
       );
@@ -143,6 +141,8 @@ describe("steers dropped inside one debounce", () => {
         iteration: 1,
         seenSteers: [],
         steerWatchTickMs: TICK_MS,
+        now: () => fakeNow,
+        sleep: fakeSleep,
       });
 
       expect(dispatched.reason).toBe("boundary");
@@ -153,7 +153,6 @@ describe("steers dropped inside one debounce", () => {
       );
       expect(batchPm).toHaveLength(1);
       for (const text of steers) expect(batchPm[0]!.prompt).toContain(text);
-      expect(drops).toBe(slugs.length);
       const merged = (await flowTasks(runtime)).tasks;
       for (const slug of slugs) {
         // A containment false positive can park any settled task.

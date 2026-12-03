@@ -1,6 +1,5 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import {
   createRealHarnesses,
@@ -10,11 +9,7 @@ import { AcpxHarness } from "../../src/harness/acpx/harness.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import type { Harness } from "../../src/harness/types.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
-import {
-  PreflightError,
-  type PreflightInput,
-  preflight,
-} from "../../src/kernel/preflight.js";
+import { type PreflightInput, preflight } from "../../src/kernel/preflight.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
 import {
@@ -22,6 +17,7 @@ import {
   type AcpxStub,
   type AcpxStubModel,
 } from "./acpx-stub.js";
+import { preflightRefusal } from "../kernel/preflight-helpers.js";
 
 const LIVE_MODELS: AcpxStubModel[] = [
   { id: "model-a", effort: ["none", "high", "default"] },
@@ -120,16 +116,6 @@ async function fixture(
   };
 }
 
-async function refusal(input: PreflightInput): Promise<PreflightError> {
-  try {
-    await preflight(input);
-  } catch (err) {
-    expect(err).toBeInstanceOf(PreflightError);
-    return err as PreflightError;
-  }
-  throw new Error("pre-flight unexpectedly passed");
-}
-
 function sessionCalls(stub: AcpxStub, verb: "new" | "show" | "close") {
   return stub
     .invocations()
@@ -204,7 +190,7 @@ function acpxLivePreFlightPart1() {
     });
     const failed = await fixture(runConfig({ pmEffort: "max" }), stub);
     try {
-      const err = await refusal(failed.input);
+      const err = await preflightRefusal(failed.input);
       expect(err.findings).toContainEqual(
         expect.objectContaining({
           key: "aliases.pm.effort",
@@ -232,7 +218,7 @@ function acpxLivePreFlightPart2() {
       stub,
     );
     try {
-      const err = await refusal(failed.input);
+      const err = await preflightRefusal(failed.input);
       expect(err.findings).toContainEqual(
         expect.objectContaining({
           key: "aliases.reviewer.effort",
@@ -256,7 +242,7 @@ function acpxLivePreFlightPart3() {
     });
     const f = await fixture(runConfig({ pmModel: "ghost-model" }), stub);
     try {
-      const err = await refusal(f.input);
+      const err = await preflightRefusal(f.input);
       expect(err.findings).toContainEqual(
         expect.objectContaining({
           key: "aliases.pm.model",
@@ -301,7 +287,7 @@ limits: { iterations: 1 }
 `;
     const f = await fixture(text, stub);
     try {
-      const err = await refusal(f.input);
+      const err = await preflightRefusal(f.input);
       expect(err.report).toContain(
         'effort "highest" is not supported; model accepts: low, medium',
       );

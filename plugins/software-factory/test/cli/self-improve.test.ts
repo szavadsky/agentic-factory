@@ -23,6 +23,7 @@ import {
 import { testPriceSource } from "../helpers/price-source.js";
 import { treeFile } from "../helpers/run-configs.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
+import { captured } from "./capture-helpers.js";
 import type { LaunchVisibility } from "./self-improve-launch.js";
 import {
   launchHarness,
@@ -303,27 +304,6 @@ describe("self-improve flows", () => {
   overlayTest();
   flowRotationTest();
 });
-
-interface Captured {
-  code: number;
-  out: string;
-}
-
-/** Capture both streams: dispatch reports argument errors on stderr. */
-async function captured(fn: () => Promise<number>): Promise<Captured> {
-  const log = console.log;
-  const error = console.error;
-  const lines: string[] = [];
-  console.log = (...args: unknown[]) => lines.push(args.map(String).join(" "));
-  console.error = (...args: unknown[]) =>
-    lines.push(args.map(String).join(" "));
-  try {
-    return { code: await fn(), out: lines.join("\n") };
-  } finally {
-    console.log = log;
-    console.error = error;
-  }
-}
 
 /** The configured flow steps one iteration settled, in record order. */
 function flowSteps(started: Started[], iteration: number): string[] {

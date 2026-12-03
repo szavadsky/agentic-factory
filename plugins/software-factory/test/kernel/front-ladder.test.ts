@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { dispatch } from "../../src/cli/dispatch.js";
 import {
   FakeHarness,
   type FakeTurnHandler,
@@ -18,9 +17,10 @@ import {
   stateOf,
   writePlan,
   writeTask,
+  recordsOf,
 } from "./e2e-helpers.js";
 import {
-  recordsOf,
+  statusLine,
   trivialFront,
   writeClass,
   writePack,
@@ -51,21 +51,6 @@ function typedFront(goal: E2EGoal, slug: string): FakeTurnHandler {
     ctx.writeOutcome(outcome({ summary: "typed the task" }));
     return fakeTurnResult(req);
   };
-}
-
-/** The `factory status` output, with console.log captured. */
-async function statusLine(goal: E2EGoal): Promise<string> {
-  const lines: string[] = [];
-  const original = console.log;
-  console.log = (...args: unknown[]) => lines.push(args.map(String).join(" "));
-  try {
-    expect(
-      await dispatch(["status", "--repo", goal.repo.dir, "--goal", "demo"]),
-    ).toBe(0);
-  } finally {
-    console.log = original;
-  }
-  return lines.join("\n");
 }
 
 function registerFrontLadderPart3(): void {

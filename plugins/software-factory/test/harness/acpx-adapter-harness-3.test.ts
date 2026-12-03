@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { AcpxConfig } from "../../src/harness/acpx/config.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
+import { waitForPid } from "../helpers/process.js";
 import { request } from "./acpx-request.js";
 import { createAcpxStub } from "./acpx-stub.js";
 
@@ -20,19 +21,6 @@ const AGENT_B_ACPX: AcpxConfig = {
   },
   usage: { cache: true },
 };
-
-/** Pids the stub reports through ACPX_STUB_PID_FILE. */
-async function waitForPid(pidFile: string): Promise<number> {
-  const deadline = Date.now() + 5_000;
-  while (Date.now() < deadline) {
-    try {
-      const pid = Number.parseInt(fs.readFileSync(pidFile, "utf8").trim(), 10);
-      if (Number.isInteger(pid) && pid > 0) return pid;
-    } catch {}
-    await new Promise((resolve) => setTimeout(resolve, 25));
-  }
-  throw new Error(`timed out waiting for pid file ${pidFile}`);
-}
 
 function expectDead(pid: number): void {
   expect(() => process.kill(pid, 0)).toThrow();
