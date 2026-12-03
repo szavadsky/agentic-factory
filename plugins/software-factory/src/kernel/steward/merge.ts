@@ -1,5 +1,6 @@
 /** The steward's merge attempt: worktree, turn and settle. */
 
+import path from "node:path";
 import { commitAll } from "../../core/git/commit.js";
 import { git } from "../../core/git/exec.js";
 import { unmergedFiles } from "../../core/git/merge.js";
@@ -27,6 +28,8 @@ import {
   headSha,
   integrationHead,
 } from "../worktree.js";
+import { syncBranch } from "../worktree/sync.js";
+import { taskRepoWorktrees } from "../worktree/trees.js";
 import type {
   MergeAttempt,
   StewardAttempt,
@@ -187,6 +190,37 @@ async function prepareMerge(
     };
   }
   return { before, conflicts };
+}
+
+/**
+ * Merges each sibling repo's own goal head into its task worktree, so a
+ * multi-repo task tree follows base in every repo, not only the primary. The
+ * primary is left to `prepareMerge`. A sibling conflict is aborted and ends the
+ * attempt with `base-conflict` naming the repo; siblings merged before it stay
+ * merged, and a retry finds them current. A dirty sibling is the agent's work
+ * and is left alone.
+ */
+async function syncSiblingRepos(
+  runtime: KernelRuntime,
+  slug: string,
+  primaryWorktree: string,
+): Promise<StewardAttempt | undefined> {
+  const trees = await taskRepoWorktrees(runtime, slug, primaryWorktree);
+  for (const { paths, path: worktree } of trees.slice(1)) {
+    const sync = await syncBranch(runtime, worktree, paths);
+    if (sync.kind !== "conflict") continue;
+    await abortMerge(worktree);
+    const repo = path.basename(paths.repoRoot);
+    const named =
+      sync.paths.map((file) => `${repo}/${file}`).join(", ") ||
+      `${repo}: git reported no unmerged paths`;
+    return {
+      ok: false,
+      cause: makeCause("base-conflict", named),
+      agentTurn: false,
+    };
+  }
+  return undefined;
 }
 
 /** A finished turn that produced no merge commit. */
@@ -368,7 +402,12 @@ async function runStewardTurn(
   return { result, breach };
 }
 
-export async function attemptStewardMerge(
+/**
+ * The primary repo's merge, with the steward turn when it conflicts or is red.
+ * Siblings wait for it: a primary conflict is attributed to other epics from
+ * each repo's merge base with the goal head, which a sibling merge would move.
+ */
+async function attemptPrimaryMerge(
   runtime: KernelRuntime,
   task: TaskFile,
   records: StepRecord[],
@@ -376,11 +415,8 @@ export async function attemptStewardMerge(
   state: TaskState,
   session: SessionRef | undefined,
   candidate: StewardCandidate,
+  ensured: EnsuredWorktree,
 ): Promise<StewardAttempt> {
-  const prepared = await stewardWorktree(runtime, task);
-  if ("attempt" in prepared) return prepared.attempt;
-  const { ensured } = prepared;
-
   const head = await integrationHead(runtime);
   const merge = await prepareMerge(
     runtime,
@@ -406,4 +442,35 @@ export async function attemptStewardMerge(
     candidate,
   );
   return finishStewardAttempt(runtime, ensured.path, before, breach, result);
+}
+
+export async function attemptStewardMerge(
+  runtime: KernelRuntime,
+  task: TaskFile,
+  records: StepRecord[],
+  iteration: number,
+  state: TaskState,
+  session: SessionRef | undefined,
+  candidate: StewardCandidate,
+): Promise<StewardAttempt> {
+  const prepared = await stewardWorktree(runtime, task);
+  if ("attempt" in prepared) return prepared.attempt;
+  const { ensured } = prepared;
+  const attempt = await attemptPrimaryMerge(
+    runtime,
+    task,
+    records,
+    iteration,
+    state,
+    session,
+    candidate,
+    ensured,
+  );
+  if (!attempt.ok) return attempt;
+  const siblingFailure = await syncSiblingRepos(
+    runtime,
+    task.slug,
+    ensured.path,
+  );
+  return siblingFailure ?? attempt;
 }

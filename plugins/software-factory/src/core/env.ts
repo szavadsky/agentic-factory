@@ -49,6 +49,18 @@ const BASE_ENV_NAMES: readonly string[] = [
   // runProcess/runGates inside tests keep it so nested runners skip admission
   // instead of queueing behind their parent. Unset outside tests.
   "FACTORY_TEST_SLOT_HELD",
+  // Network proxy and TLS trust roots, so spawned turns reach the network behind an enterprise proxy.
+  "HTTP_PROXY",
+  "HTTPS_PROXY",
+  "NO_PROXY",
+  "ALL_PROXY",
+  "http_proxy",
+  "https_proxy",
+  "no_proxy",
+  "all_proxy",
+  "NODE_EXTRA_CA_CERTS",
+  "SSL_CERT_FILE",
+  "SSL_CERT_DIR",
 ];
 
 /** Localized message settings (LC_ALL, LC_CTYPE, ...) carry no secret. */

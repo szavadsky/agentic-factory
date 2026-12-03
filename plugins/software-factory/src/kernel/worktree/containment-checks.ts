@@ -113,7 +113,11 @@ export async function containmentSnapshot(
       : {
           combined: {
             path: combinedPath,
-            outside: outsideWorktreesState(combinedPath, worktreePaths),
+            outside: outsideWorktreesState(
+              combinedPath,
+              worktreePaths,
+              runtime.configs.repo.containment,
+            ),
           },
         }),
   };
@@ -399,7 +403,9 @@ export async function containmentViolation(
     expectedBranch,
     snapshot,
   );
-  breaches.push(...combinedOutsideBreaches(snapshot));
+  breaches.push(
+    ...combinedOutsideBreaches(snapshot, runtime.configs.repo.containment),
+  );
 
   const boundary = opts.mode === "boundary";
   const surface = await goalSurfaceBreaches(runtime, snapshot, boundary);

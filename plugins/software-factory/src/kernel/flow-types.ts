@@ -1,7 +1,6 @@
 /** The flow's public shapes: front class, turn targets, sessions, step state and timeouts. */
 
 import { z } from "zod";
-import type { Repo } from "../core/git/repo.js";
 import type {
   Harness,
   InfraCause,
@@ -118,7 +117,6 @@ export interface PendingTarget {
   pending: PendingResolve;
   worktree: string;
   repoRoot: string;
-  repo: Repo;
 }
 
 /** The pre-check/pre-turn sync result: ready, skipped on a dirty tree, or a conflict. */

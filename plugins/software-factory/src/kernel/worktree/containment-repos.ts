@@ -6,7 +6,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { git } from "../../core/git/exec.js";
 import { type StatusEntry, porcelainStatus } from "../../core/git/status.js";
 import { hasStoreCommitTrailer } from "../store-backend.js";
-import type { KernelRuntime } from "../types.js";
+import type { ContainmentConfig, KernelRuntime } from "../types.js";
 import {
   outsideWorktreesState,
   statusOutsideArtifacts,
@@ -177,11 +177,13 @@ export async function outsideBreaches(
 /** Content changes under the combined parent outside every repo worktree. */
 export function combinedOutsideBreaches(
   snapshot: ContainmentSnapshot,
+  containment?: ContainmentConfig,
 ): string[] {
   if (!snapshot.combined) return [];
   const now = outsideWorktreesState(
     snapshot.combined.path,
     snapshot.worktrees?.map((worktree) => worktree.path) ?? [],
+    containment,
   );
   const changed: string[] = [];
   for (const [rel, hash] of now) {
