@@ -58,6 +58,12 @@ export const taskFrontmatterSchema = z
     deps: z
       .array(z.string().describe("a slug that must merge first"))
       .default([]),
+    relatedIntentSlugs: z
+      .array(z.string().trim().min(1))
+      .default([])
+      .describe(
+        "the goal intent's [[Slug]]s this task serves, without brackets, copied from the plan bullet's reqs; empty for foundational or exploratory work",
+      ),
     epic: z
       .string()
       .min(1)
@@ -173,6 +179,7 @@ function frontmatterIssue(
     type: "a non-empty string",
     flow: "a non-empty string",
     deps: "a list of strings",
+    relatedIntentSlugs: "a list of non-empty strings",
     tier: "a non-empty string",
     revision: "a non-negative integer",
     base: "a non-empty string",
@@ -298,6 +305,8 @@ export function renderTaskFile(task: TaskFile): string {
     front.flow = task.flow;
   }
   front.deps = task.deps;
+  if (task.relatedIntentSlugs.length > 0)
+    front.relatedIntentSlugs = task.relatedIntentSlugs;
   if (task.epic !== undefined) front.epic = task.epic;
   if (task.tier) front.tier = task.tier;
   if (task.revision > 0) front.revision = task.revision;

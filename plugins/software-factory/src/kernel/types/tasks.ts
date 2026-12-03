@@ -49,6 +49,11 @@ export interface TaskFile {
   /** The type stops the launch for operator promotion; absent reads as false. */
   promote?: boolean;
   deps: string[];
+  /**
+   * Deliverable intent slugs this task serves, from its plan bullet's `reqs`;
+   * empty for foundational or exploratory work. The landing commit cites them.
+   */
+  relatedIntentSlugs: string[];
   /** The epic that owns this task; absent means goal-level work. */
   epic?: string;
   tier?: string;

@@ -75,6 +75,8 @@ function expectKernelSchemaContent(out: string) {
   // The exported schema refuses what the parser refuses.
   expect(task.additionalProperties).toBe(false);
   expect(task.properties?.after).toBeUndefined();
+  expect(task.properties?.relatedIntentSlugs).toBeDefined();
+  expect(task.required).not.toContain("relatedIntentSlugs");
 
   const outcome = JSON.parse(
     fs.readFileSync(path.join(out, "outcome.schema.json"), "utf8"),

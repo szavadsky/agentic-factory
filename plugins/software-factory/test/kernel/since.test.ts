@@ -58,6 +58,7 @@ function taskFile(slug: string, title: string): TaskFile {
     kind: "development",
     flow: "implement-review",
     deps: [],
+    relatedIntentSlugs: [],
     revision: 0,
     source: "test",
     body: "body",
