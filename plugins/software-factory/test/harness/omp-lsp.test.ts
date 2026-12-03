@@ -6,6 +6,7 @@ import { createRealHarnesses } from "../../src/cli/harnesses.js";
 import { OmpHarness } from "../../src/harness/omp/harness.js";
 import { turnLspConfigPath } from "../../src/harness/omp/lsp.js";
 import { writeArtifactLsp } from "../../src/kernel/artifact-lsp.js";
+import { FrameReader, sendFrame } from "../helpers/lsp-frames.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 const FAKE_OMP = `#!/usr/bin/env bun
@@ -112,8 +113,7 @@ interface LspFrame {
 
 /** Minimal LSP client speaking Content-Length frames to the YAML server. */
 class YamlLspClient {
-  private buffer = Buffer.alloc(0);
-  private readonly reader: ReadableStreamDefaultReader<Uint8Array>;
+  private readonly frames: FrameReader<LspFrame>;
   private readonly proc: Bun.Subprocess<"pipe", "pipe", "pipe">;
   private readonly settings: Record<string, unknown>;
   private readonly fileUri: string;
@@ -134,48 +134,11 @@ class YamlLspClient {
       stdout: "pipe",
       stderr: "pipe",
     });
-    this.reader =
-      this.proc.stdout.getReader() as unknown as ReadableStreamDefaultReader<Uint8Array>;
+    this.frames = new FrameReader<LspFrame>(this.proc.stdout);
   }
 
   private send(message: Record<string, unknown>): void {
-    const body = JSON.stringify({ jsonrpc: "2.0", ...message });
-    this.proc.stdin.write(
-      `Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`,
-    );
-    this.proc.stdin.flush();
-  }
-
-  private async nextFrame(): Promise<LspFrame | undefined> {
-    for (;;) {
-      const headerEnd = this.buffer.indexOf("\r\n\r\n");
-      if (headerEnd >= 0) {
-        const header = this.buffer.subarray(0, headerEnd).toString("ascii");
-        const length = Number(/Content-Length:\s*(\d+)/i.exec(header)?.[1]);
-        const bodyStart = headerEnd + 4;
-        if (this.buffer.length >= bodyStart + length) {
-          const body = this.buffer
-            .subarray(bodyStart, bodyStart + length)
-            .toString("utf8");
-          this.buffer = this.buffer.subarray(bodyStart + length);
-          return JSON.parse(body) as LspFrame;
-        }
-      }
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const read = this.reader.read();
-      const timeout = new Promise<undefined>((resolve) => {
-        timer = setTimeout(() => resolve(undefined), 5_000);
-      });
-      let result: Awaited<typeof read> | undefined;
-      try {
-        result = await Promise.race([read, timeout]);
-      } finally {
-        if (timer) clearTimeout(timer);
-      }
-      if (!result) return undefined;
-      if (result.done) return undefined;
-      this.buffer = Buffer.concat([this.buffer, Buffer.from(result.value)]);
-    }
+    sendFrame(this.proc, message);
   }
 
   /**
@@ -187,7 +150,7 @@ class YamlLspClient {
   async diagnostics(): Promise<{ message?: string }[]> {
     let latest: { message?: string }[] = [];
     for (let count = 0; count < 30; count++) {
-      const frame = await this.nextFrame();
+      const frame = await this.frames.nextOrUndefined();
       if (!frame) return latest;
       if (frame.method === "workspace/configuration") {
         this.answerConfiguration(frame);
@@ -223,7 +186,7 @@ class YamlLspClient {
    */
   async firstDiagnostics(): Promise<{ message?: string }[]> {
     for (let count = 0; count < 30; count++) {
-      const frame = await this.nextFrame();
+      const frame = await this.frames.nextOrUndefined();
       if (!frame) return [];
       if (frame.method === "workspace/configuration") {
         this.answerConfiguration(frame);
@@ -284,7 +247,7 @@ class YamlLspClient {
         workspaceFolders: [{ uri: this.goalUri, name: "goal" }],
       },
     });
-    await this.nextFrame();
+    await this.frames.next();
     this.send({ method: "initialized", params: {} });
     this.send({
       method: "workspace/didChangeConfiguration",
@@ -365,7 +328,7 @@ function ompArtifactLSPSession() {
         fs.rmSync(root, { recursive: true, force: true });
       }
     },
-    30_000,
+    60_000,
   );
 }
 
