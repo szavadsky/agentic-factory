@@ -300,6 +300,7 @@
         "test/kernel/agent-repair-reply-wins.test.ts",
         "test/kernel/agent-rescue-turn.test.ts",
         "test/kernel/agent-timeout-usage.test.ts",
+        "test/kernel/agent-timeout-single-grace.test.ts",
         "test/kernel/agent-turn-outcome-delivery-2.test.ts",
         "test/kernel/agent-turn-prompt-size.test.ts",
         "test/kernel/agent-unfinished-turn.test.ts",

@@ -259,8 +259,25 @@ export class FakeHarness implements Harness {
     if (req.onLive && this.live) req.onLive(await this.live(req));
     const n = this.calls.length;
     const entry = this.takeHandler(req, n);
+    // An aborted request ends the turn even when the script never settles,
+    // so the `finally` seam reap runs on abort like a real harness whose
+    // child was signalled. The late script result is dropped by the caller.
+    const signal = req.signal;
+    let onAbort: (() => void) | undefined;
+    const aborted = signal
+      ? new Promise<TurnResult>((resolve) => {
+          const resolveCancelled = (): void =>
+            resolve(fakeTurnResult(req, { stop: { kind: "cancelled" } }));
+          if (signal.aborted) {
+            resolveCancelled();
+            return;
+          }
+          onAbort = resolveCancelled;
+          signal.addEventListener("abort", onAbort, { once: true });
+        })
+      : undefined;
     try {
-      const outcome = await entry.handler(req, {
+      const scripted = entry.handler(req, {
         n,
         writeOutcome: (value) => this.writeOutcome(req, value),
         streamUsage: (usage, model) => {
@@ -275,6 +292,9 @@ export class FakeHarness implements Harness {
           });
         },
       });
+      const outcome = aborted
+        ? await Promise.race([scripted, aborted])
+        : await scripted;
       const session = this.resolveSession(req, outcome);
       return {
         ...outcome,
@@ -283,6 +303,7 @@ export class FakeHarness implements Harness {
         session,
       };
     } finally {
+      if (onAbort) signal?.removeEventListener("abort", onAbort);
       await reapSeamStrays();
     }
   }
