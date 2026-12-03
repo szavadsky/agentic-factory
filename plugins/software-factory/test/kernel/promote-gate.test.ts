@@ -71,6 +71,10 @@ function fakeRepo(): TmpRepo {
     "plugins/software-factory/src/core/env.ts",
     fs.readFileSync(path.join(PACKAGE_ROOT, "src/core/env.ts"), "utf8"),
   );
+  repo.writeFile(
+    "plugins/software-factory/src/core/seam-marker.ts",
+    fs.readFileSync(path.join(PACKAGE_ROOT, "src/core/seam-marker.ts"), "utf8"),
+  );
   for (const rel of ["src/core/logger.ts", "src/core/logger-types.ts"]) {
     repo.writeFile(
       `plugins/software-factory/${rel}`,

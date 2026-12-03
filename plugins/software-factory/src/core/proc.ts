@@ -126,6 +126,7 @@ function processEnv(options: RunProcessOptions): Record<string, string> {
   return childEnv({
     allow: options.envAllowlist,
     set: { ...tmpEnv, ...options.env },
+    seam: options.seam,
   });
 }
 

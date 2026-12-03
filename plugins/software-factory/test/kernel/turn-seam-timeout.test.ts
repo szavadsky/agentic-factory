@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { hostOs } from "../../src/core/os/index.js";
+import { newSeamId } from "../../src/core/seam-marker.js";
 import {
   reapGateProcesses,
   reapSeamStrays,
@@ -17,7 +18,7 @@ import type {
 } from "../../src/harness/types.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { boundaryTarget } from "../../src/kernel/flow-context.js";
-import { waitDead } from "../helpers/process.js";
+import { seamEnv, waitDead } from "../helpers/process.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { runtimeFor } from "./agent-runtime-fixtures.js";
 
@@ -62,12 +63,14 @@ class TrackedTimeoutHarness implements Harness {
       `echo $! > ${quote(strayFile)}`,
       "wait",
     ].join("\n");
+    const seamId = newSeamId();
     const child = spawn("bash", ["-c", script], {
       cwd: req.cwd,
       detached: true,
       stdio: "ignore",
+      env: seamEnv(seamId),
     });
-    const release = trackSeamGroup(req.cwd, child.pid!);
+    const release = trackSeamGroup(req.cwd, child.pid!, seamId);
     const exited = new Promise<void>((resolve) => {
       child.on("close", () => resolve());
     });
@@ -82,7 +85,7 @@ class TrackedTimeoutHarness implements Harness {
       { once: true },
     );
     await exited;
-    await reapSeamStrays(req.cwd);
+    await reapSeamStrays();
     // A reap is not instantaneous (SIGTERM grace, then SIGKILL); the settle
     // hook must not race ahead of it.
     await new Promise<void>((resolve) => setTimeout(resolve, 500));

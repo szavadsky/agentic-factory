@@ -3,10 +3,8 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { hostOs } from "../../src/core/os/index.js";
-import {
-  reapGateProcesses,
-  trackSeamGroup,
-} from "../../src/core/seam-processes.js";
+import { newSeamId } from "../../src/core/seam-marker.js";
+import { reapGateProcesses } from "../../src/core/seam-processes.js";
 import { AcpxTranscriptParser } from "../../src/harness/acpx/transcript.js";
 import { runPromptProcess } from "../../src/harness/acpx/turn/process.js";
 import type { AcpxRuntime } from "../../src/harness/acpx/turn/types.js";
@@ -25,7 +23,12 @@ import type {
 import { OmpHarness } from "../../src/harness/omp/harness.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { boundaryTarget } from "../../src/kernel/flow-context.js";
-import { waitDead, waitForPid } from "../helpers/process.js";
+import {
+  seamEnv,
+  spawnLiveSeam,
+  waitDead,
+  waitForPid,
+} from "../helpers/process.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { runtimeFor } from "./agent-runtime-fixtures.js";
 
@@ -82,6 +85,7 @@ class NoReapHarness implements Harness {
       cwd: req.cwd,
       detached: true,
       stdio: "ignore",
+      env: seamEnv(newSeamId()),
     });
     child.unref();
     const strayPid = child.pid!;
@@ -159,14 +163,7 @@ describe("turn seam reap", () => {
     const planPath = path.join(runtime.store.goalDir, "plan.md");
     fs.writeFileSync(planPath, "# Plan\n", "utf8");
 
-    const live = spawn("sleep", ["10"], {
-      cwd: dir,
-      detached: true,
-      stdio: "ignore",
-    });
-    live.unref();
-    const livePid = live.pid!;
-    const releaseLive = trackSeamGroup(dir, livePid);
+    const { pid: livePid, release: releaseLive } = spawnLiveSeam(dir);
 
     let strayPid = 0;
     let settleSawDead = false;
@@ -176,6 +173,7 @@ describe("turn seam reap", () => {
         cwd: req.cwd,
         detached: true,
         stdio: "ignore",
+        env: seamEnv(newSeamId()),
       });
       child.unref();
       strayPid = child.pid!;
@@ -265,6 +263,7 @@ describe("turn seam reap", () => {
         cwd: req.cwd,
         detached: true,
         stdio: "ignore",
+        env: seamEnv(newSeamId()),
       });
       child.unref();
       strayPid = child.pid!;
@@ -294,14 +293,7 @@ describe("turn seam reap", () => {
   it("reaps an acpx prompt's detached sleep, sparing a live seam", async () => {
     const dir = makeTmp("turn-seam-acpx-");
     const strayFile = path.join(dir, "stray.pid");
-    const live = spawn("sleep", ["10"], {
-      cwd: dir,
-      detached: true,
-      stdio: "ignore",
-    });
-    live.unref();
-    const livePid = live.pid!;
-    const releaseLive = trackSeamGroup(dir, livePid);
+    const { pid: livePid, release: releaseLive } = spawnLiveSeam(dir);
     let strayPid: number | undefined;
     try {
       const runtime = acpxRuntime(dir);
@@ -425,14 +417,7 @@ describe("turn seam reap", () => {
       sessionDir: path.join(tmp, "sessions"),
       readyTimeoutMs: 5_000,
     });
-    const live = spawn("sleep", ["10"], {
-      cwd: dir,
-      detached: true,
-      stdio: "ignore",
-    });
-    live.unref();
-    const livePid = live.pid!;
-    const releaseLive = trackSeamGroup(dir, livePid);
+    const { pid: livePid, release: releaseLive } = spawnLiveSeam(dir);
     let strayPid: number | undefined;
     try {
       const result = await harness.turn({

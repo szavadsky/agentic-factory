@@ -7,6 +7,11 @@ export interface SlotRequest {
   slots: number;
   hostOs: Pick<Os, "isProcessAlive" | "processStartTime">;
   pid?: number;
+  /**
+   * When true, an existing slot holding the same claim (`pid startTime`)
+   * satisfies the request so workers of one invocation share one slot.
+   */
+  shareClaim?: boolean;
   /** Polled while waiting; true abandons the wait. */
   cancelled?: () => boolean;
   /** Called once, when every slot is held. */

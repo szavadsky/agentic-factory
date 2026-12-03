@@ -52,8 +52,8 @@ import { recordSlowFastMode } from "./slow-fast.js";
 import { createDrainController, type DrainController } from "./signals.js";
 import { createArtifactStore } from "./store-backend.js";
 import type { KernelRuntime, RepoConfig, SlowFastMode } from "./types.js";
-import { reapSeamStrays } from "../core/seam-processes.js";
-import { BaseFollowConflictError, taskTreesRoot } from "./worktree.js";
+import { reapLaunchProcesses } from "../core/seam-processes.js";
+import { BaseFollowConflictError } from "./worktree.js";
 import type { LaunchSetup, PreparedLaunch } from "./launch-setup-types.js";
 export type { PreparedLaunch } from "./launch-setup-types.js";
 
@@ -222,19 +222,20 @@ interface LaunchLock {
 
 /**
  * Backstop after a stale goal-lock takeover. The takeover itself reaped the
- * prior launch's ledgered groups; this covers strays it never ledgered, in
- * this goal's own dirs only — never the shared worktree root, where other
- * goals' live launches hold untracked groups the ancestry rule cannot spare.
+ * prior launch's ledgered groups; this covers strays it never ledgered by the
+ * dead launch's seam marker, wherever they sit. A lock from an older pin
+ * recorded no launch id, so only its ledger applies.
  */
 export async function reapTakeoverBackstop(
-  runtime: Pick<KernelRuntime, "paths">,
+  previousLaunchId: string | undefined,
 ): Promise<void> {
-  await reapSeamStrays(runtime.paths.goalCheckout);
-  await reapSeamStrays(taskTreesRoot(runtime));
+  if (previousLaunchId !== undefined) {
+    await reapLaunchProcesses(previousLaunchId);
+  }
 }
 
 /** The goal lock; a concurrent launch of the same goal is refused, never shared. */
-async function acquireLaunchLock(
+export async function acquireLaunchLock(
   opts: RunGoalOptions,
   setup: LaunchSetup,
 ): Promise<LaunchLock> {
@@ -250,7 +251,7 @@ async function acquireLaunchLock(
     );
   }
   if (lock.tookOver) {
-    await reapTakeoverBackstop(setup);
+    await reapTakeoverBackstop(lock.previousLaunchId);
   }
   return { signals, uninstall, lock };
 }

@@ -11,6 +11,8 @@ export interface ChildEnvOptions {
   set?: Record<string, string>;
   /** Parent environment; callers default to `process.env`, tests pass a fixture. */
   source?: NodeJS.ProcessEnv;
+  /** Seam id this child belongs to; sets the `FACTORY_SEAM` marker. */
+  seam?: string;
 }
 
 /** The result of one process run, bounded and timed by the runner. */
@@ -66,6 +68,8 @@ export interface RunProcessOptions {
   signal?: AbortSignal;
   /** Receives the child's pid once its process group exists; not on spawn failure. */
   onSpawn?: (pid: number) => void;
+  /** Seam id the child belongs to; marks its environment for reaping. */
+  seam?: string;
   /** Runs synchronously before timeout/abort signals the child's group. */
   onBeforeKill?: (pid: number) => void;
   /** Per-spawn sandbox wrapper; absent means unwrapped. */

@@ -10,22 +10,40 @@ import {
   launchLedgerPathForLock,
   setLaunchLedgerPath,
 } from "../../src/core/launch-ledger.js";
-import { reapTakeoverBackstop } from "../../src/kernel/launch-setup.js";
-import type { KernelRuntime } from "../../src/kernel/types.js";
+import {
+  acquireLaunchLock,
+  reapTakeoverBackstop,
+} from "../../src/kernel/launch-setup.js";
+import type { LaunchSetup } from "../../src/kernel/launch-setup-types.js";
+import type { RunGoalOptions } from "../../src/kernel/launch-types.js";
 import { killPids, waitDead, waitForPid } from "../helpers/process.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 const SRC = path.resolve(import.meta.dir, "../../src");
 
-function spawnSleepGroup(cwd?: string): number {
+function spawnSleepGroup(cwd?: string, marker?: string): number {
   const child = spawn("sleep", ["30"], {
     detached: true,
     stdio: "ignore",
     cwd,
+    ...(marker === undefined
+      ? {}
+      : { env: { ...process.env, FACTORY_SEAM: marker } }),
   });
   child.unref();
   if (child.pid === undefined) throw new Error("sleep did not spawn");
   return child.pid;
+}
+
+/** Waits until the host reports each pid's marker; exec can trail spawn. */
+async function waitForMarkers(pids: number[]): Promise<void> {
+  const deadline = Date.now() + 5_000;
+  while (Date.now() < deadline) {
+    const table = hostOs().processes();
+    if (pids.every((pid) => table.find((p) => p.pid === pid)?.seam)) return;
+    await Bun.sleep(10);
+  }
+  throw new Error("timed out waiting for seam markers");
 }
 
 function writeAtomic(target: string, raw: string): void {
@@ -169,27 +187,87 @@ describe("launch ledger reap", () => {
     expect(fs.existsSync(ledgerPath)).toBe(true);
   });
 
-  it("reaps takeover strays in the goal's own dirs but spares the shared worktree root", async () => {
-    const sharedRoot = path.join(root, "wt");
-    const goalCheckout = path.join(sharedRoot, "demo-checkout");
-    const taskTree = path.join(sharedRoot, "demo-tasks", "some-task");
-    const otherGoal = path.join(sharedRoot, "other-tasks", "some-task");
-    for (const dir of [goalCheckout, taskTree, otherGoal]) {
-      fs.mkdirSync(dir, { recursive: true });
+  it("sweeps the dead launch's marked processes outside any goal dir, sparing other launches and unmarked helpers", async () => {
+    const outside = path.join(root, "elsewhere");
+    const goalCheckout = path.join(root, "wt", "demo-checkout");
+    fs.mkdirSync(outside, { recursive: true });
+    fs.mkdirSync(goalCheckout, { recursive: true });
+
+    const deadMarked = spawnSleepGroup(outside, "dead-launch:s1");
+    const otherLaunch = spawnSleepGroup(outside, "other-launch:s1");
+    const unmarkedHelper = spawnSleepGroup(goalCheckout);
+    groups.push(deadMarked, otherLaunch, unmarkedHelper);
+    await waitForMarkers([deadMarked, otherLaunch]);
+
+    await reapTakeoverBackstop("dead-launch");
+
+    expect(await waitDead([deadMarked])).toEqual([]);
+    expect(hostOs().isProcessAlive(otherLaunch)).toBe(true);
+    expect(hostOs().isProcessAlive(unmarkedHelper)).toBe(true);
+  });
+
+  it("sweeps nothing when the dead lock recorded no launch id", async () => {
+    const marked = spawnSleepGroup(root, "dead-launch:s1");
+    groups.push(marked);
+    await waitForMarkers([marked]);
+
+    await reapTakeoverBackstop(undefined);
+
+    expect(hostOs().isProcessAlive(marked)).toBe(true);
+  });
+
+  it("kills a SIGKILLed launch's marked escapee outside the goal dirs through acquireLaunchLock", async () => {
+    const goal = "marked-takeover";
+    const goalRuntimeDir = path.join(root, "wt", ".factory-runtime");
+    const pidFile = path.join(root, "escapee.pid");
+    const outside = path.join(root, "outside");
+    fs.mkdirSync(outside, { recursive: true });
+    const lockUrl = pathToFileURL(path.join(SRC, "cli/lock.ts")).href;
+    const envUrl = pathToFileURL(path.join(SRC, "core/env.ts")).href;
+    const inner = `cd ${outside}; echo $$ > ${pidFile}; exec sleep 30`;
+    const script = `(async () => {
+      const { spawn } = await import("node:child_process");
+      const { acquireRunLock } = await import(${JSON.stringify(lockUrl)});
+      const { childEnv } = await import(${JSON.stringify(envUrl)});
+      const lock = acquireRunLock(${JSON.stringify(root)}, ${JSON.stringify(`goal-${goal}`)}, {
+        runtimeDir: ${JSON.stringify(goalRuntimeDir)},
+      });
+      if (!lock) process.exit(1);
+      const child = spawn("perl", ["-MPOSIX", "-e", "POSIX::setsid(); exec @ARGV", "sh", "-c", ${JSON.stringify(inner)}], {
+        env: childEnv({ seam: "turn-1" }),
+        stdio: "ignore",
+      });
+      child.unref();
+      setTimeout(() => {}, 30000);
+    })().catch((err) => { console.error(err); process.exit(1); });`;
+    const launch = Bun.spawn([process.execPath, "-e", script], {
+      stdin: "ignore",
+      stdout: "ignore",
+      stderr: "inherit",
+    });
+    try {
+      const escapee = await waitForPid(pidFile);
+      groups.push(escapee);
+      launch.kill("SIGKILL");
+      expect(await waitDead([launch.pid])).toEqual([]);
+      expect(hostOs().isProcessAlive(escapee)).toBe(true);
+
+      const lock = await acquireLaunchLock(
+        { goal } as RunGoalOptions,
+        {
+          target: { root },
+          paths: { worktreeRoot: path.join(root, "wt") },
+        } as LaunchSetup,
+      );
+      handles.push(lock.lock);
+      expect(lock.lock.tookOver).toBe(true);
+      expect(await waitDead([escapee])).toEqual([]);
+    } finally {
+      try {
+        launch.kill("SIGKILL");
+      } catch {
+        // Already gone.
+      }
     }
-    const paths = {
-      goalDir: path.join(root, "goals", "demo"),
-      goalCheckout,
-    } as KernelRuntime["paths"];
-
-    const checkoutPid = spawnSleepGroup(goalCheckout);
-    const taskPid = spawnSleepGroup(taskTree);
-    const sharedPid = spawnSleepGroup(otherGoal);
-    groups.push(checkoutPid, taskPid, sharedPid);
-
-    await reapTakeoverBackstop({ paths });
-
-    expect(await waitDead([checkoutPid, taskPid])).toEqual([]);
-    expect(hostOs().isProcessAlive(sharedPid)).toBe(true);
   });
 });

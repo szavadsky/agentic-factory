@@ -18,7 +18,6 @@ export {
   mergeScratchRoot,
   repoTaskWorktreePath,
   taskBranchName,
-  taskTreesRoot,
   taskWorktreesRoot,
 } from "./worktree/names.js";
 export { sweepWorktrees } from "./worktree/sweep.js";
