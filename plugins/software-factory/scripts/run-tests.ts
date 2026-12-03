@@ -21,6 +21,12 @@
  * FACTORY_RUN_CONDITIONS_PATH the run writes its worker count and suite there
  * for the kernel's runtime comparison.
  *
+ * Admission: a run that is not nested waits for one of the host's test slots
+ * (src/core/test-slots.ts) before it spawns bun, so concurrent runs from any
+ * process hold at most `slots` at once; a holder runs at most
+ * `floor(cpus / slots)` workers. A nested run (TEST_SLOT_HELD_ENV set by its
+ * outer test process) skips admission.
+ *
  * Extra argv forwards to `bun test`: a focused run names exact files.
  */
 import { spawn } from "node:child_process";
@@ -36,6 +42,13 @@ import {
 } from "../src/core/checks/junit.js";
 import { errorMessage } from "../src/core/text.js";
 import { hostOs } from "../src/core/os/index.js";
+import {
+  acquireTestSlot,
+  TEST_SLOT_HELD_ENV,
+  testSlotCount,
+  testSlotDir,
+  workersPerSlot,
+} from "../src/core/test-slots.js";
 import { GATE_CPUS_ENV } from "../src/kernel/gates-cpus.js";
 import type { GateRunConditions } from "../src/kernel/run-conditions-types.js";
 import { listTestFiles, loadSuites, suiteProblems } from "./test-suites.js";
@@ -50,12 +63,19 @@ function exportedWorkers(): number | undefined {
   return Number.isSafeInteger(workers) && workers > 0 ? workers : undefined;
 }
 
+const SLOTS = testSlotCount(process.env);
+
 /**
- * Parallel test workers. Follows the gate's exported CPU budget or the host
- * CPU count, but caps at 12: each worker holds a test repo in tmp, so more
- * workers than that exhausts small tmpfs.
+ * Parallel test workers. The cap is one slot's share of the cores, so a full
+ * pool never oversubscribes the host; the gate's exported CPU budget can lower
+ * it but never raise it. Also caps at 12: each worker holds a test repo in
+ * tmp, so more workers than that exhausts small tmpfs.
  */
-const WORKERS = Math.min(12, exportedWorkers() ?? os.cpus().length);
+const WORKERS = Math.min(
+  12,
+  workersPerSlot(os.cpus().length, SLOTS),
+  exportedWorkers() ?? Number.POSITIVE_INFINITY,
+);
 
 /**
  * The host runs several worktrees' gates at once, and spawn-heavy tests exceed
@@ -200,7 +220,6 @@ const runs: string[][] =
   forwarded.length > 0
     ? [[`--parallel=${WORKERS}`, ...forwarded]]
     : [[`--parallel=${WORKERS}`]];
-const started = performance.now();
 /** The bun test process group running now, if any. */
 let active: ReturnType<typeof spawn> | undefined;
 let interrupted: NodeJS.Signals | undefined;
@@ -211,6 +230,28 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
   });
 }
 
+const releaseSlot = process.env[TEST_SLOT_HELD_ENV]
+  ? undefined
+  : await acquireTestSlot({
+      dir: testSlotDir(process.env),
+      slots: SLOTS,
+      hostOs: hostOs(),
+      cancelled: () => interrupted !== undefined,
+      onWait: () =>
+        console.error(
+          `tests gate: waiting for one of ${SLOTS} host test slots`,
+        ),
+    });
+if (!process.env[TEST_SLOT_HELD_ENV]) {
+  if (releaseSlot === undefined) {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    process.exit(1);
+  }
+  // Every exit path, including process.exit, frees the slot.
+  process.on("exit", releaseSlot);
+}
+const started = performance.now();
+
 /**
  * The test process's environment. The report variable names this gate's
  * report; a test that spawns another runner must not overwrite it, so the
@@ -220,6 +261,7 @@ function testEnv(): Record<string, string | undefined> {
   const env = { ...process.env };
   delete env.FACTORY_JUNIT_PATH;
   delete env.FACTORY_FLAKE_PATH;
+  delete env[TEST_SLOT_HELD_ENV];
   return env;
 }
 

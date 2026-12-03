@@ -43,6 +43,12 @@ export interface Os {
   processes(): OsProcess[];
   /** True when the pid exists; `EPERM` counts as alive. */
   isProcessAlive(pid: number): boolean;
+  /**
+   * An opaque token for when the process started; equal tokens on one pid
+   * identify one process, so a reused pid never reads as its predecessor.
+   * Absent when the process is gone or the host will not say.
+   */
+  processStartTime(pid: number): string | undefined;
   /** True when the group has a member; `EPERM` counts as alive. */
   isGroupAlive(pgid: number): boolean;
   /** Best-effort signal to the group, falling back to its leader. */

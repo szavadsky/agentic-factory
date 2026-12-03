@@ -15,6 +15,13 @@ function statFields(stat: string): { ppid: number; pgid: number } | undefined {
   return { ppid, pgid };
 }
 
+/** Field 22 of `stat`: start time in clock ticks since boot. */
+function statStartTime(stat: string): string | undefined {
+  const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+  const start = fields[19];
+  return start !== undefined && /^\d+$/.test(start) ? start : undefined;
+}
+
 /** A process's working directory, without the kernel's deleted marker. */
 function processCwd(primitives: OsPrimitives, pid: number): string | undefined {
   try {
@@ -59,6 +66,13 @@ function linuxProcessTable(primitives: OsPrimitives): OsProcess[] {
 export function linuxOs(primitives: OsPrimitives): Os {
   return {
     processes: () => linuxProcessTable(primitives),
+    processStartTime: (pid) => {
+      try {
+        return statStartTime(primitives.readText(`/proc/${pid}/stat`));
+      } catch {
+        return undefined;
+      }
+    },
     ...signalApi(primitives),
     ...priorityApi(primitives),
     ...pathApi(),

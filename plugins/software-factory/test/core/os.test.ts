@@ -78,6 +78,21 @@ describe("Linux OS driver", () => {
     ]);
   });
 
+  it("reads the start time from field 22 of /proc stat and nothing when unreadable", () => {
+    const stat =
+      "42 (gate (x)) S 7 42 42 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 987654 0";
+    const os = linuxOs(
+      primitives({
+        readText: (file) => {
+          if (file === "/proc/42/stat") return stat;
+          throw errno("ENOENT");
+        },
+      }),
+    );
+    expect(os.processStartTime(42)).toBe("987654");
+    expect(os.processStartTime(43)).toBeUndefined();
+  });
+
   it("returns no processes when /proc itself cannot be read", () => {
     expect(linuxOs(primitives()).processes()).toEqual([]);
   });
@@ -319,5 +334,25 @@ describe("OS interface boundary", () => {
       });
     }
     expect(offenders).toEqual([]);
+  });
+});
+
+describe("macOS start time", () => {
+  it("reads lstart from ps and nothing for a missing process or a failing ps", () => {
+    const calls: string[][] = [];
+    const os = darwinOs(
+      primitives({
+        exec: (_exe, args) => {
+          calls.push([...args]);
+          if (args.at(-1) === "42") return "Thu Dec  3 10:00:01 2026\n";
+          if (args.at(-1) === "43") return "";
+          throw new Error("ps failed");
+        },
+      }),
+    );
+    expect(os.processStartTime(42)).toBe("Thu Dec  3 10:00:01 2026");
+    expect(os.processStartTime(43)).toBeUndefined();
+    expect(os.processStartTime(44)).toBeUndefined();
+    expect(calls[0]).toEqual(["-o", "lstart=", "-p", "42"]);
   });
 });

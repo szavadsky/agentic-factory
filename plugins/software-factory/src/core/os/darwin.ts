@@ -8,6 +8,7 @@ import type { Os, OsPrimitives, OsProcess } from "./types.js";
 
 const PS = "/bin/ps";
 const PS_ARGS = ["-axo", "pid=,ppid=,pgid="] as const;
+const PS_START_ARGS = ["-o", "lstart=", "-p"] as const;
 const LSOF = "/usr/sbin/lsof";
 const LSOF_ARGS = ["-a", "-d", "cwd", "-Fpn"] as const;
 
@@ -70,6 +71,16 @@ function darwinProcessTable(primitives: OsPrimitives): OsProcess[] {
 export function darwinOs(primitives: OsPrimitives): Os {
   return {
     processes: () => darwinProcessTable(primitives),
+    processStartTime: (pid) => {
+      try {
+        const start = primitives
+          .exec(PS, [...PS_START_ARGS, String(pid)])
+          .trim();
+        return start === "" ? undefined : start;
+      } catch {
+        return undefined;
+      }
+    },
     ...signalApi(primitives),
     ...priorityApi(primitives),
     ...pathApi(),
