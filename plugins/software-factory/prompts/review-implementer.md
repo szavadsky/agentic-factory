@@ -28,7 +28,7 @@ In a fix round, check each prior finding against the current diff or its reply: 
 
 - `approve`: no blocking defect; done-when met.
 - `changes`: actionable findings for the next round.
-- `reject`: the diff must not merge — a failing gate, a security defect, a broken dependent interface, or code to throw away.
+- `reject`: {% include 'reject-merge' %}
 - {% include 'no-manufactured-findings' -%}
   {%- endif %}
 
