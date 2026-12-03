@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { canonicalPath } from "../../src/core/fs.js";
+import { baselineScratchPath } from "../../src/kernel/baseline-reuse.js";
 import { Repo } from "../../src/core/git/repo.js";
 import {
   loadConfigs,
@@ -19,6 +20,8 @@ import {
   repoTaskWorktreePath,
   resetMergeScratch,
   sweepWorktrees,
+  testerScratchPath,
+  testerScratchRoot,
   taskWorktreesRoot,
 } from "../../src/kernel/worktree.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
@@ -226,6 +229,64 @@ describe("multi-repo task worktrees", () => {
       );
       await sweepWorktrees(runtime);
       expect(fs.existsSync(testerScratch)).toBe(false);
+    } finally {
+      for (const repo of projects) cleanupFlowRepo(repo);
+    }
+  }, 90_000);
+
+  it("sweeps every repo's tester and baseline scratch once the goal is over", async () => {
+    const { projects, goal } = makeWorkspace(2, [
+      { id: "noop", command: "true" },
+    ]);
+    try {
+      const runtime = await makeRepoSetRuntime(projects[0]!, goal);
+      for (const repo of projects)
+        repo.createBranch(runtime.paths.integrationBranch);
+      const testers = runtime.repoPaths.map((paths) =>
+        testerScratchPath(runtime, paths),
+      );
+      const baselines = runtime.repoPaths.map((paths) =>
+        baselineScratchPath(
+          runtime.configs,
+          paths.repoRoot,
+          runtime.paths.goalDir,
+          paths.goalCheckout,
+        ),
+      );
+      // The old layout: one flat tester worktree, not nested per repo.
+      const oldTester = testerScratchRoot(runtime);
+      expect(testers).not.toContain(oldTester);
+      const added = [
+        ...testers.map((dir, index) => [projects[index]!, dir] as const),
+        ...baselines.map((dir, index) => [projects[index]!, dir] as const),
+      ];
+      const addAll = (): void => {
+        for (const [repo, dir] of added)
+          repo.git(["worktree", "add", "--detach", dir, "HEAD"]);
+      };
+      addAll();
+
+      await sweepWorktrees(runtime);
+      for (const [, dir] of added) expect(fs.existsSync(dir)).toBe(true);
+
+      await runtime.store.records.append(
+        { iteration: 1, step: "architect", round: 1, actor: "agent" },
+        { outcome: typedOutcome({ summary: "goal met", decision: "done" }) },
+      );
+      const removed = await sweepWorktrees(runtime);
+      for (const [repo, dir] of added) {
+        expect(fs.existsSync(dir)).toBe(false);
+        expect(removed).toContain(canonicalPath(dir));
+        expect(
+          repo.git(["worktree", "list", "--porcelain"]).stdout,
+        ).not.toContain(`worktree ${canonicalPath(dir)}
+`);
+      }
+
+      // A pre-existing single scratch at the tester root goes too.
+      projects[0]!.git(["worktree", "add", "--detach", oldTester, "HEAD"]);
+      await sweepWorktrees(runtime);
+      expect(fs.existsSync(oldTester)).toBe(false);
     } finally {
       for (const repo of projects) cleanupFlowRepo(repo);
     }

@@ -12,7 +12,13 @@ import { reapGateProcesses } from "../gates.js";
 import type { GoalPaths, KernelRuntime, TaskStatus } from "../types.js";
 import { taskTreeSeam } from "./backend.js";
 import type { TaskTreeSeam } from "./types.js";
-import { goalName, mergeScratchPath, taskBranchPrefix } from "./names.js";
+import { baselineScratchPath } from "../baseline-reuse.js";
+import {
+  goalName,
+  mergeScratchPath,
+  taskBranchPrefix,
+  testerScratchRoot,
+} from "./names.js";
 
 /** Statuses whose worktree no longer carries work the factory needs. */
 const TERMINAL: ReadonlySet<TaskStatus> = new Set<TaskStatus>([
@@ -67,15 +73,73 @@ function isProtected(
   return wt === repoRoot || wt === goalCheckout;
 }
 
+/**
+ * One repo's disposable scratch, classified by location: exact worktree paths,
+ * directory roots whose every worktree is scratch, and, for the manifest repo
+ * only, detached worktrees named like the goal's scratch (the old layouts).
+ */
+type ScratchSet = {
+  paths: ReadonlySet<string>;
+  roots: readonly string[];
+  names: ReadonlySet<string>;
+};
+
+function isUnder(wt: string, root: string): boolean {
+  const rel = path.relative(root, wt);
+  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
+}
+
 function isScratch(
   entry: WorktreeEntry,
   wt: string,
-  scratch: string,
-  names: ReadonlySet<string>,
+  scratch: ScratchSet,
 ): boolean {
   return (
-    wt === scratch || (entry.detached === true && names.has(path.basename(wt)))
+    scratch.paths.has(wt) ||
+    scratch.roots.some((root) => isUnder(wt, root)) ||
+    (entry.detached === true && scratch.names.has(path.basename(wt)))
   );
+}
+
+/**
+ * The scratch one repo owns. The merge scratch belongs to the manifest repo
+ * alone; while the goal runs the baseline and tester worktrees are setup
+ * caches, and once it is over each repo's flat baseline and the tester tree
+ * (nested or the old single scratch) go.
+ */
+function scratchSetFor(
+  runtime: SweepRuntime,
+  index: number,
+  paths: GoalPaths,
+  state: SweepState,
+): ScratchSet {
+  const finished = state.goal !== "active";
+  const goal = goalName(runtime);
+  const owned = new Set<string>();
+  const names = new Set<string>();
+  const roots: string[] = [];
+  if (index === 0) {
+    owned.add(canonicalPath(mergeScratchPath(runtime)));
+    names.add(`${goal}-merge`);
+  }
+  if (finished) {
+    owned.add(
+      canonicalPath(
+        baselineScratchPath(
+          runtime.configs,
+          paths.repoRoot,
+          runtime.paths.goalDir,
+          paths.goalCheckout,
+        ),
+      ),
+    );
+    roots.push(canonicalPath(testerScratchRoot(runtime)));
+    if (index === 0) {
+      names.add(`${goal}-baseline`);
+      names.add(`${goal}-tester`);
+    }
+  }
+  return { paths: owned, roots, names };
 }
 
 function taskSlug(entry: WorktreeEntry, prefix: string): string | undefined {
@@ -93,25 +157,19 @@ async function pruneSweptWorktrees(repoRoot: string): Promise<void> {
   await git(repoRoot, ["worktree", "prune"], { allowFail: true });
 }
 
-/**
- * Sweeps one repo's merge, baseline and tester scratch. Only the manifest repo
- * owns them, so its caller passes the scratch path; the others pass "".
- * Returns the absolute paths removed.
- */
+/** Sweeps one repo's scratch set. Returns the absolute paths removed. */
 async function sweepScratch(
   repo: Repo,
   paths: GoalPaths,
-  scratch: string,
-  scratchNames: ReadonlySet<string>,
+  scratch: ScratchSet,
 ): Promise<string[]> {
-  if (scratch === "") return [];
   const root = canonicalPath(paths.repoRoot);
   const checkout = canonicalPath(paths.goalCheckout);
   const removed: string[] = [];
   for (const entry of await listWorktrees(paths.repoRoot)) {
     const resolved = canonicalPath(entry.path);
     if (isProtected(resolved, root, checkout)) continue;
-    if (!isScratch(entry, resolved, scratch, scratchNames)) continue;
+    if (!isScratch(entry, resolved, scratch)) continue;
     await removeWorktree(repo, paths.repoRoot, resolved);
     removed.push(resolved);
   }
@@ -128,8 +186,7 @@ async function sweepSingleRepo(
   paths: GoalPaths,
   state: SweepState,
   branchPrefix: string,
-  scratch: string,
-  scratchNames: ReadonlySet<string>,
+  scratch: ScratchSet,
 ): Promise<string[]> {
   const root = canonicalPath(paths.repoRoot);
   const checkout = canonicalPath(paths.goalCheckout);
@@ -138,7 +195,7 @@ async function sweepSingleRepo(
   for (const entry of await listWorktrees(paths.repoRoot)) {
     const resolved = canonicalPath(entry.path);
     if (isProtected(resolved, root, checkout)) continue;
-    if (scratch !== "" && isScratch(entry, resolved, scratch, scratchNames)) {
+    if (isScratch(entry, resolved, scratch)) {
       await removeWorktree(repo, paths.repoRoot, resolved);
       removed.push(resolved);
       continue;
@@ -165,8 +222,6 @@ async function sweepBackendWorktrees(
   runtime: SweepRuntime,
   state: SweepState,
   seam: TaskTreeSeam,
-  scratch: string,
-  scratchNames: ReadonlySet<string>,
 ): Promise<string[]> {
   const removed: string[] = [];
   for (const [index, paths] of runtime.repoPaths.entries()) {
@@ -175,8 +230,7 @@ async function sweepBackendWorktrees(
       ...(await sweepScratch(
         repo,
         paths,
-        index === 0 ? scratch : "",
-        scratchNames,
+        scratchSetFor(runtime, index, paths, state),
       )),
     );
   }
@@ -200,7 +254,7 @@ async function sweepBackendWorktrees(
 /**
  * Sweeps this goal's disposable worktrees wherever git has them registered, in
  * every repo of the project: task worktrees of merged, finished or cancelled
- * tasks and the manifest repo's merge, baseline and tester scratch. Parked and
+ * tasks and the manifest repo's scratch. Parked and
  * unmerged tasks keep theirs, as does a terminal task whose tree has
  * uncommitted work, and another goal's worktree is never ours to remove.
  * Returns the absolute paths removed.
@@ -211,32 +265,21 @@ export async function sweepWorktrees(runtime: SweepRuntime): Promise<string[]> {
     await runtime.store.listRecords(),
     runtime.configs.process.flows,
   );
-  // The baseline and tester worktrees are setup caches while the goal runs;
-  // a finished goal has no next run to speed up.
-  const scratchNames = new Set([`${goalName(runtime)}-merge`]);
-  if (state.goal !== "active") {
-    scratchNames.add(`${goalName(runtime)}-baseline`);
-    scratchNames.add(`${goalName(runtime)}-tester`);
-  }
-  const scratch = canonicalPath(mergeScratchPath(runtime));
   const seam = taskTreeSeam(runtime);
   if (seam) {
-    return sweepBackendWorktrees(runtime, state, seam, scratch, scratchNames);
+    return sweepBackendWorktrees(runtime, state, seam);
   }
   const branchPrefix = `refs/heads/${taskBranchPrefix(runtime)}`;
   const removed: string[] = [];
   for (const [index, paths] of runtime.repoPaths.entries()) {
     const repo = runtime.repos[index] ?? runtime.repo;
-    // Only the manifest repo owns the merge, baseline and tester scratch.
-    const scratchForRepo = index === 0 ? scratch : "";
     removed.push(
       ...(await sweepSingleRepo(
         repo,
         paths,
         state,
         branchPrefix,
-        scratchForRepo,
-        scratchNames,
+        scratchSetFor(runtime, index, paths, state),
       )),
     );
   }
