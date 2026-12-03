@@ -3,6 +3,8 @@
  */
 
 import { hostOs } from "./os/index.js";
+import { captureSeamTree } from "./seam-processes.js";
+import { appendLaunchLedger } from "./launch-ledger.js";
 
 const activeChildGroups = new Set<number>();
 
@@ -12,6 +14,7 @@ const activeChildGroups = new Set<number>();
 export function registerChildGroup(pid: number): void {
   if (pid > 0) {
     activeChildGroups.add(pid);
+    appendLaunchLedger(pid);
   }
 }
 
@@ -48,9 +51,20 @@ export async function terminateAllChildGroups(graceMs = 500): Promise<void> {
   const pids = Array.from(activeChildGroups);
   if (pids.length === 0) return;
 
-  // 1. Send SIGTERM to all child groups
+  const extra = new Set<number>();
+  for (const pid of pids) {
+    for (const group of captureSeamTree(pid)) {
+      if (!activeChildGroups.has(group)) extra.add(group);
+    }
+  }
+  const extraTargets = Array.from(extra);
+
+  // 1. Send SIGTERM to all child groups and any re-grouped descendants
   for (const pid of pids) {
     terminateChildGroup(pid, "SIGTERM");
+  }
+  for (const group of extraTargets) {
+    terminateChildGroup(group, "SIGTERM");
   }
 
   // 2. Wait up to graceMs
@@ -63,6 +77,11 @@ export async function terminateAllChildGroups(graceMs = 500): Promise<void> {
     if (activeChildGroups.has(pid)) {
       terminateChildGroup(pid, "SIGKILL");
       activeChildGroups.delete(pid);
+    }
+  }
+  for (const group of extraTargets) {
+    if (isChildGroupAlive(group)) {
+      terminateChildGroup(group, "SIGKILL");
     }
   }
 }

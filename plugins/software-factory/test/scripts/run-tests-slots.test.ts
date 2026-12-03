@@ -1,0 +1,272 @@
+import { describe, expect, it } from "bun:test";
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { hostOs } from "../../src/core/os/index.js";
+import { acquireTestSlot } from "../../src/core/test-slots.js";
+import { makeTmp } from "../helpers/tmp.js";
+
+const RUNNER = path.resolve(import.meta.dir, "../../scripts/run-tests.ts");
+
+/** A `bun` stand-in that logs start and end around a short sleep and passes. */
+function writeSleepShim(dir: string): void {
+  const shim = path.join(dir, "bun");
+  fs.writeFileSync(
+    shim,
+    `#!/bin/sh
+for arg in "$@"; do
+  case "$arg" in
+    --reporter-outfile=*) outfile="\${arg#--reporter-outfile=}" ;;
+  esac
+done
+printf '%s\\n' "$*" >> "$SHIM_ARGS"
+printf 'start\\n' >> "$SHIM_LOG"
+sleep 0.5
+printf 'end\\n' >> "$SHIM_LOG"
+printf '<?xml version="1.0"?>\\n<testsuites><testsuite name="a.test.ts" file="a.test.ts" tests="1" failures="0"><testcase name="ok" file="a.test.ts"/></testsuite></testsuites>\\n' > "$outfile"
+`,
+    { mode: 0o755 },
+  );
+}
+
+interface Env {
+  dir: string;
+  slotDir: string;
+  log: string;
+  args: string;
+}
+
+function setup(): Env {
+  const dir = makeTmp("run-tests-slots-");
+  writeSleepShim(dir);
+  return {
+    dir,
+    slotDir: path.join(dir, "slots"),
+    log: path.join(dir, "log"),
+    args: path.join(dir, "args"),
+  };
+}
+
+/** Admission runs: no inherited nesting marker, a private slot dir. */
+function runnerEnv(env: Env, extra: Record<string, string>): NodeJS.ProcessEnv {
+  const result = { ...process.env };
+  for (const name of [
+    "FACTORY_TEST_SLOT_HELD",
+    "FACTORY_GATE_CPUS",
+    "FACTORY_JUNIT_PATH",
+    "FACTORY_FLAKE_PATH",
+  ]) {
+    delete result[name];
+  }
+  return {
+    ...result,
+    PATH: `${env.dir}${path.delimiter}${process.env.PATH ?? ""}`,
+    FACTORY_TEST_SLOT_DIR: env.slotDir,
+    SHIM_LOG: env.log,
+    SHIM_ARGS: env.args,
+    ...extra,
+  };
+}
+
+function runner(env: Env, extra: Record<string, string>): Promise<number> {
+  return new Promise((resolve) => {
+    const child = spawn(process.execPath, [RUNNER, "a.test.ts"], {
+      cwd: env.dir,
+      env: runnerEnv(env, extra),
+      stdio: "ignore",
+    });
+    child.on("close", (code) => resolve(code ?? -1));
+  });
+}
+
+function peakConcurrency(log: string): { peak: number; ends: number } {
+  let live = 0;
+  let peak = 0;
+  let ends = 0;
+  for (const line of fs.readFileSync(log, "utf8").trim().split("\n")) {
+    live += line === "start" ? 1 : -1;
+    if (line === "end") ends++;
+    peak = Math.max(peak, live);
+  }
+  return { peak, ends };
+}
+
+describe("host test slots", () => {
+  it("lets at most `slots` concurrent runs hold bun at once and runs the rest after", async () => {
+    const env = setup();
+    const codes = await Promise.all(
+      [1, 2, 3, 4].map(() => runner(env, { FACTORY_TEST_SLOTS: "2" })),
+    );
+    expect(codes).toEqual([0, 0, 0, 0]);
+    expect(peakConcurrency(env.log)).toEqual({ peak: 2, ends: 4 });
+    expect(
+      fs.readdirSync(env.slotDir).filter((name) => name.startsWith("slot-")),
+    ).toEqual([]);
+  });
+
+  it("caps each holder at floor(cpus / slots) and lets the gate budget only lower it", async () => {
+    const env = setup();
+    const cores = os.cpus().length;
+    const expectedFor = (slots: number, gate?: number): number =>
+      Math.min(
+        12,
+        Math.max(1, Math.floor(cores / slots)),
+        gate ?? Number.POSITIVE_INFINITY,
+      );
+    const cases: Array<[string, string | undefined, number]> = [
+      ["2", undefined, expectedFor(2)],
+      ["4", "99", expectedFor(4)],
+      ["1", "1", 1],
+    ];
+    for (const [slots, gate, expected] of cases) {
+      fs.rmSync(env.args, { force: true });
+      const code = await runner(env, {
+        FACTORY_TEST_SLOTS: slots,
+        ...(gate ? { FACTORY_GATE_CPUS: gate } : {}),
+      });
+      expect(code).toBe(0);
+      expect(fs.readFileSync(env.args, "utf8")).toContain(
+        `--parallel=${expected}`,
+      );
+    }
+  });
+
+  it("skips admission when nested, even with every slot held", async () => {
+    const env = setup();
+    fs.mkdirSync(env.slotDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(env.slotDir, "slot-0"),
+      `${process.pid} ${hostOs().processStartTime(process.pid)}`,
+    );
+    const code = await runner(env, {
+      FACTORY_TEST_SLOTS: "1",
+      FACTORY_TEST_SLOT_HELD: "1",
+    });
+    expect(code).toBe(0);
+    expect(fs.existsSync(env.log)).toBe(true);
+  });
+
+  it("hands a SIGKILLed holder's slot to the next waiter", async () => {
+    const env = setup();
+    const holder = spawn(
+      process.execPath,
+      [
+        "-e",
+        `const { acquireTestSlot } = await import(${JSON.stringify(path.resolve(import.meta.dir, "../../src/core/test-slots.js"))});
+         const { hostOs } = await import(${JSON.stringify(path.resolve(import.meta.dir, "../../src/core/os/index.js"))});
+         await acquireTestSlot({ dir: ${JSON.stringify(env.slotDir)}, slots: 1, hostOs: hostOs() });
+         console.log("held");
+         setInterval(() => {}, 1000);`,
+      ],
+      { stdio: ["ignore", "pipe", "inherit"] },
+    );
+    await new Promise<void>((resolve) =>
+      holder.stdout.once("data", () => resolve()),
+    );
+    let waited = false;
+    const waiter = acquireTestSlot({
+      dir: env.slotDir,
+      slots: 1,
+      hostOs: hostOs(),
+      onWait: () => {
+        waited = true;
+        holder.kill("SIGKILL");
+      },
+    });
+    const release = await waiter;
+    expect(waited).toBe(true);
+    expect(release).toBeDefined();
+    release?.();
+  });
+
+  it("treats a claim whose pid now names another process as stale", async () => {
+    const env = setup();
+    fs.mkdirSync(env.slotDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(env.slotDir, "slot-0"),
+      `${process.pid} not-my-start-time`,
+    );
+    const release = await acquireTestSlot({
+      dir: env.slotDir,
+      slots: 1,
+      hostOs: hostOs(),
+    });
+    expect(release).toBeDefined();
+    release?.();
+  });
+
+  it("stops waiting when cancelled", async () => {
+    const env = setup();
+    const first = await acquireTestSlot({
+      dir: env.slotDir,
+      slots: 1,
+      hostOs: hostOs(),
+    });
+    let polls = 0;
+    const second = await acquireTestSlot({
+      dir: env.slotDir,
+      slots: 1,
+      hostOs: hostOs(),
+      cancelled: () => ++polls > 2,
+    });
+    expect(second).toBeUndefined();
+    first?.();
+  });
+
+  it("keeps a live holder whose start time contains spaces and evicts a mismatched one", async () => {
+    const env = setup();
+    fs.mkdirSync(env.slotDir, { recursive: true });
+    const spaced = "Thu Dec  3 10:00:01 2026";
+    const darwinLike = {
+      ...hostOs(),
+      processStartTime: () => spaced,
+    };
+    const claim = path.join(env.slotDir, "slot-0");
+    fs.writeFileSync(claim, `${process.pid} ${spaced}`);
+    let polls = 0;
+    const blocked = await acquireTestSlot({
+      dir: env.slotDir,
+      slots: 1,
+      hostOs: darwinLike,
+      cancelled: () => ++polls > 2,
+    });
+    expect(blocked).toBeUndefined();
+    expect(fs.readFileSync(claim, "utf8")).toBe(`${process.pid} ${spaced}`);
+
+    fs.writeFileSync(claim, `${process.pid} Fri Jan  1 00:00:00 2027`);
+    const release = await acquireTestSlot({
+      dir: env.slotDir,
+      slots: 1,
+      hostOs: darwinLike,
+    });
+    expect(release).toBeDefined();
+    release?.();
+  });
+
+  it("gives the tests bun none of the slot, junit or flake variables", async () => {
+    const env = setup();
+    fs.writeFileSync(
+      path.join(env.dir, "bun"),
+      [
+        "#!/bin/sh",
+        'for arg in "$@"; do',
+        '  case "$arg" in',
+        '    --reporter-outfile=*) outfile="${arg#--reporter-outfile=}" ;;',
+        "  esac",
+        "done",
+        'printf "%s|%s|%s\\n" "${FACTORY_TEST_SLOT_HELD-unset}" "${FACTORY_JUNIT_PATH-unset}" "${FACTORY_FLAKE_PATH-unset}" > "$SHIM_LOG"',
+        'printf \'<?xml version="1.0"?>\\n<testsuites><testsuite name="a.test.ts" file="a.test.ts" tests="1" failures="0"><testcase name="ok" file="a.test.ts"/></testsuite></testsuites>\\n\' > "$outfile"',
+        "",
+      ].join("\n"),
+      { mode: 0o755 },
+    );
+    const code = await runner(env, {
+      FACTORY_TEST_SLOT_HELD: "1",
+      FACTORY_JUNIT_PATH: path.join(env.dir, "junit.xml"),
+      FACTORY_FLAKE_PATH: path.join(env.dir, "flake.json"),
+    });
+    expect(code).toBe(0);
+    expect(fs.readFileSync(env.log, "utf8").trim()).toBe("unset|unset|unset");
+  });
+});

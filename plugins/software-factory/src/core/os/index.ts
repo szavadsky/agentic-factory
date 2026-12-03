@@ -5,6 +5,7 @@
 
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import nodeOs from "node:os";
 import { darwinOs } from "./darwin.js";
 import { linuxOs } from "./linux.js";
 import type { Os, OsPrimitives } from "./types.js";
@@ -19,6 +20,7 @@ const hostPrimitives: OsPrimitives = {
   readText: (path) => fs.readFileSync(path, "utf8"),
   readLink: (path) => fs.readlinkSync(path),
   listDir: (path) => fs.readdirSync(path),
+  setPriority: (niceness) => nodeOs.setPriority(0, niceness),
   exec: (executable, args) => {
     const result = spawnSync(executable, [...args], {
       encoding: "utf8",

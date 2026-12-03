@@ -1,10 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
+import path from "node:path";
+import { hostOs } from "../../src/core/os/index.js";
 import { isChildGroupAlive } from "../../src/core/shutdown.js";
-import {
-  promptGroupIsLive,
-  waitForPromptGroupExit,
-} from "../../src/harness/acpx/liveness.js";
+import { promptGroupIsLive } from "../../src/harness/acpx/liveness.js";
 import { AcpxTranscriptParser } from "../../src/harness/acpx/transcript.js";
 import { runPromptProcess } from "../../src/harness/acpx/turn/process.js";
 import type { AcpxRuntime } from "../../src/harness/acpx/turn/types.js";
@@ -50,16 +49,8 @@ async function promptChild(dir: string, script: string, name: string) {
   return runtime;
 }
 
-function killGroup(pid: number): void {
-  try {
-    process.kill(-pid, "SIGKILL");
-  } catch {
-    // The group already exited between the probe and the kill.
-  }
-}
-
 function lingeringGroupKeepsSessionLive(): void {
-  it("keeps a session live while a child in its prompt group still runs", async () => {
+  it("reaps a lingering child in its prompt group instead of keeping it live", async () => {
     const dir = makeTmp("acpx-live-");
     const name = "lingering";
     try {
@@ -68,23 +59,21 @@ function lingeringGroupKeepsSessionLive(): void {
         "(sleep 30 >/dev/null 2>&1 &); exit 0",
         name,
       );
-      const pid = runtime.activePids?.get(name);
-      if (pid === undefined) throw new Error("no prompt pid was recorded");
-      expect(isChildGroupAlive(pid)).toBe(true);
-      expect(promptGroupIsLive(runtime.activePids, sessionFor(dir, name))).toBe(
-        true,
-      );
-
-      killGroup(pid);
-      await waitForPromptGroupExit(
-        runtime.activePids,
-        sessionFor(dir, name),
-        5_000,
-      );
+      // The turn seam reaps the stray, so the session drops like an exited group.
+      expect(runtime.activePids?.has(name)).toBe(false);
       expect(promptGroupIsLive(runtime.activePids, sessionFor(dir, name))).toBe(
         false,
       );
-      expect(runtime.activePids?.has(name)).toBe(false);
+      const survivors = hostOs()
+        .processes()
+        .filter(
+          (proc) =>
+            proc.pid !== process.pid &&
+            proc.cwd !== undefined &&
+            (proc.cwd === path.resolve(dir) ||
+              proc.cwd.startsWith(`${path.resolve(dir)}${path.sep}`)),
+        );
+      expect(survivors).toEqual([]);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

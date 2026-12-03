@@ -1,6 +1,6 @@
 /** The Linux driver: the process table is the `/proc` filesystem. */
 
-import { pathApi, signalApi } from "./shared.js";
+import { pathApi, priorityApi, signalApi } from "./shared.js";
 import type { Os, OsPrimitives, OsProcess } from "./types.js";
 
 /** The kernel marks a working directory that no longer exists this way. */
@@ -13,6 +13,13 @@ function statFields(stat: string): { ppid: number; pgid: number } | undefined {
   const pgid = Number(fields[2]);
   if (!Number.isInteger(ppid) || !Number.isInteger(pgid)) return undefined;
   return { ppid, pgid };
+}
+
+/** Field 22 of `stat`: start time in clock ticks since boot. */
+function statStartTime(stat: string): string | undefined {
+  const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+  const start = fields[19];
+  return start !== undefined && /^\d+$/.test(start) ? start : undefined;
 }
 
 /** A process's working directory, without the kernel's deleted marker. */
@@ -59,7 +66,15 @@ function linuxProcessTable(primitives: OsPrimitives): OsProcess[] {
 export function linuxOs(primitives: OsPrimitives): Os {
   return {
     processes: () => linuxProcessTable(primitives),
+    processStartTime: (pid) => {
+      try {
+        return statStartTime(primitives.readText(`/proc/${pid}/stat`));
+      } catch {
+        return undefined;
+      }
+    },
     ...signalApi(primitives),
+    ...priorityApi(primitives),
     ...pathApi(),
     shell: (command) => ({ executable: "bash", args: ["-c", command] }),
   };

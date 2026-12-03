@@ -13,3 +13,9 @@ import fs from "node:fs";
 import os from "node:os";
 
 process.env.TMPDIR = fs.realpathSync(os.tmpdir());
+
+// A test process runs under a full run's slot (or a focused run that needs
+// none), so a runner it spawns is nested and skips host admission instead of
+// queueing behind its own parent. The runner strips this from the env it gives
+// tests, so the preload sets it again in each worker.
+process.env.FACTORY_TEST_SLOT_HELD = "1";
