@@ -1248,3 +1248,9 @@ Landing: factory/debloat (3ede769a) into factory-v3 clean. Gates: 3384 tests 0 f
 Run: pin 1a86ba1bff73, self-parallel.yaml. 2.9h. Residual round: all 10 architect-ordered tasks merged (timers-land restated ≥25s, frontmatter-lsp-ready, runner-shared-inputs, config-error-pins, saga-holdback-register-pin, dupes-extract-top, merge-short-repeats, sibling-explicit, lint-prompt-repeats) plus 2 dupes-pairs follow-ups (flow, kernel, rest). 3 cancels (error-message retired, xml2js retired, paraphrase retired→replaced). 10 open debt. Legs (38 agent turns): free-tier deepseek 9, sonnet 12, go-muse 6, hydrogen 4, opus 3, go-deepseek 2, ember 1, qwen 1.
 
 Landing: factory/debloat (07faada9) into factory-v3 clean. Gates: 3405 tests 0 fail (472s), typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: debloat i5 done-check.
+
+## 2026-12-03 — debloat i5: exit 3 (iteration-limit), landed 2, 0 pending / 0 parks
+
+Run: pin 97f5a2892975, self-parallel.yaml. 1.5h. Verification round: architect ran the M4 median-of-two protocol on HEAD (fast median 239.3s vs 293 target, orch 594.3 vs 675, state 743.5 vs 936; all 0-fail), accepted the 3 prompt-repeats rewordings with reasoning, collapsed 12 merged bullets, cancelled test-injectable-timers (continuation landed). Merged 2: test-lsp-frame-reader-shared (shared boot-aware LSP reader, last open debt) + kernel-sleep-timers-promises. 6 open debt. Legs (14 agent turns): free-deepseek 3, opus 3, sonnet 3, go-deepseek 2, hydrogen 1, go-muse 1, qwen 1.
+
+Landing: factory/debloat (587f659d) into factory-v3 clean. Gates: 3406 tests 0 fail (451s), typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: debloat i6 goal-met check.
