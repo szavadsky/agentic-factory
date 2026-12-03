@@ -184,6 +184,8 @@ export const PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
     prompt: "pm",
     variables: {
       iteration: "1-based iteration number of this launch",
+      pm_mode:
+        "which mode section this turn renders: derive, steer, stall, concerns, stall-concerns (a stall turn that also judges open concerns), or plan-check",
       multirepo_note:
         "the multirepo cwd note naming the backend and its short doc; empty on a one-repo project (renderer default)",
       epic: "the epic this PM derives for; empty for the top PM",

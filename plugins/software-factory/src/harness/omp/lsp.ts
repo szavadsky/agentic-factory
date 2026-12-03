@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { git } from "../../core/git/exec.js";
-import { writeTextAtomic } from "../../core/records/io.js";
+import { readText, writeTextAtomic } from "../../core/records/io.js";
 
 /**
  * Where a turn's cwd receives the artifact LSP config. Hidden and
@@ -27,7 +27,7 @@ async function ignoreInstalledConfig(cwd: string): Promise<void> {
   const entry = ".omp/.lsp.json";
   let content = "";
   try {
-    content = await fs.promises.readFile(file, "utf8");
+    content = await readText(file);
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
   }
@@ -61,10 +61,10 @@ export async function installLspConfig(
       `${path.join(cwd, ".omp/.lsp.json")} is tracked: the artifact LSP config would overwrite repository content; untrack it or move it aside`,
     );
   }
-  const content = await fs.promises.readFile(configPath, "utf8");
+  const content = await readText(configPath);
   await ignoreInstalledConfig(cwd);
   try {
-    if ((await fs.promises.readFile(target, "utf8")) === content) return target;
+    if ((await readText(target)) === content) return target;
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
   }

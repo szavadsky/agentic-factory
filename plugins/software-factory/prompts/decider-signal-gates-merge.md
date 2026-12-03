@@ -1,0 +1,1 @@
+- `gates` with `merge gates red after the gate fix …`: the merged result still fails a gate after its fix turn, so the branch cannot land on the head as it stands.

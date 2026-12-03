@@ -1,4 +1,15 @@
-/** Code lint: one helper defined in more than one source file. */
+/**
+ * Code lint: one helper defined in more than one source file.
+ *
+ * Test files join the body rule only: a copied body is a copy wherever it
+ * sits, but a test-local fixture name is local by design, and a src/test name
+ * match is coincidence rather than drift. The allowlist grandfathers
+ * pre-existing test copies; entries are only ever removed. To list the raw
+ * problems after fixing entries:
+ *   bun scripts/duplicate-helpers.ts <root>
+ * then drop the fixed entries from the allowlist. Never add a new violation
+ * to the allowlist: fix it in code.
+ */
 
 import fs from "node:fs";
 import path from "node:path";
@@ -11,6 +22,9 @@ const MIN_BODY_CHARS = 100;
 
 /** A script's entry point, not a helper: every executable names one `main`. */
 const ENTRY_POINTS: ReadonlySet<string> = new Set(["main"]);
+
+/** Pre-existing duplicates the gate grandfathers; a stale entry fails. */
+const ALLOWLIST_REL = "config/duplicate-helpers-allowlist.json";
 
 interface Helper {
   file: string;
@@ -98,6 +112,15 @@ function helpersIn(root: string, file: string): Helper[] {
   return helpers;
 }
 
+/** Every module-scope helper under `dirs`, in stable walk order. */
+function helpersInDirs(root: string, dirs: readonly string[]): Helper[] {
+  return dirs.flatMap((dir) =>
+    walkFiles(path.join(root, dir), (file) => file.endsWith(".ts")).flatMap(
+      (file) => helpersIn(root, file),
+    ),
+  );
+}
+
 /** One helper per file: a helper restated inside one file is a local choice. */
 function firstPerFile(group: readonly Helper[]): Helper[] {
   return [...new Map(group.map((item) => [item.file, item])).values()];
@@ -159,20 +182,49 @@ function nameProblems(
   return problems;
 }
 
+/** The allowlisted problem strings, or none when the root carries no list. */
+function loadAllowlistEntries(root: string): string[] {
+  const file = path.join(root, ALLOWLIST_REL);
+  if (!fs.existsSync(file)) return [];
+  return JSON.parse(fs.readFileSync(file, "utf8")) as string[];
+}
+
+/** Every duplicate the rules find, before the allowlist excuses any. */
+function rawDuplicateProblems(root: string): string[] {
+  const reported = new Set<string>();
+  const bodies = bodyProblems(
+    helpersInDirs(root, ["src", "scripts", "test"]),
+    reported,
+  );
+  const names = nameProblems(helpersInDirs(root, ["src", "scripts"]), reported);
+  return [...bodies, ...names];
+}
+
 /**
- * Reports a body copied into more than one file, and a name two files both
- * define even when the bodies differ. The name is the drift signal: a helper
- * that moved to a shared module cannot fork silently.
+ * Reports a body copied into more than one file, and a name two shipped files
+ * both define even when the bodies differ. The name is the drift signal: a
+ * helper that moved to a shared module cannot fork silently. Test files join
+ * the body rule only; pre-existing test copies the allowlist names pass, and
+ * an allowlist entry with no duplicate left fails so the list only shrinks.
  */
 export function duplicateHelperProblems(root: string): string[] {
-  const helpers = ["src", "scripts"].flatMap((dir) =>
-    walkFiles(path.join(root, dir), (file) => file.endsWith(".ts")).flatMap(
-      (file) => helpersIn(root, file),
-    ),
+  const fresh = rawDuplicateProblems(root);
+  const current = new Set(fresh);
+  const allowed = loadAllowlistEntries(root);
+  const problems = fresh.filter((problem) => !allowed.includes(problem));
+  for (const entry of [...allowed].sort()) {
+    if (!current.has(entry)) {
+      problems.push(
+        `code lint: stale entry in ${ALLOWLIST_REL}; remove it: ${entry}`,
+      );
+    }
+  }
+  return problems;
+}
+
+if (import.meta.main) {
+  const root = process.argv[2] ?? path.join(import.meta.dir, "..");
+  process.stdout.write(
+    `${JSON.stringify(rawDuplicateProblems(root).sort(), null, 2)}\n`,
   );
-  const reported = new Set<string>();
-  return [
-    ...bodyProblems(helpers, reported),
-    ...nameProblems(helpers, reported),
-  ];
 }

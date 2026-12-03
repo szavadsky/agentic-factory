@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { parseJsonLines } from "../../core/json.js";
 import path from "node:path";
 import type { ServedUsage, Usage } from "../types.js";
 import type {
@@ -119,14 +120,8 @@ function assistantMessages(file: string, sinceMs: number): any[] {
     return [];
   }
   const out: any[] = [];
-  for (const line of text.split("\n")) {
-    if (!line.trim()) continue;
-    let entry: any;
-    try {
-      entry = JSON.parse(line);
-    } catch {
-      continue;
-    }
+  for (const parsed of parseJsonLines(text)) {
+    const entry: any = parsed;
     if (entry?.type !== "message") continue;
     const message = entry.message;
     if (message?.role !== "assistant") continue;

@@ -16,87 +16,49 @@ import {
   outcome,
   pmScopeOf,
 } from "./e2e-helpers.js";
+import {
+  ALPHA_PLAN,
+  approver,
+  BETA_PLAN,
+  directionEpics,
+  epicTask,
+  expectPmScopes,
+  expectScopedTasks,
+  expectSteerIsolated,
+  GOAL_PLAN,
+  implementer,
+  iterationOf,
+  passOf,
+  passTrace,
+  readPack,
+  reviewOrder,
+  SAGA_PROCESS,
+  type SagaPassCtx,
+  STEER,
+  STEER_TEXT,
+  stepOf,
+  writeEpicSteer,
+} from "./saga-helpers.js";
 
-const GOAL_PLAN = `# Milestone 1
-
-## Architect register
-
-- epic \`alpha\` | architect \`subarchitect\` | plan \`epics/alpha.md\` | scope \`alpha.txt\` | opened i1 | active
-- epic \`beta\` | architect \`subarchitect\` | plan \`epics/beta.md\` | scope \`beta.txt\` | opened i1 | active
-`;
-
-const ALPHA_PLAN = `# Epic alpha
-
-## Milestone 1
-
-- \`alpha.build\` — create alpha.txt.
-  - done: alpha.txt exists.
-`;
-
-const BETA_PLAN = `# Epic beta
-
-## Milestone 1
-
-- \`beta.build\` — create beta.txt.
-  - done: beta.txt exists.
-`;
-
-function epicTask(slug: string, epic: string, file: string): string {
-  return [
-    "---",
-    `slug: ${slug}`,
-    `title: Create ${file}`,
-    "kind: development",
-    "flow: implement-review",
-    "deps: []",
-    `scope: [${file}]`,
-    `epic: ${epic}`,
-    "source: plan",
-    "---",
-    "",
-    `Create ${file}.`,
-    "",
-    `Done when: ${file} exists.`,
-    "",
-  ].join("\n");
+/** A PM turn scoped to one epic, or the goal-level top PM when absent. */
+function pmTurn(req: Parameters<FakeTurnHandler>[0], epic?: string): boolean {
+  if (stepOf(req) !== "pm") return false;
+  return epic
+    ? req.prompt.includes(`- epic: \`${epic}\``)
+    : !req.prompt.includes("- epic:");
 }
 
-function implementer(file: string): FakeTurnHandler {
-  return (req, ctx) => {
-    fs.writeFileSync(path.join(req.cwd!, file), `${file}\n`, "utf8");
-    ctx.writeOutcome(outcome({ summary: `${file} created` }));
-    return fakeTurnResult(req);
-  };
-}
-
-function approver(summary: string): FakeTurnHandler {
-  return (req, ctx) => {
-    ctx.writeOutcome(outcome({ summary, verdict: "approve" }));
-    return fakeTurnResult(req);
-  };
-}
-
-function iterationOf(req: Parameters<FakeTurnHandler>[0]): string {
-  return fakeTurnIdentity(req).record;
-}
-
-/** The saga pass a subarchitect turn runs, from its rendered turn block. */
-function passOf(req: Parameters<FakeTurnHandler>[0]): string {
-  const match = /- pass: `([^`]+)`/.exec(req.prompt);
-  return match?.[1] ?? "";
-}
-
-/** The plan a plan-review turn read, from its rendered turn block. */
-function reviewedPlan(req: Parameters<FakeTurnHandler>[0]): string {
-  const match = /- plan: `([^`]+)`/.exec(req.prompt);
-  return match?.[1] ?? "";
-}
-
-/** The pack a turn was pointed at, read from disk. */
-function readPack(req: Parameters<FakeTurnHandler>[0]): string {
-  const match = /- context pack: `([^`]+)`/.exec(req.prompt);
-  if (!match?.[1]) throw new Error("turn prompt names no context pack");
-  return fs.readFileSync(match[1], "utf8");
+function epicTurn(
+  req: Parameters<FakeTurnHandler>[0],
+  iteration: string,
+  epic: string,
+  pass: "report" | "direction",
+): boolean {
+  return (
+    iterationOf(req).includes(iteration) &&
+    req.prompt.includes(`- epic: \`${epic}\``) &&
+    passOf(req) === pass
+  );
 }
 
 /** Both epics' task implement/approve turns. */
@@ -124,28 +86,6 @@ function scriptSagaTasks(ctx: {
       fakeTurnIdentity(req).slug === "beta.build" &&
       fakeTurnIdentity(req).step === "review",
   });
-}
-
-/** The two-epic goal the pass-order test drives through first, middle and done. */
-interface SagaPassCtx {
-  goal: ReturnType<typeof makeGoal>;
-  planPath: string;
-  alphaPlan: string;
-  betaPlan: string;
-  harness: FakeHarness;
-}
-
-function epicTurn(
-  req: Parameters<FakeTurnHandler>[0],
-  iteration: string,
-  epic: string,
-  pass: "report" | "direction",
-): boolean {
-  return (
-    iterationOf(req).includes(iteration) &&
-    req.prompt.includes(`- epic: \`${epic}\``) &&
-    passOf(req) === pass
-  );
 }
 
 /** Iteration 1: the top registers both epics; the direction pass plans them. */
@@ -192,6 +132,8 @@ function scriptPassDerivePms(ctx: SagaPassCtx): void {
         expect(pmScopeOf(req)).toBe(epic);
         expect(req.prompt).toContain(`epics/${epic}.md`);
         expect(req.prompt).not.toContain("- goal:");
+        expect(req.prompt).toContain(`- epic: \`${epic}\``);
+        expect(req.prompt).not.toContain(STEER_TEXT);
         fs.mkdirSync(ctx.goal.tasksDir, { recursive: true });
         fs.writeFileSync(
           path.join(ctx.goal.tasksDir, `${slug}.md`),
@@ -202,32 +144,65 @@ function scriptPassDerivePms(ctx: SagaPassCtx): void {
         return fakeTurnResult(req);
       },
       {
-        when: (req) =>
-          pmScopeOf(req) === epic && iterationOf(req).includes("-i1-"),
+        when: (req) => pmTurn(req, epic) && iterationOf(req).includes("-i1-"),
       },
     );
   }
   ctx.harness.script(
     (req, turnedCtx) => {
       expect(pmScopeOf(req)).toBe("goal");
+      expect(req.prompt).toContain("- goal:");
+      expect(req.prompt).not.toContain("- epic `alpha`: ");
+      expect(req.prompt).not.toContain("- epic `beta`: ");
+      expect(req.prompt).not.toContain(STEER_TEXT);
+      expect(req.prompt).toContain("alpha.build");
+      expect(req.prompt).toContain("beta.build");
+      // The steer drops after the top PM turn, so alpha's PM routes it next.
+      writeEpicSteer(ctx.goal.goalDir, STEER, "alpha", STEER_TEXT);
       turnedCtx.writeOutcome(outcome({ summary: "no goal-level tasks" }));
       return fakeTurnResult(req);
     },
     {
-      when: (req) =>
-        pmScopeOf(req) === "goal" && iterationOf(req).includes("-i1-"),
+      when: (req) => pmTurn(req) && iterationOf(req).includes("-i1-"),
     },
   );
 }
 
-/** Iteration 2's bottom-up reports: alpha and beta report before the top turn. */
+/**
+ * The steer is alpha's: only alpha's PM routes it. Alpha's architect sees it in
+ * its own pack, answers it, and the answer lands in the outbox.
+ */
+function scriptSteerPm(ctx: SagaPassCtx): void {
+  ctx.harness.script(
+    (req, turnedCtx) => {
+      expect(req.prompt).toContain(`- epic: \`alpha\``);
+      expect(req.prompt).not.toContain("- goal:");
+      expect(req.prompt).toContain(STEER_TEXT);
+      turnedCtx.writeOutcome(
+        outcome({
+          summary: "alpha owns the steer",
+          steerRoutes: [{ steer: STEER, route: "architect" }],
+        }),
+      );
+      return fakeTurnResult(req);
+    },
+    { when: (req) => pmTurn(req, "alpha") && req.prompt.includes(STEER_TEXT) },
+  );
+}
+
+/** Iteration 2's bottom-up reports: alpha answers the steer, beta never sees it. */
 function scriptPassI2Reports(ctx: SagaPassCtx): void {
   ctx.harness.script(
     (req, turnedCtx) => {
       expect(passOf(req)).toBe("report");
       expect(readPack(req)).toContain("- `alpha`: open");
+      expect(readPack(req)).toContain(STEER);
       turnedCtx.writeOutcome(
-        outcome({ summary: "alpha reports complete", decision: "done" }),
+        outcome({
+          summary: "alpha holds its interface",
+          decision: "done",
+          steerAnswers: [{ steer: STEER, answer: "alpha will hold" }],
+        }),
       );
       return fakeTurnResult(req);
     },
@@ -237,6 +212,7 @@ function scriptPassI2Reports(ctx: SagaPassCtx): void {
     (req, turnedCtx) => {
       expect(passOf(req)).toBe("report");
       expect(readPack(req)).toContain("- `beta`: open");
+      expect(readPack(req)).not.toContain(STEER);
       turnedCtx.writeOutcome(
         outcome({
           summary: "beta reports one gap",
@@ -262,6 +238,7 @@ function scriptPassI2Architect(ctx: SagaPassCtx): void {
   ctx.harness.script(
     (req, turnedCtx) => {
       expect(readPack(req)).toContain("beta needs a goal-level decision");
+      expect(readPack(req)).not.toContain(STEER);
       fs.appendFileSync(
         ctx.planPath,
         "\n## Milestone 2\n- keep the cross-epic interface stable.\n",
@@ -300,6 +277,21 @@ function scriptPassI2Direction(ctx: SagaPassCtx): void {
     },
     { when: (req) => epicTurn(req, "-i2-", "beta", "direction") },
   );
+  // A direction turn for the unnamed epic is the regression the subset pins.
+  // Run it like a healthy consult so the trace assertions name that fault.
+  ctx.harness.script(
+    (req, turnedCtx) => {
+      fs.appendFileSync(ctx.alphaPlan, "\n## Milestone 2\n- hold.\n", "utf8");
+      turnedCtx.writeOutcome(
+        outcome({
+          summary: "alpha took an unnamed direction",
+          decision: "continue",
+        }),
+      );
+      return fakeTurnResult(req);
+    },
+    { when: (req) => epicTurn(req, "-i2-", "alpha", "direction") },
+  );
 }
 
 /**
@@ -310,16 +302,35 @@ function scriptPassMiddleIteration(ctx: SagaPassCtx): void {
   scriptPassI2Reports(ctx);
   scriptPassI2Architect(ctx);
   scriptPassI2Direction(ctx);
+  for (const epic of ["alpha", "beta"] as const) {
+    const summary = `${epic} has no new work`;
+    ctx.harness.script(
+      (req, turnedCtx) => {
+        expect(req.prompt).toContain(`- epic \`${epic}\`:`);
+        expect(req.prompt).not.toContain("- goal:");
+        expect(req.prompt).toContain(`- epic: \`${epic}\``);
+        expect(req.prompt).not.toContain(STEER_TEXT);
+        turnedCtx.writeOutcome(outcome({ summary }));
+        return fakeTurnResult(req);
+      },
+      {
+        when: (req) =>
+          pmTurn(req, epic) &&
+          iterationOf(req).includes("-i2-") &&
+          !req.prompt.includes(STEER_TEXT),
+      },
+    );
+  }
   ctx.harness.script(
     (req, turnedCtx) => {
+      expect(req.prompt).toContain("- goal:");
+      expect(req.prompt).not.toContain("- epic `alpha`: ");
+      expect(req.prompt).not.toContain("- epic `beta`: ");
+      expect(req.prompt).not.toContain(STEER_TEXT);
       turnedCtx.writeOutcome(outcome({ summary: "no new tasks" }));
       return fakeTurnResult(req);
     },
-    {
-      fallback: true,
-      when: (req) =>
-        pmScopeOf(req) !== undefined && iterationOf(req).includes("-i2-"),
-    },
+    { when: (req) => pmTurn(req) && iterationOf(req).includes("-i2-") },
   );
 }
 
@@ -349,45 +360,9 @@ function scriptPassDoneIteration(ctx: SagaPassCtx): void {
   );
 }
 
-/** The pass records of one iteration, in record order. */
-function passTrace(
-  records: Awaited<
-    ReturnType<ReturnType<typeof createFolderStore>["listRecords"]>
-  >,
-  iteration: number,
-): string[] {
-  return records
-    .filter(
-      (record) =>
-        record.iteration === iteration &&
-        (record.step === "plancheck" ||
-          record.step === "subarchitect" ||
-          record.step === "architect"),
-    )
-    .sort((a, b) => a.seq - b.seq)
-    .map((record) => {
-      if (record.step === "plancheck")
-        return `check:${record.architect ?? "goal"}`;
-      if (record.step === "subarchitect")
-        return `subarchitect:${record.architect}`;
-      return "top";
-    });
-}
-
-/** Plan reviews of one iteration, in the order they ran. */
-function reviewOrder(harness: FakeHarness, iteration: number): string[] {
-  return harness.calls
-    .filter(
-      (call) =>
-        fakeTurnIdentity(call).step === PLAN_REVIEW_STEP &&
-        fakeTurnIdentity(call).record.includes(`-i${iteration}-`),
-    )
-    .map((call) => path.basename(reviewedPlan(call)));
-}
-
 function registerSagaPassOrder(): void {
   it("records the saga passes in order across first, middle and done, consulting the chosen subset", async () => {
-    const goal = makeGoal();
+    const goal = makeGoal({ processYaml: SAGA_PROCESS });
     try {
       const ctx: SagaPassCtx = {
         goal,
@@ -398,6 +373,7 @@ function registerSagaPassOrder(): void {
       };
       scriptPassFirstIteration(ctx);
       scriptSagaTasks(ctx);
+      scriptSteerPm(ctx);
       scriptPassMiddleIteration(ctx);
       scriptPassDoneIteration(ctx);
 
@@ -437,6 +413,13 @@ function registerSagaPassOrder(): void {
       ]);
       // Epic plans review before the goal plan, after the direction pass.
       expect(reviewOrder(ctx.harness, 2)).toEqual(["beta.md", "plan.md"]);
+      // Only the named beta took the direction pass; alpha kept its plan.
+      expect(directionEpics(ctx.harness, 2)).toEqual(["beta"]);
+      // Each epic's own PM derived that epic's plan; the top filed none.
+      expectScopedTasks(goal);
+      await expectPmScopes(goal);
+      // The epic steer stayed with alpha's PM and architect.
+      expectSteerIsolated(ctx);
     } finally {
       cleanup(goal);
     }

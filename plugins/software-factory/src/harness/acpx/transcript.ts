@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { parseJsonLine, parseJsonLines } from "../../core/json.js";
 import { scrubSecrets } from "../details.js";
 import type { Usage } from "../types.js";
 import { zeroUsage } from "../usage.js";
@@ -236,14 +237,8 @@ export class AcpxTranscriptParser {
   }
 
   feedLine(line: string): void {
-    const trimmed = line.trim();
-    if (!trimmed) return;
-    let frame: unknown;
-    try {
-      frame = JSON.parse(trimmed);
-    } catch {
-      return;
-    }
+    const frame = parseJsonLine(line);
+    if (frame === undefined) return;
     this.feed(frame);
   }
 
@@ -360,13 +355,9 @@ export class AcpxTranscriptParser {
 /** Collects the error frames from one acpx process's stdout. */
 export function acpxErrors(stdout: string): AcpxError[] {
   const errors: AcpxError[] = [];
-  for (const line of stdout.split("\n")) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    try {
-      const frame = JSON.parse(trimmed);
-      if (frame?.error) errors.push(frame.error as AcpxError);
-    } catch {}
+  for (const frame of parseJsonLines(stdout)) {
+    const error = (frame as { error?: unknown } | null | undefined)?.error;
+    if (error) errors.push(error as AcpxError);
   }
   return errors;
 }

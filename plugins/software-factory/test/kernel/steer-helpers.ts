@@ -66,12 +66,7 @@ export function implementer(
   };
 }
 
-export function approver(summary: string): FakeTurnHandler {
-  return (req, ctx) => {
-    ctx.writeOutcome(outcome({ summary, verdict: "approve" }));
-    return fakeTurnResult(req);
-  };
-}
+export { approver } from "./saga-helpers.js";
 
 export function outboxOf(runtime: KernelRuntime, steer: string): string {
   return fs.readFileSync(

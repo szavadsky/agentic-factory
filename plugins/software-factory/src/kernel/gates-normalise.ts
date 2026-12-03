@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { escapeRegExp } from "../core/text.js";
+import { escapeRegExp, errorMessage } from "../core/text.js";
 import type { CheckResult } from "../core/checks/types.js";
 import type { ParsedCase, ParsedJunit } from "../core/checks/junit.js";
 import {
@@ -320,9 +320,7 @@ export function readGateFlakes(file: string): string[] {
     }>;
     return records.map((record) => `${record.file} > ${record.test}`);
   } catch (error) {
-    throw new Error(
-      `flake record unreadable: ${error instanceof Error ? error.message : String(error)}`,
-    );
+    throw new Error(`flake record unreadable: ${errorMessage(error)}`);
   } finally {
     fs.rmSync(file, { force: true });
   }
@@ -339,7 +337,7 @@ function readGateReport(
     return { text };
   } catch (error) {
     return {
-      error: `${label} report unreadable: ${error instanceof Error ? error.message : String(error)}`,
+      error: `${label} report unreadable: ${errorMessage(error)}`,
     };
   } finally {
     fs.rmSync(file, { force: true });

@@ -11,7 +11,9 @@ const readline = require("node:readline");
 if (process.env.FAKE_OMP_PID_FILE) fs.writeFileSync(process.env.FAKE_OMP_PID_FILE, String(process.pid));
 process.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1 }) + "\\n");
 let stats = { tokens: { input: 0, output: 0 }, cost: 0 };
-readline.createInterface({ input: process.stdin }).on("line", (line) => {
+const rl = readline.createInterface({ input: process.stdin });
+rl.on("close", () => process.exit(0));
+rl.on("line", (line) => {
   let frame;
   try { frame = JSON.parse(line); } catch { return; }
   if (frame.type === "prompt") {
@@ -44,6 +46,45 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
     else respond();
   }
 });
+`;
+
+/**
+ * A fake omp that answers one prompt but ignores stdin close: the only fake
+ * that keeps the old stubborn shape, pinning the 2s close grace below.
+ */
+const STUBBORN_OMP = `#!/usr/bin/env bun
+const fs = require("node:fs");
+const readline = require("node:readline");
+if (process.env.FAKE_OMP_PID_FILE) fs.writeFileSync(process.env.FAKE_OMP_PID_FILE, String(process.pid));
+process.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1 }) + "\\n");
+let prompted = false;
+readline.createInterface({ input: process.stdin }).on("line", (line) => {
+  let frame;
+  try { frame = JSON.parse(line); } catch { return; }
+  if (frame.type === "prompt") {
+    prompted = true;
+    process.stdout.write(JSON.stringify({
+      type: "message_end",
+      message: { role: "assistant", usage: { input: 10, output: 5 }, stopReason: "stop" }
+    }) + "\\n");
+    process.stdout.write(JSON.stringify({
+      type: "prompt_result", id: frame.id, agentInvoked: true,
+      status: "completed", sessionSettled: true,
+    }) + "\\n");
+  } else {
+    const data = frame.type === "get_last_assistant_text"
+      ? { text: "done" }
+      : frame.type === "get_session_stats"
+        ? (prompted
+          ? { tokens: { input: 10, output: 5 }, cost: 0 }
+          : { tokens: { input: 0, output: 0 }, cost: 0 })
+        : { tokens: { input: 0, output: 0 }, cost: 0 };
+    process.stdout.write(JSON.stringify({
+      id: frame.id, type: "response", command: frame.type, success: true, data,
+    }) + "\\n");
+  }
+});
+// No stdin-close handler: close() waits the full grace before SIGTERM.
 setInterval(() => {}, 1000);
 `;
 
@@ -94,6 +135,7 @@ describe("OmpHarness fake process", () => {
   ompHarnessFakeProcessPart3();
   ompHarnessFakeProcessPart4();
   ompHarnessFakeProcessPart5();
+  ompHarnessFakeProcessPart6();
 });
 
 function ompHarnessFakeProcessPart1() {
@@ -241,6 +283,43 @@ function ompHarnessFakeProcessPart5() {
     } finally {
       delete process.env.FAKE_OMP_PID_FILE;
       cleanup();
+    }
+  }, 20_000);
+}
+
+function ompHarnessFakeProcessPart6() {
+  it("a stubborn process eats the 2s close grace before SIGTERM reaps it", async () => {
+    const tmp = makeTmp("omp-stubborn-");
+    const binary = path.join(tmp, "fake-omp.js");
+    fs.writeFileSync(binary, STUBBORN_OMP, { mode: 0o755 });
+    const harness = new OmpHarness({
+      retention: "short",
+      binary,
+      sessionDir: path.join(tmp, "sessions"),
+      envAllowlist: ["FAKE_OMP_PID_FILE"],
+      readyTimeoutMs: 5_000,
+    });
+    const pidFile = path.join(tmp, "child.pid");
+    process.env.FAKE_OMP_PID_FILE = pidFile;
+    try {
+      const started = Date.now();
+      const result = await harness.turn({
+        model: { id: "local-host/lamp-mini-free" },
+        cwd: os.tmpdir(),
+        prompt: "quick",
+        timeouts: { idleMs: 0, wallMs: 60_000 },
+      });
+      const elapsed = Date.now() - started;
+      expect(result.stop).toEqual({ kind: "done" });
+      // The close grace in finish.ts is 2s: stdin EOF is ignored, so the
+      // turn waits the full grace before SIGTERM reaps the child.
+      expect(elapsed).toBeGreaterThanOrEqual(2_000);
+      expect(elapsed).toBeLessThan(15_000);
+      const pid = Number.parseInt(fs.readFileSync(pidFile, "utf8").trim(), 10);
+      expectDead(pid);
+    } finally {
+      delete process.env.FAKE_OMP_PID_FILE;
+      fs.rmSync(tmp, { recursive: true, force: true });
     }
   }, 20_000);
 }

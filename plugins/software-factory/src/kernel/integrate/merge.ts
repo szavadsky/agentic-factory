@@ -16,10 +16,6 @@ import type {
 } from "../types.js";
 import { removeMergeScratches, repoFor } from "../worktree.js";
 
-export function causeOf(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
-
 /**
  * Moves a repo's stable goal checkout to a landed commit. A repo without a
  * goal checkout yet (a sibling the launch has not materialized) has nothing

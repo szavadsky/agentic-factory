@@ -11,7 +11,7 @@
 - gate commands:
   {{gate_commands}}
 - prior findings: `{{prior_findings}}` — the last acceptance's numbered findings; empty before the first acceptance
-- fix dispositions: `{{fix_dispositions}}` — round 1 carries the cleanliness revision turn's summary/replies and is otherwise empty; each prior finding is judged on its change or reply
+- fix dispositions: `{{fix_dispositions}}` — {% include 'fix-dispositions-round-one' %}; each prior finding is judged on its change or reply
   {%- if upscope_ask != '' %}
 - standalone upscope: {{upscope_ask}}
   {%- endif %}

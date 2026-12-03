@@ -5,6 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { runProcess } from "../core/proc.js";
+import { errorMessage } from "../core/text.js";
 import { withGateLoad } from "./gate-load.js";
 import { reapStrayGroups, trackGateGroup } from "./gate-processes.js";
 import { GATE_OUTPUT_CAP } from "./gates-normalise.js";
@@ -43,7 +44,7 @@ function gateEnvDirs(
       fs.mkdirSync(absolute, { recursive: true });
     } catch (error) {
       throw new Error(
-        `cannot create env dir ${name}="${dir}": ${error instanceof Error ? error.message : String(error)}`,
+        `cannot create env dir ${name}="${dir}": ${errorMessage(error)}`,
       );
     }
     dirs[name] = absolute;
@@ -72,7 +73,7 @@ export function runGateCommand(
       return {
         code: 126,
         stdout: "",
-        stderr: error instanceof Error ? error.message : String(error),
+        stderr: errorMessage(error),
         timedOut: false,
         aborted: false,
         durationMs: 0,

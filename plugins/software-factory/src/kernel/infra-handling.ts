@@ -7,7 +7,6 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import yaml from "yaml";
 import { z } from "zod";
 import type { CheckResult } from "../core/checks/types.js";
 import { recordedConcernId } from "../core/concerns.js";
@@ -16,6 +15,7 @@ import { KeyedMutex } from "../core/mutex.js";
 import { writeYamlAtomic } from "../core/records/io.js";
 import { makeCause } from "./cause.js";
 import { loadConfigs, repoTarget, toLimits } from "./config.js";
+import { parseRecord } from "./findings.js";
 import { latchFailedTier, resolveTurn } from "./flow-context.js";
 import type { TurnTarget } from "./flow-types.js";
 import { isInfraCheck, newGateFailures, runGates } from "./gates.js";
@@ -94,19 +94,18 @@ export async function loadInfraHandling(
   recordsDir: string,
 ): Promise<InfraHandlingState> {
   const file = infraHandlingPath(recordsDir);
-  let raw: unknown;
+  let text: string;
   try {
-    raw = yaml.parse(fs.readFileSync(file, "utf8"));
+    text = fs.readFileSync(file, "utf8");
   } catch (err) {
     if (isENOENT(err)) return emptyState();
     throw new InfraHandlingError(`${file}: ${(err as Error).message}`);
   }
-  const parsed = stateSchema.safeParse(raw ?? {});
-  if (!parsed.success) {
-    const issues = parsed.error.issues
-      .map((issue) => `${issue.path.join(".") || "(root)"}: ${issue.message}`)
-      .join("; ");
-    throw new InfraHandlingError(`${file}: ${issues}`);
+  const parsed = parseRecord(text, stateSchema, { empty: {} });
+  if (!parsed.ok) {
+    const detail =
+      parsed.kind === "yaml" ? parsed.message : parsed.findings.join("; ");
+    throw new InfraHandlingError(`${file}: ${detail}`);
   }
   return {
     incidents: parsed.data.incidents,

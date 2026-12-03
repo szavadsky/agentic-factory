@@ -12,6 +12,7 @@ import {
   repoConfigSchema,
   resolveGoalPaths,
   resolveGoalRepos,
+  resolveLaunchTarget,
   resolveRepoManifest,
 } from "../../src/kernel/config.js";
 import { repoInstances } from "../../src/kernel/launch-setup.js";
@@ -125,13 +126,36 @@ describe("repo manifest", () => {
     ).toThrow(/groups/);
   });
 
-  it("refuses malformed XML with the file named", () => {
+  it("refuses malformed XML with a parse finding naming the file", () => {
     const { repoDir } = workspace(
       `<manifest><project name="app" path="app"></manifest>`,
     );
-    expect(() =>
-      resolveRepoManifest(path.join(repoDir, "repos.xml"), repoDir),
-    ).toThrow(/repos\.xml/);
+    const manifestFile = path.join(repoDir, "repos.xml");
+    let caught: unknown;
+    try {
+      resolveRepoManifest(manifestFile, repoDir);
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(ConfigError);
+    expect((caught as ConfigError).findings).toHaveLength(1);
+    expect((caught as ConfigError).findings).toContainEqual(
+      expect.objectContaining({
+        file: path.resolve(manifestFile),
+        key: "(xml)",
+      }),
+    );
+  });
+
+  it("falls back to repo kind when a git launch repo's manifest is malformed", () => {
+    const { repoDir } = workspace(
+      `<manifest><project name="app" path="app"></manifest>`,
+    );
+    fs.mkdirSync(path.join(repoDir, ".git"));
+    expect(resolveLaunchTarget(repoDir)).toMatchObject({
+      kind: "repo",
+      root: path.resolve(repoDir),
+    });
   });
 
   it("refuses a layout the repo config names but the tree lacks", () => {

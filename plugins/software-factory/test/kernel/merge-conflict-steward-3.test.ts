@@ -15,6 +15,12 @@ import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { implementerTurn } from "./e2e-helpers.js";
 import { task } from "./helpers.js";
 import {
+  landIntegrationChange,
+  scriptConflict,
+  scriptResolveLeavesConflict,
+  stewardAliases,
+} from "./merge-conflict-steward-helpers.js";
+import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
@@ -26,61 +32,6 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { noBound } from "../helpers/consult-bound.js";
-
-function scriptConflict(harness: FakeHarness): void {
-  harness.script((req, ctx) => {
-    fs.writeFileSync(path.join(req.cwd!, "conflict.txt"), "task\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "task side" }));
-    return fakeTurnResult(req);
-  });
-  harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
-    return fakeTurnResult(req);
-  });
-}
-
-/**
- * Another task's merge lands on the integration branch before this task starts,
- * so the task branch's squash has a conflicting file when the queue reaches it.
- */
-function landIntegrationChange(repo: TmpRepo, checkout: string): void {
-  fs.writeFileSync(
-    path.join(checkout, "conflict.txt"),
-    "integration\n",
-    "utf8",
-  );
-  repo.git(["add", "conflict.txt"], { cwd: checkout });
-  repo.git(["commit", "-m", "concurrent integration change"], {
-    cwd: checkout,
-  });
-}
-
-/**
- * A resolve turn that reports done but leaves the conflict markers in place.
- * The flow parks the branch with the conflict and the wave-end steward owns it:
- * the fallback for a resolution the in-flow turn could not settle.
- */
-function scriptResolveLeavesConflict(harness: FakeHarness): void {
-  harness.script(
-    (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "resolve left the conflict" }));
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ step: "resolve" }), fallback: true },
-  );
-}
-
-const stewardAliases = {
-  architect: { harness: "fake", model: "fake-architect" },
-  pm: { harness: "fake", model: "fake-pm" },
-  implementer: { harness: "fake", model: "fake-impl" },
-  reviewer: { harness: "fake", model: "fake-review" },
-  steward: { harness: "fake", model: "fake-steward" },
-  "plan-checker": { harness: "fake", model: "fake-check" },
-  intent: { harness: "fake", model: "fake-intent" },
-  "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
-  "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
-};
 
 /** A review turn that approves whatever it reads. */
 const approveTurn: FakeTurnHandler = (req, ctx) => {

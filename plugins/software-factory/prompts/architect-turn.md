@@ -8,7 +8,6 @@ Every turn, in this order.
 - Check test runtimes in the pack against goal start; plan work to reduce test time while keeping tests on their merits.
 - Truly blocked, or does continuing make sense? Among non-blocked items: what is incomplete, and what must be redone? Name it in the plan.
 - Reuse this evaluation context for planning below.
-- Output: the reasons to continue and the next thing worth dispatching.
 
 ### 2. Relaunch debt review
 

@@ -28,7 +28,9 @@ const message = (provider, id, usage) => JSON.stringify({
 });
 const write = (frame) => process.stdout.write(JSON.stringify(frame) + "\\n");
 write({ type: "ready", protocolVersion: 1 });
-readline.createInterface({ input: process.stdin }).on("line", (line) => {
+const rl = readline.createInterface({ input: process.stdin });
+rl.on("close", () => process.exit(0));
+rl.on("line", (line) => {
   let frame;
   try { frame = JSON.parse(line); } catch { return; }
   const respond = (data) => write({
@@ -64,7 +66,6 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
     respond({});
   }
 });
-setInterval(() => {}, 1000);
 `;
 
 async function turn(

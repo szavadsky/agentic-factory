@@ -1,67 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { derive, openDebts } from "../../src/kernel/derive.js";
-import type { StepRecord } from "../../src/kernel/types.js";
-import { rec, script, task, cause, causeText } from "./helpers.js";
-import type { Cause } from "../../src/kernel/types.js";
-
-const doneCheck = (seq: number): StepRecord =>
-  script(seq, {
-    step: "checks",
-    ok: true,
-    checks: [],
-    startedAt: new Date(seq).toISOString(),
-  });
-
-const redCheck = (seq: number): StepRecord =>
-  script(seq, {
-    step: "checks",
-    ok: false,
-    checks: [
-      {
-        name: "unit",
-        ok: false,
-        summary: "exit 1",
-        output: "boom",
-        fingerprint: "x",
-      },
-    ],
-  });
-
-const review = (
-  seq: number,
-  verdict: "approve" | "changes" | "reject",
-  round = 1,
-): StepRecord =>
-  rec(seq, {
-    step: "review",
-    round,
-    startedAt: new Date(seq).toISOString(),
-    outcome: {
-      status: "done",
-      summary: `review r${round}`,
-      concerns: [],
-      forward: [],
-      verdict,
-    },
-  });
-
-const implement = (
-  seq: number,
-  round = 1,
-  patch: Partial<StepRecord> = {},
-): StepRecord =>
-  rec(seq, {
-    step: "implement",
-    round,
-    startedAt: new Date(seq).toISOString(),
-    outcome: {
-      status: "done",
-      summary: "implemented",
-      concerns: [],
-      forward: [],
-    },
-    ...patch,
-  });
+import type { Cause, StepRecord } from "../../src/kernel/types.js";
+import { doneCheck, implement, redCheck, review } from "./derive-builders.js";
+import { cause, causeText, rec, script, task } from "./helpers.js";
 
 function registerDerivePart1(): void {
   it("orders readiness by dependencies, not by file position", () => {

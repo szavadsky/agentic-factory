@@ -3,9 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import type { AcpxConfig } from "../../src/harness/acpx/config.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
+import { request } from "./acpx-request.js";
 import { createAcpxStub } from "./acpx-stub.js";
-
-const TIMEOUTS = { idleMs: 10_000, wallMs: 30_000 };
 
 const AGENT_A_ACPX: AcpxConfig = {
   agent: "agent-a",
@@ -21,20 +20,6 @@ const AGENT_B_ACPX: AcpxConfig = {
   },
   usage: { cache: true },
 };
-
-function request(
-  cwd: string,
-  prompt: string,
-  extra: Record<string, unknown> = {},
-) {
-  return {
-    model: { id: "fake-host/lamp-mini-free" },
-    cwd,
-    prompt,
-    timeouts: TIMEOUTS,
-    ...extra,
-  };
-}
 
 /** Pids the stub reports through ACPX_STUB_PID_FILE. */
 async function waitForPid(pidFile: string): Promise<number> {
@@ -65,6 +50,8 @@ function acpxHarnessPromptResultPrecedencePart1() {
       binary: stub.binary,
       sessionDir: path.dirname(stub.binary),
       acpx: AGENT_A_ACPX,
+      // Zero backoff keeps the retries (same attempts) with no wait at all.
+      retry: { baseDelayMs: 0, maxDelayMs: 0 },
     });
     return harness.turn(request(path.dirname(stub.binary), prompt, extra));
   }
@@ -169,6 +156,8 @@ function acpxHarnessPromptResultPrecedencePart3(
           throw new Error("expected an infra stop");
         expect(result.stop.cause).toBe("network");
         expect(result.stop.details).toContain(testCase.needle);
+        // Zero backoff keeps every retry: the primary plus two retries.
+        expect(result.attempts).toHaveLength(3);
       } finally {
         stub.cleanup();
       }

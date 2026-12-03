@@ -12,6 +12,7 @@ import {
   textOf,
   type ParsedSource,
 } from "./ast.js";
+import { loadAllowlist } from "./allowlist.js";
 
 const ALLOWLIST_REL = "config/prompt-prose-allowlist.json";
 
@@ -46,12 +47,6 @@ function collectTsFiles(dir: string): string[] {
       out.push(full);
   }
   return out.sort();
-}
-
-function loadAllowlist(root: string): Record<string, string> {
-  const file = path.join(root, ALLOWLIST_REL);
-  if (!fs.existsSync(file)) return {};
-  return JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, string>;
 }
 
 function isPropertyAssignment(node: Node): boolean {
@@ -201,7 +196,7 @@ function proseViolations(
  * against `config/prompt-prose-allowlist.json` (which must stay empty).
  */
 export function promptProseProblems(root: string): string[] {
-  const allowlist = loadAllowlist(root);
+  const allowlist = loadAllowlist(root, ALLOWLIST_REL);
   const seenFiles = new Set<string>();
   const problems: string[] = [];
   for (const file of collectTsFiles(path.join(root, "src"))) {

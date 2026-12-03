@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { type FS, Liquid } from "liquidjs";
+import { readText } from "../core/records/io.js";
 import { BASE_GATES_NOT_RECORDED } from "./baseline.js";
 import { asLaunchTarget, packageRoot } from "./config.js";
 import { expandHome } from "./config/paths.js";
@@ -59,8 +60,7 @@ function layeredFs(roots: string[], overrides: Record<string, string>): FS {
     readFileSync: (file) =>
       overrideFiles.get(file) ?? fs.readFileSync(file, "utf8"),
     exists: async (file) => exists(file),
-    readFile: async (file) =>
-      overrideFiles.get(file) ?? fs.promises.readFile(file, "utf8"),
+    readFile: async (file) => overrideFiles.get(file) ?? readText(file),
     containsSync: contains,
     contains: async (root, file) => contains(root, file),
   };

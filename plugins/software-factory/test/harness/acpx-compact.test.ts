@@ -11,11 +11,11 @@ import { compactSession } from "../../src/kernel/flow-context.js";
 import { sessionCacheHot } from "../../src/kernel/sessions.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { installFakeClock } from "../helpers/fake-clock.js";
+import { request } from "./acpx-request.js";
 import { createAcpxStub, type AcpxStub } from "./acpx-stub.js";
 
-const TIMEOUTS = { idleMs: 10_000, wallMs: 30_000 };
-// Above `TIMEOUTS.wallMs`: a stuck acpx command then fails on the harness's own
-// diagnostic instead of racing bun's 5s default under parallel load.
+// Above the shared 30s wall: a stuck acpx command then fails on the harness's
+// own diagnostic instead of racing bun's 5s default under parallel load.
 setDefaultTimeout(60_000);
 
 const AGENT_A_ACPX: AcpxConfig = {
@@ -40,20 +40,6 @@ const AGENT_USAGE = {
   inputTokens: 100,
   outputTokens: 20,
 };
-
-function request(
-  cwd: string,
-  prompt: string,
-  extra: Record<string, unknown> = {},
-) {
-  return {
-    model: { id: "fake-host/lamp-mini-free" },
-    cwd,
-    prompt,
-    timeouts: TIMEOUTS,
-    ...extra,
-  };
-}
 
 function runtimeFor(stub: AcpxStub, config: AcpxConfig): AcpxRuntime {
   return {

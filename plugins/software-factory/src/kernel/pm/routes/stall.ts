@@ -35,7 +35,7 @@ import {
   markPassedConcerns,
 } from "../holds.js";
 import { STALL_ROUTES_STEP } from "../steps.js";
-import type { PlanSnapshot, PmTurnSetup } from "../types.js";
+import type { PlanSnapshot, PmTurnMode, PmTurnSetup } from "../types.js";
 import { amendsUsed, cancelRoutes, decisionFindings } from "../validation.js";
 
 /** The open concerns no wave-end turn has marked yet, read once before the ladder. */
@@ -248,6 +248,16 @@ export async function runStallPm(
   const concerns = await unmarkedConcerns(runtime);
   const brief =
     opts.slugs.length > 0 ? await stallBrief(runtime, opts) : "none";
+  /**
+   * A stall turn with parks and open concerns renders both sections;
+   * without parks it is a concerns turn.
+   */
+  const mode: PmTurnMode =
+    opts.slugs.length === 0
+      ? "concerns"
+      : concerns.length === 0
+        ? "stall"
+        : "stall-concerns";
   const ladderNote =
     opts.slugs.length > 0 ? stallLadderNote : concernsLadderNote;
   let failure: string[] = [];
@@ -258,6 +268,7 @@ export async function runStallPm(
     const { tasks } = await readTasks(runtime);
     const result = await runPmTurn(runtime, opts, target, {
       round,
+      mode,
       planList: setup.planList,
       tasks,
       repair:

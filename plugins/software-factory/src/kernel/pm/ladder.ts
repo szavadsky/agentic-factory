@@ -44,6 +44,7 @@ import type {
   PmRun,
   PmRung,
   PmScope,
+  PmTurnMode,
   PmTurnSetup,
   TurnSnapshot,
 } from "./types.js";
@@ -258,6 +259,7 @@ async function rungTurnInput(
     opts.round === 1 ? await priorPmSession(runtime, setup, target) : undefined;
   return {
     round: opts.round,
+    mode: "derive",
     planList: setup.planList,
     planDiff: setup.planDiff,
     tasks,
@@ -410,6 +412,7 @@ export const NO_TURN_INPUTS = {
 
 interface PmTurnInput {
   round: number;
+  mode: PmTurnMode;
   planList: string;
   /** A derive rung's plan diff; every route that has no plan baseline passes none. */
   planDiff?: string;

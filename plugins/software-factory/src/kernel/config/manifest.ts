@@ -2,11 +2,11 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { parseString } from "xml2js";
 import { z } from "zod";
 import type { Finding } from "../findings.js";
 import type { LaunchTarget, ManifestProject, RepoManifest } from "../types.js";
 import { ConfigError, repoTarget } from "./load.js";
+import { parseManifestXml } from "./manifest-xml.js";
 
 /**
  * A project path is workspace-relative: absolute paths, `~` and `..` would
@@ -41,7 +41,7 @@ const projectSchema = z.strictObject({
   primary: z.enum(["true", "false"]).optional(),
 });
 
-/** xml2js with `explicitArray: false` yields one element as an object, many as a list. */
+/** The manifest parser yields one element as an object, many as a list. */
 function listOf<T extends z.ZodType>(item: T) {
   return z.preprocess(
     (value) =>
@@ -51,7 +51,7 @@ function listOf<T extends z.ZodType>(item: T) {
 }
 
 /**
- * The raw xml2js shape. `mergeAttrs` puts attributes on the element, and a
+ * The raw parsed shape. Attributes sit on the element, and a
  * strict object rejects every element the subset does not parse (notably
  * `include`, which would hide repos the launch must see).
  */
@@ -64,26 +64,17 @@ const manifestXmlSchema = z.strictObject({
 });
 
 function parseXml(xml: string, file: string): unknown {
-  let parsed: unknown;
-  let failure: Error | undefined;
-  parseString(
-    xml,
-    { async: false, explicitArray: false, mergeAttrs: true, trim: true },
-    (err, result) => {
-      if (err) failure = err;
-      else parsed = result;
-    },
-  );
-  if (failure) {
+  try {
+    return parseManifestXml(xml);
+  } catch (error) {
     throw new ConfigError([
       {
         file,
         key: "(xml)",
-        message: failure.message.split("\n")[0] ?? "parse error",
+        message: (error as Error).message.split("\n")[0] ?? "parse error",
       },
     ]);
   }
-  return parsed;
 }
 
 /** The project's checkout root must stay inside the workspace it is named in. */

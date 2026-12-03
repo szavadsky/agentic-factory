@@ -1,11 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import {
-  FakeHarness,
-  type FakeTurnHandler,
-  fakeTurnResult,
-} from "../../src/harness/fake/index.js";
+import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
@@ -14,6 +10,7 @@ import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import { PLAN_CHECK_ROUTES_STEP } from "../../src/kernel/pm.js";
 import { renderTaskFile } from "../../src/kernel/tasks.js";
 import { task } from "./helpers.js";
+import { writeFileTurn } from "./plan-check-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -36,14 +33,6 @@ const ALIASES = {
   "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
   "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
 };
-
-function writeFileTurn(file: string, summary: string): FakeTurnHandler {
-  return (req, ctx) => {
-    fs.writeFileSync(path.join(req.cwd!, file), `${file}\n`, "utf8");
-    ctx.writeOutcome(outcome({ summary }));
-    return fakeTurnResult(req);
-  };
-}
 
 async function consultsArchitectArchitectVerdictPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],

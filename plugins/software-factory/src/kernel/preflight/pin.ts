@@ -7,10 +7,9 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import yaml from "yaml";
 import { z } from "zod";
 import { canonicalPath } from "../../core/fs.js";
-import { issueText } from "../findings.js";
+import { parseRecord } from "../findings.js";
 import { pinsRoot } from "../pins-root.js";
 import type { PinGate } from "./types.js";
 
@@ -70,10 +69,6 @@ export function pinBuildOf(
 
 type GateRead = { ok: true; gate: PinGate } | { ok: false; problem: string };
 
-function describeIssues(error: z.ZodError): string {
-  return error.issues.map((issue) => issueText(issue)).join("; ");
-}
-
 /** One pin's recorded gate, or why the file cannot be trusted. */
 function readGate(build: string): GateRead {
   const file = path.join(build, PIN_GATE_FILE);
@@ -91,21 +86,15 @@ function readGate(build: string): GateRead {
       problem: `gate.yaml is unreadable: ${(err as Error).message}`,
     };
   }
-  let raw: unknown;
-  try {
-    raw = yaml.parse(text);
-  } catch (err) {
+  const parsed = parseRecord(text, pinGateSchema);
+  if (!parsed.ok) {
+    const detail =
+      parsed.kind === "yaml" ? parsed.message : parsed.findings.join("; ");
     return {
       ok: false,
-      problem: `gate.yaml is invalid: ${(err as Error).message}`,
+      problem: `gate.yaml is invalid: ${detail}`,
     };
   }
-  const parsed = pinGateSchema.safeParse(raw);
-  if (!parsed.success)
-    return {
-      ok: false,
-      problem: `gate.yaml is invalid: ${describeIssues(parsed.error)}`,
-    };
   const name = path.basename(build);
   // A build is named by its rev; a record copied from another pin must not pass.
   if (/^[0-9a-f]{7,40}$/.test(name) && parsed.data.rev !== name)

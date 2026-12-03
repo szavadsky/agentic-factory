@@ -1,8 +1,7 @@
 import fs from "node:fs";
-import yaml from "yaml";
 import type { z } from "zod";
 import { knownDebtIds } from "./derive.js";
-import { issueText } from "./findings.js";
+import { parseRecord } from "./findings.js";
 import { DECIDE_STEP } from "./pending-signal.js";
 import { packPreparerOutcomeSchema } from "./pack-prep-outcome.js";
 import { qaReportOf } from "./qa.js";
@@ -31,32 +30,23 @@ export class OutcomeInvalidError extends Error {
   }
 }
 
-function zodFindings(error: unknown): string[] {
-  const issues = (
-    error as { issues?: { path: (string | number)[]; message: string }[] }
-  ).issues;
-  if (!issues) return [(error as Error).message];
-  return issues.map((issue) => issueText(issue, "outcome"));
-}
-
 /** Parses one YAML/JSON outcome body; zod is the only validator. */
 export function parseOutcome(
   text: string,
   schema: z.ZodType<Outcome> = outcomeSchema,
 ): Outcome {
-  let raw: unknown;
-  try {
-    raw = yaml.parse(text);
-  } catch (err) {
-    throw new OutcomeInvalidError([
-      `not valid YAML: ${(err as Error).message}`,
-    ]);
+  const parsed = parseRecord(text, schema, {
+    prepare: migrateStallRoutes,
+    rootLabel: "outcome",
+  });
+  if (!parsed.ok) {
+    throw new OutcomeInvalidError(
+      parsed.kind === "yaml"
+        ? [`not valid YAML: ${parsed.message}`]
+        : parsed.findings,
+    );
   }
-  try {
-    return schema.parse(migrateStallRoutes(raw));
-  } catch (err) {
-    throw new OutcomeInvalidError(zodFindings(err));
-  }
+  return parsed.data;
 }
 
 /** Last fenced ```yaml / ```json block in a message, per LOG D6 fallback. */

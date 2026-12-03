@@ -15,7 +15,7 @@ Put findings in `planReview`; leave both lists empty when the code has none.
 - `technical`: a done-when the code does not meet, a bug a follow-up task must fix, a broken assumption.
 - `planNotes`: advisory notes for the plan.
 
-Each entry names its plan line and what would satisfy it. You answer these next, in a return turn numbered together with the plan review's findings, so write each for one decision. Cite only evidence from the code or records.
+Each entry names its plan line and what would satisfy it; write each for one decision, numbered together with the plan review's findings. Cite only evidence from the code or records.
 
 {% include 'calibration' %}
 

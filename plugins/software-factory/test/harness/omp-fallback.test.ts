@@ -11,7 +11,9 @@ const modelIndex = process.argv.indexOf("--model");
 const model = modelIndex > 0 ? process.argv[modelIndex + 1] : "unknown";
 let prompted = false;
 process.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1 }) + "\\n");
-readline.createInterface({ input: process.stdin }).on("line", (line) => {
+const rl = readline.createInterface({ input: process.stdin });
+rl.on("close", () => process.exit(0));
+rl.on("line", (line) => {
   let frame;
   try { frame = JSON.parse(line); } catch { return; }
   const respond = (data) => process.stdout.write(JSON.stringify({
@@ -53,7 +55,6 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
     }
   }
 });
-setInterval(() => {}, 1000);
 `;
 
 describe("OmpHarness fallback chain", () => {

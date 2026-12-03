@@ -10,6 +10,11 @@ import {
   preexistingRed,
   recordedBaseGates,
 } from "./baseline.js";
+import {
+  deciderSignalFragment,
+  deciderSignalKey,
+  deciderVerdictFragment,
+} from "./decider-fragments.js";
 import { frontPack, standaloneUpscopeAsk } from "./flow-context-front.js";
 import { bySeq } from "./record.js";
 import {
@@ -147,6 +152,12 @@ function commonVars(
   repos?: readonly Pick<TaskTreeRepo, "repoRoot" | "path">[],
 ): Record<string, string> {
   const { checks } = handoff;
+  // The decider renders only the pending signal's fragments; other turns carry
+  // no signal, so the includes stay empty there.
+  const signalKey = deciderSignalKey(
+    state?.pendingSignal?.kind,
+    state?.pendingSignal?.evidence,
+  );
   return {
     task_path: runtime.store.tasks.path(task.slug),
     cleanliness_revision: state?.cleanlinessRevision ? "true" : "false",
@@ -173,6 +184,8 @@ function commonVars(
     pending_signal: state?.pendingSignal
       ? `${state.pendingSignal.kind}: ${state.pendingSignal.evidence}`
       : "",
+    signal_fragment: deciderSignalFragment(signalKey),
+    verdict_fragment: deciderVerdictFragment(signalKey),
     checks_result: checks?.checks
       ? formatFailingChecks(checks.checks) || "pass"
       : CHECK_HANDOFF_DEFAULTS.checks_result,

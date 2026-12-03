@@ -286,6 +286,7 @@ async function runSteerTurn(
   try {
     return await runPmTurn(runtime, opts, target, {
       round,
+      mode: "steer",
       planList: setup.planList,
       tasks,
       repair:

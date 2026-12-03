@@ -1,0 +1,1 @@
+- `approve`: the branch is sufficient. It continues past the step the signal stopped, through its checks and acceptance, and ships through the normal path.

@@ -1,5 +1,6 @@
 import yaml from "yaml";
-import { type ZodIssue, z } from "zod";
+import { z } from "zod";
+import { parseRecord } from "./findings.js";
 import { fixesSchema } from "./task-fixes.js";
 import { deadDepFindings } from "./task-deps.js";
 import { splitTaskFrontmatter } from "./task-frontmatter.js";
@@ -142,7 +143,7 @@ export function isValidTaskSlug(slug: string): boolean {
  * `after` names the declared field that replaced it.
  */
 function frontmatterIssue(
-  issue: ZodIssue,
+  issue: z.core.$ZodIssue,
   fileSlug: string,
   meta: Record<string, unknown>,
 ): string {
@@ -212,36 +213,6 @@ function resolveTaskType(
   };
 }
 
-/** A task file's YAML frontmatter mapping and Markdown body. */
-function taskSections(
-  text: string,
-  fileSlug: string,
-): { meta: Record<string, unknown>; body: string } {
-  const sections = splitTaskFrontmatter(text);
-  if (!sections) {
-    throw new TaskFileError(
-      `task "${fileSlug}" has no --- frontmatter ---`,
-      "malformed",
-    );
-  }
-  let raw: unknown;
-  try {
-    raw = yaml.parse(sections.yaml) ?? {};
-  } catch (err) {
-    throw new TaskFileError(
-      `task "${fileSlug}" frontmatter is not valid YAML: ${(err as Error).message}`,
-      "malformed",
-    );
-  }
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-    throw new TaskFileError(
-      `task "${fileSlug}" frontmatter is not a mapping`,
-      "malformed",
-    );
-  }
-  return { meta: raw as Record<string, unknown>, body: sections.body };
-}
-
 /**
  * Parses one task file through `taskFrontmatterSchema`. The file name is
  * authoritative for the slug: a frontmatter slug that disagrees with it is a
@@ -253,28 +224,46 @@ export function parseTaskFile(
   fileSlug: string,
   taskTypes: Record<string, TaskTypeDefinition> = {},
 ): TaskFile {
-  const { meta, body } = taskSections(text, fileSlug);
-  // Tasks have no file scope: a legacy `scope` key is accepted and ignored.
-  delete meta.scope;
-  const result = taskFrontmatterSchema.safeParse({
-    ...meta,
-    slug: meta.slug ?? fileSlug,
+  const sections = splitTaskFrontmatter(text);
+  if (!sections) {
+    throw new TaskFileError(
+      `task "${fileSlug}" has no --- frontmatter ---`,
+      "malformed",
+    );
+  }
+  let meta: Record<string, unknown> = {};
+  const parsed = parseRecord(sections.yaml, taskFrontmatterSchema, {
+    empty: {},
+    prepare: (raw) => {
+      if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+        throw new TaskFileError(
+          `task "${fileSlug}" frontmatter is not a mapping`,
+          "malformed",
+        );
+      }
+      meta = raw as Record<string, unknown>;
+      // Tasks have no file scope: a legacy `scope` key is accepted and ignored.
+      delete meta.scope;
+      return { ...meta, slug: meta.slug ?? fileSlug };
+    },
+    formatIssue: (issue) => frontmatterIssue(issue, fileSlug, meta),
   });
-  if (!result.success) {
+  if (!parsed.ok) {
     throw new TaskFileError(
-      result.error.issues
-        .map((issue) => frontmatterIssue(issue, fileSlug, meta))
-        .join("; "),
+      parsed.kind === "yaml"
+        ? `task "${fileSlug}" frontmatter is not valid YAML: ${parsed.message}`
+        : parsed.findings.join("; "),
       "malformed",
     );
   }
-  if (result.data.slug !== fileSlug) {
+  const { data } = parsed;
+  if (data.slug !== fileSlug) {
     throw new TaskFileError(
-      `task file "${fileSlug}" declares slug "${result.data.slug}": slugs are immutable and file names authoritative`,
+      `task file "${fileSlug}" declares slug "${data.slug}": slugs are immutable and file names authoritative`,
       "malformed",
     );
   }
-  const type = result.data.type;
+  const type = data.type;
   const legacy = ["kind", "flow"].filter((key) => meta[key] !== undefined);
   if (type !== undefined && legacy.length > 0) {
     throw new TaskFileError(
@@ -286,17 +275,15 @@ export function parseTaskFile(
     type !== undefined
       ? resolveTaskType(fileSlug, type, taskTypes)
       : {
-          kind: (result.data.kind === "spike"
-            ? "spike"
-            : "development") as TaskKind,
-          flow: result.data.flow ?? DEFAULT_FLOW,
+          kind: (data.kind === "spike" ? "spike" : "development") as TaskKind,
+          flow: data.flow ?? DEFAULT_FLOW,
           nogit: false,
         };
   return {
-    ...result.data,
+    ...data,
     ...resolved,
-    revision: result.data.revision ?? 0,
-    body: body.trim(),
+    revision: data.revision ?? 0,
+    body: sections.body.trim(),
   };
 }
 

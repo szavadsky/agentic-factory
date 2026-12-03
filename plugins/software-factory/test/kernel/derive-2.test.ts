@@ -1,68 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import { derive } from "../../src/kernel/derive.js";
 import type { StepRecord } from "../../src/kernel/types.js";
-import { rec, script, task, cause } from "./helpers.js";
+import { doneCheck, implement, redCheck, review } from "./derive-builders.js";
+import { cause, rec, script, task } from "./helpers.js";
 
-const doneCheck = (seq: number): StepRecord =>
-  script(seq, {
-    step: "checks",
-    ok: true,
-    checks: [],
-    startedAt: new Date(seq).toISOString(),
-  });
-
-const redCheck = (seq: number): StepRecord =>
-  script(seq, {
-    step: "checks",
-    ok: false,
-    checks: [
-      {
-        name: "unit",
-        ok: false,
-        summary: "exit 1",
-        output: "boom",
-        fingerprint: "x",
-      },
-    ],
-  });
-
-const review = (
-  seq: number,
-  verdict: "approve" | "changes" | "reject",
-  round = 1,
-): StepRecord =>
-  rec(seq, {
-    step: "review",
-    round,
-    startedAt: new Date(seq).toISOString(),
-    outcome: {
-      status: "done",
-      summary: `review r${round}`,
-      concerns: [],
-      forward: [],
-      verdict,
-    },
-  });
-
-const implement = (
-  seq: number,
-  round = 1,
-  patch: Partial<StepRecord> = {},
-): StepRecord =>
-  rec(seq, {
-    step: "implement",
-    round,
-    startedAt: new Date(seq).toISOString(),
-    outcome: {
-      status: "done",
-      summary: "implemented",
-      concerns: [],
-      forward: [],
-    },
-    ...patch,
-  });
-
-function registerDerivePart9(): void {
+function registerDerivePart45(): void {
   it("ignores unfinished records as orphans so the step is redispatched", () => {
     const state = derive(
       [task("a")],
@@ -103,7 +45,7 @@ function registerDerivePart9(): void {
   });
 }
 
-function registerDerivePart10(): void {
+function registerDerivePart46(): void {
   it("never counts an infra stop as a turn or a round", () => {
     const state = derive(
       [task("a")],
@@ -120,7 +62,7 @@ function registerDerivePart10(): void {
   });
 }
 
-function registerDerivePart11(): void {
+function registerDerivePart47(): void {
   it("merges a review-less flow without a review and signals after repeated red merge gates", () => {
     const tasks = [task("a", { flow: "just-implement" })];
     const merging = derive(tasks, [implement(1), doneCheck(2)]);
@@ -154,7 +96,7 @@ function registerDerivePart11(): void {
   });
 }
 
-function registerDerivePart12(): void {
+function registerDerivePart48(): void {
   it("sends a reply-only fix round after changes back to QA instead of parking", () => {
     const answered = [
       implement(1, 1, { tree: "tree-1", commit: "c1", base: "c0" }),
@@ -191,7 +133,7 @@ function registerDerivePart12(): void {
   });
 }
 
-function registerDerivePart13(): void {
+function registerDerivePart49(): void {
   it("raises the empty-diff signal for an empty fix after changes with no replies", () => {
     const state = derive(
       [task("a")],
@@ -210,7 +152,7 @@ function registerDerivePart13(): void {
   });
 }
 
-function registerDerivePart14(): void {
+function registerDerivePart50(): void {
   it("raises the last-call changes signal after a reply-only fix", () => {
     const flows = {
       "implement-review": {
@@ -262,7 +204,7 @@ function registerDerivePart14(): void {
   });
 }
 
-function registerDerivePart15(): void {
+function registerDerivePart51(): void {
   it("sets gateFix on red task checks and names them when the repeated checks still fail", () => {
     const tasks = [task("a")];
     const prefix = [
@@ -313,7 +255,7 @@ function redFixCycles(failures: number): StepRecord[] {
   return records;
 }
 
-function registerDerivePart16(): void {
+function registerDerivePart52(): void {
   it("bounds task red-gate fixes and marks gateLastCall on the third fix turn before signalling on the fourth failure", () => {
     const tasks = [task("a")];
     const r3 = derive(tasks, redFixCycles(3));
@@ -334,7 +276,7 @@ function registerDerivePart16(): void {
   });
 }
 
-function registerDerivePart17(): void {
+function registerDerivePart53(): void {
   it("bounds task red-gate fixes by checks step changeRequests in flow", () => {
     const tasks = [task("a")];
     const flows = {
@@ -363,21 +305,21 @@ function registerDerivePart17(): void {
 }
 
 describe("derive", () => {
-  registerDerivePart9();
+  registerDerivePart45();
 
-  registerDerivePart10();
+  registerDerivePart46();
 
-  registerDerivePart11();
+  registerDerivePart47();
 
-  registerDerivePart12();
+  registerDerivePart48();
 
-  registerDerivePart13();
+  registerDerivePart49();
 
-  registerDerivePart14();
+  registerDerivePart50();
 
-  registerDerivePart15();
+  registerDerivePart51();
 
-  registerDerivePart16();
+  registerDerivePart52();
 
-  registerDerivePart17();
+  registerDerivePart53();
 });

@@ -3,6 +3,7 @@
 import * as path from "node:path";
 import { ensureWorktreeSetup } from "../../core/checks/setup.js";
 import type { CheckResult } from "../../core/checks/types.js";
+import { errorMessage } from "../../core/text.js";
 import { preexistingRed, recordedBaseGates } from "../baseline.js";
 import { makeCause } from "../cause.js";
 import { CLEANLINESS_CHECK } from "../cleanliness.js";
@@ -43,7 +44,6 @@ import {
   resetMergeScratch,
 } from "../worktree.js";
 import {
-  causeOf,
   failMerge,
   IntegrationMovedError,
   judgedChecks,
@@ -261,7 +261,7 @@ async function landMergedTask(
       cause:
         err instanceof IntegrationMovedError
           ? makeCause("integration-moved", `${err.detail}${note}`)
-          : makeCause("merge-failed", `${causeOf(err)}${note}`),
+          : makeCause("merge-failed", `${errorMessage(err)}${note}`),
       refMoves: [],
     });
     return;

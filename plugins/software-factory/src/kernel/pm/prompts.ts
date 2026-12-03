@@ -26,7 +26,7 @@ import type {
 import { integrationHead, taskBranchName } from "../worktree.js";
 import { isFrozenStatus } from "./reconcile.js";
 import { registeredEpicNames, scopeEpic } from "./scope.js";
-import type { PlanSnapshot, PmMandate, PmScope } from "./types.js";
+import type { PlanSnapshot, PmMandate, PmScope, PmTurnMode } from "./types.js";
 import { amendsUsed } from "./validation.js";
 
 /** A cancelled slug is spent: reconcile restores it and the PM must not reuse it. */
@@ -46,6 +46,8 @@ export function existingTasks(state: State, tasks: TaskFile[]): string {
 
 /** The prompt inputs every PM turn renders, the derive ladder and config steps alike. */
 interface PmPromptInput {
+  /** Which mode section of the PM prompt this turn renders. */
+  mode: PmTurnMode;
   planList: string;
   planDiff?: string;
   tasks: TaskFile[];
@@ -64,6 +66,7 @@ export function pmTurnVars(
 ): Record<string, string> {
   return {
     iteration: String(opts.iteration),
+    pm_mode: input.mode,
     epic: scopeEpic(opts.scope ?? { kind: "goal" }) ?? "",
     epic_scoped: scopeEpic(opts.scope ?? { kind: "goal" }) ? "true" : "false",
     epics_attributable:

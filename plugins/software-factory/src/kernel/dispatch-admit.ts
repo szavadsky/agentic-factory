@@ -4,6 +4,7 @@
  * split. Admission never parks a task; holds only keep unstarted work out.
  */
 
+import { errorMessage } from "../core/text.js";
 import { makeCause } from "./cause.js";
 import { runDevPipeline } from "./dev-cicd.js";
 import { DEV_PIPELINE_RUNNING_KEY } from "./dev-cicd-types.js";
@@ -300,8 +301,7 @@ function admitDevPipeline(
       }
     })
     .catch((err) => {
-      const msg =
-        err instanceof Error && err.message ? err.message : String(err);
+      const msg = errorMessage(err);
       state.cicdPipelineFailed = `dev-pipeline crashed: ${msg}`;
     })
     .finally(() => {

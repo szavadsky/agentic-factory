@@ -3,6 +3,7 @@
  * steward, the stall PM, kept-land and the plan checker. Only when every stage
  * declines does the iteration end at the boundary or as infra.
  */
+import { errorMessage } from "../core/text.js";
 import { formatCause, makeCause } from "./cause.js";
 import { openConcernIds } from "./context-pack/misc.js";
 import { derive } from "./derive.js";
@@ -83,7 +84,7 @@ async function runStewardStage(
       ),
     });
   } catch (err) {
-    const cause = err instanceof Error ? err.message : String(err);
+    const cause = errorMessage(err);
     return result(state, "infra", await freshTurns(state), {
       cause: makeCause("error", `steward: ${cause}`),
     });

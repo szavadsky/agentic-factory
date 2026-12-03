@@ -2,10 +2,8 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { parseString } from "xml2js";
-import yaml from "yaml";
-import { z } from "zod";
-import { formatFindings } from "../findings.js";
+import type { z } from "zod";
+import { formatFindings, parseSchema, parseYaml } from "../findings.js";
 import type { Finding } from "../findings.js";
 import type {
   ConfigFiles,
@@ -13,6 +11,7 @@ import type {
   LaunchTarget,
   RepoConfig,
 } from "../types.js";
+import { parseManifestXml } from "./manifest-xml.js";
 import { packageRoot } from "./repo-schema.js";
 import type { LoadConfigOptions } from "./types.js";
 
@@ -76,13 +75,15 @@ interface ConfiguredBackEnd {
 
 function configuredBackEnd(repoFile: string): ConfiguredBackEnd | undefined {
   if (!fs.existsSync(repoFile)) return undefined;
-  let parsed: unknown;
+  let text: string;
   try {
-    parsed = yaml.parse(fs.readFileSync(repoFile, "utf8"));
+    text = fs.readFileSync(repoFile, "utf8");
   } catch {
     return undefined;
   }
-  const backEnd = asMapping(asMapping(parsed)?.gitBackEnd);
+  const parsed = parseYaml(text);
+  if (!parsed.ok) return undefined;
+  const backEnd = asMapping(asMapping(parsed.value)?.gitBackEnd);
   if (!backEnd) return undefined;
   const { name, layout } = backEnd;
   if (typeof layout !== "string" || layout.length === 0) return undefined;
@@ -153,16 +154,12 @@ function parseManifestProjects(manifestFile: string): unknown[] | undefined {
     return undefined;
   }
   let parsed: unknown;
-  let failed = false;
-  parseString(
-    xml,
-    { async: false, explicitArray: false, mergeAttrs: true, trim: true },
-    (err, result) => {
-      if (err) failed = true;
-      else parsed = result;
-    },
-  );
-  const rootObj = failed ? undefined : asMapping(parsed);
+  try {
+    parsed = parseManifestXml(xml);
+  } catch {
+    return undefined;
+  }
+  const rootObj = asMapping(parsed);
   if (!rootObj || !("manifest" in rootObj)) return undefined;
   const manifestNode = rootObj.manifest;
   if (manifestNode === "" || manifestNode === undefined) return [];
@@ -314,13 +311,38 @@ interface Layer {
   findings: Finding[];
 }
 
+/**
+ * Parsed YAML by exact text. `makeGoal` and every launch re-read the same
+ * default layers, and the 15KB package `process.yaml` alone costs 40-230ms
+ * to re-parse; text is the key so distinct configs never collide. The cached
+ * value stays in the map: every hit returns a fresh deep clone, so a
+ * `z.unknown()` leaf (e.g. harness `options`) that zod passes through by
+ * reference can never be mutated into the next load. Capped so long-lived
+ * CLIs cannot grow it.
+ */
+const parsedYamlByText = new Map<string, ReturnType<typeof parseYaml>>();
+const MAX_CACHED_LAYERS = 32;
+
+function cachedYaml(text: string): ReturnType<typeof parseYaml> {
+  const hit = parsedYamlByText.get(text);
+  if (hit !== undefined)
+    return hit.ok ? { ok: true, value: structuredClone(hit.value) } : hit;
+  const parsed = parseYaml(text);
+  if (parsedYamlByText.size >= MAX_CACHED_LAYERS) {
+    const oldest = parsedYamlByText.keys().next().value;
+    if (oldest !== undefined) parsedYamlByText.delete(oldest);
+  }
+  parsedYamlByText.set(text, parsed);
+  return parsed.ok
+    ? { ok: true, value: structuredClone(parsed.value) }
+    : parsed;
+}
+
 export function readLayer(file: string): Layer {
   if (!fs.existsSync(file)) return { findings: [] };
+  let text: string;
   try {
-    return {
-      data: yaml.parse(fs.readFileSync(file, "utf8")) ?? undefined,
-      findings: [],
-    };
+    text = fs.readFileSync(file, "utf8");
   } catch (err) {
     return {
       findings: [
@@ -332,6 +354,22 @@ export function readLayer(file: string): Layer {
       ],
     };
   }
+  const parsed = cachedYaml(text);
+  if (!parsed.ok) {
+    return {
+      findings: [
+        {
+          file,
+          key: "(yaml)",
+          message: parsed.message.split("\n")[0] ?? "parse error",
+        },
+      ],
+    };
+  }
+  return {
+    data: parsed.value ?? undefined,
+    findings: [],
+  };
 }
 
 export function parseLayer<T>(
@@ -340,9 +378,9 @@ export function parseLayer<T>(
   fileFor: string | ((issue: z.core.$ZodIssue) => string),
   findings: Finding[],
 ): T | undefined {
-  const result = schema.safeParse(data ?? {});
-  if (result.success) return result.data;
-  pushLayerFindings(findings, fileFor, result.error.issues);
+  const result = parseSchema(schema, data, { empty: {} });
+  if (result.ok) return result.data;
+  pushLayerFindings(findings, fileFor, result.issues);
   return undefined;
 }
 
@@ -410,9 +448,9 @@ export function parseLayerLenient<T>(
 ): T | undefined {
   let current: unknown = data ?? {};
   for (let round = 0; round < LENIENT_ROUNDS; round++) {
-    const result = schema.safeParse(current);
-    if (result.success) return result.data;
-    const issues = result.error.issues;
+    const result = parseSchema(schema, current);
+    if (result.ok) return result.data;
+    const issues = result.issues;
     if (!issues.some(isUnrecognizedKeys)) {
       pushLayerFindings(findings, fileFor, issues);
       return undefined;

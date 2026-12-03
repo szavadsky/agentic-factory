@@ -1,22 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
-import { Repo } from "../../src/core/git/repo.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import { runPm } from "../../src/kernel/pm.js";
-import { loadPrompts } from "../../src/kernel/prompts.js";
-import { createFolderStore } from "../../src/kernel/store.js";
-import type {
-  GoalPaths,
-  KernelRuntime,
-  ProcessConfig,
-  RepoConfig,
-  RunConfig,
-} from "../../src/kernel/types.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import {
   cleanup,
@@ -27,110 +16,13 @@ import {
   writePlan,
 } from "./e2e-helpers.js";
 import { withKernelRoleFallbacks, workCalls } from "./fake-defaults.js";
-import { TEST_ARCHITECTURE, TEST_BOUNDARY } from "./helpers.js";
+import {
+  pmBaselineFinding,
+  pmLadderSetup,
+  pmSetup,
+  pmWriteTaskText,
+} from "./pm-reconciliation-helpers.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
-
-function runtimeFor(fake: FakeHarness, root: string): KernelRuntime {
-  const process: ProcessConfig = {
-    taskTypes: {},
-    flows: {},
-    boundary: TEST_BOUNDARY,
-    architecture: TEST_ARCHITECTURE,
-    reminders: 1,
-  };
-  const repo: RepoConfig = {
-    baseBranch: "main",
-    artifactRoot: ".factory/artifacts",
-    setup: [],
-    gates: [],
-  };
-  const run: RunConfig = {
-    aliases: { pm: { harness: "fake", model: "fake-pm" } },
-    limits: {
-      iterations: 1,
-      planCheckRounds: 2,
-    },
-    sessions: { dir: "", keepRuns: 1, retention: "short" },
-    records: { dir: "" },
-  };
-  const paths: GoalPaths = {
-    repoRoot: root,
-    goalDir: path.join(root, "goal"),
-    goalCheckout: root,
-    integrationBranch: "factory/g",
-    worktreeRoot: root,
-    sessionsDir: path.join(root, "sessions"),
-    recordsRoot: path.join(root, "goal", "records"),
-    recordsDir: path.join(root, "goal", "records"),
-    artifacts: { backend: "folder", root },
-  };
-  const repoInstance = new Repo({ mainRoot: root, worktreeRoot: root });
-  return {
-    paths,
-    configs: { repo, process, run },
-    repo: repoInstance,
-    repos: [repoInstance],
-    repoPaths: [paths],
-    store: createFolderStore(path.join(root, "goal"), undefined, {}),
-    harnesses: new Map([["fake", fake]]),
-    prompts: loadPrompts(process, root, {}),
-    limits: {
-      flows: {},
-      iterations: 1,
-      planCheckRounds: 2,
-    },
-    exhaustedPools: new Map(),
-    // Hermetic prices: the test-local cache, never the network.
-    priceSource: {
-      cachePath: path.join(root, "price-cache.json"),
-      fetchModels: async () => {
-        throw new Error("price fetch disabled in tests");
-      },
-    },
-  };
-}
-
-async function setup(): Promise<{
-  root: string;
-  runtime: KernelRuntime;
-  fake: FakeHarness;
-  planPath: string;
-}> {
-  const root = makeTmp("factory-pm-");
-  const fake = withKernelRoleFallbacks(new FakeHarness({ id: "fake" }));
-  const runtime = runtimeFor(fake, root);
-  await runtime.store.ensureLayout();
-  const planPath = path.join(runtime.store.goalDir, "plan.md");
-  fs.writeFileSync(planPath, "# Plan\n\n## alpha\nCreate alpha.\n", "utf8");
-  return { root, runtime, fake, planPath };
-}
-
-/** `chain` names the aliases after `pm`; each gets `fake-<name>` as its model. */
-async function ladderSetup(chain: string[]) {
-  const base = await setup();
-  let from = "pm";
-  for (const alias of chain) {
-    base.runtime.configs.run.aliases[alias] = {
-      harness: "fake",
-      model: `fake-${alias}`,
-    };
-    base.runtime.configs.run.aliases[from]!.escalateTo = alias;
-    from = alias;
-  }
-  return base;
-}
-
-/** The graph finding a task file raises when it names a dep nothing declares. */
-const baselineFinding = (slug: string, dep: string): string =>
-  `task "${slug}" depends on missing task "${dep}"`;
-
-function writeTaskText(runtime: KernelRuntime, text: string): void {
-  fs.writeFileSync(
-    path.join(runtime.store.tasksDir, `${/^slug:\s*(\S+)/m.exec(text)![1]}.md`),
-    text,
-    "utf8",
-  );
-}
 
 function registerPMTurnReconciliationPart16(): void {
   it("ends the boundary with the infra cause and details", async () => {
@@ -241,7 +133,7 @@ function registerPMTurnReconciliationPart17(): void {
 
 function registerPMTurnReconciliationPart18(): void {
   it("fails every rung naming task files when PM turns deliver no outcome", async () => {
-    const { root, runtime, fake, planPath } = await setup();
+    const { root, runtime, fake, planPath } = await pmSetup();
     try {
       // Two rungs, each an attempt plus the default one reminder.
       for (let i = 0; i < 4; i++) {
@@ -273,22 +165,22 @@ function registerPMTurnReconciliationPart18(): void {
 
 function registerPMLadderBaselinePart1(): void {
   it("charges one turn for a pre-existing finding and keeps the turn's writes", async () => {
-    const { root, runtime, fake, planPath } = await setup();
+    const { root, runtime, fake, planPath } = await pmSetup();
     try {
       fs.writeFileSync(
         planPath,
         "# Plan\n\n## alpha\nCreate alpha.\n\ncancelled: spent — folded into alpha\n",
         "utf8",
       );
-      writeTaskText(runtime, simpleTask("b", "b.txt", { deps: ["missing"] }));
-      writeTaskText(runtime, simpleTask("spent", "spent.txt"));
+      pmWriteTaskText(runtime, simpleTask("b", "b.txt", { deps: ["missing"] }));
+      pmWriteTaskText(runtime, simpleTask("spent", "spent.txt"));
       const state = derive(
         await runtime.store.listTasks(),
         await runtime.store.listRecords(),
       );
 
       fake.script((req, ctx) => {
-        writeTaskText(runtime, simpleTask("alpha", "alpha.txt"));
+        pmWriteTaskText(runtime, simpleTask("alpha", "alpha.txt"));
         ctx.writeOutcome(outcome({ summary: "filed alpha; b is history" }));
         return fakeTurnResult(req);
       });
@@ -300,7 +192,7 @@ function registerPMLadderBaselinePart1(): void {
       });
       expect(result.status).toBe("architect");
       if (result.status === "architect")
-        expect(result.findings).toEqual([baselineFinding("b", "missing")]);
+        expect(result.findings).toEqual([pmBaselineFinding("b", "missing")]);
       expect(fake.calls).toHaveLength(1);
       // The usable write stands and the plan's cancellation still runs.
       expect(fs.existsSync(path.join(runtime.store.tasksDir, "alpha.md"))).toBe(
@@ -323,9 +215,11 @@ function registerPMLadderBaselinePart1(): void {
 
 function registerPMLadderBaselinePart2(): void {
   it("escalates on a finding the turn introduced", async () => {
-    const { root, runtime, fake, planPath } = await ladderSetup(["escalation"]);
+    const { root, runtime, fake, planPath } = await pmLadderSetup([
+      "escalation",
+    ]);
     try {
-      writeTaskText(runtime, simpleTask("b", "b.txt", { deps: ["missing"] }));
+      pmWriteTaskText(runtime, simpleTask("b", "b.txt", { deps: ["missing"] }));
       const state = derive(
         await runtime.store.listTasks(),
         await runtime.store.listRecords(),
@@ -333,14 +227,14 @@ function registerPMLadderBaselinePart2(): void {
 
       for (const summary of ["introduced a cycle", "introduced it again"]) {
         fake.script((req, ctx) => {
-          writeTaskText(runtime, simpleTask("c", "c.txt", { deps: ["c"] }));
+          pmWriteTaskText(runtime, simpleTask("c", "c.txt", { deps: ["c"] }));
           ctx.writeOutcome(outcome({ summary }));
           return fakeTurnResult(req);
         });
       }
       fake.script((req, ctx) => {
         expect(req.model.id).toBe("fake-escalation");
-        writeTaskText(runtime, simpleTask("alpha", "alpha.txt"));
+        pmWriteTaskText(runtime, simpleTask("alpha", "alpha.txt"));
         ctx.writeOutcome(outcome({ summary: "filed alpha" }));
         return fakeTurnResult(req);
       });
@@ -357,11 +251,11 @@ function registerPMLadderBaselinePart2(): void {
       ]);
       expect(result.status).toBe("architect");
       if (result.status === "architect")
-        expect(result.findings).toEqual([baselineFinding("b", "missing")]);
+        expect(result.findings).toEqual([pmBaselineFinding("b", "missing")]);
       // The introduced finding failed the rung; the pre-existing one did not.
       expect(result.rungs[0]!.failure).toContain('task "c" depends on itself');
       expect(result.rungs[0]!.failure).not.toContain(
-        baselineFinding("b", "missing"),
+        pmBaselineFinding("b", "missing"),
       );
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
@@ -371,10 +265,16 @@ function registerPMLadderBaselinePart2(): void {
 
 function registerPMLadderBaselinePart3(): void {
   it("routes only the baseline findings a clean rung left standing", async () => {
-    const { root, runtime, fake, planPath } = await setup();
+    const { root, runtime, fake, planPath } = await pmSetup();
     try {
-      writeTaskText(runtime, simpleTask("b", "b.txt", { deps: ["gone-one"] }));
-      writeTaskText(runtime, simpleTask("z", "z.txt", { deps: ["gone-two"] }));
+      pmWriteTaskText(
+        runtime,
+        simpleTask("b", "b.txt", { deps: ["gone-one"] }),
+      );
+      pmWriteTaskText(
+        runtime,
+        simpleTask("z", "z.txt", { deps: ["gone-two"] }),
+      );
       const state = derive(
         await runtime.store.listTasks(),
         await runtime.store.listRecords(),
@@ -382,7 +282,7 @@ function registerPMLadderBaselinePart3(): void {
 
       fake.script((req, ctx) => {
         // Fix one baseline finding; the other is not derivable from the plan.
-        writeTaskText(runtime, simpleTask("b", "b.txt"));
+        pmWriteTaskText(runtime, simpleTask("b", "b.txt"));
         ctx.writeOutcome(outcome({ summary: "fixed b, z remains" }));
         return fakeTurnResult(req);
       });
@@ -394,7 +294,7 @@ function registerPMLadderBaselinePart3(): void {
       });
       expect(result.status).toBe("architect");
       if (result.status === "architect")
-        expect(result.findings).toEqual([baselineFinding("z", "gone-two")]);
+        expect(result.findings).toEqual([pmBaselineFinding("z", "gone-two")]);
       expect(fake.calls).toHaveLength(1);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });

@@ -1,8 +1,8 @@
 /** Holds: reading, sweeping, expiring and writing the outbox. */
 
 import path from "node:path";
-import yaml from "yaml";
 import { makeCause } from "../cause.js";
+import { parseRecord } from "../findings.js";
 import { scriptMeta } from "../record.js";
 import type { ArtifactStore, StepRecord } from "../types.js";
 import { collectSteerRoutes } from "./routes.js";
@@ -50,33 +50,24 @@ export async function readHolds(
     const file = store.mailbox.rel("holds", name);
     const text = await store.mailbox.read("holds", name);
     if (text === null) continue;
-    let parsed: Hold | undefined;
-    try {
-      const valid = holdFileSchema.safeParse(yaml.parse(text));
-      if (valid.success) {
-        parsed = {
-          steer: path.basename(name, path.extname(name)),
-          ...valid.data,
-        };
-      } else {
-        findings.push({
-          file,
-          kind: "malformed",
-          reason: "must be { slugs: string[], goal: boolean }",
-        });
-      }
-    } catch (err) {
+    const parsed = parseRecord(text, holdFileSchema);
+    if (!parsed.ok) {
       findings.push({
         file,
         kind: "malformed",
-        reason: `not valid YAML: ${(err as Error).message}`,
+        reason:
+          parsed.kind === "yaml"
+            ? `not valid YAML: ${parsed.message}`
+            : "must be { slugs: string[], goal: boolean }",
       });
+      continue;
     }
-    if (!parsed) continue;
+    const hold: Hold = {
+      steer: path.basename(name, path.extname(name)),
+      ...parsed.data,
+    };
     const unknown =
-      known === undefined
-        ? []
-        : parsed.slugs.filter((slug) => !known.has(slug));
+      known === undefined ? [] : hold.slugs.filter((slug) => !known.has(slug));
     if (unknown.length > 0) {
       findings.push({
         file,
@@ -85,7 +76,7 @@ export async function readHolds(
       });
       continue;
     }
-    holds.push(parsed);
+    holds.push(hold);
   }
   return { holds, findings };
 }

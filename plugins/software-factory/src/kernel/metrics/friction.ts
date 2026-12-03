@@ -90,6 +90,11 @@ function parkKind(
   return task?.kind === "spike" ? "park" : "kept branch";
 }
 
+/** A record's cause on one line, or "no cause" when it names none. */
+function causeLine(rec: StepRecord): string {
+  return rec.cause ? oneLine(formatCause(rec.cause)) : "no cause";
+}
+
 function parkEntry(
   rec: StepRecord,
   records: readonly StepRecord[],
@@ -98,7 +103,7 @@ function parkEntry(
   priceIds: Record<string, string> | undefined,
 ): FrictionEntry {
   const kind = parkKind(rec.slug, tasks);
-  const cause = rec.cause ? oneLine(formatCause(rec.cause)) : "no cause";
+  const cause = causeLine(rec);
   return {
     kind,
     record: recordPath(rec),
@@ -113,7 +118,7 @@ function mergeEntry(
   prices: PriceTable,
   priceIds: Record<string, string> | undefined,
 ): FrictionEntry {
-  const cause = rec.cause ? oneLine(formatCause(rec.cause)) : "no cause";
+  const cause = causeLine(rec);
   return {
     kind: "merge",
     record: recordPath(rec),
@@ -128,7 +133,7 @@ function keptLandEntry(
   prices: PriceTable,
   priceIds: Record<string, string> | undefined,
 ): FrictionEntry {
-  const cause = rec.cause ? oneLine(formatCause(rec.cause)) : "no cause";
+  const cause = causeLine(rec);
   return {
     kind: "kept branch",
     record: recordPath(rec),

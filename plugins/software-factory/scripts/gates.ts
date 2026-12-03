@@ -25,6 +25,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { errorMessage } from "../src/core/text.js";
 
 /**
  * Temp dirs of this factory (gate exports, test repos, acpx stubs) older than
@@ -54,10 +55,6 @@ const EXCLUDED_ENTRIES = new Set(["node_modules", ".git"]);
 
 /** The factory's own scratch dirs, by basename (`find -name` globs). */
 const STALE_PREFIX = /^(?:factory-|acpx-stub-)/;
-
-function describeError(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
-}
 
 function failUnknownGate(gate: string): never {
   console.error(`gates: unknown gate '${gate}' (expected ${EXPECTED_GATES})`);
@@ -226,7 +223,7 @@ function main(): number {
     try {
       exportPackage(pkg, tmp);
     } catch (error) {
-      console.error(`gates: could not export ${pkg}: ${describeError(error)}`);
+      console.error(`gates: could not export ${pkg}: ${errorMessage(error)}`);
       return 1;
     }
     if (!fs.existsSync(path.join(tmp, "package.json"))) {
@@ -248,7 +245,7 @@ function main(): number {
     try {
       fs.rmSync(tmp, { recursive: true, force: true });
     } catch (error) {
-      console.error(`gates: could not remove ${tmp}: ${describeError(error)}`);
+      console.error(`gates: could not remove ${tmp}: ${errorMessage(error)}`);
     }
   }
 }

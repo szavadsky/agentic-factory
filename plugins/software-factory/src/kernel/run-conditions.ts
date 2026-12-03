@@ -4,6 +4,7 @@
  * with one recorded under the same conditions.
  */
 
+import { errorMessage } from "../core/text.js";
 import type {
   GateRunConditions,
   RunCacheState,
@@ -39,9 +40,7 @@ export function parseGateRunConditions(text: string): GateRunConditions {
   try {
     raw = JSON.parse(text);
   } catch (error) {
-    throw new Error(
-      `run conditions are not JSON: ${error instanceof Error ? error.message : String(error)}`,
-    );
+    throw new Error(`run conditions are not JSON: ${errorMessage(error)}`);
   }
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     throw new Error("run conditions are not an object");
