@@ -568,6 +568,8 @@
         "test/kernel/test-runtimes-merge.test.ts",
         "test/kernel/test-runtimes-pack.test.ts",
         "test/kernel/test-runtimes-tiers.test.ts",
+        "test/kernel/turn-seam-reap.test.ts",
+        "test/kernel/turn-seam-timeout.test.ts",
         "test/kernel/two-goal-checkout.test.ts",
         "test/kernel/waste-spike-proposals.test.ts",
         "test/kernel/worktree-sweep.test.ts"

@@ -20,6 +20,7 @@ import type {
   FakeTurnHandler,
   FakeTurnIdentity,
 } from "./types.js";
+import { reapSeamStrays } from "../../core/seam-processes.js";
 
 export type {
   FakeHarnessOptions,
@@ -258,28 +259,32 @@ export class FakeHarness implements Harness {
     if (req.onLive && this.live) req.onLive(await this.live(req));
     const n = this.calls.length;
     const entry = this.takeHandler(req, n);
-    const outcome = await entry.handler(req, {
-      n,
-      writeOutcome: (value) => this.writeOutcome(req, value),
-      streamUsage: (usage, model) => {
-        req.onUsage?.({ ...emptyUsage(), ...usage }, model ?? req.model);
-      },
-      streamAttempt: (attempt) => {
-        req.onAttempt?.({
-          model: attempt.model,
-          stop: attempt.stop,
-          usage: { ...emptyUsage(), ...attempt.usage },
-          ...(attempt.harness ? { harness: attempt.harness } : {}),
-        });
-      },
-    });
-    const session = this.resolveSession(req, outcome);
-    return {
-      ...outcome,
-      stop: outcome.stop as Stop,
-      usage: { ...emptyUsage(), ...outcome.usage },
-      session,
-    };
+    try {
+      const outcome = await entry.handler(req, {
+        n,
+        writeOutcome: (value) => this.writeOutcome(req, value),
+        streamUsage: (usage, model) => {
+          req.onUsage?.({ ...emptyUsage(), ...usage }, model ?? req.model);
+        },
+        streamAttempt: (attempt) => {
+          req.onAttempt?.({
+            model: attempt.model,
+            stop: attempt.stop,
+            usage: { ...emptyUsage(), ...attempt.usage },
+            ...(attempt.harness ? { harness: attempt.harness } : {}),
+          });
+        },
+      });
+      const session = this.resolveSession(req, outcome);
+      return {
+        ...outcome,
+        stop: outcome.stop as Stop,
+        usage: { ...emptyUsage(), ...outcome.usage },
+        session,
+      };
+    } finally {
+      await reapSeamStrays(req.cwd);
+    }
   }
 
   /**
