@@ -28,6 +28,7 @@ export {
   ensuredHeadTreeTuple,
   headTreeTuple,
   mergeTreeTuple,
+  taskRepoWorktrees,
   taskTreeTuple,
 } from "./worktree/trees.js";
 export {

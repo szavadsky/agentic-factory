@@ -3,7 +3,7 @@
  * its own task worktree under its own repo's identity and goal head.
  */
 import path from "node:path";
-import { commitAll, isAncestor } from "../core/git/commit.js";
+import { isAncestor } from "../core/git/commit.js";
 import { git } from "../core/git/exec.js";
 import { hasConflictMarkers } from "../core/git/merge.js";
 import { makeCause } from "./cause.js";
@@ -12,7 +12,7 @@ import type { StepRun } from "./flow-state.js";
 import type { PendingResolve, PendingTarget } from "./flow-types.js";
 import { abortMerge, mergeHeadSha, prepareResolve } from "./merge-conflict.js";
 import type { GoalPaths } from "./types.js";
-import { headSha, headTreeTuple, repoFor, taskTreeTuple } from "./worktree.js";
+import { headSha, headTreeTuple, taskTreeTuple } from "./worktree.js";
 
 /** Every repo's creation merge left in flight, manifest repo first. */
 export function creationConflicts(run: StepRun): PendingResolve[] {
@@ -39,7 +39,6 @@ export function pendingTargets(run: StepRun): PendingTarget[] {
       pending,
       worktree: entry.path,
       repoRoot: entry.repoRoot,
-      repo: repoFor(run.runtime, goalPathsOf(run, entry.repoRoot)),
     };
   });
 }
@@ -67,18 +66,6 @@ export async function stagePendingMerges(run: StepRun): Promise<boolean> {
     if ((await hasConflictMarkers(worktree)).length > 0) clean = false;
   }
   return clean;
-}
-
-/**
- * Commits every pending sibling merge under its own repo's identity; the
- * primary's commit is the turn's own and runs after.
- */
-export async function commitPendingSiblings(run: StepRun): Promise<void> {
-  const message = `factory: ${run.task.slug} ${run.resolveStep ? "merge integration head" : `${run.step.id} r${run.state.round}`}`;
-  for (const { worktree, repo } of pendingTargets(run)) {
-    if (worktree === run.ensured.path) continue;
-    await commitAll(repo, worktree, message);
-  }
 }
 
 export async function abortPendingMerges(run: StepRun): Promise<void> {
