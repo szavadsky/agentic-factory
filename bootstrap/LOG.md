@@ -1278,3 +1278,9 @@ Landing: factory/commit-messages (9ee594c8) into factory-v3 clean. Gates: 3434 t
 Run: pin 1d6abd397fd6, self-parallel.yaml. 16m. Done-check only (4 agent turns: opus architect + 3 go-deepseek). Architect verified at head: all 5 tasks merged (3 plan + s-task test fix + skip-terminal), every done-when located in code+tests, base gates green. 0 pending / 0 parks / 1 debt (plan-text staleness note). Goal total: i3–i4, 5 merges, 0 parks.
 
 Landing: DONE journal only (no code delta since i4). Bootstrap route (feature branch → local main → upstream main). Next: goal-multi-repobugreport.
+
+## 2026-12-03 — multi-repobugreport DONE (goal-met, iteration 1)
+
+Run: pin 10894e964dbf, self-parallel.yaml. 4m. Architect verified the reported bug is already fixed: syncTaskRepos (mr-sibling-sync, 42d3bb7c) merges each repo's own goal head into its task worktree via flow-sync syncTaskBranch for all three callers; covered by multirepo-sibling-sync.test.ts (operator re-ran: 2/0 green). The report's pinned 0ca7f7d3 predates the fix; 67a5f1d9 already contains it. 1 architect turn, 0 merges, 0/0/0.
+
+Landing: DONE journal only (no code delta). Bootstrap route (feature branch → local main → upstream main). Next: goal-antizombie.
