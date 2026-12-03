@@ -1,6 +1,6 @@
 /** The Linux driver: the process table is the `/proc` filesystem. */
 
-import { pathApi, signalApi } from "./shared.js";
+import { pathApi, priorityApi, signalApi } from "./shared.js";
 import type { Os, OsPrimitives, OsProcess } from "./types.js";
 
 /** The kernel marks a working directory that no longer exists this way. */
@@ -60,6 +60,7 @@ export function linuxOs(primitives: OsPrimitives): Os {
   return {
     processes: () => linuxProcessTable(primitives),
     ...signalApi(primitives),
+    ...priorityApi(primitives),
     ...pathApi(),
     shell: (command) => ({ executable: "bash", args: ["-c", command] }),
   };

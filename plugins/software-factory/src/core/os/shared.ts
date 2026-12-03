@@ -4,6 +4,7 @@
  */
 
 import path from "node:path";
+import { logger } from "../logger.js";
 import type { Os, OsPrimitives } from "./types.js";
 
 /** The errno code a thrown host primitive carries, when any. */
@@ -49,6 +50,23 @@ export function signalApi(
         primitives.signal(pgid, signal);
       } catch {
         // The leader is gone too, which is the outcome the caller wants.
+      }
+    },
+  };
+}
+
+/** Same `setpriority(2)` on both systems; a refusal costs only the courtesy. */
+export function priorityApi(
+  primitives: OsPrimitives,
+): Pick<Os, "lowerPriority"> {
+  return {
+    lowerPriority: (niceness) => {
+      try {
+        primitives.setPriority(niceness);
+      } catch (err) {
+        logger.warn(
+          `could not lower scheduling priority to nice ${niceness}: ${err instanceof Error ? err.message : String(err)}`,
+        );
       }
     },
   };

@@ -32,6 +32,9 @@ function primitives(overrides: Partial<OsPrimitives> = {}): OsPrimitives {
     listDir: () => {
       throw errno("ENOENT");
     },
+    setPriority: () => {
+      throw errno("EACCES");
+    },
     exec: () => {
       throw new Error("exec not stubbed");
     },
@@ -225,6 +228,50 @@ describe("macOS OS driver", () => {
   });
 });
 
+describe("lowerPriority", () => {
+  it.each(["linux", "darwin"] as const)(
+    "%s sets the niceness once through the primitive",
+    (platform) => {
+      const nices: number[] = [];
+      const os = createOs(
+        platform,
+        primitives({ setPriority: (niceness) => void nices.push(niceness) }),
+      );
+      os.lowerPriority(7);
+      expect(nices).toEqual([7]);
+    },
+  );
+
+  it("logs a refusal as a warning instead of throwing", () => {
+    const warnings: unknown[][] = [];
+    const original = console.warn;
+    console.warn = (...args: unknown[]) => void warnings.push(args);
+    try {
+      expect(() => linuxOs(primitives()).lowerPriority(5)).not.toThrow();
+    } finally {
+      console.warn = original;
+    }
+    expect(warnings).toHaveLength(1);
+    expect(String(warnings[0]![0])).toContain("nice 5");
+  });
+
+  it.skipIf(process.platform !== "linux")(
+    "a spawned child reads the lowered nice in /proc/<pid>/stat",
+    () => {
+      const script = `
+        import { hostOs } from ${JSON.stringify(path.join(PACKAGE_ROOT, "src/core/os/index.ts"))};
+        import { spawnSync } from "node:child_process";
+        hostOs().lowerPriority(5);
+        const r = spawnSync("bash", ["-c", "cat /proc/$$/stat"], { encoding: "utf8" });
+        const fields = r.stdout.slice(r.stdout.lastIndexOf(")") + 2).split(" ");
+        console.log(fields[16]);
+      `;
+      const result = Bun.spawnSync([process.execPath, "-e", script]);
+      expect(result.stdout.toString().trim()).toBe("5");
+    },
+  );
+});
+
 describe("host driver selection", () => {
   it("builds the driver from the platform and refuses other systems", () => {
     const probe = primitives({ exec: () => "  1     0     1\n" });
@@ -242,6 +289,8 @@ const FORBIDDEN: { pattern: RegExp; call: string }[] = [
   { pattern: /process\.kill\(/, call: "kill(2)" },
   { pattern: /["'`]\/proc\//, call: "the /proc filesystem" },
   { pattern: /process\.platform/, call: "the platform" },
+  { pattern: /\bsetPriority\(/, call: "setpriority(2)" },
+  { pattern: /["'`]nice["'`]|\bnice\s+-n\b/, call: "nice(1)" },
   { pattern: /["']bash["'][^\n]{0,40}["']-c["']/, call: "a shell" },
 ];
 

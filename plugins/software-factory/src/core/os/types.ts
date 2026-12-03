@@ -25,6 +25,8 @@ export interface OsPrimitives {
   readLink(path: string): string;
   /** A directory's entry names. */
   listDir(path: string): string[];
+  /** `setpriority(2)` on this process; children inherit the value. */
+  setPriority(niceness: number): void;
   /** A utility's stdout; throws only when it cannot be executed. */
   exec(executable: string, args: readonly string[]): string;
 }
@@ -45,6 +47,11 @@ export interface Os {
   isGroupAlive(pgid: number): boolean;
   /** Best-effort signal to the group, falling back to its leader. */
   killGroup(pgid: number, signal: NodeJS.Signals): void;
+  /**
+   * Lowers this process's scheduling priority to `niceness`; children inherit
+   * it. Best-effort: a refusal is logged, never thrown.
+   */
+  lowerPriority(niceness: number): void;
   /** Executable and argv for running `command` through the host shell. */
   shell(command: string): ShellSpec;
   /** A native path in repo form: forward slashes. */

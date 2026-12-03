@@ -3,7 +3,7 @@
  * from `lsof`, since there is no `/proc`.
  */
 
-import { pathApi, signalApi } from "./shared.js";
+import { pathApi, priorityApi, signalApi } from "./shared.js";
 import type { Os, OsPrimitives, OsProcess } from "./types.js";
 
 const PS = "/bin/ps";
@@ -71,6 +71,7 @@ export function darwinOs(primitives: OsPrimitives): Os {
   return {
     processes: () => darwinProcessTable(primitives),
     ...signalApi(primitives),
+    ...priorityApi(primitives),
     ...pathApi(),
     // macOS has shipped bash at this path since 10.0; the default zsh is not
     // a drop-in for gate commands written for bash.

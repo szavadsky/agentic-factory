@@ -3,6 +3,7 @@
  * builds harnesses for it, and the result it stops with. The launch modules
  * share these types; `launch.ts` re-exports them as the public face.
  */
+import type { Os } from "../core/os/types.js";
 import type { SandboxCommand } from "../core/sandbox.js";
 import type { CacheTtl, Harness, ModelRef } from "../harness/types.js";
 import type { PriceSource } from "./openrouter.js";
@@ -66,6 +67,10 @@ export interface RunGoalOptions {
   priceSource?: PriceSource;
   /** Test seam for wait-and-retry infra sleep. */
   sleep?: (ms: number) => Promise<void>;
+  /** Test seam for the platform driver; defaults to the host's. */
+  os?: Os;
+  /** Niceness the launch lowers itself to, inherited by every child; defaults to 10. */
+  niceness?: number;
   /** Launch-bound clock; defaults to Date.now. */
   now?: () => number;
 }
