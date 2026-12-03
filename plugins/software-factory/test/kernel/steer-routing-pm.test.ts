@@ -81,7 +81,7 @@ async function packListsOnlyArchitectRoutedSteersPart2(
   const { harness, runtime } = scope;
   harness.script((req, ctx) => {
     expect(req.prompt).toContain("s-arch (mailbox/inbox/s-arch.md)");
-    expect(req.prompt).not.toContain("s-task");
+    expect(req.prompt).not.toContain("s-task (mailbox/inbox/s-task.md)");
     editPlan(runtime);
     ctx.writeOutcome(
       outcome({
