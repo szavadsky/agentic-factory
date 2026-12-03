@@ -28,6 +28,9 @@ const GATE =
   'if [ -e task-broken.txt ]; then echo "reason Y: task-broken.txt"; exit 1; fi; ' +
   'if [ -e base-broken.txt ]; then echo "reason X: base-broken.txt"; exit 1; fi';
 
+const done = (summary: string, extra: Record<string, unknown> = {}) =>
+  outcome({ summary, changeSummary: summary, ...extra });
+
 function runGate(cwd: string, gate = GATE): { code: number; out: string } {
   const p = Bun.spawnSync(["bash", "-c", gate], {
     cwd,
@@ -107,11 +110,11 @@ async function mergesTaskFixesInheritedRedPart1(
   const harness = new FakeHarness({ id: "fake" });
   harness.script((req, ctx) => {
     fs.rmSync(path.join(req.cwd!, "base-broken.txt"));
-    ctx.writeOutcome(outcome({ summary: "removed the broken file" }));
+    ctx.writeOutcome(done("removed the broken file"));
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+    ctx.writeOutcome(done("approved", { verdict: "approve" }));
     return fakeTurnResult(req);
   });
 
@@ -196,7 +199,7 @@ async function drivesThreeDifferingRedFixesParksPart1(
     harness.script((req, ctx) => {
       promptsSeen.push(req.prompt ?? "");
       fs.writeFileSync(path.join(req.cwd!, file), text, "utf8");
-      ctx.writeOutcome(outcome({ summary }));
+      ctx.writeOutcome(outcome({ summary, changeSummary: summary }));
       return fakeTurnResult(req);
     });
   }
@@ -271,22 +274,18 @@ async function failsTaskWhoseNewFailureHidesPart1(
   const harness = new FakeHarness({ id: "fake" });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task-broken.txt"), "Y\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "feature implemented" }));
+    ctx.writeOutcome(done("feature implemented"));
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    fs.writeFileSync(
-      path.join(req.cwd!, "fix-attempt.txt"),
-      "still red\n",
-      "utf8",
-    );
-    ctx.writeOutcome(outcome({ summary: "fix attempt" }));
+    fs.writeFileSync(path.join(req.cwd!, "fix-attempt.txt"), "still red\n");
+    ctx.writeOutcome(done("fix attempt"));
     return fakeTurnResult(req);
   });
   // A fix that changes nothing leaves the same red: the checks that follow
   // decide, and the inherited-red rule parks it as a deterministic red.
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "no change to make" }));
+    ctx.writeOutcome(done("no change to make"));
     return fakeTurnResult(req);
   });
   scriptDecider(harness, { summary: "package red", verdict: "reject" });
@@ -379,16 +378,16 @@ async function failsMergeWhoseNewFailureHidesPart1(
   const harness = new FakeHarness({ id: "fake" });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "feature.txt"), "feature\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "feature implemented" }));
+    ctx.writeOutcome(done("feature implemented"));
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+    ctx.writeOutcome(done("approved", { verdict: "approve" }));
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "fix.txt"), "fix\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "gate fix attempt" }));
+    ctx.writeOutcome(done("gate fix attempt"));
     return fakeTurnResult(req);
   });
 

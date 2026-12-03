@@ -94,11 +94,19 @@ async function doesNotChargeArchitectPMOrInfraPart1(
   const harness = new FakeHarness({ id: "fake" });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "implemented" }));
+    ctx.writeOutcome(
+      outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "approved",
+        verdict: "approve",
+        changeSummary: "add task.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
 
@@ -179,11 +187,20 @@ async function runsDisjointAreasConcurrentlyEvenPart1(
       const slug = path.basename(req.cwd!);
       if (req.prompt.startsWith("You review")) {
         ctx.writeOutcome(
-          outcome({ summary: `${slug} approved`, verdict: "approve" }),
+          outcome({
+            summary: `${slug} approved`,
+            verdict: "approve",
+            changeSummary: "add shared.txt",
+          }),
         );
       } else {
         fs.writeFileSync(path.join(req.cwd!, "shared.txt"), "shared\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: `${slug} implemented` }));
+        ctx.writeOutcome(
+          outcome({
+            summary: `${slug} implemented`,
+            changeSummary: "add shared.txt",
+          }),
+        );
       }
       return fakeTurnResult(req);
     } finally {

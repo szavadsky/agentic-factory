@@ -40,22 +40,36 @@ async function anIterationAllTasksTerminalGoesPart1(
   });
   first.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "alpha added" }));
+    ctx.writeOutcome(
+      outcome({ summary: "alpha added", changeSummary: "add alpha.txt" }),
+    );
     return fakeTurnResult(req);
   });
   first.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "alpha approved", verdict: "approve" }),
+      outcome({
+        summary: "alpha approved",
+        verdict: "approve",
+        changeSummary: "add alpha.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
   first.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "beta added" }));
+    ctx.writeOutcome(
+      outcome({ summary: "beta added", changeSummary: "add beta.txt" }),
+    );
     return fakeTurnResult(req);
   });
   first.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "beta approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "beta approved",
+        verdict: "approve",
+        changeSummary: "add beta.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
   await expectDispatch(
@@ -108,12 +122,18 @@ function registerResumeGuardsFrontStopHoldsAndTerminalPart1(): void {
       const second = new FakeHarness({ id: "fake" });
       second.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "beta added" }));
+        ctx.writeOutcome(
+          outcome({ summary: "beta added", changeSummary: "add beta.txt" }),
+        );
         return fakeTurnResult(req);
       });
       second.script((req, ctx) => {
         ctx.writeOutcome(
-          outcome({ summary: "beta approved", verdict: "approve" }),
+          outcome({
+            summary: "beta approved",
+            verdict: "approve",
+            changeSummary: "add beta.txt",
+          }),
         );
         return fakeTurnResult(req);
       });

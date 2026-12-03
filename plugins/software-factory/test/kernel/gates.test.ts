@@ -47,14 +47,22 @@ function scriptAdvisoryTask(harness: FakeHarness): void {
   harness.script(
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "feature.txt"), "ok\n");
-      ctx.writeOutcome(outcome({ summary: "added the feature" }));
+      ctx.writeOutcome(
+        outcome({ summary: "added the feature", changeSummary: "add feature" }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: "implement" }) },
   );
   harness.script(
     (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "approved",
+          verdict: "approve",
+          changeSummary: "add feature",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: "review" }) },

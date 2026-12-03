@@ -421,7 +421,13 @@ function landsEditsInShippedFlow(): void {
       );
       harness.script(implementerTurn("task.txt"));
       harness.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "approved",
+            verdict: "approve",
+            changeSummary: "add task.txt",
+          }),
+        );
         return fakeTurnResult(req);
       });
 

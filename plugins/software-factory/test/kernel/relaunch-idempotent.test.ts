@@ -158,13 +158,19 @@ async function twoRelaunchesResumeSameIterationPart1(
   });
   first.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "alpha added" }));
+    ctx.writeOutcome(
+      outcome({ summary: "alpha added", changeSummary: "add alpha.txt" }),
+    );
     return fakeTurnResult(req);
   });
   first.script((req, ctx) => {
     firstDrain.handleSignal("SIGINT");
     ctx.writeOutcome(
-      outcome({ summary: "alpha approved", verdict: "approve" }),
+      outcome({
+        summary: "alpha approved",
+        verdict: "approve",
+        changeSummary: "add alpha.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
@@ -203,7 +209,9 @@ async function twoRelaunchesResumeSameIterationPart2(
     (req, ctx) => {
       secondDrain.handleSignal("SIGINT");
       fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "beta added" }));
+      ctx.writeOutcome(
+        outcome({ summary: "beta added", changeSummary: "add beta.txt" }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug: "beta", step: "implement" }) },
@@ -220,7 +228,11 @@ async function twoRelaunchesResumeSameIterationPart3(
   second.script(
     (req, ctx) => {
       ctx.writeOutcome(
-        outcome({ summary: "beta approved", verdict: "approve" }),
+        outcome({
+          summary: "beta approved",
+          verdict: "approve",
+          changeSummary: "add beta.txt",
+        }),
       );
       return fakeTurnResult(req);
     },
@@ -261,7 +273,9 @@ async function twoRelaunchesResumeSameIterationPart4(
   third.script(
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "gamma.txt"), "gamma\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "gamma added" }));
+      ctx.writeOutcome(
+        outcome({ summary: "gamma added", changeSummary: "add gamma.txt" }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug: "gamma", step: "implement" }) },
@@ -269,7 +283,11 @@ async function twoRelaunchesResumeSameIterationPart4(
   third.script(
     (req, ctx) => {
       ctx.writeOutcome(
-        outcome({ summary: "gamma approved", verdict: "approve" }),
+        outcome({
+          summary: "gamma approved",
+          verdict: "approve",
+          changeSummary: "add gamma.txt",
+        }),
       );
       return fakeTurnResult(req);
     },

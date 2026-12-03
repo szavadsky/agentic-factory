@@ -66,7 +66,9 @@ async function stageMergeVerdict(verdict: "red" | "infra", fixed?: string) {
       fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `v${implCalls}\n`);
       if (slug === "a" && implCalls >= 2 && fixed)
         fs.writeFileSync(fixed, "ok\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: `${slug} impl` }));
+      ctx.writeOutcome(
+        outcome({ summary: `${slug} impl`, changeSummary: `add ${slug}.txt` }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: "implement" }), fallback: true },
@@ -123,7 +125,12 @@ function testChecksRedVerdict() {
           implCalls += 1;
           fs.writeFileSync(path.join(req.cwd!, "a.txt"), `v${implCalls}\n`);
           if (implCalls >= 2) fs.writeFileSync(fixed, "ok\n", "utf8");
-          ctx.writeOutcome(outcome({ summary: `impl ${implCalls}` }));
+          ctx.writeOutcome(
+            outcome({
+              summary: `impl ${implCalls}`,
+              changeSummary: "add a.txt",
+            }),
+          );
           return fakeTurnResult(req);
         },
         { when: whenTurn({ step: "implement" }), fallback: true },

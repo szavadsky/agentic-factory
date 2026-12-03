@@ -223,7 +223,12 @@ async function verifySyncAndCombinedGates(
         "resolved\n",
         "utf8",
       );
-      ctx.writeOutcome(outcome({ summary: "resolved sync conflict" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "resolved sync conflict",
+          changeSummary: "resolve clash.txt conflict",
+        }),
+      );
       return fakeTurnResult(req);
     });
     const implState = await taskStateOf(runtime, "alpha");
@@ -248,7 +253,11 @@ async function verifySyncAndCombinedGates(
 
     fixture.harness.script((req, ctx) => {
       ctx.writeOutcome(
-        outcome({ summary: "alpha approved", verdict: "approve" }),
+        outcome({
+          summary: "alpha approved",
+          verdict: "approve",
+          changeSummary: "approve alpha change",
+        }),
       );
       return fakeTurnResult(req);
     });

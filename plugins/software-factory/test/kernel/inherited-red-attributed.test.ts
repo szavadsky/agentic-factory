@@ -319,7 +319,12 @@ function scriptImplementTurns(harness: FakeHarness, prompts: string[]): void {
         path.join(req.cwd!, "big.ts"),
         Buffer.alloc(1024 * 1024 + 16, "x"),
       );
-      ctx.writeOutcome(outcome({ summary: "added the benchmark fixture" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "added the benchmark fixture",
+          changeSummary: "add big.ts fixture",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: "implement" }) },
@@ -330,6 +335,7 @@ function scriptImplementTurns(harness: FakeHarness, prompts: string[]): void {
       ctx.writeOutcome(
         outcome({
           summary: "kept big.ts: it is the benchmark fixture",
+          changeSummary: "justify big.ts fixture",
           replies: [
             {
               finding: 1,

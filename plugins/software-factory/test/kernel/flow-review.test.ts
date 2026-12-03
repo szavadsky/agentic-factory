@@ -26,11 +26,19 @@ async function landsNoChangeFirstTurnCarryingKeptPart1(
   const harness = new FakeHarness({ id: "fake" });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "alpha implemented" }));
+    ctx.writeOutcome(
+      outcome({ summary: "alpha implemented", changeSummary: "add alpha.txt" }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "alpha rejected", verdict: "reject" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "alpha rejected",
+        verdict: "reject",
+        changeSummary: "reject alpha",
+      }),
+    );
     return fakeTurnResult(req);
   });
   scriptStallLeave(harness, ["alpha"]);
@@ -40,7 +48,10 @@ async function landsNoChangeFirstTurnCarryingKeptPart1(
 
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "kept branch already meets done-when" }),
+      outcome({
+        summary: "kept branch already meets done-when",
+        changeSummary: "keep alpha.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
@@ -93,16 +104,27 @@ async function carriesEmptyGateFixReviewWhenPart1(
   const harness = new FakeHarness({ id: "fake" });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "v1" }));
+    ctx.writeOutcome(outcome({ summary: "v1", changeSummary: "add task.txt" }));
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     // Writes nothing: the failure did not reproduce.
-    ctx.writeOutcome(outcome({ summary: "verified done; no change needed" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "verified done; no change needed",
+        changeSummary: "verify task.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "approved",
+        verdict: "approve",
+        changeSummary: "add task.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
 
@@ -148,11 +170,19 @@ async function landsNoChangeFirstTurnCarryingKeptPart1_1(
   const harness = new FakeHarness({ id: "fake" });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "alpha implemented" }));
+    ctx.writeOutcome(
+      outcome({ summary: "alpha implemented", changeSummary: "add alpha.txt" }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "alpha rejected", verdict: "reject" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "alpha rejected",
+        verdict: "reject",
+        changeSummary: "reject alpha",
+      }),
+    );
     return fakeTurnResult(req);
   });
   scriptStallLeave(harness, ["alpha"]);
@@ -164,12 +194,21 @@ async function landsNoChangeFirstTurnCarryingKeptPart1_1(
   harness.script((req, ctx) => {
     sawAlpha = fs.existsSync(path.join(req.cwd!, "alpha.txt"));
     ctx.writeOutcome(
-      outcome({ summary: "kept branch already meets done-when" }),
+      outcome({
+        summary: "kept branch already meets done-when",
+        changeSummary: "keep alpha.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "beta approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "beta approved",
+        verdict: "approve",
+        changeSummary: "keep alpha.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
   await writeTask(
@@ -228,7 +267,10 @@ function registerEmptyDiffPart1(): void {
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {
         ctx.writeOutcome(
-          outcome({ summary: "reported done without a change" }),
+          outcome({
+            summary: "reported done without a change",
+            changeSummary: "no change",
+          }),
         );
         return fakeTurnResult(req);
       });

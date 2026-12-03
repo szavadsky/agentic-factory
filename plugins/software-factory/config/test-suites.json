@@ -106,6 +106,7 @@
         "test/kernel/batched-state-reads.test.ts",
         "test/kernel/boundary-pack-plan-review.test.ts",
         "test/kernel/cause.test.ts",
+        "test/kernel/change-summary.test.ts",
         "test/kernel/cleanliness-accepted-hold.test.ts",
         "test/kernel/cleanliness-revision.test.ts",
         "test/kernel/coding-rules-config.test.ts",

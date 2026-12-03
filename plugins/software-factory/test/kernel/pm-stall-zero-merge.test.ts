@@ -27,7 +27,12 @@ async function amendsParkedTaskUnderSlugResumesPart1(
   harness.script(
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "alpha implemented" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "alpha implemented",
+          changeSummary: "add alpha.txt",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug: "alpha", step: "implement" }) },
@@ -38,6 +43,7 @@ async function amendsParkedTaskUnderSlugResumesPart1(
         outcome({
           summary: "1. alpha.txt needs a test that reads it",
           verdict: "changes",
+          changeSummary: "request test for alpha.txt",
         }),
       );
       return fakeTurnResult(req);
@@ -51,6 +57,7 @@ async function amendsParkedTaskUnderSlugResumesPart1(
         outcome({
           summary: "added the test",
           replies: [{ finding: 1, reply: "added a test that reads alpha.txt" }],
+          changeSummary: "update alpha.txt",
         }),
       );
       return fakeTurnResult(req);
@@ -72,6 +79,7 @@ async function amendsParkedTaskUnderSlugResumesPart2(
         outcome({
           summary: "1. alpha.txt still misses the alpha line",
           verdict: "reject",
+          changeSummary: "reject alpha.txt",
         }),
       );
       return fakeTurnResult(req);
@@ -124,7 +132,12 @@ async function amendsParkedTaskUnderSlugResumesPart3(
       // The review history rides the prompt: the last review's findings.
       expect(req.prompt).toContain("alpha.txt still misses the alpha line");
       fs.appendFileSync(path.join(req.cwd!, "alpha.txt"), "test\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "amended brief implemented" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "amended brief implemented",
+          changeSummary: "update alpha.txt",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug: "alpha", step: "implement" }) },
@@ -132,7 +145,11 @@ async function amendsParkedTaskUnderSlugResumesPart3(
   harness.script(
     (req, ctx) => {
       ctx.writeOutcome(
-        outcome({ summary: "alpha approved", verdict: "approve" }),
+        outcome({
+          summary: "alpha approved",
+          verdict: "approve",
+          changeSummary: "approve alpha.txt",
+        }),
       );
       return fakeTurnResult(req);
     },

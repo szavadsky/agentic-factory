@@ -99,7 +99,9 @@ function trivialImplement(): FakeTurnHandler {
     const match = /- worktree: `([^`]+)`/.exec(req.prompt);
     if (!match?.[1]) throw new Error("implement prompt names no worktree");
     fs.writeFileSync(path.join(match[1], "tiny.txt"), "tiny\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "tiny.txt created" }));
+    ctx.writeOutcome(
+      outcome({ summary: "tiny.txt created", changeSummary: "add tiny.txt" }),
+    );
     return fakeTurnResult(req);
   };
 }

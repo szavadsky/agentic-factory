@@ -66,14 +66,22 @@ async function skipsExhaustedPoolRestDispatchPart1(
           "done\n",
           "utf8",
         );
-        ctx.writeOutcome(outcome({ summary: "implemented" }));
+        ctx.writeOutcome(
+          outcome({ summary: "implemented", changeSummary: "add task file" }),
+        );
         return fakeTurnResult(req);
       },
       { when: whenTurn({ step: "implement" }) },
     );
     b.script(
       (req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "approved",
+            verdict: "approve",
+            changeSummary: "add task file",
+          }),
+        );
         return fakeTurnResult(req);
       },
       { when: whenTurn({ step: "review" }) },

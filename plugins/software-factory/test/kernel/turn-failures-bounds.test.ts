@@ -41,11 +41,19 @@ async function timesOutNeverResolvingHarnessAfterPart1(
   // Relaunch handlers: implement completes, review approves.
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd, "a.txt"), "a\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "a implemented" }));
+    ctx.writeOutcome(
+      outcome({ summary: "a implemented", changeSummary: "add a.txt" }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "a approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "a approved",
+        verdict: "approve",
+        changeSummary: "add a.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
   const runtime = await makeRuntime(repo, goal, { fake: harness });
@@ -192,7 +200,9 @@ function turnFailuresOutcomeCrashWallClockPart3() {
         (req, ctx) => {
           seen = req.timeouts;
           fs.writeFileSync(path.join(req.cwd!, "a.txt"), "a\n", "utf8");
-          ctx.writeOutcome(outcome({ summary: "a implemented" }));
+          ctx.writeOutcome(
+            outcome({ summary: "a implemented", changeSummary: "add a.txt" }),
+          );
           return fakeTurnResult(req);
         },
         { when: whenTurn({ step: "implement" }) },
@@ -200,7 +210,11 @@ function turnFailuresOutcomeCrashWallClockPart3() {
       harness.script(
         (req, ctx) => {
           ctx.writeOutcome(
-            outcome({ summary: "a approved", verdict: "approve" }),
+            outcome({
+              summary: "a approved",
+              verdict: "approve",
+              changeSummary: "add a.txt",
+            }),
           );
           return fakeTurnResult(req);
         },
@@ -233,7 +247,9 @@ function turnFailuresOutcomeCrashWallClockPart4() {
         (req, ctx) => {
           seen = req.timeouts;
           fs.writeFileSync(path.join(req.cwd!, "a.txt"), "a\n", "utf8");
-          ctx.writeOutcome(outcome({ summary: "a implemented" }));
+          ctx.writeOutcome(
+            outcome({ summary: "a implemented", changeSummary: "add a.txt" }),
+          );
           return fakeTurnResult(req);
         },
         { when: whenTurn({ step: "implement" }) },
@@ -241,7 +257,11 @@ function turnFailuresOutcomeCrashWallClockPart4() {
       harness.script(
         (req, ctx) => {
           ctx.writeOutcome(
-            outcome({ summary: "a approved", verdict: "approve" }),
+            outcome({
+              summary: "a approved",
+              verdict: "approve",
+              changeSummary: "add a.txt",
+            }),
           );
           return fakeTurnResult(req);
         },

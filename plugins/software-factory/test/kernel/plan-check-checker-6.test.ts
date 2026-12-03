@@ -135,7 +135,12 @@ async function checksBeforeArchitectAtBoundaryPart3(
   harness.script(
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "beta-2 implemented" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "beta-2 implemented",
+          changeSummary: "add beta.txt",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug: "beta-2", step: "implement" }) },
@@ -143,7 +148,11 @@ async function checksBeforeArchitectAtBoundaryPart3(
   harness.script(
     (req, ctx) => {
       ctx.writeOutcome(
-        outcome({ summary: "beta-2 approved", verdict: "approve" }),
+        outcome({
+          summary: "beta-2 approved",
+          verdict: "approve",
+          changeSummary: "add beta.txt",
+        }),
       );
       return fakeTurnResult(req);
     },

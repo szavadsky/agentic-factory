@@ -45,7 +45,9 @@ async function skipsBaseAnotherTaskContinuesPart1(
   const harness = new FakeHarness({ id: "fake" });
   scriptImplementApprove(harness, "alpha.txt", "alpha\n");
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "nothing to fix" }));
+    ctx.writeOutcome(
+      outcome({ summary: "nothing to fix", changeSummary: "no fix needed" }),
+    );
     return fakeTurnResult(req);
   });
   scriptDecider(harness, {
@@ -103,7 +105,9 @@ async function landsWhenWaveEndReRunFlipsRedGatePart1(
   const harness = new FakeHarness({ id: "fake" });
   scriptImplementApprove(harness, "feature.txt", "feature\n");
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "nothing to fix" }));
+    ctx.writeOutcome(
+      outcome({ summary: "nothing to fix", changeSummary: "no fix needed" }),
+    );
     return fakeTurnResult(req);
   });
   scriptDecider(harness, {
@@ -159,11 +163,15 @@ async function landsJustImplementBranchGreenPart1(
   const harness = new FakeHarness({ id: "fake" });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "feature.txt"), "feature\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "implemented" }));
+    ctx.writeOutcome(
+      outcome({ summary: "implemented", changeSummary: "add feature.txt" }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "nothing to fix" }));
+    ctx.writeOutcome(
+      outcome({ summary: "nothing to fix", changeSummary: "no fix needed" }),
+    );
     return fakeTurnResult(req);
   });
   scriptDecider(harness, {
@@ -221,7 +229,9 @@ function scriptStewardNoRepair(harness: FakeHarness): void {
 function scriptVoidedApprove(harness: FakeHarness): void {
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "fix.txt"), "fix\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "gate fix attempt" }));
+    ctx.writeOutcome(
+      outcome({ summary: "gate fix attempt", changeSummary: "add fix.txt" }),
+    );
     return fakeTurnResult(req);
   });
   scriptDecider(harness, {

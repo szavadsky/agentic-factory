@@ -48,7 +48,9 @@ function trivialImplementerTurn(file: string): FakeTurnHandler {
     expect(path.isAbsolute(worktree)).toBe(true);
     expect(worktree).not.toBe(req.cwd);
     fs.writeFileSync(path.join(worktree, file), `${file}\n`, "utf8");
-    ctx.writeOutcome(outcome({ summary: `${file} created` }));
+    ctx.writeOutcome(
+      outcome({ summary: `${file} created`, changeSummary: `add ${file}` }),
+    );
     return fakeTurnResult(req);
   };
 }
@@ -99,7 +101,9 @@ async function runsTrivialTaskSImplementTurnFrontPart2(
       expect(req.model.id).toBe("fake-front");
       const worktree = promptWorktree(req.prompt);
       fs.writeFileSync(path.join(worktree, "tiny.txt"), "tiny\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "tiny.txt created" }));
+      ctx.writeOutcome(
+        outcome({ summary: "tiny.txt created", changeSummary: "add tiny.txt" }),
+      );
       return fakeTurnResult(req);
     });
 
@@ -225,7 +229,9 @@ async function implementsTrivialGoalFrontSOwnPart1(goal: E2EGoal) {
       fs.readFileSync(path.join(goal.goalDir, contextPackRelPath(1)), "utf8"),
     ).toContain("one file");
     fs.writeFileSync(path.join(worktree, "tiny.txt"), "tiny\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "tiny.txt created" }));
+    ctx.writeOutcome(
+      outcome({ summary: "tiny.txt created", changeSummary: "add tiny.txt" }),
+    );
     return fakeTurnResult(req);
   });
 

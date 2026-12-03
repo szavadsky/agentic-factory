@@ -8,7 +8,13 @@ import { outcome, whenTurn } from "./s2-helpers.js";
 export function approveReview(harness: FakeHarness): void {
   harness.script(
     (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "approved",
+          verdict: "approve",
+          changeSummary: "approve change",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: "review" }), fallback: true },

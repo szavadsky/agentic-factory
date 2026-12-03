@@ -26,7 +26,7 @@ const implement =
   (version: string): FakeTurnHandler =>
   (req: TurnRequest, ctx: WriteCtx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), `${version}\n`, "utf8");
-    ctx.writeOutcome(outcome({ summary: version }));
+    ctx.writeOutcome(outcome({ summary: version, changeSummary: version }));
     return fakeTurnResult(req);
   };
 
@@ -55,7 +55,13 @@ const reviewChanges =
   (reviews: string[], finding: string): FakeTurnHandler =>
   (req: TurnRequest, ctx: WriteCtx) => {
     reviews.push(req.prompt);
-    ctx.writeOutcome(outcome({ summary: `1. ${finding}`, verdict: "changes" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: `1. ${finding}`,
+        verdict: "changes",
+        changeSummary: "request changes",
+      }),
+    );
     return fakeTurnResult(req);
   };
 
@@ -63,7 +69,13 @@ const reviewApprove =
   (reviews: string[]): FakeTurnHandler =>
   (req: TurnRequest, ctx: WriteCtx) => {
     reviews.push(req.prompt);
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "approved",
+        verdict: "approve",
+        changeSummary: "approve task.txt",
+      }),
+    );
     return fakeTurnResult(req);
   };
 

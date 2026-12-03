@@ -9,6 +9,7 @@ import {
   expectationForStep,
   type OutcomeExpectation,
   parseOutcome,
+  processStepOutcomeContract,
   validateExpectation,
 } from "../src/kernel/outcome.js";
 import {
@@ -136,7 +137,8 @@ function promptsOutcomeExamplesCoverage() {
     );
     const rendered = new Set(
       ROLE_EXPECTATIONS.flatMap(([p, e]) => {
-        const extra = p === "implementer" ? ["cicdConcern"] : [];
+        const extra =
+          p === "implementer" ? ["cicdConcern", "changeSummary"] : [];
         return Object.keys(outcomeExamples(p, e, undefined, extra).primary);
       }),
     );
@@ -253,11 +255,18 @@ function promptsOutcomeExamplesPart2() {
         if (step.prompt === undefined) continue;
         const text = renders.get(step.prompt);
         expect(text, `dry-run has no render for ${step.prompt}`).toBeDefined();
-        const expectation = expectationForStep(step.id, configs.process.flows);
-        // The dry-run renders the same generated example, not a hand copy.
-        expect(text).toContain(
-          outcomeExampleVar(step.prompt, expectation, schemaFor(expectation)),
+        const { expectation, schema, extraFields } = processStepOutcomeContract(
+          step.id,
+          configs.process,
         );
+        const expected = outcomeExampleVar(
+          step.prompt,
+          expectation,
+          schema,
+          extraFields,
+        );
+        // The dry-run renders the same generated example, not a hand copy.
+        expect(text).toContain(expected);
         const blocks = outcomeBlocks(text!);
         expect(blocks, `${step.id} examples`).toHaveLength(2);
         for (const [index, block] of blocks.entries()) {
@@ -297,23 +306,11 @@ function promptsSchemaSkeletonsPart3() {
 
 function promptsSchemaSkeletonsPart4() {
   it("renders the fields a prompt author writes", () => {
-    expect(skeletonKeys(taskFrontmatterVar())).toEqual([
-      "slug",
-      "title",
-      "type",
-      "deps",
-      "relatedIntentSlugs",
-      "epic",
-      "tier",
-      "revision",
-      "base",
-      "source",
-      "envNotes",
-      "repairTurns",
-      "turnMinutes",
-      "advisory",
-      "fixes",
-    ]);
+    expect(skeletonKeys(taskFrontmatterVar())).toEqual(
+      "slug title type deps relatedIntentSlugs epic tier revision base source envNotes repairTurns turnMinutes advisory fixes".split(
+        " ",
+      ),
+    );
   });
 }
 
@@ -474,24 +471,17 @@ describe("prompts: PromptLibrary", () => {
   });
 
   registerPromptsPromptLibraryPart1();
-
   registerPromptsPromptLibraryPart2();
 });
 
 describe("prompts: outcome examples", () => {
   promptsOutcomeExamplesValidity();
-
   promptsOutcomeExamplesCoverage();
-
   promptsOutcomeExamplesAlternatives();
-
   promptsOutcomeExamplesNarrowing();
-
   promptsOutcomeExamplesNested();
-
   promptsOutcomeExamplesPart2();
 });
-
 describe("prompts: schema skeletons", () => {
   promptsSchemaSkeletonsPart3();
   promptsSchemaSkeletonsPart4();

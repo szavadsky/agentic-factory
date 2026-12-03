@@ -171,7 +171,11 @@ export async function verifyNestedWorkspace(
 
     fixture.harness.script((req, ctx) => {
       ctx.writeOutcome(
-        outcome({ summary: "alpha approved", verdict: "approve" }),
+        outcome({
+          summary: "alpha approved",
+          verdict: "approve",
+          changeSummary: "approve alpha change",
+        }),
       );
       return fakeTurnResult(req);
     });

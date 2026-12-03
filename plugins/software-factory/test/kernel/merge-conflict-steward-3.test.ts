@@ -240,11 +240,19 @@ function scriptGatedStewardResolve(harness: FakeHarness): void {
   scriptStallLeave(harness, ["task"]);
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "conflict.txt"), "fixed\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "continuation fix" }));
+    ctx.writeOutcome(
+      outcome({ summary: "continuation fix", changeSummary: "fix conflict" }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "approved",
+        verdict: "approve",
+        changeSummary: "fix conflict",
+      }),
+    );
     return fakeTurnResult(req);
   });
 }

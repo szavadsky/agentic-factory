@@ -86,7 +86,12 @@ describe("steers dropped inside one debounce", () => {
             `${slug}\n`,
             "utf8",
           );
-          ctx.writeOutcome(outcome({ summary: `${slug} implemented` }));
+          ctx.writeOutcome(
+            outcome({
+              summary: `${slug} implemented`,
+              changeSummary: `add ${slug}.txt`,
+            }),
+          );
           return fakeTurnResult(req);
         },
         { when: whenTurn({ step: "implement" }), fallback: true },

@@ -7,7 +7,9 @@ import { loadConfigs } from "../src/kernel/config.js";
 import { FIXTURE_PROCESS_DEFAULT } from "./helpers/fixture-process.js";
 import {
   expectationForStep,
+  flowStepOutcomeContract,
   type OutcomeExpectation,
+  processStepOutcomeContract,
 } from "../src/kernel/outcome.js";
 import { outcomeExampleVar } from "../src/kernel/outcome-example.js";
 import { dryRunPrompts } from "../src/kernel/prompt-dry-run.js";
@@ -41,11 +43,16 @@ describe("prompts: outcome repair examples", () => {
       for (const [name, prompt, step] of cases) {
         const text = renders.get(name);
         expect(text, `dry-run has no render for ${name}`).toBeDefined();
-        const expectation = expectationForStep(step, configs.process.flows);
+        const contract = processStepOutcomeContract(step, configs.process);
         // The repair ask shows the same example as the first ask, not the
         // shared `any` example that drops the step's gated field.
         expect(text).toContain(
-          outcomeExampleVar(prompt, expectation, schemaFor(expectation)),
+          outcomeExampleVar(
+            prompt,
+            contract.expectation,
+            contract.schema,
+            contract.extraFields,
+          ),
         );
         const blocks = outcomeBlocks(text!);
         expect(blocks, `${name} examples`).toHaveLength(2);
@@ -76,8 +83,8 @@ const CASES: [
   expectation: OutcomeExpectation,
   extra: string[],
 ][] = [
-  ["implementer", "any", []],
-  ["reviewer", "review", ["upscope"]],
+  ["implementer", "any", ["changeSummary"]],
+  ["reviewer", "review", ["upscope", "changeSummary"]],
   ["architect", "architect", []],
   ["pm", "any", []],
   ["plan-checker", "any", []],
@@ -98,6 +105,7 @@ describe("prompts: outcome example scalars", () => {
     ).join("\n");
     for (const field of [
       "answer",
+      "changeSummary",
       "evidence",
       "finding",
       "planLine",

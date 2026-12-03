@@ -55,7 +55,13 @@ function implementTurn(
 
 function approveTurn(harness: FakeHarness): void {
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "finding holds", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "finding holds",
+        verdict: "approve",
+        changeSummary: "approve finding",
+      }),
+    );
     return fakeTurnResult(req);
   });
 }
@@ -364,7 +370,9 @@ function spikeReportCheckPart4() {
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "dev.txt"), "dev\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "built" }));
+        ctx.writeOutcome(
+          outcome({ summary: "built", changeSummary: "add dev.txt" }),
+        );
         return fakeTurnResult(req);
       });
       approveTurn(harness);

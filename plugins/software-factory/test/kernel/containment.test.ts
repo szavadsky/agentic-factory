@@ -52,7 +52,9 @@ async function containsTurnTriesRewriteSealedPart1(
         probe.writeError = err as NodeJS.ErrnoException;
       }
       fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "implemented" }));
+      ctx.writeOutcome(
+        outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug: "task", step: "implement" }) },
@@ -67,7 +69,13 @@ async function containsTurnTriesRewriteSealedPart2(
   const { harness, runtime, probe, sealed, before } = scope;
   harness.script(
     (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "approved",
+          verdict: "approve",
+          changeSummary: "add task.txt",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug: "task", step: "review" }) },
@@ -102,7 +110,9 @@ function registerAgentContainmentPart1(): void {
         fs.writeFileSync(path.join(checkout, "OUTSIDE.txt"), "rogue\n", "utf8");
         repo.git(["checkout", "-b", "rogue"], { cwd: req.cwd! });
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "implemented" }));
+        ctx.writeOutcome(
+          outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+        );
         return fakeTurnResult(req);
       });
 
@@ -142,11 +152,19 @@ function registerAgentContainmentPart2(): void {
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "implemented" }));
+        ctx.writeOutcome(
+          outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+        );
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "approved",
+            verdict: "approve",
+            changeSummary: "add task.txt",
+          }),
+        );
         return fakeTurnResult(req);
       });
 
@@ -180,11 +198,19 @@ function registerAgentContainmentPart3(): void {
         repo.writeFile("operator.txt", "operator\n");
         repo.commit("operator edit");
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "implemented" }));
+        ctx.writeOutcome(
+          outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+        );
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "approved",
+            verdict: "approve",
+            changeSummary: "add task.txt",
+          }),
+        );
         return fakeTurnResult(req);
       });
 
@@ -226,7 +252,9 @@ function registerAgentContainmentPart4(): void {
           "utf8",
         );
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "implemented" }));
+        ctx.writeOutcome(
+          outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+        );
         return fakeTurnResult(req);
       });
 
@@ -264,7 +292,9 @@ function registerAgentContainmentPart5(): void {
       harness.script((req, ctx) => {
         fs.appendFileSync(path.join(goalDir, "tasks/task.md"), "\n", "utf8");
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "implemented" }));
+        ctx.writeOutcome(
+          outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+        );
         return fakeTurnResult(req);
       });
 
@@ -314,7 +344,9 @@ function registerAgentContainmentPart7(): void {
         fs.mkdirSync(forged, { recursive: true });
         fs.writeFileSync(path.join(forged, "end.yaml"), "ok: true\n", "utf8");
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "implemented" }));
+        ctx.writeOutcome(
+          outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+        );
         return fakeTurnResult(req);
       });
 
@@ -351,7 +383,9 @@ function registerAgentContainmentPart8(): void {
       harness.script((req, ctx) => {
         repo.git(["commit", "--allow-empty", "-m", "rogue"], { cwd: checkout });
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "implemented" }));
+        ctx.writeOutcome(
+          outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+        );
         return fakeTurnResult(req);
       });
 
@@ -391,7 +425,9 @@ function registerAgentContainmentPart9(): void {
         const commit = repo.commit("outside");
         repo.git(["update-ref", "refs/heads/factory/demo", commit]);
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "implemented" }));
+        ctx.writeOutcome(
+          outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+        );
         return fakeTurnResult(req);
       });
 

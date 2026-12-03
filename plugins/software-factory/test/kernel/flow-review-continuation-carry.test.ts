@@ -101,12 +101,16 @@ async function returnsReplyOnlyFixReviewConsumesPart1(
   const harness = new FakeHarness({ id: "fake" });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "v1" }));
+    ctx.writeOutcome(outcome({ summary: "v1", changeSummary: "add task.txt" }));
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "1. task.txt: needs v2", verdict: "changes" }),
+      outcome({
+        summary: "1. task.txt: needs v2",
+        verdict: "changes",
+        changeSummary: "request v2",
+      }),
     );
     return fakeTurnResult(req);
   });
@@ -114,6 +118,7 @@ async function returnsReplyOnlyFixReviewConsumesPart1(
     ctx.writeOutcome(
       outcome({
         summary: "replied without a change",
+        changeSummary: "reply to finding",
         replies: [{ finding: 1, reply: "already covered in v1" }],
       }),
     );
@@ -124,17 +129,26 @@ async function returnsReplyOnlyFixReviewConsumesPart1(
       outcome({
         summary: "1. task.txt: still needs v2",
         verdict: "changes",
+        changeSummary: "request v2 again",
       }),
     );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v2\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "v2" }));
+    ctx.writeOutcome(
+      outcome({ summary: "v2", changeSummary: "update task.txt to v2" }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "approved",
+        verdict: "approve",
+        changeSummary: "approve v2",
+      }),
+    );
     return fakeTurnResult(req);
   });
 
@@ -176,11 +190,19 @@ async function parksEmptyDiffWhenKeptWorkAlreadyPart1(
   const harness = new FakeHarness({ id: "fake" });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "alpha implemented" }));
+    ctx.writeOutcome(
+      outcome({ summary: "alpha implemented", changeSummary: "add alpha.txt" }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "alpha rejected", verdict: "reject" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "alpha rejected",
+        verdict: "reject",
+        changeSummary: "reject alpha",
+      }),
+    );
     return fakeTurnResult(req);
   });
   scriptStallLeave(harness, ["alpha"]);
@@ -197,12 +219,18 @@ async function parksEmptyDiffWhenKeptWorkAlreadyPart1(
   repo.git(["commit", "-m", "factory: land same alpha"], { cwd: checkout });
 
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "nothing to do" }));
+    ctx.writeOutcome(
+      outcome({ summary: "nothing to do", changeSummary: "no change" }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "should never review", verdict: "approve" }),
+      outcome({
+        summary: "should never review",
+        verdict: "approve",
+        changeSummary: "approve",
+      }),
     );
     return fakeTurnResult(req);
   });
@@ -260,11 +288,18 @@ async function rendersLastCallPromptThirdReviewPart1(
   const harness = new FakeHarness({ id: "fake" });
   const implement = (content: string) => (req: any, ctx: any) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), `${content}\n`, "utf8");
-    ctx.writeOutcome(outcome({ summary: `wrote ${content}` }));
+    ctx.writeOutcome(
+      outcome({
+        summary: `wrote ${content}`,
+        changeSummary: `write ${content}`,
+      }),
+    );
     return fakeTurnResult(req);
   };
   const changes = (summary: string) => (req: any, ctx: any) => {
-    ctx.writeOutcome(outcome({ summary, verdict: "changes" }));
+    ctx.writeOutcome(
+      outcome({ summary, verdict: "changes", changeSummary: summary }),
+    );
     return fakeTurnResult(req);
   };
   harness.script(implement("v1"));
@@ -278,6 +313,7 @@ async function rendersLastCallPromptThirdReviewPart1(
       outcome({
         summary: "ships with recorded debt",
         verdict: "approve",
+        changeSummary: "approve task.txt v3",
         concerns: [
           {
             kind: "risk",

@@ -27,7 +27,13 @@ function recoveryRerunsChecksTest(): void {
     try {
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "approved",
+            verdict: "approve",
+            changeSummary: "approved",
+          }),
+        );
         return fakeTurnResult(req);
       });
       const runtime = await makeRuntime(repo, goal, { fake: harness });

@@ -90,7 +90,12 @@ function scriptImplement(
         encoding: "utf8",
       });
       onCall?.(calls, req.cwd!, slug, req.model.id);
-      ctx.writeOutcome(outcome({ summary: `implemented ${calls}` }));
+      ctx.writeOutcome(
+        outcome({
+          summary: `implemented ${calls}`,
+          changeSummary: `write ${slug}.txt`,
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: "implement" }), fallback: true },

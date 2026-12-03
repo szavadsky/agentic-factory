@@ -100,11 +100,13 @@ async function skipsMergeChecksWhenMergedTreePart1(
   const harness = new FakeHarness({ id: "fake" });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "v1" }));
+    ctx.writeOutcome(outcome({ summary: "v1", changeSummary: "add task.txt" }));
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({ summary: "approved", verdict: "approve", changeSummary: "ok" }),
+    );
     return fakeTurnResult(req);
   });
 
@@ -169,11 +171,15 @@ async function runsMergeChecksWhenMergedTreePart1(
   const harness = new FakeHarness({ id: "fake" });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "feature.txt"), "feature\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "feature implemented" }));
+    ctx.writeOutcome(
+      outcome({ summary: "feature implemented", changeSummary: "add feature" }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({ summary: "approved", verdict: "approve", changeSummary: "ok" }),
+    );
     return fakeTurnResult(req);
   });
 
@@ -248,11 +254,13 @@ async function countsGateFlakeReRunAsCheckedTreePart1(
   const harness = new FakeHarness({ id: "fake" });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "v1" }));
+    ctx.writeOutcome(outcome({ summary: "v1", changeSummary: "add task.txt" }));
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({ summary: "approved", verdict: "approve", changeSummary: "ok" }),
+    );
     return fakeTurnResult(req);
   });
 

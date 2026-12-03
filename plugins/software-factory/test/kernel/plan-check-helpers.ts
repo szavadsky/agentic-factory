@@ -10,7 +10,7 @@ import { outcome } from "./s2-helpers.js";
 export function writeFileTurn(file: string, summary: string): FakeTurnHandler {
   return (req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, file), `${file}\n`, "utf8");
-    ctx.writeOutcome(outcome({ summary }));
+    ctx.writeOutcome(outcome({ summary, changeSummary: `add ${file}` }));
     return fakeTurnResult(req);
   };
 }

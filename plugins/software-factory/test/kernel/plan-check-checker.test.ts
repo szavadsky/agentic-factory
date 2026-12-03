@@ -42,7 +42,11 @@ async function discardsWhateverCheckerWritesPart1(
   harness.script(writeFileTurn("alpha.txt", "alpha implemented"));
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "alpha approved", verdict: "approve" }),
+      outcome({
+        summary: "alpha approved",
+        verdict: "approve",
+        changeSummary: "add alpha.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
@@ -186,7 +190,13 @@ async function unblocksTaskWaitingDeadDepThroughPart2(
   });
   harness.script(writeFileTurn("app.txt", "app implemented"));
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "app approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "app approved",
+        verdict: "approve",
+        changeSummary: "add app.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
 }

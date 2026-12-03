@@ -178,7 +178,12 @@ function scriptAlpha2Continuation(harness: FakeHarness): void {
   harness.script(
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "alpha-2 implemented" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "alpha-2 implemented",
+          changeSummary: "add alpha.txt",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug: "alpha-2", step: "implement" }) },
@@ -186,7 +191,11 @@ function scriptAlpha2Continuation(harness: FakeHarness): void {
   harness.script(
     (req, ctx) => {
       ctx.writeOutcome(
-        outcome({ summary: "alpha-2 approved", verdict: "approve" }),
+        outcome({
+          summary: "alpha-2 approved",
+          verdict: "approve",
+          changeSummary: "add alpha.txt",
+        }),
       );
       return fakeTurnResult(req);
     },

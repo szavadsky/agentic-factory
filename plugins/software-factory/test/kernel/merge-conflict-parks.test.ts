@@ -88,14 +88,25 @@ function scriptImplement(
   harness.script(
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, file), `${text}\n`, "utf8");
-      ctx.writeOutcome(outcome({ summary: `${slug} implemented` }));
+      ctx.writeOutcome(
+        outcome({
+          summary: `${slug} implemented`,
+          changeSummary: `add ${file}`,
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug, step: "implement" }) },
   );
   harness.script(
     (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "approved",
+          verdict: "approve",
+          changeSummary: `add ${file}`,
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug, step: "review" }) },

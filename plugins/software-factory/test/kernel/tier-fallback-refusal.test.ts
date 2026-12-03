@@ -32,7 +32,12 @@ function registerRefusalFallbackPart1(): void {
     try {
       t.a.scriptResult(refusal());
       t.b.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "delivered on b" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "delivered on b",
+            changeSummary: "add task file",
+          }),
+        );
         return fakeTurnResult(req);
       });
       const spec = {
@@ -126,7 +131,12 @@ function registerRefusalFallbackPart3(): void {
     try {
       t.a.scriptResult(refusal());
       t.b.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "delivered on b" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "delivered on b",
+            changeSummary: "add task file",
+          }),
+        );
         return fakeTurnResult(req);
       });
       const file = task("a");
@@ -285,7 +295,12 @@ function registerRefusalDropsSession(): void {
       t.a.scriptResult(refusal());
       t.a.scriptResult(refusal());
       t.b.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "delivered on b" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "delivered on b",
+            changeSummary: "add task file",
+          }),
+        );
         return fakeTurnResult(req);
       });
 
@@ -399,7 +414,12 @@ function registerLatchedSessionSkip(): void {
       t.a.scriptResult(refusal());
       t.a.scriptResult(refusal());
       t.b.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "delivered on b" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "delivered on b",
+            changeSummary: "add task file",
+          }),
+        );
         return fakeTurnResult(req);
       });
 

@@ -76,7 +76,9 @@ function registerStandaloneUpscopePart1(): void {
       let reviewPrompt = "";
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "solo.txt"), "v1\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "implemented" }));
+        ctx.writeOutcome(
+          outcome({ summary: "implemented", changeSummary: "add solo.txt" }),
+        );
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
@@ -86,6 +88,7 @@ function registerStandaloneUpscopePart1(): void {
             summary: "needs an architect: two services, not one",
             verdict: "approve",
             upscope: "yes",
+            changeSummary: "upscope needed",
           }),
         );
         return fakeTurnResult(req);
@@ -149,7 +152,9 @@ function registerGateFlakeReRunPart2(): void {
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "v1" }));
+        ctx.writeOutcome(
+          outcome({ summary: "v1", changeSummary: "add task.txt" }),
+        );
         return fakeTurnResult(req);
       });
 
@@ -195,14 +200,18 @@ function registerGateFlakeReRunPart3(): void {
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "v1" }));
+        ctx.writeOutcome(
+          outcome({ summary: "v1", changeSummary: "add task.txt" }),
+        );
         return fakeTurnResult(req);
       });
       let fixPrompt = "";
       harness.script((req, ctx) => {
         fixPrompt = req.prompt;
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v2\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "v2" }));
+        ctx.writeOutcome(
+          outcome({ summary: "v2", changeSummary: "update task.txt" }),
+        );
         return fakeTurnResult(req);
       });
 

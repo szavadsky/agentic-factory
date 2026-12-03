@@ -25,6 +25,7 @@ Do not add a finding the reviewer did not raise.
 
 {% include 'calibration' %}
 {% include 'outcome' %}
+{% include 'change-summary' %}
 
 ## This turn
 
