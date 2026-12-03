@@ -499,6 +499,7 @@
         "test/kernel/multirepo-sibling-conflict-resolve.test.ts",
         "test/kernel/multirepo-sibling-follow.test.ts",
         "test/kernel/multirepo-sibling-sync.test.ts",
+        "test/kernel/multirepo-steward-merge.test.ts",
         "test/kernel/multirepo-landing-crash.test.ts",
         "test/kernel/multirepo-landing.test.ts",
         "test/kernel/multirepo-prompt-note.test.ts",
