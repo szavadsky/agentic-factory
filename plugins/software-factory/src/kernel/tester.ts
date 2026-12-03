@@ -4,13 +4,12 @@
  * never awaits it; the launch end kills a tester still running and records it
  * `skipped`.
  */
-import path from "node:path";
-import { ensureWorktreeSetup } from "../core/checks/setup.js";
+
 import type { Finding } from "../core/checks/findings.js";
+import { ensureWorktreeSetup } from "../core/checks/setup.js";
 import type { CheckResult } from "../core/checks/types.js";
 import { logger } from "../core/logger.js";
 import { runAgentTurn } from "./agent.js";
-import { commitTree, resetBaselineWorktree } from "./baseline-reuse.js";
 import { makeCause } from "./cause.js";
 import { boundaryTarget } from "./flow-context.js";
 import { judgedTesterChecks } from "./gate-tree.js";
@@ -20,12 +19,13 @@ import {
   reapGateProcesses,
   runGates,
 } from "./gates.js";
-import { KERNEL_TURN_STEPS } from "./outcome.js";
 import { postSteer } from "./mailbox.js";
+import { KERNEL_TURN_STEPS } from "./outcome.js";
 import { scriptMeta } from "./record.js";
-import { recordDirName } from "./store/folder-records.js";
-import { slowTierOnly } from "./slow-fast.js";
 import { separateHoldOpen } from "./separate-hold.js";
+import { slowTierOnly } from "./slow-fast.js";
+import { recordDirName } from "./store/folder-records.js";
+import { prepareTesterTree } from "./tester-tree.js";
 import { TESTER_STEP, type Tester } from "./tester-types.js";
 import type { Concern, Outcome } from "./types/outcome.js";
 import type {
@@ -34,15 +34,7 @@ import type {
   SlowFastMode,
   StepRecord,
 } from "./types.js";
-import { integrationHead } from "./worktree.js";
-
-/** The tester's scratch worktree, kept beside the goal checkout like the baseline's. */
-function testerScratchPath(runtime: KernelRuntime): string {
-  return path.join(
-    path.dirname(runtime.paths.goalCheckout),
-    `${path.basename(runtime.store.goalDir)}-tester`,
-  );
-}
+import { testerScratchRoot } from "./worktree.js";
 
 function gateResults(checks: readonly CheckResult[]): string {
   if (checks.length === 0) return "no slow gate ran";
@@ -194,6 +186,19 @@ async function runTesterTurn(
   return carried(turn.record, turn.outcome?.concerns ?? []);
 }
 
+async function runTesterSetup(
+  runtime: KernelRuntime,
+  dirs: readonly string[],
+): Promise<void> {
+  for (const dir of dirs) {
+    const setup = await ensureWorktreeSetup({
+      commands: runtime.configs.repo.setup,
+      cwd: dir,
+    });
+    if (setup && !setup.ok) throw new Error(setup.error ?? "setup failed");
+  }
+}
+
 async function runTester(
   runtime: KernelRuntime,
   signal: AbortSignal,
@@ -202,7 +207,7 @@ async function runTester(
   slowPrompt: string | undefined,
 ): Promise<void> {
   const record = await runtime.store.startRecord(scriptMeta(0, TESTER_STEP));
-  const scratch = testerScratchPath(runtime);
+  const scratch = testerScratchRoot(runtime);
   let reaping: Promise<void> | undefined;
   const onAbort = (): void => {
     reaping = reapGateProcesses(scratch);
@@ -215,20 +220,10 @@ async function runTester(
   let head: string | undefined;
   let agentConcerns: CarriedConcern[] = [];
   try {
-    head = await integrationHead(runtime);
-    const ready = await resetBaselineWorktree(
-      runtime.paths.repoRoot,
-      scratch,
-      head,
-    );
-    if (!ready.ok)
-      throw new Error(`could not create tester worktree: ${ready.error}`);
-    const setup = await ensureWorktreeSetup({
-      commands: runtime.configs.repo.setup,
-      cwd: scratch,
-    });
-    if (setup && !setup.ok) throw new Error(setup.error ?? "setup failed");
-    tree = await commitTree(runtime.paths.repoRoot, head);
+    const prepared = await prepareTesterTree(runtime, scratch);
+    head = prepared.head;
+    tree = prepared.tree;
+    await runTesterSetup(runtime, prepared.dirs);
     const judged =
       slowIds.size === 0
         ? undefined

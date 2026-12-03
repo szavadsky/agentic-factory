@@ -140,3 +140,27 @@ export function mergeScratchPath(
 ): string {
   return mirroredRepoPath(runtime, mergeScratchRoot(runtime), paths);
 }
+
+/**
+ * The directory holding this goal's tester scratch worktrees. They are
+ * detached at the integration head, so a tester pass can run without
+ * touching the stable goal checkout.
+ */
+export function testerScratchRoot(
+  runtime: Pick<KernelRuntime, "paths">,
+): string {
+  return path.join(goalWorktreeRoot(runtime), `${goalName(runtime)}-tester`);
+}
+
+/**
+ * One repo's tester scratch worktree under the shared root, mirroring the
+ * workspace layout like a task tree; the root itself for a one-repo project.
+ * The `root` override lets prepareTesterTree reset under an explicit scratch dir.
+ */
+export function testerScratchPath(
+  runtime: WorkspaceRuntime,
+  paths: GoalPaths = runtime.paths,
+  root: string = testerScratchRoot(runtime),
+): string {
+  return mirroredRepoPath(runtime, root, paths);
+}

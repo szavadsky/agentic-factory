@@ -246,6 +246,7 @@
         "test/kernel/tester-gate-concerns.test.ts",
         "test/kernel/tester-separate-hold.test.ts",
         "test/kernel/tester-steer.test.ts",
+        "test/kernel/tester-tree.test.ts",
         "test/kernel/tester.test.ts",
         "test/kernel/tier-fallback-assess-first.test.ts",
         "test/kernel/timer-windows.test.ts",
