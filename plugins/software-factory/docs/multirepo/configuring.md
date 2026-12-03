@@ -101,6 +101,7 @@ optional `semaphores`, `timeoutSec`, `advisory`, `tier` `fast`/`slow`,
 rule?, severity?}`/`noise`), `semaphores`, `requireGates` (default `true`),
 `codingRules`, `parkRoutes` (per cause: `action`, `reason`, `exception`),
 `cleanliness` (`maxFileSizeBytes`, `allowedExtensions`, `allowedFiles`),
+`containment` (`ignore`, `ignoreDefaults`),
 `commitMessageTemplate` (supports `{{taskSlug}}`, `{{taskShortDescription}}`,
 `{{shortAgenticDescriptionOfChanges}}`, `{{relatedIntentSlugs}}` comma-separated,
 and `\n` escapes; unknown `{{param}}` fails load; manifest repo only).

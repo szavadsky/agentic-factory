@@ -90,6 +90,14 @@ export interface RepoCheckoutState {
   integration: string;
 }
 
+/** Combined-parent containment ignore configuration in `.factory/repo.yaml`. */
+export interface ContainmentConfig {
+  /** Glob patterns matched against combined-parent-relative paths. */
+  ignore?: string[];
+  /** When `false`, drops `DEFAULT_CONTAINMENT_IGNORE` instead of extending it. */
+  ignoreDefaults?: boolean;
+}
+
 export interface ContainmentOptions {
   /**
    * Task turns check the goal artifacts and read merge records to explain a

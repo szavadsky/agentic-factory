@@ -18,6 +18,10 @@ export {
   containmentViolation,
 } from "./worktree/containment-checks.js";
 export {
+  DEFAULT_CONTAINMENT_IGNORE,
+  resolveContainmentIgnore,
+} from "./worktree/containment-ignore.js";
+export {
   mergeScratchRoot,
   repoTaskWorktreePath,
   taskBranchName,

@@ -83,3 +83,30 @@ export interface InfraAdjudicationResult {
   infra?: { cause: InfraCause; details?: string };
   cancelled?: boolean;
 }
+
+/** The adjudication surfaces an infra incident can come from. */
+export type InfraIncidentSource = "checks" | "merge-checks" | "goal-head";
+
+/** One infra incident whose prescribed handling the kernel already executed. */
+export interface InfraIncidentApplication {
+  /** Source, slug, gate names and cause: the same incident keeps this id. */
+  id: string;
+  handling: InfraHandling;
+  source: InfraIncidentSource;
+  slug?: string;
+  gates: string[];
+  cause: string;
+  at: string;
+}
+
+/**
+ * The goal's infra handling state, kept under the kernel records root: an
+ * incident that already spent its handling escalates on its next occurrence,
+ * `ignore` keeps its gates advisory for the rest of the goal, and
+ * `stop-task-types` keeps its types out of dispatch.
+ */
+export interface InfraHandlingState {
+  incidents: InfraIncidentApplication[];
+  advisoryGates: Set<string>;
+  blockedTaskTypes: Set<string>;
+}
