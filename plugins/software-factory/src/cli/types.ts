@@ -11,6 +11,10 @@ export interface LockData {
 /** A held lock, and the release that removes it when this process still owns it. */
 export interface RunLockHandle {
   lockPath: string;
+  /** Path to the ledger recording this run. */
+  ledgerPath: string;
+  /** True when this handle was acquired by taking over a stale lock. */
+  tookOver: boolean;
   release: () => void;
 }
 

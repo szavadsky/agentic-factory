@@ -11,6 +11,12 @@ import {
 } from "@osdlc/file-lock";
 import { logger } from "../core/logger.js";
 import { hostOs } from "../core/os/index.js";
+import {
+  clearLaunchLedger,
+  launchLedgerPathForLock,
+  reapLaunchLedger,
+  setLaunchLedgerPath,
+} from "../core/launch-ledger.js";
 import { repositoryId } from "../kernel/config.js";
 import type {
   AcquireRunLockOptions,
@@ -225,14 +231,29 @@ export function acquireRunLock(
     return null;
   }
 
+  const ledgerPath = launchLedgerPathForLock(lockPath);
+  // A takeover reaps the prior launch's ledgered groups before this
+  // launch spawns any of its own; a fresh claim starts with an empty ledger.
+  if (tookOver) {
+    reapLaunchLedger(lockPath);
+  } else {
+    clearLaunchLedger(ledgerPath);
+  }
+  setLaunchLedgerPath(ledgerPath);
+
   if (tookOver) {
     recordTakeover(opts, task, previousLock, payload);
   }
 
-  return createRunLockHandle(lockPath, claim.token);
+  return createRunLockHandle(lockPath, claim.token, tookOver, ledgerPath);
 }
 
-function createRunLockHandle(lockPath: string, token: string): RunLockHandle {
+function createRunLockHandle(
+  lockPath: string,
+  token: string,
+  tookOver: boolean,
+  ledgerPath: string,
+): RunLockHandle {
   let released = false;
   const release = () => {
     if (released) return;
@@ -242,6 +263,7 @@ function createRunLockHandle(lockPath: string, token: string): RunLockHandle {
     } catch {
       // ignore
     }
+    clearLaunchLedger(ledgerPath);
   };
-  return { lockPath, release };
+  return { lockPath, ledgerPath, tookOver, release };
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { hostOs } from "../../src/core/os/index.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { DASHBOARD_REL_PATH } from "../../src/kernel/dashboard.js";
 import { runGoal } from "../../src/kernel/launch.js";
@@ -277,6 +278,31 @@ async function latestInStatus(
   };
   return status.runLog;
 }
+
+describe("launch priority", () => {
+  it("lowers priority once at launch start with the configured niceness", async () => {
+    const root = makeTmp("factory-run-log-");
+    const goal = makeGoal();
+    const nices: number[] = [];
+    try {
+      const result = await runGoal({
+        repo: goal.repo.dir,
+        goal: "demo",
+        iterations: 1,
+        pinBuild: redPin(root),
+        pinGateOverride: "test override reason",
+        harnesses: { fake: doneHarness() },
+        priceSource: testPriceSource(goal.repo.dir),
+        os: { ...hostOs(), lowerPriority: (n) => void nices.push(n) },
+        niceness: 12,
+      });
+      expect(result.stop).toBe("done");
+      expect(nices).toEqual([12]);
+    } finally {
+      cleanup(goal);
+    }
+  });
+});
 
 describe("launch run log", () => {
   it("writes one file per launch and status names the latest after a relaunch", async () => {

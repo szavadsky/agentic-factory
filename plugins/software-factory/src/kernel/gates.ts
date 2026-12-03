@@ -33,7 +33,7 @@ import type { TestRunConditions } from "./run-conditions-types.js";
 import { semaphoresFor } from "./semaphores.js";
 import type { GateConfig, KernelRuntime } from "./types.js";
 
-export { reapGateProcesses } from "./gate-processes.js";
+export { reapGateProcesses } from "../core/seam-processes.js";
 export {
   capGateOutput,
   GATE_OUTPUT_CAP,
@@ -150,7 +150,7 @@ export async function runDeclaredGate(
     // A grant can land in the abort's tick; spawning now would outlive the reap.
     if (signal?.aborted) throw new AcquireAborted();
     const env = gateCpusEnv(names, semaphores);
-    return await runGateUnheld(cwd, gate, env);
+    return await runGateUnheld(cwd, gate, env, signal);
   } finally {
     release?.();
   }
@@ -183,6 +183,7 @@ async function runGateUnheld(
   cwd: string,
   gate: GateConfig,
   extraEnv?: Record<string, string>,
+  signal?: AbortSignal,
 ): Promise<DeclaredGateRun> {
   const paths = gateReportPaths(gate, cwd);
   for (const file of Object.values(paths)) {
@@ -203,6 +204,7 @@ async function runGateUnheld(
     gate,
     gate.command,
     commandEnv,
+    signal,
   );
 
   const reports = readGateReports(cwd, gate);

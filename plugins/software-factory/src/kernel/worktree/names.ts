@@ -25,6 +25,11 @@ export function taskBranchPrefix(
   return `factory-task/${goalName(runtime)}/`;
 }
 
+/** The parent holding every task tree of this goal and nothing else. */
+export function taskTreesRoot(runtime: Pick<KernelRuntime, "paths">): string {
+  return path.join(goalWorktreeRoot(runtime), `${goalName(runtime)}-tasks`);
+}
+
 /**
  * The combined parent holding one task worktree per repo. Gates run here once
  * over the whole project; a one-repo project's worktree is this same path.

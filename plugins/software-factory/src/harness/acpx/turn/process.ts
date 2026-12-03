@@ -5,6 +5,12 @@ import { childEnv } from "../../../core/env.js";
 import { hostOs } from "../../../core/os/index.js";
 import { type SandboxCommand, sandboxedSpec } from "../../../core/sandbox.js";
 import {
+  captureSeamTree,
+  reapSeamStrays,
+  reapSeamTree,
+  trackSeamGroup,
+} from "../../../core/seam-processes.js";
+import {
   isChildGroupAlive,
   registerChildGroup,
   unregisterChildGroup,
@@ -45,6 +51,10 @@ class PromptProcessRun {
   private closed = false;
   private child: ReturnType<typeof spawn> | undefined;
   private pid = 0;
+  private seamPgid = 0;
+  private seamRelease: (() => void) | undefined;
+  private seamCaptured: number[] = [];
+  private seamReaped = false;
   private lastEventAt: string | undefined;
   private readonly decoder = new TextDecoder();
   private buffer = "";
@@ -120,6 +130,8 @@ class PromptProcessRun {
     this.pid = this.child.pid ?? 0;
     if (this.pid > 0) {
       registerChildGroup(this.pid);
+      this.seamPgid = this.pid;
+      this.seamRelease = trackSeamGroup(this.cwd, this.pid);
       if (this.sessionName) {
         this.runtime.activePids?.set(this.sessionName, this.pid);
       }
@@ -163,14 +175,35 @@ class PromptProcessRun {
     if (this.sessionName) this.runtime.activePids?.delete(this.sessionName);
   }
 
+  /**
+   * The seam's per-path ordering: an abnormal end kills its whole tree first,
+   * then releases so its lingering members are not self-exempted, then reaps
+   * strays under the worktree. Runs once; the turn resolves after it.
+   */
+  private async reapSeam(abnormal: boolean): Promise<void> {
+    if (this.seamReaped) return;
+    this.seamReaped = true;
+    const pgid = this.seamPgid;
+    const captured = this.seamCaptured;
+    const release = this.seamRelease;
+    this.seamRelease = undefined;
+    try {
+      if (abnormal && pgid > 1) {
+        await reapSeamTree(pgid, captured);
+      }
+    } finally {
+      release?.();
+      await reapSeamStrays(this.cwd);
+    }
+  }
+
   private wireExit(): void {
     this.child?.on("error", (error) => {
       this.stderr = `${this.stderr}\n${error.message}`.slice(-MAX_STDERR_BYTES);
       this.closed = true;
       this.clearTimers();
       this.clearSignal();
-      this.releaseGroup();
-      this.resolve({
+      const result: PromptProcessResult = {
         code: null,
         signal: null,
         stderr: this.stderr,
@@ -178,6 +211,10 @@ class PromptProcessRun {
         aborted: this.aborted,
         transcript: this.transcript?.path,
         transcriptError: this.transcript?.close(),
+      };
+      void this.reapSeam(true).then(() => {
+        this.releaseGroup();
+        this.resolve(result);
       });
     });
     this.child?.on("close", (code, signal) => {
@@ -189,8 +226,7 @@ class PromptProcessRun {
       }
       this.clearTimers();
       this.clearSignal();
-      this.releaseGroup();
-      this.resolve({
+      const result: PromptProcessResult = {
         code,
         signal,
         stderr: this.stderr,
@@ -199,6 +235,11 @@ class PromptProcessRun {
         lastEventAt: this.lastEventAt,
         transcript: this.transcript?.path,
         transcriptError: this.transcript?.close(),
+      };
+      const abnormal = this.timedOut || this.aborted || signal !== null;
+      void this.reapSeam(abnormal).then(() => {
+        this.releaseGroup();
+        this.resolve(result);
       });
     });
   }
@@ -206,6 +247,7 @@ class PromptProcessRun {
   private killGroup(signal: NodeJS.Signals): void {
     if (this.closed) return;
     if (this.pid > 0) {
+      this.seamCaptured = captureSeamTree(this.pid);
       hostOs().killGroup(this.pid, signal);
       return;
     }

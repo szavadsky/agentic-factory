@@ -61,8 +61,13 @@ function wrapperEnv(
   cache: string,
   junit: string,
   conditions?: string,
+  slotDir?: string,
 ): NodeJS.ProcessEnv {
   const env = { ...process.env };
+  if (slotDir) {
+    delete env.FACTORY_TEST_SLOT_HELD;
+    env.FACTORY_TEST_SLOT_DIR = slotDir;
+  }
   delete env.FACTORY_GATE_CPUS;
   delete env.FACTORY_FLAKE_PATH;
   delete env.FACTORY_RUN_CONDITIONS_PATH;
@@ -85,11 +90,12 @@ function cached(
   cache: string,
   junit: string,
   conditions?: string,
+  slotDir?: string,
 ): Run {
   const result = spawnSync(process.execPath, wrapperArgs(suite), {
     cwd: pkg,
     encoding: "utf8",
-    env: wrapperEnv(cache, junit, conditions),
+    env: wrapperEnv(cache, junit, conditions, slotDir),
   });
   return {
     code: result.status ?? -1,
@@ -128,6 +134,24 @@ describe("run-tests-cached", () => {
       ...missConditions,
       cache: "hit",
     });
+  });
+
+  it("takes no host test slot for a cache hit but takes one for a miss", () => {
+    const cache = makeTmp("turbo-cache-");
+    const first = miniPackage();
+    const second = miniPackage();
+    const junit = path.join(makeTmp("junit-"), "out", "junit.xml");
+    const slotDir = path.join(makeTmp("slots-"), "pool");
+
+    const miss = cached(first, "fast", cache, junit, undefined, slotDir);
+    expect(miss.output).toMatch(MISS);
+    expect(fs.existsSync(slotDir)).toBe(true);
+    fs.rmSync(slotDir, { recursive: true });
+
+    const hit = cached(second, "fast", cache, junit, undefined, slotDir);
+    expect(hit.code).toBe(0);
+    expect(hit.output).toMatch(HIT);
+    expect(fs.existsSync(slotDir)).toBe(false);
   });
 
   it("fails a suite whose JUnit report covers fewer files than its manifest", () => {

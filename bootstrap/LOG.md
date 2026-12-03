@@ -1284,3 +1284,9 @@ Landing: DONE journal only (no code delta since i4). Bootstrap route (feature br
 Run: pin 10894e964dbf, self-parallel.yaml. 4m. Architect verified the reported bug is already fixed: syncTaskRepos (mr-sibling-sync, 42d3bb7c) merges each repo's own goal head into its task worktree via flow-sync syncTaskBranch for all three callers; covered by multirepo-sibling-sync.test.ts (operator re-ran: 2/0 green). The report's pinned 0ca7f7d3 predates the fix; 67a5f1d9 already contains it. 1 architect turn, 0 merges, 0/0/0.
 
 Landing: DONE journal only (no code delta). Bootstrap route (feature branch → local main → upstream main). Next: goal-antizombie.
+
+## 2026-12-03 — antizombie i1: exit 3 (iteration-limit), landed 6, 0 pending / 0 parks — LANDED RED (3 fail)
+
+Run: pin 415aff995ad8, self-parallel.yaml. 2.6h. All 6 merged: child-priority, incident-report, host-test-slots, seam-reap-rule, launch-ledger-reap, turn-seam-reap. 0 pending / 0 parks / 1 debt (double settle grace). Legs (32 agent turns): go-deepseek 9, go-muse 7, sonnet 6, ember 4, opus 3, hydrogen 2, qwen 1.
+
+Landing: factory/antizombie (a83a18bc) into factory-v3. Gates RED: 3474 tests, 3 fail (504s); typecheck + lint clean. Failures: os.test.ts lowerPriority (load flake, green in isolation); agent-timeout-usage.test.ts 2 wall-bound timeouts — merge-caused (5/5 on baseline worktree, 3/5 landed; consistent with new settle/reap latency + debt 00083#2 double grace). Bootstrap route as usual; i2 gets the failures as first input per repair ladder. Next: antizombie i2.
