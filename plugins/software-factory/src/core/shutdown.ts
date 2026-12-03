@@ -4,6 +4,7 @@
 
 import { hostOs } from "./os/index.js";
 import { captureSeamTree } from "./seam-processes.js";
+import { appendLaunchLedger } from "./launch-ledger.js";
 
 const activeChildGroups = new Set<number>();
 
@@ -13,6 +14,7 @@ const activeChildGroups = new Set<number>();
 export function registerChildGroup(pid: number): void {
   if (pid > 0) {
     activeChildGroups.add(pid);
+    appendLaunchLedger(pid);
   }
 }
 

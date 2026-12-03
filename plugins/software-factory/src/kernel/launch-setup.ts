@@ -52,7 +52,8 @@ import { recordSlowFastMode } from "./slow-fast.js";
 import { createDrainController, type DrainController } from "./signals.js";
 import { createArtifactStore } from "./store-backend.js";
 import type { KernelRuntime, RepoConfig, SlowFastMode } from "./types.js";
-import { BaseFollowConflictError } from "./worktree.js";
+import { reapSeamStrays } from "../core/seam-processes.js";
+import { BaseFollowConflictError, taskTreesRoot } from "./worktree.js";
 import type { LaunchSetup, PreparedLaunch } from "./launch-setup-types.js";
 export type { PreparedLaunch } from "./launch-setup-types.js";
 
@@ -219,11 +220,24 @@ interface LaunchLock {
   lock: RunLockHandle;
 }
 
+/**
+ * Backstop after a stale goal-lock takeover. The takeover itself reaped the
+ * prior launch's ledgered groups; this covers strays it never ledgered, in
+ * this goal's own dirs only — never the shared worktree root, where other
+ * goals' live launches hold untracked groups the ancestry rule cannot spare.
+ */
+export async function reapTakeoverBackstop(
+  runtime: Pick<KernelRuntime, "paths">,
+): Promise<void> {
+  await reapSeamStrays(runtime.paths.goalCheckout);
+  await reapSeamStrays(taskTreesRoot(runtime));
+}
+
 /** The goal lock; a concurrent launch of the same goal is refused, never shared. */
-function acquireLaunchLock(
+async function acquireLaunchLock(
   opts: RunGoalOptions,
   setup: LaunchSetup,
-): LaunchLock {
+): Promise<LaunchLock> {
   const signals = opts.signals ?? createDrainController();
   const uninstall = opts.signals ? undefined : signals.install();
   const lock = acquireRunLock(setup.target.root, `goal-${opts.goal}`, {
@@ -234,6 +248,9 @@ function acquireLaunchLock(
     throw new LaunchError(
       `goal "${opts.goal}" is already running in another process`,
     );
+  }
+  if (lock.tookOver) {
+    await reapTakeoverBackstop(setup);
   }
   return { signals, uninstall, lock };
 }
@@ -328,7 +345,7 @@ async function prepareRun(
       checked,
       slowFastMode,
     );
-    const { signals, uninstall, lock } = acquireLaunchLock(opts, setup);
+    const { signals, uninstall, lock } = await acquireLaunchLock(opts, setup);
     return {
       setup,
       store,

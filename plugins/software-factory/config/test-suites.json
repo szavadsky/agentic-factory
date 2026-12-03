@@ -11,6 +11,7 @@
         "test/cli/cli.test.ts",
         "test/cli/e2e.test.ts",
         "test/cli/launch-bounds.test.ts",
+        "test/cli/launch-ledger.test.ts",
         "test/cli/launch-stop-and-infra.test.ts",
         "test/cli/lock.test.ts",
         "test/cli/log-level.test.ts",
