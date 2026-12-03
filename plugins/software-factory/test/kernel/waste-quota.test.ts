@@ -10,12 +10,12 @@ import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import { derive } from "../../src/kernel/derive.js";
 import { type GoalMetrics, writeMetrics } from "../../src/kernel/metrics.js";
-import { createFolderStore, recordDirName } from "../../src/kernel/store.js";
+import { createFolderStore } from "../../src/kernel/store.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import { wasteAccounting } from "../../src/kernel/waste.js";
 import { cause, rec, script, task } from "./helpers.js";
-import { USAGE, outcome } from "./waste-accounting-fixtures.js";
+import { USAGE, outcome, pathOf } from "./waste-accounting-fixtures.js";
 
 const ROLE_BY_STEP = {
   implement: "implementer",
@@ -24,11 +24,6 @@ const ROLE_BY_STEP = {
 
 function roleOf(step: string): string {
   return ROLE_BY_STEP[step as keyof typeof ROLE_BY_STEP] ?? step;
-}
-
-function pathOf(records: readonly StepRecord[], seq: number): string {
-  const turn = records.find((record) => record.seq === seq)!;
-  return `records/${recordDirName(turn.seq, turn)}`;
 }
 
 /**

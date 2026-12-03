@@ -1,100 +1,17 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
-import { Repo } from "../../src/core/git/repo.js";
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import {
+  type FakeHarness,
+  fakeTurnResult,
+} from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runPm } from "../../src/kernel/pm.js";
-import { loadPrompts } from "../../src/kernel/prompts.js";
-import { createFolderStore } from "../../src/kernel/store.js";
 import { parseTaskFile } from "../../src/kernel/tasks.js";
-import type {
-  GoalPaths,
-  KernelRuntime,
-  ProcessConfig,
-  RepoConfig,
-  RunConfig,
-} from "../../src/kernel/types.js";
+import type { KernelRuntime } from "../../src/kernel/types.js";
 import { outcome, simpleTask } from "./e2e-helpers.js";
 import { cause } from "./helpers.js";
-import { withKernelRoleFallbacks } from "./fake-defaults.js";
-import { TEST_ARCHITECTURE, TEST_BOUNDARY } from "./helpers.js";
-
-function runtimeFor(fake: FakeHarness, root: string): KernelRuntime {
-  const process: ProcessConfig = {
-    taskTypes: {},
-    flows: {},
-    boundary: TEST_BOUNDARY,
-    architecture: TEST_ARCHITECTURE,
-    reminders: 1,
-  };
-  const repo: RepoConfig = {
-    baseBranch: "main",
-    artifactRoot: ".factory/artifacts",
-    setup: [],
-    gates: [],
-  };
-  const run: RunConfig = {
-    aliases: { pm: { harness: "fake", model: "fake-pm" } },
-    limits: {
-      iterations: 1,
-      planCheckRounds: 2,
-    },
-    sessions: { dir: "", keepRuns: 1, retention: "short" },
-    records: { dir: "" },
-  };
-  const paths: GoalPaths = {
-    repoRoot: root,
-    goalDir: path.join(root, "goal"),
-    goalCheckout: root,
-    integrationBranch: "factory/g",
-    worktreeRoot: root,
-    sessionsDir: path.join(root, "sessions"),
-    recordsRoot: path.join(root, "goal", "records"),
-    recordsDir: path.join(root, "goal", "records"),
-    artifacts: { backend: "folder", root },
-  };
-  const repoInstance = new Repo({ mainRoot: root, worktreeRoot: root });
-  return {
-    paths,
-    configs: { repo, process, run },
-    repo: repoInstance,
-    repos: [repoInstance],
-    repoPaths: [paths],
-    store: createFolderStore(path.join(root, "goal"), undefined, {}),
-    harnesses: new Map([["fake", fake]]),
-    prompts: loadPrompts(process, root, {}),
-    limits: {
-      flows: {},
-      iterations: 1,
-      planCheckRounds: 2,
-    },
-    exhaustedPools: new Map(),
-    // Hermetic prices: the test-local cache, never the network.
-    priceSource: {
-      cachePath: path.join(root, "price-cache.json"),
-      fetchModels: async () => {
-        throw new Error("price fetch disabled in tests");
-      },
-    },
-  };
-}
-
-async function setup(): Promise<{
-  root: string;
-  runtime: KernelRuntime;
-  fake: FakeHarness;
-  planPath: string;
-}> {
-  const root = makeTmp("factory-pm-");
-  const fake = withKernelRoleFallbacks(new FakeHarness({ id: "fake" }));
-  const runtime = runtimeFor(fake, root);
-  await runtime.store.ensureLayout();
-  const planPath = path.join(runtime.store.goalDir, "plan.md");
-  fs.writeFileSync(planPath, "# Plan\n\n## alpha\nCreate alpha.\n", "utf8");
-  return { root, runtime, fake, planPath };
-}
+import { pmSetup } from "./pm-reconciliation-helpers.js";
 
 async function restoresFailedRungSTaskWritesFromPart1(
   runtime: KernelRuntime,
@@ -289,7 +206,7 @@ async function keepsDroppedTaskOpenCancelsOnlyPart3(
 
 function registerPMTurnReconciliationPart3(): void {
   it("restores a failed rung's task writes from the pre-PM snapshot", async () => {
-    const { root, runtime, fake, planPath } = await setup();
+    const { root, runtime, fake, planPath } = await pmSetup();
     try {
       const scope1 = await restoresFailedRungSTaskWritesFromPart1(
         runtime,
@@ -303,7 +220,7 @@ function registerPMTurnReconciliationPart3(): void {
   });
 
   it("keeps a dropped task open and cancels only the slug the plan names cancelled", async () => {
-    const { root, runtime, fake, planPath } = await setup();
+    const { root, runtime, fake, planPath } = await pmSetup();
     try {
       await keepsDroppedTaskOpenCancelsOnlyPart1(planPath, runtime);
       const scope2 = await keepsDroppedTaskOpenCancelsOnlyPart2(runtime, fake);
@@ -316,7 +233,7 @@ function registerPMTurnReconciliationPart3(): void {
 
 function registerPMTurnReconciliationPart4(): void {
   it("restores an open task file the PM deletes and rejects the turn", async () => {
-    const { root, runtime, fake, planPath } = await setup();
+    const { root, runtime, fake, planPath } = await pmSetup();
     try {
       const alpha = simpleTask("alpha", "alpha.txt");
       await runtime.store.writeTask(
@@ -373,7 +290,7 @@ function registerPMTurnReconciliationPart4(): void {
 
 function registerPMTurnReconciliationPart5(): void {
   it("restores a plan the PM edited and rejects the turn", async () => {
-    const { root, runtime, fake, planPath } = await setup();
+    const { root, runtime, fake, planPath } = await pmSetup();
     try {
       const plan = fs.readFileSync(planPath, "utf8");
       fake.script((req, ctx) => {

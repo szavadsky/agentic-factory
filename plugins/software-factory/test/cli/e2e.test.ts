@@ -143,7 +143,6 @@ function doneHarness(): FakeHarness {
 
 describe("CLI end to end — init, steer, run, status", () => {
   cLIEndEndInitSteerRunStatusPart1();
-  cLIEndEndInitSteerRunStatusPart2();
 });
 
 async function initializesSteersRunsReportsClosesPart1(
@@ -371,21 +370,9 @@ function cLIEndEndInitSteerRunStatusPart1() {
       );
       await initializesSteersRunsReportsClosesPart3(repo, scope2);
       await initializesSteersRunsReportsClosesPart4(repo, scope2);
-    } finally {
-      repo.cleanup();
-    }
-  }, 60_000);
-}
-
-function cLIEndEndInitSteerRunStatusPart2() {
-  it("steer reads the body from stdin", async () => {
-    const repo = createTmpRepo();
-    try {
-      expect(
-        await dispatch(["init", "--repo", repo.dir, "--goal", "demo"]),
-      ).toBe(0);
-      repo.writeFile(".factory/run.yaml", runYaml(repo));
-      const goalDir = path.join(repo.dir, ".factory/artifacts/demo");
+      // Shared launch: was "steer reads the body from stdin". Its init is
+      // covered by the inits above; the stdin steer runs here — steer only
+      // appends to the inbox, so the closed goal takes it the same way.
       const proc = Bun.spawn(
         [
           "bun",
@@ -403,14 +390,17 @@ function cLIEndEndInitSteerRunStatusPart2() {
       proc.stdin.end();
       expect(await proc.exited).toBe(0);
       const files = fs
-        .readdirSync(path.join(goalDir, "mailbox/inbox"))
+        .readdirSync(path.join(scope2.goalDir, "mailbox/inbox"))
         .filter((n) => !n.startsWith("."));
       expect(files).toHaveLength(1);
       expect(
-        fs.readFileSync(path.join(goalDir, "mailbox/inbox", files[0]!), "utf8"),
+        fs.readFileSync(
+          path.join(scope2.goalDir, "mailbox/inbox", files[0]!),
+          "utf8",
+        ),
       ).toBe("Use Rust for the parser.\n");
     } finally {
       repo.cleanup();
     }
-  }, 30_000);
+  }, 120_000);
 }

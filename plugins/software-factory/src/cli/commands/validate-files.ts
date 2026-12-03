@@ -6,8 +6,8 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import yaml from "yaml";
 import type { ZodType } from "zod";
+import { readText } from "../../core/records/io.js";
 import {
   ConfigError,
   loadRunConfig,
@@ -15,7 +15,7 @@ import {
   repoConfigSchema,
   rotationPolicySchema,
 } from "../../kernel/config.js";
-import { issueText } from "../../kernel/findings.js";
+import { parseRecord } from "../../kernel/findings.js";
 import { classSchema } from "../../kernel/flow-context.js";
 import { infraSchema } from "../../kernel/infra.js";
 import { holdFileSchema } from "../../kernel/mailbox.js";
@@ -65,15 +65,11 @@ export function schemaFindings(
   file: string,
   schema: ZodType<unknown>,
 ): string[] {
-  let raw: unknown;
-  try {
-    raw = yaml.parse(text);
-  } catch (err) {
-    return [`${file}: invalid YAML: ${(err as Error).message}`];
-  }
-  const result = schema.safeParse(raw ?? {});
-  if (result.success) return [];
-  return result.error.issues.map((issue) => `${file}: ${issueText(issue)}`);
+  const parsed = parseRecord(text, schema, { empty: {} });
+  if (parsed.ok) return [];
+  return parsed.kind === "yaml"
+    ? [`${file}: invalid YAML: ${parsed.message}`]
+    : parsed.findings.map((finding) => `${file}: ${finding}`);
 }
 
 /**
@@ -81,14 +77,10 @@ export function schemaFindings(
  * that stand for it are unions whose zod detail names no operator action.
  */
 function holdFindings(text: string, file: string): string[] {
-  let raw: unknown;
-  try {
-    raw = yaml.parse(text);
-  } catch (err) {
-    return [`${file}: not valid YAML: ${(err as Error).message}`];
-  }
-  return holdFileSchema.safeParse(raw).success
-    ? []
+  const parsed = parseRecord(text, holdFileSchema);
+  if (parsed.ok) return [];
+  return parsed.kind === "yaml"
+    ? [`${file}: not valid YAML: ${parsed.message}`]
     : [`${file}: must be { slugs: string[], goal: boolean }`];
 }
 
@@ -137,7 +129,7 @@ export async function taskDirFindings(
     try {
       tasks.push(
         parseTaskFile(
-          await fs.promises.readFile(file, "utf8"),
+          await readText(file),
           path.basename(name, ".md"),
           taskTypes,
         ),

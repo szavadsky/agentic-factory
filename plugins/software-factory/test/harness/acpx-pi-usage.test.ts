@@ -2,9 +2,9 @@ import { describe, expect, it } from "bun:test";
 import path from "node:path";
 import type { AcpxConfig } from "../../src/harness/acpx/config.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
+import { request } from "./acpx-request.js";
 import { createAcpxStub } from "./acpx-stub.js";
 
-const TIMEOUTS = { idleMs: 10_000, wallMs: 30_000 };
 const PER_PROMPT = {
   input: 100,
   output: 10,
@@ -16,20 +16,6 @@ const AGENT_A_ACPX: AcpxConfig = {
   effort: { configId: "thought_level" },
   usage: { cache: true, command: "/session" },
 };
-
-function request(
-  cwd: string,
-  prompt: string,
-  extra: Record<string, unknown> = {},
-) {
-  return {
-    model: { id: "fake-host/lamp-mini-free" },
-    cwd,
-    prompt,
-    timeouts: TIMEOUTS,
-    ...extra,
-  };
-}
 
 describe("AcpxHarness agent-a usage command", () => {
   registerAcpxHarnessPiUsageCommandPart1();

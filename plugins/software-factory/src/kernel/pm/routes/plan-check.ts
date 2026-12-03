@@ -284,6 +284,7 @@ export async function runPlanCheckPm(
     const { tasks } = await readTasks(runtime);
     const result = await runPmTurn(runtime, opts, target, {
       round,
+      mode: "plan-check",
       planList: setup.planList,
       tasks,
       repair:

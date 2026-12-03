@@ -1,4 +1,4 @@
-/** Prompt lint: dead fragments, copied paragraphs and template structure. */
+/** Prompt lint: dead fragments, copied paragraphs, template structure and provenance cues, across the package and sibling self-improve prompts. */
 
 import fs from "node:fs";
 import path from "node:path";
@@ -7,7 +7,8 @@ import {
   type PromptInventory,
   readPromptInventory,
 } from "./prompt-inventory.js";
-import { structureProblems } from "./prompt-structure-lint.js";
+import { provenanceProblems } from "./prompt-provenance-lint.js";
+import { TURN_HEADING, structureProblems } from "./prompt-structure-lint.js";
 import { walkFiles } from "../src/core/files.js";
 
 /** Shorter paragraphs are headings or list glue, not duplicated prose. */
@@ -18,9 +19,10 @@ const DUPLICATE_THRESHOLD = 0.8;
 const PROMPT_KEY =
   /\b(?:prompt|unfinishedPrompt|repairPrompt)\s*:\s*["']?([A-Za-z0-9_./-]+)/g;
 
-/** A template's prose paragraphs, without fenced code, Liquid tags or headings. */
+/** A template's prose paragraphs, without fenced code, Liquid tags, headings or the turn block. */
 function paragraphs(fragment: PromptFragment): string[] {
-  const text = fragment.text
+  const beforeTurn = fragment.text.split(TURN_HEADING)[0] ?? "";
+  const text = beforeTurn
     .replace(/```[\s\S]*?```/g, "")
     .replace(/\{%[\s\S]*?%\}/g, "");
   const found: string[] = [];
@@ -175,16 +177,21 @@ function sourceReferences(
  * reachable from; includes carry conditional branches and computed author
  * partials, so a runtime-only include is live.
  */
-function orphanProblems(root: string, inventory: PromptInventory): string[] {
+function orphanProblems(
+  roots: readonly string[],
+  inventory: PromptInventory,
+): string[] {
   const names = inventory.fragments.map((fragment) => fragment.name);
   const byName = new Map<string, PromptFragment>();
   for (const fragment of inventory.fragments) {
     byName.set(fragment.name, fragment);
   }
-  const live = new Set<string>([
-    ...configReferences(root, names),
-    ...sourceReferences(root, names, ["src", "test"]),
-  ]);
+  const live = new Set<string>();
+  for (const root of roots) {
+    for (const name of configReferences(root, names)) live.add(name);
+    for (const name of sourceReferences(root, names, ["src", "test"]))
+      live.add(name);
+  }
   const queue = [...live];
   for (let i = 0; i < queue.length; i += 1) {
     const name = queue[i];
@@ -206,19 +213,36 @@ function orphanProblems(root: string, inventory: PromptInventory): string[] {
     );
 }
 
+/** Sibling self-improve prompts beside this package's own. */
+function siblingPromptsDir(root: string): string {
+  return path.join(path.dirname(path.resolve(root)), "self-improve", "prompts");
+}
+
 /** Every prompt problem the lint gate reports, in one list. */
 export function promptProblems(root: string): string[] {
   const promptsDir = path.join(root, "prompts");
-  if (!fs.existsSync(promptsDir)) return [];
-  let inventory: PromptInventory;
+  const sibDir = siblingPromptsDir(root);
+  const hasFactory = fs.existsSync(promptsDir);
+  const hasSib = fs.existsSync(sibDir);
+  if (!hasFactory && !hasSib) return [];
+  let factoryInventory: PromptInventory = { fragments: [] };
+  let sibInventory: PromptInventory = { fragments: [] };
   try {
-    inventory = readPromptInventory(promptsDir);
+    if (hasFactory) factoryInventory = readPromptInventory(promptsDir);
+    if (hasSib) sibInventory = readPromptInventory(sibDir);
   } catch (error) {
     return [`prompt lint: ${(error as Error).message}`];
   }
+  const roots = hasSib ? [root, path.dirname(sibDir)] : [root];
+  const merged: PromptInventory = {
+    fragments: [...factoryInventory.fragments, ...sibInventory.fragments],
+  };
   return [
-    ...duplicateProblems(inventory),
-    ...structureProblems(inventory),
-    ...orphanProblems(root, inventory),
+    ...duplicateProblems(factoryInventory),
+    ...(hasSib ? duplicateProblems(sibInventory) : []),
+    ...structureProblems(factoryInventory),
+    ...(hasSib ? structureProblems(sibInventory) : []),
+    ...provenanceProblems(factoryInventory, root),
+    ...orphanProblems(roots, merged),
   ];
 }

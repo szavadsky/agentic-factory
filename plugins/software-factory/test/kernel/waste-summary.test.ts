@@ -8,16 +8,11 @@ import {
   renderContextPack,
 } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
-import { createFolderStore, recordDirName } from "../../src/kernel/store.js";
+import { createFolderStore } from "../../src/kernel/store.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";
-import type { StepRecord } from "../../src/kernel/types.js";
 import { summaryWaste } from "../../src/kernel/waste-summary.js";
 import { rec, task } from "./helpers.js";
-
-function pathOf(records: readonly StepRecord[], seq: number): string {
-  const turn = records.find((record) => record.seq === seq)!;
-  return `records/${recordDirName(turn.seq, turn)}`;
-}
+import { pathOf } from "./waste-accounting-fixtures.js";
 
 describe("waste summary", () => {
   it("carries the summary's waste section into the next pack's data and render", async () => {

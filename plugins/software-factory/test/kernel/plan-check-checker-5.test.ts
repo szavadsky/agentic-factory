@@ -1,11 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import {
-  FakeHarness,
-  type FakeTurnHandler,
-  fakeTurnResult,
-} from "../../src/harness/fake/index.js";
+import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import {
@@ -18,6 +14,7 @@ import {
 } from "../../src/kernel/plan-check.js";
 import { runPlanCheckPm } from "../../src/kernel/pm.js";
 import { rec, script, task, cause } from "./helpers.js";
+import { writeFileTurn } from "./plan-check-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -40,14 +37,6 @@ const ALIASES = {
   "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
   "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
 };
-
-function writeFileTurn(file: string, summary: string): FakeTurnHandler {
-  return (req, ctx) => {
-    fs.writeFileSync(path.join(req.cwd!, file), `${file}\n`, "utf8");
-    ctx.writeOutcome(outcome({ summary }));
-    return fakeTurnResult(req);
-  };
-}
 
 function registerPlanCheckerPart11(): void {
   it("skips the checker when the goal has no plan", async () => {

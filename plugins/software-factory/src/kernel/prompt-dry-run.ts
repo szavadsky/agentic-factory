@@ -316,6 +316,7 @@ function recordVars(
     holds_dir: path.join(goal, "mailbox", "holds"),
     stalls: "none",
     plan_checks: "none",
+    pm_mode: "derive",
     branch: "factory-task/dry-run",
     integration_head: "1111111",
     conflicts: "none",

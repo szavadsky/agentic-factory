@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
@@ -18,8 +18,38 @@ function outcome(value: Record<string, unknown>) {
   return { status: "done", summary: "ok", concerns: [], forward: [], ...value };
 }
 
-function makeStopRepo(extraRun = ""): { repo: TmpRepo; goalDir: string } {
-  const repo = createTmpRepo();
+function stopRunYaml(base: string, extraRun = ""): string {
+  return [
+    "aliases:",
+    "  architect: { harness: fake, model: fake-architect }",
+    "  pm: { harness: fake, model: fake-pm }",
+    "  digest: { harness: fake, model: fake-digest }",
+    "  implementer: { harness: fake, model: fake-impl }",
+    "  implementer-b: { harness: fake, model: fake-impl-b }",
+    "  researcher: { harness: fake, model: fake-research }",
+    "  reviewer: { harness: fake, model: fake-review }",
+    "  qa: { harness: fake, model: fake-qa }",
+    "  steward: { harness: fake, model: fake-steward }",
+    "  plan-checker: { harness: fake, model: fake-check }",
+    "  intent: { harness: fake, model: fake-intent }",
+    "  plan-reviewer: { harness: fake, model: fake-plan-review }",
+    "  pack-preparer: { harness: fake, model: fake-pack-prep }",
+    "semaphores: [{ name: overall, max: 1 }]",
+    "limits: { iterations: 2, overallSemaphore: overall }",
+    `worktreeRoot: ../${base}-wt`,
+    `sessions: { dir: ../${base}-sessions, keepRuns: 1, retention: short }`,
+    ...(extraRun ? [extraRun] : []),
+    "",
+  ].join("\n");
+}
+
+// One repo for every launch below; each `it` launches into its own goal. The
+// shared config carries `onInfra: stop` (the default), so the infra case's
+// --on-infra flag still proves the CLI override.
+let repo: TmpRepo;
+
+beforeAll(() => {
+  repo = createTmpRepo();
   const base = path.basename(repo.dir);
   repo.writeFile(
     ".factory/repo.yaml",
@@ -29,38 +59,20 @@ function makeStopRepo(extraRun = ""): { repo: TmpRepo; goalDir: string } {
       gates: [{ id: "ok", command: "true" }],
     }),
   );
-  repo.writeFile(
-    ".factory/run.yaml",
-    [
-      "aliases:",
-      "  architect: { harness: fake, model: fake-architect }",
-      "  pm: { harness: fake, model: fake-pm }",
-      "  digest: { harness: fake, model: fake-digest }",
-      "  implementer: { harness: fake, model: fake-impl }",
-      "  implementer-b: { harness: fake, model: fake-impl-b }",
-      "  researcher: { harness: fake, model: fake-research }",
-      "  reviewer: { harness: fake, model: fake-review }",
-      "  qa: { harness: fake, model: fake-qa }",
-      "  steward: { harness: fake, model: fake-steward }",
-      "  plan-checker: { harness: fake, model: fake-check }",
-      "  intent: { harness: fake, model: fake-intent }",
-      "  plan-reviewer: { harness: fake, model: fake-plan-review }",
-      "  pack-preparer: { harness: fake, model: fake-pack-prep }",
-      "semaphores: [{ name: overall, max: 1 }]",
-      "limits: { iterations: 2, overallSemaphore: overall }",
-      `worktreeRoot: ../${base}-wt`,
-      `sessions: { dir: ../${base}-sessions, keepRuns: 1, retention: short }`,
-      ...(extraRun ? [extraRun] : []),
-      "",
-    ].join("\n"),
-  );
+  repo.writeFile(".factory/run.yaml", stopRunYaml(base, "onInfra: stop"));
   repo.commit("factory config");
+});
 
-  const goalDir = path.join(repo.dir, ".factory/artifacts", "demo");
+afterAll(() => {
+  repo.cleanup();
+});
+
+function makeGoal(name: string): string {
+  const goalDir = path.join(repo.dir, ".factory/artifacts", name);
   fs.mkdirSync(path.join(goalDir, "tasks"), { recursive: true });
   fs.writeFileSync(path.join(goalDir, "intent.md"), "# Goal\n\nStop.\n");
   fs.writeFileSync(path.join(goalDir, "class.yaml"), "class: bigger\n");
-  return { repo, goalDir };
+  return goalDir;
 }
 
 async function runCli(
@@ -135,9 +147,36 @@ function scriptPlanAndTasks(
 }
 
 describe("CLI stop-file scenario", () => {
-  it("finishes an in-flight turn gracefully and starts no new agentic launches once STOP exists", async () => {
-    const { repo, goalDir } = makeStopRepo();
-    try {
+  it("runs zero turns when --stop-file pre-exists, then finishes an in-flight turn once STOP appears", async () => {
+    // Shared launches: phase 1 is "launches zero agent turns when --stop-file
+    // already exists" on this goal while it is still pristine; its custom stop
+    // file is removed before phase 2, which is "finishes an in-flight turn
+    // gracefully and starts no new agentic launches once STOP exists".
+    const goalDir = makeGoal("stop-impl");
+    {
+      const stopPath = path.join(goalDir, "custom.stop");
+      fs.writeFileSync(stopPath, "halt\n", "utf8");
+      const harness = new FakeHarness({ id: "fake" });
+
+      const res = await runCli(
+        [
+          "run",
+          "--repo",
+          repo.dir,
+          "--goal",
+          "stop-impl",
+          "--stop-file",
+          stopPath,
+        ],
+        harness,
+        repo.dir,
+      );
+      expect(res.code).toBe(3);
+      expect(res.out).toContain("0 iteration(s), stop=stop-file");
+      expect(harness.calls).toHaveLength(0);
+      fs.rmSync(stopPath);
+    }
+    {
       const harness = new FakeHarness({ id: "fake" });
       scriptPlanAndTasks(harness, goalDir, ["a", "b"]);
       harness.script(
@@ -152,7 +191,7 @@ describe("CLI stop-file scenario", () => {
       scriptKernelRoleFallbacks(harness);
 
       const res = await runCli(
-        ["run", "--repo", repo.dir, "--goal", "demo"],
+        ["run", "--repo", repo.dir, "--goal", "stop-impl"],
         harness,
         repo.dir,
       );
@@ -169,7 +208,7 @@ describe("CLI stop-file scenario", () => {
       const recordsDir = resolveGoalPaths(
         loadConfigs(repo.dir),
         repo.dir,
-        "demo",
+        "stop-impl",
       ).recordsDir;
       const records = await createFolderStore(
         goalDir,
@@ -186,14 +225,12 @@ describe("CLI stop-file scenario", () => {
       expect(aRecords.some((r) => r.ok === false)).toBe(false);
       expect(records.some((r) => r.step === "park")).toBe(false);
       expect(records.some((r) => r.step === "containment")).toBe(false);
-    } finally {
-      repo.cleanup();
     }
   }, 60_000);
 
   it("stops at the iteration-2 plan check before launching more role turns", async () => {
-    const { repo, goalDir } = makeStopRepo();
-    try {
+    const goalDir = makeGoal("stop-check");
+    {
       fs.writeFileSync(path.join(goalDir, "plan.md"), "# Plan\n\nEmpty.\n");
       const harness = new FakeHarness({ id: "fake" });
       let architectPasses = 0;
@@ -244,7 +281,7 @@ describe("CLI stop-file scenario", () => {
       scriptKernelRoleFallbacks(harness);
 
       const res = await runCli(
-        ["run", "--repo", repo.dir, "--goal", "demo"],
+        ["run", "--repo", repo.dir, "--goal", "stop-check"],
         harness,
         repo.dir,
       );
@@ -260,36 +297,14 @@ describe("CLI stop-file scenario", () => {
       expect(iterationTwo.map((call) => fakeTurnIdentity(call).step)).toEqual([
         "plancheck",
       ]);
-    } finally {
-      repo.cleanup();
-    }
-  }, 60_000);
-
-  it("launches zero agent turns when --stop-file already exists", async () => {
-    const { repo, goalDir } = makeStopRepo();
-    try {
-      const stopPath = path.join(goalDir, "custom.stop");
-      fs.writeFileSync(stopPath, "halt\n", "utf8");
-      const harness = new FakeHarness({ id: "fake" });
-
-      const res = await runCli(
-        ["run", "--repo", repo.dir, "--goal", "demo", "--stop-file", stopPath],
-        harness,
-        repo.dir,
-      );
-      expect(res.code).toBe(3);
-      expect(res.out).toContain("0 iteration(s), stop=stop-file");
-      expect(harness.calls).toHaveLength(0);
-    } finally {
-      repo.cleanup();
     }
   }, 60_000);
 });
 
 describe("CLI wait-and-retry infra mode", () => {
   it("waits and retries on dispatch infra failure when launched with --on-infra wait-and-retry", async () => {
-    const { repo, goalDir } = makeStopRepo("onInfra: stop");
-    try {
+    const goalDir = makeGoal("infra-retry");
+    {
       const harness = new FakeHarness({ id: "fake" });
       harness.script(
         (req, ctx) => {
@@ -366,7 +381,7 @@ describe("CLI wait-and-retry infra mode", () => {
           "--repo",
           repo.dir,
           "--goal",
-          "demo",
+          "infra-retry",
           "--on-infra",
           "wait-and-retry",
         ],
@@ -379,14 +394,12 @@ describe("CLI wait-and-retry infra mode", () => {
       expect(res.code).toBe(0);
       expect(res.out).toContain("stop=done");
       expect(sleeps.length).toBeGreaterThanOrEqual(1);
-    } finally {
-      repo.cleanup();
     }
   }, 60_000);
 
   it("waits and retries on boundary infra failure and stops cleanly if STOP appears while waiting", async () => {
-    const { repo, goalDir } = makeStopRepo();
-    try {
+    const goalDir = makeGoal("infra-wait");
+    {
       const harness = new FakeHarness({ id: "fake" });
       harness.script(
         (req) =>
@@ -411,7 +424,7 @@ describe("CLI wait-and-retry infra mode", () => {
           "--repo",
           repo.dir,
           "--goal",
-          "demo",
+          "infra-wait",
           "--on-infra",
           "wait-and-retry",
         ],
@@ -425,8 +438,6 @@ describe("CLI wait-and-retry infra mode", () => {
       expect(res.code).toBe(3);
       expect(res.out).toContain("stop=stop-file");
       expect(sleeps).toHaveLength(1);
-    } finally {
-      repo.cleanup();
     }
   }, 60_000);
 });

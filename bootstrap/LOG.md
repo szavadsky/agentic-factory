@@ -1236,3 +1236,9 @@ Landing: DONE journal only (no code delta since i2). Bootstrap route (feature br
 Run: pin 5b0ac102786b, self-parallel.yaml. 48m. Survey-only iteration (M1): 10 analyses finished (4 lib-surveys by layer + overlap audit, source-dupe survey, 2 test surveys, prompt-debloat audit). 0 merges / 0 pending / 0 parks / 1 open debt (duplicate-helpers lint src+scripts only); M2–M5 adoption deferred to surveys. Legs (25 agent turns): go-muse 13 (9 researcher + 3 reviewer + 1 pm), sonnet 7 reviewer, opus 3, @altslow→qwen4-max 1, ember 1 researcher. Zero implementer turns (analysis only).
 
 Landing: journal only (no code delta). Bootstrap route (feature branch → local main → upstream main).
+
+## 2026-12-03 — debloat i3: exit 3 (iteration-limit), landed 28, 0 pending / 4 parks
+
+Run: pin dcb4e958f093, self-parallel.yaml. 8.1h (relaunched post-restart; recovery took over stale lock, closed 8 crash records as infra). Merged 28: all M2 (xml2js→Bun.XML, ajv→zod), all M3 (record-parse, json-lines, local-twins, error-message-2 rescue), all 7 M4 dedup, both runner, 6 of 7 M4 test-time, 7 of 8 M5 prompts. 0 pending / 4 parks (common-error-message invalid outcome, rescued by error-message-2; lint-prompt-paraphrase no-progress ×2; deps-xml2js-bun-xml retired per plan, superseded; test-injectable-timers upscope — green, measured 27s vs ≥40s floor) / 1 cancel / 14 open debt. 5 test-time tasks green-but-under-floor await architect restatement. Legs (126 agent turns): go-muse 63, go-deepseek 39, ember 14, opus 3, deepseek-direct 3, hydrogen 2, sonnet 1, @altslow→qwen4-max 1; opencode-free 0 (latched, reset pending).
+
+Landing: factory/debloat (3ede769a) into factory-v3 clean. Gates: 3384 tests 0 fail (490s), typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: debloat i4 done-check.

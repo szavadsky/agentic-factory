@@ -12,6 +12,8 @@ On a derive turn (`steers`, `stalls`, `plan_checks` and `concerns` all `none`), 
 - The goal plan and the other epics' plans belong to their own PMs; do not derive their bullets. Read the existing task files for the cross-epic dependencies this epic's work names.
   {%- endif %}
 
+{% if pm_mode == "derive" %}
+
 ## Derive
 
 For each task the plans yield, write one file in the tasks directory. A bullet belongs to the plan that carries it.
@@ -39,6 +41,9 @@ A bullet deleted from the plan cancels nothing: its task stays open. On a derive
 Position carries no meaning; `deps` does.
 
 Body: the brief — why, done-when, the interface its dependents rely on, the edges and the order you formalized, the named approach and its exit, what is unknown and whether this is a spike, any authorized temporary debt and its named remover. No new requirements, no file-by-file steps, no code.
+{% endif %}
+
+{% if pm_mode == "steer" %}
 
 ## Steer
 
@@ -69,6 +74,9 @@ goal: false
 - `goal` — `true` only for the `stall` route; `false` otherwise.
 - A steer that blocks nothing still gets a hold file, with `slugs: []` and `goal: false`. The same shape applies when an `intent` or `architect` steer voids nothing.
 - New task files carry `source: "steer: <id>"` and are never in the plan. Never edit a frozen file or reuse a spent slug.
+  {% endif %}
+
+{% if pm_mode == "stall" or pm_mode == "stall-concerns" or pm_mode == "plan-check" %}
 
 ## Follow-up files
 
@@ -80,12 +88,18 @@ goal: false
 - `split` — write one task file per separable outcome, each with a new slug, `base:` naming the parked slug, its own done-when, and the turn's `source`.
 - `leave` — the park needs the architect. A rejected premise or an approach that cannot work is usually direction, not a retry; the entry's `default` line is this repo's route for the cause, and its evidence overrides it.
 - `amends: <used> of <limit>` — `limits.parkAmends` (default 1) bounds how many times one slug may be amended in an iteration. At the limit an `amend` is refused: choose `replace`, `split`, `cancel` or `leave`.
+  {% endif %}
+
+{% if pm_mode == "stall" or pm_mode == "stall-concerns" %}
 
 ## Stall
 
 On a stall turn, `stalls` lists every park the dispatch set left undecided this iteration, including a slug that parks again after an amended rerun. `steers` is `none`; write no hold file. For each listed slug write one `stallRoutes` entry in the outcome: `{slug: <slug>, action: amend|cancel|replace|split|leave, reason: <text>}`. One entry per slug, no extras.
 
 Each entry carries the park's raw cause and detail, its record paths, kept branch, spent turns, `amends: <used> of <limit>` and the repo's default action for that cause with the evidence that overrides it. Choose what the evidence supports; the default is not a rule.
+{% endif %}
+
+{% if pm_mode == "concerns" or pm_mode == "stall-concerns" %}
 
 ## Concerns
 
@@ -97,6 +111,9 @@ Write one hold file per blocking concern, named `<concern-id>.yaml`, in the stee
 - `goal` — always `false`; `goal: true` stays reserved for stall.
 - A concern you pass on needs no file; it travels to the architect unchanged.
 - Mark only blocking concerns; never rewrite a task file on this account.
+  {% endif %}
+
+{% if pm_mode == "plan-check" %}
 
 ## Plan check
 
@@ -106,6 +123,7 @@ On a plan-check turn, `plan_checks` lists the checker's follow-ups with their ki
 - `continue` on a `missing-dep` slug — the task waits on a dead dependency. Either write the missing dep as a new task file carrying its name, or drop the dead dep from the slug's own dependency list.
 - `continue` on an `unmerged` slug — the work is done but sits on a branch. Write a task that continues that branch and lands it, per `replace` above.
 - `leave` — the follow-up needs the architect. A review rejection or a deterministic red is a direction problem: leave it with the reason.
+  {% endif %}
 
 ## Rules
 

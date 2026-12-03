@@ -1,6 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import {
+  priorChange,
   runValidate,
+  STARTED,
   taskFile,
   withTmp,
   writeFile,
@@ -9,29 +11,6 @@ import {
 /** A repo flow whose review step id is not one of the package defaults. */
 const CUSTOM_FLOW =
   "flows:\n  custom:\n    steps:\n      - id: build\n        prompt: implementer\n        alias: implementer\n      - id: audit\n        prompt: reviewer\n        alias: reviewer\n        review: true\n        changeRequests: 2\n";
-
-/** The fields inference reads from a record directory's started.yaml. */
-const STARTED = (step: string, round = 1): string =>
-  `seq: 42\niteration: 1\nstep: ${step}\nround: ${round}\nactor: agent\n`;
-
-/** An earlier ended launch of the same step, recorded as a change request. */
-function priorChange(
-  root: string,
-  dir: string,
-  step: string,
-  seq: number,
-): void {
-  writeFile(
-    root,
-    `records/${dir}/started.yaml`,
-    `seq: ${seq}\niteration: 1\nstep: ${step}\nround: 1\nactor: agent\n`,
-  );
-  writeFile(
-    root,
-    `records/${dir}/end.yaml`,
-    "endedAt: 2024-01-01T00:00:00.000Z\nlaunchKind: change-request\n",
-  );
-}
 
 async function withTmpCallbackPart1(root: string) {
   const archRec = "records/00001-i1-architect-r1";
@@ -285,8 +264,8 @@ function registerFactoryValidatePart12(): void {
       expect(first.code).toBe(0);
       expect(first.out).toContain(": valid");
 
-      priorChange(root, "00001-alpha-review-r1", "audit", 1);
-      priorChange(root, "00002-alpha-review-r2", "audit", 2);
+      priorChange(root, "records/00001-alpha-review-r1", "audit", 1);
+      priorChange(root, "records/00002-alpha-review-r2", "audit", 2);
       writeFile(root, `${record}/started.yaml`, STARTED("audit", 1));
       const spent = await runValidate(file);
       expect(spent.code).toBe(1);

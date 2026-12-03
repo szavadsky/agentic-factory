@@ -3,6 +3,7 @@
 import { commitAll } from "../../core/git/commit.js";
 import { git } from "../../core/git/exec.js";
 import { unmergedFiles } from "../../core/git/merge.js";
+import { errorMessage } from "../../core/text.js";
 import type { SessionRef } from "../../harness/types.js";
 import { runAgentTurn } from "../agent.js";
 import { formatCause, makeCause } from "../cause.js";
@@ -75,7 +76,7 @@ async function commitMerge(
       ok: false,
       cause: makeCause(
         "merge-failed",
-        `merge commit failed: ${err instanceof Error ? err.message : String(err)}`,
+        `merge commit failed: ${errorMessage(err)}`,
       ),
     };
   }

@@ -15,6 +15,7 @@
  * is announced before a plan exists: the PM routes nothing without one, so the
  * steer waits for the plan instead of waking the loop to no end.
  */
+import { errorMessage } from "../core/text.js";
 import type {
   SteerBatch,
   SteerWatch,
@@ -42,10 +43,6 @@ interface WatchState {
   deliver?: (steer: Steer) => Promise<boolean>;
   sightings: Map<string, Sighting>;
   announced: Set<string>;
-}
-
-function message(err: unknown): string {
-  return err instanceof Error && err.message ? err.message : String(err);
 }
 
 /**
@@ -198,7 +195,7 @@ export function createSteerWatch(
     try {
       steers = await scanInbox(store, { settleMs: 0 });
     } catch (err) {
-      error = `steer watch: ${message(err)}`;
+      error = `steer watch: ${errorMessage(err)}`;
       announce();
       return;
     }

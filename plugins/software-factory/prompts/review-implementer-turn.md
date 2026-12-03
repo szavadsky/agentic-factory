@@ -7,4 +7,4 @@
   {%- if upscope_ask != '' %}
 - standalone upscope: {{upscope_ask}}
   {%- endif %}
-- fix dispositions: `{{fix_dispositions}}` — round 1 carries the cleanliness revision turn's summary/replies and is otherwise empty. Re-judge each finding against the diff or its reply; a reply is judged on its argument, not on whether the diff evidences it.
+- fix dispositions: `{{fix_dispositions}}` — {% include 'fix-dispositions-round-one' %}. Re-judge each finding against the diff or its reply; a reply is judged on its argument, not on whether the diff evidences it.

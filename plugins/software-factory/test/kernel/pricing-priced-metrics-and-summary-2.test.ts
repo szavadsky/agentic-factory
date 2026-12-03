@@ -5,7 +5,6 @@ import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import { expectDispatch } from "./e2e-helpers.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import type { Usage } from "../../src/harness/types.js";
 import { runConfigSchema } from "../../src/kernel/config.js";
 import { derive } from "../../src/kernel/derive.js";
 import { type GoalMetrics, writeMetrics } from "../../src/kernel/metrics.js";
@@ -14,24 +13,13 @@ import { matchPrice, type PriceTable } from "../../src/kernel/pricing.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
+import { usage } from "../helpers/usage.js";
 import { rec, task } from "./helpers.js";
 
 const TABLE: PriceTable = {
   "paid/one": { input: 4, cachedInput: 0.2, output: 20, reasoning: 20 },
   "free/zero": { input: 0, cachedInput: 0, output: 0, reasoning: 0 },
 };
-
-function usage(patch: Partial<Usage> = {}): Usage {
-  return {
-    in: 0,
-    cacheRead: 0,
-    cacheWrite5m: 0,
-    cacheWrite1h: 0,
-    out: 0,
-    reasoningOut: 0,
-    ...patch,
-  };
-}
 
 async function wiresPriceCacheIntoSummaryMetricsPart1(
   repo: ReturnType<typeof createTmpRepo>,

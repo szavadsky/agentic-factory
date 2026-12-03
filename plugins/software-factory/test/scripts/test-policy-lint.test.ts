@@ -4,7 +4,7 @@ import path from "node:path";
 import { runLintGate } from "../../scripts/lint.js";
 import { MANIFEST } from "../../scripts/plugin-manifest.js";
 import { testPolicyProblems } from "../../scripts/test-policy-lint.js";
-import { makeTmp } from "../helpers/tmp.js";
+import { makeTmp, writeTmpFile } from "../helpers/tmp.js";
 
 let root: string;
 
@@ -16,12 +16,6 @@ afterEach(() => {
   fs.rmSync(root, { recursive: true, force: true });
 });
 
-function write(rel: string, content: string): void {
-  const full = path.join(root, rel);
-  fs.mkdirSync(path.dirname(full), { recursive: true });
-  fs.writeFileSync(full, content, "utf8");
-}
-
 const READS_SHIPPED_PROMPT = `
 import fs from "node:fs";
 import path from "node:path";
@@ -31,12 +25,14 @@ const text = fs.readFileSync(path.join(PACKAGE_ROOT, "prompts", "architect.md"),
 
 describe("testPolicyProblems", () => {
   it("flags a test reading shipped prompts, config or repo.yaml", () => {
-    write("test/a.test.ts", READS_SHIPPED_PROMPT);
-    write(
+    writeTmpFile(root, "test/a.test.ts", READS_SHIPPED_PROMPT);
+    writeTmpFile(
+      root,
       "test/b.test.ts",
       'const f = path.join(import.meta.dir, "../config/process.yaml");\n',
     );
-    write(
+    writeTmpFile(
+      root,
       "test/c.test.ts",
       'const f = path.join(REPO_ROOT, ".factory/repo.yaml");\n',
     );
@@ -46,7 +42,8 @@ describe("testPolicyProblems", () => {
   });
 
   it("does not flag a test that builds its own fixture", () => {
-    write(
+    writeTmpFile(
+      root,
       "test/own.test.ts",
       `const dir = makeTmp("x");
 fs.writeFileSync(path.join(dir, "prompts", "x.md"), "hi");
@@ -58,7 +55,8 @@ const f = path.join(import.meta.dir, "fixtures", "config.json");
   });
 
   it("does not flag a fixture path whose segment names an anchored identifier", () => {
-    write(
+    writeTmpFile(
+      root,
       "test/own.test.ts",
       `const src = path.join(packageRoot, "src");
 const tmp = makeTmp("x");
@@ -70,7 +68,8 @@ fs.writeFileSync(path.join(tmp, ".factory/prompts"), "x");
   });
 
   it("flags a dynamic import of a shipped config file", () => {
-    write(
+    writeTmpFile(
+      root,
       "test/a.test.ts",
       'const table = await import("../config/process.yaml");\nexport { table };\n',
     );
@@ -78,11 +77,13 @@ fs.writeFileSync(path.join(tmp, ".factory/prompts"), "x");
   });
 
   it("flags new URL of a shipped prompt rooted at import.meta.url", () => {
-    write(
+    writeTmpFile(
+      root,
       "test/a.test.ts",
       'const text = fs.readFileSync(new URL("../prompts/architect.md", import.meta.url), "utf8");\n',
     );
-    write(
+    writeTmpFile(
+      root,
       "test/b.test.ts",
       'const f = new URL("./fixtures/prompts/x.md", import.meta.url);\n',
     );
@@ -92,7 +93,8 @@ fs.writeFileSync(path.join(tmp, ".factory/prompts"), "x");
   });
 
   it("flags a static import of a shipped config file", () => {
-    write(
+    writeTmpFile(
+      root,
       "test/a.test.ts",
       'import table from "../config/process.yaml";\nexport { table };\n',
     );
@@ -100,7 +102,8 @@ fs.writeFileSync(path.join(tmp, ".factory/prompts"), "x");
   });
 
   it("flags a test that only schema-validates a shipped repo.yaml via treeFile", () => {
-    write(
+    writeTmpFile(
+      root,
       "test/a.test.ts",
       `const file = treeFile(".factory/repo.yaml");
 expect(validateRunConfig(parse(fs.readFileSync(file, "utf8")))).toEqual([]);
@@ -110,7 +113,8 @@ expect(validateRunConfig(parse(fs.readFileSync(file, "utf8")))).toEqual([]);
   });
 
   it("follows one hop through a root identifier", () => {
-    write(
+    writeTmpFile(
+      root,
       "test/a.test.ts",
       `const ROOT = path.resolve(import.meta.dir, "../..");
 const md = path.join(ROOT, "prompts", "x.md");
@@ -120,13 +124,15 @@ const md = path.join(ROOT, "prompts", "x.md");
   });
 
   it("flags a shipped-root loader call and not one on a fixture or temp root", () => {
-    write(
+    writeTmpFile(
+      root,
       "test/a.test.ts",
       `const prompts = loadPrompts(loadConfigs(packageRoot).process, packageRoot);
 expect(prompts.render("pm-ladder", {})).toContain("PM");
 `,
     );
-    write(
+    writeTmpFile(
+      root,
       "test/b.test.ts",
       `const tmp = makeTmp("x");
 const configs = loadConfigs(tmp);
@@ -135,7 +141,8 @@ const renders = dryRunPrompts(configs, tmp);
 const f = path.join(import.meta.dir, "fixtures", "prompts", "x.md");
 `,
     );
-    write(
+    writeTmpFile(
+      root,
       "test/c.test.ts",
       `const packageRoot = path.join(import.meta.dir, "fixtures", "pkg");
 const configs = loadConfigs(packageRoot);
@@ -157,14 +164,15 @@ const configs = loadConfigs(packageRoot);
       'const configs = loadConfigs(makeTmp("x"));\nconst renders = dryRunPrompts(configs, packageRoot);\n',
     ],
   ])("flags %s fed the shipped root on its own", (_name, source) => {
-    write("test/a.test.ts", source);
+    writeTmpFile(root, "test/a.test.ts", source);
     const problems = testPolicyProblems(root);
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain("test/a.test.ts:");
   });
 
   it("does not flag an import of source code under a config directory", () => {
-    write(
+    writeTmpFile(
+      root,
       "test/a.test.ts",
       'import { loadConfigs } from "../src/kernel/config/load.js";\nexport { loadConfigs };\n',
     );
@@ -174,13 +182,22 @@ const configs = loadConfigs(packageRoot);
 
 describe("test policy in the lint gate", () => {
   beforeEach(() => {
-    write(
+    writeTmpFile(
+      root,
       MANIFEST,
       JSON.stringify({ name: "fixture-plugin", skills: "./skills/" }),
     );
-    write("skills/run/SKILL.md", "---\nname: run\ndescription: Run it.\n---\n");
+    writeTmpFile(
+      root,
+      "skills/run/SKILL.md",
+      "---\nname: run\ndescription: Run it.\n---\n",
+    );
     for (const tool of ["biome", "knip"]) {
-      write(`node_modules/.bin/${tool}`, "#!/usr/bin/env bash\nexit 0\n");
+      writeTmpFile(
+        root,
+        `node_modules/.bin/${tool}`,
+        "#!/usr/bin/env bash\nexit 0\n",
+      );
       fs.chmodSync(path.join(root, "node_modules", ".bin", tool), 0o755);
     }
   });
@@ -188,7 +205,7 @@ describe("test policy in the lint gate", () => {
   it("passes a clean tree and fails one with a test asserting shipped prompts", () => {
     expect(runLintGate(root).code).toBe(0);
 
-    write("test/a.test.ts", READS_SHIPPED_PROMPT);
+    writeTmpFile(root, "test/a.test.ts", READS_SHIPPED_PROMPT);
     const result = runLintGate(root);
 
     expect(result.code).toBe(1);

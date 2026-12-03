@@ -4,6 +4,13 @@ import type { PromptVariablesPage } from "./types.js";
 
 export const FRAGMENT_PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
   {
+    file: "adversarial-reviewer.md",
+    prompt: "adversarial-reviewer",
+    intro:
+      "The adversary clause the self-improve reviews include: the architect-level agent in the architect flow who plans and edits nothing.",
+    variables: {},
+  },
+  {
     file: "bootstrap-assignment.md",
     prompt: "bootstrap-assignment",
     intro:
@@ -30,6 +37,15 @@ export const FRAGMENT_PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
     intro:
       "The final-round ask prepended to `findings` when a checks fix turn reaches its last call.",
     variables: {},
+  },
+  {
+    file: "goal-directory.md",
+    prompt: "goal-directory",
+    intro:
+      "The goal-directory sentence the self-improve prompts include: the directory holding the intent.",
+    variables: {
+      intent_path: "path to the goal's `intent.md`",
+    },
   },
   {
     file: "merge-conflict.md",
@@ -82,6 +98,22 @@ export const FRAGMENT_PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
     },
   },
   {
+    file: "review-output.md",
+    prompt: "review-output",
+    intro:
+      "The review-closing lines both self-improve reviews include: the empty-findings rule, the pack pointer, the architect's answer key, and the file-before-outcome order. The include passes `pack_heading`, `review_label` and `review_id`; `pack_path` comes from the outer scope.",
+    variables: {
+      pack_path:
+        "path to the iteration context pack the review appends its pointer to",
+      pack_heading:
+        "review section heading appended to the pack (`Codebase review` or `Status review`)",
+      review_label:
+        "review label for the pack pointer line (`codebase` or `status`)",
+      review_id:
+        "review step id keying the architect's `statusReviewAnswers` (`codebasereview` or `statusreview`)",
+    },
+  },
+  {
     file: "saga-reminder.md",
     prompt: "saga-reminder",
     intro:
@@ -100,6 +132,13 @@ export const FRAGMENT_PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
       front_pack:
         "path to the front's context pack carrying the predicted area and risks; empty when no front record classified this task",
     },
+  },
+  {
+    file: "transcripts.md",
+    prompt: "transcripts",
+    intro:
+      "The transcript-sampling rule the assess-run and status-review prompts include: locate by path, sample, cite path and turn count.",
+    variables: {},
   },
   {
     file: "pack-plan-review.md",

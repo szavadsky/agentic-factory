@@ -1,0 +1,1 @@
+- `empty-diff`: the turn that should have carried the work kept the tree unchanged. If the branch already holds the work the done-when asks for, the empty turn was the correct stop; if it does not, the task needs another turn, or the brief and the work disagree.

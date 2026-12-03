@@ -1,19 +1,13 @@
 import { describe, expect, it } from "bun:test";
-import { recordDirName } from "../../src/kernel/store.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import { wasteAccounting } from "../../src/kernel/waste.js";
 import { rec, script } from "./helpers.js";
-import { outcome } from "./waste-accounting-fixtures.js";
+import { outcome, pathOf } from "./waste-accounting-fixtures.js";
 
 const ROLE_BY_STEP: Record<"implement" | "review", string> = {
   implement: "implementer",
   review: "reviewer",
 };
-
-function pathOf(records: readonly StepRecord[], seq: number): string {
-  const turn = records.find((record) => record.seq === seq)!;
-  return `records/${recordDirName(turn.seq, turn)}`;
-}
 
 type Answer = "replies" | "silent" | "code" | "none";
 

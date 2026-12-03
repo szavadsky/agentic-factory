@@ -11,7 +11,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /**
  * A tiny package that carries the real runner and wrapper: suite `fast` owns
  * test/a.test.ts, which imports src/dep.ts; suite `other` owns test/b.test.ts.
- * src/unrelated.ts is in neither closure.
+ * src/unrelated.ts is imported by neither suite but is still a fast input
+ * through the static `src/**` glob.
  */
 function miniPackage(): string {
   const pkg = makeTmp("run-tests-cached-");
@@ -155,16 +156,18 @@ describe("run-tests-cached", () => {
     );
   });
 
-  it("keeps a hit across a change outside the closure and misses on a change inside it", () => {
+  it("keeps a hit across a change outside the suite and misses on any src change", () => {
     const cache = makeTmp("turbo-cache-");
     const pkg = miniPackage();
     const junit = path.join(makeTmp("junit-"), "junit.xml");
     expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
 
-    fs.appendFileSync(path.join(pkg, "src/unrelated.ts"), "// a comment\n");
+    // The other suite's test file is not this suite's input.
+    fs.appendFileSync(path.join(pkg, "test/b.test.ts"), "// a comment\n");
     expect(cached(pkg, "fast", cache, junit).output).toMatch(HIT);
 
-    fs.appendFileSync(path.join(pkg, "src/dep.ts"), "// a comment\n");
+    // The inputs take src/** whole, so even an unimported source misses.
+    fs.appendFileSync(path.join(pkg, "src/unrelated.ts"), "// a comment\n");
     expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
   });
 

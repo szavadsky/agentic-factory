@@ -51,7 +51,6 @@ rl.on("line", (line) => {
     write({ type: "prompt_result", id: frame.id, agentInvoked: true, status: "completed", sessionSettled: true });
   }
 });
-setInterval(() => {}, 1000);
 `;
 }
 

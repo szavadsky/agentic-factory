@@ -36,7 +36,6 @@ rl.on("line", (line) => {
     respond({});
   }
 });
-setInterval(() => {}, 1000);
 `;
 
 describe("omp subagent usage", () => {

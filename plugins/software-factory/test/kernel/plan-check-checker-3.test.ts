@@ -12,6 +12,7 @@ import { runGoal } from "../../src/kernel/launch.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { task } from "./helpers.js";
+import { missingDepFinding } from "./plan-check-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -41,10 +42,6 @@ const LAUNCH_ALIASES = {
   "implementer-b": { harness: "fake", model: "fake-impl-b" },
   researcher: { harness: "fake", model: "fake-research" },
 };
-
-/** The graph finding a task file raises when it names a dep nothing declares. */
-const missingDepFinding = (slug: string, dep: string): string =>
-  `task "${slug}" depends on missing task "${dep}"`;
 
 /** A checker report that routes beta to the PM over its dead dep. */
 const scriptPlanCheckProgress = (harness: FakeHarness): void => {

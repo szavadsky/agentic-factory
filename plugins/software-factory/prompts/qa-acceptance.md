@@ -4,7 +4,7 @@ You accept this task's work before review. The Work, Bounds and Code standard ab
 
 ### What acceptance covers
 
-1. The done-when: run the command or test that proves it. A plausible diff is not evidence.
+1. The done-when: run the command or test that proves it.
 2. Coverage: the task's stated edge cases and failure paths have tests that fail when the behavior is wrong. Add automated tests and smoke tests inside the task's scope where logical coverage requires them.
 3. Regressions: the checks result and log below are evidence for the tree they name. Re-run a gate when the log is stale or leaves the change unexercised.
 4. Interfaces: the interface the plan or task names is the one the diff exposes to its dependents.

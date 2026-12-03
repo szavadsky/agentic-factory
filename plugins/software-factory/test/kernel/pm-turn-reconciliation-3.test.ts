@@ -1,21 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
-import { Repo } from "../../src/core/git/repo.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runPm } from "../../src/kernel/pm.js";
-import { loadPrompts } from "../../src/kernel/prompts.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { parseTaskFile } from "../../src/kernel/tasks.js";
-import type {
-  GoalPaths,
-  KernelRuntime,
-  ProcessConfig,
-  RepoConfig,
-  RunConfig,
-} from "../../src/kernel/types.js";
 import {
   cleanup,
   expectLaunch,
@@ -24,99 +14,9 @@ import {
   simpleTask,
   writePlan,
 } from "./e2e-helpers.js";
-import { cause } from "./helpers.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
-import { TEST_ARCHITECTURE, TEST_BOUNDARY } from "./helpers.js";
-
-function runtimeFor(fake: FakeHarness, root: string): KernelRuntime {
-  const process: ProcessConfig = {
-    taskTypes: {},
-    flows: {},
-    boundary: TEST_BOUNDARY,
-    architecture: TEST_ARCHITECTURE,
-    reminders: 1,
-  };
-  const repo: RepoConfig = {
-    baseBranch: "main",
-    artifactRoot: ".factory/artifacts",
-    setup: [],
-    gates: [],
-  };
-  const run: RunConfig = {
-    aliases: { pm: { harness: "fake", model: "fake-pm" } },
-    limits: {
-      iterations: 1,
-      planCheckRounds: 2,
-    },
-    sessions: { dir: "", keepRuns: 1, retention: "short" },
-    records: { dir: "" },
-  };
-  const paths: GoalPaths = {
-    repoRoot: root,
-    goalDir: path.join(root, "goal"),
-    goalCheckout: root,
-    integrationBranch: "factory/g",
-    worktreeRoot: root,
-    sessionsDir: path.join(root, "sessions"),
-    recordsRoot: path.join(root, "goal", "records"),
-    recordsDir: path.join(root, "goal", "records"),
-    artifacts: { backend: "folder", root },
-  };
-  const repoInstance = new Repo({ mainRoot: root, worktreeRoot: root });
-  return {
-    paths,
-    configs: { repo, process, run },
-    repo: repoInstance,
-    repos: [repoInstance],
-    repoPaths: [paths],
-    store: createFolderStore(path.join(root, "goal"), undefined, {}),
-    harnesses: new Map([["fake", fake]]),
-    prompts: loadPrompts(process, root, {}),
-    limits: {
-      flows: {},
-      iterations: 1,
-      planCheckRounds: 2,
-    },
-    exhaustedPools: new Map(),
-    // Hermetic prices: the test-local cache, never the network.
-    priceSource: {
-      cachePath: path.join(root, "price-cache.json"),
-      fetchModels: async () => {
-        throw new Error("price fetch disabled in tests");
-      },
-    },
-  };
-}
-
-async function setup(): Promise<{
-  root: string;
-  runtime: KernelRuntime;
-  fake: FakeHarness;
-  planPath: string;
-}> {
-  const root = makeTmp("factory-pm-");
-  const fake = withKernelRoleFallbacks(new FakeHarness({ id: "fake" }));
-  const runtime = runtimeFor(fake, root);
-  await runtime.store.ensureLayout();
-  const planPath = path.join(runtime.store.goalDir, "plan.md");
-  fs.writeFileSync(planPath, "# Plan\n\n## alpha\nCreate alpha.\n", "utf8");
-  return { root, runtime, fake, planPath };
-}
-
-/** `chain` names the aliases after `pm`; each gets `fake-<name>` as its model. */
-async function ladderSetup(chain: string[]) {
-  const base = await setup();
-  let from = "pm";
-  for (const alias of chain) {
-    base.runtime.configs.run.aliases[alias] = {
-      harness: "fake",
-      model: `fake-${alias}`,
-    };
-    base.runtime.configs.run.aliases[from]!.escalateTo = alias;
-    from = alias;
-  }
-  return base;
-}
+import { cause } from "./helpers.js";
+import { pmLadderSetup, pmSetup } from "./pm-reconciliation-helpers.js";
 
 async function blocksIterationEveryRungAsAliasPart1(
   goal: ReturnType<typeof makeGoal>,
@@ -309,7 +209,9 @@ function registerPMTurnReconciliationPart12(): void {
 
 function registerPMTurnReconciliationPart13(): void {
   it("stops the ladder on an infrastructure stop and runs no further rung", async () => {
-    const { root, runtime, fake, planPath } = await ladderSetup(["escalation"]);
+    const { root, runtime, fake, planPath } = await pmLadderSetup([
+      "escalation",
+    ]);
     try {
       fake.script((req) => {
         fs.writeFileSync(
@@ -357,7 +259,9 @@ function registerPMTurnReconciliationPart13(): void {
 
 function registerPMTurnReconciliationPart14(): void {
   it("climbs after a refusal that delivered no outcome", async () => {
-    const { root, runtime, fake, planPath } = await ladderSetup(["escalation"]);
+    const { root, runtime, fake, planPath } = await pmLadderSetup([
+      "escalation",
+    ]);
     try {
       fake.script((req) =>
         fakeTurnResult(req, { stop: { kind: "refusal", details: "policy" } }),
@@ -390,7 +294,7 @@ function registerPMTurnReconciliationPart14(): void {
 
 function registerPMTurnReconciliationPart15(): void {
   it("marks a cancelled task read-only in the PM prompt", async () => {
-    const { root, runtime, fake, planPath } = await setup();
+    const { root, runtime, fake, planPath } = await pmSetup();
     try {
       fs.writeFileSync(
         planPath,

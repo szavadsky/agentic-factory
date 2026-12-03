@@ -3,7 +3,6 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   FakeHarness,
-  type FakeTurnHandler,
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
@@ -14,6 +13,7 @@ import { PLAN_CHECK_ROUTES_STEP, runPlanCheckPm } from "../../src/kernel/pm.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
 import { task, cause, causeText } from "./helpers.js";
+import { missingDepFinding, writeFileTurn } from "./plan-check-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -36,18 +36,6 @@ const ALIASES = {
   "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
   "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
 };
-
-function writeFileTurn(file: string, summary: string): FakeTurnHandler {
-  return (req, ctx) => {
-    fs.writeFileSync(path.join(req.cwd!, file), `${file}\n`, "utf8");
-    ctx.writeOutcome(outcome({ summary }));
-    return fakeTurnResult(req);
-  };
-}
-
-/** The graph finding a task file raises when it names a dep nothing declares. */
-const missingDepFinding = (slug: string, dep: string): string =>
-  `task "${slug}" depends on missing task "${dep}"`;
 
 async function fallsBackBoundaryWhenPMRoutesPart1() {
   const harness = new FakeHarness({ id: "fake" });

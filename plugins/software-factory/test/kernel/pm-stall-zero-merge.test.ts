@@ -2,38 +2,17 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import {
-  FakeHarness,
-  fakeTurnIdentity,
+  type FakeHarness,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
-import { outcome } from "./e2e-helpers.js";
-import { withKernelRoleFallbacks } from "./fake-defaults.js";
-import { task } from "./helpers.js";
-import {
-  cleanupFlowRepo,
-  makeRuntime,
-  setupFlowRepo,
-  whenTurn,
-} from "./s2-helpers.js";
 import { noBound } from "../helpers/consult-bound.js";
-
-function stallSetup() {
-  const { repo, goal } = setupFlowRepo({
-    limits: {},
-  });
-  const harness = withKernelRoleFallbacks(new FakeHarness({ id: "fake" }));
-  return { repo, goal, harness };
-}
-
-const ALPHA_BODY = "Write alpha.txt.\nDone when: alpha.txt holds alpha.";
-
-function pmCalls(harness: FakeHarness): number {
-  return harness.calls.filter((call) => fakeTurnIdentity(call).step === "pm")
-    .length;
-}
+import { outcome } from "./e2e-helpers.js";
+import { task } from "./helpers.js";
+import { cleanupFlowRepo, makeRuntime, whenTurn } from "./s2-helpers.js";
+import { ALPHA_BODY, pmCalls, stallSetup } from "./stall-pm-helpers.js";
 
 async function amendsParkedTaskUnderSlugResumesPart1(
   repo: ReturnType<typeof stallSetup>["repo"],

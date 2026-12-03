@@ -1,100 +1,17 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
-import { Repo } from "../../src/core/git/repo.js";
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import {
+  type FakeHarness,
+  fakeTurnResult,
+} from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runPm } from "../../src/kernel/pm.js";
-import { loadPrompts } from "../../src/kernel/prompts.js";
-import { createFolderStore } from "../../src/kernel/store.js";
 import { parseTaskFile } from "../../src/kernel/tasks.js";
-import type {
-  GoalPaths,
-  KernelRuntime,
-  ProcessConfig,
-  RepoConfig,
-  RunConfig,
-} from "../../src/kernel/types.js";
+import type { KernelRuntime } from "../../src/kernel/types.js";
 import { simpleTask } from "./e2e-helpers.js";
 import { cause, causeText } from "./helpers.js";
-import { withKernelRoleFallbacks } from "./fake-defaults.js";
-import { TEST_ARCHITECTURE, TEST_BOUNDARY } from "./helpers.js";
-
-function runtimeFor(fake: FakeHarness, root: string): KernelRuntime {
-  const process: ProcessConfig = {
-    taskTypes: {},
-    flows: {},
-    boundary: TEST_BOUNDARY,
-    architecture: TEST_ARCHITECTURE,
-    reminders: 1,
-  };
-  const repo: RepoConfig = {
-    baseBranch: "main",
-    artifactRoot: ".factory/artifacts",
-    setup: [],
-    gates: [],
-  };
-  const run: RunConfig = {
-    aliases: { pm: { harness: "fake", model: "fake-pm" } },
-    limits: {
-      iterations: 1,
-      planCheckRounds: 2,
-    },
-    sessions: { dir: "", keepRuns: 1, retention: "short" },
-    records: { dir: "" },
-  };
-  const paths: GoalPaths = {
-    repoRoot: root,
-    goalDir: path.join(root, "goal"),
-    goalCheckout: root,
-    integrationBranch: "factory/g",
-    worktreeRoot: root,
-    sessionsDir: path.join(root, "sessions"),
-    recordsRoot: path.join(root, "goal", "records"),
-    recordsDir: path.join(root, "goal", "records"),
-    artifacts: { backend: "folder", root },
-  };
-  const repoInstance = new Repo({ mainRoot: root, worktreeRoot: root });
-  return {
-    paths,
-    configs: { repo, process, run },
-    repo: repoInstance,
-    repos: [repoInstance],
-    repoPaths: [paths],
-    store: createFolderStore(path.join(root, "goal"), undefined, {}),
-    harnesses: new Map([["fake", fake]]),
-    prompts: loadPrompts(process, root, {}),
-    limits: {
-      flows: {},
-      iterations: 1,
-      planCheckRounds: 2,
-    },
-    exhaustedPools: new Map(),
-    // Hermetic prices: the test-local cache, never the network.
-    priceSource: {
-      cachePath: path.join(root, "price-cache.json"),
-      fetchModels: async () => {
-        throw new Error("price fetch disabled in tests");
-      },
-    },
-  };
-}
-
-async function setup(): Promise<{
-  root: string;
-  runtime: KernelRuntime;
-  fake: FakeHarness;
-  planPath: string;
-}> {
-  const root = makeTmp("factory-pm-");
-  const fake = withKernelRoleFallbacks(new FakeHarness({ id: "fake" }));
-  const runtime = runtimeFor(fake, root);
-  await runtime.store.ensureLayout();
-  const planPath = path.join(runtime.store.goalDir, "plan.md");
-  fs.writeFileSync(planPath, "# Plan\n\n## alpha\nCreate alpha.\n", "utf8");
-  return { root, runtime, fake, planPath };
-}
+import { pmSetup } from "./pm-reconciliation-helpers.js";
 
 async function marksMergedFinishedTasksFrozenReadPart1(
   planPath: string,
@@ -324,7 +241,7 @@ async function restoresMergedTaskFinishedSpikePMPart3(
 
 function registerPMTurnReconciliationPart1(): void {
   it("ends the iteration after a second validation failure", async () => {
-    const { root, runtime, fake, planPath } = await setup();
+    const { root, runtime, fake, planPath } = await pmSetup();
     try {
       fake.script((req, ctx) => {
         fs.writeFileSync(
@@ -378,7 +295,7 @@ function registerPMTurnReconciliationPart1(): void {
 
 function registerPMTurnReconciliationPart2(): void {
   it("restores a merged task and a finished spike the PM touched and reports both", async () => {
-    const { root, runtime, fake, planPath } = await setup();
+    const { root, runtime, fake, planPath } = await pmSetup();
     try {
       const scope1 = await restoresMergedTaskFinishedSpikePMPart1(runtime);
       await restoresMergedTaskFinishedSpikePMPart2(runtime, fake, scope1);
@@ -389,7 +306,7 @@ function registerPMTurnReconciliationPart2(): void {
   });
 
   it("marks merged and finished tasks frozen and read-only while pending tasks stay editable", async () => {
-    const { root, runtime, fake, planPath } = await setup();
+    const { root, runtime, fake, planPath } = await pmSetup();
     try {
       const scope1 = await marksMergedFinishedTasksFrozenReadPart1(
         planPath,
@@ -408,9 +325,9 @@ function registerPMTurnReconciliationPart2(): void {
   });
 }
 
-function registerPMTurnReconciliationPart3(): void {
+function registerPMTurnReconciliationPart19(): void {
   it("refuses a derived task chained behind a parked dependency", async () => {
-    const { root, runtime, fake } = await setup();
+    const { root, runtime, fake } = await pmSetup();
     try {
       await runtime.store.writeTask(
         parseTaskFile(simpleTask("alpha", "alpha.txt"), "alpha"),
@@ -471,5 +388,5 @@ describe("PM turn reconciliation", () => {
 
   registerPMTurnReconciliationPart2();
 
-  registerPMTurnReconciliationPart3();
+  registerPMTurnReconciliationPart19();
 });

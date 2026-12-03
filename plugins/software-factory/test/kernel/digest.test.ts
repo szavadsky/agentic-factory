@@ -20,7 +20,8 @@ import type {
   RepoConfig,
   RunConfig,
 } from "../../src/kernel/types.js";
-import { runtimeFor, usage } from "./digest-fixtures.js";
+import { usage } from "../helpers/usage.js";
+import { runtimeFor } from "./digest-fixtures.js";
 import { TEST_ARCHITECTURE, TEST_BOUNDARY } from "./helpers.js";
 
 interface DigestCostRow {
