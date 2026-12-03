@@ -316,10 +316,9 @@ export async function graphFindings(
     runtime.configs.process.taskTypes,
   );
   findings.push(...parseFindings);
-  findings.push(
-    ...validateTaskGraph(tasks, { status: taskStatuses(opts.state) }),
-  );
-  findings.push(...(await relatedIntentFindings(runtime, tasks)));
+  const status = taskStatuses(opts.state);
+  findings.push(...validateTaskGraph(tasks, { status }));
+  findings.push(...(await relatedIntentFindings(runtime, tasks, status)));
   return [...new Set(findings)];
 }
 
@@ -425,10 +424,9 @@ export async function reconcileTurn(
     runtime.configs.process.taskTypes,
   );
   findings.push(...parseFindings);
-  findings.push(
-    ...validateTaskGraph(tasks, { status: taskStatuses(opts.state) }),
-  );
-  findings.push(...(await relatedIntentFindings(runtime, tasks)));
+  const status = taskStatuses(opts.state);
+  findings.push(...validateTaskGraph(tasks, { status }));
+  findings.push(...(await relatedIntentFindings(runtime, tasks, status)));
   return { findings, texts, tasks, parseFindings };
 }
 
