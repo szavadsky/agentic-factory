@@ -52,7 +52,12 @@ async function ignoresMalformedHoldSteerTurnPart1(
     const slug = path.basename(req.cwd!);
     fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
     if (slug === "alpha") await postSteer(runtime.store, "s1", "Structure me.");
-    ctx.writeOutcome(outcome({ summary: `${slug} implemented` }));
+    ctx.writeOutcome(
+      outcome({
+        summary: `${slug} implemented`,
+        changeSummary: `add ${slug}.txt`,
+      }),
+    );
     return fakeTurnResult(req);
   };
   harness.script(implementOnce, {
@@ -314,7 +319,12 @@ function registerMidRunSteerHoldsPart7(): void {
       harness.script(async (req, ctx) => {
         await postSteer(runtime.store, "s1", "Hold alpha for now.");
         fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "alpha implemented" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "alpha implemented",
+            changeSummary: "add alpha.txt",
+          }),
+        );
         return fakeTurnResult(req, { usage: { costUsd: 1 } });
       });
       harness.script((req, ctx) => {

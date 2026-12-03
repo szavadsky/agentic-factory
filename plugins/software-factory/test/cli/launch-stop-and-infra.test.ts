@@ -183,7 +183,12 @@ describe("CLI stop-file scenario", () => {
         (req, ctx) => {
           fs.writeFileSync(path.join(goalDir, "STOP"), "pause\n", "utf8");
           fs.writeFileSync(path.join(req.cwd!, "a.txt"), "a\n", "utf8");
-          ctx.writeOutcome(outcome({ summary: "a implemented" }));
+          ctx.writeOutcome(
+            outcome({
+              summary: "a implemented",
+              changeSummary: "a implemented",
+            }),
+          );
           return fakeTurnResult(req);
         },
         { when: (req) => fakeTurnIdentity(req).step === "implement" },
@@ -338,7 +343,12 @@ describe("CLI wait-and-retry infra mode", () => {
       harness.script(
         (req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "a.txt"), "a\n", "utf8");
-          ctx.writeOutcome(outcome({ summary: "a implemented" }));
+          ctx.writeOutcome(
+            outcome({
+              summary: "a implemented",
+              changeSummary: "a implemented",
+            }),
+          );
           return fakeTurnResult(req);
         },
         {
@@ -359,7 +369,11 @@ describe("CLI wait-and-retry infra mode", () => {
       harness.script(
         (req, ctx) => {
           ctx.writeOutcome(
-            outcome({ summary: "approved", verdict: "approve" }),
+            outcome({
+              summary: "approved",
+              verdict: "approve",
+              changeSummary: "approved a",
+            }),
           );
           return fakeTurnResult(req);
         },

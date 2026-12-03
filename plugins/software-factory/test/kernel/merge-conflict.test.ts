@@ -186,11 +186,19 @@ function registerStewardPart1(): void {
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "clean.txt"), "task\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "clean task" }));
+        ctx.writeOutcome(
+          outcome({ summary: "clean task", changeSummary: "add clean.txt" }),
+        );
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "approved",
+            verdict: "approve",
+            changeSummary: "add clean.txt",
+          }),
+        );
         return fakeTurnResult(req);
       });
 

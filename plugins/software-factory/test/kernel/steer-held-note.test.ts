@@ -84,7 +84,9 @@ function scriptTask(harness: FakeHarness, slug: string): void {
   harness.script(
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
-      ctx.writeOutcome(outcome({ summary: `${slug} added` }));
+      ctx.writeOutcome(
+        outcome({ summary: `${slug} added`, changeSummary: `add ${slug}.txt` }),
+      );
       return fakeTurnResult(req);
     },
     {
@@ -97,7 +99,11 @@ function scriptTask(harness: FakeHarness, slug: string): void {
   harness.script(
     (req, ctx) => {
       ctx.writeOutcome(
-        outcome({ summary: `${slug} approved`, verdict: "approve" }),
+        outcome({
+          summary: `${slug} approved`,
+          verdict: "approve",
+          changeSummary: `add ${slug}.txt`,
+        }),
       );
       return fakeTurnResult(req);
     },

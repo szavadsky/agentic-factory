@@ -62,7 +62,10 @@ function scriptZeroEditRevision(harness: FakeHarness): void {
         "beta\n",
       );
       ctx.writeOutcome(
-        outcome({ summary: "the kept work already meets the done-when" }),
+        outcome({
+          summary: "the kept work already meets the done-when",
+          changeSummary: "keep beta.txt",
+        }),
       );
       return fakeTurnResult(req);
     },
@@ -70,7 +73,13 @@ function scriptZeroEditRevision(harness: FakeHarness): void {
   );
   harness.script(
     (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "approved",
+          verdict: "approve",
+          changeSummary: "keep beta.txt",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: "review" }) },

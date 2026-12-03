@@ -69,14 +69,25 @@ function scriptRedAfterMerge(
         `feature-${implementTurns}\n`,
         "utf8",
       );
-      ctx.writeOutcome(outcome({ summary: "feature implemented" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "feature implemented",
+          changeSummary: "add feature",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: "implement" }), fallback: true },
   );
   harness.script(
     (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "approved",
+          verdict: "approve",
+          changeSummary: "approve feature",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: "review" }), fallback: true },
@@ -107,14 +118,25 @@ function scriptGreenWave(harness: FakeHarness): void {
         `feature-${implementTurns}\n`,
         "utf8",
       );
-      ctx.writeOutcome(outcome({ summary: "feature implemented" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "feature implemented",
+          changeSummary: "add feature",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: "implement" }), fallback: true },
   );
   harness.script(
     (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "approved",
+          verdict: "approve",
+          changeSummary: "approve feature",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: "review" }), fallback: true },

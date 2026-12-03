@@ -30,14 +30,25 @@ function scriptTurns(harness: FakeHarness): void {
           `${slug}\n`,
           "utf8",
         );
-        ctx.writeOutcome(outcome({ summary: `${slug} implemented` }));
+        ctx.writeOutcome(
+          outcome({
+            summary: `${slug} implemented`,
+            changeSummary: `add ${slug}.txt`,
+          }),
+        );
         return fakeTurnResult(req);
       },
       { when: whenTurn({ slug, step: "implement" }) },
     );
   harness.script(
     (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "approved",
+          verdict: "approve",
+          changeSummary: "approve change",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: "review" }) },

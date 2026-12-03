@@ -35,7 +35,9 @@ function registerStandaloneUpscopePart2(): void {
       harness.script((req, ctx) => {
         prompts.push(req.prompt);
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "implemented" }));
+        ctx.writeOutcome(
+          outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+        );
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
@@ -44,6 +46,7 @@ function registerStandaloneUpscopePart2(): void {
           outcome({
             summary: "looks right",
             verdict: "approve",
+            changeSummary: "add task.txt",
             upscope: "no",
           }),
         );
@@ -104,7 +107,9 @@ function registerStandaloneUpscopePart3(): void {
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "implemented" }));
+        ctx.writeOutcome(
+          outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+        );
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
@@ -112,6 +117,7 @@ function registerStandaloneUpscopePart3(): void {
           outcome({
             summary: "hallucinated escalation",
             verdict: "approve",
+            changeSummary: "add task.txt",
             upscope: "yes",
           }),
         );
@@ -295,6 +301,7 @@ function registerReviewerlessUpscope(): void {
           outcome({
             summary: "needs an architect: two seams, not one",
             upscope: "yes",
+            changeSummary: "add task.txt",
           }),
         );
         return fakeTurnResult(req);

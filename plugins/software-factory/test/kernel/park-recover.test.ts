@@ -134,13 +134,20 @@ function scriptAlphaAndReviews(harness: FakeHarness): void {
   harness.script(
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "alpha implemented" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "alpha implemented",
+          changeSummary: "add alpha.txt",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug: "alpha", step: "implement" }) },
   );
   const approve: FakeTurnHandler = (req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({ summary: "approved", verdict: "approve", changeSummary: "ok" }),
+    );
     return fakeTurnResult(req);
   };
   harness.script(approve, { when: whenTurn({ step: "review" }) });
@@ -163,7 +170,9 @@ function scriptBetaRetries(harness: FakeHarness, turns: { n: number }): void {
       fs.rmSync(path.join(req.cwd!, "beta-red.txt"), { force: true });
       fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
     }
-    ctx.writeOutcome(outcome({ summary: "beta implemented" }));
+    ctx.writeOutcome(
+      outcome({ summary: "beta implemented", changeSummary: "add beta.txt" }),
+    );
     return fakeTurnResult(req);
   };
   for (let i = 0; i < 3; i += 1)

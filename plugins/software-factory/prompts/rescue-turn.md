@@ -26,3 +26,4 @@ The outcome file goes to `{{outcome_path}}`. Report `done` only when the work me
 ## Outcome
 
 {% include 'outcome' %}
+{% include 'change-summary' %}

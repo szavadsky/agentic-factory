@@ -149,7 +149,12 @@ async function drainsAfterFirstSignalRaisedInsidePart2(
       implemented.push(slug);
       if (!controller.draining) controller.handleSignal("SIGINT");
       fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
-      ctx.writeOutcome(outcome({ summary: `${slug} implemented` }));
+      ctx.writeOutcome(
+        outcome({
+          summary: `${slug} implemented`,
+          changeSummary: `add ${slug}.txt`,
+        }),
+      );
       return fakeTurnResult(req);
     },
     {
@@ -161,7 +166,11 @@ async function drainsAfterFirstSignalRaisedInsidePart2(
     (req, ctx) => {
       const slug = path.basename(req.cwd!);
       ctx.writeOutcome(
-        outcome({ summary: `${slug} approved`, verdict: "approve" }),
+        outcome({
+          summary: `${slug} approved`,
+          verdict: "approve",
+          changeSummary: `add ${slug}.txt`,
+        }),
       );
       return fakeTurnResult(req);
     },

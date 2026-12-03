@@ -87,11 +87,22 @@ function registerFrontLadderPart4(): void {
         );
         expect(req.session).toBeUndefined();
         fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "alpha.txt created" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "alpha.txt created",
+            changeSummary: "add alpha.txt",
+          }),
+        );
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "approved",
+            verdict: "approve",
+            changeSummary: "add alpha.txt",
+          }),
+        );
         return fakeTurnResult(req);
       });
 
@@ -136,12 +147,18 @@ function registerFrontLadderPart5(): void {
         expect(req.session).toBeUndefined();
         expect(req.prompt).toContain(`- front pack: \`${packPath}\``);
         fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "v1\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "alpha v1" }));
+        ctx.writeOutcome(
+          outcome({ summary: "alpha v1", changeSummary: "add alpha.txt v1" }),
+        );
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
         ctx.writeOutcome(
-          outcome({ summary: "needs a change", verdict: "changes" }),
+          outcome({
+            summary: "needs a change",
+            verdict: "changes",
+            changeSummary: "request v2 change",
+          }),
         );
         return fakeTurnResult(req);
       });
@@ -149,11 +166,22 @@ function registerFrontLadderPart5(): void {
         resumedSession = req.session?.id;
         expect(req.prompt).toContain(`- front pack: \`${packPath}\``);
         fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "v2\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "alpha v2" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "alpha v2",
+            changeSummary: "update alpha.txt v2",
+          }),
+        );
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "approved",
+            verdict: "approve",
+            changeSummary: "update alpha.txt v2",
+          }),
+        );
         return fakeTurnResult(req);
       });
 
@@ -343,7 +371,12 @@ function registerFrontLadderPart10(): void {
         // A relative write lands in the session cwd — the goal checkout —
         // not in the absolute worktree the prompt names.
         fs.writeFileSync(path.join(req.cwd!, "oops.txt"), "oops\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "wrote to the wrong tree" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "wrote to the wrong tree",
+            changeSummary: "add oops.txt",
+          }),
+        );
         return fakeTurnResult(req);
       });
       scriptStallLeave(harness, ["tiny"]);

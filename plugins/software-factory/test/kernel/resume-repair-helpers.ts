@@ -98,13 +98,19 @@ export async function interruptedAfterAlpha(): Promise<{
     scriptFileFourTasks(first, s.taskDir);
     first.script((req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "alpha added" }));
+      ctx.writeOutcome(
+        outcome({ summary: "alpha added", changeSummary: "add alpha.txt" }),
+      );
       return fakeTurnResult(req);
     });
     first.script((req, ctx) => {
       controller.handleSignal("SIGINT");
       ctx.writeOutcome(
-        outcome({ summary: "alpha approved", verdict: "approve" }),
+        outcome({
+          summary: "alpha approved",
+          verdict: "approve",
+          changeSummary: "add alpha.txt",
+        }),
       );
       return fakeTurnResult(req);
     });
@@ -129,7 +135,9 @@ export async function interruptedAfterAlpha(): Promise<{
 function implementsFile(slug: string, file: string): FakeTurnHandler {
   return (req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, file), `${file}\n`, "utf8");
-    ctx.writeOutcome(outcome({ summary: `${slug} added` }));
+    ctx.writeOutcome(
+      outcome({ summary: `${slug} added`, changeSummary: `add ${file}` }),
+    );
     return fakeTurnResult(req);
   };
 }
@@ -137,7 +145,11 @@ function implementsFile(slug: string, file: string): FakeTurnHandler {
 export function approves(slug: string): FakeTurnHandler {
   return (req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: `${slug} approved`, verdict: "approve" }),
+      outcome({
+        summary: `${slug} approved`,
+        verdict: "approve",
+        changeSummary: `add ${slug}`,
+      }),
     );
     return fakeTurnResult(req);
   };

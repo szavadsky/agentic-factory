@@ -48,7 +48,7 @@ function writeSlugFile(
 ) {
   const name = `${path.basename(req.cwd!)}.txt`;
   fs.writeFileSync(path.join(req.cwd!, name), content, "utf8");
-  ctx.writeOutcome(outcome({ summary }));
+  ctx.writeOutcome(outcome({ summary, changeSummary: summary }));
   return fakeTurnResult(req);
 }
 
@@ -70,7 +70,13 @@ async function resumedRoundSameLaunchKeepsSessionHarness(): Promise<void> {
     });
     b.script(
       (req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "needs fix", verdict: "changes" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "needs fix",
+            verdict: "changes",
+            changeSummary: "request fix",
+          }),
+        );
         return fakeTurnResult(req);
       },
       { when: whenTurn({ slug: "alpha", step: "review" }) },
@@ -180,7 +186,13 @@ async function resumedRoundAcrossFreshLaunch(): Promise<void> {
     });
     b1.script(
       (req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "needs fix", verdict: "changes" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "needs fix",
+            verdict: "changes",
+            changeSummary: "request fix",
+          }),
+        );
         return fakeTurnResult(req);
       },
       { when: whenTurn({ slug: "alpha", step: "review" }) },

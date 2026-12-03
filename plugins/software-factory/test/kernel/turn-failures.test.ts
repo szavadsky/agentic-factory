@@ -47,13 +47,21 @@ async function deliversKeptOutcomeOnInfraStop(
   const harness = new FakeHarness({ id: "fake" });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "a.txt"), "a\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "a implemented" }));
+    ctx.writeOutcome(
+      outcome({ summary: "a implemented", changeSummary: "add a.txt" }),
+    );
     return fakeTurnResult(req, {
       stop: { kind: "infra", cause: "timeout", details: "idle 30m" },
     });
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "a approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "a approved",
+        verdict: "approve",
+        changeSummary: "add a.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
   const runtime = await makeRuntime(repo, goal, { fake: harness });
@@ -122,12 +130,18 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart2(): void {
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "a.txt"), "a\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "a implemented" }));
+        ctx.writeOutcome(
+          outcome({ summary: "a implemented", changeSummary: "add a.txt" }),
+        );
         return fakeTurnResult(req, { stop: { kind: "cancelled" } });
       });
       harness.script((req, ctx) => {
         ctx.writeOutcome(
-          outcome({ summary: "a approved", verdict: "approve" }),
+          outcome({
+            summary: "a approved",
+            verdict: "approve",
+            changeSummary: "add a.txt",
+          }),
         );
         return fakeTurnResult(req);
       });
@@ -174,12 +188,16 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart3(): void {
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "a.txt"), "a\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "a implemented" }));
+        ctx.writeOutcome(
+          outcome({ summary: "a implemented", changeSummary: "add a.txt" }),
+        );
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
         // The retry commits nothing: the red stays the task's own.
-        ctx.writeOutcome(outcome({ summary: "nothing to fix" }));
+        ctx.writeOutcome(
+          outcome({ summary: "nothing to fix", changeSummary: "no change" }),
+        );
         return fakeTurnResult(req);
       });
       scriptStallLeave(harness, ["a"]);
@@ -218,7 +236,9 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart4(): void {
       harness.script(
         (req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "a.txt"), "a\n", "utf8");
-          ctx.writeOutcome(outcome({ summary: "a implemented" }));
+          ctx.writeOutcome(
+            outcome({ summary: "a implemented", changeSummary: "add a.txt" }),
+          );
           return fakeTurnResult(req);
         },
         { when: whenTurn({ step: "implement" }) },

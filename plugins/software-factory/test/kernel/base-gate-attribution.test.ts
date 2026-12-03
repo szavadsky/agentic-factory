@@ -103,12 +103,23 @@ describe("base gate attribution", () => {
           "feature\n",
           "utf8",
         );
-        ctx.writeOutcome(outcome({ summary: "added feature.txt" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "added feature.txt",
+            changeSummary: "add feature.txt",
+          }),
+        );
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
         prompts.push(req.prompt ?? "");
-        ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "approved",
+            verdict: "approve",
+            changeSummary: "add feature.txt",
+          }),
+        );
         return fakeTurnResult(req);
       });
 

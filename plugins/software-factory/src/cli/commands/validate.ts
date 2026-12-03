@@ -17,26 +17,25 @@ import {
   epicDeliveryFindings,
 } from "../../kernel/delivery-status.js";
 import {
-  architectStepOutcomeSchemaFor,
-  expectationForStep,
-  flowStepFor,
+  flowStepOutcomeContract,
   parseOutcome,
+  processStepOutcomeContract,
+  type StepOutcomeContract,
   validateExpectation,
 } from "../../kernel/outcome.js";
+import { taskOutcomeSchema } from "../../kernel/outcome-schemas.js";
 import { PLAN_CHECK_STEP } from "../../kernel/plan-check.js";
 import {
   PLAN_REVIEW_STEP,
   validatePlanReviewDelivery,
 } from "../../kernel/plan-review.js";
-import { qaOutcomeSchema } from "../../kernel/qa.js";
 import {
   isAcceptanceStep,
   isLastReviewCall,
   launchesBefore,
 } from "../../kernel/review.js";
 import { createFolderStore, recordsGoalDir } from "../../kernel/store.js";
-import type { Outcome, ProcessConfig } from "../../kernel/types.js";
-import { outcomeSchema } from "../../kernel/types.js";
+import type { FlowStep, Outcome, ProcessConfig } from "../../kernel/types.js";
 import type { ValidateFileOptions, ValidateResult } from "./types.js";
 import { crossLayerFindings } from "./validate-cross-layer.js";
 import {
@@ -142,7 +141,7 @@ async function recordFacts(
   abs: string,
   started: ReturnType<typeof startedMeta>,
   step: string,
-  stepConfig: ReturnType<typeof flowStepFor>,
+  stepConfig: FlowStep | undefined,
   hasDebt: boolean,
   process: ProcessConfig,
 ) {
@@ -263,6 +262,49 @@ async function deliveryFileFindings(
 }
 
 /**
+ * Resolves the step→outcome contract for an outcome file: when the record
+ * names a task slug whose task file is readable, that task's kind and flow
+ * decide; otherwise process config resolves the step contract.
+ */
+async function resolveOutcomeContract(
+  abs: string,
+  started: ReturnType<typeof startedMeta>,
+  step: string,
+  process: ProcessConfig,
+): Promise<{ contract: StepOutcomeContract; stepConfig?: FlowStep }> {
+  const recordsDir = outcomeRecordsDir(abs);
+  const goalDir = recordsDir ? await recordsGoalDir(recordsDir) : undefined;
+  if (started?.slug && goalDir) {
+    const store = createFolderStore(
+      goalDir,
+      undefined,
+      process.taskTypes ?? {},
+      undefined,
+      recordsDir,
+    );
+    const taskFile = store.tasks.path(started.slug);
+    if (fs.existsSync(taskFile)) {
+      const task = await store.readTask(started.slug);
+      const stepConfig = task
+        ? process.flows[task.flow]?.steps.find((s) => s.id === step)
+        : undefined;
+      if (task && stepConfig) {
+        return {
+          contract: flowStepOutcomeContract(
+            stepConfig,
+            task.kind,
+            taskOutcomeSchema(task, process.taskTypes),
+          ),
+          stepConfig,
+        };
+      }
+    }
+  }
+  const resolved = processStepOutcomeContract(step, process);
+  return { contract: resolved, stepConfig: resolved.step };
+}
+
+/**
  * One outcome's findings for the step it was given for: `--step` wins, the
  * record's `started.yaml` supplies it otherwise. Without either, only the
  * schema is enforced and the caller reports the narrower check.
@@ -294,22 +336,10 @@ async function outcomeResult(
       opts.repo,
       opts.processDefaultPath,
     );
-    const stepConfig = flowStepFor(step, process.flows);
-    const architectureFlows = process.architecture.flows ?? [];
-    const outcome = parseOutcome(
-      text,
-      stepConfig?.qa
-        ? qaOutcomeSchema
-        : stepConfig
-          ? outcomeSchema
-          : architectStepOutcomeSchemaFor(step, architectureFlows),
-    );
-    const expectation = expectationForStep(
-      step,
-      process.flows,
-      process.ingestion?.map((entry) => entry.id),
-      architectureFlows,
-    );
+    const resolved = await resolveOutcomeContract(abs, started, step, process);
+    const { contract, stepConfig } = resolved;
+    const outcome = parseOutcome(text, contract.schema);
+    const expectation = contract.expectation;
     const { recordId, records, lastCall } = await recordFacts(
       abs,
       started,
@@ -320,6 +350,7 @@ async function outcomeResult(
     );
     const delivery = validateExpectation(outcome, expectation, {
       lastCall,
+      ...(contract.requireChangeSummary ? { requireChangeSummary: true } : {}),
       ...(records ? { records, excludeRecordId: recordId } : {}),
     });
     if (expectation === "architect") {

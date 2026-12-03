@@ -84,7 +84,11 @@ function scriptFirstIteration(harness: FakeHarness, goalDir: string): void {
   harness.script(
     (req, ctx) => {
       ctx.writeOutcome(
-        outcome({ summary: "alpha is correct", verdict: "approve" }),
+        outcome({
+          summary: "alpha is correct",
+          verdict: "approve",
+          changeSummary: "add alpha.txt",
+        }),
       );
       return fakeTurnResult(req);
     },
@@ -162,20 +166,31 @@ function scriptSecondIterationPart2(harness: FakeHarness, goalDir: string) {
     ).toContain("beta2.txt");
     fs.writeFileSync(path.join(req.cwd!, "beta2.txt"), "beta2\n", "utf8");
     ctx.writeOutcome(
-      outcome({ summary: "beta2 created from the changed task" }),
+      outcome({
+        summary: "beta2 created from the changed task",
+        changeSummary: "add beta2.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "beta2 is correct", verdict: "approve" }),
+      outcome({
+        summary: "beta2 is correct",
+        verdict: "approve",
+        changeSummary: "add beta2.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
   harness.script(implementerTurn("delta.txt"));
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "delta is correct", verdict: "approve" }),
+      outcome({
+        summary: "delta is correct",
+        verdict: "approve",
+        changeSummary: "add delta.txt",
+      }),
     );
     return fakeTurnResult(req);
   });

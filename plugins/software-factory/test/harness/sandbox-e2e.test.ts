@@ -141,7 +141,10 @@ process.stdin.on("data", (chunk) => {
         fs.writeFileSync(path.join(cwd, "feat.txt"), "feat\\n", "utf8");
         fs.writeFileSync(path.join(cwd, "sandbox-marker.txt"), process.env.FACTORY_SANDBOX_MARKER || "unwrapped");
         if (outcomePath) {
-          fs.writeFileSync(outcomePath, "status: done\\nsummary: feat implemented\\nconcerns: []\\nforward: []\\n");
+          fs.writeFileSync(
+            outcomePath,
+            "status: done\\nsummary: feat implemented\\nchangeSummary: feat implemented\\nconcerns: []\\nforward: []\\n",
+          );
         }
       }
       process.stdout.write(JSON.stringify({ type: "message_end", message: { role: "assistant", stopReason: "stop", usage: { input: 10, output: 5 }, content: [{ type: "text", text: "ok" }] } }) + "\\n");
@@ -358,7 +361,12 @@ describe("sandboxed run leaves git and gates unwrapped", () => {
       });
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "feat.txt"), "feat\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "feat implemented" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "feat implemented",
+            changeSummary: "feat implemented",
+          }),
+        );
         return fakeTurnResult(req);
       });
       await expectLaunch(0, goal.repo, harness, 3);

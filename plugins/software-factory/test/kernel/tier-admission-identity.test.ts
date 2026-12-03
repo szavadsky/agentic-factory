@@ -88,7 +88,7 @@ function revivePool(runtime: KernelRuntime, pool: string): void {
 function scriptImplement(harness: FakeHarness, summary: string): void {
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), `${summary}\n`, "utf8");
-    ctx.writeOutcome(outcome({ summary }));
+    ctx.writeOutcome(outcome({ summary, changeSummary: "add task.txt" }));
     return fakeTurnResult(req);
   });
 }
@@ -333,7 +333,9 @@ function registerAdmitStepEndToEnd(): void {
         "done\n",
         "utf8",
       );
-      ctx.writeOutcome(outcome({ summary: "implemented" }));
+      ctx.writeOutcome(
+        outcome({ summary: "implemented", changeSummary: "add task file" }),
+      );
       return fakeTurnResult(req);
     };
     a.script(runImpl, { when: whenTurn({ step: "implement" }) });

@@ -34,12 +34,18 @@ export function parkAlpha(
 ): void {
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, file), content, "utf8");
-    ctx.writeOutcome(outcome({ summary: "alpha implemented" }));
+    ctx.writeOutcome(
+      outcome({ summary: "alpha implemented", changeSummary: `add ${file}` }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "alpha is not acceptable", verdict: "reject" }),
+      outcome({
+        summary: "alpha is not acceptable",
+        verdict: "reject",
+        changeSummary: "reject alpha changes",
+      }),
     );
     return fakeTurnResult(req);
   });

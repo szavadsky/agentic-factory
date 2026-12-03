@@ -212,12 +212,21 @@ async function skipsPoolRelaunchBeforeStoredResetPart1(
   });
   first.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "alpha on the fallback tier" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "alpha on the fallback tier",
+        changeSummary: "add alpha.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
   first.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "alpha approved", verdict: "approve" }),
+      outcome({
+        summary: "alpha approved",
+        verdict: "approve",
+        changeSummary: "add alpha.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
@@ -260,11 +269,22 @@ async function skipsPoolRelaunchBeforeStoredResetPart2(
   second.script((req, ctx) => {
     expect(req.model.id).toBe("fake-impl-2");
     fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "beta on the recovered tier" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "beta on the recovered tier",
+        changeSummary: "add beta.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
   second.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "beta approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "beta approved",
+        verdict: "approve",
+        changeSummary: "add beta.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
   await expectLaunch(3, goal.repo, second);

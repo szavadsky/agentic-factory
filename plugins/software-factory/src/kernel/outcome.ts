@@ -1,10 +1,14 @@
 import fs from "node:fs";
 import type { z } from "zod";
+import {
+  isDevelopmentFlow,
+  stepRequiresChangeSummary,
+} from "./change-summary.js";
 import { knownDebtIds } from "./derive.js";
 import { parseRecord } from "./findings.js";
 import { DECIDE_STEP } from "./pending-signal.js";
 import { packPreparerOutcomeSchema } from "./pack-prep-outcome.js";
-import { qaReportOf } from "./qa.js";
+import { qaOutcomeSchema, qaReportOf } from "./qa.js";
 import {
   type ArchitectureFlow,
   type ArchitectureFlowStep,
@@ -12,6 +16,9 @@ import {
   type FlowStep,
   type Outcome,
   outcomeSchema,
+  type ProcessConfig,
+  type TaskKind,
+  type TaskTypeDefinition,
 } from "./types.js";
 import { migrateStallRoutes } from "./types/outcome.js";
 import {
@@ -20,8 +27,13 @@ import {
   type KernelTurnStep,
   type OutcomeExpectation,
   type OutcomeSource,
+  type StepOutcomeContract,
 } from "./outcome-types.js";
-export type { OutcomeExpectation, OutcomeSource } from "./outcome-types.js";
+export type {
+  OutcomeExpectation,
+  OutcomeSource,
+  StepOutcomeContract,
+} from "./outcome-types.js";
 
 export class OutcomeInvalidError extends Error {
   constructor(public readonly findings: string[]) {
@@ -193,6 +205,103 @@ export function architectStepOutcomeSchemaFor(
   return step ? architectStepOutcomeSchema(step) : outcomeSchema;
 }
 
+/**
+ * Shared step→outcome contract for a task-flow step: the schema, expectation,
+ * whether `changeSummary` is required, and the extra fields shown in the
+ * step's outcome example. Shared across enforcement, prompt vars, CLI
+ * validation, and prompt-dry-run so the field is shown iff required.
+ */
+export function flowStepOutcomeContract(
+  step: FlowStep | undefined,
+  kind: TaskKind | undefined,
+  schema: z.ZodType<Outcome> = outcomeSchema,
+): StepOutcomeContract {
+  const expectation = step ? stepExpectation(step) : "any";
+  const requireChangeSummary = stepRequiresChangeSummary(step, kind);
+  return {
+    schema: step?.qa ? qaOutcomeSchema : schema,
+    expectation,
+    requireChangeSummary,
+    extraFields: requireChangeSummary ? ["changeSummary"] : [],
+  };
+}
+
+function matchingTaskFlowStep(
+  flows: Record<string, FlowDefinition>,
+  taskTypes: Record<string, TaskTypeDefinition> | undefined,
+  predicate: (step: FlowStep) => boolean,
+): { step: FlowStep; kind: TaskKind } | undefined {
+  let first: { step: FlowStep; kind: TaskKind } | undefined;
+  for (const [flowName, flow] of Object.entries(flows)) {
+    const kind: TaskKind = isDevelopmentFlow(flowName, flow, taskTypes)
+      ? "development"
+      : "spike";
+    for (const step of flow.steps) {
+      if (!predicate(step)) continue;
+      const entry = { step, kind };
+      if (!first) first = entry;
+      if (stepRequiresChangeSummary(step, kind)) return entry;
+    }
+  }
+  return first;
+}
+
+/**
+ * Resolves the step→outcome contract from process config alone (when no task
+ * file is at hand, as in standalone `factory validate` and `prompt-dry-run`).
+ */
+export function processStepOutcomeContract(
+  stepId: string,
+  process: Pick<
+    ProcessConfig,
+    "flows" | "taskTypes" | "ingestion" | "architecture"
+  >,
+): StepOutcomeContract & { step?: FlowStep } {
+  const matched = matchingTaskFlowStep(
+    process.flows,
+    process.taskTypes,
+    (step) => step.id === stepId,
+  );
+  if (matched) {
+    return {
+      ...flowStepOutcomeContract(matched.step, matched.kind),
+      step: matched.step,
+    };
+  }
+  const architectureFlows = process.architecture.flows ?? [];
+  return {
+    schema: architectStepOutcomeSchemaFor(stepId, architectureFlows),
+    expectation: expectationForStep(
+      stepId,
+      process.flows,
+      process.ingestion?.map((entry) => entry.id),
+      architectureFlows,
+    ),
+    requireChangeSummary: false,
+    extraFields: [],
+  };
+}
+
+/**
+ * Resolves the prompt→outcome contract for a task-flow prompt template,
+ * preferring a development-kind flow when the prompt is shared across flows.
+ */
+export function promptFlowStepOutcomeContract(
+  process: Pick<ProcessConfig, "flows" | "taskTypes">,
+  ownsPrompt: (step: FlowStep) => boolean,
+): { prompt?: string; contract: StepOutcomeContract } | undefined {
+  const matched = matchingTaskFlowStep(
+    process.flows,
+    process.taskTypes,
+    ownsPrompt,
+  );
+  if (!matched) return undefined;
+  return {
+    prompt: matched.step.prompt,
+    contract: flowStepOutcomeContract(matched.step, matched.kind),
+  };
+}
+
 /** A decision turn must decide. */
 function requiredDecisionFindings(
   field: string | undefined,
@@ -293,6 +402,18 @@ function resolveCicdFindings(
   return ["resolveCicdConcern is only allowed on architect steps"];
 }
 
+/** Completed development implement and review steps must carry a non-empty `changeSummary`. */
+function changeSummaryFindings(
+  outcome: Outcome,
+  requireChangeSummary: boolean | undefined,
+): string[] {
+  if (!requireChangeSummary || outcome.status !== "done") return [];
+  if (outcome.changeSummary?.trim()) return [];
+  return [
+    "changeSummary is required on a completed development implement or review outcome",
+  ];
+}
+
 /** Per-step contract the schema alone cannot express. */
 export function validateExpectation(
   outcome: Outcome,
@@ -308,6 +429,7 @@ export function validateExpectation(
     ...debtFindings(outcome, opts),
     ...dismissFindings(expectation, outcome),
     ...resolveCicdFindings(expectation, outcome),
+    ...changeSummaryFindings(outcome, opts.requireChangeSummary),
   ];
 }
 

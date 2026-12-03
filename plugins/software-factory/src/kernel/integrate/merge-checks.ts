@@ -302,7 +302,13 @@ export async function mergeTask(
       await appendFinish(runtime.store, taskMeta(task, state, iteration), task);
       return {};
     }
-    const landing = await squashTaskBranches(runtime, task, iteration, round);
+    const landing = await squashTaskBranches(
+      runtime,
+      task,
+      iteration,
+      round,
+      records,
+    );
     if (!landing) return {};
     const preexisting = preexistingRed(recordedBaseGates(records));
     const checked = await mergeChecks(

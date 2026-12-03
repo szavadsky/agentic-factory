@@ -59,7 +59,7 @@ async function makeFlowRuntime(
 function scriptAcceptFlow(harness: FakeHarness): void {
   harness.script((req: TurnRequest, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "v1" }));
+    ctx.writeOutcome(outcome({ summary: "v1", changeSummary: "add task.txt" }));
     return fakeTurnResult(req);
   });
   harness.script(
@@ -76,7 +76,13 @@ function scriptAcceptFlow(harness: FakeHarness): void {
     { when: whenTurn({ step: "qa" }) },
   );
   harness.script((req: TurnRequest, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "approved",
+        verdict: "approve",
+        changeSummary: "add task.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
 }
@@ -131,7 +137,7 @@ async function runQaVerdictRepair() {
   const harness = new FakeHarness({ id: "fake" });
   harness.script((req: TurnRequest, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "v1" }));
+    ctx.writeOutcome(outcome({ summary: "v1", changeSummary: "add task.txt" }));
     return fakeTurnResult(req);
   });
   harness.script(
@@ -142,7 +148,13 @@ async function runQaVerdictRepair() {
     { when: whenTurn({ step: "qa" }) },
   );
   harness.script((req: TurnRequest, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "approved",
+        verdict: "approve",
+        changeSummary: "add task.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
 
@@ -179,7 +191,7 @@ async function expectQaVerdictRepair(
 function scriptQaChangesFlow(harness: FakeHarness): void {
   harness.script((req: TurnRequest, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "v1" }));
+    ctx.writeOutcome(outcome({ summary: "v1", changeSummary: "add task.txt" }));
     return fakeTurnResult(req);
   });
   harness.script(
@@ -201,6 +213,7 @@ function scriptQaChangesFlow(harness: FakeHarness): void {
     ctx.writeOutcome(
       outcome({
         summary: "raised to v2",
+        changeSummary: "update task.txt to v2",
         replies: [{ finding: 1, reply: "raised to v2" }],
       }),
     );
@@ -219,7 +232,13 @@ function scriptQaChangesFlow(harness: FakeHarness): void {
     { when: whenTurn({ step: "qa" }) },
   );
   harness.script((req: TurnRequest, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "approved",
+        verdict: "approve",
+        changeSummary: "add task.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
 }
@@ -276,7 +295,7 @@ async function expectQaChangesFlow(
 function scriptQaEditFlow(harness: FakeHarness): void {
   harness.script((req: TurnRequest, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "v1" }));
+    ctx.writeOutcome(outcome({ summary: "v1", changeSummary: "add task.txt" }));
     return fakeTurnResult(req);
   });
   harness.script(
@@ -295,7 +314,13 @@ function scriptQaEditFlow(harness: FakeHarness): void {
   );
   harness.script((req: TurnRequest, ctx) => {
     expect(req.prompt).toContain("- checks: `pass`");
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "approved",
+        verdict: "approve",
+        changeSummary: "approve coverage",
+      }),
+    );
     return fakeTurnResult(req);
   });
 }

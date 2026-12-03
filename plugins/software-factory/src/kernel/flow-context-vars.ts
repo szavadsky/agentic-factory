@@ -35,9 +35,8 @@ import {
 } from "./gates.js";
 import { gateCommandsText } from "./infra.js";
 import { outcomeExampleVar } from "./outcome-example.js";
-import { expectationForStep } from "./outcome.js";
+import { flowStepOutcomeContract } from "./outcome.js";
 import { taskOutcomeSchema } from "./outcome-schemas.js";
-import { qaOutcomeSchema } from "./qa.js";
 import { CHECK_HANDOFF_DEFAULTS, type PromptLibrary } from "./prompts.js";
 import { formatAcceptanceFindings, formatReviewFindings } from "./record.js";
 import {
@@ -237,12 +236,11 @@ export function promptVars(
   const step = stepId
     ? flow.steps.find((candidate) => candidate.id === stepId)
     : undefined;
-  const expectation = step
-    ? expectationForStep(step.id, { current: flow })
-    : "any";
-  const schema = qaStep
-    ? qaOutcomeSchema
-    : taskOutcomeSchema(task, runtime.configs.process.taskTypes);
+  const contract = flowStepOutcomeContract(
+    step,
+    task.kind,
+    taskOutcomeSchema(task, runtime.configs.process.taskTypes),
+  );
   // Only a flow's last agent receives the standalone escalation ask; the
   // reviewer is that agent in every built-in review flow, and a
   // reviewer-less flow asks its implementer instead.
@@ -253,6 +251,7 @@ export function promptVars(
     : "";
   const askFields = [
     ...(upscopeAsk !== "" ? ["upscope"] : []),
+    ...contract.extraFields,
     ...(task.kind === "development" &&
     (step?.prompt ?? "implementer") === "implementer"
       ? ["cicdConcern"]
@@ -285,8 +284,8 @@ export function promptVars(
     // delivers, so a bare done is never shown a verdict it cannot give.
     outcome_schema: outcomeExampleVar(
       step?.prompt ?? "implementer",
-      expectation,
-      schema,
+      contract.expectation,
+      contract.schema,
       askFields,
     ),
   };

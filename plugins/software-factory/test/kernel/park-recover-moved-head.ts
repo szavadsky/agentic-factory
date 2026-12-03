@@ -59,7 +59,13 @@ export function scriptMovedHeadTurns(
         "utf8",
       );
       fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "beta resolved the clash" }));
+      ctx.writeOutcome(
+        outcome({
+          status: "done",
+          summary: "beta resolved the clash",
+          changeSummary: "resolve clash",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug: "beta", step: "implement" }) },
@@ -72,13 +78,24 @@ export function scriptZetaAndReviews(harness: FakeHarness): void {
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "zeta.txt"), "zeta\n", "utf8");
       fs.writeFileSync(path.join(req.cwd!, "clash.txt"), "zeta\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "zeta implemented" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "zeta implemented",
+          changeSummary: "add zeta and clash",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug: "zeta", step: "implement" }) },
   );
   const approve: FakeTurnHandler = (req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "approved",
+        verdict: "approve",
+        changeSummary: "approve change",
+      }),
+    );
     return fakeTurnResult(req);
   };
   harness.script(approve, { when: whenTurn({ step: "review" }) });

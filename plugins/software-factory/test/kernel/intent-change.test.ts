@@ -312,7 +312,12 @@ function scriptConcurrentTasks(
       await waitUntil(() =>
         readIntent(runtime).includes("Export is in scope."),
       );
-      ctx.writeOutcome(outcome({ summary: "alpha implemented" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "alpha implemented",
+          changeSummary: "add alpha.txt",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug: "alpha", step: "implement" }) },

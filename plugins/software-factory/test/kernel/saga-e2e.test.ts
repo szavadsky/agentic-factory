@@ -98,7 +98,9 @@ function writeFile(dir: string, file: string, text: string): void {
 function writes(file: string, text: string): FakeTurnHandler {
   return (req, ctx) => {
     writeFile(req.cwd!, file, text);
-    ctx.writeOutcome(outcome({ summary: `${file} written` }));
+    ctx.writeOutcome(
+      outcome({ summary: `${file} written`, changeSummary: `add ${file}` }),
+    );
     return fakeTurnResult(req);
   };
 }

@@ -80,7 +80,11 @@ describe("steer dropped between the boundary read and dispatch start", () => {
       harness.script(implementerTurn("alpha.txt"));
       harness.script((req, ctx) => {
         ctx.writeOutcome(
-          outcome({ summary: "alpha is correct", verdict: "approve" }),
+          outcome({
+            summary: "alpha is correct",
+            verdict: "approve",
+            changeSummary: "add alpha.txt",
+          }),
         );
         return fakeTurnResult(req);
       });
@@ -131,7 +135,11 @@ async function boundaryReadSteerPart2(
   harness.script(implementerTurn("alpha.txt"));
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "alpha is correct", verdict: "approve" }),
+      outcome({
+        summary: "alpha is correct",
+        verdict: "approve",
+        changeSummary: "add alpha.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
@@ -329,7 +337,12 @@ function longImplementTurn(
       await postSteer(scope.runtime.store, `s${index + 1}`, text);
     }
     await opened?.();
-    ctx.writeOutcome(flowOutcome({ summary: "alpha implemented" }));
+    ctx.writeOutcome(
+      flowOutcome({
+        summary: "alpha implemented",
+        changeSummary: "add alpha.txt",
+      }),
+    );
     await within(
       scope.pmRan,
       10_000,

@@ -165,7 +165,12 @@ async function acceptsFreshTaskWithoutBaseWhenPart2(
   harness.script(
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "alpha-fresh implemented" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "alpha-fresh implemented",
+          changeSummary: "add alpha.txt",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug: "alpha-fresh", step: "implement" }) },
@@ -173,7 +178,11 @@ async function acceptsFreshTaskWithoutBaseWhenPart2(
   harness.script(
     (req, ctx) => {
       ctx.writeOutcome(
-        outcome({ summary: "alpha-fresh approved", verdict: "approve" }),
+        outcome({
+          summary: "alpha-fresh approved",
+          verdict: "approve",
+          changeSummary: "add alpha.txt",
+        }),
       );
       return fakeTurnResult(req);
     },

@@ -41,7 +41,13 @@ async function setupFlow() {
 function approveReview(harness: FakeHarness): void {
   harness.script(
     (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "approved",
+          verdict: "approve",
+          changeSummary: "approve task.txt",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: "review" }) },
@@ -63,7 +69,12 @@ function scriptRescueFlow(
   });
   harness.script((req, ctx) => {
     onRescue(req);
-    ctx.writeOutcome(outcome({ summary: "the diff meets the done-when" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "the diff meets the done-when",
+        changeSummary: "rescue task.txt",
+      }),
+    );
     return fakeTurnResult(req, { usage: { out: 2 } });
   });
   approveReview(harness);
@@ -228,7 +239,9 @@ function scriptFixRoundStart(harness: FakeHarness): void {
   harness.script(
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "v1" }));
+      ctx.writeOutcome(
+        outcome({ summary: "v1", changeSummary: "add task.txt v1" }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: "implement" }) },
@@ -259,6 +272,7 @@ function scriptFixRoundRescue(
     ctx.writeOutcome(
       outcome({
         summary: "the earlier work answers the finding",
+        changeSummary: "confirm task.txt v2",
         replies: [{ finding: 1, reply: "the branch already holds v2" }],
       }),
     );
@@ -339,7 +353,12 @@ function scriptRevisionRescue(
   harness.script((req) => fakeTurnResult(req, { text: "still nothing" }));
   harness.script((req, ctx) => {
     onRescue(req.prompt);
-    ctx.writeOutcome(outcome({ summary: "the kept work is complete" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "the kept work is complete",
+        changeSummary: "confirm kept task.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
   approveReview(harness);

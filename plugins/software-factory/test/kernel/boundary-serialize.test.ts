@@ -178,7 +178,12 @@ async function holdsSteerPMTurnUntilMergeReleasesPart1(
       ctx: { writeOutcome(value: unknown): void },
     ) => {
       fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
-      ctx.writeOutcome(outcome({ summary: `${slug} implemented` }));
+      ctx.writeOutcome(
+        outcome({
+          summary: `${slug} implemented`,
+          changeSummary: `add ${slug}.txt`,
+        }),
+      );
       return fakeTurnResult(req);
     };
   harness.script(implement("alpha"), {
@@ -209,7 +214,13 @@ async function holdsSteerPMTurnUntilMergeReleasesPart2(
   const { harness, runtime } = scope;
   harness.script(
     (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "approved",
+          verdict: "approve",
+          changeSummary: "approve change",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: "review" }), fallback: true },

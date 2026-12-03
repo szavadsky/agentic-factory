@@ -17,6 +17,7 @@ import {
 } from "./s2-helpers.js";
 
 const KERNEL = { name: "Kernel Test", email: "kernel@test" };
+const done = (summary: string) => outcome({ summary, changeSummary: summary });
 
 async function runStep(
   runtime: KernelRuntime,
@@ -122,7 +123,7 @@ async function checkSyncsToAdvancedHead(): Promise<void> {
     await writeTask(runtime, alpha);
     harness.script((req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "alpha implemented" }));
+      ctx.writeOutcome(done("alpha implemented"));
       return fakeTurnResult(req);
     });
     await runStep(runtime, alpha, "implement");
@@ -187,7 +188,7 @@ async function turnSyncsToAdvancedHead(): Promise<void> {
     await writeTask(runtime, alpha);
     harness.script((req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "alpha implemented" }));
+      ctx.writeOutcome(done("alpha implemented"));
       return fakeTurnResult(req);
     });
     await runStep(runtime, alpha, "implement");
@@ -203,7 +204,11 @@ async function turnSyncsToAdvancedHead(): Promise<void> {
     harness.script((req, ctx) => {
       probe.sawMerged = fs.existsSync(path.join(req.cwd!, "merged-since.txt"));
       ctx.writeOutcome(
-        outcome({ summary: "alpha approved", verdict: "approve" }),
+        outcome({
+          summary: "alpha approved",
+          verdict: "approve",
+          changeSummary: "add alpha.txt",
+        }),
       );
       return fakeTurnResult(req);
     });
@@ -236,7 +241,7 @@ async function verdictConflictGetsExtraTurn(): Promise<void> {
     await writeTask(runtime, beta);
     harness.script((req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "beta implemented" }));
+      ctx.writeOutcome(done("beta implemented"));
       return fakeTurnResult(req);
     });
     await runStep(runtime, beta, "implement");
@@ -281,7 +286,7 @@ async function verdictConflictGetsExtraTurn(): Promise<void> {
         "beta\nintegration owns beta\n",
         "utf8",
       );
-      ctx.writeOutcome(outcome({ summary: "beta resolved the conflict" }));
+      ctx.writeOutcome(done("beta resolved the conflict"));
       return fakeTurnResult(req);
     });
     await runStep(runtime, beta, "implement");
@@ -325,7 +330,7 @@ async function redAfterMergeGetsFixTurn(): Promise<void> {
     await writeTask(runtime, delta);
     harness.script((req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "delta.txt"), "delta\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "delta implemented" }));
+      ctx.writeOutcome(done("delta implemented"));
       return fakeTurnResult(req);
     });
     await runStep(runtime, delta, "implement");
@@ -358,7 +363,7 @@ async function redAfterMergeGetsFixTurn(): Promise<void> {
     harness.script((req, ctx) => {
       probe.sawMerged = fs.existsSync(path.join(req.cwd!, "merged-red.txt"));
       fs.writeFileSync(path.join(req.cwd!, "delta.txt"), "delta v2\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "delta fixed the request" }));
+      ctx.writeOutcome(done("delta fixed the request"));
       return fakeTurnResult(req);
     });
     await runStep(runtime, delta, "implement");
@@ -380,7 +385,7 @@ async function redAfterMergeGetsFixTurn(): Promise<void> {
     harness.script((req, ctx) => {
       fs.rmSync(path.join(req.cwd!, "merged-red.txt"));
       fs.writeFileSync(path.join(req.cwd!, "delta.txt"), "delta v3\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "delta fixed the merged red" }));
+      ctx.writeOutcome(done("delta fixed the merged red"));
       return fakeTurnResult(req);
     });
     await runStep(runtime, delta, "implement");
@@ -417,7 +422,7 @@ async function fixConflictResolvesInTurn(): Promise<void> {
     await writeTask(runtime, gamma);
     harness.script((req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "gamma.txt"), "gamma\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "gamma implemented" }));
+      ctx.writeOutcome(done("gamma implemented"));
       return fakeTurnResult(req);
     });
     await runStep(runtime, gamma, "implement");
@@ -455,7 +460,7 @@ async function fixConflictResolvesInTurn(): Promise<void> {
         "gamma\nintegration owns gamma\n",
         "utf8",
       );
-      ctx.writeOutcome(outcome({ summary: "gamma fixed on the merged tree" }));
+      ctx.writeOutcome(done("gamma fixed on the merged tree"));
       return fakeTurnResult(req);
     });
     await runStep(runtime, gamma, "implement");

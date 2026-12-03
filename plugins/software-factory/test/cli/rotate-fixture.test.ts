@@ -289,10 +289,19 @@ describe("rotate fixture multirepo", () => {
           fs.writeFileSync(path.join(selfTree, "alpha.txt"), "alpha\n");
           source.git(["add", "alpha.txt"], { cwd: selfTree });
           source.git(["commit", "-m", "alpha work"], { cwd: selfTree });
-          ctx.writeOutcome(outcome({ summary: "implemented alpha" }));
+          ctx.writeOutcome(
+            outcome({
+              summary: "implemented alpha",
+              changeSummary: "implemented alpha",
+            }),
+          );
         } else {
           ctx.writeOutcome(
-            outcome({ summary: "approved", verdict: "approve" }),
+            outcome({
+              summary: "approved",
+              verdict: "approve",
+              changeSummary: "approved alpha",
+            }),
           );
         }
         return fakeTurnResult(req);

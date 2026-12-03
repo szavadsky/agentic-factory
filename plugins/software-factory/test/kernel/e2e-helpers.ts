@@ -360,7 +360,12 @@ export function implementerTurn(
   return (req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, file), `${file}\n`, "utf8");
     extra?.(req.cwd!);
-    ctx.writeOutcome(outcome({ summary: `${file} created` }));
+    ctx.writeOutcome(
+      outcome({
+        summary: `${file} created`,
+        changeSummary: `${file} created`,
+      }),
+    );
     return fakeTurnResult(req);
   };
 }
@@ -391,20 +396,32 @@ export function doneHarness(): FakeHarness {
 export function scriptFix(harness: FakeHarness): void {
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "v1" }));
+    ctx.writeOutcome(outcome({ summary: "v1", changeSummary: "v1" }));
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "needs a fix", verdict: "changes" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "needs a fix",
+        verdict: "changes",
+        changeSummary: "v1 needs fix",
+      }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v2\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "v2" }));
+    ctx.writeOutcome(outcome({ summary: "v2", changeSummary: "v2" }));
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "approved",
+        verdict: "approve",
+        changeSummary: "v2 approved",
+      }),
+    );
     return fakeTurnResult(req);
   });
 }
@@ -424,14 +441,23 @@ export function scriptOrderedWork(
     turns.push({ slug: slug!, step: step! });
     if (step === "implement") {
       fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
-      ctx.writeOutcome(outcome({ summary: `${slug} implemented` }));
+      ctx.writeOutcome(
+        outcome({
+          summary: `${slug} implemented`,
+          changeSummary: `${slug} implemented`,
+        }),
+      );
     } else if (step === "qa") {
       ctx.writeOutcome(
         outcome({ summary: `${slug} qa accepted`, qa: { verdict: "accept" } }),
       );
     } else {
       ctx.writeOutcome(
-        outcome({ summary: `${slug} approved`, verdict: "approve" }),
+        outcome({
+          summary: `${slug} approved`,
+          verdict: "approve",
+          changeSummary: `${slug} approved`,
+        }),
       );
     }
     return fakeTurnResult(req);

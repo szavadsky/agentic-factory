@@ -68,7 +68,9 @@ async function parksBaseConflictWhenMarkersRemainPart1(
       "utf8",
     );
     fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "beta tried" }));
+    ctx.writeOutcome(
+      outcome({ summary: "beta tried", changeSummary: "attempt beta.txt" }),
+    );
     return fakeTurnResult(req);
   });
   const beta = task("beta", { base: "alpha", scope: ["beta.txt"] });
@@ -156,11 +158,22 @@ async function resolvesFirstTurnCreationConflictPart1(
       "utf8",
     );
     fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "beta resolved and implemented" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "beta resolved and implemented",
+        changeSummary: "resolve clash.txt and add beta.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "beta approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "beta approved",
+        verdict: "approve",
+        changeSummary: "add beta.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
 
@@ -438,7 +451,12 @@ function registerParkedContinuationSyncsToTheIntegrationHeadPart5(): void {
       );
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "beta ignored the conflict" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "beta ignored the conflict",
+            changeSummary: "add beta.txt",
+          }),
+        );
         return fakeTurnResult(req);
       });
       const beta = task("beta", { base: "alpha", scope: ["beta.txt"] });

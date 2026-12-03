@@ -11,11 +11,19 @@ import { outcome, whenTurn } from "./s2-helpers.js";
 export function scriptConflict(harness: FakeHarness): void {
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "conflict.txt"), "task\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "task side" }));
+    ctx.writeOutcome(
+      outcome({ summary: "task side", changeSummary: "write conflict.txt" }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "approved",
+        verdict: "approve",
+        changeSummary: "write conflict.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
 }
