@@ -22,6 +22,7 @@ import {
 import {
   gatesYaml,
   harnessHolding,
+  inbox as inboxFiles,
   launchWith,
   runYaml,
   until,
@@ -42,11 +43,6 @@ const testerDone = async (goal: E2EGoal) =>
   (await recordsOf(goal)).filter(
     (r) => r.step === "tester" && r.actor === "script" && r.endedAt,
   );
-
-function inboxFiles(goal: E2EGoal): string[] {
-  const dir = path.join(goal.goalDir, "mailbox/inbox");
-  return fs.existsSync(dir) ? fs.readdirSync(dir).sort() : [];
-}
 
 /** Scripts the tester to answer `concerns` on its first turn only. */
 function scriptTester(harness: FakeHarness, concerns: unknown[]): void {

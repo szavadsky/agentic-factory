@@ -9,7 +9,7 @@ import type {
   TaskFile,
 } from "../../src/kernel/types.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
-import { outcome } from "./s2-helpers.js";
+import { outcome, whenTurn } from "./s2-helpers.js";
 import { deriveState } from "./helpers.js";
 
 let counterSeq = 0;
@@ -161,3 +161,17 @@ export async function mergeFixThenLand(
   await landConcurrent(runtime, repo, later);
 }
 export { deriveState as stateOf } from "./helpers.js";
+
+/**
+ * A steward turn that repairs nothing: it leaves the merged result as red as it
+ * found it, so the attempt holds with a pointer instead of landing.
+ */
+export function scriptStewardNoRepair(harness: FakeHarness): void {
+  harness.script(
+    (req, ctx) => {
+      ctx.writeOutcome(outcome({ summary: "steward found no repair" }));
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ step: "steward" }) },
+  );
+}

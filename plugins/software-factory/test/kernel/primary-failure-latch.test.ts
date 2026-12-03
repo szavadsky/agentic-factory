@@ -23,6 +23,10 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import {
+  approveReview,
+  effortNotFoundStop,
+} from "./primary-failure-latch-helpers.js";
 import { noBound } from "../helpers/consult-bound.js";
 
 const BASE_ALIASES: NonNullable<FlowRepoOptions["aliases"]> = {
@@ -44,22 +48,6 @@ function implementHandler(summary = "implemented") {
     ctx.writeOutcome(outcome({ summary }));
     return fakeTurnResult(req);
   };
-}
-
-function approveReview(harness: FakeHarness): void {
-  harness.script(
-    (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ step: "review" }), fallback: true },
-  );
-}
-
-function effortNotFoundStop(req: TurnRequest) {
-  return fakeTurnResult(req, {
-    stop: { kind: "infra", cause: "crash", details: "effort not found" },
-  });
 }
 
 async function onePrimaryAttemptAcrossNTurns(): Promise<void> {

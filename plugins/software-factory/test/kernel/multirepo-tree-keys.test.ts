@@ -2,14 +2,12 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
-import { commitAll } from "../../src/core/git/commit.js";
 import { Repo } from "../../src/core/git/repo.js";
 import {
   loadConfigs,
   resolveGoalRepos,
   toLimits,
 } from "../../src/kernel/config.js";
-import { derive } from "../../src/kernel/derive.js";
 import { runTaskGates } from "../../src/kernel/flow-gates.js";
 import { loadInfraHandling } from "../../src/kernel/infra-handling.js";
 import { judgeGoalHead, mergeTask } from "../../src/kernel/integrate.js";
@@ -26,9 +24,12 @@ import { cleanupFlowRepo } from "./s2-helpers.js";
 import {
   Probe,
   cleanupProbe,
+  commitWorktree,
   makeProbe,
   makeWorkspace,
   runs,
+  seedApprovedReview,
+  taskStateOf,
 } from "./multirepo-landing-helpers.js";
 
 const countCommand = (probe: Probe): string => `echo run >> '${probe.count}'`;
@@ -102,19 +103,6 @@ function commitOnBranch(
   }
 }
 
-async function commitWorktree(
-  repo: Repo,
-  tmpRepo: TmpRepo,
-  wt: string,
-  rel: string,
-  content: string,
-  message: string,
-): Promise<string> {
-  fs.writeFileSync(path.join(wt, rel), content, "utf8");
-  await commitAll(repo, wt, message);
-  return treeOf(tmpRepo, "HEAD", wt);
-}
-
 async function runChecksFor(
   runtime: KernelRuntime,
   file: TaskFile,
@@ -130,36 +118,6 @@ async function runChecksFor(
   );
   return (await runtime.store.listRecords()).filter(
     (r) => r.slug === file.slug && r.step === "checks",
-  );
-}
-
-async function seedApprovedReview(
-  runtime: KernelRuntime,
-  file: TaskFile,
-): Promise<void> {
-  await runtime.store.writeTask(file);
-  const base = {
-    iteration: 1,
-    slug: file.slug,
-    round: 1,
-    actor: "agent" as const,
-  };
-  await runtime.store.appendRecord(
-    { ...base, step: "implement" },
-    { ok: true },
-  );
-  await runtime.store.appendRecord(
-    { ...base, step: "review" },
-    {
-      ok: true,
-      outcome: {
-        status: "done",
-        summary: "approved",
-        verdict: "approve",
-        concerns: [],
-        forward: [],
-      },
-    },
   );
 }
 
@@ -183,14 +141,6 @@ async function prepareApprovedTask(
   );
   await runChecksFor(runtime, file, ensured.path);
   return { file, ensured, tree0 };
-}
-
-async function taskStateOf(runtime: KernelRuntime, slug: string) {
-  return derive(
-    await runtime.store.listTasks(),
-    await runtime.store.listRecords(),
-    runtime.configs.process.flows,
-  ).tasks[slug]!;
 }
 
 describe("multi-repo tree tuple keys", () => {

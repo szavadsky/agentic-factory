@@ -14,7 +14,6 @@ import {
 } from "../../src/kernel/epic-drain-roster.js";
 import { prepareIteration } from "../../src/kernel/launch-phases.js";
 import type { GoalRun } from "../../src/kernel/launch-run.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import { appendPark, scriptMeta } from "../../src/kernel/record.js";
 import { RESUME_STEP } from "../../src/kernel/resume.js";
 import { createDrainController } from "../../src/kernel/signals.js";
@@ -28,6 +27,7 @@ import {
   writeTask,
 } from "./e2e-helpers.js";
 import { ALPHA_PLAN, GOAL_PLAN, epicTask } from "./saga-helpers.js";
+import { alphaCheck as isAlphaCheck } from "./epic-drain-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -51,18 +51,6 @@ function writePlans(goalDir: string): void {
   fs.mkdirSync(path.join(goalDir, "epics"), { recursive: true });
   fs.writeFileSync(path.join(goalDir, "plan.md"), GOAL_PLAN, "utf8");
   fs.writeFileSync(path.join(goalDir, "epics/alpha.md"), ALPHA_PLAN, "utf8");
-}
-
-/**
- * The epic checker's turn only: the goal check reads every plan's text, so
- * beta's registered path keeps the two prompts apart.
- */
-function isAlphaCheck(req: Parameters<FakeTurnHandler>[0]): boolean {
-  return (
-    whenTurn({ step: PLAN_CHECK_STEP })(req) &&
-    req.prompt.includes("epics/alpha.md") &&
-    !req.prompt.includes("epics/beta.md")
-  );
 }
 
 /** Alpha's status-only checker drains the epic: it finds alpha.build missing. */

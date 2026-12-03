@@ -23,6 +23,7 @@ import {
   ALPHA_BRIEF,
   ALPHA_RISK,
   BETA_RISK,
+  epicTask,
   expectBoundarySummaries,
   expectChainPacks,
   expectChainState,
@@ -57,26 +58,6 @@ const BETA_PLAN = `# Epic beta
 - \`beta.build\` — create beta.txt.
   - done: beta.txt exists.
 `;
-
-function epicTask(slug: string, epic: string, file: string): string {
-  return [
-    "---",
-    `slug: ${slug}`,
-    `title: Create ${file}`,
-    "kind: development",
-    "flow: implement-review",
-    "deps: []",
-    `scope: [${file}]`,
-    `epic: ${epic}`,
-    "source: plan",
-    "---",
-    "",
-    `Create ${file}.`,
-    "",
-    `Done when: ${file} exists.`,
-    "",
-  ].join("\n");
-}
 
 describe("saga boundary at depth 2", () => {
   registerSagaBoundaryAtDepth2Part1();

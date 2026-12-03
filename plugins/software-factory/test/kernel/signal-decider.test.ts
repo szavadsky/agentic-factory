@@ -11,7 +11,7 @@ import { DEFAULT_FLOWS, reduceTask } from "../../src/kernel/derive-task.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
 import type { StepRecord } from "../../src/kernel/types.js";
-import { causeText, deriveState, rec, script, task } from "./helpers.js";
+import { causeText, deriveState, script, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -22,44 +22,22 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { noBound } from "../helpers/consult-bound.js";
-import { implement, review } from "./derive-builders.js";
+import {
+  advance,
+  decide,
+  failedChecks,
+  implement,
+  review,
+} from "./derive-builders.js";
 
 const WORKTREE_FILE = "task.txt";
 const APPROVED_CONCERN = "the branch ships on the prior turn's evidence";
-
-const decide = (
-  seq: number,
-  verdict: "approve" | "changes" | "reject",
-  round = 1,
-  summary = `decided ${verdict}`,
-): StepRecord =>
-  rec(seq, {
-    step: DECIDE_STEP,
-    round,
-    startedAt: new Date(seq).toISOString(),
-    outcome: {
-      status: "done",
-      summary,
-      concerns: [],
-      forward: [],
-      verdict,
-    },
-  });
 
 const checks = (seq: number, ok = true): StepRecord =>
   script(seq, {
     step: "checks",
     ok,
     checks: [],
-    startedAt: new Date(seq).toISOString(),
-  });
-
-const advance = (seq: number, tree: string, headTree?: string): StepRecord =>
-  script(seq, {
-    step: "base-advance",
-    ok: true,
-    tree,
-    ...(headTree !== undefined ? { headTree } : {}),
     startedAt: new Date(seq).toISOString(),
   });
 
@@ -345,23 +323,6 @@ function registerCarryExemption(): void {
     );
     expect(reduction.phase).toBe("checks");
     expect(reduction.pendingSignal).toBeUndefined();
-  });
-}
-
-function failedChecks(seq: number): StepRecord {
-  return script(seq, {
-    step: "checks",
-    ok: false,
-    checks: [
-      {
-        name: "unit",
-        ok: false,
-        summary: "exit 1",
-        output: "",
-        fingerprint: "unit",
-      },
-    ],
-    startedAt: new Date(seq).toISOString(),
   });
 }
 

@@ -27,6 +27,7 @@ import { writePlan } from "./steer-holds-helpers.js";
 import {
   gatesYaml,
   harnessHolding,
+  inbox,
   launchWith,
   runYaml,
   until,
@@ -54,11 +55,6 @@ function testerEnded(goal: E2EGoal): Promise<void> {
       (r) => r.step === "tester" && r.actor === "script" && r.endedAt,
     ),
   );
-}
-
-function inbox(goal: E2EGoal): string[] {
-  const dir = path.join(goal.goalDir, "mailbox/inbox");
-  return fs.existsSync(dir) ? fs.readdirSync(dir).sort() : [];
 }
 
 function inboxText(goal: E2EGoal): string {

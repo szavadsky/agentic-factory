@@ -27,7 +27,7 @@ const ENTRY_POINTS: ReadonlySet<string> = new Set(["main"]);
 const ALLOWLIST_REL = "config/duplicate-helpers-allowlist.json";
 
 /** The most entries the allowlist may hold; lower it as entries leave, never raise it. */
-const ALLOWLIST_CEILING = 50;
+const ALLOWLIST_CEILING = 11;
 
 interface Helper {
   file: string;

@@ -6,7 +6,7 @@ import { runAgentTurn } from "../../src/kernel/agent.js";
 import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
-import { runtimeFor } from "./agent-runtime-fixtures.js";
+import { runtimeFor, setupAgentRuntime } from "./agent-runtime-fixtures.js";
 
 const vars = {
   turn: "boundary",
@@ -31,14 +31,6 @@ const reviewerVars = {
   upscope_ask: "",
   last_call: "false",
 };
-
-async function setup() {
-  const root = makeTmp("factory-guard-");
-  const fake = new FakeHarness({ id: "fake" });
-  const runtime = runtimeFor(fake, root);
-  await runtime.store.ensureLayout();
-  return { root, fake, runtime };
-}
 
 const implementerVars = {
   task_path: "/g/tasks/a.md",
@@ -177,7 +169,7 @@ function registerAgentTurnOutcomeDeliveryPart6(): void {
 
 function registerDeliveryGuardPart1(): void {
   it("repairs a verdict-less review from the template, then fails naming the verdict", async () => {
-    const { root, fake, runtime } = await setup();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-guard-");
     try {
       fake.script((req, ctx) => {
         ctx.writeOutcome({ status: "done", summary: "looks fine" });
@@ -223,7 +215,7 @@ function registerDeliveryGuardPart1(): void {
 
 function registerDeliveryGuardPart2(): void {
   it("refuses a changes verdict on the last review call and names it in the repair", async () => {
-    const { root, fake, runtime } = await setup();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-guard-");
     try {
       for (let attempt = 0; attempt < 2; attempt += 1) {
         fake.script((req, ctx) => {
@@ -270,7 +262,7 @@ function registerDeliveryGuardPart2(): void {
 
 function registerDeliveryGuardPart3(): void {
   it("resolves a debtClosed id against the records and repairs an unknown one", async () => {
-    const { root, fake, runtime } = await setup();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-guard-");
     try {
       await resolvesDebtClosedIdAgainstRecordsPart1(runtime, fake, root);
       await resolvesDebtClosedIdAgainstRecordsPart2(runtime, fake, root);
@@ -282,7 +274,7 @@ function registerDeliveryGuardPart3(): void {
 
 function registerDeliveryGuardPart4(): void {
   it("refuses a debt raised and closed in the same record", async () => {
-    const { root, fake, runtime } = await setup();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-guard-");
     try {
       let ownId = "";
       fake.script((req, ctx) => {

@@ -1,4 +1,4 @@
-import type { Usage } from "../../src/harness/types.js";
+import type { Stop, Usage } from "../../src/harness/types.js";
 
 /** An all-zero usage the caller patches per test. */
 export function usage(patch: Partial<Usage> = {}): Usage {
@@ -20,4 +20,18 @@ export function usageCosting(
   output: number,
 ): Usage {
   return { ...usage({ in: input, out: output }), costUsd };
+}
+
+export function attempt(
+  model: string,
+  stop: Stop,
+  usageValue?: Usage,
+  harness?: string,
+) {
+  return {
+    model: { id: model },
+    stop,
+    usage: usageValue ?? usageCosting(0, 0, 0),
+    ...(harness ? { harness } : {}),
+  };
 }

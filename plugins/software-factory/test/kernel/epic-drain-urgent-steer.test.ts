@@ -26,6 +26,7 @@ import {
 } from "./epic-drain-helpers.js";
 import { causeText, deriveState, noBound, task } from "./helpers.js";
 import { cleanupFlowRepo, outcome, whenTurn, writeTask } from "./s2-helpers.js";
+import { approver } from "./saga-helpers.js";
 
 /** An implement turn that drops `steers` (id, text) in the inbox before it works. */
 function droppingImplementer(
@@ -48,13 +49,6 @@ function workingImplementer(): FakeTurnHandler {
     if (slug === undefined) throw new Error("implement turn names no slug");
     fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
     ctx.writeOutcome(outcome({ summary: "implemented" }));
-    return fakeTurnResult(req);
-  };
-}
-
-function approver(): FakeTurnHandler {
-  return (req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
     return fakeTurnResult(req);
   };
 }

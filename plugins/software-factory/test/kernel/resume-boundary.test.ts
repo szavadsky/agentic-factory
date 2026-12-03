@@ -13,6 +13,7 @@ import type { Cause, Outcome } from "../../src/kernel/types.js";
 import { expectDispatch, recordsDirForGoal } from "./e2e-helpers.js";
 import { whenTurn } from "./s2-helpers.js";
 import { cause } from "./helpers.js";
+import { approves } from "./resume-repair-helpers.js";
 import {
   digestScoutTurn,
   digestSteerId,
@@ -116,15 +117,6 @@ function writesSpikeReport(slug: string): FakeTurnHandler {
       "utf8",
     );
     ctx.writeOutcome(outcome({ summary: `${slug} reported` }));
-    return fakeTurnResult(req);
-  };
-}
-
-function approves(slug: string): FakeTurnHandler {
-  return (req, ctx) => {
-    ctx.writeOutcome(
-      outcome({ summary: `${slug} approved`, verdict: "approve" }),
-    );
     return fakeTurnResult(req);
   };
 }

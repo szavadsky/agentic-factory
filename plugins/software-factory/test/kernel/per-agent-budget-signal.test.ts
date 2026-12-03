@@ -10,7 +10,7 @@ import type {
   StepRecord,
 } from "../../src/kernel/types.js";
 import { causeText, rec, script, task } from "./helpers.js";
-import { implement, review } from "./derive-builders.js";
+import { decide, implement, qaRecord, review } from "./derive-builders.js";
 
 /** A step fixture for the custom flows below; the prompt names its role. */
 const IMPLEMENT: FlowStep = {
@@ -25,44 +25,6 @@ const checks = (seq: number, ok = true): StepRecord =>
     ok,
     checks: [],
     startedAt: new Date(seq).toISOString(),
-  });
-
-const decide = (
-  seq: number,
-  verdict: "approve" | "changes" | "reject",
-  round = 1,
-  summary = `decided ${verdict}`,
-): StepRecord =>
-  rec(seq, {
-    step: DECIDE_STEP,
-    round,
-    startedAt: new Date(seq).toISOString(),
-    outcome: {
-      status: "done",
-      summary,
-      concerns: [],
-      forward: [],
-      verdict,
-    },
-  });
-
-const qaRecord = (
-  seq: number,
-  verdict: "accept" | "changes",
-  round = 1,
-  findings: string[] = [],
-): StepRecord =>
-  rec(seq, {
-    step: "qa",
-    round,
-    startedAt: new Date(seq).toISOString(),
-    outcome: {
-      status: "done",
-      summary: `qa r${round}`,
-      concerns: [],
-      forward: [],
-      qa: { verdict, findings },
-    } as StepRecord["outcome"],
   });
 
 const RESOLVE: FlowStep = {

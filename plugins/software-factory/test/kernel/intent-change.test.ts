@@ -31,6 +31,7 @@ import {
   implementer,
   inboxHas,
   outboxOf,
+  routeIntent,
   stateOf,
   writeHold,
   writePlan,
@@ -51,20 +52,6 @@ function readIntent(runtime: KernelRuntime): string {
 /** Reads the boundary pack the run wrote. */
 function packAt(runtime: KernelRuntime, packPath: string | undefined): string {
   return fs.readFileSync(path.join(runtime.store.goalDir, packPath!), "utf8");
-}
-
-/** One steer PM turn: hold beta as mooted and route the steer to the intent agent. */
-function routeIntent(runtime: KernelRuntime): FakeTurnHandler {
-  return (req, ctx) => {
-    writeHold(runtime, "s1", ["beta"]);
-    ctx.writeOutcome(
-      outcome({
-        summary: "s1 amends intent",
-        steerRoutes: [{ steer: "s1", route: "intent" }],
-      }),
-    );
-    return fakeTurnResult(req);
-  };
 }
 
 function intentAgent(runtime: KernelRuntime, text: string): FakeTurnHandler {

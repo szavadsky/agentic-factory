@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
-import type { Stop, Usage } from "../../src/harness/types.js";
+import type { Stop } from "../../src/harness/types.js";
 import { countOutcomeRepairs } from "../../src/harness/usage.js";
 import { derive } from "../../src/kernel/derive.js";
 import {
@@ -14,21 +14,7 @@ import {
 import { createFolderStore } from "../../src/kernel/store.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";
 import { rec, script, task, cause } from "./helpers.js";
-import { usageCosting } from "../helpers/usage.js";
-
-function attempt(
-  model: string,
-  stop: Stop,
-  usageValue?: Usage,
-  harness?: string,
-) {
-  return {
-    model: { id: model },
-    stop,
-    usage: usageValue ?? usageCosting(0, 0, 0),
-    ...(harness ? { harness } : {}),
-  };
-}
+import { attempt, usageCosting } from "../helpers/usage.js";
 
 const OK: Stop = { kind: "done" };
 

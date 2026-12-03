@@ -20,7 +20,7 @@ import {
 } from "../../src/kernel/status.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { RecordStart } from "../../src/kernel/types.js";
-import { testPriceSource } from "../helpers/price-source.js";
+import { offlinePrices, testPriceSource } from "../helpers/price-source.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
 import { noBound, task } from "./helpers.js";
 import {
@@ -31,16 +31,6 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { usageCosting } from "../helpers/usage.js";
-
-/** A price source that never fetches; the logged records keep their own usage. */
-function offlinePrices(root: string) {
-  return {
-    cachePath: path.join(root, "no-prices.json"),
-    fetchModels: async () => {
-      throw new Error("prices disabled in test");
-    },
-  };
-}
 
 const AGENT: RecordStart = {
   iteration: 1,

@@ -70,9 +70,4 @@ export function deliversOutside(
   };
 }
 
-export function approve(): FakeTurnHandler {
-  return (req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
-    return fakeTurnResult(req);
-  };
-}
+export { approver as approve } from "./saga-helpers.js";

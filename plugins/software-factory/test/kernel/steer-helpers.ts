@@ -72,3 +72,16 @@ export function inboxHas(runtime: KernelRuntime, steer: string): boolean {
   );
 }
 export { deriveState as stateOf } from "./helpers.js";
+
+export function routeIntent(runtime: KernelRuntime): FakeTurnHandler {
+  return (req, ctx) => {
+    writeHold(runtime, "s1", ["beta"]);
+    ctx.writeOutcome(
+      outcome({
+        summary: "s1 amends intent",
+        steerRoutes: [{ steer: "s1", route: "intent" }],
+      }),
+    );
+    return fakeTurnResult(req);
+  };
+}

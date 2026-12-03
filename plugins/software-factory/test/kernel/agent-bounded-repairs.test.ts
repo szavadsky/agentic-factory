@@ -1,11 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
-import { makeTmp } from "../helpers/tmp.js";
-import { runtimeFor } from "./agent-runtime-fixtures.js";
+import { setupAgentRuntime } from "./agent-runtime-fixtures.js";
 
 const vars = {
   turn: "boundary",
@@ -30,29 +29,13 @@ const implementerVars = {
   findings: "",
 };
 
-async function setupLocal() {
-  const root = makeTmp("factory-repair-");
-  const fake = new FakeHarness({ id: "fake" });
-  const runtime = runtimeFor(fake, root);
-  await runtime.store.ensureLayout();
-  return { root, fake, runtime };
-}
-
 function invalidYaml(line: string): string {
   return `status: [unclosed ${line}\nsummary: x\n`;
 }
 
-async function setupLocal2() {
-  const root = makeTmp("factory-launch-");
-  const fake = new FakeHarness({ id: "fake" });
-  const runtime = runtimeFor(fake, root);
-  await runtime.store.ensureLayout();
-  return { root, fake, runtime };
-}
-
 function registerBoundedRepairsPart7(): void {
   it("carries each repair latest YAML finding verbatim with line and column", async () => {
-    const { root, fake, runtime } = await setupLocal();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-repair-");
     try {
       const firstBad = invalidYaml("one");
       const secondBad = `status: done\nsummary: [bad\n: oops\n`;
@@ -95,7 +78,7 @@ function registerBoundedRepairsPart7(): void {
 
 function registerBoundedRepairsPart8(): void {
   it("lets a task repairTurns override shrink the loop", async () => {
-    const { root, fake, runtime } = await setupLocal();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-repair-");
     try {
       fake.script((req) => fakeTurnResult(req, { text: "nothing" }));
       const zero = await runAgentTurn(runtime, {
@@ -129,7 +112,7 @@ function registerBoundedRepairsPart8(): void {
 
 function registerBoundedRepairsPart9(): void {
   it("spends no repair on refusal or cancelled stops", async () => {
-    const { root, fake, runtime } = await setupLocal();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-repair-");
     try {
       fake.script((req) =>
         fakeTurnResult(req, { stop: { kind: "refusal", details: "no" } }),
@@ -164,7 +147,7 @@ function registerBoundedRepairsPart9(): void {
 
 function registerBoundedRepairsPart10(): void {
   it("ends the loop when a repair is interrupted without an outcome", async () => {
-    const { root, fake, runtime } = await setupLocal();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-repair-");
     try {
       fake.script((req) => fakeTurnResult(req, { text: "nothing" }));
       fake.script((req) =>
@@ -190,7 +173,7 @@ function registerBoundedRepairsPart10(): void {
 
 function registerBoundedRepairsPart11(): void {
   it("checks the architect plan finding on every repair round", async () => {
-    const { root, fake, runtime } = await setupLocal();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-repair-");
     try {
       const planPath = path.join(runtime.store.goalDir, "plan.md");
       fs.writeFileSync(planPath, "# Plan\n", "utf8");
@@ -245,7 +228,7 @@ function registerBoundedRepairsPart11(): void {
 
 function registerRepairFindingsAndLaunchKindsPart1(): void {
   it("marks repair findings resolved when the repair delivers", async () => {
-    const { root, fake, runtime } = await setupLocal2();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-launch-");
     try {
       fake.script((req) => {
         fs.writeFileSync(
@@ -292,7 +275,7 @@ function registerRepairFindingsAndLaunchKindsPart1(): void {
 
 function registerRepairFindingsAndLaunchKindsPart2(): void {
   it("leaves a genuine infra stop out of the glitch class", async () => {
-    const { root, fake, runtime } = await setupLocal2();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-launch-");
     try {
       fake.script((req) =>
         fakeTurnResult(req, { stop: { kind: "infra", cause: "quota" } }),

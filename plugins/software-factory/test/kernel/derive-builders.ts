@@ -1,5 +1,6 @@
 /** Step-record builders shared by the derive tests. */
 
+import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import { cause, rec, script } from "./helpers.js";
 
@@ -104,5 +105,77 @@ export const advance = (
     ok: true,
     tree,
     ...(headTree !== undefined ? { headTree } : {}),
+    startedAt: new Date(seq).toISOString(),
+  });
+
+export const decide = (
+  seq: number,
+  verdict: "approve" | "changes" | "reject",
+  round = 1,
+  summary = `decided ${verdict}`,
+): StepRecord =>
+  rec(seq, {
+    step: DECIDE_STEP,
+    round,
+    startedAt: new Date(seq).toISOString(),
+    outcome: {
+      status: "done",
+      summary,
+      concerns: [],
+      forward: [],
+      verdict,
+    },
+  });
+
+export function failedChecks(seq: number): StepRecord {
+  return script(seq, {
+    step: "checks",
+    ok: false,
+    checks: [
+      {
+        name: "unit",
+        ok: false,
+        summary: "exit 1",
+        output: "",
+        fingerprint: "unit",
+      },
+    ],
+    startedAt: new Date(seq).toISOString(),
+  });
+}
+
+export const qaRecord = (
+  seq: number,
+  verdict: "accept" | "changes",
+  round = 1,
+  findings: string[] = [],
+): StepRecord =>
+  rec(seq, {
+    step: "qa",
+    round,
+    startedAt: new Date(seq).toISOString(),
+    outcome: {
+      status: "done",
+      summary: `qa r${round}`,
+      concerns: [],
+      forward: [],
+      qa: { verdict, findings },
+    } as StepRecord["outcome"],
+  });
+
+export const redMergeGate = (seq: number): StepRecord =>
+  script(seq, {
+    step: "merge",
+    ok: false,
+    cause: cause("gates: unit"),
+    checks: [
+      {
+        name: "unit",
+        ok: false,
+        summary: "exit 1",
+        output: "boom",
+        fingerprint: "unit",
+      },
+    ],
     startedAt: new Date(seq).toISOString(),
   });

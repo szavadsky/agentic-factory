@@ -134,7 +134,7 @@ function implementsFile(slug: string, file: string): FakeTurnHandler {
   };
 }
 
-function approves(slug: string): FakeTurnHandler {
+export function approves(slug: string): FakeTurnHandler {
   return (req, ctx) => {
     ctx.writeOutcome(
       outcome({ summary: `${slug} approved`, verdict: "approve" }),

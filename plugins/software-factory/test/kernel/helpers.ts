@@ -4,12 +4,18 @@ import path from "node:path";
 import yaml from "yaml";
 import type { CheckResult } from "../../src/core/checks/types.js";
 import { formatCause, readCause } from "../../src/kernel/cause.js";
+import { PACK_SECTIONS } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
+import type { DispatchState } from "../../src/kernel/dispatch-types.js";
+import { scriptMeta } from "../../src/kernel/record.js";
+import { LiveSteerSessions } from "../../src/kernel/sessions.js";
+import { testRuntimeComparison } from "../../src/kernel/test-runtimes.js";
 import type {
   ArchitectureConfig,
   BoundaryStep,
   Cause,
   KernelRuntime,
+  ProcessConfig,
   RecordStart,
   StepRecord,
   TaskFile,
@@ -17,13 +23,14 @@ import type {
   TaskTypeGroup,
   TurnSpec,
 } from "../../src/kernel/types.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 /**
  * The goal directory behind a turn's outcome path. The records marker written
  * at layout time names it; an older `<goal>/records/<record>/` layout falls
  * back to the records directory's parent.
  */
-export { noBound } from "../helpers/consult-bound.js";
+export { noBound };
 
 export function goalDirOfOutcome(outcomePath: string): string {
   const recordsDir = path.dirname(path.dirname(outcomePath));
@@ -390,4 +397,80 @@ export function checksRecord(seq: number, checks: CheckResult[]): StepRecord {
     checks,
     startedAt: new Date(seq).toISOString(),
   });
+}
+
+export function processConfig(): ProcessConfig {
+  return {
+    taskTypes: {},
+    flows: {},
+    boundary: TEST_BOUNDARY,
+    architecture: TEST_ARCHITECTURE,
+    reminders: 1,
+  };
+}
+
+export function basePackInput(
+  testRuntimes?: ReturnType<typeof testRuntimeComparison>,
+) {
+  const tasks = [task("alpha")];
+  return {
+    goal: "demo",
+    iteration: 2,
+    intentPath: "/goal/intent.md",
+    planPath: "/goal/plan.md",
+    checkout: "/wt/demo",
+    integrationBranch: "factory/demo",
+    headHash: "abcdef1234567890",
+    tasksDir: "/goal/tasks",
+    dataPath: "/goal/iterations/2/context-data.json",
+    tasks,
+    state: derive(tasks, []),
+    steers: [],
+    setup: [],
+    gates: [],
+    ...(testRuntimes ? { testRuntimes } : {}),
+    forwarded: [],
+    debts: [],
+    fullSections: PACK_SECTIONS,
+  };
+}
+
+export async function parked(
+  runtime: KernelRuntime,
+  slug: string,
+  text: string,
+): Promise<void> {
+  await runtime.store.appendRecord(
+    scriptMeta(1, "park", { slug, round: 1, revision: 0 }),
+    { ok: true, cause: cause(text) },
+  );
+}
+
+/** The dispatch state one wave end reads, with the flag-on maps empty as dispatch starts them. */
+export function waveDispatchState(
+  runtime: KernelRuntime,
+  started: readonly string[] = [],
+): DispatchState {
+  return {
+    runtime,
+    opts: { iteration: 1, ...noBound },
+    iteration: 1,
+    taskTurnsStarted: 0,
+    planCheckFindings: [],
+    running: new Map(),
+    started: new Set(started),
+    infra: new Map(),
+    cancelled: false,
+    epicDrains: new Map(),
+    epicConsultsInFlight: new Set(),
+    boundarySteers: new Set(),
+    seenSteers: new Set(),
+    holds: [],
+    liveSteers: new LiveSteerSessions(),
+    sleep: async () => {},
+    now: Date.now,
+    launchStartedAt: Date.now(),
+    launchSeqAfter: 0,
+    usdLimit: runtime.limits.iterationUsd,
+  };
 }
