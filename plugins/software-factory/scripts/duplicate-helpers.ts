@@ -27,7 +27,7 @@ const ENTRY_POINTS: ReadonlySet<string> = new Set(["main"]);
 const ALLOWLIST_REL = "config/duplicate-helpers-allowlist.json";
 
 /** The most entries the allowlist may hold; lower it as entries leave, never raise it. */
-const ALLOWLIST_CEILING = 11;
+const ALLOWLIST_CEILING = 0;
 
 interface Helper {
   file: string;
@@ -210,14 +210,17 @@ function rawDuplicateProblems(root: string): string[] {
  * the body rule only; pre-existing test copies the allowlist names pass, and
  * an allowlist entry with no duplicate left fails so the list only shrinks.
  */
-export function duplicateHelperProblems(root: string): string[] {
+export function duplicateHelperProblems(
+  root: string,
+  ceiling = ALLOWLIST_CEILING,
+): string[] {
   const fresh = rawDuplicateProblems(root);
   const current = new Set(fresh);
   const allowed = loadAllowlistEntries(root);
   const problems = fresh.filter((problem) => !allowed.includes(problem));
-  if (allowed.length > ALLOWLIST_CEILING) {
+  if (allowed.length > ceiling) {
     problems.push(
-      `code lint: ${ALLOWLIST_REL} holds ${allowed.length} entries, over its ceiling of ${ALLOWLIST_CEILING}; the list only shrinks`,
+      `code lint: ${ALLOWLIST_REL} holds ${allowed.length} entries, over its ceiling of ${ceiling}; the list only shrinks`,
     );
   }
   for (const entry of [...allowed].sort()) {

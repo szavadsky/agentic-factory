@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
+import { makeTmp, writeTmpFile } from "../helpers/tmp.js";
 import { schemaCheck } from "../../src/schema-check.js";
 import { runValidate } from "../helpers/validate.js";
 
@@ -35,11 +35,8 @@ async function run(
  */
 let root: string;
 
-function write(rel: string, content: string): void {
-  const file = path.join(root, rel);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, content);
-}
+const write = (rel: string, content: string): void =>
+  writeTmpFile(root, rel, content);
 
 function factory(rel: string): string {
   return path.join(root, ".factory", rel);

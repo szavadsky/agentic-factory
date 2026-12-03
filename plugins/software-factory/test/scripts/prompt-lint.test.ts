@@ -280,10 +280,10 @@ describe("duplicate helper check", () => {
     expect(problem).toContain("(same body)");
 
     write("config/duplicate-helpers-allowlist.json", JSON.stringify([problem]));
-    expect(duplicateHelperProblems(root)).toEqual([]);
+    expect(duplicateHelperProblems(root, 1)).toEqual([]);
 
     fs.rmSync(path.join(root, "test/beta.test.ts"));
-    const stale = duplicateHelperProblems(root);
+    const stale = duplicateHelperProblems(root, 1);
     expect(stale).toHaveLength(1);
     expect(stale[0]).toContain("stale entry");
     expect(stale[0]).toContain("duplicate-helpers-allowlist.json");

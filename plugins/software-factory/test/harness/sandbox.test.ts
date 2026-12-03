@@ -11,29 +11,7 @@ import { OmpHarness } from "../../src/harness/omp/harness.js";
 import { OmpRpc } from "../../src/harness/omp/rpc.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createAcpxStub } from "./acpx-stub.js";
-
-const BWRAP = Bun.which("bwrap");
-
-/** Base bwrap profile read-only at `/` with no writable binds yet. */
-function bwrapBase(extraArgs: readonly string[] = []): SandboxCommand {
-  if (!BWRAP) throw new Error("bwrap is not installed");
-  return {
-    binary: BWRAP,
-    args: [
-      "--ro-bind",
-      "/",
-      "/",
-      "--dev",
-      "/dev",
-      "--proc",
-      "/proc",
-      "--unshare-all",
-      "--share-net",
-      "--die-with-parent",
-      ...extraArgs,
-    ],
-  };
-}
+import { BWRAP, bwrapBase, recordingWrapper } from "./sandbox-helpers.js";
 
 /** A bwrap profile with explicit writable binds. */
 function bwrapProfile(writable: readonly string[]): SandboxCommand {
@@ -67,18 +45,6 @@ async function withScopedTmp<T>(
       else process.env[key] = prev[key];
     }
   }
-}
-
-/** A wrapper that records each invocation's argv and hands over to bwrap. */
-function recordingWrapper(dir: string, log: string): string {
-  if (!BWRAP) throw new Error("bwrap is not installed");
-  const file = path.join(dir, "factory-sandbox");
-  fs.writeFileSync(
-    file,
-    `#!/bin/sh\nprintf '%s\\n' "$*" >> ${JSON.stringify(log)}\nexec ${JSON.stringify(BWRAP)} "$@"\n`,
-    { mode: 0o755 },
-  );
-  return file;
 }
 
 /** Writes `inside` under the bound dir and `outside` under an unbound one. */

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { dispatch, type CliDeps } from "../../src/cli/dispatch.js";
 import {
   loadConfigs,
   resolveArtifactRoot,
@@ -17,29 +16,7 @@ import {
   setupFlowRepo,
 } from "../kernel/s2-helpers.js";
 import { usageCosting } from "../helpers/usage.js";
-
-async function run(
-  args: string[],
-  deps: CliDeps = {},
-): Promise<{ code: number; out: string; err: string }> {
-  const logs: string[] = [];
-  const errors: string[] = [];
-  const originalLog = console.log;
-  const originalError = console.error;
-  console.log = (...parts: unknown[]) => {
-    logs.push(parts.map(String).join(" "));
-  };
-  console.error = (...parts: unknown[]) => {
-    errors.push(parts.map(String).join(" "));
-  };
-  try {
-    const code = await dispatch(args, deps);
-    return { code, out: logs.join("\n"), err: errors.join("\n") };
-  } finally {
-    console.log = originalLog;
-    console.error = originalError;
-  }
-}
+import { runDispatch as run } from "./capture-helpers.js";
 
 /** One store per goal, from the repo config; used to seed records. */
 function storeFor(repoDir: string, goal: string) {

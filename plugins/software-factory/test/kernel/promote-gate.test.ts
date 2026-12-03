@@ -3,13 +3,8 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
-import yaml from "yaml";
-import {
-  PIN_GATE_FILE,
-  pinGateSchema,
-  pinRefusal,
-} from "../../src/kernel/preflight/pin.js";
-import type { PinGate } from "../../src/kernel/preflight/types.js";
+import { PIN_GATE_FILE, pinRefusal } from "../../src/kernel/preflight/pin.js";
+import { gateAt } from "../helpers/pin-gate.js";
 import { treeFile } from "../helpers/run-configs.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 
@@ -123,12 +118,6 @@ function promote(
     stdout: result.stdout,
     stderr: result.stderr,
   };
-}
-
-function gateAt(build: string): PinGate {
-  return pinGateSchema.parse(
-    yaml.parse(fs.readFileSync(path.join(build, PIN_GATE_FILE), "utf8")),
-  );
 }
 
 describe.skipIf(PROMOTE === undefined)("promote records its gate", () => {

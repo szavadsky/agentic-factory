@@ -1,13 +1,1 @@
-[
-  "code lint: duplicated helper \"bwrapBase\" in test/harness/sandbox-e2e.test.ts and test/harness/sandbox.test.ts (same body)",
-  "code lint: duplicated helper \"captured\" in test/cli/run-factory-skill.test.ts and test/cli/self-improve-saga.test.ts (same body)",
-  "code lint: duplicated helper \"captured\" in test/cli/run-factory-skill.test.ts and test/cli/self-improve.test.ts (same body)",
-  "code lint: duplicated helper \"gateAt\" in test/cli/promote.test.ts and test/kernel/promote-gate.test.ts (same body)",
-  "code lint: duplicated helper \"recordingWrapper\" in test/harness/sandbox-e2e.test.ts and test/harness/sandbox.test.ts (same body)",
-  "code lint: duplicated helper \"run\" in test/cli/stats.test.ts and test/cli/status-yaml.test.ts (same body)",
-  "code lint: duplicated helper \"stubTools\" in test/scripts/doc-links.test.ts and test/scripts/plugin-manifest.test.ts (same body)",
-  "code lint: duplicated helper \"waitForPid\" in test/harness/acpx-adapter-harness-3.test.ts and test/harness/omp-timeout.test.ts (same body)",
-  "code lint: duplicated helper \"write\" in test/kernel/schema-validation.test.ts and test/scripts/doc-links.test.ts (same body)",
-  "code lint: duplicated helper \"write\" in test/kernel/schema-validation.test.ts and test/scripts/plugin-manifest.test.ts (same body)",
-  "code lint: duplicated helper \"writeYamlFile\" in test/cli/rotate-list.test.ts and test/cli/rotate-record-helpers.ts (same body)"
-]
+[]

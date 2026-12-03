@@ -15,6 +15,7 @@ import { SLOW_FAST_MODE_STEP } from "../../src/kernel/slow-fast.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { RotationPolicy } from "../../src/kernel/types.js";
 import { withTmp } from "../helpers/validate.js";
+import { writeYamlFile } from "./rotate-record-helpers.js";
 
 async function captureDispatch(
   args: string[],
@@ -34,13 +35,6 @@ async function captureDispatch(
     console.log = originalLog;
     console.error = originalErr;
   }
-}
-
-function writeYamlFile(dir: string, rel: string, data: unknown): string {
-  const file = path.join(dir, rel);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, yaml.stringify(data), "utf8");
-  return file;
 }
 
 function fakePolicy(): RotationPolicy {
