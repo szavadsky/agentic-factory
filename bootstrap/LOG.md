@@ -1266,3 +1266,9 @@ Landing: DONE journal only (no code delta since i5). Bootstrap route (feature br
 Run: pin 597933adbdf3, self-parallel.yaml. 2.4h. All 3 plan tasks merged: task-related-intent-slugs, outcome-change-summary, landing-commit-template. Register-row blocker fixed via operator steer (architect rewrote plan.md:7 into a parseable row). 0 pending / 0 parks / 0 debt. Legs (22 agent turns): go-deepseek 7, sonnet 5, hydrogen 4, opus 3, go-muse 2, qwen 1.
 
 Landing: factory/commit-messages (80e08a36) into factory-v3 clean. Gates: 3432 tests 0 fail (476s), typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: commit-messages i4 done-check.
+
+## 2026-12-03 — commit-messages i4: exit 3 (iteration-limit), landed 2, 0 pending / 0 parks
+
+Run: pin 0e054ab22ae6, self-parallel.yaml. 38m. Architect verified all 6 intent slugs delivered at head; fixed the historic s-task path test itself (steer-routing-test-assertion) + intent-slugs-skip-terminal. 0 pending / 0 parks / 1 debt. Legs (10 agent turns): opus 3, go-deepseek 3, hydrogen/go-muse/sonnet/qwen 1.
+
+Landing: factory/commit-messages (9ee594c8) into factory-v3 clean. Gates: 3434 tests 0 fail (486s), typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: commit-messages i5 goal-met check.
