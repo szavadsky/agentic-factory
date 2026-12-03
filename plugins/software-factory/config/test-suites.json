@@ -533,6 +533,7 @@
         "test/kernel/scenario3.test.ts",
         "test/kernel/scenario4.test.ts",
         "test/kernel/scenario7.test.ts",
+        "test/kernel/seam-reap.test.ts",
         "test/kernel/semaphores.test.ts",
         "test/kernel/shakedown.test.ts",
         "test/kernel/shell-gate-evidence.test.ts",

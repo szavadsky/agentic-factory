@@ -362,6 +362,7 @@ class ProcessRun {
       killGroupNow(this.child);
       return;
     }
+    this.options.onBeforeKill?.(pid);
     hostOs().killGroup(pid, "SIGTERM");
     setTimeout(() => {
       const latePid = this.child.pid;

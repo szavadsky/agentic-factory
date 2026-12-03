@@ -4,10 +4,15 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { runProcess } from "../core/proc.js";
+import { type ProcessResult, runProcess } from "../core/proc.js";
+import {
+  captureSeamTree,
+  reapSeamStrays,
+  reapSeamTree,
+  trackSeamGroup,
+} from "../core/seam-processes.js";
 import { errorMessage } from "../core/text.js";
 import { withGateLoad } from "./gate-load.js";
-import { reapStrayGroups, trackGateGroup } from "./gate-processes.js";
 import { GATE_OUTPUT_CAP } from "./gates-normalise.js";
 import type { GateCommandRun } from "./gates-types.js";
 import type { GateConfig } from "./types.js";
@@ -61,6 +66,7 @@ export function runGateCommand(
   gate: GateConfig,
   command: string,
   extraEnv?: Record<string, string>,
+  signal?: AbortSignal,
 ): Promise<GateCommandRun> {
   return withGateLoad(async () => {
     let env: Record<string, string> | undefined;
@@ -80,22 +86,38 @@ export function runGateCommand(
       };
     }
     if (extraEnv) env = { ...env, ...extraEnv };
+    let pgid: number | undefined;
     let release: (() => void) | undefined;
+    let capturedTree: number[] = [];
+    let run: ProcessResult | undefined;
     try {
-      const run = await runProcess({
+      run = await runProcess({
         cmd: command,
         cwd,
         env,
+        signal,
         timeoutSec: gateTimeoutSec(gate),
         maxOutputBytes: GATE_OUTPUT_CAP * 4,
         onSpawn: (pid) => {
-          release = trackGateGroup(cwd, pid);
+          pgid = pid;
+          release = trackSeamGroup(cwd, pid);
+        },
+        onBeforeKill: (pid) => {
+          capturedTree = captureSeamTree(pid);
         },
       });
-      if (run.timedOut) await reapStrayGroups(cwd);
       return run;
     } finally {
+      const abnormal =
+        run === undefined ||
+        run.timedOut ||
+        run.aborted ||
+        run.signal !== undefined;
+      if (abnormal && pgid !== undefined) {
+        await reapSeamTree(pgid, capturedTree);
+      }
       release?.();
+      await reapSeamStrays(cwd);
     }
   });
 }

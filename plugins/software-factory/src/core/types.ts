@@ -66,6 +66,8 @@ export interface RunProcessOptions {
   signal?: AbortSignal;
   /** Receives the child's pid once its process group exists; not on spawn failure. */
   onSpawn?: (pid: number) => void;
+  /** Runs synchronously before timeout/abort signals the child's group. */
+  onBeforeKill?: (pid: number) => void;
   /** Per-spawn sandbox wrapper; absent means unwrapped. */
   sandbox?: SandboxCommand;
 }
