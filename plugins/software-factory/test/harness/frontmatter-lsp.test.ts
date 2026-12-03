@@ -8,6 +8,7 @@ import {
   taskFileDiagnostics,
 } from "../../src/harness/lsp/frontmatter.js";
 import { taskFrontmatterSchema } from "../../src/kernel/tasks.js";
+import { FrameReader, sendFrame as send } from "../helpers/lsp-frames.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 const VALID = `---
@@ -200,87 +201,6 @@ interface Message {
   };
 }
 
-/** First-frame budget: the spawned server boots Bun and the kernel parser before it answers `initialize`. */
-const BOOT_TIMEOUT_MS = 30_000;
-/** Steady-state budget: the booted server answers from memory. */
-const FRAME_TIMEOUT_MS = 5_000;
-
-/** Reads Content-Length LSP frames from a stream, one at a time. */
-class FrameReader {
-  private buffer = Buffer.alloc(0);
-  private queued: Message[] = [];
-  private readonly reader: ReadableStreamDefaultReader<Uint8Array>;
-  /** Whether the server has answered: boot ends with the first frame. */
-  private booted = false;
-  /** The boot ends here even if the server never answers. */
-  private readonly bootDeadline: number;
-
-  constructor(stream: ReadableStream<Uint8Array>) {
-    this.reader =
-      stream.getReader() as unknown as ReadableStreamDefaultReader<Uint8Array>;
-    this.bootDeadline = Date.now() + BOOT_TIMEOUT_MS;
-  }
-
-  async next(): Promise<Message> {
-    for (;;) {
-      const queued = this.queued.shift();
-      if (queued) {
-        this.booted = true;
-        return queued;
-      }
-      // The first frame waits on the boot budget; later frames on the
-      // steady-state budget, since the booted server answers from memory.
-      const booting = !this.booted;
-      const timeoutMs = booting
-        ? this.bootDeadline - Date.now()
-        : FRAME_TIMEOUT_MS;
-      const message = booting
-        ? "timed out waiting for LSP server boot"
-        : "timed out waiting for LSP frame";
-      if (timeoutMs <= 0) throw new Error(message);
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const read = this.reader.read();
-      const timeout = new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(message)), timeoutMs);
-      });
-      let result: Awaited<typeof read>;
-      try {
-        result = await Promise.race([read, timeout]);
-      } finally {
-        if (timer) clearTimeout(timer);
-      }
-      if (result.done) throw new Error("LSP server closed the stream");
-      this.buffer = Buffer.concat([this.buffer, Buffer.from(result.value)]);
-      this.pump();
-    }
-  }
-
-  private pump(): void {
-    for (;;) {
-      const headerEnd = this.buffer.indexOf("\r\n\r\n");
-      if (headerEnd < 0) return;
-      const header = this.buffer.subarray(0, headerEnd).toString("ascii");
-      const length = Number(/Content-Length:\s*(\d+)/i.exec(header)?.[1]);
-      const bodyStart = headerEnd + 4;
-      if (this.buffer.length < bodyStart + length) return;
-      const body = this.buffer
-        .subarray(bodyStart, bodyStart + length)
-        .toString("utf8");
-      this.buffer = this.buffer.subarray(bodyStart + length);
-      this.queued.push(JSON.parse(body) as Message);
-    }
-  }
-}
-
-function send(
-  proc: Bun.Subprocess<"pipe", "pipe", "pipe">,
-  message: object,
-): void {
-  const body = JSON.stringify({ jsonrpc: "2.0", ...message });
-  proc.stdin.write(`Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`);
-  proc.stdin.flush();
-}
-
 const SCRIPT = path.join(
   import.meta.dir,
   "..",
@@ -320,7 +240,7 @@ async function answersInitializePublishesPart1(
   proc: Subprocess<"pipe", "pipe", "pipe">,
   dir: string,
 ) {
-  const frames = new FrameReader(proc.stdout);
+  const frames = new FrameReader<Message>(proc.stdout);
   send(proc, { id: 1, method: "initialize", params: {} });
   const initialized = await frames.next();
   expect(initialized.id).toBe(1);
