@@ -1,6 +1,6 @@
 import {
-  GateReportError,
   makeFinding,
+  parseReport,
   type Finding,
   type FindingSeverity,
 } from "./findings.js";
@@ -19,15 +19,11 @@ function lineFrom(value: string | undefined): number | undefined {
 }
 
 function compilePattern(pattern: string, label: string): RegExp {
-  try {
-    return new RegExp(pattern);
-  } catch (error) {
-    throw new GateReportError(
-      `${label} ${JSON.stringify(pattern)} is invalid: ${
-        error instanceof Error ? error.message : String(error)
-      }`,
-    );
-  }
+  return parseReport(
+    pattern,
+    `${label} ${JSON.stringify(pattern)} is invalid`,
+    (p) => new RegExp(p),
+  );
 }
 
 function regexFinding(

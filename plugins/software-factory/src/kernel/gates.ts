@@ -3,6 +3,7 @@ import type { Finding } from "../core/checks/findings.js";
 import type { CheckAttribution, CheckResult } from "../core/checks/types.js";
 import { fingerprintText } from "../core/fingerprint.js";
 import type { ProcessResult } from "../core/proc.js";
+import { errorMessage } from "../core/text.js";
 import { AcquireAborted, type Semaphores } from "../core/semaphores.js";
 import {
   GATE_TIMEOUT_SEC,
@@ -166,7 +167,7 @@ function readFlakes(flakePath: string | undefined): {
   } catch (error) {
     return {
       flaky: [],
-      error: error instanceof Error ? error.message : String(error),
+      error: errorMessage(error),
     };
   }
 }
@@ -227,7 +228,7 @@ async function runGateUnheld(
       testRuntimes = normalised.testRuntimes;
       testRunConditions = normalised.testRunConditions;
     } catch (error) {
-      reportError = error instanceof Error ? error.message : String(error);
+      reportError = errorMessage(error);
     }
   }
   const ok = gatePassed(res, findings, reportError, reports.testReport);

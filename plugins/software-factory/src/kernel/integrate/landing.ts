@@ -4,6 +4,7 @@ import path from "node:path";
 import { commitAll, isAncestor } from "../../core/git/commit.js";
 import { git } from "../../core/git/exec.js";
 import { unmergedFiles } from "../../core/git/merge.js";
+import { errorMessage } from "../../core/text.js";
 import { makeCause } from "../cause.js";
 import { bySeq } from "../record.js";
 import type {
@@ -24,7 +25,6 @@ import {
   taskBranchName,
 } from "../worktree.js";
 import {
-  causeOf,
   failMerge,
   IntegrationMovedError,
   recordMerge,
@@ -132,7 +132,7 @@ async function squashRepo(
       task,
       iteration,
       round,
-      makeCause("merge-failed", repoDetail(runtime, paths, causeOf(err))),
+      makeCause("merge-failed", repoDetail(runtime, paths, errorMessage(err))),
     );
     return undefined;
   }

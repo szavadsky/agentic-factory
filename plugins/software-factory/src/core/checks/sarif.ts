@@ -4,6 +4,7 @@ import sarifSchema from "../../../schemas/sarif-2.1.0.json";
 import {
   GateReportError,
   makeFinding,
+  parseReport,
   type Finding,
   type FindingSeverity,
 } from "./findings.js";
@@ -16,14 +17,11 @@ const validateSarif = new AjvDraft04({
 
 /** Reads one SARIF 2.1.0 log, rejecting anything the OASIS schema rejects. */
 export function parseSarifLog(text: string): Log {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(text);
-  } catch (error) {
-    throw new GateReportError(
-      `SARIF report is not JSON: ${error instanceof Error ? error.message : String(error)}`,
-    );
-  }
+  const raw = parseReport(
+    text,
+    "SARIF report is not JSON",
+    (t) => JSON.parse(t) as unknown,
+  );
   if (!validateSarif(raw)) {
     const detail = validateSarif.errors
       ?.map((error) => `${error.instancePath || "/"} ${error.message}`)

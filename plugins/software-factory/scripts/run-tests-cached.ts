@@ -15,6 +15,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { parseJunit } from "../src/core/checks/junit.js";
+import { errorMessage } from "../src/core/text.js";
 import { parseGateRunConditions } from "../src/kernel/run-conditions.js";
 import type {
   GateRunConditions,
@@ -181,9 +182,7 @@ if (declaredConditions) {
       );
       workers = recorded.workers;
     } catch (error) {
-      fail(
-        `run conditions unreadable: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      fail(`run conditions unreadable: ${errorMessage(error)}`);
     }
   }
   const target = path.resolve(declaredConditions);
@@ -202,7 +201,7 @@ if (fs.existsSync(junit)) {
     files = reportedFileCount(fs.readFileSync(junit, "utf8"));
   } catch (error) {
     console.error(
-      `tests gate: cannot read ${junitRel}: ${error instanceof Error ? error.message : String(error)}`,
+      `tests gate: cannot read ${junitRel}: ${errorMessage(error)}`,
     );
   }
   if (files !== undefined && files !== suite.files.length) {

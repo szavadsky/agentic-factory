@@ -1,4 +1,5 @@
 import { fingerprintText } from "../fingerprint.js";
+import { errorMessage } from "../text.js";
 import type { Finding, FindingSeverity } from "./types.js";
 
 export type { Finding, FindingSeverity } from "./types.js";
@@ -6,6 +7,51 @@ export type { Finding, FindingSeverity } from "./types.js";
 /** A declared report exists but cannot be read as the format it claims. */
 export class GateReportError extends Error {
   override name = "GateReportError";
+}
+
+/**
+ * Run `parse(text)`, normalising any failure into a `GateReportError`. A
+ * `GateReportError` thrown by `parse` passes through unchanged; every other
+ * failure (synchronous throw or asynchronous rejection) becomes
+ * `GateReportError(\`${label}: ${errorMessage(error)}\`)`. When `parse` returns a
+ * promise, the returned promise chains the same wrapping onto its rejection.
+ */
+export function parseReport<T>(
+  text: string,
+  label: string,
+  parse: (text: string) => T,
+): T;
+export function parseReport<T>(
+  text: string,
+  label: string,
+  parse: (text: string) => Promise<T>,
+): Promise<T>;
+export function parseReport<T>(
+  text: string,
+  label: string,
+  parse: (text: string) => T | Promise<T>,
+): T | Promise<T> {
+  let result: T | Promise<T>;
+  try {
+    result = parse(text);
+  } catch (error) {
+    if (error instanceof GateReportError) {
+      throw error;
+    }
+    throw new GateReportError(`${label}: ${errorMessage(error)}`);
+  }
+  if (result && typeof (result as { then?: unknown }).then === "function") {
+    return (result as Promise<T>).then(
+      (value) => value,
+      (error) => {
+        if (error instanceof GateReportError) {
+          throw error;
+        }
+        throw new GateReportError(`${label}: ${errorMessage(error)}`);
+      },
+    );
+  }
+  return result;
 }
 
 /**

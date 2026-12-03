@@ -34,6 +34,7 @@ import {
   parseJunit,
   type ParsedJunit,
 } from "../src/core/checks/junit.js";
+import { errorMessage } from "../src/core/text.js";
 import { hostOs } from "../src/core/os/index.js";
 import { GATE_CPUS_ENV } from "../src/kernel/gates-cpus.js";
 import type { GateRunConditions } from "../src/kernel/run-conditions-types.js";
@@ -94,7 +95,7 @@ function readJunitReport(): ParsedJunit | undefined {
     return parseJunit(fs.readFileSync(junitPath, "utf8"));
   } catch (error) {
     console.error(
-      `tests gate: cannot read ${junitPath}: ${error instanceof Error ? error.message : String(error)}`,
+      `tests gate: cannot read ${junitPath}: ${errorMessage(error)}`,
     );
     return undefined;
   }
@@ -309,7 +310,7 @@ try {
             );
           } catch (error) {
             console.error(
-              `tests gate: cannot read ${retryJunitPath}: ${error instanceof Error ? error.message : String(error)}`,
+              `tests gate: cannot read ${retryJunitPath}: ${errorMessage(error)}`,
             );
           }
           // A green retry must not drop the sweep's other tests; a still-red
