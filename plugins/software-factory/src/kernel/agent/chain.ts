@@ -230,7 +230,7 @@ async function runChainTier(
         : {},
     );
   } finally {
-    await reapSeamStrays(spec.cwd);
+    await reapSeamStrays();
   }
 }
 

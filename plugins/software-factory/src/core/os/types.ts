@@ -10,6 +10,8 @@ export interface OsProcess {
   ppid: number;
   pgid: number;
   cwd?: string;
+  /** The `FACTORY_SEAM` value in its environment; absent when unmarked or unreadable. */
+  seam?: string;
 }
 
 /**

@@ -124,9 +124,11 @@ The semaphore and the CPU budget **scope ends at kernel gates**:
 | C3 | Strays are reaped after a gate only on timeout; a normal-exit gate leaves children behind | `seam-reap-rule` (M2; reqs `ProcessSeamCleanup`) | One stray rule at every process seam, applied after *every* gate run: unread re-grouped descendants reaped, concurrent live seams protected by ancestry |
 | C4 | Nothing reaps after a harness turn; turn leftovers accumulate in the worktree across turns | `turn-seam-reap` (M2; reqs `ProcessSeamCleanup`) | Same reaping hooked at the harness-process layer for every turn kind, before any settle containment check |
 | C5 | A killed/crashed launch leaves its process groups running; the stale-lock takeover closes records but kills nothing | `launch-ledger-reap` (M2; reqs `ProcessSeamCleanup`, `AntizombiePrevention`, `MultiOS`) | Per-launch ledger of `{pgid, startTime}` groups; next launch reaps matching live entries (pid + start time, reused pids untouched), then a `reapSeamStrays` backstop over this goal's own dirs |
+| C6 | Seam membership by worktree/cwd misses strays that `cd` or `setsid` away | `seam-env-identity` (M4) | Every gate and harness-turn child starts with `FACTORY_SEAM=<launchId>:<seamId>` (`src/core/seam-marker.ts`), inherited by descendants wherever they go; reaping matches on the marker. **Bound: the marker rides the environment, so a process that scrubs it (`env -i`, or any exec with a cleared env) escapes the marker and is never a reap target** (`src/core/seam-processes.ts`) |
+| C7 | Raw `bun test` (no `scripts/run-tests.ts`) bypassed host test slots, so C1 still held for agent-typed runs | `raw-run-admission` (M4) | The test preload (`test/setup/clean-env.ts`) acquires a host test slot for a raw `bun test`, workers of one invocation sharing one claim (`shareClaim`); runs under `scripts/run-tests.ts` (`FACTORY_TEST_SLOT_RUNNER`) or inside a held slot (`FACTORY_TEST_SLOT_HELD`) skip admission |
 
 This report is M1 (`incident-report`, noqa); the measures above are
-M2–M3 and land independently. `launch-ledger-reap`'s
+M2–M4 and land independently. `launch-ledger-reap`'s
 `processStartTime` is also built on by `host-test-slots` for stale-slot
 detection.
 

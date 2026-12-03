@@ -85,6 +85,10 @@ export function seedRepo(): TmpRepo {
     fs.readFileSync(path.join(PACKAGE_ROOT, "src/core/env.ts"), "utf8"),
   );
   repo.writeFile(
+    "plugins/software-factory/src/core/seam-marker.ts",
+    fs.readFileSync(path.join(PACKAGE_ROOT, "src/core/seam-marker.ts"), "utf8"),
+  );
+  repo.writeFile(
     "plugins/software-factory/src/core/json.ts",
     fs.readFileSync(path.join(PACKAGE_ROOT, "src/core/json.ts"), "utf8"),
   );

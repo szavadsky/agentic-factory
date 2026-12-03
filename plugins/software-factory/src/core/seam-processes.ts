@@ -1,16 +1,17 @@
 /**
  * Process-seam registry and stray reaper. A seam (gate or harness turn) runs
- * detached in its own process group inside a directory; when a seam ends, any
- * surviving groups under that directory with no live tracked ancestor along
- * their `ppid` chain are reaped. The factory's own process group is never a
- * target.
+ * detached in its own process group; every process it starts inherits the
+ * `FACTORY_SEAM=<launchId>:<seamId>` marker, so a seam's members are found by
+ * marker wherever they `cd` or `setsid` to. Unmarked processes — the factory's
+ * own helpers, or children that scrubbed their env — are never targets, and
+ * neither is the factory's own process group.
  */
 
-import fs from "node:fs";
 import path from "node:path";
 import { canonicalPath } from "./fs.js";
 import { hostOs } from "./os/index.js";
 import type { OsProcess } from "./os/types.js";
+import { currentLaunchId, parseSeamMarker } from "./seam-marker.js";
 
 /** Grace between SIGTERM and SIGKILL on a reaped group. */
 const REAP_GRACE_MS = 200;
@@ -21,6 +22,7 @@ const REAP_POLL_MS = 20;
 interface SeamEntry {
   dir: string;
   pgid: number;
+  seamId: string;
 }
 
 /** Live tracked seam groups; each entry is uniquely identified by reference. */
@@ -36,36 +38,21 @@ function dirKey(dir: string): string {
 }
 
 /**
- * Registers a live seam's process group under `dir`. Returns an idempotent
- * release callback that removes this registration when the seam ends.
+ * Registers a live seam's process group under `dir`; `seamId` is the id its
+ * children's marker carries. Returns an idempotent release callback that
+ * removes this registration when the seam ends.
  */
-export function trackSeamGroup(dir: string, pgid: number): () => void {
+export function trackSeamGroup(
+  dir: string,
+  pgid: number,
+  seamId: string,
+): () => void {
   if (pgid <= 1) return () => {};
-  const entry: SeamEntry = { dir: dirKey(dir), pgid };
+  const entry: SeamEntry = { dir: dirKey(dir), pgid, seamId };
   activeSeams.add(entry);
   return () => {
     activeSeams.delete(entry);
   };
-}
-
-/** True when `cwd` is `root` or below it. */
-function below(cwd: string, root: string): boolean {
-  if (cwd === root) return true;
-  const prefix = root.endsWith(path.sep) ? root : `${root}${path.sep}`;
-  return cwd.startsWith(prefix);
-}
-
-/** Resolves the path and realpath roots to match against process cwds. */
-function worktreeRoots(dir: string): string[] {
-  const absolute = path.resolve(dir);
-  const roots = [absolute];
-  try {
-    const real = fs.realpathSync(absolute);
-    if (real !== absolute) roots.push(real);
-  } catch {
-    // The directory is already gone; only the resolved path can match.
-  }
-  return roots;
 }
 
 /** All currently tracked process group IDs across all live seams. */
@@ -75,62 +62,42 @@ function liveTrackedPgids(): Set<number> {
   return pgids;
 }
 
-/**
- * True when `entry` or any ancestor along its `ppid` chain belongs to a live
- * tracked seam group.
- */
-function hasLiveTrackedAncestor(
-  entry: OsProcess,
-  byPid: ReadonlyMap<number, OsProcess>,
-  trackedPgids: ReadonlySet<number>,
-): boolean {
-  const visited = new Set<number>();
-  let cursor: OsProcess | undefined = entry;
-  while (cursor !== undefined) {
-    if (trackedPgids.has(cursor.pgid)) return true;
-    if (visited.has(cursor.pid)) return false;
-    visited.add(cursor.pid);
-    if (cursor.pid === process.pid || cursor.ppid <= 1) return false;
-    cursor = byPid.get(cursor.ppid);
-  }
-  return false;
+/** Seam ids of all live tracked seams. */
+function liveSeamIds(): Set<string> {
+  const ids = new Set<string>();
+  for (const entry of activeSeams) ids.add(entry.seamId);
+  return ids;
 }
 
 /**
- * Groups with a live process whose cwd is under `dir` and no live tracked
- * ancestor along any member's `ppid` chain. The factory's own group is never
- * targeted.
+ * Groups with a member marked for `launchId` whose seam id `pick` accepts.
+ * The factory's own group is never targeted.
  */
-function strayGroupsUnder(
-  dir: string,
+function markedGroups(
   processes: readonly OsProcess[],
+  launchId: string,
+  pick: (seamId: string) => boolean,
 ): Set<number> {
-  const roots = worktreeRoots(dir);
-  const tracked = liveTrackedPgids();
-  const byPid = new Map<number, OsProcess>();
-  for (const proc of processes) byPid.set(proc.pid, proc);
-
-  const ownPgid = byPid.get(process.pid)?.pgid;
-  const exempt = new Set<number>(tracked);
-  if (ownPgid !== undefined) exempt.add(ownPgid);
-
-  for (const proc of processes) {
-    if (proc.pid === process.pid) continue;
-    if (hasLiveTrackedAncestor(proc, byPid, tracked)) {
-      exempt.add(proc.pgid);
-    }
-  }
-
+  const ownPgid = processes.find((proc) => proc.pid === process.pid)?.pgid;
   const targets = new Set<number>();
   for (const proc of processes) {
-    if (proc.pid === process.pid) continue;
-    if (proc.pgid <= 1 || exempt.has(proc.pgid)) continue;
-    const cwd = proc.cwd;
-    if (cwd !== undefined && roots.some((root) => below(cwd, root))) {
-      targets.add(proc.pgid);
-    }
+    if (proc.pid === process.pid || proc.seam === undefined) continue;
+    if (proc.pgid <= 1 || proc.pgid === ownPgid) continue;
+    const marker = parseSeamMarker(proc.seam);
+    if (marker?.launchId !== launchId || !pick(marker.seamId)) continue;
+    targets.add(proc.pgid);
   }
   return targets;
+}
+
+/** Groups of this launch's marked processes whose seam is no longer live. */
+function strayGroups(processes: readonly OsProcess[]): Set<number> {
+  const live = liveSeamIds();
+  return markedGroups(
+    processes,
+    currentLaunchId(),
+    (seamId) => !live.has(seamId),
+  );
 }
 
 /** Indexes processes by pid and by parent pid. */
@@ -223,12 +190,33 @@ async function terminateGroups(groups: Iterable<number>): Promise<void> {
 }
 
 /**
- * Kills every group with a member whose cwd is under `dir` and no live
- * tracked ancestor along the `ppid` chain. The factory's own group is never a
- * target.
+ * Kills every group with a member carrying a marker of this launch whose seam
+ * is no longer live. A live seam's members, unmarked helpers and the
+ * factory's own group are never targets.
  */
-export async function reapSeamStrays(dir: string): Promise<void> {
-  const groups = strayGroupsUnder(dir, hostOs().processes());
+export async function reapSeamStrays(): Promise<void> {
+  await terminateGroups(strayGroups(hostOs().processes()));
+}
+
+/**
+ * Kills every group with a member carrying `seamId`'s marker of this launch,
+ * wherever its cwd is.
+ */
+export async function reapSeam(seamId: string): Promise<void> {
+  const groups = markedGroups(
+    hostOs().processes(),
+    currentLaunchId(),
+    (id) => id === seamId,
+  );
+  await terminateGroups(groups);
+}
+
+/**
+ * Kills every group with a member marked with `launchId`, any seam. A takeover
+ * calls this with the dead launch's id.
+ */
+export async function reapLaunchProcesses(launchId: string): Promise<void> {
+  const groups = markedGroups(hostOs().processes(), launchId, () => true);
   await terminateGroups(groups);
 }
 
@@ -270,10 +258,10 @@ export async function reapSeamTree(
 }
 
 /**
- * Kills every process group working inside `dir`: the groups registered under
- * `dir` (and their descendant trees), plus any remaining stray groups under
- * `dir`. Removal calls this before deleting the directory; the factory's own
- * group is never a target.
+ * Kills every process group of the seams registered under `dir` (and their
+ * descendant trees), plus any other marked stray of this launch. Removal calls
+ * this before deleting the directory; the factory's own group is never a
+ * target.
  */
 export async function reapGateProcesses(dir: string): Promise<void> {
   const key = dirKey(dir);
@@ -284,14 +272,11 @@ export async function reapGateProcesses(dir: string): Promise<void> {
   for (const entry of removed) activeSeams.delete(entry);
 
   const processes = hostOs().processes();
-  const groups = new Set<number>();
+  const groups = strayGroups(processes);
   for (const entry of removed) {
     for (const group of treeGroupsFor(entry.pgid, processes)) {
       groups.add(group);
     }
-  }
-  for (const group of strayGroupsUnder(dir, processes)) {
-    groups.add(group);
   }
   await terminateGroups(groups);
 }

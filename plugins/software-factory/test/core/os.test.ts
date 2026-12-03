@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
+import nodeOs from "node:os";
 import path from "node:path";
 import { darwinOs } from "../../src/core/os/darwin.js";
 import { createOs } from "../../src/core/os/index.js";
@@ -75,6 +76,26 @@ describe("Linux OS driver", () => {
       { pid: 42, ppid: 7, pgid: 42, cwd: "/work/wt" },
       { pid: 77, ppid: 1, pgid: 77, cwd: "/elsewhere" },
       { pid: 99, ppid: 7, pgid: 99 },
+    ]);
+  });
+
+  it("reads the seam marker from /proc environ and leaves unreadable or unmarked processes bare", () => {
+    const base = linuxWithProc();
+    const processes = linuxOs({
+      ...base,
+      readText: (file) => {
+        if (file === "/proc/42/environ")
+          return "PATH=/bin\0FACTORY_SEAM=L1:S1\0";
+        if (file === "/proc/77/environ") return "PATH=/bin\0";
+        if (file.endsWith("/environ")) throw errno("EACCES");
+        return base.readText(file);
+      },
+    }).processes();
+    expect(processes.map((proc) => proc.seam)).toEqual([
+      undefined,
+      "L1:S1",
+      undefined,
+      undefined,
     ]);
   });
 
@@ -193,6 +214,30 @@ describe("macOS OS driver", () => {
     expect(calls).toEqual([
       ["/bin/ps", "-axo", "pid=,ppid=,pgid="],
       ["/usr/sbin/lsof", "-a", "-d", "cwd", "-Fpn"],
+      ["/bin/ps", "eww", "-ax", "-o", "pid=,command="],
+    ]);
+  });
+
+  it("reads each pid's seam marker from the ps eww environment tail", () => {
+    const os = darwinOs(
+      primitives({
+        exec: (executable, args) => {
+          if (executable === "/usr/sbin/lsof") return "";
+          if (args[0] === "eww") {
+            return [
+              "  42 /bin/sleep 30 HOME=/Users/x FACTORY_SEAM=L1:S1 PATH=/bin",
+              "  77 /bin/sleep 30 HOME=/Users/x PATH=/bin",
+              "  99 /bin/echo NOT_FACTORY_SEAM=L2:S2",
+            ].join("\n");
+          }
+          return PS_TABLE;
+        },
+      }),
+    );
+    expect(os.processes()).toEqual([
+      { pid: 42, ppid: 7, pgid: 42, seam: "L1:S1" },
+      { pid: 77, ppid: 1, pgid: 1 },
+      { pid: 99, ppid: 1, pgid: 99 },
     ]);
   });
 
@@ -282,7 +327,12 @@ describe("lowerPriority", () => {
         console.log(fields[16]);
       `;
       const result = Bun.spawnSync([process.execPath, "-e", script]);
-      expect(result.stdout.toString().trim()).toBe("5");
+      // An unprivileged process cannot lower its nice, so the child reads the
+      // higher of the parent's current nice and the requested one.
+      const parentNice = nodeOs.getPriority();
+      expect(result.stdout.toString().trim()).toBe(
+        String(Math.max(parentNice, 5)),
+      );
     },
   );
 });

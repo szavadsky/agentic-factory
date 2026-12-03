@@ -25,6 +25,11 @@ export function trackHarnessTimeouts(
   let sawTimeout = false;
   let pending = 0;
   const orphans = new Set<Promise<TurnResult>>();
+  // One shared settle-grace deadline per orphan: `turnWithTimeout` starts
+  // the grace when the wall bound or a caller abort fires the request
+  // signal, so a later `waitSettled` resumes that same deadline instead of
+  // waiting a second grace on the already-waited orphan.
+  const graceDeadlines = new Map<Promise<TurnResult>, number>();
   const wrap = (inner: Harness): Harness => ({
     id: inner.id,
     caps: (model) => inner.caps(model),
@@ -33,18 +38,22 @@ export function trackHarnessTimeouts(
       const start = Date.now();
       pending += 1;
       let tracked: Promise<TurnResult>;
+      let onAbort: (() => void) | undefined;
+      const settleOne = (): void => {
+        pending -= 1;
+        orphans.delete(tracked);
+        graceDeadlines.delete(tracked);
+        if (onAbort) req.signal?.removeEventListener("abort", onAbort);
+        if (wallMs > 0 && Date.now() - start >= wallMs) sawTimeout = true;
+      };
       try {
         tracked = inner.turn(req).then(
           (result) => {
-            pending -= 1;
-            orphans.delete(tracked);
-            if (wallMs > 0 && Date.now() - start >= wallMs) sawTimeout = true;
+            settleOne();
             return result;
           },
           (err: unknown) => {
-            pending -= 1;
-            orphans.delete(tracked);
-            if (wallMs > 0 && Date.now() - start >= wallMs) sawTimeout = true;
+            settleOne();
             throw err;
           },
         );
@@ -53,6 +62,14 @@ export function trackHarnessTimeouts(
         throw err;
       }
       orphans.add(tracked);
+      const signal = req.signal;
+      if (signal) {
+        onAbort = (): void => {
+          graceDeadlines.set(tracked, Date.now() + graceMs);
+        };
+        if (signal.aborted) onAbort();
+        else signal.addEventListener("abort", onAbort, { once: true });
+      }
       return tracked;
     },
     ...(inner.compact ? { compact: (ref) => inner.compact!(ref) } : {}),
@@ -63,11 +80,23 @@ export function trackHarnessTimeouts(
     waitSettled: async () => {
       const pendingTurns = [...orphans];
       if (pendingTurns.length === 0) return;
+      // Orphans whose grace already ran out are abandoned without a second
+      // wait; orphans with no signal keep the full grace from this call.
+      const now = Date.now();
+      const remainingMs = Math.max(
+        0,
+        Math.max(
+          ...pendingTurns.map(
+            (orphan) => graceDeadlines.get(orphan) ?? now + graceMs,
+          ),
+        ) - now,
+      );
+      if (remainingMs <= 0) return;
       const loser = new AbortController();
       try {
         await Promise.race([
           Promise.allSettled(pendingTurns),
-          sleep(graceMs, { signal: loser.signal }),
+          sleep(remainingMs, { signal: loser.signal }),
         ]);
       } finally {
         loser.abort();

@@ -1,5 +1,6 @@
 /** The Linux driver: the process table is the `/proc` filesystem. */
 
+import { SEAM_ENV } from "../seam-marker.js";
 import { pathApi, priorityApi, signalApi } from "./shared.js";
 import type { Os, OsPrimitives, OsProcess } from "./types.js";
 
@@ -34,6 +35,23 @@ function processCwd(primitives: OsPrimitives, pid: number): string | undefined {
   }
 }
 
+/** The seam marker in a process's environment; same-user only. */
+function processSeam(
+  primitives: OsPrimitives,
+  pid: number,
+): string | undefined {
+  try {
+    const prefix = `${SEAM_ENV}=`;
+    const entry = primitives
+      .readText(`/proc/${pid}/environ`)
+      .split("\0")
+      .find((item) => item.startsWith(prefix));
+    return entry === undefined ? undefined : entry.slice(prefix.length);
+  } catch {
+    return undefined;
+  }
+}
+
 /** Every process the kernel exposes, with its cwd when that link is readable. */
 function linuxProcessTable(primitives: OsPrimitives): OsProcess[] {
   let entries: string[];
@@ -57,6 +75,8 @@ function linuxProcessTable(primitives: OsPrimitives): OsProcess[] {
     const process: OsProcess = { pid, ppid: fields.ppid, pgid: fields.pgid };
     const cwd = processCwd(primitives, pid);
     if (cwd !== undefined) process.cwd = cwd;
+    const seam = processSeam(primitives, pid);
+    if (seam !== undefined) process.seam = seam;
     processes.push(process);
   }
   return processes;
