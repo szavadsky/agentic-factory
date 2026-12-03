@@ -20,21 +20,11 @@ import {
 } from "./s2-helpers.js";
 import {
   cleanupProbe,
+  gateLines as lines,
   makeProbe,
   type Probe,
 } from "./multirepo-landing-helpers.js";
 import { driveAction } from "./drive-action.js";
-
-function lines(probe: Probe): string[] {
-  try {
-    return fs
-      .readFileSync(probe.count, "utf8")
-      .split("\n")
-      .filter((line) => line.trim() !== "");
-  } catch {
-    return [];
-  }
-}
 
 const quote = (value: string): string => `'${value}'`;
 

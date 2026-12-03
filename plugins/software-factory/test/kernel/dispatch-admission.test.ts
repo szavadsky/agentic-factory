@@ -3,7 +3,6 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   FakeHarness,
-  type FakeTurnHandler,
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
@@ -12,6 +11,7 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
 import { createDrainController } from "../../src/kernel/signals.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
+import { scriptOrderedWork, type WorkTurn } from "./e2e-helpers.js";
 import { task, causeText } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -336,32 +336,6 @@ function registerScriptCrashBudgetPart3(): void {
       cleanupFlowRepo(repo);
     }
   }, 60_000);
-}
-
-type WorkTurn = { slug: string; step: string };
-
-/** Every task turn in start order: implement writes its file, the verdicts accept. */
-function scriptOrderedWork(harness: FakeHarness, turns: WorkTurn[]): void {
-  const handler: FakeTurnHandler = (req, ctx) => {
-    const { slug, step } = fakeTurnIdentity(req);
-    turns.push({ slug: slug!, step: step! });
-    if (step === "implement") {
-      fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
-      ctx.writeOutcome(outcome({ summary: `${slug} implemented` }));
-    } else if (step === "qa") {
-      ctx.writeOutcome(
-        outcome({ summary: `${slug} qa accepted`, qa: { verdict: "accept" } }),
-      );
-    } else {
-      ctx.writeOutcome(
-        outcome({ summary: `${slug} approved`, verdict: "approve" }),
-      );
-    }
-    return fakeTurnResult(req);
-  };
-  for (const step of ["implement", "qa", "review"]) {
-    harness.script(handler, { when: whenTurn({ step }), fallback: true });
-  }
 }
 
 /** One real implement turn behind a task: started work with its own branch. */

@@ -7,7 +7,7 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { executeTaskAction } from "../../src/kernel/flow.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";
 import type { Action } from "../../src/kernel/types.js";
-import { task, causeText } from "./helpers.js";
+import { causeText, followUpFlow, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
@@ -21,36 +21,6 @@ import {
 } from "./s2-helpers.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { scriptFix } from "./e2e-helpers.js";
-
-/** The packaged implement-review flow with per-step follow-up overrides. */
-function followUpFlow(
-  implement?: Record<string, unknown>,
-  review?: Record<string, unknown>,
-): Record<string, unknown> {
-  return {
-    flows: {
-      "implement-review": {
-        steps: [
-          {
-            id: "implement",
-            prompt: "implementer",
-            alias: "implementer",
-            ...(implement ? { followUp: implement } : {}),
-          },
-          {
-            id: "review",
-            prompt: "reviewer",
-            alias: "reviewer",
-            review: true,
-            changeRequests: 2,
-            deliverable: "verdict",
-            ...(review ? { followUp: review } : {}),
-          },
-        ],
-      },
-    },
-  };
-}
 
 const strongAliases = {
   architect: { harness: "fake", model: "fake-architect" },

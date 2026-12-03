@@ -1,6 +1,8 @@
+import { expect } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
+import type { CheckResult } from "../../src/core/checks/types.js";
 import { formatCause, readCause } from "../../src/kernel/cause.js";
 import { derive } from "../../src/kernel/derive.js";
 import type {
@@ -279,4 +281,113 @@ export function runtimeWith(
     store: { goalDir: root },
     configs: { repo: { gates } },
   } as unknown as KernelRuntime;
+}
+
+/** Asserts that `slug` is derived as `merged` against `records`. */
+export async function expectTaskMerged(
+  runtime: KernelRuntime,
+  records: StepRecord[],
+  slug = "task",
+): Promise<void> {
+  const state = derive(
+    await runtime.store.listTasks(),
+    records,
+    runtime.configs.process.flows,
+  );
+  expect(state.tasks[slug]?.status).toBe("merged");
+}
+
+/** A deferred promise and its resolver. */
+export function deferred<T = void>(): {
+  promise: Promise<T>;
+  resolve: (value: T) => void;
+} {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
+
+/** Races `promise` against a timer so a hung test fails with `failure`. */
+export async function within<T>(
+  promise: Promise<T>,
+  ms: number,
+  failure: string,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(failure)), ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The packaged implement-review flow with per-step follow-up overrides. */
+export function followUpFlow(
+  implement?: Record<string, unknown>,
+  review?: Record<string, unknown>,
+): Record<string, unknown> {
+  return {
+    flows: {
+      "implement-review": {
+        steps: [
+          {
+            id: "implement",
+            prompt: "implementer",
+            alias: "implementer",
+            ...(implement ? { followUp: implement } : {}),
+          },
+          {
+            id: "review",
+            prompt: "reviewer",
+            alias: "reviewer",
+            review: true,
+            changeRequests: 2,
+            deliverable: "verdict",
+            ...(review ? { followUp: review } : {}),
+          },
+        ],
+      },
+    },
+  };
+}
+
+/** A runtime stub with only what `promptVars` reads. */
+export function promptVarsRuntime(): KernelRuntime {
+  return {
+    store: {
+      goalDir: "/goal",
+      pathOf: () => "/nonexistent/class.yaml",
+      tasks: { path: (slug: string) => `/tasks/${slug}.md` },
+      records: { checksLog: () => "/logs/checks" },
+    },
+    configs: {
+      repo: { setup: [], gates: [] },
+      process: {
+        taskTypes: {
+          development: {
+            flow: "implement-review",
+            kind: "development",
+            schema: "outcome",
+          },
+        },
+      },
+    },
+  } as unknown as KernelRuntime;
+}
+
+/** A failed checks record stamped at `seq` with `checks`. */
+export function checksRecord(seq: number, checks: CheckResult[]): StepRecord {
+  return script(seq, {
+    step: "checks",
+    ok: false,
+    checks,
+    startedAt: new Date(seq).toISOString(),
+  });
 }

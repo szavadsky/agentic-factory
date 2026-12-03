@@ -16,6 +16,7 @@ import {
 import {
   GateProbe,
   cleanupProbe,
+  flakyCommand,
   makeGateProbe,
   runs,
 } from "./multirepo-landing-helpers.js";
@@ -26,16 +27,6 @@ const quote = (value: string): string => `'${value}'`;
 
 function greenCommand(probe: GateProbe): string {
   return `echo run >> ${quote(probe.count)}`;
-}
-
-/** Red once with a bun-style failure, then green on the same tree. */
-function flakyCommand(probe: GateProbe): string {
-  return (
-    `echo run >> ${quote(probe.count)}; ` +
-    `if [ -f ${quote(probe.marker)} ]; then exit 0; ` +
-    `else touch ${quote(probe.marker)}; ` +
-    `printf 'src/a.test.ts:\\n(fail) suite > flaky test\\n'; exit 1; fi`
-  );
 }
 
 describe("merge-check skip", () => {

@@ -21,7 +21,7 @@ import {
   writePlan as writeLaunchPlan,
   writeTask as writeLaunchTask,
 } from "./e2e-helpers.js";
-import { noBound, task } from "./helpers.js";
+import { deferred, noBound, task, within } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -265,33 +265,6 @@ function relaunchAnswersOneSteerOnce(): void {
 const WATCH_TICK_MS = 20;
 const DEBOUNCE_SECONDS = 0.03;
 
-/** A promise and the setter that settles it. */
-function deferred<T>() {
-  let mark!: (value: T) => void;
-  const promise = new Promise<T>((resolve) => {
-    mark = resolve;
-  });
-  return { promise, mark };
-}
-
-async function within<T>(
-  promise: Promise<T>,
-  ms: number,
-  failure: string,
-): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      promise,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(failure)), ms);
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 /** A plan and one task; an optional live handle lets the watch inject. */
 async function injectedScope(opts: { live?: () => LiveAgents } = {}) {
   const { repo, goal } = setupFlowRepo({
@@ -323,7 +296,7 @@ function injectedSteerIsClaimedOnce(): void {
       steer: async () => {},
       steerSession: async (message) => {
         injected.push(message);
-        injectedOnce.mark(message);
+        injectedOnce.resolve(message);
       },
     };
     const { repo, runtime, harness } = await injectedScope({
@@ -426,7 +399,7 @@ function injectedSteerStaysSeenWithoutRoutes(): void {
       list: async () => [],
       steer: async () => {},
       steerSession: async (message) => {
-        injectedOnce.mark(message);
+        injectedOnce.resolve(message);
       },
     };
     const { repo, runtime, harness } = await injectedScope({

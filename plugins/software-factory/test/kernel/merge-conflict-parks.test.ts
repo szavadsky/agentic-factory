@@ -15,6 +15,7 @@ import type { KernelRuntime } from "../../src/kernel/types.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { cause, task } from "./helpers.js";
+import { landIntegrationChange } from "./merge-conflict-steward-helpers.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
@@ -75,19 +76,6 @@ function gatedRepo(
     process: gatedResolveFlow,
     limits,
     ...(semaphores ? { semaphores } : {}),
-  });
-}
-
-/** Another task's merge lands on the integration head before this task starts. */
-function landIntegrationChange(repo: TmpRepo, checkout: string): void {
-  fs.writeFileSync(
-    path.join(checkout, "conflict.txt"),
-    "integration\n",
-    "utf8",
-  );
-  repo.git(["add", "conflict.txt"], { cwd: checkout });
-  repo.git(["commit", "-m", "concurrent integration change"], {
-    cwd: checkout,
   });
 }
 

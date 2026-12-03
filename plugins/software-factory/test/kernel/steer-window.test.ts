@@ -23,7 +23,7 @@ import {
   writePlan,
   writeTask,
 } from "./e2e-helpers.js";
-import { task } from "./helpers.js";
+import { task, within } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -282,25 +282,6 @@ describe("steer dropped with nothing in flight after the first plan", () => {
  */
 const TICK_MS = 20;
 const DEBOUNCE_SECONDS = 0.03;
-
-/** Resolves the promise, or throws the named failure after `ms`. */
-async function within<T>(
-  promise: Promise<T>,
-  ms: number,
-  failure: string,
-): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      promise,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(failure)), ms);
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
 interface SteerScope {
   repo: ReturnType<typeof setupFlowRepo>["repo"];

@@ -18,6 +18,7 @@ import type { ArtifactStore, State } from "../../src/kernel/types.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { scriptKernelRoleFallbacks } from "./fake-defaults.js";
+import { whenTurn } from "./s2-helpers.js";
 
 export interface E2EGoal {
   repo: TmpRepo;
@@ -406,4 +407,36 @@ export function scriptFix(harness: FakeHarness): void {
     ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
     return fakeTurnResult(req);
   });
+}
+
+export interface WorkTurn {
+  slug: string;
+  step: string;
+}
+
+/** Every task turn in start order: implement writes its file, the verdicts accept. */
+export function scriptOrderedWork(
+  harness: FakeHarness,
+  turns: WorkTurn[],
+): void {
+  const handler: FakeTurnHandler = (req, ctx) => {
+    const { slug, step } = fakeTurnIdentity(req);
+    turns.push({ slug: slug!, step: step! });
+    if (step === "implement") {
+      fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
+      ctx.writeOutcome(outcome({ summary: `${slug} implemented` }));
+    } else if (step === "qa") {
+      ctx.writeOutcome(
+        outcome({ summary: `${slug} qa accepted`, qa: { verdict: "accept" } }),
+      );
+    } else {
+      ctx.writeOutcome(
+        outcome({ summary: `${slug} approved`, verdict: "approve" }),
+      );
+    }
+    return fakeTurnResult(req);
+  };
+  for (const step of ["implement", "qa", "review"]) {
+    harness.script(handler, { when: whenTurn({ step }), fallback: true });
+  }
 }
