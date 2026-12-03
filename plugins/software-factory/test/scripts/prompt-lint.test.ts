@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { duplicateHelperProblems } from "../../scripts/duplicate-helpers.js";
+import { runLintGate } from "../../scripts/lint.js";
 import { MANIFEST } from "../../scripts/plugin-manifest.js";
 import { promptProblems } from "../../scripts/prompt-lint.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -30,6 +31,11 @@ function stubBinaries(): void {
 
 function runLint(): ReturnType<typeof spawnSync> {
   return spawnSync(process.execPath, [LINT_GATE, root], { encoding: "utf8" });
+}
+
+function lintInProcess(): { status: number; output: string } {
+  const result = runLintGate(root);
+  return { status: result.code, output: result.output };
 }
 
 const SHARED_PARAGRAPH =
@@ -321,8 +327,8 @@ describe("lint gate", () => {
       "export function copied(value: number): number {\n  return value - 1;\n}\n",
     );
 
-    const result = runLint();
-    const output = `${result.stdout}${result.stderr}`;
+    const result = lintInProcess();
+    const output = result.output;
 
     expect(result.status).toBe(1);
     expect(output).toContain('duplicated helper name "copied"');
@@ -347,8 +353,8 @@ describe("lint gate", () => {
     write("prompts/conditional.md", "Only the last call reads this.\n");
     reference("role");
 
-    const result = runLint();
+    const result = lintInProcess();
     expect(result.status).toBe(0);
-    expect(`${result.stdout}${result.stderr}`).toBe("");
+    expect(result.output).toBe("");
   }, 20_000);
 });

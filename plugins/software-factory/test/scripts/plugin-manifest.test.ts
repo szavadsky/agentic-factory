@@ -6,6 +6,7 @@ import {
   MANIFEST,
   pluginManifestProblems,
 } from "../../scripts/plugin-manifest.js";
+import { runLintGate } from "../../scripts/lint.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 const PACKAGE = path.join(import.meta.dir, "..", "..");
@@ -175,13 +176,7 @@ function stubTools(): void {
 }
 
 function lint(): { code: number; output: string } {
-  const result = spawnSync(process.execPath, [LINT_GATE, root], {
-    encoding: "utf8",
-  });
-  return {
-    code: result.status ?? -1,
-    output: `${result.stdout ?? ""}${result.stderr ?? ""}`,
-  };
+  return runLintGate(root);
 }
 
 describe("plugin manifest in the lint gate", () => {
@@ -198,5 +193,19 @@ describe("plugin manifest in the lint gate", () => {
     expect(result.code).toBe(1);
     expect(result.output).toContain(MANIFEST);
     expect(result.output).toContain("additional properties");
+  }, 20_000);
+
+  it("pins the CLI exit code and stderr wiring on an off-schema manifest", () => {
+    stubTools();
+    writeManifest({ ...VALID, commands: "./commands/" });
+    writeSkill();
+
+    const result = spawnSync(process.execPath, [LINT_GATE, root], {
+      encoding: "utf8",
+    });
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(MANIFEST);
+    expect(result.stderr).toContain("additional properties");
   }, 20_000);
 });

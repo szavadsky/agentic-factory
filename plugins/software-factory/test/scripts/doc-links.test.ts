@@ -6,6 +6,7 @@ import {
   type DocLinkProblem,
   docLinkProblems,
 } from "../../scripts/doc-links.js";
+import { runLintGate } from "../../scripts/lint.js";
 import { MANIFEST } from "../../scripts/plugin-manifest.js";
 import { makeTmp } from "../helpers/tmp.js";
 
@@ -153,6 +154,24 @@ function gate(root: string, tree?: string): { code: number; output: string } {
   };
 }
 
+/**
+ * The lint gate on `root`, in-process. The env override wraps a synchronous
+ * call, so no other test can observe it.
+ */
+function gateLocal(
+  root: string,
+  tree?: string,
+): { code: number; output: string } {
+  const prev = process.env.FACTORY_TREE_ROOT;
+  process.env.FACTORY_TREE_ROOT = tree ?? "";
+  try {
+    return runLintGate(root);
+  } finally {
+    if (prev === undefined) delete process.env.FACTORY_TREE_ROOT;
+    else process.env.FACTORY_TREE_ROOT = prev;
+  }
+}
+
 const GATE_TREE = {
   "README.md":
     "# Root\n[pitch](docs/pitch.md)\n[contributing](CONTRIBUTING.md)\n",
@@ -169,12 +188,12 @@ describe("doc links in the lint gate", () => {
     const root = fixture(GATE_TREE);
     try {
       stubTools(root);
-      const green = gate(root);
+      const green = gateLocal(root);
       expect(green.code).toBe(0);
       expect(green.output).not.toContain("doc links:");
 
       fs.rmSync(path.join(root, "docs/actors.svg"));
-      const red = gate(root);
+      const red = gateLocal(root);
 
       expect(red.code).toBe(1);
       expect(red.output).toContain("doc links:");
