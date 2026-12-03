@@ -79,6 +79,26 @@ describe("Linux OS driver", () => {
     ]);
   });
 
+  it("reads the seam marker from /proc environ and leaves unreadable or unmarked processes bare", () => {
+    const base = linuxWithProc();
+    const processes = linuxOs({
+      ...base,
+      readText: (file) => {
+        if (file === "/proc/42/environ")
+          return "PATH=/bin\0FACTORY_SEAM=L1:S1\0";
+        if (file === "/proc/77/environ") return "PATH=/bin\0";
+        if (file.endsWith("/environ")) throw errno("EACCES");
+        return base.readText(file);
+      },
+    }).processes();
+    expect(processes.map((proc) => proc.seam)).toEqual([
+      undefined,
+      "L1:S1",
+      undefined,
+      undefined,
+    ]);
+  });
+
   it("reads the start time from field 22 of /proc stat and nothing when unreadable", () => {
     const stat =
       "42 (gate (x)) S 7 42 42 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 987654 0";
@@ -194,6 +214,30 @@ describe("macOS OS driver", () => {
     expect(calls).toEqual([
       ["/bin/ps", "-axo", "pid=,ppid=,pgid="],
       ["/usr/sbin/lsof", "-a", "-d", "cwd", "-Fpn"],
+      ["/bin/ps", "eww", "-ax", "-o", "pid=,command="],
+    ]);
+  });
+
+  it("reads each pid's seam marker from the ps eww environment tail", () => {
+    const os = darwinOs(
+      primitives({
+        exec: (executable, args) => {
+          if (executable === "/usr/sbin/lsof") return "";
+          if (args[0] === "eww") {
+            return [
+              "  42 /bin/sleep 30 HOME=/Users/x FACTORY_SEAM=L1:S1 PATH=/bin",
+              "  77 /bin/sleep 30 HOME=/Users/x PATH=/bin",
+              "  99 /bin/echo NOT_FACTORY_SEAM=L2:S2",
+            ].join("\n");
+          }
+          return PS_TABLE;
+        },
+      }),
+    );
+    expect(os.processes()).toEqual([
+      { pid: 42, ppid: 7, pgid: 42, seam: "L1:S1" },
+      { pid: 77, ppid: 1, pgid: 1 },
+      { pid: 99, ppid: 1, pgid: 99 },
     ]);
   });
 

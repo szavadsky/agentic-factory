@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { hostOs } from "../../src/core/os/index.js";
 import type { OsProcess } from "../../src/core/os/types.js";
+import { newSeamId } from "../../src/core/seam-marker.js";
 import {
   reapGateProcesses,
   reapSeamStrays,
@@ -12,7 +13,12 @@ import {
 import { runDeclaredGate } from "../../src/kernel/gates.js";
 import type { GateConfig } from "../../src/kernel/types.js";
 import { BWRAP, bwrapBase } from "../harness/sandbox-helpers.js";
-import { waitDead, waitForPid } from "../helpers/process.js";
+import {
+  seamEnv,
+  waitDead,
+  waitForCondition,
+  waitForPid,
+} from "../helpers/process.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 const DETACH = "perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV'";
@@ -49,18 +55,6 @@ function hasAncestor(
     cursor = byPid.get(cursor.ppid);
   }
   return false;
-}
-
-async function waitForCondition(
-  check: () => boolean,
-  label: string,
-): Promise<void> {
-  const deadline = Date.now() + 5_000;
-  while (Date.now() < deadline) {
-    if (check()) return;
-    await Bun.sleep(10);
-  }
-  throw new Error(`timed out waiting for ${label}`);
 }
 
 function killGroupBestEffort(pgid: number | undefined): void {
@@ -361,13 +355,14 @@ process.exit(res.signal === "SIGTERM" ? 0 : 2);
     const timedStrayFile = path.join(dir, "timed-stray.pid");
 
     const liveInner = `echo $$ > ${quote(detachedFile)}; sleep 10 & echo $! > ${quote(grandchildFile)}; wait`;
+    const liveSeamId = newSeamId();
     const liveSeam = spawn(
       "sh",
       ["-c", `${DETACH} sh -c ${quote(liveInner)} & wait`],
-      { cwd: dir, detached: true, stdio: "ignore" },
+      { cwd: dir, detached: true, stdio: "ignore", env: seamEnv(liveSeamId) },
     );
     const livePid = liveSeam.pid!;
-    const release = trackSeamGroup(dir, livePid);
+    const release = trackSeamGroup(dir, livePid, liveSeamId);
 
     let detachedPid: number | undefined;
     let grandchildPid: number | undefined;
@@ -400,7 +395,7 @@ process.exit(res.signal === "SIGTERM" ? 0 : 2);
       expect(hostOs().isProcessAlive(grandchildPid)).toBe(true);
 
       release();
-      await reapSeamStrays(dir);
+      await reapSeamStrays();
       expect(await waitDead([livePid, detachedPid, grandchildPid])).toEqual([]);
     } finally {
       release();
@@ -421,13 +416,15 @@ process.exit(res.signal === "SIGTERM" ? 0 : 2);
       const gateStrayFile = path.join(dir, "gate-stray.pid");
       const base = bwrapBase(["--bind", dir, dir]);
       const script = `${DETACH} sh -c ${quote(`touch ${quote(readyFile)}; sleep 10`)} & wait`;
+      const bwrapSeamId = newSeamId();
       const cp = spawn(base.binary, [...base.args, "--", "sh", "-c", script], {
         cwd: dir,
         detached: true,
         stdio: "ignore",
+        env: seamEnv(bwrapSeamId),
       });
       const bwrapPid = cp.pid!;
-      const release = trackSeamGroup(dir, bwrapPid);
+      const release = trackSeamGroup(dir, bwrapPid, bwrapSeamId);
       let setsidPgid: number | undefined;
       let gateStray: number | undefined;
 
@@ -476,7 +473,7 @@ process.exit(res.signal === "SIGTERM" ? 0 : 2);
     const member = spawn("sleep", ["10"], { cwd: dir });
     try {
       expect(hostOs().isProcessAlive(member.pid!)).toBe(true);
-      await reapSeamStrays(dir);
+      await reapSeamStrays();
       expect(hostOs().isProcessAlive(member.pid!)).toBe(true);
     } finally {
       member.kill("SIGKILL");

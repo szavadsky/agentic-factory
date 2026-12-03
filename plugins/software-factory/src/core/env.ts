@@ -11,6 +11,7 @@
 
 import os from "node:os";
 import path from "node:path";
+import { SEAM_ENV, seamMarker } from "./seam-marker.js";
 import type { ChildEnvOptions } from "./types.js";
 
 export type { ChildEnvOptions } from "./types.js";
@@ -64,7 +65,11 @@ export function childEnv(
       env[name] = value;
     }
   }
-  return { ...env, ...options.set };
+  const merged = { ...env, ...options.set };
+  if (options.seam !== undefined) {
+    merged[SEAM_ENV] = seamMarker(options.seam);
+  }
+  return merged;
 }
 
 /**

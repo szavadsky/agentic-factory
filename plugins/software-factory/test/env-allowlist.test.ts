@@ -4,6 +4,7 @@ import path from "node:path";
 import { createRealModelCatalog } from "../src/cli/harnesses.js";
 import { childEnv } from "../src/core/env.js";
 import { runProcess } from "../src/core/proc.js";
+import { currentLaunchId } from "../src/core/seam-marker.js";
 import type { AcpxConfig } from "../src/harness/acpx/config.js";
 import { AcpxHarness } from "../src/harness/acpx/harness.js";
 import { OmpRpc } from "../src/harness/omp/rpc.js";
@@ -91,6 +92,23 @@ describe("child environment allowlist", () => {
 
     expect(env[PLANTED]).toBe("explicit");
     expect(env.UNLISTED).toBeUndefined();
+  });
+});
+
+describe("seam marker", () => {
+  it("never passes through from the parent environment", () => {
+    const env = childEnv({ source: { FACTORY_SEAM: "forged:seam" } });
+    expect(env.FACTORY_SEAM).toBeUndefined();
+  });
+
+  it("is injected from the seam option and wins over an explicit value", () => {
+    const env = childEnv({
+      seam: "turn-9",
+      source: { FACTORY_SEAM: "forged:seam" },
+      allow: ["FACTORY_SEAM"],
+      set: { FACTORY_SEAM: "also:forged" },
+    });
+    expect(env.FACTORY_SEAM).toBe(`${currentLaunchId()}:turn-9`);
   });
 });
 

@@ -4,8 +4,10 @@ import { spawn } from "node:child_process";
 import { childEnv } from "../../../core/env.js";
 import { hostOs } from "../../../core/os/index.js";
 import { type SandboxCommand, sandboxedSpec } from "../../../core/sandbox.js";
+import { newSeamId } from "../../../core/seam-marker.js";
 import {
   captureSeamTree,
+  reapSeam,
   reapSeamStrays,
   reapSeamTree,
   trackSeamGroup,
@@ -51,6 +53,7 @@ class PromptProcessRun {
   private closed = false;
   private child: ReturnType<typeof spawn> | undefined;
   private pid = 0;
+  private readonly seamId = newSeamId();
   private seamPgid = 0;
   private seamRelease: (() => void) | undefined;
   private seamCaptured: number[] = [];
@@ -113,6 +116,7 @@ class PromptProcessRun {
         env: childEnv({
           allow: this.runtime.envAllowlist,
           set: this.config.env,
+          seam: this.seamId,
         }),
       });
     } catch (error) {
@@ -131,7 +135,7 @@ class PromptProcessRun {
     if (this.pid > 0) {
       registerChildGroup(this.pid);
       this.seamPgid = this.pid;
-      this.seamRelease = trackSeamGroup(this.cwd, this.pid);
+      this.seamRelease = trackSeamGroup(this.cwd, this.pid, this.seamId);
       if (this.sessionName) {
         this.runtime.activePids?.set(this.sessionName, this.pid);
       }
@@ -190,10 +194,11 @@ class PromptProcessRun {
     try {
       if (abnormal && pgid > 1) {
         await reapSeamTree(pgid, captured);
+        await reapSeam(this.seamId);
       }
     } finally {
       release?.();
-      await reapSeamStrays(this.cwd);
+      await reapSeamStrays();
     }
   }
 

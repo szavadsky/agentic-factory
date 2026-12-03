@@ -11,6 +11,7 @@ import {
 } from "@osdlc/file-lock";
 import { logger } from "../core/logger.js";
 import { hostOs } from "../core/os/index.js";
+import { generateLaunchId, setLaunchId } from "../core/seam-marker.js";
 import {
   clearLaunchLedger,
   launchLedgerPathForLock,
@@ -207,10 +208,12 @@ export function acquireRunLock(
   fs.mkdirSync(path.dirname(lockPath), { recursive: true });
 
   const startedAt = processIdentity(process.pid);
+  const launchId = generateLaunchId();
   const payload: LockData = {
     pid: process.pid,
     host: os.hostname(),
     start: new Date().toISOString(),
+    launchId,
     ...(startedAt !== null ? { startedAt } : {}),
   };
 
@@ -240,12 +243,19 @@ export function acquireRunLock(
     clearLaunchLedger(ledgerPath);
   }
   setLaunchLedgerPath(ledgerPath);
+  setLaunchId(launchId);
 
   if (tookOver) {
     recordTakeover(opts, task, previousLock, payload);
   }
 
-  return createRunLockHandle(lockPath, claim.token, tookOver, ledgerPath);
+  return createRunLockHandle(
+    lockPath,
+    claim.token,
+    tookOver,
+    ledgerPath,
+    previousLock?.launchId,
+  );
 }
 
 function createRunLockHandle(
@@ -253,6 +263,7 @@ function createRunLockHandle(
   token: string,
   tookOver: boolean,
   ledgerPath: string,
+  previousLaunchId: string | undefined,
 ): RunLockHandle {
   let released = false;
   const release = () => {
@@ -265,5 +276,11 @@ function createRunLockHandle(
     }
     clearLaunchLedger(ledgerPath);
   };
-  return { lockPath, ledgerPath, tookOver, release };
+  return {
+    lockPath,
+    ledgerPath,
+    tookOver,
+    ...(previousLaunchId !== undefined ? { previousLaunchId } : {}),
+    release,
+  };
 }

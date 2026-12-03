@@ -283,7 +283,7 @@ export class FakeHarness implements Harness {
         session,
       };
     } finally {
-      await reapSeamStrays(req.cwd);
+      await reapSeamStrays();
     }
   }
 

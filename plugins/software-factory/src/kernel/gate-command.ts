@@ -5,8 +5,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { type ProcessResult, runProcess } from "../core/proc.js";
+import { newSeamId } from "../core/seam-marker.js";
 import {
   captureSeamTree,
+  reapSeam,
   reapSeamStrays,
   reapSeamTree,
   trackSeamGroup,
@@ -86,6 +88,7 @@ export function runGateCommand(
       };
     }
     if (extraEnv) env = { ...env, ...extraEnv };
+    const seamId = newSeamId();
     let pgid: number | undefined;
     let release: (() => void) | undefined;
     let capturedTree: number[] = [];
@@ -96,11 +99,12 @@ export function runGateCommand(
         cwd,
         env,
         signal,
+        seam: seamId,
         timeoutSec: gateTimeoutSec(gate),
         maxOutputBytes: GATE_OUTPUT_CAP * 4,
         onSpawn: (pid) => {
           pgid = pid;
-          release = trackSeamGroup(cwd, pid);
+          release = trackSeamGroup(cwd, pid, seamId);
         },
         onBeforeKill: (pid) => {
           capturedTree = captureSeamTree(pid);
@@ -115,9 +119,10 @@ export function runGateCommand(
         run.signal !== undefined;
       if (abnormal && pgid !== undefined) {
         await reapSeamTree(pgid, capturedTree);
+        await reapSeam(seamId);
       }
       release?.();
-      await reapSeamStrays(cwd);
+      await reapSeamStrays();
     }
   });
 }
