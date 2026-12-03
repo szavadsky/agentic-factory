@@ -1272,3 +1272,9 @@ Landing: factory/commit-messages (80e08a36) into factory-v3 clean. Gates: 3432 t
 Run: pin 0e054ab22ae6, self-parallel.yaml. 38m. Architect verified all 6 intent slugs delivered at head; fixed the historic s-task path test itself (steer-routing-test-assertion) + intent-slugs-skip-terminal. 0 pending / 0 parks / 1 debt. Legs (10 agent turns): opus 3, go-deepseek 3, hydrogen/go-muse/sonnet/qwen 1.
 
 Landing: factory/commit-messages (9ee594c8) into factory-v3 clean. Gates: 3434 tests 0 fail (486s), typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: commit-messages i5 goal-met check.
+
+## 2026-12-03 — commit-messages DONE (goal-met, iteration 5)
+
+Run: pin 1d6abd397fd6, self-parallel.yaml. 16m. Done-check only (4 agent turns: opus architect + 3 go-deepseek). Architect verified at head: all 5 tasks merged (3 plan + s-task test fix + skip-terminal), every done-when located in code+tests, base gates green. 0 pending / 0 parks / 1 debt (plan-text staleness note). Goal total: i3–i4, 5 merges, 0 parks.
+
+Landing: DONE journal only (no code delta since i4). Bootstrap route (feature branch → local main → upstream main). Next: goal-multi-repobugreport.
