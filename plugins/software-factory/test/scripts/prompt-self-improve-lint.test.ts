@@ -17,29 +17,29 @@ afterEach(() => {
 const SHARED_PARAGRAPH =
   "All tasks must run the verification gates before requesting review and ensure the working tree remains buildable.";
 
+function writeUnder(base: string, relative: string, text: string): void {
+  const file = path.join(base, relative);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, text);
+}
+
+function layout(): { fac: string; sib: string } {
+  const fac = path.join(root, "plugins", "software-factory");
+  const sib = path.join(root, "plugins", "self-improve");
+  writeUnder(fac, "prompts/role.md", "Factory role.\n");
+  writeUnder(fac, "src/x.ts", 'const role = "role";\n');
+  return { fac, sib };
+}
+
+function assessRun(body: string): string {
+  return `{% include 'goal-directory' %}\n\n${body}\n\n## Rules\n\n- Fine.\n\n## This turn\n\n- plan: \`{{a}}\`\n`;
+}
+
+function statusReview(body: string): string {
+  return `{% include 'goal-directory' %}\n{% include 'review-output' %}\n\n${body}\n\n## Rules\n\n- Fine.\n\n## This turn\n\n- plan: \`{{b}}\`\n`;
+}
+
 describe("prompt lint sibling self-improve coverage", () => {
-  function writeUnder(base: string, relative: string, text: string): void {
-    const file = path.join(base, relative);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, text);
-  }
-
-  function layout(): { fac: string; sib: string } {
-    const fac = path.join(root, "plugins", "software-factory");
-    const sib = path.join(root, "plugins", "self-improve");
-    writeUnder(fac, "prompts/role.md", "Factory role.\n");
-    writeUnder(fac, "src/x.ts", 'const role = "role";\n');
-    return { fac, sib };
-  }
-
-  function assessRun(body: string): string {
-    return `{% include 'goal-directory' %}\n\n${body}\n\n## Rules\n\n- Fine.\n\n## This turn\n\n- plan: \`{{a}}\`\n`;
-  }
-
-  function statusReview(body: string): string {
-    return `{% include 'goal-directory' %}\n{% include 'review-output' %}\n\n${body}\n\n## Rules\n\n- Fine.\n\n## This turn\n\n- plan: \`{{b}}\`\n`;
-  }
-
   it("flags a sibling fragment repeating the shared goal-directory sentence", () => {
     const { fac, sib } = layout();
     writeUnder(
@@ -287,5 +287,58 @@ describe("prompt lint sibling self-improve coverage", () => {
         problem.includes("repeat one definition"),
       ),
     ).toBe(false);
+  });
+
+  it("fails when sibling prompts are missing", () => {
+    const { fac } = layout();
+    expect(
+      promptProblems(fac).some((problem) =>
+        problem.includes("sibling prompts missing"),
+      ),
+    ).toBe(true);
+  });
+
+  it("flags a sibling provenance cue", () => {
+    const { fac, sib } = layout();
+    writeUnder(
+      sib,
+      "prompts/assess-run.md",
+      assessRun("The kernel runs these commands."),
+    );
+    writeUnder(sib, "config/process.yaml", "prompt: assess-run\n");
+    expect(
+      promptProblems(fac).some(
+        (problem) =>
+          problem.includes("plugins/self-improve/prompts/assess-run.md:3") &&
+          problem.includes("kernel runs"),
+      ),
+    ).toBe(true);
+  });
+
+  it("honours a sibling allowlist entry with a reason", () => {
+    const { fac, sib } = layout();
+    writeUnder(
+      sib,
+      "prompts/assess-run.md",
+      assessRun("The kernel runs these commands."),
+    );
+    writeUnder(sib, "config/process.yaml", "prompt: assess-run\n");
+    writeUnder(
+      fac,
+      "config/prompt-provenance-allowlist.json",
+      JSON.stringify(
+        {
+          "plugins/self-improve/prompts/assess-run.md":
+            "fixture: load-bearing for this test",
+        },
+        null,
+        2,
+      ),
+    );
+    expect(
+      promptProblems(fac).filter((problem) =>
+        problem.startsWith("prompt provenance lint:"),
+      ),
+    ).toEqual([]);
   });
 });

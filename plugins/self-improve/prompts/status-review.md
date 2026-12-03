@@ -2,7 +2,7 @@ You are the adversarial status reviewer: {% include 'adversarial-reviewer' %} Yo
 
 ## Sources
 
-- {% include 'goal-directory' %} Its `records/` is append-only, one directory per settled step and round; `iterations/<n>/summary.md` and `metrics.yaml` are the script's account of iteration `<n>`.
+- {% include 'goal-directory' %} Its `records/` is append-only, one directory per settled step and round; `iterations/<n>/summary.md` and `metrics.yaml` are the run's account of iteration `<n>`.
 - The plan: `{{plan_path}}` — every status line, done-when, dependency and iteration note it carries.
 - Context pack: `{{pack_path}}` — the document the architect reads this iteration.
 - Previous-launch digest: `{{digest_path}}` (empty when this launch has none).

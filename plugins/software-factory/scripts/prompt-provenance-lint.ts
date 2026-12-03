@@ -19,30 +19,39 @@ const PROVENANCE_CUES: readonly RegExp[] = [
   /\bin\s+a\s+return\s+turn\b/i,
 ];
 
-/** Every provenance problem across the inventory, one line each. */
+/** One prompt inventory and the path its files are reported and allowlisted under. */
+export type PromptInventorySource = {
+  /** Report prefix, e.g. `prompts` or `plugins/self-improve/prompts`. */
+  label: string;
+  inventory: PromptInventory;
+};
+
+/** Every provenance problem across the inventories, one line each. */
 export function provenanceProblems(
-  inventory: PromptInventory,
+  sources: readonly PromptInventorySource[],
   root: string,
 ): string[] {
   const allowlist = loadAllowlist(root, ALLOWLIST_REL);
   const seen = new Set<string>();
   const problems: string[] = [];
-  for (const fragment of inventory.fragments) {
-    const rel = `prompts/${fragment.file}`;
-    const hits: Array<{ line: number; sample: string }> = [];
-    fragment.text.split("\n").forEach((text, index) => {
-      for (const cue of PROVENANCE_CUES) {
-        const match = text.match(cue);
-        if (match) hits.push({ line: index + 1, sample: match[0].trim() });
+  for (const { label, inventory } of sources) {
+    for (const fragment of inventory.fragments) {
+      const rel = `${label}/${fragment.file}`;
+      const hits: Array<{ line: number; sample: string }> = [];
+      fragment.text.split("\n").forEach((text, index) => {
+        for (const cue of PROVENANCE_CUES) {
+          const match = text.match(cue);
+          if (match) hits.push({ line: index + 1, sample: match[0].trim() });
+        }
+      });
+      if (hits.length === 0) continue;
+      seen.add(rel);
+      if (rel in allowlist) continue;
+      for (const hit of hits) {
+        problems.push(
+          `prompt provenance lint: ${rel}:${hit.line} carries a provenance cue (${JSON.stringify(hit.sample)}); cut the clause or allowlist the file in ${ALLOWLIST_REL}`,
+        );
       }
-    });
-    if (hits.length === 0) continue;
-    seen.add(rel);
-    if (rel in allowlist) continue;
-    for (const hit of hits) {
-      problems.push(
-        `prompt provenance lint: ${rel}:${hit.line} carries a provenance cue (${JSON.stringify(hit.sample)}); cut the clause or allowlist the file in ${ALLOWLIST_REL}`,
-      );
     }
   }
   for (const entry of Object.keys(allowlist).sort()) {
