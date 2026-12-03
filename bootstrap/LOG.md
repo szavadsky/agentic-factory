@@ -1290,3 +1290,9 @@ Landing: DONE journal only (no code delta). Bootstrap route (feature branch → 
 Run: pin 415aff995ad8, self-parallel.yaml. 2.6h. All 6 merged: child-priority, incident-report, host-test-slots, seam-reap-rule, launch-ledger-reap, turn-seam-reap. 0 pending / 0 parks / 1 debt (double settle grace). Legs (32 agent turns): go-deepseek 9, go-muse 7, sonnet 6, ember 4, opus 3, hydrogen 2, qwen 1.
 
 Landing: factory/antizombie (a83a18bc) into factory-v3. Gates RED: 3474 tests, 3 fail (504s); typecheck + lint clean. Failures: os.test.ts lowerPriority (load flake, green in isolation); agent-timeout-usage.test.ts 2 wall-bound timeouts — merge-caused (5/5 on baseline worktree, 3/5 landed; consistent with new settle/reap latency + debt 00083#2 double grace). Bootstrap route as usual; i2 gets the failures as first input per repair ladder. Next: antizombie i2.
+
+## 2026-12-03 — antizombie i2: exit 3 (iteration-limit), landed 5, 0 pending / 0 parks — GREEN
+
+Run: pin 3c4f82c72f0b, self-parallel.yaml. 2.2h. All 5 repair tasks merged: priority-test-relative, seam-env-identity, raw-run-admission, incident-bound-note, timeout-grace-single (double-grace fix). 0 pending / 0 parks / 2 debt (abort-ignoring-child test coverage decision ×2). Legs (25 agent turns): sonnet 8, go-deepseek 6, opus/ember 3, hydrogen/go-muse 2, qwen 1.
+
+Landing: factory/antizombie (b5e9e800) into factory-v3 clean. Gates GREEN: 3496 tests 0 fail (528s) — i1 red cleared. Typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: antizombie i3 done-check.
