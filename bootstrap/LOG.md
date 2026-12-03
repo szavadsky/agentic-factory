@@ -1254,3 +1254,9 @@ Landing: factory/debloat (07faada9) into factory-v3 clean. Gates: 3405 tests 0 f
 Run: pin 97f5a2892975, self-parallel.yaml. 1.5h. Verification round: architect ran the M4 median-of-two protocol on HEAD (fast median 239.3s vs 293 target, orch 594.3 vs 675, state 743.5 vs 936; all 0-fail), accepted the 3 prompt-repeats rewordings with reasoning, collapsed 12 merged bullets, cancelled test-injectable-timers (continuation landed). Merged 2: test-lsp-frame-reader-shared (shared boot-aware LSP reader, last open debt) + kernel-sleep-timers-promises. 6 open debt. Legs (14 agent turns): free-deepseek 3, opus 3, sonnet 3, go-deepseek 2, hydrogen 1, go-muse 1, qwen 1.
 
 Landing: factory/debloat (587f659d) into factory-v3 clean. Gates: 3406 tests 0 fail (451s), typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: debloat i6 goal-met check.
+
+## 2026-12-03 — debloat DONE (goal-met, iteration 6)
+
+Run: pin b3ab84729f48, self-parallel.yaml. 25m. Done-check only (4 agent turns: opus architect + 3 deepseek). Architect verified at head: 55 tasks terminal (42 merged, 10 surveys finished, 4 cancelled/retired), every done-when located in code+tests, M4 medians under target (239.3/594.3/743.5 vs 293/675/936), base gates green. 0 pending / 0 parks / 0 debt. Goal total: i3–i5, 42 merges, 0 parks.
+
+Landing: DONE journal only (no code delta since i5). Bootstrap route (feature branch → local main → upstream main). Next: goal-commit-messages.
