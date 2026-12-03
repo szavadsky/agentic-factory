@@ -139,7 +139,6 @@
   "code lint: duplicated helper \"within\" in test/kernel/steer-exactly-once.test.ts and test/kernel/steer-window.test.ts (same body)",
   "code lint: duplicated helper \"write\" in test/kernel/schema-validation.test.ts and test/scripts/doc-links.test.ts (same body)",
   "code lint: duplicated helper \"write\" in test/kernel/schema-validation.test.ts and test/scripts/plugin-manifest.test.ts (same body)",
-  "code lint: duplicated helper \"write\" in test/scripts/prompt-prose-lint.test.ts and test/scripts/test-policy-lint.test.ts (same body)",
   "code lint: duplicated helper \"writeHold\" in test/kernel/steer-helpers.ts and test/kernel/steer-holds-helpers.ts (same body)",
   "code lint: duplicated helper \"writePack\" in test/kernel/front-ladder-helpers.ts and test/kernel/front.test.ts (same body)",
   "code lint: duplicated helper \"writeYamlFile\" in test/cli/rotate-list.test.ts and test/cli/rotate-record-helpers.ts (same body)"

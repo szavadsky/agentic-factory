@@ -30,6 +30,13 @@ export function tmpBase(): string {
     : "/tmp";
 }
 
+/** Write a file under a temp base, creating parent dirs. */
+export function writeTmpFile(base: string, rel: string, content: string): void {
+  const file = path.join(base, rel);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, content, "utf8");
+}
+
 /** A temp dir that is removed when the test file ends. */
 export function makeTmp(prefix: string): string {
   const dir = fs.mkdtempSync(path.join(tmpBase(), prefix));

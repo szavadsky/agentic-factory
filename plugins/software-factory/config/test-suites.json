@@ -266,6 +266,7 @@
         "test/scripts/prompt-lint.test.ts",
         "test/scripts/prompt-self-improve-lint.test.ts",
         "test/scripts/prompt-prose-lint.test.ts",
+        "test/scripts/prompt-provenance-lint.test.ts",
         "test/scripts/prompt-structure-lint.test.ts",
         "test/scripts/prompt-vars-lint.test.ts",
         "test/scripts/real-names-gate.test.ts",

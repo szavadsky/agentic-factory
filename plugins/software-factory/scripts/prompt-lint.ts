@@ -1,4 +1,4 @@
-/** Prompt lint: dead fragments, copied paragraphs and template structure, across the package and sibling self-improve prompts. */
+/** Prompt lint: dead fragments, copied paragraphs, template structure and provenance cues, across the package and sibling self-improve prompts. */
 
 import fs from "node:fs";
 import path from "node:path";
@@ -7,6 +7,7 @@ import {
   type PromptInventory,
   readPromptInventory,
 } from "./prompt-inventory.js";
+import { provenanceProblems } from "./prompt-provenance-lint.js";
 import { TURN_HEADING, structureProblems } from "./prompt-structure-lint.js";
 import { walkFiles } from "../src/core/files.js";
 
@@ -241,6 +242,7 @@ export function promptProblems(root: string): string[] {
     ...(hasSib ? duplicateProblems(sibInventory) : []),
     ...structureProblems(factoryInventory),
     ...(hasSib ? structureProblems(sibInventory) : []),
+    ...provenanceProblems(factoryInventory, root),
     ...orphanProblems(roots, merged),
   ];
 }

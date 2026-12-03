@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import path from "node:path";
 import { promptProseProblems } from "../../scripts/prompt-prose-lint.js";
-import { makeTmp } from "../helpers/tmp.js";
+import { makeTmp, writeTmpFile } from "../helpers/tmp.js";
 
 let root: string;
 
@@ -14,19 +13,15 @@ afterEach(() => {
   fs.rmSync(root, { recursive: true, force: true });
 });
 
-function write(rel: string, content: string): void {
-  const full = path.join(root, rel);
-  fs.mkdirSync(path.dirname(full), { recursive: true });
-  fs.writeFileSync(full, content, "utf8");
-}
-
 describe("promptProseProblems", () => {
   it("flags second-person agent prose and inline prompt-sink prose in src/", () => {
-    write(
+    writeTmpFile(
+      root,
       "src/kernel/bad-pm.ts",
       'export function note() { return "You are the reviewer. Answer approve or changes."; }\n',
     );
-    write(
+    writeTmpFile(
+      root,
       "src/kernel/bad-inject.ts",
       'export async function inject(steerSession: (m: string) => Promise<void>) { await steerSession("A steer arrived while running. Handle it right now."); }\n',
     );
@@ -38,11 +33,13 @@ describe("promptProseProblems", () => {
   });
 
   it("flags multi-sentence prose passed to repair or runHarness message", () => {
-    write(
+    writeTmpFile(
+      root,
       "src/kernel/bad-repair.ts",
       'export const vars = { repair: "Re-read the plan carefully. Fix every broken import before replying." };\n',
     );
-    write(
+    writeTmpFile(
+      root,
       "src/cli/bad-dispatch.ts",
       'export function run(runHarness: (opts: { message: string }) => void) { runHarness({ message: "Open the assignment file. Follow every instruction until done." }); }\n',
     );
@@ -54,11 +51,13 @@ describe("promptProseProblems", () => {
   });
 
   it("scans paths the former skip list exempted", () => {
-    write(
+    writeTmpFile(
+      root,
       "src/kernel/context-pack/bad.ts",
       'export const NOTE = "This is the last call: make the gates green.";\n',
     );
-    write(
+    writeTmpFile(
+      root,
       "src/kernel/summary/bad.ts",
       'export const NOTE = "You are the reviewer. Answer approve or changes.";\n',
     );
@@ -72,7 +71,8 @@ describe("promptProseProblems", () => {
 
 describe("promptProseProblems filtering and allowlist", () => {
   it("ignores errors, causes, console output, schema descriptions, and variable docs", () => {
-    write(
+    writeTmpFile(
+      root,
       "src/kernel/safe.ts",
       [
         'export function fail() { throw new Error("You are not allowed to run on this branch."); }',
@@ -81,7 +81,8 @@ describe("promptProseProblems filtering and allowlist", () => {
         'schema.describe("You are the target alias.");',
       ].join("\n"),
     );
-    write(
+    writeTmpFile(
+      root,
       "src/kernel/prompt-vars-pages/custom.ts",
       'export default { file: "custom.md", prompt: "custom", variables: { repair: "the validator findings from the previous ask; empty string on the first ask" } };\n',
     );
@@ -90,14 +91,16 @@ describe("promptProseProblems filtering and allowlist", () => {
   });
 
   it("honours allowlist entries and reports stale ones", () => {
-    write(
+    writeTmpFile(
+      root,
       "config/prompt-prose-allowlist.json",
       JSON.stringify({
         "src/kernel/legacy.ts": "temporary",
         "src/kernel/gone.ts": "removed",
       }),
     );
-    write(
+    writeTmpFile(
+      root,
       "src/kernel/legacy.ts",
       'export const NOTE = "This is the last call: make the gates green.";\n',
     );
