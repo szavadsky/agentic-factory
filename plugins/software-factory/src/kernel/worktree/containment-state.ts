@@ -7,10 +7,12 @@ import { type StatusEntry, branchStatus } from "../../core/git/status.js";
 import { isPlanPath } from "../plan-file.js";
 import type {
   Cause,
+  ContainmentConfig,
   DeclaredWrite,
   KernelRuntime,
   StepRecord,
 } from "../types.js";
+import { compileContainmentIgnore } from "./containment-ignore.js";
 import type { WorktreeState } from "./types.js";
 
 /**
@@ -81,27 +83,23 @@ function fileHashOrUndefined(abs: string): string | undefined {
   }
 }
 
-function walkArtifacts(
+function walkTree(
   abs: string,
   rel: string,
   files: Map<string, string>,
-  extraIgnore?: ReadonlySet<string>,
-  includeDirs = false,
+  shouldSkip: (childRel: string, name: string, isDir: boolean) => boolean,
+  includeDirs: boolean,
 ): void {
   const entries = readEntries(abs);
   if (!entries) return;
   for (const entry of entries) {
     const childRel = rel === "" ? entry.name : `${rel}/${entry.name}`;
-    if (
-      OPERATOR_CHANNELS.has(childRel) ||
-      PRIVATE_DIRS.has(childRel) ||
-      extraIgnore?.has(childRel)
-    )
-      continue;
+    const isDir = entry.isDirectory();
+    if (shouldSkip(childRel, entry.name, isDir)) continue;
     const childAbs = path.join(abs, entry.name);
-    if (entry.isDirectory()) {
+    if (isDir) {
       if (includeDirs) files.set(childRel, "dir");
-      walkArtifacts(childAbs, childRel, files, extraIgnore, includeDirs);
+      walkTree(childAbs, childRel, files, shouldSkip, includeDirs);
     } else if (entry.isFile()) {
       const hash = fileHashOrUndefined(childAbs);
       if (hash !== undefined) files.set(childRel, hash);
@@ -116,7 +114,16 @@ export function artifactState(
   includeDirs = false,
 ): Map<string, string> {
   const files = new Map<string, string>();
-  walkArtifacts(dir, "", files, extraIgnore, includeDirs);
+  walkTree(
+    dir,
+    "",
+    files,
+    (childRel) =>
+      OPERATOR_CHANNELS.has(childRel) ||
+      PRIVATE_DIRS.has(childRel) ||
+      (extraIgnore?.has(childRel) ?? false),
+    includeDirs,
+  );
   return files;
 }
 
@@ -128,6 +135,7 @@ export function artifactState(
 export function outsideWorktreesState(
   combined: string,
   worktrees: readonly string[],
+  containment?: ContainmentConfig,
 ): Map<string, string> {
   // Exclude each worktree by its path relative to the combined parent,
   // so a nested worktree (`a/b/app`) is skipped whole, not just a direct
@@ -139,7 +147,27 @@ export function outsideWorktreesState(
       )
       .filter((rel) => rel !== "" && !rel.startsWith("../") && rel !== ".."),
   );
-  return artifactState(combined, ignored, true);
+  const worktreeAncestors = new Set<string>();
+  for (const rel of ignored) {
+    let parent = path.posix.dirname(rel);
+    while (parent !== "." && parent !== "") {
+      worktreeAncestors.add(parent);
+      parent = path.posix.dirname(parent);
+    }
+  }
+  const matchesIgnore = compileContainmentIgnore(containment);
+  const files = new Map<string, string>();
+  walkTree(
+    combined,
+    "",
+    files,
+    (childRel, name, isDir) =>
+      ignored.has(childRel) ||
+      (!worktreeAncestors.has(childRel) &&
+        matchesIgnore(childRel, name, isDir)),
+    true,
+  );
+  return files;
 }
 
 /**

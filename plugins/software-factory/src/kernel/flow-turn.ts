@@ -17,7 +17,6 @@ import {
 import { parkTask, taskMeta } from "./flow-meta.js";
 import {
   abortPendingMerges,
-  commitPendingSiblings,
   pendingMergeLanded,
   pendingPaths,
   stagePendingMerges,
@@ -285,15 +284,12 @@ function settleTurn(run: StepRun) {
     const breach = await containmentBreach(run);
     if (interrupted()) return {};
     if (breach) return { ok: false, cause: makeCause("containment", breach) };
-    // The siblings commit first so the primary's tree tuple covers them.
     const staged = !run.pendingResolve || (await stagePendingMerges(run));
     if (run.resolve) {
-      if (staged) await commitPendingSiblings(run);
       return finishResolveMerge(run);
     }
     if (!staged) return {};
     if (interrupted()) return {};
-    await commitPendingSiblings(run);
     return commitTurn(run, outcome, live);
   };
 }

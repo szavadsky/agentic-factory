@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { commitAll, isAncestor } from "../core/git/commit.js";
+import { isAncestor } from "../core/git/commit.js";
 import { git } from "../core/git/exec.js";
 import { hasConflictMarkers, unmergedFiles } from "../core/git/merge.js";
 import { porcelainStatus } from "../core/git/status.js";
@@ -13,7 +13,8 @@ import type {
 } from "./merge-conflict-types.js";
 import { repoWorktreesText } from "./prompt-worktrees.js";
 import type { PromptLibrary } from "./prompts.js";
-import { commitEdits, scriptMeta } from "./record.js";
+import { commitTaskRepos } from "./flow-commit.js";
+import { scriptMeta } from "./record.js";
 import type {
   GoalPaths,
   KernelRuntime,
@@ -27,6 +28,7 @@ import {
   integrationHead,
   mergeRef,
   repoFor,
+  taskRepoWorktrees,
   taskTreeTuple,
 } from "./worktree.js";
 
@@ -113,17 +115,27 @@ export async function settleMergeTurn(
   cwd: string,
   message: string,
 ): Promise<RecordEnd> {
-  await git(cwd, ["add", "-A"]);
-  const flagged = await hasConflictMarkers(cwd);
-  if (flagged.length > 0) return {};
+  // A sibling still carrying markers must not be swept into the shared commit.
+  for (const { path: worktree } of await taskRepoWorktrees(
+    runtime,
+    meta.slug,
+    cwd,
+  )) {
+    await git(worktree, ["add", "-A"]);
+    if ((await hasConflictMarkers(worktree)).length > 0) return {};
+  }
   const turn = await runtime.store.startRecord(
     scriptMeta(meta.iteration, "commit", meta),
   );
   const started = Date.parse(turn.meta.startedAt);
-  const committed = await commitAll(runtime.repo, cwd, message);
+  const { sha: committed, edits } = await commitTaskRepos(
+    runtime,
+    meta.slug,
+    cwd,
+    message,
+  );
   const head = await headSha(cwd);
   const tree = await taskTreeTuple(runtime, meta.slug, cwd);
-  const edits = await commitEdits(cwd, committed);
   const wallMs = Number.isFinite(started)
     ? Math.max(0, Date.now() - started)
     : 0;
