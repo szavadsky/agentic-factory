@@ -242,6 +242,8 @@ export interface FlowStep extends RepairSpec {
    * The position derives from records, so a relaunch lands on the same alias.
    */
   alternates?: string[];
+  /** Escalate to a different alias after a counted number of launches. */
+  escalation?: StepEscalation;
   /** How this step's later turn follows the one it repairs; default same-session. */
   followUp?: FollowUp;
   /**
@@ -270,6 +272,17 @@ export interface FollowUp {
    * Absent starts de novo, like a plain model switch.
    */
   keepSession?: boolean;
+}
+
+/**
+ * Escalation for a step: after `afterLaunches` counted launches of this step,
+ * later turns run on `alias`.
+ */
+export interface StepEscalation {
+  /** Counted launches after which later turns escalate. */
+  afterLaunches: number;
+  /** Run-config alias later turns run on. */
+  alias: string;
 }
 
 /** The decide turn's own change-request budget. */

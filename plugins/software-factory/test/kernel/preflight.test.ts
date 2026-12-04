@@ -319,6 +319,25 @@ function registerPreFlightPart8(): void {
       f.repo.cleanup();
     }
   });
+
+  it("refuses an escalation alias the flow step names", async () => {
+    const f = await preflightFixture();
+    try {
+      f.configs.process.flows["implement-review"]!.steps[2]!.escalation = {
+        afterLaunches: 2,
+        alias: "reviewer-strong",
+      };
+      const err = await preflightRefusal(f.input);
+      expect(err.findings).toContainEqual({
+        file: path.join(f.repo.dir, ".factory/run.yaml"),
+        key: "aliases.reviewer-strong",
+        message:
+          'required by flow "implement-review" step "review" escalation but missing',
+      });
+    } finally {
+      f.repo.cleanup();
+    }
+  });
 }
 
 describe("pre-flight", () => {

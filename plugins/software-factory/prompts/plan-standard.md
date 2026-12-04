@@ -15,7 +15,7 @@ Two parts.
 2. Done-when — observable behaviour or a command.
 3. Interface or approach — only when you have one: the signature another task depends on, or the named approach worth trying, with its exit: "if it fights the codebase, choose otherwise and report it".
 4. What is unknown — and whether that is a spike.
-5. Tier — a configured alias ({{tiers}}) plus one line of reason, only when escalating.
+5. Tier — a configured alias ({{tiers}}) plus one line of reason, only when escalating. Complex is not large — a large scope is divided into several tasks, never escalated as one.
 6. Reqs — `reqs: [[Slug]] [[Other]]`: the deliverable intent slugs the task serves, never a `ctxOnly` one. Leave it empty for foundational or exploratory work; an unknown slug is rejected.
 
 Each bullet starts with its slug: short kebab-case, unique across the goal, never renamed or reused. Rework is a new bullet with a new slug.

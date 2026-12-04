@@ -135,6 +135,13 @@ export const flowStepSchema = z
     changeRequests: z.number().int().nonnegative().optional(),
     /** Aliases later attempts run on after failure-kind launches, in order. */
     alternates: z.array(z.string().min(1)).optional(),
+    escalation: z
+      .object({
+        afterLaunches: z.number().int().nonnegative(),
+        alias: z.string().min(1),
+      })
+      .strict()
+      .optional(),
     /** How this step's later turn follows the one it repairs. */
     followUp: followUpSchema.optional(),
     /**
@@ -157,6 +164,10 @@ export const flowStepSchema = z
   .refine((step) => step.alternates === undefined || step.alias !== undefined, {
     message: "alternates need a step alias to alternate with",
     path: ["alternates"],
+  })
+  .refine((step) => step.escalation === undefined || step.alias !== undefined, {
+    message: "escalation needs a step alias to escalate from",
+    path: ["escalation"],
   })
   .refine((step) => !(step.review && step.qa), {
     message: "a step is either a review or a QA acceptance step, not both",

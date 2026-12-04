@@ -232,6 +232,7 @@
         "test/kernel/schema-validation.test.ts",
         "test/kernel/session-follows-primary.test.ts",
         "test/kernel/sessions.test.ts",
+        "test/kernel/step-escalation.test.ts",
         "test/kernel/shutdown.test.ts",
         "test/kernel/signal-decider-limits.test.ts",
         "test/kernel/since.test.ts",

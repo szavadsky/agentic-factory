@@ -173,6 +173,11 @@ function noteFlowAliases(
     for (const alternate of step.alternates ?? []) {
       note(alternate, `flow "${name}" step "${step.id}" alternates`);
     }
+    if (step.escalation)
+      note(
+        step.escalation.alias,
+        `flow "${name}" step "${step.id}" escalation`,
+      );
     if (step.followUp?.mode === "different-model" && step.followUp.alias) {
       note(step.followUp.alias, `flow "${name}" step "${step.id}" follow-up`);
     }
