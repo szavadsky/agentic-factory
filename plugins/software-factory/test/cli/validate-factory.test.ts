@@ -406,6 +406,79 @@ function registerFactoryValidatePart16(): void {
   );
 }
 
+const VALIDATE_FLOW =
+  "flows:\n  custom:\n    steps:\n      - id: build\n        prompt: implementer\n        alias: implementer\n      - id: audit\n        prompt: reviewer\n        alias: reviewer\n        review: true\n        changeRequests: 2\n      - id: audit2\n        prompt: reviewer\n        alias: reviewer\n        review: true\n        changeRequests: 2\n      - id: judge\n        prompt: adjudicator\n        alias: reviewer\n        adjudicate: all\n        iterateAuthor: true\n";
+
+const TWO_FLOW =
+  "flows:\n  implement-review:\n    steps:\n      - id: build\n        prompt: implementer\n        alias: implementer\n      - id: review\n        prompt: reviewer\n        alias: reviewer\n        review: true\n        changeRequests: 2\n      - id: review2\n        prompt: reviewer\n        alias: reviewer\n        review: true\n        changeRequests: 2\n      - id: judge\n        prompt: adjudicator\n        alias: reviewer\n        adjudicate: all\n        iterateAuthor: true\n  spike:\n    steps:\n      - id: build\n        prompt: implementer\n        alias: implementer\n      - id: review\n        prompt: reviewer\n        alias: reviewer\n        review: true\n        changeRequests: 2\n";
+
+function registerFactoryValidatePart18(): void {
+  it(
+    "refuses last-call changes on a non-validate review sharing the step id",
+    withTmp(async (root) => {
+      writeFile(root, ".factory/process.yaml", TWO_FLOW);
+      writeFile(
+        root,
+        "tasks/alpha.md",
+        '---\nslug: alpha\ntitle: alpha\nkind: task\nflow: spike\ndeps: []\nscope:\n  - "src/**"\n---\n\nDone when: alpha works\n',
+      );
+      const record = "records/00010-alpha-review-r3";
+      writeFile(
+        root,
+        `${record}/started.yaml`,
+        "seq: 42\niteration: 1\nstep: review\nround: 3\nactor: agent\nslug: alpha\n",
+      );
+      const file = writeFile(
+        root,
+        `${record}/outcome.yaml`,
+        "status: done\nsummary: reviewed\nverdict: changes\nchangeSummary: request changes\n",
+      );
+      priorChange(
+        root,
+        "records/00001-alpha-review-r1",
+        "review",
+        1,
+        undefined,
+        "alpha",
+      );
+      priorChange(
+        root,
+        "records/00002-alpha-review-r2",
+        "review",
+        2,
+        undefined,
+        "alpha",
+      );
+      const result = await runValidate(file);
+      expect(result.code).toBe(1);
+      expect(result.err).toContain(
+        'verdict "changes" is not available on the last review call',
+      );
+    }),
+  );
+}
+
+function registerFactoryValidatePart17(): void {
+  it(
+    "exempts a validate review's third changes from the last call",
+    withTmp(async (root) => {
+      writeFile(root, ".factory/process.yaml", VALIDATE_FLOW);
+      const record = "records/00042-alpha-audit-r3";
+      writeFile(root, `${record}/started.yaml`, STARTED("audit", 3));
+      const file = writeFile(
+        root,
+        `${record}/outcome.yaml`,
+        "status: done\nsummary: reviewed\nverdict: changes\n",
+      );
+      priorChange(root, "records/00001-alpha-audit-r1", "audit", 1);
+      priorChange(root, "records/00002-alpha-audit-r2", "audit", 2);
+      const result = await runValidate(file);
+      expect(result.code).toBe(0);
+      expect(result.out).toContain(": valid");
+    }),
+  );
+}
+
 describe("factory validate", () => {
   registerFactoryValidatePart10();
 
@@ -420,4 +493,8 @@ describe("factory validate", () => {
   registerFactoryValidatePart15();
 
   registerFactoryValidatePart16();
+
+  registerFactoryValidatePart17();
+
+  registerFactoryValidatePart18();
 });

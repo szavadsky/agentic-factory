@@ -357,6 +357,9 @@ export async function runTurn(
     expectation: contract.expectation,
     outcomeSchema: contract.schema,
     ...(contract.requireChangeSummary ? { requireChangeSummary: true } : {}),
+    ...(contract.requireFindingsForChanges
+      ? { requireFindingsForChanges: true }
+      : {}),
     lastCall: run.lastCall,
     session: run.session,
     droppedSession: run.droppedSession,

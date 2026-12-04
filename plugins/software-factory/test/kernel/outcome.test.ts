@@ -6,6 +6,7 @@ import { z } from "zod";
 import {
   expectationForStep,
   fencedOutcome,
+  flowStepOutcomeContract,
   KERNEL_TURN_STEPS,
   parseOutcome,
   readDeliveredOutcome,
@@ -24,6 +25,7 @@ describe("outcome delivery", () => {
   registerOutcomeDeliveryPart6();
   registerOutcomeDeliveryPart7();
   registerOutcomeDeliveryPart8();
+  registerOutcomeDeliveryPart9();
 });
 
 function registerOutcomeDeliveryPart1(): void {
@@ -321,6 +323,47 @@ function registerOutcomeDeliveryPart7(): void {
     expect(() => expectationForStep("toString", {})).toThrow(
       'step "toString" is not configured in the repo\'s flows',
     );
+  });
+}
+
+function registerOutcomeDeliveryPart9(): void {
+  it("requires findings on an adjudicator's changes verdict", () => {
+    const changes = parseOutcome(
+      "status: done\nsummary: needs work\nverdict: changes\n",
+    );
+    // A plain review may send changes without structured findings.
+    expect(validateExpectation(changes, "review")).toEqual([]);
+    expect(
+      validateExpectation(changes, "review", {
+        requireFindingsForChanges: true,
+      }),
+    ).toEqual(["verdict changes needs at least one finding"]);
+    const withFindings = parseOutcome(
+      "status: done\nsummary: needs work\nverdict: changes\nfindings: ['task.txt:1 needs v2']\n",
+    );
+    expect(
+      validateExpectation(withFindings, "review", {
+        requireFindingsForChanges: true,
+      }),
+    ).toEqual([]);
+  });
+
+  it("carries requireFindingsForChanges only on the adjudicator step contract", () => {
+    const adjudicator = flowStepOutcomeContract(
+      {
+        id: "adjudicate",
+        prompt: "adjudicator",
+        alias: "reviewer",
+        adjudicate: "all",
+      },
+      "development",
+    );
+    expect(adjudicator.requireFindingsForChanges).toBe(true);
+    const review = flowStepOutcomeContract(
+      { id: "review", prompt: "reviewer", alias: "reviewer", review: true },
+      "development",
+    );
+    expect(review.requireFindingsForChanges).toBe(false);
   });
 }
 

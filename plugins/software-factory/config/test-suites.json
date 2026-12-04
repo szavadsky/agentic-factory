@@ -341,6 +341,7 @@
         "test/kernel/dispatch-pass-signals.test.ts",
         "test/kernel/dispatch.test.ts",
         "test/kernel/fallback-leg-resume.test.ts",
+        "test/kernel/flow-adjudicate-2.test.ts",
         "test/kernel/flow-adjudicate.test.ts",
         "test/kernel/flow-delivery-gate-flake-re-run.test.ts",
         "test/kernel/flow-delivery-standalone-upscope-same-launch.test.ts",

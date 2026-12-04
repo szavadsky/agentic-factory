@@ -33,6 +33,7 @@ import {
 import {
   isAcceptanceStep,
   isLastReviewCall,
+  isValidateReviewStep,
   launchesBefore,
 } from "../../kernel/review.js";
 import {
@@ -147,6 +148,7 @@ async function recordFacts(
   started: ReturnType<typeof startedMeta>,
   step: string,
   stepConfig: FlowStep | undefined,
+  flowSteps: readonly FlowStep[] | undefined,
   hasDebt: boolean,
   process: ProcessConfig,
 ) {
@@ -167,8 +169,17 @@ async function recordFacts(
           recordsDir,
         ).listRecords()
       : undefined;
+  // A validate review's `changes` goes to its adjudicator, not the author:
+  // like the reducer, it is exempt from the last-call count.
+  const validateReview =
+    stepConfig !== undefined &&
+    flowSteps !== undefined &&
+    isValidateReviewStep(flowSteps, step);
   const lastCall =
-    acceptance && started !== undefined && stepConfig !== undefined
+    acceptance &&
+    started !== undefined &&
+    stepConfig !== undefined &&
+    !validateReview
       ? isLastReviewCall(
           stepConfig,
           launchesBefore(records ?? [], started).changeRequests,
@@ -287,7 +298,11 @@ async function resolveOutcomeContract(
   started: ReturnType<typeof startedMeta>,
   step: string,
   process: ProcessConfig,
-): Promise<{ contract: StepOutcomeContract; stepConfig?: FlowStep }> {
+): Promise<{
+  contract: StepOutcomeContract;
+  stepConfig?: FlowStep;
+  flowSteps?: readonly FlowStep[];
+}> {
   const recordsDir = outcomeRecordsDir(abs);
   const goalDir = recordsDir ? await recordsGoalDir(recordsDir) : undefined;
   if (started?.slug && goalDir) {
@@ -312,12 +327,17 @@ async function resolveOutcomeContract(
             taskOutcomeSchema(task, process.taskTypes),
           ),
           stepConfig,
+          flowSteps: process.flows[task.flow]?.steps,
         };
       }
     }
   }
   const resolved = processStepOutcomeContract(step, process);
-  return { contract: resolved, stepConfig: resolved.step };
+  return {
+    contract: resolved,
+    stepConfig: resolved.step,
+    flowSteps: resolved.flowSteps,
+  };
 }
 
 /**
@@ -353,7 +373,7 @@ async function outcomeResult(
       opts.processDefaultPath,
     );
     const resolved = await resolveOutcomeContract(abs, started, step, process);
-    const { contract, stepConfig } = resolved;
+    const { contract, stepConfig, flowSteps } = resolved;
     const outcome = parseOutcome(text, contract.schema);
     const expectation = contract.expectation;
     const { recordId, records, lastCall } = await recordFacts(
@@ -361,12 +381,16 @@ async function outcomeResult(
       started,
       step,
       stepConfig,
+      flowSteps,
       Boolean(outcome.debtClosed?.length),
       process,
     );
     const delivery = validateExpectation(outcome, expectation, {
       lastCall,
       ...(contract.requireChangeSummary ? { requireChangeSummary: true } : {}),
+      ...(contract.requireFindingsForChanges
+        ? { requireFindingsForChanges: true }
+        : {}),
       ...(records ? { records, excludeRecordId: recordId } : {}),
     });
     if (expectation === "architect") {

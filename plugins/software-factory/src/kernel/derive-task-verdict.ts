@@ -141,8 +141,9 @@ export function applyAdjudicator(
 /**
  * Validate-review adjudication: approve advances, reject parks, and `changes`
  * either rewinds the author (spending the author's bound, never a review
- * round) or proceeds when `iterateAuthor` is false. The last allowed author
- * iteration still lands: no bound check refuses it here.
+ * round) or proceeds when `iterateAuthor` is false or the bound is spent.
+ * Once the bound is spent, surviving findings proceed as with
+ * `iterateAuthor: false` — there is no extra signal.
  */
 function applyValidateAdjudicator(
   context: ReduceContext,
@@ -171,6 +172,10 @@ function applyValidateAdjudicator(
     const author = validateAuthorStep(context.steps);
     if (author !== undefined) {
       const counts = state.launches[author.id] ?? emptyLaunches();
+      if (isLastReviewCall(author, counts.changeRequests)) {
+        advancePastStep(context, state, idx);
+        return;
+      }
       state.launches[author.id] = counts;
       counts.changeRequests += 1;
     }

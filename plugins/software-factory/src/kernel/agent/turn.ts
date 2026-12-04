@@ -298,6 +298,9 @@ async function deliveredFindings(
       ...(state.spec.requireChangeSummary
         ? { requireChangeSummary: true }
         : {}),
+      ...(state.spec.requireFindingsForChanges
+        ? { requireFindingsForChanges: true }
+        : {}),
       ...(records
         ? {
             records,

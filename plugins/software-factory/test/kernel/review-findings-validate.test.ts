@@ -347,6 +347,60 @@ describe("review findings validate: reduce", () => {
     expect(reduced.launches["review2"]?.changeRequests ?? 0).toBe(0);
   });
 
+  it("proceeds past the step once the author bound is spent", () => {
+    const flow = validateFlow(true, 1)["implement-review"]!;
+    const file = task("task", { scope: ["task.txt"] });
+    const changes = (summary: string) =>
+      outcome({
+        summary,
+        verdict: "changes",
+        findings: ["task.txt:1 merged"],
+        changeSummary: "merged",
+      });
+    const cycle = (round: number, seq: number) => [
+      rec(seq, { slug: "task", step: "implement", round }),
+      rec(seq + 1, {
+        slug: "task",
+        step: "review",
+        round,
+        launchKind: "change-request",
+        outcome: outcome({
+          summary: "first",
+          verdict: "changes",
+          findings: ["task.txt:1 first"],
+          changeSummary: "first",
+        }),
+      }),
+      rec(seq + 2, {
+        slug: "task",
+        step: "review2",
+        round,
+        launchKind: "change-request",
+        outcome: outcome({
+          summary: "second",
+          verdict: "changes",
+          findings: ["task.txt:1 second"],
+          changeSummary: "second",
+        }),
+      }),
+      rec(seq + 3, {
+        slug: "task",
+        step: "adjudicate",
+        round,
+        launchKind: "change-request",
+        outcome: changes("surviving"),
+      }),
+    ];
+    const first = reduceTask(file, cycle(1, 1), flow);
+    expect(first.phase).toBe("implement");
+    expect(first.round).toBe(2);
+    expect(first.launches["implement"]?.changeRequests).toBe(1);
+    const reduced = reduceTask(file, [...cycle(1, 1), ...cycle(2, 5)], flow);
+    expect(reduced.phase).toBe("merge");
+    expect(reduced.round).toBe(2);
+    expect(reduced.launches["implement"]?.changeRequests).toBe(1);
+  });
+
   it("still lands the author's last allowed iteration", () => {
     const flow = validateFlow(true, 1)["implement-review"]!;
     const file = task("task", { scope: ["task.txt"] });

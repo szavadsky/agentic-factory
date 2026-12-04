@@ -230,6 +230,7 @@ export function flowStepOutcomeContract(
     schema: flowStepOutcomeSchema(step, schema),
     expectation,
     requireChangeSummary,
+    requireFindingsForChanges: step?.adjudicate !== undefined,
     extraFields: requireChangeSummary ? ["changeSummary"] : [],
   };
 }
@@ -242,6 +243,7 @@ export function kernelStepOutcomeContract(
     schema: kernelStepOutcomeSchema(step),
     expectation: KERNEL_TURN_STEPS[step],
     requireChangeSummary: false,
+    requireFindingsForChanges: false,
     extraFields: [],
   };
 }
@@ -250,15 +252,17 @@ function matchingTaskFlowStep(
   flows: Record<string, FlowDefinition>,
   taskTypes: Record<string, TaskTypeDefinition> | undefined,
   predicate: (step: FlowStep) => boolean,
-): { step: FlowStep; kind: TaskKind } | undefined {
-  let first: { step: FlowStep; kind: TaskKind } | undefined;
+): { step: FlowStep; kind: TaskKind; flowSteps: FlowStep[] } | undefined {
+  let first:
+    | { step: FlowStep; kind: TaskKind; flowSteps: FlowStep[] }
+    | undefined;
   for (const [flowName, flow] of Object.entries(flows)) {
     const kind: TaskKind = isDevelopmentFlow(flowName, flow, taskTypes)
       ? "development"
       : "spike";
     for (const step of flow.steps) {
       if (!predicate(step)) continue;
-      const entry = { step, kind };
+      const entry = { step, kind, flowSteps: flow.steps };
       if (!first) first = entry;
       if (stepRequiresChangeSummary(step, kind)) return entry;
     }
@@ -276,7 +280,7 @@ export function processStepOutcomeContract(
     ProcessConfig,
     "flows" | "taskTypes" | "ingestion" | "architecture"
   >,
-): StepOutcomeContract & { step?: FlowStep } {
+): StepOutcomeContract & { step?: FlowStep; flowSteps?: FlowStep[] } {
   const matched = matchingTaskFlowStep(
     process.flows,
     process.taskTypes,
@@ -286,6 +290,7 @@ export function processStepOutcomeContract(
     return {
       ...flowStepOutcomeContract(matched.step, matched.kind),
       step: matched.step,
+      flowSteps: matched.flowSteps,
     };
   }
   if (Object.hasOwn(KERNEL_TURN_STEPS, stepId)) {
@@ -301,6 +306,7 @@ export function processStepOutcomeContract(
       architectureFlows,
     ),
     requireChangeSummary: false,
+    requireFindingsForChanges: false,
     extraFields: [],
   };
 }
@@ -339,6 +345,7 @@ function verdictFindings(
   field: string | undefined,
   outcome: Outcome,
   lastCall: boolean,
+  requireFindingsForChanges: boolean,
 ): string[] {
   if (field !== "verdict") return [];
   const completed = outcome.status !== "failed" && outcome.status !== "blocked";
@@ -352,6 +359,14 @@ function verdictFindings(
     findings.push(
       'verdict "changes" is not available on the last review call: approve with concerns, or reject',
     );
+  }
+  if (
+    requireFindingsForChanges &&
+    outcome.verdict === "changes" &&
+    completed &&
+    !(outcome.findings ?? []).some((f) => f.trim().length > 0)
+  ) {
+    findings.push("verdict changes needs at least one finding");
   }
   return findings;
 }
@@ -436,7 +451,12 @@ export function validateExpectation(
   const lastCall = opts.lastCall === true;
   return [
     ...requiredDecisionFindings(field, outcome),
-    ...verdictFindings(field, outcome, lastCall),
+    ...verdictFindings(
+      field,
+      outcome,
+      lastCall,
+      opts.requireFindingsForChanges === true,
+    ),
     ...qaFindings(field, outcome, lastCall),
     ...debtFindings(outcome, opts),
     ...dismissFindings(expectation, outcome),
