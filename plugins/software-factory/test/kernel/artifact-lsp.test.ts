@@ -123,6 +123,78 @@ describe("launch provisioning", () => {
       cleanup(goal);
     }
   }, 60_000);
+
+  it("writes a flow-declared outcome mapping before any record exists", async () => {
+    const runYaml = [
+      "aliases:",
+      "  architect: { harness: fake, model: fake-architect }",
+      "  pm: { harness: fake, model: fake-pm }",
+      "  digest: { harness: fake, model: fake-digest }",
+      "  implementer: { harness: fake, model: fake-impl }",
+      "  implementer-b: { harness: fake, model: fake-impl-b }",
+      "  researcher: { harness: fake, model: fake-research }",
+      "  reviewer: { harness: fake, model: fake-review }",
+      "  qa: { harness: fake, model: fake-qa }",
+      "  steward: { harness: fake, model: fake-steward }",
+      "  plan-checker: { harness: fake, model: fake-check }",
+      "  intent: { harness: fake, model: fake-intent }",
+      "  plan-reviewer: { harness: fake, model: fake-plan-review }",
+      "  pack-preparer: { harness: fake, model: fake-pack-prep }",
+      "lsp: true",
+      "limits: { iterations: 1 }",
+      "",
+    ].join("\n");
+    const processYaml = [
+      "flows:",
+      "  implement-review:",
+      "    steps:",
+      "      - id: implement",
+      "        prompt: implementer",
+      "        alias: implementer",
+      "      - id: qa",
+      "        prompt: qa",
+      "        alias: qa",
+      "        qa: true",
+      "        outcomePath: a/b/c/qa.yaml",
+      "      - id: review",
+      "        prompt: reviewer",
+      "        alias: reviewer",
+      "        review: true",
+      "",
+    ].join("\n");
+    const goal = makeGoal({ runYaml, processYaml });
+    try {
+      const harness = withKernelRoleFallbacks(new FakeHarness({ id: "fake" }));
+      harness.script(
+        (req) =>
+          fakeTurnResult(req, { stop: { kind: "infra", cause: "auth" } }),
+        { fallback: true },
+      );
+      const result = await runGoal({
+        repo: goal.repo.dir,
+        goal: "demo",
+        iterations: 1,
+        harnesses: { fake: harness },
+        priceSource: testPriceSource(goal.repo.dir),
+      });
+      expect(result.stop).toBe("infra");
+      const parsed = JSON.parse(
+        fs.readFileSync(artifactLspConfigPath(goal.goalDir), "utf8"),
+      ) as { servers: Record<string, ServerConfig> };
+      const schemas =
+        parsed.servers["factory-artifacts"]?.settings?.yaml?.schemas ?? {};
+      const outcomeSchema = path.join(
+        goal.goalDir,
+        "schemas",
+        "outcome.schema.json",
+      );
+      expect(schemas[outcomeSchema]).toContain(
+        path.join(path.resolve(goal.recordsDir), "**", "a/b/c/qa.yaml"),
+      );
+    } finally {
+      cleanup(goal);
+    }
+  }, 60_000);
 });
 
 async function writesEveryKernelSchemaOneConfigPart1() {
@@ -209,6 +281,16 @@ function artifactLSPPart1() {
     const schemas =
       servers(goalDir)["factory-artifacts"]?.settings?.yaml?.schemas;
     expect(schemas?.[schema]).toContain(path.join(record, "verdicts/qa.yaml"));
+  });
+
+  it("maps a flow-declared outcome path before any record exists", async () => {
+    await writeArtifactLsp(goalDir, recordsDir, ["a/b/c/qa.yaml"]);
+    const schema = path.join(goalDir, "schemas", "outcome.schema.json");
+    const schemas =
+      servers(goalDir)["factory-artifacts"]?.settings?.yaml?.schemas;
+    expect(schemas?.[schema]).toContain(
+      path.join(path.resolve(recordsDir), "**", "a/b/c/qa.yaml"),
+    );
   });
 
   it("writes identical content when the launch repeats", async () => {

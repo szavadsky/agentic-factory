@@ -91,15 +91,18 @@ export function artifactLspConfig(
 }
 
 /** Writes the schemas and the canonical config into the goal's artifact folder, scoping outcome validation to `recordsDir`. */
+// flow-declared record-relative paths mapped as `recordsDir/**/<path>` before any record exists.
 export async function writeArtifactLsp(
   goalDir: string,
   recordsDir: string,
+  flowOutcomePaths: string[] = [],
 ): Promise<ArtifactLspFiles> {
   const dir = path.resolve(goalDir);
   const schemas = writeKernelSchemas(path.join(dir, "schemas"));
   const config = artifactLspConfigPath(dir);
   // A declared outcome path is only knowable from its record's started.yaml;
   // scan the ones that exist at write time (a launch rewrites this config).
+  // Flow-declared paths cover pre-record launches.
   const declared: string[] = [];
   try {
     for (const entry of await fs.promises.readdir(recordsDir, {
@@ -123,6 +126,15 @@ export async function writeArtifactLsp(
     }
   } catch {
     // No records directory yet: the outcome/*.yaml globs still apply.
+  }
+  const seen = new Set(declared);
+  for (const outcomePath of flowOutcomePaths) {
+    if (!outcomePath) continue;
+    const glob = path.join(path.resolve(recordsDir), "**", outcomePath);
+    if (!seen.has(glob)) {
+      seen.add(glob);
+      declared.push(glob);
+    }
   }
   const content = `${JSON.stringify(
     artifactLspConfig(dir, recordsDir, declared),

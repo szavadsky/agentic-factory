@@ -103,4 +103,32 @@ describe("record outcome paths", () => {
       path.join(turn.dir, "outcome", "review.yaml"),
     );
   });
+
+  it("seals a deep declared outcome path on close", async () => {
+    const store = createFolderStore(goalDir, undefined, {});
+    const turn = await store.startRecord({
+      ...start(),
+      step: "qa",
+      outcomePath: "a/b/c/qa.yaml",
+    });
+    const declared = path.join(turn.dir, "a", "b", "c", "qa.yaml");
+    expect(turn.outcomePath).toBe(declared);
+    // The default outcome path must not exist: a seal reading it would leave
+    // the declared file writable and this test red.
+    expect(fs.existsSync(path.join(turn.dir, "outcome", "qa.yaml"))).toBe(
+      false,
+    );
+    await writeYamlAtomic(declared, {
+      status: "done",
+      summary: "deep",
+      concerns: [],
+      forward: [],
+    });
+    fs.chmodSync(declared, 0o644);
+    await store.records.close(path.basename(turn.dir), {
+      stop: { kind: "done" },
+      ok: true,
+    });
+    expect(fs.statSync(declared).mode & 0o777).toBe(0o444);
+  });
 });

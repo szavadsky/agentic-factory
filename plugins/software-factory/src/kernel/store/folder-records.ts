@@ -180,15 +180,17 @@ async function declaredOutcomeFile(dir: string): Promise<string | undefined> {
 /**
  * The record directory an outcome file belongs to, whatever its layout: the
  * file's own directory (legacy) or a declared path below it. Undefined when
- * no `started.yaml` sits above the file within the record.
+ * no `started.yaml` sits above the file within the record, walking up to the
+ * records root (filesystem root as backstop).
  */
 export function outcomeRecordDir(file: string): string | undefined {
   let dir = path.dirname(path.resolve(file));
-  for (let depth = 0; depth < 3; depth++) {
+  for (;;) {
     if (fs.existsSync(path.join(dir, "started.yaml"))) return dir;
-    dir = path.dirname(dir);
+    const parent = path.dirname(dir);
+    if (parent === dir) return undefined;
+    dir = parent;
   }
-  return undefined;
 }
 
 async function chmodRecordFile(file: string, mode: number): Promise<void> {
