@@ -437,6 +437,28 @@ function registerNextPart7(): void {
     ]);
   });
 
+  it("in a saga prefers a started-epic task over a fresh-epic task that unblocks more dependents", () => {
+    const tasks = [
+      task("alpha-done", { epic: "alpha" }),
+      task("zeta-next", { epic: "alpha" }),
+      task("beta-next", { epic: "beta" }),
+      task("dep-a", { deps: ["beta-next"] }),
+      task("dep-b", { deps: ["beta-next"] }),
+      task("dep-c", { deps: ["zeta-next"] }),
+    ];
+    const state = deriveFlow(tasks, mergedTask("alpha-done", 1));
+    expect(state.tasks["alpha-done"]!.status).toBe("merged");
+    expect(state.tasks["zeta-next"]!.started).toBe(false);
+    expect(state.tasks["beta-next"]!.started).toBe(false);
+    expect(state.tasks["dep-a"]!.status).toBe("pending");
+    expect(state.tasks["dep-b"]!.status).toBe("pending");
+    expect(state.tasks["dep-c"]!.status).toBe("pending");
+    expect(next(state, limits, new Set())).toEqual([
+      { kind: "step", slug: "zeta-next", step: "implement", round: 1 },
+      { kind: "step", slug: "beta-next", step: "implement", round: 1 },
+    ]);
+  });
+
   it("dispatches a CI/CD repair task before merge-side work", () => {
     const tasks = [
       task("aaa-merge"),
