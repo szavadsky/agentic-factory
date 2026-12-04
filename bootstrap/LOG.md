@@ -1326,3 +1326,9 @@ Landing: factory/bug-reports (c2daccfc) into factory-v3 clean. Gates GREEN: 3524
 Run: pin c364accf2959, self-parallel.yaml. 49m. Owner-steer task merged (reviewer-round-aware-dispositions, prompt-only; verdict enum maps 1:1). 0 pending / 0 parks / 0 debt. Plan-review caveat: non-last reject still parks terminally in kernel, fix relies on reviewer not misclassifying. Legs (11 agent turns): go-deepseek 4, opus/go-muse 2, hydrogen/sonnet/qwen 1.
 
 Landing: factory/bug-reports (8806ee2f) into factory-v3 clean. Gates GREEN: 3525 tests 0 fail (612s). Typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: bug-reports i5 goal-met check.
+
+## 2026-12-04 — bug-reports DONE (goal-met, iteration 5)
+
+Run: pin a80d30b19974, self-parallel.yaml. 24m. Done-check only (4 agent turns: opus architect + 3 go-deepseek). Architect verified at head: all 10 tasks merged (6 plan + 2 gap fixes + docstring + steer task), every done-when located in code+tests, base gates green. 0 pending / 0 parks / 1 debt (plan-text staleness note). Goal total: i1–i4, 10 merges, 0 parks.
+
+Landing: DONE journal only (no code delta since i4). Bootstrap route (feature branch → local main → upstream main). Next: reviewer gaps subagent + GAPS.md, then denovo-delta.
