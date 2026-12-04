@@ -325,6 +325,59 @@ loadConfigs(ROOT);
   });
 });
 
+describe("testPolicyProblems scoping", () => {
+  it("does not flag a dir shadowed in another function", () => {
+    writeTmpFile(
+      root,
+      "test/a.test.ts",
+      "function helper(): void {\n" +
+        '  const dir = treeFile("plugins/x");\n' +
+        '  const f = path.join(dir, "prompts", "x.md");\n' +
+        "}\n",
+    );
+    writeTmpFile(
+      root,
+      "test/b.test.ts",
+      "function pluginDir(): string {\n" +
+        '  const dir = treeFile("plugins/self-improve");\n' +
+        '  if (dir === undefined) throw new Error("x");\n' +
+        "  return dir;\n" +
+        "}\n" +
+        "function helper(): void {\n" +
+        '  const dir = makeTmp("x");\n' +
+        '  const f = path.join(dir, "prompts", "x.md");\n' +
+        "  const g = path.join(dir, MANIFEST);\n" +
+        "}\n" +
+        "function withParam(dir: string): void {\n" +
+        '  const f = path.join(dir, "prompts", "x.md");\n' +
+        "}\n",
+    );
+    const problems = testPolicyProblems(root);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("test/a.test.ts:3");
+  });
+
+  it("does not flag a shipped read through a declaration-bound fixture root", () => {
+    writeTmpFile(
+      root,
+      "test/a.test.ts",
+      'const FIXTURE_ROOT = path.join(PACKAGE_ROOT, "fixtures", "plugin");\n' +
+        'const f = path.join(FIXTURE_ROOT, "prompts", "x.md");\n' +
+        "const g = path.join(FIXTURE_ROOT, MANIFEST);\n" +
+        "const configs = loadConfigs(FIXTURE_ROOT);\n",
+    );
+    writeTmpFile(
+      root,
+      "test/b.test.ts",
+      'const ROOT = path.join(PACKAGE_ROOT, "x");\n' +
+        'const f = path.join(ROOT, "prompts", "x.md");\n',
+    );
+    const problems = testPolicyProblems(root);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("test/b.test.ts:2");
+  });
+});
+
 describe("test policy in the lint gate", () => {
   beforeEach(() => {
     writeTmpFile(
