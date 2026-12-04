@@ -238,10 +238,58 @@ describe("domain-neutral base prompt", () => {
         "{% include 'architect-bounds' %}{% include 'architect-body' %}",
       "architect-bounds": "## Bounds\n",
       "architect-body":
-        "## Turn order\n{% if project_type == 'software' %}{% include 'architect-software' %}{% endif %}\n",
+        "## Turn order\n{% if project_type != '' %}{%- assign project_type_fragment = 'architect-' | append: project_type %}{% include project_type_fragment %}{% endif %}\n",
       "architect-software": "## Software\n- Clean code and CI/CD.\n",
     });
     expect(found).toEqual([]);
+  });
+
+  it("flags a synthetic architect-body that includes architect-software unconditionally", () => {
+    const found = problems({
+      architect:
+        "{% include 'architect-bounds' %}{% include 'architect-body' %}",
+      subarchitect:
+        "{% include 'architect-bounds' %}{% include 'architect-body' %}",
+      "architect-bounds": "## Bounds\n",
+      "architect-body": "## Turn order\n{% include 'architect-software' %}\n",
+      "architect-software": "## Software\n- Clean code and CI/CD.\n",
+    });
+    expect(found).toContain(
+      'prompt structure: architect renders software term "clean code" with empty project_type',
+    );
+    expect(found).toContain(
+      'prompt structure: architect renders software term "CI/CD" with empty project_type',
+    );
+    expect(found).toContain(
+      'prompt structure: subarchitect renders software term "clean code" with empty project_type',
+    );
+    expect(found).toContain(
+      'prompt structure: subarchitect renders software term "CI/CD" with empty project_type',
+    );
+  });
+
+  it("flags a standalone architect-body with an unconditional software include or missing guard", () => {
+    const unconditional = problems({
+      "architect-body": "## Turn order\n{% include 'architect-software' %}\n",
+      "architect-software": "## Software\n- Clean code and CI/CD.\n",
+    });
+    expect(unconditional).toContain(
+      'prompt structure: architect-body renders software term "clean code" with empty project_type',
+    );
+    expect(unconditional).toContain(
+      'prompt structure: architect-body renders software term "CI/CD" with empty project_type',
+    );
+
+    const unguardedDynamic = problems({
+      "architect-body":
+        "## Turn order\n{%- assign project_type_fragment = 'architect-' | append: project_type %}{% include project_type_fragment %}\n",
+      "architect-software": "## Software\n- Clean code.\n",
+    });
+    expect(unguardedDynamic).toEqual([
+      expect.stringContaining(
+        "prompt structure: architect-body failed to render with empty project_type:",
+      ),
+    ]);
   });
 });
 

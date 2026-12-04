@@ -159,12 +159,19 @@ function checkOverrides(overrides: Record<string, string>): void {
 export function dynamicPromptIncludes(
   locals: Record<string, unknown>,
   author: string | undefined,
+  projectType?: string,
 ): string[] {
-  if (author === undefined) return [];
   return [
-    ...(locals.author_body ? [`${author}-body`] : []),
-    ...(locals.review_duties ? [`review-${author}`] : []),
-    ...(locals.review_turn ? [`review-${author}-turn`] : []),
+    ...(author !== undefined
+      ? [
+          ...(locals.author_body ? [`${author}-body`] : []),
+          ...(locals.review_duties ? [`review-${author}`] : []),
+          ...(locals.review_turn ? [`review-${author}-turn`] : []),
+        ]
+      : []),
+    ...(projectType && locals.project_type_fragment
+      ? [`architect-${projectType}`]
+      : []),
   ];
 }
 
@@ -187,7 +194,11 @@ function promptAnalyzer(
     const { text, filepath } = loadFragment(layers, roots, fragment);
     const analysis = engine.parseAndAnalyzeSync(text, filepath);
     const names = new Set(Object.keys(analysis.globals));
-    const dynamic = dynamicPromptIncludes(analysis.locals, vars.author);
+    const dynamic = dynamicPromptIncludes(
+      analysis.locals,
+      vars.author,
+      vars.project_type,
+    );
     for (const included of dynamic) {
       for (const name of requiredVariables(included, vars)) names.add(name);
     }

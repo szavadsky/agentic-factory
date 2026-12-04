@@ -5,7 +5,12 @@
  * sources, so it holds without a rendered prompt.
  */
 
-import type { PromptFragment, PromptInventory } from "./prompt-inventory.js";
+import { domainNeutralProblems } from "./prompt-domain-neutral.js";
+import {
+  type PromptFragment,
+  type PromptInventory,
+  reachable,
+} from "./prompt-inventory.js";
 
 export const TURN_HEADING = "## This turn";
 const INCLUDE = /\{%-?\s*include\s+['"]([^'"]+)['"][^%]*%\}/g;
@@ -33,7 +38,7 @@ const CLAUSE_BOUNDARY = /[;:—–()]| - /;
  */
 export const ROLE_BYTE_BUDGETS: Readonly<Record<string, number>> = {
   adjudicator: 10311,
-  architect: 16595,
+  architect: 16662,
   "architect-review-return": 5300,
   "browser-qa": 11098,
   codereview: 4300,
@@ -48,12 +53,12 @@ export const ROLE_BYTE_BUDGETS: Readonly<Record<string, number>> = {
   "plan-checker": 7152,
   pm: 15770,
   qa: 10532,
-  "review-architect": 16225,
+  "review-architect": 16292,
   reviewer: 11977,
   scout: 4000,
   steward: 4971,
   tester: 4000,
-  subarchitect: 15817,
+  subarchitect: 15884,
   "subarchitect-host": 2000,
   "assess-run": 3987,
   "codebase-review": 3433,
@@ -70,24 +75,6 @@ function fragmentsByName(
 function roots(inventory: PromptInventory): PromptFragment[] {
   const included = new Set(inventory.fragments.flatMap((f) => f.includes));
   return inventory.fragments.filter((f) => !included.has(f.name));
-}
-
-/** Every fragment `root` can reach, itself included, whatever branch renders. */
-function reachable(
-  root: PromptFragment,
-  byName: Map<string, PromptFragment>,
-): PromptFragment[] {
-  const seen = new Map<string, PromptFragment>();
-  const stack = [root];
-  for (let next = stack.pop(); next !== undefined; next = stack.pop()) {
-    if (seen.has(next.name)) continue;
-    seen.set(next.name, next);
-    for (const name of next.includes) {
-      const child = byName.get(name);
-      if (child !== undefined) stack.push(child);
-    }
-  }
-  return [...seen.values()];
 }
 
 /** The template with every literal include replaced by its text, in order. */
@@ -280,55 +267,6 @@ function architectProblems(
       problems.push(
         `${fragment.file} renders the architect register outside a depth branch`,
       );
-    }
-  }
-  return problems;
-}
-
-/**
- * Software terms that may only appear in the software project-type fragment:
- * a render with no project type is domain-neutral, so the architect family's
- * reachable fragments carry none of them outside `architect-software`.
- */
-const SOFTWARE_TERMS = [
-  "clean-code",
-  "clean code",
-  "test runtime",
-  "test time",
-  "compact",
-  "reuse opportunities",
-  "stack",
-  "CI/CD",
-  "scope of checks",
-] as const;
-const ARCHITECT_FAMILY = [
-  "architect",
-  "subarchitect",
-  "review-architect",
-] as const;
-const SOFTWARE_FRAGMENT = "architect-software";
-
-function domainNeutralProblems(byName: Map<string, PromptFragment>): string[] {
-  const software = byName.get(SOFTWARE_FRAGMENT);
-  const softwareOnly = new Set(
-    software === undefined
-      ? []
-      : reachable(software, byName).map((f) => f.name),
-  );
-  const problems: string[] = [];
-  for (const role of ARCHITECT_FAMILY) {
-    const root = byName.get(role);
-    if (root === undefined) continue;
-    for (const fragment of reachable(root, byName)) {
-      if (softwareOnly.has(fragment.name)) continue;
-      const text = fragment.text.toLowerCase();
-      for (const term of SOFTWARE_TERMS) {
-        if (text.includes(term)) {
-          problems.push(
-            `${role} carries software term "${term}" in ${fragment.file}, outside the software fragment`,
-          );
-        }
-      }
     }
   }
   return problems;

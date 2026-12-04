@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Liquid, type Template } from "liquidjs";
 import { DECIDER_FRAGMENT_KEYS } from "../src/kernel/decider-fragments.js";
+import { validProjectTypes } from "../src/kernel/project-types.js";
 import {
   DEFAULT_PROMPT_AUTHOR,
   dynamicPromptIncludes,
@@ -29,6 +30,24 @@ export interface PromptFragment {
 
 export interface PromptInventory {
   fragments: readonly PromptFragment[];
+}
+
+/** Every fragment `root` can reach, itself included, whatever branch renders. */
+export function reachable(
+  root: PromptFragment,
+  byName: Map<string, PromptFragment>,
+): PromptFragment[] {
+  const seen = new Map<string, PromptFragment>();
+  const stack = [root];
+  for (let next = stack.pop(); next !== undefined; next = stack.pop()) {
+    if (seen.has(next.name)) continue;
+    seen.set(next.name, next);
+    for (const name of next.includes) {
+      const child = byName.get(name);
+      if (child !== undefined) stack.push(child);
+    }
+  }
+  return [...seen.values()];
 }
 
 function fragmentName(promptsDir: string, file: string): string {
@@ -107,6 +126,11 @@ export function readPromptInventory(promptsDir: string): PromptInventory {
       for (const key of DECIDER_FRAGMENT_KEYS) {
         includes.add(`decider-signal-${key}`);
         includes.add(`decider-verdict-${key}`);
+      }
+    }
+    if (analysis.locals.project_type_fragment) {
+      for (const type of validProjectTypes(root)) {
+        includes.add(`architect-${type}`);
       }
     }
     return {
