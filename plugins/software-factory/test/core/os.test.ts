@@ -6,41 +6,11 @@ import { darwinOs } from "../../src/core/os/darwin.js";
 import { createOs } from "../../src/core/os/index.js";
 import { linuxOs } from "../../src/core/os/linux.js";
 import type { OsPrimitives } from "../../src/core/os/types.js";
+import { errno, primitives } from "./os-test-helpers.js";
 
 interface SignalCall {
   pid: number;
   signal: NodeJS.Signals | 0;
-}
-
-function errno(code: string): NodeJS.ErrnoException {
-  const error = new Error(code) as NodeJS.ErrnoException;
-  error.code = code;
-  return error;
-}
-
-/** Every primitive fails until a test replaces it, so unused reads are loud. */
-function primitives(overrides: Partial<OsPrimitives> = {}): OsPrimitives {
-  return {
-    signal: () => {
-      throw errno("ESRCH");
-    },
-    readText: () => {
-      throw errno("ENOENT");
-    },
-    readLink: () => {
-      throw errno("ENOENT");
-    },
-    listDir: () => {
-      throw errno("ENOENT");
-    },
-    setPriority: () => {
-      throw errno("EACCES");
-    },
-    exec: () => {
-      throw new Error("exec not stubbed");
-    },
-    ...overrides,
-  };
 }
 
 const STAT =
@@ -362,31 +332,6 @@ describe("sandbox wrapper seam", () => {
       executable: "/usr/bin/bwrap",
       args: ["--ro-bind", "/", "/", "--", "/bin/echo", "hi"],
     });
-  });
-
-  it("passes commands through on macOS and refuses a configured sandbox", () => {
-    const mac = darwinOs(primitives());
-    expect(mac.sandboxedSpec("echo", ["hi"])).toEqual({
-      executable: "echo",
-      args: ["hi"],
-    });
-    const base = { binary: "/usr/bin/sandbox-exec", args: [] };
-    const turn = {
-      cwd: "/tmp/wt",
-      outcomeDir: "",
-      sessionDir: "",
-      extraRw: [],
-      records: { root: "", grant: false },
-    };
-    expect(() => mac.sandboxedSpec("echo", ["hi"], base)).toThrow(
-      /macOS sandbox wrapper is not implemented/,
-    );
-    expect(() => mac.turnSandbox(base, turn)).toThrow(
-      /macOS sandbox wrapper is not implemented.*sandbox-os-seam-darwin/,
-    );
-    expect(() => mac.ensureSandboxDirs(["/tmp/state"])).toThrow(
-      /macOS sandbox wrapper is not implemented/,
-    );
   });
 });
 

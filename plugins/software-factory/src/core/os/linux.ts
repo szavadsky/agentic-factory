@@ -5,7 +5,7 @@ import nodeOs from "node:os";
 import path from "node:path";
 import { expandHome } from "../env.js";
 import { SEAM_ENV } from "../seam-marker.js";
-import { pathApi, priorityApi, signalApi } from "./shared.js";
+import { normalizedDirs, pathApi, priorityApi, signalApi } from "./shared.js";
 import type { Os, OsPrimitives, OsProcess } from "./types.js";
 
 /** The kernel marks a working directory that no longer exists this way. */
@@ -84,17 +84,6 @@ function linuxProcessTable(primitives: OsPrimitives): OsProcess[] {
     processes.push(process);
   }
   return processes;
-}
-
-/** Resolves host/home-relative paths and drops empty or duplicate entries. */
-function normalizedDirs(dirs: readonly string[]): string[] {
-  const unique = new Set<string>();
-  for (const dir of dirs) {
-    const trimmed = dir.trim();
-    if (!trimmed) continue;
-    unique.add(path.resolve(expandHome(trimmed)));
-  }
-  return [...unique];
 }
 
 /** The bwrap wrapper: harness state dirs, a per-turn profile and a spawn spec. */

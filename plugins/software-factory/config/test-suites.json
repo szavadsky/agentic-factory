@@ -47,6 +47,7 @@
         "test/core/canonical-path.test.ts",
         "test/core/checks/findings.test.ts",
         "test/core/checks/junit.test.ts",
+        "test/core/os-darwin-sandbox.test.ts",
         "test/core/os.test.ts",
         "test/env-allowlist.test.ts",
         "test/fake-harness.test.ts",

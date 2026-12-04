@@ -40,8 +40,9 @@ export interface ShellSpec {
 }
 
 /**
- * One sandbox wrapper: `binary` plus its leading flags (for bwrap: namespace
- * and mount arguments). The wrapped command follows `--`.
+ * One sandbox wrapper: `binary` plus its leading flags (on linux the bwrap
+ * namespace and mount arguments; on macOS a `-p` profile for sandbox-exec or
+ * sandbox-runtime). The wrapped command follows `--`.
  */
 export interface SandboxCommand {
   binary: string;
@@ -92,19 +93,16 @@ export interface Os {
   repoPathParts(rel: string): string[];
   /** Joins repo-relative components with the forward slash git uses. */
   joinRepoPath(...parts: readonly string[]): string;
-  /**
-   * Creates and resolves the writable harness state dirs a profile binds. A
-   * configured sandbox whose driver has no wrapper refuses here.
-   */
+  /** Creates and resolves the writable harness state dirs a profile binds. */
   ensureSandboxDirs(dirs: readonly string[]): string[];
   /**
    * A per-turn profile over `base`: the turn's writable binds plus the
-   * records mask. A configured sandbox whose driver has no wrapper refuses here.
+   * records mask.
    */
   turnSandbox(base: SandboxCommand, turn: TurnSandbox): SandboxCommand;
   /**
    * One command line as the wrapper runs it, or unchanged when no sandbox is
-   * configured. A configured sandbox whose driver has no wrapper refuses here.
+   * configured.
    */
   sandboxedSpec(
     executable: string,
