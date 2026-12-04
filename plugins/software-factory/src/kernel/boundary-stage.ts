@@ -8,11 +8,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { logger } from "../core/logger.js";
-import { recordedBaseGates } from "./baseline.js";
 import {
   assessmentInput,
   expireSelfHolds,
-  openRecords,
   ownedPlanText,
   previousSummary,
   previousWaste,
@@ -20,6 +18,7 @@ import {
   spikeFindings,
   unavailableAliases,
 } from "./boundary-context.js";
+import { packGovernance } from "./boundary-pack-governance.js";
 import { runSpikeSteer } from "./boundary-spike.js";
 import { queueArchitectSteers } from "./boundary-steer-queue.js";
 import type { BoundaryOptions, ConsultContext } from "./boundary-types.js";
@@ -27,21 +26,16 @@ import { makeCause } from "./cause.js";
 import {
   type ContextPackInput,
   contextDataRelPath,
-  forwardedConcerns,
-  goalDebtRecords,
   PACK_SECTIONS,
-  type PlanReviewPack,
   readyAging,
   renderContextData,
   renderContextPack,
-  upscopeEscalation,
   withEscalationSection,
 } from "./context-pack.js";
-import { derive, openDebts } from "./derive.js";
+import { derive } from "./derive.js";
 import { writeLaunchDigest } from "./digest.js";
 import { latestEpicSummaries } from "./epic-summary.js";
-import { packGates } from "./infra.js";
-import { contextCodeMap } from "./ingestion.js";
+import { contextCodeMapFields } from "./ingestion.js";
 import { runKeptLand } from "./integrate.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import { carryIntentSteers, intentChanges } from "./intent.js";
@@ -61,13 +55,10 @@ import {
   readWasteMetrics,
   wasteSpikeProposals,
 } from "./metrics/recurring.js";
-import { packPlanChecks } from "./pack-plan-checks.js";
 import { PACK_PREP_STEP, runPackPreparer } from "./pack-prep.js";
 import { goalPlan } from "./plan-file.js";
-import { latestPlanReview } from "./plan-review-latest.js";
-import { planBulletEditFindings, runSteerPm, steerScopeGroups } from "./pm.js";
+import { runSteerPm, steerScopeGroups } from "./pm.js";
 import { scriptMeta } from "./record.js";
-import { testRuntimeComparison } from "./test-runtimes.js";
 import type { KernelRuntime } from "./types.js";
 import { integrationHead } from "./worktree.js";
 
@@ -324,7 +315,7 @@ async function packInput(context: ConsultContext): Promise<ContextPackInput> {
       context.records,
       context.tasks,
     ),
-    codeMap: await contextCodeMap(runtime),
+    ...(await contextCodeMapFields(runtime)),
     steers: context.forArchitect,
     holds,
     pmAnswers: context.pmAnswers,
@@ -354,74 +345,6 @@ function agedReady(
       context.records,
     ),
   });
-}
-
-type PackGovernance = Pick<
-  ContextPackInput,
-  | "setup"
-  | "gates"
-  | "baseGates"
-  | "cicdConcern"
-  | "testRuntimes"
-  | "forwarded"
-  | "debts"
-  | "openRecords"
-  | "planReview"
-  | "runConfigPath"
-  | "escalation"
-> &
-  ReturnType<typeof packPlanChecks>;
-
-/** The goal-wide policy and evidence sections the pack templates render. */
-async function packGovernance(
-  context: ConsultContext,
-  planText: string,
-): Promise<PackGovernance> {
-  const { runtime } = context;
-  const testRuntimes = testRuntimeComparison(context.records);
-  return {
-    setup: runtime.configs.repo.setup,
-    gates: packGates(runtime.store.goalDir, runtime.configs.repo.gates),
-    baseGates: recordedBaseGates(context.records),
-    cicdConcern: context.state.cicdConcern,
-    ...(testRuntimes ? { testRuntimes } : {}),
-    forwarded: forwardedConcerns(context.records, {
-      tasks: context.tasks,
-      audience: { kind: "goal" },
-    }),
-    debts: openDebts(
-      goalDebtRecords(context.records, context.tasks, context.state.epics),
-      planText,
-    ),
-    runConfigPath: context.opts.runConfigPath,
-    escalation: context.opts.upscope ? upscopeEscalation(context) : undefined,
-    openRecords: await openRecords(runtime.store),
-    ...packPlanChecks(context.records, context.opts.drainedEpics),
-    planReview: await planReviewWithKernel(context),
-  };
-}
-
-/**
- * The latest reviewer findings plus the kernel's open-bullet edits. A plan
- * return answers the reviewer findings; an edit no reviewer raised still has
- * to reach the architect, and a config without a return turn reads it here.
- */
-async function planReviewWithKernel(
-  context: ConsultContext,
-): Promise<PlanReviewPack | undefined> {
-  const review = latestPlanReview(context.records);
-  const kernel = await planBulletEditFindings(
-    context.runtime,
-    context.tasks,
-    context.state,
-  );
-  if (!review && kernel.length === 0) return undefined;
-  return {
-    iteration: review?.iteration ?? context.iteration,
-    reviewers: review?.reviewers ?? [],
-    technical: [...(review?.technical ?? []), ...kernel],
-    planNotes: review?.planNotes ?? [],
-  };
 }
 
 /**

@@ -18,6 +18,7 @@ import {
 import type { IntentSourceFile } from "./intent-slugs-types.js";
 import { formatSteerTurn, type Steer } from "./mailbox.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
+import { kernelStepOutcomeSchema } from "./outcome-schemas.js";
 import { recordDirName } from "./store.js";
 import type {
   KernelRuntime,
@@ -351,6 +352,7 @@ async function runIntentTurn(
       triage_note: request.triageNote?.(before) ?? "",
     },
     expectation: KERNEL_TURN_STEPS.intent,
+    outcomeSchema: kernelStepOutcomeSchema("intent"),
     validate: (outcome) => intentFindings(runtime, turn, outcome),
     settle: async (_record, outcome) => settleIntent(runtime, turn, outcome),
   });

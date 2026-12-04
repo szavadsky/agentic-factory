@@ -6,6 +6,7 @@ import {
   type FakeTurnHandler,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
+import { statusGoal } from "../../src/cli/commands.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import { PreflightError } from "../../src/kernel/preflight.js";
@@ -14,6 +15,7 @@ import {
   E2EGoal,
   cleanup,
   expectLaunch,
+  recordsDirForGoal,
   makeGoal,
   outcome,
   recordsOf,
@@ -116,8 +118,30 @@ function trivialGoal(opts: {
   });
 }
 
-describe("auth-dropped legs", () => {
-  it("drops a dead fallback leg and serves the launch on the primary", async () => {
+/** Every launch-log line, concatenated. */
+function launchLogs(goal: E2EGoal): string {
+  const dir = path.join(recordsDirForGoal(goal.goalDir) ?? "", "logs");
+  return fs
+    .readdirSync(dir)
+    .map((name) => fs.readFileSync(path.join(dir, name), "utf8"))
+    .join("\n");
+}
+
+/** The three places one warning must show: record, launch log and `factory status`. */
+async function expectWarned(goal: E2EGoal, text: string): Promise<void> {
+  const records = await recordsOf(goal);
+  expect(
+    records.some(
+      (r) => r.step === "preflight-warning" && r.cause?.detail.includes(text),
+    ),
+  ).toBe(true);
+  expect(launchLogs(goal)).toContain(`preflight warning: ${text}`);
+  const status = await statusGoal(goal.repo.dir, "demo");
+  expect(status.preflightWarnings.some((w) => w.includes(text))).toBe(true);
+}
+
+describe("failed auth probes warn and never rewrite chains", () => {
+  it("warns about a dead fallback and keeps the primary first", async () => {
     const goal = trivialGoal({ fallback: { model: "fake-front-backup" } });
     try {
       const fake = harness("fake-front-backup");
@@ -127,19 +151,16 @@ describe("auth-dropped legs", () => {
       await expectLaunch(0, goal.repo, fake, 3);
 
       const records = await recordsOf(goal);
-      const front = records.find((r) => r.step === "front");
-      const implement = records.find((r) => r.slug === "tiny");
-      expect(front?.model?.id).toBe("fake-front");
-      expect(implement?.model?.id).toBe("fake-front");
-      expect(fake.calls.map((call) => call.model.id)).not.toContain(
-        "fake-front-backup",
+      expect(records.find((r) => r.step === "front")?.model?.id).toBe(
+        "fake-front",
       );
+      await expectWarned(goal, 'alias "front" fallback leg');
     } finally {
       cleanup(goal);
     }
   }, 30_000);
 
-  it("drops a dead primary and serves the launch on the fallback", async () => {
+  it("resolves a transiently failing primary as the first tier", async () => {
     const goal = trivialGoal({ fallback: { model: "fake-front-backup" } });
     try {
       const fake = harness("fake-front");
@@ -149,41 +170,43 @@ describe("auth-dropped legs", () => {
       await expectLaunch(0, goal.repo, fake, 3);
 
       const records = await recordsOf(goal);
-      const front = records.find((r) => r.step === "front");
-      const implement = records.find((r) => r.slug === "tiny");
-      expect(front?.model?.id).toBe("fake-front-backup");
-      expect(implement?.model?.id).toBe("fake-front-backup");
-      expect(fake.calls.map((call) => call.model.id)).not.toContain(
+      expect(records.find((r) => r.step === "front")?.model?.id).toBe(
         "fake-front",
       );
+      expect(records.find((r) => r.slug === "tiny")?.model?.id).toBe(
+        "fake-front",
+      );
+      await expectWarned(goal, 'alias "front" primary leg aliases.front');
     } finally {
       cleanup(goal);
     }
   }, 30_000);
 
-  it("follows a fallback alias when the primary's auth is dead", async () => {
-    const goal = trivialGoal({ fallback: { alias: "front-backup" } });
+  it("warns, not refuses, when the role's only leg fails auth", async () => {
+    const goal = trivialGoal({});
     try {
       const fake = harness("fake-front");
       fake.script(trivialFront(goal));
       fake.script(trivialImplement());
 
       await expectLaunch(0, goal.repo, fake, 3);
-
-      const records = await recordsOf(goal);
-      const front = records.find((r) => r.step === "front");
-      const implement = records.find((r) => r.slug === "tiny");
-      expect(front?.model?.id).toBe("fake-front-backup");
-      expect(implement?.model?.id).toBe("fake-front-backup");
+      await expectWarned(goal, 'alias "front" primary leg');
     } finally {
       cleanup(goal);
     }
   }, 30_000);
 
-  it("refuses the launch when the role's only leg fails auth", async () => {
-    const goal = trivialGoal({});
+  it("refuses the launch when a leg names an unregistered harness", async () => {
+    const goal = makeGoal({
+      classYaml: null,
+      runYaml: runConfig().replace(
+        "    model: fake-front\n",
+        "    model: fake-front\n    fallbacks:\n      - harness: nowhere\n        model: x\n",
+      ),
+      processYaml: "boundary:\n  front: { prompt: front, alias: front }\n",
+    });
     try {
-      const fake = harness("fake-front");
+      const fake = harness("none");
       const failed = await runGoal({
         repo: goal.repo.dir,
         goal: "demo",
@@ -193,7 +216,7 @@ describe("auth-dropped legs", () => {
       }).catch((err) => err);
       expect(failed).toBeInstanceOf(PreflightError);
       expect((failed as PreflightError).findings).toContainEqual(
-        expect.objectContaining({ key: "aliases.front.auth" }),
+        expect.objectContaining({ key: "aliases.front.fallbacks.0.harness" }),
       );
       expect(fake.calls).toEqual([]);
     } finally {

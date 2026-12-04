@@ -1,32 +1,39 @@
 /**
- * Deterministic AST check rejecting test files that read shipped config or
- * prompt content (`config/`, `prompts/`, `.factory/repo.yaml`) to assert on it,
- * including loader calls fed the package's shipped root.
+ * Deterministic AST check rejecting test files that read shipped content (`config/`, `prompts/`, `skills/`, `.github/`, `.factory/repo.yaml`, plugin manifest, `SKILL.md`) to assert on it, including loader calls fed the package's shipped root.
  * A test builds its own fixture instead.
  */
 
 import fs from "node:fs";
 import path from "node:path";
 import type { CallExpression, Node } from "oxc-parser";
-import { lineOf, parseSource, textOf, type ParsedSource } from "./ast.js";
+import {
+  ancestors,
+  lineOf,
+  parseSource,
+  textOf,
+  type ParsedSource,
+} from "./ast.js";
 
 /** Expressions that root a path at the shipped package or repo tree. */
 const SHIPPED_ROOT_NAME =
-  /^(PACKAGE_ROOT|PKG_ROOT|REPO_ROOT|PLUGIN_ROOT|treeFile|packageRoot|pkgRoot|repoRoot|__dirname)$/;
+  /^(PACKAGE_ROOT|PKG_ROOT|REPO_ROOT|PLUGIN_ROOT|PLUGIN_DIR|SKILL_DIR|treeFile|packageRoot|pkgRoot|repoRoot|__dirname)$/;
 
 const IMPORT_META_ROOT = /^import\.meta\.(dir|dirname|url)$/;
 
 const SHIPPED_PATH =
-  /(^|\/)(config|prompts)(\/|$)|(^|\/)\.factory\/repo\.yaml$/;
+  /(^|\/)(config|prompts|skills)(\/|$)|(^|\/)\.factory\/repo\.yaml$|(^|\/)\.github(\/|$)|(^|\/)\.claude-plugin(\/|$)|SKILL\.md/;
 
 /** A root-relative specifier that names shipped content. */
-const SHIPPED_IMPORT = /^(config|prompts)\/|^\.factory\/repo\.yaml$/;
+const SHIPPED_IMPORT = /^(config|prompts|skills)(\/|$)|^\.factory\/repo\.yaml$/;
 
 /** Entry points that read the shipped config and prompts when handed the shipped root. */
 const SHIPPED_LOADERS = new Set([
   "loadConfigs",
+  "loadProcessConfig",
+  "loadRunConfig",
   "loadPrompts",
   "dryRunPrompts",
+  "pluginManifestProblems",
 ]);
 
 const FIXTURE_PATH = /(^|\/)fixtures(\/|$)/;
@@ -62,21 +69,210 @@ function joinedLiteral(args: Node[]): string {
     .replaceAll("\\", "/");
 }
 
-/** Names a test binds to its own `fixtures/` tree, which no root-name match may flag. */
-function fixtureRootNames(parsed: ParsedSource): Set<string> {
-  const names = new Set<string>();
+/** Function forms that bound an anchor or fixture name. */
+const FUNCTION_SCOPES = new Set([
+  "FunctionDeclaration",
+  "FunctionExpression",
+  "ArrowFunctionExpression",
+]);
+
+interface RootBinding {
+  name: string;
+  scope: Node;
+  start: number;
+  isFixture: boolean;
+  isAnchor: boolean;
+}
+
+/** Every name a pattern binds; default values and computed keys never bind. */
+function patternNames(pattern: Node): string[] {
+  const bag = pattern as unknown as Record<string, unknown>;
+  switch (pattern.type) {
+    case "Identifier":
+      return [bag.name as string];
+    case "AssignmentPattern":
+      return patternNames(bag.left as Node);
+    case "RestElement":
+      return patternNames(bag.argument as Node);
+    case "ObjectPattern": {
+      const out: string[] = [];
+      const props = (bag.properties as Node[] | undefined) ?? [];
+      for (const prop of props) {
+        if (prop.type === "Property") {
+          out.push(...patternNames((prop as unknown as { value: Node }).value));
+        } else if (prop.type === "RestElement") {
+          out.push(...patternNames(prop));
+        }
+      }
+      return out;
+    }
+    case "ArrayPattern": {
+      const out: string[] = [];
+      const elements = (bag.elements as (Node | null)[] | undefined) ?? [];
+      for (const element of elements) {
+        if (element) out.push(...patternNames(element));
+      }
+      return out;
+    }
+    case "TSParameterProperty":
+      return patternNames(bag.parameter as Node);
+    default:
+      return [];
+  }
+}
+
+/** Scopes enclosing a use, innermost first; the program closes the chain. */
+function scopeChain(parsed: ParsedSource, node: Node): Node[] {
+  const chain = ancestors(parsed, node).filter((item) =>
+    FUNCTION_SCOPES.has(item.type),
+  );
+  chain.push(parsed.program);
+  return chain;
+}
+
+function putBinding(
+  byScope: Map<Node, Map<string, RootBinding>>,
+  binding: RootBinding,
+): void {
+  let map = byScope.get(binding.scope);
+  if (!map) {
+    map = new Map();
+    byScope.set(binding.scope, map);
+  }
+  map.set(binding.name, binding);
+}
+
+/** True when the initializer binds a `fixtures/` tree directly. */
+function isFixtureInit(
+  parsed: ParsedSource,
+  init: Node | null | undefined,
+): boolean {
+  return (
+    init?.type === "CallExpression" &&
+    PATH_BUILDERS.has(textOf(parsed, init.callee)) &&
+    FIXTURE_PATH.test(joinedLiteral(init.arguments))
+  );
+}
+
+function collectParamBindings(
+  parsed: ParsedSource,
+  byScope: Map<Node, Map<string, RootBinding>>,
+): void {
   for (const node of parsed.nodes) {
-    if (
-      node.type === "VariableDeclarator" &&
-      node.id.type === "Identifier" &&
-      node.init?.type === "CallExpression" &&
-      PATH_BUILDERS.has(textOf(parsed, node.init.callee)) &&
-      FIXTURE_PATH.test(joinedLiteral(node.init.arguments))
-    ) {
-      names.add(node.id.name);
+    if (!FUNCTION_SCOPES.has(node.type)) continue;
+    const params = (node as unknown as { params?: Node[] }).params ?? [];
+    for (const param of params) {
+      for (const name of patternNames(param)) {
+        putBinding(byScope, {
+          name,
+          scope: node,
+          start: node.start,
+          isFixture: false,
+          isAnchor: false,
+        });
+      }
     }
   }
-  return names;
+}
+
+function collectRootBindings(parsed: ParsedSource): {
+  byScope: Map<Node, Map<string, RootBinding>>;
+  declarators: { binding: RootBinding; init: Node | null | undefined }[];
+} {
+  const byScope = new Map<Node, Map<string, RootBinding>>();
+  collectParamBindings(parsed, byScope);
+  const declarators: {
+    binding: RootBinding;
+    init: Node | null | undefined;
+  }[] = [];
+  for (const node of parsed.nodes) {
+    if (node.type !== "VariableDeclarator") continue;
+    const id = node.id;
+    const init = node.init;
+    const scope = scopeChain(parsed, node)[0] ?? parsed.program;
+    if (id.type === "Identifier") {
+      const binding: RootBinding = {
+        name: id.name,
+        scope,
+        start: node.start,
+        isFixture: isFixtureInit(parsed, init),
+        isAnchor: false,
+      };
+      putBinding(byScope, binding);
+      declarators.push({ binding, init });
+    } else {
+      for (const name of patternNames(id)) {
+        putBinding(byScope, {
+          name,
+          scope,
+          start: node.start,
+          isFixture: false,
+          isAnchor: false,
+        });
+      }
+    }
+  }
+  declarators.sort((a, b) => a.binding.start - b.binding.start);
+  return { byScope, declarators };
+}
+
+function resolveBinding(
+  parsed: ParsedSource,
+  byScope: Map<Node, Map<string, RootBinding>>,
+  use: Node,
+  name: string,
+): RootBinding | undefined {
+  for (const scope of scopeChain(parsed, use)) {
+    const found = byScope.get(scope)?.get(name);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+function resolveBindingBefore(
+  parsed: ParsedSource,
+  byScope: Map<Node, Map<string, RootBinding>>,
+  use: Node,
+  name: string,
+  beforeStart: number,
+): RootBinding | undefined {
+  for (const scope of scopeChain(parsed, use)) {
+    const found = byScope.get(scope)?.get(name);
+    if (found && found.start < beforeStart) return found;
+  }
+  return undefined;
+}
+
+/** True when the identifier names a shipped root in its own scope; a declaration-bound fixture root never does. */
+function isRootIdentifier(
+  parsed: ParsedSource,
+  byScope: Map<Node, Map<string, RootBinding>>,
+  node: Node,
+): boolean {
+  const name = (node as unknown as { name: string }).name;
+  const resolved = resolveBinding(parsed, byScope, node, name);
+  if (resolved?.isFixture) return false;
+  if (SHIPPED_ROOT_NAME.test(name)) return true;
+  return resolved?.isAnchor ?? false;
+}
+
+/** True when the identifier reads a binding: member and key names never re-anchor (`repo.dir` must not anchor `dir`). */
+function isBindingRead(parsed: ParsedSource, node: Node): boolean {
+  const parent = parsed.parent.get(node);
+  if (parent === undefined) return true;
+  const bag = parent as unknown as Record<string, unknown>;
+  if (bag.computed === true) return true;
+  if (parent.type === "MemberExpression" && bag.property === node) return false;
+  if (
+    (parent.type === "Property" ||
+      parent.type === "PropertyDefinition" ||
+      parent.type === "MethodDefinition") &&
+    bag.key === node &&
+    bag.value !== node
+  ) {
+    return false;
+  }
+  return true;
 }
 
 /** `path.join(import.meta.dir, …literals)` resolves from the test file, so its own `fixtures/prompts/…` is not shipped. */
@@ -95,10 +291,52 @@ function metaRootedPath(
     : null;
 }
 
+function declaratorIsAnchored(
+  parsed: ParsedSource,
+  byScope: Map<Node, Map<string, RootBinding>>,
+  binding: RootBinding,
+  init: Node,
+): boolean {
+  for (const node of parsed.nodes) {
+    if (node.start < init.start || node.end > init.end) continue;
+    if (
+      node.type === "MemberExpression" &&
+      IMPORT_META_ROOT.test(textOf(parsed, node))
+    ) {
+      return true;
+    }
+    if (node.type !== "Identifier" || !isBindingRead(parsed, node)) continue;
+    const name = node.name;
+    const resolved = resolveBindingBefore(
+      parsed,
+      byScope,
+      node,
+      name,
+      binding.start,
+    );
+    if (resolved?.isFixture) continue;
+    if (SHIPPED_ROOT_NAME.test(name) || resolved?.isAnchor) return true;
+  }
+  return false;
+}
+
+function markAnchors(
+  parsed: ParsedSource,
+  byScope: Map<Node, Map<string, RootBinding>>,
+  declarators: { binding: RootBinding; init: Node | null | undefined }[],
+): void {
+  for (const { binding, init } of declarators) {
+    if (init && declaratorIsAnchored(parsed, byScope, binding, init)) {
+      binding.isAnchor = true;
+    }
+  }
+}
+
 /** Lines where a test reads shipped content: a rooted path, a `treeFile` lookup or an import. */
 function shippedReads(root: string, file: string): number[] {
   const parsed: ParsedSource = parseSource(file, fs.readFileSync(file, "utf8"));
-  const anchorNames = new Set<string>();
+  const { byScope, declarators } = collectRootBindings(parsed);
+  markAnchors(parsed, byScope, declarators);
   /** True when an identifier or `import.meta` member inside the node names a root; string contents never count. */
   const isAnchored = (outer: Node): boolean =>
     parsed.nodes.some(
@@ -106,25 +344,30 @@ function shippedReads(root: string, file: string): number[] {
         node.start >= outer.start &&
         node.end <= outer.end &&
         ((node.type === "Identifier" &&
-          (SHIPPED_ROOT_NAME.test(node.name) || anchorNames.has(node.name))) ||
+          isBindingRead(parsed, node) &&
+          isRootIdentifier(parsed, byScope, node)) ||
           (node.type === "MemberExpression" &&
             IMPORT_META_ROOT.test(textOf(parsed, node)))),
     );
-  for (const node of parsed.nodes) {
-    if (
-      node.type === "VariableDeclarator" &&
-      node.id.type === "Identifier" &&
-      node.init &&
-      isAnchored(node.init)
-    ) {
-      anchorNames.add(node.id.name);
+  const isShippedRoot = (arg: Node): boolean => {
+    if (arg.type === "Identifier") {
+      return (
+        isBindingRead(parsed, arg) && isRootIdentifier(parsed, byScope, arg)
+      );
     }
-  }
-  const fixtureRoots = fixtureRootNames(parsed);
-  const isShippedRoot = (arg: Node): boolean =>
-    arg.type === "Identifier" &&
-    SHIPPED_ROOT_NAME.test(arg.name) &&
-    !fixtureRoots.has(arg.name);
+    if (arg.type === "CallExpression") {
+      const callee = textOf(parsed, arg.callee);
+      if (callee === "treeFile") {
+        return !FIXTURE_PATH.test(joinedLiteral(arg.arguments));
+      }
+      if (PATH_BUILDERS.has(callee)) {
+        return (
+          isAnchored(arg) && !FIXTURE_PATH.test(joinedLiteral(arg.arguments))
+        );
+      }
+    }
+    return false;
+  };
   const namesShippedTree = (absolute: string): boolean =>
     SHIPPED_IMPORT.test(
       path.relative(root, absolute).split(path.sep).join("/"),
@@ -143,9 +386,14 @@ function shippedReads(root: string, file: string): number[] {
     if (!PATH_BUILDERS.has(callee)) return false;
     const metaRooted = metaRootedPath(parsed, file, node.arguments);
     if (metaRooted !== null) return namesShippedTree(metaRooted);
+    const joined = joinedLiteral(node.arguments);
+    const namesManifest = node.arguments.some(
+      (arg) => textOf(parsed, arg) === "MANIFEST",
+    );
     return (
-      SHIPPED_PATH.test(joinedLiteral(node.arguments)) &&
-      node.arguments.some(isAnchored)
+      (SHIPPED_PATH.test(joined) || namesManifest) &&
+      node.arguments.some(isAnchored) &&
+      !FIXTURE_PATH.test(joined)
     );
   };
   const lines: number[] = [];

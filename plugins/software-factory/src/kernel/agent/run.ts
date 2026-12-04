@@ -1,5 +1,6 @@
 /** The agent turn entry point. */
 
+import { maybeReloadConfigs } from "../config-reload.js";
 import { statusSource, writeStatus } from "../status.js";
 import type { KernelRuntime } from "../types.js";
 import { finalizeTurn } from "./price.js";
@@ -16,6 +17,11 @@ export async function runAgentTurn(
   runtime: KernelRuntime,
   spec: AgentTurnSpec,
 ): Promise<AgentTurnResult> {
+  await maybeReloadConfigs(runtime, {
+    iteration: spec.meta.iteration,
+    ...(spec.meta.slug ? { slug: spec.meta.slug } : {}),
+    round: spec.meta.round,
+  });
   const { alias, model } = spec.target;
   const started = await runtime.store.startRecord({
     ...spec.meta,

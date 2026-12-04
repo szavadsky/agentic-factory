@@ -45,6 +45,8 @@ export interface GoalStatsInput {
   roleByStep: Record<string, string>;
   prices: PriceTable;
   priceIds?: Record<string, string>;
+  /** Effort levels the run aliases name, for stripping an adapter-kept suffix. */
+  effortLevels?: readonly string[];
 }
 
 /** A goal's store plus the flow lookup and prices a row needs. */
@@ -52,6 +54,8 @@ export interface GoalStatsSource {
   store: ArtifactStore;
   flows: Record<string, FlowDefinition>;
   priceIds?: Record<string, string>;
+  /** Effort levels the run aliases name, for stripping an adapter-kept suffix. */
+  effortLevels?: readonly string[];
   priceSource?: PriceSource;
   /** A table loaded once for every goal; absent loads the source's cache. */
   prices?: PriceTable;

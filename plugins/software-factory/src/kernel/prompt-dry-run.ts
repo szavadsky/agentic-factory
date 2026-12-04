@@ -6,12 +6,13 @@ import { asLaunchTarget, resolveArtifactRoot, resolveRoots } from "./config.js";
 import { FRONT_TYPE_PROMPT, frontClassTypesVar } from "./front-type.js";
 import { outcomeExampleVar } from "./outcome-example.js";
 import {
+  architectStepOutcomeSchema,
   KERNEL_TURN_STEPS,
-  type OutcomeExpectation,
+  kernelStepOutcomeContract,
   promptFlowStepOutcomeContract,
   type StepOutcomeContract,
 } from "./outcome.js";
-import { qaOutcomeSchema } from "./qa.js";
+
 import { loadPrompts } from "./prompts.js";
 import { sagaReminderVar } from "./saga-reminder.js";
 import { DEFAULT_HIERARCHY_DEPTH, outcomeSchema } from "./types.js";
@@ -146,15 +147,6 @@ interface PromptOutcome {
   contract: StepOutcomeContract;
 }
 
-function defaultContract(expectation: OutcomeExpectation): StepOutcomeContract {
-  return {
-    schema: expectation === "qa" ? qaOutcomeSchema : outcomeSchema,
-    expectation,
-    requireChangeSummary: false,
-    extraFields: [],
-  };
-}
-
 function taskFlowPromptOutcome(
   process: ConfigBundle["process"],
   name: string,
@@ -175,11 +167,12 @@ function boundaryPromptOutcome(
 ): PromptOutcome | undefined {
   for (const [id, turn] of Object.entries(process.boundary)) {
     if (ownsPrompt(turn, name) && Object.hasOwn(KERNEL_TURN_STEPS, id)) {
+      const contract = kernelStepOutcomeContract(
+        id as keyof typeof KERNEL_TURN_STEPS,
+      );
       return {
         prompt: turn.prompt,
-        contract: defaultContract(
-          KERNEL_TURN_STEPS[id as keyof typeof KERNEL_TURN_STEPS],
-        ),
+        contract,
       };
     }
   }
@@ -197,9 +190,10 @@ function architecturePromptOutcome(
   ] as const;
   for (const [step, owner] of architecture) {
     if (owner && ownsPrompt(owner, name)) {
+      const contract = kernelStepOutcomeContract(step);
       return {
         prompt: owner.prompt,
-        contract: defaultContract(KERNEL_TURN_STEPS[step]),
+        contract,
       };
     }
   }
@@ -215,7 +209,12 @@ function architectureFlowPromptOutcome(
       if (!ownsPrompt(step, name)) continue;
       return {
         prompt: step.prompt ?? name,
-        contract: defaultContract("any"),
+        contract: {
+          schema: architectStepOutcomeSchema(step),
+          expectation: "any",
+          requireChangeSummary: false,
+          extraFields: [],
+        },
       };
     }
   }
@@ -230,7 +229,7 @@ function promptOutcome(
   if (name === FRONT_TYPE_PROMPT) {
     return {
       prompt: "front",
-      contract: defaultContract(KERNEL_TURN_STEPS.front),
+      contract: kernelStepOutcomeContract("front"),
     };
   }
   const { process } = configs;

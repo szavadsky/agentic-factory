@@ -4,12 +4,11 @@ import type { z } from "zod";
 import type { Harness } from "../../harness/types.js";
 import type { BaselineResult } from "../baseline.js";
 import type { Finding } from "../findings.js";
-import type { ModelCatalog } from "../preflight-aliases.js";
+import type { ModelCatalog, PreflightWarning } from "../preflight-aliases.js";
 import type {
   ArtifactStore,
   ConfigBundle,
   ConfigFiles,
-  DeadAuthLegs,
   GoalPaths,
   GoalRoots,
   LaunchTarget,
@@ -49,8 +48,8 @@ export interface PreflightResult {
   base?: BaselineResult;
   /** One base run per repo, manifest repo first; absent for a one-repo project. */
   bases?: BaselineResult[];
-  /** Legs pre-flight dropped because their auth probe failed; chain resolution never sees them. */
-  deadAuth: DeadAuthLegs;
+  /** Probe failures that do not refuse the launch; the chain stays as configured. */
+  warnings: PreflightWarning[];
   /** The launch shape preflight resolved and reported. */
   launchShape?: LaunchShape;
 }
@@ -106,6 +105,6 @@ export interface LegProbeInput {
 
 export interface LegProbeResult {
   findings: Finding[];
-  /** Legs dropped because their auth probe failed; chain resolution never sees them. */
-  deadAuth: DeadAuthLegs;
+  /** Auth probe failures, one per leg; none refuses the launch. */
+  warnings: PreflightWarning[];
 }

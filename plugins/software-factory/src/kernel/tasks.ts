@@ -79,9 +79,7 @@ export const taskFrontmatterSchema = z
       .int()
       .nonnegative()
       .optional()
-      .describe(
-        "one more than the parked revision when amending under its slug",
-      ),
+      .describe("one more than the parked revision when amending"),
     base: z
       .string()
       .min(1)
@@ -91,6 +89,10 @@ export const taskFrontmatterSchema = z
       .string()
       .default("")
       .describe("plan heading, front, steer, stall or plan-check turn"),
+    design: z
+      .array(z.string().trim().min(1))
+      .default([])
+      .describe("plan headings carried verbatim, optional `#Lstart-Lend`"),
     envNotes: z
       .array(
         z
@@ -184,6 +186,7 @@ function frontmatterIssue(
     revision: "a non-negative integer",
     base: "a non-empty string",
     source: "a string",
+    design: "a list of non-empty strings",
     envNotes: "a list of non-empty strings",
     repairTurns: "a non-negative integer",
     turnMinutes: "a positive number",
@@ -312,6 +315,7 @@ export function renderTaskFile(task: TaskFile): string {
   if (task.revision > 0) front.revision = task.revision;
   if (task.base) front.base = task.base;
   if (task.source) front.source = task.source;
+  if (task.design?.length) front.design = task.design;
   if (task.envNotes !== undefined && task.envNotes.length > 0)
     front.envNotes = task.envNotes;
   if (task.repairTurns !== undefined) front.repairTurns = task.repairTurns;

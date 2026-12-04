@@ -78,6 +78,29 @@ async function recordPinOverride(
   });
 }
 
+/** Step of the script record that keeps one preflight probe warning for `factory status`. */
+export const PREFLIGHT_WARNING_STEP = "preflight-warning";
+
+/** The warning text: the alias, the leg and whether it is a primary. */
+function warningText(w: PreflightResult["warnings"][number]): string {
+  return `alias "${w.alias}" ${w.primary ? "primary" : "fallback"} leg ${w.leg}: ${w.message}`;
+}
+
+/** Reports probe warnings to the launch log and the preflight record; the chain stays as configured. */
+async function reportWarnings(
+  store: KernelRuntime["store"],
+  warnings: PreflightResult["warnings"],
+): Promise<void> {
+  for (const w of warnings) {
+    const text = warningText(w);
+    logger.warn(`[factory] preflight warning: ${text}`);
+    await store.appendRecord(scriptMeta(0, PREFLIGHT_WARNING_STEP), {
+      ok: true,
+      cause: makeCause("note", text),
+    });
+  }
+}
+
 /** Config, goal paths and the tmp-headroom refusal; the intent refusal is in openStore. */
 function resolveLaunch(opts: RunGoalOptions): LaunchSetup {
   const target = resolveLaunchTarget(opts.repo);
@@ -201,7 +224,6 @@ async function buildRuntime(
     exhaustedPools: await loadPoolResets(paths),
     failedTiers: new Set(),
     infraHandling: await loadInfraHandling(paths.recordsDir),
-    deadAuth: checked.deadAuth,
     priceSource: opts.priceSource,
     slowFastMode,
     now: opts.now,
@@ -338,6 +360,7 @@ async function prepareRun(
       catalog: opts.modelCatalog,
       baseGates: opts.baseGates,
     });
+    await reportWarnings(store, checked.warnings);
     const runtime = await buildRuntime(
       opts,
       setup,

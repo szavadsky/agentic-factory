@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { addUsage, zeroUsage } from "../../src/harness/usage.js";
 import {
+  aliasEffortLevels,
   isFreeTierId,
   matchPrice,
   type PriceTable,
@@ -178,19 +179,26 @@ function harnessIdMatchingPart2(
   });
 
   it("matches an id that keeps its effort suffix", () => {
+    const levels = aliasEffortLevels({
+      aliases: {
+        "high-leg": { harness: "fake", model: "fake/high", effort: "high" },
+        "max-leg": { harness: "fake", model: "fake/max", effort: "max" },
+      },
+    });
     expect(
-      matchPrice(TABLE_ROWS, "vendor/hopper-flash-high")?.input,
+      matchPrice(TABLE_ROWS, "vendor/hopper-flash-high", undefined, levels)
+        ?.input,
     ).toBeCloseTo(0.075, 10);
-    expect(matchPrice(TABLE_ROWS, "other/hopper-flash-max")?.input).toBeCloseTo(
-      0.075,
-      10,
-    );
-    // A suffix the adapter could add to a real model name is stripped only
-    // when the base names a row; `flash-max` has none.
-    expect(matchPrice(TABLE_ROWS, "vendor/mini-flash-max")?.input).toBeCloseTo(
-      0.0507,
-      10,
-    );
+    expect(
+      matchPrice(TABLE_ROWS, "other/hopper-flash-max", undefined, levels)
+        ?.input,
+    ).toBeCloseTo(0.075, 10);
+    // A suffix an alias names is stripped only when the base names a row;
+    // `flash-max` has none. Without the alias levels nothing strips.
+    expect(
+      matchPrice(TABLE_ROWS, "vendor/mini-flash-max", undefined, levels)?.input,
+    ).toBeCloseTo(0.0507, 10);
+    expect(matchPrice(TABLE_ROWS, "vendor/hopper-flash-high")).toBeUndefined();
   });
 }
 
@@ -285,6 +293,29 @@ describe("harness id matching against the price table", () => {
   harnessIdMatchingPart2(scope1);
   priceIdMappingPart(scope1);
   freeTierPart(scope1);
+});
+
+describe("alias effort levels", () => {
+  it("collects primary, fallback and scout levels once, skipping alias-form fallbacks", () => {
+    expect(
+      aliasEffortLevels({
+        aliases: {
+          a: {
+            harness: "fake",
+            model: "fake/a",
+            effort: "high",
+            fallbacks: [
+              { model: "fake/b", effort: "max" },
+              { model: "fake/c", effort: "high" },
+              { alias: "b" },
+            ],
+          },
+          b: { harness: "fake", model: "fake/b", effort: "low" },
+        },
+        scouts: { model: "fake/s", effort: "medium" },
+      }).sort(),
+    ).toEqual(["high", "low", "max", "medium"]);
+  });
 });
 
 describe("served model split", () => {

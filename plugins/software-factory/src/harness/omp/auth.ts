@@ -10,6 +10,8 @@ import { matchesOmpModel, type OmpModelEntry } from "./types.js";
 const PROBE_TIMEOUT_SEC = 30;
 const AUTH_FAILURE =
   /no active credential|no api key|missing api key|invalid api key|not authenticated|credential.*(?:expired|invalid)|login required/i;
+/** Only a missing credential is a config fault; every other auth failure is transient. */
+const NO_ACTIVE_CREDENTIAL = /no active credentials?/i;
 /**
  * `omp token <provider>` reads the credential the run would use, including an
  * OAuth refresh and an env-var key, and exits nonzero when none is active. It
@@ -39,7 +41,11 @@ async function tokenProbe(
   }
   const details = stopDetails(result.stderr);
   if (!details || !AUTH_FAILURE.test(details)) return { ok: true };
-  return { ok: false, details };
+  return {
+    ok: false,
+    details,
+    fault: NO_ACTIVE_CREDENTIAL.test(details) ? "config" : "transient",
+  };
 }
 
 /**

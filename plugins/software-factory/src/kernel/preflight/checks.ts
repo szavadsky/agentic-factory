@@ -2,6 +2,8 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { hostOs } from "../../core/os/index.js";
+import type { Os } from "../../core/os/index.js";
 import { OMP_ID } from "../../harness/omp/types.js";
 import { isMultiRepoBackEnd } from "../config.js";
 import { formatFindings } from "../findings.js";
@@ -173,6 +175,11 @@ function noteFlowAliases(
     for (const alternate of step.alternates ?? []) {
       note(alternate, `flow "${name}" step "${step.id}" alternates`);
     }
+    if (step.escalation)
+      note(
+        step.escalation.alias,
+        `flow "${name}" step "${step.id}" escalation`,
+      );
     if (step.followUp?.mode === "different-model" && step.followUp.alias) {
       note(step.followUp.alias, `flow "${name}" step "${step.id}" follow-up`);
     }
@@ -275,22 +282,35 @@ export function isExecutable(value: string | undefined): boolean {
 }
 
 /**
- * A configured sandbox must be present on the machine before any child can
- * start: a missing wrapper would otherwise surface mid-turn, after pre-flight.
+ * A configured sandbox must be present on the machine and supported by the
+ * host driver before any child can start: a missing or incompatible wrapper
+ * would otherwise surface mid-turn, after pre-flight.
  */
 export function sandboxFindings(
   configs: ConfigBundle,
   file: string,
+  os: Pick<Os, "sandboxBaseProblems"> = hostOs(),
 ): Finding[] {
   const sandbox = configs.run.sandbox;
-  if (!sandbox || isExecutable(sandbox.binary)) return [];
-  return [
-    {
+  if (!sandbox) return [];
+  const findings: Finding[] = [];
+  if (!isExecutable(sandbox.binary)) {
+    findings.push({
       file,
       key: "sandbox.binary",
       message: `sandbox binary "${sandbox.binary}" is not executable or not on PATH`,
-    },
-  ];
+    });
+  }
+  for (const message of os.sandboxBaseProblems(sandbox)) {
+    findings.push({
+      file,
+      key: message.startsWith("sandbox args")
+        ? "sandbox.args"
+        : "sandbox.binary",
+      message,
+    });
+  }
+  return findings;
 }
 
 /**

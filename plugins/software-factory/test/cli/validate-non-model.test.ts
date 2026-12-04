@@ -10,6 +10,7 @@ import {
   resolveGoalPaths,
 } from "../../src/kernel/config.js";
 import { PreflightError, preflight } from "../../src/kernel/preflight.js";
+import { outcomeSchemaNames } from "../../src/kernel/outcome-schemas.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
 import {
@@ -136,7 +137,7 @@ function brokenConfigFindings(root: string): string[] {
     `${run}: worktreeRoot: worktreeRoot "${path.join(root, ".worktrees", repositoryId(root))}" must be outside the repository (${root})`,
     `${run}: sessions.dir: sessions.dir "${path.join(root, ".sessions")}" must be outside the repository (${root})`,
     `${process}: taskTypes.broken.flow: flow "ghost-flow" is not configured`,
-    `${process}: taskTypes.broken.schema: schema "ghost-schema" is not a kernel outcome schema (outcome, qa)`,
+    `${process}: taskTypes.broken.schema: schema "ghost-schema" is not a kernel outcome schema (${outcomeSchemaNames()})`,
     `${process}: flows.just-implement.steps.build.followUp: step "build" of flow "just-implement" declares a follow-up, but a trivial task implements in the front's session and never follows up`,
   ];
 }
@@ -205,9 +206,9 @@ describe("factory validate: sandbox pre-flight", () => {
       const result = await runValidate(path.join(root, ".factory/repo.yaml"));
       expect(result.code).toBe(1);
       expect(result.out).toBe("");
-      expect(result.err.split("\n")).toEqual([
+      expect(result.err.split("\n")).toContain(
         `${runFile}: sandbox.binary: sandbox binary "/nonexistent/factory-sandbox" is not executable or not on PATH`,
-      ]);
+      );
     }),
   );
 });

@@ -17,7 +17,12 @@ import { bySeq } from "./record.js";
 import type { TurnTarget } from "./flow-types.js";
 import { repairFields, resolveTurn } from "./flow-context-targets.js";
 import { launchKindOf } from "./metrics.js";
-import { agentSteps, isAcceptanceStep, isVerdictStep } from "./review.js";
+import {
+  agentSteps,
+  isAcceptanceStep,
+  isVerdictStep,
+  launchesBefore,
+} from "./review.js";
 import type {
   FlowDefinition,
   FlowStep,
@@ -229,6 +234,49 @@ function alternateAlias(step: FlowStep, position: number): string | undefined {
   return alternates[Math.min(position, alternates.length) - 1];
 }
 
+/**
+ * Total launches recorded for a step: glitches + change requests + failures,
+ * summed from `launchesBefore`.
+ */
+export function stepLaunchTotal(
+  records: readonly StepRecord[],
+  slug: string,
+  stepId: string,
+  revision: number,
+): number {
+  const launches = launchesBefore(records, {
+    step: stepId,
+    seq: Number.POSITIVE_INFINITY,
+    slug,
+    revision,
+  });
+  return (
+    (launches?.glitches ?? 0) +
+    (launches?.changeRequests ?? 0) +
+    (launches?.failures ?? 0)
+  );
+}
+
+/**
+ * The alias a step escalates to once its launch total reaches `afterLaunches`,
+ * if configured; otherwise `undefined`.
+ */
+function escalationAlias(
+  step: FlowStep,
+  records: readonly StepRecord[],
+  slug: string,
+  revision: number,
+): string | undefined {
+  const total = stepLaunchTotal(records, slug, step.id, revision);
+  if (
+    step.escalation?.afterLaunches != null &&
+    total >= step.escalation.afterLaunches
+  ) {
+    return step.escalation.alias;
+  }
+  return undefined;
+}
+
 /** Prior session a resumed trivial implement turn continues, if any. */
 function trivialPriorSession(
   runtime: KernelRuntime,
@@ -310,11 +358,15 @@ export function stepTarget(
     step,
     alternatePosition(records, task.slug, stepId, flow),
   );
-  // A `different-model` follow-up names the fix turn's own alias: it is more
-  // specific than the step's alternates. A task tier still escalates the
-  // producer, alternate or not.
+  const escalated = escalationAlias(step, records, task.slug, task.revision);
+  // Escalation (launch-count threshold) is more specific than the step's
+  // alternates but less specific than a `different-model` follow-up (which
+  // names the fix turn's own alias) and the task tier override. A task tier
+  // still escalates the producer, alias or not.
   const alias =
-    turn.alias === step.alias ? (alternate ?? turn.alias) : turn.alias;
+    turn.alias === step.alias
+      ? (escalated ?? alternate ?? turn.alias)
+      : turn.alias;
   const tierOverride = isVerdictStep(step) ? undefined : task.tier;
   const effectiveAlias =
     tierOverride && tierOverride !== "default" ? tierOverride : alias;

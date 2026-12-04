@@ -9,6 +9,14 @@ The product is [plugins/software-factory](plugins/software-factory/README.md)
 (TypeScript, Bun); its operator entry point is the
 [run-factory skill](plugins/software-factory/skills/run-factory/SKILL.md).
 
+## Install
+
+Requires Bun and git:
+
+```bash
+bun install --cwd plugins/software-factory --frozen-lockfile --silent
+```
+
 - [docs/pitch.md](docs/pitch.md) — the problem, the actors, harness configuration, goal sizes, fast and slow gates, failure handling and related work.
 - [INTENT.md](INTENT.md) — the binding intent and the principles behind the design.
 - [CONTRIBUTING.md](CONTRIBUTING.md) — setup, gates and conventions.

@@ -25,7 +25,7 @@ const AGENT_A_ACPX: AcpxConfig = {
 const request = acpxRequest("fake-host/primary");
 
 async function test3BothShapesNextFallbackModelRunsNoPart1() {
-  const codexStub = createAcpxStub({
+  const fakeStub = createAcpxStub({
     modelBehaviors: {
       "fake-host/primary": {
         sessionInfoError: {
@@ -43,16 +43,16 @@ async function test3BothShapesNextFallbackModelRunsNoPart1() {
       },
     },
   });
-  const codexHarness = new AcpxHarness({
+  const fakeHarness = new AcpxHarness({
     retention: "short",
     id: "agent-b",
-    binary: codexStub.binary,
-    sessionDir: path.dirname(codexStub.binary),
+    binary: fakeStub.binary,
+    sessionDir: path.dirname(fakeStub.binary),
     acpx: AGENT_B_ACPX,
     retry: { retries: 0 },
   });
 
-  return { codexStub, codexHarness };
+  return { fakeStub, fakeHarness };
 }
 
 async function test3BothShapesNextFallbackModelRunsNoPart2(
@@ -60,10 +60,10 @@ async function test3BothShapesNextFallbackModelRunsNoPart2(
     ReturnType<typeof test3BothShapesNextFallbackModelRunsNoPart1>
   >,
 ) {
-  const { codexStub, codexHarness } = scope;
+  const { fakeStub, fakeHarness } = scope;
   try {
-    const cwd = path.dirname(codexStub.binary);
-    const result = await codexHarness.turn({
+    const cwd = path.dirname(fakeStub.binary);
+    const result = await fakeHarness.turn({
       ...request(cwd, "task prompt"),
       model: { id: "fake-host/primary" },
       fallbacks: [{ id: "fake-host/fallback" }],
@@ -81,7 +81,7 @@ async function test3BothShapesNextFallbackModelRunsNoPart2(
     expect(result.attempts?.[1]?.stop).toEqual({ kind: "done" });
     expect(countOutcomeRepairs(result.attempts ?? [])).toBe(0);
   } finally {
-    codexStub.cleanup();
+    fakeStub.cleanup();
   }
 
   // 3b: agent-a shape hops to fallback

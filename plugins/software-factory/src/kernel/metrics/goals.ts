@@ -12,6 +12,7 @@ export function goalTotals(
   roleByStep: Record<string, string>,
   prices: PriceTable,
   priceIds?: Record<string, string>,
+  effortLevels?: readonly string[],
   tasks?: readonly TaskFile[],
 ): MetricsTotals {
   const numbers = [...new Set(records.map((record) => record.iteration))]
@@ -27,6 +28,7 @@ export function goalTotals(
         0,
         prices,
         priceIds,
+        effortLevels,
         tasks,
       ),
     ),

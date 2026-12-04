@@ -9,9 +9,9 @@ import type { LegProbeInput, LegProbeResult } from "./types.js";
 
 /**
  * Probes every leg of every configured alias: the harness binary, the
- * configured model and effort, and the leg's auth health. A leg whose auth
- * failed is dropped from every chain and reported only when its alias has no
- * live leg left. Needs no launch state: configs and harnesses are all it reads.
+ * configured model and effort, and the leg's auth health. A `config` auth fault
+ * refuses the launch; a `transient` one warns and never edits a chain. Needs no
+ * launch state: configs and harnesses are all it reads.
  */
 export async function probeLegs(input: LegProbeInput): Promise<LegProbeResult> {
   const findings: Finding[] = [];
@@ -36,7 +36,7 @@ export async function probeLegs(input: LegProbeInput): Promise<LegProbeResult> {
     probeCache: new Map(),
     authCache: new Map(),
   };
-  const deadAuth = await resolveAliases(ctx, input.configs.run.aliases);
+  const warnings = await resolveAliases(ctx, input.configs.run.aliases);
   await checkScouts(ctx, input.configs);
-  return { findings, deadAuth };
+  return { findings, warnings };
 }

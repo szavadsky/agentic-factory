@@ -61,6 +61,8 @@ export interface AgentTurnSpec {
   outcomeSchema?: z.ZodType<Outcome>;
   /** Completed outcomes of development implement/review steps require `changeSummary`. */
   requireChangeSummary?: boolean;
+  /** Adjudicator steps only. */
+  requireFindingsForChanges?: boolean;
   /** Outcome fields beyond the base shape whose filled example the prompt shows. */
   exampleFields?: readonly string[];
   /** Review steps only: the last call refuses a `changes` verdict. */

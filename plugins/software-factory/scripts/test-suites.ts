@@ -111,3 +111,15 @@ export function describeProblems(
   }
   return problems;
 }
+
+/** `files` without those a skip list disables; entries are repo-relative paths matched as path suffixes. */
+export function omitSkipped(
+  files: readonly string[],
+  skipped: readonly string[],
+  pkg: string,
+): string[] {
+  return files.filter(
+    (file) =>
+      !skipped.some((test) => path.resolve(pkg, file).endsWith(`/${test}`)),
+  );
+}

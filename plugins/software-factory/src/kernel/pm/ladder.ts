@@ -8,6 +8,7 @@ import {
   type TurnTarget,
 } from "../flow-context.js";
 import { KERNEL_TURN_STEPS } from "../outcome.js";
+import { kernelStepOutcomeSchema } from "../outcome-schemas.js";
 import { formatPlanList } from "../plan-file.js";
 import { scriptMeta } from "../record.js";
 import { resumableRef } from "../sessions.js";
@@ -469,6 +470,7 @@ export async function runPmTurn(
     },
     vars: pmTurnVars(runtime, opts, input),
     expectation: KERNEL_TURN_STEPS.pm,
+    outcomeSchema: kernelStepOutcomeSchema("pm"),
     ...(input.session ? { session: input.session } : {}),
     ...(input.onLive ? { onLive: input.onLive } : {}),
     ...(input.compact

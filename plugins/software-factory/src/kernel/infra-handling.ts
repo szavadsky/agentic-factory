@@ -15,6 +15,7 @@ import { KeyedMutex } from "../core/mutex.js";
 import { writeYamlAtomic } from "../core/records/io.js";
 import { makeCause } from "./cause.js";
 import { loadConfigs, repoTarget, toLimits } from "./config.js";
+import { reloadConfigsIfChanged } from "./config-reload.js";
 import { parseRecord } from "./findings.js";
 import { latchFailedTier, resolveTurn } from "./flow-context.js";
 import type { TurnTarget } from "./flow-types.js";
@@ -193,6 +194,7 @@ async function fixTarget(
 ): Promise<TurnTarget | undefined> {
   const task = await runtime.store.readTask(slug);
   if (!task) return undefined;
+  reloadConfigsIfChanged(runtime);
   const step = runtime.configs.process.flows[task.flow]?.steps.find(
     (candidate) =>
       candidate.prompt !== undefined && candidate.alias !== undefined,

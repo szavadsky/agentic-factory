@@ -18,6 +18,7 @@ import {
   resolveRoots,
 } from "../../kernel/config.js";
 import { modelCoverage } from "../../kernel/model-coverage.js";
+import { implicitSubscriptionSemaphores } from "../../kernel/semaphores.js";
 import { launchBinaries, nonModelFindings } from "../../kernel/preflight.js";
 import type {
   ConfigBundle,
@@ -140,11 +141,18 @@ export async function crossLayerFindings(
   ];
   if (kind !== "run") return { findings, warnings: [] };
   const coverage = await modelCoverage(bundle.configs.run, opts);
+  const implicit = implicitSubscriptionSemaphores(bundle.configs).map(
+    (declaration) =>
+      `${abs}: semaphores.${declaration.name}: implicit max 1 for subscription "${declaration.name}" (no explicit declaration)`,
+  );
   return {
     findings: [
       ...findings,
       ...coverage.findings.map((finding) => `${abs}: ${finding}`),
     ],
-    warnings: coverage.warnings.map((warning) => `${abs}: ${warning}`),
+    warnings: [
+      ...implicit,
+      ...coverage.warnings.map((warning) => `${abs}: ${warning}`),
+    ],
   };
 }

@@ -1,5 +1,6 @@
 /** Summary input and the fact shapes the renderer reads. */
 
+import type { DeliveryRow } from "../delivery-status-types.js";
 import type { IterationMetrics, SteerLatency } from "../metrics.js";
 import type { PriceTable } from "../pricing.js";
 import type {
@@ -33,6 +34,8 @@ export interface SummaryInput {
   prices?: PriceTable;
   /** Harness model id -> OpenRouter model id, from the run config. */
   priceIds?: Record<string, string>;
+  /** Effort levels the run aliases name, for stripping an adapter-kept suffix. */
+  effortLevels?: readonly string[];
   /** Steers moved to processed; feeds the operator-act counter. */
   humanInterventions?: number;
 }
@@ -76,4 +79,6 @@ export interface SummaryRender {
   scriptTurns: number;
   baseLines: string[];
   distanceDebt: string[];
+  /** Delivery rows for the `done` satisfied list; absent until the architect writes the file. */
+  delivery?: readonly DeliveryRow[];
 }

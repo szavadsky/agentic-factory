@@ -49,10 +49,13 @@ export interface ModelProbe {
 /**
  * A harness's live answer about the credentials for one configured leg.
  */
+export type AuthFault = "config" | "transient";
 export interface AuthProbe {
   ok: boolean;
   /** Scrubbed one-line harness text when not ok. */
   details?: string;
+  /** Fault class when not ok: `config` refuses the launch, `transient` warns. Absent means `transient`. */
+  fault?: AuthFault;
 }
 
 export type Stop =

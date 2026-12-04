@@ -14,7 +14,7 @@ The Work, Bounds and Code standard above are the standard the product must meet;
 6. Edge cases and security: the task's edges, input validation, failure propagation, secrets, injection-prone interpolation, resource leaks.
 7. The interface dependents rely on: unchanged where the task said it must be.
 
-Findings are actionable: `file:line`, why it fails, what would satisfy. Write them as a numbered list in your outcome `summary`.
+Findings are actionable: `file:line`, why it fails, what would satisfy. Write them as a numbered list in `findings`, one per finding.
 
 {% include 'finding-standards' -%}
 

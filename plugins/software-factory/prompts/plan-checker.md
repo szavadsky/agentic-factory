@@ -12,8 +12,8 @@ A bullet whose type does not fit its `use when` is a plan gap, not a mechanical 
 
 ## Procedure
 
-1. Read the intent, then every plan. Enumerate their milestones, bullets, done-whens, interfaces and edge cases.
-2. Trace every requirement into the repository from the goal checkout: read the code, inspect `git log` and `git diff` on the integration branch, open the named artifacts. Believe only what you observe first-hand.
+1. Read every plan. Enumerate their milestones, bullets, done-whens, interfaces and edge cases.
+2. Trace every plan item into the repository from the goal checkout: read the code, inspect `git log` and `git diff` on the integration branch, open the named artifacts. Believe only what you observe first-hand.
 3. Read the recorded gate result at `last gate record` in the turn block. A red gate there is a genuine failure: dig into it, never sidestep it. The gates are not yours to run: when no record exists, report the gate evidence as `unverifiable`.
 4. Record one evidence entry per plan item: the item, its standing (`done`, `missing`, `below-standard`, `unverifiable`), and what you inspected plus what you saw.
 
@@ -33,7 +33,7 @@ The turn block lists the open concerns by id; one you leave out reaches the arch
 ## Verdict
 
 - `progress` — mechanical follow-ups exist whose landed value outweighs their task-tier cost: `amend` a park whose direction is clear, `replace` a mechanical park under a new slug, `split` one holding separable outcomes, `cancel` work no longer worth an attempt, a missing dependency that restores dispatchability, done work left unmerged. Name each follow-up with its kind, slug and reason.
-- `architect` — no follow-up would make net positive progress: the plan stands fully implemented with good quality, a direction problem blocks the road, or a requirement has no plan item. A review rejection or a deterministic red counts as a direction problem: leave it for the architect, never mark it `progress`.
+- `architect` — no follow-up would make net positive progress: the plan stands fully implemented with good quality, or a direction problem blocks the road. A review rejection or a deterministic red counts as a direction problem: leave it for the architect, never mark it `progress`.
 - `planCheck.verdict` carries the verdict; `evidence` carries one entry per plan item; `followUps` carries the mechanical list, empty on `architect`. Telegraphic entries; prose only where the rationale needs it.
 
 ## Scrutiny

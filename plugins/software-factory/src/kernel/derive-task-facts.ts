@@ -32,7 +32,12 @@ export { revisionStart } from "./revision-start.js";
 export const DEFAULT_FLOWS: Record<string, FlowDefinition> = {
   "implement-review": {
     steps: [
-      { id: "implement", prompt: "implementer", alias: "implementer" },
+      {
+        id: "implement",
+        prompt: "implementer",
+        alias: "implementer",
+        schema: "implement",
+      },
       {
         id: "qa",
         prompt: "qa",
@@ -53,13 +58,23 @@ export const DEFAULT_FLOWS: Record<string, FlowDefinition> = {
   },
   "just-implement": {
     steps: [
-      { id: "implement", prompt: "implementer", alias: "implementer" },
+      {
+        id: "implement",
+        prompt: "implementer",
+        alias: "implementer",
+        schema: "implement",
+      },
       { id: "resolve", prompt: "steward", alias: "steward" },
     ],
   },
   spike: {
     steps: [
-      { id: "implement", prompt: "implementer", alias: "implementer" },
+      {
+        id: "implement",
+        prompt: "implementer",
+        alias: "implementer",
+        schema: "implement",
+      },
       {
         id: "review",
         prompt: "reviewer",

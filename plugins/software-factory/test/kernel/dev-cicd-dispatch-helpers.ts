@@ -102,7 +102,7 @@ export function handleStandardTaskStep(
     ctx.writeOutcome(
       outcome({ summary: `${slug} qa`, qa: { verdict: "accept" } }),
     );
-  } else {
+  } else if (step === "review" || step === "adjudicate") {
     ctx.writeOutcome(
       outcome({
         summary: `${slug} approved`,
@@ -110,6 +110,8 @@ export function handleStandardTaskStep(
         changeSummary: `add ${slug}.txt`,
       }),
     );
+  } else {
+    ctx.writeOutcome(outcome({ summary: `${step} done` }));
   }
   return fakeTurnResult(req);
 }

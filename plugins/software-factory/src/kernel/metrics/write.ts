@@ -43,6 +43,7 @@ function iterationEntry(
     human,
     input.prices ?? {},
     input.priceIds,
+    input.effortLevels,
     tasks,
   );
 }

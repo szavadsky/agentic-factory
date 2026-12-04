@@ -103,18 +103,28 @@ function errorCandidates(
   return candidates;
 }
 
+/** The status an adapter's error-info object names, whatever the adapter called it: its own or one nested level down. */
+function errorInfoStatus(raw: Record<string, unknown>): number | undefined {
+  for (const [key, value] of Object.entries(raw)) {
+    if (!key.endsWith("ErrorInfo")) continue;
+    const info = objectValue(value);
+    if (!info) continue;
+    if (typeof info.httpStatusCode === "number") return info.httpStatusCode;
+    for (const child of Object.values(info)) {
+      const status = objectValue(child)?.httpStatusCode;
+      if (typeof status === "number") return status;
+    }
+  }
+  return undefined;
+}
+
 /** One candidate's code, message and nested data, as the adapter reported them. */
 function adapterError(raw: Record<string, unknown>): AcpxError {
-  const codexErrorInfo = objectValue(raw.codexErrorInfo);
-  const disconnected = objectValue(codexErrorInfo?.responseStreamDisconnected);
+  const infoStatus = errorInfoStatus(raw);
   const code =
     typeof raw.httpStatusCode === "number"
       ? raw.httpStatusCode
-      : typeof disconnected?.httpStatusCode === "number"
-        ? disconnected.httpStatusCode
-        : typeof raw.code === "number"
-          ? raw.code
-          : undefined;
+      : (infoStatus ?? (typeof raw.code === "number" ? raw.code : undefined));
   const message = typeof raw.message === "string" ? raw.message : undefined;
   const details =
     typeof raw.additionalDetails === "string"

@@ -21,6 +21,7 @@ import {
 } from "./gates.js";
 import { postSteer } from "./mailbox.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
+import { kernelStepOutcomeSchema } from "./outcome-schemas.js";
 import { scriptMeta } from "./record.js";
 import { separateHoldOpen } from "./separate-hold.js";
 import { slowTierOnly } from "./slow-fast.js";
@@ -181,6 +182,7 @@ async function runTesterTurn(
       slow_prompt: input.slowPrompt,
     },
     expectation: KERNEL_TURN_STEPS.tester,
+    outcomeSchema: kernelStepOutcomeSchema("tester"),
     signal,
   });
   return carried(turn.record, turn.outcome?.concerns ?? []);

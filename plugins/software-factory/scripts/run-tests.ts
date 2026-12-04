@@ -50,9 +50,19 @@ import {
   testSlotDir,
   workersPerSlot,
 } from "../src/core/test-slots.js";
+import {
+  SKIP_EXCEPT_ENV,
+  SKIP_TESTS_ENV,
+  skippedTestFiles,
+} from "../src/kernel/cicd-skip.js";
 import { GATE_CPUS_ENV } from "../src/kernel/gates-cpus.js";
 import type { GateRunConditions } from "../src/kernel/run-conditions-types.js";
-import { listTestFiles, loadSuites, suiteProblems } from "./test-suites.js";
+import {
+  listTestFiles,
+  loadSuites,
+  omitSkipped,
+  suiteProblems,
+} from "./test-suites.js";
 
 /**
  * The CPU budget exported by an outer gate, when it is a positive integer.
@@ -149,7 +159,9 @@ function recoveredFlakes(
       (c) =>
         c.status === "fail" && c.file && passed.has(`${c.file}\0${c.name}`),
     )
-    .map((c) => ({ file: c.file!, test: c.name, wall, load }));
+    .flatMap((c) =>
+      c.file === undefined ? [] : [{ file: c.file, test: c.name, wall, load }],
+    );
 }
 
 interface RunResult {
@@ -216,7 +228,22 @@ const rest =
   suiteFlag >= 0
     ? argv.filter((_, i) => i !== suiteFlag && i !== suiteFlag + 1)
     : argv;
-const forwarded = [...suiteFiles(), ...rest];
+const skipped = skippedTestFiles(process.env);
+const selected = [...suiteFiles(), ...rest];
+const forwarded = omitSkipped(
+  selected.length === 0 && skipped.length > 0
+    ? listTestFiles(packageDir).map((file) => `./${file}`)
+    : selected,
+  skipped,
+  packageDir,
+);
+if (forwarded.length === 0 && skipped.length > 0) {
+  console.error(
+    "tests gate: every selected test file is disabled by the CI/CD skip list; nothing to run",
+  );
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+  process.exit(0);
+}
 const runs: string[][] =
   forwarded.length > 0
     ? [[`--parallel=${WORKERS}`, ...forwarded]]
@@ -262,6 +289,9 @@ function testEnv(): Record<string, string | undefined> {
   const env = { ...process.env };
   delete env.FACTORY_JUNIT_PATH;
   delete env.FACTORY_FLAKE_PATH;
+  // The skip applied to this run's file list; a nested runner must see the whole suite.
+  delete env[SKIP_TESTS_ENV];
+  delete env[SKIP_EXCEPT_ENV];
   delete env[TEST_SLOT_HELD_ENV];
   env[TEST_SLOT_RUNNER_ENV] = "1";
   return env;

@@ -85,31 +85,54 @@ gates:
     # environment exported to the command, with each directory created per worktree
     env:
       TMPDIR: .cache/gate  # this gate's own scratch root, never shared with another worktree
-  - id: orchestration  # a slow suite: skipped by task checks, merge checks and baseline
+  - id: agent-flow  # a slow suite: skipped by task checks, merge checks and baseline
     tier: slow
-    describe: "Kernel orchestration behaviour: resume, flow and plan execution, saga hold-back, dispatch, tiers, agent turns and delivery, project-manager reconciliation."
-    command: cd plugins/software-factory && bun scripts/run-tests-cached.ts --suite orchestration
+    describe: "Agent flow behaviour: flow execution, delivery, dispatch, agent turns, repair, rescue, timeouts, resume, relaunch and sagas."
+    command: cd plugins/software-factory && bun scripts/run-tests-cached.ts --suite agent-flow
     env:
       TMPDIR: .cache/gate  # this gate's own scratch root, never shared with another worktree
     timeoutSec: 900
     semaphores: [tests-gate]
     format:
-      junit: .cache/gate/junit-orchestration.xml
+      junit: .cache/gate/junit-agent-flow.xml
       regex: *shortFileSet
       noise: *testNoise
-  - id: state-and-integration  # a slow suite: skipped by task checks, merge checks and baseline
+  - id: merge-landing  # a slow suite: skipped by task checks, merge checks and baseline
     tier: slow
-    describe: "Kernel state and integration behaviour: record and store backends, merge and landing, base and gate handling, containment, boundaries, preflight, metrics, steering and the long scenarios."
-    command: cd plugins/software-factory && bun scripts/run-tests-cached.ts --suite state-and-integration
+    describe: "Merge and landing behaviour: base sync, merge conflicts, steward merges, landing, multirepo workspaces, gate runs and preflight."
+    command: cd plugins/software-factory && bun scripts/run-tests-cached.ts --suite merge-landing
     env:
       TMPDIR: .cache/gate  # this gate's own scratch root, never shared with another worktree
     timeoutSec: 900
     semaphores: [tests-gate]
     format:
-      junit: .cache/gate/junit-state-and-integration.xml
+      junit: .cache/gate/junit-merge-landing.xml
       regex: *shortFileSet
       noise: *testNoise
-
+  - id: state-steering  # a slow suite: skipped by task checks, merge checks and baseline
+    tier: slow
+    describe: "Kernel state and steering behaviour: records, store backends, boundaries, containment, metrics, steers, holds and routing."
+    command: cd plugins/software-factory && bun scripts/run-tests-cached.ts --suite state-steering
+    env:
+      TMPDIR: .cache/gate  # this gate's own scratch root, never shared with another worktree
+    timeoutSec: 900
+    semaphores: [tests-gate]
+    format:
+      junit: .cache/gate/junit-state-steering.xml
+      regex: *shortFileSet
+      noise: *testNoise
+  - id: plan-scenarios  # a slow suite: skipped by task checks, merge checks and baseline
+    tier: slow
+    describe: "Plan review and scenario behaviour: plan checks, PM reconciliation, delivery gates, long scenarios and incident repros."
+    command: cd plugins/software-factory && bun scripts/run-tests-cached.ts --suite plan-scenarios
+    env:
+      TMPDIR: .cache/gate  # this gate's own scratch root, never shared with another worktree
+    timeoutSec: 900
+    semaphores: [tests-gate]
+    format:
+      junit: .cache/gate/junit-plan-scenarios.xml
+      regex: *shortFileSet
+      noise: *testNoise
 # task checks, merge checks and baselines all hold it while their tests run
 semaphores:
   - name: tests-gate
@@ -198,3 +221,7 @@ parkRoutes:
     action: leave
     reason: the flow has no next action; that is a plan or config problem
     exception: the flow or task type is now configured; amend
+# landing squash commit message template (CommitMessageTemplate): fixed
+# "Factory Bootstrap" prefix plus all four template params; \n becomes newlines
+commitMessageTemplate: >-
+  Factory Bootstrap {{taskSlug}}: {{taskShortDescription}}\n\n{{shortAgenticDescriptionOfChanges}}\n\nRelated reqs: {{relatedIntentSlugs}}

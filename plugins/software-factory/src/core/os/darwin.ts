@@ -1,11 +1,22 @@
 /**
  * The macOS driver: process state and seam markers come from `ps`, and
- * working directories from `lsof`, since there is no `/proc`.
+ * working directories from `lsof`, since there is no `/proc`. The sandbox
+ * wrapper renders a `sandbox-exec` profile instead of bwrap's bind mounts.
  */
 
+import fs from "node:fs";
+import nodeOs from "node:os";
+import path from "node:path";
+import { expandHome } from "../env.js";
 import { SEAM_ENV } from "../seam-marker.js";
-import { pathApi, priorityApi, signalApi } from "./shared.js";
-import type { Os, OsPrimitives, OsProcess } from "./types.js";
+import { normalizedDirs, pathApi, priorityApi, signalApi } from "./shared.js";
+import type {
+  Os,
+  OsPrimitives,
+  OsProcess,
+  SandboxCommand,
+  TurnSandbox,
+} from "./types.js";
 
 const PS = "/bin/ps";
 const PS_ARGS = ["-axo", "pid=,ppid=,pgid="] as const;
@@ -100,6 +111,214 @@ function darwinProcessTable(primitives: OsPrimitives): OsProcess[] {
   });
 }
 
+/** The sandbox wrapper when the run config names none. */
+const SANDBOX_EXEC = "/usr/bin/sandbox-exec";
+const SANDBOX_EXEC_NAME = "sandbox-exec";
+const SRT_NAMES = new Set(["srt", "sandbox-runtime"]);
+const RESERVED_PROFILE_FLAGS = new Set(["-p", "-f", "-s", "--settings"]);
+
+/** Whether a base wrapper flag already supplies or collides with a profile/settings option. */
+function matchesReservedFlag(arg: string): boolean {
+  if (RESERVED_PROFILE_FLAGS.has(arg)) return true;
+  for (const flag of RESERVED_PROFILE_FLAGS) {
+    if (arg.startsWith(`${flag}=`)) return true;
+  }
+  return false;
+}
+
+/**
+ * Validates a configured sandbox base on macOS.
+ * Only `sandbox-exec` can express a records write-deny with an outcome dir
+ * write re-allow inside it; `srt`/`sandbox-runtime` cannot because `denyWrite`
+ * always overrides `allowWrite`.
+ */
+function darwinSandboxBaseProblems(base: SandboxCommand): string[] {
+  const binary = base.binary.trim() || SANDBOX_EXEC;
+  const basename = path.basename(binary);
+  const problems: string[] = [];
+  if (SRT_NAMES.has(basename)) {
+    problems.push(
+      `sandbox binary "${binary}" (${basename}) is unsupported on macOS: srt settings cannot re-allow writes to the outcome directory inside a write-denied records root (denyWrite overrides allowWrite)`,
+    );
+  } else if (basename !== SANDBOX_EXEC_NAME) {
+    problems.push(
+      `sandbox binary "${binary}" has unsupported basename "${basename}" on macOS; expected "${SANDBOX_EXEC_NAME}"`,
+    );
+    return problems;
+  }
+  for (const arg of base.args) {
+    if (matchesReservedFlag(arg)) {
+      problems.push(
+        `sandbox args must not include "${arg}": the per-turn sandbox profile is supplied automatically`,
+      );
+    }
+  }
+  return problems;
+}
+
+/**
+ * Resolves `resolved` through any existing symlinked ancestor (such as `/tmp`
+ * -> `/private/tmp` or `/var` -> `/private/var` on macOS) so Seatbelt `subpath`
+ * rules match kernel-canonicalized paths even before subdirs are created.
+ */
+function resolveSymlinks(resolved: string): string {
+  const tail: string[] = [];
+  let cursor = resolved;
+  while (true) {
+    try {
+      const real = fs.realpathSync(cursor);
+      return tail.length === 0 ? real : path.join(real, ...tail.reverse());
+    } catch {
+      const parent = path.dirname(cursor);
+      if (parent === cursor) return resolved;
+      tail.push(path.basename(cursor));
+      cursor = parent;
+    }
+  }
+}
+
+/** Both `resolved` and its canonical symlink target when they differ. */
+function pathVariants(resolved: string): string[] {
+  const real = resolveSymlinks(resolved);
+  return real === resolved ? [resolved] : [resolved, real];
+}
+
+/** Unique paths including symlink-canonicalized forms, in insertion order. */
+function expandedPaths(dirs: readonly string[]): string[] {
+  const unique = new Set<string>();
+  for (const dir of dirs) {
+    for (const variant of pathVariants(dir)) unique.add(variant);
+  }
+  return [...unique];
+}
+
+/**
+ * A profile path literal: backslash and double quote are the only
+ * metacharacters a filesystem path can carry in the profile syntax.
+ */
+function profilePath(dir: string): string {
+  return `"${dir.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+}
+
+/**
+ * One `sandbox-exec` profile: read-only everywhere, read-write on the
+ * turn's directories. Seatbelt rules are last-match-wins, so the records
+ * mask follows the writable allows and the turn's outcome dir inside it
+ * is re-allowed after the mask.
+ */
+function sandboxProfile(
+  rwDirs: readonly string[],
+  recordsRoot: string,
+  outcomeDir: string,
+  outcomeInside: boolean,
+  grant: boolean,
+): string {
+  const rules = [
+    "(version 1)",
+    "(deny default)",
+    "(allow process*)", // the wrapped command has to be able to run
+    "(allow mach-lookup)", // service lookups every launchd child does
+    "(allow file-read-metadata)", // stat on every path it opens
+    "(allow network*)", // model APIs stay reachable, as on linux
+    '(allow file-read* (subpath "/"))', // the base --ro-bind / equivalent
+    ...expandedPaths(rwDirs).map(
+      (dir) => `(allow file-write* (subpath ${profilePath(dir)}))`,
+    ),
+  ];
+  if (recordsRoot !== "") {
+    const rootPaths = pathVariants(recordsRoot);
+    // A granted root stays readable (read-only); either way it is never
+    // writable, and the turn's own record dir keeps its write.
+    if (!grant) {
+      for (const root of rootPaths) {
+        rules.push(`(deny file-read* (subpath ${profilePath(root)}))`);
+      }
+    }
+    for (const root of rootPaths) {
+      rules.push(`(deny file-write* (subpath ${profilePath(root)}))`);
+    }
+    if (outcomeInside) {
+      for (const outcome of pathVariants(outcomeDir)) {
+        rules.push(
+          `(allow file-read* file-write* (subpath ${profilePath(outcome)}))`,
+        );
+      }
+    }
+  }
+  return rules.join("\n");
+}
+
+/**
+ * The `sandbox-exec` wrapper: harness state dirs, base-command validation,
+ * a per-turn inline profile and a spawn spec.
+ */
+function darwinSandboxApi(): Pick<
+  Os,
+  "sandboxBaseProblems" | "ensureSandboxDirs" | "turnSandbox" | "sandboxedSpec"
+> {
+  return {
+    sandboxBaseProblems: darwinSandboxBaseProblems,
+    ensureSandboxDirs: (dirs) => {
+      const resolved = normalizedDirs(dirs);
+      for (const dir of resolved) {
+        fs.mkdirSync(dir, { recursive: true });
+      }
+      return resolved;
+    },
+    turnSandbox: (base: SandboxCommand, turn: TurnSandbox) => {
+      const problems = darwinSandboxBaseProblems(base);
+      if (problems.length > 0) {
+        throw new Error(problems.join("; "));
+      }
+      const rwDirs = normalizedDirs([
+        turn.cwd,
+        turn.outcomeDir,
+        turn.sessionDir,
+        nodeOs.tmpdir(),
+        ...turn.extraRw,
+      ]);
+      const recordsRoot = turn.records.root.trim()
+        ? path.resolve(expandHome(turn.records.root))
+        : "";
+      const outcomeDir = turn.outcomeDir.trim()
+        ? path.resolve(expandHome(turn.outcomeDir))
+        : "";
+      const outcomeRel =
+        recordsRoot === "" || outcomeDir === ""
+          ? ""
+          : path.relative(
+              resolveSymlinks(recordsRoot),
+              resolveSymlinks(outcomeDir),
+            );
+      const outcomeInside =
+        outcomeRel !== "" &&
+        !outcomeRel.startsWith("..") &&
+        !path.isAbsolute(outcomeRel);
+      return {
+        binary: base.binary.trim() || SANDBOX_EXEC,
+        args: [
+          ...base.args,
+          "-p",
+          sandboxProfile(
+            rwDirs,
+            recordsRoot,
+            outcomeDir,
+            outcomeInside,
+            turn.records.grant,
+          ),
+        ],
+      };
+    },
+    sandboxedSpec: (executable, args, sandbox) => {
+      if (!sandbox) return { executable, args: [...args] };
+      return {
+        executable: sandbox.binary,
+        args: [...sandbox.args, "--", executable, ...args],
+      };
+    },
+  };
+}
+
 /** The macOS driver over injected primitives. */
 export function darwinOs(primitives: OsPrimitives): Os {
   return {
@@ -117,6 +336,7 @@ export function darwinOs(primitives: OsPrimitives): Os {
     ...signalApi(primitives),
     ...priorityApi(primitives),
     ...pathApi(),
+    ...darwinSandboxApi(),
     // macOS has shipped bash at this path since 10.0; the default zsh is not
     // a drop-in for gate commands written for bash.
     shell: (command) => ({ executable: "/bin/bash", args: ["-c", command] }),

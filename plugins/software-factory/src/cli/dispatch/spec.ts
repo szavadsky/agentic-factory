@@ -569,7 +569,7 @@ at the next iteration boundary and answers in mailbox/outbox. A leading
     positionals: "[<file>]",
     description: `Validates one schema-enforced file with the same validators as the
 schema-validation gate: tasks/*.md (with its directory's dependency graph and
-flow existence against the merged process config), class.yaml, outcome.yaml,
+flow existence against the merged process config), class.yaml, outcome.yaml, outcome/*.yaml,
 mailbox/holds/*.yaml, repo.yaml, run.yaml, process.yaml, infra.yaml,
 policy.yaml and rotation-policy.yaml. A repo, process or run file also gets the
 non-model pre-flight checks — required aliases and chains, unregistered alias,

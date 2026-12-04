@@ -45,6 +45,8 @@ describe("config-alias replay", () => {
   };
 
   it("prices every alias leg at its own table row", () => {
+    // The alias-named effort levels pricing strips off a recorded model id.
+    const effortLevels = ["high"];
     const priced = new Map(
       Object.entries(ALIASES).map(([alias, leg]) => [
         alias,
@@ -52,6 +54,7 @@ describe("config-alias replay", () => {
           { model: leg.model, usage: usage({ in: 1_000_000 }) },
           ALIAS_TABLE,
           PRICE_IDS,
+          effortLevels,
         ),
       ]),
     );

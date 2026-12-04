@@ -121,7 +121,7 @@ export async function checkedModel(
 
 /**
  * Probes one leg's live credential health. A probe that cannot answer is a
- * failure of its own: pre-flight must not bless a leg it could not verify.
+ * transient failure of its own: pre-flight must not bless a leg it could not verify.
  */
 export async function checkAuth(
   ctx: AliasContext,
@@ -135,6 +135,7 @@ export async function checkAuth(
     return {
       status: "failed",
       message: `cannot probe auth: ${(err as Error).message}`,
+      fault: "transient",
     };
   }
   if (!probe) return { status: "unprobed" };
@@ -143,6 +144,7 @@ export async function checkAuth(
   return {
     status: "failed",
     message: `auth probe failed for model "${model}" on harness "${harness}"${details}`,
+    fault: probe.fault ?? "transient",
   };
 }
 

@@ -116,6 +116,10 @@ beforeAll(() => {
     "});",
     "",
   ]);
+  writeFixture("skip-probe.test.ts", [
+    'import{expect,it}from"bun:test";it("p",()=>{',
+    "expect(process.env.FACTORY_SKIP_TESTS_PATH).toBeUndefined();expect(process.env.FACTORY_SKIP_TESTS_EXCEPT).toBeUndefined();});",
+  ]);
 });
 
 afterAll(() => {
@@ -238,6 +242,21 @@ describe("tests gate runner", () => {
     expect(sweep.output).toContain("1 pass");
     expect(sweep.output).toContain("only.test.ts");
     expectCapturedWall(sweep, true);
+  });
+
+  it("strips the skip env for the test process", () => {
+    const skipFile = path.join(root, "s.skip");
+    fs.writeFileSync(skipFile, "[]");
+    try {
+      const result = run(root, ["skip-probe.test.ts"], {
+        FACTORY_SKIP_TESTS_PATH: skipFile,
+        FACTORY_SKIP_TESTS_EXCEPT: "r",
+      });
+      expect(result.code).toBe(0);
+      expect(result.output).toContain("1 pass");
+    } finally {
+      fs.rmSync(skipFile, { force: true });
+    }
   });
 });
 

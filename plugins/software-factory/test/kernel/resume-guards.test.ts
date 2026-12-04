@@ -8,6 +8,7 @@ import { postSteer } from "../../src/kernel/mailbox.js";
 import { createDrainController } from "../../src/kernel/signals.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { expectDispatch } from "./e2e-helpers.js";
+import { scriptKernelRoleFallbacks } from "./fake-defaults.js";
 import {
   ALPHA,
   BETA,
@@ -173,6 +174,7 @@ describe("resume guards — wall budget", () => {
         );
         return fakeTurnResult(req);
       });
+      scriptKernelRoleFallbacks(second);
       await dispatch(
         ["run", "--repo", repo.dir, "--goal", "demo", "--iterations", "1"],
         {

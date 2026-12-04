@@ -7,8 +7,10 @@ export {
 } from "./context-pack/escalation.js";
 export { goalDebtRecords, recordsForAudience } from "./context-pack/debt.js";
 export {
+  codeMapRoots,
   forwardedConcerns,
   openConcernIds,
+  isTestPath,
   openConcerns,
   shallowCodeMap,
 } from "./context-pack/misc.js";

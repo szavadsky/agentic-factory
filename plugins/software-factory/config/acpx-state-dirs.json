@@ -1,9 +1,0 @@
-{
-  "codex": ["~/.codex"],
-  "claude": ["~/.claude"],
-  "claude-code": ["~/.claude"],
-  "pi": ["~/.pi"],
-  "gemini": ["~/.gemini"],
-  "agy": ["~/.gemini"],
-  "opencode": ["~/.config/opencode", "~/.local/share/opencode"]
-}

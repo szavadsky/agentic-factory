@@ -4,6 +4,7 @@
  */
 
 import path from "node:path";
+import { expandHome } from "../env.js";
 import { logger } from "../logger.js";
 import type { Os, OsPrimitives } from "./types.js";
 
@@ -83,4 +84,15 @@ export function pathApi(): Pick<
     repoPathParts: (rel) => repoPath(rel).split("/"),
     joinRepoPath: (...parts) => parts.filter((part) => part !== "").join("/"),
   };
+}
+
+/** Resolves host/home-relative paths and drops empty or duplicate entries. */
+export function normalizedDirs(dirs: readonly string[]): string[] {
+  const unique = new Set<string>();
+  for (const dir of dirs) {
+    const trimmed = dir.trim();
+    if (!trimmed) continue;
+    unique.add(path.resolve(expandHome(trimmed)));
+  }
+  return [...unique];
 }

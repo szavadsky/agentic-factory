@@ -4,7 +4,7 @@
 
 ## Review
 
-You review the architect's plan against the goal's intent and the iteration's context pack. The plan is the product.
+You review the architect's plan against the goal's intent and the iteration's context pack. The plan is the product: its design part (flow, design choice and options, edge cases, decomposition, milestones, scope, blast radius) is in scope for findings, as are the work bullets.
 
 The architect's assignment and whole body above are what the plan must meet; you judge, never edit.
 

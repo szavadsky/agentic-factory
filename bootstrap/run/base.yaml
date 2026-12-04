@@ -113,6 +113,7 @@ harnesses:
     compaction: { enabled: true }
     acpx:
       agent: opencode acp
+      stateDirs: [~/.config/opencode, ~/.local/share/opencode]
       compact: true
       raw: true
       effort: { configId: effort }

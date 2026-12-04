@@ -101,6 +101,8 @@ export interface AcpxStubOptions {
   };
   /** Per-model option overrides when invocation includes --model */
   modelBehaviors?: Record<string, AcpxStubBehavior>;
+  /** Makes every `sessions new` fail with this ACP error message. */
+  sessionsNewError?: string;
   /** Prompt-phase child writes its environment here as JSON; env-filter tests read it. */
   envFile?: string;
   /**
@@ -169,6 +171,7 @@ const cost = ${js.costJs};
 const compactMode = ${js.compactJs};
 const models = ${js.modelsJs};
 const defaultModel = ${js.defaultModelJs};
+const sessionsNewError = ${js.sessionsNewErrorJs};
 const effortConfigId = ${js.effortConfigIdJs};
 const stopReason = ${js.stopReasonJs};
 const promptExitCode = ${js.promptExitCodeJs};
@@ -203,6 +206,10 @@ const noSession = () =>
 if (args.includes("sessions") && args.includes("new")) {
   const name = flag(["--name"]) ?? "default";
   const requested = flag(["--model"]) ?? defaultModel ?? models?.[0]?.id;
+  if (sessionsNewError) {
+    emit({ jsonrpc: "2.0", id: null, error: { code: -32603, message: sessionsNewError, data: { acpxCode: "RUNTIME" } } });
+    process.exit(1);
+  }
   if (requested && models && !models.some((model) => model.id === requested)) {
     emit({
       jsonrpc: "2.0",

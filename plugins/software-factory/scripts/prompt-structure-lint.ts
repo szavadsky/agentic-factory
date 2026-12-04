@@ -1,11 +1,16 @@
 /**
  * Prompt structure lint: role heading order, one definition per rule, role
- * size ceilings, the architect/subarchitect shared body and the self-improve
- * shared fragments. It reads the template sources, so it holds without a
- * rendered prompt.
+ * size ceilings, the architect/subarchitect shared body, the domain-neutral
+ * base prompt and the self-improve shared fragments. It reads the template
+ * sources, so it holds without a rendered prompt.
  */
 
-import type { PromptFragment, PromptInventory } from "./prompt-inventory.js";
+import { domainNeutralProblems } from "./prompt-domain-neutral.js";
+import {
+  type PromptFragment,
+  type PromptInventory,
+  reachable,
+} from "./prompt-inventory.js";
 
 export const TURN_HEADING = "## This turn";
 const INCLUDE = /\{%-?\s*include\s+['"]([^'"]+)['"][^%]*%\}/g;
@@ -32,28 +37,28 @@ const CLAUSE_BOUNDARY = /[;:—–()]| - /;
  * prompt shrinks.
  */
 export const ROLE_BYTE_BUDGETS: Readonly<Record<string, number>> = {
-  adjudicator: 7096,
-  architect: 13545,
+  adjudicator: 10660,
+  architect: 17011,
   "architect-review-return": 5300,
-  "browser-qa": 10884,
+  "browser-qa": 11447,
   codereview: 4300,
   decider: 8240,
   digest: 4900,
   front: 6200,
   "front-type": 4900,
-  implementer: 9088,
+  implementer: 9660,
   infra: 6700,
   intent: 4900,
   "pack-preparer": 5200,
-  "plan-checker": 7503,
+  "plan-checker": 7152,
   pm: 15770,
-  qa: 10318,
-  "review-architect": 13014,
-  reviewer: 11664,
+  qa: 10881,
+  "review-architect": 16641,
+  reviewer: 12326,
   scout: 4000,
-  steward: 4956,
+  steward: 5320,
   tester: 4000,
-  subarchitect: 12882,
+  subarchitect: 16233,
   "subarchitect-host": 2000,
   "assess-run": 3987,
   "codebase-review": 3433,
@@ -70,24 +75,6 @@ function fragmentsByName(
 function roots(inventory: PromptInventory): PromptFragment[] {
   const included = new Set(inventory.fragments.flatMap((f) => f.includes));
   return inventory.fragments.filter((f) => !included.has(f.name));
-}
-
-/** Every fragment `root` can reach, itself included, whatever branch renders. */
-function reachable(
-  root: PromptFragment,
-  byName: Map<string, PromptFragment>,
-): PromptFragment[] {
-  const seen = new Map<string, PromptFragment>();
-  const stack = [root];
-  for (let next = stack.pop(); next !== undefined; next = stack.pop()) {
-    if (seen.has(next.name)) continue;
-    seen.set(next.name, next);
-    for (const name of next.includes) {
-      const child = byName.get(name);
-      if (child !== undefined) stack.push(child);
-    }
-  }
-  return [...seen.values()];
 }
 
 /** The template with every literal include replaced by its text, in order. */
@@ -406,6 +393,7 @@ export function structureProblems(
   problems.push(
     ...singleDefinitionProblems(inventory),
     ...architectProblems(byName, inventory),
+    ...domainNeutralProblems(byName),
     ...selfImproveProblems(byName),
   );
   return problems.map((problem) => `prompt structure: ${problem}`);

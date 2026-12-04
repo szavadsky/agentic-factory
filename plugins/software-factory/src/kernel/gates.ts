@@ -10,6 +10,7 @@ import {
   gateTimeoutSec,
   runGateCommand,
 } from "./gate-command.js";
+import { SKIP_EXCEPT_ENV, SKIP_TESTS_ENV, skipListPath } from "./cicd-skip.js";
 import { gateCpusEnv } from "./gates-cpus.js";
 import {
   capGateOutput,
@@ -30,6 +31,7 @@ import {
 import type { DeclaredGateRun, GateLoad } from "./gates-types.js";
 import { resolveGates } from "./infra.js";
 import type { TestRunConditions } from "./run-conditions-types.js";
+import { GATE_WALL_MS_DETAIL } from "./test-runtimes-types.js";
 import { semaphoresFor } from "./semaphores.js";
 import type { GateConfig, KernelRuntime } from "./types.js";
 
@@ -102,8 +104,8 @@ function gateSummary(
 }
 
 /**
- * What the record keeps of one gate run: roots, host load, findings, test
- * runtimes and a failure kind.
+ * What the record keeps of one gate run: roots, host load, its own wall,
+ * findings, test runtimes and a failure kind.
  */
 function gateDetails(
   gate: GateConfig,
@@ -126,6 +128,7 @@ function gateDetails(
     details.kind = "infra";
     details.cause = `exit ${res.code}`;
   }
+  if (res) details[GATE_WALL_MS_DETAIL] = Math.max(0, res.durationMs);
   if (findings.length > 0) details.findings = findings;
   if (testRuntimes) details.testRuntimes = testRuntimes;
   if (testRunConditions) details.testRunConditions = testRunConditions;
@@ -143,13 +146,14 @@ export async function runDeclaredGate(
   gate: GateConfig,
   semaphores?: Semaphores,
   signal?: AbortSignal,
+  skipEnv?: Record<string, string>,
 ): Promise<DeclaredGateRun> {
   const names = gate.semaphores ?? [];
   const release = await semaphores?.acquire(names, signal);
   try {
     // A grant can land in the abort's tick; spawning now would outlive the reap.
     if (signal?.aborted) throw new AcquireAborted();
-    const env = gateCpusEnv(names, semaphores);
+    const env = { ...gateCpusEnv(names, semaphores), ...(skipEnv ?? {}) };
     return await runGateUnheld(cwd, gate, env, signal);
   } finally {
     release?.();
@@ -285,7 +289,12 @@ async function runGateUnheld(
 export async function runGates(
   runtime: KernelRuntime,
   cwd: string,
-  opts: { only?: ReadonlySet<string>; signal?: AbortSignal } = {},
+  opts: {
+    only?: ReadonlySet<string>;
+    signal?: AbortSignal;
+    /** The task the gates run for: its own CI/CD skip entries stay off. */
+    owner?: string;
+  } = {},
 ): Promise<CheckResult[]> {
   const results: CheckResult[] = [];
   const only = opts.only;
@@ -306,6 +315,10 @@ export async function runGates(
         gate,
         semaphoresFor(runtime.configs),
         opts.signal,
+        {
+          [SKIP_TESTS_ENV]: skipListPath(runtime.store.goalDir),
+          ...(opts.owner ? { [SKIP_EXCEPT_ENV]: opts.owner } : {}),
+        },
       );
       results.push(check);
     } catch (error) {

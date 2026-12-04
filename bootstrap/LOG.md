@@ -1326,3 +1326,31 @@ Landing: factory/bug-reports (c2daccfc) into factory-v3 clean. Gates GREEN: 3524
 Run: pin c364accf2959, self-parallel.yaml. 49m. Owner-steer task merged (reviewer-round-aware-dispositions, prompt-only; verdict enum maps 1:1). 0 pending / 0 parks / 0 debt. Plan-review caveat: non-last reject still parks terminally in kernel, fix relies on reviewer not misclassifying. Legs (11 agent turns): go-deepseek 4, opus/go-muse 2, hydrogen/sonnet/qwen 1.
 
 Landing: factory/bug-reports (8806ee2f) into factory-v3 clean. Gates GREEN: 3525 tests 0 fail (612s). Typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: bug-reports i5 goal-met check.
+
+## 2026-12-04 — bug-reports DONE (goal-met, iteration 5)
+
+Run: pin a80d30b19974, self-parallel.yaml. 24m. Done-check only (4 agent turns: opus architect + 3 go-deepseek). Architect verified at head: all 10 tasks merged (6 plan + 2 gap fixes + docstring + steer task), every done-when located in code+tests, base gates green. 0 pending / 0 parks / 1 debt (plan-text staleness note). Goal total: i1–i4, 10 merges, 0 parks.
+
+Landing: DONE journal only (no code delta since i4). Bootstrap route (feature branch → local main → upstream main). Next: reviewer gaps subagent + GAPS.md, then denovo-delta.
+
+## 2026-12-04 — denovo-delta i2: exit 3 (iteration-limit), landed 45, 0 pending / 0 parks — GREEN
+
+Run: pin 61977b5c2ef0, self-parallel.yaml. 12.2h. 45 merges across M1–M5 + 3 follow-up waves (outcome schemas, design selectors, CI/CD unblock, arch prompts, config reload, harness names, checker-vs-repo, auto-semaphore, outcome paths, pack scope, preflight, register repair, reviewer reuse, dispatch priority, arch decisions, escalation alias, shipped-content tests, dep-tree cache, review findings, software fragment, slow-suite split, clean-code priorities, cache hardening, epic precedence, auth faults, unblock-all-kinds, collapsed scope, project-type guard, install fixture, kernel schemas, non-flow reload, steer docs, repair-architect, epic repair, owner sentinel, selector freshness, darwin/linux sandbox seams, step-selection reload). 0 pending / 0 parks / 19 debt / 6 cancels (both sandbox attempts, adjudicator bounds, darwin profile, linux member, docs-skill-readme). Legs (209 agent turns): go-muse 86, go-deepseek 59, ember 22, sonnet 17, free 9, opus 8, hydrogen 5, qwen 3.
+
+Landing: factory/denovo-delta (54509103) into factory-v3 clean. Gates GREEN: 3696 tests 0 fail (582s). Typecheck + lint clean. Owner order executed at boundary: content-vs-code rule added to CONTRIBUTING.md + clean-code.md prompt, steered into denovo-delta for i3. Bootstrap route (feature branch → local main → upstream main). Next: denovo-delta i3.
+
+## 2026-12-04 — denovo-delta i3: exit 3 (iteration-limit), landed 2, 0 pending / 0 parks — GREEN
+
+Run: pin 6cc297292ccd, self-parallel.yaml. 1.7h. 2 merges: packprep-live-refusal, darwin-sandbox-runtime (refuses srt on darwin — outcomeDir writes unre-allowable; macOS now sandbox-exec only vs INTENT.md:432 "sandbox-exec / sandbox-runtime"). 0 pending / 0 parks / 4 debt. Content-vs-code steer consumed. Legs (13 agent turns): go-deepseek 4, opus 3, go-muse/sonnet 2, hydrogen/qwen 1.
+
+Landing: factory/denovo-delta (0b239344) into factory-v3 clean. Gates GREEN: 3701 tests 0 fail (584s). Typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: denovo-delta i4.
+
+## 2026-12-04 — denovo-delta DONE (goal-met, iteration 4)
+
+Run: pin 5818c60d7637, self-parallel.yaml. 52m. Done-check only (4 agent turns: opus architect + 3 go-deepseek). Architect verified at head: all 53 tasks settled (47 merged, 6 cancelled), base gates green, every delivery-status row satisfied. 0 pending / 0 parks / 0 debt. Goal total: i2–i3, 47 merges, 0 parks. Owner-escalated: INTENT.md:432 still names sandbox-runtime for macOS but factory refuses srt (denyWrite overrides allowWrite); default proceeds with sandbox-exec-only until srt gains allow-within-deny.
+
+Landing: DONE journal only (no code delta since i3). Bootstrap route (feature branch → local main → upstream main). Campaign queue exhausted — awaiting owner direction.
+
+## 2026-12-04 — dogfood commit template (owner order)
+
+Owner order: use "Factory Bootstrap" + all template params as the repo's landing squash message. Added commitMessageTemplate to .factory/repo.yaml. Next launch's landings render through it. Bootstrap route to main, then re-promote.

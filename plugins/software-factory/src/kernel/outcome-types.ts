@@ -37,6 +37,8 @@ export interface StepOutcomeContract {
   schema: z.ZodType<Outcome>;
   expectation: OutcomeExpectation;
   requireChangeSummary: boolean;
+  /** Adjudicator steps only; a `changes` verdict with empty `findings` fails validation. */
+  requireFindingsForChanges?: boolean;
   extraFields: readonly string[];
 }
 
@@ -45,6 +47,8 @@ export interface ExpectationOptions {
   lastCall?: boolean;
   /** Completed outcomes of development implementer/reviewer steps require `changeSummary`. */
   requireChangeSummary?: boolean;
+  /** Adjudicator steps only; a `changes` verdict with empty `findings` fails validation. */
+  requireFindingsForChanges?: boolean;
   /**
    * Records read before this turn, so a `debtClosed` id can be checked against
    * the ids ingest assigned. Absent when no record tree is reachable (a

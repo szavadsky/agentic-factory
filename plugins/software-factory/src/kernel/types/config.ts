@@ -2,7 +2,7 @@
 
 import type { FindingSeverity } from "../../core/checks/findings.js";
 import type { Repo } from "../../core/git/repo.js";
-import type { SandboxCommand } from "../../core/sandbox.js";
+import type { SandboxCommand } from "../../core/os/index.js";
 import type { SemaphoreDeclaration } from "../../core/semaphores-types.js";
 import type { CacheTtl, Harness } from "../../harness/types.js";
 import type { PriceSource } from "../openrouter.js";
@@ -216,6 +216,8 @@ export interface ProcessConfig {
   /** Wasted turns of one cause across iterations at or above which the pack proposes a spike; defaults to 2. */
   wasteSpikeThreshold?: number;
   calibration?: string;
+  /** Project-type prompt fragment selector (e.g. `software`), rendered into the architect body; absent renders the domain-neutral base. */
+  projectType?: string;
   /** Process-layer prompt overlay dir; relative paths resolve from the repo root. */
   promptsDir?: string;
   presets?: Record<string, { calibration?: string }>;
@@ -253,7 +255,7 @@ export interface AliasConfig {
   harness: string;
   model: string;
   effort?: string;
-  /** Quota pool this alias draws on; bounds turns too when a semaphore shares its name. */
+  /** Quota pool this alias draws on; every named subscription bounds turns through an implicit max-1 semaphore unless declared. */
   subscription?: string;
   fallbacks?: FallbackConfig[];
   /** Alias the PM ladder climbs to after a tier fails; absent ends the ladder. */
@@ -397,11 +399,20 @@ export interface ConfigFiles {
   run: string;
 }
 
+/** Per-layer content hashes, snapshot at load for per-turn reload. */
+export interface ConfigHashes {
+  repo: string;
+  process: string;
+  run: string;
+}
+
 export interface ConfigBundle {
   repo: RepoConfig;
   process: ProcessConfig;
   run: RunConfig;
   files?: ConfigFiles;
+  /** Snapshot of per-layer content hashes at load, for per-turn reload. */
+  hashes?: ConfigHashes;
 }
 
 /**
@@ -425,12 +436,6 @@ export interface GoalPaths extends GoalRoots {
   /** The resolved artifact backend and the root holding every goal. */
   artifacts: ArtifactLocation;
 }
-
-/**
- * Legs whose live auth probe failed or could not answer, keyed by harness id
- * then model id; pre-flight drops them from every chain.
- */
-export type DeadAuthLegs = ReadonlyMap<string, ReadonlySet<string>>;
 
 /** Everything a boundary or flow step needs; built once by the launch. */
 export interface KernelRuntime {
@@ -467,11 +472,6 @@ export interface KernelRuntime {
    * blocked task types; absent before a handling state exists.
    */
   infraHandling?: InfraHandlingState;
-  /**
-   * Legs chain resolution drops because their live auth probe failed or could
-   * not answer.
-   */
-  deadAuth?: DeadAuthLegs;
   /** Price cache and fetcher; undefined means the shared cache plus network. */
   priceSource?: PriceSource;
   /** Resolved stop-file path; absent defaults to `<goalDir>/STOP`. */

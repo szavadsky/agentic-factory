@@ -363,15 +363,48 @@ describe("acpx auth probe", () => {
     }
   });
 
-  it("refuses a model the agent does not advertise", async () => {
+  it("refuses a model the agent does not advertise as transient", async () => {
     const stub = createAcpxStub({ models: [{ id: "model-a", effort: [] }] });
     try {
       const harness = authHarness(stub);
       const res = await harness.auth({ id: "model-zzz" });
       expect(res.ok).toBe(false);
+      expect(res.fault).toBe("transient");
       expect(res.details).toContain("did not advertise that model");
       const calls = invocations(stub);
       expect(calls.some((args) => args.includes("-s"))).toBe(false);
+    } finally {
+      stub.cleanup();
+    }
+  });
+
+  it("maps a missing credential to a config fault", async () => {
+    const stub = createAcpxStub({
+      models: [{ id: "model-a", effort: [] }],
+      sessionsNewError:
+        "missing credential for agent fake-harness: no credential configured",
+    });
+    try {
+      const harness = authHarness(stub);
+      const res = await harness.auth({ id: "model-a" });
+      expect(res.ok).toBe(false);
+      expect(res.fault).toBe("config");
+      expect(res.details).toContain("missing credential");
+    } finally {
+      stub.cleanup();
+    }
+  });
+
+  it("maps a non-missing auth failure to transient", async () => {
+    const stub = createAcpxStub({
+      models: [{ id: "model-a", effort: [] }],
+      sessionsNewError: "401 Unauthorized: invalid api key",
+    });
+    try {
+      const harness = authHarness(stub);
+      const res = await harness.auth({ id: "model-a" });
+      expect(res.ok).toBe(false);
+      expect(res.fault).toBe("transient");
     } finally {
       stub.cleanup();
     }

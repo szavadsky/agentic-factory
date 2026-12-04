@@ -125,6 +125,7 @@ export function computeLaunchYardsticks(input: {
     input.roleByStep,
     EMPTY_PRICE_TABLE,
     undefined,
+    undefined,
     input.tasks,
   );
   const mergedTasks = totals.merged.length;

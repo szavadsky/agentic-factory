@@ -7,6 +7,7 @@ import { boundaryTarget } from "./flow-context.js";
 import { logger } from "../core/logger.js";
 import { readHolds } from "./mailbox.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
+import { kernelStepOutcomeSchema } from "./outcome-schemas.js";
 import { formatPlanList, planBullets } from "./plan-file.js";
 import {
   existingTasks,
@@ -400,6 +401,7 @@ export async function runPlanCheck(
       heldBy,
     ),
     expectation: KERNEL_TURN_STEPS[PLAN_CHECK_STEP],
+    outcomeSchema: kernelStepOutcomeSchema(PLAN_CHECK_STEP),
     validate: (outcome) =>
       validatePlanCheck(
         texts,
