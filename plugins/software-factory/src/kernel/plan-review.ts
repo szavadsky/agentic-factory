@@ -13,6 +13,7 @@ import {
 } from "./context-pack.js";
 import { architectureTarget } from "./flow-context.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
+import { kernelStepOutcomeSchema } from "./outcome-schemas.js";
 import { outcomeExampleVar } from "./outcome-example.js";
 import type { PlanFile } from "./plan-file.js";
 import {
@@ -169,6 +170,7 @@ async function runPlanReviewer(
     },
     vars: planReviewVars(runtime, opts, plan, target),
     expectation: KERNEL_TURN_STEPS[PLAN_REVIEW_STEP],
+    outcomeSchema: kernelStepOutcomeSchema(PLAN_REVIEW_STEP),
     validate: validatePlanReviewDelivery,
   });
   await recordReviewerWrites(

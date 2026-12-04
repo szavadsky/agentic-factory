@@ -169,6 +169,25 @@ function taskTypeFindings(
   return findings;
 }
 
+/** Flow steps declaring `schema` must name a kernel outcome schema. */
+function flowStepSchemaFindings(
+  process: ProcessConfig,
+  processFile: string,
+): Finding[] {
+  const findings: Finding[] = [];
+  for (const [flowName, flow] of Object.entries(process.flows)) {
+    for (const step of flow.steps) {
+      if (step.schema === undefined || outcomeSchemaFor(step.schema)) continue;
+      findings.push({
+        file: processFile,
+        key: `flows.${flowName}.steps.${step.id}.schema`,
+        message: `schema "${step.schema}" is not a kernel outcome schema (${outcomeSchemaNames()})`,
+      });
+    }
+  }
+  return findings;
+}
+
 /** A task tier names a run-config alias directly. */
 async function tierFindings(
   store: ArtifactStore,
@@ -459,6 +478,7 @@ export async function configFindings(
   const processFile = processFilePath(files);
   findings.push(...semaphoreFindings(configs, files, processFile));
   findings.push(...taskTypeFindings(configs.process, processFile));
+  findings.push(...flowStepSchemaFindings(configs.process, processFile));
   // A trivial task implements in the front's session, so a follow-up declared
   // on a step of that flow would never run: refuse it instead of letting the
   // config claim a mode the turn ignores.

@@ -10,6 +10,7 @@ import type {
   ReduceState,
 } from "./derive-types.js";
 import { raisePendingSignal } from "./derive-task-state.js";
+import { qaReportOf } from "./qa.js";
 import {
   adjudicationDue,
   changeRequestBound,
@@ -292,4 +293,76 @@ export function raiseBudgetSignal(
     },
     { kind: "past-step", index },
   );
+}
+
+/** QA's verdict: upscope parks, accept advances, changes starts the next round, else park. */
+export function applyQa(
+  context: ReduceContext,
+  state: ReduceState,
+  rec: StepRecord,
+  outcome: StepRecord["outcome"],
+  idx: number,
+): void {
+  if (outcome?.upscope === "yes") {
+    state.park = makeCause("upscope", outcome.summary ?? "no summary");
+    state.phase = "parked";
+    return;
+  }
+  const qa = qaReportOf(outcome);
+  if (qa?.verdict === "changes") {
+    applyQaChanges(context, state, rec, qa, idx);
+    return;
+  }
+  if (qa?.verdict === "accept") {
+    advanceAfterQa(context, state, rec, idx);
+    return;
+  }
+  state.park = makeCause(
+    "invalid-outcome",
+    `qa turn delivered no qa verdict: ${outcome?.summary ?? "no summary"}`,
+  );
+  state.phase = "parked";
+  state.changesPending = false;
+  state.pendingChecks = null;
+  state.replyOnlyFix = false;
+}
+
+function applyQaChanges(
+  context: ReduceContext,
+  state: ReduceState,
+  rec: StepRecord,
+  qa: { findings: readonly string[] },
+  idx: number,
+): void {
+  if (
+    isLastReviewCall(
+      context.steps[context.flowIndex.get(rec.step)!]!,
+      state.launches[rec.step]?.changeRequests ?? 0,
+    )
+  ) {
+    // The outcome validator refuses this, so a delivered record is a contract
+    // breach: the decider reads the request and decides ship, fix, or park.
+    raisePendingSignal(
+      state,
+      {
+        kind: "invalid-outcome",
+        evidence: `qa changes on the last acceptance call: ${rec.outcome?.summary ?? "no summary"}`,
+      },
+      { kind: "past-step", index: idx },
+    );
+    state.changesPending = false;
+    state.pendingChecks = null;
+  } else if (qa.findings.length === 0) {
+    state.park = makeCause(
+      "invalid-outcome",
+      `qa changes without findings: ${rec.outcome?.summary ?? "no summary"}`,
+    );
+    state.phase = "parked";
+    state.changesPending = false;
+    state.pendingChecks = null;
+  } else {
+    startFixRound(context, state, rec);
+    state.verdict = "changes";
+  }
+  state.replyOnlyFix = false;
 }

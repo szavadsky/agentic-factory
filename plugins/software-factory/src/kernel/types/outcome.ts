@@ -301,10 +301,12 @@ export const planReviewOutcomeSchema = z.object({
 });
 export type PlanReviewOutcome = z.infer<typeof planReviewOutcomeSchema>;
 
-/** The only agent ↔ script surface; one schema for every step. Field
+/**
+ * Shared base outcome fields present on every step's outcome schema. Field
  * descriptions render into the outcome prompt skeleton, so they are the
- * prompt-facing wording; comments below keep kernel-only behavior. */
-export const outcomeSchema = z.object({
+ * prompt-facing wording; comments below keep kernel-only behavior.
+ */
+export const baseOutcomeSchema = z.object({
   status: z
     .enum(["done", "blocked", "failed", "upscope"])
     .describe("upscope on task steps only"),
@@ -338,6 +340,10 @@ export const outcomeSchema = z.object({
     .describe(
       "one {steer, answer} per pending steer, steer id from the steer list",
     ),
+});
+
+/** Role-specific outcome fields, shared across `outcomeSchema` and strict per-role schemas. */
+export const outcomeRoleFields = {
   // A fix turn answers its prior review with one entry per numbered finding;
   // the summary stays free text. Derive parks an empty fix with no replies.
   replies: z
@@ -420,7 +426,14 @@ export const outcomeSchema = z.object({
     .describe(
       "development implement and review steps only: concise summary of the changes made for the commit message",
     ),
-});
+} as const;
+
+/**
+ * Full ingested/legacy outcome union covering every role's fields. Stored
+ * records and tolerant reads use this contract; live delivery validation uses
+ * the step's strict role schema (or tolerant `general`) from `OUTCOME_SCHEMAS`.
+ */
+export const outcomeSchema = baseOutcomeSchema.extend(outcomeRoleFields);
 
 export type Concern = z.infer<typeof concernSchema>;
 export type Outcome = z.infer<typeof outcomeSchema>;

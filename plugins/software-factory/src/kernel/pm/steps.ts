@@ -2,6 +2,7 @@
 import { runAgentTurn } from "../agent.js";
 import { resolveTurn } from "../flow-context.js";
 import { repairFields } from "../flow-context-targets.js";
+import { generalOutcomeSchema } from "../outcome-schemas.js";
 import { formatPlanList } from "../plan-file.js";
 import { hasStopFile } from "../launch-bounds.js";
 import type { KernelRuntime, PmFlowStep, State } from "../types.js";
@@ -115,6 +116,7 @@ async function runPmFlowStep(
       ...NO_TURN_INPUTS,
     }),
     expectation: "any",
+    outcomeSchema: generalOutcomeSchema,
   });
   const stop = result.record.stop;
   if (stop?.kind === "infra" && !result.outcome) {

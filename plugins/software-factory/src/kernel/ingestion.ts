@@ -25,6 +25,7 @@ import {
 } from "./infra.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import { hasStopFile } from "./launch-bounds.js";
+import { generalOutcomeSchema } from "./outcome-schemas.js";
 import { scriptMeta } from "./record.js";
 import type {
   IngestionStepConfig,
@@ -231,6 +232,7 @@ async function runGenericIngestionStep(
           infraPath: infraPath(runtime.store.goalDir),
         }),
         expectation: "any",
+        outcomeSchema: generalOutcomeSchema,
       }),
   );
   if (!result.outcome) {

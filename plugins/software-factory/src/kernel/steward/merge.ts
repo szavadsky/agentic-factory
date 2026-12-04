@@ -11,6 +11,7 @@ import { formatCause, makeCause } from "../cause.js";
 import { boundaryTarget, compactSession } from "../flow-context.js";
 import { abortMerge, resolveVars, settleMergeTurn } from "../merge-conflict.js";
 import { KERNEL_TURN_STEPS } from "../outcome.js";
+import { kernelStepOutcomeSchema } from "../outcome-schemas.js";
 import { materialHash } from "../task-material.js";
 import type {
   Cause,
@@ -394,6 +395,7 @@ async function runStewardTurn(
     },
     vars,
     expectation: KERNEL_TURN_STEPS.steward,
+    outcomeSchema: kernelStepOutcomeSchema("steward"),
     session,
     settle: stewardSettle(
       runtime,

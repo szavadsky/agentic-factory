@@ -214,6 +214,8 @@ export interface FlowStep extends RepairSpec {
   alias?: string;
   /** Semaphores this agent step's turns hold; absent holds none beyond its tier's. */
   semaphores?: string[];
+  /** Role outcome schema name in `OUTCOME_SCHEMAS`; absent derives from step flags. */
+  schema?: string;
   /** Review steps carry the verdict contract and consume a review round. */
   review?: boolean;
   /**

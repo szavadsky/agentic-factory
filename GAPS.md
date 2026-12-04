@@ -25,7 +25,6 @@ What differs from [INTENT.md](INTENT.md) in the factory's prompts, flows, docs, 
 
 ## 2. Flow and role boundaries
 
-- **2.2 One outcome schema for most roles.** [[KernelSchemas]] requires one schema per role, built as a hierarchy over a shared base, with a step accepting only its role's fields. QA (`qaOutcomeSchema`) and plan review have their own schemas, but `src/kernel/types/outcome.ts` `outcomeSchema` is still "one schema for every step", with ~20 role-only optional fields (architect, plan checker, PM routes, CI/CD concern …). Validation accepts any of those fields on any step that uses it.
 - **2.3 PM prompt multiplexes six jobs.** `pm.md` (151 lines) carries derive, steer routing, follow-ups, stall, concerns and plan-check rules, while each turn uses one of them; only the epic and attribution blocks are conditional. Every PM turn pays for all six and loses focus ([[ctxOnly:ContextAndFocus]]).
 - **2.4 Architect output is input for the PM to pass on, not for the kernel to mechanically enforce.** Every agent output format must be at least agentically repaired, never a launch-killer. Evidence: commit-messages i1+i2 both ended blocked-by-user on plan.md:7 register row `- none — goal-level plan only; no epics.` (boundary-saga.ts:243-248 findings → blocked; register.ts:161 grammar). Plan and plan-check must judge technical merit, not output-format peculiarity.
 
@@ -38,7 +37,6 @@ What differs from [INTENT.md](INTENT.md) in the factory's prompts, flows, docs, 
 
 - **Delivery status**: nothing converts it when the goal is done (§1).
 - **Plan design part**: markdown with no grammar, by design. The task file has no field for design selectors, and nothing extracts or validates them (§1, ArchPlanDeliveryAndMaintenance).
-- **Outcome schema**: per-role hierarchy (2.2).
 
 ## 5. Config
 

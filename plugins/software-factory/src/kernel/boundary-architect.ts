@@ -36,6 +36,7 @@ import { hasStopFile } from "./launch-bounds.js";
 import { architectDeliveryFindings } from "./delivery-status.js";
 import { formatSteers } from "./mailbox.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
+import { kernelStepOutcomeSchema } from "./outcome-schemas.js";
 import { snapshotPlans } from "./pm.js";
 import { reviewAnswerFindings } from "./review-coverage.js";
 import { sagaReminderVar } from "./saga-reminder.js";
@@ -96,6 +97,7 @@ async function architectTurn(
           ),
         },
         expectation: KERNEL_TURN_STEPS.architect,
+        outcomeSchema: kernelStepOutcomeSchema("architect"),
         validate: async (outcome) => [
           ...(await architectDeliveryFindings(context.runtime.store, outcome, {
             checkout: context.runtime.paths.goalCheckout,
@@ -292,6 +294,7 @@ export async function runSteeredHost(
           subagents: "steer",
         },
         expectation: KERNEL_TURN_STEPS.subarchitecthost,
+        outcomeSchema: kernelStepOutcomeSchema("subarchitecthost"),
         session,
         opaque: { agents: steered.agents },
         onLive: (agents: LiveAgents) => steered.start(agents),

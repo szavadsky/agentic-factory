@@ -6,9 +6,15 @@ import {
 } from "./change-summary.js";
 import { knownDebtIds } from "./derive.js";
 import { parseRecord } from "./findings.js";
+import {
+  flowStepOutcomeSchema,
+  generalOutcomeSchema,
+  kernelStepOutcomeSchema,
+  planReviewStepOutcomeSchema,
+} from "./outcome-schemas.js";
 import { DECIDE_STEP } from "./pending-signal.js";
 import { packPreparerOutcomeSchema } from "./pack-prep-outcome.js";
-import { qaOutcomeSchema, qaReportOf } from "./qa.js";
+import { qaReportOf } from "./qa.js";
 import {
   type ArchitectureFlow,
   type ArchitectureFlowStep,
@@ -187,13 +193,15 @@ function architectureFlowStepFor(
 
 /**
  * The schema an architecture-flow step's outcome is parsed with: the
- * pack-preparer step adds `packFullSections`, every other step takes the kernel
- * shape. The kernel turn and `factory validate` both choose through this.
+ * pack-preparer step adds `packFullSections`, a `codereview` step delivers
+ * `planReview`, and every other step takes the tolerant `general` shape.
  */
 export function architectStepOutcomeSchema(
   step: ArchitectureFlowStep,
 ): z.ZodType<Outcome> {
-  return step.preparesPack ? packPreparerOutcomeSchema : outcomeSchema;
+  if (step.preparesPack) return packPreparerOutcomeSchema;
+  if (step.prompt === "codereview") return planReviewStepOutcomeSchema;
+  return generalOutcomeSchema;
 }
 
 /** The same schema by step id, for a caller that holds the flows and not the step. */
@@ -202,7 +210,7 @@ export function architectStepOutcomeSchemaFor(
   architectureFlows: readonly ArchitectureFlow[],
 ): z.ZodType<Outcome> {
   const step = architectureFlowStepFor(stepId, architectureFlows);
-  return step ? architectStepOutcomeSchema(step) : outcomeSchema;
+  return step ? architectStepOutcomeSchema(step) : generalOutcomeSchema;
 }
 
 /**
@@ -219,10 +227,22 @@ export function flowStepOutcomeContract(
   const expectation = step ? stepExpectation(step) : "any";
   const requireChangeSummary = stepRequiresChangeSummary(step, kind);
   return {
-    schema: step?.qa ? qaOutcomeSchema : schema,
+    schema: flowStepOutcomeSchema(step, schema),
     expectation,
     requireChangeSummary,
     extraFields: requireChangeSummary ? ["changeSummary"] : [],
+  };
+}
+
+/** Shared step→outcome contract for a built-in kernel turn step. */
+export function kernelStepOutcomeContract(
+  step: KernelTurnStep,
+): StepOutcomeContract {
+  return {
+    schema: kernelStepOutcomeSchema(step),
+    expectation: KERNEL_TURN_STEPS[step],
+    requireChangeSummary: false,
+    extraFields: [],
   };
 }
 
@@ -267,6 +287,9 @@ export function processStepOutcomeContract(
       ...flowStepOutcomeContract(matched.step, matched.kind),
       step: matched.step,
     };
+  }
+  if (Object.hasOwn(KERNEL_TURN_STEPS, stepId)) {
+    return kernelStepOutcomeContract(stepId as KernelTurnStep);
   }
   const architectureFlows = process.architecture.flows ?? [];
   return {
@@ -391,17 +414,6 @@ function dismissFindings(
   return [];
 }
 
-/** Only architect steps may set `resolveCicdConcern`. */
-function resolveCicdFindings(
-  expectation: OutcomeExpectation,
-  outcome: Outcome,
-): string[] {
-  if (expectation === "architect" || outcome.resolveCicdConcern === undefined) {
-    return [];
-  }
-  return ["resolveCicdConcern is only allowed on architect steps"];
-}
-
 /** Completed development implement and review steps must carry a non-empty `changeSummary`. */
 function changeSummaryFindings(
   outcome: Outcome,
@@ -428,7 +440,6 @@ export function validateExpectation(
     ...qaFindings(field, outcome, lastCall),
     ...debtFindings(outcome, opts),
     ...dismissFindings(expectation, outcome),
-    ...resolveCicdFindings(expectation, outcome),
     ...changeSummaryFindings(outcome, opts.requireChangeSummary),
   ];
 }

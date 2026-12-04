@@ -11,6 +11,7 @@ import {
 } from "./metrics.js";
 import { loadPriceTable } from "./openrouter.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
+import { kernelStepOutcomeSchema } from "./outcome-schemas.js";
 import {
   aliasEffortLevels,
   compactSpend,
@@ -301,6 +302,7 @@ export async function writeLaunchDigest(
           digest_path: digestPath,
         },
         expectation: KERNEL_TURN_STEPS.digest,
+        outcomeSchema: kernelStepOutcomeSchema("digest"),
       });
     } catch {
       // The scout is an enhancement; the derived table already answers the facts.

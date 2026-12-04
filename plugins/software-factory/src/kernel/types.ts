@@ -4,10 +4,12 @@
  */
 
 export {
+  baseOutcomeSchema,
   concernSchema,
   DEV_PIPELINE_OUTCOMES,
   devPipelineOutcomeSchema,
   normalizeSlug,
+  outcomeRoleFields,
   outcomeSchema,
   outcomeSlugSchema,
   planCheckEvidenceSchema,

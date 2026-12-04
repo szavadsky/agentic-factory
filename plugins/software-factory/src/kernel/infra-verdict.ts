@@ -22,6 +22,7 @@ import {
   markInfraGates,
 } from "./infra-gates.js";
 import { appendGateFlake } from "./record.js";
+import { generalOutcomeSchema } from "./outcome-schemas.js";
 import {
   gateCommandsText,
   INFRA_FILE,
@@ -190,6 +191,7 @@ async function runInfraIncidentTurn(
         meta: { iteration, step: "infra", round },
         vars,
         expectation: "any",
+        outcomeSchema: generalOutcomeSchema,
         session: resumed,
         validate: validateInfraIncident(runtime),
       }),
