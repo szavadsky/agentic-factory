@@ -10,9 +10,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * A tiny package that carries the real runner and wrapper: suite `fast` owns
- * test/a.test.ts, which imports src/dep.ts; suite `other` owns test/b.test.ts.
- * src/unrelated.ts is imported by neither suite but is still a fast input
- * through the static `src/**` glob.
+ * test/a.test.ts, which imports src/dep.ts, which imports src/deep.ts;
+ * suite `other` owns test/b.test.ts.
+ * src/unrelated.ts is imported by neither suite and is in no closure; prompts/shared.md is a runtime-read shared input of every suite.
  */
 function miniPackage(): string {
   const pkg = makeTmp("run-tests-cached-");
@@ -41,10 +41,12 @@ function miniPackage(): string {
         },
       ],
     }),
-    "src/dep.ts": "export const value = 1;\n",
+    "src/dep.ts": `import { deep } from "./deep.js";\nexport const value = deep;\n`,
+    "src/deep.ts": "export const deep = 1;\n",
     "src/unrelated.ts": "export const unrelated = 1;\n",
     "test/a.test.ts": `import { expect, it } from "bun:test";\nimport { value } from "../src/dep.js";\nit("a", () => expect(value).toBe(1));\n`,
     "test/b.test.ts": `import { expect, it } from "bun:test";\nit("b", () => expect(1).toBe(1));\n`,
+    "prompts/shared.md": "# shared\n",
   };
   for (const [file, content] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(pkg, file)), { recursive: true });
@@ -180,26 +182,57 @@ describe("run-tests-cached", () => {
     );
   });
 
-  it("keeps a hit across a change outside the suite and misses on any src change", () => {
+  it("re-runs only the suite whose import closure changed", () => {
     const cache = makeTmp("turbo-cache-");
     const pkg = miniPackage();
     const junit = path.join(makeTmp("junit-"), "junit.xml");
     expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
+    expect(cached(pkg, "other", cache, junit).output).toMatch(MISS);
+
+    // A source neither suite imports is in no closure.
+    fs.appendFileSync(path.join(pkg, "src/unrelated.ts"), "// a comment\n");
+    expect(cached(pkg, "fast", cache, junit).output).toMatch(HIT);
+    expect(cached(pkg, "other", cache, junit).output).toMatch(HIT);
+
+    // A source one suite imports, one hop past the suite file, re-runs only that suite.
+    fs.appendFileSync(path.join(pkg, "src/deep.ts"), "// a comment\n");
+    expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
+    expect(cached(pkg, "other", cache, junit).output).toMatch(HIT);
+
+    // A source the suite file imports directly re-runs only that suite.
+    fs.appendFileSync(path.join(pkg, "src/dep.ts"), "// a comment\n");
+    expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
+    expect(cached(pkg, "other", cache, junit).output).toMatch(HIT);
 
     // The other suite's test file is not this suite's input.
     fs.appendFileSync(path.join(pkg, "test/b.test.ts"), "// a comment\n");
     expect(cached(pkg, "fast", cache, junit).output).toMatch(HIT);
+    expect(cached(pkg, "other", cache, junit).output).toMatch(MISS);
 
-    // The inputs take src/** whole, so even an unimported source misses.
-    fs.appendFileSync(path.join(pkg, "src/unrelated.ts"), "// a comment\n");
-    expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
-
-    // The suite's own test file rejoins the inputs after the shared *.test.ts exclusion.
+    // The suite's own test file is its closure's root.
     fs.appendFileSync(path.join(pkg, "test/a.test.ts"), "// a comment\n");
     expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
-  });
+  }, 120_000);
 
-  it("misses when a non-test module under test/ changes", () => {
+  it("keys the test command's closure and ignores an unimported script", () => {
+    const cache = makeTmp("turbo-cache-");
+    const pkg = miniPackage();
+    const junit = path.join(makeTmp("junit-"), "junit.xml");
+    expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
+    expect(cached(pkg, "other", cache, junit).output).toMatch(MISS);
+
+    // A script outside the test command's closure re-runs nothing.
+    fs.appendFileSync(path.join(pkg, "scripts/promote.ts"), "// a comment\n");
+    expect(cached(pkg, "fast", cache, junit).output).toMatch(HIT);
+    expect(cached(pkg, "other", cache, junit).output).toMatch(HIT);
+
+    // The test command shapes every run and is every suite's closure root.
+    fs.appendFileSync(path.join(pkg, "scripts/run-tests.ts"), "// a comment\n");
+    expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
+    expect(cached(pkg, "other", cache, junit).output).toMatch(MISS);
+  }, 120_000);
+
+  it("tracks an imported test helper and ignores an unimported one", () => {
     const cache = makeTmp("turbo-cache-");
     const pkg = miniPackage();
     const junit = path.join(makeTmp("junit-"), "junit.xml");
@@ -209,8 +242,35 @@ describe("run-tests-cached", () => {
     );
     expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
     expect(cached(pkg, "fast", cache, junit).output).toMatch(HIT);
+
+    // An unimported helper is in no closure.
     fs.appendFileSync(path.join(pkg, "test/helper.ts"), "// a comment\n");
+    expect(cached(pkg, "fast", cache, junit).output).toMatch(HIT);
+
+    // An imported helper rejoins the suite's closure.
+    fs.writeFileSync(
+      path.join(pkg, "test/a.test.ts"),
+      `import { expect, it } from "bun:test";\nimport { value } from "../src/dep.js";\nimport { helper } from "./helper.js";\nit("a", () => {\n  expect(value).toBe(1);\n  expect(helper).toBe(1);\n});\n`,
+    );
     expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
+    expect(cached(pkg, "fast", cache, junit).output).toMatch(HIT);
+    fs.appendFileSync(path.join(pkg, "test/helper.ts"), "// another comment\n");
+    expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
+  });
+
+  it("misses every suite when a prompt changes", () => {
+    const cache = makeTmp("turbo-cache-");
+    const pkg = miniPackage();
+    const junit = path.join(makeTmp("junit-"), "junit.xml");
+    expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
+    expect(cached(pkg, "other", cache, junit).output).toMatch(MISS);
+    expect(cached(pkg, "fast", cache, junit).output).toMatch(HIT);
+    expect(cached(pkg, "other", cache, junit).output).toMatch(HIT);
+
+    // Prompts are runtime-read shared inputs of every suite.
+    fs.appendFileSync(path.join(pkg, "prompts/shared.md"), "# more\n");
+    expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
+    expect(cached(pkg, "other", cache, junit).output).toMatch(MISS);
   });
 
   it("never caches a red run and still delivers its report", () => {
