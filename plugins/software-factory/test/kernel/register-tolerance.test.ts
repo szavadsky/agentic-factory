@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
 import { architectDeliveryFindings } from "../../src/kernel/delivery-status.js";
+import { derive, openRegisterTasks } from "../../src/kernel/derive.js";
 import {
   parseArchitectRegister,
   type RegisterContext,
@@ -155,8 +156,97 @@ describe("register tolerance", () => {
       expect(
         await architectDeliveryFindings(store, outcome("continue"), {
           depth: 1,
+          tasks: [{ slug: "ghost.work", epic: "ghost" }],
         }),
       ).toEqual([]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("reports open tasks naming unknown or closed epics at depth 2, ignoring closed tasks", async () => {
+    const { root, store } = setup({
+      "plan.md": [
+        "# Milestone 1",
+        "",
+        "## Architect register",
+        "",
+        "- epic `alpha` | architect `subarchitect` | plan `epics/alpha.md` | scope `alpha/**` | opened i1 | active",
+        "- epic `old` | architect `main` | plan `plan.md` | scope `old/**` | opened i1 | closed i2: done",
+        "",
+        "## M1",
+        "",
+        "- alpha-task — do alpha",
+      ].join("\n"),
+      "delivery-status.md": "- Alpha — satisfied: x\n- Beta — satisfied: y",
+    });
+    try {
+      const explicit = await architectDeliveryFindings(
+        store,
+        outcome("continue"),
+        {
+          tasks: [
+            { slug: "alpha.work", epic: "alpha" },
+            { slug: "ghost.work", epic: "ghost" },
+            { slug: "old.work", epic: "old" },
+          ],
+        },
+      );
+      expect(explicit).toHaveLength(2);
+      expect(explicit.join("\n")).toContain(
+        'task "ghost.work" names unknown epic "ghost"',
+      );
+      expect(explicit.join("\n")).toContain(
+        'task "old.work" names closed epic "old" (closed i2)',
+      );
+
+      // When `tasks` is omitted, store-backed tasks are derived and merged tasks are ignored.
+      const taskMd = (slug: string, epic: string) =>
+        [
+          "---",
+          `slug: ${slug}`,
+          `title: ${slug}`,
+          "kind: development",
+          "flow: implement-review",
+          "deps: []",
+          `scope: [${slug}.ts]`,
+          `epic: ${epic}`,
+          "source: plan",
+          "---",
+          "",
+          "Work.",
+          "",
+        ].join("\n");
+      fs.mkdirSync(store.tasksDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(store.tasksDir, "ghost.open.md"),
+        taskMd("ghost.open", "ghost"),
+      );
+      fs.writeFileSync(
+        path.join(store.tasksDir, "ghost.done.md"),
+        taskMd("ghost.done", "ghost"),
+      );
+      await store.appendRecord(
+        {
+          iteration: 1,
+          slug: "ghost.done",
+          step: "merge",
+          round: 1,
+          actor: "script",
+        },
+        { ok: true },
+      );
+
+      const tasks = await store.listTasks();
+      const state = derive(tasks, await store.listRecords());
+      const fromStore = await architectDeliveryFindings(
+        store,
+        outcome("continue"),
+        { tasks: openRegisterTasks(tasks, state.tasks) },
+      );
+      expect(fromStore).toEqual([
+        'task "ghost.open" names unknown epic "ghost"',
+      ]);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

@@ -216,6 +216,7 @@
         "test/kernel/quota-pool-retry.test.ts",
         "test/kernel/records-split.test.ts",
         "test/kernel/recovery.test.ts",
+        "test/kernel/register-task-epic-repair.test.ts",
         "test/kernel/register-tolerance.test.ts",
         "test/kernel/register.test.ts",
         "test/kernel/relaunch-prompt.test.ts",

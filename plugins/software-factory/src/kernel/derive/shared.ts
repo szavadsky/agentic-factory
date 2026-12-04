@@ -1,6 +1,7 @@
 /** Constants and predicates shared by the debt and state reducers. */
 
 import { bySeq } from "../record.js";
+import type { RegisterContext } from "../register-types.js";
 import type { StepRecord, TaskFile, TaskState, TaskStatus } from "../types.js";
 
 /**
@@ -27,6 +28,18 @@ export function openEpicTask(task: TaskState | undefined): boolean {
     task?.supersededBy === undefined &&
     OPEN_TASK_STATUSES.has(task?.status ?? "pending")
   );
+}
+
+/** Open tasks shaped for register epic validation; closed and retired tasks are history. */
+export function openRegisterTasks(
+  tasks: readonly TaskFile[],
+  taskStates: Readonly<Record<string, TaskState>>,
+): RegisterContext["tasks"] {
+  return tasks.flatMap((task) => {
+    const taskState = taskStates[task.slug];
+    if (taskState === undefined || !openEpicTask(taskState)) return [];
+    return [{ slug: task.slug, ...(task.epic ? { epic: task.epic } : {}) }];
+  });
 }
 
 /** Continuation edges: each slug's `base`, inverted to the tasks continuing it. */

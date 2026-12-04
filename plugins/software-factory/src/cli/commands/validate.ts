@@ -16,6 +16,7 @@ import {
   architectDeliveryFindings,
   epicDeliveryFindings,
 } from "../../kernel/delivery-status.js";
+import { derive, openRegisterTasks } from "../../kernel/derive.js";
 import {
   flowStepOutcomeContract,
   parseOutcome,
@@ -246,10 +247,20 @@ async function deliveryFileFindings(
   const checkout = validationCheckoutRoot(abs, goalDir, opts.repo);
   const findings: string[] = [];
   if (step !== "subarchitect") {
+    const depth = process.hierarchy?.depth ?? DEFAULT_HIERARCHY_DEPTH;
+    const tasks = depth === 1 ? [] : await store.listTasks();
+    const openTasks =
+      tasks.length === 0
+        ? []
+        : openRegisterTasks(
+            tasks,
+            derive(tasks, await store.listRecords(), process.flows).tasks,
+          );
     findings.push(
       ...(await architectDeliveryFindings(store, outcome, {
         checkout,
-        depth: process.hierarchy?.depth ?? DEFAULT_HIERARCHY_DEPTH,
+        depth,
+        tasks: openTasks,
       })),
     );
     return findings;

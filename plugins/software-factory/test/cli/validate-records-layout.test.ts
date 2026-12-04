@@ -236,6 +236,28 @@ function newLayoutDeliveryStatus(): void {
       );
       expect(historic.code).toBe(1);
       expect(historic.err).toContain("intentStatus");
+
+      writeFile(
+        root,
+        "artifacts/demo/plan.md",
+        "# Plan\n\n## Architect register\n\n- epic `alpha` | architect `subarchitect` | plan `epics/alpha.md` | scope `alpha/**` | opened i1 | active\n",
+      );
+      writeFile(
+        root,
+        "artifacts/demo/tasks/ghost.work.md",
+        "---\nslug: ghost.work\ntitle: Ghost work\nkind: development\nflow: implement-review\ndeps: []\nscope: [ghost.ts]\nepic: ghost\nsource: plan\n---\nWork.\n",
+      );
+      const unknownEpic = await runValidate(
+        writeFile(
+          root,
+          `${record}/outcome.yaml`,
+          "status: done\nsummary: planned\ndecision: continue\n",
+        ),
+      );
+      expect(unknownEpic.code).toBe(1);
+      expect(unknownEpic.err).toContain(
+        'task "ghost.work" names unknown epic "ghost"',
+      );
     }),
   );
 }

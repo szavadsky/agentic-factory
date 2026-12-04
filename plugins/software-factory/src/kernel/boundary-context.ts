@@ -14,7 +14,7 @@ import {
   epicSummaryRelPath,
   type SpikeFinding,
 } from "./context-pack.js";
-import { openEpicTask } from "./derive.js";
+import { openRegisterTasks } from "./derive.js";
 import { stepTarget } from "./flow-context.js";
 import {
   expireHold,
@@ -345,14 +345,9 @@ export function parseRegister(
   state: State,
 ): { epics: EpicRow[]; findings: string[]; warnings: string[] } {
   if (depth === 1) return { epics: [], findings: [], warnings: [] };
-  const rows = tasks.flatMap((task) => {
-    const taskState = state.tasks[task.slug];
-    if (taskState === undefined || !openEpicTask(taskState)) return [];
-    return [{ slug: task.slug, ...(task.epic ? { epic: task.epic } : {}) }];
-  });
   return parseArchitectRegister(fs.readFileSync(plan.path, "utf8"), {
     depth,
-    tasks: rows,
+    tasks: openRegisterTasks(tasks, state.tasks),
     exists: () => true,
   });
 }
