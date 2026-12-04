@@ -1314,3 +1314,9 @@ Landing: factory/bug-reports (1be87638) into factory-v3 clean. Gates GREEN: 3521
 Run: pin 734f9023ffc2, self-parallel.yaml. 43m. Both architect-ordered gap fixes merged: steward-dirty-sibling-cause, tester-scratch-sweep-multirepo. 0 pending / 0 parks / 0 debt. Legs (14 agent turns): go-deepseek 5, opus/sonnet 3, hydrogen/go-muse/qwen 1.
 
 Landing: factory/bug-reports (134f29d1) into factory-v3 clean. Gates GREEN: 3524 tests 0 fail (588s). Typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: bug-reports i3 goal-met check.
+
+## 2026-12-04 — bug-reports i3: exit 3 (iteration-limit), landed 1, 0 pending / 0 parks — GREEN
+
+Run: pin e61a16a0445f, self-parallel.yaml. 30m. Docstring cleanup merged (sweep-docstring-per-repo-scratch). 0 pending / 0 parks / 0 debt; all 9 tasks delivered. Legs (9 agent turns): go-deepseek/opus 3, hydrogen/go-muse/qwen 1.
+
+Landing: factory/bug-reports (c2daccfc) into factory-v3 clean. Gates GREEN: 3524 tests 0 fail (677s). Typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Owner steer filed for i4: reviewer round-aware dispositions (no first-round reject w/o fix opportunity). Next: bug-reports i4.
