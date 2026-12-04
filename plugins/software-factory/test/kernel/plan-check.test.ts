@@ -1,11 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import {
-  FakeHarness,
-  type FakeTurnHandler,
-  fakeTurnResult,
-} from "../../src/harness/fake/index.js";
+import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
@@ -14,6 +10,7 @@ import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import { PLAN_CHECK_ROUTES_STEP } from "../../src/kernel/pm.js";
 import { renderTaskFile } from "../../src/kernel/tasks.js";
 import { task } from "./helpers.js";
+import { writeFileTurn } from "./plan-check-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -37,14 +34,6 @@ const ALIASES = {
   "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
 };
 
-function writeFileTurn(file: string, summary: string): FakeTurnHandler {
-  return (req, ctx) => {
-    fs.writeFileSync(path.join(req.cwd!, file), `${file}\n`, "utf8");
-    ctx.writeOutcome(outcome({ summary }));
-    return fakeTurnResult(req);
-  };
-}
-
 async function consultsArchitectArchitectVerdictPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
   goal: string,
@@ -53,13 +42,23 @@ async function consultsArchitectArchitectVerdictPart1(
   harness.script(writeFileTurn("alpha.txt", "alpha implemented"));
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "alpha approved", verdict: "approve" }),
+      outcome({
+        summary: "alpha approved",
+        verdict: "approve",
+        changeSummary: "add alpha.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
   harness.script(writeFileTurn("beta.txt", "beta implemented"));
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "beta rejected", verdict: "reject" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "beta rejected",
+        verdict: "reject",
+        changeSummary: "reject beta",
+      }),
+    );
     return fakeTurnResult(req);
   });
   harness.script(
@@ -129,7 +128,11 @@ async function stopsCheckingOnceRoundsArePart1(
   harness.script(writeFileTurn("alpha.txt", "alpha implemented"));
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "alpha approved", verdict: "approve" }),
+      outcome({
+        summary: "alpha approved",
+        verdict: "approve",
+        changeSummary: "add alpha.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
@@ -196,7 +199,11 @@ async function stopsCheckingOnceRoundsArePart2(
   harness.script(writeFileTurn("beta.txt", "beta-2 implemented"));
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "beta-2 approved", verdict: "approve" }),
+      outcome({
+        summary: "beta-2 approved",
+        verdict: "approve",
+        changeSummary: "add beta.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
@@ -223,7 +230,11 @@ async function resumesDispatchProgressReRunsPart1() {
   harness.script(writeFileTurn("alpha.txt", "alpha implemented"));
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "alpha approved", verdict: "approve" }),
+      outcome({
+        summary: "alpha approved",
+        verdict: "approve",
+        changeSummary: "add alpha.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
@@ -245,7 +256,11 @@ async function resumesDispatchProgressReRunsPart1() {
   harness.script(
     (req, ctx) => {
       ctx.writeOutcome(
-        outcome({ summary: "gamma rejected", verdict: "reject" }),
+        outcome({
+          summary: "gamma rejected",
+          verdict: "reject",
+          changeSummary: "reject gamma.txt",
+        }),
       );
       return fakeTurnResult(req);
     },
@@ -315,7 +330,11 @@ async function resumesDispatchProgressReRunsPart2(
   harness.script(writeFileTurn("beta.txt", "beta-2 implemented"));
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "beta-2 approved", verdict: "approve" }),
+      outcome({
+        summary: "beta-2 approved",
+        verdict: "approve",
+        changeSummary: "add beta.txt",
+      }),
     );
     return fakeTurnResult(req);
   });

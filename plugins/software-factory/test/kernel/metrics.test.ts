@@ -11,6 +11,7 @@ import type { Outcome } from "../../src/kernel/types.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
 import { expectDispatch, recordsDirForGoal } from "./e2e-helpers.js";
 import { rec, script, cause } from "./helpers.js";
+import { usageCosting } from "../helpers/usage.js";
 
 const PLAN = `# Milestone 1 — alpha
 
@@ -36,18 +37,6 @@ Done when: alpha.txt exists.
 
 function outcome(value: Record<string, unknown>) {
   return { status: "done", summary: "ok", concerns: [], forward: [], ...value };
-}
-
-function usage(costUsd: number, tin: number, out: number): Usage {
-  return {
-    in: tin,
-    cacheRead: 0,
-    cacheWrite5m: 0,
-    cacheWrite1h: 0,
-    out,
-    reasoningOut: 0,
-    costUsd,
-  };
 }
 
 function handled(
@@ -115,23 +104,29 @@ async function matchesUsageRecordsScriptedRunPart2(
 ) {
   const { goalDir, taskDir } = scope;
   const harness = new FakeHarness({ id: "fake" });
-  handled(harness, usage(0.1, 100, 10), (req, ctx) => {
+  handled(harness, usageCosting(0.1, 100, 10), (req, ctx) => {
     fs.writeFileSync(path.join(goalDir, "plan.md"), PLAN, "utf8");
     ctx.writeOutcome(
       outcome({ summary: "planned alpha", decision: "continue" }),
     );
   });
-  handled(harness, usage(0.05, 50, 5), (_req, ctx) => {
+  handled(harness, usageCosting(0.05, 50, 5), (_req, ctx) => {
     fs.writeFileSync(path.join(taskDir, "alpha.md"), ALPHA, "utf8");
     ctx.writeOutcome(outcome({ summary: "filed alpha" }));
   });
-  handled(harness, usage(0.2, 200, 20), (req, ctx) => {
+  handled(harness, usageCosting(0.2, 200, 20), (req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "alpha added" }));
-  });
-  handled(harness, usage(0.08, 80, 8), (_req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "alpha is correct", verdict: "approve" }),
+      outcome({ summary: "alpha added", changeSummary: "add alpha.txt" }),
+    );
+  });
+  handled(harness, usageCosting(0.08, 80, 8), (_req, ctx) => {
+    ctx.writeOutcome(
+      outcome({
+        summary: "alpha is correct",
+        verdict: "approve",
+        changeSummary: "add alpha.txt",
+      }),
     );
   });
   await expectDispatch(
@@ -308,13 +303,13 @@ function registerIterationMetricsPart2(): void {
 
 function noProgressLoopRecords() {
   return [
-    rec(1, { step: "architect", usage: usage(0.02, 20, 2) }),
-    rec(2, { step: "implement", slug: "a", usage: usage(0.1, 100, 10) }),
+    rec(1, { step: "architect", usage: usageCosting(0.02, 20, 2) }),
+    rec(2, { step: "implement", slug: "a", usage: usageCosting(0.1, 100, 10) }),
     rec(3, {
       step: "implement",
       slug: "a",
       round: 2,
-      usage: usage(0.1, 100, 10),
+      usage: usageCosting(0.1, 100, 10),
     }),
     script(4, {
       step: "park",

@@ -6,9 +6,10 @@ import { asLaunchTarget, resolveArtifactRoot, resolveRoots } from "./config.js";
 import { FRONT_TYPE_PROMPT, frontClassTypesVar } from "./front-type.js";
 import { outcomeExampleVar } from "./outcome-example.js";
 import {
-  expectationForStep,
   KERNEL_TURN_STEPS,
   type OutcomeExpectation,
+  promptFlowStepOutcomeContract,
+  type StepOutcomeContract,
 } from "./outcome.js";
 import { qaOutcomeSchema } from "./qa.js";
 import { loadPrompts } from "./prompts.js";
@@ -142,23 +143,30 @@ function repairPromptNames(configs: ConfigBundle): Set<string> {
 interface PromptOutcome {
   /** The step's role prompt; repair and unfinished asks reuse its example. */
   prompt: string;
-  expectation: OutcomeExpectation;
+  contract: StepOutcomeContract;
+}
+
+function defaultContract(expectation: OutcomeExpectation): StepOutcomeContract {
+  return {
+    schema: expectation === "qa" ? qaOutcomeSchema : outcomeSchema,
+    expectation,
+    requireChangeSummary: false,
+    extraFields: [],
+  };
 }
 
 function taskFlowPromptOutcome(
   process: ConfigBundle["process"],
   name: string,
 ): PromptOutcome | undefined {
-  for (const flow of Object.values(process.flows)) {
-    for (const step of flow.steps) {
-      if (!ownsPrompt(step, name)) continue;
-      return {
-        prompt: step.prompt ?? name,
-        expectation: expectationForStep(step.id, process.flows),
-      };
-    }
-  }
-  return undefined;
+  const matched = promptFlowStepOutcomeContract(process, (step) =>
+    ownsPrompt(step, name),
+  );
+  if (!matched) return undefined;
+  return {
+    prompt: matched.prompt ?? name,
+    contract: matched.contract,
+  };
 }
 
 function boundaryPromptOutcome(
@@ -169,7 +177,9 @@ function boundaryPromptOutcome(
     if (ownsPrompt(turn, name) && Object.hasOwn(KERNEL_TURN_STEPS, id)) {
       return {
         prompt: turn.prompt,
-        expectation: KERNEL_TURN_STEPS[id as keyof typeof KERNEL_TURN_STEPS],
+        contract: defaultContract(
+          KERNEL_TURN_STEPS[id as keyof typeof KERNEL_TURN_STEPS],
+        ),
       };
     }
   }
@@ -187,7 +197,10 @@ function architecturePromptOutcome(
   ] as const;
   for (const [step, owner] of architecture) {
     if (owner && ownsPrompt(owner, name)) {
-      return { prompt: owner.prompt, expectation: KERNEL_TURN_STEPS[step] };
+      return {
+        prompt: owner.prompt,
+        contract: defaultContract(KERNEL_TURN_STEPS[step]),
+      };
     }
   }
   return undefined;
@@ -200,7 +213,10 @@ function architectureFlowPromptOutcome(
   for (const flow of process.architecture.flows ?? []) {
     for (const step of flow.steps) {
       if (!ownsPrompt(step, name)) continue;
-      return { prompt: step.prompt ?? name, expectation: "any" };
+      return {
+        prompt: step.prompt ?? name,
+        contract: defaultContract("any"),
+      };
     }
   }
   return undefined;
@@ -212,7 +228,10 @@ function promptOutcome(
   name: string,
 ): PromptOutcome | undefined {
   if (name === FRONT_TYPE_PROMPT) {
-    return { prompt: "front", expectation: KERNEL_TURN_STEPS.front };
+    return {
+      prompt: "front",
+      contract: defaultContract(KERNEL_TURN_STEPS.front),
+    };
   }
   const { process } = configs;
   return (
@@ -316,6 +335,7 @@ function recordVars(
     holds_dir: path.join(goal, "mailbox", "holds"),
     stalls: "none",
     plan_checks: "none",
+    pm_mode: "derive",
     branch: "factory-task/dry-run",
     integration_head: "1111111",
     conflicts: "none",
@@ -393,11 +413,13 @@ export function dryRunPrompts(
       promptVars.deliverable = "plan edit or stop decision";
     }
     const outcome = promptOutcome(configs, name);
-    const expectation = outcome?.expectation ?? "any";
+    const contract = outcome?.contract;
+    const expectation = contract?.expectation ?? "any";
     promptVars.outcome_schema = outcomeExampleVar(
       outcome?.prompt ?? name,
       expectation,
-      expectation === "qa" ? qaOutcomeSchema : outcomeSchema,
+      contract?.schema ?? outcomeSchema,
+      contract?.extraFields,
     );
     return {
       name,

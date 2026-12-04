@@ -5,15 +5,10 @@ import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import type { CheckResult } from "../../src/core/checks/types.js";
 import { type GoalMetrics, writeMetrics } from "../../src/kernel/metrics.js";
-import { createFolderStore, recordDirName } from "../../src/kernel/store.js";
+import { createFolderStore } from "../../src/kernel/store.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import { cause, rec, script } from "./helpers.js";
-import { check, outcome, USAGE } from "./waste-accounting-fixtures.js";
-
-function pathOf(records: readonly StepRecord[], seq: number): string {
-  const turn = records.find((record) => record.seq === seq)!;
-  return `records/${recordDirName(turn.seq, turn)}`;
-}
+import { check, outcome, pathOf, USAGE } from "./waste-accounting-fixtures.js";
 
 /** A gate whose only red is a wall timeout: it never judged the tree. */
 function timedOutChecks(): CheckResult[] {

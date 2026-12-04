@@ -1,6 +1,7 @@
 /** Kept-branch landing: red gates, candidates and their records. */
 
 import { git } from "../../core/git/exec.js";
+import { errorMessage } from "../../core/text.js";
 import { makeCause } from "../cause.js";
 import { derive } from "../derive.js";
 import { DEFAULT_FLOWS } from "../derive-task.js";
@@ -15,7 +16,6 @@ import type {
 } from "../types.js";
 import { branchExists, taskBranchName } from "../worktree.js";
 import { bySeq } from "../record.js";
-import { causeOf } from "./merge.js";
 import { mergeTask } from "./merge-checks.js";
 import type { KeptLandResult } from "./types.js";
 
@@ -235,7 +235,7 @@ async function landKeptTask(
   } catch (err) {
     await recordKeptLand(runtime, iteration, task, state.round, {
       ok: false,
-      cause: makeCause("merge-failed", causeOf(err)),
+      cause: makeCause("merge-failed", errorMessage(err)),
     });
     return "failed";
   }

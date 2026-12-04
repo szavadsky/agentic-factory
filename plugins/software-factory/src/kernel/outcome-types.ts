@@ -1,5 +1,6 @@
 /** The outcome's expectation, delivery source and validation options. */
 
+import type { z } from "zod";
 import type { KernelStep, Outcome, StepRecord } from "./types.js";
 
 export type OutcomeExpectation = "any" | "review" | "qa" | "architect";
@@ -32,9 +33,18 @@ export const KERNEL_TURN_STEPS = {
 
 export type KernelTurnStep = keyof typeof KERNEL_TURN_STEPS;
 
+export interface StepOutcomeContract {
+  schema: z.ZodType<Outcome>;
+  expectation: OutcomeExpectation;
+  requireChangeSummary: boolean;
+  extraFields: readonly string[];
+}
+
 export interface ExpectationOptions {
   /** A review's or QA's last call: a change request is not accepted then. */
   lastCall?: boolean;
+  /** Completed outcomes of development implementer/reviewer steps require `changeSummary`. */
+  requireChangeSummary?: boolean;
   /**
    * Records read before this turn, so a `debtClosed` id can be checked against
    * the ids ingest assigned. Absent when no record tree is reachable (a

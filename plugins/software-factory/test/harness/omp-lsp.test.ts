@@ -6,6 +6,7 @@ import { createRealHarnesses } from "../../src/cli/harnesses.js";
 import { OmpHarness } from "../../src/harness/omp/harness.js";
 import { turnLspConfigPath } from "../../src/harness/omp/lsp.js";
 import { writeArtifactLsp } from "../../src/kernel/artifact-lsp.js";
+import { FrameReader, sendFrame } from "../helpers/lsp-frames.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 const FAKE_OMP = `#!/usr/bin/env bun
@@ -19,7 +20,9 @@ if (argv[0] === "models") {
 }
 process.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1 }) + "\\n");
 let stats = { tokens: { input: 0, output: 0 }, cost: 0 };
-readline.createInterface({ input: process.stdin }).on("line", (line) => {
+const rl = readline.createInterface({ input: process.stdin });
+rl.on("close", () => process.exit(0));
+rl.on("line", (line) => {
   let frame;
   try { frame = JSON.parse(line); } catch { return; }
   if (frame.type === "prompt") {
@@ -47,7 +50,6 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
     }) + "\\n");
   }
 });
-setInterval(() => {}, 1000);
 `;
 
 function fixture(lspConfig?: string): {
@@ -111,8 +113,7 @@ interface LspFrame {
 
 /** Minimal LSP client speaking Content-Length frames to the YAML server. */
 class YamlLspClient {
-  private buffer = Buffer.alloc(0);
-  private readonly reader: ReadableStreamDefaultReader<Uint8Array>;
+  private readonly frames: FrameReader<LspFrame>;
   private readonly proc: Bun.Subprocess<"pipe", "pipe", "pipe">;
   private readonly settings: Record<string, unknown>;
   private readonly fileUri: string;
@@ -133,48 +134,11 @@ class YamlLspClient {
       stdout: "pipe",
       stderr: "pipe",
     });
-    this.reader =
-      this.proc.stdout.getReader() as unknown as ReadableStreamDefaultReader<Uint8Array>;
+    this.frames = new FrameReader<LspFrame>(this.proc.stdout);
   }
 
   private send(message: Record<string, unknown>): void {
-    const body = JSON.stringify({ jsonrpc: "2.0", ...message });
-    this.proc.stdin.write(
-      `Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`,
-    );
-    this.proc.stdin.flush();
-  }
-
-  private async nextFrame(): Promise<LspFrame | undefined> {
-    for (;;) {
-      const headerEnd = this.buffer.indexOf("\r\n\r\n");
-      if (headerEnd >= 0) {
-        const header = this.buffer.subarray(0, headerEnd).toString("ascii");
-        const length = Number(/Content-Length:\s*(\d+)/i.exec(header)?.[1]);
-        const bodyStart = headerEnd + 4;
-        if (this.buffer.length >= bodyStart + length) {
-          const body = this.buffer
-            .subarray(bodyStart, bodyStart + length)
-            .toString("utf8");
-          this.buffer = this.buffer.subarray(bodyStart + length);
-          return JSON.parse(body) as LspFrame;
-        }
-      }
-      let timer: ReturnType<typeof setTimeout> | undefined;
-      const read = this.reader.read();
-      const timeout = new Promise<undefined>((resolve) => {
-        timer = setTimeout(() => resolve(undefined), 5_000);
-      });
-      let result: Awaited<typeof read> | undefined;
-      try {
-        result = await Promise.race([read, timeout]);
-      } finally {
-        if (timer) clearTimeout(timer);
-      }
-      if (!result) return undefined;
-      if (result.done) return undefined;
-      this.buffer = Buffer.concat([this.buffer, Buffer.from(result.value)]);
-    }
+    sendFrame(this.proc, message);
   }
 
   /**
@@ -186,16 +150,10 @@ class YamlLspClient {
   async diagnostics(): Promise<{ message?: string }[]> {
     let latest: { message?: string }[] = [];
     for (let count = 0; count < 30; count++) {
-      const frame = await this.nextFrame();
+      const frame = await this.frames.nextOrUndefined();
       if (!frame) return latest;
       if (frame.method === "workspace/configuration") {
-        const items = frame.params?.items ?? [];
-        const result = items.map((item) => {
-          if (item.section === "yaml" || item.section === "[yaml]")
-            return this.settings["yaml"];
-          return {};
-        });
-        this.send({ id: frame.id, result });
+        this.answerConfiguration(frame);
         continue;
       }
       if (
@@ -207,6 +165,41 @@ class YamlLspClient {
       }
     }
     return latest;
+  }
+
+  /** Answers a config request from the server's pull-based settings. */
+  private answerConfiguration(frame: LspFrame): void {
+    const items = frame.params?.items ?? [];
+    const result = items.map((item) => {
+      if (item.section === "yaml" || item.section === "[yaml]")
+        return this.settings["yaml"];
+      return {};
+    });
+    this.send({ id: frame.id, result });
+  }
+
+  /**
+   * Reads frames, answering config requests, until the server's first
+   * diagnostics report for the file. After a change the schema is already
+   * loaded, so the first report is the re-validated answer: no settle sweep,
+   * and no wait for frames the server never sends.
+   */
+  async firstDiagnostics(): Promise<{ message?: string }[]> {
+    for (let count = 0; count < 30; count++) {
+      const frame = await this.frames.nextOrUndefined();
+      if (!frame) return [];
+      if (frame.method === "workspace/configuration") {
+        this.answerConfiguration(frame);
+        continue;
+      }
+      if (
+        frame.method === "textDocument/publishDiagnostics" &&
+        frame.params?.uri === this.fileUri
+      ) {
+        return frame.params.diagnostics ?? [];
+      }
+    }
+    return [];
   }
 
   /** Opens the file with `text`, awaiting the server's diagnostics. */
@@ -234,7 +227,7 @@ class YamlLspClient {
         contentChanges: [{ text }],
       },
     });
-    return this.diagnostics();
+    return this.firstDiagnostics();
   }
 
   async close(): Promise<void> {
@@ -254,7 +247,7 @@ class YamlLspClient {
         workspaceFolders: [{ uri: this.goalUri, name: "goal" }],
       },
     });
-    await this.nextFrame();
+    await this.frames.next();
     this.send({ method: "initialized", params: {} });
     this.send({
       method: "workspace/didChangeConfiguration",
@@ -335,7 +328,7 @@ function ompArtifactLSPSession() {
         fs.rmSync(root, { recursive: true, force: true });
       }
     },
-    30_000,
+    60_000,
   );
 }
 

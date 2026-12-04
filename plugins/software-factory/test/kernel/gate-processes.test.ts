@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
 import { runDeclaredGate, runGates } from "../../src/kernel/gates.js";
+import { reapTakeoverBackstop } from "../../src/kernel/launch-setup.js";
 import type { GateConfig, KernelRuntime } from "../../src/kernel/types.js";
 import { prepareIntegrationCheckout } from "../../src/kernel/worktree.js";
 import { task } from "./helpers.js";
@@ -236,8 +237,9 @@ function gateProcessTreeLifecyclePart3() {
 }
 
 function gateProcessTreeLifecyclePart4() {
-  it("reaps a gate tree whose owner died before the worktree was removed", async () => {
+  it("leaves a dead launch's gate tree to the takeover sweep when the worktree is removed", async () => {
     const shared = tmpDir("orphan");
+    const launchFile = path.join(shared, "launch.id");
     const leaderFile = path.join(shared, "leader.pid");
     const childFile = path.join(shared, "child.pid");
     const { repo, goal } = setupFlowRepo({});
@@ -245,12 +247,18 @@ function gateProcessTreeLifecyclePart4() {
       import.meta.dir,
       "../../src/kernel/gates.ts",
     );
+    const markerPath = path.resolve(
+      import.meta.dir,
+      "../../src/core/seam-marker.ts",
+    );
     const code = `
 import fs from "node:fs";
 import { runDeclaredGate } from ${JSON.stringify(gatesPath)};
+import { currentLaunchId } from ${JSON.stringify(markerPath)};
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const [cwd, command, leaderFile, childFile] = process.argv.slice(1);
+const [cwd, command, leaderFile, childFile, launchFile] = process.argv.slice(1);
+fs.writeFileSync(launchFile, currentLaunchId());
 void runDeclaredGate(cwd, {
   id: "sleepy",
   command,
@@ -274,7 +282,7 @@ process.exit(0);
       const exitCode = await new Promise<number>((resolve, reject) => {
         const cp = spawn(
           "bun",
-          ["-e", code, worktree, command, leaderFile, childFile],
+          ["-e", code, worktree, command, leaderFile, childFile, launchFile],
           { stdio: "inherit" },
         );
         cp.on("error", reject);
@@ -287,6 +295,11 @@ process.exit(0);
       expect(alive(child)).toBe(true);
 
       await prepareIntegrationCheckout(runtime);
+      // The tree carries another launch's marker, so removal in this launch
+      // leaves it; only that launch's takeover sweep may kill it.
+      expect(alive(child)).toBe(true);
+
+      await reapTakeoverBackstop(fs.readFileSync(launchFile, "utf8"));
 
       await expectDead(child);
       await expectDead(leader);

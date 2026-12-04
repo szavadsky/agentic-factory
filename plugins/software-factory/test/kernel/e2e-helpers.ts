@@ -18,6 +18,7 @@ import type { ArtifactStore, State } from "../../src/kernel/types.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { scriptKernelRoleFallbacks } from "./fake-defaults.js";
+import { whenTurn } from "./s2-helpers.js";
 
 export interface E2EGoal {
   repo: TmpRepo;
@@ -359,7 +360,109 @@ export function implementerTurn(
   return (req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, file), `${file}\n`, "utf8");
     extra?.(req.cwd!);
-    ctx.writeOutcome(outcome({ summary: `${file} created` }));
+    ctx.writeOutcome(
+      outcome({
+        summary: `${file} created`,
+        changeSummary: `${file} created`,
+      }),
+    );
     return fakeTurnResult(req);
   };
+}
+
+/** Every step record the goal's store holds. */
+export async function recordsOf(goal: E2EGoal) {
+  return createFolderStore(
+    goal.goalDir,
+    undefined,
+    {},
+    undefined,
+    goal.recordsDir,
+  ).listRecords();
+}
+
+/** A harness whose every turn finishes the goal. */
+export function doneHarness(): FakeHarness {
+  const harness = new FakeHarness({ id: "fake" });
+  harness.script((req, ctx) => {
+    ctx.writeOutcome(outcome({ summary: "goal met", decision: "done" }));
+    return fakeTurnResult(req);
+  });
+  scriptKernelRoleFallbacks(harness);
+  return harness;
+}
+
+/** Implement, get `changes`, fix, get `approve`: the resume path of a fix round. */
+export function scriptFix(harness: FakeHarness): void {
+  harness.script((req, ctx) => {
+    fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
+    ctx.writeOutcome(outcome({ summary: "v1", changeSummary: "v1" }));
+    return fakeTurnResult(req);
+  });
+  harness.script((req, ctx) => {
+    ctx.writeOutcome(
+      outcome({
+        summary: "needs a fix",
+        verdict: "changes",
+        changeSummary: "v1 needs fix",
+      }),
+    );
+    return fakeTurnResult(req);
+  });
+  harness.script((req, ctx) => {
+    fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v2\n", "utf8");
+    ctx.writeOutcome(outcome({ summary: "v2", changeSummary: "v2" }));
+    return fakeTurnResult(req);
+  });
+  harness.script((req, ctx) => {
+    ctx.writeOutcome(
+      outcome({
+        summary: "approved",
+        verdict: "approve",
+        changeSummary: "v2 approved",
+      }),
+    );
+    return fakeTurnResult(req);
+  });
+}
+
+export interface WorkTurn {
+  slug: string;
+  step: string;
+}
+
+/** Every task turn in start order: implement writes its file, the verdicts accept. */
+export function scriptOrderedWork(
+  harness: FakeHarness,
+  turns: WorkTurn[],
+): void {
+  const handler: FakeTurnHandler = (req, ctx) => {
+    const { slug, step } = fakeTurnIdentity(req);
+    turns.push({ slug: slug!, step: step! });
+    if (step === "implement") {
+      fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
+      ctx.writeOutcome(
+        outcome({
+          summary: `${slug} implemented`,
+          changeSummary: `${slug} implemented`,
+        }),
+      );
+    } else if (step === "qa") {
+      ctx.writeOutcome(
+        outcome({ summary: `${slug} qa accepted`, qa: { verdict: "accept" } }),
+      );
+    } else {
+      ctx.writeOutcome(
+        outcome({
+          summary: `${slug} approved`,
+          verdict: "approve",
+          changeSummary: `${slug} approved`,
+        }),
+      );
+    }
+    return fakeTurnResult(req);
+  };
+  for (const step of ["implement", "qa", "review"]) {
+    harness.script(handler, { when: whenTurn({ step }), fallback: true });
+  }
 }

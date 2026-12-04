@@ -1,11 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import {
-  FakeHarness,
-  type FakeTurnHandler,
-  fakeTurnResult,
-} from "../../src/harness/fake/index.js";
+import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
@@ -14,6 +10,7 @@ import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import { appendCancel } from "../../src/kernel/record.js";
 import { renderTaskFile } from "../../src/kernel/tasks.js";
 import { task, cause, causeText } from "./helpers.js";
+import { writeFileTurn } from "./plan-check-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -37,14 +34,6 @@ const ALIASES = {
   "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
 };
 
-function writeFileTurn(file: string, summary: string): FakeTurnHandler {
-  return (req, ctx) => {
-    fs.writeFileSync(path.join(req.cwd!, file), `${file}\n`, "utf8");
-    ctx.writeOutcome(outcome({ summary }));
-    return fakeTurnResult(req);
-  };
-}
-
 async function discardsWhateverCheckerWritesPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
   goal: string,
@@ -53,7 +42,11 @@ async function discardsWhateverCheckerWritesPart1(
   harness.script(writeFileTurn("alpha.txt", "alpha implemented"));
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "alpha approved", verdict: "approve" }),
+      outcome({
+        summary: "alpha approved",
+        verdict: "approve",
+        changeSummary: "add alpha.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
@@ -197,7 +190,13 @@ async function unblocksTaskWaitingDeadDepThroughPart2(
   });
   harness.script(writeFileTurn("app.txt", "app implemented"));
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "app approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "app approved",
+        verdict: "approve",
+        changeSummary: "add app.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
 }

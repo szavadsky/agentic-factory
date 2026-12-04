@@ -22,10 +22,11 @@ Template syntax: [LiquidJS](https://liquidjs.com), strict mode (unknown variable
 - `steward` — `clean-code`, `calibration`, `outcome`, `repo-worktrees` (`multirepo-note`)
 - `tester` — `calibration`, `outcome`
 - `plan-checker` — `calibration`, `outcome`
+- `decider` — the pending signal's `decider-signal-<key>` glossary line, the pending signal's `decider-verdict-<key>` approve/changes text, `finding-standards`, `calibration` (`remarkable`), `outcome`, `worktree-git`, `repo-worktrees` (`multirepo-note`)
 - `pack-preparer` — `calibration`, `outcome`
 - `scout` — `plan-read-only`, `calibration`, `outcome`
 
-The shared definitions exist once as partials: `scope` (the predicted-area rule: out-of-area judgement, upscope condition; includes `plan-read-only`), `plan-read-only` (the plan, intent, other task files and records are read-only), `task-scope` (the trivial/task/bigger class definitions and that a class changes only by escalation; included by `front`, `plan-standard`, `pm`, `implementer-body` and `adjudicator`), `task-size` (what one task is: one implementer session, one seam, one reviewable diff, one done-when, and the split/merge criteria; included by `front`, `plan-standard` and `pm`), `calibration` (concerns and calibration, with `remarkable` inside it), `outcome` (the outcome contract, with a filled example and its alternative rendered from the kernel outcome schema), `task-frontmatter` (the task-file frontmatter shape rendered from the kernel task schema, plus the configured task types and tiers; included by the authoring roles), `clean-code` (the code standard; the repo layer's `codingRules` file replaces its content per repo while the fragment name stays fixed, so implementer, QA, reviewer, steward and adjudicator prompts render the same rule text through their shared bodies), `remarkable` (the remarkable definition), `finding-standards` (the no-praise, no-restating, no-taste rule shared by both reviews), `qa-acceptance` (the acceptance duties and verdicts the code QA and browser QA share), `qa-slow-overlay` (the slow-suite listing and risk-prioritized slow-testing ask, included by `qa-acceptance` only when `slow_gates` is not empty), `qa-turn` (the turn block those two QA prompts share), `browser-tests` (the browser-surface turn the browser QA adds before the code QA), `plan-review-marks` (the plan-review mark meaning, shared by the architect's turn and return), `plan-history` (merged work is history: what a merged bullet collapses to; included by `plan-standard`), `spike-report-general` (what a spike's done-when says; included by `pm` and `architect-body`), `verdict` (which step each of `verdict` and `decision` belongs to, for review and architect steps) and the role bodies `implementer-body` and `architect-body` (everything before the role's turn block; a reviewer includes its author's body by role name, so the plan review reuses the reviewer template over `architect-body`).
+The shared definitions exist once as partials: `scope` (the predicted-area rule: out-of-area judgement, upscope condition; includes `plan-read-only`), `plan-read-only` (the plan, intent, other task files and records are read-only), `task-scope` (the trivial/task/bigger class definitions and that a class changes only by escalation; included by `front`, `plan-standard`, `pm`, `implementer-body` and `adjudicator`), `task-size` (what one task is: one implementer session, one seam, one reviewable diff, one done-when, and the split/merge criteria; included by `front`, `plan-standard` and `pm`), `calibration` (concerns and calibration, with `remarkable` inside it), `outcome` (the outcome contract, with a filled example and its alternative rendered from the kernel outcome schema), `task-frontmatter` (the task-file frontmatter shape rendered from the kernel task schema, plus the configured task types and tiers; included by the authoring roles), `clean-code` (the code standard; the repo layer's `codingRules` file replaces its content per repo while the fragment name stays fixed, so implementer, QA, reviewer, steward and adjudicator prompts render the same rule text through their shared bodies), `remarkable` (the remarkable definition), `finding-standards` (the no-praise, no-restating, no-taste rule and "a plausible diff is not evidence", shared by the reviews), `no-manufactured-findings` (approving is normal; included by the implementer review, its last call and the adjudicator), `worktree-git` (run git as `git -C <worktree>`; cited paths are relative to it; included by the reviewer, adjudicator, decider and architect review), `self-report-distrust` (self-reports are hypotheses to falsify; included by the architect bounds and the plan-checker), `fix-dispositions-round-one` (what round 1 of the fix dispositions carries; included by the QA turn and the implementer review turn), `qa-acceptance` (the acceptance duties and verdicts the code QA and browser QA share), `qa-slow-overlay` (the slow-suite listing and risk-prioritized slow-testing ask, included by `qa-acceptance` only when `slow_gates` is not empty), `qa-turn` (the turn block those two QA prompts share), `browser-tests` (the browser-surface turn the browser QA adds before the code QA), `plan-review-marks` (the plan-review mark meaning, shared by the architect's turn and return), `plan-history` (merged work is history: what a merged bullet collapses to; included by `plan-standard`), `spike-report-general` (what a spike's done-when says; included by `pm` and `architect-body`), `reject-merge` (the reviewing roles' reject condition: the diff must not merge; included by `review-implementer` and `adjudicator`), `base-gates-record` (the base tree's recorded gate result and that an unlisted failure belongs to the task; included by `implementer`, `adjudicator-turn` and `review-implementer-turn`), `diff-range-all-rounds` (the diff-range turn line; included by the two review turns), `bullet-delete-cancels` (a deleted plan bullet cancels nothing; included by `plan-standard` and `pm`), `never-change-checkout` (included by `front`, `front-type` and `scout`), `no-other-work` (the repair asks' closing line), `verdict` (which step each of `verdict` and `decision` belongs to, for review and architect steps) and the role bodies `implementer-body` and `architect-body` (everything before the role's turn block; a reviewer includes its author's body by role name, so the plan review reuses the reviewer template over `architect-body`).
 
 The architect's body is assembled from fragments so a reviewer and a subarchitect share the whole body: `architect-bounds` (the bounds), `architect-turn` (the consult's turn order, completeness check, stop decision and plan edit), `plan-standard` (what the plan carries and its granularity, with `plan-history`, `task-scope` and `task-size`), `plan-rules` (debt, parked work and ADRs) and `architect-scope` (tiers and calibration, with `plan-rules` inside). `architect-body` is that shared body plus `outcome`; `architect-assignment` adds the top architect's role line before the bounds. `architect-goal` adds the top's scope (the whole goal, the register at depth 2, steers), and `architect-epic` adds the subarchitect's epic scope and upward brief. The plan reviewer includes `architect-assignment` and the whole `architect-body`; the architect's return includes `architect-assignment`.
 
@@ -155,6 +156,7 @@ The turn's record carries the unified diff of the edit; the next architect pack 
 ## pm.md
 
 - `iteration` — 1-based iteration number of this launch
+- `pm_mode` — which mode section this turn renders: derive, steer, stall, concerns, stall-concerns (a stall turn that also judges open concerns), or plan-check
 - `multirepo_note` — the multirepo cwd note naming the backend and its short doc; empty on a one-repo project (renderer default)
 - `epic` — the epic this PM derives for; empty for the top PM
 - `epic_scoped` — `true` for an epic's PM, `false` for the top
@@ -255,10 +257,12 @@ The browser-test acceptance prompt: the QA body plus one browser-surface turn be
 
 ## decider.md
 
-The decide turn's prompt: a mechanical signal (an empty diff, a spent round bound, red gates that survived their fixes, a crash, an overflow, a repeated tree, a merge that would not settle) stopped the task and the kernel raised it instead of parking. The decider reads the signal, the branch, the checks log and the prior findings, then answers through its outcome verdict: approve continues past the stopped point, retries the stopped step or the landing, and ships (accepting a red on a gates signal), changes grants the next fix round or fix budget, reject parks. It reuses the reviewer alias and session. The last call (`last_call`) refuses `changes`; the `decide.changeRequests` flow budget governs how many change rounds remain.
+The decide turn's prompt: a mechanical signal (an empty diff, a spent round bound, red gates that survived their fixes, a crash, an overflow, a repeated tree, a merge that would not settle) stopped the task and the kernel raised it instead of parking. The decider reads the signal, the branch, the checks log and the prior findings, then answers through its outcome verdict: approve continues past the stopped point, retries the stopped step or the landing, and ships (accepting a red on a gates signal), changes grants the next fix round or fix budget, reject parks. It renders only the pending signal's `decider-signal-<key>` glossary line and `decider-verdict-<key>` approve/changes text. It reuses the reviewer alias and session. The last call (`last_call`) refuses `changes`; the `decide.changeRequests` flow budget governs how many change rounds remain.
 
 - `last_call` — `true` when this decide turn is the decider's last call: `changes` is refused
 - `pending_signal` — the raised signal as `<kind>: <evidence>`; the sentence the kernel would have parked with
+- `signal_fragment` — the pending signal's glossary-line fragment (`decider-signal-<key>`); empty without a signal
+- `verdict_fragment` — the pending signal's approve/changes verdict fragment (`decider-verdict-<key>`); empty without a signal
 - `task_path` — path to the task file whose done-when the branch is judged against
 - `worktree` — path to the task worktree holding the branch
 - `worktrees` — every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project
@@ -526,6 +530,10 @@ The architect's repair ask, named by the architect boundary step's `repairPrompt
 - `validate_cmd` — absolute `bun <build>/bin/factory.ts validate` for this launch; renderer default
 - `outcome_schema` — outcome examples from the kernel schema, narrowed to the fields this turn delivers; supplied by the repair ask
 
+## adversarial-reviewer.md
+
+The adversary clause the self-improve reviews include: the architect-level agent in the architect flow who plans and edits nothing.
+
 ## bootstrap-assignment.md
 
 The dispatch message passed to a bootstrapped agent slot by `bootstrap-dispatch`. Read directly from the repo override or package `prompts/` directory without LiquidJS because an operator checkout may have no `node_modules`.
@@ -544,6 +552,12 @@ The synthetic steer body posted to PM on resume when an interrupted iteration le
 ## gate-last-call.md
 
 The final-round ask prepended to `findings` when a checks fix turn reaches its last call.
+
+## goal-directory.md
+
+The goal-directory sentence the self-improve prompts include: the directory holding the intent.
+
+- `intent_path` — path to the goal's `intent.md`
 
 ## merge-conflict.md
 
@@ -577,6 +591,15 @@ The mid-turn message injected into a live PM steer turn when another steer arriv
 - `worktree` — absolute worktree a trivial turn must use; trivial turns only
 - `worktrees` — every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project
 
+## review-output.md
+
+The review-closing lines both self-improve reviews include: the empty-findings rule, the pack pointer, the architect's answer key, and the file-before-outcome order. The include passes `pack_heading`, `review_label` and `review_id`; `pack_path` comes from the outer scope.
+
+- `pack_path` — path to the iteration context pack the review appends its pointer to
+- `pack_heading` — review section heading appended to the pack (`Codebase review` or `Status review`)
+- `review_label` — review label for the pack pointer line (`codebase` or `status`)
+- `review_id` — review step id keying the architect's `statusReviewAnswers` (`codebasereview` or `statusreview`)
+
 ## saga-reminder.md
 
 The optional architect reminder rendered into `saga_reminder` when open task count exceeds `process.sagaTaskCount`.
@@ -589,6 +612,10 @@ The optional architect reminder rendered into `saga_reminder` when open task cou
 The standalone-task scope question rendered into `upscope_ask` for the last agent of a flow when no architect planned the task.
 
 - `front_pack` — path to the front's context pack carrying the predicted area and risks; empty when no front record classified this task
+
+## transcripts.md
+
+The transcript-sampling rule the assess-run and status-review prompts include: locate by path, sample, cite path and turn count.
 
 ## pack-plan-review.md
 

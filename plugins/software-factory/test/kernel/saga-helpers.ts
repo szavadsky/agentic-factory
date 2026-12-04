@@ -3,6 +3,7 @@
  * plans, the task/plan turn shapes, and the prompt readers the assertions use.
  */
 
+import { expect } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -12,7 +13,9 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import type { LiveAgents, SubagentInfo } from "../../src/harness/types.js";
-import { makeGoal, outcome } from "./e2e-helpers.js";
+import { PLAN_REVIEW_STEP } from "../../src/kernel/plan-review.js";
+import type { createFolderStore } from "../../src/kernel/store.js";
+import { makeGoal, outcome, stateOf, storeOf } from "./e2e-helpers.js";
 
 export const SAGA_PROCESS = "hierarchy:\n  depth: 2\n";
 
@@ -68,14 +71,16 @@ export function implementer(
   return async (req, ctx) => {
     await before?.();
     fs.writeFileSync(path.join(req.cwd!, file), `${file}\n`, "utf8");
-    ctx.writeOutcome(outcome({ summary: `${file} created` }));
+    const msg = `${file} created`;
+    ctx.writeOutcome(outcome({ summary: msg, changeSummary: msg }));
     return fakeTurnResult(req);
   };
 }
 
-export function approver(summary: string): FakeTurnHandler {
+export function approver(summary = "approved"): FakeTurnHandler {
+  const patch = { summary, verdict: "approve", changeSummary: summary };
   return (req, ctx) => {
-    ctx.writeOutcome(outcome({ summary, verdict: "approve" }));
+    ctx.writeOutcome(outcome(patch));
     return fakeTurnResult(req);
   };
 }
@@ -92,6 +97,19 @@ export function iterationOf(req: Parameters<FakeTurnHandler>[0]): string {
 export function passOf(req: Parameters<FakeTurnHandler>[0]): string {
   const match = /- pass: `([^`]+)`/.exec(req.prompt);
   return match?.[1] ?? "";
+}
+
+export function epicTurn(
+  req: Parameters<FakeTurnHandler>[0],
+  iteration: string,
+  epic: string,
+  pass: "report" | "direction",
+): boolean {
+  return (
+    iterationOf(req).includes(iteration) &&
+    req.prompt.includes(`- epic: \`${epic}\``) &&
+    passOf(req) === pass
+  );
 }
 
 /** The context pack a rendered turn names. */
@@ -137,18 +155,6 @@ export interface SagaIrcState {
   steers: Array<{ id: string; message: string }>;
   /** When set, every later registry read throws this message. */
   listFailure?: string;
-}
-
-/** The shared state of a steered-consult test. */
-export interface SagaIrcCtx {
-  goal: ReturnType<typeof makeGoal>;
-  planPath: string;
-  alphaPlan: string;
-  betaPlan: string;
-  childFile: string;
-  alphaChildFile: string;
-  harness: FakeHarness;
-  live: SagaIrcState;
 }
 
 /** The steered child's own spawns, dot-qualified under its registry name. */
@@ -208,10 +214,7 @@ function writeChildTranscript(
   return file;
 }
 
-/**
- * The beta child's transcript directory: the children the closing registry
- * read never returned, plus a nested grandchild the scan must not flatten.
- */
+/** Beta child transcript fixtures (including nested grandchildren). */
 export function writeBetaTranscripts(sessionFile: string): void {
   writeChildTranscript(sessionFile, "epic-beta.scout", "scout");
   writeChildTranscript(sessionFile, "epic-beta.task", "task");
@@ -253,4 +256,243 @@ export function ircLiveAgents(
       state.childSteer?.(id, message);
     },
   };
+}
+
+/** The two-epic goal the pass-order test drives through first, middle and done. */
+export interface SagaPassCtx {
+  goal: ReturnType<typeof makeGoal>;
+  planPath: string;
+  alphaPlan: string;
+  betaPlan: string;
+  harness: FakeHarness;
+}
+
+export const STEER = "steer-alpha";
+export const STEER_TEXT = "hold alpha's interface steady";
+
+/** The plan a plan-review turn read, from its rendered turn block. */
+export function reviewedPlan(req: Parameters<FakeTurnHandler>[0]): string {
+  const match = /- plan: `([^`]+)`/.exec(req.prompt);
+  return match?.[1] ?? "";
+}
+
+/** The pass records of one iteration, in record order. */
+export function passTrace(
+  records: Awaited<
+    ReturnType<ReturnType<typeof createFolderStore>["listRecords"]>
+  >,
+  iteration: number,
+): string[] {
+  return records
+    .filter(
+      (record) =>
+        record.iteration === iteration &&
+        (record.step === "plancheck" ||
+          record.step === "subarchitect" ||
+          record.step === "architect"),
+    )
+    .sort((a, b) => a.seq - b.seq)
+    .map((record) => {
+      if (record.step === "plancheck")
+        return `check:${record.architect ?? "goal"}`;
+      if (record.step === "subarchitect")
+        return `subarchitect:${record.architect}`;
+      return "top";
+    });
+}
+
+/** Plan reviews of one iteration, in the order they ran. */
+export function reviewOrder(harness: FakeHarness, iteration: number): string[] {
+  return harness.calls
+    .filter(
+      (call) =>
+        fakeTurnIdentity(call).step === PLAN_REVIEW_STEP &&
+        fakeTurnIdentity(call).record.includes(`-i${iteration}-`),
+    )
+    .map((call) => path.basename(reviewedPlan(call)));
+}
+
+/** The epics the direction pass actually consulted in one iteration. */
+export function directionEpics(
+  harness: FakeHarness,
+  iteration: number,
+): string[] {
+  return harness.calls
+    .filter(
+      (call) =>
+        fakeTurnIdentity(call).record.includes(`-i${iteration}-`) &&
+        passOf(call) === "direction",
+    )
+    .map((call) => /- epic: `([^`]+)`/.exec(call.prompt)?.[1] ?? "");
+}
+
+/** Each epic plan became a task of its own epic; the top PM filed none. */
+export function expectScopedTasks(goal: ReturnType<typeof makeGoal>): void {
+  for (const [slug, epic] of [
+    ["alpha.build", "alpha"],
+    ["beta.build", "beta"],
+  ] as const) {
+    const text = fs.readFileSync(
+      path.join(goal.tasksDir, `${slug}.md`),
+      "utf8",
+    );
+    expect(text).toContain(`epic: ${epic}`);
+  }
+}
+
+/** Each PM turn records the architect it derives for; the top records none. */
+export async function expectPmScopes(
+  goal: ReturnType<typeof makeGoal>,
+): Promise<void> {
+  const store = storeOf(goal);
+  const pms = (await store.listRecords()).filter(
+    (record) => record.step === "pm",
+  );
+  expect(pms.some((record) => record.architect === "alpha")).toBe(true);
+  expect(pms.some((record) => record.architect === "beta")).toBe(true);
+  expect(pms.some((record) => record.architect === undefined)).toBe(true);
+}
+
+/** Alpha's middle-iteration report turn, which alone carries the answered steer. */
+function isAlphaI2Report(req: Parameters<FakeTurnHandler>[0]): boolean {
+  return (
+    passOf(req) === "report" &&
+    req.prompt.includes("- epic: `alpha`") &&
+    iterationOf(req).includes("-i2-")
+  );
+}
+
+/** The epic steer's only PM and architect are alpha's; the top and beta never see it. */
+export function expectSteerIsolated(ctx: SagaPassCtx): void {
+  const steerTurns = ctx.harness.calls.filter(
+    (call) => stepOf(call) === "pm" && call.prompt.includes(STEER_TEXT),
+  );
+  expect(steerTurns.length).toBeGreaterThan(0);
+  for (const call of steerTurns) {
+    expect(call.prompt).toContain("- epic: `alpha`");
+    expect(call.prompt).not.toContain("- goal:");
+  }
+  const alphaReport = ctx.harness.calls.find((call) => isAlphaI2Report(call));
+  if (!alphaReport) throw new Error("alpha's report turn did not run");
+  expect(readPack(alphaReport)).toContain(STEER);
+  expect(
+    fs.readFileSync(
+      path.join(ctx.goal.goalDir, "mailbox/outbox", `steer-${STEER}.md`),
+      "utf8",
+    ),
+  ).toContain("alpha will hold");
+  expect(
+    fs.existsSync(path.join(ctx.goal.goalDir, "mailbox/inbox", `${STEER}.md`)),
+  ).toBe(false);
+  // Every later consult and PM turn runs without the answered steer.
+  for (const call of ctx.harness.calls) {
+    if (!["pm", "subarchitect", "architect"].includes(stepOf(call))) continue;
+    if (iterationOf(call).includes("-i1-")) continue;
+    if (isAlphaI2Report(call)) continue;
+    expect(call.prompt).not.toContain(STEER_TEXT);
+  }
+}
+
+export const ALPHA_RISK = "alpha task concern: the timeout path has no owner";
+export const BETA_RISK = "beta task concern: cache keys can collide";
+export const ALPHA_BRIEF =
+  "alpha brief: the timeout path needs a goal-level decision";
+
+/** Both epics' task implement/approve turns, each carrying its risk concern. */
+export function scriptConcernTasks(harness: FakeHarness): void {
+  for (const [epic, slug, file, risk] of [
+    ["alpha", "alpha.build", "alpha.txt", ALPHA_RISK],
+    ["beta", "beta.build", "beta.txt", BETA_RISK],
+  ] as const) {
+    harness.script(
+      (req, ctx) => {
+        fs.writeFileSync(path.join(req.cwd!, file), `${file}\n`, "utf8");
+        ctx.writeOutcome(
+          outcome({
+            summary: `${file} created`,
+            changeSummary: file,
+            concerns: [
+              {
+                kind: "risk",
+                calibration: "architect",
+                text: risk,
+                evidence: `${file}:1`,
+              },
+            ],
+          }),
+        );
+        return fakeTurnResult(req);
+      },
+      {
+        when: (req) =>
+          fakeTurnIdentity(req).slug === slug &&
+          fakeTurnIdentity(req).step === "implement",
+      },
+    );
+    harness.script(approver(`${epic} is correct`), {
+      when: (req) =>
+        fakeTurnIdentity(req).slug === slug &&
+        fakeTurnIdentity(req).step === "review",
+    });
+  }
+}
+
+/** Each subarchitect wrote its iteration's status summary; beta has none in i2. */
+export function expectBoundarySummaries(
+  goal: ReturnType<typeof makeGoal>,
+): void {
+  const summaryPath = (iteration: number, epic: string): string =>
+    path.join(goal.goalDir, `iterations/${iteration}/epics/${epic}/summary.md`);
+  const alphaSummary = fs.readFileSync(summaryPath(1, "alpha"), "utf8");
+  expect(alphaSummary).toContain("epic alpha planned");
+  expect(alphaSummary).toContain("decision: continue");
+  expect(alphaSummary).toContain("merged (1): alpha.build");
+  expect(fs.existsSync(summaryPath(1, "beta"))).toBe(true);
+  expect(fs.readFileSync(summaryPath(1, "beta"), "utf8")).toContain(
+    "decision: done",
+  );
+  expect(fs.existsSync(summaryPath(2, "beta"))).toBe(false);
+  const alphaSecond = fs.readFileSync(summaryPath(2, "alpha"), "utf8");
+  expect(alphaSecond).toContain("epic alpha reviewed");
+}
+
+/** The task concerns reached exactly one pack: their own epic's. */
+export function expectChainPacks(
+  goal: ReturnType<typeof makeGoal>,
+  topDonePack: string,
+): void {
+  const alphaPack = fs.readFileSync(
+    path.join(goal.goalDir, "iterations/2/epics/alpha/context-pack.md"),
+    "utf8",
+  );
+  expect(alphaPack).toContain(ALPHA_RISK);
+  expect(alphaPack).not.toContain(BETA_RISK);
+  // Beta sat the middle iteration out as done, so its concern only reaches
+  // the pack of the last iteration, which consults every epic.
+  const betaPack = fs.readFileSync(
+    path.join(goal.goalDir, "iterations/3/epics/beta/context-pack.md"),
+    "utf8",
+  );
+  expect(betaPack).toContain(BETA_RISK);
+  expect(betaPack).not.toContain(ALPHA_RISK);
+  expect(topDonePack).not.toContain(BETA_RISK);
+}
+
+/** The goal and both epics ended done, with both tasks merged. */
+export async function expectChainState(
+  goal: ReturnType<typeof makeGoal>,
+): Promise<void> {
+  const store = storeOf(goal);
+  const records = await store.listRecords();
+  const state = await stateOf(goal.goalDir);
+  expect(state.goal).toBe("done");
+  expect(state.epics.alpha?.done).toBe(true);
+  expect(state.epics.beta?.done).toBe(true);
+  expect(state.tasks["alpha.build"]?.status).toBe("merged");
+  expect(state.tasks["beta.build"]?.status).toBe("merged");
+  expect(
+    records.filter(
+      (record) => record.step === "subarchitect" && record.iteration === 2,
+    ),
+  ).toHaveLength(2);
 }

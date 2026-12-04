@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
+import { tempPoolPaths } from "../helpers/tmp.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
@@ -106,11 +106,6 @@ describe("exhausted-pool persistence", () => {
   registerExhaustedPoolPersistencePart2();
   registerExhaustedPoolPersistencePart3();
 });
-
-function tempPoolPaths(): { sessionsDir: string; goalDir: string } {
-  const sessionsDir = makeTmp("quota-pools-");
-  return { sessionsDir, goalDir: path.join(sessionsDir, "demo") };
-}
 
 describe("pool latch reset", () => {
   it("never shortens a stored reset", async () => {
@@ -217,12 +212,21 @@ async function skipsPoolRelaunchBeforeStoredResetPart1(
   });
   first.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "alpha on the fallback tier" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "alpha on the fallback tier",
+        changeSummary: "add alpha.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
   first.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "alpha approved", verdict: "approve" }),
+      outcome({
+        summary: "alpha approved",
+        verdict: "approve",
+        changeSummary: "add alpha.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
@@ -265,11 +269,22 @@ async function skipsPoolRelaunchBeforeStoredResetPart2(
   second.script((req, ctx) => {
     expect(req.model.id).toBe("fake-impl-2");
     fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "beta on the recovered tier" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "beta on the recovered tier",
+        changeSummary: "add beta.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
   second.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "beta approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "beta approved",
+        verdict: "approve",
+        changeSummary: "add beta.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
   await expectLaunch(3, goal.repo, second);

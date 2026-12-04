@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
+import { offlinePrices } from "../helpers/price-source.js";
 import { DASHBOARD_REL_PATH } from "../../src/kernel/dashboard.js";
 import { derive } from "../../src/kernel/derive.js";
 import {
@@ -77,15 +78,6 @@ async function rebuilt(store: Store): Promise<ReturnType<typeof buildStatus>> {
     tasks,
     records,
   });
-}
-
-function offlinePrices(root: string) {
-  return {
-    cachePath: path.join(root, "no-prices.json"),
-    fetchModels: async () => {
-      throw new Error("prices disabled in test");
-    },
-  };
 }
 
 describe("mechanical status account", () => {

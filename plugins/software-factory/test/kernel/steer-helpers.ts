@@ -5,7 +5,6 @@ import {
   type FakeTurnHandler,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
-import { derive } from "../../src/kernel/derive.js";
 import { holdsDir } from "../../src/kernel/mailbox.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { outcome } from "./s2-helpers.js";
@@ -46,14 +45,6 @@ export function writeHold(
   );
 }
 
-export async function stateOf(runtime: KernelRuntime) {
-  return derive(
-    await runtime.store.listTasks(),
-    await runtime.store.listRecords(),
-    runtime.configs.process.flows,
-  );
-}
-
 export function implementer(
   file: string,
   before?: (cwd: string) => Promise<void> | void,
@@ -61,17 +52,17 @@ export function implementer(
   return async (req, ctx) => {
     await before?.(req.cwd!);
     fs.writeFileSync(path.join(req.cwd!, file), `${file}\n`, "utf8");
-    ctx.writeOutcome(outcome({ summary: `${file} implemented` }));
+    ctx.writeOutcome(
+      outcome({
+        summary: `${file} implemented`,
+        changeSummary: `${file} implemented`,
+      }),
+    );
     return fakeTurnResult(req);
   };
 }
 
-export function approver(summary: string): FakeTurnHandler {
-  return (req, ctx) => {
-    ctx.writeOutcome(outcome({ summary, verdict: "approve" }));
-    return fakeTurnResult(req);
-  };
-}
+export { approver } from "./saga-helpers.js";
 
 export function outboxOf(runtime: KernelRuntime, steer: string): string {
   return fs.readFileSync(
@@ -84,4 +75,18 @@ export function inboxHas(runtime: KernelRuntime, steer: string): boolean {
   return fs.existsSync(
     path.join(runtime.store.goalDir, "mailbox/inbox", `${steer}.md`),
   );
+}
+export { deriveState as stateOf } from "./helpers.js";
+
+export function routeIntent(runtime: KernelRuntime): FakeTurnHandler {
+  return (req, ctx) => {
+    writeHold(runtime, "s1", ["beta"]);
+    ctx.writeOutcome(
+      outcome({
+        summary: "s1 amends intent",
+        steerRoutes: [{ steer: "s1", route: "intent" }],
+      }),
+    );
+    return fakeTurnResult(req);
+  };
 }

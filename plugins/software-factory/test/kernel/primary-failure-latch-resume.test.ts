@@ -17,6 +17,10 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import {
+  approveReview,
+  effortNotFoundStop,
+} from "./primary-failure-latch-helpers.js";
 import { noBound } from "../helpers/consult-bound.js";
 
 const ALIASES: NonNullable<FlowRepoOptions["aliases"]> = {
@@ -44,24 +48,8 @@ function writeSlugFile(
 ) {
   const name = `${path.basename(req.cwd!)}.txt`;
   fs.writeFileSync(path.join(req.cwd!, name), content, "utf8");
-  ctx.writeOutcome(outcome({ summary }));
+  ctx.writeOutcome(outcome({ summary, changeSummary: summary }));
   return fakeTurnResult(req);
-}
-
-function approveReview(harness: FakeHarness): void {
-  harness.script(
-    (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ step: "review" }), fallback: true },
-  );
-}
-
-function effortNotFoundStop(req: TurnRequest) {
-  return fakeTurnResult(req, {
-    stop: { kind: "infra", cause: "crash", details: "effort not found" },
-  });
 }
 
 async function resumedRoundSameLaunchKeepsSessionHarness(): Promise<void> {
@@ -82,7 +70,13 @@ async function resumedRoundSameLaunchKeepsSessionHarness(): Promise<void> {
     });
     b.script(
       (req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "needs fix", verdict: "changes" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "needs fix",
+            verdict: "changes",
+            changeSummary: "request fix",
+          }),
+        );
         return fakeTurnResult(req);
       },
       { when: whenTurn({ slug: "alpha", step: "review" }) },
@@ -192,7 +186,13 @@ async function resumedRoundAcrossFreshLaunch(): Promise<void> {
     });
     b1.script(
       (req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "needs fix", verdict: "changes" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "needs fix",
+            verdict: "changes",
+            changeSummary: "request fix",
+          }),
+        );
         return fakeTurnResult(req);
       },
       { when: whenTurn({ slug: "alpha", step: "review" }) },

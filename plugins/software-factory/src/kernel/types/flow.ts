@@ -308,6 +308,8 @@ export interface Limits {
   iterationMinutes?: number;
   /** Stable-window an inbox steer waits before it interrupts a running turn. */
   steerDebounceMs?: number;
+  /** Test seam overriding the turn-timeout settle grace in memory; absent uses `TIMEOUT_SETTLE_GRACE_MS`. */
+  timeoutSettleGraceMs?: number;
   /** Plan-checker re-runs per iteration; exhausted rounds consult the architect. */
   planCheckRounds: number;
   /** Resume attempts limit; default 2. */

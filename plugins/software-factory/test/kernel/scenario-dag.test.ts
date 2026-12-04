@@ -84,7 +84,7 @@ function repoWithBoundaryAliases() {
 function scriptParallel(harness: FakeHarness): void {
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "a.txt"), "from-a\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "wrote a" }));
+    ctx.writeOutcome(outcome({ summary: "wrote a", changeSummary: "wrote a" }));
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
@@ -94,13 +94,21 @@ function scriptParallel(harness: FakeHarness): void {
       `${fs.readFileSync(path.join(req.cwd!, "a.txt"), "utf8").trim()}+b\n`,
       "utf8",
     );
-    ctx.writeOutcome(outcome({ summary: "wrote b on a" }));
+    ctx.writeOutcome(
+      outcome({ summary: "wrote b on a", changeSummary: "wrote b on a" }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     expect(fs.existsSync(path.join(req.cwd!, "a.txt"))).toBe(true);
     expect(fs.existsSync(path.join(req.cwd!, "b.txt"))).toBe(true);
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "approved",
+        verdict: "approve",
+        changeSummary: "approved a and b",
+      }),
+    );
     return fakeTurnResult(req);
   });
 }

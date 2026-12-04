@@ -1,101 +1,27 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { FakeHarness } from "../../src/harness/fake/index.js";
-import type { Harness } from "../../src/harness/types.js";
 import { recordedBaseGates } from "../../src/kernel/baseline.js";
-import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import {
   fallbackAliasFindings,
-  PreflightError,
-  type PreflightInput,
   preflight,
 } from "../../src/kernel/preflight.js";
-import { createFolderStore } from "../../src/kernel/store.js";
-import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
-
-const RUN_HEAD_NO_HIGHEST = `aliases:
-  architect: { harness: fake, model: arch, effort: max }
-  pm: { harness: fake, model: pm }
-  digest: { harness: fake, model: digest }
-  implementer: { harness: fake, model: impl }
-  implementer-b: { harness: fake, model: impl-b }
-  researcher: { harness: fake, model: research }
-  reviewer: { harness: fake, model: rev }
-  qa: { harness: fake, model: qa }
-  steward: { harness: fake, model: steward }
-  plan-checker: { harness: fake, model: check }
-  intent: { harness: fake, model: intent }
-  plan-reviewer: { harness: fake, model: plan-review }
-  pack-preparer: { harness: fake, model: pack-prep }
-limits: { iterations: 1 }
-`;
-
-interface Fixture {
-  repo: TmpRepo;
-  configs: ReturnType<typeof loadConfigs>;
-  paths: ReturnType<typeof resolveGoalPaths>;
-  input: PreflightInput;
-}
-
-async function fixture(
-  runYaml = RUN_HEAD_NO_HIGHEST,
-  repoYaml?: string,
-  processYaml?: string,
-): Promise<Fixture> {
-  const repo = createTmpRepo();
-  const base = path.basename(repo.dir);
-  const run = runYaml
-    .replaceAll("WORKTREE_ROOT", `../${base}-wt`)
-    .replaceAll("SESSIONS_DIR", `../${base}-sessions`)
-    .replaceAll("RECORDS_DIR", `../${base}-records`);
-  repo.writeFile(
-    ".factory/repo.yaml",
-    repoYaml ??
-      "baseBranch: main\nartifactRoot: .factory/artifacts\nsetup: []\ngates: []\n",
-  );
-  repo.writeFile(".factory/run.yaml", run);
-  if (processYaml !== undefined)
-    repo.writeFile(".factory/process.yaml", processYaml);
-  repo.commit("factory config");
-  const configs = loadConfigs(repo.dir);
-  const paths = resolveGoalPaths(configs, repo.dir, "demo");
-  fs.mkdirSync(paths.goalDir, { recursive: true });
-  fs.writeFileSync(path.join(paths.goalDir, "intent.md"), "# Goal\n", "utf8");
-  const store = createFolderStore(
-    paths.goalDir,
-    undefined,
-    configs.process.taskTypes ?? {},
-  );
-  await store.ensureLayout();
-  const harness = new FakeHarness({
-    id: "fake",
-    probe: { effort: ["low", "high", "max"] },
-  });
-  const harnesses = new Map<string, Harness>([["fake", harness]]);
-  return { repo, configs, paths, input: { configs, paths, store, harnesses } };
-}
-
-async function refusal(input: PreflightInput): Promise<PreflightError> {
-  try {
-    await preflight(input);
-  } catch (err) {
-    expect(err).toBeInstanceOf(PreflightError);
-    return err as PreflightError;
-  }
-  throw new Error("pre-flight unexpectedly passed");
-}
+import {
+  RUN_HEAD_NO_HIGHEST,
+  preflightFixture,
+  preflightRefusal,
+} from "./preflight-helpers.js";
 
 function registerPreFlightPart36(): void {
   it("refuses a fallback that names no alias", async () => {
-    const f = await fixture(
+    const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST.replace(
         "implementer: { harness: fake, model: impl }",
         "implementer: { harness: fake, model: impl, fallbacks: [{ alias: ghost }] }",
       ),
     );
     try {
-      const err = await refusal(f.input);
+      const err = await preflightRefusal(f.input);
       expect(err.findings).toContainEqual(
         expect.objectContaining({
           file: path.join(f.repo.dir, ".factory/run.yaml"),
@@ -109,14 +35,14 @@ function registerPreFlightPart36(): void {
   });
 
   it("refuses a fallback that names its own alias", async () => {
-    const f = await fixture(
+    const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST.replace(
         "implementer: { harness: fake, model: impl }",
         "implementer: { harness: fake, model: impl, fallbacks: [{ alias: implementer }] }",
       ),
     );
     try {
-      const err = await refusal(f.input);
+      const err = await preflightRefusal(f.input);
       const finding = err.findings.find(
         (item) => item.key === "aliases.implementer.fallbacks.0.alias",
       );
@@ -130,7 +56,7 @@ function registerPreFlightPart36(): void {
 
 function registerPreFlightPart37(): void {
   it("refuses a mutual fallback alias cycle", async () => {
-    const f = await fixture(
+    const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST.replace(
         "implementer: { harness: fake, model: impl }",
         "implementer: { harness: fake, model: impl, fallbacks: [{ alias: reviewer }] }",
@@ -140,7 +66,7 @@ function registerPreFlightPart37(): void {
       ),
     );
     try {
-      const err = await refusal(f.input);
+      const err = await preflightRefusal(f.input);
       const findings = err.findings.filter((item) =>
         item.key.endsWith(".fallbacks.0.alias"),
       );
@@ -197,7 +123,7 @@ function registerPreFlightPart38(): void {
 
 function registerPreFlightPart39(): void {
   it("accepts a fallback that reuses another alias's ladder", async () => {
-    const f = await fixture(
+    const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST.replace(
         "implementer: { harness: fake, model: impl }",
         "implementer: { harness: fake, model: impl, fallbacks: [{ alias: reviewer }] }",
@@ -215,12 +141,12 @@ function registerPreFlightPart39(): void {
   });
 
   it("refuses session and worktree roots inside the repository", async () => {
-    const f = await fixture(
+    const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST +
         "sessions: { dir: .factory/sessions, keepRuns: 2, retention: short }\nworktreeRoot: .factory/worktrees\nrecords: { dir: RECORDS_DIR }\n",
     );
     try {
-      const err = await refusal(f.input);
+      const err = await preflightRefusal(f.input);
       const keys = err.findings.map((x) => x.key);
       expect(keys).toContain("sessions.dir");
       expect(keys).toContain("worktreeRoot");
@@ -233,12 +159,12 @@ function registerPreFlightPart39(): void {
 
 function registerPreFlightPart40(): void {
   it("refuses a base branch that does not exist", async () => {
-    const f = await fixture(
+    const f = await preflightFixture(
       undefined,
       "baseBranch: ghost\nartifactRoot: .factory/artifacts\n",
     );
     try {
-      const err = await refusal(f.input);
+      const err = await preflightRefusal(f.input);
       expect(err.findings).toContainEqual(
         expect.objectContaining({
           key: "baseBranch",
@@ -253,7 +179,7 @@ function registerPreFlightPart40(): void {
 
 function registerPreFlightPart41(): void {
   it("records and warns about a red base once, without aborting", async () => {
-    const f = await fixture(
+    const f = await preflightFixture(
       undefined,
       "baseBranch: main\nartifactRoot: .factory/artifacts\ngates:\n  - { id: never, command: test -f never.txt }\n",
     );
@@ -282,7 +208,7 @@ function registerPreFlightPart41(): void {
 
 function registerPreFlightPart42(): void {
   it("baselines the integration head tasks start from, not the base branch", async () => {
-    const f = await fixture(
+    const f = await preflightFixture(
       undefined,
       "baseBranch: main\nartifactRoot: .factory/artifacts\ngates:\n  - { id: integration-red, command: test ! -f integration-red.txt }\n",
     );
@@ -317,7 +243,7 @@ function registerPreFlightPart42(): void {
 
 function registerPreFlightPart43(): void {
   it("baselines the base tip when the integration branch only lags it", async () => {
-    const f = await fixture(
+    const f = await preflightFixture(
       undefined,
       "baseBranch: main\nartifactRoot: .factory/artifacts\ngates:\n  - { id: stale, command: test ! -f broken.txt }\n",
     );
@@ -351,7 +277,7 @@ function registerPreFlightPart43(): void {
 
 function registerPreFlightPart44(): void {
   it("does not record a gate that could not run as base-red", async () => {
-    const f = await fixture(
+    const f = await preflightFixture(
       undefined,
       "baseBranch: main\nartifactRoot: .factory/artifacts\ngates:\n  - { id: missing, command: no-such-factory-gate-command }\n",
     );

@@ -1,7 +1,7 @@
 ### Decision
 
-This is the last call: no further change request is honored. `changes` is not an accepted outcome — outcome validation refuses it.
+This is the last call: no next round, `changes` is refused.
 
-- `approve`: ship. Record every unmet done-when, unresolved finding and known risk as a concern.
-- `reject`: park, keeping the branch; the work must not merge. Use it only for negative value — code to throw away, a failing check you ran, a security defect, or a broken dependent interface.
-- Do not manufacture findings; an approve on the last call is normal when the work is net positive.
+- `approve`: ship a significant net positive even if requirements are not fully delivered; record every gap as a named follow-up-actionable concern for a follow-up task.
+- `reject`: park, keeping the branch; reject only on regression, major approach rework, or blocking defects.
+- {% include 'no-manufactured-findings' -%}

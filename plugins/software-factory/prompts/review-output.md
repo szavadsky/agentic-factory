@@ -1,0 +1,4 @@
+- With no findings, `## Findings` holds `none` and `## Checked` lists what held.
+- Append to `{{pack_path}}` a `## {{pack_heading}}` section: one line `- {{review_label}} review: <path> — <one-line headline>`, naming the review file's absolute path. Append nothing else; the pack is the script's document.
+- The architect answers every numbered finding in its outcome's `statusReviewAnswers`, each keyed `review: {{review_id}}` with that finding's number; write each finding so one line of evidence can uphold or dismiss it.
+- Write the review file and its pointer before you write the outcome. The outcome summary is one paragraph pointing at the review.

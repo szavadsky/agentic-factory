@@ -8,6 +8,7 @@
  * lifts the epic's drain; a failure of either is recorded, the PM's under its
  * own step, and the epic stays drained, so the wave continues.
  */
+import { errorMessage } from "../core/text.js";
 import { runEpicConsult, writeEpicPack } from "./boundary-consult.js";
 import { epicTurnKind, ownedPlanText, rungTrace } from "./boundary-context.js";
 import { infraCause, makeCause } from "./cause.js";
@@ -30,7 +31,7 @@ type EpicFailureStep = typeof EPIC_CONSULT_STEP | typeof EPIC_PM_STEP;
 
 /** The cause text for a throw that escaped the epic's parallel flow. */
 function crashCause(epic: string, err: unknown): string {
-  return `parallel flow for epic ${epic} crashed: ${err instanceof Error ? err.message : String(err)}`;
+  return `parallel flow for epic ${epic} crashed: ${errorMessage(err)}`;
 }
 
 /**

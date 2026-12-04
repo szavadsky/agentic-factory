@@ -21,9 +21,9 @@ import {
   setupFlowRepo,
   scriptDecider,
   scriptStallLeave,
-  whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { scriptStewardNoRepair } from "./continuation-helpers.js";
 import { formatCause } from "../../src/kernel/cause.js";
 import { noBound } from "../helpers/consult-bound.js";
 
@@ -68,11 +68,22 @@ async function recordsRedBaseOnceDoesNotTaxTaskOrPart1(
     expect(req.prompt).toContain("always-red");
     expect(req.prompt).toContain("pre-existing");
     fs.writeFileSync(path.join(req.cwd!, "feature.txt"), "feature\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "feature implemented" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "feature implemented",
+        changeSummary: "feature implemented",
+      }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "approved",
+        verdict: "approve",
+        changeSummary: "feature approved",
+      }),
+    );
     return fakeTurnResult(req);
   });
 
@@ -153,38 +164,38 @@ function registerKERNEL0Scenario5RedGatesOnTheMergedResultPart1(): void {
   }, 60_000);
 }
 
-/**
- * The gate fix is spent, so the wave-end steward owns the red merged result;
- * the turn leaves it untouched and holds with a pointer.
- */
-function scriptStewardNoRepair(harness: FakeHarness): void {
-  harness.script(
-    (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "steward found no repair" }));
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ step: "steward" }) },
-  );
-}
-
 /** Scripts the implement, approve, and poison-gate fix turns, then stalls. */
 function scriptRedMergedResultHarness(): FakeHarness {
   const harness = new FakeHarness({ id: "fake" });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "feature.txt"), "feature\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "feature implemented" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "feature implemented",
+        changeSummary: "feature implemented",
+      }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "feature approved", verdict: "approve" }),
+      outcome({
+        summary: "feature approved",
+        verdict: "approve",
+        changeSummary: "feature approved",
+      }),
     );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     expect(req.prompt).toContain("poison-gate");
     fs.writeFileSync(path.join(req.cwd!, "fix.txt"), "fix\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "gate fix attempt" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "gate fix attempt",
+        changeSummary: "gate fix attempt",
+      }),
+    );
     return fakeTurnResult(req);
   });
   // The merge gates' red is the head's, not the branch's: the decider parks it.

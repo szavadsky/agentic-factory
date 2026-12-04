@@ -4,13 +4,11 @@ import path from "node:path";
 import type { AcpxConfig } from "../../src/harness/acpx/config.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
 import { isRetryableInfra } from "../../src/harness/fallback.js";
+import { acpxRequest } from "./acpx-request.js";
 import { createAcpxStub } from "./acpx-stub.js";
 
-const TIMEOUTS = { idleMs: 10_000, wallMs: 30_000 };
-
-// Default backoff sleeps 1s + 2s on every retryable turn; classification tests
-// keep the retries (same attempts) but not the wait.
-const FAST_RETRY = { baseDelayMs: 1, maxDelayMs: 1 };
+// Zero backoff keeps the retries (same attempts) with no wait at all.
+const FAST_RETRY = { baseDelayMs: 0, maxDelayMs: 0 };
 
 const AGENT_B_ACPX: AcpxConfig = {
   agent: "agent-b",
@@ -24,19 +22,7 @@ const AGENT_A_ACPX: AcpxConfig = {
   usage: { cache: true, command: "/session" },
 };
 
-function request(
-  cwd: string,
-  prompt: string,
-  extra: Record<string, unknown> = {},
-) {
-  return {
-    model: { id: "fake-host/primary" },
-    cwd,
-    prompt,
-    timeouts: TIMEOUTS,
-    ...extra,
-  };
-}
+const request = acpxRequest("fake-host/primary");
 
 async function edgeCaseFirstRepairTurnMeasuresPart1(
   initialStub: ReturnType<typeof createAcpxStub>,
@@ -428,6 +414,41 @@ function acpxZeroUsageClassificationPart13() {
   });
 }
 
+function acpxZeroUsageClassificationPart14() {
+  it("measures zero usage from usage config without command regardless of agent name", async () => {
+    const stub = createAcpxStub({
+      modelBehaviors: {
+        "fake-host/primary": {
+          reply: "some unclassified reply",
+        },
+      },
+    });
+    const harness = new AcpxHarness({
+      retention: "short" as const,
+      id: "agent-a-no-command",
+      binary: stub.binary,
+      sessionDir: path.dirname(stub.binary),
+      acpx: {
+        agent: "fake-agent",
+        usage: { cache: true },
+      },
+      retry: FAST_RETRY,
+    });
+    try {
+      const cwd = path.dirname(stub.binary);
+      const result = await harness.turn(request(cwd, "task prompt"));
+
+      expect(result.stop.kind).toBe("infra");
+      if (result.stop.kind === "infra") {
+        expect(result.stop.cause).toBe("rate");
+        expect(result.stop.details).toBe("some unclassified reply");
+      }
+    } finally {
+      stub.cleanup();
+    }
+  });
+}
+
 describe("acpx-zero-usage classification", () => {
   acpxZeroUsageClassificationPart8();
 
@@ -440,4 +461,6 @@ describe("acpx-zero-usage classification", () => {
   acpxZeroUsageClassificationPart12();
 
   acpxZeroUsageClassificationPart13();
+
+  acpxZeroUsageClassificationPart14();
 });

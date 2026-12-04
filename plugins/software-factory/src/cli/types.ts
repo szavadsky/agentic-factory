@@ -6,11 +6,19 @@ export interface LockData {
   host: string;
   start: string;
   startedAt?: string | null;
+  /** Id the holder's seam markers carry; absent in a lock from an older pin. */
+  launchId?: string;
 }
 
 /** A held lock, and the release that removes it when this process still owns it. */
 export interface RunLockHandle {
   lockPath: string;
+  /** Path to the ledger recording this run. */
+  ledgerPath: string;
+  /** True when this handle was acquired by taking over a stale lock. */
+  tookOver: boolean;
+  /** The dead holder's launch id on a takeover, when its lock recorded one. */
+  previousLaunchId?: string;
   release: () => void;
 }
 

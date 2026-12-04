@@ -5,6 +5,7 @@ import { git } from "../core/git/exec.js";
 import { isPrivateArtifact } from "../core/git/private-artifacts.js";
 import { porcelainStatus } from "../core/git/status.js";
 import { KeyedMutex } from "../core/mutex.js";
+import { readText } from "../core/records/io.js";
 import { type ArtifactWriter } from "./store.js";
 import type { ArtifactLocation } from "./types.js";
 
@@ -232,7 +233,7 @@ export async function prepareSameRepo(root: string): Promise<void> {
   const ignore = path.join(root, ".gitignore");
   let text: string | null = null;
   try {
-    text = await fs.promises.readFile(ignore, "utf8");
+    text = await readText(ignore);
   } catch (err) {
     if (!isENOENT(err)) throw err;
   }

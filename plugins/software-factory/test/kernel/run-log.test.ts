@@ -2,8 +2,8 @@ import { describe, expect, it } from "bun:test";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { hostOs } from "../../src/core/os/index.js";
 import { makeTmp } from "../helpers/tmp.js";
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { DASHBOARD_REL_PATH } from "../../src/kernel/dashboard.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import { PIN_GATE_FILE } from "../../src/kernel/preflight/pin.js";
@@ -15,8 +15,7 @@ import {
 import { readStatus, writeStatus } from "../../src/kernel/status.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { testPriceSource } from "../helpers/price-source.js";
-import { cleanup, makeGoal, outcome } from "./e2e-helpers.js";
-import { scriptKernelRoleFallbacks } from "./fake-defaults.js";
+import { cleanup, doneHarness, makeGoal } from "./e2e-helpers.js";
 
 const AT = () => new Date("2026-01-02T03:04:05.000Z");
 const STAMP = "2026-01-02T03:04:05.000Z";
@@ -219,16 +218,6 @@ function redPin(root: string): string {
   return build;
 }
 
-function doneHarness(): FakeHarness {
-  const harness = new FakeHarness({ id: "fake" });
-  harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "goal met", decision: "done" }));
-    return fakeTurnResult(req);
-  });
-  scriptKernelRoleFallbacks(harness);
-  return harness;
-}
-
 function launchFiles(recordsDir: string): string[] {
   try {
     return fs.readdirSync(path.join(recordsDir, "logs")).sort();
@@ -289,6 +278,31 @@ async function latestInStatus(
   };
   return status.runLog;
 }
+
+describe("launch priority", () => {
+  it("lowers priority once at launch start with the configured niceness", async () => {
+    const root = makeTmp("factory-run-log-");
+    const goal = makeGoal();
+    const nices: number[] = [];
+    try {
+      const result = await runGoal({
+        repo: goal.repo.dir,
+        goal: "demo",
+        iterations: 1,
+        pinBuild: redPin(root),
+        pinGateOverride: "test override reason",
+        harnesses: { fake: doneHarness() },
+        priceSource: testPriceSource(goal.repo.dir),
+        os: { ...hostOs(), lowerPriority: (n) => void nices.push(n) },
+        niceness: 12,
+      });
+      expect(result.stop).toBe("done");
+      expect(nices).toEqual([12]);
+    } finally {
+      cleanup(goal);
+    }
+  });
+});
 
 describe("launch run log", () => {
   it("writes one file per launch and status names the latest after a relaunch", async () => {

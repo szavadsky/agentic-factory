@@ -15,6 +15,7 @@ import {
   makeGoal,
   outcome as goalOutcome,
   type E2EGoal,
+  recordsOf,
 } from "./e2e-helpers.js";
 import { task } from "./helpers.js";
 import {
@@ -26,8 +27,8 @@ import { writePlan } from "./steer-holds-helpers.js";
 import {
   gatesYaml,
   harnessHolding,
+  inbox,
   launchWith,
-  recordsOf,
   runYaml,
   until,
 } from "./tester-helpers.js";
@@ -54,11 +55,6 @@ function testerEnded(goal: E2EGoal): Promise<void> {
       (r) => r.step === "tester" && r.actor === "script" && r.endedAt,
     ),
   );
-}
-
-function inbox(goal: E2EGoal): string[] {
-  const dir = path.join(goal.goalDir, "mailbox/inbox");
-  return fs.existsSync(dir) ? fs.readdirSync(dir).sort() : [];
 }
 
 function inboxText(goal: E2EGoal): string {

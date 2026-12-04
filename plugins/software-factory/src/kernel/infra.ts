@@ -6,9 +6,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { oneLine } from "../core/text.js";
-import yaml from "yaml";
 import { z } from "zod";
-import { issueText } from "./findings.js";
+import { parseRecord } from "./findings.js";
 import {
   infraGateSchema,
   infraIncidentSchema,
@@ -56,16 +55,22 @@ export function readInfraRaw(goalDir: string): string {
 export function readInfra(goalDir: string): InfraReport | undefined {
   const file = infraPath(goalDir);
   if (!fs.existsSync(file)) return undefined;
-  let raw: unknown;
+  let text: string;
   try {
-    raw = yaml.parse(fs.readFileSync(file, "utf8"));
+    text = fs.readFileSync(file, "utf8");
   } catch (err) {
     throw new InfraError(`${file}: not valid YAML: ${(err as Error).message}`);
   }
-  const parsed = infraSchema.safeParse(raw ?? {});
-  if (!parsed.success) {
-    const issue = parsed.error.issues[0]!;
-    throw new InfraError(`${file}: ${issueText(issue)}`);
+  const parsed = parseRecord(text, infraSchema, {
+    empty: {},
+    firstIssueOnly: true,
+  });
+  if (!parsed.ok) {
+    throw new InfraError(
+      parsed.kind === "yaml"
+        ? `${file}: not valid YAML: ${parsed.message}`
+        : `${file}: ${parsed.findings.join("; ")}`,
+    );
   }
   return parsed.data;
 }

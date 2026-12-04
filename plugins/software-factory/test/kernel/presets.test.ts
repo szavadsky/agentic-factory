@@ -48,7 +48,9 @@ function presetsPart1() {
       { run },
     );
     const rendered = withBuiltinBase.render("calibration", {});
-    expect(rendered).toContain("What is achieved goes in");
+    expect(rendered).toContain(
+      "A remarkable is anything different from or additive to the plan",
+    );
     expect(rendered).toContain("Record one only for a real limitation");
     expect(rendered.endsWith("\n\nCUSTOM")).toBe(true);
   });

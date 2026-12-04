@@ -1236,3 +1236,81 @@ Landing: DONE journal only (no code delta since i2). Bootstrap route (feature br
 Run: pin 5b0ac102786b, self-parallel.yaml. 48m. Survey-only iteration (M1): 10 analyses finished (4 lib-surveys by layer + overlap audit, source-dupe survey, 2 test surveys, prompt-debloat audit). 0 merges / 0 pending / 0 parks / 1 open debt (duplicate-helpers lint src+scripts only); M2–M5 adoption deferred to surveys. Legs (25 agent turns): go-muse 13 (9 researcher + 3 reviewer + 1 pm), sonnet 7 reviewer, opus 3, @altslow→qwen4-max 1, ember 1 researcher. Zero implementer turns (analysis only).
 
 Landing: journal only (no code delta). Bootstrap route (feature branch → local main → upstream main).
+
+## 2026-12-03 — debloat i3: exit 3 (iteration-limit), landed 28, 0 pending / 4 parks
+
+Run: pin dcb4e958f093, self-parallel.yaml. 8.1h (relaunched post-restart; recovery took over stale lock, closed 8 crash records as infra). Merged 28: all M2 (xml2js→Bun.XML, ajv→zod), all M3 (record-parse, json-lines, local-twins, error-message-2 rescue), all 7 M4 dedup, both runner, 6 of 7 M4 test-time, 7 of 8 M5 prompts. 0 pending / 4 parks (common-error-message invalid outcome, rescued by error-message-2; lint-prompt-paraphrase no-progress ×2; deps-xml2js-bun-xml retired per plan, superseded; test-injectable-timers upscope — green, measured 27s vs ≥40s floor) / 1 cancel / 14 open debt. 5 test-time tasks green-but-under-floor await architect restatement. Legs (126 agent turns): go-muse 63, go-deepseek 39, ember 14, opus 3, deepseek-direct 3, hydrogen 2, sonnet 1, @altslow→qwen4-max 1; opencode-free 0 (latched, reset pending).
+
+Landing: factory/debloat (3ede769a) into factory-v3 clean. Gates: 3384 tests 0 fail (490s), typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: debloat i4 done-check.
+
+## 2026-12-03 — debloat i4: exit 3 (iteration-limit), landed 12, 0 pending / 0 parks
+
+Run: pin 1a86ba1bff73, self-parallel.yaml. 2.9h. Residual round: all 10 architect-ordered tasks merged (timers-land restated ≥25s, frontmatter-lsp-ready, runner-shared-inputs, config-error-pins, saga-holdback-register-pin, dupes-extract-top, merge-short-repeats, sibling-explicit, lint-prompt-repeats) plus 2 dupes-pairs follow-ups (flow, kernel, rest). 3 cancels (error-message retired, xml2js retired, paraphrase retired→replaced). 10 open debt. Legs (38 agent turns): free-tier deepseek 9, sonnet 12, go-muse 6, hydrogen 4, opus 3, go-deepseek 2, ember 1, qwen 1.
+
+Landing: factory/debloat (07faada9) into factory-v3 clean. Gates: 3405 tests 0 fail (472s), typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: debloat i5 done-check.
+
+## 2026-12-03 — debloat i5: exit 3 (iteration-limit), landed 2, 0 pending / 0 parks
+
+Run: pin 97f5a2892975, self-parallel.yaml. 1.5h. Verification round: architect ran the M4 median-of-two protocol on HEAD (fast median 239.3s vs 293 target, orch 594.3 vs 675, state 743.5 vs 936; all 0-fail), accepted the 3 prompt-repeats rewordings with reasoning, collapsed 12 merged bullets, cancelled test-injectable-timers (continuation landed). Merged 2: test-lsp-frame-reader-shared (shared boot-aware LSP reader, last open debt) + kernel-sleep-timers-promises. 6 open debt. Legs (14 agent turns): free-deepseek 3, opus 3, sonnet 3, go-deepseek 2, hydrogen 1, go-muse 1, qwen 1.
+
+Landing: factory/debloat (587f659d) into factory-v3 clean. Gates: 3406 tests 0 fail (451s), typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: debloat i6 goal-met check.
+
+## 2026-12-03 — debloat DONE (goal-met, iteration 6)
+
+Run: pin b3ab84729f48, self-parallel.yaml. 25m. Done-check only (4 agent turns: opus architect + 3 deepseek). Architect verified at head: 55 tasks terminal (42 merged, 10 surveys finished, 4 cancelled/retired), every done-when located in code+tests, M4 medians under target (239.3/594.3/743.5 vs 293/675/936), base gates green. 0 pending / 0 parks / 0 debt. Goal total: i3–i5, 42 merges, 0 parks.
+
+Landing: DONE journal only (no code delta since i5). Bootstrap route (feature branch → local main → upstream main). Next: goal-commit-messages.
+
+## 2026-12-03 — commit-messages i3: exit 3 (iteration-limit), landed 3, 0 pending / 0 parks
+
+Run: pin 597933adbdf3, self-parallel.yaml. 2.4h. All 3 plan tasks merged: task-related-intent-slugs, outcome-change-summary, landing-commit-template. Register-row blocker fixed via operator steer (architect rewrote plan.md:7 into a parseable row). 0 pending / 0 parks / 0 debt. Legs (22 agent turns): go-deepseek 7, sonnet 5, hydrogen 4, opus 3, go-muse 2, qwen 1.
+
+Landing: factory/commit-messages (80e08a36) into factory-v3 clean. Gates: 3432 tests 0 fail (476s), typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: commit-messages i4 done-check.
+
+## 2026-12-03 — commit-messages i4: exit 3 (iteration-limit), landed 2, 0 pending / 0 parks
+
+Run: pin 0e054ab22ae6, self-parallel.yaml. 38m. Architect verified all 6 intent slugs delivered at head; fixed the historic s-task path test itself (steer-routing-test-assertion) + intent-slugs-skip-terminal. 0 pending / 0 parks / 1 debt. Legs (10 agent turns): opus 3, go-deepseek 3, hydrogen/go-muse/sonnet/qwen 1.
+
+Landing: factory/commit-messages (9ee594c8) into factory-v3 clean. Gates: 3434 tests 0 fail (486s), typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: commit-messages i5 goal-met check.
+
+## 2026-12-03 — commit-messages DONE (goal-met, iteration 5)
+
+Run: pin 1d6abd397fd6, self-parallel.yaml. 16m. Done-check only (4 agent turns: opus architect + 3 go-deepseek). Architect verified at head: all 5 tasks merged (3 plan + s-task test fix + skip-terminal), every done-when located in code+tests, base gates green. 0 pending / 0 parks / 1 debt (plan-text staleness note). Goal total: i3–i4, 5 merges, 0 parks.
+
+Landing: DONE journal only (no code delta since i4). Bootstrap route (feature branch → local main → upstream main). Next: goal-multi-repobugreport.
+
+## 2026-12-03 — multi-repobugreport DONE (goal-met, iteration 1)
+
+Run: pin 10894e964dbf, self-parallel.yaml. 4m. Architect verified the reported bug is already fixed: syncTaskRepos (mr-sibling-sync, 42d3bb7c) merges each repo's own goal head into its task worktree via flow-sync syncTaskBranch for all three callers; covered by multirepo-sibling-sync.test.ts (operator re-ran: 2/0 green). The report's pinned 0ca7f7d3 predates the fix; 67a5f1d9 already contains it. 1 architect turn, 0 merges, 0/0/0.
+
+Landing: DONE journal only (no code delta). Bootstrap route (feature branch → local main → upstream main). Next: goal-antizombie.
+
+## 2026-12-03 — antizombie i1: exit 3 (iteration-limit), landed 6, 0 pending / 0 parks — LANDED RED (3 fail)
+
+Run: pin 415aff995ad8, self-parallel.yaml. 2.6h. All 6 merged: child-priority, incident-report, host-test-slots, seam-reap-rule, launch-ledger-reap, turn-seam-reap. 0 pending / 0 parks / 1 debt (double settle grace). Legs (32 agent turns): go-deepseek 9, go-muse 7, sonnet 6, ember 4, opus 3, hydrogen 2, qwen 1.
+
+Landing: factory/antizombie (a83a18bc) into factory-v3. Gates RED: 3474 tests, 3 fail (504s); typecheck + lint clean. Failures: os.test.ts lowerPriority (load flake, green in isolation); agent-timeout-usage.test.ts 2 wall-bound timeouts — merge-caused (5/5 on baseline worktree, 3/5 landed; consistent with new settle/reap latency + debt 00083#2 double grace). Bootstrap route as usual; i2 gets the failures as first input per repair ladder. Next: antizombie i2.
+
+## 2026-12-03 — antizombie i2: exit 3 (iteration-limit), landed 5, 0 pending / 0 parks — GREEN
+
+Run: pin 3c4f82c72f0b, self-parallel.yaml. 2.2h. All 5 repair tasks merged: priority-test-relative, seam-env-identity, raw-run-admission, incident-bound-note, timeout-grace-single (double-grace fix). 0 pending / 0 parks / 2 debt (abort-ignoring-child test coverage decision ×2). Legs (25 agent turns): sonnet 8, go-deepseek 6, opus/ember 3, hydrogen/go-muse 2, qwen 1.
+
+Landing: factory/antizombie (b5e9e800) into factory-v3 clean. Gates GREEN: 3496 tests 0 fail (528s) — i1 red cleared. Typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: antizombie i3 done-check.
+
+## 2026-12-03 — antizombie DONE (goal-met, iteration 3)
+
+Run: pin 6da9e6f1b414, self-parallel.yaml. 28m. Done-check only (4 agent turns: opus architect + 3 go-deepseek). Architect verified at head: all 11 tasks merged (6 plan + 5 repairs), every done-when located in code+tests, base gates green. 0 pending / 0 parks / 0 debt. Goal total: i1–i2, 11 merges, 0 parks.
+
+Landing: DONE journal only (no code delta since i2). Bootstrap route (feature branch → local main → upstream main). Next: goal-bug-reports.
+
+## 2026-12-03 — bug-reports i1: exit 3 (iteration-limit), landed 6, 0 pending / 0 parks — GREEN
+
+Run: pin 369eb7dbf7f1, self-parallel.yaml. 1.3h. All 6 merged: proxy-env-default, multirepo-steward-merge, reviewer-last-call-weighting, multirepo-turn-commit, tester-multirepo-tree, containment-ignore-config (merge conflict auto-resolved). 0 pending / 0 parks / 4 debt (tester-scratch sweep leak ×2, dirty-sibling skip, infra-types relocation note). Legs (28 agent turns): go-deepseek 9, go-muse 6, sonnet 5, opus/ember 3, hydrogen/qwen 1.
+
+Landing: factory/bug-reports (1be87638) into factory-v3 clean. Gates GREEN: 3521 tests 0 fail (537s). Typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: bug-reports i2 done-check.
+
+## 2026-12-04 — bug-reports i2: exit 3 (iteration-limit), landed 2, 0 pending / 0 parks — GREEN
+
+Run: pin 734f9023ffc2, self-parallel.yaml. 43m. Both architect-ordered gap fixes merged: steward-dirty-sibling-cause, tester-scratch-sweep-multirepo. 0 pending / 0 parks / 0 debt. Legs (14 agent turns): go-deepseek 5, opus/sonnet 3, hydrogen/go-muse/qwen 1.
+
+Landing: factory/bug-reports (134f29d1) into factory-v3 clean. Gates GREEN: 3524 tests 0 fail (588s). Typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: bug-reports i3 goal-met check.

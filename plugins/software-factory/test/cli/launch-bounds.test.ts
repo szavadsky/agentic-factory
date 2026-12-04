@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
@@ -21,19 +21,54 @@ function outcome(value: Record<string, unknown>) {
   return { status: "done", summary: "ok", concerns: [], forward: [], ...value };
 }
 
-function makeCliRepo(
-  extraLimits = "",
-  extraRun = "",
-  architectSubscription = false,
-): {
-  repo: TmpRepo;
-  goalDir: string;
-} {
-  const repo = createTmpRepo();
-  const base = path.basename(repo.dir);
-  const architectAlias = architectSubscription
+function boundsRunYaml(
+  base: string,
+  opts: {
+    extraLimits?: string;
+    extraRun?: string;
+    architectSubscription?: boolean;
+  } = {},
+): string {
+  const architectAlias = opts.architectSubscription
     ? "  architect: { harness: fake, model: fake-architect, subscription: pool }"
     : "  architect: { harness: fake, model: fake-architect }";
+  return [
+    "aliases:",
+    architectAlias,
+    "  pm: { harness: fake, model: fake-pm }",
+    "  digest: { harness: fake, model: fake-digest }",
+    "  implementer: { harness: fake, model: fake-impl, subscription: pool }",
+    "  implementer-b: { harness: fake, model: fake-impl-b }",
+    "  researcher: { harness: fake, model: fake-research }",
+    "  reviewer: { harness: fake, model: fake-review }",
+    "  qa: { harness: fake, model: fake-qa }",
+    "  steward: { harness: fake, model: fake-steward }",
+    "  plan-checker: { harness: fake, model: fake-check }",
+    "  intent: { harness: fake, model: fake-intent }",
+    "  plan-reviewer: { harness: fake, model: fake-plan-review }",
+    "  pack-preparer: { harness: fake, model: fake-pack-prep }",
+    "semaphores:",
+    "  - { name: overall, max: 1 }",
+    "  - { name: pool, max: 1 }",
+    "limits:",
+    "  overallSemaphore: overall",
+    ...(opts.extraLimits ? [opts.extraLimits] : []),
+    `worktreeRoot: ../${base}-wt`,
+    `sessions: { dir: ../${base}-sessions, keepRuns: 1, retention: short }`,
+    ...(opts.extraRun ? [opts.extraRun] : []),
+    "",
+  ].join("\n");
+}
+
+// One repo for every launch below; each `it` launches into its own goal. The
+// shared config is the union the launches need: iterations 5 and rounds 3 so
+// the override case still proves its CLI flags win, and a subscription
+// architect so the subscription-use case trips on it.
+let repo: TmpRepo;
+
+beforeAll(() => {
+  repo = createTmpRepo();
+  const base = path.basename(repo.dir);
   repo.writeFile(
     ".factory/repo.yaml",
     yaml.stringify({
@@ -44,40 +79,24 @@ function makeCliRepo(
   );
   repo.writeFile(
     ".factory/run.yaml",
-    [
-      "aliases:",
-      architectAlias,
-      "  pm: { harness: fake, model: fake-pm }",
-      "  digest: { harness: fake, model: fake-digest }",
-      "  implementer: { harness: fake, model: fake-impl, subscription: pool }",
-      "  implementer-b: { harness: fake, model: fake-impl-b }",
-      "  researcher: { harness: fake, model: fake-research }",
-      "  reviewer: { harness: fake, model: fake-review }",
-      "  qa: { harness: fake, model: fake-qa }",
-      "  steward: { harness: fake, model: fake-steward }",
-      "  plan-checker: { harness: fake, model: fake-check }",
-      "  intent: { harness: fake, model: fake-intent }",
-      "  plan-reviewer: { harness: fake, model: fake-plan-review }",
-      "  pack-preparer: { harness: fake, model: fake-pack-prep }",
-      "semaphores:",
-      "  - { name: overall, max: 1 }",
-      "  - { name: pool, max: 1 }",
-      "limits:",
-      "  overallSemaphore: overall",
-      ...(extraLimits ? [extraLimits] : []),
-      `worktreeRoot: ../${base}-wt`,
-      `sessions: { dir: ../${base}-sessions, keepRuns: 1, retention: short }`,
-      ...(extraRun ? [extraRun] : []),
-      "",
-    ].join("\n"),
+    boundsRunYaml(base, {
+      extraLimits: "  iterations: 5\n  planCheckRounds: 3",
+      architectSubscription: true,
+    }),
   );
   repo.commit("factory config");
+});
 
-  const goalDir = path.join(repo.dir, ".factory/artifacts", "demo");
+afterAll(() => {
+  repo.cleanup();
+});
+
+function makeGoal(name: string): string {
+  const goalDir = path.join(repo.dir, ".factory/artifacts", name);
   fs.mkdirSync(path.join(goalDir, "tasks"), { recursive: true });
   fs.writeFileSync(path.join(goalDir, "intent.md"), "# Goal\n\nBounds.\n");
   fs.writeFileSync(path.join(goalDir, "class.yaml"), "class: bigger\n");
-  return { repo, goalDir };
+  return goalDir;
 }
 
 async function runCli(
@@ -194,16 +213,27 @@ describe("CLI launch bounds parsing and config defaults", () => {
   });
 
   it("uses run-config defaults and lets CLI options override them", () => {
-    const { repo, goalDir } = makeCliRepo(
-      [
-        "  iterations: 4",
-        "  planCheckRounds: 5",
-        "  wallMinutes: 30",
-        "  usd: 12",
-        "  subscriptionUse: 9",
-        "  infraRetrySeconds: 2",
-      ].join("\n"),
-      ["onInfra: wait-and-retry", "stopFile: .factory/custom-stop"].join("\n"),
+    // The custom run config this pins is swapped in over the shared repo's
+    // and restored, so the case keeps its assertions without its own repo.
+    const goalDir = makeGoal("bounds-config");
+    const runYamlPath = path.join(repo.dir, ".factory/run.yaml");
+    const sharedRunYaml = fs.readFileSync(runYamlPath, "utf8");
+    repo.writeFile(
+      ".factory/run.yaml",
+      boundsRunYaml(path.basename(repo.dir), {
+        extraLimits: [
+          "  iterations: 4",
+          "  planCheckRounds: 5",
+          "  wallMinutes: 30",
+          "  usd: 12",
+          "  subscriptionUse: 9",
+          "  infraRetrySeconds: 2",
+        ].join("\n"),
+        extraRun: [
+          "onInfra: wait-and-retry",
+          "stopFile: .factory/custom-stop",
+        ].join("\n"),
+      }),
     );
     try {
       const fromConfig = loadConfigs(repo.dir);
@@ -240,53 +270,18 @@ describe("CLI launch bounds parsing and config defaults", () => {
         subscriptionUse: 4,
       });
     } finally {
-      repo.cleanup();
+      repo.writeFile(".factory/run.yaml", sharedRunYaml);
     }
   });
 });
 
 describe("CLI launch bounds end-to-end", () => {
-  it("enforces --iterations override over run config", async () => {
-    const { repo, goalDir } = makeCliRepo("  iterations: 5");
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      harness.script(
-        (req, ctx) => {
-          fs.writeFileSync(path.join(goalDir, "plan.md"), "# Plan\n\nEmpty.\n");
-          ctx.writeOutcome(outcome({ summary: "plan", decision: "continue" }));
-          return fakeTurnResult(req);
-        },
-        {
-          when: (req) => fakeTurnIdentity(req).step === "architect",
-          fallback: true,
-        },
-      );
-      harness.script(
-        (req, ctx) => {
-          ctx.writeOutcome(outcome({ summary: "no tasks" }));
-          return fakeTurnResult(req);
-        },
-        { when: (req) => fakeTurnIdentity(req).step === "pm", fallback: true },
-      );
-      scriptKernelRoleFallbacks(harness);
-
-      const res = await runCli(
-        ["run", "--repo", repo.dir, "--goal", "demo", "--iterations", "2"],
-        harness,
-        repo.dir,
-      );
-      expect(res.code).toBe(3);
-      expect(res.out).toContain("2 iteration(s), stop=iteration-limit");
-    } finally {
-      repo.cleanup();
-    }
-  }, 60_000);
-
-  it("enforces --plan-check-rounds override over run config", async () => {
-    const { repo, goalDir } = makeCliRepo(
-      "  iterations: 2\n  planCheckRounds: 3",
-    );
-    try {
+  it("enforces --iterations and --plan-check-rounds overrides over run config", async () => {
+    // Shared launch: "enforces --iterations override over run config" (the
+    // code-3 + "2 iteration(s), stop=iteration-limit" lines proving the 5->2
+    // override) rides this launch; the rounds assertions below prove 3->1.
+    const goalDir = makeGoal("bounds-rounds");
+    {
       fs.writeFileSync(path.join(goalDir, "plan.md"), "# Plan\n\n## ghost\n");
       fs.writeFileSync(
         path.join(goalDir, "tasks", "blocked.md"),
@@ -352,7 +347,9 @@ describe("CLI launch bounds end-to-end", () => {
           "--repo",
           repo.dir,
           "--goal",
-          "demo",
+          "bounds-rounds",
+          "--iterations",
+          "2",
           "--plan-check-rounds",
           "1",
         ],
@@ -369,14 +366,12 @@ describe("CLI launch bounds end-to-end", () => {
         (call) => fakeTurnIdentity(call).step === "architect",
       );
       expect(architects).toHaveLength(2);
-    } finally {
-      repo.cleanup();
     }
   }, 60_000);
 
   it("enforces --wall-minutes across iterations, tripping only when the launch total crosses", async () => {
-    const { repo, goalDir } = makeCliRepo("  iterations: 2");
-    try {
+    const goalDir = makeGoal("bounds-wall");
+    {
       const clock = { at: Date.now() };
       const harness = continueArchitectHarness(goalDir, {
         onArchitect: () => {
@@ -384,7 +379,17 @@ describe("CLI launch bounds end-to-end", () => {
         },
       });
       const res = await runCli(
-        ["run", "--repo", repo.dir, "--goal", "demo", "--wall-minutes", "1"],
+        [
+          "run",
+          "--repo",
+          repo.dir,
+          "--goal",
+          "bounds-wall",
+          "--iterations",
+          "2",
+          "--wall-minutes",
+          "1",
+        ],
         harness,
         repo.dir,
         () => clock.at,
@@ -397,19 +402,27 @@ describe("CLI launch bounds end-to-end", () => {
           (call) => fakeTurnIdentity(call).step === "architect",
         ),
       ).toHaveLength(2);
-    } finally {
-      repo.cleanup();
     }
   }, 60_000);
 
   it("enforces --usd across iterations, tripping only when the launch total crosses", async () => {
-    const { repo, goalDir } = makeCliRepo("  iterations: 2");
-    try {
+    const goalDir = makeGoal("bounds-usd");
+    {
       const harness = continueArchitectHarness(goalDir, {
         architectCostUsd: 0.75,
       });
       const res = await runCli(
-        ["run", "--repo", repo.dir, "--goal", "demo", "--usd", "1"],
+        [
+          "run",
+          "--repo",
+          repo.dir,
+          "--goal",
+          "bounds-usd",
+          "--iterations",
+          "2",
+          "--usd",
+          "1",
+        ],
         harness,
         repo.dir,
       );
@@ -421,14 +434,14 @@ describe("CLI launch bounds end-to-end", () => {
           (call) => fakeTurnIdentity(call).step === "architect",
         ),
       ).toHaveLength(2);
-    } finally {
-      repo.cleanup();
     }
   }, 60_000);
 
   it("enforces --subscription-use across iterations, tripping only when the launch total crosses", async () => {
-    const { repo, goalDir } = makeCliRepo("  iterations: 2", "", true);
-    try {
+    // The architect subscription this trips on comes from the shared
+    // repo's run config; the launch below is otherwise unchanged.
+    const goalDir = makeGoal("bounds-sub");
+    {
       const harness = continueArchitectHarness(goalDir);
       const res = await runCli(
         [
@@ -436,7 +449,9 @@ describe("CLI launch bounds end-to-end", () => {
           "--repo",
           repo.dir,
           "--goal",
-          "demo",
+          "bounds-sub",
+          "--iterations",
+          "2",
           "--subscription-use",
           "2",
         ],
@@ -451,8 +466,6 @@ describe("CLI launch bounds end-to-end", () => {
           (call) => fakeTurnIdentity(call).step === "architect",
         ),
       ).toHaveLength(2);
-    } finally {
-      repo.cleanup();
     }
   }, 60_000);
 });

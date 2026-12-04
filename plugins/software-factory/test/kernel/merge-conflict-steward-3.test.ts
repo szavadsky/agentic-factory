@@ -1,11 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import {
-  FakeHarness,
-  type FakeTurnHandler,
-  fakeTurnResult,
-} from "../../src/harness/fake/index.js";
+import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { forwardedConcerns } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
@@ -14,6 +10,13 @@ import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { implementerTurn } from "./e2e-helpers.js";
 import { task } from "./helpers.js";
+import { approver } from "./saga-helpers.js";
+import {
+  landIntegrationChange,
+  scriptConflict,
+  scriptResolveLeavesConflict,
+  stewardAliases,
+} from "./merge-conflict-steward-helpers.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
@@ -27,79 +30,18 @@ import {
 } from "./s2-helpers.js";
 import { noBound } from "../helpers/consult-bound.js";
 
-function scriptConflict(harness: FakeHarness): void {
-  harness.script((req, ctx) => {
-    fs.writeFileSync(path.join(req.cwd!, "conflict.txt"), "task\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "task side" }));
-    return fakeTurnResult(req);
-  });
-  harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
-    return fakeTurnResult(req);
-  });
-}
-
-/**
- * Another task's merge lands on the integration branch before this task starts,
- * so the task branch's squash has a conflicting file when the queue reaches it.
- */
-function landIntegrationChange(repo: TmpRepo, checkout: string): void {
-  fs.writeFileSync(
-    path.join(checkout, "conflict.txt"),
-    "integration\n",
-    "utf8",
-  );
-  repo.git(["add", "conflict.txt"], { cwd: checkout });
-  repo.git(["commit", "-m", "concurrent integration change"], {
-    cwd: checkout,
-  });
-}
-
-/**
- * A resolve turn that reports done but leaves the conflict markers in place.
- * The flow parks the branch with the conflict and the wave-end steward owns it:
- * the fallback for a resolution the in-flow turn could not settle.
- */
-function scriptResolveLeavesConflict(harness: FakeHarness): void {
-  harness.script(
-    (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "resolve left the conflict" }));
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ step: "resolve" }), fallback: true },
-  );
-}
-
-const stewardAliases = {
-  architect: { harness: "fake", model: "fake-architect" },
-  pm: { harness: "fake", model: "fake-pm" },
-  implementer: { harness: "fake", model: "fake-impl" },
-  reviewer: { harness: "fake", model: "fake-review" },
-  steward: { harness: "fake", model: "fake-steward" },
-  "plan-checker": { harness: "fake", model: "fake-check" },
-  intent: { harness: "fake", model: "fake-intent" },
-  "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
-  "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
-};
-
-/** A review turn that approves whatever it reads. */
-const approveTurn: FakeTurnHandler = (req, ctx) => {
-  ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
-  return fakeTurnResult(req);
-};
-
 /** Alpha merges clean; beta conflicts with work that landed while it waited. */
 function scriptAlphaAndBeta(harness: FakeHarness): void {
   harness.script(implementerTurn("alpha.txt"), {
     when: whenTurn({ slug: "alpha", step: "implement" }),
   });
-  harness.script(approveTurn, {
+  harness.script(approver("approved"), {
     when: whenTurn({ slug: "alpha", step: "review" }),
   });
   harness.script(implementerTurn("conflict.txt"), {
     when: whenTurn({ slug: "beta", step: "implement" }),
   });
-  harness.script(approveTurn, {
+  harness.script(approver("approved"), {
     when: whenTurn({ slug: "beta", step: "review" }),
   });
 }
@@ -121,7 +63,7 @@ function scriptStewardAndGamma(harness: FakeHarness): void {
   harness.script(implementerTurn("gamma.txt"), {
     when: whenTurn({ slug: "gamma", step: "implement" }),
   });
-  harness.script(approveTurn, {
+  harness.script(approver("approved"), {
     when: whenTurn({ slug: "gamma", step: "review" }),
   });
 }
@@ -298,11 +240,19 @@ function scriptGatedStewardResolve(harness: FakeHarness): void {
   scriptStallLeave(harness, ["task"]);
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "conflict.txt"), "fixed\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "continuation fix" }));
+    ctx.writeOutcome(
+      outcome({ summary: "continuation fix", changeSummary: "fix conflict" }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "approved",
+        verdict: "approve",
+        changeSummary: "fix conflict",
+      }),
+    );
     return fakeTurnResult(req);
   });
 }

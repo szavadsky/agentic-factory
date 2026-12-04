@@ -3,7 +3,6 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { createRealHarnesses } from "../../src/cli/harnesses.js";
-import type { SandboxCommand } from "../../src/core/sandbox.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
@@ -19,8 +18,7 @@ import {
   outcome,
   stateOf,
 } from "../kernel/e2e-helpers.js";
-
-const BWRAP = Bun.which("bwrap");
+import { BWRAP, bwrapBase, recordingWrapper } from "./sandbox-helpers.js";
 
 const CUSTOM_TYPE_PROCESS = [
   "flows:",
@@ -54,37 +52,6 @@ const CUSTOM_TASK = [
   "Done when: feat.txt exists.",
   "",
 ].join("\n");
-
-function bwrapBase(extraArgs: readonly string[] = []): SandboxCommand {
-  if (!BWRAP) throw new Error("bwrap is not installed");
-  return {
-    binary: BWRAP,
-    args: [
-      "--ro-bind",
-      "/",
-      "/",
-      "--dev",
-      "/dev",
-      "--proc",
-      "/proc",
-      "--unshare-all",
-      "--share-net",
-      "--die-with-parent",
-      ...extraArgs,
-    ],
-  };
-}
-
-function recordingWrapper(dir: string, log: string): string {
-  if (!BWRAP) throw new Error("bwrap is not installed");
-  const file = path.join(dir, "factory-sandbox");
-  fs.writeFileSync(
-    file,
-    `#!/bin/sh\nprintf '%s\\n' "$*" >> ${JSON.stringify(log)}\nexec ${JSON.stringify(BWRAP)} "$@"\n`,
-    { mode: 0o755 },
-  );
-  return file;
-}
 
 /** Fake omp binary that honors --cwd and writes feat.txt + outcome.yaml inside the turn. */
 function fakeOmpForGoal(
@@ -174,7 +141,10 @@ process.stdin.on("data", (chunk) => {
         fs.writeFileSync(path.join(cwd, "feat.txt"), "feat\\n", "utf8");
         fs.writeFileSync(path.join(cwd, "sandbox-marker.txt"), process.env.FACTORY_SANDBOX_MARKER || "unwrapped");
         if (outcomePath) {
-          fs.writeFileSync(outcomePath, "status: done\\nsummary: feat implemented\\nconcerns: []\\nforward: []\\n");
+          fs.writeFileSync(
+            outcomePath,
+            "status: done\\nsummary: feat implemented\\nchangeSummary: feat implemented\\nconcerns: []\\nforward: []\\n",
+          );
         }
       }
       process.stdout.write(JSON.stringify({ type: "message_end", message: { role: "assistant", stopReason: "stop", usage: { input: 10, output: 5 }, content: [{ type: "text", text: "ok" }] } }) + "\\n");
@@ -391,7 +361,12 @@ describe("sandboxed run leaves git and gates unwrapped", () => {
       });
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "feat.txt"), "feat\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "feat implemented" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "feat implemented",
+            changeSummary: "feat implemented",
+          }),
+        );
         return fakeTurnResult(req);
       });
       await expectLaunch(0, goal.repo, harness, 3);

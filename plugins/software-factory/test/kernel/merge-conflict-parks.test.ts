@@ -15,6 +15,7 @@ import type { KernelRuntime } from "../../src/kernel/types.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { cause, task } from "./helpers.js";
+import { landIntegrationChange } from "./merge-conflict-steward-helpers.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
@@ -78,19 +79,6 @@ function gatedRepo(
   });
 }
 
-/** Another task's merge lands on the integration head before this task starts. */
-function landIntegrationChange(repo: TmpRepo, checkout: string): void {
-  fs.writeFileSync(
-    path.join(checkout, "conflict.txt"),
-    "integration\n",
-    "utf8",
-  );
-  repo.git(["add", "conflict.txt"], { cwd: checkout });
-  repo.git(["commit", "-m", "concurrent integration change"], {
-    cwd: checkout,
-  });
-}
-
 function scriptImplement(
   harness: FakeHarness,
   slug: string,
@@ -100,14 +88,25 @@ function scriptImplement(
   harness.script(
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, file), `${text}\n`, "utf8");
-      ctx.writeOutcome(outcome({ summary: `${slug} implemented` }));
+      ctx.writeOutcome(
+        outcome({
+          summary: `${slug} implemented`,
+          changeSummary: `add ${file}`,
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug, step: "implement" }) },
   );
   harness.script(
     (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "approved",
+          verdict: "approve",
+          changeSummary: `add ${file}`,
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug, step: "review" }) },

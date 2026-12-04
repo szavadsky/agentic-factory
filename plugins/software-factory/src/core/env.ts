@@ -11,6 +11,7 @@
 
 import os from "node:os";
 import path from "node:path";
+import { SEAM_ENV, seamMarker } from "./seam-marker.js";
 import type { ChildEnvOptions } from "./types.js";
 
 export type { ChildEnvOptions } from "./types.js";
@@ -44,6 +45,22 @@ const BASE_ENV_NAMES: readonly string[] = [
   "XDG_DATA_HOME",
   "XDG_CACHE_HOME",
   "XDG_STATE_HOME",
+  // Set only inside a test run holding a host test slot; children spawned via
+  // runProcess/runGates inside tests keep it so nested runners skip admission
+  // instead of queueing behind their parent. Unset outside tests.
+  "FACTORY_TEST_SLOT_HELD",
+  // Network proxy and TLS trust roots, so spawned turns reach the network behind an enterprise proxy.
+  "HTTP_PROXY",
+  "HTTPS_PROXY",
+  "NO_PROXY",
+  "ALL_PROXY",
+  "http_proxy",
+  "https_proxy",
+  "no_proxy",
+  "all_proxy",
+  "NODE_EXTRA_CA_CERTS",
+  "SSL_CERT_FILE",
+  "SSL_CERT_DIR",
 ];
 
 /** Localized message settings (LC_ALL, LC_CTYPE, ...) carry no secret. */
@@ -64,7 +81,11 @@ export function childEnv(
       env[name] = value;
     }
   }
-  return { ...env, ...options.set };
+  const merged = { ...env, ...options.set };
+  if (options.seam !== undefined) {
+    merged[SEAM_ENV] = seamMarker(options.seam);
+  }
+  return merged;
 }
 
 /**

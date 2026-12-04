@@ -1,6 +1,7 @@
 /** The Linux driver: the process table is the `/proc` filesystem. */
 
-import { pathApi, signalApi } from "./shared.js";
+import { SEAM_ENV } from "../seam-marker.js";
+import { pathApi, priorityApi, signalApi } from "./shared.js";
 import type { Os, OsPrimitives, OsProcess } from "./types.js";
 
 /** The kernel marks a working directory that no longer exists this way. */
@@ -15,6 +16,13 @@ function statFields(stat: string): { ppid: number; pgid: number } | undefined {
   return { ppid, pgid };
 }
 
+/** Field 22 of `stat`: start time in clock ticks since boot. */
+function statStartTime(stat: string): string | undefined {
+  const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
+  const start = fields[19];
+  return start !== undefined && /^\d+$/.test(start) ? start : undefined;
+}
+
 /** A process's working directory, without the kernel's deleted marker. */
 function processCwd(primitives: OsPrimitives, pid: number): string | undefined {
   try {
@@ -22,6 +30,23 @@ function processCwd(primitives: OsPrimitives, pid: number): string | undefined {
     return link.endsWith(DELETED_SUFFIX)
       ? link.slice(0, -DELETED_SUFFIX.length)
       : link;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The seam marker in a process's environment; same-user only. */
+function processSeam(
+  primitives: OsPrimitives,
+  pid: number,
+): string | undefined {
+  try {
+    const prefix = `${SEAM_ENV}=`;
+    const entry = primitives
+      .readText(`/proc/${pid}/environ`)
+      .split("\0")
+      .find((item) => item.startsWith(prefix));
+    return entry === undefined ? undefined : entry.slice(prefix.length);
   } catch {
     return undefined;
   }
@@ -50,6 +75,8 @@ function linuxProcessTable(primitives: OsPrimitives): OsProcess[] {
     const process: OsProcess = { pid, ppid: fields.ppid, pgid: fields.pgid };
     const cwd = processCwd(primitives, pid);
     if (cwd !== undefined) process.cwd = cwd;
+    const seam = processSeam(primitives, pid);
+    if (seam !== undefined) process.seam = seam;
     processes.push(process);
   }
   return processes;
@@ -59,7 +86,15 @@ function linuxProcessTable(primitives: OsPrimitives): OsProcess[] {
 export function linuxOs(primitives: OsPrimitives): Os {
   return {
     processes: () => linuxProcessTable(primitives),
+    processStartTime: (pid) => {
+      try {
+        return statStartTime(primitives.readText(`/proc/${pid}/stat`));
+      } catch {
+        return undefined;
+      }
+    },
     ...signalApi(primitives),
+    ...priorityApi(primitives),
     ...pathApi(),
     shell: (command) => ({ executable: "bash", args: ["-c", command] }),
   };

@@ -338,7 +338,9 @@ function pmTurn(taskDir: string): FakeTurnHandler {
 function implementTurn(): FakeTurnHandler {
   return (req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n");
-    ctx.writeOutcome(outcome({ summary: "alpha added" }));
+    ctx.writeOutcome(
+      outcome({ summary: "alpha added", changeSummary: "alpha added" }),
+    );
     return fakeTurnResult(req);
   };
 }
@@ -346,7 +348,11 @@ function implementTurn(): FakeTurnHandler {
 function reviewTurn(): FakeTurnHandler {
   return (req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "alpha is correct", verdict: "approve" }),
+      outcome({
+        summary: "alpha is correct",
+        verdict: "approve",
+        changeSummary: "alpha is correct",
+      }),
     );
     return fakeTurnResult(req);
   };

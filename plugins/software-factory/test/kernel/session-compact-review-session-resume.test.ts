@@ -65,20 +65,30 @@ function crossHarnessFlow(otherModel: string) {
 function scriptCrossHarness(fake: FakeHarness, other: FakeHarness): void {
   fake.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "v1" }));
+    ctx.writeOutcome(outcome({ summary: "v1", changeSummary: "add task.txt" }));
     return fakeTurnResult(req);
   });
   fake.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "needs a fix", verdict: "changes" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "needs a fix",
+        verdict: "changes",
+        changeSummary: "request v2",
+      }),
+    );
     return fakeTurnResult(req);
   });
   other.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v2\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "v2" }));
+    ctx.writeOutcome(
+      outcome({ summary: "v2", changeSummary: "update task.txt" }),
+    );
     return fakeTurnResult(req);
   });
   fake.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({ summary: "approved", verdict: "approve", changeSummary: "v2" }),
+    );
     return fakeTurnResult(req);
   });
 }

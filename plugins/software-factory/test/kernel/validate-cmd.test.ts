@@ -7,6 +7,7 @@ import { packageRoot } from "../../src/kernel/config.js";
 import {
   loadPromptLibrary,
   loadPrompts,
+  shellQuote,
   validateCmd,
 } from "../../src/kernel/prompts.js";
 import type { ProcessConfig } from "../../src/kernel/types.js";
@@ -181,24 +182,19 @@ async function checksDebtClosedIdAgainstRecordPart2(
   expect(own.err).toContain("unknown debt id");
 }
 
-function expectedShellToken(word: string): string {
-  if (/^[A-Za-z0-9_@%+=:,./-]+$/.test(word)) return word;
-  return `"${word.replace(/([\\"$`!])/g, "\\$1")}"`;
-}
-
 function validateCmdPart1() {
   it("resolves to the running build's bin/factory.ts, absolute", () => {
     const bin = path.join(packageRoot, "bin", "factory.ts");
     expect(fs.existsSync(bin)).toBe(true);
     expect(validateCmd()).toBe(
-      `${expectedShellToken(process.execPath)} ${bin} validate`,
+      `${shellQuote(process.execPath)} ${bin} validate`,
     );
     expect(path.isAbsolute(bin)).toBe(true);
   });
 
   it("quotes a build path or runtime path with spaces", () => {
     expect(validateCmd("/tmp/with space/bin/factory.ts")).toBe(
-      `${expectedShellToken(process.execPath)} "/tmp/with space/bin/factory.ts" validate`,
+      `${shellQuote(process.execPath)} "/tmp/with space/bin/factory.ts" validate`,
     );
     expect(
       validateCmd("/tmp/with space/bin/factory.ts", "/tmp/my bun/bun"),
@@ -302,7 +298,10 @@ function validateCmdPart4() {
       expect(missing.code).not.toBe(0);
       expect(missing.err).toContain("verdict is required");
 
-      fs.writeFileSync(outcome, `${VALID_OUTCOME}verdict: approve\n`);
+      fs.writeFileSync(
+        outcome,
+        `${VALID_OUTCOME}verdict: approve\nchangeSummary: approved change\n`,
+      );
       const valid = await run();
       expect(valid.code).toBe(0);
       expect(valid.out).toContain("valid");

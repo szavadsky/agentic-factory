@@ -54,11 +54,13 @@ async function parksBSequenceOnlyHistoryPart1(
   const implement =
     (content: string, label: string) => (req: any, ctx: any) => {
       fs.writeFileSync(path.join(req.cwd!, "task.txt"), `${content}\n`, "utf8");
-      ctx.writeOutcome(outcome({ summary: label }));
+      ctx.writeOutcome(outcome({ summary: label, changeSummary: label }));
       return fakeTurnResult(req);
     };
   const changes = (label: string) => (req: any, ctx: any) => {
-    ctx.writeOutcome(outcome({ summary: label, verdict: "changes" }));
+    ctx.writeOutcome(
+      outcome({ summary: label, verdict: "changes", changeSummary: label }),
+    );
     return fakeTurnResult(req);
   };
   harness.script(implement("A", "attempt A"));

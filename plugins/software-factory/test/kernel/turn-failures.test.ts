@@ -47,13 +47,21 @@ async function deliversKeptOutcomeOnInfraStop(
   const harness = new FakeHarness({ id: "fake" });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "a.txt"), "a\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "a implemented" }));
+    ctx.writeOutcome(
+      outcome({ summary: "a implemented", changeSummary: "add a.txt" }),
+    );
     return fakeTurnResult(req, {
       stop: { kind: "infra", cause: "timeout", details: "idle 30m" },
     });
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "a approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "a approved",
+        verdict: "approve",
+        changeSummary: "add a.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
   const runtime = await makeRuntime(repo, goal, { fake: harness });
@@ -122,12 +130,18 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart2(): void {
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "a.txt"), "a\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "a implemented" }));
+        ctx.writeOutcome(
+          outcome({ summary: "a implemented", changeSummary: "add a.txt" }),
+        );
         return fakeTurnResult(req, { stop: { kind: "cancelled" } });
       });
       harness.script((req, ctx) => {
         ctx.writeOutcome(
-          outcome({ summary: "a approved", verdict: "approve" }),
+          outcome({
+            summary: "a approved",
+            verdict: "approve",
+            changeSummary: "add a.txt",
+          }),
         );
         return fakeTurnResult(req);
       });
@@ -174,12 +188,16 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart3(): void {
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "a.txt"), "a\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "a implemented" }));
+        ctx.writeOutcome(
+          outcome({ summary: "a implemented", changeSummary: "add a.txt" }),
+        );
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
         // The retry commits nothing: the red stays the task's own.
-        ctx.writeOutcome(outcome({ summary: "nothing to fix" }));
+        ctx.writeOutcome(
+          outcome({ summary: "nothing to fix", changeSummary: "no change" }),
+        );
         return fakeTurnResult(req);
       });
       scriptStallLeave(harness, ["a"]);
@@ -218,7 +236,9 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart4(): void {
       harness.script(
         (req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "a.txt"), "a\n", "utf8");
-          ctx.writeOutcome(outcome({ summary: "a implemented" }));
+          ctx.writeOutcome(
+            outcome({ summary: "a implemented", changeSummary: "add a.txt" }),
+          );
           return fakeTurnResult(req);
         },
         { when: whenTurn({ step: "implement" }) },
@@ -354,7 +374,8 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart7(): void {
 
 function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart8(): void {
   it("times out without committing the orphan's writes and resets the tree", async () => {
-    // 30ms bound; the orphan writes before it, sleeps past it, then writes again.
+    // 30ms bound; the orphan writes before it, sleeps past it, and the
+    // abort ends it before its late write.
     const { repo, goal } = setupFlowRepo({
       limits: { turnMinutes: 0.0005 },
     });
@@ -363,6 +384,9 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart8(): void {
       harness.script(async (req) => {
         fs.writeFileSync(path.join(req.cwd, "orphan.txt"), "before\n", "utf8");
         await new Promise((resolve) => setTimeout(resolve, 150));
+        // The fake ends on abort like a signalled harness child, so a
+        // script past the bound writes nothing late.
+        if (req.signal?.aborted) return fakeTurnResult(req);
         fs.writeFileSync(
           path.join(req.cwd, "orphan.txt"),
           "before\nlate\n",
@@ -418,6 +442,9 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart9(): void {
         ctx.writeOutcome(outcome({ status: "done", summary: "early" }));
         fs.writeFileSync(path.join(req.cwd, "orphan.txt"), "before\n", "utf8");
         await new Promise((resolve) => setTimeout(resolve, 150));
+        // The fake ends on abort like a signalled harness child, so a
+        // script past the bound writes nothing late.
+        if (req.signal?.aborted) return fakeTurnResult(req);
         fs.writeFileSync(
           path.join(req.cwd, "orphan.txt"),
           "before\nlate\n",

@@ -8,7 +8,7 @@ import {
   newGateFailures,
   runGates,
 } from "../../src/kernel/gates.js";
-import type { KernelRuntime } from "../../src/kernel/types.js";
+import { runtimeWith } from "./helpers.js";
 
 /** A CTRF report: one failed vitest case under a passing suite summary. */
 const CTRF_REPORT = JSON.stringify({
@@ -66,17 +66,6 @@ const SARIF_LOG = JSON.stringify({
     },
   ],
 });
-
-function runtimeWith(
-  root: string,
-  gates: KernelRuntime["configs"]["repo"]["gates"],
-): KernelRuntime {
-  return {
-    paths: { repoRoot: root },
-    store: { goalDir: root },
-    configs: { repo: { gates } },
-  } as unknown as KernelRuntime;
-}
 
 describe("a CTRF gate", () => {
   it("names a failing CTRF case even though the command exits 0", async () => {

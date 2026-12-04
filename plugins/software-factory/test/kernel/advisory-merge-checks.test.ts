@@ -20,14 +20,22 @@ function scriptTwoTasks(harness: FakeHarness): void {
     harness.script(
       (req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), "ok\n");
-        ctx.writeOutcome(outcome({ summary: `added ${slug}` }));
+        ctx.writeOutcome(
+          outcome({ summary: `added ${slug}`, changeSummary: `added ${slug}` }),
+        );
         return fakeTurnResult(req);
       },
       { when: whenTurn({ step: "implement", slug }) },
     );
     harness.script(
       (req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "approved",
+            verdict: "approve",
+            changeSummary: `approved ${slug}`,
+          }),
+        );
         return fakeTurnResult(req);
       },
       { when: whenTurn({ step: "review", slug }) },

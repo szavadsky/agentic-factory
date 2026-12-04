@@ -5,7 +5,7 @@
 import fs from "node:fs";
 import yaml from "yaml";
 import type { SessionRef } from "../harness/types.js";
-import { issueText } from "./findings.js";
+import { parseRecord } from "./findings.js";
 import { bySeq } from "./record.js";
 import { boundaryTarget } from "./flow-context-targets.js";
 import { classSchema, type FrontClass, type TurnTarget } from "./flow-types.js";
@@ -25,18 +25,21 @@ export class FrontClassError extends Error {
 export function readFrontClass(runtime: KernelRuntime): FrontClass | null {
   const file = runtime.store.pathOf({ area: "goal", rel: CLASS_FILE });
   if (!fs.existsSync(file)) return null;
-  let raw: unknown;
+  let text: string;
   try {
-    raw = yaml.parse(fs.readFileSync(file, "utf8"));
+    text = fs.readFileSync(file, "utf8");
   } catch (err) {
     throw new FrontClassError(
       `class.yaml is not valid YAML: ${(err as Error).message}`,
     );
   }
-  const parsed = classSchema.safeParse(raw);
-  if (!parsed.success) {
-    const findings = parsed.error.issues.map((issue) => issueText(issue));
-    throw new FrontClassError(`class.yaml is invalid: ${findings.join("; ")}`);
+  const parsed = parseRecord(text, classSchema);
+  if (!parsed.ok) {
+    throw new FrontClassError(
+      parsed.kind === "yaml"
+        ? `class.yaml is not valid YAML: ${parsed.message}`
+        : `class.yaml is invalid: ${parsed.findings.join("; ")}`,
+    );
   }
   if (parsed.data.class !== "bigger" && !parsed.data.slug) {
     throw new FrontClassError(

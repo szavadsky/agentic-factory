@@ -4,9 +4,12 @@ import path from "node:path";
 import { commitAll, isAncestor } from "../../core/git/commit.js";
 import { git } from "../../core/git/exec.js";
 import { unmergedFiles } from "../../core/git/merge.js";
+import { errorMessage } from "../../core/text.js";
 import { makeCause } from "../cause.js";
 import { bySeq } from "../record.js";
+import { landingCommitMessage } from "./landing-message.js";
 import type {
+  Cause,
   GoalPaths,
   KernelRuntime,
   RecordEnd,
@@ -24,7 +27,6 @@ import {
   taskBranchName,
 } from "../worktree.js";
 import {
-  causeOf,
   failMerge,
   IntegrationMovedError,
   recordMerge,
@@ -83,24 +85,18 @@ interface SquashedRepo {
 /** Squashes one changed repo's task branch into its prepared scratch. */
 async function squashRepo(
   runtime: KernelRuntime,
-  task: TaskFile,
-  iteration: number,
-  round: number,
   paths: GoalPaths,
   scratch: string,
   branch: string,
-): Promise<SquashedRepo | null | undefined> {
+  message: string,
+): Promise<SquashedRepo | { cause: Cause } | null> {
   const squash = await git(scratch, ["merge", "--squash", branch], {
     allowFail: true,
   });
   if (squash.code !== 0) {
     const conflicts = await unmergedFiles(scratch);
-    await failMerge(
-      runtime,
-      task,
-      iteration,
-      round,
-      makeCause(
+    return {
+      cause: makeCause(
         "conflict",
         repoDetail(
           runtime,
@@ -109,8 +105,7 @@ async function squashRepo(
             "squash merge conflicts with the integration head",
         ),
       ),
-    );
-    return undefined;
+    };
   }
   const staged = await git(scratch, ["diff", "--cached", "--quiet"], {
     allowFail: true,
@@ -119,22 +114,16 @@ async function squashRepo(
   // left untouched, exactly like one whose branch never advanced.
   if (staged.code === 0) return null;
   try {
-    const commit = await commitAll(
-      repoFor(runtime, paths),
-      scratch,
-      `factory: merge ${task.slug}`,
-    );
+    const commit = await commitAll(repoFor(runtime, paths), scratch, message);
     if (commit === null) return null;
     return { scratch, commit };
   } catch (err) {
-    await failMerge(
-      runtime,
-      task,
-      iteration,
-      round,
-      makeCause("merge-failed", repoDetail(runtime, paths, causeOf(err))),
-    );
-    return undefined;
+    return {
+      cause: makeCause(
+        "merge-failed",
+        repoDetail(runtime, paths, errorMessage(err)),
+      ),
+    };
   }
 }
 
@@ -162,6 +151,7 @@ export async function squashTaskBranches(
   task: TaskFile,
   iteration: number,
   round: number,
+  records?: readonly StepRecord[],
 ): Promise<MergePlan | undefined> {
   const branch = taskBranchName(runtime, task.slug);
   const repos: { paths: GoalPaths; head: string; ahead: number }[] = [];
@@ -202,21 +192,17 @@ export async function squashTaskBranches(
     );
   }
 
+  const message = await landingCommitMessage(runtime, task, records);
   const squashes: MergeSquash[] = [];
   for (const { paths, head, ahead } of repos) {
     if (ahead === 0) continue;
     const scratch = scratches.get(paths.repoRoot)!;
-    const squashed = await squashRepo(
-      runtime,
-      task,
-      iteration,
-      round,
-      paths,
-      scratch,
-      branch,
-    );
-    if (squashed === undefined) return undefined;
+    const squashed = await squashRepo(runtime, paths, scratch, branch, message);
     if (squashed === null) continue;
+    if ("cause" in squashed) {
+      await failMerge(runtime, task, iteration, round, squashed.cause);
+      return undefined;
+    }
     squashes.push({
       paths,
       scratch: squashed.scratch,

@@ -81,6 +81,8 @@ function seedRepo(): TmpRepo {
     "src/cli/commands/promote.ts",
     "src/cli/commands/types.ts",
     "src/core/env.ts",
+    "src/core/json.ts",
+    "src/core/seam-marker.ts",
     "src/core/logger.ts",
     "src/core/logger-types.ts",
     "src/core/os/index.ts",

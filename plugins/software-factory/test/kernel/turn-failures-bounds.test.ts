@@ -4,8 +4,8 @@ import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import type { TurnResult } from "../../src/harness/types.js";
 import { derive } from "../../src/kernel/derive.js";
+import { TIMEOUT_SETTLE_GRACE_MS } from "../../src/kernel/flow-timeouts.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
-import { TIMEOUT_SETTLE_GRACE_MS } from "../../src/kernel/flow.js";
 import { pricedRecord } from "../../src/kernel/pricing.js";
 import { ensureTaskWorktree, treeSha } from "../../src/kernel/worktree.js";
 import { task, causeText } from "./helpers.js";
@@ -41,14 +41,26 @@ async function timesOutNeverResolvingHarnessAfterPart1(
   // Relaunch handlers: implement completes, review approves.
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd, "a.txt"), "a\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "a implemented" }));
+    ctx.writeOutcome(
+      outcome({ summary: "a implemented", changeSummary: "add a.txt" }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "a approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "a approved",
+        verdict: "approve",
+        changeSummary: "add a.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
   const runtime = await makeRuntime(repo, goal, { fake: harness });
+  // Run the settle grace in 50ms of real time; the production 5s grace is
+  // pinned by timer-windows.test.ts.
+  const graceMs = 50;
+  runtime.limits.timeoutSettleGraceMs = graceMs;
   const taskFile = task("a", { scope: ["a.txt"] });
   await writeTask(runtime, taskFile);
   const wtPath = (await ensureTaskWorktree(runtime, taskFile)).path;
@@ -61,10 +73,9 @@ async function timesOutNeverResolvingHarnessAfterPart1(
   const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   const elapsed = Date.now() - start;
   expect(result.reason).toBe("infra");
-  // Bound plus the fixed settle grace — the hung turn holds the launch for
-  // the grace, never forever.
-  expect(elapsed).toBeGreaterThanOrEqual(TIMEOUT_SETTLE_GRACE_MS - 250);
-  expect(elapsed).toBeLessThan(TIMEOUT_SETTLE_GRACE_MS + 30_000);
+  // The hung turn holds the launch for the configured 50ms grace, never the
+  // 5s production one: a limit the flow ignores fails this bound.
+  expect(elapsed).toBeLessThan(TIMEOUT_SETTLE_GRACE_MS);
   const records = await runtime.store.listRecords();
   const turn = records.find((r) => r.slug === "a" && r.actor === "agent");
   expect(turn?.stop?.kind).toBe("infra");
@@ -189,7 +200,9 @@ function turnFailuresOutcomeCrashWallClockPart3() {
         (req, ctx) => {
           seen = req.timeouts;
           fs.writeFileSync(path.join(req.cwd!, "a.txt"), "a\n", "utf8");
-          ctx.writeOutcome(outcome({ summary: "a implemented" }));
+          ctx.writeOutcome(
+            outcome({ summary: "a implemented", changeSummary: "add a.txt" }),
+          );
           return fakeTurnResult(req);
         },
         { when: whenTurn({ step: "implement" }) },
@@ -197,7 +210,11 @@ function turnFailuresOutcomeCrashWallClockPart3() {
       harness.script(
         (req, ctx) => {
           ctx.writeOutcome(
-            outcome({ summary: "a approved", verdict: "approve" }),
+            outcome({
+              summary: "a approved",
+              verdict: "approve",
+              changeSummary: "add a.txt",
+            }),
           );
           return fakeTurnResult(req);
         },
@@ -230,7 +247,9 @@ function turnFailuresOutcomeCrashWallClockPart4() {
         (req, ctx) => {
           seen = req.timeouts;
           fs.writeFileSync(path.join(req.cwd!, "a.txt"), "a\n", "utf8");
-          ctx.writeOutcome(outcome({ summary: "a implemented" }));
+          ctx.writeOutcome(
+            outcome({ summary: "a implemented", changeSummary: "add a.txt" }),
+          );
           return fakeTurnResult(req);
         },
         { when: whenTurn({ step: "implement" }) },
@@ -238,7 +257,11 @@ function turnFailuresOutcomeCrashWallClockPart4() {
       harness.script(
         (req, ctx) => {
           ctx.writeOutcome(
-            outcome({ summary: "a approved", verdict: "approve" }),
+            outcome({
+              summary: "a approved",
+              verdict: "approve",
+              changeSummary: "add a.txt",
+            }),
           );
           return fakeTurnResult(req);
         },
@@ -276,6 +299,7 @@ function turnFailuresOutcomeCrashWallClockPart5() {
         return new Promise<TurnResult>(() => {});
       });
       const runtime = await makeRuntime(repo, goal, { fake: harness });
+      runtime.limits.timeoutSettleGraceMs = 50;
       await writeTask(runtime, task("a", { scope: ["a.txt"] }));
 
       const result = await runDispatch(runtime, { ...noBound, iteration: 1 });

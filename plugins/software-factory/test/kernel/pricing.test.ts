@@ -1,5 +1,4 @@
 import { describe, expect, it } from "bun:test";
-import type { Usage } from "../../src/harness/types.js";
 import { addUsage, zeroUsage } from "../../src/harness/usage.js";
 import {
   isFreeTierId,
@@ -10,23 +9,12 @@ import {
   pricedRecord,
   pricedUsage,
 } from "../../src/kernel/pricing.js";
+import { usage } from "../helpers/usage.js";
 
 const TABLE: PriceTable = {
   "paid/one": { input: 4, cachedInput: 0.2, output: 20, reasoning: 20 },
   "free/zero": { input: 0, cachedInput: 0, output: 0, reasoning: 0 },
 };
-
-function usage(patch: Partial<Usage> = {}): Usage {
-  return {
-    in: 0,
-    cacheRead: 0,
-    cacheWrite5m: 0,
-    cacheWrite1h: 0,
-    out: 0,
-    reasoningOut: 0,
-    ...patch,
-  };
-}
 
 function priceUsageAtAggregationTimePart1() {
   it("prices every token counter at its table rate per Mtok", () => {

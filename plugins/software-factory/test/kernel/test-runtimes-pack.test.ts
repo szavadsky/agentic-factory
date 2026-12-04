@@ -7,17 +7,14 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import {
   contextPackRelPath,
-  PACK_SECTIONS,
   renderContextData,
   renderContextPack,
 } from "../../src/kernel/context-pack.js";
-import { derive } from "../../src/kernel/derive.js";
 import { runGates } from "../../src/kernel/gates.js";
 import { PACK_PREP_STEP } from "../../src/kernel/pack-prep.js";
 import { finishChecks, startChecks } from "../../src/kernel/record.js";
 import { testRuntimeComparison } from "../../src/kernel/test-runtimes.js";
-import type { KernelRuntime } from "../../src/kernel/types.js";
-import { script, task } from "./helpers.js";
+import { basePackInput, runtimeWith, script, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -52,43 +49,6 @@ function makeCtrfReport(
       },
       tests,
     },
-  };
-}
-
-function gateRuntime(
-  root: string,
-  gates: KernelRuntime["configs"]["repo"]["gates"],
-): KernelRuntime {
-  return {
-    paths: { repoRoot: root },
-    store: { goalDir: root },
-    configs: { repo: { gates } },
-  } as unknown as KernelRuntime;
-}
-
-function basePackInput(
-  testRuntimes?: ReturnType<typeof testRuntimeComparison>,
-) {
-  const tasks = [task("alpha")];
-  return {
-    goal: "demo",
-    iteration: 2,
-    intentPath: "/goal/intent.md",
-    planPath: "/goal/plan.md",
-    checkout: "/wt/demo",
-    integrationBranch: "factory/demo",
-    headHash: "abcdef1234567890",
-    tasksDir: "/goal/tasks",
-    dataPath: "/goal/iterations/2/context-data.json",
-    tasks,
-    state: derive(tasks, []),
-    steers: [],
-    setup: [],
-    gates: [],
-    ...(testRuntimes ? { testRuntimes } : {}),
-    forwarded: [],
-    debts: [],
-    fullSections: PACK_SECTIONS,
   };
 }
 
@@ -343,7 +303,7 @@ describe("boundary pack CTRF comparison", () => {
           ),
         );
         const [baseCheck] = await runGates(
-          gateRuntime(workA, [ctrfGate]),
+          runtimeWith(workA, [ctrfGate]),
           workA,
         );
         if (!baseCheck) throw new Error("expected baseCheck");
@@ -378,7 +338,7 @@ describe("boundary pack CTRF comparison", () => {
           ),
         );
         const [curCheck] = await runGates(
-          gateRuntime(workB, [ctrfGate]),
+          runtimeWith(workB, [ctrfGate]),
           workB,
         );
         if (!curCheck) throw new Error("expected curCheck");

@@ -12,6 +12,7 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
 import type { KernelRuntime, StepRecord } from "../../src/kernel/types.js";
+import { noBound } from "../helpers/consult-bound.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import {
   cleanup,
@@ -24,40 +25,17 @@ import {
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
 import { task } from "./helpers.js";
 import {
+  pmBaselineFinding,
+  pmWriteTaskText,
+} from "./pm-reconciliation-helpers.js";
+import {
   cleanupFlowRepo,
   makeRuntime,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
-
-/** The graph finding a task file raises when it names a dep nothing declares. */
-const baselineFinding = (slug: string, dep: string): string =>
-  `task "${slug}" depends on missing task "${dep}"`;
-
-function writeTaskText(runtime: KernelRuntime, text: string): void {
-  fs.writeFileSync(
-    path.join(runtime.store.tasksDir, `${/^slug:\s*(\S+)/m.exec(text)![1]}.md`),
-    text,
-    "utf8",
-  );
-}
-
-function stallSetup() {
-  const { repo, goal } = setupFlowRepo({
-    limits: {},
-  });
-  const harness = withKernelRoleFallbacks(new FakeHarness({ id: "fake" }));
-  return { repo, goal, harness };
-}
-
-const ALPHA_BODY = "Write alpha.txt.\nDone when: alpha.txt holds alpha.";
-
-function pmCalls(harness: FakeHarness): number {
-  return harness.calls.filter((call) => fakeTurnIdentity(call).step === "pm")
-    .length;
-}
+import { ALPHA_BODY, pmCalls, stallSetup } from "./stall-pm-helpers.js";
 
 function registerPMLadderBaselinePart4(): void {
   it("routes the findings to the architect instead of blocking the goal", async () => {
@@ -70,7 +48,7 @@ function registerPMLadderBaselinePart4(): void {
         "# Plan\n\n## alpha\nCreate alpha.txt.\n",
         "utf8",
       );
-      writeTaskText(runtime, simpleTask("b", "b.txt", { deps: ["missing"] }));
+      pmWriteTaskText(runtime, simpleTask("b", "b.txt", { deps: ["missing"] }));
       // Merged: the finding is history and no open work summons the checker.
       await runtime.store.appendRecord(
         { iteration: 1, slug: "b", step: "merge", round: 1, actor: "script" },
@@ -88,7 +66,7 @@ function registerPMLadderBaselinePart4(): void {
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
-        writeTaskText(runtime, simpleTask("alpha", "alpha.txt"));
+        pmWriteTaskText(runtime, simpleTask("alpha", "alpha.txt"));
         ctx.writeOutcome(outcome({ summary: "filed alpha" }));
         return fakeTurnResult(req);
       });
@@ -96,7 +74,7 @@ function registerPMLadderBaselinePart4(): void {
       const boundary = await runBoundary(runtime, { relaunch: false });
       expect(boundary.decision).toBe("continue");
       expect(boundary.cause).toBe(
-        `PM ladder routed to the architect: ${baselineFinding("b", "missing")}`,
+        `PM ladder routed to the architect: ${pmBaselineFinding("b", "missing")}`,
       );
       expect(fs.existsSync(path.join(runtime.store.tasksDir, "alpha.md"))).toBe(
         true,
@@ -146,7 +124,7 @@ function registerPMLadderBaselinePart5(): void {
       expect(summary).toContain("status: in-progress");
       expect(summary).not.toContain("blocked-by-user");
       expect(summary).toContain(
-        `PM ladder routed to the architect: ${baselineFinding("b", "missing")}`,
+        `PM ladder routed to the architect: ${pmBaselineFinding("b", "missing")}`,
       );
     } finally {
       cleanup(goal);
@@ -200,7 +178,12 @@ function scriptAlpha2Continuation(harness: FakeHarness): void {
   harness.script(
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "alpha-2 implemented" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "alpha-2 implemented",
+          changeSummary: "add alpha.txt",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug: "alpha-2", step: "implement" }) },
@@ -208,7 +191,11 @@ function scriptAlpha2Continuation(harness: FakeHarness): void {
   harness.script(
     (req, ctx) => {
       ctx.writeOutcome(
-        outcome({ summary: "alpha-2 approved", verdict: "approve" }),
+        outcome({
+          summary: "alpha-2 approved",
+          verdict: "approve",
+          changeSummary: "add alpha.txt",
+        }),
       );
       return fakeTurnResult(req);
     },

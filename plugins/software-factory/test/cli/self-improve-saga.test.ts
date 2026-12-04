@@ -24,6 +24,7 @@ import { treeFile } from "../helpers/run-configs.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { outcome, pmScopeOf } from "../kernel/e2e-helpers.js";
 import { scriptKernelRoleFallbacks } from "../kernel/fake-defaults.js";
+import { captured } from "./capture-helpers.js";
 import { writeTbdDeliveryStatus } from "./self-improve-launch.js";
 
 interface FixtureFiles {
@@ -155,27 +156,6 @@ function externalRunLayer(repo: TmpRepo): RunLayer {
     file,
     cleanup: () => fs.rmSync(dir, { recursive: true, force: true }),
   };
-}
-
-interface Captured {
-  code: number;
-  out: string;
-}
-
-/** Capture both streams: dispatch prints validation findings to stderr. */
-async function captured(fn: () => Promise<number>): Promise<Captured> {
-  const log = console.log;
-  const error = console.error;
-  const lines: string[] = [];
-  console.log = (...args: unknown[]) => lines.push(args.map(String).join(" "));
-  console.error = (...args: unknown[]) =>
-    lines.push(args.map(String).join(" "));
-  try {
-    return { code: await fn(), out: lines.join("\n") };
-  } finally {
-    console.log = log;
-    console.error = error;
-  }
 }
 
 /** The architect register row per epic the top architect writes. */

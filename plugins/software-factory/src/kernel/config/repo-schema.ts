@@ -3,6 +3,10 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
+import {
+  COMMIT_MESSAGE_PARAMS,
+  unknownCommitMessageParams,
+} from "../commit-message.js";
 import { stallDecisionSchema } from "../types/outcome.js";
 import { causeKindSchema } from "../types/state.js";
 import { semaphoreDeclarationsSchema } from "./semaphore-schema.js";
@@ -188,5 +192,34 @@ export const repoConfigSchema = z
       })
       .strict()
       .optional(),
+    containment: z
+      .object({
+        ignore: z.array(z.string().min(1)).optional(),
+        ignoreDefaults: z.boolean().optional(),
+      })
+      .strict()
+      .optional(),
+    /**
+     * Landing squash commit message template; absent keeps `factory: merge {{taskSlug}}`.
+     * Only the manifest repo's `repo.yaml` is read; sibling `repo.yaml` files are ignored.
+     */
+    commitMessageTemplate: z
+      .string()
+      .min(1)
+      .refine((value) => value.trim().length > 0, {
+        message: "commitMessageTemplate must not be blank",
+      })
+      .superRefine((value, ctx) => {
+        const unknown = unknownCommitMessageParams(value);
+        if (unknown.length === 0) return;
+        ctx.addIssue({
+          code: "custom",
+          message: `unknown commitMessageTemplate parameter(s): ${unknown.map((name) => `{{${name}}}`).join(", ")}; known: ${COMMIT_MESSAGE_PARAMS.map((name) => `{{${name}}}`).join(", ")}`,
+        });
+      })
+      .optional()
+      .describe(
+        "Template for landing squash commit messages; absent keeps `factory: merge {{taskSlug}}`. Supported params: {{taskSlug}}, {{taskShortDescription}}, {{shortAgenticDescriptionOfChanges}}, {{relatedIntentSlugs}} (comma-separated); \\n escapes become newlines. Only the manifest repo's repo.yaml is read.",
+      ),
   })
   .strict();

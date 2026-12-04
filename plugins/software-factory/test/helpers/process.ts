@@ -1,6 +1,10 @@
 /** Liveness, pid files and cleanup for tests that spawn a process tree. */
 
+import { spawn } from "node:child_process";
 import fs from "node:fs";
+import { childEnv } from "../../src/core/env.js";
+import { newSeamId } from "../../src/core/seam-marker.js";
+import { trackSeamGroup } from "../../src/core/seam-processes.js";
 
 function isAlive(pid: number): boolean {
   try {
@@ -52,6 +56,15 @@ export async function waitForPids(file: string): Promise<number[]> {
   throw new Error(`timed out waiting for pids in ${file}`);
 }
 
+/** Waits for a fake worker to record a single pid in `pidFile`. */
+export async function waitForPid(pidFile: string): Promise<number> {
+  const [pid] = await waitForPids(pidFile);
+  if (pid === undefined) {
+    throw new Error(`timed out waiting for pids in ${pidFile}`);
+  }
+  return pid;
+}
+
 /** Best-effort cleanup so a failed assertion leaks no fake worker. */
 export function killPids(pids: number[]): void {
   for (const pid of pids) {
@@ -61,4 +74,43 @@ export function killPids(pids: number[]): void {
       // The process is already gone or cannot be signalled.
     }
   }
+}
+
+/**
+ * The environment a test child needs to count as a seam's member: the seam
+ * marker over the allowlisted base. A seam never tracked reads as ended.
+ */
+export function seamEnv(seamId: string): Record<string, string> {
+  return childEnv({ seam: seamId });
+}
+
+/** A tracked live `sleep` seam under `dir`; `release` ends its registration. */
+export function spawnLiveSeam(dir: string): {
+  pid: number;
+  release: () => void;
+} {
+  const seamId = newSeamId();
+  const child = spawn("sleep", ["10"], {
+    cwd: dir,
+    detached: true,
+    stdio: "ignore",
+    env: seamEnv(seamId),
+  });
+  child.unref();
+  const pid = child.pid;
+  if (pid === undefined) throw new Error("sleep did not spawn");
+  return { pid, release: trackSeamGroup(dir, pid, seamId) };
+}
+
+/** Polls `check` until it holds; throws naming `label` after five seconds. */
+export async function waitForCondition(
+  check: () => boolean,
+  label: string,
+): Promise<void> {
+  const deadline = Date.now() + 5_000;
+  while (Date.now() < deadline) {
+    if (check()) return;
+    await Bun.sleep(10);
+  }
+  throw new Error(`timed out waiting for ${label}`);
 }

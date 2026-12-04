@@ -11,6 +11,13 @@ import {
 } from "@osdlc/file-lock";
 import { logger } from "../core/logger.js";
 import { hostOs } from "../core/os/index.js";
+import { generateLaunchId, setLaunchId } from "../core/seam-marker.js";
+import {
+  clearLaunchLedger,
+  launchLedgerPathForLock,
+  reapLaunchLedger,
+  setLaunchLedgerPath,
+} from "../core/launch-ledger.js";
 import { repositoryId } from "../kernel/config.js";
 import type {
   AcquireRunLockOptions,
@@ -201,10 +208,12 @@ export function acquireRunLock(
   fs.mkdirSync(path.dirname(lockPath), { recursive: true });
 
   const startedAt = processIdentity(process.pid);
+  const launchId = generateLaunchId();
   const payload: LockData = {
     pid: process.pid,
     host: os.hostname(),
     start: new Date().toISOString(),
+    launchId,
     ...(startedAt !== null ? { startedAt } : {}),
   };
 
@@ -225,14 +234,37 @@ export function acquireRunLock(
     return null;
   }
 
+  const ledgerPath = launchLedgerPathForLock(lockPath);
+  // A takeover reaps the prior launch's ledgered groups before this
+  // launch spawns any of its own; a fresh claim starts with an empty ledger.
+  if (tookOver) {
+    reapLaunchLedger(lockPath);
+  } else {
+    clearLaunchLedger(ledgerPath);
+  }
+  setLaunchLedgerPath(ledgerPath);
+  setLaunchId(launchId);
+
   if (tookOver) {
     recordTakeover(opts, task, previousLock, payload);
   }
 
-  return createRunLockHandle(lockPath, claim.token);
+  return createRunLockHandle(
+    lockPath,
+    claim.token,
+    tookOver,
+    ledgerPath,
+    previousLock?.launchId,
+  );
 }
 
-function createRunLockHandle(lockPath: string, token: string): RunLockHandle {
+function createRunLockHandle(
+  lockPath: string,
+  token: string,
+  tookOver: boolean,
+  ledgerPath: string,
+  previousLaunchId: string | undefined,
+): RunLockHandle {
   let released = false;
   const release = () => {
     if (released) return;
@@ -242,6 +274,13 @@ function createRunLockHandle(lockPath: string, token: string): RunLockHandle {
     } catch {
       // ignore
     }
+    clearLaunchLedger(ledgerPath);
   };
-  return { lockPath, release };
+  return {
+    lockPath,
+    ledgerPath,
+    tookOver,
+    ...(previousLaunchId !== undefined ? { previousLaunchId } : {}),
+    release,
+  };
 }

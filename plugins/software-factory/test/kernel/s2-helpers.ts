@@ -4,6 +4,7 @@ import yaml from "yaml";
 import { Repo } from "../../src/core/git/repo.js";
 import {
   type FakeHarness,
+  type FakeTurnHandler,
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
@@ -21,6 +22,7 @@ import { PACK_PREP_STEP } from "../../src/kernel/pack-prep.js";
 import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
 import type { PriceTable } from "../../src/kernel/pricing.js";
 import { loadPrompts } from "../../src/kernel/prompts.js";
+import { spikeReportPath } from "../../src/kernel/spike-report.js";
 import { createArtifactStore } from "../../src/kernel/store-backend.js";
 import type {
   KernelRuntime,
@@ -386,6 +388,19 @@ export function twoPartyBarrier(timeoutMs = 10_000): () => Promise<void> {
   };
 }
 
+function workOutcome(slug: string, isReview: boolean): Outcome {
+  return isReview
+    ? outcome({
+        summary: `${slug} approved`,
+        verdict: "approve",
+        changeSummary: `${slug} reviewed`,
+      })
+    : outcome({
+        summary: `${slug} implemented`,
+        changeSummary: `${slug} implemented`,
+      });
+}
+
 /** A handler that writes one file per task and approves its review. */
 export function filePerTaskHandler(
   counter: { active: number; max: number },
@@ -402,23 +417,37 @@ export function filePerTaskHandler(
       if (barrier) await barrier();
       else await new Promise((resolve) => setTimeout(resolve, delayMs));
       const slug = path.basename(req.cwd!);
-      if (req.prompt.startsWith("You review")) {
-        ctx.writeOutcome(
-          outcome({ summary: `${slug} review`, verdict: "approve" }),
-        );
-      } else {
-        fs.writeFileSync(
-          path.join(req.cwd!, `${slug}.txt`),
-          `${slug}\n`,
-          "utf8",
-        );
-        ctx.writeOutcome(outcome({ summary: `${slug} implemented` }));
+      const isReview = req.prompt.startsWith("You review");
+      if (!isReview) {
+        fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`);
       }
+      ctx.writeOutcome(workOutcome(slug, isReview));
       return fakeTurnResult(req);
     } finally {
       counter.active -= 1;
     }
   };
+}
+
+/** Fallback work turns: implement writes `<slug>.txt` (and the spike report for `probe`), review approves. */
+export function scriptWork(harness: FakeHarness): void {
+  const handler: FakeTurnHandler = (req, ctx) => {
+    const slug = path.basename(req.cwd!);
+    const isReview = req.prompt.startsWith("You review");
+    if (!isReview) {
+      fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
+      if (slug === "probe") {
+        const report = path.join(req.cwd!, spikeReportPath("probe"));
+        fs.mkdirSync(path.dirname(report), { recursive: true });
+        fs.writeFileSync(report, "# Finding\n\nIt works.\n", "utf8");
+      }
+    }
+    ctx.writeOutcome(workOutcome(slug, isReview));
+    return fakeTurnResult(req);
+  };
+  for (const step of ["implement", "review"]) {
+    harness.script(handler, { when: whenTurn({ step }), fallback: true });
+  }
 }
 
 /**

@@ -5,6 +5,7 @@
 
 import type { Release } from "../core/semaphores-types.js";
 import { logger } from "../core/logger.js";
+import { errorMessage } from "../core/text.js";
 import { isTransientInfraCause } from "../harness/fallback.js";
 import { makeCause } from "./cause.js";
 import type { DispatchState, InfraFault, TurnHold } from "./dispatch-types.js";
@@ -39,10 +40,6 @@ function agentStop(result: TaskActionResult | MergeResult): EndedAction {
   return undefined;
 }
 
-function crashMessage(err: unknown): string {
-  return err instanceof Error && err.message ? err.message : String(err);
-}
-
 /**
  * A throwing action records the crash as an infra stop and names the task; the
  * launch and its siblings keep going. Recording failure must not mask the
@@ -54,7 +51,7 @@ async function recordCrash(
   taskState: TaskState,
   err: unknown,
 ): Promise<string> {
-  const message = crashMessage(err);
+  const message = errorMessage(err);
   const cause = `crash: ${message}`;
   try {
     await state.runtime.store.appendRecord(
@@ -71,7 +68,7 @@ async function recordCrash(
     );
   } catch (storeErr) {
     logger.warn(
-      `[factory] recordCrash: failed to record crash for "${action.slug}": ${crashMessage(storeErr)}; original crash: ${message}`,
+      `[factory] recordCrash: failed to record crash for "${action.slug}": ${errorMessage(storeErr)}; original crash: ${message}`,
     );
   }
   return cause;

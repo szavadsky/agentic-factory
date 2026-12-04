@@ -5,6 +5,7 @@ import path from "node:path";
 import { GitError } from "../../src/core/git/exec.js";
 import { Repo } from "../../src/core/git/repo.js";
 import { commitStep } from "../../src/kernel/flow-commit.js";
+import { settleMergeTurn } from "../../src/kernel/merge-conflict.js";
 import type {
   ArtifactStore,
   GoalPaths,
@@ -236,5 +237,121 @@ describe("headTreePair", () => {
       head: repo.git(["rev-parse", "HEAD"]).stdout,
       tree: repo.git(["rev-parse", "HEAD^{tree}"]).stdout,
     });
+  });
+});
+
+function twoRepoFixture() {
+  const repo = createTmpRepo();
+  const sibling = createTmpRepo();
+  const tmp = makeTmp("factory-flow-commit-both-");
+  const paths = goalPaths(repo.dir, tmp);
+  const siblingPaths = goalPaths(sibling.dir, tmp);
+  const ends: RecordEnd[] = [];
+  const runtime = runtimeFor(repo, paths, [paths, siblingPaths], ends);
+  const worktree = createTmpRepo({
+    dir: repoTaskWorktreePath(runtime, SLUG, siblingPaths),
+  });
+  return { repo, worktree, runtime, ends };
+}
+
+const head = (repo: TmpRepo) => repo.git(["rev-parse", "HEAD"]).stdout;
+const commitCount = (repo: TmpRepo) =>
+  Number(repo.git(["rev-list", "--count", "HEAD"]).stdout);
+
+describe("commitStep with sibling repos", () => {
+  it("commits each repo, sums their edits and records both new heads", async () => {
+    const { repo, worktree, runtime } = twoRepoFixture();
+    const before = [commitCount(repo), commitCount(worktree)];
+    repo.writeFile("a.txt", "a\n");
+    worktree.writeFile("b.txt", "b1\nb2\n");
+
+    const end = await runCommitStep(runtime, repo);
+
+    expect([commitCount(repo), commitCount(worktree)]).toEqual([
+      before[0]! + 1,
+      before[1]! + 1,
+    ]);
+    expect(end.edits).toEqual({ files: 2, added: 3, removed: 0 });
+    expect(end.tree).toBe(
+      `${repo.git(["rev-parse", "HEAD^{tree}"]).stdout}:${worktree.git(["rev-parse", "HEAD^{tree}"]).stdout}`,
+    );
+  });
+
+  it("commits nothing in an unchanged repo but still sums the other's edits", async () => {
+    const { repo, worktree, runtime } = twoRepoFixture();
+    const siblingHead = head(worktree);
+    worktree.writeFile("b.txt", "b\n");
+    const primaryHead = head(repo);
+
+    const end = await runCommitStep(runtime, repo);
+
+    expect(head(repo)).toBe(primaryHead);
+    expect(head(worktree)).not.toBe(siblingHead);
+    expect(end.edits).toEqual({ files: 1, added: 1, removed: 0 });
+  });
+
+  it("commits a staged sibling merge once under the step message", async () => {
+    const { repo, worktree, runtime } = twoRepoFixture();
+    worktree.git(["checkout", "-q", "-b", "other"]);
+    worktree.writeFile("o.txt", "o\n");
+    worktree.commit("other side");
+    worktree.git(["checkout", "-q", "main"]);
+    worktree.writeFile("m.txt", "m\n");
+    worktree.commit("main side");
+    worktree.git(["merge", "--no-commit", "--no-ff", "other"]);
+    const before = commitCount(worktree);
+
+    await runCommitStep(runtime, repo);
+
+    expect(commitCount(worktree)).toBe(before + 2);
+    expect(worktree.git(["log", "-1", "--format=%s"]).stdout).toBe(
+      `factory: ${SLUG} implement r2`,
+    );
+    expect(worktree.git(["status", "--porcelain"]).stdout).toBe("");
+  });
+});
+
+describe("settleMergeTurn with sibling repos", () => {
+  it("commits every repo worktree", async () => {
+    const { repo, worktree, runtime } = twoRepoFixture();
+    const before = [commitCount(repo), commitCount(worktree)];
+    repo.writeFile("a.txt", "a\n");
+    worktree.writeFile("b.txt", "b\n");
+
+    const end = await settleMergeTurn(
+      runtime,
+      { iteration: 1, slug: SLUG, round: 1 },
+      repo.dir,
+      `factory: ${SLUG} merge integration head`,
+    );
+
+    expect([commitCount(repo), commitCount(worktree)]).toEqual([
+      before[0]! + 1,
+      before[1]! + 1,
+    ]);
+    expect(end.edits).toEqual({ files: 2, added: 2, removed: 0 });
+  });
+
+  it("commits nothing while a sibling still carries conflict markers", async () => {
+    const { repo, worktree, runtime } = twoRepoFixture();
+    repo.writeFile("a.txt", "a\n");
+    worktree.git(["checkout", "-q", "-b", "other"]);
+    worktree.writeFile("c.txt", "x\n");
+    worktree.commit("other side");
+    worktree.git(["checkout", "-q", "main"]);
+    worktree.writeFile("c.txt", "y\n");
+    worktree.commit("main side");
+    worktree.git(["merge", "other"], { allowFail: true });
+    const primaryHead = head(repo);
+
+    const end = await settleMergeTurn(
+      runtime,
+      { iteration: 1, slug: SLUG, round: 1 },
+      repo.dir,
+      "m",
+    );
+
+    expect(end).toEqual({});
+    expect(head(repo)).toBe(primaryHead);
   });
 });

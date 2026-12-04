@@ -25,19 +25,32 @@ describe("gate-handoff-log", () => {
       // The initial turn leaves the gate red.
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "broken.txt"), "bad\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "wrote broken" }));
+        ctx.writeOutcome(
+          outcome({ summary: "wrote broken", changeSummary: "add broken.txt" }),
+        );
         return fakeTurnResult(req);
       });
       // The gate-fix turn makes the gate green and gives the branch a real diff.
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "fixed.txt"), "fixed\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "fixed the gate" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "fixed the gate",
+            changeSummary: "add fixed.txt",
+          }),
+        );
         return fakeTurnResult(req);
       });
       // Review turn.
       harness.script((req, ctx) => {
         prompts.push(req.prompt ?? "");
-        ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "approved",
+            verdict: "approve",
+            changeSummary: "add fixed.txt",
+          }),
+        );
         return fakeTurnResult(req);
       });
 

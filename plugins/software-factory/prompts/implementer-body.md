@@ -31,3 +31,4 @@ You implement one task{% if worktrees == '' %} in one worktree{% else %} across 
 ## Outcome
 
 {% include 'outcome' %}
+{% include 'change-summary' %}

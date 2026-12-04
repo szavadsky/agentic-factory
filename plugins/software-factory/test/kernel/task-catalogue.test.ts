@@ -21,6 +21,7 @@ import {
   outcome,
   stateOf,
   writeTask,
+  recordsOf,
 } from "./e2e-helpers.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
 import {
@@ -28,9 +29,7 @@ import {
   architect,
   deliversOutside,
   outsideFile,
-  PLAN,
   pmWrites,
-  recordsOf,
   typedTask,
 } from "./task-catalogue-helpers.js";
 
@@ -195,7 +194,9 @@ function scriptComputerUse(goal: E2EGoal, packPath: string): FakeHarness {
   });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "page.txt"), "page\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "built the page" }));
+    ctx.writeOutcome(
+      outcome({ summary: "built the page", changeSummary: "add page.txt" }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
@@ -295,7 +296,12 @@ function batchTasks(goal: E2EGoal): FakeTurnHandler {
 function implementsTask(slug: string): FakeTurnHandler {
   return (req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
-    ctx.writeOutcome(outcome({ summary: `${slug} implemented` }));
+    ctx.writeOutcome(
+      outcome({
+        summary: `${slug} implemented`,
+        changeSummary: `add ${slug}.txt`,
+      }),
+    );
     return fakeTurnResult(req);
   };
 }
@@ -389,7 +395,9 @@ function scriptNoqa(goal: E2EGoal, packPath: string): FakeHarness {
   });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "docs.md"), "docs\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "updated the docs" }));
+    ctx.writeOutcome(
+      outcome({ summary: "updated the docs", changeSummary: "update docs.md" }),
+    );
     return fakeTurnResult(req);
   });
   harness.script(approve());

@@ -1,120 +1,28 @@
 import { describe, expect, it } from "bun:test";
-import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import type { Harness } from "../../src/harness/types.js";
-import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
+import { type ModelCatalog, preflight } from "../../src/kernel/preflight.js";
 import {
-  type ModelCatalog,
-  PreflightError,
-  type PreflightInput,
-  preflight,
-} from "../../src/kernel/preflight.js";
-import { createFolderStore } from "../../src/kernel/store.js";
-import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
+  RUN_HEAD_NO_HIGHEST,
+  SPLIT_HARNESSES,
+  preflightFixture,
+  preflightRefusal,
+  splitHarnesses,
+} from "./preflight-helpers.js";
 
-const RUN_HEAD_NO_HIGHEST = `aliases:
-  architect: { harness: fake, model: arch, effort: max }
-  pm: { harness: fake, model: pm }
-  digest: { harness: fake, model: digest }
-  implementer: { harness: fake, model: impl }
-  implementer-b: { harness: fake, model: impl-b }
-  researcher: { harness: fake, model: research }
-  reviewer: { harness: fake, model: rev }
-  qa: { harness: fake, model: qa }
-  steward: { harness: fake, model: steward }
-  plan-checker: { harness: fake, model: check }
-  intent: { harness: fake, model: intent }
-  plan-reviewer: { harness: fake, model: plan-review }
-  pack-preparer: { harness: fake, model: pack-prep }
-limits: { iterations: 1 }
-`;
-
-interface Fixture {
-  repo: TmpRepo;
-  configs: ReturnType<typeof loadConfigs>;
-  paths: ReturnType<typeof resolveGoalPaths>;
-  input: PreflightInput;
-}
-
-/** Architect and implementer on different harnesses; omp is the scouts consumer. */
-const SPLIT_HARNESSES = RUN_HEAD_NO_HIGHEST.replace(
-  "architect: { harness: fake, model: arch, effort: max }",
-  "architect: { harness: agent-x, model: arch }",
-).replace(
-  "implementer: { harness: fake, model: impl }",
-  "implementer: { harness: omp, model: impl }",
-);
-
-function splitHarnesses(f: Fixture): Map<string, Harness> {
-  const harnesses = new Map(f.input.harnesses);
-  harnesses.set("agent-x", new FakeHarness({ id: "agent-x" }));
-  harnesses.set(
-    "omp",
-    new FakeHarness({
-      id: "omp",
-      probe: { effort: ["low", "medium", "high", "max", "auto"] },
-    }),
-  );
-  return harnesses;
-}
-
-async function fixture(
-  runYaml = RUN_HEAD_NO_HIGHEST,
-  repoYaml?: string,
-  processYaml?: string,
-): Promise<Fixture> {
-  const repo = createTmpRepo();
-  const base = path.basename(repo.dir);
-  const run = runYaml
-    .replaceAll("WORKTREE_ROOT", `../${base}-wt`)
-    .replaceAll("SESSIONS_DIR", `../${base}-sessions`);
-  repo.writeFile(
-    ".factory/repo.yaml",
-    repoYaml ??
-      "baseBranch: main\nartifactRoot: .factory/artifacts\nsetup: []\ngates: []\n",
-  );
-  repo.writeFile(".factory/run.yaml", run);
-  if (processYaml !== undefined)
-    repo.writeFile(".factory/process.yaml", processYaml);
-  repo.commit("factory config");
-  const configs = loadConfigs(repo.dir);
-  const paths = resolveGoalPaths(configs, repo.dir, "demo");
-  fs.mkdirSync(paths.goalDir, { recursive: true });
-  fs.writeFileSync(path.join(paths.goalDir, "intent.md"), "# Goal\n", "utf8");
-  const store = createFolderStore(
-    paths.goalDir,
-    undefined,
-    configs.process.taskTypes ?? {},
-  );
-  await store.ensureLayout();
-  const harness = new FakeHarness({
-    id: "fake",
-    probe: { effort: ["low", "high", "max"] },
-  });
-  const harnesses = new Map<string, Harness>([["fake", harness]]);
-  return { repo, configs, paths, input: { configs, paths, store, harnesses } };
-}
-
-async function refusal(input: PreflightInput): Promise<PreflightError> {
-  try {
-    await preflight(input);
-  } catch (err) {
-    expect(err).toBeInstanceOf(PreflightError);
-    return err as PreflightError;
-  }
-  throw new Error("pre-flight unexpectedly passed");
-}
+/** The omp effort ladder for the split-harness cases. */
+const OMP_EFFORT = ["low", "medium", "high", "max", "auto"];
 
 function registerPreFlightPart9(): void {
   it("refuses a follow-up on a trivial-flow step, naming the step", async () => {
-    const f = await fixture(
+    const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST,
       undefined,
       "flows:\n  just-implement:\n    steps:\n      - id: implement\n        prompt: implementer\n        alias: implementer\n        followUp: { mode: de-novo }\n      - id: resolve\n        prompt: steward\n        alias: steward\n",
     );
     try {
-      const err = await refusal(f.input);
+      const err = await preflightRefusal(f.input);
       expect(err.findings).toContainEqual({
         file: path.join(f.repo.dir, ".factory", "process.yaml"),
         key: "flows.just-implement.steps.implement.followUp",
@@ -127,7 +35,7 @@ function registerPreFlightPart9(): void {
   });
 
   it("accepts a follow-up on a flow that runs its own steps", async () => {
-    const f = await fixture();
+    const f = await preflightFixture();
     try {
       f.configs.process.flows["implement-review"]!.steps[0]!.followUp = {
         mode: "different-model",
@@ -146,10 +54,10 @@ function registerPreFlightPart10(): void {
     ["plancheck", "plan-checker"],
   ] as const) {
     it(`refuses the missing ${alias} alias its boundary step names`, async () => {
-      const f = await fixture();
+      const f = await preflightFixture();
       try {
         delete f.configs.run.aliases[alias];
-        const err = await refusal(f.input);
+        const err = await preflightRefusal(f.input);
         expect(err.findings).toContainEqual({
           file: path.join(f.repo.dir, ".factory/run.yaml"),
           key: `aliases.${alias}`,
@@ -164,10 +72,10 @@ function registerPreFlightPart10(): void {
   }
 
   it("refuses the missing plan reviewer alias the architecture flow names", async () => {
-    const f = await fixture();
+    const f = await preflightFixture();
     try {
       delete f.configs.run.aliases["plan-reviewer"];
-      const err = await refusal(f.input);
+      const err = await preflightRefusal(f.input);
       expect(err.findings).toContainEqual({
         file: path.join(f.repo.dir, ".factory/run.yaml"),
         key: "aliases.plan-reviewer",
@@ -182,7 +90,7 @@ function registerPreFlightPart10(): void {
 
 function registerPreFlightPart11(): void {
   it("requires only the aliases process config names, not role names", async () => {
-    const f = await fixture();
+    const f = await preflightFixture();
     try {
       // The PM, tester and front boundaries name `escalation`; the role names
       // `pm` and `front` are not required, so removing them changes nothing.
@@ -209,11 +117,11 @@ function registerPreFlightPart11(): void {
   });
 
   it("refuses an effort level the model does not accept", async () => {
-    const f = await fixture(
+    const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST.replace("effort: max", "effort: ultra"),
     );
     try {
-      const err = await refusal(f.input);
+      const err = await preflightRefusal(f.input);
       expect(err.findings).toContainEqual(
         expect.objectContaining({
           key: "aliases.architect.effort",
@@ -230,7 +138,7 @@ function registerPreFlightPart11(): void {
 
 function registerPreFlightPart12(): void {
   it("refuses a model the harness does not list and a missing fallback", async () => {
-    const f = await fixture(
+    const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST.replace("model: pm", "model: ghost").replace(
         "model: arch",
         "model: arch, fallbacks: [{ model: gone/model }]",
@@ -243,7 +151,7 @@ function registerPreFlightPart12(): void {
       ]);
       const catalog: ModelCatalog = async (_harness, model) =>
         model !== "ghost" && model !== "gone/model";
-      const err = await refusal({ ...f.input, harnesses, catalog });
+      const err = await preflightRefusal({ ...f.input, harnesses, catalog });
       const keys = err.findings.map((x) => x.key);
       expect(keys).toContain("aliases.pm.model");
       expect(keys).toContain("aliases.architect.fallbacks.0.model");
@@ -255,7 +163,7 @@ function registerPreFlightPart12(): void {
 
 function registerPreFlightPart13(): void {
   it("validates a cross-harness fallback against its own harness", async () => {
-    const f = await fixture(
+    const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST.replace(
         "implementer: { harness: fake, model: impl }",
         "implementer: { harness: fake, model: impl, fallbacks: [{ harness: other, model: far }] }",
@@ -266,7 +174,7 @@ function registerPreFlightPart13(): void {
       harnesses.set("other", new FakeHarness({ id: "other" }));
       const catalog: ModelCatalog = async (harness, model) =>
         !(harness === "other" && model === "far");
-      const err = await refusal({ ...f.input, harnesses, catalog });
+      const err = await preflightRefusal({ ...f.input, harnesses, catalog });
       expect(err.findings).toContainEqual(
         expect.objectContaining({
           key: "aliases.implementer.fallbacks.0.model",
@@ -281,7 +189,7 @@ function registerPreFlightPart13(): void {
 
 function registerPreFlightPart14(): void {
   it("passes an @-prefixed omp alias the catalog does not list", async () => {
-    const f = await fixture(
+    const f = await preflightFixture(
       SPLIT_HARNESSES.replace("model: impl }", 'model: "@free" }'),
     );
     try {
@@ -292,7 +200,7 @@ function registerPreFlightPart14(): void {
       };
       await preflight({
         ...f.input,
-        harnesses: splitHarnesses(f),
+        harnesses: splitHarnesses(f, OMP_EFFORT),
         catalog,
       });
       expect(f.configs.run.aliases.implementer!.effort).toBeUndefined();
@@ -305,7 +213,7 @@ function registerPreFlightPart14(): void {
 
 function registerPreFlightPart15(): void {
   it("passes auto on an @-prefixed omp alias", async () => {
-    const f = await fixture(
+    const f = await preflightFixture(
       SPLIT_HARNESSES.replace(
         "model: impl }",
         'model: "@free", effort: auto }',
@@ -316,7 +224,7 @@ function registerPreFlightPart15(): void {
         model !== "@free";
       await preflight({
         ...f.input,
-        harnesses: splitHarnesses(f),
+        harnesses: splitHarnesses(f, OMP_EFFORT),
         catalog,
       });
       expect(f.configs.run.aliases.implementer!.effort).toBe("auto");
@@ -328,14 +236,17 @@ function registerPreFlightPart15(): void {
 
 function registerPreFlightPart16(): void {
   it("refuses an unlisted level on an @-prefixed omp alias", async () => {
-    const f = await fixture(
+    const f = await preflightFixture(
       SPLIT_HARNESSES.replace(
         "model: impl }",
         'model: "@free", effort: highest }',
       ),
     );
     try {
-      const err = await refusal({ ...f.input, harnesses: splitHarnesses(f) });
+      const err = await preflightRefusal({
+        ...f.input,
+        harnesses: splitHarnesses(f, OMP_EFFORT),
+      });
       expect(err.findings).toContainEqual(
         expect.objectContaining({
           file: f.configs.files?.run,
@@ -352,11 +263,14 @@ function registerPreFlightPart16(): void {
 
 function registerPreFlightPart17(): void {
   it("refuses an unlisted level on a plain omp model", async () => {
-    const f = await fixture(
+    const f = await preflightFixture(
       SPLIT_HARNESSES.replace("model: impl }", "model: impl, effort: ultra }"),
     );
     try {
-      const err = await refusal({ ...f.input, harnesses: splitHarnesses(f) });
+      const err = await preflightRefusal({
+        ...f.input,
+        harnesses: splitHarnesses(f, OMP_EFFORT),
+      });
       expect(err.findings).toContainEqual(
         expect.objectContaining({
           key: "aliases.implementer.effort",
@@ -372,7 +286,7 @@ function registerPreFlightPart17(): void {
 
 function registerPreFlightPart18(): void {
   it("validates a literal level on a plain omp model through its probe", async () => {
-    const f = await fixture(
+    const f = await preflightFixture(
       SPLIT_HARNESSES.replace("model: impl }", "model: impl, effort: max }"),
     );
     try {
@@ -383,7 +297,7 @@ function registerPreFlightPart18(): void {
       };
       await preflight({
         ...f.input,
-        harnesses: splitHarnesses(f),
+        harnesses: splitHarnesses(f, OMP_EFFORT),
         catalog,
       });
       // The live probe answers for a probed harness; the catalog is the
@@ -396,14 +310,14 @@ function registerPreFlightPart18(): void {
   });
 
   it("accepts auto on a plain omp model when the probe reports it", async () => {
-    const f = await fixture(
+    const f = await preflightFixture(
       SPLIT_HARNESSES.replace("model: impl }", "model: impl, effort: auto }"),
     );
     try {
       const catalog: ModelCatalog = async () => true;
       await preflight({
         ...f.input,
-        harnesses: splitHarnesses(f),
+        harnesses: splitHarnesses(f, OMP_EFFORT),
         catalog,
       });
       expect(f.configs.run.aliases.implementer!.effort).toBe("auto");
@@ -441,7 +355,7 @@ describe("pre-flight", () => {
 
 function registerPreFlightPart19(): void {
   it("refuses the launch when the role's only leg fails auth", async () => {
-    const f = await fixture();
+    const f = await preflightFixture();
     try {
       const fake = new FakeHarness({
         id: "fake",
@@ -453,7 +367,7 @@ function registerPreFlightPart19(): void {
       });
       const harnesses = new Map(f.input.harnesses);
       harnesses.set("fake", fake);
-      const err = await refusal({ ...f.input, harnesses });
+      const err = await preflightRefusal({ ...f.input, harnesses });
       expect(err.findings).toContainEqual({
         file: path.join(f.repo.dir, ".factory", "run.yaml"),
         key: "aliases.implementer-b.auth",
@@ -472,7 +386,7 @@ function registerPreFlightPart19(): void {
 
 function registerPreFlightPart20(): void {
   it("drops a fallback leg whose auth fails and keeps the live primary", async () => {
-    const f = await fixture();
+    const f = await preflightFixture();
     try {
       const pm = f.configs.run.aliases.pm;
       if (!pm) throw new Error("fixture has no pm alias");

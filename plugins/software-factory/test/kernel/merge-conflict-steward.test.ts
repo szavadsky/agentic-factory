@@ -9,17 +9,21 @@ import {
 } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
-import { executeTaskAction } from "../../src/kernel/flow.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
-import type { KernelRuntime, TaskFile } from "../../src/kernel/types.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { task, cause, causeText } from "./helpers.js";
 import { commitIn, parkAlpha } from "./base-sync-helpers.js";
+import {
+  landIntegrationChange,
+  scriptConflict,
+  stewardAliases,
+} from "./merge-conflict-steward-helpers.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
   outcome,
+  runTaskSteps,
   scriptStallLeave,
   setupFlowRepo,
   twoPartyBarrier,
@@ -27,55 +31,6 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { noBound } from "../helpers/consult-bound.js";
-
-function scriptConflict(harness: FakeHarness): void {
-  harness.script((req, ctx) => {
-    fs.writeFileSync(path.join(req.cwd!, "conflict.txt"), "task\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "task side" }));
-    return fakeTurnResult(req);
-  });
-  harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
-    return fakeTurnResult(req);
-  });
-}
-
-/**
- * Another task's merge lands on the integration branch before this task starts,
- * so the task branch's squash has a conflicting file when the queue reaches it.
- */
-function landIntegrationChange(repo: TmpRepo, checkout: string): void {
-  fs.writeFileSync(
-    path.join(checkout, "conflict.txt"),
-    "integration\n",
-    "utf8",
-  );
-  repo.git(["add", "conflict.txt"], { cwd: checkout });
-  repo.git(["commit", "-m", "concurrent integration change"], {
-    cwd: checkout,
-  });
-}
-
-/** Runs one of the task's agent steps the way dispatch would. */
-async function runTaskStep(
-  runtime: KernelRuntime,
-  file: TaskFile,
-  step: string,
-): Promise<void> {
-  const state = derive(
-    await runtime.store.listTasks(),
-    await runtime.store.listRecords(),
-    runtime.configs.process.flows,
-  ).tasks[file.slug];
-  if (!state) throw new Error(`no derived state for ${file.slug}`);
-  await executeTaskAction(
-    runtime,
-    file,
-    { kind: "step", slug: file.slug, step, round: state.round },
-    1,
-    state,
-  );
-}
 
 /** A resolve turn that writes `text` over the conflicted file. */
 function scriptInFlowResolve(text: string): FakeTurnHandler {
@@ -89,18 +44,6 @@ function scriptInFlowResolve(text: string): FakeTurnHandler {
     return fakeTurnResult(req);
   };
 }
-
-const stewardAliases = {
-  architect: { harness: "fake", model: "fake-architect" },
-  pm: { harness: "fake", model: "fake-pm" },
-  implementer: { harness: "fake", model: "fake-impl" },
-  reviewer: { harness: "fake", model: "fake-review" },
-  steward: { harness: "fake", model: "fake-steward" },
-  "plan-checker": { harness: "fake", model: "fake-check" },
-  intent: { harness: "fake", model: "fake-intent" },
-  "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
-  "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
-};
 
 async function parksRedGateAfterFlowResolvePart1(
   repo: TmpRepo,
@@ -123,8 +66,7 @@ async function parksRedGateAfterFlowResolvePart1(
   const file = task("task", { scope: ["conflict.txt"] });
   await writeTask(runtime, file);
   await ensureTaskWorktree(runtime, file);
-  await runTaskStep(runtime, file, "implement");
-  await runTaskStep(runtime, file, "review");
+  await runTaskSteps(runtime, file, ["implement", "review"]);
   landIntegrationChange(repo, checkout);
   expect(
     (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
@@ -170,12 +112,21 @@ async function resolvesParallelConflictFlowLandsPart1(
       "utf8",
     );
     ctx.writeOutcome(
-      outcome({ summary: `${path.basename(req.cwd!)} implemented` }),
+      outcome({
+        summary: `${path.basename(req.cwd!)} implemented`,
+        changeSummary: "write conflict.txt",
+      }),
     );
     return fakeTurnResult(req);
   };
   const review: FakeTurnHandler = async (req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "approved",
+        verdict: "approve",
+        changeSummary: "write conflict.txt",
+      }),
+    );
     return fakeTurnResult(req);
   };
   for (let i = 0; i < 2; i += 1) {
@@ -270,7 +221,13 @@ async function sendsResolveTurnSOutsideChangesPart1(
   harness.script(
     (req, ctx) => {
       probe.sawReview = true;
-      ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "approved",
+          verdict: "approve",
+          changeSummary: "approve resolved conflict",
+        }),
+      );
       return fakeTurnResult(req);
     },
     {
@@ -295,8 +252,7 @@ async function sendsResolveTurnSOutsideChangesPart2(
   const { runtime, file, probe } = scope;
   await writeTask(runtime, file);
   await ensureTaskWorktree(runtime, file);
-  await runTaskStep(runtime, file, "implement");
-  await runTaskStep(runtime, file, "review");
+  await runTaskSteps(runtime, file, ["implement", "review"]);
   landIntegrationChange(repo, checkout);
   expect(
     (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
@@ -351,7 +307,12 @@ async function baseConflictRun(
   );
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "beta left the conflict" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "beta left the conflict",
+        changeSummary: "add beta.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
   const prompts: string[] = [];

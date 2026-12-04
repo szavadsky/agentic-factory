@@ -1,14 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { dispatch } from "../../src/cli/dispatch.js";
 import {
   FakeHarness,
   type FakeTurnHandler,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
-import { createFolderStore } from "../../src/kernel/store.js";
 import {
   cleanup,
   type E2EGoal,
@@ -19,42 +17,17 @@ import {
   stateOf,
   writePlan,
   writeTask,
+  recordsOf,
 } from "./e2e-helpers.js";
+import {
+  statusLine,
+  trivialFront,
+  writeClass,
+  writePack,
+} from "./front-ladder-helpers.js";
 import { scriptStallLeave } from "./s2-helpers.js";
 import { workCalls } from "./fake-defaults.js";
 import { causeText } from "./helpers.js";
-
-function writeClass(goal: E2EGoal, text: string): void {
-  fs.writeFileSync(path.join(goal.goalDir, "class.yaml"), text, "utf8");
-}
-
-/** A front-authored pack at the path the launch hands a front-run class. */
-function writePack(
-  goal: E2EGoal,
-  text = "# Front pack\n\n- the change touches one file\n",
-): string {
-  const file = path.join(goal.goalDir, contextPackRelPath(1));
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, text, "utf8");
-  return file;
-}
-
-function trivialFront(goal: E2EGoal, slug: string): FakeTurnHandler {
-  return (req, ctx) => {
-    expect(req.prompt).toContain("You are the front");
-    writePack(goal);
-    writeClass(goal, `class: trivial\nslug: ${slug}\n`);
-    writeTask(
-      goal.goalDir,
-      simpleTask(slug, `${slug}.txt`, {
-        flow: "just-implement",
-        body: `Create ${slug}.txt.`,
-      }),
-    );
-    ctx.writeOutcome(outcome({ summary: "classified trivial" }));
-    return fakeTurnResult(req);
-  };
-}
 
 function taskFront(goal: E2EGoal, slug: string): FakeTurnHandler {
   return (req, ctx) => {
@@ -78,31 +51,6 @@ function typedFront(goal: E2EGoal, slug: string): FakeTurnHandler {
     ctx.writeOutcome(outcome({ summary: "typed the task" }));
     return fakeTurnResult(req);
   };
-}
-
-async function recordsOf(goal: E2EGoal) {
-  return createFolderStore(
-    goal.goalDir,
-    undefined,
-    {},
-    undefined,
-    goal.recordsDir,
-  ).listRecords();
-}
-
-/** The `factory status` output, with console.log captured. */
-async function statusLine(goal: E2EGoal): Promise<string> {
-  const lines: string[] = [];
-  const original = console.log;
-  console.log = (...args: unknown[]) => lines.push(args.map(String).join(" "));
-  try {
-    expect(
-      await dispatch(["status", "--repo", goal.repo.dir, "--goal", "demo"]),
-    ).toBe(0);
-  } finally {
-    console.log = original;
-  }
-  return lines.join("\n");
 }
 
 function registerFrontLadderPart3(): void {
@@ -139,11 +87,22 @@ function registerFrontLadderPart4(): void {
         );
         expect(req.session).toBeUndefined();
         fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "alpha.txt created" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "alpha.txt created",
+            changeSummary: "add alpha.txt",
+          }),
+        );
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "approved",
+            verdict: "approve",
+            changeSummary: "add alpha.txt",
+          }),
+        );
         return fakeTurnResult(req);
       });
 
@@ -188,12 +147,18 @@ function registerFrontLadderPart5(): void {
         expect(req.session).toBeUndefined();
         expect(req.prompt).toContain(`- front pack: \`${packPath}\``);
         fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "v1\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "alpha v1" }));
+        ctx.writeOutcome(
+          outcome({ summary: "alpha v1", changeSummary: "add alpha.txt v1" }),
+        );
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
         ctx.writeOutcome(
-          outcome({ summary: "needs a change", verdict: "changes" }),
+          outcome({
+            summary: "needs a change",
+            verdict: "changes",
+            changeSummary: "request v2 change",
+          }),
         );
         return fakeTurnResult(req);
       });
@@ -201,11 +166,22 @@ function registerFrontLadderPart5(): void {
         resumedSession = req.session?.id;
         expect(req.prompt).toContain(`- front pack: \`${packPath}\``);
         fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "v2\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "alpha v2" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "alpha v2",
+            changeSummary: "update alpha.txt v2",
+          }),
+        );
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "approved",
+            verdict: "approve",
+            changeSummary: "update alpha.txt v2",
+          }),
+        );
         return fakeTurnResult(req);
       });
 
@@ -395,7 +371,12 @@ function registerFrontLadderPart10(): void {
         // A relative write lands in the session cwd — the goal checkout —
         // not in the absolute worktree the prompt names.
         fs.writeFileSync(path.join(req.cwd!, "oops.txt"), "oops\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "wrote to the wrong tree" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "wrote to the wrong tree",
+            changeSummary: "add oops.txt",
+          }),
+        );
         return fakeTurnResult(req);
       });
       scriptStallLeave(harness, ["tiny"]);

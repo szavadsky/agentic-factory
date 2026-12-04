@@ -1,5 +1,6 @@
 import type { CheckResult } from "../../src/core/checks/types.js";
 import type { Usage } from "../../src/harness/types.js";
+import { recordDirName } from "../../src/kernel/store.js";
 import type { RecordedOutcome, StepRecord } from "../../src/kernel/types.js";
 import { rec, script } from "./helpers.js";
 
@@ -12,6 +13,12 @@ export const USAGE: Usage = {
   reasoningOut: 0,
   costUsd: undefined,
 };
+
+/** The record path a waste entry names for `seq`. */
+export function pathOf(records: readonly StepRecord[], seq: number): string {
+  const turn = records.find((record) => record.seq === seq)!;
+  return `records/${recordDirName(turn.seq, turn)}`;
+}
 
 export function outcome(value: Partial<RecordedOutcome> = {}): RecordedOutcome {
   return { status: "done", summary: "ok", concerns: [], forward: [], ...value };

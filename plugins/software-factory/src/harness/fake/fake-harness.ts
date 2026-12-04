@@ -20,6 +20,7 @@ import type {
   FakeTurnHandler,
   FakeTurnIdentity,
 } from "./types.js";
+import { reapSeamStrays } from "../../core/seam-processes.js";
 
 export type {
   FakeHarnessOptions,
@@ -258,28 +259,53 @@ export class FakeHarness implements Harness {
     if (req.onLive && this.live) req.onLive(await this.live(req));
     const n = this.calls.length;
     const entry = this.takeHandler(req, n);
-    const outcome = await entry.handler(req, {
-      n,
-      writeOutcome: (value) => this.writeOutcome(req, value),
-      streamUsage: (usage, model) => {
-        req.onUsage?.({ ...emptyUsage(), ...usage }, model ?? req.model);
-      },
-      streamAttempt: (attempt) => {
-        req.onAttempt?.({
-          model: attempt.model,
-          stop: attempt.stop,
-          usage: { ...emptyUsage(), ...attempt.usage },
-          ...(attempt.harness ? { harness: attempt.harness } : {}),
-        });
-      },
-    });
-    const session = this.resolveSession(req, outcome);
-    return {
-      ...outcome,
-      stop: outcome.stop as Stop,
-      usage: { ...emptyUsage(), ...outcome.usage },
-      session,
-    };
+    // An aborted request ends the turn even when the script never settles,
+    // so the `finally` seam reap runs on abort like a real harness whose
+    // child was signalled. The late script result is dropped by the caller.
+    const signal = req.signal;
+    let onAbort: (() => void) | undefined;
+    const aborted = signal
+      ? new Promise<TurnResult>((resolve) => {
+          const resolveCancelled = (): void =>
+            resolve(fakeTurnResult(req, { stop: { kind: "cancelled" } }));
+          if (signal.aborted) {
+            resolveCancelled();
+            return;
+          }
+          onAbort = resolveCancelled;
+          signal.addEventListener("abort", onAbort, { once: true });
+        })
+      : undefined;
+    try {
+      const scripted = entry.handler(req, {
+        n,
+        writeOutcome: (value) => this.writeOutcome(req, value),
+        streamUsage: (usage, model) => {
+          req.onUsage?.({ ...emptyUsage(), ...usage }, model ?? req.model);
+        },
+        streamAttempt: (attempt) => {
+          req.onAttempt?.({
+            model: attempt.model,
+            stop: attempt.stop,
+            usage: { ...emptyUsage(), ...attempt.usage },
+            ...(attempt.harness ? { harness: attempt.harness } : {}),
+          });
+        },
+      });
+      const outcome = aborted
+        ? await Promise.race([scripted, aborted])
+        : await scripted;
+      const session = this.resolveSession(req, outcome);
+      return {
+        ...outcome,
+        stop: outcome.stop as Stop,
+        usage: { ...emptyUsage(), ...outcome.usage },
+        session,
+      };
+    } finally {
+      if (onAbort) signal?.removeEventListener("abort", onAbort);
+      await reapSeamStrays();
+    }
   }
 
   /**

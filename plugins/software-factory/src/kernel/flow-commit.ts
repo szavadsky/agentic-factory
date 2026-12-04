@@ -3,7 +3,41 @@ import { commitAll } from "../core/git/commit.js";
 import { makeCause } from "./cause.js";
 import { commitEdits, scriptMeta } from "./record.js";
 import type { Cause, KernelRuntime, RecordEnd } from "./types.js";
-import { headSha, headTreePair, taskTreeTuple } from "./worktree.js";
+import type { WorkEdits } from "./types/records.js";
+import {
+  headSha,
+  headTreePair,
+  repoFor,
+  taskRepoWorktrees,
+  taskTreeTuple,
+} from "./worktree.js";
+
+/**
+ * Commits every repo worktree of the task, siblings first and the primary last
+ * so its tree tuple covers them. Each repo commits under its own identity; a
+ * staged pending merge lands under the same message. Returns the primary's
+ * commit and the edits summed over every repo.
+ */
+export async function commitTaskRepos(
+  runtime: KernelRuntime,
+  slug: string,
+  cwd: string,
+  message: string,
+): Promise<{ sha: string | null; edits: WorkEdits }> {
+  const worktrees = await taskRepoWorktrees(runtime, slug, cwd);
+  const ordered = [...worktrees.slice(1), worktrees[0]!];
+  const edits: WorkEdits = { files: 0, added: 0, removed: 0 };
+  let primary: string | null = null;
+  for (const { paths, path } of ordered) {
+    const sha = await commitAll(repoFor(runtime, paths), path, message);
+    const repoEdits = await commitEdits(path, sha);
+    edits.files += repoEdits.files;
+    edits.added += repoEdits.added;
+    edits.removed += repoEdits.removed;
+    if (path === cwd) primary = sha;
+  }
+  return { sha: primary, edits };
+}
 
 /**
  * The recorded head and tree. A one-repo project reads the tree with the SHA
@@ -39,14 +73,18 @@ export async function commitStep(
     scriptMeta(meta.iteration, "commit", meta),
   );
   const started = Date.parse(turn.meta.startedAt);
-  const sha = await commitAll(runtime.repo, cwd, message);
+  const { sha, edits } = await commitTaskRepos(
+    runtime,
+    meta.slug,
+    cwd,
+    message,
+  );
   const { head: commit, tree } = await stepHeadTree(
     runtime,
     meta.slug,
     cwd,
     sha,
   );
-  const edits = await commitEdits(cwd, sha);
   const wallMs = Number.isFinite(started)
     ? Math.max(0, Date.now() - started)
     : 0;

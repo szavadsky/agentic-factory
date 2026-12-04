@@ -1,25 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { derive, openDebts } from "../../src/kernel/derive.js";
 import type { StepRecord } from "../../src/kernel/types.js";
-import { rec, script, task, cause, causeText } from "./helpers.js";
-
-const implement = (
-  seq: number,
-  round = 1,
-  patch: Partial<StepRecord> = {},
-): StepRecord =>
-  rec(seq, {
-    step: "implement",
-    round,
-    startedAt: new Date(seq).toISOString(),
-    outcome: {
-      status: "done",
-      summary: "implemented",
-      concerns: [],
-      forward: [],
-    },
-    ...patch,
-  });
+import { implement } from "./derive-builders.js";
+import { rec, script, task } from "./helpers.js";
 
 const infraRedCheck = (seq: number): StepRecord =>
   script(seq, {

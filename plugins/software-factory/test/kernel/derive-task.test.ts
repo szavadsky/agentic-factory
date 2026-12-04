@@ -1,60 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { DEFAULT_FLOWS, reduceTask } from "../../src/kernel/derive-task.js";
-import type { StepRecord } from "../../src/kernel/types.js";
-import { rec, script, task, cause } from "./helpers.js";
-
-const implement = (
-  seq: number,
-  round = 1,
-  patch: Partial<StepRecord> = {},
-): StepRecord =>
-  rec(seq, {
-    step: "implement",
-    round,
-    startedAt: new Date(seq).toISOString(),
-    outcome: {
-      status: "done",
-      summary: "implemented",
-      concerns: [],
-      forward: [],
-    },
-    ...patch,
-  });
-
-const review = (
-  seq: number,
-  verdict: "approve" | "changes" | "reject",
-  round = 1,
-): StepRecord =>
-  rec(seq, {
-    step: "review",
-    round,
-    startedAt: new Date(seq).toISOString(),
-    outcome: {
-      status: "done",
-      summary: `review r${round}`,
-      concerns: [],
-      forward: [],
-      verdict,
-    },
-  });
-
-const checks = (seq: number, ok = true): StepRecord =>
-  script(seq, {
-    step: "checks",
-    ok,
-    checks: [],
-    startedAt: new Date(seq).toISOString(),
-  });
-
-const advance = (seq: number, tree: string, headTree?: string): StepRecord =>
-  script(seq, {
-    step: "base-advance",
-    ok: true,
-    tree,
-    ...(headTree !== undefined ? { headTree } : {}),
-    startedAt: new Date(seq).toISOString(),
-  });
+import { advance, checks, implement, review } from "./derive-builders.js";
+import { cause, script, task } from "./helpers.js";
 
 function continuationCarryPart1() {
   it("carries a no-change first turn past checks to QA when the branch holds work beyond the head", () => {

@@ -1,7 +1,6 @@
 import path from "node:path";
 import { Repo } from "../../src/core/git/repo.js";
 import type { FakeHarness } from "../../src/harness/fake/index.js";
-import type { Usage } from "../../src/harness/types.js";
 import { loadPrompts } from "../../src/kernel/prompts.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type {
@@ -70,17 +69,5 @@ export function runtimeFor(fake: FakeHarness, root: string): KernelRuntime {
         throw new Error("price fetch disabled in tests");
       },
     },
-  };
-}
-
-export function usage(patch: Partial<Usage> = {}): Usage {
-  return {
-    in: 0,
-    cacheRead: 0,
-    cacheWrite5m: 0,
-    cacheWrite1h: 0,
-    out: 0,
-    reasoningOut: 0,
-    ...patch,
   };
 }

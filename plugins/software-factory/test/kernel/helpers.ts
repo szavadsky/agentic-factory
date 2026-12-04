@@ -1,11 +1,21 @@
+import { expect } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
+import type { CheckResult } from "../../src/core/checks/types.js";
 import { formatCause, readCause } from "../../src/kernel/cause.js";
+import { PACK_SECTIONS } from "../../src/kernel/context-pack.js";
+import { derive } from "../../src/kernel/derive.js";
+import type { DispatchState } from "../../src/kernel/dispatch-types.js";
+import { scriptMeta } from "../../src/kernel/record.js";
+import { LiveSteerSessions } from "../../src/kernel/sessions.js";
+import { testRuntimeComparison } from "../../src/kernel/test-runtimes.js";
 import type {
   ArchitectureConfig,
   BoundaryStep,
   Cause,
+  KernelRuntime,
+  ProcessConfig,
   RecordStart,
   StepRecord,
   TaskFile,
@@ -13,13 +23,14 @@ import type {
   TaskTypeGroup,
   TurnSpec,
 } from "../../src/kernel/types.js";
+import { noBound } from "../helpers/consult-bound.js";
 
 /**
  * The goal directory behind a turn's outcome path. The records marker written
  * at layout time names it; an older `<goal>/records/<record>/` layout falls
  * back to the records directory's parent.
  */
-export { noBound } from "../helpers/consult-bound.js";
+export { noBound };
 
 export function goalDirOfOutcome(outcomePath: string): string {
   const recordsDir = path.dirname(path.dirname(outcomePath));
@@ -211,6 +222,7 @@ export function task(
     kind: "development",
     flow: "implement-review",
     deps: [],
+    relatedIntentSlugs: [],
     revision: 0,
     source: "test",
     body: "Do it.\nDone when: it works.",
@@ -255,5 +267,211 @@ export function recordStart(patch: Partial<RecordStart> = {}): RecordStart {
     alias: "implementer",
     model: { id: "fake" },
     ...patch,
+  };
+}
+
+/** The derived state of every task, from the files on disk. */
+export async function deriveState(runtime: KernelRuntime) {
+  return derive(
+    await runtime.store.listTasks(),
+    await runtime.store.listRecords(),
+    runtime.configs.process.flows,
+  );
+}
+
+/** A runtime stub carrying only what the gate runners read: root and gates. */
+export function runtimeWith(
+  root: string,
+  gates: KernelRuntime["configs"]["repo"]["gates"],
+): KernelRuntime {
+  return {
+    paths: { repoRoot: root },
+    store: { goalDir: root },
+    configs: { repo: { gates } },
+  } as unknown as KernelRuntime;
+}
+
+/** Asserts that `slug` is derived as `merged` against `records`. */
+export async function expectTaskMerged(
+  runtime: KernelRuntime,
+  records: StepRecord[],
+  slug = "task",
+): Promise<void> {
+  const state = derive(
+    await runtime.store.listTasks(),
+    records,
+    runtime.configs.process.flows,
+  );
+  expect(state.tasks[slug]?.status).toBe("merged");
+}
+
+/** A deferred promise and its resolver. */
+export function deferred<T = void>(): {
+  promise: Promise<T>;
+  resolve: (value: T) => void;
+} {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
+
+/** Races `promise` against a timer so a hung test fails with `failure`. */
+export async function within<T>(
+  promise: Promise<T>,
+  ms: number,
+  failure: string,
+): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(failure)), ms);
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The packaged implement-review flow with per-step follow-up overrides. */
+export function followUpFlow(
+  implement?: Record<string, unknown>,
+  review?: Record<string, unknown>,
+): Record<string, unknown> {
+  return {
+    flows: {
+      "implement-review": {
+        steps: [
+          {
+            id: "implement",
+            prompt: "implementer",
+            alias: "implementer",
+            ...(implement ? { followUp: implement } : {}),
+          },
+          {
+            id: "review",
+            prompt: "reviewer",
+            alias: "reviewer",
+            review: true,
+            changeRequests: 2,
+            deliverable: "verdict",
+            ...(review ? { followUp: review } : {}),
+          },
+        ],
+      },
+    },
+  };
+}
+
+/** A runtime stub with only what `promptVars` reads. */
+export function promptVarsRuntime(): KernelRuntime {
+  return {
+    store: {
+      goalDir: "/goal",
+      pathOf: () => "/nonexistent/class.yaml",
+      tasks: { path: (slug: string) => `/tasks/${slug}.md` },
+      records: { checksLog: () => "/logs/checks" },
+    },
+    configs: {
+      repo: { setup: [], gates: [] },
+      process: {
+        taskTypes: {
+          development: {
+            flow: "implement-review",
+            kind: "development",
+            schema: "outcome",
+          },
+        },
+      },
+    },
+  } as unknown as KernelRuntime;
+}
+
+/** A failed checks record stamped at `seq` with `checks`. */
+export function checksRecord(seq: number, checks: CheckResult[]): StepRecord {
+  return script(seq, {
+    step: "checks",
+    ok: false,
+    checks,
+    startedAt: new Date(seq).toISOString(),
+  });
+}
+
+export function processConfig(): ProcessConfig {
+  return {
+    taskTypes: {},
+    flows: {},
+    boundary: TEST_BOUNDARY,
+    architecture: TEST_ARCHITECTURE,
+    reminders: 1,
+  };
+}
+
+export function basePackInput(
+  testRuntimes?: ReturnType<typeof testRuntimeComparison>,
+) {
+  const tasks = [task("alpha")];
+  return {
+    goal: "demo",
+    iteration: 2,
+    intentPath: "/goal/intent.md",
+    planPath: "/goal/plan.md",
+    checkout: "/wt/demo",
+    integrationBranch: "factory/demo",
+    headHash: "abcdef1234567890",
+    tasksDir: "/goal/tasks",
+    dataPath: "/goal/iterations/2/context-data.json",
+    tasks,
+    state: derive(tasks, []),
+    steers: [],
+    setup: [],
+    gates: [],
+    ...(testRuntimes ? { testRuntimes } : {}),
+    forwarded: [],
+    debts: [],
+    fullSections: PACK_SECTIONS,
+  };
+}
+
+export async function parked(
+  runtime: KernelRuntime,
+  slug: string,
+  text: string,
+): Promise<void> {
+  await runtime.store.appendRecord(
+    scriptMeta(1, "park", { slug, round: 1, revision: 0 }),
+    { ok: true, cause: cause(text) },
+  );
+}
+
+/** The dispatch state one wave end reads, with the flag-on maps empty as dispatch starts them. */
+export function waveDispatchState(
+  runtime: KernelRuntime,
+  started: readonly string[] = [],
+): DispatchState {
+  return {
+    runtime,
+    opts: { iteration: 1, ...noBound },
+    iteration: 1,
+    taskTurnsStarted: 0,
+    planCheckFindings: [],
+    running: new Map(),
+    started: new Set(started),
+    infra: new Map(),
+    cancelled: false,
+    epicDrains: new Map(),
+    epicConsultsInFlight: new Set(),
+    boundarySteers: new Set(),
+    seenSteers: new Set(),
+    holds: [],
+    liveSteers: new LiveSteerSessions(),
+    sleep: async () => {},
+    now: Date.now,
+    launchStartedAt: Date.now(),
+    launchSeqAfter: 0,
+    usdLimit: runtime.limits.iterationUsd,
   };
 }

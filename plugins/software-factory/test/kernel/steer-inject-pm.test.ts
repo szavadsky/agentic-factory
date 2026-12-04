@@ -11,7 +11,7 @@ import type { LiveAgents } from "../../src/harness/types.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
-import { task } from "./helpers.js";
+import { deferred, task, within } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -33,24 +33,6 @@ import { noBound } from "../helpers/consult-bound.js";
 /** Watch cadence and settle window for the two mid-PM steer tests. */
 const WATCH_TICK_MS = 20;
 const DEBOUNCE_SECONDS = 0.03;
-
-async function within<T>(
-  promise: Promise<T>,
-  ms: number,
-  failure: string,
-): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      promise,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(failure)), ms);
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
 /** Counts PM turns and records whether two ever overlapped. */
 function pmTurns() {
@@ -95,15 +77,6 @@ async function steerDispatchScope(
   writePlan(runtime);
   await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
   return { repo, runtime, harness };
-}
-
-/** A promise and the setter that settles it. */
-function deferred<T>() {
-  let mark!: (value: T) => void;
-  const promise = new Promise<T>((resolve) => {
-    mark = resolve;
-  });
-  return { promise, mark };
 }
 
 /**
@@ -194,7 +167,7 @@ function registerInjectedSteerPart1(): void {
       steer: async () => {},
       steerSession: async (message) => {
         injected.push(message);
-        injectedOnce.mark(message);
+        injectedOnce.resolve(message);
       },
     };
     const { repo, runtime, harness } = await steerDispatchScope({
@@ -250,7 +223,7 @@ function registerSlowDeliveryPart1(): void {
       steer: async () => {},
       steerSession: async (message) => {
         injected.push(message);
-        firstInjection.mark(message);
+        firstInjection.resolve(message);
         await sleep(100);
       },
     };
@@ -430,7 +403,7 @@ function scriptRefusedSteer(
 function registerRefusedSteerPart1(): void {
   it("queues a steer when the live session refuses it", async () => {
     const attempted = deferred<void>();
-    const refused = refusingAgents(() => attempted.mark(undefined));
+    const refused = refusingAgents(() => attempted.resolve());
     const { repo, runtime, harness } = await steerDispatchScope({
       live: () => refused.agents,
     });

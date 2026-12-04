@@ -1,6 +1,5 @@
 /** The worktree and containment public surface; the implementation is split under `worktree/`. */
 
-export type { EnsuredWorktree } from "./worktree/types.js";
 export {
   BaseFollowConflictError,
   branchExists,
@@ -15,22 +14,33 @@ export {
   treeSha,
 } from "./worktree/checkout.js";
 export {
+  containmentSnapshot,
+  containmentViolation,
+} from "./worktree/containment-checks.js";
+export {
+  DEFAULT_CONTAINMENT_IGNORE,
+  resolveContainmentIgnore,
+} from "./worktree/containment-ignore.js";
+export {
   mergeScratchRoot,
   repoTaskWorktreePath,
   taskBranchName,
   taskWorktreesRoot,
+  testerScratchPath,
+  testerScratchRoot,
 } from "./worktree/names.js";
 export { sweepWorktrees } from "./worktree/sweep.js";
-export { ensureTaskWorktree, headSha, headTreePair } from "./worktree/task.js";
 export { syncTaskRepos } from "./worktree/sync.js";
-export type { BranchSync, RepoBranchSync } from "./worktree/types.js";
+export { ensureTaskWorktree, headSha, headTreePair } from "./worktree/task.js";
 export {
   ensuredHeadTreeTuple,
   headTreeTuple,
   mergeTreeTuple,
+  taskRepoWorktrees,
   taskTreeTuple,
 } from "./worktree/trees.js";
-export {
-  containmentSnapshot,
-  containmentViolation,
-} from "./worktree/containment-checks.js";
+export type {
+  BranchSync,
+  EnsuredWorktree,
+  RepoBranchSync,
+} from "./worktree/types.js";

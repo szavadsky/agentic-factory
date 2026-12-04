@@ -17,6 +17,10 @@ const ALLOWLIST: Record<string, string> = {
     "test double barrel: imported only by tests, never by production code",
   "src/harness/fake/types.ts":
     "test double shapes: imported only by the fake harness, never by production code",
+  "src/core/test-slots.ts":
+    "host test-slot pool used by scripts/run-tests.ts, not imported by production",
+  "src/core/test-slots-types.ts":
+    "slot pool shapes: imported only by the pool and its runner script, never by production code",
   "src/schema-check.ts":
     "standalone schema-validation entrypoint invoked by bun, not imported by production",
   "src/core/files.ts":
@@ -29,8 +33,6 @@ const ALLOWLIST: Record<string, string> = {
     "bootstrap entrypoint scripts/promote.ts runs from the tree, not imported by production",
   "src/cli/commands/bootstrap-dispatch.ts":
     "bootstrap entrypoint scripts/bootstrap-dispatch.ts runs from the tree, not imported by production",
-  "src/xml2js.d.ts":
-    "ambient typings for the untyped xml2js dependency; declares types only, never imported at runtime",
   "src/cli/commands/shakedown.ts":
     "bootstrap entrypoints scripts/shakedown-*.ts run from the tree, not imported by production",
 };

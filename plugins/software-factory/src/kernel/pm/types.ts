@@ -10,6 +10,18 @@ export type PmMandate =
   | "escalated-retry";
 
 /**
+ * Which mode section of the PM prompt one turn renders; a stall turn that
+ * also judges open concerns renders both.
+ */
+export type PmTurnMode =
+  | "derive"
+  | "steer"
+  | "stall"
+  | "concerns"
+  | "stall-concerns"
+  | "plan-check";
+
+/**
  * Whose plan and tasks one PM run owns: the goal's own plan, or one epic's.
  * A saga launches one PM per epic plus the top; depth 1 has the goal only.
  */

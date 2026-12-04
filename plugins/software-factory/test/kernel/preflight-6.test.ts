@@ -1,50 +1,24 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import type { Harness, ModelProbe, ModelRef } from "../../src/harness/types.js";
 import { recordedBaseGates } from "../../src/kernel/baseline.js";
-import {
-  ConfigError,
-  loadConfigs,
-  resolveGoalPaths,
-} from "../../src/kernel/config.js";
+import { ConfigError, loadConfigs } from "../../src/kernel/config.js";
 import {
   type ModelCatalog,
   PreflightError,
-  type PreflightInput,
   preflight,
 } from "../../src/kernel/preflight.js";
 import { runGoal } from "../../src/kernel/launch.js";
-import { createFolderStore } from "../../src/kernel/store.js";
 import { testPriceSource } from "../helpers/price-source.js";
-import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
-
-const RUN_HEAD_NO_HIGHEST = `aliases:
-  architect: { harness: fake, model: arch, effort: max }
-  pm: { harness: fake, model: pm }
-  digest: { harness: fake, model: digest }
-  implementer: { harness: fake, model: impl }
-  implementer-b: { harness: fake, model: impl-b }
-  researcher: { harness: fake, model: research }
-  reviewer: { harness: fake, model: rev }
-  qa: { harness: fake, model: qa }
-  steward: { harness: fake, model: steward }
-  plan-checker: { harness: fake, model: check }
-  intent: { harness: fake, model: intent }
-  plan-reviewer: { harness: fake, model: plan-review }
-  pack-preparer: { harness: fake, model: pack-prep }
-limits: { iterations: 1 }
-`;
-
-interface Fixture {
-  repo: TmpRepo;
-  configs: ReturnType<typeof loadConfigs>;
-  paths: ReturnType<typeof resolveGoalPaths>;
-  input: PreflightInput;
-}
+import { createTmpRepo } from "../helpers/tmp-repo.js";
+import {
+  RUN_HEAD_NO_HIGHEST,
+  preflightFixture,
+  preflightRefusal,
+} from "./preflight-helpers.js";
 
 /** A fake harness whose live session probe is its only model source. */
 class ProbeHarness extends FakeHarness {
@@ -61,56 +35,9 @@ class ProbeHarness extends FakeHarness {
   }
 }
 
-async function fixture(
-  runYaml = RUN_HEAD_NO_HIGHEST,
-  repoYaml?: string,
-  processYaml?: string,
-): Promise<Fixture> {
-  const repo = createTmpRepo();
-  const base = path.basename(repo.dir);
-  const run = runYaml
-    .replaceAll("WORKTREE_ROOT", `../${base}-wt`)
-    .replaceAll("SESSIONS_DIR", `../${base}-sessions`);
-  repo.writeFile(
-    ".factory/repo.yaml",
-    repoYaml ??
-      "baseBranch: main\nartifactRoot: .factory/artifacts\nsetup: []\ngates: []\n",
-  );
-  repo.writeFile(".factory/run.yaml", run);
-  if (processYaml !== undefined)
-    repo.writeFile(".factory/process.yaml", processYaml);
-  repo.commit("factory config");
-  const configs = loadConfigs(repo.dir);
-  const paths = resolveGoalPaths(configs, repo.dir, "demo");
-  fs.mkdirSync(paths.goalDir, { recursive: true });
-  fs.writeFileSync(path.join(paths.goalDir, "intent.md"), "# Goal\n", "utf8");
-  const store = createFolderStore(
-    paths.goalDir,
-    undefined,
-    configs.process.taskTypes ?? {},
-  );
-  await store.ensureLayout();
-  const harness = new FakeHarness({
-    id: "fake",
-    probe: { effort: ["low", "high", "max"] },
-  });
-  const harnesses = new Map<string, Harness>([["fake", harness]]);
-  return { repo, configs, paths, input: { configs, paths, store, harnesses } };
-}
-
-async function refusal(input: PreflightInput): Promise<PreflightError> {
-  try {
-    await preflight(input);
-  } catch (err) {
-    expect(err).toBeInstanceOf(PreflightError);
-    return err as PreflightError;
-  }
-  throw new Error("pre-flight unexpectedly passed");
-}
-
 function registerPreFlightPart45(): void {
   it("does not record a failed baseline setup as base-red", async () => {
-    const f = await fixture(
+    const f = await preflightFixture(
       undefined,
       "baseBranch: main\nartifactRoot: .factory/artifacts\nsetup:\n  - exit 7\ngates: []\n",
     );
@@ -150,7 +77,7 @@ function registerPreFlightPart46(): void {
       "      test -f README.md",
       "",
     ].join("\n");
-    const f = await fixture(undefined, repoYaml);
+    const f = await preflightFixture(undefined, repoYaml);
     const previousTmp = process.env.TMPDIR;
     process.env.TMPDIR = tmp;
     try {
@@ -193,7 +120,7 @@ function ghostRun(): string {
 
 function registerPreFlightPart47(): void {
   it("refuses an unlisted model on every leg shape: primary, explicit fallback, inherited fallback and alternate", async () => {
-    const f = await fixture(ghostRun());
+    const f = await preflightFixture(ghostRun());
     try {
       // No boundary or step alias names this one: only `alternates` does.
       f.configs.process.flows["implement-review"]!.steps[0]!.alternates = [
@@ -210,7 +137,7 @@ function registerPreFlightPart47(): void {
         "impl-ghost",
         "alt-ghost",
       ]);
-      const err = await refusal({
+      const err = await preflightRefusal({
         ...f.input,
         harnesses,
         catalog: async (_harness, model) => !unlisted.has(model),
@@ -245,7 +172,7 @@ function registerPreFlightPart47(): void {
 
 function registerPreFlightPart48(): void {
   it("refuses a fallback from the live probe of the fallback's own harness", async () => {
-    const f = await fixture(
+    const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST.replace(
         "implementer: { harness: fake, model: impl }",
         "implementer: { harness: fake, model: impl, fallbacks: [{ harness: probing, model: far }] }",
@@ -258,7 +185,7 @@ function registerPreFlightPart48(): void {
         if (harness === "probing") throw new Error("catalog must not decide");
         return true;
       };
-      const err = await refusal({
+      const err = await preflightRefusal({
         ...f.input,
         harnesses,
         catalog,
@@ -284,7 +211,7 @@ function registerPreFlightPart49(): void {
     )}worktreeRoot: WORKTREE_ROOT
 sessions: { dir: SESSIONS_DIR, retention: short }
 `;
-    const f = await fixture(run);
+    const f = await preflightFixture(run);
     try {
       // The same config passes when every model is listed: the refusal is the
       // leg's model, not some other finding.
@@ -331,11 +258,11 @@ function registerPreFlightPart50(): void {
 
 function registerFallbackPoolRefusal(): void {
   it("refuses a fallback that changes harness or model and names no pool", async () => {
-    const f = await fixture(
+    const f = await preflightFixture(
       poolRun("{ harness: fake, model: near, effort: high }"),
     );
     try {
-      const err = await refusal(f.input);
+      const err = await preflightRefusal(f.input);
       expect(err.findings).toContainEqual(
         expect.objectContaining({
           key: "aliases.implementer.fallbacks.0.subscription",
@@ -352,7 +279,7 @@ function registerFallbackPoolRefusal(): void {
       "{ model: near, subscription: go }",
       "{ model: near, sharesPool: true }",
     ]) {
-      const f = await fixture(poolRun(tier));
+      const f = await preflightFixture(poolRun(tier));
       try {
         await expect(preflight(f.input)).resolves.toBeDefined();
       } finally {
@@ -364,7 +291,7 @@ function registerFallbackPoolRefusal(): void {
 
 function registerFallbackPoolEdges(): void {
   it("keeps an unchanged fallback on the alias subscription", async () => {
-    const f = await fixture(poolRun("{ model: impl, effort: high }"));
+    const f = await preflightFixture(poolRun("{ model: impl, effort: high }"));
     try {
       await expect(preflight(f.input)).resolves.toBeDefined();
     } finally {
@@ -373,7 +300,7 @@ function registerFallbackPoolEdges(): void {
   });
 
   it("does not demand a pool where no alias subscription exists to inherit", async () => {
-    const f = await fixture(
+    const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST.replace(
         "implementer: { harness: fake, model: impl }",
         "implementer: { harness: fake, model: impl, fallbacks: [{ model: near, effort: high }] }",
@@ -387,14 +314,14 @@ function registerFallbackPoolEdges(): void {
   });
 
   it("refuses sharesPool when the alias names no subscription", async () => {
-    const f = await fixture(
+    const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST.replace(
         "implementer: { harness: fake, model: impl }",
         "implementer: { harness: fake, model: impl, fallbacks: [{ model: near, sharesPool: true }] }",
       ),
     );
     try {
-      const err = await refusal(f.input);
+      const err = await preflightRefusal(f.input);
       expect(err.findings).toContainEqual(
         expect.objectContaining({
           key: "aliases.implementer.fallbacks.0.sharesPool",

@@ -1,9 +1,8 @@
 /** Current-checkout origin resolution and tracking for the goal branch. */
 
-import fs from "node:fs";
 import path from "node:path";
 import { git } from "../core/git/exec.js";
-import { writeTextAtomic } from "../core/records/io.js";
+import { readText, writeTextAtomic } from "../core/records/io.js";
 import { resolveBaseCommit } from "./baseline.js";
 
 interface CurrentCheckout {
@@ -76,9 +75,7 @@ export async function readGoalBaseBranch(
   const dir = await goalWorktreeGitDir(goalCheckout);
   if (dir === undefined) return undefined;
   try {
-    return (
-      await fs.promises.readFile(path.join(dir, GOAL_BASE_FILE), "utf8")
-    ).trim();
+    return (await readText(path.join(dir, GOAL_BASE_FILE))).trim();
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return undefined;
     throw err;

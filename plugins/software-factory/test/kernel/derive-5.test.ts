@@ -4,52 +4,8 @@ import {
   materialOpenDebts,
   openDebts,
 } from "../../src/kernel/derive.js";
-import type { StepRecord } from "../../src/kernel/types.js";
+import { doneCheck, implement, review } from "./derive-builders.js";
 import { rec, script, task } from "./helpers.js";
-
-const doneCheck = (seq: number): StepRecord =>
-  script(seq, {
-    step: "checks",
-    ok: true,
-    checks: [],
-    startedAt: new Date(seq).toISOString(),
-  });
-
-const review = (
-  seq: number,
-  verdict: "approve" | "changes" | "reject",
-  round = 1,
-): StepRecord =>
-  rec(seq, {
-    step: "review",
-    round,
-    startedAt: new Date(seq).toISOString(),
-    outcome: {
-      status: "done",
-      summary: `review r${round}`,
-      concerns: [],
-      forward: [],
-      verdict,
-    },
-  });
-
-const implement = (
-  seq: number,
-  round = 1,
-  patch: Partial<StepRecord> = {},
-): StepRecord =>
-  rec(seq, {
-    step: "implement",
-    round,
-    startedAt: new Date(seq).toISOString(),
-    outcome: {
-      status: "done",
-      summary: "implemented",
-      concerns: [],
-      forward: [],
-    },
-    ...patch,
-  });
 
 function registerDerivePart36(): void {
   it("closes every round that raised the debt from one id", () => {

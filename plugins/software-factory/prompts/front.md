@@ -29,7 +29,7 @@ For the front's file: `type` is the development type the class takes — the one
 
 3. The context pack at the pack path, for every class: a deterministic index — paths, risks, open questions; never paste file bodies. On `trivial` or `task`, carry the area and risks the task file leaves implicit. On `bigger` with no `[[Slug]]` annotation, note it in the pack; the intent agent adds them in place.
 
-Write only `class.yaml`, its one task file when the class takes one, the pack and the outcome. Never change the checkout. Validate `class.yaml` and the task file when written: `{{validate_cmd}} <file>`.
+Write only `class.yaml`, its one task file when the class takes one, the pack and the outcome. {% include 'never-change-checkout' %} Validate `class.yaml` and the task file when written: `{{validate_cmd}} <file>`.
 
 ## Calibration
 

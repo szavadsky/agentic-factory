@@ -18,7 +18,8 @@ import type {
   FlowStep,
   StepRecord,
 } from "../../src/kernel/types.js";
-import { cause, causeText, rec, script, task } from "./helpers.js";
+import { causeText, rec, script, task } from "./helpers.js";
+import { redMergeGate } from "./derive-builders.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -96,23 +97,6 @@ const decide = (
       forward: [],
       verdict,
     },
-  });
-
-const redMergeGate = (seq: number): StepRecord =>
-  script(seq, {
-    step: "merge",
-    ok: false,
-    cause: cause("gates: unit"),
-    checks: [
-      {
-        name: "unit",
-        ok: false,
-        summary: "exit 1",
-        output: "boom",
-        fingerprint: "unit",
-      },
-    ],
-    startedAt: new Date(seq).toISOString(),
   });
 
 /**
@@ -236,7 +220,12 @@ describe("decider bound", () => {
             `v${implemented}\n`,
             "utf8",
           );
-          ctx.writeOutcome(outcome({ summary: `implemented v${implemented}` }));
+          ctx.writeOutcome(
+            outcome({
+              summary: `implemented v${implemented}`,
+              changeSummary: `implemented v${implemented}`,
+            }),
+          );
           return fakeTurnResult(req);
         },
         { when: whenTurn({ step: "implement" }), fallback: true },

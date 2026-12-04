@@ -3,20 +3,19 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   FakeHarness,
-  type FakeTurnHandler,
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
-import { spikeReportPath } from "../../src/kernel/spike-report.js";
 import { cause, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
   outcome,
   scriptStallLeave,
+  scriptWork,
   setupFlowRepo,
   whenTurn,
   writeTask,
@@ -28,30 +27,6 @@ const PLAN = "# Plan\n\n## alpha\nDo alpha.\n";
 
 /** The plan a mid-run dispatch starts from before the steer adds a task. */
 const MIDRUN_PLAN = "# Plan\n\nNo tasks filed yet.\n";
-
-/** Fallback work turns: implement writes `<slug>.txt` (and the spike report for `probe`), review approves. */
-function scriptWork(harness: FakeHarness): void {
-  const handler: FakeTurnHandler = (req, ctx) => {
-    const slug = path.basename(req.cwd!);
-    if (req.prompt.startsWith("You review")) {
-      ctx.writeOutcome(
-        outcome({ summary: `${slug} approved`, verdict: "approve" }),
-      );
-    } else {
-      fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
-      if (slug === "probe") {
-        const report = path.join(req.cwd!, spikeReportPath("probe"));
-        fs.mkdirSync(path.dirname(report), { recursive: true });
-        fs.writeFileSync(report, "# Finding\n\nIt works.\n", "utf8");
-      }
-      ctx.writeOutcome(outcome({ summary: `${slug} implemented` }));
-    }
-    return fakeTurnResult(req);
-  };
-  for (const step of ["implement", "review"]) {
-    harness.script(handler, { when: whenTurn({ step }), fallback: true });
-  }
-}
 
 function stepsCalled(harness: FakeHarness, step: string): number {
   return harness.calls.filter((call) => fakeTurnIdentity(call).step === step)

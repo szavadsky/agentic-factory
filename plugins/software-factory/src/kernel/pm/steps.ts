@@ -103,6 +103,7 @@ async function runPmFlowStep(
       ...(epic ? { architect: epic } : {}),
     },
     vars: pmTurnVars(runtime, opts, {
+      mode: "derive",
       planList: formatPlanList(
         plansBefore
           .filter((before) => before.exists)

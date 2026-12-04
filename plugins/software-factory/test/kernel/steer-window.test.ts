@@ -23,7 +23,7 @@ import {
   writePlan,
   writeTask,
 } from "./e2e-helpers.js";
-import { task } from "./helpers.js";
+import { task, within } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -80,7 +80,11 @@ describe("steer dropped between the boundary read and dispatch start", () => {
       harness.script(implementerTurn("alpha.txt"));
       harness.script((req, ctx) => {
         ctx.writeOutcome(
-          outcome({ summary: "alpha is correct", verdict: "approve" }),
+          outcome({
+            summary: "alpha is correct",
+            verdict: "approve",
+            changeSummary: "add alpha.txt",
+          }),
         );
         return fakeTurnResult(req);
       });
@@ -131,7 +135,11 @@ async function boundaryReadSteerPart2(
   harness.script(implementerTurn("alpha.txt"));
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "alpha is correct", verdict: "approve" }),
+      outcome({
+        summary: "alpha is correct",
+        verdict: "approve",
+        changeSummary: "add alpha.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
@@ -283,25 +291,6 @@ describe("steer dropped with nothing in flight after the first plan", () => {
 const TICK_MS = 20;
 const DEBOUNCE_SECONDS = 0.03;
 
-/** Resolves the promise, or throws the named failure after `ms`. */
-async function within<T>(
-  promise: Promise<T>,
-  ms: number,
-  failure: string,
-): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      promise,
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error(failure)), ms);
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 interface SteerScope {
   repo: ReturnType<typeof setupFlowRepo>["repo"];
   runtime: KernelRuntime;
@@ -348,7 +337,12 @@ function longImplementTurn(
       await postSteer(scope.runtime.store, `s${index + 1}`, text);
     }
     await opened?.();
-    ctx.writeOutcome(flowOutcome({ summary: "alpha implemented" }));
+    ctx.writeOutcome(
+      flowOutcome({
+        summary: "alpha implemented",
+        changeSummary: "add alpha.txt",
+      }),
+    );
     await within(
       scope.pmRan,
       10_000,

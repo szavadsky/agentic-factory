@@ -39,6 +39,7 @@ import {
   worktreeEdited,
 } from "./chain-resume.js";
 import { turnWithTimeout } from "./turn-timeout.js";
+import { reapSeamStrays } from "../../core/seam-processes.js";
 import type { AgentTurnSpec, ChainResult, ChainState, Tier } from "./types.js";
 
 /**
@@ -201,25 +202,36 @@ async function runChainTier(
   timeouts: { idleMs: number; wallMs: number },
 ): Promise<TurnResult> {
   const addDirs = goalCheckoutAddDirs(runtime, spec.cwd);
-  return turnWithTimeout(tier.harness, {
-    model: tier.model,
-    ...(tier.effort ? { effort: tier.effort } : {}),
-    cwd: spec.cwd,
-    prompt: ask,
-    ...(current ? { session: current } : {}),
-    outcomePath,
-    ...(addDirs ? { addDirs } : {}),
-    records: {
-      root: runtime.paths.recordsRoot,
-      grant:
-        runtime.configs.process.recordsGrant?.includes(spec.meta.step) ?? false,
-    },
-    timeouts,
-    opaque: turnOpaque(tier.opaque, spec.opaque),
-    pool: tierPool(runtime, tier, call),
-    ...(spec.onLive ? { onLive: spec.onLive } : {}),
-    ...(spec.signal ? { signal: spec.signal } : {}),
-  });
+  try {
+    return await turnWithTimeout(
+      tier.harness,
+      {
+        model: tier.model,
+        ...(tier.effort ? { effort: tier.effort } : {}),
+        cwd: spec.cwd,
+        prompt: ask,
+        ...(current ? { session: current } : {}),
+        outcomePath,
+        ...(addDirs ? { addDirs } : {}),
+        records: {
+          root: runtime.paths.recordsRoot,
+          grant:
+            runtime.configs.process.recordsGrant?.includes(spec.meta.step) ??
+            false,
+        },
+        timeouts,
+        opaque: turnOpaque(tier.opaque, spec.opaque),
+        pool: tierPool(runtime, tier, call),
+        ...(spec.onLive ? { onLive: spec.onLive } : {}),
+        ...(spec.signal ? { signal: spec.signal } : {}),
+      },
+      runtime.limits.timeoutSettleGraceMs !== undefined
+        ? { graceMs: runtime.limits.timeoutSettleGraceMs }
+        : {},
+    );
+  } finally {
+    await reapSeamStrays();
+  }
 }
 
 /** A quota stop records its pool in the launch's exhausted set. */

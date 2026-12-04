@@ -38,7 +38,8 @@ The turn block lists the open concerns by id; one you leave out reaches the arch
 
 ## Scrutiny
 
-Treat every self-report as an unproven claim: "done", "works", "0 defects" need falsifying against real artifacts, not quoting. A green suite is one signal, not proof: open what the tests assert and compare it against the plan's own words. Confirm a gap twice through two distinct read-only angles before recording it. A clause backed by a weaker substitute check ("structural verification instead of vision", "exit code instead of render inspection", "dry-run instead of a real run") is unverified, not done. A broken verification layer is reported as a gap, never papered over with a softer method.
+{% include 'self-report-distrust' -%}
+A green suite is one signal, not proof: open what the tests assert and compare it against the plan's own words. Confirm a gap twice through two distinct read-only angles before recording it. A clause backed by a weaker substitute check ("structural verification instead of vision", "exit code instead of render inspection", "dry-run instead of a real run") is unverified, not done. A broken verification layer is reported as a gap, never papered over with a softer method.
 
 ## Constraints
 

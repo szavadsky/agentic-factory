@@ -126,6 +126,7 @@ function processEnv(options: RunProcessOptions): Record<string, string> {
   return childEnv({
     allow: options.envAllowlist,
     set: { ...tmpEnv, ...options.env },
+    seam: options.seam,
   });
 }
 
@@ -362,6 +363,7 @@ class ProcessRun {
       killGroupNow(this.child);
       return;
     }
+    this.options.onBeforeKill?.(pid);
     hostOs().killGroup(pid, "SIGTERM");
     setTimeout(() => {
       const latePid = this.child.pid;

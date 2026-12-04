@@ -15,6 +15,33 @@ export function writeFile(root: string, rel: string, content: string): string {
   return abs;
 }
 
+/** The fields inference reads from a record directory's started.yaml. */
+export const STARTED = (step: string, round = 1, revision?: number): string =>
+  `seq: 42\niteration: 1\nstep: ${step}\nround: ${round}\nactor: agent\n${revision === undefined ? "" : `revision: ${revision}\n`}`;
+
+/**
+ * An earlier ended launch of the same step, recorded as a change request — or
+ * as a QA finding for a `qa` step. `recordDir` is relative to the repo root.
+ */
+export function priorChange(
+  root: string,
+  recordDir: string,
+  step: string,
+  seq: number,
+  revision?: number,
+): void {
+  writeFile(
+    root,
+    `${recordDir}/started.yaml`,
+    `seq: ${seq}\niteration: 1\nstep: ${step}\nround: 1\nactor: agent\n${revision === undefined ? "" : `revision: ${revision}\n`}`,
+  );
+  writeFile(
+    root,
+    `${recordDir}/end.yaml`,
+    `endedAt: 2024-01-01T00:00:00.000Z\nlaunchKind: ${step === "qa" ? "qa-finding" : "change-request"}\n`,
+  );
+}
+
 /**
  * The minimal run config that satisfies `process.yaml`'s defaults: every
  * boundary alias, reviewer and flow alias, no subscription pool needed. The

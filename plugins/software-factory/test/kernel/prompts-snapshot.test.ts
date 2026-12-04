@@ -2,19 +2,9 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { loadPrompts } from "../../src/kernel/prompts.js";
-import type { ProcessConfig, RunConfig } from "../../src/kernel/types.js";
+import type { RunConfig } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
-import { TEST_ARCHITECTURE, TEST_BOUNDARY } from "./helpers.js";
-
-function processConfig(): ProcessConfig {
-  return {
-    taskTypes: {},
-    flows: {},
-    boundary: TEST_BOUNDARY,
-    architecture: TEST_ARCHITECTURE,
-    reminders: 1,
-  };
-}
+import { processConfig } from "./helpers.js";
 
 /** A repo whose overlay supplies the only template the render reads. */
 function libraryWithTemplate(template: string) {

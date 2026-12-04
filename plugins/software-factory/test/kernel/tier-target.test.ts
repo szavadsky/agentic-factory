@@ -117,12 +117,21 @@ async function admitsRunsEscalatedImplementTurnPart1(
   expensive.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "escalated\n", "utf8");
     ctx.writeOutcome(
-      outcome({ summary: "implemented on the escalation tier" }),
+      outcome({
+        summary: "implemented on the escalation tier",
+        changeSummary: "add task.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
   fake.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "approved",
+        verdict: "approve",
+        changeSummary: "add task.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
 
@@ -202,22 +211,36 @@ function registerTaskTierResolutionPart2(): void {
       const expensive = new FakeHarness({ id: "expensive" });
       expensive.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "v1" }));
+        ctx.writeOutcome(
+          outcome({ summary: "v1", changeSummary: "add task.txt" }),
+        );
         return fakeTurnResult(req);
       });
       fake.script((req, ctx) => {
         ctx.writeOutcome(
-          outcome({ summary: "needs a fix", verdict: "changes" }),
+          outcome({
+            summary: "needs a fix",
+            verdict: "changes",
+            changeSummary: "request v2",
+          }),
         );
         return fakeTurnResult(req);
       });
       expensive.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v2\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "v2" }));
+        ctx.writeOutcome(
+          outcome({ summary: "v2", changeSummary: "update task.txt" }),
+        );
         return fakeTurnResult(req);
       });
       fake.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "approved",
+            verdict: "approve",
+            changeSummary: "approve v2",
+          }),
+        );
         return fakeTurnResult(req);
       });
 

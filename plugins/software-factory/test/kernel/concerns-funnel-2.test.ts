@@ -200,6 +200,7 @@ function scriptConcernedBeta(harness: FakeHarness): void {
       ctx.writeOutcome(
         outcome({
           summary: "beta implemented with a risk",
+          changeSummary: "add beta.txt",
           concerns: [
             {
               kind: "risk",
@@ -216,7 +217,11 @@ function scriptConcernedBeta(harness: FakeHarness): void {
   harness.script(
     (req, ctx) => {
       ctx.writeOutcome(
-        outcome({ summary: "beta approved", verdict: "approve" }),
+        outcome({
+          summary: "beta approved",
+          verdict: "approve",
+          changeSummary: "add beta.txt",
+        }),
       );
       return fakeTurnResult(req);
     },

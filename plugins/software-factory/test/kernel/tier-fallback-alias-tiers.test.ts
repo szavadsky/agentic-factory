@@ -18,6 +18,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { tierRuntime } from "./tier-fallback-helpers.js";
 import { noBound } from "../helpers/consult-bound.js";
 
 const implementerVars = {
@@ -38,28 +39,6 @@ const BASE_ALIASES = {
   reviewer: { harness: "b", model: "mb-review" },
   steward: { harness: "a", model: "ma-steward" },
 };
-
-type AliasSpec = NonNullable<FlowRepoOptions["aliases"]>[string];
-
-async function tierRuntime(
-  implementer: AliasSpec,
-  extraAliases: Record<string, AliasSpec> = {},
-): Promise<{
-  repo: TmpRepo;
-  runtime: KernelRuntime;
-  a: FakeHarness;
-  b: FakeHarness;
-}> {
-  const { repo, goal } = setupFlowRepo({
-    semaphores: [{ name: "overall", max: 2 }],
-    limits: { overallSemaphore: "overall" },
-    aliases: { ...BASE_ALIASES, ...extraAliases, implementer },
-  });
-  const a = new FakeHarness({ id: "a" });
-  const b = new FakeHarness({ id: "b" });
-  const runtime = await makeRuntime(repo, goal, { a, b });
-  return { repo, runtime, a, b };
-}
 
 function quota() {
   return { stop: { kind: "infra", cause: "quota" } as const };
@@ -87,14 +66,22 @@ async function skipsExhaustedPoolRestDispatchPart1(
           "done\n",
           "utf8",
         );
-        ctx.writeOutcome(outcome({ summary: "implemented" }));
+        ctx.writeOutcome(
+          outcome({ summary: "implemented", changeSummary: "add task file" }),
+        );
         return fakeTurnResult(req);
       },
       { when: whenTurn({ step: "implement" }) },
     );
     b.script(
       (req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "approved",
+            verdict: "approve",
+            changeSummary: "add task file",
+          }),
+        );
         return fakeTurnResult(req);
       },
       { when: whenTurn({ step: "review" }) },

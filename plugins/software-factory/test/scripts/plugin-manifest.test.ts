@@ -6,7 +6,9 @@ import {
   MANIFEST,
   pluginManifestProblems,
 } from "../../scripts/plugin-manifest.js";
-import { makeTmp } from "../helpers/tmp.js";
+import { runLintGate } from "../../scripts/lint.js";
+import { makeTmp, writeTmpFile } from "../helpers/tmp.js";
+import { stubTools } from "./lint-helpers.js";
 
 const PACKAGE = path.join(import.meta.dir, "..", "..");
 const LINT_GATE = path.join(PACKAGE, "scripts", "lint.ts");
@@ -29,18 +31,13 @@ afterEach(() => {
   fs.rmSync(root, { recursive: true, force: true });
 });
 
-function write(rel: string, content: string): void {
-  const file = path.join(root, rel);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, content);
-}
-
 function writeManifest(value: unknown): void {
-  write(MANIFEST, JSON.stringify(value, null, 2));
+  writeTmpFile(root, MANIFEST, JSON.stringify(value, null, 2));
 }
 
 function writeSkill(dir = "skills/run-factory"): void {
-  write(
+  writeTmpFile(
+    root,
     `${dir}/SKILL.md`,
     "---\nname: run-factory\ndescription: Run the factory.\n---\n",
   );
@@ -69,7 +66,7 @@ describe("plugin manifest shape", () => {
   });
 
   it("fails a manifest that is not JSON", () => {
-    write(MANIFEST, "{ not json");
+    writeTmpFile(root, MANIFEST, "{ not json");
 
     const problems = pluginManifestProblems(root);
 
@@ -108,6 +105,18 @@ describe("plugin manifest schema", () => {
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain("/name");
   });
+
+  it("fails skills that are neither a path string nor an array, in ajv wording", () => {
+    for (const skills of [123, {}]) {
+      writeManifest({ ...VALID, skills });
+
+      expect(pluginManifestProblems(root)).toEqual([
+        `plugin manifest: ${MANIFEST}: /skills must be string`,
+        `plugin manifest: ${MANIFEST}: /skills must be array`,
+        `plugin manifest: ${MANIFEST}: /skills must match a schema in anyOf`,
+      ]);
+    }
+  });
 });
 
 describe("plugin manifest skills paths", () => {
@@ -142,7 +151,7 @@ describe("plugin manifest skills paths", () => {
 
   it("fails a skills directory with no SKILL.md", () => {
     writeManifest(VALID);
-    write("skills/run-factory/README.md", "not a skill\n");
+    writeTmpFile(root, "skills/run-factory/README.md", "not a skill\n");
 
     const problems = pluginManifestProblems(root);
 
@@ -152,29 +161,13 @@ describe("plugin manifest skills paths", () => {
   });
 });
 
-/** Exit-0 biome and knip stand-ins, so the run tests only the manifest check. */
-function stubTools(): void {
-  for (const tool of ["biome", "knip"]) {
-    const file = path.join(root, "node_modules", ".bin", tool);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, "#!/usr/bin/env bash\nexit 0\n");
-    fs.chmodSync(file, 0o755);
-  }
-}
-
 function lint(): { code: number; output: string } {
-  const result = spawnSync(process.execPath, [LINT_GATE, root], {
-    encoding: "utf8",
-  });
-  return {
-    code: result.status ?? -1,
-    output: `${result.stdout ?? ""}${result.stderr ?? ""}`,
-  };
+  return runLintGate(root);
 }
 
 describe("plugin manifest in the lint gate", () => {
   it("passes a sound manifest and fails an off-schema one", () => {
-    stubTools();
+    stubTools(root);
     writeManifest(VALID);
     writeSkill();
 
@@ -186,5 +179,19 @@ describe("plugin manifest in the lint gate", () => {
     expect(result.code).toBe(1);
     expect(result.output).toContain(MANIFEST);
     expect(result.output).toContain("additional properties");
+  }, 20_000);
+
+  it("pins the CLI exit code and stderr wiring on an off-schema manifest", () => {
+    stubTools(root);
+    writeManifest({ ...VALID, commands: "./commands/" });
+    writeSkill();
+
+    const result = spawnSync(process.execPath, [LINT_GATE, root], {
+      encoding: "utf8",
+    });
+
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain(MANIFEST);
+    expect(result.stderr).toContain("additional properties");
   }, 20_000);
 });

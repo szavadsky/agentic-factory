@@ -7,7 +7,7 @@ import type { CheckResult } from "../../src/core/checks/types.js";
 import type { Usage } from "../../src/harness/types.js";
 import { derive } from "../../src/kernel/derive.js";
 import { type GoalMetrics, writeMetrics } from "../../src/kernel/metrics.js";
-import { createFolderStore, recordDirName } from "../../src/kernel/store.js";
+import { createFolderStore } from "../../src/kernel/store.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";
 import type { RecordedOutcome, StepRecord } from "../../src/kernel/types.js";
 import { wasteAccounting } from "../../src/kernel/waste.js";
@@ -17,15 +17,11 @@ import {
   check,
   deliveredFallbackRecords,
   outcome,
+  pathOf,
   redThenRealFixRecords,
   redZeroDiffFixRecords,
   USAGE,
 } from "./waste-accounting-fixtures.js";
-
-function pathOf(records: readonly StepRecord[], seq: number): string {
-  const turn = records.find((record) => record.seq === seq)!;
-  return `records/${recordDirName(turn.seq, turn)}`;
-}
 
 /** One record per waste reason, both rebuttal kinds and two clean turns. */
 function wasteRecords(): StepRecord[] {

@@ -11,7 +11,7 @@ import {
   resolveLaunchTarget,
   runConfigSchema,
 } from "../../kernel/config.js";
-import { issueText } from "../../kernel/findings.js";
+import { parseSchema } from "../../kernel/findings.js";
 import { minimalRunDiff } from "../../kernel/rotation-diff.js";
 import {
   findLastRecordedSlowFastMode,
@@ -86,11 +86,9 @@ async function buildTarget(
     (config, fragment) => deepMerge(config, fragment, { nullDeletes: true }),
     current,
   );
-  const parsed = runConfigSchema.safeParse(merged);
-  if (!parsed.success) {
-    throw new Error(
-      `invalid target config: ${parsed.error.issues.map((issue) => issueText(issue)).join("; ")}`,
-    );
+  const parsed = parseSchema(runConfigSchema, merged);
+  if (!parsed.ok) {
+    throw new Error(`invalid target config: ${parsed.findings.join("; ")}`);
   }
   return parsed.data as Record<string, unknown>;
 }

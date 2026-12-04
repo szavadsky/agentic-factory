@@ -1,26 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
-import { Repo } from "../../src/core/git/repo.js";
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
-import { loadPrompts } from "../../src/kernel/prompts.js";
-import { createFolderStore } from "../../src/kernel/store.js";
-import type {
-  GoalPaths,
-  KernelRuntime,
-  ProcessConfig,
-  RepoConfig,
-  RunConfig,
-} from "../../src/kernel/types.js";
-import { TEST_ARCHITECTURE, TEST_BOUNDARY } from "./helpers.js";
-
-function runtimeFor(fake: FakeHarness, root: string): KernelRuntime {
-  const scope1 = runtimeForPart1();
-  return runtimeForPart2(root, fake, scope1);
-}
+import { setupAgentRuntime } from "./agent-runtime-fixtures.js";
 
 const vars = {
   turn: "boundary",
@@ -45,110 +29,13 @@ const implementerVars = {
   findings: "",
 };
 
-async function setupLocal() {
-  const root = makeTmp("factory-repair-");
-  const fake = new FakeHarness({ id: "fake" });
-  const runtime = runtimeFor(fake, root);
-  await runtime.store.ensureLayout();
-  return { root, fake, runtime };
-}
-
 function invalidYaml(line: string): string {
   return `status: [unclosed ${line}\nsummary: x\n`;
 }
 
-async function setupLocal2() {
-  const root = makeTmp("factory-launch-");
-  const fake = new FakeHarness({ id: "fake" });
-  const runtime = runtimeFor(fake, root);
-  await runtime.store.ensureLayout();
-  return { root, fake, runtime };
-}
-
-function runtimeForPart1() {
-  const process: ProcessConfig = {
-    taskTypes: {},
-    flows: {},
-    boundary: TEST_BOUNDARY,
-    architecture: TEST_ARCHITECTURE,
-    reminders: 1,
-  };
-  const repo: RepoConfig = {
-    baseBranch: "main",
-    artifactRoot: ".factory/artifacts",
-    setup: [],
-    gates: [],
-  };
-  const run: RunConfig = {
-    aliases: {
-      architect: { harness: "fake", model: "fake-architect" },
-      pm: { harness: "fake", model: "fake-pm" },
-      implementer: { harness: "fake", model: "fake-implementer" },
-      reviewer: { harness: "fake", model: "fake-reviewer" },
-      steward: { harness: "fake", model: "fake-steward" },
-      "plan-checker": { harness: "fake", model: "fake-check" },
-      intent: { harness: "fake", model: "fake-intent" },
-      "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
-      "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
-      front: { harness: "fake", model: "fake-front" },
-    },
-    limits: {
-      iterations: 1,
-      planCheckRounds: 2,
-    },
-    sessions: { dir: "", keepRuns: 1, retention: "short" },
-    records: { dir: "" },
-  };
-
-  return { process, repo, run };
-}
-
-function runtimeForPart2(
-  root: string,
-  fake: FakeHarness,
-  scope: ReturnType<typeof runtimeForPart1>,
-): KernelRuntime {
-  const { repo, process, run } = scope;
-  const paths: GoalPaths = {
-    repoRoot: root,
-    goalDir: path.join(root, "goal"),
-    goalCheckout: root,
-    integrationBranch: "factory/g",
-    worktreeRoot: root,
-    sessionsDir: path.join(root, "sessions"),
-    recordsRoot: path.join(root, "goal", "records"),
-    recordsDir: path.join(root, "goal", "records"),
-    artifacts: { backend: "folder", root },
-  };
-  const repoInstance = new Repo({ mainRoot: root, worktreeRoot: root });
-  return {
-    paths,
-    configs: { repo, process, run },
-    repo: repoInstance,
-    repos: [repoInstance],
-    repoPaths: [paths],
-    store: createFolderStore(path.join(root, "goal"), undefined, {}),
-    harnesses: new Map([["fake", fake]]),
-    prompts: loadPrompts(process, root, {}),
-    limits: {
-      flows: {},
-      iterations: 1,
-      planCheckRounds: 2,
-    },
-    exhaustedPools: new Map(),
-    // Hermetic prices: the test-local cache, never the network.
-    priceSource: {
-      cachePath: path.join(root, "price-cache.json"),
-      fetchModels: async () => {
-        throw new Error("price fetch disabled in tests");
-      },
-    },
-  };
-}
-
 function registerBoundedRepairsPart7(): void {
   it("carries each repair latest YAML finding verbatim with line and column", async () => {
-    const { root, fake, runtime } = await setupLocal();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-repair-");
     try {
       const firstBad = invalidYaml("one");
       const secondBad = `status: done\nsummary: [bad\n: oops\n`;
@@ -191,7 +78,7 @@ function registerBoundedRepairsPart7(): void {
 
 function registerBoundedRepairsPart8(): void {
   it("lets a task repairTurns override shrink the loop", async () => {
-    const { root, fake, runtime } = await setupLocal();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-repair-");
     try {
       fake.script((req) => fakeTurnResult(req, { text: "nothing" }));
       const zero = await runAgentTurn(runtime, {
@@ -225,7 +112,7 @@ function registerBoundedRepairsPart8(): void {
 
 function registerBoundedRepairsPart9(): void {
   it("spends no repair on refusal or cancelled stops", async () => {
-    const { root, fake, runtime } = await setupLocal();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-repair-");
     try {
       fake.script((req) =>
         fakeTurnResult(req, { stop: { kind: "refusal", details: "no" } }),
@@ -260,7 +147,7 @@ function registerBoundedRepairsPart9(): void {
 
 function registerBoundedRepairsPart10(): void {
   it("ends the loop when a repair is interrupted without an outcome", async () => {
-    const { root, fake, runtime } = await setupLocal();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-repair-");
     try {
       fake.script((req) => fakeTurnResult(req, { text: "nothing" }));
       fake.script((req) =>
@@ -286,7 +173,7 @@ function registerBoundedRepairsPart10(): void {
 
 function registerBoundedRepairsPart11(): void {
   it("checks the architect plan finding on every repair round", async () => {
-    const { root, fake, runtime } = await setupLocal();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-repair-");
     try {
       const planPath = path.join(runtime.store.goalDir, "plan.md");
       fs.writeFileSync(planPath, "# Plan\n", "utf8");
@@ -341,7 +228,7 @@ function registerBoundedRepairsPart11(): void {
 
 function registerRepairFindingsAndLaunchKindsPart1(): void {
   it("marks repair findings resolved when the repair delivers", async () => {
-    const { root, fake, runtime } = await setupLocal2();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-launch-");
     try {
       fake.script((req) => {
         fs.writeFileSync(
@@ -388,7 +275,7 @@ function registerRepairFindingsAndLaunchKindsPart1(): void {
 
 function registerRepairFindingsAndLaunchKindsPart2(): void {
   it("leaves a genuine infra stop out of the glitch class", async () => {
-    const { root, fake, runtime } = await setupLocal2();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-launch-");
     try {
       fake.script((req) =>
         fakeTurnResult(req, { stop: { kind: "infra", cause: "quota" } }),

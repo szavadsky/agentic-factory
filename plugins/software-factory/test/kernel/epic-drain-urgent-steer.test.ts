@@ -11,7 +11,6 @@ import {
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
-import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { postSteer, scanInbox } from "../../src/kernel/mailbox.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
@@ -25,8 +24,9 @@ import {
   cleanChecker,
   sagaGoal,
 } from "./epic-drain-helpers.js";
-import { causeText, noBound, task } from "./helpers.js";
+import { causeText, deriveState, noBound, task } from "./helpers.js";
 import { cleanupFlowRepo, outcome, whenTurn, writeTask } from "./s2-helpers.js";
+import { approver } from "./saga-helpers.js";
 
 /** An implement turn that drops `steers` (id, text) in the inbox before it works. */
 function droppingImplementer(
@@ -37,7 +37,12 @@ function droppingImplementer(
   return async (req, ctx) => {
     for (const [id, text] of steers) await postSteer(runtime.store, id, text);
     fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
-    ctx.writeOutcome(outcome({ summary: `${slug} implemented` }));
+    ctx.writeOutcome(
+      outcome({
+        summary: `${slug} implemented`,
+        changeSummary: `add ${slug}.txt`,
+      }),
+    );
     return fakeTurnResult(req);
   };
 }
@@ -48,25 +53,11 @@ function workingImplementer(): FakeTurnHandler {
     const slug = fakeTurnIdentity(req).slug;
     if (slug === undefined) throw new Error("implement turn names no slug");
     fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
-    ctx.writeOutcome(outcome({ summary: "implemented" }));
+    ctx.writeOutcome(
+      outcome({ summary: "implemented", changeSummary: `add ${slug}.txt` }),
+    );
     return fakeTurnResult(req);
   };
-}
-
-function approver(): FakeTurnHandler {
-  return (req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
-    return fakeTurnResult(req);
-  };
-}
-
-/** The state after a dispatch, from the files on disk. */
-async function dispatchedState(runtime: KernelRuntime) {
-  return derive(
-    await runtime.store.listTasks(),
-    await runtime.store.listRecords(),
-    runtime.configs.process.flows,
-  );
 }
 
 async function urgentEpicSteer(
@@ -110,7 +101,7 @@ describe("epic drain from an urgent steer", () => {
     try {
       expect(dispatched.reason).toBe("boundary");
       expect(dispatched.cause).toBeUndefined();
-      const state = await dispatchedState(ctx.runtime);
+      const state = await deriveState(ctx.runtime);
       expect(state.tasks["alpha.build"]!.status).toBe("merged");
       expect(state.tasks["beta.build"]!.status).toBe("merged");
       expect(state.tasks["alpha.later"]!.status).toBe("ready");
@@ -134,7 +125,7 @@ describe("epic drain from an urgent steer", () => {
     try {
       expect(dispatched.reason).toBe("drained");
       expect(causeText(dispatched.cause!)).toBe("steer: s1 marked urgent");
-      const state = await dispatchedState(ctx.runtime);
+      const state = await deriveState(ctx.runtime);
       expect(state.tasks["alpha.build"]!.status).toBe("merged");
       expect(state.tasks["beta.build"]!.status).toBe("ready");
       expect(state.tasks["alpha.later"]!.status).toBe("ready");
@@ -160,7 +151,7 @@ describe("epic drain from an urgent steer", () => {
         ["alpha", "steer: s1 marked urgent"],
         ["beta", "steer: s3 marked urgent"],
       ]);
-      const state = await dispatchedState(ctx.runtime);
+      const state = await deriveState(ctx.runtime);
       expect(state.tasks["alpha.later"]!.status).toBe("ready");
       expect(state.tasks["beta.build"]!.status).toBe("ready");
     } finally {
@@ -176,7 +167,7 @@ describe("epic drain from an urgent steer", () => {
     try {
       expect(dispatched.reason).toBe("drained");
       expect(causeText(dispatched.cause!)).toBe("steer: s2 marked urgent");
-      const state = await dispatchedState(ctx.runtime);
+      const state = await deriveState(ctx.runtime);
       expect(state.tasks["beta.build"]!.status).toBe("ready");
       expect(state.tasks["alpha.later"]!.status).toBe("ready");
     } finally {

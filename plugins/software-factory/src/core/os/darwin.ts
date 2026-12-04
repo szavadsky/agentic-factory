@@ -1,13 +1,16 @@
 /**
- * The macOS driver: process state comes from `ps`, and working directories
- * from `lsof`, since there is no `/proc`.
+ * The macOS driver: process state and seam markers come from `ps`, and
+ * working directories from `lsof`, since there is no `/proc`.
  */
 
-import { pathApi, signalApi } from "./shared.js";
+import { SEAM_ENV } from "../seam-marker.js";
+import { pathApi, priorityApi, signalApi } from "./shared.js";
 import type { Os, OsPrimitives, OsProcess } from "./types.js";
 
 const PS = "/bin/ps";
 const PS_ARGS = ["-axo", "pid=,ppid=,pgid="] as const;
+const PS_START_ARGS = ["-o", "lstart=", "-p"] as const;
+const PS_ENV_ARGS = ["eww", "-ax", "-o", "pid=,command="] as const;
 const LSOF = "/usr/sbin/lsof";
 const LSOF_ARGS = ["-a", "-d", "cwd", "-Fpn"] as const;
 
@@ -51,6 +54,31 @@ function cwdTable(primitives: OsPrimitives): Map<number, string> {
   }
 }
 
+/**
+ * Markers `ps eww` prints after each command line. A marker is a single
+ * token, so the first `FACTORY_SEAM=` token on a pid's line is its own.
+ */
+function parsePsSeams(text: string): Map<number, string> {
+  const seams = new Map<number, string>();
+  const pattern = new RegExp(`(?:^|\\s)${SEAM_ENV}=(\\S+)`);
+  for (const line of text.split("\n")) {
+    const pid = Number(line.trim().split(/\s+/)[0]);
+    if (!Number.isInteger(pid) || pid <= 0) continue;
+    const match = pattern.exec(line);
+    if (match?.[1] !== undefined) seams.set(pid, match[1]);
+  }
+  return seams;
+}
+
+/** Markers `ps eww` could read; an unreadable set marks nothing. */
+function seamTable(primitives: OsPrimitives): Map<number, string> {
+  try {
+    return parsePsSeams(primitives.exec(PS, PS_ENV_ARGS));
+  } catch {
+    return new Map();
+  }
+}
+
 /** The process table, with cwds joined in when `lsof` reports them. */
 function darwinProcessTable(primitives: OsPrimitives): OsProcess[] {
   let ps: string;
@@ -60,9 +88,15 @@ function darwinProcessTable(primitives: OsPrimitives): OsProcess[] {
     return [];
   }
   const cwds = cwdTable(primitives);
+  const seams = seamTable(primitives);
   return parsePs(ps).map((process) => {
     const cwd = cwds.get(process.pid);
-    return cwd === undefined ? process : { ...process, cwd };
+    const seam = seams.get(process.pid);
+    return {
+      ...process,
+      ...(cwd === undefined ? {} : { cwd }),
+      ...(seam === undefined ? {} : { seam }),
+    };
   });
 }
 
@@ -70,7 +104,18 @@ function darwinProcessTable(primitives: OsPrimitives): OsProcess[] {
 export function darwinOs(primitives: OsPrimitives): Os {
   return {
     processes: () => darwinProcessTable(primitives),
+    processStartTime: (pid) => {
+      try {
+        const start = primitives
+          .exec(PS, [...PS_START_ARGS, String(pid)])
+          .trim();
+        return start === "" ? undefined : start;
+      } catch {
+        return undefined;
+      }
+    },
     ...signalApi(primitives),
+    ...priorityApi(primitives),
     ...pathApi(),
     // macOS has shipped bash at this path since 10.0; the default zsh is not
     // a drop-in for gate commands written for bash.

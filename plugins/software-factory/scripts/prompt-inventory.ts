@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { Liquid, type Template } from "liquidjs";
+import { DECIDER_FRAGMENT_KEYS } from "../src/kernel/decider-fragments.js";
 import {
   DEFAULT_PROMPT_AUTHOR,
   dynamicPromptIncludes,
@@ -99,6 +100,14 @@ export function readPromptInventory(promptsDir: string): PromptInventory {
       DEFAULT_PROMPT_AUTHOR,
     )) {
       includes.add(name);
+    }
+    // The decider names its pending signal's fragments through variables, so
+    // the analyzer cannot see them; every key is reachable from the template.
+    if (analysis.globals.signal_fragment || analysis.globals.verdict_fragment) {
+      for (const key of DECIDER_FRAGMENT_KEYS) {
+        includes.add(`decider-signal-${key}`);
+        includes.add(`decider-verdict-${key}`);
+      }
     }
     return {
       name: fragmentName(root, file),

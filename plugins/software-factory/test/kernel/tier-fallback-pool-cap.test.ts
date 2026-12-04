@@ -11,6 +11,7 @@ import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { task } from "./helpers.js";
+import { approver } from "./saga-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -36,11 +37,6 @@ const POOL_FALLBACK_IMPLEMENTER = {
   fallbacks: [{ harness: "b", model: "mb", subscription: "pool-b" }],
 };
 
-const approveTurn: FakeTurnHandler = (req, ctx) => {
-  ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
-  return fakeTurnResult(req);
-};
-
 function scriptFallbackTiers(
   harness: FakeHarness,
   implement: FakeTurnHandler,
@@ -49,7 +45,7 @@ function scriptFallbackTiers(
     when: whenTurn({ step: "implement" }),
     fallback: true,
   });
-  harness.script(approveTurn, {
+  harness.script(approver("approved"), {
     when: whenTurn({ step: "review" }),
     fallback: true,
   });
@@ -63,7 +59,9 @@ function implementAfterBarrier(barrier: () => Promise<void>): FakeTurnHandler {
       "done\n",
       "utf8",
     );
-    ctx.writeOutcome(outcome({ summary: "implemented" }));
+    ctx.writeOutcome(
+      outcome({ summary: "implemented", changeSummary: "add task file" }),
+    );
     return fakeTurnResult(req);
   };
 }
@@ -157,7 +155,9 @@ function heldPools(): HeldPools {
       holding -= 1;
     }
     fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), "done\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "implemented" }));
+    ctx.writeOutcome(
+      outcome({ summary: "implemented", changeSummary: `add ${slug}.txt` }),
+    );
     return fakeTurnResult(req);
   };
   return {

@@ -196,7 +196,12 @@ export function scriptTask(harness: FakeHarness, slug: string): void {
         `${slug}.txt\n`,
         "utf8",
       );
-      ctx.writeOutcome(outcome({ summary: `${slug} implemented` }));
+      ctx.writeOutcome(
+        outcome({
+          summary: `${slug} implemented`,
+          changeSummary: `${slug} implemented`,
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug, step: "implement" }) },
@@ -204,7 +209,11 @@ export function scriptTask(harness: FakeHarness, slug: string): void {
   harness.script(
     (req, ctx) => {
       ctx.writeOutcome(
-        outcome({ summary: `${slug} approved`, verdict: "approve" }),
+        outcome({
+          summary: `${slug} approved`,
+          verdict: "approve",
+          changeSummary: `${slug} approved`,
+        }),
       );
       return fakeTurnResult(req);
     },

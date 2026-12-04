@@ -3,21 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
 import { runGates } from "../../src/kernel/gates.js";
-import type { KernelRuntime } from "../../src/kernel/types.js";
 import { writeBunShim } from "../helpers/bun-shim.js";
+import { runtimeWith } from "./helpers.js";
 
 const RUNNER = path.resolve(import.meta.dir, "../../scripts/run-tests.ts");
-
-function runtimeWith(
-  root: string,
-  gates: KernelRuntime["configs"]["repo"]["gates"],
-): KernelRuntime {
-  return {
-    paths: { repoRoot: root },
-    store: { goalDir: root },
-    configs: { repo: { gates } },
-  } as unknown as KernelRuntime;
-}
 
 describe("a gate whose test runner retried a red file to green", () => {
   const JUNIT = `<testsuites><testsuite name="a.test.ts" file="a.test.ts">

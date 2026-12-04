@@ -1,40 +1,21 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import {
-  FakeHarness,
-  fakeTurnIdentity,
-  fakeTurnResult,
-} from "../../src/harness/fake/index.js";
+import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
+import { noBound } from "../helpers/consult-bound.js";
 import { outcome } from "./e2e-helpers.js";
-import { causeText } from "./helpers.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
-import { task } from "./helpers.js";
+import { causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
-
-function stallSetup() {
-  const { repo, goal } = setupFlowRepo({
-    limits: {},
-  });
-  const harness = withKernelRoleFallbacks(new FakeHarness({ id: "fake" }));
-  return { repo, goal, harness };
-}
-
-const ALPHA_BODY = "Write alpha.txt.\nDone when: alpha.txt holds alpha.";
-
-function pmCalls(harness: FakeHarness): number {
-  return harness.calls.filter((call) => fakeTurnIdentity(call).step === "pm")
-    .length;
-}
+import { ALPHA_BODY, pmCalls, stallSetup } from "./stall-pm-helpers.js";
 
 async function startsAmendedTaskFreshWhenParkKeptPart1(
   goal: string,
@@ -110,7 +91,12 @@ async function startsAmendedTaskFreshWhenParkKeptPart3(
   harness.script(
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "alpha implemented" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "alpha implemented",
+          changeSummary: "add alpha.txt",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug: "alpha", step: "implement" }) },
@@ -223,7 +209,12 @@ async function splitsParkedParkIntoOneTaskPerPart3(
           `${half}\n`,
           "utf8",
         );
-        ctx.writeOutcome(outcome({ summary: `${half} implemented` }));
+        ctx.writeOutcome(
+          outcome({
+            summary: `${half} implemented`,
+            changeSummary: `add ${half}.txt`,
+          }),
+        );
         return fakeTurnResult(req);
       },
       { when: whenTurn({ slug: half, step: "implement" }) },
@@ -231,7 +222,11 @@ async function splitsParkedParkIntoOneTaskPerPart3(
     harness.script(
       (req, ctx) => {
         ctx.writeOutcome(
-          outcome({ summary: `${half} approved`, verdict: "approve" }),
+          outcome({
+            summary: `${half} approved`,
+            verdict: "approve",
+            changeSummary: `add ${half}.txt`,
+          }),
         );
         return fakeTurnResult(req);
       },

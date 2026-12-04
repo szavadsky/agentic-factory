@@ -17,7 +17,6 @@ import {
 import { parkTask, taskMeta } from "./flow-meta.js";
 import {
   abortPendingMerges,
-  commitPendingSiblings,
   pendingMergeLanded,
   pendingPaths,
   stagePendingMerges,
@@ -33,7 +32,7 @@ import {
   settleMergeTurn,
   unresolvedResolve,
 } from "./merge-conflict.js";
-import { stepExpectation } from "./outcome.js";
+import { flowStepOutcomeContract } from "./outcome.js";
 import { taskOutcomeSchema } from "./outcome-schemas.js";
 import { isDecideStep, isLastDecideCall } from "./pending-signal.js";
 import { qaOutcomeSchema } from "./qa.js";
@@ -195,6 +194,9 @@ export function turnTimeouts(run: StepRun): NonNullable<StepRun["timeouts"]> {
 export function trackedTarget(run: StepRun) {
   const tracked = trackHarnessTimeouts(
     run.target!.tiers.map((tier) => tier.harness),
+    run.runtime.limits.timeoutSettleGraceMs !== undefined
+      ? { graceMs: run.runtime.limits.timeoutSettleGraceMs }
+      : {},
   );
   run.tracked = tracked;
   return {
@@ -282,15 +284,12 @@ function settleTurn(run: StepRun) {
     const breach = await containmentBreach(run);
     if (interrupted()) return {};
     if (breach) return { ok: false, cause: makeCause("containment", breach) };
-    // The siblings commit first so the primary's tree tuple covers them.
     const staged = !run.pendingResolve || (await stagePendingMerges(run));
     if (run.resolve) {
-      if (staged) await commitPendingSiblings(run);
       return finishResolveMerge(run);
     }
     if (!staged) return {};
     if (interrupted()) return {};
-    await commitPendingSiblings(run);
     return commitTurn(run, outcome, live);
   };
 }
@@ -329,6 +328,17 @@ export async function runTurn(
   target: ReturnType<typeof trackedTarget>,
 ) {
   const { runtime, task, state, step, iteration } = run;
+  const contract = flowStepOutcomeContract(
+    step,
+    task.kind,
+    taskOutcomeSchema(task, runtime.configs.process.taskTypes),
+  );
+  const extraOutcomeFields = [
+    ...contract.extraFields,
+    ...(task.kind === "development" && step.prompt === "implementer"
+      ? ["cicdConcern"]
+      : []),
+  ];
   return runAgentTurn(runtime, {
     target,
     cwd: run.turnCwd!,
@@ -341,10 +351,9 @@ export async function runTurn(
     vars: run.vars!,
     semaphores: step.semaphores,
     semaphoresHeld: run.semaphoresHeld,
-    expectation: stepExpectation(step),
-    outcomeSchema: step.qa
-      ? qaOutcomeSchema
-      : taskOutcomeSchema(task, runtime.configs.process.taskTypes),
+    expectation: contract.expectation,
+    outcomeSchema: contract.schema,
+    ...(contract.requireChangeSummary ? { requireChangeSummary: true } : {}),
     lastCall: run.lastCall,
     session: run.session,
     droppedSession: run.droppedSession,
@@ -355,9 +364,7 @@ export async function runTurn(
     // Only the implement turn's branch carries the task's edits, so only it can
     // be rescued: a reviewer or QA turn has no work of its own to deliver for.
     ...(step.prompt === "implementer" ? { rescue: rescueAsk(run) } : {}),
-    ...(task.kind === "development" && step.prompt === "implementer"
-      ? { extraOutcomeFields: ["cicdConcern"] }
-      : {}),
+    ...(extraOutcomeFields.length > 0 ? { extraOutcomeFields } : {}),
     settle: settleTurn(run),
     // The launch's operator abort leaves the turn in flight: no settle, no end
     // record, so the relaunch seals it as an interruption and resumes it.

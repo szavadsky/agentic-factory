@@ -30,6 +30,7 @@ import {
   scriptImplementApprove,
   implementThenLand,
   mergeFixThenLand,
+  scriptStewardNoRepair,
 } from "./continuation-helpers.js";
 import { noBound } from "../helpers/consult-bound.js";
 
@@ -58,7 +59,9 @@ async function landsFlakeParkedKeptBranchNoNewPart1(
   const harness = new FakeHarness({ id: "fake" });
   scriptImplementApprove(harness, "feature.txt", "feature\n");
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "nothing to fix" }));
+    ctx.writeOutcome(
+      outcome({ summary: "nothing to fix", changeSummary: "no fix needed" }),
+    );
     return fakeTurnResult(req);
   });
   scriptDecider(harness, {
@@ -205,23 +208,40 @@ async function continuesTaskBaseFromParkedTaskSPart1(
   // wave end offers it no stall turn even though the iteration merged.
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "alpha implemented" }));
+    ctx.writeOutcome(
+      outcome({ summary: "alpha implemented", changeSummary: "add alpha.txt" }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "alpha is not acceptable", verdict: "reject" }),
+      outcome({
+        summary: "alpha is not acceptable",
+        verdict: "reject",
+        changeSummary: "reject alpha",
+      }),
     );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     expect(fs.existsSync(path.join(req.cwd!, "alpha.txt"))).toBe(true);
     fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "beta on top of alpha" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "beta on top of alpha",
+        changeSummary: "add beta.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "beta approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "beta approved",
+        verdict: "approve",
+        changeSummary: "add beta.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
 
@@ -277,20 +297,6 @@ async function continuesTaskBaseFromParkedTaskSPart2(
   ).toBe(0);
 }
 
-/**
- * A steward turn that repairs nothing: it leaves the merged result as red as it
- * found it, so the attempt holds with a pointer instead of landing.
- */
-function scriptStewardNoRepair(harness: FakeHarness): void {
-  harness.script(
-    (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "steward found no repair" }));
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ step: "steward" }) },
-  );
-}
-
 async function handsRedKeptBranchToStewardPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
   goal: string,
@@ -298,7 +304,9 @@ async function handsRedKeptBranchToStewardPart1(
   const harness = new FakeHarness({ id: "fake" });
   scriptImplementApprove(harness, "feature.txt", "feature\n");
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "nothing to fix" }));
+    ctx.writeOutcome(
+      outcome({ summary: "nothing to fix", changeSummary: "no fix needed" }),
+    );
     return fakeTurnResult(req);
   });
   scriptDecider(harness, {
@@ -434,12 +442,18 @@ function registerKeptLandPart3(): void {
           "feature\n",
           "utf8",
         );
-        ctx.writeOutcome(outcome({ summary: "implemented" }));
+        ctx.writeOutcome(
+          outcome({ summary: "implemented", changeSummary: "add feature.txt" }),
+        );
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
         ctx.writeOutcome(
-          outcome({ summary: "not acceptable", verdict: "reject" }),
+          outcome({
+            summary: "not acceptable",
+            verdict: "reject",
+            changeSummary: "reject feature.txt",
+          }),
         );
         return fakeTurnResult(req);
       });

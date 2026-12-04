@@ -5,7 +5,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { writeTextAtomic } from "../../core/records/io.js";
+import { readText, writeTextAtomic } from "../../core/records/io.js";
 import type { ArtifactStore } from "../types.js";
 import type {
   BulletBaseline,
@@ -54,7 +54,7 @@ export async function readPlanSessions(
   const file = planSessionsFile(store, iteration);
   let text: string;
   try {
-    text = await fs.promises.readFile(file, "utf8");
+    text = await readText(file);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw error;

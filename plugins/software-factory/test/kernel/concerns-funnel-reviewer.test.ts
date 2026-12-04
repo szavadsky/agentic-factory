@@ -43,6 +43,7 @@ function scriptAlphaTask(harness: FakeHarness): {
       ctx.writeOutcome(
         outcome({
           summary: "alpha implemented",
+          changeSummary: "add alpha.txt",
           concerns: [
             {
               kind: "risk",
@@ -79,6 +80,7 @@ function scriptAlphaTask(harness: FakeHarness): {
         outcome({
           summary: "approved; dismissed immaterial implementer concern",
           verdict: "approve",
+          changeSummary: "add alpha.txt",
           concerns: [
             {
               kind: "risk",
@@ -262,6 +264,7 @@ function scriptLastCallDebtDismissal(harness: FakeHarness): void {
       ctx.writeOutcome(
         outcome({
           summary: "done",
+          changeSummary: "add a.txt",
           concerns: [
             {
               kind: "debt",
@@ -282,6 +285,7 @@ function scriptLastCallDebtDismissal(harness: FakeHarness): void {
         outcome({
           summary: "last-call approve after dismissing debt",
           verdict: "approve",
+          changeSummary: "add a.txt",
           concerns: [
             {
               kind: "debt",

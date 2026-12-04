@@ -10,6 +10,11 @@ import {
   preexistingRed,
   recordedBaseGates,
 } from "./baseline.js";
+import {
+  deciderSignalFragment,
+  deciderSignalKey,
+  deciderVerdictFragment,
+} from "./decider-fragments.js";
 import { frontPack, standaloneUpscopeAsk } from "./flow-context-front.js";
 import { bySeq } from "./record.js";
 import {
@@ -30,9 +35,8 @@ import {
 } from "./gates.js";
 import { gateCommandsText } from "./infra.js";
 import { outcomeExampleVar } from "./outcome-example.js";
-import { expectationForStep } from "./outcome.js";
+import { flowStepOutcomeContract } from "./outcome.js";
 import { taskOutcomeSchema } from "./outcome-schemas.js";
-import { qaOutcomeSchema } from "./qa.js";
 import { CHECK_HANDOFF_DEFAULTS, type PromptLibrary } from "./prompts.js";
 import { formatAcceptanceFindings, formatReviewFindings } from "./record.js";
 import {
@@ -147,6 +151,12 @@ function commonVars(
   repos?: readonly Pick<TaskTreeRepo, "repoRoot" | "path">[],
 ): Record<string, string> {
   const { checks } = handoff;
+  // The decider renders only the pending signal's fragments; other turns carry
+  // no signal, so the includes stay empty there.
+  const signalKey = deciderSignalKey(
+    state?.pendingSignal?.kind,
+    state?.pendingSignal?.evidence,
+  );
   return {
     task_path: runtime.store.tasks.path(task.slug),
     cleanliness_revision: state?.cleanlinessRevision ? "true" : "false",
@@ -173,6 +183,8 @@ function commonVars(
     pending_signal: state?.pendingSignal
       ? `${state.pendingSignal.kind}: ${state.pendingSignal.evidence}`
       : "",
+    signal_fragment: deciderSignalFragment(signalKey),
+    verdict_fragment: deciderVerdictFragment(signalKey),
     checks_result: checks?.checks
       ? formatFailingChecks(checks.checks) || "pass"
       : CHECK_HANDOFF_DEFAULTS.checks_result,
@@ -224,12 +236,11 @@ export function promptVars(
   const step = stepId
     ? flow.steps.find((candidate) => candidate.id === stepId)
     : undefined;
-  const expectation = step
-    ? expectationForStep(step.id, { current: flow })
-    : "any";
-  const schema = qaStep
-    ? qaOutcomeSchema
-    : taskOutcomeSchema(task, runtime.configs.process.taskTypes);
+  const contract = flowStepOutcomeContract(
+    step,
+    task.kind,
+    taskOutcomeSchema(task, runtime.configs.process.taskTypes),
+  );
   // Only a flow's last agent receives the standalone escalation ask; the
   // reviewer is that agent in every built-in review flow, and a
   // reviewer-less flow asks its implementer instead.
@@ -240,6 +251,7 @@ export function promptVars(
     : "";
   const askFields = [
     ...(upscopeAsk !== "" ? ["upscope"] : []),
+    ...contract.extraFields,
     ...(task.kind === "development" &&
     (step?.prompt ?? "implementer") === "implementer"
       ? ["cicdConcern"]
@@ -272,8 +284,8 @@ export function promptVars(
     // delivers, so a bare done is never shown a verdict it cannot give.
     outcome_schema: outcomeExampleVar(
       step?.prompt ?? "implementer",
-      expectation,
-      schema,
+      contract.expectation,
+      contract.schema,
       askFields,
     ),
   };

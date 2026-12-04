@@ -2,59 +2,32 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { validateFile } from "../../src/cli/commands.js";
-import { dispatch } from "../../src/cli/dispatch.js";
 import {
   FakeHarness,
   type FakeTurnHandler,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
-import { createFolderStore } from "../../src/kernel/store.js";
 import {
+  E2EGoal,
   cleanup,
-  type E2EGoal,
   expectLaunch,
   makeGoal,
   outcome,
+  recordsOf,
   scriptDigest,
   simpleTask,
   stateOf,
   writeTask,
 } from "./e2e-helpers.js";
+import {
+  statusLine,
+  trivialFront,
+  writeClass,
+  writePack,
+} from "./front-ladder-helpers.js";
 import { workCalls } from "./fake-defaults.js";
 import { scriptStallLeave } from "./s2-helpers.js";
-
-function writeClass(goal: E2EGoal, text: string): void {
-  fs.writeFileSync(path.join(goal.goalDir, "class.yaml"), text, "utf8");
-}
-
-/** A front-authored pack at the path the launch hands a front-run class. */
-function writePack(
-  goal: E2EGoal,
-  text = "# Front pack\n\n- the change touches one file\n",
-): string {
-  const file = path.join(goal.goalDir, contextPackRelPath(1));
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, text, "utf8");
-  return file;
-}
-
-function trivialFront(goal: E2EGoal, slug: string): FakeTurnHandler {
-  return (req, ctx) => {
-    expect(req.prompt).toContain("You are the front");
-    writePack(goal);
-    writeClass(goal, `class: trivial\nslug: ${slug}\n`);
-    writeTask(
-      goal.goalDir,
-      simpleTask(slug, `${slug}.txt`, {
-        flow: "just-implement",
-        body: `Create ${slug}.txt.`,
-      }),
-    );
-    ctx.writeOutcome(outcome({ summary: "classified trivial" }));
-    return fakeTurnResult(req);
-  };
-}
 
 /** The absolute worktree the implement prompt names in its `- worktree:` line. */
 function promptWorktree(prompt: string): string {
@@ -75,34 +48,11 @@ function trivialImplementerTurn(file: string): FakeTurnHandler {
     expect(path.isAbsolute(worktree)).toBe(true);
     expect(worktree).not.toBe(req.cwd);
     fs.writeFileSync(path.join(worktree, file), `${file}\n`, "utf8");
-    ctx.writeOutcome(outcome({ summary: `${file} created` }));
+    ctx.writeOutcome(
+      outcome({ summary: `${file} created`, changeSummary: `add ${file}` }),
+    );
     return fakeTurnResult(req);
   };
-}
-
-async function recordsOf(goal: E2EGoal) {
-  return createFolderStore(
-    goal.goalDir,
-    undefined,
-    {},
-    undefined,
-    goal.recordsDir,
-  ).listRecords();
-}
-
-/** The `factory status` output, with console.log captured. */
-async function statusLine(goal: E2EGoal): Promise<string> {
-  const lines: string[] = [];
-  const original = console.log;
-  console.log = (...args: unknown[]) => lines.push(args.map(String).join(" "));
-  try {
-    expect(
-      await dispatch(["status", "--repo", goal.repo.dir, "--goal", "demo"]),
-    ).toBe(0);
-  } finally {
-    console.log = original;
-  }
-  return lines.join("\n");
 }
 
 async function runsTrivialTaskSImplementTurnFrontPart1() {
@@ -151,7 +101,9 @@ async function runsTrivialTaskSImplementTurnFrontPart2(
       expect(req.model.id).toBe("fake-front");
       const worktree = promptWorktree(req.prompt);
       fs.writeFileSync(path.join(worktree, "tiny.txt"), "tiny\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "tiny.txt created" }));
+      ctx.writeOutcome(
+        outcome({ summary: "tiny.txt created", changeSummary: "add tiny.txt" }),
+      );
       return fakeTurnResult(req);
     });
 
@@ -277,7 +229,9 @@ async function implementsTrivialGoalFrontSOwnPart1(goal: E2EGoal) {
       fs.readFileSync(path.join(goal.goalDir, contextPackRelPath(1)), "utf8"),
     ).toContain("one file");
     fs.writeFileSync(path.join(worktree, "tiny.txt"), "tiny\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "tiny.txt created" }));
+    ctx.writeOutcome(
+      outcome({ summary: "tiny.txt created", changeSummary: "add tiny.txt" }),
+    );
     return fakeTurnResult(req);
   });
 

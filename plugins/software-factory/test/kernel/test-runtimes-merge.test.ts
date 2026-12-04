@@ -5,7 +5,6 @@ import { makeTmp } from "../helpers/tmp.js";
 import type { CTRFReport } from "ctrf";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
-import { executeTaskAction } from "../../src/kernel/flow.js";
 import { runGates } from "../../src/kernel/gates.js";
 import {
   PACK_SECTIONS,
@@ -15,12 +14,8 @@ import {
   checkTestRuntimes,
   testRuntimeComparison,
 } from "../../src/kernel/test-runtimes.js";
-import type {
-  Action,
-  KernelRuntime,
-  TaskFile,
-} from "../../src/kernel/types.js";
-import { task } from "./helpers.js";
+import { driveAction } from "./drive-action.js";
+import { runtimeWith, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
@@ -57,31 +52,6 @@ function makeCtrfReport(
       tests,
     },
   };
-}
-
-function gateRuntime(
-  root: string,
-  gates: KernelRuntime["configs"]["repo"]["gates"],
-): KernelRuntime {
-  return {
-    paths: { repoRoot: root },
-    store: { goalDir: root },
-    configs: { repo: { gates } },
-  } as unknown as KernelRuntime;
-}
-
-/** One task action with the state derived from the records it already wrote. */
-async function taskStep(
-  runtime: KernelRuntime,
-  file: TaskFile,
-  action: Action,
-): Promise<void> {
-  const state = derive(
-    await runtime.store.listTasks(),
-    await runtime.store.listRecords(),
-    runtime.configs.process.flows,
-  );
-  await executeTaskAction(runtime, file, action, 1, state.tasks[file.slug]!);
 }
 
 function basePackInput(
@@ -147,11 +117,19 @@ describe("merged fixture runtime retention", () => {
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "v1" }));
+        ctx.writeOutcome(
+          outcome({ summary: "v1", changeSummary: "add task.txt" }),
+        );
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "approved",
+            verdict: "approve",
+            changeSummary: "add task.txt",
+          }),
+        );
         return fakeTurnResult(req);
       });
       const runtime = await makeRuntime(repo, goal, { fake: harness });
@@ -181,7 +159,7 @@ describe("merged fixture runtime retention", () => {
         format: { ctrf: "reports/ctrf.json" },
       };
       const [baseCheck] = await runGates(
-        gateRuntime(baseWork, [baseGate]),
+        runtimeWith(baseWork, [baseGate]),
         baseWork,
       );
       if (!baseCheck) throw new Error("expected baseCheck");
@@ -192,13 +170,13 @@ describe("merged fixture runtime retention", () => {
 
       const file = task("task", { scope: ["task.txt"] });
       await writeTask(runtime, file);
-      await taskStep(runtime, file, {
+      await driveAction(runtime, file, {
         kind: "step",
         slug: "task",
         step: "implement",
         round: 1,
       });
-      await taskStep(runtime, file, {
+      await driveAction(runtime, file, {
         kind: "step",
         slug: "task",
         step: "review",
@@ -211,7 +189,7 @@ describe("merged fixture runtime retention", () => {
       fs.writeFileSync(path.join(checkout, "other.txt"), "other\n", "utf8");
       repo.git(["add", "other.txt"], { cwd: checkout });
       repo.git(["commit", "-m", "concurrent landing"], { cwd: checkout });
-      await taskStep(runtime, file, { kind: "merge", slug: "task" });
+      await driveAction(runtime, file, { kind: "merge", slug: "task" });
 
       const records = await runtime.store.listRecords();
       const mergeChecks = records.find(

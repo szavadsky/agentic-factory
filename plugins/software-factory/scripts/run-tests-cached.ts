@@ -2,12 +2,12 @@
 /**
  * `bun scripts/run-tests-cached.ts --suite <name>`: the uncached runner,
  * `scripts/run-tests.ts --suite <name>`, behind Turborepo. The task's inputs
- * are the suite's cache key (scripts/suite-inputs.ts), so an unchanged
- * closure replays the stored result on any worktree; turbo never caches a
- * failed run. The JUnit report and the runner's conditions sidecar are turbo
- * outputs, restored on a hit; this wrapper copies both to their declared paths
- * on hit and miss, and fails a report that covers fewer files than the suite
- * manifest.
+ * are the suite's cache key — its files plus `src/**`, `bin/**`,
+ * `scripts/**` and the shared config below — so an unchanged suite replays
+ * the stored result on any worktree; turbo never caches a failed run. The
+ * JUnit report and the runner's conditions sidecar are turbo outputs, restored
+ * on a hit; this wrapper copies both to their declared paths on hit and miss,
+ * and fails a report that covers fewer files than the suite manifest.
  *
  * Cache dir: TURBO_CACHE_DIR, default ~/.cache/factory/turbo.
  */
@@ -15,17 +15,39 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { parseJunit } from "../src/core/checks/junit.js";
+import { errorMessage } from "../src/core/text.js";
 import { parseGateRunConditions } from "../src/kernel/run-conditions.js";
 import type {
   GateRunConditions,
   RunCacheState,
 } from "../src/kernel/run-conditions-types.js";
-import { suiteInputs } from "./suite-inputs.js";
 import { listTestFiles, loadSuites, suiteProblems } from "./test-suites.js";
 import { cacheDir, purgeStaleEntries } from "./turbo-cache.js";
 
 const packageDir = path.resolve(import.meta.dir, "..");
 const WORK_DIR = ".cache/suite";
+
+/** Files and trees every suite's result depends on. */
+const SHARED_INPUTS = [
+  "package.json",
+  "bun.lock",
+  "bunfig.toml",
+  "tsconfig.json",
+  "README.md",
+  // Every helper under test/ is shared; each suite's own *.test.ts rejoins below via suite.files.
+  "test/**",
+  "!test/**/*.test.ts",
+  // Read at runtime by src (templates, schemas, config), never imported.
+  "prompts/**",
+  "schemas/**",
+  "config/**",
+  "skills/**",
+  "vendor/**",
+  "docs/**",
+];
+
+/** Turbo state that must never feed a hash: it is rewritten by every run. */
+const NEVER_INPUTS = ["!.turbo/**", "!.suite-junit/**"];
 
 function fail(message: string): never {
   console.error(`tests cache: ${message}`);
@@ -72,9 +94,14 @@ if (suite === undefined) {
 const turbo = path.join(packageDir, "node_modules", ".bin", "turbo");
 if (!fs.existsSync(turbo)) fail("turbo is not installed; run bun install");
 
-const { inputs, wide } = suiteInputs(packageDir, suite);
-if (wide)
-  console.error(`tests cache: suite ${suiteName} takes src/** as input`);
+const inputs = [
+  ...SHARED_INPUTS,
+  ...suite.files,
+  "src/**",
+  "bin/**",
+  "scripts/**",
+  ...NEVER_INPUTS,
+];
 
 const workDir = path.join(packageDir, WORK_DIR);
 fs.mkdirSync(workDir, { recursive: true });
@@ -155,9 +182,7 @@ if (declaredConditions) {
       );
       workers = recorded.workers;
     } catch (error) {
-      fail(
-        `run conditions unreadable: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      fail(`run conditions unreadable: ${errorMessage(error)}`);
     }
   }
   const target = path.resolve(declaredConditions);
@@ -176,7 +201,7 @@ if (fs.existsSync(junit)) {
     files = reportedFileCount(fs.readFileSync(junit, "utf8"));
   } catch (error) {
     console.error(
-      `tests gate: cannot read ${junitRel}: ${error instanceof Error ? error.message : String(error)}`,
+      `tests gate: cannot read ${junitRel}: ${errorMessage(error)}`,
     );
   }
   if (files !== undefined && files !== suite.files.length) {

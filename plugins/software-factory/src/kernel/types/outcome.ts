@@ -413,6 +413,13 @@ export const outcomeSchema = z.object({
     .describe(
       "architect step only: set false to keep development dispatch blocked while design work runs",
     ),
+  changeSummary: z
+    .string()
+    .min(1)
+    .optional()
+    .describe(
+      "development implement and review steps only: concise summary of the changes made for the commit message",
+    ),
 });
 
 export type Concern = z.infer<typeof concernSchema>;

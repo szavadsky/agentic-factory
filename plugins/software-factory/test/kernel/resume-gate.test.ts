@@ -76,11 +76,19 @@ async function aHealthyResumeRecordsAttemptWhenPart1(
   const second = new FakeHarness({ id: "fake" });
   second.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "beta added" }));
+    ctx.writeOutcome(
+      outcome({ summary: "beta added", changeSummary: "add beta.txt" }),
+    );
     return fakeTurnResult(req);
   });
   second.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "beta approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "beta approved",
+        verdict: "approve",
+        changeSummary: "add beta.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
   second.script((req, ctx) => {

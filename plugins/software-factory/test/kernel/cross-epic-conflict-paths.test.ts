@@ -2,11 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import { derive } from "../../src/kernel/derive.js";
 import { waveEnd } from "../../src/kernel/dispatch-end.js";
-import type { DispatchState } from "../../src/kernel/dispatch-types.js";
-import { scriptMeta } from "../../src/kernel/record.js";
-import { LiveSteerSessions } from "../../src/kernel/sessions.js";
 import { baseConflictsOnOtherEpicWork } from "../../src/kernel/steward/cross-epic.js";
 import { runSteward } from "../../src/kernel/steward/run.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
@@ -14,7 +10,12 @@ import {
   ensureTaskWorktree,
   taskBranchName,
 } from "../../src/kernel/worktree.js";
-import { cause, task } from "./helpers.js";
+import {
+  deriveState,
+  parked,
+  task,
+  waveDispatchState as dispatchState,
+} from "./helpers.js";
 import {
   commitOnBranch,
   makeRepoSetRuntime,
@@ -29,7 +30,6 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
 
 const ALIASES = {
   architect: { harness: "fake", model: "fake-architect" },
@@ -47,17 +47,6 @@ const FLAG_OFF = {
   hierarchy: { depth: 2, allowParallelArchitectFlows: false },
 };
 
-async function parked(
-  runtime: Awaited<ReturnType<typeof makeRuntime>>,
-  slug: string,
-  text: string,
-): Promise<void> {
-  await runtime.store.appendRecord(
-    scriptMeta(1, "park", { slug, round: 1, revision: 0 }),
-    { ok: true, cause: cause(text) },
-  );
-}
-
 function commitOnHead(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
   checkout: string,
@@ -68,34 +57,6 @@ function commitOnHead(
   fs.writeFileSync(path.join(checkout, file), content, "utf8");
   repo.git(["add", "-A"], { cwd: checkout });
   repo.git(["commit", "-m", message], { cwd: checkout });
-}
-
-/** The dispatch state one wave end reads, with the flag-on maps empty as dispatch starts them. */
-function dispatchState(
-  runtime: KernelRuntime,
-  started: readonly string[],
-): DispatchState {
-  return {
-    runtime,
-    opts: { iteration: 1, ...noBound },
-    iteration: 1,
-    taskTurnsStarted: 0,
-    planCheckFindings: [],
-    running: new Map(),
-    started: new Set(started),
-    infra: new Map(),
-    cancelled: false,
-    epicDrains: new Map(),
-    epicConsultsInFlight: new Set(),
-    boundarySteers: new Set(),
-    seenSteers: new Set(),
-    holds: [],
-    liveSteers: new LiveSteerSessions(),
-    sleep: async () => {},
-    launchStartedAt: Date.now(),
-    launchSeqAfter: 0,
-    usdLimit: runtime.limits.iterationUsd,
-  };
 }
 
 interface Landing {
@@ -162,14 +123,6 @@ async function scenario(
   return { runtime, alpha, tasks };
 }
 
-async function currentState(runtime: KernelRuntime) {
-  return derive(
-    await runtime.store.listTasks(),
-    await runtime.store.listRecords(),
-    runtime.configs.process.flows,
-  );
-}
-
 describe("base conflict attributed through the goal branch's merges", () => {
   async function attribute(
     opts: Parameters<typeof scenario>[2],
@@ -183,7 +136,7 @@ describe("base conflict attributed through the goal branch's merges", () => {
       return await baseConflictsOnOtherEpicWork(
         runtime,
         tasks,
-        await currentState(runtime),
+        await deriveState(runtime),
         [{ slug: alpha.slug, kind: "conflict" }],
       );
     } finally {
@@ -249,7 +202,7 @@ describe("a single base-conflict candidate at the wave end", () => {
         ...(mutate ? { mutate } : {}),
       });
       const state = dispatchState(runtime, [alpha.slug]);
-      await waveEnd(state, await currentState(runtime), 0, new Set());
+      await waveEnd(state, await deriveState(runtime), 0, new Set());
       return state.drain;
     } finally {
       cleanupFlowRepo(repo);
@@ -355,7 +308,7 @@ describe("the parallel flag on the wave end's goal drain", () => {
       const state = dispatchState(runtime, [alpha.slug, beta.slug]);
       const wave = await waveEnd(
         state,
-        await currentState(runtime),
+        await deriveState(runtime),
         0,
         new Set(),
       );
@@ -418,7 +371,7 @@ describe("a two-repo goal", () => {
       await parked(runtime, alpha.slug, "base-conflict: alpha.txt");
 
       const state = dispatchState(runtime, [alpha.slug]);
-      await waveEnd(state, await currentState(runtime), 0, new Set());
+      await waveEnd(state, await deriveState(runtime), 0, new Set());
 
       expect(state.drain?.kind).toBe("conflict");
       expect(state.drain?.detail).toContain("cross-epic");
@@ -457,7 +410,7 @@ describe("a two-repo goal", () => {
         await baseConflictsOnOtherEpicWork(
           runtime,
           await runtime.store.listTasks(),
-          await currentState(runtime),
+          await deriveState(runtime),
           [{ slug: alpha.slug, kind: "conflict" }],
         ),
       ).toBe(false);

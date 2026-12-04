@@ -15,6 +15,7 @@
  * is announced before a plan exists: the PM routes nothing without one, so the
  * steer waits for the plan instead of waking the loop to no end.
  */
+import { errorMessage } from "../core/text.js";
 import type {
   SteerBatch,
   SteerWatch,
@@ -42,10 +43,6 @@ interface WatchState {
   deliver?: (steer: Steer) => Promise<boolean>;
   sightings: Map<string, Sighting>;
   announced: Set<string>;
-}
-
-function message(err: unknown): string {
-  return err instanceof Error && err.message ? err.message : String(err);
 }
 
 /**
@@ -175,6 +172,7 @@ export function createSteerWatch(
   seen: ReadonlySet<string>,
   opts: SteerWatchOptions = {},
 ): SteerWatch {
+  const now = opts.now ?? Date.now;
   const state: WatchState = {
     seen,
     debounceMs: opts.debounceMs ?? STEER_DEBOUNCE_MS,
@@ -198,11 +196,11 @@ export function createSteerWatch(
     try {
       steers = await scanInbox(store, { settleMs: 0 });
     } catch (err) {
-      error = `steer watch: ${message(err)}`;
+      error = `steer watch: ${errorMessage(err)}`;
       announce();
       return;
     }
-    const due = await dueSteers(store, state, steers, Date.now());
+    const due = await dueSteers(store, state, steers, now());
     await deliverDue(state, due, announce);
   };
 
@@ -226,7 +224,7 @@ export function createSteerWatch(
       return failed;
     },
     batch(steers: readonly Steer[]): SteerBatch {
-      const pending = pendingBatch(state, [...steers], Date.now(), (steer) =>
+      const pending = pendingBatch(state, [...steers], now(), (steer) =>
         state.seen.has(steer.id),
       );
       return { pending: pending.steers.length, waitMs: pending.waitMs };

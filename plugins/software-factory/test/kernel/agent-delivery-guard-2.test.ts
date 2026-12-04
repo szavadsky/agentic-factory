@@ -1,26 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
-import { Repo } from "../../src/core/git/repo.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
-import { loadPrompts } from "../../src/kernel/prompts.js";
-import { createFolderStore } from "../../src/kernel/store.js";
-import type {
-  GoalPaths,
-  KernelRuntime,
-  ProcessConfig,
-  RepoConfig,
-  RunConfig,
-} from "../../src/kernel/types.js";
-import { TEST_ARCHITECTURE, TEST_BOUNDARY } from "./helpers.js";
-
-function runtimeFor(fake: FakeHarness, root: string): KernelRuntime {
-  const scope1 = runtimeForPart1();
-  return runtimeForPart2(root, fake, scope1);
-}
+import type { KernelRuntime } from "../../src/kernel/types.js";
+import { makeTmp } from "../helpers/tmp.js";
+import { runtimeFor, setupAgentRuntime } from "./agent-runtime-fixtures.js";
 
 const vars = {
   turn: "boundary",
@@ -32,14 +18,6 @@ const vars = {
   digest_path: "",
   steers: "none",
 };
-
-async function setup() {
-  const root = makeTmp("factory-guard-");
-  const fake = new FakeHarness({ id: "fake" });
-  const runtime = runtimeFor(fake, root);
-  await runtime.store.ensureLayout();
-  return { root, fake, runtime };
-}
 
 const implementerVars = {
   task_path: "/g/tasks/a.md",
@@ -152,90 +130,9 @@ function agentTurnPromptSizePart1() {
   });
 }
 
-function runtimeForPart1() {
-  const process: ProcessConfig = {
-    taskTypes: {},
-    flows: {},
-    boundary: TEST_BOUNDARY,
-    architecture: TEST_ARCHITECTURE,
-    reminders: 1,
-  };
-  const repo: RepoConfig = {
-    baseBranch: "main",
-    artifactRoot: ".factory/artifacts",
-    setup: [],
-    gates: [],
-  };
-  const run: RunConfig = {
-    aliases: {
-      architect: { harness: "fake", model: "fake-architect" },
-      pm: { harness: "fake", model: "fake-pm" },
-      implementer: { harness: "fake", model: "fake-implementer" },
-      reviewer: { harness: "fake", model: "fake-reviewer" },
-      steward: { harness: "fake", model: "fake-steward" },
-      "plan-checker": { harness: "fake", model: "fake-check" },
-      intent: { harness: "fake", model: "fake-intent" },
-      "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
-      "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
-      front: { harness: "fake", model: "fake-front" },
-    },
-    limits: {
-      iterations: 1,
-      planCheckRounds: 2,
-    },
-    sessions: { dir: "", keepRuns: 1, retention: "short" },
-    records: { dir: "" },
-  };
-
-  return { process, repo, run };
-}
-
-function runtimeForPart2(
-  root: string,
-  fake: FakeHarness,
-  scope: ReturnType<typeof runtimeForPart1>,
-): KernelRuntime {
-  const { repo, process, run } = scope;
-  const paths: GoalPaths = {
-    repoRoot: root,
-    goalDir: path.join(root, "goal"),
-    goalCheckout: root,
-    integrationBranch: "factory/g",
-    worktreeRoot: root,
-    sessionsDir: path.join(root, "sessions"),
-    recordsRoot: path.join(root, "goal", "records"),
-    recordsDir: path.join(root, "goal", "records"),
-    artifacts: { backend: "folder", root },
-  };
-  const repoInstance = new Repo({ mainRoot: root, worktreeRoot: root });
-  return {
-    paths,
-    configs: { repo, process, run },
-    repo: repoInstance,
-    repos: [repoInstance],
-    repoPaths: [paths],
-    store: createFolderStore(path.join(root, "goal"), undefined, {}),
-    harnesses: new Map([["fake", fake]]),
-    prompts: loadPrompts(process, root, {}),
-    limits: {
-      flows: {},
-      iterations: 1,
-      planCheckRounds: 2,
-    },
-    exhaustedPools: new Map(),
-    // Hermetic prices: the test-local cache, never the network.
-    priceSource: {
-      cachePath: path.join(root, "price-cache.json"),
-      fetchModels: async () => {
-        throw new Error("price fetch disabled in tests");
-      },
-    },
-  };
-}
-
 function registerDeliveryGuardPart10(): void {
   it("repairs an architect continue over an untouched plan, then fails naming the plan edit", async () => {
-    const { root, fake, runtime } = await setup();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-guard-");
     try {
       const scope1 = await repairsArchitectContinueOverPart1(
         runtime,
@@ -251,7 +148,7 @@ function registerDeliveryGuardPart10(): void {
 
 function registerDeliveryGuardPart11(): void {
   it("spends no repair turn when the architect edits or creates the continued plan", async () => {
-    const { root, fake, runtime } = await setup();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-guard-");
     try {
       const planPath = path.join(runtime.store.goalDir, "plan.md");
       fs.writeFileSync(planPath, "# Plan\n", "utf8");
@@ -300,7 +197,7 @@ function registerDeliveryGuardPart11(): void {
 
 function registerDeliveryGuardPart12(): void {
   it("compares the repair turn against the pre-turn plan, not the first attempt's", async () => {
-    const { root, fake, runtime } = await setup();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-guard-");
     try {
       const planPath = path.join(runtime.store.goalDir, "plan.md");
       fs.writeFileSync(planPath, "# Plan\n", "utf8");
@@ -339,7 +236,7 @@ function registerDeliveryGuardPart12(): void {
 
 function registerDeliveryGuardPart13(): void {
   it("spends no repair turn when the architect stops without touching the plan", async () => {
-    const { root, fake, runtime } = await setup();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-guard-");
     try {
       const planPath = path.join(runtime.store.goalDir, "plan.md");
       fs.writeFileSync(planPath, "# Plan\n", "utf8");
@@ -390,6 +287,6 @@ describe("delivery guard", () => {
   registerDeliveryGuardPart13();
 });
 
-describe("agent turn prompt size", () => {
+describe("agent turn prompt size (delivery guard)", () => {
   agentTurnPromptSizePart1();
 });

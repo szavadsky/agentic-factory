@@ -1,27 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
-import { Repo } from "../../src/core/git/repo.js";
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
-import { loadPrompts } from "../../src/kernel/prompts.js";
 import { appendPark, parkLaunchKind } from "../../src/kernel/record.js";
-import { createFolderStore } from "../../src/kernel/store.js";
-import type {
-  GoalPaths,
-  KernelRuntime,
-  ProcessConfig,
-  RepoConfig,
-  RunConfig,
-} from "../../src/kernel/types.js";
-import { TEST_ARCHITECTURE, TEST_BOUNDARY, cause } from "./helpers.js";
-
-function runtimeFor(fake: FakeHarness, root: string): KernelRuntime {
-  const scope1 = runtimeForPart1();
-  return runtimeForPart2(root, fake, scope1);
-}
+import { setupAgentRuntime } from "./agent-runtime-fixtures.js";
+import { cause } from "./helpers.js";
 
 const implementerVars = {
   task_path: "/g/tasks/a.md",
@@ -34,14 +18,6 @@ const implementerVars = {
   base_gates: "not recorded",
   findings: "",
 };
-
-async function setupLocal2() {
-  const root = makeTmp("factory-launch-");
-  const fake = new FakeHarness({ id: "fake" });
-  const runtime = runtimeFor(fake, root);
-  await runtime.store.ensureLayout();
-  return { root, fake, runtime };
-}
 
 const reviewerVarsLocal = {
   task_path: "/g/tasks/a.md",
@@ -56,90 +32,9 @@ const reviewerVarsLocal = {
   last_call: "false",
 };
 
-function runtimeForPart1() {
-  const process: ProcessConfig = {
-    taskTypes: {},
-    flows: {},
-    boundary: TEST_BOUNDARY,
-    architecture: TEST_ARCHITECTURE,
-    reminders: 1,
-  };
-  const repo: RepoConfig = {
-    baseBranch: "main",
-    artifactRoot: ".factory/artifacts",
-    setup: [],
-    gates: [],
-  };
-  const run: RunConfig = {
-    aliases: {
-      architect: { harness: "fake", model: "fake-architect" },
-      pm: { harness: "fake", model: "fake-pm" },
-      implementer: { harness: "fake", model: "fake-implementer" },
-      reviewer: { harness: "fake", model: "fake-reviewer" },
-      steward: { harness: "fake", model: "fake-steward" },
-      "plan-checker": { harness: "fake", model: "fake-check" },
-      intent: { harness: "fake", model: "fake-intent" },
-      "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
-      "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
-      front: { harness: "fake", model: "fake-front" },
-    },
-    limits: {
-      iterations: 1,
-      planCheckRounds: 2,
-    },
-    sessions: { dir: "", keepRuns: 1, retention: "short" },
-    records: { dir: "" },
-  };
-
-  return { process, repo, run };
-}
-
-function runtimeForPart2(
-  root: string,
-  fake: FakeHarness,
-  scope: ReturnType<typeof runtimeForPart1>,
-): KernelRuntime {
-  const { repo, process, run } = scope;
-  const paths: GoalPaths = {
-    repoRoot: root,
-    goalDir: path.join(root, "goal"),
-    goalCheckout: root,
-    integrationBranch: "factory/g",
-    worktreeRoot: root,
-    sessionsDir: path.join(root, "sessions"),
-    recordsRoot: path.join(root, "goal", "records"),
-    recordsDir: path.join(root, "goal", "records"),
-    artifacts: { backend: "folder", root },
-  };
-  const repoInstance = new Repo({ mainRoot: root, worktreeRoot: root });
-  return {
-    paths,
-    configs: { repo, process, run },
-    repo: repoInstance,
-    repos: [repoInstance],
-    repoPaths: [paths],
-    store: createFolderStore(path.join(root, "goal"), undefined, {}),
-    harnesses: new Map([["fake", fake]]),
-    prompts: loadPrompts(process, root, {}),
-    limits: {
-      flows: {},
-      iterations: 1,
-      planCheckRounds: 2,
-    },
-    exhaustedPools: new Map(),
-    // Hermetic prices: the test-local cache, never the network.
-    priceSource: {
-      cachePath: path.join(root, "price-cache.json"),
-      fetchModels: async () => {
-        throw new Error("price fetch disabled in tests");
-      },
-    },
-  };
-}
-
 function registerRepairFindingsAndLaunchKindsPart3(): void {
   it("marks fallback hops as glitches", async () => {
-    const { root, fake, runtime } = await setupLocal2();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-launch-");
     try {
       const base = resolveTurn(runtime, "implementer", "implementer");
       const target = {
@@ -177,7 +72,8 @@ function registerRepairFindingsAndLaunchKindsPart3(): void {
 function registerRepairFindingsAndLaunchKindsPart4(): void {
   it("records exhausted pool on quota stop but not on timeout, rate, or crash", async () => {
     for (const cause of ["timeout", "rate", "crash"] as const) {
-      const { root, fake, runtime } = await setupLocal2();
+      const { root, fake, runtime } =
+        await setupAgentRuntime("factory-launch-");
       try {
         const base = resolveTurn(runtime, "implementer", "implementer");
         const target = {
@@ -213,7 +109,7 @@ function registerRepairFindingsAndLaunchKindsPart4(): void {
 
 function registerRepairFindingsAndLaunchKindsPart5(): void {
   it("marks review changes as change-request and failed outcomes as failure", async () => {
-    const { root, fake, runtime } = await setupLocal2();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-launch-");
     try {
       fake.script((req, ctx) => {
         ctx.writeOutcome({
@@ -264,7 +160,7 @@ function registerRepairFindingsAndLaunchKindsPart5(): void {
 
 function registerRepairFindingsAndLaunchKindsPart6(): void {
   it("reads the reminder count from process config", async () => {
-    const { root, fake, runtime } = await setupLocal2();
+    const { root, fake, runtime } = await setupAgentRuntime("factory-launch-");
     try {
       runtime.configs.process.reminders = 0;
       fake.script((req) => fakeTurnResult(req, { text: "nothing" }));
@@ -302,7 +198,7 @@ function registerRepairFindingsAndLaunchKindsPart6(): void {
 
 function registerRepairFindingsAndLaunchKindsPart7(): void {
   it("stores a typed kind on every park", async () => {
-    const { root, runtime } = await setupLocal2();
+    const { root, runtime } = await setupAgentRuntime("factory-launch-");
     try {
       expect(parkLaunchKind(cause("overflow"))).toBe("glitch");
       expect(parkLaunchKind(cause("infra-repeat: timeout"))).toBe("glitch");

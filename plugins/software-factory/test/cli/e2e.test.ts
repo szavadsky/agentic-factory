@@ -9,6 +9,7 @@ import { createFolderStore } from "../../src/kernel/store.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { scriptKernelRoleFallbacks } from "../kernel/fake-defaults.js";
+import { doneHarness } from "../kernel/e2e-helpers.js";
 
 const PACKAGE_ROOT = path.resolve(import.meta.dir, "../..");
 
@@ -118,23 +119,19 @@ function alphaRun(goalDir: string, taskDir: string): FakeHarness {
   });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "alpha added" }));
+    ctx.writeOutcome(
+      outcome({ summary: "alpha added", changeSummary: "alpha added" }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "alpha is correct", verdict: "approve" }),
+      outcome({
+        summary: "alpha is correct",
+        verdict: "approve",
+        changeSummary: "alpha is correct",
+      }),
     );
-    return fakeTurnResult(req);
-  });
-  scriptKernelRoleFallbacks(harness);
-  return harness;
-}
-
-function doneHarness(): FakeHarness {
-  const harness = new FakeHarness({ id: "fake" });
-  harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "goal met", decision: "done" }));
     return fakeTurnResult(req);
   });
   scriptKernelRoleFallbacks(harness);
@@ -143,7 +140,6 @@ function doneHarness(): FakeHarness {
 
 describe("CLI end to end — init, steer, run, status", () => {
   cLIEndEndInitSteerRunStatusPart1();
-  cLIEndEndInitSteerRunStatusPart2();
 });
 
 async function initializesSteersRunsReportsClosesPart1(
@@ -371,21 +367,9 @@ function cLIEndEndInitSteerRunStatusPart1() {
       );
       await initializesSteersRunsReportsClosesPart3(repo, scope2);
       await initializesSteersRunsReportsClosesPart4(repo, scope2);
-    } finally {
-      repo.cleanup();
-    }
-  }, 60_000);
-}
-
-function cLIEndEndInitSteerRunStatusPart2() {
-  it("steer reads the body from stdin", async () => {
-    const repo = createTmpRepo();
-    try {
-      expect(
-        await dispatch(["init", "--repo", repo.dir, "--goal", "demo"]),
-      ).toBe(0);
-      repo.writeFile(".factory/run.yaml", runYaml(repo));
-      const goalDir = path.join(repo.dir, ".factory/artifacts/demo");
+      // Shared launch: was "steer reads the body from stdin". Its init is
+      // covered by the inits above; the stdin steer runs here — steer only
+      // appends to the inbox, so the closed goal takes it the same way.
       const proc = Bun.spawn(
         [
           "bun",
@@ -403,14 +387,17 @@ function cLIEndEndInitSteerRunStatusPart2() {
       proc.stdin.end();
       expect(await proc.exited).toBe(0);
       const files = fs
-        .readdirSync(path.join(goalDir, "mailbox/inbox"))
+        .readdirSync(path.join(scope2.goalDir, "mailbox/inbox"))
         .filter((n) => !n.startsWith("."));
       expect(files).toHaveLength(1);
       expect(
-        fs.readFileSync(path.join(goalDir, "mailbox/inbox", files[0]!), "utf8"),
+        fs.readFileSync(
+          path.join(scope2.goalDir, "mailbox/inbox", files[0]!),
+          "utf8",
+        ),
       ).toBe("Use Rust for the parser.\n");
     } finally {
       repo.cleanup();
     }
-  }, 30_000);
+  }, 120_000);
 }

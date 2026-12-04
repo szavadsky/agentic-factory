@@ -32,12 +32,16 @@ semaphores:
 cleanliness:                                   # optional
   maxFileSizeBytes: 1048576
   allowedExtensions: [ts, json, md]
+containment:                                   # optional; combined-parent walk ignores
+  ignore: [reports, "*.local"]                 # extends defaults unless ignoreDefaults: false
+  ignoreDefaults: true                         # false replaces defaults with ignore list only
 codingRules: .factory/prompts/coding-rules.md  # optional; replaces the factory default clean-code partial
 parkRoutes:                                    # optional; the PM stall turn's per-cause default
   gates:                                       # keyed by the kernel's closed cause vocabulary
     action: amend                              # amend | cancel | replace | split | leave
     reason: fix the named gate on the kept branch
     exception: the gate is already red on base or the repo config
+commitMessageTemplate: 'ABCD {{taskSlug}}: {{taskShortDescription}}\n\n{{shortAgenticDescriptionOfChanges}}\n\nRelated reqs: {{relatedIntentSlugs}}'  # optional; landing squash commit template
 ```
 
 - Gate `env` values are worktree-relative directories; the kernel creates them
@@ -72,6 +76,22 @@ parkRoutes:                                    # optional; the PM stall turn's p
   add them to `.gitignore`, or list them under `cleanliness.allowedFiles`. The
   follow-up is never repeated; a kept file's reason goes to the reviewer, and
   `cleanliness.maxFileSizeBytes`/`allowedExtensions` tighten the thresholds.
+- `containment` (`ignore?: string[]`, `ignoreDefaults?: boolean`) configures
+  which entries are ignored during the multi-repo combined-parent containment
+  walk (repo worktrees keep git-status semantics and honour `.gitignore`). By
+  default (`ignoreDefaults` omitted or `true`), the walk ignores dot-prefixed
+  entries (`.*`, such as `.cache`, `.ruff_cache`, `.pytest_cache`, `.venv`,
+  `.DS_Store`) and common ecosystem cache/build outputs (`node_modules`,
+  `dist`, `build`, `coverage`, `out`, `*.tsbuildinfo`, `__pycache__`, `*.pyc`,
+  `*.pyo`, `*.pyd`, `*.egg-info`, `venv`, `htmlcov`, `target`, `bin`, `obj`,
+  `cmake-build-*`, `CMakeFiles`, `CMakeCache.txt`, `TestResults`, `zig-out`,
+  `bazel-*`, `Thumbs.db`). `ignore` extends the defaults (an empty list still
+  keeps defaults); set `ignoreDefaults: false` to replace the built-in list
+  with `ignore` alone. Matching uses reduced glob semantics with no gitignore
+  negation (`!`): a pattern without `/` matches any single path segment (and
+  prunes matching directories), a pattern with `/` matches the
+  combined-parent-relative path, and `*`, `?`, `**` follow `Bun.Glob`. Any
+  stray file or directory matching no pattern still breaches containment.
 - `codingRules` names a repo-relative Markdown file that replaces the factory
   default `clean-code` partial in the implementer, QA, reviewer, steward and
   adjudicator prompts. Absent renders the default; present replaces rather
@@ -94,6 +114,23 @@ parkRoutes:                                    # optional; the PM stall turn's p
   the PM's stall brief renders the repo's route for the park's cause, and a
   cause with no entry is the architect's (`leave`). The PM may choose any
   decision the park's records and branch support.
+- `commitMessageTemplate` configures the squash commit message landed on the
+  goal branch for every merged task (including steward- and conflict-resolved
+  landings, whose commits sit on the task branch and reach the goal branch only
+  through that squash). Absent, the kernel keeps `factory: merge {{taskSlug}}`.
+  Supported parameters:
+  - `{{taskSlug}}` — the task slug.
+  - `{{taskShortDescription}}` — the task file's one-line `title`.
+  - `{{shortAgenticDescriptionOfChanges}}` — the latest reviewer `changeSummary`,
+    falling back to the latest implementer `changeSummary` (for review-less
+    flows), or empty when none is recorded.
+  - `{{relatedIntentSlugs}}` — the task file's `relatedIntentSlugs`, rendered
+    comma-separated.
+  `\n` escapes become real newlines. An unknown `{{param}}` fails repo-config
+  load rather than rendering silently. In multi-repo mode, only the manifest
+  repo's (or workspace's) `.factory/repo.yaml` is read — a sibling repo's
+  `repo.yaml` is never read — and the template is rendered once per landing and
+  used verbatim for every changed repo's squash commit.
 - `gitBackEnd` selects the project layout by backend name. Absent or `git` is
   the single repository the config was loaded from. `{ name: repo-xml, layout:
   <repo-relative path> }` reads a repo XML file (the `manifest`/`remote`/
@@ -478,8 +515,11 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   repo root; within a layer, the process `calibration` and repo `codingRules`
   text beat a same-named file in that layer and lose to a higher layer's file.
   An active preset's `calibration` appends to the resolved calibration.
-- Every child runs on a fixed base environment; only names in `envAllowlist`
-  (and an acpx entry's `options.env`) inherit from the factory.
+- Every child runs on a fixed base environment; proxy and TLS-trust variables
+  (HTTP_PROXY, HTTPS_PROXY, NO_PROXY, ALL_PROXY and their lowercase variants,
+  plus NODE_EXTRA_CA_CERTS, SSL_CERT_FILE, SSL_CERT_DIR) are in the base set;
+  only names in `envAllowlist` (and an acpx entry's `options.env`) inherit
+  from the factory.
 - `portability: [{ from, to }]` declares harness edges a session may resume
   across. `scouts.model` pins the omp architect's subagent model.
 

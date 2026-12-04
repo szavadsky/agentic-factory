@@ -3,9 +3,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { git } from "../../src/core/git/exec.js";
 import { deltaBase, diffBase } from "../../src/kernel/diff-base.js";
-import { derive } from "../../src/kernel/derive.js";
-import { executeTaskAction } from "../../src/kernel/flow.js";
-import type { KernelRuntime, TaskFile } from "../../src/kernel/types.js";
 import {
   FakeHarness,
   type FakeTurnHandler,
@@ -19,32 +16,13 @@ import {
   goalCheckout,
   makeRuntime,
   outcome,
+  runTaskSteps,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
 
 const KERNEL = { name: "Kernel Test", email: "kernel@test" };
-
-async function runStep(
-  runtime: KernelRuntime,
-  file: TaskFile,
-  step: string,
-): Promise<void> {
-  const state = derive(
-    await runtime.store.listTasks(),
-    await runtime.store.listRecords(),
-    runtime.configs.process.flows,
-  ).tasks[file.slug];
-  if (!state) throw new Error(`no derived state for ${file.slug}`);
-  await executeTaskAction(
-    runtime,
-    file,
-    { kind: "step", slug: file.slug, step, round: state.round },
-    1,
-    state,
-  );
-}
 
 /** The diff range a turn rendered, as its prompt states it. */
 function renderedRange(prompt: string): { base: string; head: string } {
@@ -83,7 +61,7 @@ function captureRange(
     seen.base = base;
     seen.files = changedFiles(repo, req.cwd!, base, head);
     seen.session = req.session?.id;
-    ctx.writeOutcome(outcome(verdict));
+    ctx.writeOutcome(outcome({ changeSummary: "review range", ...verdict }));
     return fakeTurnResult(req);
   };
 }
@@ -163,10 +141,15 @@ describe("the acceptance range judges only the task's own changes", () => {
 
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "alpha implemented" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "alpha implemented",
+            changeSummary: "add alpha.txt",
+          }),
+        );
         return fakeTurnResult(req);
       });
-      await runStep(runtime, alpha, "implement");
+      await runTaskSteps(runtime, alpha, ["implement"]);
 
       // A sibling task lands after alpha's branch was cut: the review turn's
       // pre-turn sync merges it into the branch.
@@ -186,7 +169,7 @@ describe("the acceptance range judges only the task's own changes", () => {
         }),
         { when: whenTurn({ step: "review" }) },
       );
-      await runStep(runtime, alpha, "review");
+      await runTaskSteps(runtime, alpha, ["review"]);
 
       expect(seen.files).toEqual(["alpha.txt"]);
       expect(seen.base).toBe(goalHead);
@@ -206,21 +189,27 @@ describe("the acceptance range judges only the task's own changes", () => {
 
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "v1\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "alpha v1" }));
+        ctx.writeOutcome(
+          outcome({ summary: "alpha v1", changeSummary: "add alpha.txt v1" }),
+        );
         return fakeTurnResult(req);
       });
-      await runStep(runtime, alpha, "implement");
+      await runTaskSteps(runtime, alpha, ["implement"]);
 
       harness.script(
         (req, ctx) => {
           ctx.writeOutcome(
-            outcome({ summary: "alpha needs v2", verdict: "changes" }),
+            outcome({
+              summary: "alpha needs v2",
+              verdict: "changes",
+              changeSummary: "request v2",
+            }),
           );
           return fakeTurnResult(req);
         },
         { when: whenTurn({ step: "review" }) },
       );
-      await runStep(runtime, alpha, "review");
+      await runTaskSteps(runtime, alpha, ["review"]);
       const roundOne = (await runtime.store.listRecords())
         .filter((record) => record.slug === "alpha" && record.step === "review")
         .sort((a, b) => a.seq - b.seq)
@@ -240,19 +229,24 @@ describe("the acceptance range judges only the task's own changes", () => {
       harness.script(
         (req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "v2\n", "utf8");
-          ctx.writeOutcome(outcome({ summary: "alpha v2" }));
+          ctx.writeOutcome(
+            outcome({
+              summary: "alpha v2",
+              changeSummary: "update alpha.txt v2",
+            }),
+          );
           return fakeTurnResult(req);
         },
         { when: whenTurn({ step: "implement" }) },
       );
-      await runStep(runtime, alpha, "implement");
+      await runTaskSteps(runtime, alpha, ["implement"]);
 
       const seen: SeenRange = { base: "", files: [] };
       harness.script(
         captureRange(repo, seen, { summary: "approved", verdict: "approve" }),
         { when: whenTurn({ step: "review" }) },
       );
-      await runStep(runtime, alpha, "review");
+      await runTaskSteps(runtime, alpha, ["review"]);
 
       // The round is a resumed session, so the delta rule chose this base.
       expect(seen.session).toBe(roundOne.session!.id);
@@ -273,21 +267,27 @@ describe("the acceptance range judges only the task's own changes", () => {
 
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "v1\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "alpha v1" }));
+        ctx.writeOutcome(
+          outcome({ summary: "alpha v1", changeSummary: "add alpha.txt v1" }),
+        );
         return fakeTurnResult(req);
       });
-      await runStep(runtime, alpha, "implement");
+      await runTaskSteps(runtime, alpha, ["implement"]);
 
       harness.script(
         (req, ctx) => {
           ctx.writeOutcome(
-            outcome({ summary: "alpha needs v2", verdict: "changes" }),
+            outcome({
+              summary: "alpha needs v2",
+              verdict: "changes",
+              changeSummary: "request v2",
+            }),
           );
           return fakeTurnResult(req);
         },
         { when: whenTurn({ step: "review" }) },
       );
-      await runStep(runtime, alpha, "review");
+      await runTaskSteps(runtime, alpha, ["review"]);
       const roundOne = (await runtime.store.listRecords())
         .filter((record) => record.slug === "alpha" && record.step === "review")
         .sort((a, b) => a.seq - b.seq)
@@ -296,19 +296,24 @@ describe("the acceptance range judges only the task's own changes", () => {
       harness.script(
         (req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "v2\n", "utf8");
-          ctx.writeOutcome(outcome({ summary: "alpha v2" }));
+          ctx.writeOutcome(
+            outcome({
+              summary: "alpha v2",
+              changeSummary: "update alpha.txt v2",
+            }),
+          );
           return fakeTurnResult(req);
         },
         { when: whenTurn({ step: "implement" }) },
       );
-      await runStep(runtime, alpha, "implement");
+      await runTaskSteps(runtime, alpha, ["implement"]);
 
       const seen: SeenRange = { base: "", files: [] };
       harness.script(
         captureRange(repo, seen, { summary: "approved", verdict: "approve" }),
         { when: whenTurn({ step: "review" }) },
       );
-      await runStep(runtime, alpha, "review");
+      await runTaskSteps(runtime, alpha, ["review"]);
 
       expect(seen.session).toBe(roundOne.session!.id);
       expect(seen.base).toBe(roundOne.commit!);

@@ -52,6 +52,7 @@ import { recordSlowFastMode } from "./slow-fast.js";
 import { createDrainController, type DrainController } from "./signals.js";
 import { createArtifactStore } from "./store-backend.js";
 import type { KernelRuntime, RepoConfig, SlowFastMode } from "./types.js";
+import { reapLaunchProcesses } from "../core/seam-processes.js";
 import { BaseFollowConflictError } from "./worktree.js";
 import type { LaunchSetup, PreparedLaunch } from "./launch-setup-types.js";
 export type { PreparedLaunch } from "./launch-setup-types.js";
@@ -219,11 +220,25 @@ interface LaunchLock {
   lock: RunLockHandle;
 }
 
+/**
+ * Backstop after a stale goal-lock takeover. The takeover itself reaped the
+ * prior launch's ledgered groups; this covers strays it never ledgered by the
+ * dead launch's seam marker, wherever they sit. A lock from an older pin
+ * recorded no launch id, so only its ledger applies.
+ */
+export async function reapTakeoverBackstop(
+  previousLaunchId: string | undefined,
+): Promise<void> {
+  if (previousLaunchId !== undefined) {
+    await reapLaunchProcesses(previousLaunchId);
+  }
+}
+
 /** The goal lock; a concurrent launch of the same goal is refused, never shared. */
-function acquireLaunchLock(
+export async function acquireLaunchLock(
   opts: RunGoalOptions,
   setup: LaunchSetup,
-): LaunchLock {
+): Promise<LaunchLock> {
   const signals = opts.signals ?? createDrainController();
   const uninstall = opts.signals ? undefined : signals.install();
   const lock = acquireRunLock(setup.target.root, `goal-${opts.goal}`, {
@@ -234,6 +249,9 @@ function acquireLaunchLock(
     throw new LaunchError(
       `goal "${opts.goal}" is already running in another process`,
     );
+  }
+  if (lock.tookOver) {
+    await reapTakeoverBackstop(lock.previousLaunchId);
   }
   return { signals, uninstall, lock };
 }
@@ -328,7 +346,7 @@ async function prepareRun(
       checked,
       slowFastMode,
     );
-    const { signals, uninstall, lock } = acquireLaunchLock(opts, setup);
+    const { signals, uninstall, lock } = await acquireLaunchLock(opts, setup);
     return {
       setup,
       store,

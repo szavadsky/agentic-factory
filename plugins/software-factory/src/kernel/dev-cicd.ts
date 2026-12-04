@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { runProcess } from "../core/proc.js";
+import { errorMessage } from "../core/text.js";
 import { makeCause } from "./cause.js";
 import {
   DEV_PIPELINE_STEP,
@@ -287,7 +288,7 @@ export async function runDevPipeline(
   try {
     worktree = await resolveConcernWorktree(runtime, tasks, concern);
   } catch (err) {
-    return finishError(err instanceof Error ? err.message : String(err));
+    return finishError(errorMessage(err));
   }
   if (!fs.existsSync(worktree)) {
     return finishError(

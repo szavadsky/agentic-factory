@@ -39,12 +39,23 @@ export function scriptSyncedHeadTurns(
       .map((p) => p.trim())
       .filter(Boolean);
     fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "beta on the synced head" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "beta on the synced head",
+        changeSummary: "add beta.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     probe.reviewerSawHead = req.prompt.includes(`${integrationSha}..`);
-    ctx.writeOutcome(outcome({ summary: "beta approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "beta approved",
+        verdict: "approve",
+        changeSummary: "add beta.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
   return probe;

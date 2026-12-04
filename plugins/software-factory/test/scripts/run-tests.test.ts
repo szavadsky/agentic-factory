@@ -313,6 +313,7 @@ describe("tests gate flake record", () => {
 });
 
 describe("tests gate worker share", () => {
+  const cores = os.cpus().length;
   const shimEnv = (
     dir: string,
     log: string,
@@ -322,6 +323,8 @@ describe("tests gate worker share", () => {
       PATH: `${dir}${path.delimiter}${process.env.PATH ?? ""}`,
       SHIM_LOG: log,
       FACTORY_JUNIT_PATH: path.join(dir, "junit.xml"),
+      // One slot: each run's share is every core, as before pooling.
+      FACTORY_TEST_SLOTS: "1",
     };
     if (cpus !== undefined) env.FACTORY_GATE_CPUS = cpus;
     return env;
@@ -338,14 +341,16 @@ describe("tests gate worker share", () => {
       expect(shared.output).toContain("re-running 1 failed file(s) once");
       const calls = fs.readFileSync(exported, "utf8").trim().split("\n");
       expect(calls).toHaveLength(2);
-      for (const call of calls) expect(call).toContain("--parallel=3");
+      for (const call of calls)
+        expect(call).toContain(`--parallel=${Math.min(3, cores)}`);
 
       const capped = path.join(dir, "capped.log");
       const cappedRun = run(root, ["fake.test.ts"], shimEnv(dir, capped, "99"));
       expect(cappedRun.code).toBe(0);
       const cappedCalls = fs.readFileSync(capped, "utf8").trim().split("\n");
       expect(cappedCalls).toHaveLength(2);
-      for (const call of cappedCalls) expect(call).toContain("--parallel=12");
+      for (const call of cappedCalls)
+        expect(call).toContain(`--parallel=${Math.min(12, cores)}`);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -362,7 +367,8 @@ describe("tests gate worker share", () => {
       const calls = fs.readFileSync(log, "utf8").trim().split("\n");
       expect(calls).toHaveLength(2);
       expect(calls[0]).not.toContain(".test.ts");
-      for (const call of calls) expect(call).toContain("--parallel=5");
+      for (const call of calls)
+        expect(call).toContain(`--parallel=${Math.min(5, cores)}`);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

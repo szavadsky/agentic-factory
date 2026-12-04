@@ -1,6 +1,11 @@
 import path from "node:path";
 import { type CTRFReport, validate } from "ctrf";
-import { GateReportError, makeFinding, type Finding } from "./findings.js";
+import {
+  GateReportError,
+  makeFinding,
+  parseReport,
+  type Finding,
+} from "./findings.js";
 
 /** Normalizes a CTRF test's filePath relative to `cwd` when inside it. */
 function normalizeTestFile(filePath: string | undefined, cwd?: string): string {
@@ -64,14 +69,11 @@ export function ctrfTestFileCount(report: CTRFReport, cwd?: string): number {
 
 /** Reads and validates one CTRF document with the reference implementation. */
 export function parseCtrfReport(text: string): CTRFReport {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(text);
-  } catch (error) {
-    throw new GateReportError(
-      `CTRF report is not JSON: ${error instanceof Error ? error.message : String(error)}`,
-    );
-  }
+  const raw = parseReport(
+    text,
+    "CTRF report is not JSON",
+    (t) => JSON.parse(t) as unknown,
+  );
   const result = validate(raw);
   if (!result.valid) {
     const detail = result.errors?.map((error) => error.message).join("; ");

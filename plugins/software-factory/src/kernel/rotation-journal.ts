@@ -26,14 +26,13 @@ export function readLastRotationEntry(
   const blocks = [...text.matchAll(ROTATION_BLOCK)];
   const last = blocks[blocks.length - 1];
   if (!last) return undefined;
-  let entry: unknown;
-  try {
-    entry = yaml.parse(last[1] ?? "");
-  } catch (err) {
+  const parsedEntry = parseYaml(last[1] ?? "");
+  if (!parsedEntry.ok) {
     throw new Error(
-      `${resolved}: last rotation entry is invalid YAML: ${(err as Error).message.split("\n")[0]}`,
+      `${resolved}: last rotation entry is invalid YAML: ${parsedEntry.message.split("\n")[0]}`,
     );
   }
+  const entry = parsedEntry.value;
   if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
     throw new Error(`${resolved}: last rotation entry is not a mapping`);
   }
@@ -50,7 +49,7 @@ export function readLastRotationEntry(
 }
 
 import { z } from "zod";
-import { issueText } from "./findings.js";
+import { parseRecord, parseYaml } from "./findings.js";
 import type { RotationEntry, RotationYardsticks } from "./rotation-types.js";
 
 const ROTATION_FENCE_START = /^```rotation\s*$/;
@@ -99,21 +98,12 @@ export function parseRotationEntries(
       inBlock = false;
       const index = entries.length + 1;
       const body = buffer.join("\n");
-      let raw: unknown;
-      try {
-        raw = yaml.parse(body);
-      } catch (err) {
+      const parsed = parseRecord(body, rotationEntrySchema, { empty: {} });
+      if (!parsed.ok) {
         throw new Error(
-          `${sourceLabel}: invalid YAML in rotation entry #${index}: ${(err as Error).message.split("\n")[0]}`,
-        );
-      }
-      const parsed = rotationEntrySchema.safeParse(raw ?? {});
-      if (!parsed.success) {
-        const issues = parsed.error.issues
-          .map((issue) => issueText(issue))
-          .join("; ");
-        throw new Error(
-          `${sourceLabel}: invalid rotation entry #${index}: ${issues}`,
+          parsed.kind === "yaml"
+            ? `${sourceLabel}: invalid YAML in rotation entry #${index}: ${parsed.message.split("\n")[0]}`
+            : `${sourceLabel}: invalid rotation entry #${index}: ${parsed.findings.join("; ")}`,
         );
       }
       entries.push(parsed.data);

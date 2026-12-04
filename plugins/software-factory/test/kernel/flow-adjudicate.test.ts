@@ -6,7 +6,7 @@ import { derive } from "../../src/kernel/derive.js";
 import { reduceTask } from "../../src/kernel/derive-task.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import type { FlowDefinition, StepRecord } from "../../src/kernel/types.js";
-import { rec, task } from "./helpers.js";
+import { expectTaskMerged, rec, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -134,7 +134,7 @@ describe("review adjudication", () => {
         goal,
         scope1,
       );
-      await adjudicatesOnlyLastChangeBearingPart3(scope2);
+      await expectTaskMerged(scope2.runtime, scope2.records);
     } finally {
       cleanupFlowRepo(repo);
     }
@@ -161,7 +161,9 @@ async function parksRejectingAdjudicatorKeepsPart1(
   harness.script(
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "v1" }));
+      ctx.writeOutcome(
+        outcome({ summary: "v1", changeSummary: "add task.txt" }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: "implement" }) },
@@ -172,6 +174,7 @@ async function parksRejectingAdjudicatorKeepsPart1(
         outcome({
           summary: "1. task.txt:1 must say v2",
           verdict: "changes",
+          changeSummary: "request v2",
         }),
       );
       return fakeTurnResult(req);
@@ -182,7 +185,11 @@ async function parksRejectingAdjudicatorKeepsPart1(
     (req, ctx) => {
       expect(req.prompt).toContain("1. task.txt:1 must say v2");
       ctx.writeOutcome(
-        outcome({ summary: "the work must not ship", verdict: "reject" }),
+        outcome({
+          summary: "the work must not ship",
+          verdict: "reject",
+          changeSummary: "reject v1",
+        }),
       );
       return fakeTurnResult(req);
     },
@@ -229,7 +236,9 @@ async function adjudicatesOnlyLastChangeBearingPart1() {
   harness.script(
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "v1" }));
+      ctx.writeOutcome(
+        outcome({ summary: "v1", changeSummary: "add task.txt" }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: "implement" }) },
@@ -240,6 +249,7 @@ async function adjudicatesOnlyLastChangeBearingPart1() {
         outcome({
           summary: "1. task.txt:1 must say v2",
           verdict: "changes",
+          changeSummary: "request v2",
         }),
       );
       return fakeTurnResult(req);
@@ -254,6 +264,7 @@ async function adjudicatesOnlyLastChangeBearingPart1() {
       ctx.writeOutcome(
         outcome({
           summary: "raised to v2",
+          changeSummary: "update task.txt to v2",
           replies: [{ finding: 1, reply: "raised to v2" }],
         }),
       );
@@ -278,6 +289,7 @@ async function adjudicatesOnlyLastChangeBearingPart2(
         outcome({
           summary: "1. task.txt:1 still reads v2",
           verdict: "changes",
+          changeSummary: "flag v2 finding",
         }),
       );
       return fakeTurnResult(req);
@@ -290,7 +302,11 @@ async function adjudicatesOnlyLastChangeBearingPart2(
       expect(req.prompt).toContain("- round: `2`");
       expect(req.prompt).toContain("1. task.txt:1 still reads v2");
       ctx.writeOutcome(
-        outcome({ summary: "finding discarded", verdict: "approve" }),
+        outcome({
+          summary: "finding discarded",
+          verdict: "approve",
+          changeSummary: "approve task.txt v2",
+        }),
       );
       return fakeTurnResult(req);
     },
@@ -315,24 +331,14 @@ async function adjudicatesOnlyLastChangeBearingPart2(
   return { ...scope, runtime, records };
 }
 
-async function adjudicatesOnlyLastChangeBearingPart3(
-  scope: Awaited<ReturnType<typeof adjudicatesOnlyLastChangeBearingPart2>>,
-) {
-  const { runtime, records } = scope;
-  const state = derive(
-    await runtime.store.listTasks(),
-    records,
-    runtime.configs.process.flows,
-  );
-  expect(state.tasks.task!.status).toBe("merged");
-}
-
 async function neverHandsDiscardedFindingPart1() {
   const harness = new FakeHarness({ id: "fake" });
   harness.script(
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "v1" }));
+      ctx.writeOutcome(
+        outcome({ summary: "v1", changeSummary: "add task.txt" }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: "implement" }) },
@@ -345,6 +351,7 @@ async function neverHandsDiscardedFindingPart1() {
           summary:
             "1. task.txt:1 must say v2\n2. task.txt:1 is slop without a rule",
           verdict: "changes",
+          changeSummary: "request v2 changes",
         }),
       );
       return fakeTurnResult(req);
@@ -362,6 +369,7 @@ async function neverHandsDiscardedFindingPart1() {
         outcome({
           summary: "1. task.txt:1 must say v2",
           verdict: "changes",
+          changeSummary: "keep finding 1",
         }),
       );
       return fakeTurnResult(req);
@@ -386,6 +394,7 @@ async function neverHandsDiscardedFindingPart2(
       ctx.writeOutcome(
         outcome({
           summary: "raised to v2",
+          changeSummary: "update task.txt to v2",
           replies: [{ finding: 1, reply: "raised to v2" }],
         }),
       );
@@ -399,7 +408,13 @@ async function neverHandsDiscardedFindingPart2(
       // reviewer's discarded one.
       expect(req.prompt).toContain("1. task.txt:1 must say v2");
       expect(req.prompt).not.toContain("is slop without a rule");
-      ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "approved",
+          verdict: "approve",
+          changeSummary: "approve task.txt v2",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: "review" }) },

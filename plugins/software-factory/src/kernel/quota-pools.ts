@@ -1,10 +1,8 @@
-import fs from "node:fs";
 import path from "node:path";
-import yaml from "yaml";
 import { z } from "zod";
 import { KeyedMutex } from "../core/mutex.js";
-import { writeYamlAtomic } from "../core/records/io.js";
-import { issueText } from "./findings.js";
+import { readText, writeYamlAtomic } from "../core/records/io.js";
+import { parseRecord } from "./findings.js";
 import { statedWaitMs } from "../harness/stated-wait.js";
 import type { GoalPaths, RunConfig } from "./types.js";
 import type { PoolReset, PoolResets, PoolCall } from "./quota-pools-types.js";
@@ -62,23 +60,18 @@ export async function loadPoolResets(
   const file = quotaPoolsPath(paths);
   let text: string;
   try {
-    text = await fs.promises.readFile(file, "utf8");
+    text = await readText(file);
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ENOENT") return new Map();
     throw err;
   }
-  let raw: unknown;
-  try {
-    raw = yaml.parse(text);
-  } catch (err) {
+  const parsed = parseRecord(text, poolsFileSchema);
+  if (!parsed.ok) {
     throw new QuotaPoolsError(
-      `${file} is not valid YAML: ${(err as Error).message}`,
+      parsed.kind === "yaml"
+        ? `${file} is not valid YAML: ${parsed.message}`
+        : `${file} is invalid: ${parsed.findings.join("; ")}`,
     );
-  }
-  const parsed = poolsFileSchema.safeParse(raw);
-  if (!parsed.success) {
-    const findings = parsed.error.issues.map((issue) => issueText(issue));
-    throw new QuotaPoolsError(`${file} is invalid: ${findings.join("; ")}`);
   }
   const pools: PoolResets = new Map();
   for (const [pool, entry] of Object.entries(parsed.data.pools)) {

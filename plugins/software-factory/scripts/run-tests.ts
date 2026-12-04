@@ -3,9 +3,7 @@
  * Tests gate runner.
  * `--parallel` implies `--isolate`: Bun gives every file a
  * fresh global object, module registry, environment and process listeners, so
- * files share neither tmp repos nor process-wide state. A file that still
- * races under the sweep is listed in SERIAL and runs in one `--parallel=1`
- * worker; the sweep ignores it.
+ * files share neither tmp repos nor process-wide state.
  *
  * Re-run policy: A red run re-runs its red files once. A test red in the sweep
  * and green in the retry is a flake; when the gate exports FACTORY_FLAKE_PATH
@@ -23,9 +21,13 @@
  * FACTORY_RUN_CONDITIONS_PATH the run writes its worker count and suite there
  * for the kernel's runtime comparison.
  *
- * Extra argv forwards to `bun test` and skips the shard split: a focused run
- * names exact files and should not pay for, or silently include, the serial
- * shard.
+ * Admission: a run that is not nested waits for one of the host's test slots
+ * (src/core/test-slots.ts) before it spawns bun, so concurrent runs from any
+ * process hold at most `slots` at once; a holder runs at most
+ * `floor(cpus / slots)` workers. A nested run (TEST_SLOT_HELD_ENV set by its
+ * outer test process) skips admission.
+ *
+ * Extra argv forwards to `bun test`: a focused run names exact files.
  */
 import { spawn } from "node:child_process";
 import fs from "node:fs";
@@ -38,7 +40,16 @@ import {
   parseJunit,
   type ParsedJunit,
 } from "../src/core/checks/junit.js";
+import { errorMessage } from "../src/core/text.js";
 import { hostOs } from "../src/core/os/index.js";
+import {
+  acquireTestSlot,
+  TEST_SLOT_HELD_ENV,
+  TEST_SLOT_RUNNER_ENV,
+  testSlotCount,
+  testSlotDir,
+  workersPerSlot,
+} from "../src/core/test-slots.js";
 import { GATE_CPUS_ENV } from "../src/kernel/gates-cpus.js";
 import type { GateRunConditions } from "../src/kernel/run-conditions-types.js";
 import { listTestFiles, loadSuites, suiteProblems } from "./test-suites.js";
@@ -53,18 +64,19 @@ function exportedWorkers(): number | undefined {
   return Number.isSafeInteger(workers) && workers > 0 ? workers : undefined;
 }
 
-/**
- * Parallel test workers. Follows the gate's exported CPU budget or the host
- * CPU count, but caps at 12: each worker holds a test repo in tmp, so more
- * workers than that exhausts small tmpfs.
- */
-const WORKERS = Math.min(12, exportedWorkers() ?? os.cpus().length);
+const SLOTS = testSlotCount(process.env);
 
 /**
- * Files that run with `--parallel=1` ahead of the parallel sweep because they
- * race under parallel isolation. Empty: every file runs in the sweep.
+ * Parallel test workers. The cap is one slot's share of the cores, so a full
+ * pool never oversubscribes the host; the gate's exported CPU budget can lower
+ * it but never raise it. Also caps at 12: each worker holds a test repo in
+ * tmp, so more workers than that exhausts small tmpfs.
  */
-const SERIAL: readonly string[] = [];
+const WORKERS = Math.min(
+  12,
+  workersPerSlot(os.cpus().length, SLOTS),
+  exportedWorkers() ?? Number.POSITIVE_INFINITY,
+);
 
 /**
  * The host runs several worktrees' gates at once, and spawn-heavy tests exceed
@@ -104,7 +116,7 @@ function readJunitReport(): ParsedJunit | undefined {
     return parseJunit(fs.readFileSync(junitPath, "utf8"));
   } catch (error) {
     console.error(
-      `tests gate: cannot read ${junitPath}: ${error instanceof Error ? error.message : String(error)}`,
+      `tests gate: cannot read ${junitPath}: ${errorMessage(error)}`,
     );
     return undefined;
   }
@@ -208,16 +220,7 @@ const forwarded = [...suiteFiles(), ...rest];
 const runs: string[][] =
   forwarded.length > 0
     ? [[`--parallel=${WORKERS}`, ...forwarded]]
-    : SERIAL.length > 0
-      ? [
-          ["--parallel=1", ...SERIAL],
-          [
-            `--parallel=${WORKERS}`,
-            ...SERIAL.flatMap((file) => ["--path-ignore-patterns", file]),
-          ],
-        ]
-      : [[`--parallel=${WORKERS}`]];
-const started = performance.now();
+    : [[`--parallel=${WORKERS}`]];
 /** The bun test process group running now, if any. */
 let active: ReturnType<typeof spawn> | undefined;
 let interrupted: NodeJS.Signals | undefined;
@@ -228,6 +231,28 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
   });
 }
 
+const releaseSlot = process.env[TEST_SLOT_HELD_ENV]
+  ? undefined
+  : await acquireTestSlot({
+      dir: testSlotDir(process.env),
+      slots: SLOTS,
+      hostOs: hostOs(),
+      cancelled: () => interrupted !== undefined,
+      onWait: () =>
+        console.error(
+          `tests gate: waiting for one of ${SLOTS} host test slots`,
+        ),
+    });
+if (!process.env[TEST_SLOT_HELD_ENV]) {
+  if (releaseSlot === undefined) {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    process.exit(1);
+  }
+  // Every exit path, including process.exit, frees the slot.
+  process.on("exit", releaseSlot);
+}
+const started = performance.now();
+
 /**
  * The test process's environment. The report variable names this gate's
  * report; a test that spawns another runner must not overwrite it, so the
@@ -237,6 +262,8 @@ function testEnv(): Record<string, string | undefined> {
   const env = { ...process.env };
   delete env.FACTORY_JUNIT_PATH;
   delete env.FACTORY_FLAKE_PATH;
+  delete env[TEST_SLOT_HELD_ENV];
+  env[TEST_SLOT_RUNNER_ENV] = "1";
   return env;
 }
 
@@ -285,7 +312,7 @@ function spawnBun(
 }
 
 function runBun(argv: string[]): Promise<RunResult> {
-  // Each run's report must describe that run, not the previous shard's.
+  // Each run's report must describe that run, not the previous run's.
   fs.rmSync(junitPath, { force: true });
   return spawnBun(argv, junitPath, true);
 }
@@ -327,7 +354,7 @@ try {
             );
           } catch (error) {
             console.error(
-              `tests gate: cannot read ${retryJunitPath}: ${error instanceof Error ? error.message : String(error)}`,
+              `tests gate: cannot read ${retryJunitPath}: ${errorMessage(error)}`,
             );
           }
           // A green retry must not drop the sweep's other tests; a still-red
@@ -382,9 +409,7 @@ try {
       ? `suite ${suiteName}; --parallel=${WORKERS}; slowest: ${slowest}`
       : forwarded.length > 0
         ? `focused; slowest: ${slowest}`
-        : SERIAL.length > 0
-          ? `--parallel=${WORKERS}; serial: ${SERIAL.length} files; slowest: ${slowest}`
-          : `--parallel=${WORKERS}; slowest: ${slowest}`;
+        : `--parallel=${WORKERS}; slowest: ${slowest}`;
   console.error(`tests gate: wall ${wall.toFixed(1)}s (${shape})`);
   if (failed) {
     for (const test of failedTests(report)) {

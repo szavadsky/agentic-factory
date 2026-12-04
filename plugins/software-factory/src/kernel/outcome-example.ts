@@ -70,6 +70,7 @@ const SAMPLE_TEXT: Readonly<Record<string, string>> = {
   "epicConsults[]": "alpha",
   "cicdConcern.summary": "goal-branch CI workflow fails on tests gate",
   "cicdConcern.evidence": "gh run view 1234 failed on unit tests",
+  changeSummary: "add change summary to development task outcomes",
   "qa.findings[]": "the done-when needs a failing case in test/prompts.test.ts",
 };
 
@@ -98,6 +99,7 @@ const EMPTY_SAMPLE_ARRAYS: ReadonlySet<string> = new Set(["debtClosed"]);
  */
 const PROSE_FIELDS: ReadonlySet<string> = new Set([
   "answer",
+  "changeSummary",
   "evidence",
   "finding",
   "findings",

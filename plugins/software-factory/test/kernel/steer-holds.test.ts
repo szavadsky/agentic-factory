@@ -220,7 +220,9 @@ function registerMidRunSteerHoldsPart2(): void {
       // park; the steer arrives in that same turn and must not hide the cause.
       harness.script(async (req, ctx) => {
         await postSteer(runtime.store, "s1", "Hold alpha.");
-        ctx.writeOutcome(outcome({ summary: "alpha unchanged" }));
+        ctx.writeOutcome(
+          outcome({ summary: "alpha unchanged", changeSummary: "no change" }),
+        );
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {

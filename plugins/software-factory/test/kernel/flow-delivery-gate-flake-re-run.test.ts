@@ -4,16 +4,8 @@ import path from "node:path";
 import yaml from "yaml";
 import { commitAll } from "../../src/core/git/commit.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import { derive } from "../../src/kernel/derive.js";
-import { executeTaskAction } from "../../src/kernel/flow.js";
 import { infraPath } from "../../src/kernel/infra.js";
 import { createFolderStore } from "../../src/kernel/store.js";
-import type {
-  Action,
-  KernelRuntime,
-  TaskFile,
-  TaskState,
-} from "../../src/kernel/types.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
 import { task, causeText } from "./helpers.js";
 import {
@@ -35,19 +27,12 @@ import {
   writeTask as writeGoalTask,
 } from "./e2e-helpers.js";
 import {
+  GateProbe,
   cleanupProbe,
   makeGateProbe,
-  type GateProbe,
+  runs,
 } from "./multirepo-landing-helpers.js";
-
-function runs(probe: GateProbe): number {
-  try {
-    const text = fs.readFileSync(probe.count, "utf8").trim();
-    return text === "" ? 0 : text.split("\n").length;
-  } catch {
-    return 0;
-  }
-}
+import { driveAction } from "./drive-action.js";
 
 const quote = (value: string): string => `'${value}'`;
 
@@ -78,26 +63,6 @@ function longRedCommand(probe: GateProbe): string {
   );
 }
 
-/** Drives one real action and returns the freshly derived state. */
-async function driveAction(
-  runtime: KernelRuntime,
-  file: TaskFile,
-  action: Action,
-): Promise<TaskState> {
-  const state = derive(
-    await runtime.store.listTasks(),
-    await runtime.store.listRecords(),
-    runtime.configs.process.flows,
-  );
-  await executeTaskAction(runtime, file, action, 1, state.tasks[file.slug]!);
-  const after = derive(
-    await runtime.store.listTasks(),
-    await runtime.store.listRecords(),
-    runtime.configs.process.flows,
-  );
-  return after.tasks[file.slug]!;
-}
-
 function readClass(goalDir: string): unknown {
   return yaml.parse(fs.readFileSync(path.join(goalDir, "class.yaml"), "utf8"));
 }
@@ -111,7 +76,9 @@ function registerStandaloneUpscopePart1(): void {
       let reviewPrompt = "";
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "solo.txt"), "v1\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "implemented" }));
+        ctx.writeOutcome(
+          outcome({ summary: "implemented", changeSummary: "add solo.txt" }),
+        );
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
@@ -121,6 +88,7 @@ function registerStandaloneUpscopePart1(): void {
             summary: "needs an architect: two services, not one",
             verdict: "approve",
             upscope: "yes",
+            changeSummary: "upscope needed",
           }),
         );
         return fakeTurnResult(req);
@@ -184,7 +152,9 @@ function registerGateFlakeReRunPart2(): void {
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "v1" }));
+        ctx.writeOutcome(
+          outcome({ summary: "v1", changeSummary: "add task.txt" }),
+        );
         return fakeTurnResult(req);
       });
 
@@ -230,14 +200,18 @@ function registerGateFlakeReRunPart3(): void {
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "v1" }));
+        ctx.writeOutcome(
+          outcome({ summary: "v1", changeSummary: "add task.txt" }),
+        );
         return fakeTurnResult(req);
       });
       let fixPrompt = "";
       harness.script((req, ctx) => {
         fixPrompt = req.prompt;
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v2\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "v2" }));
+        ctx.writeOutcome(
+          outcome({ summary: "v2", changeSummary: "update task.txt" }),
+        );
         return fakeTurnResult(req);
       });
 

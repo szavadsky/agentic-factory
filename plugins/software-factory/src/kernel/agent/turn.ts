@@ -295,6 +295,9 @@ async function deliveredFindings(
   return [
     ...validateExpectation(state.outcome, state.spec.expectation, {
       lastCall: state.spec.lastCall,
+      ...(state.spec.requireChangeSummary
+        ? { requireChangeSummary: true }
+        : {}),
       ...(records
         ? {
             records,

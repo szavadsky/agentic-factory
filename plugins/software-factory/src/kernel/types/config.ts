@@ -23,7 +23,15 @@ import type { StallDecision } from "./outcome.js";
 import type { ArtifactStore } from "./records.js";
 import type { CauseKind } from "./state.js";
 import type { TaskTypeDefinition, TaskTypeGroup } from "./tasks.js";
-import type { InfraHandling } from "../infra-types.js";
+import type { InfraHandlingState } from "../infra-types.js";
+import type { ContainmentConfig } from "../worktree/types.js";
+
+export type {
+  InfraHandlingState,
+  InfraIncidentApplication,
+  InfraIncidentSource,
+} from "../infra-types.js";
+export type { ContainmentConfig } from "../worktree/types.js";
 
 /** A repo-declared regex over a gate log for a tool that emits no report. */
 export interface GateRegex {
@@ -163,6 +171,14 @@ export interface RepoConfig {
     allowedExtensions?: string[];
     allowedFiles?: string[];
   };
+  /** Combined-parent containment ignore rules; absent uses built-in cache/dotfile defaults. */
+  containment?: ContainmentConfig;
+  /**
+   * Template for landing squash commit messages; absent keeps `factory: merge <slug>`.
+   * Supports `{{taskSlug}}`, `{{taskShortDescription}}`,
+   * `{{shortAgenticDescriptionOfChanges}}`, `{{relatedIntentSlugs}}`, and `\n` escapes.
+   */
+  commitMessageTemplate?: string;
 }
 
 export interface ProcessConfig {
@@ -415,33 +431,6 @@ export interface GoalPaths extends GoalRoots {
  * then model id; pre-flight drops them from every chain.
  */
 export type DeadAuthLegs = ReadonlyMap<string, ReadonlySet<string>>;
-
-/** The adjudication surfaces an infra incident can come from. */
-export type InfraIncidentSource = "checks" | "merge-checks" | "goal-head";
-
-/** One infra incident whose prescribed handling the kernel already executed. */
-export interface InfraIncidentApplication {
-  /** Source, slug, gate names and cause: the same incident keeps this id. */
-  id: string;
-  handling: InfraHandling;
-  source: InfraIncidentSource;
-  slug?: string;
-  gates: string[];
-  cause: string;
-  at: string;
-}
-
-/**
- * The goal's infra handling state, kept under the kernel records root: an
- * incident that already spent its handling escalates on its next occurrence,
- * `ignore` keeps its gates advisory for the rest of the goal, and
- * `stop-task-types` keeps its types out of dispatch.
- */
-export interface InfraHandlingState {
-  incidents: InfraIncidentApplication[];
-  advisoryGates: Set<string>;
-  blockedTaskTypes: Set<string>;
-}
 
 /** Everything a boundary or flow step needs; built once by the launch. */
 export interface KernelRuntime {

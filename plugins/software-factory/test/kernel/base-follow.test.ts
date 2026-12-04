@@ -11,6 +11,7 @@ import {
 } from "../../src/kernel/worktree.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { testPriceSource } from "../helpers/price-source.js";
+import { commitIn as commitFile, head } from "./base-sync-helpers.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
@@ -18,24 +19,6 @@ import {
   setupFlowRepo,
 } from "./s2-helpers.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
-
-function head(repo: TmpRepo, dir: string): string {
-  return repo.git(["rev-parse", "HEAD"], { cwd: dir }).stdout;
-}
-
-function commitFile(
-  repo: TmpRepo,
-  dir: string,
-  file: string,
-  content: string,
-  message: string,
-): string {
-  fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
-  fs.writeFileSync(path.join(dir, file), content, "utf8");
-  repo.git(["add", "-A"], { cwd: dir });
-  repo.git(["commit", "-m", message], { cwd: dir });
-  return head(repo, dir);
-}
 
 function parentCount(repo: TmpRepo, dir: string): number {
   return (

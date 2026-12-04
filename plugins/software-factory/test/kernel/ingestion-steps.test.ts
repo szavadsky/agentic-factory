@@ -24,6 +24,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { ingestionTrivialFront as trivialFront } from "./boundary-helpers.js";
 import { goalDirOfOutcome, task } from "./helpers.js";
 
 function extraYaml(): Record<string, unknown> {
@@ -54,27 +55,6 @@ function scoutYaml(): Record<string, unknown> {
         when: ["bigger"],
       },
     ],
-  };
-}
-
-function trivialFront(
-  goalDir: string,
-  slug: string,
-): (
-  req: Parameters<FakeHarness["turn"]>[0],
-  ctx: { writeOutcome(v: unknown): void },
-) => Promise<ReturnType<typeof fakeTurnResult>> {
-  return (req, ctx) => {
-    const pack = path.join(goalDir, contextPackRelPath(1));
-    fs.mkdirSync(path.dirname(pack), { recursive: true });
-    fs.writeFileSync(pack, "# Front pack\n", "utf8");
-    fs.writeFileSync(
-      path.join(goalDir, "class.yaml"),
-      `class: trivial\nslug: ${slug}\n`,
-      "utf8",
-    );
-    ctx.writeOutcome(outcomeOf({ summary: "classified trivial" }));
-    return Promise.resolve(fakeTurnResult(req));
   };
 }
 

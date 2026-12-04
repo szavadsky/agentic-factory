@@ -4,6 +4,7 @@ import path from "node:path";
 import { createRealModelCatalog } from "../src/cli/harnesses.js";
 import { childEnv } from "../src/core/env.js";
 import { runProcess } from "../src/core/proc.js";
+import { currentLaunchId } from "../src/core/seam-marker.js";
 import type { AcpxConfig } from "../src/harness/acpx/config.js";
 import { AcpxHarness } from "../src/harness/acpx/harness.js";
 import { OmpRpc } from "../src/harness/omp/rpc.js";
@@ -91,6 +92,76 @@ describe("child environment allowlist", () => {
 
     expect(env[PLANTED]).toBe("explicit");
     expect(env.UNLISTED).toBeUndefined();
+  });
+
+  it("preserves FACTORY_TEST_SLOT_HELD when set so nested test children skip admission", () => {
+    expect(
+      childEnv({ source: { FACTORY_TEST_SLOT_HELD: "1" } })
+        .FACTORY_TEST_SLOT_HELD,
+    ).toBe("1");
+    expect(childEnv({ source: {} }).FACTORY_TEST_SLOT_HELD).toBeUndefined();
+  });
+
+  it("passes proxy and TLS-trust variables through by default in both cases", () => {
+    const source: Record<string, string> = {
+      HTTP_PROXY: "HTTP_PROXY-value",
+      HTTPS_PROXY: "HTTPS_PROXY-value",
+      NO_PROXY: "NO_PROXY-value",
+      ALL_PROXY: "ALL_PROXY-value",
+      http_proxy: "http_proxy-value",
+      https_proxy: "https_proxy-value",
+      no_proxy: "no_proxy-value",
+      all_proxy: "all_proxy-value",
+      NODE_EXTRA_CA_CERTS: "NODE_EXTRA_CA_CERTS-value",
+      SSL_CERT_FILE: "SSL_CERT_FILE-value",
+      SSL_CERT_DIR: "SSL_CERT_DIR-value",
+      [PLANTED]: "secret",
+    };
+
+    const env = childEnv({ source });
+
+    expect(env.HTTP_PROXY).toBe("HTTP_PROXY-value");
+    expect(env.HTTPS_PROXY).toBe("HTTPS_PROXY-value");
+    expect(env.NO_PROXY).toBe("NO_PROXY-value");
+    expect(env.ALL_PROXY).toBe("ALL_PROXY-value");
+    expect(env.http_proxy).toBe("http_proxy-value");
+    expect(env.https_proxy).toBe("https_proxy-value");
+    expect(env.no_proxy).toBe("no_proxy-value");
+    expect(env.all_proxy).toBe("all_proxy-value");
+    expect(env.NODE_EXTRA_CA_CERTS).toBe("NODE_EXTRA_CA_CERTS-value");
+    expect(env.SSL_CERT_FILE).toBe("SSL_CERT_FILE-value");
+    expect(env.SSL_CERT_DIR).toBe("SSL_CERT_DIR-value");
+    expect(env[PLANTED]).toBeUndefined();
+
+    const empty = childEnv({ source: {} });
+    expect(empty.HTTP_PROXY).toBeUndefined();
+    expect(empty.HTTPS_PROXY).toBeUndefined();
+    expect(empty.NO_PROXY).toBeUndefined();
+    expect(empty.ALL_PROXY).toBeUndefined();
+    expect(empty.http_proxy).toBeUndefined();
+    expect(empty.https_proxy).toBeUndefined();
+    expect(empty.no_proxy).toBeUndefined();
+    expect(empty.all_proxy).toBeUndefined();
+    expect(empty.NODE_EXTRA_CA_CERTS).toBeUndefined();
+    expect(empty.SSL_CERT_FILE).toBeUndefined();
+    expect(empty.SSL_CERT_DIR).toBeUndefined();
+  });
+});
+
+describe("seam marker", () => {
+  it("never passes through from the parent environment", () => {
+    const env = childEnv({ source: { FACTORY_SEAM: "forged:seam" } });
+    expect(env.FACTORY_SEAM).toBeUndefined();
+  });
+
+  it("is injected from the seam option and wins over an explicit value", () => {
+    const env = childEnv({
+      seam: "turn-9",
+      source: { FACTORY_SEAM: "forged:seam" },
+      allow: ["FACTORY_SEAM"],
+      set: { FACTORY_SEAM: "also:forged" },
+    });
+    expect(env.FACTORY_SEAM).toBe(`${currentLaunchId()}:turn-9`);
   });
 });
 

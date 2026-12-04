@@ -13,6 +13,7 @@ import {
   makeGoal,
   outcome,
   stateOf,
+  recordsOf,
 } from "./e2e-helpers.js";
 import {
   approve,
@@ -20,7 +21,6 @@ import {
   deliversOutside,
   outsideFile,
   pmWrites,
-  recordsOf,
   typedTask,
 } from "./task-catalogue-helpers.js";
 
@@ -51,7 +51,12 @@ describe("analysis task type", () => {
       const mainTip = goal.repo.git(["rev-parse", "main"]).stdout;
       await runAnalysis(
         goal,
-        deliversOutside(delivered.file, "# Tradeoff\n", "weighed the options"),
+        deliversOutside(
+          delivered.file,
+          "# Tradeoff\n",
+          "weighed the options",
+          "weigh tradeoffs",
+        ),
       );
       expect((await stateOf(goal.goalDir)).tasks.probe!.status).toBe(
         "finished",
@@ -77,7 +82,12 @@ describe("analysis task type", () => {
       const mainTip = goal.repo.git(["rev-parse", "main"]).stdout;
       await runAnalysis(goal, (req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "analysis.md"), "# Demarcation\n");
-        ctx.writeOutcome(outcome({ summary: "committed the analysis" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "committed the analysis",
+            changeSummary: "add analysis.md",
+          }),
+        );
         return fakeTurnResult(req);
       });
       expect((await stateOf(goal.goalDir)).tasks.probe!.status).toBe("merged");

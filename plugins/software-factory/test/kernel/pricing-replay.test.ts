@@ -1,25 +1,13 @@
 /** The delta usage replay: config alias legs price, silent harness tokens are marked. */
 
 import { describe, expect, it } from "bun:test";
-import type { Usage } from "../../src/harness/types.js";
 import {
   type PriceTable,
   pricedRecord,
   pricedUsage,
 } from "../../src/kernel/pricing.js";
 import { stepRecordSchema } from "../../src/kernel/record-schema.js";
-
-function usage(patch: Partial<Usage> = {}): Usage {
-  return {
-    in: 0,
-    cacheRead: 0,
-    cacheWrite5m: 0,
-    cacheWrite1h: 0,
-    out: 0,
-    reasoningOut: 0,
-    ...patch,
-  };
-}
+import { usage } from "../helpers/usage.js";
 
 describe("config-alias replay", () => {
   const ALIAS_TABLE: PriceTable = {

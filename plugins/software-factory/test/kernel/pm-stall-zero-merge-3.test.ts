@@ -1,66 +1,26 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import {
+  type FakeHarness,
+  fakeTurnResult,
+} from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { runStallPm } from "../../src/kernel/pm.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
+import { noBound } from "../helpers/consult-bound.js";
 import { outcome } from "./e2e-helpers.js";
-import { cause, causeText } from "./helpers.js";
-import { withKernelRoleFallbacks } from "./fake-defaults.js";
-import { task } from "./helpers.js";
+import { causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
   scriptStallLeave,
-  setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
-
-function stallSetup() {
-  const { repo, goal } = setupFlowRepo({
-    limits: {},
-  });
-  const harness = withKernelRoleFallbacks(new FakeHarness({ id: "fake" }));
-  return { repo, goal, harness };
-}
-
-const ALPHA_BODY = "Write alpha.txt.\nDone when: alpha.txt holds alpha.";
-
-async function stallFixture(slugs: string[]) {
-  const { repo, goal } = setupFlowRepo({
-    limits: {},
-  });
-  const harness = withKernelRoleFallbacks(new FakeHarness({ id: "fake" }));
-  const runtime = await makeRuntime(repo, goal, { fake: harness });
-  fs.writeFileSync(
-    path.join(runtime.store.goalDir, "plan.md"),
-    "# Plan\n",
-    "utf8",
-  );
-  for (const slug of slugs) {
-    await runtime.store.writeTask(
-      task(slug, {
-        scope: [`${slug}.txt`],
-        body: `Do ${slug}.\nDone when: ${slug} works.`,
-      }),
-    );
-    await runtime.store.appendRecord(
-      scriptMeta(1, "park", { slug, round: 1 }),
-      { ok: true, cause: cause(`blocked: ${slug} stuck`) },
-    );
-  }
-  const state = derive(
-    await runtime.store.listTasks(),
-    await runtime.store.listRecords(),
-    runtime.configs.process.flows,
-  );
-  return { repo, runtime, harness, state };
-}
+import { ALPHA_BODY, stallFixture, stallSetup } from "./stall-pm-helpers.js";
 
 async function refusesAmendMergedTaskRestoresFilePart1(runtime: KernelRuntime) {
   await runtime.store.writeTask(
@@ -205,7 +165,12 @@ async function acceptsFreshTaskWithoutBaseWhenPart2(
   harness.script(
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "alpha-fresh implemented" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "alpha-fresh implemented",
+          changeSummary: "add alpha.txt",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug: "alpha-fresh", step: "implement" }) },
@@ -213,7 +178,11 @@ async function acceptsFreshTaskWithoutBaseWhenPart2(
   harness.script(
     (req, ctx) => {
       ctx.writeOutcome(
-        outcome({ summary: "alpha-fresh approved", verdict: "approve" }),
+        outcome({
+          summary: "alpha-fresh approved",
+          verdict: "approve",
+          changeSummary: "add alpha.txt",
+        }),
       );
       return fakeTurnResult(req);
     },

@@ -11,8 +11,8 @@ import {
   recordTestRuntimes,
   testRuntimeComparison,
 } from "../../src/kernel/test-runtimes.js";
-import type { KernelRuntime, StepRecord } from "../../src/kernel/types.js";
-import { rec, script } from "./helpers.js";
+import type { StepRecord } from "../../src/kernel/types.js";
+import { rec, runtimeWith, script } from "./helpers.js";
 
 function makeCtrfReport(
   tests: Array<{
@@ -42,17 +42,6 @@ function makeCtrfReport(
       tests,
     },
   };
-}
-
-function gateRuntime(
-  root: string,
-  gates: KernelRuntime["configs"]["repo"]["gates"],
-): KernelRuntime {
-  return {
-    paths: { repoRoot: root },
-    store: { goalDir: root },
-    configs: { repo: { gates } },
-  } as unknown as KernelRuntime;
 }
 
 function gateChecks(
@@ -142,7 +131,7 @@ describe("gate runtime extraction", () => {
         command: "mkdir -p reports && cp ctrf.json reports/ctrf.json",
         format: { ctrf: "reports/ctrf.json" },
       };
-      const [checkA] = await runGates(gateRuntime(rootA, [ctrfGate]), rootA);
+      const [checkA] = await runGates(runtimeWith(rootA, [ctrfGate]), rootA);
       expect(checkA).toBeDefined();
       expect(checkTestRuntimes(checkA as NonNullable<typeof checkA>)).toEqual({
         "test/a.test.ts > fast": 12,
@@ -165,7 +154,7 @@ describe("gate runtime extraction", () => {
           'mkdir -p reports && cp junit.xml "$FACTORY_JUNIT_PATH" && cp conditions.json "$FACTORY_RUN_CONDITIONS_PATH"',
         format: { junit: "reports/junit.xml" },
       };
-      const [checkB] = await runGates(gateRuntime(rootB, [junitGate]), rootB);
+      const [checkB] = await runGates(runtimeWith(rootB, [junitGate]), rootB);
       expect(checkB).toBeDefined();
       expect(checkTestRuntimes(checkB as NonNullable<typeof checkB>)).toEqual({
         "test/a.test.ts > suite > fast": 35,

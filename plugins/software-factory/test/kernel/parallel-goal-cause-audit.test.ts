@@ -10,13 +10,11 @@ import type {
   DispatchState,
 } from "../../src/kernel/dispatch-types.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
-import { scriptMeta } from "../../src/kernel/record.js";
-import { LiveSteerSessions } from "../../src/kernel/sessions.js";
 import { candidatesSpanEpics } from "../../src/kernel/steward/candidates.js";
 import type { StewardCandidate } from "../../src/kernel/steward/types.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
-import { cause, task } from "./helpers.js";
+import { parked, task, waveDispatchState as dispatchState } from "./helpers.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
@@ -27,7 +25,6 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { seedConcernRaise } from "./dev-cicd-dispatch-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
 
 const ALIASES = {
   architect: { harness: "fake", model: "fake-architect" },
@@ -47,34 +44,6 @@ const FLAG_ON = {
 
 const RED_HEAD_GATE = { id: "check", command: "test -f check.txt" };
 
-/** The dispatch state one wave end reads, with the flag-on maps empty as dispatch starts them. */
-function dispatchState(
-  runtime: KernelRuntime,
-  started: readonly string[] = [],
-): DispatchState {
-  return {
-    runtime,
-    opts: { iteration: 1, ...noBound },
-    iteration: 1,
-    taskTurnsStarted: 0,
-    planCheckFindings: [],
-    running: new Map(),
-    started: new Set(started),
-    infra: new Map(),
-    cancelled: false,
-    epicDrains: new Map(),
-    epicConsultsInFlight: new Set(),
-    boundarySteers: new Set(),
-    seenSteers: new Set(),
-    holds: [],
-    liveSteers: new LiveSteerSessions(),
-    sleep: async () => {},
-    launchStartedAt: Date.now(),
-    launchSeqAfter: 0,
-    usdLimit: runtime.limits.iterationUsd,
-  };
-}
-
 /** One wave end with nothing running: the loop's "no candidate started" call. */
 async function endWave(runtime: KernelRuntime, state: DispatchState) {
   return waveEnd(
@@ -86,17 +55,6 @@ async function endWave(runtime: KernelRuntime, state: DispatchState) {
     ),
     0,
     new Set(),
-  );
-}
-
-async function parked(
-  runtime: KernelRuntime,
-  slug: string,
-  text: string,
-): Promise<void> {
-  await runtime.store.appendRecord(
-    scriptMeta(1, "park", { slug, round: 1, revision: 0 }),
-    { ok: true, cause: cause(text) },
   );
 }
 

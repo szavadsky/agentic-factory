@@ -1,5 +1,9 @@
 import { describe, expect, it } from "bun:test";
-import { GateReportError } from "../../../src/core/checks/findings.js";
+import {
+  GateReportError,
+  parseReport,
+} from "../../../src/core/checks/findings.js";
+import { errorMessage } from "../../../src/core/text.js";
 import { repoConfigSchema } from "../../../src/kernel/config.js";
 import { normaliseFindings } from "../../../src/kernel/gates-normalise.js";
 import type { GateConfig } from "../../../src/kernel/types.js";
@@ -438,3 +442,48 @@ function registerLogFallback(): void {
     ).toBe(false);
   });
 }
+
+describe("errorMessage and parseReport", () => {
+  it("returns an Error's message and String() for other values", () => {
+    expect(errorMessage(new Error("boom"))).toBe("boom");
+    expect(errorMessage("plain")).toBe("plain");
+    expect(errorMessage(42)).toBe("42");
+  });
+
+  it("returns the parsed value on success", () => {
+    expect(parseReport("1", "num", (t) => Number(t))).toBe(1);
+  });
+
+  it("wraps a sync parse failure with the label", () => {
+    expect(() =>
+      parseReport("x", "num", () => {
+        throw new Error("bad");
+      }),
+    ).toThrow(GateReportError);
+    expect(() =>
+      parseReport("x", "num", () => {
+        throw new Error("bad");
+      }),
+    ).toThrow("num: bad");
+  });
+
+  it("passes a GateReportError through unchanged", () => {
+    const original = new GateReportError("already");
+    try {
+      parseReport("x", "num", () => {
+        throw original;
+      });
+      expect.unreachable();
+    } catch (error) {
+      expect(error).toBe(original);
+    }
+  });
+
+  it("wraps an async rejection with the label", async () => {
+    await expect(
+      parseReport("x", "num", async () => {
+        throw new Error("bad async");
+      }),
+    ).rejects.toThrow("num: bad async");
+  });
+});

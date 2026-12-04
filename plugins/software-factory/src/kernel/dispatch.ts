@@ -14,6 +14,7 @@ import type {
   DispatchOptions,
   DispatchResult,
   DispatchState,
+  SleepFn,
   SteerWatch,
 } from "./dispatch-types.js";
 import { drainsOf, readInitialHolds, settledTurns } from "./dispatch-state.js";
@@ -23,6 +24,7 @@ import { hasStopFile, stopFileCause } from "./launch-bounds.js";
 import { scanInbox } from "./mailbox.js";
 import { next } from "./next.js";
 import { LiveSteerSessions } from "./sessions.js";
+import { defaultSleep } from "./sleep.js";
 import type { Action, KernelRuntime, TaskFile } from "./types.js";
 
 export { INFRA_REDISPATCH_DELAYS_MS } from "./dispatch-start.js";
@@ -72,9 +74,8 @@ async function prepareDispatch(
     seenSteers: new Set(opts.seenSteers ?? []),
     holds: [],
     liveSteers: new LiveSteerSessions(),
-    sleep:
-      opts.sleep ??
-      ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))),
+    sleep: opts.sleep ?? defaultSleep,
+    now: opts.now ?? Date.now,
     launchStartedAt: opts.launchStartedAt ?? Date.now(),
     launchSeqAfter: opts.launchSeqAfter ?? 0,
     usdLimit: runtime.limits.iterationUsd,
@@ -187,18 +188,17 @@ async function runAdmitPass(
   return undefined;
 }
 
-/** Waits out a debounced steer batch; the watch's own wake ends it early. */
-async function waitForBatch(ms: number, watch: SteerWatch): Promise<void> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
+/** Waits out a debounced steer batch; the watch's own wake ends it early. Aborts the sleep on either outcome so a woken wait leaves no timer armed. */
+export async function waitForBatch(
+  ms: number,
+  watch: SteerWatch,
+  sleep: SleepFn,
+): Promise<void> {
+  const loser = new AbortController();
   try {
-    await Promise.race([
-      new Promise<void>((resolve) => {
-        timer = setTimeout(resolve, ms);
-      }),
-      watch.wake(),
-    ]);
+    await Promise.race([sleep(ms, { signal: loser.signal }), watch.wake()]);
   } finally {
-    clearTimeout(timer);
+    loser.abort();
   }
 }
 
@@ -371,10 +371,10 @@ async function awaitHeldWindow(
     heldSince.value = undefined;
     return false;
   }
-  heldSince.value ??= Date.now();
-  const left = 2 * debounceMs - (Date.now() - heldSince.value);
+  heldSince.value ??= state.now();
+  const left = 2 * debounceMs - (state.now() - heldSince.value);
   if (left > 0 && !state.cancelled && !state.opts.signals?.shouldStop()) {
-    await waitForBatch(Math.min(heldMs, left), watch);
+    await waitForBatch(Math.min(heldMs, left), watch, state.sleep);
     return true;
   }
   return false;
@@ -393,6 +393,7 @@ export async function runDispatch(
     ...(opts.steerWatchTickMs !== undefined
       ? { tickMs: opts.steerWatchTickMs }
       : {}),
+    now: state.now,
     debounceMs,
     deliver: (steer) => state.liveSteers.inject(steer),
   });

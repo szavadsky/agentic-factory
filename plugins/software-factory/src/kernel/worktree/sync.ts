@@ -4,6 +4,7 @@ import path from "node:path";
 import { isAncestor } from "../../core/git/commit.js";
 import { GitError, git } from "../../core/git/exec.js";
 import { unmergedFiles } from "../../core/git/merge.js";
+import { errorMessage } from "../../core/text.js";
 import type { GoalPaths, KernelRuntime } from "../types.js";
 import { integrationHead, mergeRef, repoFor } from "./checkout.js";
 import { taskRepoWorktrees } from "./trees.js";
@@ -125,7 +126,7 @@ export async function syncTaskRepos(
       });
     } catch (error) {
       throw new Error(
-        `syncing the goal head into repo ${repo} failed: ${error instanceof Error ? error.message : String(error)}`,
+        `syncing the goal head into repo ${repo} failed: ${errorMessage(error)}`,
         { cause: error },
       );
     }

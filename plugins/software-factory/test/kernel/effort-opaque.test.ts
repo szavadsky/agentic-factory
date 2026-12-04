@@ -12,6 +12,7 @@ import {
 import { runGoal } from "../../src/kernel/launch.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
+import { preflightRefusal } from "./preflight-helpers.js";
 
 interface Fixture {
   repo: TmpRepo;
@@ -111,16 +112,6 @@ async function fixture(
   return { repo, configs, paths, input: { configs, paths, store, harnesses } };
 }
 
-async function refusal(input: PreflightInput): Promise<PreflightError> {
-  try {
-    await preflight(input);
-  } catch (err) {
-    expect(err).toBeInstanceOf(PreflightError);
-    return err as PreflightError;
-  }
-  throw new Error("pre-flight unexpectedly passed");
-}
-
 const NO_EFFORT_MODEL = `{ harness: fake, model: ${NO_EFFORT} }`;
 const NO_EFFORT_ALIAS = (name: string) => `  ${name}: ${NO_EFFORT_MODEL}`;
 
@@ -144,7 +135,7 @@ function effortPart1(): void {
       ),
     );
     try {
-      const err = await refusal(f.input);
+      const err = await preflightRefusal(f.input);
       expect(err.findings).toContainEqual(
         expect.objectContaining({ key: "aliases.architect.effort" }),
       );
@@ -179,7 +170,7 @@ function effortPart2(): void {
       ),
     );
     try {
-      const err = await refusal(f.input);
+      const err = await preflightRefusal(f.input);
       expect(err.findings).toContainEqual(
         expect.objectContaining({ key: "aliases.architect.effort" }),
       );
@@ -230,7 +221,7 @@ function effortPart3(): void {
       ),
     );
     try {
-      const err = await refusal(f.input);
+      const err = await preflightRefusal(f.input);
       expect(err.findings).toContainEqual(
         expect.objectContaining({
           key: "aliases.implementer.fallbacks.0.effort",

@@ -20,6 +20,8 @@ export const WATCH_TICK_MS = 20;
 const DEBOUNCE_SECONDS = 0.03;
 export const SETTLE_WAIT_MS = 120;
 
+export { deferred } from "./helpers.js";
+
 export interface LiveRecorder {
   agents: LiveAgents;
   injected: string[];
@@ -35,14 +37,6 @@ export function liveRecorder(): LiveRecorder {
     },
   };
   return { agents, injected };
-}
-
-export function deferred(): { promise: Promise<void>; resolve: () => void } {
-  let resolve!: () => void;
-  const promise = new Promise<void>((res) => {
-    resolve = res;
-  });
-  return { promise, resolve };
 }
 
 export async function setupScope(opts: {

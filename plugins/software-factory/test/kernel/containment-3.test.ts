@@ -3,9 +3,13 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import { git } from "../../src/core/git/exec.js";
+import { landStoreCommits } from "../../src/kernel/store-backend.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { executeTaskAction } from "../../src/kernel/flow.js";
+import { adjudicateInfraChecks } from "../../src/kernel/infra-verdict.js";
+import { infraPath } from "../../src/kernel/infra.js";
 import type { Action, KernelRuntime } from "../../src/kernel/types.js";
 import {
   containmentSnapshot,
@@ -21,6 +25,7 @@ import {
   setupFlowRepo,
   scriptStallLeave,
   writeTask,
+  whenTurn,
 } from "./s2-helpers.js";
 import { noBound } from "../helpers/consult-bound.js";
 
@@ -32,11 +37,19 @@ async function refusesMergeWhoseIntegrationHeadPart1(
   const harness = new FakeHarness({ id: "fake" });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "implemented" }));
+    ctx.writeOutcome(
+      outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "approved",
+        verdict: "approve",
+        changeSummary: "add task.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
 
@@ -107,7 +120,9 @@ function registerAgentContainmentPart17(): void {
           "utf8",
         );
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "implemented" }));
+        ctx.writeOutcome(
+          outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+        );
         return fakeTurnResult(req);
       });
 
@@ -216,10 +231,262 @@ function registerAgentContainmentPart21(): void {
   }, 60_000);
 }
 
+function registerAgentContainmentPart22(): void {
+  it("records a main-checkout rewrite under a same-repo store commit", async () => {
+    const { repo, goal } = sameRepoFlow();
+    try {
+      const { runtime, ensured, snapshot } = await sameRepoSnapshot(repo, goal);
+      repo.git(["reset", "--soft", "HEAD~1"]);
+      await runtime.store.writeFile("plan.md", "# Plan\n");
+
+      expect(
+        await containmentViolation(
+          runtime,
+          ensured.path,
+          ensured.branch,
+          snapshot,
+        ),
+      ).toBeUndefined();
+      const incidents = (await runtime.store.listRecords()).filter(
+        (r) => r.step === "containment",
+      );
+      expect(incidents).toHaveLength(1);
+      expect(causeText(incidents[0]!.cause)).toContain(
+        `HEAD moved in ${repo.dir}`,
+      );
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+}
+
+function registerGoalBranchLanding(): void {
+  it("exempts a goal branch move made only of store landings", async () => {
+    const { repo, goal } = sameRepoFlow();
+    try {
+      const { runtime, ensured, snapshot } = await sameRepoSnapshot(repo, goal);
+      const replay = await landStoreCommits(runtime.paths);
+      expect(replay.length).toBeGreaterThan(0);
+      const landed = (
+        await git(runtime.paths.goalCheckout, [
+          "ls-tree",
+          "-r",
+          "--name-only",
+          "HEAD",
+        ])
+      ).stdout;
+      expect(
+        landed.split("\n").some((file) => file.endsWith("tasks/task.md")),
+      ).toBe(true);
+      expect(
+        await containmentViolation(
+          runtime,
+          ensured.path,
+          ensured.branch,
+          snapshot,
+        ),
+      ).toBeUndefined();
+      const incidents = (await runtime.store.listRecords()).filter(
+        (r) => r.step === "containment",
+      );
+      expect(incidents).toHaveLength(0);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+}
+
+/** An infra incident report whose gates list is empty; only the verdict matters here. */
+const INCIDENT_REPORT = `gates: []
+incident:
+  verdict: red
+`;
+
+/** An infra turn writes infra.yaml while two task turns are in flight. */
+async function excusedInfraWritePart1(
+  repo: ReturnType<typeof setupFlowRepo>["repo"],
+  goal: string,
+  goalDir: string,
+) {
+  const harness = new FakeHarness({ id: "fake" });
+  harness.script(
+    (req, ctx) => {
+      fs.writeFileSync(infraPath(goalDir), INCIDENT_REPORT, "utf8");
+      ctx.writeOutcome(outcome({ summary: "gate timed out" }));
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ step: "infra" }) },
+  );
+  const runtime = await makeRuntime(repo, goal, { fake: harness });
+  const alpha = task("alpha", { scope: ["alpha.txt"] });
+  const beta = task("beta", { scope: ["beta.txt"] });
+  await writeTask(runtime, alpha);
+  await writeTask(runtime, beta);
+  const alphaWt = await ensureTaskWorktree(runtime, alpha);
+  const betaWt = await ensureTaskWorktree(runtime, beta);
+  return {
+    runtime,
+    alphaWt,
+    betaWt,
+    alphaBefore: await containmentSnapshot(runtime, alphaWt.path),
+    betaBefore: await containmentSnapshot(runtime, betaWt.path),
+  };
+}
+
+function registerInfraWriteExcused(): void {
+  it("excuses the infra turn's infra.yaml write for two task turns in flight", async () => {
+    const { repo, goal, goalDir } = setupFlowRepo();
+    try {
+      const { runtime, alphaWt, betaWt, alphaBefore, betaBefore } =
+        await excusedInfraWritePart1(repo, goal, goalDir);
+      const adjudicated = await adjudicateInfraChecks(
+        runtime,
+        1,
+        "checks",
+        alphaWt.path,
+        [
+          {
+            name: "tests",
+            ok: false,
+            summary: "tests timed out after 1s",
+            output: "",
+            fingerprint: "infra-timeout",
+            details: { kind: "infra" },
+          },
+        ],
+        new Set(),
+        { lock: true },
+      );
+
+      expect(adjudicated.infra).toBeUndefined();
+      expect(fs.existsSync(infraPath(goalDir))).toBe(true);
+      expect(
+        await containmentViolation(
+          runtime,
+          alphaWt.path,
+          alphaWt.branch,
+          alphaBefore,
+        ),
+      ).toBeUndefined();
+      expect(
+        await containmentViolation(
+          runtime,
+          betaWt.path,
+          betaWt.branch,
+          betaBefore,
+        ),
+      ).toBeUndefined();
+      expect(
+        (await runtime.store.listRecords()).filter(
+          (r) => r.step === "containment",
+        ),
+      ).toHaveLength(0);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+}
+
+function registerTaskInfraRewriteParks(): void {
+  it("parks a task turn that rewrites the infra turn's infra.yaml", async () => {
+    const { repo, goal, goalDir } = setupFlowRepo();
+    try {
+      const { runtime, alphaWt, alphaBefore } = await excusedInfraWritePart1(
+        repo,
+        goal,
+        goalDir,
+      );
+      // The infra incident turn leaves its own bytes at infra.yaml...
+      await adjudicateInfraChecks(
+        runtime,
+        1,
+        "checks",
+        alphaWt.path,
+        [
+          {
+            name: "tests",
+            ok: false,
+            summary: "tests timed out after 1s",
+            output: "",
+            fingerprint: "infra-timeout",
+            details: { kind: "infra" },
+          },
+        ],
+        new Set(),
+        { lock: true },
+      );
+      // ...so a task turn's later rewrite is not the kernel's write.
+      fs.writeFileSync(infraPath(goalDir), "gates: []\n", "utf8");
+
+      const breach = await containmentViolation(
+        runtime,
+        alphaWt.path,
+        alphaWt.branch,
+        alphaBefore,
+      );
+      expect(breach).toContain("goal artifacts changed outside the worktree");
+      expect(breach).toContain("infra.yaml");
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+}
+
+function registerTaskInfraWriteParks(): void {
+  it("parks a task turn that writes infra.yaml itself", async () => {
+    const { repo, goal, goalDir } = setupFlowRepo();
+    try {
+      const harness = new FakeHarness({ id: "fake" });
+      harness.script(
+        (req, ctx) => {
+          fs.writeFileSync(infraPath(goalDir), INCIDENT_REPORT, "utf8");
+          fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
+          ctx.writeOutcome(
+            outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+          );
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ slug: "task", step: "implement" }) },
+      );
+      scriptStallLeave(harness, ["task"]);
+
+      const runtime = await makeRuntime(repo, goal, { fake: harness });
+      await writeTask(runtime, task("task", { scope: ["task.txt"] }));
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
+
+      const records = await runtime.store.listRecords();
+      const state = derive(
+        await runtime.store.listTasks(),
+        records,
+        runtime.configs.process.flows,
+      );
+      expect(state.tasks.task!.status).toBe("parked");
+      expect(causeText(state.tasks.task!.cause)).toContain(
+        "goal artifacts changed outside the worktree",
+      );
+      expect(causeText(state.tasks.task!.cause)).toContain(
+        "created infra.yaml",
+      );
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+}
+
 describe("agent containment", () => {
   registerAgentContainmentPart17();
 
   registerAgentContainmentPart20();
 
   registerAgentContainmentPart21();
+
+  registerAgentContainmentPart22();
+
+  registerGoalBranchLanding();
+
+  registerInfraWriteExcused();
+
+  registerTaskInfraRewriteParks();
+
+  registerTaskInfraWriteParks();
 });

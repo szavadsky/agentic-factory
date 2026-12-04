@@ -3,13 +3,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import yaml from "yaml";
-import type { Usage } from "../../src/harness/types.js";
 import { writePriceCache } from "../../src/kernel/openrouter.js";
 import type { PriceSource } from "../../src/kernel/openrouter.js";
 import { createFolderStore, recordDirName } from "../../src/kernel/store.js";
 import { readStatus, writeStatus } from "../../src/kernel/status.js";
 import type { StatusDocument } from "../../src/kernel/status.js";
 import type { RecordEnd, RecordStart } from "../../src/kernel/types.js";
+import { usageCosting } from "../helpers/usage.js";
 
 const STEPS: ReadonlyArray<[string, string]> = [
   ["implement", "implementer"],
@@ -17,18 +17,6 @@ const STEPS: ReadonlyArray<[string, string]> = [
   ["review", "reviewer"],
   ["merge", "steward"],
 ];
-
-function usage(costUsd: number, input: number, output: number): Usage {
-  return {
-    in: input,
-    cacheRead: 0,
-    cacheWrite5m: 0,
-    cacheWrite1h: 0,
-    out: output,
-    reasoningOut: 0,
-    costUsd,
-  };
-}
 
 /** Writes one sealed record the way the store lays it out, without the I/O of a live turn. */
 function writeSealedRecord(
@@ -93,7 +81,7 @@ async function thousandRecordGoal(): Promise<{
         model: { id: "fake" },
       },
       {
-        usage: usage(0.001, 10, 5),
+        usage: usageCosting(0.001, 10, 5),
         edits: { files: 1, added: 2, removed: 1 },
         ...(step === "merge" ? { ok: true } : {}),
       },
@@ -166,7 +154,7 @@ describe("cheap status writes", () => {
           model: { id: "fake" },
         },
         {
-          usage: usage(0.25, 0, 0),
+          usage: usageCosting(0.25, 0, 0),
           edits: { files: 1, added: 1, removed: 0 },
         },
       );
@@ -212,7 +200,7 @@ describe("cheap status writes", () => {
         },
         {
           usage: {
-            ...usage(0, 1_000_000, 0),
+            ...usageCosting(0, 1_000_000, 0),
             costUsd: 0,
           },
         },

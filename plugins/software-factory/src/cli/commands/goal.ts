@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { git } from "../../core/git/exec.js";
-import { writeTextAtomic } from "../../core/records/io.js";
+import { readText, writeTextAtomic } from "../../core/records/io.js";
 import {
   configFilePaths,
   loadConfigs,
@@ -73,15 +73,12 @@ export async function initGoal(opts: {
   const existing = await store.readFile("intent.md");
   if (existing === null) {
     const text = opts.intent
-      ? await fs.promises.readFile(path.resolve(opts.intent), "utf8")
+      ? await readText(path.resolve(opts.intent))
       : `# Goal: ${opts.goal}\n\nDescribe the outcome this goal must reach, its acceptance criteria and any constraints.\n`;
     await store.writeFile("intent.md", text);
     intentCreated = true;
   } else if (opts.intent) {
-    const incoming = await fs.promises.readFile(
-      path.resolve(opts.intent),
-      "utf8",
-    );
+    const incoming = await readText(path.resolve(opts.intent));
     if (incoming !== existing) {
       throw new Error(
         `intent already exists at ${intentPath}; edit it instead of overwriting it`,
@@ -184,9 +181,7 @@ function deriveStatus(
 
 export async function readSteerSource(file: string): Promise<SteerSource> {
   const text =
-    file === "-"
-      ? await Bun.stdin.text()
-      : await fs.promises.readFile(path.resolve(file), "utf8");
+    file === "-" ? await Bun.stdin.text() : await readText(path.resolve(file));
   if (!text.trim()) throw new Error("steer text is empty");
   return { text, source: file === "-" ? "stdin" : path.resolve(file) };
 }

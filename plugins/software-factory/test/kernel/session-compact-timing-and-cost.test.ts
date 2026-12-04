@@ -17,28 +17,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { noBound } from "../helpers/consult-bound.js";
-
-/** Implement, get `changes`, fix, get `approve`: the resume path of a fix round. */
-function scriptFixRound(harness: FakeHarness): void {
-  harness.script((req, ctx) => {
-    fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "v1" }));
-    return fakeTurnResult(req);
-  });
-  harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "needs a fix", verdict: "changes" }));
-    return fakeTurnResult(req);
-  });
-  harness.script((req, ctx) => {
-    fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v2\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "v2" }));
-    return fakeTurnResult(req);
-  });
-  harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
-    return fakeTurnResult(req);
-  });
-}
+import { scriptFix } from "./e2e-helpers.js";
 
 async function resumesReviewsWhileImplementPart1() {
   const { repo, goal } = setupFlowRepo({
@@ -90,7 +69,7 @@ async function resumesReviewsWhileImplementPart2(
   const { repo, goal } = scope;
   try {
     const harness = new FakeHarness({ id: "fake" });
-    scriptFixRound(harness);
+    scriptFix(harness);
     const runtime = await makeRuntime(repo, goal, { fake: harness });
     await writeTask(runtime, task("task", { scope: ["task.txt"] }));
     await runDispatch(runtime, { ...noBound, iteration: 1 });
@@ -121,16 +100,24 @@ async function compactsResumedSessionAtEndRecordsPart1(
   const harness = new FakeHarness({ id: "fake" });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "v1" }));
+    ctx.writeOutcome(outcome({ summary: "v1", changeSummary: "add task.txt" }));
     return fakeTurnResult(req, { usage: { in: 10_000, out: 100 } });
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "needs a fix", verdict: "changes" }));
+    ctx.writeOutcome(
+      outcome({
+        summary: "needs a fix",
+        verdict: "changes",
+        changeSummary: "request v2",
+      }),
+    );
     return fakeTurnResult(req, { usage: { in: 5_000, out: 50 } });
   });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v2\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "v2" }));
+    ctx.writeOutcome(
+      outcome({ summary: "v2", changeSummary: "update task.txt" }),
+    );
     // A compacted transcript restarts small; an uncompacted resume rereads
     // the whole prefix. The recorded input proves which ref the kernel sent.
     const resumed = req.session?.compacted === true;
@@ -139,7 +126,9 @@ async function compactsResumedSessionAtEndRecordsPart1(
     });
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+    ctx.writeOutcome(
+      outcome({ summary: "approved", verdict: "approve", changeSummary: "v2" }),
+    );
     return fakeTurnResult(req, { usage: { in: 5_000, out: 50 } });
   });
 
@@ -242,7 +231,7 @@ function registerReviewSessionResumePart1(): void {
     };
     try {
       const harness = new FakeHarness({ id: "fake" });
-      scriptFixRound(harness);
+      scriptFix(harness);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
       await runDispatch(runtime, { ...noBound, iteration: 1 });
@@ -301,23 +290,37 @@ function registerReviewSessionResumePart2(): void {
       const runtime = await makeRuntime(repo, goal, { fake, other });
       fake.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "v1" }));
+        ctx.writeOutcome(
+          outcome({ summary: "v1", changeSummary: "add task.txt" }),
+        );
         return fakeTurnResult(req);
       });
       fake.script((req, ctx) => {
         ctx.writeOutcome(
-          outcome({ summary: "needs a fix", verdict: "changes" }),
+          outcome({
+            summary: "needs a fix",
+            verdict: "changes",
+            changeSummary: "request v2",
+          }),
         );
         return fakeTurnResult(req);
       });
       fake.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v2\n", "utf8");
-        ctx.writeOutcome(outcome({ summary: "v2" }));
+        ctx.writeOutcome(
+          outcome({ summary: "v2", changeSummary: "update task.txt" }),
+        );
         runtime.configs.run.aliases.reviewer!.harness = "other";
         return fakeTurnResult(req);
       });
       other.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "approved",
+            verdict: "approve",
+            changeSummary: "v2",
+          }),
+        );
         return fakeTurnResult(req);
       });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
@@ -351,7 +354,7 @@ function registerReviewSessionResumePart3(): void {
     };
     try {
       const harness = new FakeHarness({ id: "fake", caps: { resume: false } });
-      scriptFixRound(harness);
+      scriptFix(harness);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
       await runDispatch(runtime, { ...noBound, iteration: 1 });
@@ -381,7 +384,7 @@ function registerReviewSessionResumePart4(): void {
     const { repo, goal } = await resumesReviewsWhileImplementPart1();
     try {
       const harness = new FakeHarness({ id: "fake" });
-      scriptFixRound(harness);
+      scriptFix(harness);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       runtime.configs.run.harnesses = {
         fake: { compaction: { enabled: true, reviewIterations: [2] } },

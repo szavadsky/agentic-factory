@@ -11,7 +11,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 /**
  * A tiny package that carries the real runner and wrapper: suite `fast` owns
  * test/a.test.ts, which imports src/dep.ts; suite `other` owns test/b.test.ts.
- * src/unrelated.ts is in neither closure.
+ * src/unrelated.ts is imported by neither suite but is still a fast input
+ * through the static `src/**` glob.
  */
 function miniPackage(): string {
   const pkg = makeTmp("run-tests-cached-");
@@ -60,8 +61,13 @@ function wrapperEnv(
   cache: string,
   junit: string,
   conditions?: string,
+  slotDir?: string,
 ): NodeJS.ProcessEnv {
   const env = { ...process.env };
+  if (slotDir) {
+    delete env.FACTORY_TEST_SLOT_HELD;
+    env.FACTORY_TEST_SLOT_DIR = slotDir;
+  }
   delete env.FACTORY_GATE_CPUS;
   delete env.FACTORY_FLAKE_PATH;
   delete env.FACTORY_RUN_CONDITIONS_PATH;
@@ -84,11 +90,12 @@ function cached(
   cache: string,
   junit: string,
   conditions?: string,
+  slotDir?: string,
 ): Run {
   const result = spawnSync(process.execPath, wrapperArgs(suite), {
     cwd: pkg,
     encoding: "utf8",
-    env: wrapperEnv(cache, junit, conditions),
+    env: wrapperEnv(cache, junit, conditions, slotDir),
   });
   return {
     code: result.status ?? -1,
@@ -129,6 +136,24 @@ describe("run-tests-cached", () => {
     });
   });
 
+  it("takes no host test slot for a cache hit but takes one for a miss", () => {
+    const cache = makeTmp("turbo-cache-");
+    const first = miniPackage();
+    const second = miniPackage();
+    const junit = path.join(makeTmp("junit-"), "out", "junit.xml");
+    const slotDir = path.join(makeTmp("slots-"), "pool");
+
+    const miss = cached(first, "fast", cache, junit, undefined, slotDir);
+    expect(miss.output).toMatch(MISS);
+    expect(fs.existsSync(slotDir)).toBe(true);
+    fs.rmSync(slotDir, { recursive: true });
+
+    const hit = cached(second, "fast", cache, junit, undefined, slotDir);
+    expect(hit.code).toBe(0);
+    expect(hit.output).toMatch(HIT);
+    expect(fs.existsSync(slotDir)).toBe(false);
+  });
+
   it("fails a suite whose JUnit report covers fewer files than its manifest", () => {
     const cache = makeTmp("turbo-cache-");
     const pkg = miniPackage();
@@ -155,16 +180,36 @@ describe("run-tests-cached", () => {
     );
   });
 
-  it("keeps a hit across a change outside the closure and misses on a change inside it", () => {
+  it("keeps a hit across a change outside the suite and misses on any src change", () => {
     const cache = makeTmp("turbo-cache-");
     const pkg = miniPackage();
     const junit = path.join(makeTmp("junit-"), "junit.xml");
     expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
 
-    fs.appendFileSync(path.join(pkg, "src/unrelated.ts"), "// a comment\n");
+    // The other suite's test file is not this suite's input.
+    fs.appendFileSync(path.join(pkg, "test/b.test.ts"), "// a comment\n");
     expect(cached(pkg, "fast", cache, junit).output).toMatch(HIT);
 
-    fs.appendFileSync(path.join(pkg, "src/dep.ts"), "// a comment\n");
+    // The inputs take src/** whole, so even an unimported source misses.
+    fs.appendFileSync(path.join(pkg, "src/unrelated.ts"), "// a comment\n");
+    expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
+
+    // The suite's own test file rejoins the inputs after the shared *.test.ts exclusion.
+    fs.appendFileSync(path.join(pkg, "test/a.test.ts"), "// a comment\n");
+    expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
+  });
+
+  it("misses when a non-test module under test/ changes", () => {
+    const cache = makeTmp("turbo-cache-");
+    const pkg = miniPackage();
+    const junit = path.join(makeTmp("junit-"), "junit.xml");
+    fs.writeFileSync(
+      path.join(pkg, "test/helper.ts"),
+      "export const helper = 1;\n",
+    );
+    expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
+    expect(cached(pkg, "fast", cache, junit).output).toMatch(HIT);
+    fs.appendFileSync(path.join(pkg, "test/helper.ts"), "// a comment\n");
     expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
   });
 

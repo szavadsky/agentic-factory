@@ -4,6 +4,7 @@
  * `launch-setup.ts`; the phases in `launch-phases.ts`.
  */
 
+import { hostOs } from "../core/os/index.js";
 import { writeArtifactLsp } from "./artifact-lsp.js";
 import { formatCause, makeCause } from "./cause.js";
 import { derive } from "./derive.js";
@@ -153,12 +154,17 @@ async function launchResult(
   };
 }
 
+const LAUNCH_NICENESS = 10;
+
 /**
  * One launch: configs, pre-flight, goal lock, crash recovery, bounded
  * iterations, one metrics file + one summary per iteration. State is always
  * derived; relaunching after a kill runs the same code path.
  */
 export async function runGoal(opts: RunGoalOptions): Promise<LaunchResult> {
+  // Once, before any child spawns: every turn, gate and test inherits it, so
+  // the operator's shell stays responsive at full width.
+  (opts.os ?? hostOs()).lowerPriority(opts.niceness ?? LAUNCH_NICENESS);
   const prepared = await prepareLaunch(opts);
   return runPreparedLaunch(opts, prepared);
 }

@@ -6,21 +6,19 @@ import {
   type DocLinkProblem,
   docLinkProblems,
 } from "../../scripts/doc-links.js";
+import { runLintGate } from "../../scripts/lint.js";
 import { MANIFEST } from "../../scripts/plugin-manifest.js";
-import { makeTmp } from "../helpers/tmp.js";
+import { makeTmp, writeTmpFile } from "../helpers/tmp.js";
+import { stubTools } from "./lint-helpers.js";
 
 const PACKAGE = path.join(import.meta.dir, "..", "..");
 const LINT_GATE = path.join(PACKAGE, "scripts", "lint.ts");
 
-function write(root: string, rel: string, content: string): void {
-  const file = path.join(root, rel);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, content);
-}
-
 function fixture(files: Record<string, string>): string {
   const root = makeTmp("doc-links-");
-  for (const [rel, content] of Object.entries(files)) write(root, rel, content);
+  for (const [rel, content] of Object.entries(files)) {
+    writeTmpFile(root, rel, content);
+  }
   return root;
 }
 
@@ -124,16 +122,6 @@ describe("doc links", () => {
   });
 });
 
-/** Exit-0 biome and knip stand-ins, so the gate test runs only its checks. */
-function stubTools(root: string): void {
-  for (const tool of ["biome", "knip"]) {
-    const file = path.join(root, "node_modules", ".bin", tool);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, "#!/usr/bin/env bash\nexit 0\n");
-    fs.chmodSync(file, 0o755);
-  }
-}
-
 /**
  * The lint gate on `root`. A tree root here replaces any FACTORY_TREE_ROOT the
  * test runner carries; an empty value makes the gate discover its tree.
@@ -153,6 +141,24 @@ function gate(root: string, tree?: string): { code: number; output: string } {
   };
 }
 
+/**
+ * The lint gate on `root`, in-process. The env override wraps a synchronous
+ * call, so no other test can observe it.
+ */
+function gateLocal(
+  root: string,
+  tree?: string,
+): { code: number; output: string } {
+  const prev = process.env.FACTORY_TREE_ROOT;
+  process.env.FACTORY_TREE_ROOT = tree ?? "";
+  try {
+    return runLintGate(root);
+  } finally {
+    if (prev === undefined) delete process.env.FACTORY_TREE_ROOT;
+    else process.env.FACTORY_TREE_ROOT = prev;
+  }
+}
+
 const GATE_TREE = {
   "README.md":
     "# Root\n[pitch](docs/pitch.md)\n[contributing](CONTRIBUTING.md)\n",
@@ -169,12 +175,12 @@ describe("doc links in the lint gate", () => {
     const root = fixture(GATE_TREE);
     try {
       stubTools(root);
-      const green = gate(root);
+      const green = gateLocal(root);
       expect(green.code).toBe(0);
       expect(green.output).not.toContain("doc links:");
 
       fs.rmSync(path.join(root, "docs/actors.svg"));
-      const red = gate(root);
+      const red = gateLocal(root);
 
       expect(red.code).toBe(1);
       expect(red.output).toContain("doc links:");

@@ -1,39 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import yaml from "yaml";
-import { dispatch, type CliDeps } from "../../src/cli/dispatch.js";
 import { statusSchema } from "../../src/kernel/status-schema.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import { STATUS_REL_PATH, writeStatus } from "../../src/kernel/status.js";
 import { createArtifactStore } from "../../src/kernel/store-backend.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { cleanupFlowRepo, setupFlowRepo } from "../kernel/s2-helpers.js";
-
-async function run(
-  args: string[],
-  deps: CliDeps = {},
-): Promise<{
-  code: number;
-  out: string;
-  err: string;
-}> {
-  const logs: string[] = [];
-  const errors: string[] = [];
-  const originalLog = console.log;
-  const originalError = console.error;
-  console.log = (...parts: unknown[]) => {
-    logs.push(parts.map(String).join(" "));
-  };
-  console.error = (...parts: unknown[]) => {
-    errors.push(parts.map(String).join(" "));
-  };
-  try {
-    const code = await dispatch(args, deps);
-    return { code, out: logs.join("\n"), err: errors.join("\n") };
-  } finally {
-    console.log = originalLog;
-    console.error = originalError;
-  }
-}
+import { runDispatch as run } from "./capture-helpers.js";
 
 describe("factory status --yaml", () => {
   it("prints the same snapshot as --json under the published schema", async () => {

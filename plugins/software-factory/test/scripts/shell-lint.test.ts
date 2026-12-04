@@ -2,13 +2,14 @@ import { describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { runLintGate } from "../../scripts/lint.js";
 import { MANIFEST } from "../../scripts/plugin-manifest.js";
 import {
   scanShellSource,
   shellLintProblems,
 } from "../../scripts/shell-lint.js";
 import { treeFile } from "../helpers/run-configs.js";
-import { createTmpRepo } from "../helpers/tmp-repo.js";
+import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 
 const PACKAGE = path.join(import.meta.dir, "..", "..");
 const LINT_GATE = path.join(PACKAGE, "scripts", "lint.ts");
@@ -113,34 +114,53 @@ describe("shellLintProblems", () => {
   });
 });
 
+/** A package with stubbed tools and a wrapper script, ready to commit. */
+function stagePackage(repo: TmpRepo, wrapSource: string): string {
+  const pkg = path.join(repo.dir, "pkg");
+  fs.mkdirSync(path.join(pkg, "node_modules", ".bin"), { recursive: true });
+  for (const tool of ["biome", "knip"]) {
+    const bin = path.join(pkg, "node_modules", ".bin", tool);
+    fs.writeFileSync(bin, "#!/usr/bin/env bash\nexit 0\n");
+    fs.chmodSync(bin, 0o755);
+  }
+  repo.writeFile(
+    `pkg/${MANIFEST}`,
+    JSON.stringify({ name: "fixture-plugin", skills: "./skills/" }),
+  );
+  repo.writeFile(
+    "pkg/skills/run/SKILL.md",
+    "---\nname: run\ndescription: Run it.\n---\n",
+  );
+  repo.writeFile("scripts/wrap.sh", wrapSource);
+  return pkg;
+}
+
+/**
+ * The lint gate on `pkg` in-process. The env override wraps a synchronous
+ * call, so no other test can observe it.
+ */
+function gateLocal(
+  pkg: string,
+  tree: string,
+): { code: number; output: string } {
+  const prev = process.env.FACTORY_TREE_ROOT;
+  process.env.FACTORY_TREE_ROOT = tree;
+  try {
+    return runLintGate(pkg);
+  } finally {
+    if (prev === undefined) delete process.env.FACTORY_TREE_ROOT;
+    else process.env.FACTORY_TREE_ROOT = prev;
+  }
+}
+
 describe("shell lint in the lint gate", () => {
   it("passes a clean repo and fails when a tracked .sh file adds logic", () => {
     const repo = createTmpRepo();
     try {
-      const pkg = path.join(repo.dir, "pkg");
-      fs.mkdirSync(path.join(pkg, "node_modules", ".bin"), { recursive: true });
-      for (const tool of ["biome", "knip"]) {
-        const bin = path.join(pkg, "node_modules", ".bin", tool);
-        fs.writeFileSync(bin, "#!/usr/bin/env bash\nexit 0\n");
-        fs.chmodSync(bin, 0o755);
-      }
-      repo.writeFile(
-        `pkg/${MANIFEST}`,
-        JSON.stringify({ name: "fixture-plugin", skills: "./skills/" }),
-      );
-      repo.writeFile(
-        "pkg/skills/run/SKILL.md",
-        "---\nname: run\ndescription: Run it.\n---\n",
-      );
-      repo.writeFile("scripts/wrap.sh", '#!/usr/bin/env bash\nexec bun "$@"\n');
+      const pkg = stagePackage(repo, '#!/usr/bin/env bash\nexec bun "$@"\n');
       repo.commit("clean wrapper");
 
-      const env = { ...process.env, FACTORY_TREE_ROOT: repo.dir };
-      const pass = spawnSync(process.execPath, [LINT_GATE, pkg], {
-        encoding: "utf8",
-        env,
-      });
-      expect(pass.status).toBe(0);
+      expect(gateLocal(pkg, repo.dir).code).toBe(0);
 
       repo.writeFile(
         "scripts/wrap.sh",
@@ -148,13 +168,29 @@ describe("shell lint in the lint gate", () => {
       );
       repo.commit("conditional in wrapper");
 
-      const fail = spawnSync(process.execPath, [LINT_GATE, pkg], {
+      const fail = gateLocal(pkg, repo.dir);
+      expect(fail.code).toBe(1);
+      expect(fail.output).toContain("shell lint: scripts/wrap.sh:2");
+    } finally {
+      repo.cleanup();
+    }
+  }, 20_000);
+
+  it("pins the CLI exit code and tree-root wiring on a dirty wrapper", () => {
+    const repo = createTmpRepo();
+    try {
+      const pkg = stagePackage(
+        repo,
+        '#!/usr/bin/env bash\n[ -n "$1" ] || exit 1\nexec bun "$@"\n',
+      );
+      repo.commit("conditional in wrapper");
+
+      const result = spawnSync(process.execPath, [LINT_GATE, pkg], {
         encoding: "utf8",
-        env,
+        env: { ...process.env, FACTORY_TREE_ROOT: repo.dir },
       });
-      const output = `${fail.stdout ?? ""}${fail.stderr ?? ""}`;
-      expect(fail.status).toBe(1);
-      expect(output).toContain("shell lint: scripts/wrap.sh:2");
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("shell lint: scripts/wrap.sh:2");
     } finally {
       repo.cleanup();
     }

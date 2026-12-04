@@ -9,14 +9,14 @@ import {
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import { PreflightError } from "../../src/kernel/preflight.js";
-import { createFolderStore } from "../../src/kernel/store.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import {
+  E2EGoal,
   cleanup,
-  type E2EGoal,
   expectLaunch,
   makeGoal,
   outcome,
+  recordsOf,
   simpleTask,
   writeTask,
 } from "./e2e-helpers.js";
@@ -99,7 +99,9 @@ function trivialImplement(): FakeTurnHandler {
     const match = /- worktree: `([^`]+)`/.exec(req.prompt);
     if (!match?.[1]) throw new Error("implement prompt names no worktree");
     fs.writeFileSync(path.join(match[1], "tiny.txt"), "tiny\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "tiny.txt created" }));
+    ctx.writeOutcome(
+      outcome({ summary: "tiny.txt created", changeSummary: "add tiny.txt" }),
+    );
     return fakeTurnResult(req);
   };
 }
@@ -112,16 +114,6 @@ function trivialGoal(opts: {
     runYaml: runConfig(opts.fallback),
     processYaml: "boundary:\n  front: { prompt: front, alias: front }\n",
   });
-}
-
-async function recordsOf(goal: E2EGoal) {
-  return createFolderStore(
-    goal.goalDir,
-    undefined,
-    {},
-    undefined,
-    goal.recordsDir,
-  ).listRecords();
 }
 
 describe("auth-dropped legs", () => {

@@ -30,6 +30,7 @@ import {
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
+import { scriptBoundaryFollowThrough } from "./boundary-helpers.js";
 
 const PLAN = `# Milestone 1
 
@@ -304,31 +305,6 @@ async function seedWasteMetrics(
       infraTurn(2, 6, "zeta"),
     ],
   });
-}
-
-function scriptBoundaryFollowThrough(
-  harness: FakeHarness,
-  runtime: Awaited<ReturnType<typeof makeRuntime>>,
-): void {
-  harness.script(
-    (req, ctx) => {
-      fs.appendFileSync(
-        path.join(runtime.store.goalDir, "plan.md"),
-        "\n## architect edit\n",
-        "utf8",
-      );
-      ctx.writeOutcome(outcome({ summary: "planned", decision: "continue" }));
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ step: "architect" }) },
-  );
-  harness.script(
-    (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "no tasks to file" }));
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ step: "pm" }) },
-  );
 }
 
 async function packAtThreshold(

@@ -3,9 +3,8 @@ import fs from "node:fs";
 import path from "node:path";
 import type { AcpxConfig } from "../../src/harness/acpx/config.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
+import { request } from "./acpx-request.js";
 import { createAcpxStub } from "./acpx-stub.js";
-
-const TIMEOUTS = { idleMs: 10_000, wallMs: 30_000 };
 
 const AGENT_BANNER = "agent-a v1.5.2\n---\n\n## Skills\n";
 
@@ -15,20 +14,6 @@ const AGENT_A_ACPX: AcpxConfig = {
     configId: "thought_level",
   },
 };
-
-function request(
-  cwd: string,
-  prompt: string,
-  extra: Record<string, unknown> = {},
-) {
-  return {
-    model: { id: "fake-host/lamp-mini-free" },
-    cwd,
-    prompt,
-    timeouts: TIMEOUTS,
-    ...extra,
-  };
-}
 
 async function createsNamedPiSessionPassesModelPart1(
   stub: ReturnType<typeof createAcpxStub>,
