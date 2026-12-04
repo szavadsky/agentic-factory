@@ -50,6 +50,8 @@ function dynamicSpecifier(
 /** The on-disk closure record `cachedSuiteClosure` reads and writes. */
 interface ClosureCache {
   version: 1;
+  /** sha256 of this walker's own source; a walker edit invalidates the memo. */
+  walker: string;
   roots: string[];
   files: string[];
   hash: string;
@@ -60,6 +62,7 @@ function isClosureCache(value: unknown): value is ClosureCache {
   const cache = value as Record<string, unknown>;
   return (
     cache.version === 1 &&
+    typeof cache.walker === "string" &&
     Array.isArray(cache.roots) &&
     cache.roots.every((root) => typeof root === "string") &&
     Array.isArray(cache.files) &&
@@ -98,6 +101,17 @@ function closureHash(
     hash.update(`\0${rel}\0`).update(content);
   }
   return hash.digest("hex");
+}
+
+/** sha256 of this file's own content, or undefined when it cannot be read. */
+function walkerHash(): string | undefined {
+  try {
+    return createHash("sha256")
+      .update(fs.readFileSync(import.meta.path, "utf8"))
+      .digest("hex");
+  } catch {
+    return undefined;
+  }
 }
 
 /** Relative `require("…")` targets; oxc's module records cover the rest. */
@@ -229,7 +243,7 @@ export function suiteClosure(
 
 /**
  * `suiteClosure` memoized at `cachePath` (a worktree-local `.cache/suite/`
- * file): a stored closure whose roots and content hash still match is
+ * file): a stored closure whose roots, walker hash and content hash still match is
  * returned without parsing; anything else recomputes and stores. Concurrent
  * runners may recompute or overwrite each other; every stored record is a
  * complete closure, so the loser still reads or writes a valid one.
@@ -240,11 +254,13 @@ export function cachedSuiteClosure(
   roots: readonly string[],
 ): string[] {
   const root = fs.realpathSync(packageDir);
+  const walker = walkerHash();
   try {
     const cached: unknown = JSON.parse(fs.readFileSync(cachePath, "utf8"));
     if (
       isClosureCache(cached) &&
       sameStrings(cached.roots, roots) &&
+      cached.walker === walker &&
       cached.files.every(
         (file) =>
           file !== "" && !file.startsWith("..") && !path.isAbsolute(file),
@@ -259,6 +275,7 @@ export function cachedSuiteClosure(
   const files = suiteClosure(packageDir, roots);
   const record: ClosureCache = {
     version: 1,
+    walker: walker ?? "",
     roots: [...roots],
     files,
     hash: closureHash(root, files) ?? "",

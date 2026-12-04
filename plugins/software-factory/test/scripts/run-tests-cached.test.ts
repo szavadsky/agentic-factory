@@ -232,6 +232,26 @@ describe("run-tests-cached", () => {
     expect(cached(pkg, "other", cache, junit).output).toMatch(MISS);
   }, 120_000);
 
+  it("misses the memo and the cache when the closure walker changes", () => {
+    const cache = makeTmp("turbo-cache-");
+    const pkg = miniPackage();
+    const junit = path.join(makeTmp("junit-"), "junit.xml");
+    const closure = path.join(pkg, ".cache/suite/fast.closure.json");
+    expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
+    expect(cached(pkg, "fast", cache, junit).output).toMatch(HIT);
+    const before = JSON.parse(fs.readFileSync(closure, "utf8"));
+    // A comment-only walker edit changes no closure edge, yet must miss both the memo and the cache.
+    fs.appendFileSync(
+      path.join(pkg, "scripts/suite-closure.ts"),
+      "// walker comment\n",
+    );
+    expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
+    const after = JSON.parse(fs.readFileSync(closure, "utf8"));
+    expect(after.walker).not.toBe(before.walker);
+    expect(after.files).toEqual(before.files);
+    expect(cached(pkg, "fast", cache, junit).output).toMatch(HIT);
+  }, 120_000);
+
   it("tracks an imported test helper and ignores an unimported one", () => {
     const cache = makeTmp("turbo-cache-");
     const pkg = miniPackage();

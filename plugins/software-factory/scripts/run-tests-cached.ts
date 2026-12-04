@@ -41,6 +41,8 @@ const SHARED_INPUTS = [
   "bunfig.toml",
   "tsconfig.json",
   "README.md",
+  // The closure walker shapes every suite's input list; a walker edit must miss every suite.
+  "scripts/suite-closure.ts",
   // Non-code assets under test/ (fixtures, snapshots) are read at runtime, never imported; imported *.ts helpers rejoin below via the suite's import closure.
   "test/**",
   "!test/**/*.ts",
