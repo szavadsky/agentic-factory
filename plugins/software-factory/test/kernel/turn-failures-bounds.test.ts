@@ -100,7 +100,12 @@ async function timesOutNeverResolvingHarnessAfterPart2(
   const { wtPath, runtime } = scope;
   expect(fs.existsSync(path.join(wtPath, "orphan.txt"))).toBe(false);
 
-  // The launch moves on: a relaunch redispatches and merges the task.
+  // The launch moves on: a relaunch redispatches and merges the task. The
+  // hung turn's 30ms bound is a test accelerator, not a contract: a turn
+  // merely slowed by a loaded runner (macOS CI) would trip it and take a
+  // path this scenario never scripted. The relaunch keeps the production
+  // 5-minute bound so only turns that really hang can ever time out.
+  runtime.limits.turnMinutes = 5;
   const second = await runDispatch(runtime, { ...noBound, iteration: 2 });
   expect(second.reason).toBe("boundary");
   const state = derive(
