@@ -58,6 +58,63 @@ function reloadBundle(
   });
 }
 
+/** Returns current hashes when the three layers' files changed since the bundle loaded. */
+function changedLayerHashes(
+  runtime: KernelRuntime,
+): ReturnType<typeof configContentHashes> | undefined {
+  const bundle = runtime.configs;
+  const files = bundle.files;
+  if (!files) return undefined;
+  const current = configContentHashes(files);
+  const prev = bundle.hashes;
+  if (!prev) {
+    bundle.hashes = current;
+    return undefined;
+  }
+  if (
+    prev.repo === current.repo &&
+    prev.process === current.process &&
+    prev.run === current.run
+  ) {
+    return undefined;
+  }
+  return current;
+}
+
+/** Re-reads every layer via reloadTarget/reloadBundle and swaps runtime state. */
+function reloadNow(runtime: KernelRuntime): void {
+  const target = reloadTarget(runtime);
+  const configs = reloadBundle(runtime, target);
+  runtime.configs = configs;
+  runtime.limits = toLimits(configs);
+  runtime.prompts = loadPrompts(configs.process, target, {
+    aliases: configs.run.aliases,
+    run: configs.run,
+    repo: configs.repo,
+  });
+}
+
+/**
+ * Reloads config layers before the turn resolves its target, so an alias edit
+ * lands on the same turn it is read instead of one turn late: every non-flow
+ * turn resolves its target through `resolveTurn` after its caller read the
+ * prompt and alias, so the reload must run first. True when the running
+ * config moved; an invalid edit is left for the turn's async reload which
+ * re-attempts, warns and records, with hashes left stale so that attempt
+ * still fires.
+ */
+export function reloadConfigsIfChanged(runtime: KernelRuntime): boolean {
+  const current = changedLayerHashes(runtime);
+  if (!current) return false;
+  try {
+    reloadNow(runtime);
+    return true;
+  } catch {
+    // Invalid: the turn's maybeReloadConfigs re-attempts and reports.
+    return false;
+  }
+}
+
 /**
  * Reloads when the three layers' files changed since the running bundle
  * loaded. True when the running config moved; an invalid edit keeps it and
@@ -67,35 +124,13 @@ export async function maybeReloadConfigs(
   runtime: KernelRuntime,
   meta: { iteration: number; slug?: string; round?: number },
 ): Promise<boolean> {
-  const bundle = runtime.configs;
-  const files = bundle.files;
-  if (!files) return false;
-  const current = configContentHashes(files);
-  const prev = bundle.hashes;
-  if (!prev) {
-    bundle.hashes = current;
-    return false;
-  }
-  if (
-    prev.repo === current.repo &&
-    prev.process === current.process &&
-    prev.run === current.run
-  ) {
-    return false;
-  }
+  const current = changedLayerHashes(runtime);
+  if (!current) return false;
   try {
-    const target = reloadTarget(runtime);
-    const configs = reloadBundle(runtime, target);
-    runtime.configs = configs;
-    runtime.limits = toLimits(configs);
-    runtime.prompts = loadPrompts(configs.process, target, {
-      aliases: configs.run.aliases,
-      run: configs.run,
-      repo: configs.repo,
-    });
+    reloadNow(runtime);
     return true;
   } catch (err) {
-    bundle.hashes = current;
+    runtime.configs.hashes = current;
     const detail =
       err instanceof ConfigError ? err.report : (err as Error).message;
     const text = `config reload skipped: ${detail}; keeping running config`;

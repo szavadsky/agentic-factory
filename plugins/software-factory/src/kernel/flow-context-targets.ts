@@ -3,6 +3,7 @@
  * kernel/architecture boundary targets resolved from process config.
  */
 import type { Harness, ModelRef, SessionRef } from "../harness/types.js";
+import { reloadConfigsIfChanged } from "./config-reload.js";
 import type { ResolvedTier, TurnTarget } from "./flow-types.js";
 import { poolExhausted } from "./quota-pools.js";
 import type {
@@ -391,6 +392,7 @@ export function resolveTurn(
   aliasOverride?: string,
   session?: SessionRef,
 ): TurnTarget {
+  reloadConfigsIfChanged(runtime);
   const override =
     aliasOverride && aliasOverride !== "default" ? aliasOverride : undefined;
   return targetForAlias(runtime, prompt, override ?? aliasName, session);
@@ -414,6 +416,7 @@ export function boundaryTarget(
   aliasOverride?: string,
   session?: SessionRef,
 ): TurnTarget {
+  reloadConfigsIfChanged(runtime);
   const spec: TurnSpec | undefined = runtime.configs.process.boundary[step];
   if (!spec) throw new Error(`process config has no boundary step "${step}"`);
   return {
@@ -431,6 +434,7 @@ export function subarchitectTarget(
   runtime: KernelRuntime,
   session?: SessionRef,
 ): TurnTarget {
+  reloadConfigsIfChanged(runtime);
   const spec = runtime.configs.process.hierarchy?.subarchitect;
   if (!spec)
     throw new Error(
@@ -459,6 +463,7 @@ export function architectureTarget(
   alias: string,
   session?: SessionRef,
 ): TurnTarget {
+  reloadConfigsIfChanged(runtime);
   const spec = runtime.configs.process.architecture[turn];
   if (!spec)
     throw new Error(`process config has no architecture ${turn} prompt`);
