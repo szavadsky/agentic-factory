@@ -13,7 +13,10 @@ import {
 } from "./context-pack.js";
 import { architectureTarget } from "./flow-context.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
-import { kernelStepOutcomeSchema } from "./outcome-schemas.js";
+import {
+  kernelStepOutcomeSchema,
+  planReturnOutcomeSchema,
+} from "./outcome-schemas.js";
 import { outcomeExampleVar } from "./outcome-example.js";
 import type { PlanFile } from "./plan-file.js";
 import {
@@ -319,7 +322,11 @@ function planReturnVars(
     technical_findings: findingsOfKind(numbered, "technical"),
     plan_notes: findingsOfKind(numbered, "planNote"),
     finding_count: String(numbered.length),
-    outcome_schema: outcomeExampleVar(target.prompt, "any"),
+    outcome_schema: outcomeExampleVar(
+      target.prompt,
+      "any",
+      planReturnOutcomeSchema,
+    ),
   };
 }
 
@@ -382,6 +389,7 @@ export async function runArchitectReturn(
     },
     vars: planReturnVars(runtime, opts, plan, target, numbered),
     expectation: KERNEL_TURN_STEPS[PLAN_RETURN_STEP],
+    outcomeSchema: planReturnOutcomeSchema,
     session,
     validate: (outcome) => validatePlanReturnDelivery(opts.findings, outcome),
   });

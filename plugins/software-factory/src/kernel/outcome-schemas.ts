@@ -1,6 +1,7 @@
-import type { z } from "zod";
+import { z } from "zod";
 import type { KernelTurnStep } from "./outcome-types.js";
 import { qaReportSchema } from "./qa-types.js";
+import { packPreparerOutcomeSchema } from "./pack-prep-outcome.js";
 import {
   baseOutcomeSchema,
   type FlowStep,
@@ -15,8 +16,12 @@ import {
 
 export { baseOutcomeSchema, normalizeSlug, outcomeSchema, outcomeSlugSchema };
 
-/** Tolerant fallback for `any`-expectation kernel steps and unflagged flow steps. */
-export const generalOutcomeSchema = baseOutcomeSchema.loose();
+/** Tolerant fallback for `any`-expectation kernel steps and unflagged flow steps. The architect-only `resolveCicdConcern` flag stays architect-only on every other step. */
+export const generalOutcomeSchema = baseOutcomeSchema
+  .extend({
+    resolveCicdConcern: z.never().optional(),
+  })
+  .loose();
 
 /** Strict implementer outcome: base + replies, CI/CD concern, change summary, and standalone upscope. */
 export const implementOutcomeSchema = baseOutcomeSchema
@@ -99,6 +104,13 @@ export const planReviewStepOutcomeSchema = baseOutcomeSchema
   })
   .strict();
 
+/** Strict plan-return outcome: base + planReviewMarks only. Takes no decision or verdict. */
+export const planReturnOutcomeSchema = baseOutcomeSchema
+  .extend({
+    planReviewMarks: outcomeRoleFields.planReviewMarks,
+  })
+  .strict();
+
 /**
  * The kernel's fixed output schemas. A task type or flow step names one of
  * these; it never supplies its own. Adding a schema here is a kernel change,
@@ -164,8 +176,8 @@ const KERNEL_STEP_SCHEMAS: Readonly<
   digest: generalOutcomeSchema,
   front: generalOutcomeSchema,
   intent: generalOutcomeSchema,
-  packprep: generalOutcomeSchema,
-  planreturn: generalOutcomeSchema,
+  packprep: packPreparerOutcomeSchema,
+  planreturn: planReturnOutcomeSchema,
   steward: generalOutcomeSchema,
   subarchitecthost: generalOutcomeSchema,
   tester: generalOutcomeSchema,

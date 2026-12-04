@@ -12,7 +12,7 @@ import {
   promptFlowStepOutcomeContract,
   type StepOutcomeContract,
 } from "./outcome.js";
-import { packPreparerOutcomeSchema } from "./pack-prep-outcome.js";
+
 import { loadPrompts } from "./prompts.js";
 import { sagaReminderVar } from "./saga-reminder.js";
 import { DEFAULT_HIERARCHY_DEPTH, outcomeSchema } from "./types.js";
@@ -172,10 +172,7 @@ function boundaryPromptOutcome(
       );
       return {
         prompt: turn.prompt,
-        contract:
-          id === "packprep"
-            ? { ...contract, schema: packPreparerOutcomeSchema }
-            : contract,
+        contract,
       };
     }
   }
@@ -196,10 +193,7 @@ function architecturePromptOutcome(
       const contract = kernelStepOutcomeContract(step);
       return {
         prompt: owner.prompt,
-        contract:
-          step === "planreturn"
-            ? { ...contract, schema: outcomeSchema }
-            : contract,
+        contract,
       };
     }
   }

@@ -11,8 +11,11 @@ import {
 } from "../../src/kernel/outcome.js";
 import {
   OUTCOME_SCHEMAS,
+  kernelStepOutcomeSchema,
   outcomeSchemaNames,
+  planReturnOutcomeSchema,
 } from "../../src/kernel/outcome-schemas.js";
+import { packPreparerOutcomeSchema } from "../../src/kernel/pack-prep-outcome.js";
 import { outcomeSchema } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { writeFile } from "../helpers/validate.js";
@@ -138,7 +141,7 @@ describe("per-role outcome schemas", () => {
     }
   });
 
-  it("allows resolveCicdConcern on architect and rejects it on review", async () => {
+  it("allows resolveCicdConcern on architect and rejects it on review and general steps", async () => {
     const root = makeTmp("resolve-cicd-role-");
     try {
       const body =
@@ -163,6 +166,16 @@ describe("per-role outcome schemas", () => {
         repo: root,
       });
       expect(revResult.findings.join("\n")).toContain("resolveCicdConcern");
+      const generalFile = writeFile(
+        root,
+        "steward/outcome.yaml",
+        "status: done\nsummary: hosted\nresolveCicdConcern: false\n",
+      );
+      const generalResult = await validateFile(generalFile, {
+        step: "steward",
+        repo: root,
+      });
+      expect(generalResult.findings.join("\n")).toContain("resolveCicdConcern");
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -208,7 +221,13 @@ describe("per-role outcome schemas", () => {
       ];
       for (const [step, yamlText] of anyKernelFixtures) {
         const contract = processStepOutcomeContract(step, configs.process);
-        expect(contract.schema, step).toBe(OUTCOME_SCHEMAS.general);
+        const expected =
+          step === "packprep"
+            ? packPreparerOutcomeSchema
+            : step === "planreturn"
+              ? planReturnOutcomeSchema
+              : OUTCOME_SCHEMAS.general;
+        expect(contract.schema, step).toBe(expected);
         const parsed = parseOutcome(yamlText, contract.schema);
         expect(validateExpectation(parsed, contract.expectation), step).toEqual(
           [],
@@ -312,6 +331,61 @@ describe("per-role outcome schemas", () => {
       );
     } finally {
       f.repo.cleanup();
+    }
+  });
+});
+
+describe("kernel step role schemas", () => {
+  it("rejects a packprep verdict and a planreturn decision in validate and live delivery", async () => {
+    const root = makeTmp("kernel-role-reject-");
+    try {
+      const configs = loadConfigs(root);
+      for (const step of ["packprep", "planreturn"] as const) {
+        const contract = processStepOutcomeContract(step, configs.process);
+        expect(contract.schema, step).toBe(kernelStepOutcomeSchema(step));
+      }
+      expect(kernelStepOutcomeSchema("packprep")).toBe(
+        packPreparerOutcomeSchema,
+      );
+      expect(kernelStepOutcomeSchema("planreturn")).toBe(
+        planReturnOutcomeSchema,
+      );
+
+      const packprepBad = "status: done\nsummary: prepared\nverdict: approve\n";
+      expect(() =>
+        parseOutcome(packprepBad, kernelStepOutcomeSchema("packprep")),
+      ).toThrow(/verdict/);
+      const packprepFile = writeFile(
+        root,
+        "bad-packprep/outcome.yaml",
+        packprepBad,
+      );
+      expect(
+        (
+          await validateFile(packprepFile, { step: "packprep", repo: root })
+        ).findings.join("\n"),
+      ).toContain("verdict");
+
+      const planreturnBad =
+        "status: done\nsummary: marked\ndecision: continue\nplanReviewMarks:\n  - finding: 1\n    mark: helpful\n";
+      expect(() =>
+        parseOutcome(planreturnBad, kernelStepOutcomeSchema("planreturn")),
+      ).toThrow(/decision/);
+      const planreturnFile = writeFile(
+        root,
+        "bad-planreturn/outcome.yaml",
+        planreturnBad,
+      );
+      expect(
+        (
+          await validateFile(planreturnFile, {
+            step: "planreturn",
+            repo: root,
+          })
+        ).findings.join("\n"),
+      ).toContain("decision");
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
     }
   });
 });
