@@ -354,7 +354,7 @@ describe("pre-flight", () => {
 });
 
 function registerPreFlightPart19(): void {
-  it("refuses the launch when the role's only leg fails auth", async () => {
+  it("warns, not refuses, when the role's only leg fails auth", async () => {
     const f = await preflightFixture();
     try {
       const fake = new FakeHarness({
@@ -367,16 +367,14 @@ function registerPreFlightPart19(): void {
       });
       const harnesses = new Map(f.input.harnesses);
       harnesses.set("fake", fake);
-      const err = await preflightRefusal({ ...f.input, harnesses });
-      expect(err.findings).toContainEqual({
-        file: path.join(f.repo.dir, ".factory", "run.yaml"),
-        key: "aliases.implementer-b.auth",
-        message:
-          'auth probe failed for model "impl-b" on harness "fake": 401 Unauthorized: invalid api key',
-      });
-      expect(err.findings.filter((x) => x.key.endsWith(".auth"))).toHaveLength(
-        1,
-      );
+      const result = await preflight({ ...f.input, harnesses });
+      expect(result.warnings).toEqual([
+        expect.objectContaining({
+          alias: "implementer-b",
+          leg: "aliases.implementer-b",
+          primary: true,
+        }),
+      ]);
       expect(fake.calls).toEqual([]);
     } finally {
       f.repo.cleanup();
@@ -385,7 +383,7 @@ function registerPreFlightPart19(): void {
 }
 
 function registerPreFlightPart20(): void {
-  it("drops a fallback leg whose auth fails and keeps the live primary", async () => {
+  it("warns about a fallback leg whose auth fails and does not refuse", async () => {
     const f = await preflightFixture();
     try {
       const pm = f.configs.run.aliases.pm;
@@ -402,8 +400,13 @@ function registerPreFlightPart20(): void {
       const harnesses = new Map(f.input.harnesses);
       harnesses.set("fake", fake);
       const result = await preflight({ ...f.input, harnesses });
-      expect(result.deadAuth.get("fake")?.has("pm-backup")).toBe(true);
-      expect(result.deadAuth.get("fake")?.has("pm")).toBe(false);
+      expect(result.warnings).toEqual([
+        expect.objectContaining({
+          alias: "pm",
+          leg: "aliases.pm.fallbacks.0",
+          primary: false,
+        }),
+      ]);
       expect(fake.calls).toEqual([]);
     } finally {
       f.repo.cleanup();

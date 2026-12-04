@@ -140,7 +140,6 @@ export type {
   ConfigFiles,
   ConfigHashes,
   ContainmentConfig,
-  DeadAuthLegs,
   FallbackModelConfig,
   GateConfig,
   GitBackEndConfig,

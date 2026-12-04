@@ -13,6 +13,15 @@ export type LegAuth =
   | { status: "unprobed" }
   | { status: "failed"; message: string };
 
+/** A non-fatal probe failure: the launch proceeds on the configured chain. */
+export interface PreflightWarning {
+  alias: string;
+  /** The config key of the leg, e.g. `aliases.pm` or `aliases.pm.fallbacks.0`. */
+  leg: string;
+  primary: boolean;
+  message: string;
+}
+
 /** One configured leg paired with its auth verdict. */
 export interface AliasLeg {
   key: string;

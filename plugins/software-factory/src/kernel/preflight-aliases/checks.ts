@@ -3,8 +3,8 @@
 import { OMP_ID } from "../../harness/omp/types.js";
 import type { AliasConfig, ConfigBundle } from "../types.js";
 import { runsOnOmp } from "../preflight/checks.js";
-import type { AliasContext, AliasLeg, FallbackScan } from "./types.js";
-import { add, checkEffort, checkedModel, scanPrimary } from "./models.js";
+import type { AliasContext, FallbackScan, PreflightWarning } from "./types.js";
+import { checkEffort, checkedModel, scanPrimary } from "./models.js";
 import { checkFallbacks } from "./tiers.js";
 
 /** Scans one alias's primary and fallbacks, or nothing on an unregistered harness. */
@@ -21,63 +21,29 @@ async function scanAlias(
   return { legs, refs: fallbacks.refs };
 }
 
-/** Whether a leg can carry a role: its model checked and its auth is not failed. */
-function legLive(leg: AliasLeg): boolean {
-  return leg.auth !== undefined && leg.auth.status !== "failed";
-}
-
 /**
- * Whether any leg in this alias's ladder can carry a role, following fallback
- * aliases. A cycle (refused elsewhere) contributes no live leg.
- */
-function aliasLive(
-  scans: ReadonlyMap<string, FallbackScan>,
-  name: string,
-  seen: Set<string>,
-): boolean {
-  if (seen.has(name)) return false;
-  seen.add(name);
-  const scan = scans.get(name);
-  if (!scan) return false;
-  if (scan.legs.some(legLive)) return true;
-  return scan.refs.some((ref) => aliasLive(scans, ref, seen));
-}
-
-/** Records a failed leg as one chain resolution drops. */
-function markDead(dead: Map<string, Set<string>>, leg: AliasLeg): void {
-  if (leg.auth?.status !== "failed") return;
-  const models = dead.get(leg.harness) ?? new Set<string>();
-  models.add(leg.model);
-  dead.set(leg.harness, models);
-}
-
-/**
- * Scans every configured alias and returns the legs whose auth failed. A
- * failed leg is dropped from every chain — the launch serves on the remaining
- * legs — and its `<key>.auth` finding is raised only when the alias has no live
- * leg left, so one dead fallback never refuses a launch that still has one.
+ * Scans every configured alias and returns one warning per leg whose auth
+ * probe failed. Preflight detects config faults and never edits a chain: a
+ * dead leg stays in its chain and turn-time fallback handles it.
  */
 export async function resolveAliases(
   ctx: AliasContext,
   aliases: Record<string, AliasConfig>,
-): Promise<Map<string, Set<string>>> {
-  const scans = new Map<string, FallbackScan>();
+): Promise<PreflightWarning[]> {
+  const warnings: PreflightWarning[] = [];
   for (const [name, alias] of Object.entries(aliases)) {
-    scans.set(name, await scanAlias(ctx, name, alias));
-  }
-  const dead = new Map<string, Set<string>>();
-  for (const scan of scans.values()) {
-    for (const leg of scan.legs) markDead(dead, leg);
-  }
-  for (const [name, scan] of scans) {
-    if (aliasLive(scans, name, new Set())) continue;
+    const scan = await scanAlias(ctx, name, alias);
     for (const leg of scan.legs) {
-      if (leg.auth?.status === "failed") {
-        add(ctx, `${leg.key}.auth`, leg.auth.message);
-      }
+      if (leg.auth?.status !== "failed") continue;
+      warnings.push({
+        alias: name,
+        leg: leg.key,
+        primary: leg.key === `aliases.${name}`,
+        message: leg.auth.message,
+      });
     }
   }
-  return dead;
+  return warnings;
 }
 
 export async function checkScouts(

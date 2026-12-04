@@ -435,12 +435,6 @@ export interface GoalPaths extends GoalRoots {
   artifacts: ArtifactLocation;
 }
 
-/**
- * Legs whose live auth probe failed or could not answer, keyed by harness id
- * then model id; pre-flight drops them from every chain.
- */
-export type DeadAuthLegs = ReadonlyMap<string, ReadonlySet<string>>;
-
 /** Everything a boundary or flow step needs; built once by the launch. */
 export interface KernelRuntime {
   /** Resolved launch target (`repo` or `workspace`); absent only on synthetic test runtimes. */
@@ -476,11 +470,6 @@ export interface KernelRuntime {
    * blocked task types; absent before a handling state exists.
    */
   infraHandling?: InfraHandlingState;
-  /**
-   * Legs chain resolution drops because their live auth probe failed or could
-   * not answer.
-   */
-  deadAuth?: DeadAuthLegs;
   /** Price cache and fetcher; undefined means the shared cache plus network. */
   priceSource?: PriceSource;
   /** Resolved stop-file path; absent defaults to `<goalDir>/STOP`. */

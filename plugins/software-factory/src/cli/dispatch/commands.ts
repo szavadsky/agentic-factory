@@ -67,6 +67,8 @@ function printStatus(out: Awaited<ReturnType<typeof statusGoal>>): void {
     const cause = task.cause ? ` — ${formatCause(task.cause)}` : "";
     logger.info(`  ${slug}: ${task.status}${commit}${cause}`);
   }
+  for (const warning of out.preflightWarnings)
+    logger.warn(`preflight warning: ${warning}`);
   logger.info(`last summary: ${out.lastSummary ?? "none"}`);
 }
 
