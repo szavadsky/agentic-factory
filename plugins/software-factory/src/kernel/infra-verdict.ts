@@ -10,6 +10,7 @@ import type { InfraCause, SessionRef } from "../harness/types.js";
 import { runAgentTurn } from "./agent.js";
 import { resumableSession } from "./architect-session.js";
 import { formatStop } from "./cause.js";
+import { reloadConfigsIfChanged } from "./config-reload.js";
 import { resolveTurn } from "./flow-context-targets.js";
 import type { TurnTarget } from "./flow-types.js";
 import { gateLoadNote } from "./gate-load.js";
@@ -42,6 +43,7 @@ import {
 import type { KernelRuntime, Outcome, StepRecord } from "./types.js";
 
 function infraTurnTarget(runtime: KernelRuntime): TurnTarget {
+  reloadConfigsIfChanged(runtime);
   const step = runtime.configs.process.ingestion?.find(
     (entry) => entry.id === "infra",
   );

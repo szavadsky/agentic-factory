@@ -10,6 +10,7 @@ import path from "node:path";
 import { git } from "../core/git/exec.js";
 import { runAgentTurn } from "./agent.js";
 import { codeMapRoots, isTestPath, shallowCodeMap } from "./context-pack.js";
+import { reloadConfigsIfChanged } from "./config-reload.js";
 import type { CodeScope } from "./context-pack/types.js";
 import { FrontClassError, readFrontClass } from "./flow-context.js";
 import { resolveTurn } from "./flow-context-targets.js";
@@ -209,24 +210,27 @@ async function runGenericIngestionStep(
   iteration: number,
   step: IngestionStepConfig,
 ): Promise<IngestionResult> {
+  reloadConfigsIfChanged(runtime);
+  const fresh =
+    ingestionSteps(runtime).find((entry) => entry.id === step.id) ?? step;
   const packPath = await runtime.store.localPath({
     area: "iterations",
     rel: `${iteration}/context-pack.md`,
   });
-  const alias = step.alias ?? "pm";
+  const alias = fresh.alias ?? "pm";
   const codeMapPath = codeMapFile(runtime);
   const target: TurnTarget = {
-    ...resolveTurn(runtime, step.prompt!, alias, undefined),
-    ...(step.deliverable ? { deliverable: step.deliverable } : {}),
+    ...resolveTurn(runtime, fresh.prompt!, alias, undefined),
+    ...(fresh.deliverable ? { deliverable: fresh.deliverable } : {}),
   };
   const result = await runBoundaryTurn(
     runtime,
-    { iteration, step: step.id },
+    { iteration, step: fresh.id },
     () =>
       runAgentTurn(runtime, {
         target,
         cwd: runtime.paths.goalCheckout,
-        meta: { iteration, step: step.id, round: 1 },
+        meta: { iteration, step: fresh.id, round: 1 },
         vars: ingestionStepVars(runtime, iteration, packPath, {
           codeMapPath,
           infraPath: infraPath(runtime.store.goalDir),
@@ -240,14 +244,14 @@ async function runGenericIngestionStep(
     const detail =
       stop && "cause" in stop ? `: ${(stop as { cause: string }).cause}` : "";
     return {
-      cause: `ingestion step "${step.id}" produced no outcome (${stop?.kind ?? "no stop"}${detail})`,
-      step: step.id,
+      cause: `ingestion step "${fresh.id}" produced no outcome (${stop?.kind ?? "no stop"}${detail})`,
+      step: fresh.id,
     };
   }
   if (result.outcome.status !== "done") {
     return {
-      cause: `ingestion step "${step.id}" ended ${result.outcome.status}: ${result.outcome.summary}`,
-      step: step.id,
+      cause: `ingestion step "${fresh.id}" ended ${result.outcome.status}: ${result.outcome.summary}`,
+      step: fresh.id,
       blocked: result.outcome.status === "blocked",
     };
   }
@@ -449,6 +453,7 @@ export async function runIngestionSteps(
   // goal-branch fact now.
   resumeClass = false,
 ): Promise<IngestionResult> {
+  reloadConfigsIfChanged(runtime);
   const steps = ingestionSteps(runtime);
   let records = await runtime.store.listRecords();
   const frontIndex = steps.findIndex((step) => step.id === "front");

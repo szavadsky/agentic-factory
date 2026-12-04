@@ -6,6 +6,7 @@ import {
   resumableSession,
 } from "./architect-session.js";
 import { makeCause } from "./cause.js";
+import { reloadConfigsIfChanged } from "./config-reload.js";
 import {
   formatPlanFinding,
   numberedPlanFindings,
@@ -229,7 +230,15 @@ export async function runPlanReview(
   const technical: PlanReviewFinding[] = [];
   const planNotes: PlanReviewFinding[] = [];
   const delivered: string[] = [];
-  for (const alias of runtime.configs.process.architecture.reviewers) {
+  reloadConfigsIfChanged(runtime);
+  const snapshot = [...runtime.configs.process.architecture.reviewers];
+  for (let i = 0; i < snapshot.length; i++) {
+    if (i > 0) reloadConfigsIfChanged(runtime);
+    // A mid-pass shrink drops the removed reviewer instead of running a
+    // turn the fresh config no longer describes; a grow waits for the next
+    // pass, whose snapshot picks it up.
+    const alias = runtime.configs.process.architecture.reviewers[i];
+    if (alias === undefined) continue;
     const review = await runPlanReviewer(runtime, opts, alias);
     if (review.missing) {
       await recordMissing(
