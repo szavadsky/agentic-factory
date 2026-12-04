@@ -6,7 +6,6 @@ import { createRealModelCatalog } from "../../src/cli/harnesses.js";
 import { type RunProcessOptions, runProcess } from "../../src/core/proc.js";
 import type { SandboxCommand } from "../../src/core/sandbox.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
-import { agentStateTable } from "../../src/harness/acpx/sandbox.js";
 import { OmpHarness } from "../../src/harness/omp/harness.js";
 import { OmpRpc } from "../../src/harness/omp/rpc.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -319,7 +318,7 @@ describe("per-turn harness and probe wrapping", () => {
           for (const d of [cwd, sessionDir, outcomeDir]) {
             fs.mkdirSync(d, { recursive: true });
           }
-          const [agent, tableDirs] = Object.entries(agentStateTable())[0]!;
+          const agent = "fake-agent";
           const stub = createAcpxStub({
             envFile: path.join(cwd, "acpx-env.json"),
             sessionUsage: { input: 10, output: 5 },
@@ -381,10 +380,7 @@ describe("per-turn harness and probe wrapping", () => {
             expect(lines.length).toBe(stub.invocations().length);
             const home = os.homedir();
             const acpxBind = `--bind ${path.join(home, ".acpx")} ${path.join(home, ".acpx")}`;
-            const agentStateDir = path.join(home, tableDirs[0]!.slice(2));
-            const agentBind = `--bind ${agentStateDir} ${agentStateDir}`;
             expect(lines.every((line) => line.includes(acpxBind))).toBe(true);
-            expect(lines.some((line) => line.includes(agentBind))).toBe(true);
             expect(lines.some((line) => line.includes("/session"))).toBe(true);
             expect(lines.some((line) => line.includes("preflight"))).toBe(true);
           } finally {

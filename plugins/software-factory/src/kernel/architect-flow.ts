@@ -40,7 +40,7 @@ import { formatSteers } from "./mailbox.js";
 import { architectStepOutcomeSchema, stepExpectation } from "./outcome.js";
 import { packFullSectionsOf } from "./pack-prep.js";
 import { loadPriceTable } from "./openrouter.js";
-import { pricedUsage } from "./pricing.js";
+import { pricedUsage, aliasEffortLevels } from "./pricing.js";
 import { scriptMeta } from "./record.js";
 import { MAIN_ARCHITECT } from "./tasks.js";
 import type {
@@ -243,7 +243,11 @@ async function compactDeferredSharedSession(
         compacted.usage,
         compacted.session.model.id,
         await loadPriceTable(runtime.priceSource),
-        { cachedPrefix: true, priceIds: runtime.configs.run.priceIds },
+        {
+          cachedPrefix: true,
+          priceIds: runtime.configs.run.priceIds,
+          effortLevels: aliasEffortLevels(runtime.configs.run),
+        },
       ).usage
     : undefined;
   await runtime.store.appendRecord(

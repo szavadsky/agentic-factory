@@ -133,6 +133,7 @@ function isPreflightBaseline(rec: StepRecord): boolean {
 export class StatusAccounting {
   private readonly prices: PriceTable;
   private readonly priceIds: Record<string, string> | undefined;
+  private readonly effortLevels: readonly string[] | undefined;
   private readonly roleByStep: Record<string, string>;
   private aggregates: Aggregates = emptyAggregates();
   /** Sealed records already folded, by seq; identity detects a kernel rewrite. */
@@ -147,6 +148,7 @@ export class StatusAccounting {
   constructor(input: StatusAccountingInput = {}) {
     this.prices = input.prices ?? {};
     this.priceIds = input.priceIds;
+    this.effortLevels = input.effortLevels;
     this.roleByStep = { ...DEFAULT_ROLE_BY_STEP, ...(input.roleByStep ?? {}) };
   }
 
@@ -313,7 +315,12 @@ export class StatusAccounting {
 
   /** A non-agent record's compaction: usage and cost, never a turn. */
   private addCompactSpend(rec: StepRecord): void {
-    const spend = compactSpend(rec, this.prices, this.priceIds);
+    const spend = compactSpend(
+      rec,
+      this.prices,
+      this.priceIds,
+      this.effortLevels,
+    );
     if (!spend) return;
     const role =
       this.roleByStep[rec.step] ?? DEFAULT_ROLE_BY_STEP[rec.step] ?? rec.step;
@@ -329,7 +336,12 @@ export class StatusAccounting {
   }
 
   private addTurn(rec: StepRecord): void {
-    const priced = pricedRecord(rec, this.prices, this.priceIds);
+    const priced = pricedRecord(
+      rec,
+      this.prices,
+      this.priceIds,
+      this.effortLevels,
+    );
     const part = priced.usage;
     const unpriced = priced.costKnown ? 0 : 1;
     const promptBytes = rec.promptBytes ?? 0;

@@ -108,14 +108,15 @@ export function iterationSpend(
   iteration: number,
   prices: PriceTable,
   priceIds?: Record<string, string>,
+  effortLevels?: readonly string[],
 ): number {
   let usd = 0;
   for (const rec of records) {
     if (rec.iteration !== iteration || !rec.endedAt) continue;
     const cost =
       rec.actor === "agent"
-        ? pricedRecord(rec, prices, priceIds).usage.costUsd
-        : compactSpend(rec, prices, priceIds)?.cost;
+        ? pricedRecord(rec, prices, priceIds, effortLevels).usage.costUsd
+        : compactSpend(rec, prices, priceIds, effortLevels)?.cost;
     if (cost !== undefined) usd += cost;
   }
   return usd;

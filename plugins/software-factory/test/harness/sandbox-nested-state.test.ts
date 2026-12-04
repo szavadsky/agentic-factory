@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { agentStateTable } from "../../src/harness/acpx/sandbox.js";
 import { makeTmp } from "../helpers/tmp.js";
 import type { RouteSpec, ScenarioResult } from "./nested-state-scenario.js";
 
@@ -49,29 +48,30 @@ function runScenario(root: string, specs: RouteSpec[]): ScenarioResult {
 
 describe("acpx nested agent state dirs", () => {
   it.skipIf(!BWRAP)(
-    "admits the table state dir for positional and raw routes, shares TMPDIR, and adds no bind for an unlisted agent",
+    "admits the configured state dirs for positional and raw routes, shares TMPDIR, and adds no bind for an unlisted agent",
     async () => {
       const root = makeTmp("sandbox-nested-state-");
       try {
-        const [key, tableDirs] = Object.entries(agentStateTable())[0]!;
+        const stateDirs = ["~/.fake-agent", "~/.config/fake-agent"];
         const specs: RouteSpec[] = [
           {
             label: "positional",
-            agent: key,
+            agent: "fake-agent",
             raw: false,
-            stateDirs: tableDirs,
+            stateDirs,
           },
           {
             label: "raw",
-            agent: `${path.join(root, "bin", key)} --acp`,
+            agent: `${path.join(root, "bin", "fake-agent")} --acp`,
             raw: true,
-            stateDirs: tableDirs,
+            stateDirs,
           },
           {
             label: "unlisted",
             agent: "mystery-agent",
             raw: false,
             stateDirs: ["~/.mystery-agent"],
+            configStateDirs: [],
           },
         ];
         const result = runScenario(root, specs);
@@ -81,7 +81,7 @@ describe("acpx nested agent state dirs", () => {
           const turn = turns.get(label)!;
           expect(turn.stop).toEqual({ kind: "done" });
           expect(turn.report.state.map((write) => write.result)).toEqual(
-            tableDirs.map(() => "ok"),
+            stateDirs.map(() => "ok"),
           );
           for (const write of turn.report.state) {
             expect(

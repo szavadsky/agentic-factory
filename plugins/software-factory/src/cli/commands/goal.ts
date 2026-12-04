@@ -16,6 +16,7 @@ import {
 } from "../../kernel/config.js";
 import { summaryRelPath } from "../../kernel/context-pack.js";
 import { derive } from "../../kernel/derive.js";
+import { aliasEffortLevels } from "../../kernel/pricing.js";
 import {
   collectStatus,
   readStatus,
@@ -175,6 +176,7 @@ function deriveStatus(
     store,
     flows: configs.process.flows,
     priceIds: configs.run.priceIds,
+    effortLevels: aliasEffortLevels(configs.run),
     priceSource,
   });
 }

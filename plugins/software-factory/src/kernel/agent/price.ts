@@ -5,7 +5,7 @@ import type { ModelRef, TurnResult } from "../../harness/types.js";
 import { launchKindOf } from "../metrics.js";
 import { loadPriceTable } from "../openrouter.js";
 import { failedOutcome } from "../outcome.js";
-import { pricedServed, pricedUsage } from "../pricing.js";
+import { aliasEffortLevels, pricedServed, pricedUsage } from "../pricing.js";
 import { statusSource, writeStatus } from "../status.js";
 import type { LaunchKind, RecordEnd } from "../types.js";
 import { isHalted } from "./chain.js";
@@ -23,24 +23,31 @@ async function priceTurn(
   const cachedPrefix = state.spec.session ? true : undefined;
   const prices = await loadPriceTable(state.runtime.priceSource);
   const priceIds = state.runtime.configs.run.priceIds;
+  const effortLevels = aliasEffortLevels(state.runtime.configs.run);
   const pricedAttempts = state.attempts.map((attempt) => ({
     ...attempt,
     usage: pricedUsage(attempt.usage, attempt.model.id, prices, {
       cachedPrefix,
       priceIds,
+      effortLevels,
     }).usage,
   }));
   // A complete split prices each served model at its own row and replaces the
   // aggregate, which would otherwise charge every token to one model.
   const pricedSplit =
     state.servedOpen && state.served.length > 0
-      ? pricedServed(state.served, prices, { cachedPrefix, priceIds })
+      ? pricedServed(state.served, prices, {
+          cachedPrefix,
+          priceIds,
+          effortLevels,
+        })
       : undefined;
   const pricedTop =
     pricedSplit?.usage ??
     pricedUsage(state.usage, actualModel?.id, prices, {
       cachedPrefix,
       priceIds,
+      effortLevels,
     }).usage;
   // The settle ran while the cache was hot, so an unsplit compaction input is
   // the cached transcript, priced at the cached rate.
@@ -48,6 +55,7 @@ async function priceTurn(
     ? pricedUsage(settled.compactUsage, actualModel?.id, prices, {
         cachedPrefix: true,
         priceIds,
+        effortLevels,
       }).usage
     : undefined;
   return {

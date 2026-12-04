@@ -3,6 +3,8 @@
  * Real-names gate: fails when a harness, model or subscription name from
  * config/real-names.json appears under src/ or test/. The omp adapter is
  * the only place real names may remain; the name list itself is excluded.
+ * Shipped kernel config (config/*.json) carries no harness names either;
+ * the test manifest lists file paths, not config, and is excluded too.
  * The openrouter.ai API endpoint is not a name: `openrouter` is not listed.
  *
  * The sibling self-improve plugin ships prompts, config and a skill to any
@@ -54,6 +56,7 @@ function isExcluded(rel: string): boolean {
   const normalized = rel.split(path.sep).join("/");
   if (normalized.startsWith(`${OMP_ADAPTER}/`)) return true;
   if (normalized.endsWith("config/real-names.json")) return true;
+  if (normalized.endsWith("config/test-suites.json")) return true;
   return false;
 }
 
@@ -76,6 +79,16 @@ function scanFile(pkg: string, file: string, pattern: RegExp): number {
       console.error(`${path.relative(pkg, file)}:${i + 1}: ${line.trim()}`);
       hits++;
     }
+  }
+  return hits;
+}
+
+function scanKernelConfig(pkg: string, pattern: RegExp): number {
+  let hits = 0;
+  for (const file of walkFiles(path.join(pkg, "config"), (file) =>
+    file.endsWith(".json"),
+  )) {
+    hits += scanFile(pkg, file, pattern);
   }
   return hits;
 }
@@ -146,7 +159,11 @@ function main(): number {
     console.error("real-names-gate: empty name list");
     return 2;
   }
-  const hits = scan(pkg, patternFor(names)) + scanPlugin(pkg, raw);
+  const harnesses = lowered(raw.harnesses);
+  const hits =
+    scan(pkg, patternFor(names)) +
+    (harnesses.length > 0 ? scanKernelConfig(pkg, patternFor(harnesses)) : 0) +
+    scanPlugin(pkg, raw);
   if (hits > 0) {
     console.error(`real-names-gate: ${hits} real-name occurrence(s)`);
     return 1;

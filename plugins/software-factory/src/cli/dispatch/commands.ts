@@ -16,6 +16,7 @@ import {
 import type { LaunchResult } from "../../kernel/launch.js";
 import { runGoal } from "../../kernel/launch.js";
 import { loadPriceTable } from "../../kernel/openrouter.js";
+import { aliasEffortLevels } from "../../kernel/pricing.js";
 import {
   dryRunPrompts,
   writePromptRenders,
@@ -247,6 +248,7 @@ async function statsCommand(
         store,
         flows: configs.process.flows,
         priceIds: configs.run.priceIds,
+        effortLevels: aliasEffortLevels(configs.run),
         prices,
       }),
     );

@@ -33,6 +33,8 @@ export interface SummaryInput {
   prices?: PriceTable;
   /** Harness model id -> OpenRouter model id, from the run config. */
   priceIds?: Record<string, string>;
+  /** Effort levels the run aliases name, for stripping an adapter-kept suffix. */
+  effortLevels?: readonly string[];
   /** Steers moved to processed; feeds the operator-act counter. */
   humanInterventions?: number;
 }

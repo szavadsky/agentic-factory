@@ -12,6 +12,7 @@ import {
 } from "../metrics.js";
 import type { IterationMetrics, SteerLatency } from "../metrics.js";
 import { loadPriceTable } from "../openrouter.js";
+import { aliasEffortLevels } from "../pricing.js";
 import type { ArtifactStore, KernelRuntime } from "../types.js";
 import {
   summaryNamedRows,
@@ -59,6 +60,7 @@ async function summaryComputed(
     input.humanInterventions ?? 0,
     input.prices ?? {},
     input.priceIds,
+    input.effortLevels,
     tasks,
   );
   return { computed, steers };
@@ -138,6 +140,7 @@ export async function backfillSummaries(runtime: KernelRuntime): Promise<void> {
   const roleByStep = rolesByStep(runtime.configs.process.flows);
   const prices = await loadPriceTable(runtime.priceSource);
   const priceIds = runtime.configs.run.priceIds;
+  const effortLevels = aliasEffortLevels(runtime.configs.run);
   for (let n = 1; n <= state.iteration; n++) {
     if (await runtime.store.iterations.read(n, "summary.md")) continue;
     await writeIterationSummary(runtime.store, {
@@ -148,6 +151,7 @@ export async function backfillSummaries(runtime: KernelRuntime): Promise<void> {
       roleByStep,
       prices,
       priceIds,
+      effortLevels,
     });
     await writeEpicSummaries(runtime.store, {
       iteration: n,
@@ -162,6 +166,7 @@ export async function backfillSummaries(runtime: KernelRuntime): Promise<void> {
       roleByStep,
       prices,
       priceIds,
+      effortLevels,
     });
   }
 }

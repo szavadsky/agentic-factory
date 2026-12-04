@@ -348,7 +348,7 @@ aliases:
 harnesses:
   opencode:
     semaphore: opencode                              # this harness's own live sessions
-    acpx: { agent: opencode acp, raw: true, compact: true, usage: { cache: true } }
+    acpx: { agent: opencode acp, raw: true, compact: true, usage: { cache: true }, stateDirs: [~/.config/opencode, ~/.local/share/opencode] }
     compaction: { enabled: true }
   omp:
     options: { defaultThinkingLevel: low, memory: { backend: off } }
@@ -489,7 +489,7 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   all-zero entry; a turn whose harness returns no token counters records zero
   counters with `tokensReported: false`, so replay reads it as unreported rather
   than a measured zero and keeps the turn unpriced even with a table entry. Matching drops a
-  provider segment the harness adds, an effort suffix the adapter keeps, and a
+  provider segment the harness adds, an effort suffix the run aliases name, and a
   free-tier spelling; a bare model name also matches a row by its suffix, and
   `priceIds` maps a harness id to the exact row when matching cannot resolve, so
   a stale mapping stays unpriced. A resumed turn whose harness did not split

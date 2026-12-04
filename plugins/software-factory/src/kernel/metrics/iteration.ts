@@ -67,8 +67,9 @@ function accumulateTurn(
   roleByStep: Record<string, string>,
   prices: PriceTable,
   priceIds: Record<string, string> | undefined,
+  effortLevels: readonly string[] | undefined,
 ): void {
-  const priced = pricedRecord(rec, prices, priceIds);
+  const priced = pricedRecord(rec, prices, priceIds, effortLevels);
   const part = priced.usage;
   const unpriced = priced.costKnown ? 0 : 1;
   const promptBytes = rec.promptBytes ?? 0;
@@ -116,6 +117,7 @@ function accumulateTurns(
   roleByStep: Record<string, string>,
   prices: PriceTable,
   priceIds: Record<string, string> | undefined,
+  effortLevels: readonly string[] | undefined,
 ): TurnAccumulator {
   const acc: TurnAccumulator = {
     usage: zeroUsage(),
@@ -129,7 +131,7 @@ function accumulateTurns(
     architect: emptyArchitect(),
   };
   for (const rec of recs)
-    accumulateTurn(acc, rec, roleByStep, prices, priceIds);
+    accumulateTurn(acc, rec, roleByStep, prices, priceIds, effortLevels);
   return acc;
 }
 
@@ -144,10 +146,11 @@ function accumulateCompactSpend(
   roleByStep: Record<string, string>,
   prices: PriceTable,
   priceIds: Record<string, string> | undefined,
+  effortLevels: readonly string[] | undefined,
 ): void {
   for (const rec of all) {
     if (rec.actor === "agent" || !rec.endedAt) continue;
-    const spend = compactSpend(rec, prices, priceIds);
+    const spend = compactSpend(rec, prices, priceIds, effortLevels);
     if (!spend) continue;
     const role =
       roleByStep[rec.step] ?? DEFAULT_ROLE_BY_STEP[rec.step] ?? rec.step;
@@ -379,14 +382,15 @@ export function iterationMetrics(
   humanInterventions: number,
   prices: PriceTable,
   priceIds?: Record<string, string>,
+  effortLevels?: readonly string[],
   tasks?: readonly TaskFile[],
 ): IterationMetrics {
   const recs = records.filter(
     (r) => r.iteration === n && r.endedAt && r.actor === "agent",
   );
-  const acc = accumulateTurns(recs, roleByStep, prices, priceIds);
+  const acc = accumulateTurns(recs, roleByStep, prices, priceIds, effortLevels);
   const all = records.filter((r) => r.iteration === n);
-  accumulateCompactSpend(acc, all, roleByStep, prices, priceIds);
+  accumulateCompactSpend(acc, all, roleByStep, prices, priceIds, effortLevels);
   const history = records.filter((r) => r.iteration !== n);
   const gateRecords = [...all, ...launchBaselines(records, n)];
   const { incidents, waste, planReviewMarks } = iterationIncidents(
@@ -411,6 +415,6 @@ export function iterationMetrics(
     planReviewMarks,
     qaCatches: qaCatches(all),
     ...iterationFriction(all, recs, tasks),
-    friction: frictionEvents(all, prices, priceIds, tasks),
+    friction: frictionEvents(all, prices, priceIds, effortLevels, tasks),
   });
 }

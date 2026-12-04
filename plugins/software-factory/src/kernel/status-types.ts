@@ -130,6 +130,8 @@ export interface StatusInput {
   prices?: PriceTable;
   /** Harness model id -> OpenRouter model id, from the run config. */
   priceIds?: Record<string, string>;
+  /** Effort levels the run aliases name, for stripping an adapter-kept suffix. */
+  effortLevels?: readonly string[];
   /** Cost and work figures the dashboard account panel reads. */
   account?: StatusAccount;
   /** Injected by tests; production stamps the write time. */
@@ -141,5 +143,6 @@ export interface StatusSource {
   store: ArtifactStore;
   flows: Record<string, FlowDefinition>;
   priceIds?: Record<string, string>;
+  effortLevels?: readonly string[];
   priceSource?: PriceSource;
 }
