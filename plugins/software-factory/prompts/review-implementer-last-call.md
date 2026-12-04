@@ -2,6 +2,6 @@
 
 This is the last call: no next round, `changes` is refused.
 
-- `approve`: ship a significant net positive even if requirements are not fully delivered; record every gap as a named follow-up-actionable concern for a follow-up task.
-- `reject`: park, keeping the branch; reject only on regression, major approach rework, or blocking defects.
+- `approve`: merge, possibly with concerns, when net value is positive with no major bugs or regressions; record every gap as a named follow-up-actionable concern, never vague.
+- `reject`: park, keeping the branch, pending an architecture decision; summary names the decision needed.
 - {% include 'no-manufactured-findings' -%}

@@ -26,9 +26,9 @@ In a fix round, check each prior finding against the current diff or its reply: 
 
 ### Decision
 
-- `approve`: no blocking defect; done-when met.
-- `changes`: actionable findings for the next round.
-- `reject`: {% include 'reject-merge' %}
+- `approve`: ship; no blocking defect, done-when met.
+- `changes`: ask for improvement; every fixable defect goes here (failing checks, security defects, broken interfaces).
+- `reject`: throw away only, when the direction is wrong and nothing is reusable.
 - {% include 'no-manufactured-findings' -%}
   {%- endif %}
 

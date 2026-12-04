@@ -15,49 +15,83 @@ const BASE_VARS = {
   outcome_path: "/tmp/outcome.yaml",
 };
 
-function renderReviewer(lastCall: "true" | "false"): string {
+function renderPrompt(
+  prompt: "reviewer" | "adjudicator",
+  vars: Record<string, string>,
+): string {
   const lib = loadPrompts(processConfig(), os.tmpdir(), {
     run: {} as RunConfig,
   });
-  return lib.render("reviewer", {
+  return lib.render(prompt, {
     ...BASE_VARS,
+    ...vars,
+  });
+}
+
+function renderReviewer(lastCall: "true" | "false"): string {
+  return renderPrompt("reviewer", {
     round: lastCall === "true" ? "3" : "1",
     last_call: lastCall,
   });
 }
 
-describe("implementer review last call", () => {
-  it("weights the last call toward net-positive acceptance with exhaustive reject criteria", () => {
+describe("implementer review round-aware dispositions", () => {
+  it("renders last-call merge-or-park dispositions without non-last wording", () => {
     const rendered = renderReviewer("true");
     expect(rendered).toContain(
-      "This is the last call: no next round, `changes` is refused.",
+      [
+        "### Decision",
+        "",
+        "This is the last call: no next round, `changes` is refused.",
+        "",
+        "- `approve`: merge, possibly with concerns, when net value is positive with no major bugs or regressions; record every gap as a named follow-up-actionable concern, never vague.",
+        "- `reject`: park, keeping the branch, pending an architecture decision; summary names the decision needed.",
+        "- Do not manufacture findings; approving is normal when the work is net positive.",
+      ].join("\n"),
     );
-    expect(rendered).toContain(
-      "`approve`: ship a significant net positive even if requirements are not fully delivered; record every gap as a named follow-up-actionable concern for a follow-up task.",
-    );
-    expect(rendered).toContain(
-      "`reject`: park, keeping the branch; reject only on regression, major approach rework, or blocking defects.",
-    );
+    expect(rendered).not.toContain("- `changes`:");
+    expect(rendered).not.toContain("ask for improvement");
+    expect(rendered).not.toContain("every fixable defect goes here");
     expect(rendered).not.toContain(
-      "- `changes`: actionable findings for the next round.",
+      "failing checks, security defects, broken interfaces",
     );
+    expect(rendered).not.toContain("throw away only");
+    expect(rendered).not.toContain("nothing is reusable");
+    expect(rendered).not.toContain("ship; no blocking defect, done-when met");
+    expect(rendered).not.toContain("the diff must not merge");
   });
 
-  it("leaves non-last rounds byte-identical", () => {
+  it("renders non-last dispositions routing fixable defects to changes and rejecting only throwaway diffs", () => {
     const rendered = renderReviewer("false");
     expect(rendered).toContain(
       [
         "### Decision",
         "",
-        "- `approve`: no blocking defect; done-when met.",
-        "- `changes`: actionable findings for the next round.",
-        "- `reject`: the diff must not merge — a failing check you ran, a security defect, a broken dependent interface, or code to throw away.",
+        "- `approve`: ship; no blocking defect, done-when met.",
+        "- `changes`: ask for improvement; every fixable defect goes here (failing checks, security defects, broken interfaces).",
+        "- `reject`: throw away only, when the direction is wrong and nothing is reusable.",
         "- Do not manufacture findings; approving is normal when the work is net positive.",
       ].join("\n"),
     );
     expect(rendered).not.toContain("This is the last call");
-    expect(rendered).not.toContain("significant net positive");
-    expect(rendered).not.toContain("reject only on");
+    expect(rendered).not.toContain("`changes` is refused");
+    expect(rendered).not.toContain("merge, possibly with concerns");
+    expect(rendered).not.toContain("net value is positive");
+    expect(rendered).not.toContain("major bugs or regressions");
     expect(rendered).not.toContain("follow-up-actionable");
+    expect(rendered).not.toContain("never vague");
+    expect(rendered).not.toContain("pending an architecture decision");
+    expect(rendered).not.toContain("decision needed");
+    expect(rendered).not.toContain("the diff must not merge");
+  });
+
+  it("keeps the adjudicator reject wording unchanged", () => {
+    const rendered = renderPrompt("adjudicator", {
+      round: "1",
+      findings: "1. check missing",
+    });
+    expect(rendered).toContain(
+      "- `reject`: the diff must not merge — a failing check you ran, a security defect, a broken dependent interface, or code to throw away.",
+    );
   });
 });
