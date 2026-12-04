@@ -6,6 +6,7 @@ import {
   codeMapRoots,
   PACK_SECTIONS,
   renderContextPack,
+  type ContextPackInput,
 } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
 import { contextCodeMapFields } from "../../src/kernel/ingestion.js";
@@ -76,5 +77,45 @@ describe("pack scope line", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
+  });
+
+  it("shows the scope line when the code map is collapsed and when it is full", () => {
+    const tasks = [task("a"), task("b")];
+    const input: ContextPackInput = {
+      goal: "demo",
+      iteration: 1,
+      intentPath: "/goal/intent.md",
+      planPath: "/goal/plan.md",
+      checkout: "/wt/demo",
+      integrationBranch: "factory/demo",
+      headHash: "abcdef1234567890",
+      tasksDir: "/goal/tasks",
+      dataPath: "/goal/iterations/1/context-data.json",
+      codeMap: ["src/ (2 files)"],
+      scope: {
+        roots: ["src"],
+        sourceFiles: 2,
+        sourceLines: 15,
+        testFiles: 1,
+        testLines: 7,
+      },
+      tasks,
+      state: derive(tasks, []),
+      steers: [],
+      setup: [],
+      gates: [],
+      forwarded: [],
+      debts: [],
+    };
+    const scopeLine =
+      "Scope: 2 source files (15 lines), 1 test file (7 lines) under src/; 2 open of 2 plan tasks";
+    const full = renderContextPack({ ...input, fullSections: PACK_SECTIONS });
+    expect(full).toContain(scopeLine);
+    const collapsed = renderContextPack({ ...input, fullSections: [] });
+    expect(collapsed).toContain("1 code-map entry");
+    expect(collapsed).toContain(scopeLine);
+    expect(collapsed).toContain(
+      "- full: /goal/iterations/1/context-data.json (#codeMap)",
+    );
   });
 });

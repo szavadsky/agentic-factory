@@ -108,6 +108,18 @@ describe("saga reminder", () => {
     }
   });
 
+  it("names the pack's Scope line in the code-map section", () => {
+    const root = repoWithThreshold(20);
+    try {
+      const prompts = loadPrompts(loadConfigs(root).process, root);
+      const reminder = sagaReminderVar(prompts, 21, 20);
+      expect(reminder).toContain("`Scope:`");
+      expect(reminder).toContain("code-map");
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("reminds the architect turn past the configured task count and not below", async () => {
     const past = await architectPrompt(1, 2);
     expect(past).toContain("## Consider a saga or TBD slugs");

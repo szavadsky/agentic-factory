@@ -8,6 +8,7 @@ import {
   pluralTests,
 } from "./append-test-runtimes.js";
 import { recordedHash, short } from "./append.js";
+import { formatScope } from "./misc.js";
 import type { ContextPackInput, PackSection } from "./types.js";
 
 function plural(count: number, singular: string, pluralWord: string): string {
@@ -211,6 +212,14 @@ function summarizeSpikeFindings(input: ContextPackInput): string {
   return `${findings.length} spike ${findings.length === 1 ? "finding" : "findings"}: ${findings.map((f) => f.slug).join(", ")}`;
 }
 
+/** Collapsed code-map entries plus the scope line, so the saga reminder's target survives the collapse. */
+function summarizeCodeMap(input: ContextPackInput, view: ReportView): string {
+  const count = input.codeMap?.length ?? 0;
+  const entries = `${count} code-map ${count === 1 ? "entry" : "entries"}`;
+  if (!input.scope) return entries;
+  return `${entries}; ${formatScope(input.scope, view.groups.open.length, input.tasks.length)}`;
+}
+
 /** Deterministic one-line summary for any pack section when collapsed to a link. */
 export function sectionSummary(
   section: PackSection,
@@ -253,10 +262,8 @@ export function sectionSummary(
         ? "none"
         : plural(count, "open record", "open records");
     }
-    case "codeMap": {
-      const count = input.codeMap?.length ?? 0;
-      return `${count} code-map ${count === 1 ? "entry" : "entries"}`;
-    }
+    case "codeMap":
+      return summarizeCodeMap(input, view);
     case "infra":
       return summarizeInfra(input);
     case "baseGates":
