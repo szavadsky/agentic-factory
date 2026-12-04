@@ -576,7 +576,7 @@ configured level is refused and an absent one leaves the model default. An omp
 `@` alias answers with the union of catalogued levels plus `auto`. Auth is
 probed per configured leg: omp reads the credential its `token` command
 resolves for a catalog model's provider (a chain alias, which has no catalog
-entry, gets one tool-less prompt), and acpx sends one tool-less prompt. A failed auth probe (or a probe that cannot answer) is a warning naming the alias, the leg and whether it is a primary; the warning goes to the launch log, the preflight record and `factory status`, and the launch proceeds on the configured chain, where turn-time fallback handles a dead leg. Only config faults refuse the launch: an unregistered harness or an unknown model. A quota, rate or timeout answer leaves the model check's
+entry, gets one tool-less prompt), and acpx sends one tool-less prompt. A missing credential (`config` fault) refuses the launch. Any other auth failure — a transient probe failure or a probe that cannot answer — is a warning naming the alias, the leg and whether it is a primary; the warning goes to the launch log, the preflight record and `factory status`, and the launch proceeds on the configured chain, where turn-time fallback handles a dead leg. Only config faults refuse the launch: an unregistered harness, an unknown model, or a missing credential. A quota, rate or timeout answer leaves the model check's
 verdict standing.
 
 See [SKILL.md](SKILL.md) for the run walkthrough and [kernel.md](kernel.md) for

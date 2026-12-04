@@ -9,8 +9,9 @@ import type { LegProbeInput, LegProbeResult } from "./types.js";
 
 /**
  * Probes every leg of every configured alias: the harness binary, the
- * configured model and effort, and the leg's auth health. A failed auth probe
- * is a warning and never edits a chain. Needs no launch state: configs and harnesses are all it reads.
+ * configured model and effort, and the leg's auth health. A `config` auth fault
+ * refuses the launch; a `transient` one warns and never edits a chain. Needs no
+ * launch state: configs and harnesses are all it reads.
  */
 export async function probeLegs(input: LegProbeInput): Promise<LegProbeResult> {
   const findings: Finding[] = [];

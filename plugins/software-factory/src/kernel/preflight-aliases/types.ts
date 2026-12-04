@@ -1,6 +1,11 @@
 /** The alias check's public context: the catalog probe, the live auth probe and the shared findings state. */
 
-import type { AuthProbe, Harness, ModelProbe } from "../../harness/types.js";
+import type {
+  AuthFault,
+  AuthProbe,
+  Harness,
+  ModelProbe,
+} from "../../harness/types.js";
 import type { Finding } from "../findings.js";
 import type { ConfigFiles } from "../types.js";
 
@@ -11,7 +16,7 @@ export type ModelCatalog = (harness: string, model: string) => Promise<boolean>;
 export type LegAuth =
   | { status: "live" }
   | { status: "unprobed" }
-  | { status: "failed"; message: string };
+  | { status: "failed"; message: string; fault: AuthFault };
 
 /** A non-fatal probe failure: the launch proceeds on the configured chain. */
 export interface PreflightWarning {

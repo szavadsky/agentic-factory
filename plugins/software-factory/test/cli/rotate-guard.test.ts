@@ -202,6 +202,53 @@ describe("rotate render --probe", () => {
   );
 
   it(
+    "refuses the render when a fake probe leg reports a missing credential",
+    withTmp(async (root) => {
+      const f = fixture(root, policyOf([IMPL_MODEL]));
+      const res = await runWith(renderArgs(f, ["--probe"]), {
+        harnesses: {
+          omp: new FakeHarness({
+            id: "omp",
+            probe: { effort: ["max"] },
+            auth: () => ({
+              ok: false,
+              details: "No active credential found",
+              fault: "config",
+            }),
+          }),
+        },
+      });
+      expect(res.code).not.toBe(0);
+      expect(res.err).toContain("leg probe");
+      expect(res.err).toContain("No active credential");
+      expect(fs.existsSync(f.out)).toBe(false);
+    }),
+  );
+
+  it(
+    "warns and still renders when a fake probe leg reports a transient fault",
+    withTmp(async (root) => {
+      const f = fixture(root, policyOf([IMPL_MODEL]));
+      const res = await runWith(renderArgs(f, ["--probe"]), {
+        harnesses: {
+          omp: new FakeHarness({
+            id: "omp",
+            probe: { effort: ["max"] },
+            auth: () => ({
+              ok: false,
+              details: "Unauthorized: invalid api key",
+              fault: "transient",
+            }),
+          }),
+        },
+      });
+      expect(res.code).toBe(0);
+      expect(res.err).toContain("leg probe warning");
+      expect(fs.existsSync(f.out)).toBe(true);
+    }),
+  );
+
+  it(
     "refuses the render when the injected binaries mark the harness binary missing",
     withTmp(async (root) => {
       const f = fixture(root, policyOf([IMPL_MODEL]));

@@ -380,6 +380,52 @@ function registerPreFlightPart19(): void {
       f.repo.cleanup();
     }
   });
+
+  it("refuses a leg whose auth reports a missing credential", async () => {
+    const f = await preflightFixture();
+    try {
+      const fake = new FakeHarness({
+        id: "fake",
+        probe: { effort: ["low", "high", "max"] },
+        auth: () => ({
+          ok: false,
+          details: "No active credential found",
+          fault: "config",
+        }),
+      });
+      const harnesses = new Map(f.input.harnesses);
+      harnesses.set("fake", fake);
+      const err = await preflightRefusal({ ...f.input, harnesses });
+      expect(err.findings).toContainEqual(
+        expect.objectContaining({ key: "aliases.pm.auth" }),
+      );
+      expect(fake.calls).toEqual([]);
+    } finally {
+      f.repo.cleanup();
+    }
+  });
+
+  it("warns when an explicit transient auth fault fails", async () => {
+    const f = await preflightFixture();
+    try {
+      const fake = new FakeHarness({
+        id: "fake",
+        probe: { effort: ["low", "high", "max"] },
+        auth: () => ({
+          ok: false,
+          details: "Unauthorized: invalid api key",
+          fault: "transient",
+        }),
+      });
+      const harnesses = new Map(f.input.harnesses);
+      harnesses.set("fake", fake);
+      const result = await preflight({ ...f.input, harnesses });
+      expect(result.warnings.length).toBeGreaterThan(0);
+      expect(fake.calls).toEqual([]);
+    } finally {
+      f.repo.cleanup();
+    }
+  });
 }
 
 function registerPreFlightPart20(): void {
