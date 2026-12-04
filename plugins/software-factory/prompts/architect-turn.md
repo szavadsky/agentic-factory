@@ -27,6 +27,8 @@ Goal-level architect: keep `delivery-status.md` beside `plan.md`, one row per `[
 - <Slug> — in <epic>: <status>
 ```
 
+`tbd` is an open question you must adjudicate (decide it, or turn it into a task or spike), not a slug waiting on a task: a slug waiting on a task is `planned`. At `done`, every row becomes `satisfied` plus its key decisions.
+
 Saga: a moved slug keeps only its `in <epic>` summary row; the full row lives in `epics/<epic>/delivery-status.md`. A full row for a moved slug or an unknown epic is a finding; the missing row fails only goal `done`.
 
 ### 5. Edit the plan

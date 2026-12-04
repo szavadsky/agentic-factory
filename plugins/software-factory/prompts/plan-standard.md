@@ -1,6 +1,15 @@
 ## What the plan carries
 
-One section per milestone; one bullet per task:
+Two parts.
+
+**Design part** — the plan's own prose, in scope for the plan review's findings:
+
+- The implementation flow and the chosen design, with the options you weighed and why you chose it; tradeoffs worth the operator's eye.
+- Edge cases, failure paths and the blast radius of the change.
+- Decomposition: how the work splits across layers and tasks, and the milestones that order it.
+- Scope: what is in, what is out.
+
+**Work bullets** — one section per milestone; one bullet per task:
 
 1. What and why — two lines.
 2. Done-when — observable behaviour or a command.
@@ -17,7 +26,9 @@ Name a non-default task type on the bullet, from the fitting group, and a parked
 
 {{task_types}}
 
-Leave out: area breakdown, edge-case lists, ordering steps, file-by-file steps, code bodies, line counts, test lists, and anything the repo's conventions already say. The PM derives the edge cases and the dependency order from what and why plus the done-when.
+Keep the bullets lean: no file-by-file steps, code bodies, line counts or test lists, and nothing the repo's conventions already say. Edge cases and decomposition live in the design part; the PM turns them into task edge cases and the dependency order.
+
+Tasks in a wave are logically independent; two tasks touching one file is fine. A task's scope is a prediction of where the change lands, never a bound on it.
 
 Write from your whole scope's perspective — interactions, layers, sequence.
 

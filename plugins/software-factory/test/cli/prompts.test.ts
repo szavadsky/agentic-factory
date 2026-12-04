@@ -152,6 +152,63 @@ describe("factory prompts --dry-run", () => {
   });
 });
 
+describe("architect prompt ownership of design", () => {
+  it("renders the design part, options and tradeoffs in the architect prompt", async () => {
+    const result = await runPrompts(["--dry-run", "--repo", root]);
+
+    expect(result.code, result.err).toBe(0);
+    const architect = render(result.out, "architect");
+    expect(architect).toContain(
+      "states the chosen design, the options weighed and why",
+    );
+    expect(architect).toContain("**Design part**");
+    expect(architect).toContain(
+      "implementation flow and the chosen design, with the options you weighed",
+    );
+    expect(architect).toContain(
+      "Edge cases, failure paths and the blast radius",
+    );
+    expect(architect).toContain("Decomposition:");
+    expect(architect).toContain("milestones that order it");
+    expect(architect).toContain("Scope: what is in, what is out");
+  });
+
+  it("distinguishes a tbd open question from a slug waiting on a task", async () => {
+    const result = await runPrompts(["--dry-run", "--repo", root]);
+
+    expect(result.code, result.err).toBe(0);
+    const architect = render(result.out, "architect");
+    expect(architect).toContain(
+      "`tbd` is an open question you must adjudicate",
+    );
+    expect(architect).toContain("not a slug waiting on a task");
+    expect(architect).toContain(
+      "At `done`, every row becomes `satisfied` plus its key decisions.",
+    );
+  });
+
+  it("keeps wave scope a prediction and a shared file independent", async () => {
+    const result = await runPrompts(["--dry-run", "--repo", root]);
+
+    expect(result.code, result.err).toBe(0);
+    const architect = render(result.out, "architect");
+    expect(architect).toContain("Tasks in a wave are logically independent");
+    expect(architect).toContain("two tasks touching one file is fine");
+    expect(architect).toContain(
+      "A task's scope is a prediction of where the change lands, never a bound on it.",
+    );
+  });
+
+  it("makes the design part in scope for plan review findings", async () => {
+    const result = await runPrompts(["--dry-run", "--repo", root]);
+
+    expect(result.code, result.err).toBe(0);
+    const review = render(result.out, "review-architect");
+    expect(review).toContain("its design part");
+    expect(review).toContain("in scope for findings");
+  });
+});
+
 describe("factory prompts records paths", () => {
   it("keeps the dry-run's records outside the artifact tree", async () => {
     const result = await runPrompts(["--dry-run", "--repo", root]);
