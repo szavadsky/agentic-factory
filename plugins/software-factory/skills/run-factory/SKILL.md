@@ -102,14 +102,19 @@ bun bin/factory.ts status --repo "$REPO" --goal demo --json
 ## 5. Steers
 
 - `steer --repo … --goal … <file|->` drops a file into `mailbox/inbox/`
-  atomically. The architect reads it at the next boundary and answers in
+  atomically. Dispatch injects it into a live PM steer turn once its content
+  holds past `limits.steerDebounceSeconds` (default 60); otherwise the PM
+  triages it at the next boundary, before the architect — answering it,
+  writing its task or spike, routing it to the intent agent, or handing it to
+  the architect, who answers only what it is handed in
   `mailbox/outbox/steer-<id>.md`.
 - A steer whose file starts with `epic: <name>` frontmatter belongs to that
-  epic: its own PM routes it and its architect answers it; the top PM and
-  architect never see it.
+  epic: only its epic's PM routes it and only its epic's architect reads it;
+  the top PM and architect never see it. The epic must be active in the
+  architect register; any other name leaves the steer goal-level.
 - A steer whose file starts with `urgent: true` frontmatter is not answered by
-  the PM: dispatch stops starting new work, in-flight tasks finish, and the next
-  consult reads it as `[urgent]`.
+  the PM: dispatch stops starting new work, in-flight tasks finish, and the
+  next iteration's architect consult reads it as `[urgent]`.
 - A steer with `at: boundary` frontmatter, or words asking to wait for the
   boundary, is held unprocessed until the next consult: no drain and no PM
   turn.

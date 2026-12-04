@@ -72,6 +72,14 @@ it into the repository or a separate one). The goal name must be kebab-case.
   dashboard.html              # static page rendered from status.json (delivery rows from delivery-status.md)
 ```
 
+`plan.md` has two parts: the design — implementation flow, edge cases,
+architectural decomposition, milestones, scope and blast radius — and the work
+bullets the PM turns into tasks. A task's `design` frontmatter holds design
+selectors: plan headings, optionally with `#Lstart-Lend` over the heading's
+section. The kernel carries the selected text into the task body verbatim
+under `## Design (from the plan)`; a selector that resolves to nothing is a
+finding.
+
 ## Iteration lifecycle
 
 1. Pre-flight resolves aliases, fallbacks, models, efforts, auth, binaries, the

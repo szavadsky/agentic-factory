@@ -18,22 +18,6 @@ What differs from [INTENT.md](INTENT.md) in the factory's prompts, flows, docs, 
 | [[SelfBuildArchitectFlowRotation]] | conformant | Odd iterations run the status review and a separate codebase review (`plugins/self-improve/config/process.yaml`, `prompts/status-review.md`, `prompts/codebase-review.md`); the architect answers every numbered finding of both in `statusReviewAnswers`. |
 | [[SagaDepthAndLiveProof]] | unproven | The runbook landed (`plugins/self-improve/skills/run-self-improve/saga-live-proof.md`); no live multi-epic goal has run it. |
 
-## 2. Flow and role boundaries
-
-- **2.3 PM prompt multiplexes six jobs.** `pm.md` (151 lines) carries derive, steer routing, follow-ups, stall, concerns and plan-check rules, while each turn uses one of them; only the epic and attribution blocks are conditional. Every PM turn pays for all six and loses focus ([[ctxOnly:ContextAndFocus]]).
-- **2.4 Architect output is input for the PM to pass on, not for the kernel to mechanically enforce.** Every agent output format must be at least agentically repaired, never a launch-killer. Evidence: commit-messages i1+i2 both ended blocked-by-user on plan.md:7 register row `- none — goal-level plan only; no epics.` (boundary-saga.ts:243-248 findings → blocked; register.ts:161 grammar). Plan and plan-check must judge technical merit, not output-format peculiarity.
-
-## 3. Docs
-
-- **`skills/run-factory/SKILL.md` §5** says "The architect reads [a steer] at the next boundary and answers": stale against PM triage. `kernel.md` §Steering is correct.
-- **Vocabulary**: the skill docs use "delivery status" (`kernel.md`) but not the INTENT term "design part of the plan".
-
 ## 4. Schemas and interfaces
 
 - **Delivery status**: nothing converts it when the goal is done (§1).
-
-## 5. Config
-
-- **Multirepo backend choice is open** ([[MultiRepoProjects]]): `repo.yaml` selects the layout with `gitBackEnd` (`git` or `{name, layout}`) and the registry implements `repo-xml` over the existing repo XML path; no backend-native layout is chosen yet, and the per-repo worktrees, combined gates and landing stay kernel-side (`src/kernel/worktree/`, `src/kernel/integrate/landing.ts`).
-- **No multirepo cwd note in agent prompts** ([[MultiRepoProjectsIfPrompt]]): prompt vars carry per-repo `worktrees` (`test/kernel/multirepo-prompts.test.ts:93` names both in the implementer prompt), but no prompt says the cwd is a multirepo checkout or links a backend doc.
-- **No multirepo dogfeed** ([[MultiRepoProjectsDogFeed]]): every `bootstrap/run/*.yaml` is a single-repo variant; nothing adds dummy repos to the local checkout.

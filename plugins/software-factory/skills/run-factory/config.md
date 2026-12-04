@@ -62,6 +62,11 @@ commitMessageTemplate: 'ABCD {{taskSlug}}: {{taskShortDescription}}\n\n{{shortAg
   `severity` and `message` groups (the whole match is the message when none is
   named). A test report's red summary names its failing findings; a gate with
   no report still works by its exit code and log.
+- Every gate run exports `FACTORY_SKIP_TESTS_PATH` naming the goal's
+  `cicd-skip.json`: the one skip list every task worktree's gates read. A test
+  runner must leave the listed test files out, or CI/CD skips do not apply;
+  `FACTORY_SKIP_TESTS_EXCEPT` names the repair task whose own entries its run
+  ignores.
 - `advisory: true` on a gate records and shows its red with its log but never
   blocks: it opens no fix round, parks nothing and leaves the merge and goal
   head green. A task file's `advisory: true` makes every check of that task
