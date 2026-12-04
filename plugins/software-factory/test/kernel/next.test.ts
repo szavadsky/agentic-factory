@@ -1,10 +1,11 @@
 import { describe, expect, it } from "bun:test";
+import { CICD_REPAIR_TYPE } from "../../src/kernel/cicd-repair-types.js";
 import { derive } from "../../src/kernel/derive.js";
 import { next } from "../../src/kernel/next.js";
 import type { Limits, StepRecord } from "../../src/kernel/types.js";
 import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
 import { rec, script, task, cause } from "./helpers.js";
-import { implement, review } from "./derive-builders.js";
+import { implement, mergedTask, qaRecord, review } from "./derive-builders.js";
 
 const limits: Limits = {
   flows: {
@@ -55,6 +56,7 @@ describe("next", () => {
   registerNextPart4();
   registerNextPart5();
   registerNextPart6();
+  registerNextPart7();
 });
 
 function registerNextPart1(): void {
@@ -355,6 +357,96 @@ function registerNextPart6(): void {
     expect(next(state, limits, new Set())).toEqual([
       { kind: "step", slug: "alpha", step: "implement", round: 1 },
       { kind: "step", slug: "beta", step: "implement", round: 1 },
+    ]);
+  });
+}
+
+/** The delivery flow with a QA acceptance step between implement and review. */
+const qaLimits: Limits = {
+  ...limits,
+  flows: {
+    ...limits.flows,
+    "implement-qa-review": {
+      steps: [
+        { id: "implement", prompt: "implementer", alias: "implementer" },
+        {
+          id: "qa",
+          prompt: "qa",
+          alias: "qa",
+          qa: true,
+          changeRequests: 2,
+        },
+        {
+          id: "review",
+          prompt: "reviewer",
+          alias: "reviewer",
+          review: true,
+          changeRequests: 2,
+        },
+      ],
+    },
+  },
+};
+
+function registerNextPart7(): void {
+  it("dispatches the deepest started task first: review before QA before implement", () => {
+    const flow = "implement-qa-review";
+    const tasks = [
+      task("zulu", { flow }),
+      task("mike", { flow }),
+      task("alpha", { flow }),
+    ];
+    const records = [
+      implement(1, 1, { slug: "zulu" }),
+      { ...check(2), slug: "zulu" },
+      { ...qaRecord(3, "accept"), slug: "zulu" },
+      { ...check(4), slug: "zulu" },
+      implement(5, 1, { slug: "mike" }),
+      { ...check(6), slug: "mike" },
+      implement(7, 1, { slug: "alpha" }),
+      { ...check(8), slug: "alpha" },
+      {
+        ...qaRecord(9, "changes", 1, ["alpha.txt:1 needs work"]),
+        slug: "alpha",
+      },
+    ];
+    const state = derive(tasks, records, qaLimits.flows);
+    expect(state.tasks.zulu!.phase).toBe("review");
+    expect(state.tasks.mike!.phase).toBe("qa");
+    expect(state.tasks.alpha!.phase).toBe("implement");
+    expect(next(state, qaLimits, new Set())).toEqual([
+      { kind: "step", slug: "zulu", step: "review", round: 1 },
+      { kind: "step", slug: "mike", step: "qa", round: 1 },
+      { kind: "step", slug: "alpha", step: "implement", round: 2 },
+    ]);
+  });
+
+  it("in a saga prefers an unstarted task of the epic that already has a merged task", () => {
+    const tasks = [
+      task("alpha-done", { epic: "alpha" }),
+      task("zeta-next", { epic: "alpha" }),
+      task("beta-next", { epic: "beta" }),
+    ];
+    const state = deriveFlow(tasks, mergedTask("alpha-done", 1));
+    expect(state.tasks["alpha-done"]!.status).toBe("merged");
+    expect(state.tasks["zeta-next"]!.started).toBe(false);
+    expect(state.tasks["beta-next"]!.started).toBe(false);
+    expect(next(state, limits, new Set())).toEqual([
+      { kind: "step", slug: "zeta-next", step: "implement", round: 1 },
+      { kind: "step", slug: "beta-next", step: "implement", round: 1 },
+    ]);
+  });
+
+  it("dispatches a CI/CD repair task before merge-side work", () => {
+    const tasks = [
+      task("aaa-merge"),
+      task("zzz-repair", { type: CICD_REPAIR_TYPE }),
+    ];
+    const state = deriveFlow(tasks, mergeReady(1, "aaa-merge"));
+    expect(state.tasks["aaa-merge"]!.phase).toBe("merge");
+    expect(next(state, limits, new Set())).toEqual([
+      { kind: "step", slug: "zzz-repair", step: "implement", round: 1 },
+      { kind: "merge", slug: "aaa-merge" },
     ]);
   });
 }
