@@ -1,0 +1,226 @@
+import { describe, expect, it } from "bun:test";
+import fs from "node:fs";
+import { derive } from "../../src/kernel/derive.js";
+import { runPm } from "../../src/kernel/pm.js";
+import {
+  carryDesign,
+  DESIGN_HEADING,
+  replaceTaskBody,
+  resolveDesign,
+} from "../../src/kernel/task-design.js";
+import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
+import { fakeTurnResult } from "../../src/harness/fake/index.js";
+import { outcome, simpleTask } from "./e2e-helpers.js";
+import { pmSetup, pmWriteTaskText } from "./pm-reconciliation-helpers.js";
+
+const PLAN = [
+  "# Plan",
+  "",
+  "## Design",
+  "",
+  "The chosen design is extraction, not paraphrase.",
+  "",
+  "## M1 — work",
+  "",
+  "Preamble line.",
+  "",
+  "- alpha — do alpha.",
+  "",
+  "## Next",
+  "",
+  "Other text.",
+].join("\n");
+
+const DESIGN_TEXT =
+  "## Design\n\nThe chosen design is extraction, not paraphrase.";
+
+function designTask(selector: string, body = "Why: alpha."): string {
+  return simpleTask("alpha", "alpha.txt", { body }).replace(
+    "source: plan",
+    `design: ["${selector}"]\nsource: plan`,
+  );
+}
+
+describe("design selectors", () => {
+  it("extracts a heading's section verbatim and stops at the next heading", () => {
+    expect(
+      resolveDesign({ slug: "alpha", design: ["Design"] }, PLAN, "plan.md"),
+    ).toEqual({ ok: true, text: DESIGN_TEXT });
+  });
+
+  it("takes an optional line range relative to the heading line", () => {
+    expect(
+      resolveDesign(
+        { slug: "alpha", design: ["Design#L3-L3"] },
+        PLAN,
+        "plan.md",
+      ),
+    ).toEqual({
+      ok: true,
+      text: "The chosen design is extraction, not paraphrase.",
+    });
+    expect(
+      resolveDesign(
+        { slug: "alpha", design: ["M1 — work#L1-L5"] },
+        PLAN,
+        "plan.md",
+      ),
+    ).toEqual({
+      ok: true,
+      text: "## M1 — work\n\nPreamble line.\n\n- alpha — do alpha.",
+    });
+  });
+
+  it("joins several selectors in order", () => {
+    expect(
+      resolveDesign(
+        { slug: "alpha", design: ["Design#L1-L1", "Design#L3-L3"] },
+        PLAN,
+        "plan.md",
+      ),
+    ).toEqual({
+      ok: true,
+      text: "## Design\n\nThe chosen design is extraction, not paraphrase.",
+    });
+  });
+
+  it("rejects a missing heading, a bad range and a selector outside its section", () => {
+    expect(
+      resolveDesign({ slug: "alpha", design: ["Ghost"] }, PLAN, "plan.md"),
+    ).toEqual({
+      ok: false,
+      findings: [
+        'task "alpha" design selector "Ghost" names no heading in plan.md',
+      ],
+    });
+    expect(
+      resolveDesign(
+        { slug: "alpha", design: ["Design#L4-L2"] },
+        PLAN,
+        "plan.md",
+      ),
+    ).toEqual({
+      ok: false,
+      findings: [
+        'task "alpha" design selector "Design#L4-L2" is invalid: the line range ends before it starts',
+      ],
+    });
+    expect(
+      resolveDesign(
+        { slug: "alpha", design: ["Design#L3-L9"] },
+        PLAN,
+        "plan.md",
+      ),
+    ).toEqual({
+      ok: false,
+      findings: [
+        `task "alpha" design selector "Design#L3-L9" line range is outside plan.md's "Design" section (L1-L4)`,
+      ],
+    });
+  });
+
+  it("fails every selector when the plan file is missing", () => {
+    expect(
+      resolveDesign({ slug: "alpha", design: ["Design"] }, null, "plan.md"),
+    ).toEqual({
+      ok: false,
+      findings: [
+        'task "alpha" design selector "Design" cannot resolve: plan.md is missing',
+      ],
+    });
+  });
+
+  it("keeps the PM note and replaces rather than appends its own section", () => {
+    const note = "Why: alpha.\nDone when: alpha.txt exists.";
+    const once = carryDesign(note, DESIGN_TEXT);
+    expect(once).toBe(`${note}\n\n${DESIGN_HEADING}\n\n${DESIGN_TEXT}`);
+    expect(carryDesign(once, DESIGN_TEXT)).toBe(once);
+    expect(carryDesign(once, "## Design\n\nNew text.")).toBe(
+      `${note}\n\n${DESIGN_HEADING}\n\n## Design\n\nNew text.`,
+    );
+  });
+
+  it("replaces only the body and keeps the frontmatter bytes", () => {
+    const text = designTask("Design");
+    const rewritten = replaceTaskBody(text, "A new brief.");
+    expect(rewritten).toContain('design: ["Design"]');
+    expect(rewritten.endsWith("---\n\nA new brief.\n")).toBe(true);
+  });
+
+  it("round-trips selectors through parse and render", () => {
+    const parsed = parseTaskFile(designTask("Design"), "alpha");
+    expect(parsed.design).toEqual(["Design"]);
+    expect(parseTaskFile(renderTaskFile(parsed), "alpha").design).toEqual([
+      "Design",
+    ]);
+  });
+});
+
+describe("PM derive carries selected design text", () => {
+  it("writes the selected plan text verbatim under the fixed heading", async () => {
+    const { root, runtime, fake, planPath } = await pmSetup();
+    fs.writeFileSync(
+      planPath,
+      `# Plan\n\n${DESIGN_TEXT}\n\n## alpha\nCreate alpha.txt.\n`,
+      "utf8",
+    );
+    fake.script((req, ctx) => {
+      expect(req.prompt).toContain(
+        "`design` — selectors naming the plan text this task carries verbatim",
+      );
+      expect(req.prompt).toContain("Never paraphrase the design.");
+      expect(req.prompt).toContain("the named approach and its exit");
+      pmWriteTaskText(runtime, designTask("Design", "Why: alpha.\n"));
+      ctx.writeOutcome(outcome({ summary: "derived alpha" }));
+      return fakeTurnResult(req);
+    });
+
+    const result = await runPm(runtime, {
+      iteration: 1,
+      state: derive([], []),
+      cwd: root,
+    });
+
+    expect(result.status).toBe("done");
+    const task = await runtime.store.readTask("alpha");
+    expect(task?.body).toContain("Why: alpha.");
+    expect(task?.body).toContain(DESIGN_TEXT);
+    expect(task?.body.indexOf("Why: alpha.")).toBeLessThan(
+      task!.body.indexOf(DESIGN_HEADING),
+    );
+  });
+
+  it("fails the rung on a missing heading and repairs on the next turn", async () => {
+    const { root, runtime, fake, planPath } = await pmSetup();
+    fs.writeFileSync(
+      planPath,
+      `# Plan\n\n${DESIGN_TEXT}\n\n## alpha\nCreate alpha.txt.\n`,
+      "utf8",
+    );
+    fake.script((req, ctx) => {
+      pmWriteTaskText(runtime, designTask("Missing"));
+      ctx.writeOutcome(outcome({ summary: "derived alpha" }));
+      return fakeTurnResult(req);
+    });
+    fake.script((req, ctx) => {
+      expect(req.prompt).toContain(
+        'task "alpha" design selector "Missing" names no heading in plan.md',
+      );
+      pmWriteTaskText(runtime, designTask("Design", "Why: alpha.\n"));
+      ctx.writeOutcome(outcome({ summary: "repaired the selector" }));
+      return fakeTurnResult(req);
+    });
+
+    const result = await runPm(runtime, {
+      iteration: 1,
+      state: derive([], []),
+      cwd: root,
+    });
+
+    expect(result.status).toBe("done");
+    expect(fake.calls).toHaveLength(2);
+    const task = await runtime.store.readTask("alpha");
+    expect(task?.design).toEqual(["Design"]);
+    expect(task?.body).toContain(DESIGN_TEXT);
+  });
+});

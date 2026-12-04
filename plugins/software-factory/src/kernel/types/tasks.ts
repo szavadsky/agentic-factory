@@ -71,6 +71,11 @@ export interface TaskFile {
   /** Plan heading this task derives from. */
   source: string;
   /**
+   * Selectors naming plan headings whose text the kernel extracts verbatim into
+   * the body.
+   */
+  design?: string[];
+  /**
    * Environment facts this task's implementer turns render: infra facts, known
    * flakes and workarounds. Per task; absent or empty renders nothing.
    */

@@ -12,7 +12,6 @@ What differs from [INTENT.md](INTENT.md) in the factory's prompts, flows, docs, 
 
 | Slug | State | Gap |
 |---|---|---|
-| [[ArchPlanDeliveryAndMaintenance]] | partial | The plan standard now carries a design part and `review-architect.md` reviews it. `pm.md` still derives edges from the done-when instead of carrying design text. No design selectors in the task file, no kernel extraction, no PM validation step ([[PlanToTaskReconciliation]]). |
 | [[ArchTraceableDelivery]] | partial | Delivery status exists (`src/kernel/delivery-status.ts`: line grammar, coverage and staleness check, per-epic `epics/<epic>/delivery-status.md` with pointer rows, `done` gate, dashboard feed); `intentStatus` is gone. Nothing converts the status when the goal is done. |
 | [[NotwithstandingModelCostOptimization]] | conformant | The architect and the status review run on the architect alias. The pack preparer and the assessor judge relevance only. One overreach: 2.1. |
 | [[ConfigurableArchitectFlow]] | built | `architecture.flows` per launch reason; extra steps by config. |
@@ -32,7 +31,6 @@ What differs from [INTENT.md](INTENT.md) in the factory's prompts, flows, docs, 
 ## 4. Schemas and interfaces
 
 - **Delivery status**: nothing converts it when the goal is done (§1).
-- **Plan design part**: markdown with no grammar, by design. The task file has no field for design selectors, and nothing extracts or validates them (§1, ArchPlanDeliveryAndMaintenance).
 
 ## 5. Config
 

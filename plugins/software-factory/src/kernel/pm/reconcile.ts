@@ -8,6 +8,7 @@ import type { PlanFile } from "../plan-file.js";
 import { planCancellations } from "../plan-file.js";
 import { appendCancel, scriptMeta } from "../record.js";
 import { relatedIntentFindings } from "../task-intent-slugs.js";
+import { designTaskFiles } from "./design.js";
 import {
   parseTaskFile,
   TaskFileError,
@@ -175,6 +176,7 @@ async function reconcile(
   findings.push(
     ...(await deletedTaskFindings(runtime, opts.state, taskSnapshot, texts)),
   );
+  findings.push(...(await designTaskFiles(runtime, opts.state, taskSnapshot)));
   if (findings.length > 0) {
     await runtime.store.appendRecord(
       scriptMeta(opts.iteration, "pm-reconcile", { round: opts.round }),

@@ -16,32 +16,33 @@ On a derive turn (`steers`, `stalls`, `plan_checks` and `concerns` all `none`), 
 
 ## Derive
 
-For each task the plans yield, write one file in the tasks directory. A bullet belongs to the plan that carries it.
+Write one file per task the plan yields; a bullet belongs to its plan.
 
 {% include 'task-scope' %}
 
 {% include 'task-size' %}
 
-The bullet gives what, why and the done-when; you formalize the rest from it and the repo:
+The bullet gives what, why and done-when; formalize the rest from it and the repo:
 
-- Edges — the non-obvious cases the done-when implies: inputs, failure paths, boundaries. Never a new requirement.
-- Order — `deps`: the tasks the bullet names as interfaces or predecessors, in their landing order; never the bullet's position.
+- Edges — the non-obvious cases design and done-when imply: inputs, failure paths, boundaries. Never a new requirement.
+- Order — `deps`: the tasks the bullet names as interfaces or predecessors; never the bullet's position.
 
 {% include 'bullet-delete-cancels' %} On a derive turn, retire a task only through the plan's `cancelled: <slug> — reason` line, which records the cancellation and spends the slug. Replace or split an open task with that line plus the new bullets.
 
 {% include 'task-frontmatter' %}
 
-- `slug` — keep the architect's slug; assign a short kebab-case one only when the bullet has none. Immutable, never reused, safe as a branch and file name, unique across the goal including dropped tasks.
+- `slug` — keep the architect's slug, or assign a short kebab-case one when it has none. Immutable, never reused, safe as a branch and file name, unique across the goal including dropped tasks.
 - `flow` — the flow named on the bullet, or the marked default when the bullet names none.
 - `deps` — slugs that must merge first, per the order above.
-- `relatedIntentSlugs` — the slugs in the bullet's `reqs: [[Slug]]…`, copied without brackets; `[]` when the bullet has none. Never add a slug the bullet does not name; a slug that is not a deliverable `[[Slug]]` of the goal intent is rejected.
-- `epic` — the epic that owns the task, when you derive it from an epic plan; the slug must start with `<epic>.`. Omit it for a goal-level bullet.
+- `relatedIntentSlugs` — the bullet's `reqs` slugs without brackets; `[]` if none. Never add a slug it does not name; a non-deliverable `[[Slug]]` of the goal intent is rejected.
+- `epic` — the epic that owns the task when you derive it from an epic plan; the slug starts with `<epic>.`. Omit it for a goal-level bullet.
 - `tier` — `default` unless the plan names one of the configured tiers.
-- `base` — the parked task this continues, only when the plan names one.
+- `base` — the parked task this continues, when the plan names one.
+- `design` — selectors naming the plan text this task carries verbatim; the kernel extracts it; a selector resolving to nothing fails validation. Never paraphrase the design.
 
 Position carries no meaning; `deps` does.
 
-Body: the brief — why, done-when, the interface its dependents rely on, the edges and the order you formalized, the named approach and its exit, what is unknown and whether this is a spike, any authorized temporary debt and its named remover. No new requirements, no file-by-file steps, no code.
+Body: the brief — why, done-when, the interface dependents rely on or the named approach and its exit, the edges and order you formalized, what is unknown and whether it is a spike, any authorized temporary debt and its named remover. `design` carries the design; never restate it. No new requirements, no file-by-file steps, no code.
 {% endif %}
 
 {% if pm_mode == "steer" %}

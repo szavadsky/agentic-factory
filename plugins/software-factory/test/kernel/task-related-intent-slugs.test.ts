@@ -273,7 +273,7 @@ describe("related intent slugs in the prompts", () => {
     expect(plan).toContain("foundational or exploratory");
     const pm = builtin.render("pm", PM_VARS);
     expect(pm).toContain(
-      "`relatedIntentSlugs` — the slugs in the bullet's `reqs:",
+      "`relatedIntentSlugs` — the bullet's `reqs` slugs without brackets",
     );
   });
 });

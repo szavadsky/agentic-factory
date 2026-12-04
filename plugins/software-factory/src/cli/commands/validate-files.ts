@@ -22,6 +22,7 @@ import { infraSchema } from "../../kernel/infra.js";
 import { outcomeRecordDir } from "../../kernel/store/folder-records.js";
 import { holdFileSchema } from "../../kernel/mailbox.js";
 import { parseOutcome } from "../../kernel/outcome.js";
+import { designFileFindings } from "../../kernel/task-design.js";
 import {
   parseTaskFile,
   validateTaskFlows,
@@ -168,6 +169,9 @@ export async function taskDirFindings(
     for (const finding of validateTaskFlows(tasks, flows)) {
       findings.push(`${dir}: ${finding}`);
     }
+  }
+  for (const finding of await designFileFindings(tasks, dir)) {
+    findings.push(`${dir}: ${finding}`);
   }
   return { findings, checked };
 }

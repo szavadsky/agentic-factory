@@ -12,7 +12,7 @@ export function doneWhen(body: string): string {
 /**
  * Material hash: frozen-task comparisons must ignore cosmetic edits but catch
  * a changed dependency set, epic, type, flow, tier, revision, kind, slug,
- * advisory flag or done-when.
+ * advisory flag, design selectors or done-when.
  */
 export function materialHash(task: TaskFile): string {
   const canonical = JSON.stringify([
@@ -26,6 +26,7 @@ export function materialHash(task: TaskFile): string {
     task.tier ?? "",
     task.revision,
     task.base ?? "",
+    task.design ?? [],
     task.advisory === true,
     doneWhen(task.body),
   ]);

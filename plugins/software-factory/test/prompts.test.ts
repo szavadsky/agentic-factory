@@ -307,7 +307,7 @@ function promptsSchemaSkeletonsPart3() {
 function promptsSchemaSkeletonsPart4() {
   it("renders the fields a prompt author writes", () => {
     expect(skeletonKeys(taskFrontmatterVar())).toEqual(
-      "slug title type deps relatedIntentSlugs epic tier revision base source envNotes repairTurns turnMinutes advisory fixes".split(
+      "slug title type deps relatedIntentSlugs epic tier revision base source design envNotes repairTurns turnMinutes advisory fixes".split(
         " ",
       ),
     );
