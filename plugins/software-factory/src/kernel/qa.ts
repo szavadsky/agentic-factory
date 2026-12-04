@@ -77,7 +77,11 @@ function numberedFindings(summary: string): string[] {
 function reviewerFindings(records: readonly StepRecord[]): FindingEvidence[] {
   return records.flatMap((rec) => {
     if (rec.step !== "review" && rec.alias !== "reviewer") return [];
-    return numberedFindings(rec.outcome?.summary ?? "").map((text) => ({
+    const texts = [
+      ...numberedFindings(rec.outcome?.summary ?? ""),
+      ...(rec.outcome?.findings ?? []),
+    ];
+    return texts.map((text) => ({
       task: rec.slug ?? "",
       seq: rec.seq,
       text: normalizeFinding(text),

@@ -41,6 +41,8 @@ const PROMPT_OUTCOME_FIELDS: Record<string, string[]> = {
   "plan-checker": ["planCheck"],
   codereview: ["planReview"],
   "review-architect": ["planReview"],
+  reviewer: ["findings"],
+  adjudicator: ["findings"],
 };
 
 /** Sample prose per schema leaf; the path includes `[]` for an array's items. */
@@ -83,6 +85,7 @@ const SAMPLE_TEXT: Readonly<Record<string, string>> = {
     "one generator keeps every prompt's example valid against the same schema",
   "tradeoffs[]": "extra prompt tokens for a fuller example",
   "qa.findings[]": "the done-when needs a failing case in test/prompts.test.ts",
+  "findings[]": "the done-when needs a failing case in test/prompts.test.ts",
 };
 
 /** Enum leaves whose first value is not the illustrative one. */

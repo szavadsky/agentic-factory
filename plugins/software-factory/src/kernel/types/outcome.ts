@@ -366,6 +366,12 @@ export const outcomeRoleFields = {
     .enum(["approve", "changes", "reject"])
     .optional()
     .describe("review steps only"),
+  findings: z
+    .array(z.string().trim().min(1))
+    .optional()
+    .describe(
+      "review steps only: structured findings, one per entry, in the author's reply order",
+    ),
   decision: z
     .enum(["continue", "done", "blocked"])
     .optional()

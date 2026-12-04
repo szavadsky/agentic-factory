@@ -3,6 +3,7 @@ import { revisionStart } from "./revision-start.js";
 import type {
   FlowDefinition,
   FlowStep,
+  Outcome,
   StepLaunches,
   StepRecord,
 } from "./types.js";
@@ -22,6 +23,72 @@ export function isAcceptanceStep(step: FlowStep | undefined): boolean {
 /** A review adjudicator: a verdict-only turn that re-judges a review's findings. */
 export function isAdjudicatorStep(step: FlowStep | undefined): boolean {
   return step?.adjudicate !== undefined;
+}
+
+/** A validate-review adjudicator: N reviews merge here, with an explicit author-iteration reaction. */
+export function isValidateAdjudicator(step: FlowStep | undefined): boolean {
+  return step?.adjudicate !== undefined && step?.iterateAuthor !== undefined;
+}
+
+/** True when the outcome reports structured review findings. */
+export function hasReviewFindings(outcome: Outcome | undefined): boolean {
+  const findings = outcome?.findings;
+  return Array.isArray(findings) && findings.some((f) => f.trim().length > 0);
+}
+
+/**
+ * Consecutive review indices immediately before the adjudicator at `adjudicatorIdx`.
+ * Empty when the step there is not an adjudicator or no review directly precedes it.
+ */
+export function validateRunBefore(
+  steps: readonly FlowStep[],
+  adjudicatorIdx: number,
+): number[] {
+  if (steps[adjudicatorIdx]?.adjudicate === undefined) return [];
+  const run: number[] = [];
+  for (
+    let i = adjudicatorIdx - 1;
+    i >= 0 && steps[i]?.review === true;
+    i -= 1
+  ) {
+    run.unshift(i);
+  }
+  return run;
+}
+
+/** The validate run containing `reviewIdx`, or empty when it is not a validate review. */
+export function validateRunForReview(
+  steps: readonly FlowStep[],
+  reviewIdx: number,
+): { run: number[]; adjudicator: number } | null {
+  if (steps[reviewIdx]?.review !== true) return null;
+  let end = reviewIdx;
+  while (steps[end + 1]?.review === true) end += 1;
+  const adjudicator = end + 1;
+  if (!isValidateAdjudicator(steps[adjudicator])) return null;
+  return { run: validateRunBefore(steps, adjudicator), adjudicator };
+}
+
+/** True when the step id is a review in a validate run. */
+export function isValidateReviewStep(
+  steps: readonly FlowStep[],
+  stepId: string,
+): boolean {
+  const idx = steps.findIndex((s) => s.id === stepId);
+  return idx >= 0 && validateRunForReview(steps, idx) !== null;
+}
+
+/**
+ * The author step a validate adjudication charges: the flow's first
+ * implementer (author) step, else the first agent step. Reviews never own it.
+ */
+export function validateAuthorStep(
+  steps: readonly FlowStep[],
+): FlowStep | undefined {
+  const author = steps.find(
+    (s) => s.review !== true && s.qa !== true && s.adjudicate === undefined,
+  );
+  return author ?? steps[0];
 }
 
 /**

@@ -288,14 +288,14 @@ export const PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
     file: "adjudicator.md",
     prompt: "adjudicator",
     intro:
-      "The review-adjudication prompt: a step after a review re-judges that review's `changes` findings and may discard them. Its outcome is the review the implementer sees, so an omitted finding never travels.",
+      "The review-adjudication prompt: a step after one or more reviews re-judges their findings and may discard them. Its outcome is the review the implementer sees, so an omitted finding never travels.",
     variables: {
       task_path: "path to the task file the diff is judged against",
       base_hash: "commit hash before this task's first turn",
       head_hash: "commit hash after the latest turn",
       round: "1-based review round whose findings are adjudicated",
       findings:
-        "the reviewed review's summary, concerns and forward lines; the only findings judged",
+        "every review outcome of this round (summary, findings, concerns, forward lines); the only findings judged",
       base_gates: "the base tree's recorded gate result",
       worktree: "path to the task worktree holding the reviewed tree",
       worktrees:

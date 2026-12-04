@@ -38,6 +38,22 @@ flows:
       #   prompt: adjudicator
       #   alias: reviewer
       #   adjudicate: last
+      # Validate-review mode: N reviews plus one adjudicator that merges them.
+      # The kernel skips the adjudicator when no review reports `findings`;
+      # otherwise it keeps, merges or discards them and the kernel acts only
+      # on its outcome. `iterateAuthor: true` sends surviving findings back
+      # for one author iteration against the author's bound; `false` proceeds.
+      # - id: review2
+      #   prompt: reviewer
+      #   alias: reviewer
+      #   review: true
+      #   changeRequests: 2
+      #   deliverable: verdict
+      # - id: adjudicate
+      #   prompt: adjudicator
+      #   alias: reviewer
+      #   adjudicate: all
+      #   iterateAuthor: true
 
       # Runs only after a merge-step conflict: one turn merges the head into
       # the task branch and resolves it, then checks and re-merges. It is not

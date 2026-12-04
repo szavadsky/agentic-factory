@@ -131,6 +131,8 @@ export const flowStepSchema = z
     qa: z.boolean().default(false),
     /** Review adjudication: `all` cycles or only the last change-bearing one. */
     adjudicate: z.enum(["last", "all"]).optional(),
+    /** Validate-review reaction: re-run the author after adjudication. */
+    iterateAuthor: z.boolean().optional(),
     /** Review, QA and checks steps: change requests honored before the last call. */
     changeRequests: z.number().int().nonnegative().optional(),
     /** Aliases later attempts run on after failure-kind launches, in order. */
@@ -185,6 +187,14 @@ export const flowStepSchema = z
       message:
         "an adjudicate step takes no changeRequests: the review it follows owns the bound",
       path: ["changeRequests"],
+    },
+  )
+  .refine(
+    (step) => step.iterateAuthor === undefined || step.adjudicate !== undefined,
+    {
+      message:
+        "iterateAuthor needs an adjudicate step: it is the validate-review reaction",
+      path: ["iterateAuthor"],
     },
   );
 

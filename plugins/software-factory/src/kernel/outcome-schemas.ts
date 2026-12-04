@@ -28,19 +28,21 @@ export const implementOutcomeSchema = baseOutcomeSchema
   })
   .strict();
 
-/** Strict reviewer outcome: base + verdict, standalone upscope, and change summary. */
+/** Strict reviewer outcome: base + verdict, findings, standalone upscope, and change summary. */
 export const reviewOutcomeSchema = baseOutcomeSchema
   .extend({
     verdict: outcomeRoleFields.verdict,
+    findings: outcomeRoleFields.findings,
     upscope: outcomeRoleFields.upscope,
     changeSummary: outcomeRoleFields.changeSummary,
   })
   .strict();
 
-/** Strict adjudicator outcome: base + verdict, standalone upscope, and change summary. */
+/** Strict adjudicator outcome: base + verdict, merged findings, standalone upscope, and change summary. */
 export const adjudicationOutcomeSchema = baseOutcomeSchema
   .extend({
     verdict: outcomeRoleFields.verdict,
+    findings: outcomeRoleFields.findings,
     upscope: outcomeRoleFields.upscope,
     changeSummary: outcomeRoleFields.changeSummary,
   })

@@ -231,6 +231,11 @@ export interface FlowStep extends RepairSpec {
    */
   adjudicate?: "last" | "all";
   /**
+   * Validate-review reaction: true starts author iteration on surviving
+   * findings, false proceeds. Absent is legacy single-review adjudication.
+   */
+  iterateAuthor?: boolean;
+  /**
    * Review, QA and checks steps: how many change requests this step may issue
    * before its call is the last one. Absent means the default (two).
    */
