@@ -11,9 +11,12 @@ import type { KernelRuntime, State, TaskFile } from "../types.js";
 
 /**
  * The design selectors of every live task: a selector that resolves to nothing
- * is a finding the PM repair turn fixes. A task this turn wrote or created
- * gets the selected plan text written into its body under the fixed heading;
- * untouched tasks are only validated, never rewritten.
+ * is a finding the PM repair turn fixes. Every open task's body is re-carried
+ * from the current plan text, so a plan edit under an unchanged heading
+ * refreshes even tasks this turn did not touch; a body that already matches is
+ * left alone. A refresh of a file the turn did not touch is the kernel's own
+ * write, so the snapshot takes the written bytes and later diffs judge the
+ * turn only on its own edits.
  */
 export async function designTaskFiles(
   runtime: KernelRuntime,
@@ -47,10 +50,12 @@ export async function designTaskFiles(
       findings.push(...resolved.findings);
       continue;
     }
-    if (taskSnapshot.get(slug) === text) continue;
+    const touched = taskSnapshot.get(slug) !== text;
     const body = carryDesign(task.body, resolved.text);
     if (body === task.body) continue;
-    await runtime.store.tasks.writeText(slug, replaceTaskBody(text, body));
+    const next = replaceTaskBody(text, body);
+    await runtime.store.tasks.writeText(slug, next);
+    if (!touched) taskSnapshot.set(slug, next);
   }
   return findings;
 }

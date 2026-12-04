@@ -34,8 +34,13 @@ const PLAN = [
 const DESIGN_TEXT =
   "## Design\n\nThe chosen design is extraction, not paraphrase.";
 
-function designTask(selector: string, body = "Why: alpha."): string {
-  return simpleTask("alpha", "alpha.txt", { body }).replace(
+function designTask(
+  selector: string,
+  body = "Why: alpha.",
+  slug = "alpha",
+  file = "alpha.txt",
+): string {
+  return simpleTask(slug, file, { body }).replace(
     "source: plan",
     `design: ["${selector}"]\nsource: plan`,
   );
@@ -222,5 +227,47 @@ describe("PM derive carries selected design text", () => {
     const task = await runtime.store.readTask("alpha");
     expect(task?.design).toEqual(["Design"]);
     expect(task?.body).toContain(DESIGN_TEXT);
+  });
+
+  it("refreshes an untouched open task after a plan edit under an unchanged heading", async () => {
+    const { root, runtime, fake, planPath } = await pmSetup();
+    const plan = (design: string) =>
+      `# Plan\n\n## Design\n\n${design}\n\n## Stable\n\nUnchanged text.\n\n## alpha\nCreate alpha.txt.\n\n## beta\nCreate beta.txt.\n`;
+    fs.writeFileSync(planPath, plan("The original design."), "utf8");
+    fake.script((req, ctx) => {
+      pmWriteTaskText(runtime, designTask("Design", "Why: alpha.\n"));
+      pmWriteTaskText(
+        runtime,
+        designTask("Stable", "Why: beta.\n", "beta", "beta.txt"),
+      );
+      ctx.writeOutcome(outcome({ summary: "derived alpha and beta" }));
+      return fakeTurnResult(req);
+    });
+    const first = await runPm(runtime, {
+      iteration: 1,
+      state: derive([], []),
+      cwd: root,
+    });
+    expect(first.status).toBe("done");
+
+    // The architect revises the design under the unchanged heading; the turn
+    // below touches no task file.
+    fs.writeFileSync(planPath, plan("The revised design."), "utf8");
+    const betaBefore = (await runtime.store.tasks.texts()).get("beta");
+    expect(betaBefore).toContain("Unchanged text.");
+    fake.script((req, ctx) => {
+      ctx.writeOutcome(outcome({ summary: "nothing to derive" }));
+      return fakeTurnResult(req);
+    });
+    const second = await runPm(runtime, {
+      iteration: 1,
+      state: derive(await runtime.store.listTasks(), []),
+      cwd: root,
+    });
+    expect(second.status).toBe("done");
+    const alpha = await runtime.store.readTask("alpha");
+    expect(alpha?.body).toContain("The revised design.");
+    expect(alpha?.body).not.toContain("The original design.");
+    expect((await runtime.store.tasks.texts()).get("beta")).toBe(betaBefore);
   });
 });

@@ -8,7 +8,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { isENOENT } from "../core/fs.js";
+import { terminalFactFromRecords } from "./derive-task-facts.js";
 import { type PlanFile, resolvePlan } from "./plan-file.js";
+import { STATUS_REL_PATH } from "./status.js";
+import { createFolderStore } from "./store.js";
 import type { TaskFile } from "./types.js";
 
 /** Where the kernel writes the extracted plan text in a task body. */
@@ -172,19 +175,98 @@ export function replaceTaskBody(text: string, body: string): string {
 }
 
 /**
- * `factory validate`'s design check: every parsed task's selectors against the
- * plan beside its tasks directory. Findings carry the task slug; the caller
- * prefixes the directory.
+ * The slugs the goal's status snapshot already settled as merged, finished
+ * or cancelled. The snapshot sits beside the tasks directory in every
+ * layout, including the split one where records live outside the goal tree.
+ * A missing or torn snapshot settles nothing: the check reports what the
+ * tasks resolve to, never a crash on a file it does not own.
+ */
+async function statusTerminalSlugs(goalDir: string): Promise<Set<string>> {
+  const settled = new Set<string>();
+  let text: string;
+  try {
+    text = await fs.promises.readFile(
+      path.join(goalDir, STATUS_REL_PATH),
+      "utf8",
+    );
+  } catch (err) {
+    if (isENOENT(err)) return settled;
+    throw err;
+  }
+  let snapshot: unknown;
+  try {
+    snapshot = JSON.parse(text);
+  } catch {
+    return settled;
+  }
+  if (typeof snapshot !== "object" || snapshot === null) return settled;
+  const groups: unknown = (snapshot as { tasks?: unknown }).tasks;
+  if (typeof groups !== "object" || groups === null) return settled;
+  for (const key of ["merged", "finished", "cancelled"]) {
+    const rows: unknown = (groups as Record<string, unknown>)[key];
+    if (!Array.isArray(rows)) continue;
+    for (const row of rows) {
+      if (typeof row !== "object" || row === null) continue;
+      const slug: unknown = (row as { slug?: unknown }).slug;
+      if (typeof slug === "string") settled.add(slug);
+    }
+  }
+  return settled;
+}
+
+/**
+ * The design-carrying slugs already settled as merged, finished or
+ * cancelled. Terminal state comes from the status snapshot beside the tasks
+ * directory, which every layout carries, plus co-located records where a
+ * goal checkout keeps history beside its tasks.
+ */
+async function terminalDesignSlugs(
+  goalDir: string,
+  tasks: readonly TaskFile[],
+): Promise<Set<string>> {
+  const settled = new Set<string>();
+  const designed = tasks.filter((task) => task.design?.length);
+  if (designed.length === 0) return settled;
+  const slugs = new Set(designed.map((task) => task.slug));
+  for (const slug of await statusTerminalSlugs(goalDir)) {
+    if (slugs.has(slug)) settled.add(slug);
+  }
+  const records = await createFolderStore(goalDir, undefined, {}).listRecords();
+  if (records.length === 0) return settled;
+  for (const task of designed) {
+    const fact = terminalFactFromRecords(records, task.slug, task.kind);
+    if (
+      fact?.status === "merged" ||
+      fact?.status === "finished" ||
+      fact?.status === "cancelled"
+    ) {
+      settled.add(task.slug);
+    }
+  }
+  return settled;
+}
+
+/**
+ * `factory validate`'s design check: every open task's selectors against the
+ * plan beside its tasks directory. Merged, finished and cancelled tasks are
+ * skipped, as the PM's own pass skips them: the PM may not edit them, so a
+ * heading renamed after they settled is not their finding. Terminal state
+ * comes from the status snapshot beside the tasks directory, plus
+ * co-located records where a checkout keeps them; without either every
+ * selector resolves. Findings carry the task slug; the caller prefixes the
+ * directory.
  */
 export async function designFileFindings(
   tasks: readonly TaskFile[],
   tasksDir: string,
 ): Promise<string[]> {
   const goalDir = path.dirname(tasksDir);
+  const terminal = await terminalDesignSlugs(goalDir, tasks);
   const plans = new Map<string, string | null>();
   const findings: string[] = [];
   for (const task of tasks) {
     if (!task.design?.length) continue;
+    if (terminal.has(task.slug)) continue;
     const plan = designPlanFor(goalDir, task);
     let planText = plans.get(plan.rel);
     if (planText === undefined) {
