@@ -358,6 +358,7 @@
         "test/kernel/plan-check-checker-every.test.ts",
         "test/kernel/plan-check-checker.test.ts",
         "test/kernel/plan-check-concerns.test.ts",
+        "test/kernel/plan-check-forced.test.ts",
         "test/kernel/plan-check-slug-canonical.test.ts",
         "test/kernel/plan-check.test.ts",
         "test/kernel/plan-diff-pm.test.ts",

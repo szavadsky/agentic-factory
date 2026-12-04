@@ -45,7 +45,7 @@ export const ROLE_BYTE_BUDGETS: Readonly<Record<string, number>> = {
   infra: 6700,
   intent: 4900,
   "pack-preparer": 5200,
-  "plan-checker": 7503,
+  "plan-checker": 7152,
   pm: 15770,
   qa: 10318,
   "review-architect": 13014,
