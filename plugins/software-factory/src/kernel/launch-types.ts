@@ -4,7 +4,7 @@
  * share these types; `launch.ts` re-exports them as the public face.
  */
 import type { Os } from "../core/os/types.js";
-import type { SandboxCommand } from "../core/sandbox.js";
+import type { SandboxCommand } from "../core/os/index.js";
 import type { CacheTtl, Harness, ModelRef } from "../harness/types.js";
 import type { PriceSource } from "./openrouter.js";
 import type { ModelCatalog } from "./preflight.js";

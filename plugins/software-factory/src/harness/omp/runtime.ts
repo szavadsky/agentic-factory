@@ -3,11 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { runProcess } from "../../core/proc.js";
-import {
-  ensureSandboxDirs,
-  type SandboxCommand,
-  turnSandbox,
-} from "../../core/sandbox.js";
+import { hostOs, type SandboxCommand } from "../../core/os/index.js";
 import { installLspConfig } from "./lsp.js";
 import type { ModelRef } from "../types.js";
 import { writeOmpOverlay } from "./overlay.js";
@@ -59,8 +55,10 @@ export class OmpRuntime {
     records?: { root: string; grant: boolean },
   ): SandboxCommand | undefined {
     if (!this.sandbox) return undefined;
-    const stateDirs = ensureSandboxDirs([path.join(os.homedir(), ".omp")]);
-    return turnSandbox(this.sandbox, {
+    const stateDirs = hostOs().ensureSandboxDirs([
+      path.join(os.homedir(), ".omp"),
+    ]);
+    return hostOs().turnSandbox(this.sandbox, {
       cwd,
       outcomeDir,
       sessionDir: this.sessionDir,

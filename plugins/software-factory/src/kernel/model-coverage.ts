@@ -4,7 +4,7 @@
  */
 
 import { loadPriceTable, readCachedPriceTable } from "./openrouter.js";
-import { matchPrice, type PriceTable } from "./pricing.js";
+import { aliasEffortLevels, matchPrice, type PriceTable } from "./pricing.js";
 import type {
   ModelCoverage,
   ModelCoverageOptions,
@@ -18,7 +18,11 @@ export function unpricedModelFindings(
 ): string[] {
   const findings: string[] = [];
   const check = (key: string, model: string): void => {
-    if (matchPrice(table, model, run.priceIds) !== undefined) return;
+    if (
+      matchPrice(table, model, run.priceIds, aliasEffortLevels(run)) !==
+      undefined
+    )
+      return;
     findings.push(
       `${key}: model "${model}" has no price table entry; use a priced id or map it in priceIds`,
     );

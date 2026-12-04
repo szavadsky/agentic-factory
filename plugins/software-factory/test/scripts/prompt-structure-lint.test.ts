@@ -212,6 +212,87 @@ describe("architect and subarchitect shared body", () => {
   });
 });
 
+describe("domain-neutral base prompt", () => {
+  it("flags a software term outside the software fragment", () => {
+    const found = problems({
+      architect:
+        "{% include 'architect-bounds' %}{% include 'architect-body' %}",
+      subarchitect:
+        "{% include 'architect-bounds' %}{% include 'architect-body' %}",
+      "architect-bounds": "## Bounds\n",
+      "architect-body": "## Turn order\n- Check test runtimes in the pack.\n",
+    });
+    expect(found).toContain(
+      'prompt structure: architect carries software term "test runtime" in architect-body.md, outside the software fragment',
+    );
+    expect(found).toContain(
+      'prompt structure: subarchitect carries software term "test runtime" in architect-body.md, outside the software fragment',
+    );
+  });
+
+  it("allows software terms inside the software fragment", () => {
+    const found = problems({
+      architect:
+        "{% include 'architect-bounds' %}{% include 'architect-body' %}",
+      subarchitect:
+        "{% include 'architect-bounds' %}{% include 'architect-body' %}",
+      "architect-bounds": "## Bounds\n",
+      "architect-body":
+        "## Turn order\n{% if project_type != '' %}{%- assign project_type_fragment = 'architect-' | append: project_type %}{% include project_type_fragment %}{% endif %}\n",
+      "architect-software": "## Software\n- Clean code and CI/CD.\n",
+    });
+    expect(found).toEqual([]);
+  });
+
+  it("flags a synthetic architect-body that includes architect-software unconditionally", () => {
+    const found = problems({
+      architect:
+        "{% include 'architect-bounds' %}{% include 'architect-body' %}",
+      subarchitect:
+        "{% include 'architect-bounds' %}{% include 'architect-body' %}",
+      "architect-bounds": "## Bounds\n",
+      "architect-body": "## Turn order\n{% include 'architect-software' %}\n",
+      "architect-software": "## Software\n- Clean code and CI/CD.\n",
+    });
+    expect(found).toContain(
+      'prompt structure: architect renders software term "clean code" with empty project_type',
+    );
+    expect(found).toContain(
+      'prompt structure: architect renders software term "CI/CD" with empty project_type',
+    );
+    expect(found).toContain(
+      'prompt structure: subarchitect renders software term "clean code" with empty project_type',
+    );
+    expect(found).toContain(
+      'prompt structure: subarchitect renders software term "CI/CD" with empty project_type',
+    );
+  });
+
+  it("flags a standalone architect-body with an unconditional software include or missing guard", () => {
+    const unconditional = problems({
+      "architect-body": "## Turn order\n{% include 'architect-software' %}\n",
+      "architect-software": "## Software\n- Clean code and CI/CD.\n",
+    });
+    expect(unconditional).toContain(
+      'prompt structure: architect-body renders software term "clean code" with empty project_type',
+    );
+    expect(unconditional).toContain(
+      'prompt structure: architect-body renders software term "CI/CD" with empty project_type',
+    );
+
+    const unguardedDynamic = problems({
+      "architect-body":
+        "## Turn order\n{%- assign project_type_fragment = 'architect-' | append: project_type %}{% include project_type_fragment %}\n",
+      "architect-software": "## Software\n- Clean code.\n",
+    });
+    expect(unguardedDynamic).toEqual([
+      expect.stringContaining(
+        "prompt structure: architect-body failed to render with empty project_type:",
+      ),
+    ]);
+  });
+});
+
 describe("self-improve shared fragments", () => {
   const TURN_OK = "## Rules\n\n- Fine.\n\n## This turn\n\n- plan: `{{a}}`\n";
   const BIG = {

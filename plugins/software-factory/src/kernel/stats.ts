@@ -17,6 +17,7 @@ export function buildGoalStats(input: GoalStatsInput): GoalStats {
     input.roleByStep,
     input.prices,
     input.priceIds,
+    input.effortLevels,
     input.tasks,
   );
   return {
@@ -50,5 +51,6 @@ export async function collectGoalStats(
     roleByStep: { ...DEFAULT_ROLE_BY_STEP, ...rolesByStep(source.flows) },
     prices,
     priceIds: source.priceIds,
+    effortLevels: source.effortLevels,
   });
 }

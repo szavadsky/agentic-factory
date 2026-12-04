@@ -1,7 +1,8 @@
 /**
  * The run's named semaphores: the declarations merged from the three config
- * layers, the names one turn holds, and one registry per config bundle so a
- * gate and a live turn naming the same semaphore share its counts.
+ * layers plus one implicit max-1 semaphore per named subscription, the names
+ * one turn holds, and one registry per config bundle so a gate and a live
+ * turn naming the same semaphore share its counts.
  */
 
 import { Semaphores } from "../core/semaphores.js";
@@ -24,10 +25,40 @@ function layers(
   ];
 }
 
+/** Every subscription string the run config names, on aliases and fallback tiers. */
+function subscriptionNames(configs: ConfigBundle): string[] {
+  const names = new Set<string>();
+  for (const alias of Object.values(configs.run?.aliases ?? {})) {
+    if (alias.subscription !== undefined) names.add(alias.subscription);
+    for (const fallback of alias.fallbacks ?? []) {
+      if ("model" in fallback && fallback.subscription !== undefined)
+        names.add(fallback.subscription);
+    }
+  }
+  return [...names];
+}
+
 /**
- * The declarations every layer contributes. Names are global, so the same
+ * One implicit max-1 semaphore per named subscription without an explicit declaration. An explicit declaration with the same name is the only override; there is no subscriptions table.
+ */
+export function implicitSubscriptionSemaphores(
+  configs: ConfigBundle,
+): SemaphoreDeclaration[] {
+  const explicit = new Set(
+    layers(configs).flatMap(([, list]) =>
+      (list ?? []).map((declaration) => declaration.name),
+    ),
+  );
+  return subscriptionNames(configs)
+    .filter((name) => !explicit.has(name))
+    .sort()
+    .map((name) => ({ name, max: 1 }));
+}
+
+/**
+ * The declarations every layer contributes, plus one implicit max-1 semaphore per named subscription. Names are global, so the same
  * name declared in two layers is one semaphore; a differing max is a conflict
- * pre-flight refuses instead of letting one layer silently win.
+ * pre-flight refuses instead of letting one layer silently win. An explicit declaration with a subscription's name overrides its implicit semaphore.
  */
 export function mergeSemaphoreDeclarations(
   configs: ConfigBundle,
@@ -51,6 +82,7 @@ export function mergeSemaphoreDeclarations(
       }
     }
   }
+  declarations.push(...implicitSubscriptionSemaphores(configs));
   return { declarations, conflicts };
 }
 
@@ -94,9 +126,9 @@ export function admittedTurnSemaphoreNames(
 
 /**
  * The names any other turn on `tier` holds (a boundary or script turn), one
- * per distinct name: the step's, the harness's and the subscription's. A
- * subscription is a quota pool first, so it bounds the turn only when a
- * semaphore with that name is declared.
+ * per distinct name: the step's, the harness's and the subscription's. Every
+ * named subscription has an implicit max-1 semaphore unless declared, so the
+ * subscription always bounds the turn.
  */
 export function turnSemaphoreNames(
   configs: ConfigBundle,

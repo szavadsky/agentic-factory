@@ -6,7 +6,7 @@ import { concernFingerprint, recordedConcernId } from "../../core/concerns.js";
 import { indexDismissals, isConcernDismissed } from "../concern-dismissal.js";
 import { baseContinuations } from "../derive/shared.js";
 import type { StepRecord, TaskFile } from "../types.js";
-import type { ConcernScope, ForwardedConcern } from "./types.js";
+import type { CodeScope, ConcernScope, ForwardedConcern } from "./types.js";
 import { epicByTask, visibleToAudience } from "./debt.js";
 
 /**
@@ -312,4 +312,35 @@ export function openConcernIds(
   tasks?: readonly TaskFile[],
 ): Set<string> {
   return new Set(openConcerns(records, tasks).map((concern) => concern.id));
+}
+
+const TEST_PATH = /(^|\/)(tests?|__tests__)\/|\.(test|spec)\.[^/]+$/;
+
+/** True for a path that is a test file by directory or name. */
+export function isTestPath(path: string): boolean {
+  return TEST_PATH.test(path);
+}
+
+/**
+ * The top-level directories the code map names; a root-level file or the
+ * `(root)` group is not a root, so loose root files stay out of the scope.
+ */
+export function codeMapRoots(codeMap: readonly string[]): string[] {
+  const roots = new Set<string>();
+  for (const entry of codeMap) {
+    const slash = entry.indexOf("/");
+    if (slash > 0) roots.add(entry.slice(0, slash));
+  }
+  return [...roots].sort();
+}
+
+/** The scope line: files and lines per kind under the roots, then open and total plan tasks. */
+export function formatScope(
+  scope: CodeScope,
+  openTasks: number,
+  totalTasks: number,
+): string {
+  const kind = (label: string, files: number, lines: number): string =>
+    `${files} ${label} file${files === 1 ? "" : "s"} (${lines} lines)`;
+  return `Scope: ${kind("source", scope.sourceFiles, scope.sourceLines)}, ${kind("test", scope.testFiles, scope.testLines)} under ${scope.roots.map((root) => `${root}/`).join(", ")}; ${openTasks} open of ${totalTasks} plan tasks`;
 }

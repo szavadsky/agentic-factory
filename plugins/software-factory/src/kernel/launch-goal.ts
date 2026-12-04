@@ -193,7 +193,18 @@ async function runPreparedLaunch(
     // The artifact folder carries the schemas and one LSP config for editors
     // and any harness rooted there; it is written before the first turn
     // snapshots goal artifacts, so containment never sees a launch write.
-    await writeArtifactLsp(setup.paths.goalDir, setup.paths.recordsDir);
+    const flowOutcomePaths = Object.values(
+      setup.configs.process.flows ?? {},
+    ).flatMap((flow) =>
+      flow.steps
+        .map((step) => step.outcomePath)
+        .filter((p): p is string => typeof p === "string" && p.length > 0),
+    );
+    await writeArtifactLsp(
+      setup.paths.goalDir,
+      setup.paths.recordsDir,
+      flowOutcomePaths,
+    );
     const existingRecords = await store.listRecords();
     const relaunch = existingRecords.some(
       (r) => r.iteration > 0 && r.step !== "task-quarantine",

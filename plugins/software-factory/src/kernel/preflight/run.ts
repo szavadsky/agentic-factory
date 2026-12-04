@@ -160,7 +160,7 @@ export async function preflight(
     unavailable: nonModel.unavailable,
   });
   findings.push(...legs.findings);
-  const deadAuth = legs.deadAuth;
+  const warnings = legs.warnings;
 
   const branchChecks = await repoBranchChecks(
     repoPaths,
@@ -177,7 +177,7 @@ export async function preflight(
   // refs exist before they do, on a first launch and after a deleted ref.
   await ensureSiblingGoalCheckouts(repoPaths, configs.repo.baseBranch);
 
-  const result: PreflightResult = { deadAuth, launchShape };
+  const result: PreflightResult = { warnings, launchShape };
   if (input.baseGates !== false) {
     Object.assign(
       result,

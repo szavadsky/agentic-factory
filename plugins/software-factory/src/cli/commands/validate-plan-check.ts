@@ -7,6 +7,7 @@ import { validatePlanCheck } from "../../kernel/plan-check.js";
 import { existingPlans, registeredPlans } from "../../kernel/plan-file.js";
 import {
   createFolderStore,
+  outcomeRecordDir,
   recordDirName,
   recordsGoalDir,
 } from "../../kernel/store.js";
@@ -20,8 +21,8 @@ import type { Outcome, ProcessConfig } from "../../kernel/types.js";
 async function recordLocation(
   abs: string,
 ): Promise<{ recordsDir: string; goalDir: string } | undefined> {
-  const recordDir = path.dirname(abs);
-  if (!fs.existsSync(path.join(recordDir, "started.yaml"))) return undefined;
+  const recordDir = outcomeRecordDir(abs);
+  if (!recordDir) return undefined;
   const recordsDir = path.dirname(recordDir);
   const goalDir = await recordsGoalDir(recordsDir);
   if (!goalDir) return undefined;
@@ -31,7 +32,7 @@ async function recordLocation(
 /**
  * The plans a record outcome was delivered against. Records live under
  * `<goal>/records/<record>/outcome.yaml` (older layout) or
- * `<recordsRoot>/<goal>/<record>/outcome.yaml`; the goal plan's register names
+ * `<recordsRoot>/<goal>/<record>/outcome/<step>.yaml`; the goal plan's register names
  * every active plan. A file outside a record has no plan to check against.
  */
 function recordPlans(goalDir: string): string[] {
@@ -63,7 +64,7 @@ async function recordOpenConcernIds(
   ]);
   // The outcome being validated is the tree's own; its answers are the
   // proposal, not a resolution of the concerns it names.
-  const current = path.basename(path.dirname(abs));
+  const current = path.basename(outcomeRecordDir(abs) ?? path.dirname(abs));
   return openConcernIds(
     records.filter((record) => recordDirName(record.seq, record) !== current),
     tasks,

@@ -345,6 +345,9 @@ export async function runTurn(
     meta: {
       ...taskMeta(task, state, iteration),
       step: step.id,
+      ...(step.outcomePath === undefined
+        ? {}
+        : { outcomePath: step.outcomePath }),
       base: run.baseHash,
       taskHash: materialHash(task),
     },
@@ -354,6 +357,9 @@ export async function runTurn(
     expectation: contract.expectation,
     outcomeSchema: contract.schema,
     ...(contract.requireChangeSummary ? { requireChangeSummary: true } : {}),
+    ...(contract.requireFindingsForChanges
+      ? { requireFindingsForChanges: true }
+      : {}),
     lastCall: run.lastCall,
     session: run.session,
     droppedSession: run.droppedSession,

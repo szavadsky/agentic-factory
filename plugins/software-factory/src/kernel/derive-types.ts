@@ -125,6 +125,8 @@ export interface ReduceState {
   infraRepeatCount: number;
   /** Decide calls this revision already ended. */
   decideCalls: number;
+  /** A validate-run review already reported structured findings this round. */
+  validateHasFindings: boolean;
 }
 
 /** A gate fix that changed nothing and defers to the checks that follow it. */

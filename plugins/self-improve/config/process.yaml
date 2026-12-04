@@ -20,6 +20,9 @@
 # The assessment reads the previous run's kernel records and prepares the
 # flow's pack; every other turn sees no records under that root.
 recordsGrant: [assess]
+# Software project type: the architect prompt renders the software
+# responsibilities fragment on top of the domain-neutral base.
+projectType: software
 architecture:
   flows:
     # The first consult of a goal has no previous launch; nothing to assess.

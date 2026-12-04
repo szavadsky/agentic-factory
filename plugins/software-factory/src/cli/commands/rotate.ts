@@ -142,13 +142,18 @@ async function probeRenderedLegs(
           configs.run.sandbox,
           roots.recordsRoot,
         ));
-  const { findings } = await probeLegs({
+  const { findings, warnings } = await probeLegs({
     configs,
     files,
     harnesses,
     ...(binaries ? { binaries } : {}),
     ...(catalog ? { catalog } : {}),
   });
+  for (const w of warnings) {
+    logger.warn(
+      `leg probe warning: alias "${w.alias}" ${w.primary ? "primary" : "fallback"} leg ${w.leg}: ${w.message}`,
+    );
+  }
   if (findings.length > 0) {
     throw new Error(
       `rendered config failed the leg probe, nothing written:\n${findings

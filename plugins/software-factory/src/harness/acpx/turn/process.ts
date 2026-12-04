@@ -2,8 +2,7 @@
 
 import { spawn } from "node:child_process";
 import { childEnv } from "../../../core/env.js";
-import { hostOs } from "../../../core/os/index.js";
-import { type SandboxCommand, sandboxedSpec } from "../../../core/sandbox.js";
+import { hostOs, type SandboxCommand } from "../../../core/os/index.js";
 import { newSeamId } from "../../../core/seam-marker.js";
 import {
   captureSeamTree,
@@ -104,7 +103,7 @@ class PromptProcessRun {
 
   private spawnChild(): boolean {
     try {
-      const command = sandboxedSpec(
+      const command = hostOs().sandboxedSpec(
         this.runtime.command.binary,
         [...this.runtime.command.prefix, ...this.args],
         this.sandbox,

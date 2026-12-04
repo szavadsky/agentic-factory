@@ -8,6 +8,7 @@ import { derive, FRONT_STOP_STEP } from "./derive.js";
 import { writeEpicSummaries } from "./epic-summary.js";
 import { rolesByStep, writeMetrics } from "./metrics.js";
 import { loadPriceTable } from "./openrouter.js";
+import { aliasEffortLevels } from "./pricing.js";
 import { reportView } from "./report-view.js";
 import { scriptMeta } from "./record.js";
 import { statusSource, writeStatus } from "./status.js";
@@ -102,6 +103,7 @@ export async function writeIterationFacts(
   const roleByStep = rolesByStep(runtime.configs.process.flows);
   const prices = await loadPriceTable(runtime.priceSource);
   const priceIds = runtime.configs.run.priceIds;
+  const effortLevels = aliasEffortLevels(runtime.configs.run);
   await writeMetrics(runtime.store, {
     iteration,
     status,
@@ -110,6 +112,7 @@ export async function writeIterationFacts(
     roleByStep,
     prices,
     priceIds,
+    effortLevels,
     humanInterventions,
   });
   const summary = await writeIterationSummary(runtime.store, {
@@ -121,6 +124,7 @@ export async function writeIterationFacts(
     roleByStep,
     prices,
     priceIds,
+    effortLevels,
     humanInterventions,
   });
   await writeEpicSummaries(runtime.store, { iteration, state, records });

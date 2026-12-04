@@ -62,6 +62,11 @@ commitMessageTemplate: 'ABCD {{taskSlug}}: {{taskShortDescription}}\n\n{{shortAg
   `severity` and `message` groups (the whole match is the message when none is
   named). A test report's red summary names its failing findings; a gate with
   no report still works by its exit code and log.
+- Every gate run exports `FACTORY_SKIP_TESTS_PATH` naming the goal's
+  `cicd-skip.json`: the one skip list every task worktree's gates read. A test
+  runner must leave the listed test files out, or CI/CD skips do not apply;
+  `FACTORY_SKIP_TESTS_EXCEPT` names the repair task whose own entries its run
+  ignores.
 - `advisory: true` on a gate records and shows its red with its log but never
   blocks: it opens no fix round, parks nothing and leaves the merge and goal
   head green. A task file's `advisory: true` makes every check of that task
@@ -348,7 +353,7 @@ aliases:
 harnesses:
   opencode:
     semaphore: opencode                              # this harness's own live sessions
-    acpx: { agent: opencode acp, raw: true, compact: true, usage: { cache: true } }
+    acpx: { agent: opencode acp, raw: true, compact: true, usage: { cache: true }, stateDirs: [~/.config/opencode, ~/.local/share/opencode] }
     compaction: { enabled: true }
   omp:
     options: { defaultThinkingLevel: low, memory: { backend: off } }
@@ -421,8 +426,8 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   config into its own cwd (`<cwd>/.omp/.lsp.json`, added to the clone's
   `.git/info/exclude` and never committed) and omp runs without `--no-lsp`;
   `yaml-language-server` must be on PATH, and pre-flight refuses the launch
-  when it is not. The config maps YAML artifacts (`outcome.yaml`, hold files,
-  `class.yaml`) to their schemas and sends task files to a bundled frontmatter
+  when it is not. The config maps YAML artifacts (`outcome.yaml`, `outcome/*.yaml`, declared
+  outcome paths, hold files, `class.yaml`) to their schemas and sends task files to a bundled frontmatter
   server, because a YAML server would parse a task's Markdown body as a second
   document. Harnesses without an LSP surface (opencode, pi, codex) ignore the
   flag and keep the validation command.
@@ -457,7 +462,7 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   for its whole command; a flow step's turns hold the names in its
   `semaphores` list around their harness calls, a harness entry holds the name
   in its `semaphore`, and an alias drawing on a subscription
-  holds the semaphore declared under that subscription's name. A turn whose
+  holds that subscription's semaphore, implicit max 1 unless a semaphore with that name is declared. A turn whose
   step, subscription and harness name one semaphore still takes one count;
   dispatch admits a turn whose fallback-chain tier has every semaphore free and
   falls back to the next tier when one is taken. `limits.overallSemaphore` names
@@ -489,7 +494,7 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   all-zero entry; a turn whose harness returns no token counters records zero
   counters with `tokensReported: false`, so replay reads it as unreported rather
   than a measured zero and keeps the turn unpriced even with a table entry. Matching drops a
-  provider segment the harness adds, an effort suffix the adapter keeps, and a
+  provider segment the harness adds, an effort suffix the run aliases name, and a
   free-tier spelling; a bare model name also matches a row by its suffix, and
   `priceIds` maps a harness id to the exact row when matching cannot resolve, so
   a stale mapping stays unpriced. A resumed turn whose harness did not split
@@ -576,11 +581,7 @@ configured level is refused and an absent one leaves the model default. An omp
 `@` alias answers with the union of catalogued levels plus `auto`. Auth is
 probed per configured leg: omp reads the credential its `token` command
 resolves for a catalog model's provider (a chain alias, which has no catalog
-entry, gets one tool-less prompt), and acpx sends one tool-less prompt. A
-classified auth failure (or a probe that cannot answer) drops that leg from
-every chain so the launch serves on the remaining legs; the launch refuses only
-when an alias has no live leg left, and each dropped leg then keeps its
-`<key>.auth` finding. A quota, rate or timeout answer leaves the model check's
+entry, gets one tool-less prompt), and acpx sends one tool-less prompt. A missing credential (`config` fault) refuses the launch. Any other auth failure — a transient probe failure or a probe that cannot answer — is a warning naming the alias, the leg and whether it is a primary; the warning goes to the launch log, the preflight record and `factory status`, and the launch proceeds on the configured chain, where turn-time fallback handles a dead leg. Only config faults refuse the launch: an unregistered harness, an unknown model, or a missing credential. A quota, rate or timeout answer leaves the model check's
 verdict standing.
 
 See [SKILL.md](SKILL.md) for the run walkthrough and [kernel.md](kernel.md) for

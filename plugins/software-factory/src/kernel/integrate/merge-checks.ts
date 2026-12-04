@@ -117,7 +117,10 @@ async function settleMergeChecks(
     architect: taskArchitect(task),
   };
   const gate = await startChecks(runtime.store, meta, { step: "merge-checks" });
-  let ran = await runGates(runtime, gateCwd, fastTierOnly(runtime));
+  let ran = await runGates(runtime, gateCwd, {
+    ...fastTierOnly(runtime),
+    owner: task.slug,
+  });
   markInfraGates(ran);
   if (task.advisory) ran = advisoryChecks(ran);
   ran = await rerunMergeGates(

@@ -9,6 +9,7 @@ import { namedTestFiles } from "../../src/kernel/dev-cicd-flaky.js";
 import { DEV_PIPELINE_STEP } from "../../src/kernel/dev-cicd-types.js";
 import { next } from "../../src/kernel/next.js";
 import { parseOutcome, validateExpectation } from "../../src/kernel/outcome.js";
+import { OUTCOME_SCHEMAS } from "../../src/kernel/outcome-schemas.js";
 import type {
   FlowDefinition,
   Limits,
@@ -78,11 +79,15 @@ describe("dev CI/CD concern schemas and pure state", () => {
 
     const withResolve = parseOutcome(
       `status: done\nsummary: arch\nconcerns: []\ndecision: continue\nresolveCicdConcern: false\n`,
+      OUTCOME_SCHEMAS.architect,
     );
     expect(validateExpectation(withResolve, "architect")).toEqual([]);
-    expect(validateExpectation(withResolve, "any")).toEqual([
-      "resolveCicdConcern is only allowed on architect steps",
-    ]);
+    expect(() =>
+      parseOutcome(
+        `status: done\nsummary: rev\nconcerns: []\nverdict: approve\nresolveCicdConcern: false\n`,
+        OUTCOME_SCHEMAS.review,
+      ),
+    ).toThrow(/resolveCicdConcern/);
   });
 
   it("never raises a CI/CD concern from free-text summaries or concerns[]", () => {

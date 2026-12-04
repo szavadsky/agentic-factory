@@ -6,8 +6,17 @@
 import { recordedConcernId } from "../core/concerns.js";
 import { indexDismissals, isConcernDismissed } from "./concern-dismissal.js";
 import { DECIDE_STEP } from "./pending-signal.js";
-import { bySeq, formatFixDispositions } from "./record.js";
-import { isVerdictStep } from "./review.js";
+import {
+  bySeq,
+  formatFixDispositions,
+  formatReviewFindings,
+} from "./record.js";
+import {
+  agentSteps,
+  isValidateAdjudicator,
+  isVerdictStep,
+  validateRunBefore,
+} from "./review.js";
 import type { FlowDefinition, StepRecord, TaskState } from "./types.js";
 
 /** The step's ended agent sessions for this task, oldest first. */
@@ -217,4 +226,42 @@ export function countRedGateRequests(
       count += 1;
   }
   return count;
+}
+
+/**
+ * Validate-review outcomes for the adjudicator: every review of its run in
+ * the current round, newest record per step, in flow order. Empty when the
+ * step is not a validate adjudicator or no review ran yet.
+ */
+export function validateReviewOutcomes(
+  records: readonly StepRecord[],
+  slug: string,
+  flow: FlowDefinition,
+  adjudicatorId: string,
+  round: number,
+): string {
+  const steps = agentSteps(flow);
+  const idx = steps.findIndex((s) => s.id === adjudicatorId);
+  if (idx < 0 || !isValidateAdjudicator(steps[idx])) return "";
+  const run = validateRunBefore(steps, idx);
+  const sections: string[] = [];
+  for (const i of run) {
+    const step = steps[i]!;
+    const rec = records
+      .filter(
+        (r) =>
+          r.slug === slug &&
+          r.step === step.id &&
+          r.round === round &&
+          r.outcome,
+      )
+      .sort(bySeq)
+      .at(-1);
+    if (!rec?.outcome) continue;
+    const body = formatReviewFindings(rec.outcome);
+    sections.push(
+      `## ${step.id} (${rec.outcome.verdict ?? "no verdict"})\n${body}`,
+    );
+  }
+  return sections.join("\n\n");
 }

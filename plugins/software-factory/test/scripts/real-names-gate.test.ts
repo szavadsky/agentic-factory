@@ -169,3 +169,28 @@ describe("real-names gate self-improve plugin", () => {
     expect(runGate([pkg]).status).toBe(0);
   });
 });
+
+describe("real-names gate kernel config", () => {
+  it("flags a harness name in shipped config json and passes once it is gone", () => {
+    const dir = makeTmp("real-names-gate-");
+    try {
+      makeFixture(dir, {
+        "src/ok.ts": 'export const X = "fake";\n',
+      });
+      expect(runGate([dir]).status).toBe(0);
+
+      const flagged = gateAfterWrite(
+        dir,
+        "config/shipped.json",
+        `${JSON.stringify({ realharness: ["~/.realharness"] })}\n`,
+      );
+      expect(flagged.status).toBe(1);
+      expect(flagged.out).toContain("config/shipped.json:1");
+
+      fs.rmSync(path.join(dir, "config/shipped.json"));
+      expect(runGate([dir]).status).toBe(0);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

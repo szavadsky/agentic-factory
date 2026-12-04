@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import path from "node:path";
 import { createRealHarnesses } from "../../src/cli/harnesses.js";
 import { PreflightError, preflight } from "../../src/kernel/preflight.js";
+import { outcomeSchemaNames } from "../../src/kernel/outcome-schemas.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import {
   RUN_HEAD_NO_HIGHEST,
@@ -214,7 +215,7 @@ function registerPreFlightPart6(): void {
         expect.objectContaining({
           file: path.join(f.repo.dir, ".factory/process.yaml"),
           key: "taskTypes.odd.schema",
-          message: 'schema "nope" is not a kernel outcome schema (outcome, qa)',
+          message: `schema "nope" is not a kernel outcome schema (${outcomeSchemaNames()})`,
         }),
       );
     } finally {
@@ -234,8 +235,7 @@ function registerPreFlightPart6(): void {
         expect.objectContaining({
           file: path.join(f.repo.dir, ".factory/process.yaml"),
           key: "taskTypes.odd.schema",
-          message:
-            'schema "constructor" is not a kernel outcome schema (outcome, qa)',
+          message: `schema "constructor" is not a kernel outcome schema (${outcomeSchemaNames()})`,
         }),
       );
     } finally {
@@ -314,6 +314,25 @@ function registerPreFlightPart8(): void {
         key: "aliases.implementer-backup",
         message:
           'required by flow "implement-review" step "implement" follow-up but missing',
+      });
+    } finally {
+      f.repo.cleanup();
+    }
+  });
+
+  it("refuses an escalation alias the flow step names", async () => {
+    const f = await preflightFixture();
+    try {
+      f.configs.process.flows["implement-review"]!.steps[2]!.escalation = {
+        afterLaunches: 2,
+        alias: "reviewer-strong",
+      };
+      const err = await preflightRefusal(f.input);
+      expect(err.findings).toContainEqual({
+        file: path.join(f.repo.dir, ".factory/run.yaml"),
+        key: "aliases.reviewer-strong",
+        message:
+          'required by flow "implement-review" step "review" escalation but missing',
       });
     } finally {
       f.repo.cleanup();

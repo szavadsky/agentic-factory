@@ -1,7 +1,9 @@
 /** The test-runtimes pack section: its formatters and one appender. */
 
 import type { TestRunConditions } from "../run-conditions-types.js";
+import { SUITE_BUDGET_MS } from "../test-runtimes-types.js";
 import type {
+  SuiteWall,
   TestRuntimeNoComparison,
   TestRuntimeRun,
 } from "../test-runtimes-types.js";
@@ -37,6 +39,18 @@ export function formatRunConditions(conditions: TestRunConditions): string {
   const suite =
     conditions.suite === null ? "no suite" : `suite ${conditions.suite}`;
   return `${suite}, ${workers}, ${conditions.fileCount} files, cache ${conditions.cache}`;
+}
+
+/** Last recorded gate wall per suite, over-budget suites marked for the architect. */
+function appendSuiteWalls(lines: string[], walls: readonly SuiteWall[]): void {
+  if (walls.length === 0) return;
+  const budget = `${SUITE_BUDGET_MS / 1000}s`;
+  const parts = walls.map((wall) =>
+    wall.overBudget
+      ? `${wall.suite} ${formatDurationMs(wall.wallMs)} (over budget)`
+      : `${wall.suite} ${formatDurationMs(wall.wallMs)}`,
+  );
+  lines.push(`- suite walls (budget ${budget}): ${parts.join(", ")}`);
 }
 
 function escapeTableCell(value: string): string {
@@ -75,10 +89,12 @@ export function appendTestRuntimes(
       `- goal-start: ${formatDurationMs(goalStart.totalMs)} across ${pluralTests(goalStart.testCount)} (${goalStart.step})`,
       "- current: not recorded",
     );
+    appendSuiteWalls(lines, comparison.suiteWalls);
     return;
   }
   if (noComparison) {
     appendIncomparableRuntimes(lines, goalStart, current, noComparison);
+    appendSuiteWalls(lines, comparison.suiteWalls);
     return;
   }
   const pct =
@@ -110,4 +126,5 @@ export function appendTestRuntimes(
       `- ... +${rows.length - TEST_RUNTIME_ROW_CAP} more tests (full list in context-data.json)`,
     );
   }
+  appendSuiteWalls(lines, comparison.suiteWalls);
 }

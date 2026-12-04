@@ -4,11 +4,12 @@ import yaml from "yaml";
 import { runProcess } from "../core/proc.js";
 import { errorMessage } from "../core/text.js";
 import { makeCause } from "./cause.js";
+import { skipAndOpenRepair } from "./cicd-repair.js";
 import {
   DEV_PIPELINE_STEP,
   type DevPipelineRunResult,
 } from "./dev-cicd-types.js";
-import { recoverFlakyConcern } from "./dev-cicd-flaky.js";
+import { recoverCicdConcern, worktreeTestFiles } from "./dev-cicd-flaky.js";
 import { fencedOutcome } from "./outcome.js";
 import { scriptMeta } from "./record.js";
 import {
@@ -129,10 +130,29 @@ export function openDevCicdConcern(
   return open;
 }
 
+interface ParsedPipelineOutput {
+  outcome: DevPipelineOutcome;
+  summary: string;
+  files?: string[];
+}
+
+function stringList(raw: unknown): string[] | undefined {
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    return trimmed.length > 0 ? [trimmed] : undefined;
+  }
+  if (!Array.isArray(raw)) return undefined;
+  const items = raw
+    .filter((entry): entry is string => typeof entry === "string")
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+  return items.length > 0 ? items : undefined;
+}
+
 function parsePipelineValue(
   raw: unknown,
   fallbackSummary: string,
-): { outcome: DevPipelineOutcome; summary: string } | undefined {
+): ParsedPipelineOutput | undefined {
   if (typeof raw === "string") {
     const parsed = devPipelineOutcomeSchema.safeParse(raw.trim());
     return parsed.success
@@ -147,13 +167,21 @@ function parsePipelineValue(
     typeof obj.summary === "string" && obj.summary.trim().length > 0
       ? obj.summary.trim()
       : fallbackSummary;
-  return { outcome: parsed.data, summary };
+  const files = [
+    ...(stringList(obj.tests) ?? []),
+    ...(stringList(obj.files) ?? []),
+  ];
+  return {
+    outcome: parsed.data,
+    summary,
+    ...(files.length > 0 ? { files } : {}),
+  };
 }
 
 function parseYamlCandidate(
   text: string,
   fallbackSummary: string,
-): { outcome: DevPipelineOutcome; summary: string } | undefined {
+): ParsedPipelineOutput | undefined {
   try {
     return parsePipelineValue(yaml.parse(text), fallbackSummary);
   } catch {
@@ -169,7 +197,7 @@ function parseYamlCandidate(
 export function parseDevPipelineOutput(
   stdout: string,
   outcomePath?: string,
-): { outcome: DevPipelineOutcome; summary: string } | { error: string } {
+): ParsedPipelineOutput | { error: string } {
   const defaultSummary = "dev pipeline completed";
   if (outcomePath && fs.existsSync(outcomePath)) {
     const fromFile = parseYamlCandidate(
@@ -253,8 +281,10 @@ async function runPipelineCommands(
 /**
  * Runs the configured `repo.devPipeline` commands inside the raising turn's
  * worktree and records the pipeline outcome back onto a `dev-pipeline` record.
- * A `flaky` concern with no `repo.devPipeline` is re-run by the kernel in the
- * raising worktree; green closes it and red routes it to the architect.
+ * When `repo.devPipeline` is empty, the kernel re-runs the concern in the
+ * raising worktree, confirms named tests by kind, and skips+repairs confirmed
+ * files. A `devPipeline` outcome of `temporary workaround` naming existing
+ * test files enters the same skip+repair path.
  */
 export async function runDevPipeline(
   runtime: KernelRuntime,
@@ -278,11 +308,6 @@ export async function runDevPipeline(
   };
 
   const commands: readonly string[] = runtime.configs.repo.devPipeline ?? [];
-  if (commands.length === 0 && concern.kind !== "flaky") {
-    return finishError(
-      `repo.devPipeline is not configured to handle ${concern.kind} CI/CD concern on "${concern.slug}"`,
-    );
-  }
 
   let worktree: string;
   try {
@@ -318,42 +343,63 @@ export async function runDevPipeline(
     return { record, ok: true, outcome };
   };
 
+  let outcome: DevPipelineOutcome;
+  let summary: string;
+  let skipTests: string[] | undefined;
+
   if (commands.length === 0) {
-    const recovered = await recoverFlakyConcern(
+    const recovered = await recoverCicdConcern(
       runtime,
       concern,
       worktree,
       timeoutSec,
     );
     if ("error" in recovered) return finishError(recovered.error);
-    return finishPipeline(recovered.outcome, recovered.summary);
+    outcome = recovered.outcome;
+    summary = recovered.summary;
+    skipTests = recovered.skipTests;
+  } else {
+    const env: Record<string, string> = {
+      FACTORY_CICD_CONCERN_KIND: concern.kind,
+      FACTORY_CICD_CONCERN_SUMMARY: concern.summary,
+      FACTORY_CICD_CONCERN_SEQ: String(concern.concernSeq),
+      FACTORY_CICD_CONCERN_SLUG: concern.slug,
+      FACTORY_CICD_WORKTREE: worktree,
+      FACTORY_CICD_OUTCOME_PATH: turn.outcomePath,
+    };
+
+    const run = await runPipelineCommands(
+      runtime,
+      commands,
+      worktree,
+      env,
+      timeoutSec,
+    );
+    if ("error" in run) return finishError(run.error);
+
+    const parsed = parseDevPipelineOutput(
+      run.outputs.join("\n"),
+      turn.outcomePath,
+    );
+    if ("error" in parsed) {
+      return finishError(parsed.error);
+    }
+    outcome = parsed.outcome;
+    summary = parsed.summary;
+    if (outcome === "temporary workaround") {
+      const files = worktreeTestFiles([summary], worktree, parsed.files);
+      if (files.length > 0) skipTests = files;
+    }
   }
 
-  const env: Record<string, string> = {
-    FACTORY_CICD_CONCERN_KIND: concern.kind,
-    FACTORY_CICD_CONCERN_SUMMARY: concern.summary,
-    FACTORY_CICD_CONCERN_SEQ: String(concern.concernSeq),
-    FACTORY_CICD_CONCERN_SLUG: concern.slug,
-    FACTORY_CICD_WORKTREE: worktree,
-    FACTORY_CICD_OUTCOME_PATH: turn.outcomePath,
-  };
-
-  const run = await runPipelineCommands(
-    runtime,
-    commands,
-    worktree,
-    env,
-    timeoutSec,
-  );
-  if ("error" in run) return finishError(run.error);
-
-  const parsed = parseDevPipelineOutput(
-    run.outputs.join("\n"),
-    turn.outcomePath,
-  );
-  if ("error" in parsed) {
-    return finishError(parsed.error);
+  if (skipTests && skipTests.length > 0) {
+    const repair = await skipAndOpenRepair(
+      runtime,
+      concern,
+      skipTests,
+      concern.summary,
+    );
+    return finishPipeline(outcome, `${summary}; repair task ${repair}`);
   }
-
-  return finishPipeline(parsed.outcome, parsed.summary);
+  return finishPipeline(outcome, summary);
 }

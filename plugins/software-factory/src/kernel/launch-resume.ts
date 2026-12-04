@@ -5,6 +5,7 @@
  * append iteration records themselves.
  */
 import { iterationSpend, iterationStart, settledTurns } from "./dispatch.js";
+import { aliasEffortLevels } from "./pricing.js";
 import {
   collectSteerRoutes,
   isArchitectRoute,
@@ -64,6 +65,7 @@ async function budgetRefusal(
       iteration,
       await loadPriceTable(runtime.priceSource),
       runtime.configs.run.priceIds,
+      aliasEffortLevels(runtime.configs.run),
     );
     if (spent >= limits.iterationUsd) {
       return `iteration USD budget spent (${spent} of ${limits.iterationUsd})`;

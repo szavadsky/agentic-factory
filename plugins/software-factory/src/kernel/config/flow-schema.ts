@@ -118,6 +118,10 @@ export const flowStepSchema = z
     prompt: z.string().min(1).optional(),
     alias: z.string().min(1).optional(),
     semaphores: z.array(z.string().min(1)).optional(), // named step limits
+    /** Record-relative outcome path; absent writes outcome/<id>.yaml. */
+    outcomePath: z.string().min(1).optional(),
+    /** Role outcome schema name in `OUTCOME_SCHEMAS`; absent derives from step flags. */
+    schema: z.string().min(1).optional(),
     /** Prompt template for the missing-outcome repair ask; defaults to `delivery-repair`. */
     repairPrompt: z.string().min(1).optional(),
     /** Prompt template for the no-outcome-at-all ask; absent keeps the repair ask. */
@@ -129,10 +133,19 @@ export const flowStepSchema = z
     qa: z.boolean().default(false),
     /** Review adjudication: `all` cycles or only the last change-bearing one. */
     adjudicate: z.enum(["last", "all"]).optional(),
+    /** Validate-review reaction: re-run the author after adjudication. */
+    iterateAuthor: z.boolean().optional(),
     /** Review, QA and checks steps: change requests honored before the last call. */
     changeRequests: z.number().int().nonnegative().optional(),
     /** Aliases later attempts run on after failure-kind launches, in order. */
     alternates: z.array(z.string().min(1)).optional(),
+    escalation: z
+      .object({
+        afterLaunches: z.number().int().nonnegative(),
+        alias: z.string().min(1),
+      })
+      .strict()
+      .optional(),
     /** How this step's later turn follows the one it repairs. */
     followUp: followUpSchema.optional(),
     /**
@@ -156,6 +169,10 @@ export const flowStepSchema = z
     message: "alternates need a step alias to alternate with",
     path: ["alternates"],
   })
+  .refine((step) => step.escalation === undefined || step.alias !== undefined, {
+    message: "escalation needs a step alias to escalate from",
+    path: ["escalation"],
+  })
   .refine((step) => !(step.review && step.qa), {
     message: "a step is either a review or a QA acceptance step, not both",
     path: ["qa"],
@@ -172,6 +189,14 @@ export const flowStepSchema = z
       message:
         "an adjudicate step takes no changeRequests: the review it follows owns the bound",
       path: ["changeRequests"],
+    },
+  )
+  .refine(
+    (step) => step.iterateAuthor === undefined || step.adjudicate !== undefined,
+    {
+      message:
+        "iterateAuthor needs an adjudicate step: it is the validate-review reaction",
+      path: ["iterateAuthor"],
     },
   );
 
@@ -312,6 +337,11 @@ export const taskTypeSchema = z
      * launch for promotion, and the stop marks it finished for the relaunch.
      */
     promote: z.boolean().default(false),
+    /**
+     * Kernel-authored only: the type is a marker the kernel writes, never one a
+     * planner issues, so the planner-facing type list and the front omit it.
+     */
+    reserved: z.boolean().optional(),
     /** The `taskTypeGroups` entry this type is rendered under; checked once the process bundle is parsed. */
     group: z.string().min(1),
     /** One line naming the work this type fits; rendered to every planner. */

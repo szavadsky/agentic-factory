@@ -5,6 +5,7 @@
  * goal's last iteration reports upward and takes no direction.
  */
 import fs from "node:fs";
+import { logger } from "../core/logger.js";
 import { runSteeredHost } from "./boundary-architect.js";
 import { runEpicConsult, writeEpicPack } from "./boundary-consult.js";
 import type { ConsultFailure, EpicConsult } from "./boundary-types.js";
@@ -245,6 +246,9 @@ export async function runConsults(
       cause: `architect register: ${register.findings.join("; ")}`,
       outcome: context.architect?.outcome,
     });
+  }
+  for (const warning of register.warnings) {
+    logger.warn(`[factory] architect register: ${warning}`);
   }
   const rows = subarchitectRows(register.epics);
   const subset = directionSubset(context, rows);

@@ -202,7 +202,7 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
     );
 
     expect(res.ok).toBe(true);
-    expect(res.outcome).toBe("ok");
+    expect(res.outcome).toBe("temporary workaround");
     const runs = readLines(runnerLog).map((line) => JSON.parse(line));
     expect(runs).toEqual([
       {

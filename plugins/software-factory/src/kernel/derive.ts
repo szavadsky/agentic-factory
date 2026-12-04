@@ -4,6 +4,7 @@ export type { OpenDebt } from "./derive/types.js";
 export {
   FRONT_STOP_STEP,
   openEpicTask,
+  openRegisterTasks,
 } from "./derive/shared.js";
 export {
   knownDebtIds,

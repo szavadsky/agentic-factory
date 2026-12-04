@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { SandboxCommand } from "../../src/core/sandbox.js";
+import type { SandboxCommand } from "../../src/core/os/index.js";
 
 export const BWRAP = Bun.which("bwrap");
 

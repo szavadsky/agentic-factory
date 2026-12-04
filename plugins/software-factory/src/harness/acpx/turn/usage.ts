@@ -1,6 +1,6 @@
 /** Running one acpx command and reading a session's usage. */
 
-import type { SandboxCommand } from "../../../core/sandbox.js";
+import type { SandboxCommand } from "../../../core/os/index.js";
 import type { SessionRef, Usage } from "../../types.js";
 import { acpxTurnSandbox } from "../sandbox.js";
 import { AcpxTranscriptParser } from "../transcript.js";

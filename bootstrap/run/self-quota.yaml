@@ -138,6 +138,7 @@ harnesses:
     compaction: { enabled: false, reason: "/compact is sent to the model as a prompt and compacts nothing" }
     acpx:
       agent: agy acp
+      stateDirs: [~/.gemini]
       raw: true
       effort:
         configId: thought_level
@@ -148,6 +149,7 @@ harnesses:
     compaction: { enabled: true }
     acpx:
       agent: pi
+      stateDirs: [~/.pi]
       compact: true
       effort: { configId: thought_level }
       usage: { cache: true, command: "/session" }
@@ -155,6 +157,7 @@ harnesses:
     compaction: { enabled: true }
     acpx:
       agent: codex
+      stateDirs: [~/.codex]
       compact: true
       effort: { configId: reasoning_effort }
       usage: { cache: true }
@@ -165,6 +168,7 @@ harnesses:
     compaction: { enabled: true }
     acpx:
       agent: claude
+      stateDirs: [~/.claude]
       compact: true
       effort: { configId: effort }
     options: { args: [--approve-all] }

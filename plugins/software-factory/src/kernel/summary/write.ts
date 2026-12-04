@@ -1,6 +1,10 @@
 /** Writing the iteration summary and backfilling older ones. */
 
 import { recordedBaseGates } from "../baseline.js";
+import {
+  DELIVERY_STATUS_REL,
+  parseDeliveryStatus,
+} from "../delivery-status.js";
 import { derive } from "../derive.js";
 import { writeEpicSummaries } from "../epic-summary.js";
 import {
@@ -12,6 +16,7 @@ import {
 } from "../metrics.js";
 import type { IterationMetrics, SteerLatency } from "../metrics.js";
 import { loadPriceTable } from "../openrouter.js";
+import { aliasEffortLevels } from "../pricing.js";
 import type { ArtifactStore, KernelRuntime } from "../types.js";
 import {
   summaryNamedRows,
@@ -59,6 +64,7 @@ async function summaryComputed(
     input.humanInterventions ?? 0,
     input.prices ?? {},
     input.priceIds,
+    input.effortLevels,
     tasks,
   );
   return { computed, steers };
@@ -75,10 +81,17 @@ export async function writeIterationSummary(
 ): Promise<string> {
   const { iteration } = input;
   const recs = input.records.filter((r) => r.iteration === iteration);
-  const architect = recs
+  const status = input.status ?? defaultStatus(input.decision);
+  const iterationArchitect = recs
     .filter((r) => r.step === "architect" && r.outcome)
     .at(-1);
-  const status = input.status ?? defaultStatus(input.decision);
+  // At goal done the summary carries the final decisions even when the done
+  // iteration recorded no fresh architect turn (crash recovery, front stop).
+  const architect =
+    iterationArchitect ??
+    (status === "goal-met" || input.decision === "done"
+      ? input.records.filter((r) => r.step === "architect" && r.outcome).at(-1)
+      : undefined);
   // Dispatch marks a drain from the USD brake with a `budget` cause; it is a
   // spend fact, so it gets its own metrics line instead of the boundary remark.
   const budgetStop =
@@ -97,12 +110,16 @@ export async function writeIterationSummary(
     iteration,
     status,
   );
+  const deliveryMd = await store.readFile(DELIVERY_STATUS_REL);
+  const delivery =
+    deliveryMd === null ? undefined : parseDeliveryStatus(deliveryMd);
   const render: SummaryRender = {
     iteration,
     status,
     decision: input.decision,
     budgetStop,
     architect,
+    delivery,
     facts,
     remarks,
     computed,
@@ -138,6 +155,7 @@ export async function backfillSummaries(runtime: KernelRuntime): Promise<void> {
   const roleByStep = rolesByStep(runtime.configs.process.flows);
   const prices = await loadPriceTable(runtime.priceSource);
   const priceIds = runtime.configs.run.priceIds;
+  const effortLevels = aliasEffortLevels(runtime.configs.run);
   for (let n = 1; n <= state.iteration; n++) {
     if (await runtime.store.iterations.read(n, "summary.md")) continue;
     await writeIterationSummary(runtime.store, {
@@ -148,6 +166,7 @@ export async function backfillSummaries(runtime: KernelRuntime): Promise<void> {
       roleByStep,
       prices,
       priceIds,
+      effortLevels,
     });
     await writeEpicSummaries(runtime.store, {
       iteration: n,
@@ -162,6 +181,7 @@ export async function backfillSummaries(runtime: KernelRuntime): Promise<void> {
       roleByStep,
       prices,
       priceIds,
+      effortLevels,
     });
   }
 }

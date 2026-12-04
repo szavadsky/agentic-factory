@@ -1,6 +1,7 @@
 /** The context pack's input and the packs it renders. */
 
 import type { BaseGateState } from "../baseline.js";
+import type { CicdSkipEntry } from "../cicd-repair-types.js";
 import type { OpenDebt } from "../derive.js";
 import type { PackGate } from "../infra.js";
 import type { Steer } from "../mailbox.js";
@@ -202,6 +203,8 @@ export interface ContextPackInput {
   running?: string[];
   /** Shallow directory index of the goal checkout, already grouped. */
   codeMap?: string[];
+  /** Source and test totals under the code map's roots; absent when the checkout cannot be listed. */
+  scope?: CodeScope;
   /** Steers routed to the architect; PM-handled steers are answered elsewhere, never here. */
   steers: Steer[];
   /** The PM's hold per steer; the pack shows each steer's held slugs under it. */
@@ -217,6 +220,8 @@ export interface ContextPackInput {
   baseGates?: BaseGateState;
   /** Open dev-raised CI/CD concern keeping development dispatch blocked. */
   cicdConcern?: OpenDevCicdConcern;
+  /** CI/CD skips orphaned by a failed repair or owned by the architect plan. */
+  cicdOrphanedSkips?: CicdSkipEntry[];
   /** Recorded CTRF per-test runtime comparison (current vs goal start); absent without CTRF runs. */
   testRuntimes?: TestRuntimeComparison;
   forwarded: ForwardedConcern[];
@@ -249,4 +254,13 @@ export interface AgingContext {
   terminal: ReadonlyMap<string, string>;
   segment: number;
   unavailableAliases: ReadyAgingInput["unavailableAliases"];
+}
+
+/** Source and test file and line totals under the code map's roots. */
+export interface CodeScope {
+  roots: string[];
+  sourceFiles: number;
+  sourceLines: number;
+  testFiles: number;
+  testLines: number;
 }

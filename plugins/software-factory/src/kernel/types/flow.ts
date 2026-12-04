@@ -214,6 +214,13 @@ export interface FlowStep extends RepairSpec {
   alias?: string;
   /** Semaphores this agent step's turns hold; absent holds none beyond its tier's. */
   semaphores?: string[];
+  /**
+   * Record-relative path this step declares for its outcome file; absent
+   * writes `outcome/<id>.yaml`.
+   */
+  outcomePath?: string;
+  /** Role outcome schema name in `OUTCOME_SCHEMAS`; absent derives from step flags. */
+  schema?: string;
   /** Review steps carry the verdict contract and consume a review round. */
   review?: boolean;
   /**
@@ -229,6 +236,11 @@ export interface FlowStep extends RepairSpec {
    */
   adjudicate?: "last" | "all";
   /**
+   * Validate-review reaction: true starts author iteration on surviving
+   * findings, false proceeds. Absent is legacy single-review adjudication.
+   */
+  iterateAuthor?: boolean;
+  /**
    * Review, QA and checks steps: how many change requests this step may issue
    * before its call is the last one. Absent means the default (two).
    */
@@ -240,6 +252,8 @@ export interface FlowStep extends RepairSpec {
    * The position derives from records, so a relaunch lands on the same alias.
    */
   alternates?: string[];
+  /** Escalate to a different alias after a counted number of launches. */
+  escalation?: StepEscalation;
   /** How this step's later turn follows the one it repairs; default same-session. */
   followUp?: FollowUp;
   /**
@@ -268,6 +282,17 @@ export interface FollowUp {
    * Absent starts de novo, like a plain model switch.
    */
   keepSession?: boolean;
+}
+
+/**
+ * Escalation for a step: after `afterLaunches` counted launches of this step,
+ * later turns run on `alias`.
+ */
+export interface StepEscalation {
+  /** Counted launches after which later turns escalate. */
+  afterLaunches: number;
+  /** Run-config alias later turns run on. */
+  alias: string;
 }
 
 /** The decide turn's own change-request budget. */

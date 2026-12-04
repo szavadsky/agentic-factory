@@ -16,6 +16,7 @@ import {
   architectDeliveryFindings,
   epicDeliveryFindings,
 } from "../../kernel/delivery-status.js";
+import { derive, openRegisterTasks } from "../../kernel/derive.js";
 import {
   flowStepOutcomeContract,
   parseOutcome,
@@ -32,10 +33,16 @@ import {
 import {
   isAcceptanceStep,
   isLastReviewCall,
+  isValidateReviewStep,
   launchesBefore,
 } from "../../kernel/review.js";
-import { createFolderStore, recordsGoalDir } from "../../kernel/store.js";
+import {
+  createFolderStore,
+  outcomeRecordDir,
+  recordsGoalDir,
+} from "../../kernel/store.js";
 import type { FlowStep, Outcome, ProcessConfig } from "../../kernel/types.js";
+import { DEFAULT_HIERARCHY_DEPTH } from "../../kernel/types.js";
 import type { ValidateFileOptions, ValidateResult } from "./types.js";
 import { crossLayerFindings } from "./validate-cross-layer.js";
 import {
@@ -76,8 +83,9 @@ function startedMeta(absPath: string):
       revision?: number;
     }
   | undefined {
-  const started = path.join(path.dirname(absPath), "started.yaml");
-  if (!fs.existsSync(started)) return undefined;
+  const recordDir = outcomeRecordDir(absPath);
+  if (!recordDir) return undefined;
+  const started = path.join(recordDir, "started.yaml");
   let parsed: unknown;
   try {
     parsed = yaml.parse(fs.readFileSync(started, "utf8"));
@@ -125,10 +133,8 @@ function startedMeta(absPath: string):
  * for an outcome outside a record.
  */
 function outcomeRecordsDir(abs: string): string | undefined {
-  const recordDir = path.dirname(abs);
-  return fs.existsSync(path.join(recordDir, "started.yaml"))
-    ? path.dirname(recordDir)
-    : undefined;
+  const recordDir = outcomeRecordDir(abs);
+  return recordDir ? path.dirname(recordDir) : undefined;
 }
 
 /**
@@ -142,11 +148,12 @@ async function recordFacts(
   started: ReturnType<typeof startedMeta>,
   step: string,
   stepConfig: FlowStep | undefined,
+  flowSteps: readonly FlowStep[] | undefined,
   hasDebt: boolean,
   process: ProcessConfig,
 ) {
   const recordsDir = outcomeRecordsDir(abs);
-  const recordId = path.basename(path.dirname(abs));
+  const recordId = path.basename(outcomeRecordDir(abs) ?? path.dirname(abs));
   const acceptance =
     started?.step === step &&
     stepConfig !== undefined &&
@@ -162,8 +169,17 @@ async function recordFacts(
           recordsDir,
         ).listRecords()
       : undefined;
+  // A validate review's `changes` goes to its adjudicator, not the author:
+  // like the reducer, it is exempt from the last-call count.
+  const validateReview =
+    stepConfig !== undefined &&
+    flowSteps !== undefined &&
+    isValidateReviewStep(flowSteps, step);
   const lastCall =
-    acceptance && started !== undefined && stepConfig !== undefined
+    acceptance &&
+    started !== undefined &&
+    stepConfig !== undefined &&
+    !validateReview
       ? isLastReviewCall(
           stepConfig,
           launchesBefore(records ?? [], started).changeRequests,
@@ -242,9 +258,20 @@ async function deliveryFileFindings(
   const checkout = validationCheckoutRoot(abs, goalDir, opts.repo);
   const findings: string[] = [];
   if (step !== "subarchitect") {
+    const depth = process.hierarchy?.depth ?? DEFAULT_HIERARCHY_DEPTH;
+    const tasks = depth === 1 ? [] : await store.listTasks();
+    const openTasks =
+      tasks.length === 0
+        ? []
+        : openRegisterTasks(
+            tasks,
+            derive(tasks, await store.listRecords(), process.flows).tasks,
+          );
     findings.push(
       ...(await architectDeliveryFindings(store, outcome, {
         checkout,
+        depth,
+        tasks: openTasks,
       })),
     );
     return findings;
@@ -271,7 +298,11 @@ async function resolveOutcomeContract(
   started: ReturnType<typeof startedMeta>,
   step: string,
   process: ProcessConfig,
-): Promise<{ contract: StepOutcomeContract; stepConfig?: FlowStep }> {
+): Promise<{
+  contract: StepOutcomeContract;
+  stepConfig?: FlowStep;
+  flowSteps?: readonly FlowStep[];
+}> {
   const recordsDir = outcomeRecordsDir(abs);
   const goalDir = recordsDir ? await recordsGoalDir(recordsDir) : undefined;
   if (started?.slug && goalDir) {
@@ -296,12 +327,17 @@ async function resolveOutcomeContract(
             taskOutcomeSchema(task, process.taskTypes),
           ),
           stepConfig,
+          flowSteps: process.flows[task.flow]?.steps,
         };
       }
     }
   }
   const resolved = processStepOutcomeContract(step, process);
-  return { contract: resolved, stepConfig: resolved.step };
+  return {
+    contract: resolved,
+    stepConfig: resolved.step,
+    flowSteps: resolved.flowSteps,
+  };
 }
 
 /**
@@ -337,7 +373,7 @@ async function outcomeResult(
       opts.processDefaultPath,
     );
     const resolved = await resolveOutcomeContract(abs, started, step, process);
-    const { contract, stepConfig } = resolved;
+    const { contract, stepConfig, flowSteps } = resolved;
     const outcome = parseOutcome(text, contract.schema);
     const expectation = contract.expectation;
     const { recordId, records, lastCall } = await recordFacts(
@@ -345,12 +381,16 @@ async function outcomeResult(
       started,
       step,
       stepConfig,
+      flowSteps,
       Boolean(outcome.debtClosed?.length),
       process,
     );
     const delivery = validateExpectation(outcome, expectation, {
       lastCall,
       ...(contract.requireChangeSummary ? { requireChangeSummary: true } : {}),
+      ...(contract.requireFindingsForChanges
+        ? { requireFindingsForChanges: true }
+        : {}),
       ...(records ? { records, excludeRecordId: recordId } : {}),
     });
     if (expectation === "architect") {

@@ -26,6 +26,7 @@ import {
   lastDecide,
   lastMergeChecks,
   lastReview,
+  validateReviewOutcomes,
 } from "./flow-context-history.js";
 import {
   attributedFailures,
@@ -43,6 +44,7 @@ import {
   agentSteps,
   isLastChecksFixCall,
   isAcceptanceStep,
+  isValidateAdjudicator,
   launchCounts,
 } from "./review.js";
 import { spikeReportPath } from "./spike-report.js";
@@ -257,13 +259,21 @@ export function promptVars(
       ? ["cicdConcern"]
       : []),
   ];
+  const validateOutcomes =
+    step !== undefined && isValidateAdjudicator(step) && stepId !== undefined
+      ? validateReviewOutcomes(records, task.slug, flow, stepId, round)
+      : "";
+  const handoffForVars =
+    validateOutcomes !== ""
+      ? { ...handoff, findings: validateOutcomes }
+      : handoff;
   return {
     ...commonVars(
       runtime,
       task,
       worktree,
       promptRound(flow, stepId, round, state),
-      handoff,
+      handoffForVars,
       state,
       repos,
     ),

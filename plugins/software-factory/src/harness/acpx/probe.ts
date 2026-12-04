@@ -288,6 +288,9 @@ async function removeCwd(cwd: string): Promise<unknown[]> {
   }
 }
 
+/** Only a missing credential is a config fault; every other auth failure is transient. */
+const MISSING_CREDENTIAL = /missing credentials?|no credentials?/i;
+
 /** The auth refusal a probe process named, when it named one. */
 function authRejected(
   result: ProbeProcessResult,
@@ -299,6 +302,7 @@ function authRejected(
   return {
     ok: false,
     details: stop.details ?? `auth rejected for model "${model}"`,
+    fault: MISSING_CREDENTIAL.test(text) ? "config" : "transient",
   };
 }
 

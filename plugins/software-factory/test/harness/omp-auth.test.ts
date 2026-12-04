@@ -9,6 +9,7 @@ const MODELS = JSON.stringify({
   models: [
     { provider: "dead", id: "m", selector: "dead/m" },
     { provider: "live", id: "m", selector: "live/m" },
+    { provider: "bad", id: "m", selector: "bad/m" },
   ],
 });
 
@@ -23,6 +24,10 @@ case "$*" in
     exit 1
     ;;
   *"token live"*) exit 0 ;;
+  *"token bad"*)
+    printf '%s\\n' 'Unauthorized: invalid api key' >&2
+    exit 1
+    ;;
   *"--model @dead"*)
     printf '%s\\n' 'Unauthorized: invalid api key' >&2
     exit 1
@@ -59,6 +64,12 @@ describe("omp auth probe", () => {
       expect(await probeOmpAuth(runtime, { id: "dead/m" })).toEqual({
         ok: false,
         details: 'No active credential found for provider "dead".',
+        fault: "config",
+      });
+      expect(await probeOmpAuth(runtime, { id: "bad/m" })).toEqual({
+        ok: false,
+        details: "Unauthorized: invalid api key",
+        fault: "transient",
       });
       expect(await probeOmpAuth(runtime, { id: "live/m" })).toEqual({
         ok: true,

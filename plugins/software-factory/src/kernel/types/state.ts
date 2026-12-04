@@ -96,6 +96,8 @@ export interface TaskState {
   launches: Record<string, StepLaunches>;
   kind: TaskKind;
   flow: string;
+  /** The task file's configured type; dispatch ranks `cicd-repair` first. */
+  type?: string;
   /** The type stops the launch for operator promotion instead of running. */
   promote?: boolean;
   phase: TaskPhase;

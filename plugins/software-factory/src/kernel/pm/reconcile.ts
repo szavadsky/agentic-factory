@@ -8,6 +8,7 @@ import type { PlanFile } from "../plan-file.js";
 import { planCancellations } from "../plan-file.js";
 import { appendCancel, scriptMeta } from "../record.js";
 import { relatedIntentFindings } from "../task-intent-slugs.js";
+import { designTaskFiles } from "./design.js";
 import {
   parseTaskFile,
   TaskFileError,
@@ -21,6 +22,7 @@ import type {
   TaskStatus,
   TaskTypeDefinition,
 } from "../types.js";
+import { CICD_REPAIR_TYPE } from "../cicd-repair-types.js";
 import { scopeEpic } from "./scope.js";
 import type { PlanSnapshot, PmScope, TurnSnapshot } from "./types.js";
 
@@ -167,12 +169,14 @@ async function reconcile(
   findings.push(
     ...(await frozenTaskFindings(runtime, opts.state, taskSnapshot, texts)),
   );
+  findings.push(...(await kernelRepairFindings(runtime, taskSnapshot, texts)));
   findings.push(
     ...(await cancelledTaskFindings(runtime, opts.state, taskSnapshot, texts)),
   );
   findings.push(
     ...(await deletedTaskFindings(runtime, opts.state, taskSnapshot, texts)),
   );
+  findings.push(...(await designTaskFiles(runtime, opts.state, taskSnapshot)));
   if (findings.length > 0) {
     await runtime.store.appendRecord(
       scriptMeta(opts.iteration, "pm-reconcile", { round: opts.round }),
@@ -230,6 +234,37 @@ async function frozenTaskFindings(
     await runtime.store.tasks.writeText(slug, original);
     findings.push(
       `frozen task "${slug}" was edited; restored: merged work is history, rework needs a new slug`,
+    );
+  }
+  return findings;
+}
+
+/**
+ * Restores every kernel-authored `cicd-repair` task the turn edited: the kernel owns its one-open bound and its cause, not the PM.
+ */
+async function kernelRepairFindings(
+  runtime: KernelRuntime,
+  taskSnapshot: Map<string, string>,
+  texts: Map<string, string>,
+): Promise<string[]> {
+  const findings: string[] = [];
+  for (const [slug, original] of taskSnapshot) {
+    // A deletion is restored by `deletedTaskFindings`.
+    if (!texts.has(slug) || texts.get(slug) === original) continue;
+    let type: string | undefined;
+    try {
+      type = parseTaskFile(
+        original,
+        slug,
+        runtime.configs.process.taskTypes,
+      ).type;
+    } catch {
+      continue;
+    }
+    if (type !== CICD_REPAIR_TYPE) continue;
+    await runtime.store.tasks.writeText(slug, original);
+    findings.push(
+      `kernel-authored task "${slug}" was edited; restored: the kernel owns a ${CICD_REPAIR_TYPE} task`,
     );
   }
   return findings;

@@ -22,6 +22,7 @@ export const STARTED = (step: string, round = 1, revision?: number): string =>
 /**
  * An earlier ended launch of the same step, recorded as a change request — or
  * as a QA finding for a `qa` step. `recordDir` is relative to the repo root.
+ * When `slug` is provided it scopes the prior launch to its task.
  */
 export function priorChange(
   root: string,
@@ -29,11 +30,12 @@ export function priorChange(
   step: string,
   seq: number,
   revision?: number,
+  slug?: string,
 ): void {
   writeFile(
     root,
     `${recordDir}/started.yaml`,
-    `seq: ${seq}\niteration: 1\nstep: ${step}\nround: 1\nactor: agent\n${revision === undefined ? "" : `revision: ${revision}\n`}`,
+    `seq: ${seq}\niteration: 1\nstep: ${step}\nround: 1\nactor: agent\n${slug === undefined ? "" : `slug: ${slug}\n`}${revision === undefined ? "" : `revision: ${revision}\n`}`,
   );
   writeFile(
     root,

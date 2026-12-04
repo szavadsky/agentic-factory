@@ -293,6 +293,8 @@ export function formatReviewFindings(outcome: Outcome): string {
   const lines: string[] = [];
   const summary = outcome.summary.trim();
   if (summary) lines.push(summary);
+  for (const [index, finding] of (outcome.findings ?? []).entries())
+    lines.push(`${index + 1}. ${finding.trim()}`);
   for (const c of outcome.concerns) {
     if (c.dismiss === "immaterial") continue;
     lines.push(

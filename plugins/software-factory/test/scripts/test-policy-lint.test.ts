@@ -155,6 +155,8 @@ const configs = loadConfigs(packageRoot);
 
   it.each([
     ["loadConfigs", "const configs = loadConfigs(packageRoot);\n"],
+    ["loadProcessConfig", "const p = loadProcessConfig(packageRoot);\n"],
+    ["loadRunConfig", "const r = loadRunConfig(packageRoot);\n"],
     [
       "loadPrompts",
       'const configs = loadConfigs(makeTmp("x"));\nconst lib = loadPrompts(configs.process, packageRoot);\n',
@@ -170,6 +172,61 @@ const configs = loadConfigs(packageRoot);
     expect(problems[0]).toContain("test/a.test.ts:");
   });
 
+  it("flags a direct prompts/ directory read", () => {
+    writeTmpFile(
+      root,
+      "test/a.test.ts",
+      'const PROMPTS_DIR = path.join(import.meta.dir, "..", "prompts");\n',
+    );
+    expect(testPolicyProblems(root)[0]).toContain("test/a.test.ts:1");
+  });
+
+  it("flags direct skills/ file and directory reads", () => {
+    writeTmpFile(
+      root,
+      "test/a.test.ts",
+      'const f = path.resolve(import.meta.dir, "../skills/run-factory/optimization.md");\n',
+    );
+    writeTmpFile(
+      root,
+      "test/b.test.ts",
+      'const d = path.resolve(import.meta.dir, "../skills/run-factory");\n',
+    );
+    const problems = testPolicyProblems(root);
+    expect(problems).toHaveLength(2);
+  });
+
+  it("flags a treeFile read of the shipped workflow", () => {
+    writeTmpFile(
+      root,
+      "test/a.test.ts",
+      'const f = treeFile(".github/workflows/ci.yml");\n',
+    );
+    expect(testPolicyProblems(root)[0]).toContain("test/a.test.ts:1");
+  });
+
+  it("flags loaders on derived shipped paths", () => {
+    writeTmpFile(
+      root,
+      "test/a.test.ts",
+      'const configs = loadConfigs(path.join(PACKAGE_ROOT, "x"));\n',
+    );
+    writeTmpFile(
+      root,
+      "test/b.test.ts",
+      'const run = loadRunConfig(treeFile("bootstrap/run/a.yaml"));\n',
+    );
+    writeTmpFile(
+      root,
+      "test/c.test.ts",
+      `const ROOT = path.resolve(import.meta.dir, "../..");
+loadConfigs(ROOT);
+`,
+    );
+    const problems = testPolicyProblems(root);
+    expect(problems).toHaveLength(3);
+  });
+
   it("does not flag an import of source code under a config directory", () => {
     writeTmpFile(
       root,
@@ -177,6 +234,147 @@ const configs = loadConfigs(packageRoot);
       'import { loadConfigs } from "../src/kernel/config/load.js";\nexport { loadConfigs };\n',
     );
     expect(testPolicyProblems(root)).toEqual([]);
+  });
+
+  it("does not anchor member properties or object keys sharing an anchor name", () => {
+    writeTmpFile(
+      root,
+      "test/a.test.ts",
+      'const dir = treeFile("plugins/x");\n' +
+        "const process = loadProcessConfig(repo.dir);\n" +
+        "loadPrompts(process, repo.dir);\n",
+    );
+    writeTmpFile(
+      root,
+      "test/b.test.ts",
+      'const dir = treeFile("plugins/x");\n' +
+        'const options = { dir: "x" };\n' +
+        "loadPrompts(options, tmp);\n",
+    );
+    expect(testPolicyProblems(root)).toEqual([]);
+  });
+
+  it("flags a shipped manifest read through an indirect PLUGIN_DIR constant", () => {
+    writeTmpFile(
+      root,
+      "test/a.test.ts",
+      "function pluginDir(): string {\n" +
+        '  const dir = treeFile("plugins/self-improve");\n' +
+        '  if (dir === undefined) throw new Error("x");\n' +
+        "  return dir;\n" +
+        "}\n" +
+        "const PLUGIN_DIR = pluginDir();\n" +
+        "const MANIFEST_FILE = path.join(PLUGIN_DIR, MANIFEST);\n",
+    );
+    const problems = testPolicyProblems(root);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("test/a.test.ts:7");
+  });
+
+  it("flags shipped skill reads through PLUGIN_DIR and SKILL_DIR", () => {
+    writeTmpFile(
+      root,
+      "test/a.test.ts",
+      'const SKILL_DIR = path.join(PLUGIN_DIR, "skills/run-self-improve");\n',
+    );
+    writeTmpFile(
+      root,
+      "test/b.test.ts",
+      'const SKILL_FILE = path.join(SKILL_DIR, "SKILL.md");\n',
+    );
+    const problems = testPolicyProblems(root);
+    expect(problems).toHaveLength(2);
+  });
+
+  it("flags a literal manifest path through PLUGIN_DIR but not a fixture root", () => {
+    // Split so this file never names the harness; the seed still holds the full literal.
+    const manifestLiteral = ".clau" + "de-plugin/plugin.json";
+    writeTmpFile(
+      root,
+      "test/c.test.ts",
+      `const f = path.join(PLUGIN_DIR, "${manifestLiteral}");\n`,
+    );
+    writeTmpFile(
+      root,
+      "test/d.test.ts",
+      `const dir = makeTmp("x");\nconst f = path.join(dir, "${manifestLiteral}");\n`,
+    );
+    const problems = testPolicyProblems(root);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("test/c.test.ts:1");
+  });
+
+  it("flags pluginManifestProblems fed the shipped plugin root", () => {
+    writeTmpFile(
+      root,
+      "test/a.test.ts",
+      "const PLUGIN_DIR = pluginDir();\n" +
+        "expect(pluginManifestProblems(PLUGIN_DIR)).toEqual([]);\n",
+    );
+    writeTmpFile(
+      root,
+      "test/b.test.ts",
+      'const dir = makeTmp("x");\n' +
+        "expect(pluginManifestProblems(dir)).toEqual([]);\n" +
+        "const f = path.join(dir, MANIFEST);\n" +
+        'const s = path.join(dir, "skills/run/SKILL.md");\n',
+    );
+    const problems = testPolicyProblems(root);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("test/a.test.ts:2");
+  });
+});
+
+describe("testPolicyProblems scoping", () => {
+  it("does not flag a dir shadowed in another function", () => {
+    writeTmpFile(
+      root,
+      "test/a.test.ts",
+      "function helper(): void {\n" +
+        '  const dir = treeFile("plugins/x");\n' +
+        '  const f = path.join(dir, "prompts", "x.md");\n' +
+        "}\n",
+    );
+    writeTmpFile(
+      root,
+      "test/b.test.ts",
+      "function pluginDir(): string {\n" +
+        '  const dir = treeFile("plugins/self-improve");\n' +
+        '  if (dir === undefined) throw new Error("x");\n' +
+        "  return dir;\n" +
+        "}\n" +
+        "function helper(): void {\n" +
+        '  const dir = makeTmp("x");\n' +
+        '  const f = path.join(dir, "prompts", "x.md");\n' +
+        "  const g = path.join(dir, MANIFEST);\n" +
+        "}\n" +
+        "function withParam(dir: string): void {\n" +
+        '  const f = path.join(dir, "prompts", "x.md");\n' +
+        "}\n",
+    );
+    const problems = testPolicyProblems(root);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("test/a.test.ts:3");
+  });
+
+  it("does not flag a shipped read through a declaration-bound fixture root", () => {
+    writeTmpFile(
+      root,
+      "test/a.test.ts",
+      'const FIXTURE_ROOT = path.join(PACKAGE_ROOT, "fixtures", "plugin");\n' +
+        'const f = path.join(FIXTURE_ROOT, "prompts", "x.md");\n' +
+        "const g = path.join(FIXTURE_ROOT, MANIFEST);\n" +
+        "const configs = loadConfigs(FIXTURE_ROOT);\n",
+    );
+    writeTmpFile(
+      root,
+      "test/b.test.ts",
+      'const ROOT = path.join(PACKAGE_ROOT, "x");\n' +
+        'const f = path.join(ROOT, "prompts", "x.md");\n',
+    );
+    const problems = testPolicyProblems(root);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("test/b.test.ts:2");
   });
 });
 

@@ -1,4 +1,4 @@
-import type { SandboxCommand } from "../../core/sandbox.js";
+import type { SandboxCommand } from "../../core/os/index.js";
 import type { RetryPolicy } from "../fallback.js";
 import type { CacheTtl, Usage } from "../types.js";
 import type { AcpxConfig } from "./config.js";

@@ -94,7 +94,7 @@ function applyRecord(
   }
   if (rec.actor === "agent") {
     applyAgentTurn(context, state, rec);
-    recordLaunch(state, rec);
+    recordLaunch(state, rec, context);
   }
 }
 

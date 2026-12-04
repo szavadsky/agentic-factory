@@ -19,6 +19,7 @@ import { noBound } from "../helpers/consult-bound.js";
 describe("script-step recovery", () => {
   recoveryRerunsChecksTest();
   recoverySealsRecordTest();
+  recoverySealsDeclaredOutcomeTest();
 });
 
 function recoveryRerunsChecksTest(): void {
@@ -107,6 +108,45 @@ function recoverySealsRecordTest(): void {
       expect(mode("end.yaml")).toBe(0o444);
       expect(fs.statSync(legacy.outcomePath).mode & 0o777).toBe(0o444);
       expect(fs.existsSync(turn.outcomePath)).toBe(false);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+}
+
+function recoverySealsDeclaredOutcomeTest(): void {
+  it("seals a deep declared outcome the crash left behind", async () => {
+    const { repo, goal } = setupFlowRepo();
+    try {
+      const harness = new FakeHarness({ id: "fake" });
+      const runtime = await makeRuntime(repo, goal, { fake: harness });
+      const turn = await runtime.store.startRecord(
+        recordStart({
+          slug: "task",
+          step: "qa",
+          outcomePath: "a/b/c/qa.yaml",
+        }),
+      );
+      const declared = path.join(turn.dir, "a", "b", "c", "qa.yaml");
+      expect(turn.outcomePath).toBe(declared);
+      // The default outcome path must not exist: a seal reading it would leave
+      // the declared file writable and this test red.
+      expect(fs.existsSync(path.join(turn.dir, "outcome", "qa.yaml"))).toBe(
+        false,
+      );
+      fs.writeFileSync(
+        declared,
+        "status: done\nsummary: crashed after delivery\nconcerns: []\nforward: []\n",
+        "utf8",
+      );
+      fs.chmodSync(declared, 0o644);
+
+      expect(await recoverLaunch(runtime)).toBe(1);
+
+      expect(fs.statSync(declared).mode & 0o777).toBe(0o444);
+      expect(
+        fs.statSync(path.join(turn.dir, "started.yaml")).mode & 0o777,
+      ).toBe(0o444);
     } finally {
       cleanupFlowRepo(repo);
     }

@@ -279,7 +279,7 @@ function registerDeliveryGuardPart4(): void {
       let ownId = "";
       fake.script((req, ctx) => {
         if (!req.outcomePath) throw new Error("turn has no outcome path");
-        ownId = `${path.basename(path.dirname(req.outcomePath))}#1`;
+        ownId = `${path.basename(path.dirname(path.dirname(req.outcomePath)))}#1`;
         ctx.writeOutcome({
           status: "done",
           summary: "raised and closed its own debt",

@@ -301,10 +301,22 @@ export const planReviewOutcomeSchema = z.object({
 });
 export type PlanReviewOutcome = z.infer<typeof planReviewOutcomeSchema>;
 
-/** The only agent ↔ script surface; one schema for every step. Field
+/** One architect key decision: the choice, the options weighed and why it won. */
+export const architectDecisionSchema = z
+  .object({
+    decision: z.string().min(1),
+    options: z.array(z.string().min(1)).min(1),
+    rationale: z.string().min(1),
+  })
+  .strict();
+export type ArchitectDecision = z.infer<typeof architectDecisionSchema>;
+
+/**
+ * Shared base outcome fields present on every step's outcome schema. Field
  * descriptions render into the outcome prompt skeleton, so they are the
- * prompt-facing wording; comments below keep kernel-only behavior. */
-export const outcomeSchema = z.object({
+ * prompt-facing wording; comments below keep kernel-only behavior.
+ */
+export const baseOutcomeSchema = z.object({
   status: z
     .enum(["done", "blocked", "failed", "upscope"])
     .describe("upscope on task steps only"),
@@ -338,6 +350,10 @@ export const outcomeSchema = z.object({
     .describe(
       "one {steer, answer} per pending steer, steer id from the steer list",
     ),
+});
+
+/** Role-specific outcome fields, shared across `outcomeSchema` and strict per-role schemas. */
+export const outcomeRoleFields = {
   // A fix turn answers its prior review with one entry per numbered finding;
   // the summary stays free text. Derive parks an empty fix with no replies.
   replies: z
@@ -350,6 +366,12 @@ export const outcomeSchema = z.object({
     .enum(["approve", "changes", "reject"])
     .optional()
     .describe("review steps only"),
+  findings: z
+    .array(z.string().trim().min(1))
+    .optional()
+    .describe(
+      "review steps only: structured findings, one per entry, in the author's reply order",
+    ),
   decision: z
     .enum(["continue", "done", "blocked"])
     .optional()
@@ -402,6 +424,18 @@ export const outcomeSchema = z.object({
     .describe(
       "architect step only: one adjudication per numbered finding of each adversarial review, keyed by review step id and finding number",
     ),
+  decisions: z
+    .array(architectDecisionSchema)
+    .optional()
+    .describe(
+      "architect step only: key decisions with the options weighed and rationale; the iteration summary and dashboard render them",
+    ),
+  tradeoffs: z
+    .array(z.string().min(1))
+    .optional()
+    .describe(
+      "architect step only: tradeoff highlights for the operator; the iteration summary and dashboard render them beside the delivery status",
+    ),
   cicdConcern: cicdConcernSchema
     .optional()
     .describe(
@@ -420,7 +454,14 @@ export const outcomeSchema = z.object({
     .describe(
       "development implement and review steps only: concise summary of the changes made for the commit message",
     ),
-});
+} as const;
+
+/**
+ * Full ingested/legacy outcome union covering every role's fields. Stored
+ * records and tolerant reads use this contract; live delivery validation uses
+ * the step's strict role schema (or tolerant `general`) from `OUTCOME_SCHEMAS`.
+ */
+export const outcomeSchema = baseOutcomeSchema.extend(outcomeRoleFields);
 
 export type Concern = z.infer<typeof concernSchema>;
 export type Outcome = z.infer<typeof outcomeSchema>;

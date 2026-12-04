@@ -6,41 +6,11 @@ import { darwinOs } from "../../src/core/os/darwin.js";
 import { createOs } from "../../src/core/os/index.js";
 import { linuxOs } from "../../src/core/os/linux.js";
 import type { OsPrimitives } from "../../src/core/os/types.js";
+import { errno, primitives } from "./os-test-helpers.js";
 
 interface SignalCall {
   pid: number;
   signal: NodeJS.Signals | 0;
-}
-
-function errno(code: string): NodeJS.ErrnoException {
-  const error = new Error(code) as NodeJS.ErrnoException;
-  error.code = code;
-  return error;
-}
-
-/** Every primitive fails until a test replaces it, so unused reads are loud. */
-function primitives(overrides: Partial<OsPrimitives> = {}): OsPrimitives {
-  return {
-    signal: () => {
-      throw errno("ESRCH");
-    },
-    readText: () => {
-      throw errno("ENOENT");
-    },
-    readLink: () => {
-      throw errno("ENOENT");
-    },
-    listDir: () => {
-      throw errno("ENOENT");
-    },
-    setPriority: () => {
-      throw errno("EACCES");
-    },
-    exec: () => {
-      throw new Error("exec not stubbed");
-    },
-    ...overrides,
-  };
 }
 
 const STAT =
@@ -346,6 +316,25 @@ describe("host driver selection", () => {
   });
 });
 
+describe("sandbox wrapper seam", () => {
+  it("wraps a command on linux and leaves it unchanged without a sandbox", () => {
+    const linux = linuxOs(primitives());
+    expect(linux.sandboxedSpec("/bin/echo", ["hi"])).toEqual({
+      executable: "/bin/echo",
+      args: ["hi"],
+    });
+    expect(
+      linux.sandboxedSpec("/bin/echo", ["hi"], {
+        binary: "/usr/bin/bwrap",
+        args: ["--ro-bind", "/", "/"],
+      }),
+    ).toEqual({
+      executable: "/usr/bin/bwrap",
+      args: ["--ro-bind", "/", "/", "--", "/bin/echo", "hi"],
+    });
+  });
+});
+
 const PACKAGE_ROOT = path.join(import.meta.dir, "../..");
 const OS_DIR = path.join(PACKAGE_ROOT, "src", "core", "os");
 
@@ -357,6 +346,13 @@ const FORBIDDEN: { pattern: RegExp; call: string }[] = [
   { pattern: /\bsetPriority\(/, call: "setpriority(2)" },
   { pattern: /["'`]nice["'`]|\bnice\s+-n\b/, call: "nice(1)" },
   { pattern: /["']bash["'][^\n]{0,40}["']-c["']/, call: "a shell" },
+  { pattern: /\bbwrap\b/, call: "bwrap" },
+  {
+    pattern:
+      /--(?:ro-)?bind\b|--tmpfs\b|--remount-ro\b|--unshare\b|--die-with-parent\b/,
+    call: "a sandbox profile",
+  },
+  { pattern: /["'`]sandbox-exec["'`]/, call: "sandbox-exec" },
 ];
 
 function sourceFiles(dir: string): string[] {
@@ -370,7 +366,7 @@ function sourceFiles(dir: string): string[] {
 }
 
 describe("OS interface boundary", () => {
-  it("keeps platform calls inside src/core/os", () => {
+  it("keeps platform and sandbox calls inside src/core/os", () => {
     const offenders: string[] = [];
     for (const file of sourceFiles(path.join(PACKAGE_ROOT, "src"))) {
       if (file.startsWith(`${OS_DIR}${path.sep}`)) continue;

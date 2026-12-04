@@ -3,6 +3,7 @@
  * kernel/architecture boundary targets resolved from process config.
  */
 import type { Harness, ModelRef, SessionRef } from "../harness/types.js";
+import { reloadConfigsIfChanged } from "./config-reload.js";
 import type { ResolvedTier, TurnTarget } from "./flow-types.js";
 import { poolExhausted } from "./quota-pools.js";
 import type {
@@ -277,15 +278,6 @@ interface ChainTiers {
   tiers: ResolvedTier[];
 }
 
-/** Pre-flight found the leg's credentials dead so no chain carries it. */
-function deadAuth(
-  runtime: KernelRuntime,
-  harnessId: string,
-  modelId: string,
-): boolean {
-  return runtime.deadAuth?.get(harnessId)?.has(modelId) === true;
-}
-
 /** Adds one tier unless an earlier tier already names the same harness, model and effort. */
 function pushTier(
   runtime: KernelRuntime,
@@ -296,7 +288,6 @@ function pushTier(
   effort: string | undefined,
   subscription: string | undefined,
 ): void {
-  if (deadAuth(runtime, harnessId, modelId)) return;
   const key = tierKey({ harness: harnessId, model: modelId, effort });
   if (out.seen.has(key)) return;
   out.seen.add(key);
@@ -401,6 +392,7 @@ export function resolveTurn(
   aliasOverride?: string,
   session?: SessionRef,
 ): TurnTarget {
+  reloadConfigsIfChanged(runtime);
   const override =
     aliasOverride && aliasOverride !== "default" ? aliasOverride : undefined;
   return targetForAlias(runtime, prompt, override ?? aliasName, session);
@@ -424,6 +416,7 @@ export function boundaryTarget(
   aliasOverride?: string,
   session?: SessionRef,
 ): TurnTarget {
+  reloadConfigsIfChanged(runtime);
   const spec: TurnSpec | undefined = runtime.configs.process.boundary[step];
   if (!spec) throw new Error(`process config has no boundary step "${step}"`);
   return {
@@ -441,6 +434,7 @@ export function subarchitectTarget(
   runtime: KernelRuntime,
   session?: SessionRef,
 ): TurnTarget {
+  reloadConfigsIfChanged(runtime);
   const spec = runtime.configs.process.hierarchy?.subarchitect;
   if (!spec)
     throw new Error(
@@ -469,6 +463,7 @@ export function architectureTarget(
   alias: string,
   session?: SessionRef,
 ): TurnTarget {
+  reloadConfigsIfChanged(runtime);
   const spec = runtime.configs.process.architecture[turn];
   if (!spec)
     throw new Error(`process config has no architecture ${turn} prompt`);

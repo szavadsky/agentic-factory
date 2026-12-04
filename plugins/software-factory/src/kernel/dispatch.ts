@@ -3,6 +3,11 @@
  * disposes) and the public result/options. The rule modules are
  * `dispatch-{state,holds,start,poll,admit,end}.ts`.
  */
+import {
+  handOrphanedSkipsToArchitect,
+  orphanedCicdSkips,
+  settleCicdSkips,
+} from "./cicd-repair.js";
 import { answerSettledSpikeSteers } from "./boundary-spike.js";
 import { runBoundary } from "./boundary.js";
 import { makeCause } from "./cause.js";
@@ -88,28 +93,43 @@ async function settleRunning(state: DispatchState): Promise<void> {
   await Promise.allSettled([...state.running.values()].map((r) => r.promise));
 }
 
+/** Pipeline seq needing an architect consult, if the concern waits for one. */
+function unhandledConcernPipelineSeq(
+  state: DispatchState,
+  concern: import("./types.js").State["cicdConcern"],
+): number | undefined {
+  if (concern?.needsArchitect !== true) return undefined;
+  if (concern.pipelineSeq === undefined) return undefined;
+  if (state.cicdArchitectHandledSeq === concern.pipelineSeq) return undefined;
+  return concern.pipelineSeq;
+}
+
+/** Whether a stop, drain or cancellation forbids a CI/CD architect consult. */
+function cicdArchitectBlocked(state: DispatchState): boolean {
+  return (
+    state.cancelled ||
+    state.drain !== undefined ||
+    hasStopFile(state.runtime) ||
+    state.opts.signals?.shouldStop() === true
+  );
+}
+
 /**
- * When `dev-pipeline` reports `architect design needed`, invokes the architect
- * immediately without waiting for a free development slot or cancelling
- * in-flight turns.
+ * When `dev-pipeline` reports `architect design needed`, or a repair closed
+ * without merging leaves orphaned skips, invokes the architect immediately
+ * without waiting for a free development slot or cancelling in-flight turns.
+ * A failed-repair consult hands its orphans to the architect plan work, so the
+ * next pass sees no orphan and no second consult runs for the same repair.
  */
 async function maybeRunCicdArchitect(
   state: DispatchState,
   snapshot: import("./types.js").State,
 ): Promise<DispatchResult | "continue" | undefined> {
-  const concern = snapshot.cicdConcern;
-  if (
-    !concern?.needsArchitect ||
-    concern.pipelineSeq === undefined ||
-    state.cicdArchitectHandledSeq === concern.pipelineSeq ||
-    state.cancelled ||
-    state.drain !== undefined ||
-    hasStopFile(state.runtime) ||
-    state.opts.signals?.shouldStop()
-  ) {
-    return undefined;
-  }
-  state.cicdArchitectHandledSeq = concern.pipelineSeq;
+  const concernSeq = unhandledConcernPipelineSeq(state, snapshot.cicdConcern);
+  const orphans = orphanedCicdSkips(state.runtime.store.goalDir, snapshot);
+  if (concernSeq === undefined && orphans.length === 0) return undefined;
+  if (cicdArchitectBlocked(state)) return undefined;
+  if (concernSeq !== undefined) state.cicdArchitectHandledSeq = concernSeq;
   const drained = drainsOf(state);
   const boundary = await runBoundary(state.runtime, {
     relaunch: false,
@@ -149,6 +169,9 @@ async function maybeRunCicdArchitect(
       ...(drained.length > 0 ? { drainedEpics: drained } : {}),
     };
   }
+  if (orphans.length > 0) {
+    await handOrphanedSkipsToArchitect(state.runtime.store, snapshot);
+  }
   if (boundary.decision === "done" || boundary.decision === "blocked") {
     await settleRunning(state);
     return {
@@ -173,6 +196,7 @@ async function runAdmitPass(
   watch: SteerWatch,
 ): Promise<DispatchResult | "continue" | undefined> {
   drainForPromote(state, stage.snapshot);
+  await settleCicdSkips(state.runtime, stage.snapshot);
   await admitWave(state, stage, runningAtRead);
   const cicdArchitect = await maybeRunCicdArchitect(state, stage.snapshot);
   if (cicdArchitect !== undefined) return cicdArchitect;

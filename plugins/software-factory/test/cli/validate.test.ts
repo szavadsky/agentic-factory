@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import path from "node:path";
+import { outcomeSchemaNames } from "../../src/kernel/outcome-schemas.js";
 import {
   runValidate,
   taskFile,
@@ -391,7 +392,7 @@ function registerFactoryValidateCrossLayerReferences(): void {
         `taskTypes.broken.flow: flow "ghost-flow" is not configured`,
       );
       expect(result.err).toContain(
-        `taskTypes.broken.schema: schema "ghost-schema" is not a kernel outcome schema (outcome, qa)`,
+        `taskTypes.broken.schema: schema "ghost-schema" is not a kernel outcome schema (${outcomeSchemaNames()})`,
       );
     }),
   );

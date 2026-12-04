@@ -16,6 +16,7 @@ import {
 import type { LaunchResult } from "../../kernel/launch.js";
 import { runGoal } from "../../kernel/launch.js";
 import { loadPriceTable } from "../../kernel/openrouter.js";
+import { aliasEffortLevels } from "../../kernel/pricing.js";
 import {
   dryRunPrompts,
   writePromptRenders,
@@ -66,6 +67,8 @@ function printStatus(out: Awaited<ReturnType<typeof statusGoal>>): void {
     const cause = task.cause ? ` — ${formatCause(task.cause)}` : "";
     logger.info(`  ${slug}: ${task.status}${commit}${cause}`);
   }
+  for (const warning of out.preflightWarnings)
+    logger.warn(`preflight warning: ${warning}`);
   logger.info(`last summary: ${out.lastSummary ?? "none"}`);
 }
 
@@ -247,6 +250,7 @@ async function statsCommand(
         store,
         flows: configs.process.flows,
         priceIds: configs.run.priceIds,
+        effortLevels: aliasEffortLevels(configs.run),
         prices,
       }),
     );

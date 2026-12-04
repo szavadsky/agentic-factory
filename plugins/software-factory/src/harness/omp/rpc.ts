@@ -1,7 +1,7 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { childEnv } from "../../core/env.js";
 import { hostOs } from "../../core/os/index.js";
-import { sandboxedSpec } from "../../core/sandbox.js";
+
 import { newSeamId } from "../../core/seam-marker.js";
 import {
   captureSeamTree,
@@ -65,7 +65,11 @@ export class OmpRpc {
   constructor(opts: OmpRpcOptions) {
     this.opts = opts;
     this.maxStderrBytes = opts.maxStderrBytes ?? 64 * 1024;
-    const command = sandboxedSpec(opts.binary, opts.args, opts.sandbox);
+    const command = hostOs().sandboxedSpec(
+      opts.binary,
+      opts.args,
+      opts.sandbox,
+    );
     this.child = spawn(command.executable, command.args, {
       cwd: opts.cwd,
       detached: true,

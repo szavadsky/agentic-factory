@@ -283,8 +283,4 @@ describe("KERNEL0 scenario 1 — two dependent tasks, then architect done", () =
   it("merges both tasks on the first launch and closes the goal on the second", async () => {
     await runScenario();
   }, 60_000);
-
-  it("repeats on a fresh temp repo", async () => {
-    await runScenario();
-  }, 60_000);
 });

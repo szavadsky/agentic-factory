@@ -6,6 +6,7 @@ import { recordedBaseGates } from "../baseline.js";
 import { formatCause } from "../cause.js";
 import { indexDismissals, isConcernDismissed } from "../concern-dismissal.js";
 import { costText, medianMs, worstMs } from "../metrics.js";
+import type { DeliveryRow } from "../delivery-status-types.js";
 import type { QaCatchSource, QaCatches } from "../qa.js";
 import type {
   AskRecoveryCounts,
@@ -418,15 +419,60 @@ export function decisionLines(decision: string | undefined): string[] {
   return decision ? [`decision: ${decision}`] : [];
 }
 
+function architectDecisionLines(
+  decisions: NonNullable<StepRecord["outcome"]>["decisions"],
+): string[] {
+  if (!decisions || decisions.length === 0) return ["- decisions: none"];
+  return [
+    "- decisions:",
+    ...decisions.flatMap((entry) => [
+      `  - ${entry.decision}`,
+      `    - options: ${entry.options.length > 0 ? entry.options.join("; ") : "none"}`,
+      `    - rationale: ${entry.rationale}`,
+    ]),
+  ];
+}
+
+function architectTradeoffLines(
+  tradeoffs: NonNullable<StepRecord["outcome"]>["tradeoffs"],
+): string[] {
+  if (!tradeoffs || tradeoffs.length === 0) return ["- tradeoffs: none"];
+  return ["- tradeoffs:", ...tradeoffs.map((tradeoff) => `  - ${tradeoff}`)];
+}
+
+/** Per-slug satisfied rows; at `done` every entry is how it is satisfied. */
+function architectSatisfiedLines(
+  delivery: readonly DeliveryRow[] | undefined,
+): string[] {
+  const rows = (delivery ?? []).filter(
+    (row) => row.satisfied !== undefined && row.satisfied.length > 0,
+  );
+  if (rows.length === 0) return [];
+  return [
+    "- satisfied:",
+    ...rows.map((row) => `  - ${row.slug}: ${row.satisfied}`),
+  ];
+}
+
 export function architectLines(
   architect: StepRecord | undefined,
   planReviewMarks: PlanReviewMarkCounts,
+  delivery?: readonly DeliveryRow[],
 ): string[] {
+  const outcome = architect?.outcome;
+  if (!outcome) {
+    return [
+      "## Architect",
+      "- no architect outcome recorded",
+      `- plan-review marks: ${planReviewMarks.helpful} helpful, ${planReviewMarks.unhelpful} unhelpful`,
+    ];
+  }
   return [
     "## Architect",
-    ...(architect?.outcome
-      ? [`- summary: ${architect.outcome.summary}`]
-      : ["- no architect outcome recorded"]),
+    `- summary: ${outcome.summary}`,
+    ...architectDecisionLines(outcome.decisions),
+    ...architectTradeoffLines(outcome.tradeoffs),
+    ...(outcome.decision === "done" ? architectSatisfiedLines(delivery) : []),
     `- plan-review marks: ${planReviewMarks.helpful} helpful, ${planReviewMarks.unhelpful} unhelpful`,
   ];
 }

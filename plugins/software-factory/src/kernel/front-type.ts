@@ -19,7 +19,8 @@ export function developmentTypes(
   taskTypes: Record<string, TaskTypeDefinition> | undefined,
 ): [string, TaskTypeDefinition][] {
   return Object.entries(taskTypes ?? {}).filter(
-    ([, definition]) => definition.kind === "development",
+    ([, definition]) =>
+      definition.kind === "development" && !definition.reserved,
   );
 }
 

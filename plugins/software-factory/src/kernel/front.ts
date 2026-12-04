@@ -27,6 +27,7 @@ import { triageIntentSlugs } from "./intent.js";
 import { hasStopFile } from "./launch-bounds.js";
 import { scanInbox } from "./mailbox.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
+import { kernelStepOutcomeSchema } from "./outcome-schemas.js";
 import {
   parseTaskFile,
   TaskFileError,
@@ -276,6 +277,7 @@ async function runFrontTurn(
         vars,
         ...(session ? { session } : {}),
         expectation: KERNEL_TURN_STEPS.front,
+        outcomeSchema: kernelStepOutcomeSchema("front"),
         validate: () => frontTypeFindings(runtime),
       }),
   );

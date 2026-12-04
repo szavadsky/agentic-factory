@@ -3,8 +3,19 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { runProcess } from "../../src/core/proc.js";
-import { type SandboxCommand, turnSandbox } from "../../src/core/sandbox.js";
+import { linuxOs } from "../../src/core/os/linux.js";
+import type { SandboxCommand } from "../../src/core/os/index.js";
 import { makeTmp } from "../helpers/tmp.js";
+
+/** The linux driver for pure profile building; `turnSandbox` touches no primitive. */
+const SANDBOX_OS = linuxOs({
+  signal: () => {},
+  readText: () => "",
+  readLink: () => "",
+  listDir: () => [],
+  setPriority: () => {},
+  exec: () => "",
+});
 
 const BWRAP = Bun.which("bwrap");
 
@@ -47,7 +58,7 @@ describe("turnSandbox profile builder", () => {
       const cwd = path.join(root, "wt");
       const sessionDir = path.join(root, "sessions");
       const addDir = path.join(root, "goal");
-      const built = turnSandbox(
+      const built = SANDBOX_OS.turnSandbox(
         { binary: "/usr/bin/bwrap", args: ["--ro-bind", "/", "/"] },
         {
           cwd,
@@ -86,7 +97,7 @@ describe("turnSandbox profile builder", () => {
     try {
       const recordsRoot = path.join(root, "records");
       const outcomeDir = path.join(recordsRoot, "demo", "00001-i1-task");
-      const built = turnSandbox(
+      const built = SANDBOX_OS.turnSandbox(
         { binary: "/usr/bin/bwrap", args: ["--ro-bind", "/", "/"] },
         {
           cwd: path.join(root, "wt"),
@@ -126,7 +137,7 @@ describe("records root sandboxing", () => {
           `if printf breach > ${q(breach)} 2>/dev/null; then printf 'write=ok\\n'; else printf 'write=denied\\n'; fi`,
         ].join("; ");
         const sandbox = (grant: boolean) =>
-          turnSandbox(bwrapBase(), {
+          SANDBOX_OS.turnSandbox(bwrapBase(), {
             cwd,
             outcomeDir: "",
             sessionDir: "",

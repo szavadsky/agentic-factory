@@ -1,7 +1,8 @@
 /**
  * The boundary's plan-checker pass: the goal's check plus, at hierarchy depth
- * 2, one check per active epic bottom-to-top. Each round either resumes
- * dispatch through its follow-up PM or leaves the consult to the architect.
+ * 2, one check per active epic bottom-to-top. Before a forced consult it runs
+ * once status-only and never resumes dispatch; otherwise each round either
+ * resumes dispatch through its follow-up PM or leaves the consult to the architect.
  */
 import { boundaryPassPlan } from "./boundary-context.js";
 import { boundaryResult } from "./boundary-state.js";
@@ -12,6 +13,7 @@ import { hasStopFile } from "./launch-bounds.js";
 import {
   consultGate,
   PLAN_CHECK_STEP,
+  runPlanCheck,
   runPlanCheckRound,
 } from "./plan-check.js";
 
@@ -29,6 +31,29 @@ function checkerRound(
         record.architect === architect &&
         record.endedAt,
     ).length + 1
+  );
+}
+
+/** A forced consult — urgent steer, drained escalation, relaunch — gets status only. */
+function isForcedConsult(context: ConsultContext): boolean {
+  if (context.opts.relaunch) return true;
+  if ((context.opts.drainedEpics?.length ?? 0) > 0) return true;
+  return context.steers.some((steer) => steer.urgent);
+}
+
+/** One status-only goal check: its report goes to the architect, no follow-up runs. */
+async function runStatusOnlyGoalCheck(context: ConsultContext): Promise<void> {
+  const { runtime } = context;
+  const round = checkerRound(context, undefined);
+  await runBoundaryTurn(
+    runtime,
+    { iteration: context.iteration, step: PLAN_CHECK_STEP },
+    () =>
+      runPlanCheck(runtime, {
+        iteration: context.iteration,
+        round,
+        state: context.state,
+      }),
   );
 }
 
@@ -69,9 +94,10 @@ async function runCheckerRound(
 
 /**
  * The plan checker runs before the architect; a follow-up skips the consult.
- * Depth 2 checks bottom-to-top: every active epic's plan and tasks, then the
- * goal over every plan. Each epic check records that epic as its architect, so
- * a later consult still recognizes the goal's own check.
+ * Before a forced consult it runs once status-only at goal scope and the
+ * consult always proceeds. Depth 2 checks bottom-to-top: every active epic's
+ * plan and tasks, then the goal over every plan. Each epic check records that
+ * epic as its architect, so a later consult still recognizes the goal's own check.
  */
 export async function runChecker(
   context: ConsultContext,
@@ -88,6 +114,11 @@ export async function runChecker(
       bound: runtime.limits.planCheckRounds,
       ...(architect ? { architect } : {}),
     });
+  if (isForcedConsult(context)) {
+    if (hasStopFile(runtime) || gate() !== "check") return undefined;
+    await runStatusOnlyGoalCheck(context);
+    return undefined;
+  }
   const passPlan = boundaryPassPlan({
     plan: context.plan,
     depth: runtime.configs.process.hierarchy?.depth ?? DEFAULT_HIERARCHY_DEPTH,

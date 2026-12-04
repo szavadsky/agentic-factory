@@ -27,7 +27,13 @@ const BASE_OUTCOME_FIELDS = [
  * through `extraFields`, so an unasked step's example does not show it.
  */
 const PROMPT_OUTCOME_FIELDS: Record<string, string[]> = {
-  architect: ["planReviewMarks", "epicConsults", "statusReviewAnswers"],
+  architect: [
+    "planReviewMarks",
+    "epicConsults",
+    "statusReviewAnswers",
+    "decisions",
+    "tradeoffs",
+  ],
   "architect-review-return": ["planReviewMarks"],
   implementer: ["replies"],
   "pack-preparer": ["packFullSections"],
@@ -35,6 +41,8 @@ const PROMPT_OUTCOME_FIELDS: Record<string, string[]> = {
   "plan-checker": ["planCheck"],
   codereview: ["planReview"],
   "review-architect": ["planReview"],
+  reviewer: ["findings"],
+  adjudicator: ["findings"],
 };
 
 /** Sample prose per schema leaf; the path includes `[]` for an array's items. */
@@ -71,7 +79,13 @@ const SAMPLE_TEXT: Readonly<Record<string, string>> = {
   "cicdConcern.summary": "goal-branch CI workflow fails on tests gate",
   "cicdConcern.evidence": "gh run view 1234 failed on unit tests",
   changeSummary: "add change summary to development task outcomes",
+  "decisions[].decision": "use a single shared outcome example generator",
+  "decisions[].options[]": "render per step vs render one global example",
+  "decisions[].rationale":
+    "one generator keeps every prompt's example valid against the same schema",
+  "tradeoffs[]": "extra prompt tokens for a fuller example",
   "qa.findings[]": "the done-when needs a failing case in test/prompts.test.ts",
+  "findings[]": "the done-when needs a failing case in test/prompts.test.ts",
 };
 
 /** Enum leaves whose first value is not the illustrative one. */
@@ -105,10 +119,13 @@ const PROSE_FIELDS: ReadonlySet<string> = new Set([
   "findings",
   "note",
   "planLine",
+  "options",
+  "rationale",
   "reason",
   "reply",
   "summary",
   "text",
+  "tradeoffs",
 ]);
 
 /** Marks every string at a prose leaf as a literal block scalar. */
