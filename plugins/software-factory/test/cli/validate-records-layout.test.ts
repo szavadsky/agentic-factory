@@ -59,6 +59,28 @@ function newLayoutPlanBullets(): void {
   );
 }
 
+function stepOutcomePath(): void {
+  it(
+    "validates an outcome under outcome/<step>.yaml against its record",
+    withTmp(async (root) => {
+      const record = newLayoutGoal(root, "00012-i1-plancheck-r1");
+      const rejected = await runValidate(
+        writeFile(root, `${record}/outcome/plancheck.yaml`, RETIRED),
+      );
+      expect(rejected.code).toBe(1);
+      expect(rejected.err).toContain(
+        'follow-up slug "retired" has no "- retired —" bullet in the plan',
+      );
+
+      const accepted = await runValidate(
+        writeFile(root, `${record}/outcome/plancheck.yaml`, ALPHA),
+      );
+      expect(accepted.code).toBe(0);
+      expect(accepted.out).toContain(": valid");
+    }),
+  );
+}
+
 function newLayoutConcerns(): void {
   it(
     "resolves concerns through a new-layout records marker",
@@ -218,6 +240,32 @@ function newLayoutDeliveryStatus(): void {
   );
 }
 
+function declaredOutcomePath(): void {
+  it(
+    "validates an outcome at the step-declared path against its record",
+    withTmp(async (root) => {
+      const record = newLayoutGoal(root, "00012-i1-plancheck-r1");
+      writeFile(
+        root,
+        `${record}/started.yaml`,
+        `${STARTED("plancheck")}outcomePath: verdicts/plancheck.yaml\n`,
+      );
+      const rejected = await runValidate(
+        writeFile(root, `${record}/verdicts/plancheck.yaml`, RETIRED),
+      );
+      expect(rejected.code).toBe(1);
+      expect(rejected.err).toContain(
+        'follow-up slug "retired" has no "- retired —" bullet in the plan',
+      );
+      const accepted = await runValidate(
+        writeFile(root, `${record}/verdicts/plancheck.yaml`, ALPHA),
+      );
+      expect(accepted.code).toBe(0);
+      expect(accepted.out).toContain(": valid");
+    }),
+  );
+}
+
 function unmappedRecords(): void {
   it(
     "skips plan bounds when a records dir names no goal",
@@ -332,6 +380,8 @@ function newLayoutEpicDelivery(): void {
 
 describe("factory validate: new-layout records", () => {
   newLayoutPlanBullets();
+  stepOutcomePath();
+  declaredOutcomePath();
 
   newLayoutConcerns();
 

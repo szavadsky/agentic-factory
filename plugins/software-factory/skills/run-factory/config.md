@@ -421,8 +421,8 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   config into its own cwd (`<cwd>/.omp/.lsp.json`, added to the clone's
   `.git/info/exclude` and never committed) and omp runs without `--no-lsp`;
   `yaml-language-server` must be on PATH, and pre-flight refuses the launch
-  when it is not. The config maps YAML artifacts (`outcome.yaml`, hold files,
-  `class.yaml`) to their schemas and sends task files to a bundled frontmatter
+  when it is not. The config maps YAML artifacts (`outcome.yaml`, `outcome/*.yaml`, declared
+  outcome paths, hold files, `class.yaml`) to their schemas and sends task files to a bundled frontmatter
   server, because a YAML server would parse a task's Markdown body as a second
   document. Harnesses without an LSP surface (opencode, pi, codex) ignore the
   flag and keep the validation command.

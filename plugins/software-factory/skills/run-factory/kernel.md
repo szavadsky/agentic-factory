@@ -41,7 +41,7 @@ bun bin/factory.ts prompts  --dry-run --repo <path> [--out <dir>]
 | `stats` | Derives turns, tokens, harness and list cost, unpriced turns and wasted turns per goal. Without `--goal` it reports every goal under the artifact root; `--json` prints the rows as JSON. |
 | `clean` | Removes the goal's disposable worktrees (terminal tasks and the merge scratch), temp files the atomic writers left under its artifact folder, and session runs past `run.sessions.keepRuns`. Unmerged or dirty worktrees stay; a running goal refuses. |
 | `steer` | Writes a steer file into the mailbox inbox atomically. |
-| `validate` | Checks one schema-enforced file with the gate's validators: `tasks/*.md`, `class.yaml`, `outcome.yaml`, `mailbox/holds/*.yaml`, `repo.yaml`, `run.yaml`, `process.yaml`, `infra.yaml`. `--run-config` names the run config explicitly, including one not named `run.yaml`. A repo, process or run file also gets the non-model pre-flight checks (required aliases and chains, unregistered alias, fallback harnesses, quota pools, task types and trivial-flow follow-ups, portability edges, configured executables, writable roots outside the repo) — launches nothing. Exit 0 valid, 1 invalid or unknown kind. |
+| `validate` | Checks one schema-enforced file with the gate's validators: `tasks/*.md`, `class.yaml`, `outcome.yaml`, `outcome/*.yaml`, `mailbox/holds/*.yaml`, `repo.yaml`, `run.yaml`, `process.yaml`, `infra.yaml`. `--run-config` names the run config explicitly, including one not named `run.yaml`. A repo, process or run file also gets the non-model pre-flight checks (required aliases and chains, unregistered alias, fallback harnesses, quota pools, task types and trivial-flow follow-ups, portability edges, configured executables, writable roots outside the repo) — launches nothing. Exit 0 valid, 1 invalid or unknown kind. |
 | `records` | Queries the append-only step records by `--step`, `--role`, `--cause` kind and `--iteration`; prints YAML or a JSON array with `--json`. `--run-config` names the run layer whose records root records reads. Includes an unfinished record whose turn started but did not end. |
 | `schemas` | Writes every kernel schema as JSON Schema (`task`, `outcome`, `qa`, `hold`, `class`, `infra`, `repo`, `run`, `process`, `gate`, `status`, `record`) for editors and the artifact LSP. |
 | `variables` | Renders `prompts/VARIABLES.md` from the typed prompt-variable descriptor; the prompt tests fail when the committed file differs from the render. |
@@ -160,9 +160,11 @@ pack before the architect; no `packprep` turn runs.
 
 ## Flow execution
 
-A step may name `repairPrompt` (the template its in-session repair ask renders)
-and `deliverable` (the product the ask and the missing-outcome finding name;
-default `outcome`, or `verdict` on an acceptance step). It may also name
+A step may name `repairPrompt` (the template its in-session repair ask renders),
+`deliverable` (the product the ask and the missing-outcome finding name;
+default `outcome`, or `verdict` on an acceptance step) and `outcomePath` (the
+record-relative file its outcome lands in; default `outcome/<step-id>.yaml`).
+It may also name
 `unfinishedPrompt`, the ask sent when the turn settles no outcome at all (it
 explored or planned instead of finishing); the shipped implement step of every
 flow names `unfinished-turn`, and a step that names none keeps the outcome-only
@@ -257,14 +259,15 @@ artifact tree) and is never committed by a git backend:
 
 Each `<NNNNN>-i<iteration>[-<slug>]-<step>-r<round>/` directory holds
 `started.yaml` (written before the turn), `end.yaml` (commits it and seals its
-files read-only) and `outcome.yaml` (the accepted agent outcome). Records are
+files read-only) and `outcome/<step>.yaml` (the accepted agent outcome; older
+records hold a single `outcome.yaml`, still read). Records are
 append-only and never rewritten. Read a failed turn's directory before
 relaunching; `end.yaml` names its stop and usage. `factory records` filters the
 merged view by step, role, cause kind and iteration; `factory schemas` publishes
 that shape as `record.schema.json`. A sandboxed turn sees no records under this
 root unless its step id is named in process `recordsGrant`, which mounts the root
 read-only; only the turn's own record directory stays writable, for its
-`outcome.yaml`.
+outcome file.
 
 ## Steering
 

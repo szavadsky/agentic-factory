@@ -114,7 +114,7 @@ bun bin/factory.ts status --repo "$REPO" --goal demo --json
   boundary, is held unprocessed until the next consult: no drain and no PM
   turn.
 - Failed turn: open its `<recordsRoot>/<goal>/<n>-…/` directory
-  (`started.yaml`, `end.yaml`, `outcome.yaml`, with `<recordsRoot>` defaulting
+  (`started.yaml`, `end.yaml`, `outcome/<step>.yaml`, with `<recordsRoot>` defaulting
   to `<worktreeRoot>/.records`) and `<recordsRoot>/<goal>/logs/run-<launch>.log`
   before relaunching, or query records with `factory records`.
 - `factory records [--run-config <file>] [--step <id>] [--role <role>]`

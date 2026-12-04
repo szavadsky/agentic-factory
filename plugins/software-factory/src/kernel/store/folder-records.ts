@@ -142,18 +142,82 @@ export function recordPath(record: StepRecord): string {
   return `records/${recordDirName(record.seq, record)}`;
 }
 
-/** The files the store owns in a record directory; nothing else is a record. */
-const RECORD_FILES = ["started.yaml", "outcome.yaml", "end.yaml"] as const;
+/** The legacy single outcome file of a record directory. */
+const LEGACY_OUTCOME = "outcome.yaml";
 
-async function chmodRecord(dir: string, mode: number): Promise<void> {
-  for (const name of RECORD_FILES) {
-    try {
-      await fs.promises.chmod(path.join(dir, name), mode);
-    } catch (err) {
-      // outcome.yaml is absent on a script step; the rest exist from start.
-      if (!isENOENT(err)) throw err;
-    }
+/** The files the store owns in a record directory; nothing else is a record. */
+const RECORD_FILES = ["started.yaml", LEGACY_OUTCOME, "end.yaml"] as const;
+
+/** Where a record's new outcome is written: the declared path, else `outcome/<step>.yaml`. */
+export function outcomeRelPath(
+  meta: Pick<RecordStart, "step" | "outcomePath">,
+): string {
+  return meta.outcomePath ?? path.join("outcome", `${meta.step}.yaml`);
+}
+
+/**
+ * The outcome file a record directory holds: the new path when it exists,
+ * else the legacy `outcome.yaml`; the new path when neither does.
+ */
+export function outcomeFileIn(
+  dir: string,
+  meta: Pick<RecordStart, "step" | "outcomePath">,
+): string {
+  const current = path.join(dir, outcomeRelPath(meta));
+  if (fs.existsSync(current)) return current;
+  const legacy = path.join(dir, LEGACY_OUTCOME);
+  return fs.existsSync(legacy) ? legacy : current;
+}
+
+/** The absolute declared outcome file of a record directory, from started.yaml. */
+async function declaredOutcomeFile(dir: string): Promise<string | undefined> {
+  const started = await readOptionalYaml(path.join(dir, "started.yaml"));
+  return isPlainObject(started) && typeof started.outcomePath === "string"
+    ? path.join(dir, started.outcomePath)
+    : undefined;
+}
+
+/**
+ * The record directory an outcome file belongs to, whatever its layout: the
+ * file's own directory (legacy) or a declared path below it. Undefined when
+ * no `started.yaml` sits above the file within the record.
+ */
+export function outcomeRecordDir(file: string): string | undefined {
+  let dir = path.dirname(path.resolve(file));
+  for (let depth = 0; depth < 3; depth++) {
+    if (fs.existsSync(path.join(dir, "started.yaml"))) return dir;
+    dir = path.dirname(dir);
   }
+  return undefined;
+}
+
+async function chmodRecordFile(file: string, mode: number): Promise<void> {
+  try {
+    await fs.promises.chmod(file, mode);
+  } catch (err) {
+    // An outcome file is absent on a script step; the rest exist from start.
+    if (!isENOENT(err)) throw err;
+  }
+}
+
+/** Every file under `outcome/` plus the record's own files and any declared outcome path. */
+async function chmodRecord(
+  dir: string,
+  mode: number,
+  declared?: string,
+): Promise<void> {
+  for (const name of RECORD_FILES)
+    await chmodRecordFile(path.join(dir, name), mode);
+  const outcomeDir = path.join(dir, "outcome");
+  let entries: string[] = [];
+  try {
+    entries = await fs.promises.readdir(outcomeDir);
+  } catch (err) {
+    if (!isENOENT(err)) throw err;
+  }
+  for (const entry of entries)
+    await chmodRecordFile(path.join(outcomeDir, entry), mode);
+  if (declared) await chmodRecordFile(declared, mode);
 }
 
 /**
@@ -162,14 +226,20 @@ async function chmodRecord(dir: string, mode: number): Promise<void> {
  * error instead of rewriting it. Only the kernel reopens one, for a rewrite
  * it owns, and seals it again.
  */
-export async function sealRecord(dir: string): Promise<void> {
-  await chmodRecord(dir, 0o444);
+export async function sealRecord(
+  dir: string,
+  declared?: string,
+): Promise<void> {
+  await chmodRecord(dir, 0o444, declared);
   forgetSealedRecord(dir);
 }
 
 /** Reopen a sealed record for a kernel-owned rewrite; seal it after. */
-export async function unsealRecord(dir: string): Promise<void> {
-  await chmodRecord(dir, 0o644);
+export async function unsealRecord(
+  dir: string,
+  declared?: string,
+): Promise<void> {
+  await chmodRecord(dir, 0o644, declared);
   forgetSealedRecord(dir);
 }
 
@@ -212,10 +282,12 @@ async function readRecordDir(
 ): Promise<{ record: StepRecord; sealed: boolean } | null> {
   const started = await readOptionalYaml(path.join(dir, "started.yaml"));
   if (!isPlainObject(started) || typeof started.seq !== "number") return null;
-  // end.yaml is script-written; outcome.yaml is agent-written and may be
+  // end.yaml is script-written; the outcome file is agent-written and may be
   // truncated or malformed — the turn's repair flow owns that, not rehydration.
   const end = await readOptionalYaml(path.join(dir, "end.yaml"));
-  const delivered = await readOptionalYaml(path.join(dir, "outcome.yaml"));
+  const delivered = await readOptionalYaml(
+    outcomeFileIn(dir, started as unknown as StepRecord),
+  );
   const ended = (end ?? {}) as RecordEnd & { endedAt?: string };
   const record: StepRecord = {
     ...(started as unknown as StepRecord),
@@ -225,7 +297,7 @@ async function readRecordDir(
   // into a typed cause. A typed cause passes through unchanged.
   record.cause = readCause(ended.cause);
   // Script steps carry their outcome in end.yaml; an agent's own
-  // outcome.yaml wins when both exist.
+  // the outcome file wins when both exist.
   const stored = delivered ?? record.outcome;
   if (stored !== undefined) {
     record.outcome = normalizeOutcome(stored, name);
@@ -240,14 +312,21 @@ export class FolderRecordStore extends FolderStoreCore {
   protected recordArea(): RecordStore {
     return {
       dir: (record) => this.recordDirOf(record),
-      file: (record, name) => path.join(this.recordDirOf(record), name),
+      file: (record, name) =>
+        name === LEGACY_OUTCOME
+          ? outcomeFileIn(this.recordDirOf(record), record)
+          : path.join(this.recordDirOf(record), name),
       checksLog: (record) => this.recordDirOf(record),
       dirs: () => this.recordDirs(),
       list: () => this.listRecords(),
       start: (meta) => this.startRecord(meta),
       append: (meta, end) => this.appendRecord(meta, end),
       close: (name, end) => this.closeRecord(name, end),
-      seal: (name) => sealRecord(path.join(this.recordsDir, name)),
+      seal: async (name) =>
+        sealRecord(
+          path.join(this.recordsDir, name),
+          await declaredOutcomeFile(path.join(this.recordsDir, name)),
+        ),
     };
   }
 
@@ -311,7 +390,7 @@ export class FolderRecordStore extends FolderStoreCore {
       ...end,
       endedAt: new Date().toISOString(),
     });
-    await sealRecord(dir);
+    await sealRecord(dir, await declaredOutcomeFile(dir));
     await this.persist();
   }
 
@@ -349,10 +428,11 @@ export class FolderRecordStore extends FolderStoreCore {
       return { dir: recordDir, started: record };
     });
     await this.persist();
-    const outcomePath = path.join(dir, "outcome.yaml");
+    const outcomePath = path.join(dir, outcomeRelPath(started));
+    await fs.promises.mkdir(path.dirname(outcomePath), { recursive: true });
     const finish = async (end: RecordEnd): Promise<StepRecord> => {
       // A kernel-owned rewrite reopens a sealed record and seals it again.
-      await unsealRecord(dir);
+      await unsealRecord(dir, outcomePath);
       // Per-test runtime maps are kept only for steps that run tests.
       const settledEnd =
         keepsTestRuntimes(started.step) || !end.checks
@@ -365,7 +445,7 @@ export class FolderRecordStore extends FolderStoreCore {
         await writeYamlAtomic(path.join(dir, "end.yaml"), ended);
         return { ...started, ...ended };
       } finally {
-        await sealRecord(dir);
+        await sealRecord(dir, outcomePath);
       }
     };
     return {

@@ -37,7 +37,7 @@ export interface CicdPipelineRecord {
 /**
  * One append-only record, materialized from `records/<dir>/`: `started.yaml`
  * exists before a turn, `end.yaml` commits it and seals its files read-only,
- * `outcome.yaml` holds the agent's accepted outcome. Script steps have actor
+ * `outcome/<step>.yaml` (legacy: `outcome.yaml`) holds the agent's accepted outcome. Script steps have actor
  * `script` and no outcome, except `steer-routes`: it stores the accepted
  * steer-route map so the boundary never reads a failed rung's routes.
  */
@@ -197,6 +197,11 @@ export interface RecordStart {
    * settling beside it does not read the edit or its commit as its own.
    */
   checkoutWrites?: string[];
+  /**
+   * Record-relative path the step declares for its outcome file; absent means
+   * `outcome/<step>.yaml`. Readers also accept the legacy `outcome.yaml`.
+   */
+  outcomePath?: string;
 }
 
 /** Settled fields written atomically as `end.yaml`. */

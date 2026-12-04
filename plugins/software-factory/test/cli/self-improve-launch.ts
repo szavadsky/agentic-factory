@@ -138,7 +138,7 @@ function runYaml(repo: TmpRepo): string {
 }
 
 function iterationOf(req: TurnRequest): number {
-  const record = path.basename(path.dirname(req.outcomePath!));
+  const record = path.basename(path.dirname(path.dirname(req.outcomePath!)));
   const match = /^\d+-i(\d+)/.exec(record);
   if (!match) throw new Error(`record directory has no iteration: ${record}`);
   return Number(match[1]);

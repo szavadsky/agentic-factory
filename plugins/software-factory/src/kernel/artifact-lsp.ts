@@ -1,5 +1,6 @@
+import fs from "node:fs";
 import path from "node:path";
-import { writeTextAtomic } from "../core/records/io.js";
+import { readYaml, writeTextAtomic } from "../core/records/io.js";
 import { packageRoot } from "./config.js";
 import { writeKernelSchemas } from "./schemas.js";
 import type { ArtifactLspFiles } from "./artifact-lsp-types.js";
@@ -38,6 +39,7 @@ export function frontmatterServerScript(): string {
 export function artifactLspConfig(
   goalDir: string,
   recordsDir: string,
+  declaredOutcomes: string[] = [],
 ): Record<string, unknown> {
   const dir = path.resolve(goalDir);
   const schemas = path.join(dir, "schemas");
@@ -60,6 +62,8 @@ export function artifactLspConfig(
             schemas: {
               [path.join(schemas, "outcome.schema.json")]: [
                 path.join(recordsDir, "**/outcome.yaml"),
+                path.join(recordsDir, "**/outcome/*.yaml"),
+                ...declaredOutcomes,
               ],
               [path.join(schemas, "hold.schema.json")]: [
                 path.join(dir, "mailbox/holds/*.yaml"),
@@ -94,8 +98,34 @@ export async function writeArtifactLsp(
   const dir = path.resolve(goalDir);
   const schemas = writeKernelSchemas(path.join(dir, "schemas"));
   const config = artifactLspConfigPath(dir);
+  // A declared outcome path is only knowable from its record's started.yaml;
+  // scan the ones that exist at write time (a launch rewrites this config).
+  const declared: string[] = [];
+  try {
+    for (const entry of await fs.promises.readdir(recordsDir, {
+      recursive: true,
+      withFileTypes: true,
+    })) {
+      if (!entry.isFile() || entry.name !== "started.yaml") continue;
+      const startedPath = path.join(
+        path.isAbsolute(entry.parentPath)
+          ? entry.parentPath
+          : path.join(recordsDir, entry.parentPath),
+        entry.name,
+      );
+      const started = (await readYaml(startedPath)) as {
+        outcomePath?: unknown;
+      } | null;
+      if (typeof started?.outcomePath === "string")
+        declared.push(
+          path.join(path.dirname(startedPath), started.outcomePath),
+        );
+    }
+  } catch {
+    // No records directory yet: the outcome/*.yaml globs still apply.
+  }
   const content = `${JSON.stringify(
-    artifactLspConfig(dir, recordsDir),
+    artifactLspConfig(dir, recordsDir, declared),
     null,
     2,
   )}\n`;

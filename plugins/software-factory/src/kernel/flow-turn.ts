@@ -345,6 +345,9 @@ export async function runTurn(
     meta: {
       ...taskMeta(task, state, iteration),
       step: step.id,
+      ...(step.outcomePath === undefined
+        ? {}
+        : { outcomePath: step.outcomePath }),
       base: run.baseHash,
       taskHash: materialHash(task),
     },

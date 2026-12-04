@@ -33,7 +33,10 @@ import { noBound } from "../helpers/consult-bound.js";
 export { noBound };
 
 export function goalDirOfOutcome(outcomePath: string): string {
-  const recordsDir = path.dirname(path.dirname(outcomePath));
+  const fileDir = path.dirname(outcomePath);
+  const recordDir =
+    path.basename(fileDir) === "outcome" ? path.dirname(fileDir) : fileDir;
+  const recordsDir = path.dirname(recordDir);
   const marker = path.join(recordsDir, "goal.yaml");
   if (fs.existsSync(marker)) {
     const doc = yaml.parse(fs.readFileSync(marker, "utf8")) as {

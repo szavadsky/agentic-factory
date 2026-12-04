@@ -315,7 +315,10 @@ function architectOf(started: Started[], iteration: number): Started {
 
 function recordedOutcome(recordsDir: string, record: Started): unknown {
   return yaml.parse(
-    fs.readFileSync(path.join(recordsDir, record.dir, "outcome.yaml"), "utf8"),
+    fs.readFileSync(
+      path.join(recordsDir, record.dir, "outcome", `${record.step}.yaml`),
+      "utf8",
+    ),
   );
 }
 

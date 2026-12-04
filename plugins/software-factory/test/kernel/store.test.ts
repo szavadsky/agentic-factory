@@ -156,7 +156,9 @@ function registerCreateFolderStorePart4(): void {
     expect(turn.dir).toBe(
       path.join(goalDir, "records", "00001-i1-auth.login-implement-r1"),
     );
-    expect(turn.outcomePath).toBe(path.join(turn.dir, "outcome.yaml"));
+    expect(turn.outcomePath).toBe(
+      path.join(turn.dir, "outcome", "implement.yaml"),
+    );
     expect(turn.meta.seq).toBe(1);
     expect(turn.meta.startedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     expect(fs.existsSync(path.join(turn.dir, "started.yaml"))).toBe(true);
@@ -201,9 +203,7 @@ function registerCreateFolderStorePart5(): void {
     expect(finished.endedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     expect(finished.stop).toEqual({ kind: "done" });
     expect(finished.outcome).toEqual(outcome);
-    expect(await readYaml(path.join(turn.dir, "outcome.yaml"))).toEqual(
-      outcome,
-    );
+    expect(await readYaml(turn.outcomePath)).toEqual(outcome);
 
     const endRaw = fs.readFileSync(path.join(turn.dir, "end.yaml"), "utf8");
     expect(endRaw).not.toContain("undefined");
@@ -220,7 +220,7 @@ function registerCreateFolderStorePart5(): void {
     expect(
       fs.readdirSync(turn.dir).filter((name) => name.includes(".tmp")),
     ).toEqual([]);
-    for (const name of ["started.yaml", "outcome.yaml", "end.yaml"]) {
+    for (const name of ["started.yaml", "outcome/implement.yaml", "end.yaml"]) {
       expect(fs.statSync(path.join(turn.dir, name)).mode & 0o777).toBe(0o444);
     }
 
@@ -318,7 +318,7 @@ function registerCreateFolderStorePart8(): void {
       concerns: [],
       forward: [],
     };
-    await writeYamlAtomic(path.join(turn.dir, "outcome.yaml"), rewritten);
+    await writeYamlAtomic(turn.outcomePath, rewritten);
 
     const records = await store.listRecords();
     expect(records).toHaveLength(1);
@@ -330,7 +330,7 @@ function registerCreateFolderStorePart8(): void {
     const turn = await store.startRecord(start());
     // Truncated JSON mid-string, as a cut-off reviewer turn leaves it.
     await fs.promises.writeFile(
-      path.join(turn.dir, "outcome.yaml"),
+      turn.outcomePath,
       '{\n  "status": "done",\n  "summary": "Deletions match the done-when exactly (docs/adr 22 files, docs/factory',
     );
     const records = await store.listRecords();
@@ -364,10 +364,7 @@ function registerCreateFolderStorePart10(): void {
       status: "done",
       summary: "incomplete",
     };
-    await writeYamlAtomic(
-      path.join(turn.dir, "outcome.yaml"),
-      incompleteOutcome,
-    );
+    await writeYamlAtomic(turn.outcomePath, incompleteOutcome);
 
     // Outcome with concerns but no forward
     const turn2 = await store.startRecord(start());
@@ -378,10 +375,7 @@ function registerCreateFolderStorePart10(): void {
         { kind: "debt" as const, calibration: "fyi" as const, text: "fixme" },
       ],
     };
-    await writeYamlAtomic(
-      path.join(turn2.dir, "outcome.yaml"),
-      concernsOnlyOutcome,
-    );
+    await writeYamlAtomic(turn2.outcomePath, concernsOnlyOutcome);
 
     const records = await store.listRecords();
     expect(records).toHaveLength(2);
@@ -405,7 +399,7 @@ function registerCreateFolderStorePart11(): void {
   it("assigns every ingested concern the record id, overwriting one the agent wrote", async () => {
     const store = createFolderStore(goalDir, undefined, {});
     const turn = await store.startRecord(start());
-    await writeYamlAtomic(path.join(turn.dir, "outcome.yaml"), {
+    await writeYamlAtomic(turn.outcomePath, {
       status: "done",
       summary: "two concerns",
       concerns: [

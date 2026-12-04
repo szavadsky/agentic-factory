@@ -152,7 +152,7 @@ async function writesEveryKernelSchemaOneConfigPart1() {
   for (const [schema, globs] of entries) {
     expect(path.isAbsolute(schema)).toBe(true);
     expect(fs.existsSync(schema)).toBe(true);
-    expect(globs).toHaveLength(1);
+    expect(globs.length).toBeGreaterThan(0);
     expect(path.isAbsolute(globs[0]!)).toBe(true);
   }
   const byName = Object.fromEntries(
@@ -161,6 +161,9 @@ async function writesEveryKernelSchemaOneConfigPart1() {
   expect(byName["outcome.schema.json"]).toBe(
     path.join(recordsDir, "**/outcome.yaml"),
   );
+  expect(
+    schemas[path.join(goalDir, "schemas", "outcome.schema.json")],
+  ).toContain(path.join(recordsDir, "**/outcome/*.yaml"));
 
   return { config, yaml, byName };
 }
@@ -192,6 +195,20 @@ function artifactLSPPart1() {
   it("writes every kernel schema and one config into the artifact folder", async () => {
     const scope1 = await writesEveryKernelSchemaOneConfigPart1();
     await writesEveryKernelSchemaOneConfigPart2(scope1);
+  });
+
+  it("adds a step-declared outcome path to the outcome schema", async () => {
+    const record = path.join(recordsDir, "00001-i1-qa-r1");
+    fs.mkdirSync(record, { recursive: true });
+    fs.writeFileSync(
+      path.join(record, "started.yaml"),
+      "outcomePath: verdicts/qa.yaml\n",
+    );
+    await writeArtifactLsp(goalDir, recordsDir);
+    const schema = path.join(goalDir, "schemas", "outcome.schema.json");
+    const schemas =
+      servers(goalDir)["factory-artifacts"]?.settings?.yaml?.schemas;
+    expect(schemas?.[schema]).toContain(path.join(record, "verdicts/qa.yaml"));
   });
 
   it("writes identical content when the launch repeats", async () => {

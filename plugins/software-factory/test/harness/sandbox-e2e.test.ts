@@ -99,11 +99,11 @@ process.stdin.on("data", (chunk) => {
     const req = JSON.parse(line);
     if (req.type === "prompt") {
       prompted = true;
-      const match = /[^\\s]+outcome\\.yaml/.exec(req.message);
+      const match = /[^\\s]+outcome\\/[^\\s]+\\.yaml/.exec(req.message);
       const rawOutcomePath = match?.[0] ?? "";
       const outcomePath = match?.[0]?.replace(/^[^/]+/, "");
       // The step is named by the record dir alone: a parent path may carry any slug.
-      const recordDir = path.basename(path.dirname(rawOutcomePath));
+      const recordDir = path.basename(path.dirname(path.dirname(rawOutcomePath)));
       // Only a step named in process recordsGrant sees the seeded record.
       let recordVisible = false;
       try {

@@ -118,6 +118,8 @@ export const flowStepSchema = z
     prompt: z.string().min(1).optional(),
     alias: z.string().min(1).optional(),
     semaphores: z.array(z.string().min(1)).optional(), // named step limits
+    /** Record-relative outcome path; absent writes outcome/<id>.yaml. */
+    outcomePath: z.string().min(1).optional(),
     /** Role outcome schema name in `OUTCOME_SCHEMAS`; absent derives from step flags. */
     schema: z.string().min(1).optional(),
     /** Prompt template for the missing-outcome repair ask; defaults to `delivery-repair`. */

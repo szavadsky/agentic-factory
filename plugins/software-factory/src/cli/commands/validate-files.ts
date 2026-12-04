@@ -6,6 +6,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import yaml from "yaml";
 import type { ZodType } from "zod";
 import { readText } from "../../core/records/io.js";
 import {
@@ -18,6 +19,7 @@ import {
 import { parseRecord } from "../../kernel/findings.js";
 import { classSchema } from "../../kernel/flow-context.js";
 import { infraSchema } from "../../kernel/infra.js";
+import { outcomeRecordDir } from "../../kernel/store/folder-records.js";
 import { holdFileSchema } from "../../kernel/mailbox.js";
 import { parseOutcome } from "../../kernel/outcome.js";
 import {
@@ -30,7 +32,7 @@ import type { FileCheckInput, TaskDirFindings, ValidateKind } from "./types.js";
 
 /** The file kinds `factory validate` recognizes, as the unknown-kind message lists them. */
 export const KNOWN_VALIDATE_KINDS =
-  "tasks/*.md, holds/*.yaml, class.yaml, outcome.yaml, repo.yaml, run.yaml, process.yaml, infra.yaml, policy.yaml, rotation-policy.yaml";
+  "tasks/*.md, holds/*.yaml, class.yaml, outcome.yaml, outcome/*.yaml, repo.yaml, run.yaml, process.yaml, infra.yaml, policy.yaml, rotation-policy.yaml";
 
 const KIND_BY_BASENAME: Record<string, ValidateKind> = {
   ...Object.fromEntries(
@@ -53,6 +55,26 @@ export function inferValidateKind(absPath: string): ValidateKind | null {
   const base = path.basename(absPath);
   const named = KIND_BY_BASENAME[base];
   if (named) return named;
+  if (
+    path.basename(path.dirname(absPath)) === "outcome" &&
+    /\.ya?ml$/i.test(base)
+  )
+    return "outcome";
+  const recordDir = outcomeRecordDir(absPath);
+  if (recordDir && /\.ya?ml$/i.test(base)) {
+    try {
+      const started = yaml.parse(
+        fs.readFileSync(path.join(recordDir, "started.yaml"), "utf8"),
+      ) as { outcomePath?: unknown } | null;
+      if (
+        typeof started?.outcomePath === "string" &&
+        path.resolve(recordDir, started.outcomePath) === path.resolve(absPath)
+      )
+        return "outcome";
+    } catch {
+      // No parseable started.yaml: not a declared outcome.
+    }
+  }
   const segments = absPath.split(path.sep);
   if (segments.includes("holds") && /\.ya?ml$/i.test(base)) return "hold";
   if (segments.includes("tasks") && base.endsWith(".md")) return "task";

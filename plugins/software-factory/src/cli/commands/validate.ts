@@ -34,7 +34,11 @@ import {
   isLastReviewCall,
   launchesBefore,
 } from "../../kernel/review.js";
-import { createFolderStore, recordsGoalDir } from "../../kernel/store.js";
+import {
+  createFolderStore,
+  outcomeRecordDir,
+  recordsGoalDir,
+} from "../../kernel/store.js";
 import type { FlowStep, Outcome, ProcessConfig } from "../../kernel/types.js";
 import { DEFAULT_HIERARCHY_DEPTH } from "../../kernel/types.js";
 import type { ValidateFileOptions, ValidateResult } from "./types.js";
@@ -77,8 +81,9 @@ function startedMeta(absPath: string):
       revision?: number;
     }
   | undefined {
-  const started = path.join(path.dirname(absPath), "started.yaml");
-  if (!fs.existsSync(started)) return undefined;
+  const recordDir = outcomeRecordDir(absPath);
+  if (!recordDir) return undefined;
+  const started = path.join(recordDir, "started.yaml");
   let parsed: unknown;
   try {
     parsed = yaml.parse(fs.readFileSync(started, "utf8"));
@@ -126,10 +131,8 @@ function startedMeta(absPath: string):
  * for an outcome outside a record.
  */
 function outcomeRecordsDir(abs: string): string | undefined {
-  const recordDir = path.dirname(abs);
-  return fs.existsSync(path.join(recordDir, "started.yaml"))
-    ? path.dirname(recordDir)
-    : undefined;
+  const recordDir = outcomeRecordDir(abs);
+  return recordDir ? path.dirname(recordDir) : undefined;
 }
 
 /**
@@ -147,7 +150,7 @@ async function recordFacts(
   process: ProcessConfig,
 ) {
   const recordsDir = outcomeRecordsDir(abs);
-  const recordId = path.basename(path.dirname(abs));
+  const recordId = path.basename(outcomeRecordDir(abs) ?? path.dirname(abs));
   const acceptance =
     started?.step === step &&
     stepConfig !== undefined &&
