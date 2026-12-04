@@ -23,6 +23,7 @@ import {
   PLAN_RETURN_STEP,
   runArchitectReturn,
 } from "../../src/kernel/plan-review.js";
+import { PACK_PREP_STEP, runPackPreparer } from "../../src/kernel/pack-prep.js";
 import { outcomeSchema } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { writeFile } from "../helpers/validate.js";
@@ -456,6 +457,40 @@ describe("kernel step role schemas", () => {
       );
       expect(missing?.ok).toBe(false);
       expect(causeText(missing?.cause)).toContain("findings");
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  });
+
+  it("refuses a live packprep outcome carrying a cross-role field", async () => {
+    const { repo, goal } = setupFlowRepo();
+    const harness = new FakeHarness({ id: "fake" });
+    const runtime = await makeRuntime(repo, goal, { fake: harness });
+    try {
+      // `findings` is a review field: the tolerant general schema accepts it,
+      // only the strict packprep outcomeSchema refuses it live. Each refused
+      // delivery consumes one explicit script, so the repair asks and the
+      // fallback aliases get the same stray field instead of the default.
+      for (let attempt = 0; attempt < 8; attempt++) {
+        harness.script(
+          (req, ctx) => {
+            ctx.writeOutcome(
+              outcome({
+                summary: "prepared",
+                findings: ["stray review field"],
+              }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: PACK_PREP_STEP }) },
+        );
+      }
+      const report = await runPackPreparer(runtime, {
+        iteration: 1,
+        dataRel: "context-data.json",
+      });
+      expect(harness.calls.length).toBeGreaterThan(0);
+      expect("failure" in report).toBe(true);
     } finally {
       cleanupFlowRepo(repo);
     }
