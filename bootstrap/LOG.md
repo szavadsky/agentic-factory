@@ -1308,3 +1308,9 @@ Landing: DONE journal only (no code delta since i2). Bootstrap route (feature br
 Run: pin 369eb7dbf7f1, self-parallel.yaml. 1.3h. All 6 merged: proxy-env-default, multirepo-steward-merge, reviewer-last-call-weighting, multirepo-turn-commit, tester-multirepo-tree, containment-ignore-config (merge conflict auto-resolved). 0 pending / 0 parks / 4 debt (tester-scratch sweep leak ×2, dirty-sibling skip, infra-types relocation note). Legs (28 agent turns): go-deepseek 9, go-muse 6, sonnet 5, opus/ember 3, hydrogen/qwen 1.
 
 Landing: factory/bug-reports (1be87638) into factory-v3 clean. Gates GREEN: 3521 tests 0 fail (537s). Typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: bug-reports i2 done-check.
+
+## 2026-12-04 — bug-reports i2: exit 3 (iteration-limit), landed 2, 0 pending / 0 parks — GREEN
+
+Run: pin 734f9023ffc2, self-parallel.yaml. 43m. Both architect-ordered gap fixes merged: steward-dirty-sibling-cause, tester-scratch-sweep-multirepo. 0 pending / 0 parks / 0 debt. Legs (14 agent turns): go-deepseek 5, opus/sonnet 3, hydrogen/go-muse/qwen 1.
+
+Landing: factory/bug-reports (134f29d1) into factory-v3 clean. Gates GREEN: 3524 tests 0 fail (588s). Typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: bug-reports i3 goal-met check.
