@@ -146,6 +146,7 @@
         "test/kernel/derive-task.test.ts",
         "test/kernel/derive.test.ts",
         "test/kernel/cicd-unblock-repair.test.ts",
+        "test/kernel/cicd-unblock-all-kinds.test.ts",
         "test/kernel/cicd-repair-gates.test.ts",
         "test/kernel/pm-cicd-repair.test.ts",
         "test/kernel/dev-cicd-concern.test.ts",

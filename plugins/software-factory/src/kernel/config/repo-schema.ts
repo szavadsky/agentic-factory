@@ -160,9 +160,10 @@ export const repoConfigSchema = z
     identity: identitySchema.optional(),
     setup: z.array(z.string().min(1)).default([]),
     /**
-     * Commands run on a dev-raised goal-branch CI/CD concern; absent, a
-     * `flaky` concern is re-run by the kernel in the raising worktree and a
-     * missing worktree or another kind stops the launch.
+     * Commands run on a dev-raised goal-branch CI/CD concern; absent, the
+     * kernel re-runs the concern in the raising worktree (confirming named
+     * tests by kind and skipping+repairing confirmed ones) and stops loudly if
+     * the worktree or fast tests gate is missing.
      */
     devPipeline: z
       .union([

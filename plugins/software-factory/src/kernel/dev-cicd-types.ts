@@ -17,8 +17,8 @@ export interface DevPipelineRunResult {
   error?: string;
 }
 
-/** The outcome a kernel flaky re-run records: closing, or the architect route. */
-export interface FlakyRecovery {
+/** The outcome a kernel concern re-run records: closing, or the architect route. */
+export interface ConcernRecovery {
   outcome: DevPipelineOutcome;
   summary: string;
   /** Worktree-relative test files the unblock turn disables; the kernel opens their repair. */

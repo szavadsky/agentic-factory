@@ -246,7 +246,7 @@ describe("dev CI/CD concern architect and failure dispatch", () => {
   }, 60_000);
 
   for (const kind of ["failing", "too-slow"] as const) {
-    it(`fails loudly as infra when devPipeline is missing for a ${kind} concern`, async () => {
+    it(`fails loudly as infra when neither devPipeline nor a tests gate exists for a ${kind} concern`, async () => {
       const flowRepo = setupFlowRepo({
         semaphores: [{ name: "overall", max: 1 }],
         limits: { overallSemaphore: "overall" },
@@ -264,7 +264,7 @@ describe("dev CI/CD concern architect and failure dispatch", () => {
 
       const res = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(res.reason).toBe("infra");
-      expect(res.cause?.detail).toContain("repo.devPipeline is not configured");
+      expect(res.cause?.detail).toContain("repo declares no tests gate");
       const records = await runtime.store.listRecords();
       const pipelineRec = records.find((r) => r.step === DEV_PIPELINE_STEP);
       expect(pipelineRec?.ok).toBe(false);
