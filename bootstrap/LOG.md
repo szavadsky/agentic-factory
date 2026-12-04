@@ -1350,3 +1350,7 @@ Landing: factory/denovo-delta (0b239344) into factory-v3 clean. Gates GREEN: 370
 Run: pin 5818c60d7637, self-parallel.yaml. 52m. Done-check only (4 agent turns: opus architect + 3 go-deepseek). Architect verified at head: all 53 tasks settled (47 merged, 6 cancelled), base gates green, every delivery-status row satisfied. 0 pending / 0 parks / 0 debt. Goal total: i2–i3, 47 merges, 0 parks. Owner-escalated: INTENT.md:432 still names sandbox-runtime for macOS but factory refuses srt (denyWrite overrides allowWrite); default proceeds with sandbox-exec-only until srt gains allow-within-deny.
 
 Landing: DONE journal only (no code delta since i3). Bootstrap route (feature branch → local main → upstream main). Campaign queue exhausted — awaiting owner direction.
+
+## 2026-12-04 — dogfood commit template (owner order)
+
+Owner order: use "Factory Bootstrap" + all template params as the repo's landing squash message. Added commitMessageTemplate to .factory/repo.yaml. Next launch's landings render through it. Bootstrap route to main, then re-promote.

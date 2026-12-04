@@ -221,3 +221,7 @@ parkRoutes:
     action: leave
     reason: the flow has no next action; that is a plan or config problem
     exception: the flow or task type is now configured; amend
+# landing squash commit message template (CommitMessageTemplate): fixed
+# "Factory Bootstrap" prefix plus all four template params; \n becomes newlines
+commitMessageTemplate: >-
+  Factory Bootstrap {{taskSlug}}: {{taskShortDescription}}\n\n{{shortAgenticDescriptionOfChanges}}\n\nRelated reqs: {{relatedIntentSlugs}}
