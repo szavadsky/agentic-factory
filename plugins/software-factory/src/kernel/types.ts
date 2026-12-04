@@ -4,6 +4,7 @@
  */
 
 export {
+  architectDecisionSchema,
   baseOutcomeSchema,
   concernSchema,
   DEV_PIPELINE_OUTCOMES,
@@ -27,6 +28,7 @@ export {
   steerRouteEntrySchema,
 } from "./types/outcome.js";
 export type {
+  ArchitectDecision,
   Concern,
   DevPipelineOutcome,
   ConcernId,

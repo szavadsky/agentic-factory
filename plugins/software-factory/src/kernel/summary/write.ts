@@ -1,6 +1,10 @@
 /** Writing the iteration summary and backfilling older ones. */
 
 import { recordedBaseGates } from "../baseline.js";
+import {
+  DELIVERY_STATUS_REL,
+  parseDeliveryStatus,
+} from "../delivery-status.js";
 import { derive } from "../derive.js";
 import { writeEpicSummaries } from "../epic-summary.js";
 import {
@@ -77,10 +81,17 @@ export async function writeIterationSummary(
 ): Promise<string> {
   const { iteration } = input;
   const recs = input.records.filter((r) => r.iteration === iteration);
-  const architect = recs
+  const status = input.status ?? defaultStatus(input.decision);
+  const iterationArchitect = recs
     .filter((r) => r.step === "architect" && r.outcome)
     .at(-1);
-  const status = input.status ?? defaultStatus(input.decision);
+  // At goal done the summary carries the final decisions even when the done
+  // iteration recorded no fresh architect turn (crash recovery, front stop).
+  const architect =
+    iterationArchitect ??
+    (status === "goal-met" || input.decision === "done"
+      ? input.records.filter((r) => r.step === "architect" && r.outcome).at(-1)
+      : undefined);
   // Dispatch marks a drain from the USD brake with a `budget` cause; it is a
   // spend fact, so it gets its own metrics line instead of the boundary remark.
   const budgetStop =
@@ -99,12 +110,16 @@ export async function writeIterationSummary(
     iteration,
     status,
   );
+  const deliveryMd = await store.readFile(DELIVERY_STATUS_REL);
+  const delivery =
+    deliveryMd === null ? undefined : parseDeliveryStatus(deliveryMd);
   const render: SummaryRender = {
     iteration,
     status,
     decision: input.decision,
     budgetStop,
     architect,
+    delivery,
     facts,
     remarks,
     computed,

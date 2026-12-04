@@ -18,6 +18,7 @@ import {
   type StatusAccounting,
   statusAccounting,
 } from "./status-accounting.js";
+import { statusArchitect } from "./status-architect.js";
 import {
   openConcernEntries,
   readStatusMailbox,
@@ -36,7 +37,10 @@ import type {
   StatusSource,
 } from "./status-types.js";
 import type { ArtifactStore, KernelRuntime, StepRecord } from "./types.js";
+
 export type {
+  StatusArchitect,
+  StatusArchitectDecision,
   StatusCost,
   StatusDocument,
   StatusTask,
@@ -91,6 +95,7 @@ export function buildStatus(input: StatusInput): StatusDocument {
           ]),
         )
       : undefined;
+  const architect = statusArchitect(input.records);
   return {
     goal: input.goal,
     status: input.state.goal,
@@ -113,6 +118,7 @@ export function buildStatus(input: StatusInput): StatusDocument {
       input.tasks,
     ),
     steers: statusSteers(input.records, input.mailbox),
+    ...(architect ? { architect } : {}),
     cost: account.cost,
     work: account.work,
     ...(epics ? { epics } : {}),

@@ -61,13 +61,15 @@ export const qaOutcomeSchema = baseOutcomeSchema
   })
   .strict();
 
-/** Strict architect / subarchitect outcome: base + decision, epic consults, marks, review answers, and CI/CD resolution. */
+/** Strict architect / subarchitect outcome: base + decision, decisions, epic consults, marks, review answers, tradeoffs, and CI/CD resolution. */
 export const architectOutcomeSchema = baseOutcomeSchema
   .extend({
     decision: outcomeRoleFields.decision,
+    decisions: outcomeRoleFields.decisions,
     epicConsults: outcomeRoleFields.epicConsults,
     planReviewMarks: outcomeRoleFields.planReviewMarks,
     statusReviewAnswers: outcomeRoleFields.statusReviewAnswers,
+    tradeoffs: outcomeRoleFields.tradeoffs,
     resolveCicdConcern: outcomeRoleFields.resolveCicdConcern,
   })
   .strict();

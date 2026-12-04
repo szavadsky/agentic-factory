@@ -12,12 +12,11 @@ What differs from [INTENT.md](INTENT.md) in the factory's prompts, flows, docs, 
 
 | Slug | State | Gap |
 |---|---|---|
-| [[ArchDesign]] | partial | The prompts now ask for the chosen design, the options weighed and tradeoffs, but the architect's report to the operator is only `summary` plus concerns, so no decisions or tradeoffs render from it. The outcome-schema half closes with `arch-outcome-decisions`. |
 | [[ArchPlanDeliveryAndMaintenance]] | partial | The plan standard now carries a design part and `review-architect.md` reviews it. `pm.md` still derives edges from the done-when instead of carrying design text. No design selectors in the task file, no kernel extraction, no PM validation step ([[PlanToTaskReconciliation]]). |
 | [[ArchTraceableDelivery]] | partial | Delivery status exists (`src/kernel/delivery-status.ts`: line grammar, coverage and staleness check, per-epic `epics/<epic>/delivery-status.md` with pointer rows, `done` gate, dashboard feed); `intentStatus` is gone. Nothing converts the status when the goal is done. |
 | Software list ([[ArchClean]] … [[ArchFastCICD]]) | partial | No project-type fragment mechanism: software text sits inline in the base architect prompt (`architect-turn.md`: test runtimes, "clean-code breach"). No architect prompt asks about compaction/reuse, stack or CI/CD scope; `clean-code.md` is written for implementers. |
 | [[NotwithstandingModelCostOptimization]] | conformant | The architect and the status review run on the architect alias. The pack preparer and the assessor judge relevance only. One overreach: 2.1. |
-| [[ConfigurableArchitectFlow]] | built | `architecture.flows` per launch reason; extra steps by config. The report to the operator is `summary` + concerns only (see ArchDesign). |
+| [[ConfigurableArchitectFlow]] | built | `architecture.flows` per launch reason; extra steps by config. |
 | [[SelfBuildArchitectFlowRotation]] | conformant | Odd iterations run the status review and a separate codebase review (`plugins/self-improve/config/process.yaml`, `prompts/status-review.md`, `prompts/codebase-review.md`); the architect answers every numbered finding of both in `statusReviewAnswers`. |
 | [[SagaDepthAndLiveProof]] | unproven | The runbook landed (`plugins/self-improve/skills/run-self-improve/saga-live-proof.md`); no live multi-epic goal has run it. |
 

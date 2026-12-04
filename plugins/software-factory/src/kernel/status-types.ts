@@ -46,6 +46,23 @@ export interface StatusWork {
 /** The cost and work figures a status build reads and status.json names. */
 export type StatusAccount = Pick<StatusDocument, "cost" | "work">;
 
+/** One architect key decision as status.json names it. */
+export interface StatusArchitectDecision {
+  decision: string;
+  options: string[];
+  rationale: string;
+}
+
+/** The latest architect report the dashboard renders beside the delivery status. */
+export interface StatusArchitect {
+  summary: string;
+  iteration: number;
+  decision?: string;
+  record?: string;
+  decisions: StatusArchitectDecision[];
+  tradeoffs: string[];
+}
+
 /** The snapshot `factory status --json` prints and the dashboard reads. */
 export interface StatusDocument {
   goal: string;
@@ -109,6 +126,8 @@ export interface StatusDocument {
   };
   /** Task slugs grouped by epic; absent when the goal carries no epic. */
   epics?: Record<string, string[]>;
+  /** Latest architect report; absent before the first architect turn. */
+  architect?: StatusArchitect;
 }
 
 export interface StatusInput {

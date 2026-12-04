@@ -301,6 +301,16 @@ export const planReviewOutcomeSchema = z.object({
 });
 export type PlanReviewOutcome = z.infer<typeof planReviewOutcomeSchema>;
 
+/** One architect key decision: the choice, the options weighed and why it won. */
+export const architectDecisionSchema = z
+  .object({
+    decision: z.string().min(1),
+    options: z.array(z.string().min(1)).min(1),
+    rationale: z.string().min(1),
+  })
+  .strict();
+export type ArchitectDecision = z.infer<typeof architectDecisionSchema>;
+
 /**
  * Shared base outcome fields present on every step's outcome schema. Field
  * descriptions render into the outcome prompt skeleton, so they are the
@@ -407,6 +417,18 @@ export const outcomeRoleFields = {
     .optional()
     .describe(
       "architect step only: one adjudication per numbered finding of each adversarial review, keyed by review step id and finding number",
+    ),
+  decisions: z
+    .array(architectDecisionSchema)
+    .optional()
+    .describe(
+      "architect step only: key decisions with the options weighed and rationale; the iteration summary and dashboard render them",
+    ),
+  tradeoffs: z
+    .array(z.string().min(1))
+    .optional()
+    .describe(
+      "architect step only: tradeoff highlights for the operator; the iteration summary and dashboard render them beside the delivery status",
     ),
   cicdConcern: cicdConcernSchema
     .optional()

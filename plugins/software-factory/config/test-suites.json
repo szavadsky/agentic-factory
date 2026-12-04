@@ -185,6 +185,7 @@
         "test/kernel/openrouter.test.ts",
         "test/kernel/outcome-role-schemas-flow.test.ts",
         "test/kernel/outcome-role-schemas.test.ts",
+        "test/kernel/arch-outcome-decisions.test.ts",
         "test/kernel/outcome.test.ts",
         "test/kernel/pack-hashes.test.ts",
         "test/kernel/pack-scope.test.ts",
