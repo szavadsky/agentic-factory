@@ -1344,3 +1344,9 @@ Landing: factory/denovo-delta (54509103) into factory-v3 clean. Gates GREEN: 369
 Run: pin 6cc297292ccd, self-parallel.yaml. 1.7h. 2 merges: packprep-live-refusal, darwin-sandbox-runtime (refuses srt on darwin — outcomeDir writes unre-allowable; macOS now sandbox-exec only vs INTENT.md:432 "sandbox-exec / sandbox-runtime"). 0 pending / 0 parks / 4 debt. Content-vs-code steer consumed. Legs (13 agent turns): go-deepseek 4, opus 3, go-muse/sonnet 2, hydrogen/qwen 1.
 
 Landing: factory/denovo-delta (0b239344) into factory-v3 clean. Gates GREEN: 3701 tests 0 fail (584s). Typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: denovo-delta i4.
+
+## 2026-12-04 — denovo-delta DONE (goal-met, iteration 4)
+
+Run: pin 5818c60d7637, self-parallel.yaml. 52m. Done-check only (4 agent turns: opus architect + 3 go-deepseek). Architect verified at head: all 53 tasks settled (47 merged, 6 cancelled), base gates green, every delivery-status row satisfied. 0 pending / 0 parks / 0 debt. Goal total: i2–i3, 47 merges, 0 parks. Owner-escalated: INTENT.md:432 still names sandbox-runtime for macOS but factory refuses srt (denyWrite overrides allowWrite); default proceeds with sandbox-exec-only until srt gains allow-within-deny.
+
+Landing: DONE journal only (no code delta since i3). Bootstrap route (feature branch → local main → upstream main). Campaign queue exhausted — awaiting owner direction.
