@@ -87,7 +87,8 @@ function fileProblems(file: string, treeRoot: string): DocLinkProblem[] {
   const problems: DocLinkProblem[] = [];
   const text = prose(fs.readFileSync(file, "utf8"));
   for (const match of text.matchAll(LINK)) {
-    const raw = match[1]!;
+    const raw = match[1];
+    if (raw === undefined) continue;
     const image = match[0].startsWith("!");
     const target = targetOf(raw);
     if (target === undefined) continue;
