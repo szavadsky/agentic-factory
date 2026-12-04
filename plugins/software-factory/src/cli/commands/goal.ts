@@ -16,6 +16,8 @@ import {
 } from "../../kernel/config.js";
 import { summaryRelPath } from "../../kernel/context-pack.js";
 import { derive } from "../../kernel/derive.js";
+import { PREFLIGHT_WARNING_STEP } from "../../kernel/launch-setup.js";
+import { aliasEffortLevels } from "../../kernel/pricing.js";
 import {
   collectStatus,
   readStatus,
@@ -134,11 +136,15 @@ export async function statusGoal(
   const statusYaml = opts.yaml
     ? await statusYamlFor(store, configs, opts.priceSource)
     : undefined;
+  const preflightWarnings = (await store.listRecords())
+    .filter((r) => r.step === PREFLIGHT_WARNING_STEP && r.cause)
+    .map((r) => r.cause?.detail ?? "");
   return {
     goal,
     state,
     lastSummary,
     goalDir: paths.goalDir,
+    preflightWarnings,
     ...(statusJson !== undefined ? { statusJson } : {}),
     ...(statusYaml !== undefined ? { statusYaml } : {}),
   };
@@ -175,6 +181,7 @@ function deriveStatus(
     store,
     flows: configs.process.flows,
     priceIds: configs.run.priceIds,
+    effortLevels: aliasEffortLevels(configs.run),
     priceSource,
   });
 }

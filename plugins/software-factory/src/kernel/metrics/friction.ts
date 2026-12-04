@@ -20,11 +20,12 @@ function frictionCost(
   records: readonly StepRecord[],
   prices: PriceTable,
   priceIds: Record<string, string> | undefined,
+  effortLevels: readonly string[] | undefined,
 ): FrictionCost {
   let costUsd: number | undefined;
   let unpricedTurns = 0;
   for (const rec of records) {
-    const priced = pricedRecord(rec, prices, priceIds);
+    const priced = pricedRecord(rec, prices, priceIds, effortLevels);
     if (priced.usage.costUsd !== undefined) {
       costUsd = (costUsd ?? 0) + priced.usage.costUsd;
     }
@@ -101,6 +102,7 @@ function parkEntry(
   tasks: readonly TaskFile[] | undefined,
   prices: PriceTable,
   priceIds: Record<string, string> | undefined,
+  effortLevels: readonly string[] | undefined,
 ): FrictionEntry {
   const kind = parkKind(rec.slug, tasks);
   const cause = causeLine(rec);
@@ -108,7 +110,7 @@ function parkEntry(
     kind,
     record: recordPath(rec),
     detail: `parked ${rec.slug ?? "a task"} — ${cause}`,
-    ...frictionCost(turnsBefore(records, rec), prices, priceIds),
+    ...frictionCost(turnsBefore(records, rec), prices, priceIds, effortLevels),
   };
 }
 
@@ -117,13 +119,14 @@ function mergeEntry(
   records: readonly StepRecord[],
   prices: PriceTable,
   priceIds: Record<string, string> | undefined,
+  effortLevels: readonly string[] | undefined,
 ): FrictionEntry {
   const cause = causeLine(rec);
   return {
     kind: "merge",
     record: recordPath(rec),
     detail: `merge failed for ${rec.slug ?? "a task"} — ${cause}`,
-    ...frictionCost(turnsBefore(records, rec), prices, priceIds),
+    ...frictionCost(turnsBefore(records, rec), prices, priceIds, effortLevels),
   };
 }
 
@@ -132,13 +135,14 @@ function keptLandEntry(
   records: readonly StepRecord[],
   prices: PriceTable,
   priceIds: Record<string, string> | undefined,
+  effortLevels: readonly string[] | undefined,
 ): FrictionEntry {
   const cause = causeLine(rec);
   return {
     kind: "kept branch",
     record: recordPath(rec),
     detail: `kept-branch landing ${rec.ok === true ? "landed" : "failed"} for ${rec.slug ?? "a task"} — ${cause}`,
-    ...frictionCost(turnsBefore(records, rec), prices, priceIds),
+    ...frictionCost(turnsBefore(records, rec), prices, priceIds, effortLevels),
   };
 }
 
@@ -147,6 +151,7 @@ function stalledSteerEntries(
   records: readonly StepRecord[],
   prices: PriceTable,
   priceIds: Record<string, string> | undefined,
+  effortLevels: readonly string[] | undefined,
 ): FrictionEntry[] {
   const stalled = (rec.outcome?.steerRoutes ?? []).filter(
     (entry) => entry.route === "stall",
@@ -157,7 +162,7 @@ function stalledSteerEntries(
       kind: "stalled steer",
       record: recordPath(rec),
       detail: `steer ${entry.steer} routed stall`,
-      ...frictionCost(routed ? [routed] : [], prices, priceIds),
+      ...frictionCost(routed ? [routed] : [], prices, priceIds, effortLevels),
     };
   });
 }
@@ -167,12 +172,13 @@ function fallbackEntry(
   rec: StepRecord,
   prices: PriceTable,
   priceIds: Record<string, string> | undefined,
+  effortLevels: readonly string[] | undefined,
 ): FrictionEntry {
   return {
     kind: "fallback chain",
     record: recordPath(rec),
     detail: fallbackChain(rec),
-    ...frictionCost([rec], prices, priceIds),
+    ...frictionCost([rec], prices, priceIds, effortLevels),
   };
 }
 
@@ -181,12 +187,13 @@ function dispatchEntry(
   rec: StepRecord,
   prices: PriceTable,
   priceIds: Record<string, string> | undefined,
+  effortLevels: readonly string[] | undefined,
 ): FrictionEntry {
   return {
     kind: "dispatch",
     record: recordPath(rec),
     detail: `launched again: ${rec.launchKind ?? "unknown"}`,
-    ...frictionCost([rec], prices, priceIds),
+    ...frictionCost([rec], prices, priceIds, effortLevels),
   };
 }
 
@@ -196,28 +203,30 @@ function entriesFor(
   ordered: readonly StepRecord[],
   prices: PriceTable,
   priceIds: Record<string, string> | undefined,
+  effortLevels: readonly string[] | undefined,
   tasks?: readonly TaskFile[],
 ): FrictionEntry[] {
   if (rec.endedAt === undefined) return [];
   if (rec.step === "park") {
-    return [parkEntry(rec, ordered, tasks, prices, priceIds)];
+    return [parkEntry(rec, ordered, tasks, prices, priceIds, effortLevels)];
   }
   if (
     rec.step === "merge" &&
     (rec.ok === false || rec.cause?.kind === "conflict")
   ) {
-    return [mergeEntry(rec, ordered, prices, priceIds)];
+    return [mergeEntry(rec, ordered, prices, priceIds, effortLevels)];
   }
   if (rec.step === "kept-land") {
-    return [keptLandEntry(rec, ordered, prices, priceIds)];
+    return [keptLandEntry(rec, ordered, prices, priceIds, effortLevels)];
   }
   if (rec.step === "steer-routes") {
-    return stalledSteerEntries(rec, ordered, prices, priceIds);
+    return stalledSteerEntries(rec, ordered, prices, priceIds, effortLevels);
   }
   if (rec.actor !== "agent") return [];
   if (hasFallbackHop(rec.attempts))
-    return [fallbackEntry(rec, prices, priceIds)];
-  if (rec.launchKind) return [dispatchEntry(rec, prices, priceIds)];
+    return [fallbackEntry(rec, prices, priceIds, effortLevels)];
+  if (rec.launchKind)
+    return [dispatchEntry(rec, prices, priceIds, effortLevels)];
   return [];
 }
 
@@ -231,10 +240,11 @@ export function frictionEvents(
   records: readonly StepRecord[],
   prices: PriceTable,
   priceIds: Record<string, string> | undefined,
+  effortLevels: readonly string[] | undefined,
   tasks?: readonly TaskFile[],
 ): FrictionEntry[] {
   const ordered = [...records].sort((a, b) => a.seq - b.seq);
   return ordered.flatMap((rec) =>
-    entriesFor(rec, ordered, prices, priceIds, tasks),
+    entriesFor(rec, ordered, prices, priceIds, effortLevels, tasks),
   );
 }

@@ -59,6 +59,28 @@ function newLayoutPlanBullets(): void {
   );
 }
 
+function stepOutcomePath(): void {
+  it(
+    "validates an outcome under outcome/<step>.yaml against its record",
+    withTmp(async (root) => {
+      const record = newLayoutGoal(root, "00012-i1-plancheck-r1");
+      const rejected = await runValidate(
+        writeFile(root, `${record}/outcome/plancheck.yaml`, RETIRED),
+      );
+      expect(rejected.code).toBe(1);
+      expect(rejected.err).toContain(
+        'follow-up slug "retired" has no "- retired —" bullet in the plan',
+      );
+
+      const accepted = await runValidate(
+        writeFile(root, `${record}/outcome/plancheck.yaml`, ALPHA),
+      );
+      expect(accepted.code).toBe(0);
+      expect(accepted.out).toContain(": valid");
+    }),
+  );
+}
+
 function newLayoutConcerns(): void {
   it(
     "resolves concerns through a new-layout records marker",
@@ -203,7 +225,8 @@ function newLayoutDeliveryStatus(): void {
       expect(known.code).toBe(0);
       expect(known.out).toContain(": valid");
 
-      // Replay only: a historic outcome still carries the retired field.
+      // Strict delivery validation rejects retired fields like intentStatus
+      // on an architect outcome; record reads and derive remain tolerant.
       const historic = await runValidate(
         writeFile(
           root,
@@ -211,8 +234,82 @@ function newLayoutDeliveryStatus(): void {
           "status: done\nsummary: planned\ndecision: continue\nintentStatus:\n  - slug: Ghost\n    status: works\n",
         ),
       );
-      expect(historic.code).toBe(0);
-      expect(historic.out).toContain(": valid");
+      expect(historic.code).toBe(1);
+      expect(historic.err).toContain("intentStatus");
+
+      writeFile(
+        root,
+        "artifacts/demo/plan.md",
+        "# Plan\n\n## Architect register\n\n- epic `alpha` | architect `subarchitect` | plan `epics/alpha.md` | scope `alpha/**` | opened i1 | active\n",
+      );
+      writeFile(
+        root,
+        "artifacts/demo/tasks/ghost.work.md",
+        "---\nslug: ghost.work\ntitle: Ghost work\nkind: development\nflow: implement-review\ndeps: []\nscope: [ghost.ts]\nepic: ghost\nsource: plan\n---\nWork.\n",
+      );
+      const unknownEpic = await runValidate(
+        writeFile(
+          root,
+          `${record}/outcome.yaml`,
+          "status: done\nsummary: planned\ndecision: continue\n",
+        ),
+      );
+      expect(unknownEpic.code).toBe(1);
+      expect(unknownEpic.err).toContain(
+        'task "ghost.work" names unknown epic "ghost"',
+      );
+    }),
+  );
+}
+
+function declaredOutcomePath(): void {
+  it(
+    "validates an outcome at the step-declared path against its record",
+    withTmp(async (root) => {
+      const record = newLayoutGoal(root, "00012-i1-plancheck-r1");
+      writeFile(
+        root,
+        `${record}/started.yaml`,
+        `${STARTED("plancheck")}outcomePath: verdicts/plancheck.yaml\n`,
+      );
+      const rejected = await runValidate(
+        writeFile(root, `${record}/verdicts/plancheck.yaml`, RETIRED),
+      );
+      expect(rejected.code).toBe(1);
+      expect(rejected.err).toContain(
+        'follow-up slug "retired" has no "- retired —" bullet in the plan',
+      );
+      const accepted = await runValidate(
+        writeFile(root, `${record}/verdicts/plancheck.yaml`, ALPHA),
+      );
+      expect(accepted.code).toBe(0);
+      expect(accepted.out).toContain(": valid");
+    }),
+  );
+}
+
+function deepDeclaredOutcomePath(): void {
+  it(
+    "validates a deep a/b/c declared outcome against its record",
+    withTmp(async (root) => {
+      const record = newLayoutGoal(root, "00012-i1-plancheck-r1");
+      writeFile(
+        root,
+        `${record}/started.yaml`,
+        `${STARTED("plancheck")}outcomePath: a/b/c/plancheck.yaml\n`,
+      );
+      const rejected = await runValidate(
+        writeFile(root, `${record}/a/b/c/plancheck.yaml`, RETIRED),
+      );
+      expect(rejected.code).toBe(1);
+      expect(rejected.err).toContain(
+        'follow-up slug "retired" has no "- retired —" bullet in the plan',
+      );
+      const accepted = await runValidate(
+        writeFile(root, `${record}/a/b/c/plancheck.yaml`, ALPHA),
+      );
+      expect(accepted.code).toBe(0);
+      expect(accepted.out).toContain(": valid");
     }),
   );
 }
@@ -331,6 +428,9 @@ function newLayoutEpicDelivery(): void {
 
 describe("factory validate: new-layout records", () => {
   newLayoutPlanBullets();
+  stepOutcomePath();
+  declaredOutcomePath();
+  deepDeclaredOutcomePath();
 
   newLayoutConcerns();
 

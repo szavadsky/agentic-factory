@@ -1,0 +1,134 @@
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import fs from "node:fs";
+import path from "node:path";
+import { writeYamlAtomic } from "../../src/core/records/io.js";
+import { createFolderStore } from "../../src/kernel/store.js";
+import { makeTmp } from "../helpers/tmp.js";
+import { start } from "./store-fixtures.js";
+
+let goalDir: string;
+
+describe("record outcome paths", () => {
+  beforeEach(() => {
+    goalDir = makeTmp("factory-store-outcome-");
+  });
+  afterEach(() => {
+    fs.rmSync(goalDir, { recursive: true, force: true });
+  });
+
+  it("keeps one outcome file per step and honors a declared path", async () => {
+    const store = createFolderStore(goalDir, undefined, {});
+    const outcome = (summary: string) => ({
+      status: "done" as const,
+      summary,
+      concerns: [],
+      forward: [],
+    });
+    const first = await store.startRecord({ ...start(), step: "review" });
+    const second = await store.startRecord({ ...start(), step: "review-2" });
+    const declared = await store.startRecord({
+      ...start(),
+      step: "qa",
+      outcomePath: "verdicts/qa.yaml",
+    });
+    await first.finish({ stop: { kind: "done" }, outcome: outcome("one") });
+    await second.finish({ stop: { kind: "done" }, outcome: outcome("two") });
+    await declared.finish({
+      stop: { kind: "done" },
+      outcome: outcome("three"),
+    });
+
+    expect(first.outcomePath).toBe(
+      path.join(first.dir, "outcome", "review.yaml"),
+    );
+    expect(second.outcomePath).toBe(
+      path.join(second.dir, "outcome", "review-2.yaml"),
+    );
+    expect(declared.outcomePath).toBe(
+      path.join(declared.dir, "verdicts", "qa.yaml"),
+    );
+    expect(fs.existsSync(declared.outcomePath)).toBe(true);
+    const records = await store.listRecords();
+    expect(records.map((r) => r.outcome?.summary)).toEqual([
+      "one",
+      "two",
+      "three",
+    ]);
+    for (const turn of [first, second, declared]) {
+      expect(fs.statSync(turn.outcomePath).mode & 0o777).toBe(0o444);
+    }
+  });
+
+  it("reads a legacy outcome.yaml record and resolves it through the store", async () => {
+    const store = createFolderStore(goalDir, undefined, {});
+    const turn = await store.startRecord(start());
+    const legacy = {
+      status: "done" as const,
+      summary: "legacy",
+      concerns: [],
+      forward: [],
+    };
+    await writeYamlAtomic(path.join(turn.dir, "outcome.yaml"), legacy);
+
+    const [record] = await store.listRecords();
+    expect(record!.outcome).toEqual(legacy);
+    expect(store.records.file(record!, "outcome.yaml")).toBe(
+      path.join(turn.dir, "outcome.yaml"),
+    );
+  });
+
+  it("prefers outcome/<step>.yaml over a stale legacy outcome.yaml", async () => {
+    const store = createFolderStore(goalDir, undefined, {});
+    const turn = await store.startRecord({ ...start(), step: "review" });
+    const stale = {
+      status: "done" as const,
+      summary: "stale legacy",
+      concerns: [],
+      forward: [],
+    };
+    await writeYamlAtomic(path.join(turn.dir, "outcome.yaml"), stale);
+    await turn.finish({
+      stop: { kind: "done" },
+      outcome: {
+        status: "done",
+        summary: "current step outcome",
+        concerns: [],
+        forward: [],
+      },
+    });
+
+    const [record] = await store.listRecords();
+    expect(record!.outcome?.summary).toBe("current step outcome");
+    expect(store.records.file(record!, "outcome.yaml")).toBe(
+      path.join(turn.dir, "outcome", "review.yaml"),
+    );
+  });
+
+  it("seals a deep declared outcome path on close", async () => {
+    const store = createFolderStore(goalDir, undefined, {});
+    const turn = await store.startRecord({
+      ...start(),
+      step: "qa",
+      outcomePath: "a/b/c/qa.yaml",
+    });
+    const declared = path.join(turn.dir, "a", "b", "c", "qa.yaml");
+    expect(turn.outcomePath).toBe(declared);
+    // The default outcome path must not exist: a seal reading it would leave
+    // the declared file writable and this test red.
+    expect(fs.existsSync(path.join(turn.dir, "outcome", "qa.yaml"))).toBe(
+      false,
+    );
+    await writeYamlAtomic(declared, {
+      status: "done",
+      summary: "deep",
+      concerns: [],
+      forward: [],
+    });
+    fs.chmodSync(declared, 0o644);
+    await store.records.close(path.basename(turn.dir), {
+      stop: { kind: "done" },
+      ok: true,
+    });
+    expect(fs.statSync(declared).mode & 0o777).toBe(0o444);
+  });
+});

@@ -35,9 +35,7 @@ sandbox:
   the launch `sessionDir` (plus any resumed prior `session.dir`), `TMPDIR`, and
   per-harness state directories.
 - Harness state directories are bound automatically per harness: omp binds
-  `~/.omp`; acpx binds `~/.acpx`, any matching entry from
-  `config/acpx-state-dirs.json`, and any `acpx.stateDirs` configured on the
-  harness entry.
+  `~/.omp`; acpx binds `~/.acpx` plus the harness entry's `acpx.stateDirs`.
 - `--unshare-all --share-net` keeps model APIs reachable; the records root is
   additionally read-masked with `--tmpfs` by default and `--ro-bind` for a
   `recordsGrant` step. `--die-with-parent` prevents a dead factory from

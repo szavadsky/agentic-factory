@@ -19,6 +19,7 @@ import {
   taskTypeSchema,
 } from "./flow-schema.js";
 import { DEFAULT_PM_FLOW, pmSchema } from "./pm-schema.js";
+import { projectTypeSchema } from "../project-types.js";
 import { slowFastModeSchema } from "../slow-fast-mode.js";
 import { semaphoreDeclarationsSchema } from "./semaphore-schema.js";
 
@@ -58,6 +59,7 @@ const processObjectSchema = z
     /** Wasted turns of one cause across iterations that call for a spike; defaults to 2. */
     wasteSpikeThreshold: z.number().int().positive().optional(),
     calibration: z.string().optional(),
+    projectType: projectTypeSchema.optional(),
     /**
      * Process-layer prompt overlay dir; beats shipped prompts, loses to the
      * repo's `.factory/prompts/` and the run `promptsDir`. Relative paths
@@ -146,7 +148,7 @@ export const aliasSchema = z
     harness: z.string().min(1),
     model: z.string().min(1),
     effort: z.string().min(1).optional(),
-    /** Quota pool this alias draws on; bounds turns too when a semaphore shares its name. */
+    /** Quota pool this alias draws on; every named subscription bounds turns through an implicit max-1 semaphore unless declared. */
     subscription: z.string().min(1).optional(),
     fallbacks: z.array(fallbackSchema).default([]),
     /** Run-config alias the PM ladder climbs to after this alias's tier fails. */

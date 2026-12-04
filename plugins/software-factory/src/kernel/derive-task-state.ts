@@ -13,7 +13,13 @@ import type {
   TerminalFact,
 } from "./derive-types.js";
 import { DECIDE_STEP, decideCallLimit } from "./pending-signal.js";
-import { countLaunch, emptyLaunches, isAcceptanceStep } from "./review.js";
+import {
+  countLaunch,
+  emptyLaunches,
+  isAcceptanceStep,
+  isValidateReviewStep,
+} from "./review.js";
+import { launchKindOf } from "./metrics.js";
 import type { FlowStep, PendingSignal, StepRecord } from "./types.js";
 
 export function createReduceState(
@@ -50,13 +56,28 @@ export function createReduceState(
     signalResume: null,
     seen: new Map(),
     infraRepeatCount: 0,
+    validateHasFindings: false,
   };
 }
 
 /** Add one ended agent turn to its step's launch counts. */
-export function recordLaunch(state: ReduceState, rec: StepRecord): void {
+export function recordLaunch(
+  state: ReduceState,
+  rec: StepRecord,
+  context?: ReduceContext,
+): void {
   const counts = state.launches[rec.step] ?? emptyLaunches();
   state.launches[rec.step] = counts;
+  // A validate review's `changes` goes to its adjudicator, not the author:
+  // it must not spend the review's own change-request budget. Only the
+  // adjudicator's surviving verdict spends the author's bound.
+  if (
+    context !== undefined &&
+    isValidateReviewStep(context.steps, rec.step) &&
+    (rec.launchKind ?? launchKindOf(rec)) === "change-request"
+  ) {
+    return;
+  }
   countLaunch(counts, rec);
 }
 

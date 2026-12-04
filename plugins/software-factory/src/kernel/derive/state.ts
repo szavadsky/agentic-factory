@@ -197,6 +197,7 @@ function taskStateFor(
     launches: reduction.launches,
     kind: task.kind,
     flow: task.flow,
+    ...(task.type !== undefined ? { type: task.type } : {}),
     ...(task.promote ? { promote: true } : {}),
     ...(supersededBy !== undefined ? { supersededBy } : {}),
     phase: terminal ? "done" : reduction.phase,

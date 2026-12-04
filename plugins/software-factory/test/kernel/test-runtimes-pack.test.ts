@@ -257,6 +257,78 @@ describe("test runtimes pack rendering", () => {
   });
 });
 
+describe("suite budget mark", () => {
+  it("marks a suite whose last recorded wall exceeds 300s as over budget", () => {
+    const records = [
+      script(1, {
+        iteration: 0,
+        step: "baseline",
+        checks: [
+          {
+            name: "tests",
+            ok: true,
+            summary: "pass",
+            output: "",
+            fingerprint: "fp",
+            details: {
+              testRuntimes: { "a.test.ts > a": 100 },
+              testRunConditions: {
+                cache: "miss",
+                workers: 10,
+                fileCount: 1,
+                suite: "fast",
+              },
+              gateWallMs: 63_000,
+            },
+          },
+        ],
+      }),
+      script(2, {
+        iteration: 1,
+        step: "tester",
+        checks: [
+          {
+            name: "steer-scenarios",
+            ok: true,
+            summary: "pass",
+            output: "",
+            fingerprint: "fp",
+            details: {
+              testRuntimes: { "b.test.ts > b": 200 },
+              testRunConditions: {
+                cache: "miss",
+                workers: 10,
+                fileCount: 1,
+                suite: "steer-scenarios",
+              },
+              gateWallMs: 310_000,
+            },
+          },
+        ],
+      }),
+    ];
+    const comparison = testRuntimeComparison(records);
+    expect(comparison?.suiteWalls).toEqual([
+      { suite: "fast", wallMs: 63_000, overBudget: false, seq: 1 },
+      {
+        suite: "steer-scenarios",
+        wallMs: 310_000,
+        overBudget: true,
+        seq: 2,
+      },
+    ]);
+    const pack = renderContextPack(basePackInput(comparison));
+    expect(pack).toContain(
+      "- suite walls (budget 300s): fast 63.00s, steer-scenarios 310.00s (over budget)",
+    );
+    const collapsed = renderContextPack({
+      ...basePackInput(comparison),
+      fullSections: [],
+    });
+    expect(collapsed).toContain("over budget: steer-scenarios (310.00s)");
+  });
+});
+
 describe("boundary pack CTRF comparison", () => {
   it("renders current versus goal start from two recorded CTRF runs in context-pack.md", async () => {
     const { repo, goal } = setupFlowRepo();

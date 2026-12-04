@@ -158,7 +158,10 @@ async function setupRetiredParkBoundary(opts: { retired: boolean }) {
       );
       return fakeTurnResult(req);
     },
-    { when: (req) => iterationOf(req).includes("-i2-architect-") },
+    {
+      fallback: true,
+      when: (req) => iterationOf(req).includes("-i2-architect-"),
+    },
   );
   harness.script(
     (req, ctx) => {

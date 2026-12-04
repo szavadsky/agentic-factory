@@ -15,6 +15,7 @@ import {
   startAction,
 } from "./dispatch-start.js";
 import { iterationSpend, iterationStart } from "./dispatch-state.js";
+import { aliasEffortLevels } from "./pricing.js";
 import type {
   ActiveHolds,
   DispatchState,
@@ -111,6 +112,7 @@ export async function updateDrain(
       state.iteration,
       prices,
       state.runtime.configs.run.priceIds,
+      aliasEffortLevels(state.runtime.configs.run),
     );
     if (spent >= state.usdLimit) {
       state.drain = makeCause(

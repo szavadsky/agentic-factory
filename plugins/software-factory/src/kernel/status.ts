@@ -10,6 +10,7 @@ import type { DeliveryRow } from "./delivery-status-types.js";
 import { derive } from "./derive.js";
 import { rolesByStep } from "./metrics.js";
 import { readCachedPriceTable } from "./openrouter.js";
+import { aliasEffortLevels } from "./pricing.js";
 import type { PriceTable } from "./pricing.js";
 import { latestRunLog } from "./run-log.js";
 import { reportView } from "./report-view.js";
@@ -17,6 +18,7 @@ import {
   type StatusAccounting,
   statusAccounting,
 } from "./status-accounting.js";
+import { statusArchitect } from "./status-architect.js";
 import {
   openConcernEntries,
   readStatusMailbox,
@@ -35,7 +37,10 @@ import type {
   StatusSource,
 } from "./status-types.js";
 import type { ArtifactStore, KernelRuntime, StepRecord } from "./types.js";
+
 export type {
+  StatusArchitect,
+  StatusArchitectDecision,
   StatusCost,
   StatusDocument,
   StatusTask,
@@ -78,6 +83,7 @@ export function buildStatus(input: StatusInput): StatusDocument {
     statusAccounting(input.records, {
       prices: input.prices,
       priceIds: input.priceIds,
+      effortLevels: input.effortLevels,
       roleByStep: input.roleByStep,
     }).view();
   const epics =
@@ -89,6 +95,7 @@ export function buildStatus(input: StatusInput): StatusDocument {
           ]),
         )
       : undefined;
+  const architect = statusArchitect(input.records);
   return {
     goal: input.goal,
     status: input.state.goal,
@@ -111,6 +118,7 @@ export function buildStatus(input: StatusInput): StatusDocument {
       input.tasks,
     ),
     steers: statusSteers(input.records, input.mailbox),
+    ...(architect ? { architect } : {}),
     cost: account.cost,
     work: account.work,
     ...(epics ? { epics } : {}),
@@ -200,6 +208,7 @@ export function statusSource(runtime: KernelRuntime): StatusSource {
     store: runtime.store,
     flows: runtime.configs.process.flows,
     priceIds: runtime.configs.run.priceIds,
+    effortLevels: aliasEffortLevels(runtime.configs.run),
     priceSource: runtime.priceSource,
   };
 }
@@ -218,7 +227,12 @@ function accountingKey(
   prices: PriceTable,
   roleByStep: Record<string, string>,
 ): string {
-  return JSON.stringify([prices, source.priceIds ?? {}, roleByStep]);
+  return JSON.stringify([
+    prices,
+    source.priceIds ?? {},
+    source.effortLevels ?? [],
+    roleByStep,
+  ]);
 }
 
 /** The goal's cached account, folded up to `records`; a changed table starts over. */
@@ -237,6 +251,7 @@ function cachedAccounting(
   const account = statusAccounting(records, {
     prices,
     priceIds: source.priceIds,
+    effortLevels: source.effortLevels,
     roleByStep,
   });
   accountingByStore.set(source.store, { key, account });

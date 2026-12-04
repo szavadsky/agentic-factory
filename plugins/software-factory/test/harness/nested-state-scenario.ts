@@ -2,23 +2,25 @@
  * Sandbox nested-state scenario, run by `sandbox-nested-state.test.ts` in a
  * child process whose HOME and TMPDIR are scratch dirs. The acpx stub spawns a
  * nested agent inside bwrap, as acpx spawns an adapter binary; the agent writes
- * its table state dir, a parent-created temp dir, its cwd and an unbound path.
+ * its harness entry's stateDirs, a parent-created temp dir, its cwd and an
+ * unbound path.
  */
 
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { SandboxCommand } from "../../src/core/sandbox.js";
+import type { SandboxCommand } from "../../src/core/os/index.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
 import { tmpBase } from "../helpers/tmp.js";
 import { createAcpxStub } from "./acpx-stub.js";
 
-/** One route the scenario runs; `~` in stateDirs is this process's HOME. */
+/** One route the scenario runs; `~` in stateDirs is this process's HOME. `configStateDirs` is the harness entry's `stateDirs` and defaults to `stateDirs`; a route that withholds it proves an unbound agent. */
 export interface RouteSpec {
   label: string;
   agent: string;
   raw: boolean;
   stateDirs: readonly string[];
+  configStateDirs?: readonly string[];
 }
 
 interface NestedWrite {
@@ -118,7 +120,7 @@ function bwrapBase(): SandboxCommand {
   return { binary, args: [...BWRAP_ARGS] };
 }
 
-/** The command head acpx dispatches to, as the state table keys it. */
+/** The command head acpx dispatches to, naming the route's nested binary. */
 function agentHead(agent: string): string {
   const head = agent.trim().split(/\s+/)[0] ?? "";
   if (!head) throw new Error(`route has no command head: "${agent}"`);
@@ -198,7 +200,11 @@ async function runTurn(
     sessionDir,
     retention: "short",
     sandbox,
-    acpx: { agent: spec.agent, raw: spec.raw },
+    acpx: {
+      agent: spec.agent,
+      raw: spec.raw,
+      stateDirs: [...(spec.configStateDirs ?? spec.stateDirs)],
+    },
   });
   try {
     const turned = await harness.turn({
@@ -237,7 +243,11 @@ async function runAuth(
     sessionDir: path.join(root, "sessions", "auth"),
     retention: "short",
     sandbox,
-    acpx: { agent: spec.agent, raw: spec.raw },
+    acpx: {
+      agent: spec.agent,
+      raw: spec.raw,
+      stateDirs: [...(spec.configStateDirs ?? spec.stateDirs)],
+    },
   });
   try {
     const probe = await harness.auth({ id: "fake-host/m1" });

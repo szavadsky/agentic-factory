@@ -6,9 +6,12 @@
  * `git ls-files` dump in every pack.
  */
 import fs from "node:fs";
+import path from "node:path";
 import { git } from "../core/git/exec.js";
 import { runAgentTurn } from "./agent.js";
-import { shallowCodeMap } from "./context-pack.js";
+import { codeMapRoots, isTestPath, shallowCodeMap } from "./context-pack.js";
+import { reloadConfigsIfChanged } from "./config-reload.js";
+import type { CodeScope } from "./context-pack/types.js";
 import { FrontClassError, readFrontClass } from "./flow-context.js";
 import { resolveTurn } from "./flow-context-targets.js";
 import type { TurnTarget } from "./flow-types.js";
@@ -23,6 +26,7 @@ import {
 } from "./infra.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import { hasStopFile } from "./launch-bounds.js";
+import { generalOutcomeSchema } from "./outcome-schemas.js";
 import { scriptMeta } from "./record.js";
 import type {
   IngestionStepConfig,
@@ -206,29 +210,33 @@ async function runGenericIngestionStep(
   iteration: number,
   step: IngestionStepConfig,
 ): Promise<IngestionResult> {
+  reloadConfigsIfChanged(runtime);
+  const fresh =
+    ingestionSteps(runtime).find((entry) => entry.id === step.id) ?? step;
   const packPath = await runtime.store.localPath({
     area: "iterations",
     rel: `${iteration}/context-pack.md`,
   });
-  const alias = step.alias ?? "pm";
+  const alias = fresh.alias ?? "pm";
   const codeMapPath = codeMapFile(runtime);
   const target: TurnTarget = {
-    ...resolveTurn(runtime, step.prompt!, alias, undefined),
-    ...(step.deliverable ? { deliverable: step.deliverable } : {}),
+    ...resolveTurn(runtime, fresh.prompt!, alias, undefined),
+    ...(fresh.deliverable ? { deliverable: fresh.deliverable } : {}),
   };
   const result = await runBoundaryTurn(
     runtime,
-    { iteration, step: step.id },
+    { iteration, step: fresh.id },
     () =>
       runAgentTurn(runtime, {
         target,
         cwd: runtime.paths.goalCheckout,
-        meta: { iteration, step: step.id, round: 1 },
+        meta: { iteration, step: fresh.id, round: 1 },
         vars: ingestionStepVars(runtime, iteration, packPath, {
           codeMapPath,
           infraPath: infraPath(runtime.store.goalDir),
         }),
         expectation: "any",
+        outcomeSchema: generalOutcomeSchema,
       }),
   );
   if (!result.outcome) {
@@ -236,14 +244,14 @@ async function runGenericIngestionStep(
     const detail =
       stop && "cause" in stop ? `: ${(stop as { cause: string }).cause}` : "";
     return {
-      cause: `ingestion step "${step.id}" produced no outcome (${stop?.kind ?? "no stop"}${detail})`,
-      step: step.id,
+      cause: `ingestion step "${fresh.id}" produced no outcome (${stop?.kind ?? "no stop"}${detail})`,
+      step: fresh.id,
     };
   }
   if (result.outcome.status !== "done") {
     return {
-      cause: `ingestion step "${step.id}" ended ${result.outcome.status}: ${result.outcome.summary}`,
-      step: step.id,
+      cause: `ingestion step "${fresh.id}" ended ${result.outcome.status}: ${result.outcome.summary}`,
+      step: fresh.id,
       blocked: result.outcome.status === "blocked",
     };
   }
@@ -321,6 +329,67 @@ export async function contextCodeMap(
   }
 }
 
+/**
+ * Source and test files and lines of the goal checkout under the code map's
+ * roots; absent when the map names no root or the checkout cannot be listed.
+ */
+async function contextScope(
+  runtime: KernelRuntime,
+  codeMap: readonly string[],
+): Promise<CodeScope | undefined> {
+  const roots = codeMapRoots(codeMap);
+  if (roots.length === 0) return undefined;
+  try {
+    const listed = await git(runtime.paths.goalCheckout, ["ls-files"], {
+      allowFail: true,
+    });
+    if (listed.code !== 0) return undefined;
+    const scope: CodeScope = {
+      roots,
+      sourceFiles: 0,
+      sourceLines: 0,
+      testFiles: 0,
+      testLines: 0,
+    };
+    for (const file of listed.stdout.split("\n").filter(Boolean)) {
+      if (!roots.includes(file.split("/")[0]!)) continue;
+      let text: string;
+      try {
+        text = fs.readFileSync(
+          path.join(runtime.paths.goalCheckout, file),
+          "utf8",
+        );
+      } catch {
+        continue;
+      }
+      if (text.includes("\0")) continue;
+      const lines =
+        text === ""
+          ? 0
+          : text.split("\n").length - (text.endsWith("\n") ? 1 : 0);
+      if (isTestPath(file)) {
+        scope.testFiles += 1;
+        scope.testLines += lines;
+      } else {
+        scope.sourceFiles += 1;
+        scope.sourceLines += lines;
+      }
+    }
+    return scope;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The code map and its scope: the two pack fields the checkout's size informs. */
+export async function contextCodeMapFields(
+  runtime: KernelRuntime,
+): Promise<{ codeMap: string[]; scope?: CodeScope }> {
+  const codeMap = await contextCodeMap(runtime);
+  const scope = await contextScope(runtime, codeMap);
+  return scope ? { codeMap, scope } : { codeMap };
+}
+
 interface StepListRun {
   records: StepRecord[];
   failure?: IngestionResult;
@@ -384,6 +453,7 @@ export async function runIngestionSteps(
   // goal-branch fact now.
   resumeClass = false,
 ): Promise<IngestionResult> {
+  reloadConfigsIfChanged(runtime);
   const steps = ingestionSteps(runtime);
   let records = await runtime.store.listRecords();
   const frontIndex = steps.findIndex((step) => step.id === "front");

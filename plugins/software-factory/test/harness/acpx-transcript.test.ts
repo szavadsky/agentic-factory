@@ -22,6 +22,7 @@ describe("acpx transcript", () => {
   acpxTranscriptPart5();
   acpxTranscriptPart6();
   acpxTranscriptPart7();
+  acpxTranscriptPart8();
 });
 
 function acpxTranscriptPart1() {
@@ -272,5 +273,56 @@ function acpxTranscriptPart7() {
     expect(turnUsageFromTotals(after, undefined)).toEqual(after);
     // A reset counter must not produce a negative turn.
     expect(turnUsageFromTotals({ ...after, in: 10 }, before).in).toBe(0);
+  });
+}
+
+function acpxTranscriptPart8() {
+  it("reads the status from any adapter's error-info object", () => {
+    const nested = feed([
+      {
+        jsonrpc: "2.0",
+        method: "session/update",
+        params: {
+          sessionId: "s",
+          update: {
+            sessionUpdate: "session_info_update",
+            _meta: {
+              fakeagent: {
+                error: {
+                  message: "stream dropped",
+                  fakeagentErrorInfo: {
+                    responseStreamDisconnected: { httpStatusCode: 429 },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    ]);
+    expect(nested.adapterError?.code).toBe(429);
+    expect(nested.adapterError?.message).toBe("stream dropped");
+
+    // A direct status wins over the error-info probe, which wins over `code`.
+    const direct = feed([
+      {
+        jsonrpc: "2.0",
+        method: "session/update",
+        params: {
+          sessionId: "s",
+          update: {
+            sessionUpdate: "session_info_update",
+            _meta: {
+              error: {
+                httpStatusCode: 503,
+                code: 500,
+                fakeagentErrorInfo: { httpStatusCode: 429 },
+              },
+            },
+          },
+        },
+      },
+    ]);
+    expect(direct.adapterError?.code).toBe(503);
   });
 }

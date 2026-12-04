@@ -4,6 +4,7 @@
  * view from dashboard.ts. Pico CSS and Chart.js are vendored beside the page
  * under `vendor/` and linked locally: no request leaves the disk.
  */
+import { DASHBOARD_ARCHITECT_SECTION } from "./dashboard-architect-template.js";
 export const DASHBOARD_TEMPLATE = `<!doctype html>
 <html lang="en">
 <head>
@@ -153,6 +154,7 @@ footer { margin-top: 2rem; color: var(--pico-muted-color); font-size: .78rem; }
     <a href="status.json">status.json</a>
     <a href="#status">Status</a>
     <a href="#intent">Delivery</a>
+    <a href="#architect">Architect</a>
     <a href="#tasks">Tasks</a>
     <a href="#distance">Distance</a>
     <a href="#steers">Steers</a>
@@ -229,7 +231,7 @@ footer { margin-top: 2rem; color: var(--pico-muted-color); font-size: .78rem; }
   <p class="empty">not reported — the architect has written no <code>delivery-status.md</code> yet. This section never falls back to task counts.</p>
   {% endif %}
 </section>
-
+${DASHBOARD_ARCHITECT_SECTION}
 <section id="tasks" class="panel" aria-labelledby="tasks-heading">
   <h2 id="tasks-heading">Tasks <span class="count">{{ summary.tasks.size }}</span></h2>
   {% if summary.tasks.size > 0 %}
@@ -277,7 +279,6 @@ footer { margin-top: 2rem; color: var(--pico-muted-color); font-size: .78rem; }
   </ul>
   {% endif %}
 </section>
-
 <section id="distance" class="panel" aria-labelledby="distance-heading">
   <h2 id="distance-heading">Distance to done</h2>
 
@@ -331,7 +332,6 @@ footer { margin-top: 2rem; color: var(--pico-muted-color); font-size: .78rem; }
   <p class="empty">No open debt.</p>
   {% endif %}
 </section>
-
 <section id="steers" class="panel" aria-labelledby="steers-heading">
   <h2 id="steers-heading">Steers <span class="count">{{ summary.steers.total }}</span></h2>
   {% if summary.steers.total > 0 %}

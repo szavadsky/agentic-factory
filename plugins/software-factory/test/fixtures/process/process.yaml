@@ -5,6 +5,7 @@ flows:
       - id: implement
         prompt: implementer
         alias: implementer
+        schema: implement
         alternates: [implementer-b]
         unfinishedPrompt: unfinished-turn
       - id: qa
@@ -29,6 +30,7 @@ flows:
       - id: implement
         prompt: implementer
         alias: implementer
+        schema: implement
         alternates: [implementer-b]
         unfinishedPrompt: unfinished-turn
       - id: resolve
@@ -39,6 +41,7 @@ flows:
       - id: implement
         prompt: implementer
         alias: researcher
+        schema: implement
         alternates: [implementer, reviewer]
         unfinishedPrompt: unfinished-turn
       - id: review
@@ -52,6 +55,7 @@ flows:
       - id: implement
         prompt: implementer
         alias: researcher
+        schema: implement
         alternates: [implementer, reviewer]
         unfinishedPrompt: unfinished-turn
   poc:
@@ -59,6 +63,7 @@ flows:
       - id: implement
         prompt: implementer
         alias: implementer
+        schema: implement
         alternates: [implementer-b]
         unfinishedPrompt: unfinished-turn
       - id: review
@@ -72,6 +77,7 @@ flows:
       - id: implement
         prompt: implementer
         alias: implementer
+        schema: implement
         alternates: [implementer-b]
         unfinishedPrompt: unfinished-turn
       - id: browser
@@ -102,6 +108,7 @@ flows:
       - id: implement
         prompt: implementer
         alias: implementer
+        schema: implement
         alternates: [implementer-b]
         unfinishedPrompt: unfinished-turn
       - id: review

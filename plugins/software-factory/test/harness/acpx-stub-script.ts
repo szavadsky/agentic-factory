@@ -25,6 +25,7 @@ interface StubJsonOptions {
   hangAfterResultJs: string;
   sessionInfoErrorJs: string;
   modelBehaviorsJs: string;
+  sessionsNewErrorJs: string;
   envFileJs: string;
   nestedAgentJs: string;
 }
@@ -50,6 +51,7 @@ export function stubJsonOptions(opts: AcpxStubOptions): StubJsonOptions {
     hangAfterResultJs: jsonOr(opts.hangAfterResult, false),
     sessionInfoErrorJs: jsonOr(opts.sessionInfoError, null),
     modelBehaviorsJs: jsonOr(opts.modelBehaviors, null),
+    sessionsNewErrorJs: jsonOr(opts.sessionsNewError, null),
     envFileJs: jsonOr(opts.envFile, null),
     nestedAgentJs: jsonOr(opts.nestedAgent, null),
   };

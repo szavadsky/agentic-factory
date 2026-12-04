@@ -2,8 +2,8 @@
 /**
  * `bun scripts/run-tests-cached.ts --suite <name>`: the uncached runner,
  * `scripts/run-tests.ts --suite <name>`, behind Turborepo. The task's inputs
- * are the suite's cache key — its files plus `src/**`, `bin/**`,
- * `scripts/**` and the shared config below — so an unchanged suite replays
+ * are the suite's cache key — its import closure (suite files plus everything
+ * they and the test command import, via scripts/suite-closure.ts), `bin/**` and the shared config below — so an unchanged suite replays
  * the stored result on any worktree; turbo never caches a failed run. The
  * JUnit report and the runner's conditions sidecar are turbo outputs, restored
  * on a hit; this wrapper copies both to their declared paths on hit and miss,
@@ -16,12 +16,19 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseJunit } from "../src/core/checks/junit.js";
 import { errorMessage } from "../src/core/text.js";
+import { skippedTestFiles } from "../src/kernel/cicd-skip.js";
 import { parseGateRunConditions } from "../src/kernel/run-conditions.js";
 import type {
   GateRunConditions,
   RunCacheState,
 } from "../src/kernel/run-conditions-types.js";
-import { listTestFiles, loadSuites, suiteProblems } from "./test-suites.js";
+import {
+  listTestFiles,
+  loadSuites,
+  omitSkipped,
+  suiteProblems,
+} from "./test-suites.js";
+import { cachedSuiteClosure } from "./suite-closure.js";
 import { cacheDir, purgeStaleEntries } from "./turbo-cache.js";
 
 const packageDir = path.resolve(import.meta.dir, "..");
@@ -34,9 +41,11 @@ const SHARED_INPUTS = [
   "bunfig.toml",
   "tsconfig.json",
   "README.md",
-  // Every helper under test/ is shared; each suite's own *.test.ts rejoins below via suite.files.
+  // The closure walker shapes every suite's input list; a walker edit must miss every suite.
+  "scripts/suite-closure.ts",
+  // Non-code assets under test/ (fixtures, snapshots) are read at runtime, never imported; imported *.ts helpers rejoin below via the suite's import closure.
   "test/**",
-  "!test/**/*.test.ts",
+  "!test/**/*.ts",
   // Read at runtime by src (templates, schemas, config), never imported.
   "prompts/**",
   "schemas/**",
@@ -94,12 +103,28 @@ if (suite === undefined) {
 const turbo = path.join(packageDir, "node_modules", ".bin", "turbo");
 if (!fs.existsSync(turbo)) fail("turbo is not installed; run bun install");
 
+// The skip list's content, not its path, keys the cache: a changed skip set
+// must miss, and the suite's expected file count excludes what it disables.
+const skipped = skippedTestFiles(process.env);
+const skipKey = JSON.stringify([...skipped].sort());
+const expectedFiles = omitSkipped(
+  suite.files.map((file) => `./${file}`),
+  skipped,
+  packageDir,
+).length;
+
+const closurePath = path.join(
+  packageDir,
+  WORK_DIR,
+  `${suiteName}.closure.json`,
+);
 const inputs = [
   ...SHARED_INPUTS,
-  ...suite.files,
-  "src/**",
+  ...cachedSuiteClosure(packageDir, closurePath, [
+    ...suite.files,
+    "scripts/run-tests.ts",
+  ]),
   "bin/**",
-  "scripts/**",
   ...NEVER_INPUTS,
 ];
 
@@ -116,7 +141,7 @@ const taskConfig = {
     suite: {
       inputs,
       outputs: [junitRel, conditionsRel],
-      env: ["FACTORY_SUITE"],
+      env: ["FACTORY_SUITE", "FACTORY_SKIP_KEY"],
     },
   },
 };
@@ -155,6 +180,7 @@ const run = spawnSync(
     env: {
       ...process.env,
       FACTORY_SUITE: suiteName,
+      FACTORY_SKIP_KEY: skipKey,
       FACTORY_JUNIT_PATH: junit,
       FACTORY_RUN_CONDITIONS_PATH: conditions,
       TURBO_TELEMETRY_DISABLED: "1",
@@ -204,9 +230,9 @@ if (fs.existsSync(junit)) {
       `tests gate: cannot read ${junitRel}: ${errorMessage(error)}`,
     );
   }
-  if (files !== undefined && files !== suite.files.length) {
+  if (files !== undefined && files !== expectedFiles) {
     console.error(
-      `tests gate: short file set: ${files} of ${suite.files.length} files for suite ${suiteName} in ${junitRel}`,
+      `tests gate: short file set: ${files} of ${expectedFiles} files for suite ${suiteName} in ${junitRel}`,
     );
     process.exit(1);
   }

@@ -8,6 +8,7 @@ import {
   pluralTests,
 } from "./append-test-runtimes.js";
 import { recordedHash, short } from "./append.js";
+import { formatScope } from "./misc.js";
 import type { ContextPackInput, PackSection } from "./types.js";
 
 function plural(count: number, singular: string, pluralWord: string): string {
@@ -142,7 +143,10 @@ function summarizeForwarded(input: ContextPackInput): string {
 function summarizeInfra(input: ContextPackInput): string {
   const red = input.gates.filter((gate) => gate.status === "red").length;
   const redText = red > 0 ? ` (${red} red)` : "";
-  return `${input.setup.length} setup ${input.setup.length === 1 ? "command" : "commands"}, ${plural(input.gates.length, "gate", "gates")}${redText}`;
+  const base = `${input.setup.length} setup ${input.setup.length === 1 ? "command" : "commands"}, ${plural(input.gates.length, "gate", "gates")}${redText}`;
+  const orphans = input.cicdOrphanedSkips?.length ?? 0;
+  if (orphans === 0) return base;
+  return `${base}, ${plural(orphans, "orphaned skip entry", "orphaned skip entries")}`;
 }
 
 function summarizeBaseGates(input: ContextPackInput): string {
@@ -161,6 +165,11 @@ function summarizeBaseGates(input: ContextPackInput): string {
 function summarizeTestRuntimes(input: ContextPackInput): string {
   const comparison = input.testRuntimes;
   if (!comparison) return "not recorded";
+  const over = comparison.suiteWalls.filter((wall) => wall.overBudget);
+  const overText =
+    over.length === 0
+      ? ""
+      : `; over budget: ${over.map((wall) => `${wall.suite} (${formatDurationMs(wall.wallMs)})`).join(", ")}`;
   const {
     goalStart,
     current,
@@ -173,18 +182,20 @@ function summarizeTestRuntimes(input: ContextPackInput): string {
     onlyCurrentCount,
   } = comparison;
   if (!current) {
-    return `goal-start ${formatDurationMs(goalStart.totalMs)} across ${pluralTests(goalStart.testCount)}; current not recorded`;
+    return `goal-start ${formatDurationMs(goalStart.totalMs)} across ${pluralTests(goalStart.testCount)}; current not recorded${overText}`;
   }
   if (comparison.noComparison) {
-    return comparison.noComparison.reason === "goal-start-cache-hit"
-      ? "no comparison: goal-start is a cache hit, not a real run"
-      : "no comparison: goal-start and current ran under different conditions";
+    const base =
+      comparison.noComparison.reason === "goal-start-cache-hit"
+        ? "no comparison: goal-start is a cache hit, not a real run"
+        : "no comparison: goal-start and current ran under different conditions";
+    return `${base}${overText}`;
   }
   const pct =
     deltaPct === null
       ? ""
       : `, ${deltaPct >= 0 ? "+" : ""}${deltaPct.toFixed(1)}%`;
-  return `total ${formatDurationMs(sharedCurrentMs)} across ${pluralSharedTests(sharedTestCount)} vs goal-start ${formatDurationMs(sharedGoalStartMs)} (${formatDeltaMs(deltaMs ?? 0)}${pct}); ${onlyGoalStartCount} only at goal start, ${onlyCurrentCount} only now`;
+  return `total ${formatDurationMs(sharedCurrentMs)} across ${pluralSharedTests(sharedTestCount)} vs goal-start ${formatDurationMs(sharedGoalStartMs)} (${formatDeltaMs(deltaMs ?? 0)}${pct}); ${onlyGoalStartCount} only at goal start, ${onlyCurrentCount} only now${overText}`;
 }
 
 function summarizeSteers(input: ContextPackInput): string {
@@ -202,6 +213,14 @@ function summarizeSpikeFindings(input: ContextPackInput): string {
     a.slug.localeCompare(b.slug),
   );
   return `${findings.length} spike ${findings.length === 1 ? "finding" : "findings"}: ${findings.map((f) => f.slug).join(", ")}`;
+}
+
+/** Collapsed code-map entries plus the scope line, so the saga reminder's target survives the collapse. */
+function summarizeCodeMap(input: ContextPackInput, view: ReportView): string {
+  const count = input.codeMap?.length ?? 0;
+  const entries = `${count} code-map ${count === 1 ? "entry" : "entries"}`;
+  if (!input.scope) return entries;
+  return `${entries}; ${formatScope(input.scope, view.groups.open.length, input.tasks.length)}`;
 }
 
 /** Deterministic one-line summary for any pack section when collapsed to a link. */
@@ -246,10 +265,8 @@ export function sectionSummary(
         ? "none"
         : plural(count, "open record", "open records");
     }
-    case "codeMap": {
-      const count = input.codeMap?.length ?? 0;
-      return `${count} code-map ${count === 1 ? "entry" : "entries"}`;
-    }
+    case "codeMap":
+      return summarizeCodeMap(input, view);
     case "infra":
       return summarizeInfra(input);
     case "baseGates":

@@ -10,14 +10,18 @@
 import type { CheckResult } from "../core/checks/types.js";
 import { isTestRunConditions } from "./run-conditions.js";
 import type { TestRunConditions } from "./run-conditions-types.js";
+import { GATE_WALL_MS_DETAIL, SUITE_BUDGET_MS } from "./test-runtimes-types.js";
 import type {
+  SuiteWall,
   TestRuntimeComparison,
   TestRuntimeDelta,
   TestRuntimeRun,
 } from "./test-runtimes-types.js";
 import type { StepRecord } from "./types.js";
+import { wallMsOf } from "./metrics/record.js";
 
 export type {
+  SuiteWall,
   TestRuntimeComparison,
   TestRuntimeRun,
 } from "./test-runtimes-types.js";
@@ -70,6 +74,21 @@ function checkTestRunConditions(
   if (typeof details !== "object" || details === null) return undefined;
   const raw = (details as { testRunConditions?: unknown }).testRunConditions;
   return isTestRunConditions(raw) ? raw : undefined;
+}
+
+/** Reads one gate command's own recorded wall from the check details, if present. */
+function checkGateWallMs(check: CheckResult): number | undefined {
+  const details = check.details;
+  if (typeof details !== "object" || details === null) return undefined;
+  const raw = (details as Record<string, unknown>)[GATE_WALL_MS_DETAIL];
+  return typeof raw === "number" && Number.isFinite(raw) && raw >= 0
+    ? raw
+    : undefined;
+}
+
+/** The named suite one check's recorded run conditions name, if any. */
+function checkSuite(check: CheckResult): string | null {
+  return checkTestRunConditions(check)?.suite ?? null;
 }
 
 /** Conditions a run recorded nothing about; legacy maps compare as unknown. */
@@ -348,6 +367,45 @@ function sharedTotals(rows: readonly TestRuntimeDelta[]): SharedTotals {
 }
 
 /**
+ * Last recorded gate wall per named suite across gate records, sorted by
+ * suite. A per-check gate wall wins; a lone check without one falls back to
+ * its record wall, except on a reused record whose wall is zero. A wall
+ * shared by several checks cannot be attributed and is skipped.
+ */
+export function suiteWalls(records: readonly StepRecord[]): SuiteWall[] {
+  const walls = new Map<string, SuiteWall>();
+  for (const rec of [...records].sort((a, b) => a.seq - b.seq)) {
+    if (
+      rec.actor !== "script" ||
+      rec.endedAt === undefined ||
+      !GATE_STEPS.has(rec.step)
+    )
+      continue;
+    const checks = rec.checks ?? [];
+    if (checks.length === 0) continue;
+    for (const check of checks) {
+      const suite = checkSuite(check);
+      if (suite === null) continue;
+      let wallMs = checkGateWallMs(check);
+      if (
+        wallMs === undefined &&
+        checks.length === 1 &&
+        rec.reusedFrom === undefined
+      )
+        wallMs = wallMsOf(rec);
+      if (wallMs === undefined) continue;
+      walls.set(suite, {
+        suite,
+        wallMs,
+        overBudget: wallMs > SUITE_BUDGET_MS,
+        seq: rec.seq,
+      });
+    }
+  }
+  return [...walls.values()].sort((a, b) => a.suite.localeCompare(b.suite));
+}
+
+/**
  * Builds the goal-start versus current per-test runtime comparison from
  * recorded CTRF runs. Returns undefined when no CTRF runtimes were recorded.
  */
@@ -356,6 +414,7 @@ export function testRuntimeComparison(
 ): TestRuntimeComparison | undefined {
   const goalStart = goalStartTestRuntimes(records);
   if (!goalStart) return undefined;
+  const walls = suiteWalls(records);
   const current = currentTestRuntimes(records, goalStart.seq) ?? null;
   if (!current) {
     return {
@@ -369,6 +428,7 @@ export function testRuntimeComparison(
       deltaMs: null,
       deltaPct: null,
       rows: [],
+      suiteWalls: walls,
     };
   }
   if (goalStart.conditions.cache === "hit") {
@@ -388,6 +448,7 @@ export function testRuntimeComparison(
       deltaMs: null,
       deltaPct: null,
       rows: [],
+      suiteWalls: walls,
     };
   }
   if (!sameConditions(goalStart.conditions, current.conditions)) {
@@ -407,6 +468,7 @@ export function testRuntimeComparison(
       deltaMs: null,
       deltaPct: null,
       rows: [],
+      suiteWalls: walls,
     };
   }
   const rows = buildComparisonRows(goalStart, current);
@@ -423,5 +485,6 @@ export function testRuntimeComparison(
     deltaMs,
     deltaPct,
     rows,
+    suiteWalls: walls,
   };
 }

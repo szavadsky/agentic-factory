@@ -4,6 +4,8 @@ import { readText } from "../core/records/io.js";
 import { DASHBOARD_TEMPLATE } from "./dashboard-template.js";
 import { formatSteerRoute } from "./mailbox/routes.js";
 import type {
+  StatusArchitect,
+  StatusArchitectDecision,
   StatusCost,
   StatusDocument,
   StatusOpenConcern,
@@ -122,6 +124,17 @@ interface SteerRow {
   record: string | null;
 }
 
+/** The latest architect report beside the delivery status. */
+interface ArchitectView {
+  hasOutcome: boolean;
+  summary: string | null;
+  decision: string | null;
+  iteration: number | null;
+  record: string | null;
+  decisions: StatusArchitectDecision[];
+  tradeoffs: string[];
+}
+
 /** The stop badge the header shows, with the cause the launch printed. */
 interface StopView {
   reason: string;
@@ -164,6 +177,7 @@ interface DashboardSummary {
     processed: number;
     rows: SteerRow[];
   };
+  architect: ArchitectView;
   stop: StopView | null;
 }
 
@@ -302,6 +316,33 @@ function intentView(delivery: readonly DeliveryRow[] | undefined): IntentView {
   };
 }
 
+function architectView(architect: StatusArchitect | undefined): ArchitectView {
+  if (!architect) {
+    return {
+      hasOutcome: false,
+      summary: null,
+      decision: null,
+      iteration: null,
+      record: null,
+      decisions: [],
+      tradeoffs: [],
+    };
+  }
+  return {
+    hasOutcome: true,
+    summary: architect.summary,
+    decision: architect.decision ?? null,
+    iteration: architect.iteration,
+    record: architect.record ?? null,
+    decisions: architect.decisions.map((entry) => ({
+      decision: entry.decision,
+      options: [...entry.options],
+      rationale: entry.rationale,
+    })),
+    tradeoffs: [...architect.tradeoffs],
+  };
+}
+
 function summaryOf(status: StatusDocument): DashboardSummary {
   const tokens = Object.values(status.cost.byRole).reduce(
     (sum, row) => sum + row.tokens,
@@ -349,6 +390,7 @@ function summaryOf(status: StatusDocument): DashboardSummary {
       processed: steers.filter((steer) => steer.state === "processed").length,
       rows: steers.map(steerRow),
     },
+    architect: architectView(status.architect),
     stop: stopView(status.stop),
   };
 }

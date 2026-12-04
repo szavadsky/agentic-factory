@@ -33,7 +33,10 @@ import { noBound } from "../helpers/consult-bound.js";
 export { noBound };
 
 export function goalDirOfOutcome(outcomePath: string): string {
-  const recordsDir = path.dirname(path.dirname(outcomePath));
+  const fileDir = path.dirname(outcomePath);
+  const recordDir =
+    path.basename(fileDir) === "outcome" ? path.dirname(fileDir) : fileDir;
+  const recordsDir = path.dirname(recordDir);
   const marker = path.join(recordsDir, "goal.yaml");
   if (fs.existsSync(marker)) {
     const doc = yaml.parse(fs.readFileSync(marker, "utf8")) as {
@@ -207,6 +210,17 @@ export const SHIPPED_TASK_TYPES: Record<string, TaskTypeDefinition> = {
     promote: false,
     useWhen:
       "small fully understood change with one implement turn and no acceptance step",
+  },
+  "cicd-repair": {
+    group: "delivery",
+    flow: "implement-review",
+    kind: "development",
+    schema: "outcome",
+    nogit: false,
+    promote: false,
+    reserved: true,
+    useWhen:
+      "kernel-authored repair of tests an unblock turn skipped; never issued by a planner",
   },
 };
 

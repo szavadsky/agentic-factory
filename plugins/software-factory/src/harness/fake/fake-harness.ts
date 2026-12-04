@@ -47,7 +47,12 @@ export const DEFAULT_FAKE_CAPS: Caps = {
 + */
 export function fakeTurnIdentity(req: TurnRequest): FakeTurnIdentity {
   if (!req.outcomePath) return { record: "" };
-  const record = path.basename(path.dirname(req.outcomePath));
+  const outcomeDir = path.dirname(req.outcomePath);
+  const record = path.basename(
+    path.basename(outcomeDir) === "outcome"
+      ? path.dirname(outcomeDir)
+      : outcomeDir,
+  );
   const middle = record.replace(/^\d{5}-i\d+/, "").replace(/-r\d+$/, "");
   const parts = middle.split("-").filter((part) => part.length > 0);
   if (parts.length === 0) return { record };

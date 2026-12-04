@@ -1,4 +1,5 @@
 import { makeCause } from "./cause.js";
+import { CICD_REPAIR_TYPE } from "./cicd-repair-types.js";
 import { DEV_PIPELINE_RUNNING_KEY } from "./dev-cicd-types.js";
 import { DECIDE_STEP } from "./pending-signal.js";
 import { agentSteps } from "./review.js";
@@ -107,36 +108,130 @@ function mergeSide(task: TaskState, tasks: State["tasks"]): boolean {
 }
 
 /**
+ * How deep a started task is in its flow: the agent-step index, so a review
+ * turn outranks QA and QA outranks implement. Script phases past the agent
+ * sequence sort deeper still — a decide unblock, then landing work (merge,
+ * conflict resolve, spike finish) — while `checks` (productive work done,
+ * gates pending) reads as deep as the first step. Terminal and unknown phases
+ * sort below every step; they park rather than dispatch.
+ */
+function flowDepth(
+  task: TaskState,
+  flows: Record<string, FlowDefinition>,
+): number {
+  const steps = agentSteps(flows[task.flow] ?? { steps: [] });
+  const at = steps.findIndex((step) => step.id === task.phase);
+  if (at >= 0) return at;
+  if (task.phase === "checks") return 0;
+  if (task.phase === DECIDE_STEP) return steps.length;
+  if (
+    task.phase === "merge" ||
+    task.phase === "resolve" ||
+    task.phase === "finish"
+  ) {
+    return steps.length + 1;
+  }
+  return -1;
+}
+
+/**
+ * Epics with a started task — a merged task counts, since landing implies a
+ * turn ran — so unstarted work joins an epic already in flight before opening
+ * a fresh one.
+ */
+function startedEpics(tasks: State["tasks"]): Set<string> {
+  const epics = new Set<string>();
+  for (const task of Object.values(tasks)) {
+    if (task.epic !== undefined && task.started === true) epics.add(task.epic);
+  }
+  return epics;
+}
+
+/** CI/CD repair first, blocking normal merges. */
+function compareRepair(a: TaskState, b: TaskState): number {
+  const repairA = a.type === CICD_REPAIR_TYPE;
+  const repairB = b.type === CICD_REPAIR_TYPE;
+  if (repairA === repairB) return 0;
+  return repairA ? -1 : 1;
+}
+
+/**
  * Merge-side work first, so no new branch opens while an existing one still
- * needs landing; then started work finishes before new work starts from a tip
- * its own merge will move; among unstarted work the task opening the most
- * pending dependents goes first.
+ * needs landing.
+ */
+function compareMergeSide(
+  a: TaskState,
+  b: TaskState,
+  tasks: State["tasks"],
+): number {
+  const mergeA = mergeSide(a, tasks);
+  const mergeB = mergeSide(b, tasks);
+  if (mergeA === mergeB) return 0;
+  return mergeA ? -1 : 1;
+}
+
+/** True when the task's epic already has a started task. */
+function inStartedEpic(task: TaskState, started: ReadonlySet<string>): boolean {
+  return task.epic !== undefined && started.has(task.epic);
+}
+
+/**
+ * Started work before new work; deeper in the flow first among started, and
+ * among unstarted a task of a started epic before the task opening the most
+ * pending dependents.
+ */
+function compareStarted(
+  a: string,
+  b: string,
+  ta: TaskState,
+  tb: TaskState,
+  unblocks: ReadonlyMap<string, number>,
+  flows: Record<string, FlowDefinition>,
+  started: ReadonlySet<string>,
+): number {
+  const startedA = ta.started === true;
+  const startedB = tb.started === true;
+  if (startedA !== startedB) return startedA ? -1 : 1;
+  if (startedA) return flowDepth(tb, flows) - flowDepth(ta, flows);
+  const epicA = inStartedEpic(ta, started);
+  const epicB = inStartedEpic(tb, started);
+  if (epicA !== epicB) return epicA ? -1 : 1;
+  return (unblocks.get(b) ?? 0) - (unblocks.get(a) ?? 0);
+}
+
+/**
+ * CI/CD repair first, blocking normal merges; then merge-side work, so no new
+ * branch opens while an existing one still needs landing; then started work
+ * finishes before new work starts from a tip its own merge will move, deeper
+ * in the flow first; among unstarted work a task of a started epic goes before
+ * a fresh epic's, then the task opening the most pending dependents.
  */
 function priority(
   a: string,
   b: string,
   tasks: State["tasks"],
   unblocks: ReadonlyMap<string, number>,
+  flows: Record<string, FlowDefinition>,
+  started: ReadonlySet<string>,
 ): number {
-  const mergeA = mergeSide(tasks[a]!, tasks);
-  const mergeB = mergeSide(tasks[b]!, tasks);
-  if (mergeA !== mergeB) return mergeA ? -1 : 1;
-  const startedA = tasks[a]!.started === true;
-  const startedB = tasks[b]!.started === true;
-  if (startedA !== startedB) return startedA ? -1 : 1;
-  if (!startedA) {
-    const dependents = (unblocks.get(b) ?? 0) - (unblocks.get(a) ?? 0);
-    if (dependents !== 0) return dependents;
-  }
-  return a < b ? -1 : a > b ? 1 : 0;
+  const ta = tasks[a]!;
+  const tb = tasks[b]!;
+  return (
+    compareRepair(ta, tb) ||
+    compareMergeSide(ta, tb, tasks) ||
+    compareStarted(a, b, ta, tb, unblocks, flows, started) ||
+    (a < b ? -1 : a > b ? 1 : 0)
+  );
 }
 
 /**
- * Pure dispatch decision. Actions order merge-side work first, so a fresh
- * implement turn opens only when none is dispatchable, then started work first
- * and, among unstarted work, the task unblocking the most dependents; the
- * dispatcher admits them against semaphores and drain limits and re-derives
- * after every record. `running` guards against dispatching a task twice.
+ * Pure dispatch decision. Actions order a CI/CD repair first, then merge-side
+ * work, so a fresh implement turn opens only when none is dispatchable, then
+ * started work first and deeper in the flow first and, among unstarted work,
+ * a task of a started epic before the task unblocking the most dependents;
+ * the dispatcher admits them against semaphores and drain limits and
+ * re-derives after every record. `running` guards against dispatching a task
+ * twice.
  */
 export function next(
   state: State,
@@ -159,13 +254,16 @@ export function next(
     });
   }
   const unblocks = blockedDependents(state.tasks);
+  const started = startedEpics(state.tasks);
   const ready = Object.keys(state.tasks).filter((slug) => {
     if (running.has(slug)) return false;
     const task = state.tasks[slug]!;
     if (state.cicdConcern && task.kind !== "spike") return false;
     return !isTerminalStatus(task) && task.status === "ready";
   });
-  ready.sort((a, b) => priority(a, b, state.tasks, unblocks));
+  ready.sort((a, b) =>
+    priority(a, b, state.tasks, unblocks, limits.flows, started),
+  );
   actions.push(
     ...ready.map((slug) => readyTaskAction(state.tasks[slug]!, slug, limits)),
   );

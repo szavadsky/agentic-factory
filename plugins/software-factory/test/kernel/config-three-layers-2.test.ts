@@ -300,6 +300,7 @@ function threeConfigLayersPart30() {
         id: "implement",
         prompt: "implementer",
         alias: "implementer",
+        schema: "implement",
         alternates: ["implementer-b"],
         unfinishedPrompt: "unfinished-turn",
         review: false,

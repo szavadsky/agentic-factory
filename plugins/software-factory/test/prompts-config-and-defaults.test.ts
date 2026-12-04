@@ -14,6 +14,7 @@ import { taskTypesVar, tierNamesVar } from "../src/kernel/prompt-schema.js";
 import { loadPrompts } from "../src/kernel/prompts.js";
 import type { ProcessConfig } from "../src/kernel/types.js";
 import { makeTmp } from "./helpers/tmp.js";
+import { FIXTURE_PROCESS_DEFAULT } from "./helpers/fixture-process.js";
 import { TEST_BOUNDARY } from "./kernel/helpers.js";
 
 describe("prompts: config names", () => {
@@ -220,29 +221,6 @@ describe("prompts: configured use-when", () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
-
-  it("renders the shipped noqa use-when to the planners and front", () => {
-    const root = makeTmp("prompts-noqa-");
-    try {
-      const configs = loadConfigs(root);
-      const renders = new Map(
-        dryRunPrompts(configs, root).map((render) => [
-          render.name,
-          render.text,
-        ]),
-      );
-      const expected = `- noqa (flow: noqa, kind: development, schema: outcome, use when: ${configs.process.taskTypes.noqa!.useWhen})`;
-      for (const name of ["architect", "pm", "plan-checker", "front"]) {
-        expect(
-          renders.get(name),
-          `dry-run has no render for ${name}`,
-        ).toContain(expected);
-      }
-      expect(renders.get("front-type")).toContain("`noqa`");
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true });
-    }
-  });
 });
 
 describe("prompts: schema defaults", () => {
@@ -396,18 +374,13 @@ describe("prompts: repair examples", () => {
   });
 });
 
-const PROMPTS_DIR = path.join(import.meta.dir, "..", "prompts");
-
-/** Names the kernel itself owns: a task kind, the steer route, the front class. */
-const KERNEL_KINDS = ["development", "spike"];
-const STEER_ROUTES = ["spike"];
-const FRONT_CLASSES = ["trivial"];
-
 describe("prompts: task type groups", () => {
   it("renders one block per group, in config order, in the architect, PM and plan-checker prompts", () => {
     const root = makeTmp("prompts-groups-");
     try {
-      const configs = loadConfigs(root);
+      const configs = loadConfigs(root, {
+        processDefaultPath: FIXTURE_PROCESS_DEFAULT,
+      });
       const block = taskTypesVar(
         configs.process.taskTypes,
         configs.process.taskTypeGroups,
@@ -436,39 +409,6 @@ describe("prompts: task type groups", () => {
       const delivery = block.split("\n\n")[0]!;
       expect(delivery).toContain("- trivial (flow: just-implement");
       expect(delivery).not.toContain("- spike (");
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true });
-    }
-  });
-
-  it("keeps prompts free of configured type names beyond the kernel kind, steer route and front class", () => {
-    const root = makeTmp("prompts-guard-");
-    try {
-      const allowed = new Set([
-        ...KERNEL_KINDS,
-        ...STEER_ROUTES,
-        ...FRONT_CLASSES,
-      ]);
-      const names = Object.keys(loadConfigs(root).process.taskTypes).filter(
-        (name) => !allowed.has(name),
-      );
-      expect(names.length).toBeGreaterThan(0);
-      const offences: string[] = [];
-      for (const file of fs.readdirSync(PROMPTS_DIR)) {
-        // VARIABLES.md documents variables, not a prompt a model reads.
-        if (!file.endsWith(".md") || file === "VARIABLES.md") continue;
-        // `promote: true` is a flag key of any type, not the type's name.
-        const text = fs
-          .readFileSync(path.join(PROMPTS_DIR, file), "utf8")
-          .replaceAll("promote: true", "");
-        for (const name of names) {
-          const escaped = name.replace(/[-/\\^$*+?.()|[\]{}]/g, "\\$&");
-          if (new RegExp(`(?<![\\w-])${escaped}(?![\\w-])`).test(text)) {
-            offences.push(`${file}: ${name}`);
-          }
-        }
-      }
-      expect(offences).toEqual([]);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

@@ -85,6 +85,8 @@ const BULLET = /^\s*[-*+]\s+/;
 const ROW =
   /^\s*[-*+]\s+epic\s+`([^`]*)`\s*\|\s*architect\s+`([^`]*)`\s*\|\s*plan\s+`([^`]*)`\s*\|\s*scope\s+`([^`]*)`\s*\|\s*opened\s+i(\d+)\s*\|\s*(?:active|closed\s+i(\d+)\s*:\s*(.+?))(?:\s*\|\s*after\s+`([^`]*)`)?\s*$/i;
 const EPIC_NAME = /^[a-z0-9-]+$/;
+/** Whether an unreadable line opens as an epic row, so it needs a repair instead of a warning. */
+const EPIC_ROW_START = /^\s*[-*+]\s+epic\b/i;
 
 /** A fence delimiter line, or that the line is ordinary text. */
 function consumeFence(line: string, state: { marker: string | null }): boolean {
@@ -150,16 +152,23 @@ function relativePathIssue(path: string): string | null {
   return null;
 }
 
-/** One register bullet parsed, or the grammar finding that rejected it. */
+/** One register bullet parsed; an unreadable line naming an epic is a finding, any other a tolerated warning. */
 function parseRegisterRow(
   line: string,
   findings: string[],
+  warnings: string[],
 ): EpicRow | undefined {
   const match = ROW.exec(line);
   if (!match) {
-    findings.push(
-      `register row ${JSON.stringify(line)} cannot be parsed: expected "- epic \`<name>\` | architect \`main|subarchitect\` | plan \`<path>\` | scope \`<glob>\` | opened i<N> | active|closed i<N>: <reason>[ | after \`<epic>,…\`]"`,
-    );
+    if (EPIC_ROW_START.test(line)) {
+      findings.push(
+        `register row ${JSON.stringify(line)} cannot be parsed: expected "- epic \`<name>\` | architect \`main|subarchitect\` | plan \`<path>\` | scope \`<glob>\` | opened i<N> | active|closed i<N>: <reason>[ | after \`<epic>,…\`]"`,
+      );
+    } else {
+      warnings.push(
+        `register row ${JSON.stringify(line)} names no epic; ignoring it`,
+      );
+    }
     return undefined;
   }
   const epic = match[1] ?? "";
@@ -353,6 +362,8 @@ function taskEpicFindings(
  * unreadable; that is a finding even when no heading is visible. Grammar
  * findings drop the offending row; cross-row findings (duplicates, missing
  * plans, unknown task epics) keep it so the caller can report what was written.
+ * Lines the grammar cannot read that name no epic are warnings, not findings:
+ * the caller logs and tolerates them.
  */
 export function parseArchitectRegister(
   plan: string,
@@ -360,21 +371,22 @@ export function parseArchitectRegister(
 ): ArchitectRegister {
   const located = registerRows(plan);
   const findings: string[] = [];
+  const warnings: string[] = [];
   if (located.unterminatedFence) {
     findings.push(
       "plan ends inside an unterminated code fence; markdown after it cannot be read, so the architect register is unverifiable",
     );
   }
-  if (!located.found) return { epics: [], findings };
+  if (!located.found) return { epics: [], findings, warnings };
 
   const epics: EpicRow[] = [];
   for (const line of located.rows) {
-    const row = parseRegisterRow(line, findings);
+    const row = parseRegisterRow(line, findings, warnings);
     if (row) epics.push(row);
   }
   if (ctx.depth === 1) {
     findings.push(...depthOneFindings(epics));
-    return { epics, findings };
+    return { epics, findings, warnings };
   }
 
   findings.push(
@@ -385,5 +397,5 @@ export function parseArchitectRegister(
   findings.push(...missingPlanFindings(epics, ctx));
   const { active, closed } = classifyRows(epics);
   findings.push(...taskEpicFindings(ctx.tasks, active, closed));
-  return { epics, findings };
+  return { epics, findings, warnings };
 }

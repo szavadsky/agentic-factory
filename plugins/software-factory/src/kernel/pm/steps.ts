@@ -1,7 +1,9 @@
 /** The PM flow: its configured steps and the runner that walks them. */
 import { runAgentTurn } from "../agent.js";
+import { reloadConfigsIfChanged } from "../config-reload.js";
 import { resolveTurn } from "../flow-context.js";
 import { repairFields } from "../flow-context-targets.js";
+import { generalOutcomeSchema } from "../outcome-schemas.js";
 import { formatPlanList } from "../plan-file.js";
 import { hasStopFile } from "../launch-bounds.js";
 import type { KernelRuntime, PmFlowStep, State } from "../types.js";
@@ -47,6 +49,7 @@ export async function runPmFlow(
   },
 ): Promise<PmFlowRun> {
   let derived: PmRun | undefined;
+  reloadConfigsIfChanged(runtime);
   for (const step of pmFlowSteps(runtime)) {
     if (hasStopFile(runtime)) break;
     if (step.id === DERIVE_STEP) {
@@ -81,6 +84,9 @@ async function runPmFlowStep(
   },
   step: PmFlowStep,
 ): Promise<PmFlowRun | undefined> {
+  reloadConfigsIfChanged(runtime);
+  const fresh =
+    pmFlowSteps(runtime).find((entry) => entry.id === step.id) ?? step;
   const scope = opts.scope ?? GOAL_PM_SCOPE;
   const owned = scopePlanFile(runtime, scope);
   const plansBefore = await snapshotPlans(runtime, [owned]);
@@ -92,13 +98,13 @@ async function runPmFlowStep(
   const epic = scopeEpic(scope);
   const result = await runAgentTurn(runtime, {
     target: {
-      ...resolveTurn(runtime, step.prompt!, step.alias!, undefined),
-      ...repairFields(step),
+      ...resolveTurn(runtime, fresh.prompt!, fresh.alias!, undefined),
+      ...repairFields(fresh),
     },
     cwd: opts.cwd,
     meta: {
       iteration: opts.iteration,
-      step: step.id,
+      step: fresh.id,
       round: 1,
       ...(epic ? { architect: epic } : {}),
     },
@@ -115,10 +121,11 @@ async function runPmFlowStep(
       ...NO_TURN_INPUTS,
     }),
     expectation: "any",
+    outcomeSchema: generalOutcomeSchema,
   });
   const stop = result.record.stop;
   if (stop?.kind === "infra" && !result.outcome) {
-    return { status: "step-infra", step: step.id, stop };
+    return { status: "step-infra", step: fresh.id, stop };
   }
   return undefined;
 }

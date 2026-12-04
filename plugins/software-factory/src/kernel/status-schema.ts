@@ -185,6 +185,25 @@ const deliveryRowSchema = z
   })
   .strict();
 
+const architectDecisionSchema = z
+  .object({
+    decision: z.string(),
+    options: z.array(z.string()),
+    rationale: z.string(),
+  })
+  .strict();
+
+const architectSchema = z
+  .object({
+    summary: z.string(),
+    iteration: z.number().int(),
+    decision: z.enum(["continue", "done", "blocked"]).optional(),
+    record: z.string().optional(),
+    decisions: z.array(architectDecisionSchema),
+    tradeoffs: z.array(z.string()),
+  })
+  .strict();
+
 /** The snapshot's published shape; `satisfies` keeps it aligned with the types. */
 export const statusSchema = z
   .object({
@@ -205,5 +224,6 @@ export const statusSchema = z
     cost: costTotalSchema,
     work: workTotalSchema,
     epics: z.record(z.string(), z.array(z.string())).optional(),
+    architect: architectSchema.optional(),
   })
   .strict() satisfies z.ZodType<StatusDocument>;

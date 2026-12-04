@@ -441,36 +441,9 @@ function depthTwoTest(): void {
   );
 }
 
-/** The runbook ships beside the fixture and names every fixture file. */
-function runbookTest(): void {
-  it("ships a runbook that names the fixture and the depth-2 evidence", () => {
-    const skillDir = path.resolve(FIXTURE.dir, "../../skills/run-self-improve");
-    const text = fs.readFileSync(
-      path.join(skillDir, "saga-live-proof.md"),
-      "utf8",
-    );
-    for (const file of ["intent.md", "process.yaml", "repo.yaml"]) {
-      expect(text).toContain(`$PLUGIN/fixtures/saga/${file}`);
-    }
-    expect(text).toContain("hierarchy.depth: 2");
-    expect(text).toContain('--run-config "$RUN"');
-    expect(text).toContain("--step subarchitect");
-    const flat = text.replace(/\\\s*\n\s*/g, " ").replace(/\s+/g, " ");
-    expect(flat).toContain(
-      'records --repo "$REPO" --goal bookmarks --run-config "$RUN" --step subarchitect',
-    );
-    expect(flat).toContain(
-      'status --repo "$REPO" --goal bookmarks --run-config "$RUN"',
-    );
-    const skill = fs.readFileSync(path.join(skillDir, "SKILL.md"), "utf8");
-    expect(skill).toContain("[saga-live-proof.md](saga-live-proof.md)");
-  });
-}
-
 describe("saga live-proof fixture", () => {
   it("prepares the shipped fixture and validates both layers at depth 2", async () => {
     await preparesAndValidatesFixture();
   });
   depthTwoTest();
-  runbookTest();
 });

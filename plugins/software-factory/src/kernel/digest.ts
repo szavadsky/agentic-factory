@@ -11,7 +11,13 @@ import {
 } from "./metrics.js";
 import { loadPriceTable } from "./openrouter.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
-import { compactSpend, type PriceTable, pricedRecord } from "./pricing.js";
+import { kernelStepOutcomeSchema } from "./outcome-schemas.js";
+import {
+  aliasEffortLevels,
+  compactSpend,
+  type PriceTable,
+  pricedRecord,
+} from "./pricing.js";
 import type { KernelRuntime, StepRecord } from "./types.js";
 
 interface RoleRow {
@@ -69,8 +75,9 @@ function addRoleRow(
   prices: PriceTable,
   priceIds: Record<string, string> | undefined,
   roleByStep: Record<string, string>,
+  effortLevels?: readonly string[],
 ): void {
-  const priced = pricedRecord(rec, prices, priceIds);
+  const priced = pricedRecord(rec, prices, priceIds, effortLevels);
   const row = roleRow(rows, rec, roleByStep);
   row.turns += 1;
   addRowUsage(row, priced.usage);
@@ -115,6 +122,7 @@ function digestRoleRows(
   roleByStep: Record<string, string>,
   prices: PriceTable,
   priceIds?: Record<string, string>,
+  effortLevels?: readonly string[],
 ): { rows: Map<string, RoleRow>; turns: number } {
   const rows = new Map<string, RoleRow>();
   let turns = 0;
@@ -122,12 +130,12 @@ function digestRoleRows(
     if (!rec.endedAt || rec.iteration >= iteration) continue;
     if (rec.actor === "agent") {
       turns += 1;
-      addRoleRow(rows, rec, prices, priceIds, roleByStep);
+      addRoleRow(rows, rec, prices, priceIds, roleByStep, effortLevels);
       continue;
     }
     // A non-agent record's compaction (the abort-path `architect-compact`) is
     // spend on its role's row, not a turn.
-    const spend = compactSpend(rec, prices, priceIds);
+    const spend = compactSpend(rec, prices, priceIds, effortLevels);
     if (spend) addRowUsage(roleRow(rows, rec, roleByStep), spend.usage);
   }
   return { rows, turns };
@@ -212,6 +220,7 @@ function renderDigestFacts(
   roleByStep: Record<string, string>,
   prices: PriceTable,
   priceIds?: Record<string, string>,
+  effortLevels?: readonly string[],
 ): string {
   const { rows, turns } = digestRoleRows(
     records,
@@ -219,6 +228,7 @@ function renderDigestFacts(
     roleByStep,
     prices,
     priceIds,
+    effortLevels,
   );
   const lines = [
     `# Digest — previous launch (before iteration ${iteration})`,
@@ -274,6 +284,7 @@ export async function writeLaunchDigest(
       },
       await loadPriceTable(runtime.priceSource),
       runtime.configs.run.priceIds,
+      aliasEffortLevels(runtime.configs.run),
     ),
   );
 
@@ -291,6 +302,7 @@ export async function writeLaunchDigest(
           digest_path: digestPath,
         },
         expectation: KERNEL_TURN_STEPS.digest,
+        outcomeSchema: kernelStepOutcomeSchema("digest"),
       });
     } catch {
       // The scout is an enhancement; the derived table already answers the facts.

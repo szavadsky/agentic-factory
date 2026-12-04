@@ -12,6 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { z } from "zod";
 import { walkFiles } from "./core/files.js";
+import { readYaml } from "./core/records/io.js";
 import {
   fileFindings,
   runConfigFindings,
@@ -175,15 +176,61 @@ async function validateArtifacts(
     { pattern: /\/class\.yaml$/, kind: "class" },
     { pattern: /\/infra\.yaml$/, kind: "infra" },
     { pattern: /\/outcome\.yaml$/, kind: "outcome" },
+    { pattern: /\/outcome\/[^/]+\.yaml$/, kind: "outcome" },
   ];
+  const checkedFiles = new Set<string>();
   for (const { pattern, kind, skipDot } of artifactChecks) {
     for (const file of walkFiles(
       factoryDir,
       (f) => pattern.test(f) && !(skipDot && path.basename(f).startsWith(".")),
     )) {
+      if (checkedFiles.has(file)) continue;
+      checkedFiles.add(file);
       await checkKind(gate, file, kind);
     }
   }
+
+  await validateDeclaredOutcomes(gate, artifactRoot, factoryDir, checkedFiles);
+}
+
+/** Files `started.yaml` declares as outcomes, outside the artifact globs. */
+async function validateDeclaredOutcomes(
+  gate: GateState,
+  artifactRoot: string,
+  factoryDir: string,
+  checkedFiles: Set<string>,
+): Promise<void> {
+  const startedFiles = walkFiles(factoryDir, (file) =>
+    /\/started\.yaml$/.test(file),
+  );
+  for (const startedFile of startedFiles) {
+    const outcomeFile = await declaredOutcomeTarget(startedFile, artifactRoot);
+    if (outcomeFile === undefined || checkedFiles.has(outcomeFile)) continue;
+    checkedFiles.add(outcomeFile);
+    if (!fs.existsSync(outcomeFile)) continue;
+    await checkKind(gate, outcomeFile, "outcome");
+  }
+}
+
+/** The outcome path one `started.yaml` declares, preferring an existing file. */
+async function declaredOutcomeTarget(
+  startedFile: string,
+  artifactRoot: string,
+): Promise<string | undefined> {
+  let parsed: unknown;
+  try {
+    parsed = await readYaml(startedFile);
+  } catch {
+    return undefined;
+  }
+  const outcomePath = (parsed as { outcomePath?: unknown } | null)?.outcomePath;
+  if (typeof outcomePath !== "string" || outcomePath === "") return undefined;
+  // Declared paths are relative to the artifact root or to the record dir.
+  const fromRoot = path.resolve(artifactRoot, outcomePath);
+  const fromRecord = path.resolve(path.dirname(startedFile), outcomePath);
+  if (fs.existsSync(fromRoot)) return fromRoot;
+  if (fs.existsSync(fromRecord)) return fromRecord;
+  return fromRoot;
 }
 
 /** The kernel's explicit run-config path, when the operator set one. */

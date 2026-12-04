@@ -1,0 +1,100 @@
+import { describe, expect, it } from "bun:test";
+import fs from "node:fs";
+import path from "node:path";
+import { fakeTurnResult } from "../../src/harness/fake/index.js";
+import { derive } from "../../src/kernel/derive.js";
+import { frontClassTypesVar } from "../../src/kernel/front-type.js";
+import { runPm } from "../../src/kernel/pm.js";
+import { taskTypesVar } from "../../src/kernel/prompt-schema.js";
+import { outcome } from "./e2e-helpers.js";
+import { SHIPPED_TASK_TYPE_GROUPS, SHIPPED_TASK_TYPES } from "./helpers.js";
+import { pmSetup } from "./pm-reconciliation-helpers.js";
+
+const REPAIR = [
+  "---",
+  "slug: cicd-repair-1",
+  "title: Create repair.txt",
+  "type: cicd-repair",
+  "deps: []",
+  "source: cicd-concern 1",
+  "---",
+  "",
+  "Create repair.txt.",
+  "",
+].join("\n");
+
+async function pmWithRepair() {
+  const setup = await pmSetup();
+  setup.runtime.configs.process.taskTypes = {
+    "cicd-repair": SHIPPED_TASK_TYPES["cicd-repair"]!,
+  };
+  await setup.runtime.store.tasks.writeText("cicd-repair-1", REPAIR);
+  return setup;
+}
+
+describe("PM turns leave the kernel-authored cicd-repair task untouched", () => {
+  for (const [name, touch, finding] of [
+    [
+      "an edit",
+      (file: string) =>
+        fs.writeFileSync(
+          file,
+          fs
+            .readFileSync(file, "utf8")
+            .replace("Create repair.txt", "PM rewrite"),
+        ),
+      'kernel-authored task "cicd-repair-1" was edited; restored',
+    ],
+    [
+      "a deletion",
+      (file: string) => fs.rmSync(file),
+      'task "cicd-repair-1" was deleted; restored',
+    ],
+  ] as const) {
+    it(`restores the task after ${name} and names it to the PM`, async () => {
+      const setup = await pmWithRepair();
+      const { root, fake } = setup;
+      const file = path.join(setup.runtime.store.tasksDir, "cicd-repair-1.md");
+      const before = fs.readFileSync(file, "utf8");
+      try {
+        fake.script((req, ctx) => {
+          touch(file);
+          ctx.writeOutcome(outcome({ summary: "tidied the tasks" }));
+          return fakeTurnResult(req);
+        });
+        fake.script((req, ctx) => {
+          expect(req.prompt).toContain(finding);
+          expect(fs.readFileSync(file, "utf8")).toBe(before);
+          ctx.writeOutcome(outcome({ summary: "left the repair alone" }));
+          return fakeTurnResult(req);
+        });
+        const result = await runPm(setup.runtime, {
+          iteration: 1,
+          state: derive(
+            await setup.runtime.store.listTasks(),
+            await setup.runtime.store.listRecords(),
+          ),
+          cwd: root,
+        });
+        expect(result.status).toBe("done");
+        expect(fake.calls).toHaveLength(2);
+        expect(fs.readFileSync(file, "utf8")).toBe(before);
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+      }
+    });
+  }
+
+  it("hides the reserved type from the planner's type list and the front's class types", () => {
+    const types = {
+      ...SHIPPED_TASK_TYPES,
+    };
+    expect(taskTypesVar(types, SHIPPED_TASK_TYPE_GROUPS)).not.toContain(
+      "cicd-repair",
+    );
+    expect(frontClassTypesVar(types)).not.toContain("cicd-repair");
+    expect(taskTypesVar(types, SHIPPED_TASK_TYPE_GROUPS)).toContain(
+      "development",
+    );
+  });
+});

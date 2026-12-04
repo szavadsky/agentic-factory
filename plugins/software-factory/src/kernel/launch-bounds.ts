@@ -10,7 +10,12 @@ import {
   fallbackTierSubscription,
 } from "./flow-context-targets.js";
 import { loadPriceTable } from "./openrouter.js";
-import { compactSpend, pricedRecord, type PriceTable } from "./pricing.js";
+import {
+  aliasEffortLevels,
+  compactSpend,
+  pricedRecord,
+  type PriceTable,
+} from "./pricing.js";
 import type { InfraWaitStop } from "./launch-types.js";
 import type { DrainController } from "./signals.js";
 import type { AliasConfig, Cause, KernelRuntime, StepRecord } from "./types.js";
@@ -56,14 +61,15 @@ export function launchSpend(
   afterSeq: number,
   prices: PriceTable,
   priceIds?: Record<string, string>,
+  effortLevels?: readonly string[],
 ): number {
   let usd = 0;
   for (const rec of records) {
     if (rec.seq <= afterSeq || !rec.endedAt) continue;
     const cost =
       rec.actor === "agent"
-        ? pricedRecord(rec, prices, priceIds).usage.costUsd
-        : compactSpend(rec, prices, priceIds)?.cost;
+        ? pricedRecord(rec, prices, priceIds, effortLevels).usage.costUsd
+        : compactSpend(rec, prices, priceIds, effortLevels)?.cost;
     if (cost !== undefined) usd += cost;
   }
   return usd;
@@ -185,6 +191,7 @@ export async function launchBoundCause(opts: {
       afterSeq,
       prices,
       runtime.configs.run.priceIds,
+      aliasEffortLevels(runtime.configs.run),
     );
     if (spent >= limits.usd) {
       return makeCause(

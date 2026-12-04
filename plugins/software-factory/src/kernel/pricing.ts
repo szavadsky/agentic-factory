@@ -13,6 +13,7 @@ import type {
   UsageRecord,
 } from "./pricing-types.js";
 export type { ModelPrice, PriceTable } from "./pricing-types.js";
+import type { RunConfig } from "./types.js";
 
 /** A free-tier id: the provider's own marker, `-free` or `:free`. */
 export function isFreeTierId(model: string): boolean {
@@ -20,8 +21,24 @@ export function isFreeTierId(model: string): boolean {
   return lower.endsWith("-free") || lower.endsWith(":free");
 }
 
-/** Effort levels an adapter may leave suffixed on a recorded model id. */
-const EFFORT_SUFFIXES = ["low", "medium", "high", "xhigh", "max"];
+/**
+ * Effort levels the run aliases name: primaries, model fallbacks and the scout
+ * pin. An alias-form fallback reuses another alias's ladder, whose levels this
+ * sweep already collects. Pricing strips one of these off a recorded model id.
+ */
+export function aliasEffortLevels(
+  run: Pick<RunConfig, "aliases" | "scouts">,
+): string[] {
+  const levels = new Set<string>();
+  for (const alias of Object.values(run.aliases)) {
+    if (alias.effort) levels.add(alias.effort);
+    for (const fallback of alias.fallbacks ?? []) {
+      if ("model" in fallback && fallback.effort) levels.add(fallback.effort);
+    }
+  }
+  if (run.scouts?.effort) levels.add(run.scouts.effort);
+  return [...levels];
+}
 
 /** The operator-declared price id for a harness id, if the config names one. */
 function mappedPriceId(
@@ -58,28 +75,35 @@ function paidId(id: string): string | undefined {
   return id.slice(0, -suffix.length);
 }
 
-function withoutEffortSuffix(id: string): string | undefined {
+function withoutEffortSuffix(
+  id: string,
+  effortLevels: readonly string[],
+): string | undefined {
   const dash = id.lastIndexOf("-");
   if (dash < 0) return undefined;
-  return EFFORT_SUFFIXES.includes(id.slice(dash + 1).toLowerCase())
+  const suffix = id.slice(dash + 1).toLowerCase();
+  return effortLevels.some((level) => level.toLowerCase() === suffix)
     ? id.slice(0, dash)
     : undefined;
 }
 
 /**
  * One harness id as every price-source id it could name: itself, the same
- * with its leading provider segment removed, each with its effort suffix
+ * with its leading provider segment removed, each with its alias-named effort suffix
  * removed, and each free-tier spelling plus its paid equivalent. Earlier
  * candidates win.
  */
-function matchCandidates(model: string): string[] {
+function matchCandidates(
+  model: string,
+  effortLevels: readonly string[],
+): string[] {
   const out: string[] = [];
   const push = (id: string | undefined): void => {
     if (id !== undefined && !out.includes(id)) out.push(id);
   };
   for (const base of [model, withoutLeadingSegment(model)]) {
     if (base === undefined) continue;
-    for (const root of [base, withoutEffortSuffix(base)]) {
+    for (const root of [base, withoutEffortSuffix(base, effortLevels)]) {
       if (root === undefined) continue;
       push(root);
       push(swapFreeSuffix(root));
@@ -140,19 +164,20 @@ function suffixPrice(
  * stale mapping is unpriced rather than normalized onto another model. Without
  * a mapping: exact (case-insensitive), in candidate order, then the model
  * suffix, but only for a bare candidate. The candidates drop a harness provider
- * prefix, an effort suffix and a free-tier spelling, so an id the harness could
+ * prefix, an alias-named effort suffix and a free-tier spelling, so an id the harness could
  * not price still reaches its list row. `undefined` means unpriced, never $0.
  */
 export function matchPrice(
   table: PriceTable,
   model: string,
   priceIds?: Record<string, string>,
+  effortLevels?: readonly string[],
 ): ModelPrice | undefined {
   if (!model) return undefined;
   const { exact, suffixes } = indexPrices(table);
   const mapped = mappedPriceId(model, priceIds);
   if (mapped !== undefined) return exact.get(mapped.toLowerCase());
-  const candidates = matchCandidates(model);
+  const candidates = matchCandidates(model, effortLevels ?? []);
   for (const id of candidates) {
     const hit = exact.get(id.toLowerCase());
     if (hit) return hit;
@@ -179,10 +204,14 @@ export function priceTableOnly(
   usage: Usage,
   model: string,
   table: PriceTable,
-  opts: { cachedPrefix?: boolean; priceIds?: Record<string, string> } = {},
+  opts: {
+    cachedPrefix?: boolean;
+    priceIds?: Record<string, string>;
+    effortLevels?: readonly string[];
+  } = {},
 ): number | undefined {
   if (tokenTotal(usage) === 0) return undefined;
-  const price = matchPrice(table, model, opts.priceIds);
+  const price = matchPrice(table, model, opts.priceIds, opts.effortLevels);
   if (!price) return undefined;
   const cacheUnsplit =
     usage.in > 0 &&
@@ -213,7 +242,11 @@ export function priceUsage(
   usage: Usage,
   model: string,
   table: PriceTable,
-  opts: { cachedPrefix?: boolean; priceIds?: Record<string, string> } = {},
+  opts: {
+    cachedPrefix?: boolean;
+    priceIds?: Record<string, string>;
+    effortLevels?: readonly string[];
+  } = {},
 ): number | undefined {
   const harness = usage.harnessCostUsd ?? usage.costUsd;
   if (harness !== undefined && harness !== 0) return harness;
@@ -232,7 +265,11 @@ export function priceUsage(
 export function pricedServed(
   served: readonly ServedUsage[],
   table: PriceTable,
-  opts: { cachedPrefix?: boolean; priceIds?: Record<string, string> } = {},
+  opts: {
+    cachedPrefix?: boolean;
+    priceIds?: Record<string, string>;
+    effortLevels?: readonly string[];
+  } = {},
 ): PricedUsage {
   let usage = zeroUsage();
   let costKnown = true;
@@ -265,7 +302,11 @@ export function pricedUsage(
   usage: Usage | undefined,
   model: string | undefined,
   table: PriceTable,
-  opts: { cachedPrefix?: boolean; priceIds?: Record<string, string> } = {},
+  opts: {
+    cachedPrefix?: boolean;
+    priceIds?: Record<string, string>;
+    effortLevels?: readonly string[];
+  } = {},
 ): PricedUsage {
   if (!usage) return { usage: zeroUsage(), costKnown: false };
   const stamped =
@@ -302,11 +343,13 @@ function pricedCompact(
   rec: UsageRecord,
   table: PriceTable,
   priceIds?: Record<string, string>,
+  effortLevels?: readonly string[],
 ): PricedUsage | undefined {
   if (!rec.compactUsage || !reportsUsage(rec.compactUsage)) return undefined;
   return pricedUsage(rec.compactUsage, rec.model?.id, table, {
     cachedPrefix: true,
     priceIds,
+    effortLevels,
   });
 }
 
@@ -322,8 +365,9 @@ export function compactSpend(
   rec: UsageRecord,
   table: PriceTable,
   priceIds?: Record<string, string>,
+  effortLevels?: readonly string[],
 ): { usage: Usage; cost: number } | undefined {
-  const compact = pricedCompact(rec, table, priceIds);
+  const compact = pricedCompact(rec, table, priceIds, effortLevels);
   return compact
     ? { usage: compact.usage, cost: compact.usage.costUsd ?? 0 }
     : undefined;
@@ -345,8 +389,9 @@ export function pricedRecord(
   rec: UsageRecord,
   table: PriceTable,
   priceIds?: Record<string, string>,
+  effortLevels?: readonly string[],
 ): PricedUsage {
-  const opts = { cachedPrefix: rec.cachedPrefix, priceIds };
+  const opts = { cachedPrefix: rec.cachedPrefix, priceIds, effortLevels };
   const reported = (rec.attempts ?? []).filter((attempt) =>
     reportsUsage(attempt.usage),
   );
@@ -383,7 +428,7 @@ export function pricedRecord(
     };
   }
   let { usage, costKnown } = priced;
-  const compact = pricedCompact(rec, table, priceIds);
+  const compact = pricedCompact(rec, table, priceIds, effortLevels);
   if (compact) {
     usage = addUsage(usage, compact.usage);
     costKnown = costKnown && compact.costKnown;

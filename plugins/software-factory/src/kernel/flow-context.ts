@@ -34,6 +34,7 @@ export {
   isFixTurn,
   isRelaunchStep,
   isTrivialImplementTurn,
+  stepLaunchTotal,
   stepTarget,
 } from "./flow-context-step.js";
 export {

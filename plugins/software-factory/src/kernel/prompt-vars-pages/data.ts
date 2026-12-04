@@ -79,6 +79,8 @@ export const PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
       task_types:
         "configured task types, one block per group in config order (the group's when-to-issue line, then its types with their flow, kind, output schema, nogit/promote flags and use-when); renderer default",
       tiers: "run-config alias names; renderer default",
+      project_type:
+        "the configured project type: 'software' renders the software fragment, empty renders the domain-neutral base; renderer default",
       depth:
         "`2` renders the architect register; `1` (renderer default) leaves it out",
       saga_reminder:
@@ -153,6 +155,8 @@ export const PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
       task_types:
         "configured task types, one block per group in config order (the group's when-to-issue line, then its types with their flow, kind, output schema, nogit/promote flags and use-when); renderer default",
       tiers: "run-config alias names; renderer default",
+      project_type:
+        "the configured project type: 'software' renders the software fragment, empty renders the domain-neutral base; renderer default",
     },
   },
   ...FRONT_PROMPT_VARIABLES,
@@ -288,14 +292,14 @@ export const PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
     file: "adjudicator.md",
     prompt: "adjudicator",
     intro:
-      "The review-adjudication prompt: a step after a review re-judges that review's `changes` findings and may discard them. Its outcome is the review the implementer sees, so an omitted finding never travels.",
+      "The review-adjudication prompt: a step after one or more reviews re-judges their findings and may discard them. Its outcome is the review the implementer sees, so an omitted finding never travels.",
     variables: {
       task_path: "path to the task file the diff is judged against",
       base_hash: "commit hash before this task's first turn",
       head_hash: "commit hash after the latest turn",
       round: "1-based review round whose findings are adjudicated",
       findings:
-        "the reviewed review's summary, concerns and forward lines; the only findings judged",
+        "every review outcome of this round (summary, findings, concerns, forward lines); the only findings judged",
       base_gates: "the base tree's recorded gate result",
       worktree: "path to the task worktree holding the reviewed tree",
       worktrees:
@@ -337,6 +341,8 @@ export const PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
         "configured task types, one block per group in config order (the group's when-to-issue line, then its types with their flow, kind, output schema, nogit/promote flags and use-when), read by the included plan standard; renderer default",
       tiers:
         "run-config alias names, read by the included architect scope; renderer default",
+      project_type:
+        "the configured project type: 'software' renders the software fragment, empty renders the domain-neutral base; renderer default",
     },
   },
   CODEREVIEW_PAGE,

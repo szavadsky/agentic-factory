@@ -1,6 +1,6 @@
 import { parseIntentSlugs, resolveGoalIntent } from "./intent-slugs.js";
 import { planBullets } from "./plan-file.js";
-import { parseArchitectRegister } from "./register.js";
+import { parseArchitectRegister, type RegisterContext } from "./register.js";
 import type { DeliveryRow } from "./delivery-status-types.js";
 import type { ArtifactStore, Outcome } from "./types.js";
 
@@ -234,19 +234,14 @@ function awaitsFindings(planMd: string, outcome: Outcome): string[] {
   );
 }
 
-/**
- * The architect turn's delivery-status findings, run on what the turn wrote:
- * the file is architect-authored, so it is checked after a turn, never before.
- * With no intent no slug is unknown, yet every row's own parts and the `done`
- * gate are still checked; an intent with no deliverable slug needs no file, yet
- * any rows it has are checked.
- * In a saga the goal file also carries the split: a
- * moved slug keeps a summary row, and a full row beside its epic's copy fails.
- */
 export async function architectDeliveryFindings(
   store: ArtifactStore,
   outcome: Outcome,
-  opts: { checkout?: string } = {},
+  opts: {
+    checkout?: string;
+    depth?: 1 | 2;
+    tasks?: RegisterContext["tasks"];
+  } = {},
 ): Promise<string[]> {
   const planMd = (await store.readFile("plan.md")) ?? "";
   const awaits = awaitsFindings(planMd, outcome);
@@ -256,9 +251,10 @@ export async function architectDeliveryFindings(
   const rows = md === null ? [] : parseDeliveryStatus(md);
   const register = parseArchitectRegister(planMd, {
     depth: 2,
-    tasks: [],
+    tasks: opts.tasks ?? [],
     exists: () => true,
   });
+  const registerFindings = opts.depth === 1 ? [] : register.findings;
   const saga = sagaDeliveryFindings(
     rows,
     new Set(register.epics.map((row) => row.epic)),
@@ -268,6 +264,7 @@ export async function architectDeliveryFindings(
   const resolved = await resolveGoalIntent(store, { checkout: opts.checkout });
   if (resolved.kind === "absent") {
     return [
+      ...registerFindings,
       ...deliveryFindings(rows, undefined, planSlugs, decision),
       ...awaits,
       ...saga,
@@ -277,6 +274,7 @@ export async function architectDeliveryFindings(
     const rowChecks = deliveryFindings(rows, undefined, planSlugs, decision);
     return [
       `referenced intent file "${resolved.ref}" could not be resolved (${resolved.reason})`,
+      ...registerFindings,
       ...rowChecks,
       ...awaits,
       ...saga,
@@ -286,14 +284,16 @@ export async function architectDeliveryFindings(
   const deliverables = slugs.filter((item) => !item.ctxOnly).map((i) => i.slug);
   if (md === null) {
     return deliverables.length === 0
-      ? [...awaits, ...saga]
+      ? [...registerFindings, ...awaits, ...saga]
       : [
           `${DELIVERY_STATUS_REL} is missing: write it beside plan.md with one row per deliverable intent slug`,
+          ...registerFindings,
           ...awaits,
           ...saga,
         ];
   }
   return [
+    ...registerFindings,
     ...deliveryFindings(
       rows,
       deliverables,

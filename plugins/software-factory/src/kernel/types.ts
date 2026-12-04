@@ -4,10 +4,13 @@
  */
 
 export {
+  architectDecisionSchema,
+  baseOutcomeSchema,
   concernSchema,
   DEV_PIPELINE_OUTCOMES,
   devPipelineOutcomeSchema,
   normalizeSlug,
+  outcomeRoleFields,
   outcomeSchema,
   outcomeSlugSchema,
   planCheckEvidenceSchema,
@@ -25,6 +28,7 @@ export {
   steerRouteEntrySchema,
 } from "./types/outcome.js";
 export type {
+  ArchitectDecision,
   Concern,
   DevPipelineOutcome,
   ConcernId,
@@ -136,8 +140,8 @@ export type {
   ArtifactLocation,
   ConfigBundle,
   ConfigFiles,
+  ConfigHashes,
   ContainmentConfig,
-  DeadAuthLegs,
   FallbackModelConfig,
   GateConfig,
   GitBackEndConfig,

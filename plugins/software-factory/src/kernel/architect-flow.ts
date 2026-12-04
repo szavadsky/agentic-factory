@@ -16,6 +16,7 @@ import {
 import { runArchitectStage } from "./boundary-architect.js";
 import { boundaryPassPlan } from "./boundary-context.js";
 import { infraCause } from "./cause.js";
+import { reloadConfigsIfChanged } from "./config-reload.js";
 import { boundaryResult } from "./boundary-state.js";
 import { writePack } from "./boundary-stage.js";
 import type { BoundaryResult, ConsultContext } from "./boundary-types.js";
@@ -40,7 +41,7 @@ import { formatSteers } from "./mailbox.js";
 import { architectStepOutcomeSchema, stepExpectation } from "./outcome.js";
 import { packFullSectionsOf } from "./pack-prep.js";
 import { loadPriceTable } from "./openrouter.js";
-import { pricedUsage } from "./pricing.js";
+import { pricedUsage, aliasEffortLevels } from "./pricing.js";
 import { scriptMeta } from "./record.js";
 import { MAIN_ARCHITECT } from "./tasks.js";
 import type {
@@ -243,7 +244,11 @@ async function compactDeferredSharedSession(
         compacted.usage,
         compacted.session.model.id,
         await loadPriceTable(runtime.priceSource),
-        { cachedPrefix: true, priceIds: runtime.configs.run.priceIds },
+        {
+          cachedPrefix: true,
+          priceIds: runtime.configs.run.priceIds,
+          effortLevels: aliasEffortLevels(runtime.configs.run),
+        },
       ).usage
     : undefined;
   await runtime.store.appendRecord(
@@ -268,11 +273,15 @@ async function runCustomStep(
   compactsSharedSession: boolean,
 ): Promise<BoundaryResult | undefined> {
   const { runtime } = context;
-  const preparesPack = step.preparesPack === true;
-  const { target, session } = await sharedSession(context, step);
+  reloadConfigsIfChanged(runtime);
+  const fresh =
+    architectureFlowFor(context).steps.find((entry) => entry.id === step.id) ??
+    step;
+  const preparesPack = fresh.preparesPack === true;
+  const { target, session } = await sharedSession(context, fresh);
   const result = await runBoundaryTurn(
     runtime,
-    { iteration: context.iteration, step: step.id },
+    { iteration: context.iteration, step: fresh.id },
     () =>
       runAgentTurn(runtime, {
         target,
@@ -294,21 +303,21 @@ async function runCustomStep(
         cwd: runtime.paths.goalCheckout,
         meta: {
           iteration: context.iteration,
-          step: step.id,
+          step: fresh.id,
           round: 1,
           architect: MAIN_ARCHITECT,
         },
         vars: customStepVars(context),
-        expectation: stepExpectation(step),
-        outcomeSchema: architectStepOutcomeSchema(step),
+        expectation: stepExpectation(fresh),
+        outcomeSchema: architectStepOutcomeSchema(fresh),
         ...(preparesPack ? { exampleFields: ["packFullSections"] } : {}),
       }),
   );
   const stop = result.record.stop;
   if (stop?.kind === "infra" && !result.outcome) {
-    return customStepInfraBlocked(context, step, stop);
+    return customStepInfraBlocked(context, fresh, stop);
   }
-  collectStepFindings(context, step, result.outcome);
+  collectStepFindings(context, fresh, result.outcome);
   if (preparesPack && result.outcome?.status === "done") {
     context.packFullSections = packFullSectionsOf(result.outcome);
     await writePack(context, { prepare: false });
@@ -399,6 +408,7 @@ async function runFlowSteps(
 export async function runArchitectureFlow(
   context: ConsultContext,
 ): Promise<BoundaryResult> {
+  reloadConfigsIfChanged(context.runtime);
   const flow = architectureFlowFor(context);
   context.flow = flow;
   const lastSharing = flow.steps.findLast((step) => step.session)?.id;

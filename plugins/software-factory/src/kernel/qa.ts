@@ -1,28 +1,17 @@
 import { recordPath } from "./store.js";
 import { quotes as sameFinding } from "./text-match.js";
-import { type Outcome, outcomeSchema, type StepRecord } from "./types.js";
+import type { Outcome, StepRecord } from "./types.js";
 import {
   type QaCatch,
   type QaCatchSource,
   type QaCatches,
   type QaReport,
-  qaReportSchema,
 } from "./qa-types.js";
 export type { QaCatchSource, QaCatches } from "./qa-types.js";
+export { qaOutcomeSchema } from "./outcome-schemas.js";
 
 /** Maximum number of QA findings sampled in metrics and totals. */
 export const MAX_QA_CATCH_SAMPLES = 20;
-
-/**
- * The QA step's own outcome schema: the kernel shape plus the nested `qa`
- * report. The field is optional so a `blocked`/`failed` QA turn can stop
- * before deciding; the `qa` expectation requires it on a completed turn.
- */
-export const qaOutcomeSchema = outcomeSchema.extend({
-  qa: qaReportSchema
-    .optional()
-    .describe("QA step only: accept, or changes with findings"),
-});
 
 /**
  * The QA report a record carries, or undefined when it carries none or a
@@ -88,7 +77,11 @@ function numberedFindings(summary: string): string[] {
 function reviewerFindings(records: readonly StepRecord[]): FindingEvidence[] {
   return records.flatMap((rec) => {
     if (rec.step !== "review" && rec.alias !== "reviewer") return [];
-    return numberedFindings(rec.outcome?.summary ?? "").map((text) => ({
+    const texts = [
+      ...numberedFindings(rec.outcome?.summary ?? ""),
+      ...(rec.outcome?.findings ?? []),
+    ];
+    return texts.map((text) => ({
       task: rec.slug ?? "",
       seq: rec.seq,
       text: normalizeFinding(text),

@@ -4,12 +4,16 @@
 # The same prompt may run on another alias without declaring a new role: the
 # prompt is the role, the alias is the model choice. A development implement
 # turn retries on `implementer-b` instead of repeating the model that failed.
+# Software project type: the architect prompt renders the software
+# responsibilities fragment on top of the domain-neutral base.
+projectType: software
 flows:
   implement-review:
     steps:
       - id: implement
         prompt: implementer
         alias: implementer
+        schema: implement
         alternates: [implementer-b]
         unfinishedPrompt: unfinished-turn
       # QA accepts the work before the reviewer reads it: it gets the checks
@@ -37,6 +41,22 @@ flows:
       #   prompt: adjudicator
       #   alias: reviewer
       #   adjudicate: last
+      # Validate-review mode: N reviews plus one adjudicator that merges them.
+      # The kernel skips the adjudicator when no review reports `findings`;
+      # otherwise it keeps, merges or discards them and the kernel acts only
+      # on its outcome. `iterateAuthor: true` sends surviving findings back
+      # for one author iteration against the author's bound; `false` proceeds.
+      # - id: review2
+      #   prompt: reviewer
+      #   alias: reviewer
+      #   review: true
+      #   changeRequests: 2
+      #   deliverable: verdict
+      # - id: adjudicate
+      #   prompt: adjudicator
+      #   alias: reviewer
+      #   adjudicate: all
+      #   iterateAuthor: true
 
       # Runs only after a merge-step conflict: one turn merges the head into
       # the task branch and resolves it, then checks and re-merges. It is not
@@ -52,6 +72,7 @@ flows:
       - id: implement
         prompt: implementer
         alias: implementer
+        schema: implement
         alternates: [implementer-b]
         unfinishedPrompt: unfinished-turn
       - id: resolve
@@ -64,6 +85,7 @@ flows:
       - id: implement
         prompt: implementer
         alias: researcher
+        schema: implement
         alternates: [implementer, reviewer]
         unfinishedPrompt: unfinished-turn
       - id: review
@@ -79,6 +101,7 @@ flows:
       - id: implement
         prompt: implementer
         alias: researcher
+        schema: implement
         alternates: [implementer, reviewer]
         unfinishedPrompt: unfinished-turn
   # An analysis is a researcher turn then a review. It may finish with only its
@@ -88,6 +111,7 @@ flows:
       - id: implement
         prompt: implementer
         alias: researcher
+        schema: implement
         alternates: [implementer, reviewer]
         unfinishedPrompt: unfinished-turn
       - id: review
@@ -106,6 +130,7 @@ flows:
       - id: implement
         prompt: implementer
         alias: implementer
+        schema: implement
         alternates: [implementer-b]
         unfinishedPrompt: unfinished-turn
       - id: review
@@ -121,6 +146,7 @@ flows:
       - id: implement
         prompt: implementer
         alias: implementer
+        schema: implement
         alternates: [implementer-b]
         unfinishedPrompt: unfinished-turn
       - id: browser
@@ -153,6 +179,7 @@ flows:
       - id: implement
         prompt: implementer
         alias: implementer
+        schema: implement
         alternates: [implementer-b]
         unfinishedPrompt: unfinished-turn
       - id: review
@@ -328,6 +355,15 @@ taskTypes:
     kind: development
     schema: outcome
     useWhen: small fully understood change with one implement turn and no acceptance step
+  # The kernel writes this task itself after a CI/CD unblock turn skips tests;
+  # it is also the marker the dispatch priority ranks by.
+  cicd-repair:
+    flow: implement-review
+    group: delivery
+    kind: development
+    schema: outcome
+    reserved: true
+    useWhen: kernel-authored repair of tests an unblock turn skipped; never issued by a planner
 reminders: 1
 # Past this many tasks the architect prompt reminds him to weigh a saga.
 sagaTaskCount: 20

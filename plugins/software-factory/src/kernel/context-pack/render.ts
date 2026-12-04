@@ -145,7 +145,7 @@ function fullSection(
       appendOpenRecords(lines, input);
       break;
     case "codeMap":
-      appendCodeMap(lines, input, prompts);
+      appendCodeMap(lines, input, view, prompts);
       break;
     case "infra":
       appendInfra(lines, input);
@@ -193,7 +193,9 @@ function appendPackSection(
   if (full.length === 0) return;
   if (
     input.fullSections?.includes(section) ||
-    (section === "infra" && input.cicdConcern)
+    (section === "infra" &&
+      (input.cicdConcern ||
+        (input.cicdOrphanedSkips && input.cicdOrphanedSkips.length > 0)))
   ) {
     lines.push(...full);
     return;
@@ -336,10 +338,14 @@ export function renderContextData(input: ContextPackInput): string {
     debts: input.debts,
     openRecords: input.openRecords ?? [],
     codeMap: input.codeMap ?? [],
+    scope: input.scope ?? null,
     infra: {
       setup: input.setup,
       gates: input.gates,
       ...(input.cicdConcern ? { cicdConcern: input.cicdConcern } : {}),
+      ...(input.cicdOrphanedSkips
+        ? { cicdOrphanedSkips: input.cicdOrphanedSkips }
+        : {}),
     },
     baseGates: input.baseGates ?? null,
     testRuntimes: input.testRuntimes ?? null,

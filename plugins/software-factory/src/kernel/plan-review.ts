@@ -6,6 +6,7 @@ import {
   resumableSession,
 } from "./architect-session.js";
 import { makeCause } from "./cause.js";
+import { reloadConfigsIfChanged } from "./config-reload.js";
 import {
   formatPlanFinding,
   numberedPlanFindings,
@@ -13,6 +14,10 @@ import {
 } from "./context-pack.js";
 import { architectureTarget } from "./flow-context.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
+import {
+  kernelStepOutcomeSchema,
+  planReturnOutcomeSchema,
+} from "./outcome-schemas.js";
 import { outcomeExampleVar } from "./outcome-example.js";
 import type { PlanFile } from "./plan-file.js";
 import {
@@ -114,7 +119,11 @@ function planReviewVars(
     plan_path: plan.path,
     pack_path: runtime.store.pathOf({ area: "goal", rel: opts.packRel }),
     worktree: runtime.paths.goalCheckout,
-    outcome_schema: outcomeExampleVar(target.prompt, "any"),
+    outcome_schema: outcomeExampleVar(
+      target.prompt,
+      "any",
+      kernelStepOutcomeSchema(PLAN_REVIEW_STEP),
+    ),
   };
 }
 
@@ -169,6 +178,7 @@ async function runPlanReviewer(
     },
     vars: planReviewVars(runtime, opts, plan, target),
     expectation: KERNEL_TURN_STEPS[PLAN_REVIEW_STEP],
+    outcomeSchema: kernelStepOutcomeSchema(PLAN_REVIEW_STEP),
     validate: validatePlanReviewDelivery,
   });
   await recordReviewerWrites(
@@ -220,7 +230,15 @@ export async function runPlanReview(
   const technical: PlanReviewFinding[] = [];
   const planNotes: PlanReviewFinding[] = [];
   const delivered: string[] = [];
-  for (const alias of runtime.configs.process.architecture.reviewers) {
+  reloadConfigsIfChanged(runtime);
+  const snapshot = [...runtime.configs.process.architecture.reviewers];
+  for (let i = 0; i < snapshot.length; i++) {
+    if (i > 0) reloadConfigsIfChanged(runtime);
+    // A mid-pass shrink drops the removed reviewer instead of running a
+    // turn the fresh config no longer describes; a grow waits for the next
+    // pass, whose snapshot picks it up.
+    const alias = runtime.configs.process.architecture.reviewers[i];
+    if (alias === undefined) continue;
     const review = await runPlanReviewer(runtime, opts, alias);
     if (review.missing) {
       await recordMissing(
@@ -317,7 +335,11 @@ function planReturnVars(
     technical_findings: findingsOfKind(numbered, "technical"),
     plan_notes: findingsOfKind(numbered, "planNote"),
     finding_count: String(numbered.length),
-    outcome_schema: outcomeExampleVar(target.prompt, "any"),
+    outcome_schema: outcomeExampleVar(
+      target.prompt,
+      "any",
+      planReturnOutcomeSchema,
+    ),
   };
 }
 
@@ -380,6 +402,7 @@ export async function runArchitectReturn(
     },
     vars: planReturnVars(runtime, opts, plan, target, numbered),
     expectation: KERNEL_TURN_STEPS[PLAN_RETURN_STEP],
+    outcomeSchema: planReturnOutcomeSchema,
     session,
     validate: (outcome) => validatePlanReturnDelivery(opts.findings, outcome),
   });

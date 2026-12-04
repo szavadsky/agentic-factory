@@ -6,9 +6,15 @@ import {
 } from "./change-summary.js";
 import { knownDebtIds } from "./derive.js";
 import { parseRecord } from "./findings.js";
+import {
+  flowStepOutcomeSchema,
+  generalOutcomeSchema,
+  kernelStepOutcomeSchema,
+  planReviewStepOutcomeSchema,
+} from "./outcome-schemas.js";
 import { DECIDE_STEP } from "./pending-signal.js";
 import { packPreparerOutcomeSchema } from "./pack-prep-outcome.js";
-import { qaOutcomeSchema, qaReportOf } from "./qa.js";
+import { qaReportOf } from "./qa.js";
 import {
   type ArchitectureFlow,
   type ArchitectureFlowStep,
@@ -187,13 +193,15 @@ function architectureFlowStepFor(
 
 /**
  * The schema an architecture-flow step's outcome is parsed with: the
- * pack-preparer step adds `packFullSections`, every other step takes the kernel
- * shape. The kernel turn and `factory validate` both choose through this.
+ * pack-preparer step adds `packFullSections`, a `codereview` step delivers
+ * `planReview`, and every other step takes the tolerant `general` shape.
  */
 export function architectStepOutcomeSchema(
   step: ArchitectureFlowStep,
 ): z.ZodType<Outcome> {
-  return step.preparesPack ? packPreparerOutcomeSchema : outcomeSchema;
+  if (step.preparesPack) return packPreparerOutcomeSchema;
+  if (step.prompt === "codereview") return planReviewStepOutcomeSchema;
+  return generalOutcomeSchema;
 }
 
 /** The same schema by step id, for a caller that holds the flows and not the step. */
@@ -202,7 +210,7 @@ export function architectStepOutcomeSchemaFor(
   architectureFlows: readonly ArchitectureFlow[],
 ): z.ZodType<Outcome> {
   const step = architectureFlowStepFor(stepId, architectureFlows);
-  return step ? architectStepOutcomeSchema(step) : outcomeSchema;
+  return step ? architectStepOutcomeSchema(step) : generalOutcomeSchema;
 }
 
 /**
@@ -219,10 +227,24 @@ export function flowStepOutcomeContract(
   const expectation = step ? stepExpectation(step) : "any";
   const requireChangeSummary = stepRequiresChangeSummary(step, kind);
   return {
-    schema: step?.qa ? qaOutcomeSchema : schema,
+    schema: flowStepOutcomeSchema(step, schema),
     expectation,
     requireChangeSummary,
+    requireFindingsForChanges: step?.adjudicate !== undefined,
     extraFields: requireChangeSummary ? ["changeSummary"] : [],
+  };
+}
+
+/** Shared step→outcome contract for a built-in kernel turn step. */
+export function kernelStepOutcomeContract(
+  step: KernelTurnStep,
+): StepOutcomeContract {
+  return {
+    schema: kernelStepOutcomeSchema(step),
+    expectation: KERNEL_TURN_STEPS[step],
+    requireChangeSummary: false,
+    requireFindingsForChanges: false,
+    extraFields: [],
   };
 }
 
@@ -230,15 +252,17 @@ function matchingTaskFlowStep(
   flows: Record<string, FlowDefinition>,
   taskTypes: Record<string, TaskTypeDefinition> | undefined,
   predicate: (step: FlowStep) => boolean,
-): { step: FlowStep; kind: TaskKind } | undefined {
-  let first: { step: FlowStep; kind: TaskKind } | undefined;
+): { step: FlowStep; kind: TaskKind; flowSteps: FlowStep[] } | undefined {
+  let first:
+    | { step: FlowStep; kind: TaskKind; flowSteps: FlowStep[] }
+    | undefined;
   for (const [flowName, flow] of Object.entries(flows)) {
     const kind: TaskKind = isDevelopmentFlow(flowName, flow, taskTypes)
       ? "development"
       : "spike";
     for (const step of flow.steps) {
       if (!predicate(step)) continue;
-      const entry = { step, kind };
+      const entry = { step, kind, flowSteps: flow.steps };
       if (!first) first = entry;
       if (stepRequiresChangeSummary(step, kind)) return entry;
     }
@@ -256,7 +280,7 @@ export function processStepOutcomeContract(
     ProcessConfig,
     "flows" | "taskTypes" | "ingestion" | "architecture"
   >,
-): StepOutcomeContract & { step?: FlowStep } {
+): StepOutcomeContract & { step?: FlowStep; flowSteps?: FlowStep[] } {
   const matched = matchingTaskFlowStep(
     process.flows,
     process.taskTypes,
@@ -266,7 +290,11 @@ export function processStepOutcomeContract(
     return {
       ...flowStepOutcomeContract(matched.step, matched.kind),
       step: matched.step,
+      flowSteps: matched.flowSteps,
     };
+  }
+  if (Object.hasOwn(KERNEL_TURN_STEPS, stepId)) {
+    return kernelStepOutcomeContract(stepId as KernelTurnStep);
   }
   const architectureFlows = process.architecture.flows ?? [];
   return {
@@ -278,6 +306,7 @@ export function processStepOutcomeContract(
       architectureFlows,
     ),
     requireChangeSummary: false,
+    requireFindingsForChanges: false,
     extraFields: [],
   };
 }
@@ -316,6 +345,7 @@ function verdictFindings(
   field: string | undefined,
   outcome: Outcome,
   lastCall: boolean,
+  requireFindingsForChanges: boolean,
 ): string[] {
   if (field !== "verdict") return [];
   const completed = outcome.status !== "failed" && outcome.status !== "blocked";
@@ -329,6 +359,14 @@ function verdictFindings(
     findings.push(
       'verdict "changes" is not available on the last review call: approve with concerns, or reject',
     );
+  }
+  if (
+    requireFindingsForChanges &&
+    outcome.verdict === "changes" &&
+    completed &&
+    !(outcome.findings ?? []).some((f) => f.trim().length > 0)
+  ) {
+    findings.push("verdict changes needs at least one finding");
   }
   return findings;
 }
@@ -391,17 +429,6 @@ function dismissFindings(
   return [];
 }
 
-/** Only architect steps may set `resolveCicdConcern`. */
-function resolveCicdFindings(
-  expectation: OutcomeExpectation,
-  outcome: Outcome,
-): string[] {
-  if (expectation === "architect" || outcome.resolveCicdConcern === undefined) {
-    return [];
-  }
-  return ["resolveCicdConcern is only allowed on architect steps"];
-}
-
 /** Completed development implement and review steps must carry a non-empty `changeSummary`. */
 function changeSummaryFindings(
   outcome: Outcome,
@@ -424,11 +451,15 @@ export function validateExpectation(
   const lastCall = opts.lastCall === true;
   return [
     ...requiredDecisionFindings(field, outcome),
-    ...verdictFindings(field, outcome, lastCall),
+    ...verdictFindings(
+      field,
+      outcome,
+      lastCall,
+      opts.requireFindingsForChanges === true,
+    ),
     ...qaFindings(field, outcome, lastCall),
     ...debtFindings(outcome, opts),
     ...dismissFindings(expectation, outcome),
-    ...resolveCicdFindings(expectation, outcome),
     ...changeSummaryFindings(outcome, opts.requireChangeSummary),
   ];
 }

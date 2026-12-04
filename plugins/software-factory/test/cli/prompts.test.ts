@@ -152,6 +152,81 @@ describe("factory prompts --dry-run", () => {
   });
 });
 
+describe("architect prompt ownership of design", () => {
+  it("renders the design part, options and tradeoffs in the architect prompt", async () => {
+    const result = await runPrompts(["--dry-run", "--repo", root]);
+
+    expect(result.code, result.err).toBe(0);
+    const architect = render(result.out, "architect");
+    expect(architect).toContain(
+      "states the chosen design, the options weighed and why",
+    );
+    expect(architect).toContain("**Design part**");
+    expect(architect).toContain(
+      "implementation flow and the chosen design, with the options you weighed",
+    );
+    expect(architect).toContain(
+      "Edge cases, failure paths and the blast radius",
+    );
+    expect(architect).toContain("Decomposition:");
+    expect(architect).toContain("milestones that order it");
+    expect(architect).toContain("Scope: what is in, what is out");
+  });
+
+  it("distinguishes a tbd open question from a slug waiting on a task", async () => {
+    const result = await runPrompts(["--dry-run", "--repo", root]);
+
+    expect(result.code, result.err).toBe(0);
+    const architect = render(result.out, "architect");
+    expect(architect).toContain(
+      "`tbd` is an open question you must adjudicate",
+    );
+    expect(architect).toContain("not a slug waiting on a task");
+    expect(architect).toContain(
+      "At `done`, every row becomes `satisfied` plus its key decisions.",
+    );
+  });
+
+  it("keeps wave scope a prediction and a shared file independent", async () => {
+    const result = await runPrompts(["--dry-run", "--repo", root]);
+
+    expect(result.code, result.err).toBe(0);
+    const architect = render(result.out, "architect");
+    expect(architect).toContain("Tasks in a wave are logically independent");
+    expect(architect).toContain("two tasks touching one file is fine");
+    expect(architect).toContain(
+      "A task's scope is a prediction of where the change lands, never a bound on it.",
+    );
+  });
+
+  it("carries the five software responsibilities under the shipped config", async () => {
+    const result = await runPrompts(["--dry-run", "--repo", root]);
+
+    expect(result.code, result.err).toBe(0);
+    const architect = render(result.out, "architect");
+    expect(architect).toContain("## Software responsibilities");
+    expect(architect).toContain("Clean code");
+    expect(architect).toContain("clean-code breach");
+    expect(architect).toContain("Smallest correct change at the task's seam");
+    expect(architect).toContain("Compact code");
+    expect(architect).toContain("reuse opportunities");
+    expect(architect).toContain("test runtimes");
+    expect(architect).toContain("meaningful testing of observable behavior");
+    expect(architect).toContain("Stack");
+    expect(architect).toContain("Fast CI/CD");
+    expect(architect).toContain("scope of checks");
+  });
+
+  it("makes the design part in scope for plan review findings", async () => {
+    const result = await runPrompts(["--dry-run", "--repo", root]);
+
+    expect(result.code, result.err).toBe(0);
+    const review = render(result.out, "review-architect");
+    expect(review).toContain("its design part");
+    expect(review).toContain("in scope for findings");
+  });
+});
+
 describe("factory prompts records paths", () => {
   it("keeps the dry-run's records outside the artifact tree", async () => {
     const result = await runPrompts(["--dry-run", "--repo", root]);
@@ -223,33 +298,24 @@ describe("factory prompts custom templates", () => {
   });
 });
 
-const CONFIG_GUIDE = path.resolve(
-  import.meta.dir,
-  "../../skills/run-factory/config.md",
-);
-
-/** The config guide's runnable commands, one argv per line, `$REPO` resolved. */
+/** The documented prompts commands, hardcoded: stdout render and `--out` render. */
 function configGuideArgv(repo: string): string[][] {
-  const guide = fs.readFileSync(CONFIG_GUIDE, "utf8");
-  const block = guide.match(
-    /```bash run-factory-config-guide\n([\s\S]*?)\n```/,
-  );
-  if (!block) {
-    throw new Error("config.md has no run-factory-config-guide block");
-  }
-  return block[1]!
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => line.match(/"(?:[^"\\]|\\.)*"|\S+/g) ?? [])
-    .map((tokens) =>
-      tokens
-        .map((token) => (token.startsWith('"') ? token.slice(1, -1) : token))
-        .map((token) => token.replaceAll("$REPO", repo)),
-    );
+  return [
+    ["bun", "bin/factory.ts", "prompts", "--dry-run", "--repo", repo],
+    [
+      "bun",
+      "bin/factory.ts",
+      "prompts",
+      "--dry-run",
+      "--repo",
+      repo,
+      "--out",
+      `${repo}/.factory/prompt-renders`,
+    ],
+  ];
 }
 
-/** Runs every command the config guide documents, as written. */
+/** Runs the documented prompts commands. */
 async function runConfigGuide(repo: string): Promise<string[]> {
   const renders: string[] = [];
   for (const argv of configGuideArgv(repo)) {

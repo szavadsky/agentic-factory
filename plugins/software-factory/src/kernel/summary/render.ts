@@ -38,7 +38,11 @@ export function summaryHeadLines(render: SummaryRender): string[] {
     listLine(`parks (${facts.parks.length})`, facts.parks),
     ...render.distanceDebt,
     "",
-    ...architectLines(render.architect, computed.planReviewMarks),
+    ...architectLines(
+      render.architect,
+      computed.planReviewMarks,
+      render.delivery,
+    ),
     "",
     "## Assumptions",
     ...(remarks.assumed.length ? remarks.assumed : ["- none recorded"]),

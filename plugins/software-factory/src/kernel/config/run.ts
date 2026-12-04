@@ -21,6 +21,7 @@ import {
   readLayer,
   resolveLayoutFile,
 } from "./load.js";
+import { configContentHashes } from "./hash.js";
 import type { LoadConfigOptions } from "./types.js";
 import { processConfigSchema, runConfigSchema } from "./run-schema.js";
 import { expandHome } from "./paths.js";
@@ -319,5 +320,6 @@ export function loadConfigs(
     process: processData as ProcessConfig,
     run: run as RunConfig,
     files,
+    hashes: configContentHashes(files),
   };
 }
