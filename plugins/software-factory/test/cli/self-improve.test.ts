@@ -7,6 +7,7 @@ import { flowPromptFindings } from "../../src/cli/commands/validate-prompt-findi
 import { schemaFindings } from "../../src/cli/commands/validate-files.js";
 import { type CliDeps, dispatch } from "../../src/cli/dispatch.js";
 import {
+  asLaunchTarget,
   loadConfigs,
   loadProcessConfig,
   processOverrideSchema,
@@ -14,6 +15,7 @@ import {
 } from "../../src/kernel/config.js";
 import { requiredAliases } from "../../src/kernel/preflight/checks.js";
 import { architectureFlowForReason } from "../../src/kernel/architect-flow.js";
+import { loadPrompts } from "../../src/kernel/prompts.js";
 import { PACK_PREP_STEP } from "../../src/kernel/pack-prep.js";
 import type { ArchitectureFlow } from "../../src/kernel/types.js";
 import {
@@ -227,6 +229,29 @@ function overlayTest(): void {
   });
 }
 
+function authorPromptTest(): void {
+  it("renders the implementer's assignment in the adjudicator and both reviewers", () => {
+    const repo = createTmpRepo();
+    try {
+      installPlugin(repo.dir);
+      const { process, run, repo: repoConfig } = loadConfigs(repo.dir);
+      const library = loadPrompts(process, asLaunchTarget(repo.dir), {
+        aliases: run.aliases,
+        run,
+        repo: repoConfig,
+      });
+      for (const name of ["adjudicator", "status-review", "codebase-review"]) {
+        const vars = library.placeholders(name).map((k) => [k, `x ${k}`]);
+        const text = library.render(name, Object.fromEntries(vars));
+        expect(text, name).toContain("The task file is the assignment:");
+        expect(text.match(/^## Outcome$/gm), name).toHaveLength(1);
+      }
+    } finally {
+      repo.cleanup();
+    }
+  });
+}
+
 function flowRotationTest(): void {
   it(
     "rotates the flows by iteration parity and adjudicates the odd review",
@@ -301,8 +326,7 @@ describe("self-improve plugin", () => {
 });
 
 describe("self-improve flows", () => {
-  overlayTest();
-  flowRotationTest();
+  overlayTest(), authorPromptTest(), flowRotationTest();
 });
 
 /** The configured flow steps one iteration settled, in record order. */

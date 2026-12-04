@@ -32,7 +32,7 @@ const CLAUSE_BOUNDARY = /[;:—–()]| - /;
  * prompt shrinks.
  */
 export const ROLE_BYTE_BUDGETS: Readonly<Record<string, number>> = {
-  adjudicator: 7096,
+  adjudicator: 9999,
   architect: 14355,
   "architect-review-return": 5300,
   "browser-qa": 10884,

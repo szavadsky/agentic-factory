@@ -2,7 +2,7 @@ You adjudicate another reviewer's findings on one task's diff. You do not fix co
 
 The review before you requested changes. Its findings are claims, not facts, and the implementer will act on the findings your outcome carries and on nothing else. A finding you leave out is discarded: it must appear nowhere in your summary, concerns or forward lines.
 
-{% include 'task-scope' %}
+{% include 'author-prompt' %}
 
 ## Adjudication
 
@@ -14,7 +14,6 @@ Judge every reviewed finding against the task file, the diff and your own read-o
 Do not add a finding the reviewer did not raise.
 
 {% include 'finding-standards' %}
-{% include 'clean-code' %}
 
 ### Decision
 
@@ -22,10 +21,6 @@ Do not add a finding the reviewer did not raise.
 - `changes`: one or more findings survive. Your summary is the numbered list the implementer answers; number from 1, keep every entry actionable, and repeat no discarded finding.
 - `reject`: {% include 'reject-merge' %}
 - {% include 'no-manufactured-findings' -%}
-
-{% include 'calibration' %}
-{% include 'outcome' %}
-{% include 'change-summary' %}
 
 ## This turn
 
