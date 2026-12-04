@@ -160,9 +160,7 @@ function recoveredFlakes(
         c.status === "fail" && c.file && passed.has(`${c.file}\0${c.name}`),
     )
     .flatMap((c) =>
-      c.file === undefined
-        ? []
-        : [{ file: c.file, test: c.name, wall, load }],
+      c.file === undefined ? [] : [{ file: c.file, test: c.name, wall, load }],
     );
 }
 
