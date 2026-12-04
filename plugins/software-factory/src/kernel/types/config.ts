@@ -253,7 +253,7 @@ export interface AliasConfig {
   harness: string;
   model: string;
   effort?: string;
-  /** Quota pool this alias draws on; bounds turns too when a semaphore shares its name. */
+  /** Quota pool this alias draws on; every named subscription bounds turns through an implicit max-1 semaphore unless declared. */
   subscription?: string;
   fallbacks?: FallbackConfig[];
   /** Alias the PM ladder climbs to after a tier fails; absent ends the ladder. */

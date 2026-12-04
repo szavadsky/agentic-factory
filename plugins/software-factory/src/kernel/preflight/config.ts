@@ -396,8 +396,9 @@ function semaphoreReferences(
 /**
  * Semaphore declarations are global: a name used in two layers is one
  * semaphore, so a differing max is refused instead of letting one layer win.
- * Every reference must name a declaration from some layer, so a typo in a
- * gate, harness, step or the overall limit fails before a turn or gate runs.
+ * Every reference must name a declaration from some layer or a named
+ * subscription (implicit max 1), so a typo in a gate, harness, step or the
+ * overall limit fails before a turn or gate runs.
  */
 function semaphoreFindings(
   configs: ConfigBundle,

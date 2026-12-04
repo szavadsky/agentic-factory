@@ -457,7 +457,7 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   for its whole command; a flow step's turns hold the names in its
   `semaphores` list around their harness calls, a harness entry holds the name
   in its `semaphore`, and an alias drawing on a subscription
-  holds the semaphore declared under that subscription's name. A turn whose
+  holds that subscription's semaphore, implicit max 1 unless a semaphore with that name is declared. A turn whose
   step, subscription and harness name one semaphore still takes one count;
   dispatch admits a turn whose fallback-chain tier has every semaphore free and
   falls back to the next tier when one is taken. `limits.overallSemaphore` names

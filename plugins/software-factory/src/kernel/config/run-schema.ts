@@ -146,7 +146,7 @@ export const aliasSchema = z
     harness: z.string().min(1),
     model: z.string().min(1),
     effort: z.string().min(1).optional(),
-    /** Quota pool this alias draws on; bounds turns too when a semaphore shares its name. */
+    /** Quota pool this alias draws on; every named subscription bounds turns through an implicit max-1 semaphore unless declared. */
     subscription: z.string().min(1).optional(),
     fallbacks: z.array(fallbackSchema).default([]),
     /** Run-config alias the PM ladder climbs to after this alias's tier fails. */

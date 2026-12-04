@@ -11,7 +11,7 @@ import { GATE_CPUS_ENV, gateCpusEnv } from "../../src/kernel/gates-cpus.js";
 import { runDeclaredGate, runGates } from "../../src/kernel/gates.js";
 import { nonModelFindings } from "../../src/kernel/preflight.js";
 import { semaphoresFor } from "../../src/kernel/semaphores.js";
-import { task } from "./helpers.js";
+import { oneStepFlow, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -29,27 +29,6 @@ const SHARED = "shared";
 /** Shell single-quotes a path, so a temp dir with a quote cannot break a gate. */
 function shellQuote(value: string): string {
   return `'${value.replaceAll("'", `'\\''`)}'`;
-}
-
-/** The one implement turn a fact-find task runs, with the step's semaphore. */
-function oneStepFlow(
-  stepSemaphores: readonly string[],
-): Record<string, unknown> {
-  return {
-    flows: {
-      "fact-find": {
-        steps: [
-          {
-            id: "implement",
-            prompt: "implementer",
-            alias: "researcher",
-            semaphores: [...stepSemaphores],
-            unfinishedPrompt: "unfinished-turn",
-          },
-        ],
-      },
-    },
-  };
 }
 
 async function waitFor(
