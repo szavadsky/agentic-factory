@@ -1320,3 +1320,9 @@ Landing: factory/bug-reports (134f29d1) into factory-v3 clean. Gates GREEN: 3524
 Run: pin e61a16a0445f, self-parallel.yaml. 30m. Docstring cleanup merged (sweep-docstring-per-repo-scratch). 0 pending / 0 parks / 0 debt; all 9 tasks delivered. Legs (9 agent turns): go-deepseek/opus 3, hydrogen/go-muse/qwen 1.
 
 Landing: factory/bug-reports (c2daccfc) into factory-v3 clean. Gates GREEN: 3524 tests 0 fail (677s). Typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Owner steer filed for i4: reviewer round-aware dispositions (no first-round reject w/o fix opportunity). Next: bug-reports i4.
+
+## 2026-12-04 — bug-reports i4: exit 3 (iteration-limit), landed 1, 0 pending / 0 parks — GREEN
+
+Run: pin c364accf2959, self-parallel.yaml. 49m. Owner-steer task merged (reviewer-round-aware-dispositions, prompt-only; verdict enum maps 1:1). 0 pending / 0 parks / 0 debt. Plan-review caveat: non-last reject still parks terminally in kernel, fix relies on reviewer not misclassifying. Legs (11 agent turns): go-deepseek 4, opus/go-muse 2, hydrogen/sonnet/qwen 1.
+
+Landing: factory/bug-reports (8806ee2f) into factory-v3 clean. Gates GREEN: 3525 tests 0 fail (612s). Typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: bug-reports i5 goal-met check.
