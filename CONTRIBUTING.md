@@ -99,3 +99,4 @@ Repository conventions win over generic guidance. In this repo:
   live in `config/acpx-verify.md`. The price-source API endpoint is not a name
   and is never listed.
 - Sessions, transcripts and run records never enter git.
+- Never test content of config, prompt, or resource files: must be changeable w/o code changes. Schema-dependent prompt parts included with schema from single source of truth. Schema and size checks by linting. All prompt content overlayable resource files. Test schemas vs keys known to code: impossible to change schema w/o changing code. Single source of truth code-wise: not separate keys-known-to-code vs keys-known-to-test vs keys-in-schema vs keys-in-prompt.

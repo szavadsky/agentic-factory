@@ -9,3 +9,4 @@
 - No TODO, stub, placeholder, mock fallback, fake success, unused parameter, unused export, or unused file.
 - Add a dependency only when the standard library and existing dependencies cannot do it; need, not preference.
 - Clean up: remove scaffolds, debug output, temporary files, and dead code you introduced.
+- Never test content of config, prompt, or resource files: changeable w/o code changes. Schema-dependent prompt parts included with schema from single source of truth; schema and size checks by linting; all prompt content overlayable. Test schemas vs keys known to code: single source of truth, not separate key lists in code, test, schema, prompt.
