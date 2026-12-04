@@ -2,7 +2,8 @@
  * Sandbox nested-state scenario, run by `sandbox-nested-state.test.ts` in a
  * child process whose HOME and TMPDIR are scratch dirs. The acpx stub spawns a
  * nested agent inside bwrap, as acpx spawns an adapter binary; the agent writes
- * its table state dir, a parent-created temp dir, its cwd and an unbound path.
+ * its harness entry's stateDirs, a parent-created temp dir, its cwd and an
+ * unbound path.
  */
 
 import fs from "node:fs";

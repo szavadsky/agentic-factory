@@ -7,6 +7,8 @@ import {
 } from "../../src/harness/fake/index.js";
 import type { TurnRequest } from "../../src/harness/types.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
+import { makeTmp, writeTmpFile } from "../helpers/tmp.js";
+import { MANIFEST } from "../../scripts/plugin-manifest.js";
 import { scriptKernelRoleFallbacks } from "../kernel/fake-defaults.js";
 import { whenTurn } from "../kernel/s2-helpers.js";
 
@@ -419,3 +421,23 @@ export function launchHarness(
 }
 
 /** The configured step ran on the relaunch, before the architect, with its file. */
+
+const FIXTURE_SKILL =
+  '---\nname: run-fixture\ndescription: Fixture install.\n---\n\n```bash fixture-install\nmkdir -p "$REPO/.factory/prompts"\ncp "$PLUGIN/config/process.yaml" "$REPO/.factory/process.yaml"\ncp "$PLUGIN/prompts/fixture.md" "$REPO/.factory/prompts/fixture.md"\n```\n';
+
+/** A minimal plugin tree the install test owns: manifest, skill fence and install sources. */
+export function fixturePlugin(): { dir: string; skillFile: string } {
+  const fixtureDir = makeTmp("factory-self-improve-fixture-");
+  writeTmpFile(
+    fixtureDir,
+    MANIFEST,
+    JSON.stringify({ name: "fixture-plugin", skills: "./skills/" }),
+  );
+  writeTmpFile(fixtureDir, "skills/run/SKILL.md", FIXTURE_SKILL);
+  writeTmpFile(fixtureDir, "config/process.yaml", "# fixture overlay\n");
+  writeTmpFile(fixtureDir, "prompts/fixture.md", "# fixture prompt\n");
+  return {
+    dir: fixtureDir,
+    skillFile: path.join(fixtureDir, "skills/run/SKILL.md"),
+  };
+}

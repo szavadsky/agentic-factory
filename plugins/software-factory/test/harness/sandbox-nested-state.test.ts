@@ -8,10 +8,10 @@ const BWRAP = Bun.which("bwrap");
 const SCENARIO = path.join(import.meta.dir, "nested-state-scenario.ts");
 
 /**
- * Runs the scenario in a child whose HOME is a scratch dir, so the static
- * state table expands into it instead of touching the operator's directories;
- * TMPDIR is a scratch root outside that home, so the home is read-only unless
- * the table admits the dir.
+ * Runs the scenario in a child whose HOME is a scratch dir, so the harness
+ * entry's stateDirs expand into it instead of touching the operator's
+ * directories; TMPDIR is a scratch root outside that home, so the home is
+ * read-only unless the entry's stateDirs admit the dir.
  */
 function spawnScenario(root: string, specs: RouteSpec[]) {
   const home = path.join(root, "home");

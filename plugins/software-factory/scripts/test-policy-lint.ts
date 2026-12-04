@@ -1,5 +1,5 @@
 /**
- * Deterministic AST check rejecting test files that read shipped content (`config/`, `prompts/`, `skills/`, `.github/`, `.factory/repo.yaml`) to assert on it, including loader calls fed the package's shipped root.
+ * Deterministic AST check rejecting test files that read shipped content (`config/`, `prompts/`, `skills/`, `.github/`, `.factory/repo.yaml`, plugin manifest, `SKILL.md`) to assert on it, including loader calls fed the package's shipped root.
  * A test builds its own fixture instead.
  */
 
@@ -10,12 +10,12 @@ import { lineOf, parseSource, textOf, type ParsedSource } from "./ast.js";
 
 /** Expressions that root a path at the shipped package or repo tree. */
 const SHIPPED_ROOT_NAME =
-  /^(PACKAGE_ROOT|PKG_ROOT|REPO_ROOT|PLUGIN_ROOT|treeFile|packageRoot|pkgRoot|repoRoot|__dirname)$/;
+  /^(PACKAGE_ROOT|PKG_ROOT|REPO_ROOT|PLUGIN_ROOT|PLUGIN_DIR|SKILL_DIR|treeFile|packageRoot|pkgRoot|repoRoot|__dirname)$/;
 
 const IMPORT_META_ROOT = /^import\.meta\.(dir|dirname|url)$/;
 
 const SHIPPED_PATH =
-  /(^|\/)(config|prompts|skills)(\/|$)|(^|\/)\.factory\/repo\.yaml$|(^|\/)\.github(\/|$)/;
+  /(^|\/)(config|prompts|skills)(\/|$)|(^|\/)\.factory\/repo\.yaml$|(^|\/)\.github(\/|$)|(^|\/)\.claude-plugin(\/|$)|SKILL\.md/;
 
 /** A root-relative specifier that names shipped content. */
 const SHIPPED_IMPORT = /^(config|prompts|skills)(\/|$)|^\.factory\/repo\.yaml$/;
@@ -27,6 +27,7 @@ const SHIPPED_LOADERS = new Set([
   "loadRunConfig",
   "loadPrompts",
   "dryRunPrompts",
+  "pluginManifestProblems",
 ]);
 
 const FIXTURE_PATH = /(^|\/)fixtures(\/|$)/;
@@ -192,9 +193,14 @@ function shippedReads(root: string, file: string): number[] {
     if (!PATH_BUILDERS.has(callee)) return false;
     const metaRooted = metaRootedPath(parsed, file, node.arguments);
     if (metaRooted !== null) return namesShippedTree(metaRooted);
+    const joined = joinedLiteral(node.arguments);
+    const namesManifest = node.arguments.some(
+      (arg) => textOf(parsed, arg) === "MANIFEST",
+    );
     return (
-      SHIPPED_PATH.test(joinedLiteral(node.arguments)) &&
-      node.arguments.some(isAnchored)
+      (SHIPPED_PATH.test(joined) || namesManifest) &&
+      node.arguments.some(isAnchored) &&
+      !FIXTURE_PATH.test(joined)
     );
   };
   const lines: number[] = [];

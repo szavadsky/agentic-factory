@@ -253,6 +253,76 @@ loadConfigs(ROOT);
     );
     expect(testPolicyProblems(root)).toEqual([]);
   });
+
+  it("flags a shipped manifest read through an indirect PLUGIN_DIR constant", () => {
+    writeTmpFile(
+      root,
+      "test/a.test.ts",
+      "function pluginDir(): string {\n" +
+        '  const dir = treeFile("plugins/self-improve");\n' +
+        '  if (dir === undefined) throw new Error("x");\n' +
+        "  return dir;\n" +
+        "}\n" +
+        "const PLUGIN_DIR = pluginDir();\n" +
+        "const MANIFEST_FILE = path.join(PLUGIN_DIR, MANIFEST);\n",
+    );
+    const problems = testPolicyProblems(root);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("test/a.test.ts:7");
+  });
+
+  it("flags shipped skill reads through PLUGIN_DIR and SKILL_DIR", () => {
+    writeTmpFile(
+      root,
+      "test/a.test.ts",
+      'const SKILL_DIR = path.join(PLUGIN_DIR, "skills/run-self-improve");\n',
+    );
+    writeTmpFile(
+      root,
+      "test/b.test.ts",
+      'const SKILL_FILE = path.join(SKILL_DIR, "SKILL.md");\n',
+    );
+    const problems = testPolicyProblems(root);
+    expect(problems).toHaveLength(2);
+  });
+
+  it("flags a literal manifest path through PLUGIN_DIR but not a fixture root", () => {
+    // Split so this file never names the harness; the seed still holds the full literal.
+    const manifestLiteral = ".clau" + "de-plugin/plugin.json";
+    writeTmpFile(
+      root,
+      "test/c.test.ts",
+      `const f = path.join(PLUGIN_DIR, "${manifestLiteral}");\n`,
+    );
+    writeTmpFile(
+      root,
+      "test/d.test.ts",
+      `const dir = makeTmp("x");\nconst f = path.join(dir, "${manifestLiteral}");\n`,
+    );
+    const problems = testPolicyProblems(root);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("test/c.test.ts:1");
+  });
+
+  it("flags pluginManifestProblems fed the shipped plugin root", () => {
+    writeTmpFile(
+      root,
+      "test/a.test.ts",
+      "const PLUGIN_DIR = pluginDir();\n" +
+        "expect(pluginManifestProblems(PLUGIN_DIR)).toEqual([]);\n",
+    );
+    writeTmpFile(
+      root,
+      "test/b.test.ts",
+      'const dir = makeTmp("x");\n' +
+        "expect(pluginManifestProblems(dir)).toEqual([]);\n" +
+        "const f = path.join(dir, MANIFEST);\n" +
+        'const s = path.join(dir, "skills/run/SKILL.md");\n',
+    );
+    const problems = testPolicyProblems(root);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("test/a.test.ts:2");
+  });
 });
 
 describe("test policy in the lint gate", () => {

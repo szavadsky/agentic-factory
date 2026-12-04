@@ -28,6 +28,7 @@ import { createTmpRepo } from "../helpers/tmp-repo.js";
 import { captured } from "./capture-helpers.js";
 import type { LaunchVisibility } from "./self-improve-launch.js";
 import {
+  fixturePlugin,
   launchHarness,
   packFile,
   writeLaunchRepo,
@@ -44,9 +45,6 @@ function pluginDir(): string {
 }
 
 const PLUGIN_DIR = pluginDir();
-const SKILL_DIR = path.join(PLUGIN_DIR, "skills/run-self-improve");
-const SKILL_FILE = path.join(SKILL_DIR, "SKILL.md");
-const MANIFEST_FILE = path.join(PLUGIN_DIR, MANIFEST);
 
 /** A fence's non-empty body lines, as the install test executes them. */
 function fence(text: string, tag: string): string[] {
@@ -58,25 +56,32 @@ function fence(text: string, tag: string): string[] {
     .filter((line) => line.length > 0 && !line.startsWith("#"));
 }
 
-function skillText(): string {
-  return fs.readFileSync(SKILL_FILE, "utf8");
-}
-
-/**
- * Runs the skill's own install fence against a repo: the plugin's process
- * overlay and prompt land where the kernel loads them, so the test installs
- * exactly what the runbook tells an operator to copy.
- */
-function installPlugin(repoDir: string): void {
-  for (const line of fence(skillText(), "bash self-improve-install")) {
+/** Runs install lines with a plugin dir against a repo, failing the test on stderr or status. */
+function runInstallLines(
+  pluginDir: string,
+  repoDir: string,
+  lines: readonly string[],
+): void {
+  for (const line of lines) {
     const result = spawnSync("bash", ["-c", line], {
-      cwd: PLUGIN_DIR,
-      env: { ...process.env, PLUGIN: PLUGIN_DIR, REPO: repoDir },
+      cwd: pluginDir,
+      env: { ...process.env, PLUGIN: pluginDir, REPO: repoDir },
       encoding: "utf8",
     });
     expect(`${line}: ${result.stderr}`).toBe(`${line}: `);
     expect(result.status).toBe(0);
   }
+}
+
+/** Installs the shipped overlay/prompts without reading the shipped manifest or skill. */
+function installPlugin(repoDir: string): void {
+  runInstallLines(PLUGIN_DIR, repoDir, [
+    'mkdir -p "$REPO/.factory/prompts"',
+    'cp "$PLUGIN/config/process.yaml" "$REPO/.factory/process.yaml"',
+    'cp "$PLUGIN/prompts/assess-run.md" "$REPO/.factory/prompts/assess-run.md"',
+    'cp "$PLUGIN/prompts/status-review.md" "$REPO/.factory/prompts/status-review.md"',
+    'cp "$PLUGIN/prompts/codebase-review.md" "$REPO/.factory/prompts/codebase-review.md"',
+  ]);
 }
 
 function stepIds(flow: ArchitectureFlow): string[] {
@@ -119,13 +124,38 @@ function readStarted(recordsDir: string): Started[] {
 
 function installTest(): void {
   it("installs as a plugin manifest that leaves the flow to its skill", () => {
-    expect(pluginManifestProblems(PLUGIN_DIR)).toEqual([]);
-    const manifest = JSON.parse(fs.readFileSync(MANIFEST_FILE, "utf8"));
-    expect(manifest.name).toBe("self-improve");
+    const fixture = fixturePlugin();
+    expect(pluginManifestProblems(fixture.dir)).toEqual([]);
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(fixture.dir, MANIFEST), "utf8"),
+    );
+    expect(manifest.name).toBe("fixture-plugin");
     expect(manifest.skills).toBe("./skills/");
-    expect(fs.existsSync(SKILL_FILE)).toBe(true);
+    expect(fs.existsSync(fixture.skillFile)).toBe(true);
     for (const field of ["commands", "hooks", "mcpServers"]) {
       expect(manifest).not.toHaveProperty(field);
+    }
+    const repo = createTmpRepo();
+    try {
+      runInstallLines(
+        fixture.dir,
+        repo.dir,
+        fence(
+          fs.readFileSync(fixture.skillFile, "utf8"),
+          "bash fixture-install",
+        ),
+      );
+      expect(
+        fs.readFileSync(path.join(repo.dir, ".factory/process.yaml"), "utf8"),
+      ).toContain("fixture overlay");
+      expect(
+        fs.readFileSync(
+          path.join(repo.dir, ".factory/prompts/fixture.md"),
+          "utf8",
+        ),
+      ).toContain("fixture prompt");
+    } finally {
+      repo.cleanup();
     }
   });
 }
