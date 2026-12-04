@@ -113,6 +113,84 @@ function darwinProcessTable(primitives: OsPrimitives): OsProcess[] {
 
 /** The sandbox wrapper when the run config names none. */
 const SANDBOX_EXEC = "/usr/bin/sandbox-exec";
+const SANDBOX_EXEC_NAME = "sandbox-exec";
+const SRT_NAMES = new Set(["srt", "sandbox-runtime"]);
+const RESERVED_PROFILE_FLAGS = new Set(["-p", "-f", "-s", "--settings"]);
+
+/** Whether a base wrapper flag already supplies or collides with a profile/settings option. */
+function matchesReservedFlag(arg: string): boolean {
+  if (RESERVED_PROFILE_FLAGS.has(arg)) return true;
+  for (const flag of RESERVED_PROFILE_FLAGS) {
+    if (arg.startsWith(`${flag}=`)) return true;
+  }
+  return false;
+}
+
+/**
+ * Validates a configured sandbox base on macOS.
+ * Only `sandbox-exec` can express a records write-deny with an outcome dir
+ * write re-allow inside it; `srt`/`sandbox-runtime` cannot because `denyWrite`
+ * always overrides `allowWrite`.
+ */
+function darwinSandboxBaseProblems(base: SandboxCommand): string[] {
+  const binary = base.binary.trim() || SANDBOX_EXEC;
+  const basename = path.basename(binary);
+  const problems: string[] = [];
+  if (SRT_NAMES.has(basename)) {
+    problems.push(
+      `sandbox binary "${binary}" (${basename}) is unsupported on macOS: srt settings cannot re-allow writes to the outcome directory inside a write-denied records root (denyWrite overrides allowWrite)`,
+    );
+  } else if (basename !== SANDBOX_EXEC_NAME) {
+    problems.push(
+      `sandbox binary "${binary}" has unsupported basename "${basename}" on macOS; expected "${SANDBOX_EXEC_NAME}"`,
+    );
+    return problems;
+  }
+  for (const arg of base.args) {
+    if (matchesReservedFlag(arg)) {
+      problems.push(
+        `sandbox args must not include "${arg}": the per-turn sandbox profile is supplied automatically`,
+      );
+    }
+  }
+  return problems;
+}
+
+/**
+ * Resolves `resolved` through any existing symlinked ancestor (such as `/tmp`
+ * -> `/private/tmp` or `/var` -> `/private/var` on macOS) so Seatbelt `subpath`
+ * rules match kernel-canonicalized paths even before subdirs are created.
+ */
+function resolveSymlinks(resolved: string): string {
+  const tail: string[] = [];
+  let cursor = resolved;
+  while (true) {
+    try {
+      const real = fs.realpathSync(cursor);
+      return tail.length === 0 ? real : path.join(real, ...tail.reverse());
+    } catch {
+      const parent = path.dirname(cursor);
+      if (parent === cursor) return resolved;
+      tail.push(path.basename(cursor));
+      cursor = parent;
+    }
+  }
+}
+
+/** Both `resolved` and its canonical symlink target when they differ. */
+function pathVariants(resolved: string): string[] {
+  const real = resolveSymlinks(resolved);
+  return real === resolved ? [resolved] : [resolved, real];
+}
+
+/** Unique paths including symlink-canonicalized forms, in insertion order. */
+function expandedPaths(dirs: readonly string[]): string[] {
+  const unique = new Set<string>();
+  for (const dir of dirs) {
+    for (const variant of pathVariants(dir)) unique.add(variant);
+  }
+  return [...unique];
+}
 
 /**
  * A profile path literal: backslash and double quote are the only
@@ -143,33 +221,43 @@ function sandboxProfile(
     "(allow file-read-metadata)", // stat on every path it opens
     "(allow network*)", // model APIs stay reachable, as on linux
     '(allow file-read* (subpath "/"))', // the base --ro-bind / equivalent
-    ...rwDirs.map((dir) => `(allow file-write* (subpath ${profilePath(dir)}))`),
+    ...expandedPaths(rwDirs).map(
+      (dir) => `(allow file-write* (subpath ${profilePath(dir)}))`,
+    ),
   ];
   if (recordsRoot !== "") {
+    const rootPaths = pathVariants(recordsRoot);
     // A granted root stays readable (read-only); either way it is never
     // writable, and the turn's own record dir keeps its write.
-    if (!grant)
-      rules.push(`(deny file-read* (subpath ${profilePath(recordsRoot)}))`);
-    rules.push(`(deny file-write* (subpath ${profilePath(recordsRoot)}))`);
+    if (!grant) {
+      for (const root of rootPaths) {
+        rules.push(`(deny file-read* (subpath ${profilePath(root)}))`);
+      }
+    }
+    for (const root of rootPaths) {
+      rules.push(`(deny file-write* (subpath ${profilePath(root)}))`);
+    }
     if (outcomeInside) {
-      rules.push(
-        `(allow file-read* file-write* (subpath ${profilePath(outcomeDir)}))`,
-      );
+      for (const outcome of pathVariants(outcomeDir)) {
+        rules.push(
+          `(allow file-read* file-write* (subpath ${profilePath(outcome)}))`,
+        );
+      }
     }
   }
   return rules.join("\n");
 }
 
 /**
- * The `sandbox-exec` wrapper: harness state dirs, a per-turn inline
- * profile and a spawn spec. A configured `sandbox-runtime` takes the
- * place of `sandbox-exec` as the wrapper binary.
+ * The `sandbox-exec` wrapper: harness state dirs, base-command validation,
+ * a per-turn inline profile and a spawn spec.
  */
 function darwinSandboxApi(): Pick<
   Os,
-  "ensureSandboxDirs" | "turnSandbox" | "sandboxedSpec"
+  "sandboxBaseProblems" | "ensureSandboxDirs" | "turnSandbox" | "sandboxedSpec"
 > {
   return {
+    sandboxBaseProblems: darwinSandboxBaseProblems,
     ensureSandboxDirs: (dirs) => {
       const resolved = normalizedDirs(dirs);
       for (const dir of resolved) {
@@ -178,6 +266,10 @@ function darwinSandboxApi(): Pick<
       return resolved;
     },
     turnSandbox: (base: SandboxCommand, turn: TurnSandbox) => {
+      const problems = darwinSandboxBaseProblems(base);
+      if (problems.length > 0) {
+        throw new Error(problems.join("; "));
+      }
       const rwDirs = normalizedDirs([
         turn.cwd,
         turn.outcomeDir,
@@ -192,13 +284,18 @@ function darwinSandboxApi(): Pick<
         ? path.resolve(expandHome(turn.outcomeDir))
         : "";
       const outcomeRel =
-        recordsRoot === "" ? "" : path.relative(recordsRoot, outcomeDir);
+        recordsRoot === "" || outcomeDir === ""
+          ? ""
+          : path.relative(
+              resolveSymlinks(recordsRoot),
+              resolveSymlinks(outcomeDir),
+            );
       const outcomeInside =
         outcomeRel !== "" &&
         !outcomeRel.startsWith("..") &&
         !path.isAbsolute(outcomeRel);
       return {
-        binary: base.binary || SANDBOX_EXEC,
+        binary: base.binary.trim() || SANDBOX_EXEC,
         args: [
           ...base.args,
           "-p",

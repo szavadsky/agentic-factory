@@ -206,9 +206,9 @@ describe("factory validate: sandbox pre-flight", () => {
       const result = await runValidate(path.join(root, ".factory/repo.yaml"));
       expect(result.code).toBe(1);
       expect(result.out).toBe("");
-      expect(result.err.split("\n")).toEqual([
+      expect(result.err.split("\n")).toContain(
         `${runFile}: sandbox.binary: sandbox binary "/nonexistent/factory-sandbox" is not executable or not on PATH`,
-      ]);
+      );
     }),
   );
 });
