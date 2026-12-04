@@ -6,19 +6,38 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { addSkip, clearSkipsOf, readSkips, skipListPath } from "./cicd-skip.js";
-import { CICD_REPAIR_TYPE } from "./cicd-repair-types.js";
+import {
+  addSkip,
+  clearSkipsOf,
+  readSkips,
+  skipListPath,
+  transferSkipsOwner,
+} from "./cicd-skip.js";
+import {
+  CICD_ARCHITECT_OWNER,
+  CICD_REPAIR_TYPE,
+  type CicdSkipEntry,
+} from "./cicd-repair-types.js";
 import { packageRoot } from "./config.js";
 import { derive } from "./derive.js";
 import type {
+  ArtifactStore,
   KernelRuntime,
   OpenDevCicdConcern,
+  State,
   TaskFile,
   TaskStatus,
 } from "./types.js";
 
 const CLOSED: ReadonlySet<TaskStatus | undefined> = new Set<TaskStatus>([
   "merged",
+  "finished",
+  "parked",
+  "cancelled",
+]);
+
+/** Closed without merging: the repair failed and its skips are orphaned. */
+const FAILED: ReadonlySet<TaskStatus | undefined> = new Set<TaskStatus>([
   "finished",
   "parked",
   "cancelled",
@@ -70,12 +89,20 @@ export async function skipAndOpenRepair(
   const slug =
     open?.slug ??
     `cicd-repair-${tasks.filter((task) => task.type === CICD_REPAIR_TYPE).length + 1}`;
-  await addSkip(runtime.store, {
-    tests: [...tests],
-    cause,
-    concernSeq: concern.concernSeq,
-    repairSlug: slug,
-  });
+  const isOwnerClosed = (owner: string): boolean => {
+    const status = state.tasks[owner]?.status;
+    return status === undefined || CLOSED.has(status);
+  };
+  await addSkip(
+    runtime.store,
+    {
+      tests: [...tests],
+      cause,
+      concernSeq: concern.concernSeq,
+      repairSlug: slug,
+    },
+    { isOwnerClosed },
+  );
   if (open) return slug;
   await runtime.store.tasks.write({
     slug,
@@ -103,4 +130,47 @@ export async function settleCicdSkips(
       await clearSkipsOf(runtime.store, slug);
     }
   }
+}
+
+/**
+ * Skip entries whose owning repair closed without merging. They stay in force;
+ * a failed-repair architect consult takes them over.
+ */
+export function orphanedCicdSkips(
+  goalDir: string,
+  state: Pick<State, "tasks">,
+): CicdSkipEntry[] {
+  return readSkips(goalDir).filter((entry) =>
+    FAILED.has(state.tasks[entry.repairSlug]?.status),
+  );
+}
+
+/**
+ * Skip entries the architect pack lists: orphaned repairs plus the plan-owned
+ * entries a previous failed-repair consult took over.
+ */
+export function cicdSkipsForArchitect(
+  goalDir: string,
+  state: Pick<State, "tasks">,
+): CicdSkipEntry[] {
+  return readSkips(goalDir).filter(
+    (entry) =>
+      entry.repairSlug === CICD_ARCHITECT_OWNER ||
+      FAILED.has(state.tasks[entry.repairSlug]?.status),
+  );
+}
+
+/**
+ * Hands orphaned entries to the architect plan work, keeping tests and cause.
+ * Returns the handed entries; empty when nothing was orphaned.
+ */
+export async function handOrphanedSkipsToArchitect(
+  store: ArtifactStore,
+  state: Pick<State, "tasks">,
+): Promise<CicdSkipEntry[]> {
+  return transferSkipsOwner(
+    store,
+    (entry) => FAILED.has(state.tasks[entry.repairSlug]?.status),
+    CICD_ARCHITECT_OWNER,
+  );
 }

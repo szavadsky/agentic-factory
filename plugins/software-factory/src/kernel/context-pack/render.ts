@@ -193,7 +193,9 @@ function appendPackSection(
   if (full.length === 0) return;
   if (
     input.fullSections?.includes(section) ||
-    (section === "infra" && input.cicdConcern)
+    (section === "infra" &&
+      (input.cicdConcern ||
+        (input.cicdOrphanedSkips && input.cicdOrphanedSkips.length > 0)))
   ) {
     lines.push(...full);
     return;
@@ -341,6 +343,9 @@ export function renderContextData(input: ContextPackInput): string {
       setup: input.setup,
       gates: input.gates,
       ...(input.cicdConcern ? { cicdConcern: input.cicdConcern } : {}),
+      ...(input.cicdOrphanedSkips
+        ? { cicdOrphanedSkips: input.cicdOrphanedSkips }
+        : {}),
     },
     baseGates: input.baseGates ?? null,
     testRuntimes: input.testRuntimes ?? null,

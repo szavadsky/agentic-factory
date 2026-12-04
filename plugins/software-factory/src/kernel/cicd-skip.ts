@@ -41,15 +41,40 @@ async function writeSkips(
   await store.writeFile(SKIP_FILE, `${JSON.stringify(entries, null, 2)}\n`);
 }
 
-/** Records one skip; a test already listed keeps its first cause and owner. */
+/**
+ * Records one skip; a test already listed keeps its first cause and owner,
+ * unless `isOwnerClosed` says that owner is closed — then the new entry
+ * re-owns the test and the closed owner's copy is dropped.
+ */
 export async function addSkip(
   store: ArtifactStore,
   entry: CicdSkipEntry,
+  opts?: { isOwnerClosed?: (ownerSlug: string) => boolean },
 ): Promise<void> {
-  const entries = readSkips(store.goalDir);
+  let entries = readSkips(store.goalDir);
+  let reclaimed = false;
+  const isOwnerClosed = opts?.isOwnerClosed;
+  if (isOwnerClosed) {
+    const wanted = new Set(entry.tests);
+    const kept: CicdSkipEntry[] = [];
+    for (const existing of entries) {
+      if (!isOwnerClosed(existing.repairSlug)) {
+        kept.push(existing);
+        continue;
+      }
+      const remaining = existing.tests.filter((test) => !wanted.has(test));
+      if (remaining.length !== existing.tests.length) reclaimed = true;
+      if (remaining.length > 0) kept.push({ ...existing, tests: remaining });
+      else reclaimed = true;
+    }
+    entries = kept;
+  }
   const listed = new Set(entries.flatMap((existing) => existing.tests));
   const tests = entry.tests.filter((test) => !listed.has(test));
-  if (tests.length === 0) return;
+  if (tests.length === 0) {
+    if (reclaimed) await writeSkips(store, entries);
+    return;
+  }
   await writeSkips(store, [...entries, { ...entry, tests }]);
 }
 
@@ -63,6 +88,27 @@ export async function clearSkipsOf(
   if (kept.length === entries.length) return false;
   await writeSkips(store, kept);
   return true;
+}
+
+/**
+ * Moves every matching entry to `newOwner`, keeping tests and cause;
+ * returns the moved entries in their new form.
+ */
+export async function transferSkipsOwner(
+  store: ArtifactStore,
+  shouldTransfer: (entry: CicdSkipEntry) => boolean,
+  newOwner: string,
+): Promise<CicdSkipEntry[]> {
+  const entries = readSkips(store.goalDir);
+  const moved: CicdSkipEntry[] = [];
+  const next = entries.map((entry) => {
+    if (!shouldTransfer(entry)) return entry;
+    const transferred = { ...entry, repairSlug: newOwner };
+    moved.push(transferred);
+    return transferred;
+  });
+  if (moved.length > 0) await writeSkips(store, next);
+  return moved;
 }
 
 /**

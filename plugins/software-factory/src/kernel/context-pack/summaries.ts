@@ -143,7 +143,10 @@ function summarizeForwarded(input: ContextPackInput): string {
 function summarizeInfra(input: ContextPackInput): string {
   const red = input.gates.filter((gate) => gate.status === "red").length;
   const redText = red > 0 ? ` (${red} red)` : "";
-  return `${input.setup.length} setup ${input.setup.length === 1 ? "command" : "commands"}, ${plural(input.gates.length, "gate", "gates")}${redText}`;
+  const base = `${input.setup.length} setup ${input.setup.length === 1 ? "command" : "commands"}, ${plural(input.gates.length, "gate", "gates")}${redText}`;
+  const orphans = input.cicdOrphanedSkips?.length ?? 0;
+  if (orphans === 0) return base;
+  return `${base}, ${plural(orphans, "orphaned skip entry", "orphaned skip entries")}`;
 }
 
 function summarizeBaseGates(input: ContextPackInput): string {

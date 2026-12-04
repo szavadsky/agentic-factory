@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnIdentity } from "../../src/harness/fake/index.js";
 import {
+  orphanedCicdSkips,
   settleCicdSkips,
   skipAndOpenRepair,
 } from "../../src/kernel/cicd-repair.js";
@@ -148,7 +149,7 @@ describe("CI/CD unblock turn: skip list and one repair task", () => {
     ]);
   });
 
-  it("a repair that parks keeps its skip entries and stays unmerged with no architect handoff wired", async () => {
+  it("a repair that parks keeps its skip entries as orphans for the architect handoff", async () => {
     const flowRepo = setupFlowRepo({
       semaphores: [{ name: "overall", max: 2 }],
       limits: { overallSemaphore: "overall" },
@@ -184,6 +185,7 @@ describe("CI/CD unblock turn: skip list and one repair task", () => {
     const skips = readSkips(runtime.store.goalDir);
     expect(skips).toHaveLength(1);
     expect(skips[0]?.repairSlug).toBe(first);
+    expect(orphanedCicdSkips(runtime.store.goalDir, state)).toHaveLength(1);
 
     expect(openDevCicdConcern(tasks, records)).toBeUndefined();
     expect(state.cicdConcern).toBeUndefined();

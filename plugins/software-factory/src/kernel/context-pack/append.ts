@@ -350,24 +350,41 @@ export function appendCodeMap(
 
 export function appendInfra(lines: string[], input: ContextPackInput): void {
   lines.push("", ...renderInfraSection(input.setup, input.gates).split("\n"));
-  if (!input.cicdConcern) return;
   const c = input.cicdConcern;
-  lines.push(
-    "",
-    "### Open goal-branch CI/CD concern",
-    `- task: \`${c.slug}\` (step \`${c.step}\`, record #${c.concernSeq})`,
-    `- kind: \`${c.kind}\``,
-    `- summary: ${c.summary}`,
-  );
-  if (c.evidence) lines.push(`- evidence: ${c.evidence}`);
-  if (c.pipelineOutcome) {
+  if (c) {
     lines.push(
-      `- dev-pipeline outcome: \`${c.pipelineOutcome}\` — ${c.pipelineSummary ?? ""}`,
+      "",
+      "### Open goal-branch CI/CD concern",
+      `- task: \`${c.slug}\` (step \`${c.step}\`, record #${c.concernSeq})`,
+      `- kind: \`${c.kind}\``,
+      `- summary: ${c.summary}`,
+    );
+    if (c.evidence) lines.push(`- evidence: ${c.evidence}`);
+    if (c.pipelineOutcome) {
+      lines.push(
+        `- dev-pipeline outcome: \`${c.pipelineOutcome}\` — ${c.pipelineSummary ?? ""}`,
+      );
+    }
+    lines.push(
+      "- resolution: address the CI/CD architecture/design issue; ending the architect turn with decision `continue` or `done` resolves it unless `resolveCicdConcern: false` is set",
     );
   }
-  lines.push(
-    "- resolution: address the CI/CD architecture/design issue; ending the architect turn with decision `continue` or `done` resolves it unless `resolveCicdConcern: false` is set",
-  );
+  const orphans = input.cicdOrphanedSkips;
+  if (orphans && orphans.length > 0) {
+    lines.push(
+      "",
+      "### Orphaned CI/CD skips (failed repair or architect plan)",
+    );
+    for (const entry of orphans) {
+      const tests = entry.tests.map((test) => `\`${test}\``).join(", ");
+      lines.push(
+        `- ${tests} — ${entry.cause} (repair \`${entry.repairSlug}\`)`,
+      );
+    }
+    lines.push(
+      "- resolution: the skipped tests stay disabled until a repair re-enables them; plan the fix so a later repair can re-own them",
+    );
+  }
 }
 
 export function appendBaseGates(

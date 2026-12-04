@@ -1,6 +1,7 @@
 /** The context pack's input and the packs it renders. */
 
 import type { BaseGateState } from "../baseline.js";
+import type { CicdSkipEntry } from "../cicd-repair-types.js";
 import type { OpenDebt } from "../derive.js";
 import type { PackGate } from "../infra.js";
 import type { Steer } from "../mailbox.js";
@@ -219,6 +220,8 @@ export interface ContextPackInput {
   baseGates?: BaseGateState;
   /** Open dev-raised CI/CD concern keeping development dispatch blocked. */
   cicdConcern?: OpenDevCicdConcern;
+  /** CI/CD skips orphaned by a failed repair or owned by the architect plan. */
+  cicdOrphanedSkips?: CicdSkipEntry[];
   /** Recorded CTRF per-test runtime comparison (current vs goal start); absent without CTRF runs. */
   testRuntimes?: TestRuntimeComparison;
   forwarded: ForwardedConcern[];

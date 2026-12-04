@@ -24,6 +24,7 @@ import { runSpikeSteer } from "./boundary-spike.js";
 import { queueArchitectSteers } from "./boundary-steer-queue.js";
 import type { BoundaryOptions, ConsultContext } from "./boundary-types.js";
 import { makeCause } from "./cause.js";
+import { cicdSkipsForArchitect } from "./cicd-repair.js";
 import {
   type ContextPackInput,
   contextDataRelPath,
@@ -362,6 +363,7 @@ type PackGovernance = Pick<
   | "gates"
   | "baseGates"
   | "cicdConcern"
+  | "cicdOrphanedSkips"
   | "testRuntimes"
   | "forwarded"
   | "debts"
@@ -379,11 +381,13 @@ async function packGovernance(
 ): Promise<PackGovernance> {
   const { runtime } = context;
   const testRuntimes = testRuntimeComparison(context.records);
+  const orphans = cicdSkipsForArchitect(runtime.store.goalDir, context.state);
   return {
     setup: runtime.configs.repo.setup,
     gates: packGates(runtime.store.goalDir, runtime.configs.repo.gates),
     baseGates: recordedBaseGates(context.records),
     cicdConcern: context.state.cicdConcern,
+    ...(orphans.length > 0 ? { cicdOrphanedSkips: orphans } : {}),
     ...(testRuntimes ? { testRuntimes } : {}),
     forwarded: forwardedConcerns(context.records, {
       tasks: context.tasks,
