@@ -58,6 +58,7 @@ const processObjectSchema = z
     /** Wasted turns of one cause across iterations that call for a spike; defaults to 2. */
     wasteSpikeThreshold: z.number().int().positive().optional(),
     calibration: z.string().optional(),
+    projectType: z.string().optional(),
     /**
      * Process-layer prompt overlay dir; beats shipped prompts, loses to the
      * repo's `.factory/prompts/` and the run `promptsDir`. Relative paths

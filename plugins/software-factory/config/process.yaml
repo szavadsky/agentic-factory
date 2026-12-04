@@ -4,6 +4,9 @@
 # The same prompt may run on another alias without declaring a new role: the
 # prompt is the role, the alias is the model choice. A development implement
 # turn retries on `implementer-b` instead of repeating the model that failed.
+# Software project type: the architect prompt renders the software
+# responsibilities fragment on top of the domain-neutral base.
+projectType: software
 flows:
   implement-review:
     steps:

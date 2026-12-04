@@ -422,6 +422,9 @@ export function loadPrompts(
       // reviewer treats a "pre-existing" claim without a record as a finding.
       base_gates: BASE_GATES_NOT_RECORDED,
       ...HIERARCHY_DEFAULTS,
+      // Renderer default for the project type; empty when the process config
+      // does not declare one.
+      project_type: process.projectType ?? "",
       // A render that knows no harness gets the generic launch text; the
       // steered hierarchy supplies `steer` for its own block and definition.
       subagents: "none",

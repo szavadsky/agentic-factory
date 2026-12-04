@@ -212,6 +212,39 @@ describe("architect and subarchitect shared body", () => {
   });
 });
 
+describe("domain-neutral base prompt", () => {
+  it("flags a software term outside the software fragment", () => {
+    const found = problems({
+      architect:
+        "{% include 'architect-bounds' %}{% include 'architect-body' %}",
+      subarchitect:
+        "{% include 'architect-bounds' %}{% include 'architect-body' %}",
+      "architect-bounds": "## Bounds\n",
+      "architect-body": "## Turn order\n- Check test runtimes in the pack.\n",
+    });
+    expect(found).toContain(
+      'prompt structure: architect carries software term "test runtime" in architect-body.md, outside the software fragment',
+    );
+    expect(found).toContain(
+      'prompt structure: subarchitect carries software term "test runtime" in architect-body.md, outside the software fragment',
+    );
+  });
+
+  it("allows software terms inside the software fragment", () => {
+    const found = problems({
+      architect:
+        "{% include 'architect-bounds' %}{% include 'architect-body' %}",
+      subarchitect:
+        "{% include 'architect-bounds' %}{% include 'architect-body' %}",
+      "architect-bounds": "## Bounds\n",
+      "architect-body":
+        "## Turn order\n{% if project_type == 'software' %}{% include 'architect-software' %}{% endif %}\n",
+      "architect-software": "## Software\n- Clean code and CI/CD.\n",
+    });
+    expect(found).toEqual([]);
+  });
+});
+
 describe("self-improve shared fragments", () => {
   const TURN_OK = "## Rules\n\n- Fine.\n\n## This turn\n\n- plan: `{{a}}`\n";
   const BIG = {

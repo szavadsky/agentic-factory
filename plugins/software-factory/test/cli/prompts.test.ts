@@ -199,6 +199,24 @@ describe("architect prompt ownership of design", () => {
     );
   });
 
+  it("carries the five software responsibilities under the shipped config", async () => {
+    const result = await runPrompts(["--dry-run", "--repo", root]);
+
+    expect(result.code, result.err).toBe(0);
+    const architect = render(result.out, "architect");
+    expect(architect).toContain("## Software responsibilities");
+    expect(architect).toContain("Clean code");
+    expect(architect).toContain("clean-code breach");
+    expect(architect).toContain("Smallest correct change at the task's seam");
+    expect(architect).toContain("Compact code");
+    expect(architect).toContain("reuse opportunities");
+    expect(architect).toContain("test runtimes");
+    expect(architect).toContain("meaningful testing of observable behavior");
+    expect(architect).toContain("Stack");
+    expect(architect).toContain("Fast CI/CD");
+    expect(architect).toContain("scope of checks");
+  });
+
   it("makes the design part in scope for plan review findings", async () => {
     const result = await runPrompts(["--dry-run", "--repo", root]);
 

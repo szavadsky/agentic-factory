@@ -79,6 +79,8 @@ export const PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
       task_types:
         "configured task types, one block per group in config order (the group's when-to-issue line, then its types with their flow, kind, output schema, nogit/promote flags and use-when); renderer default",
       tiers: "run-config alias names; renderer default",
+      project_type:
+        "the configured project type: 'software' renders the software fragment, empty renders the domain-neutral base; renderer default",
       depth:
         "`2` renders the architect register; `1` (renderer default) leaves it out",
       saga_reminder:
@@ -153,6 +155,8 @@ export const PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
       task_types:
         "configured task types, one block per group in config order (the group's when-to-issue line, then its types with their flow, kind, output schema, nogit/promote flags and use-when); renderer default",
       tiers: "run-config alias names; renderer default",
+      project_type:
+        "the configured project type: 'software' renders the software fragment, empty renders the domain-neutral base; renderer default",
     },
   },
   ...FRONT_PROMPT_VARIABLES,
@@ -337,6 +341,8 @@ export const PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
         "configured task types, one block per group in config order (the group's when-to-issue line, then its types with their flow, kind, output schema, nogit/promote flags and use-when), read by the included plan standard; renderer default",
       tiers:
         "run-config alias names, read by the included architect scope; renderer default",
+      project_type:
+        "the configured project type: 'software' renders the software fragment, empty renders the domain-neutral base; renderer default",
     },
   },
   CODEREVIEW_PAGE,

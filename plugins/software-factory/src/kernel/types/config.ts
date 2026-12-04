@@ -216,6 +216,8 @@ export interface ProcessConfig {
   /** Wasted turns of one cause across iterations at or above which the pack proposes a spike; defaults to 2. */
   wasteSpikeThreshold?: number;
   calibration?: string;
+  /** Project-type prompt fragment selector (e.g. `software`), rendered into the architect body; absent renders the domain-neutral base. */
+  projectType?: string;
   /** Process-layer prompt overlay dir; relative paths resolve from the repo root. */
   promptsDir?: string;
   presets?: Record<string, { calibration?: string }>;

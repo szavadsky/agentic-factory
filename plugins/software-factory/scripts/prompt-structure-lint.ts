@@ -1,8 +1,8 @@
 /**
  * Prompt structure lint: role heading order, one definition per rule, role
- * size ceilings, the architect/subarchitect shared body and the self-improve
- * shared fragments. It reads the template sources, so it holds without a
- * rendered prompt.
+ * size ceilings, the architect/subarchitect shared body, the domain-neutral
+ * base prompt and the self-improve shared fragments. It reads the template
+ * sources, so it holds without a rendered prompt.
  */
 
 import type { PromptFragment, PromptInventory } from "./prompt-inventory.js";
@@ -33,7 +33,7 @@ const CLAUSE_BOUNDARY = /[;:—–()]| - /;
  */
 export const ROLE_BYTE_BUDGETS: Readonly<Record<string, number>> = {
   adjudicator: 9999,
-  architect: 14449,
+  architect: 16280,
   "architect-review-return": 5300,
   "browser-qa": 10884,
   codereview: 4300,
@@ -48,12 +48,12 @@ export const ROLE_BYTE_BUDGETS: Readonly<Record<string, number>> = {
   "plan-checker": 7152,
   pm: 15770,
   qa: 10318,
-  "review-architect": 14079,
+  "review-architect": 15910,
   reviewer: 11664,
   scout: 4000,
   steward: 4956,
   tester: 4000,
-  subarchitect: 13671,
+  subarchitect: 15502,
   "subarchitect-host": 2000,
   "assess-run": 3987,
   "codebase-review": 3433,
@@ -285,6 +285,55 @@ function architectProblems(
   return problems;
 }
 
+/**
+ * Software terms that may only appear in the software project-type fragment:
+ * a render with no project type is domain-neutral, so the architect family's
+ * reachable fragments carry none of them outside `architect-software`.
+ */
+const SOFTWARE_TERMS = [
+  "clean-code",
+  "clean code",
+  "test runtime",
+  "test time",
+  "compact",
+  "reuse opportunities",
+  "stack",
+  "CI/CD",
+  "scope of checks",
+] as const;
+const ARCHITECT_FAMILY = [
+  "architect",
+  "subarchitect",
+  "review-architect",
+] as const;
+const SOFTWARE_FRAGMENT = "architect-software";
+
+function domainNeutralProblems(byName: Map<string, PromptFragment>): string[] {
+  const software = byName.get(SOFTWARE_FRAGMENT);
+  const softwareOnly = new Set(
+    software === undefined
+      ? []
+      : reachable(software, byName).map((f) => f.name),
+  );
+  const problems: string[] = [];
+  for (const role of ARCHITECT_FAMILY) {
+    const root = byName.get(role);
+    if (root === undefined) continue;
+    for (const fragment of reachable(root, byName)) {
+      if (softwareOnly.has(fragment.name)) continue;
+      const text = fragment.text.toLowerCase();
+      for (const term of SOFTWARE_TERMS) {
+        if (text.includes(term)) {
+          problems.push(
+            `${role} carries software term "${term}" in ${fragment.file}, outside the software fragment`,
+          );
+        }
+      }
+    }
+  }
+  return problems;
+}
+
 /** The `## Rules` section of a self-improve role, without its heading. */
 function rulesSection(text: string): string {
   const lines = text.split("\n");
@@ -406,6 +455,7 @@ export function structureProblems(
   problems.push(
     ...singleDefinitionProblems(inventory),
     ...architectProblems(byName, inventory),
+    ...domainNeutralProblems(byName),
     ...selfImproveProblems(byName),
   );
   return problems.map((problem) => `prompt structure: ${problem}`);
