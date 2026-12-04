@@ -397,11 +397,20 @@ export interface ConfigFiles {
   run: string;
 }
 
+/** Per-layer content hashes, snapshot at load for per-turn reload. */
+export interface ConfigHashes {
+  repo: string;
+  process: string;
+  run: string;
+}
+
 export interface ConfigBundle {
   repo: RepoConfig;
   process: ProcessConfig;
   run: RunConfig;
   files?: ConfigFiles;
+  /** Snapshot of per-layer content hashes at load, for per-turn reload. */
+  hashes?: ConfigHashes;
 }
 
 /**

@@ -1,6 +1,7 @@
 import type { Release } from "../core/semaphores-types.js";
 import { preexistingRed, recordedBaseGates } from "./baseline.js";
 import { makeCause } from "./cause.js";
+import { maybeReloadConfigs } from "./config-reload.js";
 import {
   admittedTarget,
   deciderSession,
@@ -270,6 +271,11 @@ async function chooseSession(
 
 /** One agent step: prepare, turn, settle, then the record's step contract. */
 export async function runStep(deps: StepDeps): Promise<TaskActionResult> {
+  await maybeReloadConfigs(deps.runtime, {
+    iteration: deps.iteration,
+    slug: deps.task.slug,
+    round: deps.state.round,
+  });
   const opened = await openStep(deps);
   if (!("ensured" in opened)) return opened;
   const run = opened;

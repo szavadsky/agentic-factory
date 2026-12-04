@@ -136,6 +136,7 @@ export type {
   ArtifactLocation,
   ConfigBundle,
   ConfigFiles,
+  ConfigHashes,
   ContainmentConfig,
   DeadAuthLegs,
   FallbackModelConfig,
