@@ -169,7 +169,7 @@ async function returnsReplyOnlyFixReviewConsumesPart2(
   expect(reviews).toHaveLength(3);
   expect(reviews[1]!.prompt).toContain("round: `2` of `3`");
   expect(reviews[1]!.prompt).toContain(
-    "- `changes`: actionable findings for the next round.",
+    "- `changes`: ask for improvement; every fixable defect goes here (failing checks, security defects, broken interfaces).",
   );
   expect(reviews[2]!.prompt).toContain("round: `3` of `3`");
   expect(reviews[2]!.prompt).toContain("This is the last call");
@@ -342,17 +342,17 @@ async function rendersLastCallPromptThirdReviewPart2(
 ) {
   const { reviews, runtime } = scope;
   expect(reviews[0]!.prompt).toContain(
-    "- `changes`: actionable findings for the next round.",
+    "- `changes`: ask for improvement; every fixable defect goes here (failing checks, security defects, broken interfaces).",
   );
   expect(reviews[0]!.prompt).toContain("round: `1` of `3`");
   expect(reviews[1]!.prompt).toContain("round: `2` of `3`");
   expect(reviews[1]!.prompt).toContain(
-    "- `changes`: actionable findings for the next round.",
+    "- `changes`: ask for improvement; every fixable defect goes here (failing checks, security defects, broken interfaces).",
   );
   expect(reviews[2]!.prompt).toContain("round: `3` of `3`");
   expect(reviews[2]!.prompt).toContain("This is the last call");
   expect(reviews[2]!.prompt).not.toContain(
-    "- `changes`: actionable findings for the next round.",
+    "- `changes`: ask for improvement; every fixable defect goes here (failing checks, security defects, broken interfaces).",
   );
   expect(reviews[3]!.prompt).toContain(
     '- verdict "changes" is not available on the last review call: approve with concerns, or reject',
