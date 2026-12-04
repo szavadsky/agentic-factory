@@ -21,15 +21,17 @@ import { readSkips, skippedTestFiles } from "../../src/kernel/cicd-skip.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { scriptMeta } from "../../src/kernel/record.js";
+import { isValidTaskSlug } from "../../src/kernel/tasks.js";
 import type { OpenDevCicdConcern } from "../../src/kernel/types.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { handleStandardTaskStep } from "./dev-cicd-dispatch-helpers.js";
-import { cause, parked } from "./helpers.js";
+import { cause, parked, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
   outcome,
   setupFlowRepo,
+  writeTask,
 } from "./s2-helpers.js";
 
 const TEST_FILE = "test/kernel/widget.test.ts";
@@ -316,5 +318,101 @@ describe("CI/CD failed repair routes orphaned skips to the architect", () => {
     expect(handed[0]?.tests).toEqual([TEST_FILE]);
     expect(handed[0]?.cause).toBe(CAUSE);
     expect(skippedTestFiles(skipEnv)).toContain(TEST_FILE);
+  });
+});
+
+describe("CI/CD plan-owned skips ignore a task slugged cicd-architect", () => {
+  const reposToClean: ReturnType<typeof setupFlowRepo>["repo"][] = [];
+
+  afterEach(() => {
+    while (reposToClean.length > 0) cleanupFlowRepo(reposToClean.pop()!);
+  });
+
+  it("neither blocks re-own nor clears plan-owned skips", async () => {
+    const flowRepo = setupFlowRepo({
+      semaphores: [{ name: "overall", max: 2 }],
+      limits: { overallSemaphore: "overall" },
+    });
+    reposToClean.push(flowRepo.repo);
+    const { repo, goal } = flowRepo;
+    const harness = new FakeHarness({ id: "fake" });
+    const runtime = await makeRuntime(repo, goal, { fake: harness });
+
+    expect(isValidTaskSlug("cicd-architect")).toBe(true);
+    expect(isValidTaskSlug(CICD_ARCHITECT_OWNER)).toBe(false);
+
+    const first = await skipAndOpenRepair(
+      runtime,
+      concern(41),
+      [TEST_FILE],
+      CAUSE,
+    );
+    await parked(runtime, first, "gates: still red");
+    const parkedState = derive(
+      await runtime.store.listTasks(),
+      await runtime.store.listRecords(),
+      runtime.configs.process.flows,
+    );
+    const moved = await handOrphanedSkipsToArchitect(
+      runtime.store,
+      parkedState,
+    );
+    expect(moved).toHaveLength(1);
+    expect(moved[0]?.repairSlug).toBe(CICD_ARCHITECT_OWNER);
+
+    await writeTask(runtime, task("cicd-architect"));
+    const shadowed = derive(
+      await runtime.store.listTasks(),
+      await runtime.store.listRecords(),
+      runtime.configs.process.flows,
+    );
+    expect(shadowed.tasks["cicd-architect"]?.status).toBe("ready");
+
+    const second = await skipAndOpenRepair(
+      runtime,
+      concern(42),
+      [TEST_FILE],
+      "same test flakes again",
+    );
+    expect(second).not.toBe(first);
+    expect(readSkips(runtime.store.goalDir)).toEqual([
+      {
+        tests: [TEST_FILE],
+        cause: "same test flakes again",
+        concernSeq: 42,
+        repairSlug: second,
+      },
+    ]);
+
+    await parked(runtime, second, "gates: still red");
+    const reparked = derive(
+      await runtime.store.listTasks(),
+      await runtime.store.listRecords(),
+      runtime.configs.process.flows,
+    );
+    const rehanded = await handOrphanedSkipsToArchitect(
+      runtime.store,
+      reparked,
+    );
+    expect(rehanded).toHaveLength(1);
+    expect(rehanded[0]?.repairSlug).toBe(CICD_ARCHITECT_OWNER);
+
+    await runtime.store.appendRecord(
+      scriptMeta(1, "merge", { slug: "cicd-architect" }),
+      { ok: true },
+    );
+    const mergedShadow = derive(
+      await runtime.store.listTasks(),
+      await runtime.store.listRecords(),
+      runtime.configs.process.flows,
+    );
+    expect(mergedShadow.tasks["cicd-architect"]?.status).toBe("merged");
+    await settleCicdSkips(runtime, mergedShadow);
+
+    const kept = readSkips(runtime.store.goalDir);
+    expect(kept).toHaveLength(1);
+    expect(kept[0]?.repairSlug).toBe(CICD_ARCHITECT_OWNER);
+    expect(kept[0]?.tests).toEqual([TEST_FILE]);
+    expect(kept[0]?.cause).toBe("same test flakes again");
   });
 });
