@@ -1,7 +1,5 @@
 /**
- * Deterministic AST check rejecting test files that read shipped config or
- * prompt content (`config/`, `prompts/`, `.factory/repo.yaml`) to assert on it,
- * including loader calls fed the package's shipped root.
+ * Deterministic AST check rejecting test files that read shipped content (`config/`, `prompts/`, `skills/`, `.github/`, `.factory/repo.yaml`) to assert on it, including loader calls fed the package's shipped root.
  * A test builds its own fixture instead.
  */
 
@@ -17,14 +15,16 @@ const SHIPPED_ROOT_NAME =
 const IMPORT_META_ROOT = /^import\.meta\.(dir|dirname|url)$/;
 
 const SHIPPED_PATH =
-  /(^|\/)(config|prompts)(\/|$)|(^|\/)\.factory\/repo\.yaml$/;
+  /(^|\/)(config|prompts|skills)(\/|$)|(^|\/)\.factory\/repo\.yaml$|(^|\/)\.github(\/|$)/;
 
 /** A root-relative specifier that names shipped content. */
-const SHIPPED_IMPORT = /^(config|prompts)\/|^\.factory\/repo\.yaml$/;
+const SHIPPED_IMPORT = /^(config|prompts|skills)(\/|$)|^\.factory\/repo\.yaml$/;
 
 /** Entry points that read the shipped config and prompts when handed the shipped root. */
 const SHIPPED_LOADERS = new Set([
   "loadConfigs",
+  "loadProcessConfig",
+  "loadRunConfig",
   "loadPrompts",
   "dryRunPrompts",
 ]);
@@ -79,6 +79,25 @@ function fixtureRootNames(parsed: ParsedSource): Set<string> {
   return names;
 }
 
+/** True when the identifier reads a binding: member and key names never re-anchor (`repo.dir` must not anchor `dir`). */
+function isBindingRead(parsed: ParsedSource, node: Node): boolean {
+  const parent = parsed.parent.get(node);
+  if (parent === undefined) return true;
+  const bag = parent as unknown as Record<string, unknown>;
+  if (bag.computed === true) return true;
+  if (parent.type === "MemberExpression" && bag.property === node) return false;
+  if (
+    (parent.type === "Property" ||
+      parent.type === "PropertyDefinition" ||
+      parent.type === "MethodDefinition") &&
+    bag.key === node &&
+    bag.value !== node
+  ) {
+    return false;
+  }
+  return true;
+}
+
 /** `path.join(import.meta.dir, …literals)` resolves from the test file, so its own `fixtures/prompts/…` is not shipped. */
 function metaRootedPath(
   parsed: ParsedSource,
@@ -106,6 +125,7 @@ function shippedReads(root: string, file: string): number[] {
         node.start >= outer.start &&
         node.end <= outer.end &&
         ((node.type === "Identifier" &&
+          isBindingRead(parsed, node) &&
           (SHIPPED_ROOT_NAME.test(node.name) || anchorNames.has(node.name))) ||
           (node.type === "MemberExpression" &&
             IMPORT_META_ROOT.test(textOf(parsed, node)))),
@@ -121,10 +141,39 @@ function shippedReads(root: string, file: string): number[] {
     }
   }
   const fixtureRoots = fixtureRootNames(parsed);
-  const isShippedRoot = (arg: Node): boolean =>
-    arg.type === "Identifier" &&
-    SHIPPED_ROOT_NAME.test(arg.name) &&
-    !fixtureRoots.has(arg.name);
+  const isShippedRoot = (arg: Node): boolean => {
+    if (arg.type === "Identifier") {
+      return (
+        (SHIPPED_ROOT_NAME.test(arg.name) || anchorNames.has(arg.name)) &&
+        !fixtureRoots.has(arg.name)
+      );
+    }
+    if (arg.type === "CallExpression") {
+      const callee = textOf(parsed, arg.callee);
+      if (callee === "treeFile") {
+        return !FIXTURE_PATH.test(joinedLiteral(arg.arguments));
+      }
+      if (PATH_BUILDERS.has(callee)) {
+        const shippedAnchored = parsed.nodes.some(
+          (node) =>
+            node.start >= arg.start &&
+            node.end <= arg.end &&
+            ((node.type === "Identifier" &&
+              isBindingRead(parsed, node) &&
+              ((SHIPPED_ROOT_NAME.test(node.name) &&
+                !fixtureRoots.has(node.name)) ||
+                (anchorNames.has(node.name) &&
+                  !fixtureRoots.has(node.name)))) ||
+              (node.type === "MemberExpression" &&
+                IMPORT_META_ROOT.test(textOf(parsed, node)))),
+        );
+        return (
+          shippedAnchored && !FIXTURE_PATH.test(joinedLiteral(arg.arguments))
+        );
+      }
+    }
+    return false;
+  };
   const namesShippedTree = (absolute: string): boolean =>
     SHIPPED_IMPORT.test(
       path.relative(root, absolute).split(path.sep).join("/"),

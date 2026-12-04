@@ -15,7 +15,6 @@ import { loadRunConfig } from "../../src/kernel/config.js";
 import { compactSession } from "../../src/kernel/flow-context.js";
 import { sessionCacheHot } from "../../src/kernel/sessions.js";
 import type { HarnessConfig, KernelRuntime } from "../../src/kernel/types.js";
-import { treeFile } from "../helpers/run-configs.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createAcpxStub } from "./acpx-stub.js";
 
@@ -431,45 +430,6 @@ describe("harness compaction policy", () => {
 
 describe("run config compaction command", () => {
   compactionCommandTests();
-});
-
-describe("shipped compaction config", () => {
-  const dir = treeFile("bootstrap/run");
-  if (dir === undefined) throw new Error("bootstrap/run not found");
-  const configs = fs
-    .readdirSync(dir)
-    .filter((name) => name.endsWith(".yaml"))
-    .map((name) => ({
-      name,
-      run: loadRunConfig(path.join(dir, name)),
-    }));
-
-  it("declares compaction on every shipped harness entry", () => {
-    for (const { name, run } of configs) {
-      for (const [id, entry] of Object.entries(run.harnesses ?? {})) {
-        expect(
-          entry.compaction,
-          `${name}: harnesses.${id} has no compaction block`,
-        ).toBeDefined();
-      }
-    }
-  });
-
-  it("records why an adapter-less harness does not compact", () => {
-    const agentless = configs.flatMap(({ name, run }) =>
-      Object.entries(run.harnesses ?? {})
-        .filter(([, entry]) => entry.compaction?.enabled === false)
-        .map(([id, entry]) => ({ name: `${name}: ${id}`, entry })),
-    );
-    expect(agentless.length).toBeGreaterThan(0);
-    for (const { name, entry } of agentless) {
-      expect(entry.compaction!.enabled).toBe(false);
-      expect(typeof entry.compaction!.reason).toBe("string");
-      expect(entry.compaction!.reason!.trim()).not.toBe("");
-      // The adapter must not claim a command the harness does not have.
-      expect(entry.acpx?.compact).not.toBe(true);
-    }
-  });
 });
 
 describe("acpx session cache TTL", () => {

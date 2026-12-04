@@ -130,47 +130,6 @@ function installTest(): void {
   });
 }
 
-const OPERATOR_SURFACES: ReadonlyArray<{ label: string; pattern: RegExp }> = [
-  { label: "role", pattern: /role/i },
-  { label: "install", pattern: /install/i },
-  { label: "stages", pattern: /stages/i },
-  { label: "iteration", pattern: /iteration/i },
-  { label: "triage", pattern: /triage/i },
-  { label: "steers", pattern: /steers/i },
-  { label: "recovery", pattern: /recovery/i },
-  { label: "launches", pattern: /launches/i },
-  { label: "pitfalls", pattern: /pitfalls/i },
-];
-
-/** Every one of the campaign's operator surfaces has a section of its own. */
-function surfaceTest(): void {
-  it("carries every operator surface of the campaign in the skill", () => {
-    const skill = skillText();
-    const sections = skill
-      .split("\n")
-      .filter((line) => line.startsWith("## "))
-      .map((line) => line.slice(3).trim());
-    expect(sections.length).toBeGreaterThan(0);
-    for (const surface of OPERATOR_SURFACES) {
-      expect(
-        sections.some((section) => surface.pattern.test(section)),
-        `${surface.label} has no section`,
-      ).toBe(true);
-    }
-    // The skill names the files it ships, so a reader can wire them in.
-    for (const file of [
-      "config/process.yaml",
-      "prompts/assess-run.md",
-      "prompts/status-review.md",
-      "prompts/codebase-review.md",
-    ]) {
-      expect(skill).toContain(file);
-      expect(fs.existsSync(path.join(PLUGIN_DIR, file))).toBe(true);
-    }
-    expect(skill).toContain("assess-run");
-  });
-}
-
 /** The overlay is valid, every step's prompt resolves, and the reasons differ. */
 function overlayTest(): void {
   it("ships a process overlay whose flows validate and resolve", () => {
@@ -322,7 +281,6 @@ async function runsRotatingFlows(): Promise<void> {
 
 describe("self-improve plugin", () => {
   installTest();
-  surfaceTest();
 });
 
 describe("self-improve flows", () => {

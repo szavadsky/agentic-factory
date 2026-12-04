@@ -155,6 +155,8 @@ const configs = loadConfigs(packageRoot);
 
   it.each([
     ["loadConfigs", "const configs = loadConfigs(packageRoot);\n"],
+    ["loadProcessConfig", "const p = loadProcessConfig(packageRoot);\n"],
+    ["loadRunConfig", "const r = loadRunConfig(packageRoot);\n"],
     [
       "loadPrompts",
       'const configs = loadConfigs(makeTmp("x"));\nconst lib = loadPrompts(configs.process, packageRoot);\n',
@@ -170,11 +172,84 @@ const configs = loadConfigs(packageRoot);
     expect(problems[0]).toContain("test/a.test.ts:");
   });
 
+  it("flags a direct prompts/ directory read", () => {
+    writeTmpFile(
+      root,
+      "test/a.test.ts",
+      'const PROMPTS_DIR = path.join(import.meta.dir, "..", "prompts");\n',
+    );
+    expect(testPolicyProblems(root)[0]).toContain("test/a.test.ts:1");
+  });
+
+  it("flags direct skills/ file and directory reads", () => {
+    writeTmpFile(
+      root,
+      "test/a.test.ts",
+      'const f = path.resolve(import.meta.dir, "../skills/run-factory/optimization.md");\n',
+    );
+    writeTmpFile(
+      root,
+      "test/b.test.ts",
+      'const d = path.resolve(import.meta.dir, "../skills/run-factory");\n',
+    );
+    const problems = testPolicyProblems(root);
+    expect(problems).toHaveLength(2);
+  });
+
+  it("flags a treeFile read of the shipped workflow", () => {
+    writeTmpFile(
+      root,
+      "test/a.test.ts",
+      'const f = treeFile(".github/workflows/ci.yml");\n',
+    );
+    expect(testPolicyProblems(root)[0]).toContain("test/a.test.ts:1");
+  });
+
+  it("flags loaders on derived shipped paths", () => {
+    writeTmpFile(
+      root,
+      "test/a.test.ts",
+      'const configs = loadConfigs(path.join(PACKAGE_ROOT, "x"));\n',
+    );
+    writeTmpFile(
+      root,
+      "test/b.test.ts",
+      'const run = loadRunConfig(treeFile("bootstrap/run/a.yaml"));\n',
+    );
+    writeTmpFile(
+      root,
+      "test/c.test.ts",
+      `const ROOT = path.resolve(import.meta.dir, "../..");
+loadConfigs(ROOT);
+`,
+    );
+    const problems = testPolicyProblems(root);
+    expect(problems).toHaveLength(3);
+  });
+
   it("does not flag an import of source code under a config directory", () => {
     writeTmpFile(
       root,
       "test/a.test.ts",
       'import { loadConfigs } from "../src/kernel/config/load.js";\nexport { loadConfigs };\n',
+    );
+    expect(testPolicyProblems(root)).toEqual([]);
+  });
+
+  it("does not anchor member properties or object keys sharing an anchor name", () => {
+    writeTmpFile(
+      root,
+      "test/a.test.ts",
+      'const dir = treeFile("plugins/x");\n' +
+        "const process = loadProcessConfig(repo.dir);\n" +
+        "loadPrompts(process, repo.dir);\n",
+    );
+    writeTmpFile(
+      root,
+      "test/b.test.ts",
+      'const dir = treeFile("plugins/x");\n' +
+        'const options = { dir: "x" };\n' +
+        "loadPrompts(options, tmp);\n",
     );
     expect(testPolicyProblems(root)).toEqual([]);
   });

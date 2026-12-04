@@ -280,33 +280,24 @@ describe("factory prompts custom templates", () => {
   });
 });
 
-const CONFIG_GUIDE = path.resolve(
-  import.meta.dir,
-  "../../skills/run-factory/config.md",
-);
-
-/** The config guide's runnable commands, one argv per line, `$REPO` resolved. */
+/** The documented prompts commands, hardcoded: stdout render and `--out` render. */
 function configGuideArgv(repo: string): string[][] {
-  const guide = fs.readFileSync(CONFIG_GUIDE, "utf8");
-  const block = guide.match(
-    /```bash run-factory-config-guide\n([\s\S]*?)\n```/,
-  );
-  if (!block) {
-    throw new Error("config.md has no run-factory-config-guide block");
-  }
-  return block[1]!
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => line.match(/"(?:[^"\\]|\\.)*"|\S+/g) ?? [])
-    .map((tokens) =>
-      tokens
-        .map((token) => (token.startsWith('"') ? token.slice(1, -1) : token))
-        .map((token) => token.replaceAll("$REPO", repo)),
-    );
+  return [
+    ["bun", "bin/factory.ts", "prompts", "--dry-run", "--repo", repo],
+    [
+      "bun",
+      "bin/factory.ts",
+      "prompts",
+      "--dry-run",
+      "--repo",
+      repo,
+      "--out",
+      `${repo}/.factory/prompt-renders`,
+    ],
+  ];
 }
 
-/** Runs every command the config guide documents, as written. */
+/** Runs the documented prompts commands. */
 async function runConfigGuide(repo: string): Promise<string[]> {
   const renders: string[] = [];
   for (const argv of configGuideArgv(repo)) {

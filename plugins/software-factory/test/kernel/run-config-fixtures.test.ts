@@ -8,13 +8,11 @@ import { FakeHarness } from "../../src/harness/fake/index.js";
 import type { Harness } from "../../src/harness/types.js";
 import {
   loadConfigs,
-  loadProcessConfig,
   loadRunConfig,
   resolveGoalPaths,
 } from "../../src/kernel/config.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
 import { matchPrice, type PriceTable } from "../../src/kernel/pricing.js";
-import { requiredAliases } from "../../src/kernel/preflight/checks.js";
 import { type PreflightInput, preflight } from "../../src/kernel/preflight.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
@@ -23,31 +21,24 @@ import { createAcpxStub, type AcpxStub } from "../harness/acpx-stub.js";
 import { preflightRefusal } from "./preflight-helpers.js";
 
 const FIXTURE_DIR = path.resolve(import.meta.dir, "../fixtures/run-configs");
-const PACKAGE_ROOT = path.resolve(import.meta.dir, "../..");
 const REPO_YAML =
   "baseBranch: main\nartifactRoot: .factory/artifacts\nsetup: []\ngates: []\n";
-const CONFIG = path.resolve(
-  import.meta.dir,
-  "../../skills/run-factory/config.md",
-);
-const RUN_HEADING = "## Run layer";
-
-function sampleAfter(doc: string, heading: string): string {
-  const start = doc.indexOf(heading);
-  if (start < 0) throw new Error(`missing heading: ${heading}`);
-  const match = doc
-    .slice(start + heading.length)
-    .match(/```ya?ml[^\n]*\r?\n([\s\S]*?)\r?\n?```/);
-  const sample = match?.[1];
-  if (sample === undefined)
-    throw new Error(`missing fenced YAML after: ${heading}`);
-  return sample;
-}
-
-/** The roles the package process config names, so a fixture must carry them. */
+/** The roles every fixture must carry. */
 const REQUIRED_ROLES = [
-  ...requiredAliases(loadProcessConfig(PACKAGE_ROOT)).keys(),
-].sort();
+  "architect",
+  "digest",
+  "implementer",
+  "implementer-b",
+  "intent",
+  "pack-preparer",
+  "plan-checker",
+  "plan-reviewer",
+  "pm",
+  "qa",
+  "researcher",
+  "reviewer",
+  "steward",
+];
 
 /** Live values the acpx stub reports: the factory must accept them as given. */
 const STUB_MODELS = [
@@ -359,29 +350,6 @@ describe("fake run-config fallback planning", () => {
       ]);
     } finally {
       cleanup(f);
-    }
-  });
-});
-
-describe("run-layer sample in config.md", () => {
-  it("composes over its base and passes the strict run schema", () => {
-    const dir = makeTmp("factory-run-sample-");
-    try {
-      fs.writeFileSync(
-        path.join(dir, "base.yaml"),
-        "limits: { wallMinutes: 90 }\n",
-        "utf8",
-      );
-      fs.writeFileSync(
-        path.join(dir, "run.yaml"),
-        sampleAfter(fs.readFileSync(CONFIG, "utf8"), RUN_HEADING),
-        "utf8",
-      );
-      const run = loadRunConfig(path.join(dir, "run.yaml"));
-      expect(run.limits.wallMinutes).toBe(90);
-      expect(run.priceIds).not.toEqual({});
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
     }
   });
 });

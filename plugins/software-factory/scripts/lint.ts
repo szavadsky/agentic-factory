@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { bootstrapRunProblems } from "./bootstrap-run-lint.js";
+import { ciWorkflowProblems } from "./ci-workflow-lint.js";
 import { checkDocLinks } from "./doc-links.js";
 import { duplicateHelperProblems } from "./duplicate-helpers.js";
 import { interfaceLintProblems } from "./interface-lint.js";
@@ -35,6 +36,7 @@ export function lintGateProblems(root: string): string[] {
     ...pluginManifestProblems(root),
     ...shellLintProblems(treeRoot),
     ...bootstrapRunProblems(treeRoot),
+    ...ciWorkflowProblems(treeRoot),
     ...checkDocLinks(root),
     ...testPolicyProblems(root),
   ];

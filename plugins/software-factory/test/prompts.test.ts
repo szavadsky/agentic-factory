@@ -314,32 +314,6 @@ function promptsSchemaSkeletonsPart4() {
   });
 }
 
-function promptsSchemaSkeletonsPart5() {
-  it("pins the task-frontmatter skeleton wording", () => {
-    expect(taskFrontmatterVar()).toBe(
-      [
-        "```yaml",
-        "slug: namespaced kebab-case, matches the file name",
-        "title: one line",
-        "type: one of the configured task types; it supplies flow, kind and schema",
-        "deps: [a slug that must merge first]",
-        "relatedIntentSlugs: []  # the goal intent's [[Slug]]s this task serves, without brackets, copied from the plan bullet's reqs; empty for foundational or exploratory work",
-        "epic: the epic that owns this task; absent means goal-level work  # optional",
-        "tier: default, or a run-config alias  # optional",
-        "revision: one more than the parked revision when amending under its slug  # optional",
-        "base: the parked slug this continues  # optional",
-        "source: plan heading, front, steer, stall or plan-check turn",
-        "envNotes: [one environment fact, flake or workaround]  # optional; infra facts, known flakes and workarounds for this task's implementer turns",
-        "repairTurns: outcome-repair turns for this task's turns  # optional",
-        "turnMinutes: per-turn wall bound in minutes  # optional",
-        "advisory: this task's checks are advisory: recorded and shown, never blocking  # optional",
-        "fixes: [one concern id]  # optional; tester concern ids this task fixes; their hold skips it",
-        "```",
-      ].join("\n"),
-    );
-  });
-}
-
 function promptsSchemaSkeletonsPart6() {
   it("keeps the frontmatter schema in step with the task parser", () => {
     const text = [
@@ -383,10 +357,6 @@ function promptsSchemaSkeletonsPart6() {
       Object.keys(taskFrontmatterSchema.shape).sort(),
     );
     expect(() => taskFrontmatterSchema.parse(frontmatter)).not.toThrow();
-    expect(taskFrontmatterVar()).toContain(
-      "type: one of the configured task types",
-    );
-    expect(taskFrontmatterVar()).not.toContain("kind:");
   });
 }
 
@@ -485,6 +455,5 @@ describe("prompts: outcome examples", () => {
 describe("prompts: schema skeletons", () => {
   promptsSchemaSkeletonsPart3();
   promptsSchemaSkeletonsPart4();
-  promptsSchemaSkeletonsPart5();
   promptsSchemaSkeletonsPart6();
 });
