@@ -254,10 +254,10 @@ async function sweepBackendWorktrees(
 /**
  * Sweeps this goal's disposable worktrees wherever git has them registered, in
  * every repo of the project: task worktrees of merged, finished or cancelled
- * tasks and the manifest repo's scratch. Parked and
- * unmerged tasks keep theirs, as does a terminal task whose tree has
- * uncommitted work, and another goal's worktree is never ours to remove.
- * Returns the absolute paths removed.
+ * tasks, the manifest-only merge scratch, and (once the goal is not active)
+ * each repo's baseline and tester scratch. Parked and unmerged tasks keep
+ * theirs, as does a terminal task whose tree has uncommitted work, and another
+ * goal's worktree is never ours to remove. Returns the absolute paths removed.
  */
 export async function sweepWorktrees(runtime: SweepRuntime): Promise<string[]> {
   const state: SweepState = derive(
