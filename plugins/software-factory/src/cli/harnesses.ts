@@ -1,11 +1,7 @@
 import os from "node:os";
 import path from "node:path";
 import { runProcess } from "../core/proc.js";
-import {
-  ensureSandboxDirs,
-  type SandboxCommand,
-  turnSandbox,
-} from "../core/sandbox.js";
+import { hostOs, type SandboxCommand } from "../core/os/index.js";
 import {
   resolveAcpxCommand,
   resolveRawAgentBinary,
@@ -86,12 +82,14 @@ async function ompModels(
     cwd: process.cwd(),
     envAllowlist,
     sandbox: sandbox
-      ? turnSandbox(sandbox, {
+      ? hostOs().turnSandbox(sandbox, {
           cwd: process.cwd(),
           outcomeDir: "",
           sessionDir: "",
           records: { root: recordsRoot ?? "", grant: false },
-          extraRw: ensureSandboxDirs([path.join(os.homedir(), ".omp")]),
+          extraRw: hostOs().ensureSandboxDirs([
+            path.join(os.homedir(), ".omp"),
+          ]),
         })
       : undefined,
     timeoutSec: MODEL_TIMEOUT_SEC,

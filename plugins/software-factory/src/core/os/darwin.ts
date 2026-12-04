@@ -100,6 +100,13 @@ function darwinProcessTable(primitives: OsPrimitives): OsProcess[] {
   });
 }
 
+/** A configured sandbox must fail loudly, not run unconfined. */
+function sandboxNotImplemented(): never {
+  throw new Error(
+    "the macOS sandbox wrapper is not implemented (sandbox-os-seam-darwin); run without a configured sandbox",
+  );
+}
+
 /** The macOS driver over injected primitives. */
 export function darwinOs(primitives: OsPrimitives): Os {
   return {
@@ -117,6 +124,12 @@ export function darwinOs(primitives: OsPrimitives): Os {
     ...signalApi(primitives),
     ...priorityApi(primitives),
     ...pathApi(),
+    ensureSandboxDirs: sandboxNotImplemented,
+    turnSandbox: sandboxNotImplemented,
+    sandboxedSpec: (executable, args, sandbox) => {
+      if (!sandbox) return { executable, args: [...args] };
+      return sandboxNotImplemented();
+    },
     // macOS has shipped bash at this path since 10.0; the default zsh is not
     // a drop-in for gate commands written for bash.
     shell: (command) => ({ executable: "/bin/bash", args: ["-c", command] }),

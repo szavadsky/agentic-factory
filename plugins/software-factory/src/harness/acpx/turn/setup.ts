@@ -2,7 +2,7 @@
 
 import path from "node:path";
 import { runProcess } from "../../../core/proc.js";
-import type { SandboxCommand } from "../../../core/sandbox.js";
+import type { SandboxCommand } from "../../../core/os/index.js";
 import { exitWithDetails, lastNonBannerLine } from "../../details.js";
 import type { Stop, TurnRequest } from "../../types.js";
 import { classifyAcpxError, isNoSessionError } from "../classify.js";

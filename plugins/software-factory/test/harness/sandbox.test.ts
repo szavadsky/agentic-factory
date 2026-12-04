@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { createRealModelCatalog } from "../../src/cli/harnesses.js";
 import { type RunProcessOptions, runProcess } from "../../src/core/proc.js";
-import type { SandboxCommand } from "../../src/core/sandbox.js";
+import type { SandboxCommand } from "../../src/core/os/index.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
 import { OmpHarness } from "../../src/harness/omp/harness.js";
 import { OmpRpc } from "../../src/harness/omp/rpc.js";

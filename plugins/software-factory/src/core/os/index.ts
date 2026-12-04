@@ -1,5 +1,5 @@
 /**
- * The host driver. This is the only module that reads `process.platform`;
+ * The host driver and sandbox wrapper. This is the only module that reads `process.platform`;
  * every other module asks `hostOs()`.
  */
 
@@ -10,7 +10,7 @@ import { darwinOs } from "./darwin.js";
 import { linuxOs } from "./linux.js";
 import type { Os, OsPrimitives } from "./types.js";
 
-export type { Os, OsPrimitives } from "./types.js";
+export type { Os, OsPrimitives, SandboxCommand } from "./types.js";
 
 /** Node's fs, `kill(2)` and process spawning as the drivers' primitives. */
 const hostPrimitives: OsPrimitives = {

@@ -346,6 +346,50 @@ describe("host driver selection", () => {
   });
 });
 
+describe("sandbox wrapper seam", () => {
+  it("wraps a command on linux and leaves it unchanged without a sandbox", () => {
+    const linux = linuxOs(primitives());
+    expect(linux.sandboxedSpec("/bin/echo", ["hi"])).toEqual({
+      executable: "/bin/echo",
+      args: ["hi"],
+    });
+    expect(
+      linux.sandboxedSpec("/bin/echo", ["hi"], {
+        binary: "/usr/bin/bwrap",
+        args: ["--ro-bind", "/", "/"],
+      }),
+    ).toEqual({
+      executable: "/usr/bin/bwrap",
+      args: ["--ro-bind", "/", "/", "--", "/bin/echo", "hi"],
+    });
+  });
+
+  it("passes commands through on macOS and refuses a configured sandbox", () => {
+    const mac = darwinOs(primitives());
+    expect(mac.sandboxedSpec("echo", ["hi"])).toEqual({
+      executable: "echo",
+      args: ["hi"],
+    });
+    const base = { binary: "/usr/bin/sandbox-exec", args: [] };
+    const turn = {
+      cwd: "/tmp/wt",
+      outcomeDir: "",
+      sessionDir: "",
+      extraRw: [],
+      records: { root: "", grant: false },
+    };
+    expect(() => mac.sandboxedSpec("echo", ["hi"], base)).toThrow(
+      /macOS sandbox wrapper is not implemented/,
+    );
+    expect(() => mac.turnSandbox(base, turn)).toThrow(
+      /macOS sandbox wrapper is not implemented.*sandbox-os-seam-darwin/,
+    );
+    expect(() => mac.ensureSandboxDirs(["/tmp/state"])).toThrow(
+      /macOS sandbox wrapper is not implemented/,
+    );
+  });
+});
+
 const PACKAGE_ROOT = path.join(import.meta.dir, "../..");
 const OS_DIR = path.join(PACKAGE_ROOT, "src", "core", "os");
 
@@ -357,6 +401,13 @@ const FORBIDDEN: { pattern: RegExp; call: string }[] = [
   { pattern: /\bsetPriority\(/, call: "setpriority(2)" },
   { pattern: /["'`]nice["'`]|\bnice\s+-n\b/, call: "nice(1)" },
   { pattern: /["']bash["'][^\n]{0,40}["']-c["']/, call: "a shell" },
+  { pattern: /\bbwrap\b/, call: "bwrap" },
+  {
+    pattern:
+      /--(?:ro-)?bind\b|--tmpfs\b|--remount-ro\b|--unshare\b|--die-with-parent\b/,
+    call: "a sandbox profile",
+  },
+  { pattern: /["'`]sandbox-exec["'`]/, call: "sandbox-exec" },
 ];
 
 function sourceFiles(dir: string): string[] {
@@ -370,7 +421,7 @@ function sourceFiles(dir: string): string[] {
 }
 
 describe("OS interface boundary", () => {
-  it("keeps platform calls inside src/core/os", () => {
+  it("keeps platform and sandbox calls inside src/core/os", () => {
     const offenders: string[] = [];
     for (const file of sourceFiles(path.join(PACKAGE_ROOT, "src"))) {
       if (file.startsWith(`${OS_DIR}${path.sep}`)) continue;

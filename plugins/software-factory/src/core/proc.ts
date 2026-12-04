@@ -2,14 +2,9 @@ import { spawn } from "node:child_process";
 import type { Writable } from "node:stream";
 import { createActiveTimer, detectSuspend, getClock } from "./clock.js";
 import { childEnv } from "./env.js";
-import { hostOs } from "./os/index.js";
-import { sandboxedSpec } from "./sandbox.js";
+import { hostOs, type SandboxCommand } from "./os/index.js";
 import { registerChildGroup, unregisterChildGroup } from "./shutdown.js";
-import type {
-  ProcessResult,
-  RunProcessOptions,
-  SandboxCommand,
-} from "./types.js";
+import type { ProcessResult, RunProcessOptions } from "./types.js";
 
 export type { ProcessResult, RunProcessOptions } from "./types.js";
 
@@ -110,11 +105,11 @@ function commandSpec(
 ): { executable: string; args: string[] } | { error: string } {
   if (typeof cmd === "string") {
     const shell = hostOs().shell(cmd);
-    return sandboxedSpec(shell.executable, shell.args, sandbox);
+    return hostOs().sandboxedSpec(shell.executable, shell.args, sandbox);
   }
   const [executable, ...args] = cmd;
   if (executable === undefined) return { error: "Empty command array" };
-  return sandboxedSpec(executable, args, sandbox);
+  return hostOs().sandboxedSpec(executable, args, sandbox);
 }
 
 /** The child environment: TMPDIR overrides plus the run config's allowlist. */

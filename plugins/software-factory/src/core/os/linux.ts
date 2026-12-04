@@ -1,5 +1,9 @@
-/** The Linux driver: the process table is the `/proc` filesystem. */
+/** The Linux driver: the process table is `/proc`; the sandbox wrapper is bwrap. */
 
+import fs from "node:fs";
+import nodeOs from "node:os";
+import path from "node:path";
+import { expandHome } from "../env.js";
 import { SEAM_ENV } from "../seam-marker.js";
 import { pathApi, priorityApi, signalApi } from "./shared.js";
 import type { Os, OsPrimitives, OsProcess } from "./types.js";
@@ -82,6 +86,86 @@ function linuxProcessTable(primitives: OsPrimitives): OsProcess[] {
   return processes;
 }
 
+/** Resolves host/home-relative paths and drops empty or duplicate entries. */
+function normalizedDirs(dirs: readonly string[]): string[] {
+  const unique = new Set<string>();
+  for (const dir of dirs) {
+    const trimmed = dir.trim();
+    if (!trimmed) continue;
+    unique.add(path.resolve(expandHome(trimmed)));
+  }
+  return [...unique];
+}
+
+/** The bwrap wrapper: harness state dirs, a per-turn profile and a spawn spec. */
+function sandboxApi(): Pick<
+  Os,
+  "ensureSandboxDirs" | "turnSandbox" | "sandboxedSpec"
+> {
+  return {
+    ensureSandboxDirs: (dirs) => {
+      const resolved = normalizedDirs(dirs);
+      for (const dir of resolved) {
+        fs.mkdirSync(dir, { recursive: true });
+      }
+      return resolved;
+    },
+    turnSandbox: (base, turn) => {
+      const rwDirs = normalizedDirs([
+        turn.cwd,
+        turn.outcomeDir,
+        turn.sessionDir,
+        nodeOs.tmpdir(),
+        ...turn.extraRw,
+      ]);
+      const recordsRoot = turn.records.root.trim()
+        ? path.resolve(expandHome(turn.records.root))
+        : "";
+      // bwrap creates neither a tmpfs nor a bind destination whose path is absent.
+      if (recordsRoot) fs.mkdirSync(recordsRoot, { recursive: true });
+      const outcomeDir = turn.outcomeDir.trim()
+        ? path.resolve(expandHome(turn.outcomeDir))
+        : "";
+      const outcomeRel =
+        recordsRoot === "" ? "" : path.relative(recordsRoot, outcomeDir);
+      const outcomeInside =
+        outcomeRel !== "" &&
+        !outcomeRel.startsWith("..") &&
+        !path.isAbsolute(outcomeRel);
+      const bind = (dir: string): string[] => ["--bind", dir, dir];
+      const earlyDirs = outcomeInside
+        ? rwDirs.filter((dir) => dir !== outcomeDir)
+        : rwDirs;
+      const lateBinds = outcomeInside ? bind(outcomeDir) : [];
+      // The mask follows every rw bind, so no ancestor bind re-exposes the root.
+      const recordsArgs =
+        recordsRoot === ""
+          ? []
+          : turn.records.grant
+            ? ["--ro-bind", recordsRoot, recordsRoot, ...lateBinds]
+            : [
+                "--tmpfs",
+                recordsRoot,
+                ...lateBinds,
+                // A tmpfs starts writable; the root itself must not be.
+                "--remount-ro",
+                recordsRoot,
+              ];
+      return {
+        binary: base.binary,
+        args: [...base.args, ...earlyDirs.flatMap(bind), ...recordsArgs],
+      };
+    },
+    sandboxedSpec: (executable, args, sandbox) => {
+      if (!sandbox) return { executable, args: [...args] };
+      return {
+        executable: sandbox.binary,
+        args: [...sandbox.args, "--", executable, ...args],
+      };
+    },
+  };
+}
+
 /** The Linux driver over injected primitives. */
 export function linuxOs(primitives: OsPrimitives): Os {
   return {
@@ -96,6 +180,7 @@ export function linuxOs(primitives: OsPrimitives): Os {
     ...signalApi(primitives),
     ...priorityApi(primitives),
     ...pathApi(),
+    ...sandboxApi(),
     shell: (command) => ({ executable: "bash", args: ["-c", command] }),
   };
 }

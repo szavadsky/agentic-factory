@@ -2,11 +2,7 @@
 
 import os from "node:os";
 import path from "node:path";
-import {
-  ensureSandboxDirs,
-  type SandboxCommand,
-  turnSandbox,
-} from "../../core/sandbox.js";
+import { hostOs, type SandboxCommand } from "../../core/os/index.js";
 import type { AcpxConfig } from "./config.js";
 import type { AcpxRuntime } from "./turn/types.js";
 
@@ -25,11 +21,11 @@ export function acpxTurnSandbox(
   records?: { root: string; grant: boolean },
 ): SandboxCommand | undefined {
   if (!runtime.sandbox) return undefined;
-  const stateDirs = ensureSandboxDirs([
+  const stateDirs = hostOs().ensureSandboxDirs([
     path.join(os.homedir(), ".acpx"),
     ...(config.stateDirs ?? []),
   ]);
-  return turnSandbox(runtime.sandbox, {
+  return hostOs().turnSandbox(runtime.sandbox, {
     cwd,
     outcomeDir,
     sessionDir: runtime.sessionDir,

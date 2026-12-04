@@ -1,7 +1,9 @@
 /**
- * Shapes shared by the core process, environment and sandbox helpers, so each
+ * Shapes shared by the core process and environment helpers, so each
  * implementation module carries no public type of its own.
  */
+
+import type { SandboxCommand } from "./os/types.js";
 
 /** Options one child environment is built from. */
 export interface ChildEnvOptions {
@@ -27,30 +29,6 @@ export interface ProcessResult {
   durationMs: number;
   suspendDetected?: boolean;
   suspendGapMs?: number;
-}
-
-/**
- * One sandbox wrapper: `binary` plus its leading flags (for bwrap: namespace
- * and mount arguments). The wrapped command follows `--`.
- */
-export interface SandboxCommand {
-  binary: string;
-  args: readonly string[];
-}
-
-/** Records directory access for one sandboxed harness spawn. */
-export interface RecordsAccess {
-  root: string;
-  grant: boolean;
-}
-
-/** Host directories one sandboxed harness spawn needs read-write. */
-export interface TurnSandbox {
-  cwd: string;
-  outcomeDir: string;
-  sessionDir: string;
-  extraRw: readonly string[];
-  records: RecordsAccess;
 }
 
 /** Options one `runProcess` invocation accepts. */

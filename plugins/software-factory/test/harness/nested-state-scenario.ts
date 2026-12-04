@@ -9,7 +9,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { SandboxCommand } from "../../src/core/sandbox.js";
+import type { SandboxCommand } from "../../src/core/os/index.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
 import { tmpBase } from "../helpers/tmp.js";
 import { createAcpxStub } from "./acpx-stub.js";

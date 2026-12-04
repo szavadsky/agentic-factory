@@ -2,7 +2,7 @@
 
 import type { FindingSeverity } from "../../core/checks/findings.js";
 import type { Repo } from "../../core/git/repo.js";
-import type { SandboxCommand } from "../../core/sandbox.js";
+import type { SandboxCommand } from "../../core/os/index.js";
 import type { SemaphoreDeclaration } from "../../core/semaphores-types.js";
 import type { CacheTtl, Harness } from "../../harness/types.js";
 import type { PriceSource } from "../openrouter.js";

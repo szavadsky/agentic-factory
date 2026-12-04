@@ -1,7 +1,7 @@
 /**
- * The one platform seam: process state, group signals, the shell and repo
- * paths. `linux.ts` and `darwin.ts` implement it; no other module checks the
- * platform or names the host primitives.
+ * The one platform seam: process state, group signals, the shell, repo paths
+ * and the sandbox wrapper. `linux.ts` and `darwin.ts` implement it; no other
+ * module checks the platform or names the host primitives.
  */
 
 /** One process as the host reports it; `cwd` is absent when unreadable. */
@@ -39,6 +39,30 @@ export interface ShellSpec {
   args: string[];
 }
 
+/**
+ * One sandbox wrapper: `binary` plus its leading flags (for bwrap: namespace
+ * and mount arguments). The wrapped command follows `--`.
+ */
+export interface SandboxCommand {
+  binary: string;
+  args: readonly string[];
+}
+
+/** Records directory access for one sandboxed harness spawn. */
+export interface RecordsAccess {
+  root: string;
+  grant: boolean;
+}
+
+/** Host directories one sandboxed harness spawn needs read-write. */
+export interface TurnSandbox {
+  cwd: string;
+  outcomeDir: string;
+  sessionDir: string;
+  extraRw: readonly string[];
+  records: RecordsAccess;
+}
+
 /** The OS-specific calls every module shares. */
 export interface Os {
   /** Live processes; empty when the process table cannot be read. */
@@ -68,4 +92,23 @@ export interface Os {
   repoPathParts(rel: string): string[];
   /** Joins repo-relative components with the forward slash git uses. */
   joinRepoPath(...parts: readonly string[]): string;
+  /**
+   * Creates and resolves the writable harness state dirs a profile binds. A
+   * configured sandbox whose driver has no wrapper refuses here.
+   */
+  ensureSandboxDirs(dirs: readonly string[]): string[];
+  /**
+   * A per-turn profile over `base`: the turn's writable binds plus the
+   * records mask. A configured sandbox whose driver has no wrapper refuses here.
+   */
+  turnSandbox(base: SandboxCommand, turn: TurnSandbox): SandboxCommand;
+  /**
+   * One command line as the wrapper runs it, or unchanged when no sandbox is
+   * configured. A configured sandbox whose driver has no wrapper refuses here.
+   */
+  sandboxedSpec(
+    executable: string,
+    args: readonly string[],
+    sandbox?: SandboxCommand,
+  ): { executable: string; args: string[] };
 }

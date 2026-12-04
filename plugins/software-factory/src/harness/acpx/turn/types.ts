@@ -1,6 +1,6 @@
 /** The acpx turn's public runtime shape and its internal turn state. */
 
-import type { SandboxCommand } from "../../../core/sandbox.js";
+import type { SandboxCommand } from "../../../core/os/index.js";
 import type {
   AdapterTurnResult,
   CacheTtl,
