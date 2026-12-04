@@ -118,7 +118,11 @@ function planReviewVars(
     plan_path: plan.path,
     pack_path: runtime.store.pathOf({ area: "goal", rel: opts.packRel }),
     worktree: runtime.paths.goalCheckout,
-    outcome_schema: outcomeExampleVar(target.prompt, "any"),
+    outcome_schema: outcomeExampleVar(
+      target.prompt,
+      "any",
+      kernelStepOutcomeSchema(PLAN_REVIEW_STEP),
+    ),
   };
 }
 

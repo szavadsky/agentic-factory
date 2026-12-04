@@ -1,8 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { validateFile } from "../../src/cli/commands.js";
 import { loadConfigs } from "../../src/kernel/config.js";
+import { contextPackRelPath } from "../../src/kernel/context-pack.js";
+import { goalPlan } from "../../src/kernel/plan-file.js";
 import {
   KERNEL_TURN_STEPS,
   parseOutcome,
@@ -16,10 +19,23 @@ import {
   planReturnOutcomeSchema,
 } from "../../src/kernel/outcome-schemas.js";
 import { packPreparerOutcomeSchema } from "../../src/kernel/pack-prep-outcome.js";
+import {
+  PLAN_RETURN_STEP,
+  runArchitectReturn,
+} from "../../src/kernel/plan-review.js";
 import { outcomeSchema } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { writeFile } from "../helpers/validate.js";
+import { causeText } from "./helpers.js";
+import { FINDINGS } from "./plan-review-fixtures.js";
 import { preflightFixture, preflightRefusal } from "./preflight-helpers.js";
+import {
+  cleanupFlowRepo,
+  makeRuntime,
+  outcome,
+  setupFlowRepo,
+  whenTurn,
+} from "./s2-helpers.js";
 
 const STRICT_ROLE_NAMES = [
   "implement",
@@ -386,6 +402,62 @@ describe("kernel step role schemas", () => {
       ).toContain("decision");
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses a live planreturn outcome carrying a cross-role field", async () => {
+    const { repo, goal } = setupFlowRepo();
+    const harness = new FakeHarness({ id: "fake" });
+    const runtime = await makeRuntime(repo, goal, { fake: harness });
+    try {
+      fs.writeFileSync(
+        path.join(runtime.store.goalDir, "plan.md"),
+        "# Plan\n\n- alpha\n",
+        "utf8",
+      );
+      const packRel = contextPackRelPath(1);
+      const packPath = path.join(runtime.store.goalDir, packRel);
+      fs.mkdirSync(path.dirname(packPath), { recursive: true });
+      fs.writeFileSync(packPath, "# Pack\n", "utf8");
+      // Valid marks, but a review-only field the strict return schema refuses.
+      // `validate` only polices decision and verdict, so only the live
+      // outcomeSchema can reject this delivery.
+      harness.script(
+        (req, ctx) => {
+          ctx.writeOutcome(
+            outcome({
+              summary: "marked every finding",
+              planReviewMarks: [
+                { finding: 1, mark: "helpful" },
+                { finding: 2, mark: "helpful" },
+              ],
+              findings: ["the plan repeats itself"],
+            }),
+          );
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: PLAN_RETURN_STEP }), fallback: true },
+      );
+      await runArchitectReturn(runtime, {
+        iteration: 1,
+        packRel,
+        plan: goalPlan(runtime.store.goalDir),
+        findings: FINDINGS,
+        reviewers: ["plan-reviewer"],
+      });
+      expect(harness.calls.length).toBeGreaterThan(1);
+      const records = await runtime.store.listRecords();
+      expect(
+        records.find((record) => record.step === PLAN_RETURN_STEP)?.outcome
+          ?.status,
+      ).toBe("failed");
+      const missing = records.find(
+        (record) => record.step === "plan-return-missing",
+      );
+      expect(missing?.ok).toBe(false);
+      expect(causeText(missing?.cause)).toContain("findings");
+    } finally {
+      cleanupFlowRepo(repo);
     }
   });
 });
