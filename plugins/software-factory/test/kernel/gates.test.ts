@@ -151,6 +151,22 @@ describe("declared log regexes", () => {
   });
 });
 
+describe("gate wall", () => {
+  it("stores the gate command's own wall on the check details", async () => {
+    const root = makeTmp("gate-wall-");
+    try {
+      const gate: GateConfig = { id: "noop", command: "true" };
+      const [run] = await runGates(runtimeWith(root, [gate]), root);
+      expect(run!.ok).toBe(true);
+      const wall = (run!.details as Record<string, unknown>).gateWallMs;
+      expect(typeof wall).toBe("number");
+      expect(wall as number).toBeGreaterThanOrEqual(0);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
 describe("a pytest-shaped JUnit gate", () => {
   it("runs a pytest-shaped JUnit gate and names its failing case", async () => {
     const root = makeTmp("gate-pytest-");

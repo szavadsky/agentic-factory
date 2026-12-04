@@ -31,6 +31,7 @@ import {
 import type { DeclaredGateRun, GateLoad } from "./gates-types.js";
 import { resolveGates } from "./infra.js";
 import type { TestRunConditions } from "./run-conditions-types.js";
+import { GATE_WALL_MS_DETAIL } from "./test-runtimes-types.js";
 import { semaphoresFor } from "./semaphores.js";
 import type { GateConfig, KernelRuntime } from "./types.js";
 
@@ -103,8 +104,8 @@ function gateSummary(
 }
 
 /**
- * What the record keeps of one gate run: roots, host load, findings, test
- * runtimes and a failure kind.
+ * What the record keeps of one gate run: roots, host load, its own wall,
+ * findings, test runtimes and a failure kind.
  */
 function gateDetails(
   gate: GateConfig,
@@ -127,6 +128,7 @@ function gateDetails(
     details.kind = "infra";
     details.cause = `exit ${res.code}`;
   }
+  if (res) details[GATE_WALL_MS_DETAIL] = Math.max(0, res.durationMs);
   if (findings.length > 0) details.findings = findings;
   if (testRuntimes) details.testRuntimes = testRuntimes;
   if (testRunConditions) details.testRunConditions = testRunConditions;

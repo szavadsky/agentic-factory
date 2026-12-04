@@ -161,6 +161,11 @@ function summarizeBaseGates(input: ContextPackInput): string {
 function summarizeTestRuntimes(input: ContextPackInput): string {
   const comparison = input.testRuntimes;
   if (!comparison) return "not recorded";
+  const over = comparison.suiteWalls.filter((wall) => wall.overBudget);
+  const overText =
+    over.length === 0
+      ? ""
+      : `; over budget: ${over.map((wall) => `${wall.suite} (${formatDurationMs(wall.wallMs)})`).join(", ")}`;
   const {
     goalStart,
     current,
@@ -173,18 +178,20 @@ function summarizeTestRuntimes(input: ContextPackInput): string {
     onlyCurrentCount,
   } = comparison;
   if (!current) {
-    return `goal-start ${formatDurationMs(goalStart.totalMs)} across ${pluralTests(goalStart.testCount)}; current not recorded`;
+    return `goal-start ${formatDurationMs(goalStart.totalMs)} across ${pluralTests(goalStart.testCount)}; current not recorded${overText}`;
   }
   if (comparison.noComparison) {
-    return comparison.noComparison.reason === "goal-start-cache-hit"
-      ? "no comparison: goal-start is a cache hit, not a real run"
-      : "no comparison: goal-start and current ran under different conditions";
+    const base =
+      comparison.noComparison.reason === "goal-start-cache-hit"
+        ? "no comparison: goal-start is a cache hit, not a real run"
+        : "no comparison: goal-start and current ran under different conditions";
+    return `${base}${overText}`;
   }
   const pct =
     deltaPct === null
       ? ""
       : `, ${deltaPct >= 0 ? "+" : ""}${deltaPct.toFixed(1)}%`;
-  return `total ${formatDurationMs(sharedCurrentMs)} across ${pluralSharedTests(sharedTestCount)} vs goal-start ${formatDurationMs(sharedGoalStartMs)} (${formatDeltaMs(deltaMs ?? 0)}${pct}); ${onlyGoalStartCount} only at goal start, ${onlyCurrentCount} only now`;
+  return `total ${formatDurationMs(sharedCurrentMs)} across ${pluralSharedTests(sharedTestCount)} vs goal-start ${formatDurationMs(sharedGoalStartMs)} (${formatDeltaMs(deltaMs ?? 0)}${pct}); ${onlyGoalStartCount} only at goal start, ${onlyCurrentCount} only now${overText}`;
 }
 
 function summarizeSteers(input: ContextPackInput): string {

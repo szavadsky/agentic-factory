@@ -2,6 +2,11 @@
 
 import type { TestRunConditions } from "./run-conditions-types.js";
 
+/** Wall budget one suite's gate run must fit, in milliseconds (five minutes). */
+export const SUITE_BUDGET_MS = 300_000;
+/** Check-details key carrying one gate command's own wall in milliseconds. */
+export const GATE_WALL_MS_DETAIL = "gateWallMs";
+
 /** Why a goal-start and current pair was not compared. */
 export interface TestRuntimeNoComparison {
   /** The goal-start run is a cache replay, not a real run, so it cannot anchor. */
@@ -33,6 +38,18 @@ export interface TestRuntimeDelta {
   deltaMs: number | null;
 }
 
+/** Last recorded gate wall of one named suite. */
+export interface SuiteWall {
+  /** Named suite the gate ran, from its recorded run conditions. */
+  suite: string;
+  /** Last recorded gate wall in milliseconds. */
+  wallMs: number;
+  /** Whether the last recorded wall exceeds SUITE_BUDGET_MS. */
+  overBudget: boolean;
+  /** Seq of the record carrying the last recorded wall. */
+  seq: number;
+}
+
 /** Goal-start versus current CTRF runtime comparison for the architect pack. */
 export interface TestRuntimeComparison {
   goalStart: TestRuntimeRun;
@@ -55,4 +72,6 @@ export interface TestRuntimeComparison {
   /** Percentage delta between shared current and goal-start runtimes. */
   deltaPct: number | null;
   rows: TestRuntimeDelta[];
+  /** Last recorded wall per suite, sorted by suite; overBudget marks walls above SUITE_BUDGET_MS. */
+  suiteWalls: SuiteWall[];
 }
