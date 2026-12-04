@@ -101,6 +101,9 @@ async function architectTurn(
         validate: async (outcome) => [
           ...(await architectDeliveryFindings(context.runtime.store, outcome, {
             checkout: context.runtime.paths.goalCheckout,
+            depth:
+              context.runtime.configs.process.hierarchy?.depth ??
+              DEFAULT_HIERARCHY_DEPTH,
           })),
           ...(context.packRel
             ? reviewAnswerFindings({

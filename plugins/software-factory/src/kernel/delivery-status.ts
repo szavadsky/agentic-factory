@@ -242,11 +242,13 @@ function awaitsFindings(planMd: string, outcome: Outcome): string[] {
  * any rows it has are checked.
  * In a saga the goal file also carries the split: a
  * moved slug keeps a summary row, and a full row beside its epic's copy fails.
+ * Register rows that name an epic join the validation, so the turn's repair
+ * ask returns them to the architect; depth 1 never reads a register.
  */
 export async function architectDeliveryFindings(
   store: ArtifactStore,
   outcome: Outcome,
-  opts: { checkout?: string } = {},
+  opts: { checkout?: string; depth?: 1 | 2 } = {},
 ): Promise<string[]> {
   const planMd = (await store.readFile("plan.md")) ?? "";
   const awaits = awaitsFindings(planMd, outcome);
@@ -259,6 +261,7 @@ export async function architectDeliveryFindings(
     tasks: [],
     exists: () => true,
   });
+  const registerFindings = opts.depth === 1 ? [] : register.findings;
   const saga = sagaDeliveryFindings(
     rows,
     new Set(register.epics.map((row) => row.epic)),
@@ -268,6 +271,7 @@ export async function architectDeliveryFindings(
   const resolved = await resolveGoalIntent(store, { checkout: opts.checkout });
   if (resolved.kind === "absent") {
     return [
+      ...registerFindings,
       ...deliveryFindings(rows, undefined, planSlugs, decision),
       ...awaits,
       ...saga,
@@ -277,6 +281,7 @@ export async function architectDeliveryFindings(
     const rowChecks = deliveryFindings(rows, undefined, planSlugs, decision);
     return [
       `referenced intent file "${resolved.ref}" could not be resolved (${resolved.reason})`,
+      ...registerFindings,
       ...rowChecks,
       ...awaits,
       ...saga,
@@ -286,14 +291,16 @@ export async function architectDeliveryFindings(
   const deliverables = slugs.filter((item) => !item.ctxOnly).map((i) => i.slug);
   if (md === null) {
     return deliverables.length === 0
-      ? [...awaits, ...saga]
+      ? [...registerFindings, ...awaits, ...saga]
       : [
           `${DELIVERY_STATUS_REL} is missing: write it beside plan.md with one row per deliverable intent slug`,
+          ...registerFindings,
           ...awaits,
           ...saga,
         ];
   }
   return [
+    ...registerFindings,
     ...deliveryFindings(
       rows,
       deliverables,

@@ -36,6 +36,7 @@ import {
 } from "../../kernel/review.js";
 import { createFolderStore, recordsGoalDir } from "../../kernel/store.js";
 import type { FlowStep, Outcome, ProcessConfig } from "../../kernel/types.js";
+import { DEFAULT_HIERARCHY_DEPTH } from "../../kernel/types.js";
 import type { ValidateFileOptions, ValidateResult } from "./types.js";
 import { crossLayerFindings } from "./validate-cross-layer.js";
 import {
@@ -245,6 +246,7 @@ async function deliveryFileFindings(
     findings.push(
       ...(await architectDeliveryFindings(store, outcome, {
         checkout,
+        depth: process.hierarchy?.depth ?? DEFAULT_HIERARCHY_DEPTH,
       })),
     );
     return findings;

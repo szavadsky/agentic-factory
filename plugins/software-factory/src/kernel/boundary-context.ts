@@ -343,8 +343,8 @@ export function parseRegister(
   depth: 1 | 2,
   tasks: readonly TaskFile[],
   state: State,
-): { epics: EpicRow[]; findings: string[] } {
-  if (depth === 1) return { epics: [], findings: [] };
+): { epics: EpicRow[]; findings: string[]; warnings: string[] } {
+  if (depth === 1) return { epics: [], findings: [], warnings: [] };
   const rows = tasks.flatMap((task) => {
     const taskState = state.tasks[task.slug];
     if (taskState === undefined || !openEpicTask(taskState)) return [];

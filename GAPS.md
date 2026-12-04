@@ -20,7 +20,6 @@ What differs from [INTENT.md](INTENT.md) in the factory's prompts, flows, docs, 
 | [[ConfigurableArchitectFlow]] | built | `architecture.flows` per launch reason; extra steps by config. The report to the operator is `summary` + concerns only (see ArchDesign). |
 | [[SelfBuildArchitectFlowRotation]] | conformant | Odd iterations run the status review and a separate codebase review (`plugins/self-improve/config/process.yaml`, `prompts/status-review.md`, `prompts/codebase-review.md`); the architect answers every numbered finding of both in `statusReviewAnswers`. |
 | [[SagaDepthAndLiveProof]] | unproven | The runbook landed (`plugins/self-improve/skills/run-self-improve/saga-live-proof.md`); no live multi-epic goal has run it. |
-| [[PlanToTaskReconciliation]] | differs | Architect output is input for the PM to pass on, not for the kernel to mechanically enforce; every agent output format must be at least agentically repaired, never a launch-killer. Evidence: commit-messages i1+i2 both ended blocked-by-user on plan.md:7 register row `- none — goal-level plan only; no epics.` (boundary-saga.ts:243-248 findings → blocked; register.ts:161 grammar). Plan and plan-check must judge technical merit, not output-format peculiarity. |
 
 ## 2. Flow and role boundaries
 

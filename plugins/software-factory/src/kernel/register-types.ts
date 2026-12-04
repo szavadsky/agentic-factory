@@ -24,6 +24,8 @@ export interface RegisterContext {
 export interface ArchitectRegister {
   epics: EpicRow[];
   findings: string[];
+  /** Unreadable lines that name no epic: tolerated with a warning, never blocking. */
+  warnings: string[];
 }
 
 /** Which pass shape one iteration runs: the top's first turn, a middle iteration, or the goal's last. */

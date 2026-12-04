@@ -82,7 +82,7 @@ function architectRegisterPart1() {
       "# Plan\n\n## Milestones\n\n- a task\n- another\n",
       ctx({ tasks: [{ slug: "auth.login", epic: "auth" }] }),
     );
-    expect(parsed).toEqual({ epics: [], findings: [] });
+    expect(parsed).toEqual({ epics: [], findings: [], warnings: [] });
   });
 }
 
@@ -383,7 +383,7 @@ function architectRegisterPart9() {
       "# Plan\n\n## Milestones\n\n- a task\n",
       ctx(),
     );
-    expect(absent).toEqual({ epics: [], findings: [] });
+    expect(absent).toEqual({ epics: [], findings: [], warnings: [] });
     expect(unclosed.epics).toEqual([]);
     expect(unclosed.findings).toHaveLength(1);
     expect(unclosed.findings[0]).toMatch(/unterminated code fence/);
