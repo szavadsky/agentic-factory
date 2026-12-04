@@ -85,7 +85,8 @@ export async function recoverFlakyConcern(
   if (!gate && declaredTestsGate(runtime)) return noFastTestsGate();
   const runnerDir = findRunnerDir(worktree, gate);
   if (runnerDir === undefined) return runDeclaredTestsGate(runtime, worktree);
-  const files = namedTestFiles(concern, worktree)
+  const named = namedTestFiles(concern, worktree);
+  const files = named
     .map((file) => path.relative(runnerDir, path.join(worktree, file)))
     .filter((file) => !file.startsWith(".."))
     .map((file) => file.split(path.sep).join("/"));
@@ -96,10 +97,16 @@ export async function recoverFlakyConcern(
     const result = await runFocusedTests(runtime, runnerDir, files, timeoutSec);
     if ("error" in result) return result;
     if (result.ok) {
-      return {
-        outcome: "ok",
-        summary: `re-ran ${scope} in the raising worktree: green on attempt ${attempt} of ${attempts}`,
-      };
+      const green = `re-ran ${scope} in the raising worktree: green on attempt ${attempt} of ${attempts}`;
+      // Named tests the concern called flaky are confirmed problem tests: they
+      // are skipped and a repair task owns them. No named test closes as ok.
+      return named.length > 0
+        ? {
+            outcome: "temporary workaround",
+            summary: `${green}; skipping ${named.join(", ")} until its repair task merges`,
+            skipTests: named,
+          }
+        : { outcome: "ok", summary: green };
     }
     detail = result.detail;
   }

@@ -1,4 +1,5 @@
 import { makeCause } from "./cause.js";
+import { CICD_REPAIR_TYPE } from "./cicd-repair-types.js";
 import { DEV_PIPELINE_RUNNING_KEY } from "./dev-cicd-types.js";
 import { DECIDE_STEP } from "./pending-signal.js";
 import { agentSteps } from "./review.js";
@@ -125,6 +126,9 @@ function priority(
   const startedB = tasks[b]!.started === true;
   if (startedA !== startedB) return startedA ? -1 : 1;
   if (!startedA) {
+    const repairA = tasks[a]!.type === CICD_REPAIR_TYPE;
+    if (repairA !== (tasks[b]!.type === CICD_REPAIR_TYPE))
+      return repairA ? -1 : 1;
     const dependents = (unblocks.get(b) ?? 0) - (unblocks.get(a) ?? 0);
     if (dependents !== 0) return dependents;
   }

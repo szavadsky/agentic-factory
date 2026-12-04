@@ -29,6 +29,8 @@ export interface TaskTypeDefinition {
    * recorded finished at that stop so a relaunch continues. Absent reads as false.
    */
   promote?: boolean;
+  /** The kernel alone writes tasks of this type; planners and the front never issue it. */
+  reserved?: boolean;
   /** The `taskTypeGroups` entry this type is rendered under. */
   group: string;
   /** One line naming the work this type fits, so a planner never picks by name. */

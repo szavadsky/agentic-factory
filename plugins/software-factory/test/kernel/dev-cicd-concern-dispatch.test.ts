@@ -342,7 +342,7 @@ describe("dev CI/CD concern kernel flaky recovery", () => {
     expect(pipeline?.cicdPipeline).toEqual({
       concernSeq: raise!.seq,
       kind: "flaky",
-      outcome: "ok",
+      outcome: "temporary workaround",
       summary: expect.stringContaining("green on attempt 2 of 2"),
       worktree,
     });

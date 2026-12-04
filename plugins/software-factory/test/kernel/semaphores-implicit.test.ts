@@ -7,7 +7,8 @@ import {
   semaphoresFor,
   turnSemaphoreNames,
 } from "../../src/kernel/semaphores.js";
-import { oneStepFlow, task } from "./helpers.js";
+import { oneStepFlow } from "./semaphores-helpers.js";
+import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,

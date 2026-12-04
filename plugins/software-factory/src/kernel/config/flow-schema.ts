@@ -314,6 +314,11 @@ export const taskTypeSchema = z
      * launch for promotion, and the stop marks it finished for the relaunch.
      */
     promote: z.boolean().default(false),
+    /**
+     * Kernel-authored only: the type is a marker the kernel writes, never one a
+     * planner issues, so the planner-facing type list and the front omit it.
+     */
+    reserved: z.boolean().optional(),
     /** The `taskTypeGroups` entry this type is rendered under; checked once the process bundle is parsed. */
     group: z.string().min(1),
     /** One line naming the work this type fits; rendered to every planner. */

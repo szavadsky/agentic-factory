@@ -3,6 +3,7 @@
  * disposes) and the public result/options. The rule modules are
  * `dispatch-{state,holds,start,poll,admit,end}.ts`.
  */
+import { settleCicdSkips } from "./cicd-repair.js";
 import { answerSettledSpikeSteers } from "./boundary-spike.js";
 import { runBoundary } from "./boundary.js";
 import { makeCause } from "./cause.js";
@@ -173,6 +174,7 @@ async function runAdmitPass(
   watch: SteerWatch,
 ): Promise<DispatchResult | "continue" | undefined> {
   drainForPromote(state, stage.snapshot);
+  await settleCicdSkips(state.runtime, stage.snapshot);
   await admitWave(state, stage, runningAtRead);
   const cicdArchitect = await maybeRunCicdArchitect(state, stage.snapshot);
   if (cicdArchitect !== undefined) return cicdArchitect;

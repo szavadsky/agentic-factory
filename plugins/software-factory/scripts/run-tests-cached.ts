@@ -16,12 +16,18 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseJunit } from "../src/core/checks/junit.js";
 import { errorMessage } from "../src/core/text.js";
+import { skippedTestFiles } from "../src/kernel/cicd-skip.js";
 import { parseGateRunConditions } from "../src/kernel/run-conditions.js";
 import type {
   GateRunConditions,
   RunCacheState,
 } from "../src/kernel/run-conditions-types.js";
-import { listTestFiles, loadSuites, suiteProblems } from "./test-suites.js";
+import {
+  listTestFiles,
+  loadSuites,
+  omitSkipped,
+  suiteProblems,
+} from "./test-suites.js";
 import { cacheDir, purgeStaleEntries } from "./turbo-cache.js";
 
 const packageDir = path.resolve(import.meta.dir, "..");
@@ -94,6 +100,16 @@ if (suite === undefined) {
 const turbo = path.join(packageDir, "node_modules", ".bin", "turbo");
 if (!fs.existsSync(turbo)) fail("turbo is not installed; run bun install");
 
+// The skip list's content, not its path, keys the cache: a changed skip set
+// must miss, and the suite's expected file count excludes what it disables.
+const skipped = skippedTestFiles(process.env);
+const skipKey = JSON.stringify([...skipped].sort());
+const expectedFiles = omitSkipped(
+  suite.files.map((file) => `./${file}`),
+  skipped,
+  packageDir,
+).length;
+
 const inputs = [
   ...SHARED_INPUTS,
   ...suite.files,
@@ -116,7 +132,7 @@ const taskConfig = {
     suite: {
       inputs,
       outputs: [junitRel, conditionsRel],
-      env: ["FACTORY_SUITE"],
+      env: ["FACTORY_SUITE", "FACTORY_SKIP_KEY"],
     },
   },
 };
@@ -155,6 +171,7 @@ const run = spawnSync(
     env: {
       ...process.env,
       FACTORY_SUITE: suiteName,
+      FACTORY_SKIP_KEY: skipKey,
       FACTORY_JUNIT_PATH: junit,
       FACTORY_RUN_CONDITIONS_PATH: conditions,
       TURBO_TELEMETRY_DISABLED: "1",
@@ -204,9 +221,9 @@ if (fs.existsSync(junit)) {
       `tests gate: cannot read ${junitRel}: ${errorMessage(error)}`,
     );
   }
-  if (files !== undefined && files !== suite.files.length) {
+  if (files !== undefined && files !== expectedFiles) {
     console.error(
-      `tests gate: short file set: ${files} of ${suite.files.length} files for suite ${suiteName} in ${junitRel}`,
+      `tests gate: short file set: ${files} of ${expectedFiles} files for suite ${suiteName} in ${junitRel}`,
     );
     process.exit(1);
   }

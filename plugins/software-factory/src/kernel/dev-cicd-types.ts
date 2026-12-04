@@ -21,4 +21,6 @@ export interface DevPipelineRunResult {
 export interface FlakyRecovery {
   outcome: DevPipelineOutcome;
   summary: string;
+  /** Worktree-relative test files the unblock turn disables; the kernel opens their repair. */
+  skipTests?: string[];
 }

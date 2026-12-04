@@ -4,6 +4,7 @@ import yaml from "yaml";
 import { runProcess } from "../core/proc.js";
 import { errorMessage } from "../core/text.js";
 import { makeCause } from "./cause.js";
+import { skipAndOpenRepair } from "./cicd-repair.js";
 import {
   DEV_PIPELINE_STEP,
   type DevPipelineRunResult,
@@ -326,6 +327,18 @@ export async function runDevPipeline(
       timeoutSec,
     );
     if ("error" in recovered) return finishError(recovered.error);
+    if (recovered.skipTests) {
+      const repair = await skipAndOpenRepair(
+        runtime,
+        concern,
+        recovered.skipTests,
+        concern.summary,
+      );
+      return finishPipeline(
+        recovered.outcome,
+        `${recovered.summary}; repair task ${repair}`,
+      );
+    }
     return finishPipeline(recovered.outcome, recovered.summary);
   }
 

@@ -134,7 +134,10 @@ export async function runTaskGates(
   const reused = judgedTaskChecks(prior, meta.slug, tree, preexisting);
   let checks = reused
     ? (reused.checks ?? []).filter((check) => check.name !== CLEANLINESS_CHECK)
-    : await runGates(runtime, gateCwd, fastTierOnly(runtime));
+    : await runGates(runtime, gateCwd, {
+        ...fastTierOnly(runtime),
+        owner: task.slug,
+      });
   if (!reused) markInfraGates(checks);
   checks = await taskChecksWithCleanliness(runtime, task, worktree, checks);
   if (reused) {

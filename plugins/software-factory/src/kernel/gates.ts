@@ -10,6 +10,7 @@ import {
   gateTimeoutSec,
   runGateCommand,
 } from "./gate-command.js";
+import { SKIP_EXCEPT_ENV, SKIP_TESTS_ENV, skipListPath } from "./cicd-skip.js";
 import { gateCpusEnv } from "./gates-cpus.js";
 import {
   capGateOutput,
@@ -143,13 +144,14 @@ export async function runDeclaredGate(
   gate: GateConfig,
   semaphores?: Semaphores,
   signal?: AbortSignal,
+  skipEnv?: Record<string, string>,
 ): Promise<DeclaredGateRun> {
   const names = gate.semaphores ?? [];
   const release = await semaphores?.acquire(names, signal);
   try {
     // A grant can land in the abort's tick; spawning now would outlive the reap.
     if (signal?.aborted) throw new AcquireAborted();
-    const env = gateCpusEnv(names, semaphores);
+    const env = { ...gateCpusEnv(names, semaphores), ...(skipEnv ?? {}) };
     return await runGateUnheld(cwd, gate, env, signal);
   } finally {
     release?.();
@@ -285,7 +287,12 @@ async function runGateUnheld(
 export async function runGates(
   runtime: KernelRuntime,
   cwd: string,
-  opts: { only?: ReadonlySet<string>; signal?: AbortSignal } = {},
+  opts: {
+    only?: ReadonlySet<string>;
+    signal?: AbortSignal;
+    /** The task the gates run for: its own CI/CD skip entries stay off. */
+    owner?: string;
+  } = {},
 ): Promise<CheckResult[]> {
   const results: CheckResult[] = [];
   const only = opts.only;
@@ -306,6 +313,10 @@ export async function runGates(
         gate,
         semaphoresFor(runtime.configs),
         opts.signal,
+        {
+          [SKIP_TESTS_ENV]: skipListPath(runtime.store.goalDir),
+          ...(opts.owner ? { [SKIP_EXCEPT_ENV]: opts.owner } : {}),
+        },
       );
       results.push(check);
     } catch (error) {

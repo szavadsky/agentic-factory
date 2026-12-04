@@ -208,6 +208,17 @@ export const SHIPPED_TASK_TYPES: Record<string, TaskTypeDefinition> = {
     useWhen:
       "small fully understood change with one implement turn and no acceptance step",
   },
+  "cicd-repair": {
+    group: "delivery",
+    flow: "implement-review",
+    kind: "development",
+    schema: "outcome",
+    nogit: false,
+    promote: false,
+    reserved: true,
+    useWhen:
+      "kernel-authored repair of tests an unblock turn skipped; never issued by a planner",
+  },
 };
 
 /** A test task; a legacy `scope` patch is accepted and dropped, as the parser does. */
@@ -473,26 +484,5 @@ export function waveDispatchState(
     launchStartedAt: Date.now(),
     launchSeqAfter: 0,
     usdLimit: runtime.limits.iterationUsd,
-  };
-}
-
-/** The one implement turn a fact-find task runs, with the step's semaphore. */
-export function oneStepFlow(
-  stepSemaphores: readonly string[],
-): Record<string, unknown> {
-  return {
-    flows: {
-      "fact-find": {
-        steps: [
-          {
-            id: "implement",
-            prompt: "implementer",
-            alias: "researcher",
-            semaphores: [...stepSemaphores],
-            unfinishedPrompt: "unfinished-turn",
-          },
-        ],
-      },
-    },
   };
 }

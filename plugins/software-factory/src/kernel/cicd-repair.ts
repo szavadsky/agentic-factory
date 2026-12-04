@@ -1,0 +1,106 @@
+/**
+ * The kernel-authored CI/CD repair task. After an unblock turn skips tests the
+ * kernel writes one `cicd-repair` task from a shipped template, never through a
+ * PM turn: the one-open bound and the cause must not depend on one. A later
+ * concern while it is open adds its skips to the same task.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { addSkip, clearSkipsOf, readSkips, skipListPath } from "./cicd-skip.js";
+import { CICD_REPAIR_TYPE } from "./cicd-repair-types.js";
+import { packageRoot } from "./config.js";
+import { derive } from "./derive.js";
+import type {
+  KernelRuntime,
+  OpenDevCicdConcern,
+  TaskFile,
+  TaskStatus,
+} from "./types.js";
+
+const CLOSED: ReadonlySet<TaskStatus | undefined> = new Set<TaskStatus>([
+  "merged",
+  "finished",
+  "parked",
+  "cancelled",
+]);
+
+const TEMPLATE = path.join(packageRoot, "config", "cicd-repair-task.md");
+
+/** The repair task still open, if any; at most one exists at a time. */
+function openRepair(
+  tasks: readonly TaskFile[],
+  state: ReturnType<typeof derive>,
+): TaskFile | undefined {
+  return tasks.find(
+    (task) =>
+      task.type === CICD_REPAIR_TYPE &&
+      !CLOSED.has(state.tasks[task.slug]?.status),
+  );
+}
+
+function renderBody(
+  runtime: KernelRuntime,
+  tests: readonly string[],
+  cause: string,
+): string {
+  return fs
+    .readFileSync(TEMPLATE, "utf8")
+    .replace("{{tests}}", tests.map((test) => `- \`${test}\``).join("\n"))
+    .replace("{{cause}}", cause)
+    .replace("{{skip_path}}", skipListPath(runtime.store.goalDir));
+}
+
+/**
+ * Skips `tests` for `concern` and makes sure exactly one repair task is open to
+ * own them. Returns the owning repair task's slug.
+ */
+export async function skipAndOpenRepair(
+  runtime: KernelRuntime,
+  concern: OpenDevCicdConcern,
+  tests: readonly string[],
+  cause: string,
+): Promise<string> {
+  const tasks = await runtime.store.listTasks();
+  const state = derive(
+    tasks,
+    await runtime.store.listRecords(),
+    runtime.configs.process.flows,
+  );
+  const open = openRepair(tasks, state);
+  const slug =
+    open?.slug ??
+    `cicd-repair-${tasks.filter((task) => task.type === CICD_REPAIR_TYPE).length + 1}`;
+  await addSkip(runtime.store, {
+    tests: [...tests],
+    cause,
+    concernSeq: concern.concernSeq,
+    repairSlug: slug,
+  });
+  if (open) return slug;
+  await runtime.store.tasks.write({
+    slug,
+    title: `Repair the tests the CI/CD unblock turn skipped (${concern.kind})`,
+    type: CICD_REPAIR_TYPE,
+    kind: "development",
+    flow: "implement-review",
+    deps: [],
+    relatedIntentSlugs: [],
+    revision: 0,
+    source: `cicd-concern ${concern.concernSeq}`,
+    body: renderBody(runtime, tests, cause),
+  });
+  return slug;
+}
+
+/** Empties the skip entries of every repair task that has merged. */
+export async function settleCicdSkips(
+  runtime: KernelRuntime,
+  state: ReturnType<typeof derive>,
+): Promise<void> {
+  const goalDir = runtime.store.goalDir;
+  for (const slug of new Set(readSkips(goalDir).map((e) => e.repairSlug))) {
+    if (state.tasks[slug]?.status === "merged") {
+      await clearSkipsOf(runtime.store, slug);
+    }
+  }
+}

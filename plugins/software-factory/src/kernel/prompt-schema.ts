@@ -194,7 +194,9 @@ export function taskTypesVar(
   taskTypes: Record<string, TaskTypeDefinition> | undefined,
   groups: Record<string, TaskTypeGroup> | undefined,
 ): string {
-  const entries = Object.entries(taskTypes ?? {});
+  const entries = Object.entries(taskTypes ?? {}).filter(
+    ([, definition]) => !definition.reserved,
+  );
   if (entries.length === 0) return "none";
   const known = groups ?? {};
   for (const [name, definition] of entries) {

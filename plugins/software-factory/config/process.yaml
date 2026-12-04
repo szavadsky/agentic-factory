@@ -336,6 +336,15 @@ taskTypes:
     kind: development
     schema: outcome
     useWhen: small fully understood change with one implement turn and no acceptance step
+  # The kernel writes this task itself after a CI/CD unblock turn skips tests;
+  # it is also the marker the dispatch priority ranks by.
+  cicd-repair:
+    flow: implement-review
+    group: delivery
+    kind: development
+    schema: outcome
+    reserved: true
+    useWhen: kernel-authored repair of tests an unblock turn skipped; never issued by a planner
 reminders: 1
 # Past this many tasks the architect prompt reminds him to weigh a saga.
 sagaTaskCount: 20

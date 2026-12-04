@@ -11,7 +11,8 @@ import { GATE_CPUS_ENV, gateCpusEnv } from "../../src/kernel/gates-cpus.js";
 import { runDeclaredGate, runGates } from "../../src/kernel/gates.js";
 import { nonModelFindings } from "../../src/kernel/preflight.js";
 import { semaphoresFor } from "../../src/kernel/semaphores.js";
-import { oneStepFlow, task } from "./helpers.js";
+import { oneStepFlow } from "./semaphores-helpers.js";
+import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
