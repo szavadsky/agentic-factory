@@ -89,9 +89,10 @@ function linuxProcessTable(primitives: OsPrimitives): OsProcess[] {
 /** The bwrap wrapper: harness state dirs, a per-turn profile and a spawn spec. */
 function sandboxApi(): Pick<
   Os,
-  "ensureSandboxDirs" | "turnSandbox" | "sandboxedSpec"
+  "sandboxBaseProblems" | "ensureSandboxDirs" | "turnSandbox" | "sandboxedSpec"
 > {
   return {
+    sandboxBaseProblems: () => [],
     ensureSandboxDirs: (dirs) => {
       const resolved = normalizedDirs(dirs);
       for (const dir of resolved) {
