@@ -6,9 +6,11 @@
  * `git ls-files` dump in every pack.
  */
 import fs from "node:fs";
+import path from "node:path";
 import { git } from "../core/git/exec.js";
 import { runAgentTurn } from "./agent.js";
-import { shallowCodeMap } from "./context-pack.js";
+import { codeMapRoots, isTestPath, shallowCodeMap } from "./context-pack.js";
+import type { CodeScope } from "./context-pack/types.js";
 import { FrontClassError, readFrontClass } from "./flow-context.js";
 import { resolveTurn } from "./flow-context-targets.js";
 import type { TurnTarget } from "./flow-types.js";
@@ -319,6 +321,67 @@ export async function contextCodeMap(
   } catch {
     return [];
   }
+}
+
+/**
+ * Source and test files and lines of the goal checkout under the code map's
+ * roots; absent when the map names no root or the checkout cannot be listed.
+ */
+async function contextScope(
+  runtime: KernelRuntime,
+  codeMap: readonly string[],
+): Promise<CodeScope | undefined> {
+  const roots = codeMapRoots(codeMap);
+  if (roots.length === 0) return undefined;
+  try {
+    const listed = await git(runtime.paths.goalCheckout, ["ls-files"], {
+      allowFail: true,
+    });
+    if (listed.code !== 0) return undefined;
+    const scope: CodeScope = {
+      roots,
+      sourceFiles: 0,
+      sourceLines: 0,
+      testFiles: 0,
+      testLines: 0,
+    };
+    for (const file of listed.stdout.split("\n").filter(Boolean)) {
+      if (!roots.includes(file.split("/")[0]!)) continue;
+      let text: string;
+      try {
+        text = fs.readFileSync(
+          path.join(runtime.paths.goalCheckout, file),
+          "utf8",
+        );
+      } catch {
+        continue;
+      }
+      if (text.includes("\0")) continue;
+      const lines =
+        text === ""
+          ? 0
+          : text.split("\n").length - (text.endsWith("\n") ? 1 : 0);
+      if (isTestPath(file)) {
+        scope.testFiles += 1;
+        scope.testLines += lines;
+      } else {
+        scope.sourceFiles += 1;
+        scope.sourceLines += lines;
+      }
+    }
+    return scope;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The code map and its scope: the two pack fields the checkout's size informs. */
+export async function contextCodeMapFields(
+  runtime: KernelRuntime,
+): Promise<{ codeMap: string[]; scope?: CodeScope }> {
+  const codeMap = await contextCodeMap(runtime);
+  const scope = await contextScope(runtime, codeMap);
+  return scope ? { codeMap, scope } : { codeMap };
 }
 
 interface StepListRun {

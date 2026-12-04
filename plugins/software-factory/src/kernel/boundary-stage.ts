@@ -41,7 +41,7 @@ import { derive, openDebts } from "./derive.js";
 import { writeLaunchDigest } from "./digest.js";
 import { latestEpicSummaries } from "./epic-summary.js";
 import { packGates } from "./infra.js";
-import { contextCodeMap } from "./ingestion.js";
+import { contextCodeMapFields } from "./ingestion.js";
 import { runKeptLand } from "./integrate.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import { carryIntentSteers, intentChanges } from "./intent.js";
@@ -324,7 +324,7 @@ async function packInput(context: ConsultContext): Promise<ContextPackInput> {
       context.records,
       context.tasks,
     ),
-    codeMap: await contextCodeMap(runtime),
+    ...(await contextCodeMapFields(runtime)),
     steers: context.forArchitect,
     holds,
     pmAnswers: context.pmAnswers,

@@ -182,6 +182,7 @@
         "test/kernel/openrouter.test.ts",
         "test/kernel/outcome.test.ts",
         "test/kernel/pack-hashes.test.ts",
+        "test/kernel/pack-scope.test.ts",
         "test/kernel/park-retire.test.ts",
         "test/kernel/park-routes-config.test.ts",
         "test/kernel/per-agent-budget-signal.test.ts",

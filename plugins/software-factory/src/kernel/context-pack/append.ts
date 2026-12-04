@@ -5,7 +5,8 @@ import { openEpicTask } from "../derive.js";
 import type { OpenDebt } from "../derive.js";
 import { renderInfraSection } from "../infra.js";
 import type { WasteSpikeProposal } from "../metrics/types.js";
-import type { ReportTask, State } from "../types.js";
+import type { ReportTask, ReportView, State } from "../types.js";
+import { formatScope } from "./misc.js";
 import { formatPlanFinding, numberedPlanFindings } from "./plan-findings.js";
 import type {
   ContextPackInput,
@@ -335,10 +336,15 @@ export function appendOpenRecords(
 export function appendCodeMap(
   lines: string[],
   input: ContextPackInput,
+  view: ReportView,
   prompts: PromptLibrary,
 ): void {
   if (!input.codeMap || input.codeMap.length === 0) return;
   lines.push("", sectionHeading("codeMap", prompts));
+  if (input.scope) {
+    const open = view.groups.open.length;
+    lines.push(formatScope(input.scope, open, input.tasks.length));
+  }
   lines.push(...input.codeMap.map((entry) => `- ${entry}`));
 }
 

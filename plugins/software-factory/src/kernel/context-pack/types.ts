@@ -202,6 +202,8 @@ export interface ContextPackInput {
   running?: string[];
   /** Shallow directory index of the goal checkout, already grouped. */
   codeMap?: string[];
+  /** Source and test totals under the code map's roots; absent when the checkout cannot be listed. */
+  scope?: CodeScope;
   /** Steers routed to the architect; PM-handled steers are answered elsewhere, never here. */
   steers: Steer[];
   /** The PM's hold per steer; the pack shows each steer's held slugs under it. */
@@ -249,4 +251,13 @@ export interface AgingContext {
   terminal: ReadonlyMap<string, string>;
   segment: number;
   unavailableAliases: ReadyAgingInput["unavailableAliases"];
+}
+
+/** Source and test file and line totals under the code map's roots. */
+export interface CodeScope {
+  roots: string[];
+  sourceFiles: number;
+  sourceLines: number;
+  testFiles: number;
+  testLines: number;
 }

@@ -95,9 +95,13 @@ describe("saga reminder", () => {
     const above = repoWithThreshold(3);
     const below = repoWithThreshold(1000);
     try {
-      expect(dryRunArchitect(above)).toContain("## Consider a saga");
+      expect(dryRunArchitect(above)).toContain(
+        "## Consider a saga or TBD slugs",
+      );
       expect(dryRunArchitect(above)).toContain("past the configured 3.");
-      expect(dryRunArchitect(below)).not.toContain("## Consider a saga");
+      expect(dryRunArchitect(below)).not.toContain(
+        "## Consider a saga or TBD slugs",
+      );
     } finally {
       fs.rmSync(above, { recursive: true, force: true });
       fs.rmSync(below, { recursive: true, force: true });
@@ -105,7 +109,12 @@ describe("saga reminder", () => {
   });
 
   it("reminds the architect turn past the configured task count and not below", async () => {
-    expect(await architectPrompt(1, 2)).toContain("## Consider a saga");
-    expect(await architectPrompt(5, 2)).not.toContain("## Consider a saga");
+    const past = await architectPrompt(1, 2);
+    expect(past).toContain("## Consider a saga or TBD slugs");
+    expect(past).toContain("A saga:");
+    expect(past).toContain("listed as TBD slugs");
+    expect(await architectPrompt(5, 2)).not.toContain(
+      "## Consider a saga or TBD slugs",
+    );
   });
 });

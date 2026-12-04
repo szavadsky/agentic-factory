@@ -45,7 +45,7 @@ import { epicDeliveryFindings } from "./delivery-status.js";
 import { openDebts } from "./derive.js";
 import { compactSession, subarchitectTarget } from "./flow-context.js";
 import { packGates } from "./infra.js";
-import { contextCodeMap } from "./ingestion.js";
+import { contextCodeMapFields } from "./ingestion.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
 import type { PlanFile } from "./plan-file.js";
@@ -88,7 +88,7 @@ async function epicPackInput(
       [...opts.records],
       [...epicTasks],
     ),
-    codeMap: await contextCodeMap(runtime),
+    ...(await contextCodeMapFields(runtime)),
     steers: [...(opts.steers ?? [])],
     setup: runtime.configs.repo.setup,
     gates: packGates(runtime.store.goalDir, runtime.configs.repo.gates),

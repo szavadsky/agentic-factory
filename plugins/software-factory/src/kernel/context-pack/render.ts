@@ -145,7 +145,7 @@ function fullSection(
       appendOpenRecords(lines, input);
       break;
     case "codeMap":
-      appendCodeMap(lines, input, prompts);
+      appendCodeMap(lines, input, view, prompts);
       break;
     case "infra":
       appendInfra(lines, input);
@@ -336,6 +336,7 @@ export function renderContextData(input: ContextPackInput): string {
     debts: input.debts,
     openRecords: input.openRecords ?? [],
     codeMap: input.codeMap ?? [],
+    scope: input.scope ?? null,
     infra: {
       setup: input.setup,
       gates: input.gates,
