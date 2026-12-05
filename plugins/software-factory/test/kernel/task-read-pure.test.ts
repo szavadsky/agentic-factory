@@ -1,13 +1,14 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
-import { createFolderStore } from "../../src/kernel/store.js";
-import { runGoal } from "../../src/kernel/launch.js";
-import { cleanup, makeGoal, outcome, storeOf } from "./e2e-helpers.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import { withKernelRoleFallbacks } from "./fake-defaults.js";
+import { runGoal } from "../../src/kernel/launch.js";
+import { createFolderStore } from "../../src/kernel/store.js";
 import { testPriceSource } from "../helpers/price-source.js";
+import { makeTmp } from "../helpers/tmp.js";
+import { cleanup, makeGoal, storeOf } from "./e2e-helpers.js";
+import { withKernelRoleFallbacks } from "./fake-defaults.js";
+import { outcome } from "./test-env.js";
 
 describe("task read pure", () => {
   registerTaskReadPurePart1();

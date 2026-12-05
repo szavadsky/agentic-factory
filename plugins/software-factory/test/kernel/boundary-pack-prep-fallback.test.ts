@@ -21,16 +21,16 @@ import { derive } from "../../src/kernel/derive.js";
 import { PACK_PREP_STEP } from "../../src/kernel/pack-prep.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { spikeReportPath } from "../../src/kernel/spike-report.js";
+import { scriptBoundaryFollowThrough } from "./boundary-helpers.js";
 import { causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
   writeTask as writeRuntimeTask,
 } from "./s2-helpers.js";
-import { scriptBoundaryFollowThrough } from "./boundary-helpers.js";
+import { outcome } from "./test-env.js";
 
 const PLAN = `# Milestone 1
 

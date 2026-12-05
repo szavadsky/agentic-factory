@@ -12,7 +12,6 @@ import { runBoundary } from "../../src/kernel/boundary.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { holdsDir, scanInbox } from "../../src/kernel/mailbox.js";
 import {
-  URGENT_ALPHA,
   answering,
   bound,
   derivingPm,
@@ -20,9 +19,11 @@ import {
   isPm,
   isSubarchitect,
   midWaveDrain,
+  URGENT_ALPHA,
 } from "./epic-consult-helpers.js";
+import { cleanupFlowRepo, whenTurn } from "./s2-helpers.js";
 import { writeHold } from "./steer-holds-helpers.js";
-import { cleanupFlowRepo, outcome, whenTurn } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 describe("epic drain steer answers", () => {
   it("answers one mid-wave urgent steer, holds the other through the boundary, and spends one unit", async () => {

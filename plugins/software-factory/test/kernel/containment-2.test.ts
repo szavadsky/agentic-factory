@@ -14,18 +14,18 @@ import {
   containmentViolation,
   ensureTaskWorktree,
 } from "../../src/kernel/worktree.js";
-import { task, causeText } from "./helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
+import { causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
-  outcome,
-  setupFlowRepo,
   scriptStallLeave,
+  setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 function scriptSpanningMergeImplementTurns(
   harness: FakeHarness,

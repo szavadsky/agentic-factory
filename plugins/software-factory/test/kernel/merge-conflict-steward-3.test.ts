@@ -7,10 +7,10 @@ import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
+import { noBound } from "../helpers/consult-bound.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { implementerTurn } from "./e2e-helpers.js";
 import { task } from "./helpers.js";
-import { approver } from "./saga-helpers.js";
 import {
   landIntegrationChange,
   scriptConflict,
@@ -21,14 +21,14 @@ import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
-  outcome,
   runTaskSteps,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { approver } from "./saga-helpers.js";
+import { outcome } from "./test-env.js";
 
 /** Alpha merges clean; beta conflicts with work that landed while it waited. */
 function scriptAlphaAndBeta(harness: FakeHarness): void {

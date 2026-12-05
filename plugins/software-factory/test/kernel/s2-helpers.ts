@@ -32,6 +32,7 @@ import type {
 import { prepareIntegrationCheckout } from "../../src/kernel/worktree.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { scriptKernelRoleFallbacks } from "./fake-defaults.js";
+import { outcome } from "./test-env.js";
 
 export interface FlowRepoOptions {
   classYaml?: string | null;
@@ -108,16 +109,6 @@ export interface FlowRepo {
 /** Repo-local price cache; `setupFlowRepo` seeds it when given a table. */
 export function priceCachePath(repoDir: string): string {
   return path.join(repoDir, ".factory", "price-cache.json");
-}
-
-export function outcome(patch: Record<string, unknown> = {}): Outcome {
-  return {
-    status: "done",
-    summary: "ok",
-    concerns: [],
-    forward: [],
-    ...patch,
-  } as Outcome;
 }
 
 /** The pack preparer's only decision: the sections this iteration pastes whole. */

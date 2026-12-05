@@ -7,7 +7,8 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
-import { type E2EGoal, makeGoal, outcome, writeTask } from "./e2e-helpers.js";
+import { type E2EGoal, makeGoal, writeTask } from "./e2e-helpers.js";
+import { outcome } from "./test-env.js";
 
 /** The package types retyped as spikes, so `feature` is the only development type. */
 export const SPIKE_ONLY_DEFAULTS = [

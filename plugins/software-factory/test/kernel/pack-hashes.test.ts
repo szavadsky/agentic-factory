@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { recordedGoalStart } from "../../src/kernel/baseline.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
@@ -21,15 +20,16 @@ import { PACK_PREP_STEP } from "../../src/kernel/pack-prep.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { integrationHead } from "../../src/kernel/worktree.js";
+import { makeTmp } from "../helpers/tmp.js";
+import { scriptBoundaryFollowThrough as scriptArchitectAndPm } from "./boundary-helpers.js";
 import { script, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
-import { scriptBoundaryFollowThrough as scriptArchitectAndPm } from "./boundary-helpers.js";
+import { outcome } from "./test-env.js";
 
 const GOAL_START = "1".repeat(40);
 const LAST_ITERATION = "2".repeat(40);

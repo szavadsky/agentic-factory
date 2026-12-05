@@ -5,22 +5,22 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { reduceTask } from "../../src/kernel/derive-task.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
-import { task } from "./helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 import {
   adjudicatedFlow,
   agentRecords,
   qaReviewAdjudicatedFlow,
   reviewChangesRecord,
 } from "./flow-adjudicate-helpers.js";
+import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 describe("review adjudication", () => {
   it("adjudicates on the review's own change requests, not the shared round", () => {

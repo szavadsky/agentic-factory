@@ -20,10 +20,10 @@ import { ALIASES } from "./plan-review-fixtures.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 const RULE =
   "task file is immutable outside amend; cancel and re-slug, or continue via `base`";

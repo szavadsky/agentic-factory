@@ -1,6 +1,7 @@
 import path from "node:path";
 import { promptGroupIsLive, waitForPromptGroupExit } from "./liveness.js";
-import { type RetryPolicy, runWithFallbacks } from "../fallback.js";
+import type { RetryPolicy } from "../fallback.js";
+import { retryTurn } from "../run-turn.js";
 import type {
   AuthProbe,
   Caps,
@@ -9,7 +10,6 @@ import type {
   ModelRef,
   ModelProbe,
   SessionRef,
-  TurnAttempt,
   TurnRequest,
   TurnResult,
 } from "../types.js";
@@ -68,26 +68,7 @@ export class AcpxHarness implements Harness {
   }
 
   async turn(req: TurnRequest): Promise<TurnResult> {
-    const result = await runWithFallbacks({
-      primary: req.model,
-      fallbacks: req.fallbacks,
-      retry: this.retry,
-      pool: req.pool,
-      onAttempt: req.onAttempt,
-      run: async (model) => {
-        const value = await runAcpxTurn(this.runtime, req, model);
-        return {
-          stop: value.stop,
-          usage: value.usage,
-          value,
-          attempts: value.attempts,
-        };
-      },
-    });
-
-    const value = result.outcome.value;
-    const attempts: TurnAttempt[] = result.attempts;
-    return { ...value, attempts };
+    return retryTurn(req, this.retry, (m) => runAcpxTurn(this.runtime, req, m));
   }
 
   /** Opens one no-prompt ACP session and reads that model's live options. */

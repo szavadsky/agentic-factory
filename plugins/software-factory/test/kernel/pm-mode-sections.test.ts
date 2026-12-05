@@ -20,12 +20,12 @@ import { cause, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
 import { writeHold, writePlan } from "./steer-holds-helpers.js";
+import { outcome } from "./test-env.js";
 
 const MODE_SECTIONS = [
   "## Derive",

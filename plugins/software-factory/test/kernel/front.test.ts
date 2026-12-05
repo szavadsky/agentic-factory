@@ -9,25 +9,25 @@ import {
 } from "../../src/harness/fake/index.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import {
-  E2EGoal,
   cleanup,
+  E2EGoal,
   expectLaunch,
   makeGoal,
-  outcome,
   recordsOf,
   scriptDigest,
   simpleTask,
   stateOf,
   writeTask,
 } from "./e2e-helpers.js";
+import { workCalls } from "./fake-defaults.js";
 import {
   statusLine,
   trivialFront,
   writeClass,
   writePack,
 } from "./front-ladder-helpers.js";
-import { workCalls } from "./fake-defaults.js";
 import { scriptStallLeave } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 /** The absolute worktree the implement prompt names in its `- worktree:` line. */
 function promptWorktree(prompt: string): string {

@@ -21,11 +21,11 @@ import { rec, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 const CUSTOM_FLOW: FlowDefinition = {
   steps: [

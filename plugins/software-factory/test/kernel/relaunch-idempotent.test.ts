@@ -5,17 +5,17 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { createDrainController } from "../../src/kernel/signals.js";
 import { expectDispatch } from "./e2e-helpers.js";
-import { whenTurn } from "./s2-helpers.js";
 import {
   ALPHA,
   BETA,
+  goalStore,
   PLAN,
-  outcome,
   setupRepo,
   silenceWarn,
   turnsBeforeFirstTask,
-  goalStore,
 } from "./resume-helpers.js";
+import { whenTurn } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 const GAMMA = `---
 slug: gamma

@@ -1406,3 +1406,9 @@ Run: pin 963fd6eca293, self-parallel.yaml. 12m. Killed by session-limit error (-
 ## 2026-12-05 — debloat fresh i3: exit 1 (infra: Claude session limit again), 0 merges
 
 Run: pin 041c4a12ebe1, self-parallel.yaml. 19m. Same -32603 session-limit kill (resets 8:20am Toronto / 13:20Z). 0/1/2 carried. No code delta — journal only. Waiting for quota reset before i4 relaunch.
+
+## 2026-12-05 — debloat fresh i4: exit 3 (iteration-limit), landed 10, 0 pending / 0 parks — GREEN
+
+Run: pin 4314745c4543, self-parallel.yaml. 4.6h. 10 merges: merge-validate-tests, run-conditions-zod, kernel-section-helper, delete-suite-closure, scenario-helper-pilot, test-env-helper, step-schema-base, slow-scenario-fixtures, cached-runner-tests-direct, harness-turn-wrapper (parked gates mid-run on repo-wide lint red, recovered and merged). 0/0/8 debt. 2 surveys finished (self-improve-prompts, m4-wall-measure: 338.4s vs 340s target, fragile). Legs (56 agent turns): go-muse 20, go-deepseek 18, ember 9, sonnet 5, opus 3, qwen 1.
+
+Landing: factory/debloat (2cd54757) into factory-v3 clean. Gates GREEN: 3777 tests 0 fail (775s). Typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: debloat fresh i5.

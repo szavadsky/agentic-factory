@@ -7,17 +7,17 @@ import {
   semaphoresFor,
   turnSemaphoreNames,
 } from "../../src/kernel/semaphores.js";
-import { oneStepFlow } from "./semaphores-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { oneStepFlow } from "./semaphores-helpers.js";
+import { outcome } from "./test-env.js";
 
 describe("implicit subscription semaphores", () => {
   it("runs a free fallback tier when an undeclared subscription's implicit semaphore is taken", async () => {

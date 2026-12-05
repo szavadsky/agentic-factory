@@ -2,8 +2,8 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import {
-  type FakeTurnHandler,
   FakeHarness,
+  type FakeTurnHandler,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import {
@@ -12,21 +12,21 @@ import {
   expectLaunch,
   implementerTurn,
   makeGoal,
-  outcome,
+  recordsOf,
   stateOf,
   writeTask,
-  recordsOf,
 } from "./e2e-helpers.js";
 import { workCalls } from "./fake-defaults.js";
 import {
-  SPIKE_ONLY_DEFAULTS,
   classifyOnlyFront,
+  SPIKE_ONLY_DEFAULTS,
+  twoTypeGoal,
   typedFollowUpFront,
   typedTask,
-  twoTypeGoal,
   writeClass,
   writePack,
 } from "./front-task-type-fixtures.js";
+import { outcome } from "./test-env.js";
 
 /** A process layer whose own development type runs a one-step flow. */
 const CUSTOM_TYPE_PROCESS = [

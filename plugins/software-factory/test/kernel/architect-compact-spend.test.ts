@@ -14,11 +14,11 @@ import type {
   Usage,
 } from "../../src/harness/types.js";
 import { addUsage, zeroUsage } from "../../src/harness/usage.js";
-import { runBoundary } from "../../src/kernel/boundary.js";
 import { ARCHITECT_COMPACT_STEP } from "../../src/kernel/architect-session.js";
+import { runBoundary } from "../../src/kernel/boundary.js";
 import { writeLaunchDigest } from "../../src/kernel/digest.js";
-import { launchSpend } from "../../src/kernel/launch-bounds.js";
 import { iterationSpend } from "../../src/kernel/dispatch-state.js";
+import { launchSpend } from "../../src/kernel/launch-bounds.js";
 import {
   DEFAULT_ROLE_BY_STEP,
   iterationMetrics,
@@ -33,10 +33,10 @@ import { ALIASES } from "./plan-review-fixtures.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 // The fake's compaction reads 8000 cached tokens and writes 400.
 const PRICES: PriceTable = {

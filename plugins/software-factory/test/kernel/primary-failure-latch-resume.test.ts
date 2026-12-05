@@ -7,21 +7,21 @@ import { runAgentTurn } from "../../src/kernel/agent.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
+import { noBound } from "../helpers/consult-bound.js";
 import { task } from "./helpers.js";
-import {
-  cleanupFlowRepo,
-  type FlowRepoOptions,
-  makeRuntime,
-  outcome,
-  setupFlowRepo,
-  whenTurn,
-  writeTask,
-} from "./s2-helpers.js";
 import {
   approveReview,
   effortNotFoundStop,
 } from "./primary-failure-latch-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import {
+  cleanupFlowRepo,
+  type FlowRepoOptions,
+  makeRuntime,
+  setupFlowRepo,
+  whenTurn,
+  writeTask,
+} from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 const ALIASES: NonNullable<FlowRepoOptions["aliases"]> = {
   architect: { harness: "b", model: "mb-arch" },

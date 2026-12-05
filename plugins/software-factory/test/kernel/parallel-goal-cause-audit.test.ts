@@ -14,17 +14,17 @@ import { candidatesSpanEpics } from "../../src/kernel/steward/candidates.js";
 import type { StewardCandidate } from "../../src/kernel/steward/types.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
-import { parked, task, waveDispatchState as dispatchState } from "./helpers.js";
+import { seedConcernRaise } from "./dev-cicd-dispatch-helpers.js";
+import { waveDispatchState as dispatchState, parked, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { seedConcernRaise } from "./dev-cicd-dispatch-helpers.js";
+import { outcome } from "./test-env.js";
 
 const ALIASES = {
   architect: { harness: "fake", model: "fake-architect" },

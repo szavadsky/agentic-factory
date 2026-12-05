@@ -26,8 +26,9 @@ import {
   isSubarchitect,
   settle,
 } from "./epic-consult-helpers.js";
-import { cleanupFlowRepo, outcome } from "./s2-helpers.js";
+import { cleanupFlowRepo } from "./s2-helpers.js";
 import { GOAL_PLAN } from "./saga-helpers.js";
+import { outcome } from "./test-env.js";
 
 describe("parallel epic consult", () => {
   it("runs beside a task turn while a landing merge waits for it", async () => {

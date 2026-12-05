@@ -9,10 +9,10 @@ import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 const aliases = {
   architect: { harness: "fake", model: "fake-architect" },

@@ -8,27 +8,27 @@ import { runBoundary } from "../../src/kernel/boundary.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { runFront } from "../../src/kernel/front.js";
+import { infraPath } from "../../src/kernel/infra.js";
 import { loadInfraHandling } from "../../src/kernel/infra-handling.js";
 import { adjudicateInfraChecks } from "../../src/kernel/infra-verdict.js";
-import { infraPath } from "../../src/kernel/infra.js";
 import { PLAN_REVIEW_STEP } from "../../src/kernel/plan-review.js";
 import { runPmFlow } from "../../src/kernel/pm.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
-import { simpleTask } from "./e2e-helpers.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { readProcess, writeProcess } from "../helpers/process-config.js";
+import { ingestionTrivialFront as trivialFront } from "./boundary-helpers.js";
+import { simpleTask } from "./e2e-helpers.js";
 import { deriveState, task } from "./helpers.js";
 import { ALIASES, FINDINGS, reviewed } from "./plan-review-fixtures.js";
-import { ingestionTrivialFront as trivialFront } from "./boundary-helpers.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 describe("config reload before ingestion step selection", () => {
   it("runs the next ingestion step on a mid-run alias edit", async () => {

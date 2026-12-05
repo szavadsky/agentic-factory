@@ -1,7 +1,8 @@
 import type { FakeHarness } from "../../src/harness/fake/index.js";
 import { PLAN_REVIEW_STEP } from "../../src/kernel/plan-review.js";
 import type { Outcome, PlanReviewOutcome } from "../../src/kernel/types.js";
-import { outcome, whenTurn } from "./s2-helpers.js";
+import { whenTurn } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 export const FINDINGS: PlanReviewOutcome = {
   technical: [

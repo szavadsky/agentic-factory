@@ -3,19 +3,19 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
-import { task, causeText } from "./helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
+import type { TmpRepo } from "../helpers/tmp-repo.js";
+import { causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   scriptDecider,
-  setupFlowRepo,
   scriptStallLeave,
+  setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import type { TmpRepo } from "../helpers/tmp-repo.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 /**
  * E7 inverted: an infra timeout or crash counts as a turn and, on its second

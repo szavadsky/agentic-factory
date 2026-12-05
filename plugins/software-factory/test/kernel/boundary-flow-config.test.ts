@@ -7,18 +7,18 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import {
-  runBoundary,
   type BoundaryOptions,
+  runBoundary,
 } from "../../src/kernel/boundary.js";
 import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
   writeTask as writeRuntimeTask,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 const PLAN = `# Milestone 1
 

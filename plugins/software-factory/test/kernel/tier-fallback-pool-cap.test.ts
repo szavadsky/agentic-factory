@@ -10,18 +10,18 @@ import {
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
+import { noBound } from "../helpers/consult-bound.js";
 import { task } from "./helpers.js";
-import { approver } from "./saga-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   twoPartyBarrier,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { approver } from "./saga-helpers.js";
+import { outcome } from "./test-env.js";
 
 const BASE_ALIASES = {
   architect: { harness: "a", model: "ma-arch" },

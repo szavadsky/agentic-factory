@@ -7,18 +7,19 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 
 type Repo = ReturnType<typeof setupFlowRepo>["repo"];
+
+import { noBound } from "../helpers/consult-bound.js";
 import { task } from "./helpers.js";
 import { bumpRevision } from "./park-recover-moved-head.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 /** The task worktree demo-tasks/task beside the goal checkout. */
 function taskWorktree(runtime: KernelRuntime): string {

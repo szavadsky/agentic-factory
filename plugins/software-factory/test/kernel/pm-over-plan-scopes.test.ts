@@ -7,10 +7,10 @@ import { runPm } from "../../src/kernel/pm.js";
 import { renderTaskFile } from "../../src/kernel/tasks.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
-import { outcome } from "./e2e-helpers.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
 import { causeText, task } from "./helpers.js";
 import { pmRuntimeFor } from "./pm-reconciliation-helpers.js";
+import { outcome } from "./test-env.js";
 
 function scopedRuntime(): {
   root: string;

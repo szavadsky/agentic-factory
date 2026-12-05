@@ -9,12 +9,12 @@ import type { KernelRuntime } from "../../src/kernel/types.js";
 import { task } from "./helpers.js";
 import {
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
 import { approver, editPlan, implementer, writePlan } from "./steer-helpers.js";
+import { outcome } from "./test-env.js";
 
 export const WATCH_TICK_MS = 20;
 const DEBOUNCE_SECONDS = 0.03;

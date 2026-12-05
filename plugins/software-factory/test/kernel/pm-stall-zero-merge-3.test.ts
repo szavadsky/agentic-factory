@@ -12,7 +12,6 @@ import { scriptMeta } from "../../src/kernel/record.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { noBound } from "../helpers/consult-bound.js";
-import { outcome } from "./e2e-helpers.js";
 import { causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -21,6 +20,7 @@ import {
   whenTurn,
 } from "./s2-helpers.js";
 import { ALPHA_BODY, stallFixture, stallSetup } from "./stall-pm-helpers.js";
+import { outcome } from "./test-env.js";
 
 async function refusesAmendMergedTaskRestoresFilePart1(runtime: KernelRuntime) {
   await runtime.store.writeTask(

@@ -3,30 +3,30 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { commitAll } from "../../src/core/git/commit.js";
-import { checkBase } from "../../src/kernel/baseline.js";
-import { judgeGoalHead } from "../../src/kernel/integrate.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import { checkBase } from "../../src/kernel/baseline.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
+import { judgeGoalHead } from "../../src/kernel/integrate.js";
 import { type GoalMetrics, writeMetrics } from "../../src/kernel/metrics.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
+import { noBound } from "../helpers/consult-bound.js";
+import { driveAction } from "./drive-action.js";
 import { task } from "./helpers.js";
+import {
+  cleanupProbe,
+  makeProbe,
+  Probe,
+  runs,
+} from "./multirepo-landing-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import {
-  Probe,
-  cleanupProbe,
-  makeProbe,
-  runs,
-} from "./multirepo-landing-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
-import { driveAction } from "./drive-action.js";
+import { outcome } from "./test-env.js";
 
 const quote = (value: string): string => `'${value}'`;
 

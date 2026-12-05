@@ -1,21 +1,21 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { expectDispatch } from "./e2e-helpers.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import { formatCause } from "../../src/kernel/cause.js";
 import { derive, FRONT_STOP_STEP } from "../../src/kernel/derive.js";
-import { whenTurn } from "./s2-helpers.js";
+import { expectDispatch } from "./e2e-helpers.js";
+import { causeText } from "./helpers.js";
 import {
-  PLAN,
   ALPHA,
   BETA,
-  outcome,
-  setupRepo,
   drainedAfterAlpha,
   goalStore,
+  PLAN,
+  setupRepo,
 } from "./resume-helpers.js";
-import { formatCause } from "../../src/kernel/cause.js";
-import { causeText } from "./helpers.js";
+import { whenTurn } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 describe("resume guards — front-stop, holds and terminal", () => {
   registerResumeGuardsFrontStopHoldsAndTerminalPart1();

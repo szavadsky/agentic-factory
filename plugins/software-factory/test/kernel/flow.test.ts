@@ -7,20 +7,20 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { executeTaskAction } from "../../src/kernel/flow.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";
 import type { Action } from "../../src/kernel/types.js";
+import { noBound } from "../helpers/consult-bound.js";
+import { scriptFix } from "./e2e-helpers.js";
 import { causeText, followUpFlow, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
-  outcome,
   scriptDecider,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
-import { scriptFix } from "./e2e-helpers.js";
+import { outcome } from "./test-env.js";
 
 const strongAliases = {
   architect: { harness: "fake", model: "fake-architect" },

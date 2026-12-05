@@ -9,16 +9,16 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { launchKindOf } from "../../src/kernel/metrics.js";
 import { qaReportOf } from "../../src/kernel/qa.js";
 import type { KernelRuntime, StepRecord } from "../../src/kernel/types.js";
+import { noBound } from "../helpers/consult-bound.js";
 import { rec, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 function qaOutcome(
   verdict: "accept" | "changes",

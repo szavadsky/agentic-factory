@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import { runGoal } from "../../src/kernel/launch.js";
@@ -11,28 +10,28 @@ import {
   prepareIntegrationCheckout,
   sweepWorktrees,
 } from "../../src/kernel/worktree.js";
-import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { testPriceSource } from "../helpers/price-source.js";
+import { makeTmp } from "../helpers/tmp.js";
+import type { TmpRepo } from "../helpers/tmp-repo.js";
 import {
+  cleanup,
   DEFAULT_RUN_YAML,
   type E2EGoal,
-  cleanup,
   makeGoal,
-  outcome,
   simpleTask,
-  writePlan,
   writeTask as writeGoalTask,
+  writePlan,
 } from "./e2e-helpers.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
 import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome as typedOutcome,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { outcome, outcome as typedOutcome } from "./test-env.js";
 
 function externalRoot(kind: string): string {
   return makeTmp(`factory-${kind}-root-`);

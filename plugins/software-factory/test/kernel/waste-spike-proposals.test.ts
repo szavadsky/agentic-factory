@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import {
@@ -12,25 +11,26 @@ import {
   renderContextPack,
 } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
-import { writeMetrics } from "../../src/kernel/metrics.js";
 import {
   readWasteMetrics,
   wasteSpikeProposals,
 } from "../../src/kernel/metrics/recurring.js";
 import type { WasteSpikeMetrics } from "../../src/kernel/metrics/types.js";
+import { writeMetrics } from "../../src/kernel/metrics.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { StepRecord } from "../../src/kernel/types.js";
-import { emptyWasteCounts } from "../../src/kernel/waste.js";
 import type { WasteCounts } from "../../src/kernel/waste.js";
+import { emptyWasteCounts } from "../../src/kernel/waste.js";
+import { makeTmp } from "../helpers/tmp.js";
+import { scriptBoundaryFollowThrough } from "./boundary-helpers.js";
 import { rec, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
-import { scriptBoundaryFollowThrough } from "./boundary-helpers.js";
+import { outcome } from "./test-env.js";
 
 const PLAN = `# Milestone 1
 

@@ -4,14 +4,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { recordedConcernId } from "../../src/core/concerns.js";
 import {
-  type FakeTurnHandler,
   FakeHarness,
+  type FakeTurnHandler,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { openConcernIds } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
 import { activeHolds } from "../../src/kernel/dispatch-holds.js";
-import { readHolds, type Hold } from "../../src/kernel/mailbox.js";
+import { type Hold, readHolds } from "../../src/kernel/mailbox.js";
 import { runStallPm } from "../../src/kernel/pm.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
@@ -20,12 +20,12 @@ import { withKernelRoleFallbacks } from "./fake-defaults.js";
 import { cause, task } from "./helpers.js";
 import {
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
 import { writeHold, writePlan } from "./steer-holds-helpers.js";
+import { outcome } from "./test-env.js";
 
 /** The open concern a task turn leaves behind, as `openConcerns` reads it. */
 export const CONCERN_TEXT = "the retry window drops head names";

@@ -18,7 +18,6 @@ import {
   expectDispatch,
   expectLaunch,
   makeGoal,
-  outcome,
   pmScopeOf,
   stateOf,
   storeOf,
@@ -32,6 +31,7 @@ import {
   readPack,
   SAGA_PROCESS,
 } from "./saga-helpers.js";
+import { outcome } from "./test-env.js";
 
 /** Two tasks may run at once, so both branches exist before either merge. */
 const CONCURRENT_RUN_YAML = DEFAULT_RUN_YAML.replace(

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { openConcerns } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
 import {
@@ -10,7 +11,6 @@ import {
 import { readHolds } from "../../src/kernel/mailbox.js";
 import { runStallPm } from "../../src/kernel/pm.js";
 import { cleanupFlowRepo, whenTurn } from "../kernel/s2-helpers.js";
-import { cause, task } from "./helpers.js";
 import {
   CONCERN_ID,
   CONCERN_TEXT,
@@ -21,14 +21,10 @@ import {
   stallLeave,
   stallWithConcern,
 } from "./concerns-funnel-helpers.js";
-import { fakeTurnResult, FakeHarness } from "../../src/harness/fake/index.js";
-import {
-  makeRuntime,
-  outcome,
-  setupFlowRepo,
-  writeTask,
-} from "./s2-helpers.js";
+import { cause, task } from "./helpers.js";
+import { makeRuntime, setupFlowRepo, writeTask } from "./s2-helpers.js";
 import { writeHold, writePlan } from "./steer-holds-helpers.js";
+import { outcome } from "./test-env.js";
 
 function registerConcernHoldGating(): void {
   it("holds the tasks a concern names while it is open and none after it closes", () => {

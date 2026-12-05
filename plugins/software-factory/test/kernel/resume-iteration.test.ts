@@ -1,24 +1,24 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { expectDispatch } from "./e2e-helpers.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
 import { createDrainController } from "../../src/kernel/signals.js";
-import { whenTurn } from "./s2-helpers.js";
+import { expectDispatch } from "./e2e-helpers.js";
 import {
-  PLAN,
   ALPHA,
   BETA,
-  outcome,
+  goalStore,
+  PLAN,
+  RESUME_ASK,
+  scriptInterruptedFirstLaunch,
   setupRepo,
   silenceWarn,
-  scriptInterruptedFirstLaunch,
-  RESUME_ASK,
   turnsBeforeFirstTask,
-  goalStore,
 } from "./resume-helpers.js";
+import { whenTurn } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 describe("resume iteration — SIGINT mid-dispatch", () => {
   it("finishes the interrupted iteration on relaunch without an extra architect record", async () => {

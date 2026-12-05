@@ -15,11 +15,11 @@ import { rec, script, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 describe("per-role outcome schemas: flow, upscope, and pre-change derive", () => {
   it("rejects an implementer outcome carrying decision and triggers a repair turn", async () => {

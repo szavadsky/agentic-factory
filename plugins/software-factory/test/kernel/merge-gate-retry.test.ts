@@ -11,25 +11,25 @@ import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { infraPath } from "../../src/kernel/infra.js";
 import type { KernelRuntime, TaskFile } from "../../src/kernel/types.js";
+import { noBound } from "../helpers/consult-bound.js";
 import { driveAction } from "./drive-action.js";
 import { causeText, task } from "./helpers.js";
+import {
+  cleanupProbe,
+  GateProbe,
+  makeGateProbe,
+  runs,
+} from "./multirepo-landing-helpers.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
-  outcome,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import {
-  GateProbe,
-  cleanupProbe,
-  makeGateProbe,
-  runs,
-} from "./multirepo-landing-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 const quote = (value: string): string => `'${value}'`;
 

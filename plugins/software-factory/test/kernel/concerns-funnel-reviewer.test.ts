@@ -19,16 +19,16 @@ import {
   ownerRemarkableLines,
 } from "../../src/kernel/summary/tables.js";
 import type { StepRecord } from "../../src/kernel/types.js";
+import { noBound } from "../helpers/consult-bound.js";
 import { rec, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 const IMPL_CONCERN = "helper duplicates existing parser";
 const QA_CONCERN = "concurrency timeout is untested under load";

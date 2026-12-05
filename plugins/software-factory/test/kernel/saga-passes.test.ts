@@ -9,13 +9,7 @@ import {
 } from "../../src/harness/fake/index.js";
 import { PLAN_REVIEW_STEP } from "../../src/kernel/plan-review.js";
 import { createFolderStore } from "../../src/kernel/store.js";
-import {
-  cleanup,
-  expectLaunch,
-  makeGoal,
-  outcome,
-  pmScopeOf,
-} from "./e2e-helpers.js";
+import { cleanup, expectLaunch, makeGoal, pmScopeOf } from "./e2e-helpers.js";
 import {
   ALPHA_PLAN,
   approver,
@@ -40,6 +34,7 @@ import {
   stepOf,
   writeEpicSteer,
 } from "./saga-helpers.js";
+import { outcome } from "./test-env.js";
 
 /** A PM turn scoped to one epic, or the goal-level top PM when absent. */
 function pmTurn(req: Parameters<FakeTurnHandler>[0], epic?: string): boolean {

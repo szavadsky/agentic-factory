@@ -6,8 +6,8 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import {
-  judgeGoalHead,
   type GoalHeadJudgement,
+  judgeGoalHead,
 } from "../../src/kernel/integrate.js";
 import {
   stewardCandidates,
@@ -19,18 +19,18 @@ import type {
   StepRecord,
 } from "../../src/kernel/types.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
+import { noBound } from "../helpers/consult-bound.js";
 import { cause, rec, script, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
-  outcome,
-  setupFlowRepo,
   scriptDecider,
+  setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 const stewardAliases = {
   architect: { harness: "fake", model: "fake-architect" },

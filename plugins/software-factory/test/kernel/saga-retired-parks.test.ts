@@ -4,12 +4,11 @@ import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { scriptMeta } from "../../src/kernel/record.js";
-import { outcome, pmScopeOf } from "./e2e-helpers.js";
+import { pmScopeOf } from "./e2e-helpers.js";
 import { cause, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome as typedOutcome,
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
@@ -20,6 +19,7 @@ import {
   iterationOf,
   passOf,
 } from "./saga-helpers.js";
+import { outcome, outcome as typedOutcome } from "./test-env.js";
 
 async function setupRetiredParkBoundary(opts: { retired: boolean }) {
   const { repo, goal } = setupFlowRepo({

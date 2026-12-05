@@ -18,17 +18,18 @@ import { postSteer, scanInbox } from "../../src/kernel/mailbox.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import { appendPark } from "../../src/kernel/record.js";
 import {
-  FLAG_ON,
-  URGENT_ALPHA,
-  URGENT_BETA,
-  URGENT_GOAL,
   alphaCheck,
   cleanChecker,
   dispatchState,
+  FLAG_ON,
   sagaGoal,
+  URGENT_ALPHA,
+  URGENT_BETA,
+  URGENT_GOAL,
 } from "./epic-drain-helpers.js";
 import { causeText, noBound, task } from "./helpers.js";
-import { cleanupFlowRepo, outcome, whenTurn, writeTask } from "./s2-helpers.js";
+import { cleanupFlowRepo, whenTurn, writeTask } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 /** The goal checker reads every plan; an epic checker reads only its own. */
 function goalCheck(req: Parameters<FakeTurnHandler>[0]): boolean {

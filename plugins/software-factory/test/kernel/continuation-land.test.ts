@@ -3,33 +3,33 @@ import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
+import { formatCause } from "../../src/kernel/cause.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
+import { noBound } from "../helpers/consult-bound.js";
+import {
+  flakeRedDispatch,
+  flakeRedTimes,
+  freshCounter,
+  implementThenLand,
+  mergeFixThenLand,
+  mergeOnlyGate,
+  rmCounter,
+  scriptContinueBoundary,
+  scriptImplementApprove,
+  stateOf,
+  writePlan,
+} from "./continuation-helpers.js";
 import { workCalls } from "./fake-defaults.js";
-import { task, cause, causeText } from "./helpers.js";
+import { cause, causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   scriptDecider,
   scriptStallLeave,
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
-import {
-  freshCounter,
-  rmCounter,
-  mergeOnlyGate,
-  flakeRedTimes,
-  flakeRedDispatch,
-  writePlan,
-  scriptContinueBoundary,
-  stateOf,
-  scriptImplementApprove,
-  implementThenLand,
-  mergeFixThenLand,
-} from "./continuation-helpers.js";
-import { formatCause } from "../../src/kernel/cause.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 describe("kept-land", () => {
   registerKeptLandPart1();

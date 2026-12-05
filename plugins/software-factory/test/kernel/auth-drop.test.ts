@@ -1,27 +1,27 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { statusGoal } from "../../src/cli/commands.js";
 import {
   FakeHarness,
   type FakeTurnHandler,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
-import { statusGoal } from "../../src/cli/commands.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import { PreflightError } from "../../src/kernel/preflight.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import {
-  E2EGoal,
   cleanup,
+  E2EGoal,
   expectLaunch,
-  recordsDirForGoal,
   makeGoal,
-  outcome,
+  recordsDirForGoal,
   recordsOf,
   simpleTask,
   writeTask,
 } from "./e2e-helpers.js";
+import { outcome } from "./test-env.js";
 
 const FRONT_ALIASES = [
   "  architect: { harness: fake, model: fake-architect }",

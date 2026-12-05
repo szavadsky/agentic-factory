@@ -9,13 +9,13 @@ import {
   cleanup,
   expectLaunch,
   makeGoal,
-  outcome,
   simpleTask,
   storeOf,
   writePlan,
 } from "./e2e-helpers.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
 import { pmLadderSetup, pmSetup } from "./pm-reconciliation-helpers.js";
+import { outcome } from "./test-env.js";
 
 function writeInvalidTask(runtime: KernelRuntime): void {
   fs.writeFileSync(

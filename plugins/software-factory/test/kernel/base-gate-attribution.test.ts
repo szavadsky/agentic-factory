@@ -6,15 +6,15 @@ import { formatBaseGates } from "../../src/kernel/baseline.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { isInfraCheck } from "../../src/kernel/gates.js";
 import { preflight } from "../../src/kernel/preflight.js";
+import { noBound } from "../helpers/consult-bound.js";
 import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 describe("base gate status", () => {
   it("distinguishes no record from a green base", () => {

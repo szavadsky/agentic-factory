@@ -11,19 +11,19 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
 import { createDrainController } from "../../src/kernel/signals.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
+import { noBound } from "../helpers/consult-bound.js";
 import { scriptOrderedWork, type WorkTurn } from "./e2e-helpers.js";
-import { task, causeText } from "./helpers.js";
+import { causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   scriptDecider,
-  setupFlowRepo,
   scriptStallLeave,
+  setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 async function drainsFirstSignalFlightTaskPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],

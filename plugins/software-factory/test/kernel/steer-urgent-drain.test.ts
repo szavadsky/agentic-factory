@@ -8,20 +8,21 @@ import { runBoundary } from "../../src/kernel/boundary.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
 import { appendPark } from "../../src/kernel/record.js";
+import { noBound } from "../helpers/consult-bound.js";
 import { cause, causeText } from "./helpers.js";
-import { cleanupFlowRepo, outcome, whenTurn } from "./s2-helpers.js";
+import { cleanupFlowRepo, whenTurn } from "./s2-helpers.js";
 import { inboxHas, outboxOf, stateOf } from "./steer-helpers.js";
 import {
-  SETTLE_WAIT_MS,
-  WATCH_TICK_MS,
   deferred,
   liveRecorder,
+  SETTLE_WAIT_MS,
   scriptConsultAnswers,
   scriptTask,
   scriptUrgentPm,
   setupScope,
+  WATCH_TICK_MS,
 } from "./steer-urgent-boundary-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 describe("urgent steers arriving mid-PM-turn", () => {
   it("starts the drain immediately without injecting into a live PM turn", async () => {
