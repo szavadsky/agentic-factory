@@ -394,9 +394,14 @@ flowchart TD
 - [[KernelRoutingAndAlternation]] Subscriptions and harness/model pairs (aliases included) are many-to-many. Kernel routing covers alternates (model diversity, switch on retry), fallbacks (quota, outage) and escalation; rotation across launches is operator work, by run config. Model switch on retry is tested both inside one harness and across harnesses.
     - Outage: when a subscription or provider is down the kernel falls back; the fallback agent is launched in the same worktree with a minimal extra prompt (keep implementing, assess status first).
 - [[CompactNess]] Compacting the session and storing the compacted context at the end of the session is a powerful way to avoid discovery and is required when a next turn of the same harness/agent is possible (e.g., the number of reviewers is not exhausted and the next leg uses the same harness).
-
-### Gates
-
+- [[HarnessTimeoutHandling]] Agentic tasks may takke from minutes to hours. 
+    - If agent is making progress on acp/custom adapter transport, kernel treats as a progress
+    - 3 tiers of timeout (with defaults): timeoutResponse = 5 min < timeOutNoProgress = 20 min << AbortTimeout =6 hrs.  
+       - timeOutNoProgress : kernel send message "you are silent for a while, please reply ok exactly (mechanical parsing) "Silent  N min", where N is a number, indicating that you are waiting on process that you expect to take N min. Kernel  leniently (regex) parses the response
+           - no reponse timeoutResponse: abort the task, retry up to limits
+           - unparsed response: wait timeOutNoProgress keeping task runtime under AbortTimeout
+           - N extracted: wait N min, allow to go over AbortTimeout
+    - timeouts shall be individually configurable per agent in a flow
 - [[TreeKeyedGateCache]] A tree is judged once: a gate result is keyed by the tree it ran on, and the result and log go to the agents that follow.
     - Gates use no API/model calls and are reasonably fast: the factory's full suite may take up to ~5 min run alone; slow gates run only case by case. Gates that cannot share the machine are limited with ConfigSemaphores rather than left to time out under load.
     - Skip the merge-check when the merged tree equals the checked tree; make the factory's suite safe in parallel worktrees (ports, caches, build dirs per worktree).
