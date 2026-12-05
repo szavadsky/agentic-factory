@@ -4,12 +4,18 @@ import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
 import type { Usage } from "../../src/harness/types.js";
 import { derive } from "../../src/kernel/derive.js";
-import { buildStatus } from "../../src/kernel/status.js";
+import {
+  buildStatus,
+  readStatus,
+  STATUS_REL_PATH,
+  writeStatus,
+} from "../../src/kernel/status.js";
 import { statusAccounting } from "../../src/kernel/status-accounting.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";
-import type { RecordStart } from "../../src/kernel/types.js";
+import type { RecordStart, StepRecord } from "../../src/kernel/types.js";
 import { rec, script, task } from "./helpers.js";
+import { offlinePrices } from "../helpers/price-source.js";
 import { usageCosting } from "../helpers/usage.js";
 
 const AGENT: RecordStart = {
@@ -174,6 +180,30 @@ function expectSummaryLegs(summary: string): void {
     "| implementer | 4 | 3000000 | $0.2500 (partial) | $4.0000 (partial) | 2 | 0 |",
   );
   expect(summary).toContain("| qa | 1 | 1000000 | unknown | unknown | 1 | 0 |");
+}
+
+/**
+ * A sealed record on disk under an explicit directory name, bypassing the
+ * append-only seq allocator so two records can share one seq.
+ */
+function writeSealedRecord(
+  recordsDir: string,
+  name: string,
+  record: StepRecord,
+): void {
+  const dir = path.join(recordsDir, name);
+  fs.mkdirSync(dir, { recursive: true });
+  const { endedAt, ...started } = record;
+  fs.writeFileSync(
+    path.join(dir, "started.yaml"),
+    JSON.stringify(started),
+    "utf8",
+  );
+  fs.writeFileSync(
+    path.join(dir, "end.yaml"),
+    JSON.stringify({ endedAt }),
+    "utf8",
+  );
 }
 
 describe("status cost split", () => {
@@ -374,5 +404,78 @@ describe("incremental status accounting", () => {
         },
       },
     });
+  });
+
+  it("folds one contribution per seq over duplicate-seq records", () => {
+    const sealedA = rec(1, { iteration: 1, usage: usageCosting(0.5, 0, 0) });
+    const sealedB = rec(1, { iteration: 1, usage: usageCosting(0.25, 0, 0) });
+    const twins = statusAccounting([sealedA, sealedB]);
+    expect(twins.view().work.turns).toBe(1);
+    expect(twins.view().cost.harnessCostUsd).toBeCloseTo(0.5, 10);
+    expect(twins.fold([sealedA, sealedB])).toBe(0);
+
+    const open = rec(2, { iteration: 1, endedAt: undefined });
+    const sealed = rec(2, { iteration: 1, usage: usageCosting(0.25, 0, 0) });
+    const upgraded = statusAccounting([open, sealed]);
+    expect(upgraded.view().work.turns).toBe(1);
+    expect(upgraded.view().cost.harnessCostUsd).toBeCloseTo(0.25, 10);
+    expect(upgraded.fold([open, sealed])).toBe(0);
+  });
+
+  it("converges when a sealed record is rewritten beside a duplicate seq", () => {
+    const first = rec(1, { iteration: 1, usage: usageCosting(0.5, 0, 0) });
+    const twin = rec(1, { iteration: 1, usage: usageCosting(0.25, 0, 0) });
+    const other = rec(2, { iteration: 2, usage: usageCosting(0.125, 0, 0) });
+    const account = statusAccounting([first, other]);
+
+    const rewritten = { ...first, usage: usageCosting(1, 0, 0) };
+    const records = [rewritten, twin, other];
+    expect(account.fold(records)).toBe(2);
+    expect(account.view().work.turns).toBe(2);
+    expect(account.view().cost.harnessCostUsd).toBeCloseTo(1.125, 10);
+    expect(account.fold(records)).toBe(0);
+  });
+
+  it("writes status over records whose seqs repeat, twice", async () => {
+    const root = makeTmp("factory-status-duplicate-seq-");
+    const store = createFolderStore(path.join(root, "goal"), undefined, {});
+    try {
+      await store.ensureLayout();
+      await store.writeTask(task("a"));
+      // Both twins bill the same, so the directory read order cannot pick the
+      // cost: one contribution is 0.5, two would be 1.
+      writeSealedRecord(
+        store.recordsDir,
+        "00001-i1-a-implement-r1",
+        rec(1, { round: 1, usage: usageCosting(0.5, 0, 0) }),
+      );
+      writeSealedRecord(
+        store.recordsDir,
+        "00001-i1-a-implement-r2",
+        rec(1, { round: 2, usage: usageCosting(0.5, 0, 0) }),
+      );
+
+      const source = {
+        store,
+        flows: {},
+        priceSource: offlinePrices(root),
+      };
+      expect(await writeStatus(source)).toBe(STATUS_REL_PATH);
+      const first = JSON.parse((await readStatus(store))!) as {
+        work: { turns: number };
+        cost: { harnessCostUsd: number };
+      };
+      expect(first.work.turns).toBe(1);
+      expect(first.cost.harnessCostUsd).toBeCloseTo(0.5, 10);
+
+      // The second write reuses the cached account and folds the same list.
+      expect(await writeStatus(source)).toBe(STATUS_REL_PATH);
+      const second = JSON.parse((await readStatus(store))!) as {
+        work: { turns: number };
+      };
+      expect(second.work.turns).toBe(1);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 });

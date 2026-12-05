@@ -111,6 +111,67 @@ function threeConfigLayersPart25() {
     }
   });
 
+  it("rejects worktree-root gate env dirs while allowing subdirectories", () => {
+    for (const dir of [".", "./", ".//", "./.", ".\\"]) {
+      const root = tmpRepo();
+      fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
+      fs.writeFileSync(
+        path.join(root, ".factory/repo.yaml"),
+        [
+          "gates:",
+          "  - id: unit",
+          "    command: echo unit",
+          `    env: { TMPDIR: ${JSON.stringify(dir)} }`,
+          "",
+        ].join("\n"),
+      );
+      let caught: unknown;
+      try {
+        loadConfigs(root);
+      } catch (err) {
+        caught = err;
+      }
+      expect(caught).toBeInstanceOf(ConfigError);
+      const message = (caught as Error).message;
+      expect(message).toContain("gates.0.env.TMPDIR");
+      expect(message).toContain(dir);
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+
+    const parentEscapeRoot = tmpRepo();
+    fs.mkdirSync(path.join(parentEscapeRoot, ".factory"), { recursive: true });
+    fs.writeFileSync(
+      path.join(parentEscapeRoot, ".factory/repo.yaml"),
+      [
+        "gates:",
+        "  - id: unit",
+        "    command: echo unit",
+        "    env: { TMPDIR: a/.. }",
+        "",
+      ].join("\n"),
+    );
+    expect(() => loadConfigs(parentEscapeRoot)).toThrow(/worktree-relative/);
+    fs.rmSync(parentEscapeRoot, { recursive: true, force: true });
+
+    for (const dir of [".cache/gate", "./.cache/gate"]) {
+      const okRoot = tmpRepo();
+      fs.mkdirSync(path.join(okRoot, ".factory"), { recursive: true });
+      fs.writeFileSync(
+        path.join(okRoot, ".factory/repo.yaml"),
+        [
+          "gates:",
+          "  - id: unit",
+          "    command: echo unit",
+          `    env: { TMPDIR: ${JSON.stringify(dir)} }`,
+          "",
+        ].join("\n"),
+      );
+      const configs = loadConfigs(okRoot);
+      expect(configs.repo.gates[0]?.env).toEqual({ TMPDIR: dir });
+      fs.rmSync(okRoot, { recursive: true, force: true });
+    }
+  });
+
   it("defaults sessions.retention to short with no run file", () => {
     const root = tmpRepo();
     const configs = loadConfigs(root);

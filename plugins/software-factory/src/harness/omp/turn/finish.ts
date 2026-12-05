@@ -8,7 +8,7 @@ import type {
   Stop,
   TurnRequest,
 } from "../../types.js";
-import { zeroUsage } from "../../usage.js";
+import type { zeroUsage } from "../../usage.js";
 import { classifyOmpTurn } from "../classify.js";
 import type { OmpTurnFailure } from "../classify.js";
 import { OmpRpcExit, OmpRpcProtocol, OmpRpcTimeout } from "../rpc.js";

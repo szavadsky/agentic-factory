@@ -34,7 +34,21 @@ function worktreePath(label: string) {
     );
 }
 const codingRulesPathSchema = worktreePath("coding rules file");
-const gateEnvDirSchema = worktreePath("env dirs");
+const gateEnvDirSchema = worktreePath("env dirs").superRefine((value, ctx) => {
+  const segments = value.split(/[\\/]/);
+  // Root-equivalent paths (`.`, `./`, `./.`) turn `:(exclude)<dir>` into
+  // `:(exclude).`, which excludes the entire worktree when staging commits.
+  if (
+    !path.isAbsolute(value) &&
+    segments.some((segment) => segment === ".") &&
+    segments.every((segment) => segment === "" || segment === ".")
+  ) {
+    ctx.addIssue({
+      code: "custom",
+      message: `env dir "${value}" must be a subdirectory inside the worktree, not the worktree root`,
+    });
+  }
+});
 const gateJunitPathSchema = worktreePath("junit path");
 const gateReportPathSchema = worktreePath("report path");
 const gateRegexSchema = z

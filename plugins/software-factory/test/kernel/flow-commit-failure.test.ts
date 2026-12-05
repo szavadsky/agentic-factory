@@ -8,6 +8,7 @@ import { finishCleanResolve } from "../../src/kernel/flow-gates.js";
 import { settleAfterTurn } from "../../src/kernel/flow-turn.js";
 import type { StepRun } from "../../src/kernel/flow-types.js";
 import { settleMergeTurn } from "../../src/kernel/merge-conflict.js";
+import { RECORD_IDENTITY_KEYS } from "../../src/kernel/store.js";
 import type {
   ArtifactStore,
   Cause,
@@ -91,6 +92,9 @@ function expectCommitFailure(end: RecordEnd, fake: FakeStore): void {
   expect(end.cause?.kind).toBe("failed");
   // The park cause carries the git stderr, so the PM sees the real failure.
   expect(end.cause?.detail).toContain("index.lock");
+  for (const key of RECORD_IDENTITY_KEYS) {
+    expect(end).not.toHaveProperty(key);
+  }
   // Exactly one commit record, and it ended: no record is left in flight.
   expect(fake.starts).toHaveLength(1);
   expect(fake.ends).toHaveLength(1);

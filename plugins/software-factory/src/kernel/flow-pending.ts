@@ -3,8 +3,7 @@
  * its own task worktree under its own repo's identity and goal head.
  */
 import path from "node:path";
-import { isAncestor, stageAllArgs } from "../core/git/commit.js";
-import { git } from "../core/git/exec.js";
+import { isAncestor, stageAll } from "../core/git/commit.js";
 import { hasConflictMarkers } from "../core/git/merge.js";
 import { makeCause } from "./cause.js";
 import { parkTask, recordBaseAdvance, taskMeta } from "./flow-meta.js";
@@ -61,10 +60,10 @@ export function pendingPaths(
 
 /** Stages every pending merge; true when none still carries markers. */
 export async function stagePendingMerges(run: StepRun): Promise<boolean> {
-  const args = stageAllArgs(gateScratchDirs(run.runtime.configs.repo.gates));
+  const exclude = gateScratchDirs(run.runtime.configs.repo.gates);
   let clean = true;
   for (const { worktree } of pendingTargets(run)) {
-    await git(worktree, args, { allowFail: true });
+    await stageAll(worktree, exclude, { allowFail: true });
     if ((await hasConflictMarkers(worktree)).length > 0) clean = false;
   }
   return clean;

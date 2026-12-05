@@ -1360,3 +1360,35 @@ Owner order: use "Factory Bootstrap" + all template params as the repo's landing
 Run: pin 609aa6554935, self-parallel.yaml. 3.4h. 7 merges: discovered-gate-tier, checks-tiering-guide, gate-scratch-unstaged, containment-own-surfaces, commit-failure-parks, pack-outside-changes, pack-gate-tiers (parked failed mid-run, recovered and merged). 0/0/2 debt. Owner artefact steer consumed. First dogfood-template landings ("Factory Bootstrap <slug>: ..."). Legs (35 agent turns): go-muse 10, sonnet 8, deepseek-free 6, ember 4, opus 3, go-deepseek 2, hydrogen/qwen 1.
 
 Landing: factory/bugreport2 (d23a1ba5) into factory-v3 clean. Gates GREEN: 3725 tests 0 fail (1141s). Typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: bugreport2 i2.
+
+## 2026-12-05 — bugreport2 i2: exit 1 (kernel crash), landed 1, 1 pending / 0 parks — GREEN
+
+Run: pin 0da2c1168148, self-parallel.yaml. 55m. 1 merge: env-dir-not-root (schema rejects worktree-root gate env dirs). Pending: merge-path-scratch-regression. Crash: "Error: Maximum call stack size exceeded" with no stack trace in the log — steered to architect as observation (incident report). Legs (9 agent turns): opus/free 2, qwen/hydrogen/go-deepseek/go-muse/sonnet 1.
+
+Landing: factory/bugreport2 (e299686b) into factory-v3 clean. Gates GREEN: 3726 tests 0 fail (817s). Typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: bugreport2 i3.
+
+## 2026-12-05 — bugreport2 i3: exit 1 (same kernel crash), 0 merges, 1 pending — DIY REPAIR
+
+Run: pin 992492347db5. 17m. 0 agent turns. Crash: RangeError Maximum call stack size exceeded at first writeStatus after recovery (stack: matchPrice <- pricedRecord <- addTurn <- apply <- fold <- fold; /tmp/crashstack.log in-process repro with real harnesses).
+Root cause: StatusAccounting fold<->rebuild mutual recursion never converges on duplicate seq; dup seq 117 = commit-117 header grafted into QA-115 end.yaml by commitStep failure branch (c6e3d10a, this goal's i1) returning the whole finished StepRecord into another turn's settle. Diagnosis subagent SurvivingBoar + operator verification.
+DIY repair (rung 1): (1) flow-commit.ts: commitStep returns bare {ok:false, cause} after finishing its record; (2) status-accounting.ts: per-pass duplicate-seq guard (open upgrades to sealed twin) + warn, rebuild iterates inline, never recurses; (3) repaired 00115 end.yaml on disk (dropped 9 grafted header lines; backup /tmp/qa115-end.yaml.bak; dup seqs now none).
+Gates GREEN: 3726 tests 0 fail, typecheck + lint clean. One self-caused regression caught and fixed mid-repair (status-cost-split open->sealed upgrade). Bootstrap route to main, re-promote, steer incident report, relaunch i4.
+
+## 2026-12-05 — bugreport2 i4: exit 3 (iteration-limit), 0 merges, 2 pending / 1 park — DIY REPAIR #2
+
+Run: pin 49c2cf3974b8. 59m. Ran iteration 5 (i4 summary was the crash-sealed stub). Crash fix PROVEN: plancheck turn completed, no RangeError. Architect consumed incident steer, scoped record-end-identity + status-fold-converges (store-boundary identity ownership vs rung-1 per-site fix).
+Blocker found: merged gate-scratch exclusion breaks EVERY task commit once .cache/gate exists — `git add -A -- . :(exclude).cache/gate` fails exit 1 when .cache is git-ignored (git refuses explicit pathspec under ignored parent). ignored-scratch-staging parked failed on it; architect escalated risk/owner 00139. Legs (11 agent turns): go-deepseek/go-muse/opus 3, qwen/hydrogen 1.
+DIY repair #2 (rung 1): commitAll filters excluded dirs through check-ignore first (ignoredDirs in core/git/commit.ts) — ignored scratch needs no exclude, non-ignored keeps :exclude. E2E-verified both modes. Regression test test/git/commit-ignored-scratch.test.ts (own file, fast suite). Biome import fix in omp/turn/finish.ts (lint gate).
+Gates GREEN: 3727 tests 0 fail, typecheck + lint clean. Bootstrap route to main, re-promote, relaunch i5.
+
+## 2026-12-05 — bugreport2 i5: exit 3 (iteration-limit), landed 3, 0 pending / 0 parks — GREEN
+
+Run: pin f505ec564b89, self-parallel.yaml. 2.3h. 3 merges: scratch-staging-sites (unified stageAll, supersedes rung-1 ignoredDirs), record-end-identity (started.yaml owns identity at store boundary, closes whole graft class incl. settleMergeTurn), status-fold-converges (shared fold pass + convergence tests, supersedes rung-1 guard). 0/0/2 debt. Legs (19 agent turns): sonnet 5, hydrogen/go-deepseek/free/opus 3, go-muse/qwen 1.
+
+Landing: factory/bugreport2 (f16a9d4c) into factory-v3 clean. Gates GREEN: 3754 tests 0 fail (671s). Typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: bugreport2 i6.
+
+## 2026-12-05 — bugreport2 DONE (goal-met, iteration 7)
+
+Run: pin f50653949917, self-parallel.yaml. 17m. Done-check only (4 agent turns: opus architect + go-deepseek/free). Architect verified: 11 tasks merged across i1-i5, ignored-scratch-staging continued as scratch-staging-sites, merge-path-scratch-regression cancelled, base gates green. 0 pending / 0 parks / 0 debt. Goal total: i1 7 + i2 1 + i5 3 = 11 merges; 2 DIY rung-1 repairs (crash, staging) both superseded by architect's tested fixes.
+
+Landing: DONE journal only (no code delta since i5). Bootstrap route (feature branch → local main → upstream main). Next: debloat FRESH (records removed), then denovo-delta FRESH.
