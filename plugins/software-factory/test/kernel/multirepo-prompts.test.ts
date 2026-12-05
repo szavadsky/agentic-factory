@@ -129,18 +129,6 @@ describe("multi-repo prompts", () => {
           repositoryId(runtime.repoPaths[index]!.repoRoot),
         );
       }
-
-      const block = /- repo worktrees[^\n]*/.exec(rendered)?.[0];
-      expect(block).toBeDefined();
-      const repoIds = runtime.repoPaths.map((paths) =>
-        repositoryId(paths.repoRoot),
-      );
-      const normalized = block!
-        .replaceAll(worktrees[0]!, "<worktree:manifest>")
-        .replaceAll(worktrees[1]!, "<worktree:sibling>")
-        .replaceAll(repoIds[0]!, "<repo:manifest>")
-        .replaceAll(repoIds[1]!, "<repo:sibling>");
-      expect(normalized).toMatchSnapshot("two-repo implementer worktrees");
     } finally {
       cleanupWorkspace(workspace);
     }

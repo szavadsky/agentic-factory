@@ -1,4 +1,5 @@
 {
   "src/cli/dispatch/spec.ts": "split-dispatch-spec",
-  "src/kernel/launch-phases.ts": "split-launch-phases"
+  "src/kernel/launch-phases.ts": "split-launch-phases",
+  "test/kernel/saga-helpers.ts": "split-saga-helpers"
 }

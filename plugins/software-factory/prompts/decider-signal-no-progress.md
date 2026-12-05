@@ -1,1 +1,1 @@
-- `no-progress`: a productive turn repeated a fingerprint the item's history already recorded; the step and both rounds follow it.
+- `no-progress`: a productive turn repeated a fingerprint in the item's history; the step and both rounds follow it.

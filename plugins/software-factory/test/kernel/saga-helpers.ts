@@ -6,6 +6,7 @@
 import { expect } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import yaml from "yaml";
 import {
   type FakeHarness,
   type FakeTurnHandler,
@@ -94,10 +95,80 @@ export function iterationOf(req: Parameters<FakeTurnHandler>[0]): string {
   return fakeTurnIdentity(req).record;
 }
 
-/** The saga pass a subarchitect turn runs, from its rendered turn block. */
+/** The record a turn runs in, read from its outcome path and started.yaml. */
+export interface TurnRecord {
+  dir: string;
+  seq: number;
+  iteration: number;
+  step: string;
+  architect?: string;
+}
+
+/** The record directory a turn's outcome path sits in. */
+function recordDirOf(req: Parameters<FakeTurnHandler>[0]): string {
+  const id = fakeTurnIdentity(req);
+  if (!id.record || !req.outcomePath)
+    throw new Error("turn carries no record directory");
+  let dir = path.dirname(req.outcomePath);
+  while (path.basename(dir) !== id.record) {
+    const parent = path.dirname(dir);
+    if (parent === dir)
+      throw new Error(`no record directory for ${req.outcomePath}`);
+    dir = parent;
+  }
+  return dir;
+}
+
+/** The turn's record identity: the directory name plus its started.yaml. */
+export function turnRecord(req: Parameters<FakeTurnHandler>[0]): TurnRecord {
+  const dir = recordDirOf(req);
+  const name = path.basename(dir);
+  const started = yaml.parse(
+    fs.readFileSync(path.join(dir, "started.yaml"), "utf8"),
+  ) as { step?: string; architect?: string };
+  return {
+    dir,
+    seq: Number(name.slice(0, 5)),
+    iteration: Number(/-i(\d+)-/.exec(name)?.[1] ?? 0),
+    step: started.step ?? "",
+    architect: started.architect,
+  };
+}
+
+/** The epic a turn runs for, from its record; the top architect records none. */
+export function epicOf(
+  req: Parameters<FakeTurnHandler>[0],
+): string | undefined {
+  return turnRecord(req).architect;
+}
+
+/** A PM turn's scope: its epic, or `goal` for the top PM; undefined off a PM turn. */
+export function pmScope(
+  req: Parameters<FakeTurnHandler>[0],
+): string | undefined {
+  const turn = turnRecord(req);
+  if (turn.step !== "pm") return undefined;
+  return turn.architect ?? "goal";
+}
+
+/**
+ * The saga pass a subarchitect turn runs: the bottom-up report pass runs before
+ * the iteration's top architect turn, the top-down direction pass after it.
+ * Read from the records on disk, so no prompt wording is involved.
+ */
 export function passOf(req: Parameters<FakeTurnHandler>[0]): string {
-  const match = /- pass: `([^`]+)`/.exec(req.prompt);
-  return match?.[1] ?? "";
+  const turn = turnRecord(req);
+  if (turn.step !== "subarchitect") return "";
+  const top = fs
+    .readdirSync(path.dirname(turn.dir))
+    .map((name) => /^(\d{5})-i(\d+)-architect-r\d+$/.exec(name))
+    .filter(
+      (match): match is RegExpExecArray =>
+        match !== null && Number(match[2]) === turn.iteration,
+    )
+    .map((match) => Number(match[1]));
+  if (top.length === 0) return "report";
+  return turn.seq > Math.max(...top) ? "direction" : "report";
 }
 
 export function epicTurn(
@@ -108,7 +179,7 @@ export function epicTurn(
 ): boolean {
   return (
     iterationOf(req).includes(iteration) &&
-    req.prompt.includes(`- epic: \`${epic}\``) &&
+    epicOf(req) === epic &&
     passOf(req) === pass
   );
 }
@@ -271,10 +342,19 @@ export interface SagaPassCtx {
 export const STEER = "steer-alpha";
 export const STEER_TEXT = "hold alpha's interface steady";
 
-/** The plan a plan-review turn read, from its rendered turn block. */
-export function reviewedPlan(req: Parameters<FakeTurnHandler>[0]): string {
-  const match = /- plan: `([^`]+)`/.exec(req.prompt);
-  return match?.[1] ?? "";
+/**
+ * The plan a plan-review turn read: its record names the plan's owner (an epic,
+ * or no architect for the goal plan). The saga fixture files epic plans at
+ * `epics/<epic>.md` and the goal plan at `plan.md`.
+ */
+export function reviewedPlan(
+  req: Parameters<FakeTurnHandler>[0],
+  goalDir: string,
+): string {
+  const epic = turnRecord(req).architect;
+  return epic
+    ? path.join(goalDir, "epics", `${epic}.md`)
+    : path.join(goalDir, "plan.md");
 }
 
 /** The pass records of one iteration, in record order. */
@@ -303,14 +383,18 @@ export function passTrace(
 }
 
 /** Plan reviews of one iteration, in the order they ran. */
-export function reviewOrder(harness: FakeHarness, iteration: number): string[] {
+export function reviewOrder(
+  harness: FakeHarness,
+  iteration: number,
+  goalDir: string,
+): string[] {
   return harness.calls
     .filter(
       (call) =>
         fakeTurnIdentity(call).step === PLAN_REVIEW_STEP &&
         fakeTurnIdentity(call).record.includes(`-i${iteration}-`),
     )
-    .map((call) => path.basename(reviewedPlan(call)));
+    .map((call) => path.basename(reviewedPlan(call, goalDir)));
 }
 
 /** The epics the direction pass actually consulted in one iteration. */
@@ -324,7 +408,7 @@ export function directionEpics(
         fakeTurnIdentity(call).record.includes(`-i${iteration}-`) &&
         passOf(call) === "direction",
     )
-    .map((call) => /- epic: `([^`]+)`/.exec(call.prompt)?.[1] ?? "");
+    .map((call) => epicOf(call) ?? "");
 }
 
 /** Each epic plan became a task of its own epic; the top PM filed none. */
@@ -356,10 +440,12 @@ export async function expectPmScopes(
 
 /** Alpha's middle-iteration report turn, which alone carries the answered steer. */
 function isAlphaI2Report(req: Parameters<FakeTurnHandler>[0]): boolean {
+  const turn = turnRecord(req);
   return (
-    passOf(req) === "report" &&
-    req.prompt.includes("- epic: `alpha`") &&
-    iterationOf(req).includes("-i2-")
+    turn.step === "subarchitect" &&
+    turn.architect === "alpha" &&
+    turn.iteration === 2 &&
+    passOf(req) === "report"
   );
 }
 
@@ -369,10 +455,7 @@ export function expectSteerIsolated(ctx: SagaPassCtx): void {
     (call) => stepOf(call) === "pm" && call.prompt.includes(STEER_TEXT),
   );
   expect(steerTurns.length).toBeGreaterThan(0);
-  for (const call of steerTurns) {
-    expect(call.prompt).toContain("- epic: `alpha`");
-    expect(call.prompt).not.toContain("- goal:");
-  }
+  for (const call of steerTurns) expect(epicOf(call)).toBe("alpha");
   const alphaReport = ctx.harness.calls.find((call) => isAlphaI2Report(call));
   if (!alphaReport) throw new Error("alpha's report turn did not run");
   expect(readPack(alphaReport)).toContain(STEER);

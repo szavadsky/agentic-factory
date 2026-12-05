@@ -1,1 +1,1 @@
-- `approve`: the branch is sufficient: it accepts the red and continues to acceptance.
+- `approve`: the branch is sufficient: red accepted, continue to acceptance.

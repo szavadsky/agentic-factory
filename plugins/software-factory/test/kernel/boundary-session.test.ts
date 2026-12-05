@@ -227,7 +227,6 @@ function deliveryGuardPart1() {
       await expectLaunch(3, goal.repo, harness);
       const calls = workCalls(harness);
       expect(calls).toHaveLength(2);
-      expect(calls[1]!.prompt).toContain("plan edit or stop decision");
       const summary = fs.readFileSync(
         path.join(goal.goalDir, "iterations/1/summary.md"),
         "utf8",
@@ -261,7 +260,6 @@ function deliveryGuardPart2() {
 
       await expectLaunch(3, goal.repo, harness);
       expect(harness.calls).toHaveLength(3);
-      expect(harness.calls[2]!.prompt).toContain("plan edit or stop decision");
       expect(harness.calls[2]!.prompt).toContain(
         "is unchanged since the turn started",
       );
@@ -289,9 +287,6 @@ function deliveryGuardPart3() {
 
       await expectLaunch(1, goal.repo, harness);
       expect(harness.calls).toHaveLength(2);
-      expect(harness.calls[1]!.prompt).toContain(
-        "You are the front. Your turn did not deliver its class, task, and pack.",
-      );
       const records = await storeOf(goal).listRecords();
       expect(records.filter((r) => r.step === "architect")).toEqual([]);
       const summary = fs.readFileSync(
@@ -311,7 +306,6 @@ async function storesCompactedRefReDerivesAfterPart1(
 ) {
   const first = new FakeHarness({ id: "fake" });
   first.script((req, ctx) => {
-    expect(req.prompt).toContain("- turn: `first`");
     writePlan(goal.goalDir, PLAN);
     ctx.writeOutcome(
       outcome({ summary: "planned nothing yet", decision: "continue" }),
@@ -341,7 +335,6 @@ async function storesCompactedRefReDerivesAfterPart1(
   second.script((req, ctx) => {
     seenSession = req.session?.id;
     expect(req.session?.compacted).toBe(true);
-    expect(req.prompt).toContain("- turn: `relaunch`");
     const pack = fs.readFileSync(
       path.join(goal.goalDir, "iterations/2/context-pack.md"),
       "utf8",

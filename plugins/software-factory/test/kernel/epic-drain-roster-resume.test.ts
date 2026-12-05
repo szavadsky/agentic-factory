@@ -22,6 +22,7 @@ import {
   cleanup,
   launch,
   makeGoal,
+  recordArchitect,
   storeOf,
   writeTask,
 } from "./e2e-helpers.js";
@@ -83,7 +84,7 @@ function scriptDrainedLaunch(goalDir: string, harness: FakeHarness): void {
   harness.script(alphaCheck, { when: isAlphaCheck });
   harness.script(
     (req, ctx) => {
-      const epic = /- epic: `([^`]+)`/.exec(req.prompt)?.[1];
+      const epic = recordArchitect(req);
       if (epic !== undefined)
         fs.appendFileSync(
           path.join(goalDir, `epics/${epic}.md`),

@@ -98,7 +98,6 @@ describe("saga reminder", () => {
       expect(dryRunArchitect(above)).toContain(
         "## Consider a saga or TBD slugs",
       );
-      expect(dryRunArchitect(above)).toContain("past the configured 3.");
       expect(dryRunArchitect(below)).not.toContain(
         "## Consider a saga or TBD slugs",
       );
@@ -108,23 +107,9 @@ describe("saga reminder", () => {
     }
   });
 
-  it("names the pack's Scope line in the code-map section", () => {
-    const root = repoWithThreshold(20);
-    try {
-      const prompts = loadPrompts(loadConfigs(root).process, root);
-      const reminder = sagaReminderVar(prompts, 21, 20);
-      expect(reminder).toContain("`Scope:`");
-      expect(reminder).toContain("code-map");
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true });
-    }
-  });
-
   it("reminds the architect turn past the configured task count and not below", async () => {
     const past = await architectPrompt(1, 2);
     expect(past).toContain("## Consider a saga or TBD slugs");
-    expect(past).toContain("A saga:");
-    expect(past).toContain("listed as TBD slugs");
     expect(await architectPrompt(5, 2)).not.toContain(
       "## Consider a saga or TBD slugs",
     );

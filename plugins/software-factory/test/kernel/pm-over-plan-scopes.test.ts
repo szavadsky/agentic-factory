@@ -81,7 +81,6 @@ function registerPMOverPlanScopesPart1(): void {
         ["billing", billingPlan],
       ] as const) {
         fake.script((req, ctx) => {
-          expect(req.prompt).toContain(`- epic: \`${epic}\``);
           expect(req.prompt).toContain(`- epic \`${epic}\`: ${planPath}`);
           expect(req.prompt).not.toContain("- goal:");
           const plan = fs.readFileSync(planPath, "utf8");

@@ -1,1 +1,1 @@
-round 1 carries the cleanliness revision turn's summary/replies and is otherwise empty
+round 1 holds only the cleanliness revision turn's summary/replies

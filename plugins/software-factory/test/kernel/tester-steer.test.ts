@@ -1,7 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import {
+  FakeHarness,
+  fakeTurnIdentity,
+  fakeTurnResult,
+} from "../../src/harness/fake/index.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { collectSteerRoutes } from "../../src/kernel/mailbox.js";
 import { noBound } from "../helpers/consult-bound.js";
@@ -48,7 +52,7 @@ function scriptTester(harness: FakeHarness, concerns: unknown[]): void {
       answered = true;
       return fakeTurnResult(req);
     },
-    { when: (req) => req.prompt.includes("You are the tester") },
+    { when: (req) => fakeTurnIdentity(req).step === "tester" },
   );
 }
 
@@ -172,7 +176,7 @@ describe("tester concerns routed as a steer", () => {
           ctx.writeOutcome(goalOutcome({ concerns: TESTER_CONCERNS }));
           return fakeTurnResult(req);
         },
-        { when: (req) => req.prompt.includes("You are the tester") },
+        { when: (req) => fakeTurnIdentity(req).step === "tester" },
       );
       await launchWith(goal, harness);
       expect(inboxFiles(goal)).toEqual([]);

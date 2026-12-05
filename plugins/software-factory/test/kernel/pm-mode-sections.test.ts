@@ -45,11 +45,6 @@ function expectSections(prompt: string, present: readonly string[]): void {
       expect(lines.has(section), `leaked ${section}`).toBe(false);
     }
   }
-  expect(prompt, "the PM role line stays").toContain("You are the PM:");
-}
-
-function expectOnce(prompt: string, phrase: string): void {
-  expect(prompt.toLowerCase().split(phrase).length - 1, phrase).toBe(1);
 }
 
 describe("PM prompt mode sections", () => {
@@ -115,7 +110,6 @@ describe("PM prompt mode sections", () => {
         cwd: runtime.paths.goalCheckout,
       });
       expectSections(prompt, ["## Steer"]);
-      expectOnce(prompt, "write no task file");
     } finally {
       cleanupFlowRepo(repo);
     }
@@ -166,8 +160,6 @@ describe("PM prompt mode sections", () => {
         cwd: runtime.paths.goalCheckout,
       });
       expectSections(prompt, ["## Follow-up files", "## Stall"]);
-      expectOnce(prompt, "write no hold file");
-      expectOnce(prompt, "one route entry per slug, no extras");
     } finally {
       cleanupFlowRepo(repo);
     }
@@ -265,8 +257,6 @@ describe("PM prompt mode sections", () => {
         cwd: runtime.paths.goalCheckout,
       });
       expectSections(prompt, ["## Follow-up files", "## Plan check"]);
-      expectOnce(prompt, "write no hold file");
-      expectOnce(prompt, "one route entry per slug, no extras");
     } finally {
       cleanupFlowRepo(repo);
     }

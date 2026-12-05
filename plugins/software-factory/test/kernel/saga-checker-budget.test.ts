@@ -10,6 +10,7 @@ import {
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import { task } from "./helpers.js";
+import { epicOf } from "./saga-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -145,7 +146,6 @@ function scriptReports(harness: FakeHarness, iteration: number): void {
   for (const epic of ["alpha", "beta"] as const) {
     harness.script(
       (req, ctx) => {
-        expect(req.prompt).toContain("- pass: `report`");
         ctx.writeOutcome(
           outcome({
             summary: `${epic} reports no new gap`,
@@ -158,7 +158,7 @@ function scriptReports(harness: FakeHarness, iteration: number): void {
         when: (req) =>
           turnStep(req) === "subarchitect" &&
           fakeTurnIdentity(req).record.includes(`-i${iteration}-`) &&
-          req.prompt.includes(`- epic: \`${epic}\``),
+          epicOf(req) === epic,
       },
     );
   }

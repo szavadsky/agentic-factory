@@ -1,1 +1,1 @@
-- `verdict` is used on review steps, `decision` on the architect step.
+- `verdict` on review steps, `decision` on the architect step.

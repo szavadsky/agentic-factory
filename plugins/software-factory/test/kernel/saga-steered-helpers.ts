@@ -18,6 +18,7 @@ import {
   passOf,
   iterationOf as recordOf,
   type SagaIrcState,
+  turnRecord,
 } from "./saga-helpers.js";
 import { outcome } from "./test-env.js";
 
@@ -118,14 +119,16 @@ export function expectIrcSteered(ctx: SteeredCtx): void {
     ctx.harness.calls.some(
       (call) =>
         recordOf(call).includes("-i2-planreview-") &&
-        call.prompt.includes(`epics/${epic}.md`),
+        turnRecord(call).architect === epic,
     );
-  const i2Subarchitects = ctx.harness.calls.filter(
-    (call) =>
+  const i2Subarchitects = ctx.harness.calls.filter((call) => {
+    const turn = turnRecord(call);
+    return (
       recordOf(call).includes("-i2-subarchitect-") &&
-      (call.prompt.includes("- epic: `alpha`") ||
-        call.prompt.includes("- epic: `beta`")),
-  );
+      turn.step === "subarchitect" &&
+      (turn.architect === "alpha" || turn.architect === "beta")
+    );
+  });
   expect(i2Subarchitects.map((call) => passOf(call))).toEqual([
     "report",
     "report",
@@ -227,7 +230,6 @@ export function scriptSteeredI3Reports(ctx: SteeredCtx): void {
         // iteration-2 compactions are captured before the first one runs.
         if (epic === "alpha")
           ctx.compactionsI2 = harness.compactions.map((ref) => ref.id);
-        expect(passOf(req)).toBe("report");
         if (epic === "gamma") {
           fs.mkdirSync(path.join(ctx.goal.goalDir, "epics"), {
             recursive: true,
@@ -250,7 +252,7 @@ export function scriptSteeredI3Reports(ctx: SteeredCtx): void {
       {
         when: (req) =>
           recordOf(req).includes("-i3-subarchitect-") &&
-          req.prompt.includes(`- epic: \`${epic}\``),
+          turnRecord(req).architect === epic,
       },
     );
   }
@@ -270,7 +272,7 @@ export function expectHeldBack(ctx: SteeredCtx): void {
   const gammaSub = ctx.harness.calls.filter(
     (call) =>
       fakeTurnIdentity(call).step === "subarchitect" &&
-      call.prompt.includes("- epic: `gamma`"),
+      turnRecord(call).architect === "gamma",
   );
   expect(gammaSub.filter((call) => passOf(call) === "report")).toHaveLength(1);
   expect(gammaSub.filter((call) => passOf(call) === "direction")).toEqual([]);

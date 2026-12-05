@@ -1,1 +1,1 @@
-Transcripts: locate them by path, sample them, cite the path and how many turns you inspected. Never read one whole.
+Transcripts: locate by path, then sample; cite the path and turns inspected. Never read one whole.

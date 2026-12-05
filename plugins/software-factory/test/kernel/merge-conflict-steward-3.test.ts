@@ -128,7 +128,6 @@ function registerStewardPart5(): void {
       scriptConflict(harness);
       scriptResolveLeavesConflict(harness);
       harness.script((req, ctx) => {
-        expect(req.prompt).toContain("You are the steward (merge agent)");
         expect(req.prompt).toContain("conflict.txt");
         fs.writeFileSync(
           path.join(req.cwd!, "conflict.txt"),

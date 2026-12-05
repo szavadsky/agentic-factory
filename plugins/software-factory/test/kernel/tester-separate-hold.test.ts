@@ -3,7 +3,11 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { recordedConcernId } from "../../src/core/concerns.js";
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import {
+  FakeHarness,
+  fakeTurnIdentity,
+  fakeTurnResult,
+} from "../../src/harness/fake/index.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { holdsDir, postSteer } from "../../src/kernel/mailbox.js";
 import { scriptMeta } from "../../src/kernel/record.js";
@@ -390,8 +394,8 @@ describe("separate hold on a tester concern", () => {
       expect(await separateHoldOpen(runtime, "separate")).toBe(true);
       expect(await startTester(runtime, "separate")).toBeUndefined();
       expect(
-        harness.calls.filter((call) =>
-          call.prompt.includes("You are the tester"),
+        harness.calls.filter(
+          (call) => fakeTurnIdentity(call).step === "tester",
         ),
       ).toHaveLength(0);
 

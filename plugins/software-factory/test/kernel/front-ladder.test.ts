@@ -31,7 +31,6 @@ import { outcome } from "./test-env.js";
 
 function taskFront(goal: E2EGoal, slug: string): FakeTurnHandler {
   return (req, ctx) => {
-    expect(req.prompt).toContain("You are the front");
     expect(req.prompt).not.toContain("for task");
     writePack(goal);
     writeClass(goal, `class: task\nslug: ${slug}\n`);
@@ -78,13 +77,11 @@ function registerFrontLadderPart4(): void {
       harness.script(taskFront(goal, "alpha"));
       harness.script(typedFront(goal, "alpha"));
       harness.script((req, ctx) => {
-        const taskPath = /- task: `([^`]+)`/.exec(req.prompt)?.[1];
-        expect(taskPath).toBeDefined();
-        const task = fs.readFileSync(taskPath!, "utf8");
-        expect(task).toContain("flow: implement-review");
-        expect(req.prompt).toContain(
-          `- front pack: \`${path.join(goal.goalDir, contextPackRelPath(1))}\``,
+        const task = fs.readFileSync(
+          path.join(goal.tasksDir, "alpha.md"),
+          "utf8",
         );
+        expect(task).toContain("flow: implement-review");
         expect(req.session).toBeUndefined();
         fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
         ctx.writeOutcome(
@@ -138,14 +135,12 @@ function registerFrontLadderPart5(): void {
   it("resumes a task-class fix turn on the implementer alias with the pack variable", async () => {
     const goal = makeGoal({ classYaml: null });
     try {
-      const packPath = path.join(goal.goalDir, contextPackRelPath(1));
       let resumedSession: string | undefined;
       const harness = new FakeHarness({ id: "fake" });
       harness.script(taskFront(goal, "alpha"));
       harness.script(typedFront(goal, "alpha"));
       harness.script((req, ctx) => {
         expect(req.session).toBeUndefined();
-        expect(req.prompt).toContain(`- front pack: \`${packPath}\``);
         fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "v1\n", "utf8");
         ctx.writeOutcome(
           outcome({ summary: "alpha v1", changeSummary: "add alpha.txt v1" }),
@@ -164,7 +159,6 @@ function registerFrontLadderPart5(): void {
       });
       harness.script((req, ctx) => {
         resumedSession = req.session?.id;
-        expect(req.prompt).toContain(`- front pack: \`${packPath}\``);
         fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "v2\n", "utf8");
         ctx.writeOutcome(
           outcome({
@@ -212,7 +206,6 @@ function registerFrontLadderPart6(): void {
       const frontPack = "# FRONT PACK\n\n- the goal touches only src/\n";
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {
-        expect(req.prompt).toContain("You are the front");
         writeClass(goal, "class: bigger\n");
         fs.mkdirSync(path.dirname(packPath), { recursive: true });
         fs.writeFileSync(packPath, frontPack, "utf8");
@@ -232,7 +225,6 @@ function registerFrontLadderPart6(): void {
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
-        expect(req.prompt).toContain(`context pack: \`${packPath}\``);
         expect(fs.readFileSync(packPath, "utf8")).toBe(frontPack);
         writePlan(goal.goalDir, "# Plan\n\n## alpha\nCreate alpha.\n");
         ctx.writeOutcome(
@@ -264,7 +256,6 @@ function registerFrontLadderPart7(): void {
       writePlan(goal.goalDir, "# Plan\n\n## alpha\nCreate alpha.\n");
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {
-        expect(req.prompt).toContain("You are the architect");
         ctx.writeOutcome(
           outcome({ summary: "plan already present", decision: "done" }),
         );

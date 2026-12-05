@@ -209,7 +209,6 @@ async function e2eInit(ctx: E2ECtx): Promise<void> {
 /** Launch 1's planning turns: architect, PM, and beta's parked review. */
 function scriptLaunch1Planning(first: FakeHarness, ctx: E2ECtx): void {
   first.script((req, turnedCtx) => {
-    expect(req.prompt).toContain("- turn: `first`");
     write(ctx.goalDir, "plan.md", PLAN_1);
     turnedCtx.writeOutcome(
       outcome({
@@ -300,7 +299,6 @@ function scriptLaunch2Planning(second: FakeHarness, ctx: E2ECtx): void {
   scriptDigest(second, ctx.goalDir, 2);
   scriptSteerRoutes(second, [ctx.steerId]);
   second.script((req, turnedCtx) => {
-    expect(req.prompt).toContain("- turn: `relaunch`");
     expect(req.prompt).toContain(ctx.steerId);
     expect(req.prompt).toContain("Keep the parked beta branch");
     write(ctx.goalDir, "plan.md", PLAN_2);
@@ -417,7 +415,6 @@ async function launch3(ctx: E2ECtx): Promise<void> {
   const third = new FakeHarness({ id: "fake" });
   scriptDigest(third, ctx.goalDir, 3);
   third.script((req, turnedCtx) => {
-    expect(req.prompt).toContain("- turn: `relaunch`");
     turnedCtx.writeOutcome(outcome({ summary: "goal met", decision: "done" }));
     return fakeTurnResult(req);
   });

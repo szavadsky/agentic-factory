@@ -408,7 +408,7 @@ export function filePerTaskHandler(
       if (barrier) await barrier();
       else await new Promise((resolve) => setTimeout(resolve, delayMs));
       const slug = path.basename(req.cwd!);
-      const isReview = req.prompt.startsWith("You review");
+      const isReview = fakeTurnIdentity(req).step === "review";
       if (!isReview) {
         fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`);
       }
@@ -424,7 +424,7 @@ export function filePerTaskHandler(
 export function scriptWork(harness: FakeHarness): void {
   const handler: FakeTurnHandler = (req, ctx) => {
     const slug = path.basename(req.cwd!);
-    const isReview = req.prompt.startsWith("You review");
+    const isReview = fakeTurnIdentity(req).step === "review";
     if (!isReview) {
       fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
       if (slug === "probe") {

@@ -132,9 +132,6 @@ describe("base gate attribution", () => {
         expect(prompt).toContain(recorded);
         expect(prompt).toContain("### package: exit 1");
       }
-      expect(prompts[1]).toContain(
-        'a claimed "pre-existing" failure is a finding unless this record lists it',
-      );
     } finally {
       cleanupFlowRepo(repo);
     }

@@ -106,7 +106,6 @@ export function typedTask(slug: string, file: string, type: string): string {
 /** The front classifies a task but leaves the task file for a follow-up. */
 export function classifyOnlyFront(goal: E2EGoal): FakeTurnHandler {
   return (req, ctx) => {
-    expect(req.prompt).toContain("You are the front");
     expect(req.prompt).not.toContain("`feature` or `quick` for task");
     writePack(goal);
     writeClass(goal, "class: task\nslug: feat\n");

@@ -18,7 +18,6 @@ import {
   expectDispatch,
   expectLaunch,
   makeGoal,
-  pmScopeOf,
   stateOf,
   storeOf,
 } from "./e2e-helpers.js";
@@ -27,7 +26,7 @@ import {
   epicTask,
   epicTurn,
   iterationOf,
-  passOf,
+  pmScope,
   readPack,
   SAGA_PROCESS,
 } from "./saga-helpers.js";
@@ -138,9 +137,7 @@ function sharedLoser(
 }
 
 function pmTurn(req: TurnRequest, epic: string, iteration: string): boolean {
-  return (
-    pmScopeOf(req) === epic && iterationOf(req).includes(`-i${iteration}-`)
-  );
+  return pmScope(req) === epic && iterationOf(req).includes(`-i${iteration}-`);
 }
 
 /**
@@ -257,7 +254,6 @@ function scriptResumedTasks(ctx: SagaE2ECtx): void {
   });
   ctx.second.script(
     (req, turnedCtx) => {
-      expect(req.prompt).toContain("You are the steward (merge agent)");
       expect(req.prompt).toContain(SHARED);
       writeFile(req.cwd!, SHARED, "alpha\nbeta\n");
       turnedCtx.writeOutcome(outcome({ summary: "the conflict resolved" }));
@@ -274,7 +270,6 @@ function scriptReports(ctx: SagaE2ECtx): void {
   for (const epic of ["alpha", "beta"] as const) {
     ctx.second.script(
       (req, turnedCtx) => {
-        expect(passOf(req)).toBe("report");
         expect(readPack(req)).toContain(`- \`${epic}\`: open`);
         turnedCtx.writeOutcome(
           outcome({ summary: `${epic} complete`, decision: "done" }),

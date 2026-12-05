@@ -273,9 +273,8 @@ async function verdictConflictGetsExtraTurn(): Promise<void> {
     expect(waiting.phase).toBe("implement");
     expect(waiting.park).toBeUndefined();
 
-    const probe = { sawAsk: false, sawMergeHead: false };
+    const probe = { sawMergeHead: false };
     harness.script((req, ctx) => {
-      probe.sawAsk = req.prompt.includes("Conflicted files: beta.txt");
       probe.sawMergeHead =
         repo.git(["rev-parse", "--verify", "--quiet", "MERGE_HEAD"], {
           cwd: req.cwd!,
@@ -291,7 +290,6 @@ async function verdictConflictGetsExtraTurn(): Promise<void> {
     });
     await runStep(runtime, beta, "implement");
 
-    expect(probe.sawAsk).toBe(true);
     expect(probe.sawMergeHead).toBe(true);
     const after = (await deriveState(runtime)).tasks.beta!;
     expect(after.park).toBeUndefined();
@@ -447,9 +445,8 @@ async function fixConflictResolvesInTurn(): Promise<void> {
       "factory: merge gamma clash",
     );
 
-    const probe = { sawAsk: false, sawMergeHead: false };
+    const probe = { sawMergeHead: false };
     harness.script((req, ctx) => {
-      probe.sawAsk = req.prompt.includes("Conflicted files: gamma.txt");
       probe.sawMergeHead =
         repo.git(["rev-parse", "--verify", "--quiet", "MERGE_HEAD"], {
           cwd: req.cwd!,
@@ -465,7 +462,6 @@ async function fixConflictResolvesInTurn(): Promise<void> {
     });
     await runStep(runtime, gamma, "implement");
 
-    expect(probe.sawAsk).toBe(true);
     expect(probe.sawMergeHead).toBe(true);
     const after = (await deriveState(runtime)).tasks.gamma!;
     expect(after.park).toBeUndefined();

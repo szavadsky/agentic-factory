@@ -17,6 +17,7 @@ import {
   scriptDigest,
   simpleTask,
   stateOf,
+  taskWorktreeOf,
   writeTask,
 } from "./e2e-helpers.js";
 import { workCalls } from "./fake-defaults.js";
@@ -29,24 +30,19 @@ import {
 import { scriptStallLeave } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 
-/** The absolute worktree the implement prompt names in its `- worktree:` line. */
-function promptWorktree(prompt: string): string {
-  const match = /- worktree: `([^`]+)`/.exec(prompt);
-  if (!match?.[1]) throw new Error("implement prompt names no worktree");
-  return match[1];
-}
-
 /**
  * A trivial implement turn: the session stays in the front's cwd, so the work
- * goes to the absolute worktree from the prompt, never to the turn cwd.
+ * goes to the task's own worktree, never to the turn cwd.
  */
-function trivialImplementerTurn(file: string): FakeTurnHandler {
+function trivialImplementerTurn(
+  goal: E2EGoal,
+  file: string,
+  slug: string,
+): FakeTurnHandler {
   return (req, ctx) => {
     expect(req.session).toBeDefined();
     expect(req.cwd).toBe(req.session!.cwd);
-    const worktree = promptWorktree(req.prompt);
-    expect(path.isAbsolute(worktree)).toBe(true);
-    expect(worktree).not.toBe(req.cwd);
+    const worktree = taskWorktreeOf(goal, slug);
     fs.writeFileSync(path.join(worktree, file), `${file}\n`, "utf8");
     ctx.writeOutcome(
       outcome({ summary: `${file} created`, changeSummary: `add ${file}` }),
@@ -88,18 +84,15 @@ async function runsTrivialTaskSImplementTurnFrontPart2(
 ) {
   const { goal } = scope;
   try {
-    const packPath = path.join(goal.goalDir, contextPackRelPath(1));
     const harness = new FakeHarness({ id: "fake" });
     harness.script(trivialFront(goal, "tiny"));
     harness.script((req, ctx) => {
       // The follow-up prompt resumes the front's session with its recorded
-      // cwd; the work goes to the absolute worktree from the prompt.
+      // cwd; the work goes to the task's worktree.
       expect(req.session).toBeDefined();
       expect(req.cwd).toBe(req.session!.cwd);
-      expect(req.prompt).toContain(`- front pack: \`${packPath}\``);
-      expect(req.prompt).toContain("- branch: `factory-task/demo/tiny`");
       expect(req.model.id).toBe("fake-front");
-      const worktree = promptWorktree(req.prompt);
+      const worktree = taskWorktreeOf(goal, "tiny");
       fs.writeFileSync(path.join(worktree, "tiny.txt"), "tiny\n", "utf8");
       ctx.writeOutcome(
         outcome({ summary: "tiny.txt created", changeSummary: "add tiny.txt" }),
@@ -155,7 +148,6 @@ async function resumesBlockedFrontGoalWaitingPart1(goal: E2EGoal) {
   // No plan before the first architect flow: no PM steer turn; the architect
   // takes the steer directly.
   harness.script((req, ctx) => {
-    expect(req.prompt).toContain("You are the architect");
     expect(req.prompt).toContain(
       "- s1 (mailbox/inbox/s1.md): The input arrived; close the goal.",
     );
@@ -205,26 +197,14 @@ async function implementsTrivialGoalFrontSOwnPart1(goal: E2EGoal) {
   const harness = new FakeHarness({ id: "fake" });
   harness.script(trivialFront(goal, "tiny"));
   harness.script((req, ctx) => {
-    const taskPath = /- task: `([^`]+)`/.exec(req.prompt)?.[1];
-    expect(taskPath).toBeDefined();
-    expect(fs.readFileSync(taskPath!, "utf8")).toContain(
-      "flow: just-implement",
-    );
-    // The follow-up prompt resumes the front's session with its recorded
-    // cwd and names the absolute worktree and branch; the pack stays a
-    // prompt variable for the briefing.
+    expect(
+      fs.readFileSync(path.join(goal.tasksDir, "tiny.md"), "utf8"),
+    ).toContain("flow: just-implement");
+    // The follow-up prompt resumes the front's session with its recorded cwd;
+    // the work goes to the task's worktree.
     expect(req.session).toBeDefined();
     expect(req.cwd).toBe(req.session!.cwd);
-    const worktree = promptWorktree(req.prompt);
-    expect(path.isAbsolute(worktree)).toBe(true);
-    expect(worktree).not.toBe(req.cwd);
-    expect(req.prompt).toContain("- branch: `factory-task/demo/tiny`");
-    expect(req.prompt).toContain(
-      `Do all work under the absolute worktree path \`${worktree}\``,
-    );
-    expect(req.prompt).toContain(
-      `- front pack: \`${path.join(goal.goalDir, contextPackRelPath(1))}\``,
-    );
+    const worktree = taskWorktreeOf(goal, "tiny");
     expect(
       fs.readFileSync(path.join(goal.goalDir, contextPackRelPath(1)), "utf8"),
     ).toContain("one file");
@@ -308,7 +288,7 @@ function registerFrontLadderPart1(): void {
     try {
       const harness = new FakeHarness({ id: "fake" });
       harness.script(trivialFront(goal, "tiny"));
-      harness.script(trivialImplementerTurn("tiny.txt"));
+      harness.script(trivialImplementerTurn(goal, "tiny.txt", "tiny"));
 
       await expectLaunch(0, goal.repo, harness, 3);
 

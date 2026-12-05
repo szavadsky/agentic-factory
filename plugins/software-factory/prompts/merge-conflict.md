@@ -1,3 +1,1 @@
-The integration head {{ integration_head }} conflicts with this task branch.
-Conflicted files: {{ conflicts }}.
-Resolve the conflict in the worktree, keeping both sides' intent. Do not rebase, do not switch branches.
+Integration head {{ integration_head }} conflicts with this task branch (conflicts: {{ conflicts }}). Resolve it in the worktree, keeping both sides' intent; never rebase or switch branches.

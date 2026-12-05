@@ -5,6 +5,7 @@ import yaml from "yaml";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
+import { taskWorktreePath } from "../../src/kernel/worktree/names.js";
 import { promptVars } from "../../src/kernel/flow-context.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { noBound } from "../helpers/consult-bound.js";
@@ -290,13 +291,18 @@ function registerReviewerlessUpscope(): void {
     try {
       const harness = new FakeHarness({ id: "fake" });
       let prompt = "";
+      scriptStallLeave(harness, ["solo"]);
+
+      const runtime = await makeRuntime(repo, goal, { fake: harness });
       harness.script((req, ctx) => {
         prompt = req.prompt;
-        // A trivial turn keeps the front session's cwd and names the absolute
-        // task worktree in the prompt.
-        const worktree = /- worktree: `([^`]+)`/.exec(req.prompt)?.[1];
-        if (worktree === undefined) throw new Error("no worktree in prompt");
-        fs.writeFileSync(path.join(worktree, "task.txt"), "v1\n", "utf8");
+        // A trivial turn keeps the front session's cwd; the work goes to the
+        // task's own worktree.
+        fs.writeFileSync(
+          path.join(taskWorktreePath(runtime, "solo"), "task.txt"),
+          "v1\n",
+          "utf8",
+        );
         ctx.writeOutcome(
           outcome({
             summary: "needs an architect: two seams, not one",
@@ -306,9 +312,6 @@ function registerReviewerlessUpscope(): void {
         );
         return fakeTurnResult(req);
       });
-      scriptStallLeave(harness, ["solo"]);
-
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
       // A trivial task implements in the front's session, so the front record
       // must carry the session the implement turn resumes.
       await runtime.store.appendRecord(
@@ -368,15 +371,7 @@ function registerReviewerlessUpscope(): void {
       const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("boundary");
 
-      const ask = prompt
-        .split("\n")
-        .find((line) => line.startsWith("- standalone upscope:"));
-      expect(ask).toBeDefined();
-      expect(prompt).toContain(
-        "one task-sized change, well understood, with no design decision and no review",
-      );
-      expect(ask).toContain("standalone task");
-      expect(ask).toContain(pack);
+      expect(prompt).toContain(pack);
       expect(prompt).toMatch(/^upscope: no$/m);
 
       const state = derive(

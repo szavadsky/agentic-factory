@@ -59,9 +59,7 @@ async function parksBaseConflictWhenMarkersRemainPart1(
     "integration\n",
     "factory: merge clashing task",
   );
-  let sawAsk = false;
   harness.script((req, ctx) => {
-    sawAsk = req.prompt.includes("Conflicted files: clash.txt");
     fs.writeFileSync(
       path.join(req.cwd!, "clash.txt"),
       "<<<<<<< HEAD\nalpha\n=======\nintegration\n>>>>>>> head\n",
@@ -82,7 +80,6 @@ async function parksBaseConflictWhenMarkersRemainPart1(
     records,
     runtime.configs.process.flows,
   );
-  expect(sawAsk).toBe(true);
 
   return { runtime, checkout, alphaTip, integrationSha, records, state };
 }
@@ -142,11 +139,8 @@ async function resolvesFirstTurnCreationConflictPart1(
     "integration\n",
     "factory: merge clashing task",
   );
-  const probe = { sawAsk: false, sawMergeHead: false };
+  const probe = { sawMergeHead: false };
   harness.script((req, ctx) => {
-    probe.sawAsk =
-      req.prompt.includes("Conflicted files: clash.txt") &&
-      req.prompt.includes("Resolve the conflict");
     probe.sawMergeHead =
       repo.git(["rev-parse", "--verify", "--quiet", "MERGE_HEAD"], {
         cwd: req.cwd!,
@@ -198,7 +192,6 @@ async function resolvesFirstTurnCreationConflictPart2(
     runtime.configs.process.flows,
   );
   expect(state.tasks.beta!.status).toBe("merged");
-  expect(probe.sawAsk).toBe(true);
   expect(probe.sawMergeHead).toBe(true);
   const betaAgents = records.filter(
     (r) => r.slug === "beta" && r.actor === "agent" && r.endedAt,

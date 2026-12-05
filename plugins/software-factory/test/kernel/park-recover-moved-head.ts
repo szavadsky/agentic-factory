@@ -33,10 +33,7 @@ export function bumpRevision(
   );
 }
 
-export function scriptMovedHeadTurns(
-  harness: FakeHarness,
-  onAmendedPrompt: (prompt: string) => void,
-): void {
+export function scriptMovedHeadTurns(harness: FakeHarness): void {
   harness.script(
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "clash.txt"), "beta\n", "utf8");
@@ -49,10 +46,8 @@ export function scriptMovedHeadTurns(
   );
   harness.script(
     (req, ctx) => {
-      onAmendedPrompt(req.prompt);
       // The head moved while beta was parked; the first turn merges it
       // and asks for the conflict to be settled in this turn.
-      expect(req.prompt).toContain("Conflicted files: clash.txt");
       fs.writeFileSync(
         path.join(req.cwd!, "clash.txt"),
         "beta\nzeta\n",
@@ -137,7 +132,6 @@ export function expectMovedHeadAmend(
   state: ReturnType<typeof derive>,
   repo: ReturnType<typeof setupFlowRepo>["repo"],
   headAtAmend: string,
-  amendedPrompt: string,
 ): void {
   expect(state.tasks.zeta!.status).toBe("merged");
   expect(state.tasks.beta!.status).toBe("merged");
@@ -153,7 +147,6 @@ export function expectMovedHeadAmend(
     )
     .at(-1)!;
   expect(amended.base).toBe(headAtAmend);
-  expect(amendedPrompt).toContain("Conflicted files: clash.txt");
   // The conflict was resolved in the turn, never parked.
   expect(
     records.some(

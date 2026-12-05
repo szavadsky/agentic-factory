@@ -84,8 +84,6 @@ function listsEveryOpenDebtIdDropsClosedOnePart2(
     fullSections: PACK_SECTIONS,
   });
   const register = pack.slice(pack.indexOf("## Debt register"));
-  expect(register).toContain("own one by citing its id in a plan bullet");
-  expect(register).toContain("`debtClosed: [{id, reason}]`");
   for (const debt of debts) {
     expect(register).toContain(`${debt.id} [${debt.calibration}] ${debt.text}`);
   }

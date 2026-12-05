@@ -1,1 +1,1 @@
-run git as `git -C <worktree>`; cited paths are relative to it
+use `git -C <worktree>`; cited paths relative to it
