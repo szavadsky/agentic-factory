@@ -66,6 +66,8 @@ function runtimeFor(
     paths,
     repoPaths,
     store,
+    // The commit excludes the gates' scratch dirs; this fixture declares none.
+    configs: { repo: { gates: [] } },
   } as unknown as KernelRuntime;
 }
 

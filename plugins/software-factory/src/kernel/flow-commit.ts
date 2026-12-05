@@ -1,5 +1,6 @@
 /** The step's mechanical commit and its park cause. */
 import { commitAll } from "../core/git/commit.js";
+import { gateScratchDirs } from "./gate-command.js";
 import { makeCause } from "./cause.js";
 import { commitEdits, scriptMeta } from "./record.js";
 import type { Cause, KernelRuntime, RecordEnd } from "./types.js";
@@ -26,10 +27,13 @@ export async function commitTaskRepos(
 ): Promise<{ sha: string | null; edits: WorkEdits }> {
   const worktrees = await taskRepoWorktrees(runtime, slug, cwd);
   const ordered = [...worktrees.slice(1), worktrees[0]!];
+  const exclude = gateScratchDirs(runtime.configs.repo.gates);
   const edits: WorkEdits = { files: 0, added: 0, removed: 0 };
   let primary: string | null = null;
   for (const { paths, path } of ordered) {
-    const sha = await commitAll(repoFor(runtime, paths), path, message);
+    const sha = await commitAll(repoFor(runtime, paths), path, message, {
+      exclude,
+    });
     const repoEdits = await commitEdits(path, sha);
     edits.files += repoEdits.files;
     edits.added += repoEdits.added;

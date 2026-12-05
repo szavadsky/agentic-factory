@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { isAncestor } from "../core/git/commit.js";
+import { isAncestor, stageAllArgs } from "../core/git/commit.js";
 import { git } from "../core/git/exec.js";
 import { hasConflictMarkers, unmergedFiles } from "../core/git/merge.js";
 import { porcelainStatus } from "../core/git/status.js";
@@ -14,6 +14,7 @@ import type {
 import { repoWorktreesText } from "./prompt-worktrees.js";
 import type { PromptLibrary } from "./prompts.js";
 import { commitTaskRepos } from "./flow-commit.js";
+import { gateScratchDirs } from "./gate-command.js";
 import { scriptMeta } from "./record.js";
 import type {
   GoalPaths,
@@ -116,12 +117,13 @@ export async function settleMergeTurn(
   message: string,
 ): Promise<RecordEnd> {
   // A sibling still carrying markers must not be swept into the shared commit.
+  const args = stageAllArgs(gateScratchDirs(runtime.configs.repo.gates));
   for (const { path: worktree } of await taskRepoWorktrees(
     runtime,
     meta.slug,
     cwd,
   )) {
-    await git(worktree, ["add", "-A"]);
+    await git(worktree, args);
     if ((await hasConflictMarkers(worktree)).length > 0) return {};
   }
   const turn = await runtime.store.startRecord(

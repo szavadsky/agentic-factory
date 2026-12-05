@@ -42,7 +42,19 @@ async function stagedDiff(
 }
 
 /**
+ * `git add` args staging the whole worktree except the given worktree-relative
+ * dirs, left unstaged via `:(exclude)` pathspecs whatever `.gitignore` says.
+ * Empty entries are skipped; with no dirs this is a plain `git add -A`.
+ */
+export function stageAllArgs(exclude?: readonly string[]): string[] {
+  const dirs = (exclude ?? []).filter((d) => d !== "");
+  if (dirs.length === 0) return ["add", "-A"];
+  return ["add", "-A", "--", ".", ...dirs.map((d) => `:(exclude)${d}`)];
+}
+
+/**
  * Commits changes in the given worktree.
+ * opts.exclude lists worktree-relative scratch dirs left unstaged via :(exclude) pathspecs, whatever .gitignore says.
  * All git writes are serialized through repo.writeLock (held only per commit).
  * Returns the new commit SHA, or null if there were no changes to commit
  * (unless allowEmpty is true or a merge is in progress, whose ancestry needs
@@ -52,7 +64,11 @@ export async function commitAll(
   repo: Repo,
   wt: string,
   message: string,
-  opts?: { allowEmpty?: boolean; paths?: string[] },
+  opts?: {
+    allowEmpty?: boolean;
+    paths?: string[];
+    exclude?: readonly string[];
+  },
 ): Promise<string | null> {
   return repo.writeLock.runExclusive(async () => {
     const env = repo.identityEnv();
@@ -60,7 +76,7 @@ export async function commitAll(
     if (opts?.paths && opts.paths.length > 0) {
       await git(wt, ["add", "-A", "--", ...opts.paths], { env });
     } else {
-      await git(wt, ["add", "-A"], { env });
+      await git(wt, stageAllArgs(opts?.exclude), { env });
     }
 
     // The commit would carry every staged path, not only the ones this call

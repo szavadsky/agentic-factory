@@ -45,7 +45,8 @@ commitMessageTemplate: 'ABCD {{taskSlug}}: {{taskShortDescription}}\n\n{{shortAg
 ```
 
 - Gate `env` values are worktree-relative directories; the kernel creates them
-  and exports absolute paths, so two worktrees never share one.
+  and exports absolute paths, so two worktrees never share one. Mechanical
+  commits exclude the same directories, so gate scratch never stages.
 - Gate runs in different worktrees run in parallel. A gate waits only for the
   semaphores it names in `semaphores`, and a gate that names none never waits.
 - `format` names the report the command writes (`junit`, `ctrf` or `sarif`);

@@ -8,6 +8,7 @@ import { commitAll } from "../core/git/commit.js";
 import { makeCause } from "./cause.js";
 import { CLEANLINESS_CHECK, runCleanlinessCheck } from "./cleanliness.js";
 import { firstBase, revisionBase } from "./flow-context.js";
+import { gateScratchDirs } from "./gate-command.js";
 import { judgedTaskChecks } from "./gate-tree.js";
 import type { TaskActionResult, TaskGateRun } from "./flow-types.js";
 import {
@@ -211,6 +212,7 @@ export async function finishCleanResolve(
     runtime.repo,
     worktree,
     `factory: ${task.slug} merge integration head`,
+    { exclude: gateScratchDirs(runtime.configs.repo.gates) },
   );
   const commit = committed ?? before;
   const tree = await taskTreeTuple(runtime, task.slug, worktree);
