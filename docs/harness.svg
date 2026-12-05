@@ -100,8 +100,8 @@
     <text x="256" y="251" class="mb">alternate model on retry</text>
     <!-- escalation overlay between workhorse and escalation -->
     <path d="M252,271 V311" stroke="#64748B" stroke-width="1.6" stroke-dasharray="5 4" fill="none" marker-end="url(#ah)"/>
-    <text x="332" y="289" text-anchor="middle" class="ovl">escalation when</text>
-    <text x="332" y="303" text-anchor="middle" class="ovl">a task goes wrong</text>
+    <text x="332" y="289" text-anchor="middle" class="ovl">flagged complex, or</text>
+    <text x="332" y="303" text-anchor="middle" class="ovl">after N launches</text>
     <rect x="234" y="315" width="168" height="56" rx="12" fill="#FFFFFF" stroke="#64748B" stroke-width="1.5" filter="url(#sh)"/>
     <text x="318" y="349" text-anchor="middle" class="mono">escalation</text>
     <rect x="234" y="381" width="168" height="56" rx="12" fill="#FFFFFF" stroke="#64748B" stroke-width="1.5" filter="url(#sh)"/>

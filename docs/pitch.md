@@ -26,9 +26,9 @@ Each row below is a problem that appears when the delivery grows past a story. T
 
 - **Kernel**: a deterministic script, not a model. It launches agents through harnesses and validates their artifacts against schemas. It dispatches the task DAG under named semaphores, owns git, worktrees and merges, and runs the gates. Its state is on disk.
 - **Front agent**: a cheap model. It classifies the goal as trivial, task or bigger, implements trivial goals itself, and prepares the context pack.
-- **Architect flow**: frontier tier, consulted once per iteration, after cheap agents prepare its context. The architect evaluates the repo against the intent. It writes a directional plan (design, tradeoffs, milestones, work bullets) and a **delivery status** that maps each intent slug to satisfied, planned or TBD. A plan review runs in a fresh context and is advisory. In a saga, subarchitects own the epics.
+- **Architect flow**: frontier tier, consulted once per iteration, after cheap agents prepare its context. The architect evaluates the repo against the intent. It writes a directional plan (design, tradeoffs, milestones, work bullets) and a **delivery status** that maps each intent slug to satisfied, planned or TBD. A plan review runs in a fresh context and is advisory. In a saga, subarchitects own the epics. See [The architect flow and the orchestration agents](#the-architect-flow-and-the-orchestration-agents).
 - **PM**: converts the plan into task files, a DAG and dispatch sets, repairs artifacts the kernel cannot read, and triages steers.
-- **Task flows**: one git worktree per task. The implementer delivers the change plus a test, QA owns the tests, and the reviewer checks correctness and plan adherence. Gates run once per tree, and tasks merge into the goal branch one at a time as they pass. Workhorse models handle this volume. The escalation model handles only two cases: a task the architect flagged as complex when planning it (complexity is not size; a large scope is split into several tasks), and a task that goes wrong, escalated by a deterministic kernel rule. Escalation is also configurable per agent: after N launches, any agent in the flow can move to a stronger alias.
+- **Task flows**: one git worktree per task. The implementer delivers the change plus a test, QA owns the tests, and the reviewer checks correctness and plan adherence. Gates run once per tree, and tasks merge into the goal branch one at a time as they pass. Workhorse models handle this volume; an escalation alias takes only tasks the architect flagged as complex and steps that keep failing. The steps of each task type are configured; see [Task types and flows](#task-types-and-flows) and [Alternative models and escalation](#alternative-models-and-escalation).
 - **Plan checker, steward, infra agent**: workhorse-tier gatekeepers.
   - The plan checker decides whether the plan is complete, then either emits follow-up tasks or calls the next iteration.
   - The steward runs only on a merge conflict or a red goal branch.
@@ -51,16 +51,91 @@ Context is kept small in four ways:
 - Gates run once per tree.
 - The gate result goes to the agents that follow.
 
+## Task types and flows
+
+![Three panels. A task file names the type poc; the process config maps the type to its flow, group and useWhen line; each step of the flow names a prompt and an alias; the run config maps each alias to a harness, model and effort. The nine shipped types with their steps and results: development, computer-use, noqa and trivial merge; spike, fact-finder, poc and analysis end in findings, a report or a product outside git; promote is an operator barrier. One iteration's DAG that mixes fact-finder, PoC, development, docs, computer-use and promote tasks.](flows.svg)
+
+Work in a large delivery is not uniform. A docs fix needs no QA, a dashboard change needs someone to exercise the running product, and an open design question needs evidence rather than a merge. A single fixed pipeline either spends QA and review turns where they add nothing or under-checks the risky work. A coordinator model that improvises the sequence for each task pays frontier tokens for that decision every time.
+
+A task file names a **type**, and the process config maps the type to a **flow**: a bounded sequence of steps. Each step names the prompt it renders, which is the role, and the alias it runs on, which is the model choice, so the same prompt can run on another alias without declaring a new role. A step also carries its change-request bound, the alternates and escalation it may use, the semaphores it holds, and how a follow-up turn continues: in the same session, fresh, or on another model. The kernel knows only two kinds of task: development, a change that merges, and spike, findings that never merge. Everything else, including which roles exist, is configuration. A new role is a new prompt template; only a new output schema needs a kernel change.
+
+Each type carries a one-line `useWhen` that is rendered into the architect, PM and plan checker prompts. Planners therefore choose among the types the config actually defines. A project that adds a type, for example a TDD flow (interface and test author, then implementer, then review) or a flow with a security review step, makes it available to the planners on the next render.
+
+The shipped types:
+
+| Type | Flow | Result |
+|---|---|---|
+| `development` | implement → gates → QA → review | merges |
+| `computer-use` | implement → gates → browser QA → QA → review | merges |
+| `noqa` | implement → gates → review | merges; docs-only work |
+| `trivial` | implement → gates | merges |
+| `spike` | research → review | findings; never merges |
+| `fact-finder` | research | a finding, which may live outside git |
+| `poc` | implement → review | a product that may live outside git; never merges |
+| `analysis` | research → review | a report, or a merge if it committed |
+| `promote` | none | an operator barrier: the launch drains and stops for a build promotion |
+
+Every loop in a flow is bounded. Each step that can request changes has its own budget, and its last round is a last call (ship with the concerns recorded, or park) rather than another round. A merge conflict gets one steward turn inside the task.
+
+**Research and PoC tasks.** The architect plans risk and uncertainty first. A direction that cannot be settled from what is known becomes a knowledge task instead of a guess: a fact-finder for documented behavior or library research, a spike for a question only evidence answers, an analysis for a tradeoff, a PoC to try an approach without production intent. Spikes, fact-finders and analyses run on a separate `researcher` alias, so research can go to a harness and model suited to search and subagents while implementers stay on focused workhorse models. `nogit` types keep throwaway code and notes off the goal branch. Findings reach the next architect consult, and intent slugs that depend on them stay TBD in the delivery status until the architect decides them. These types are configuration like any other: a project can split research into library, codebase and web research, or remove a type it does not use.
+
+**Types coexist.** One iteration's DAG mixes types, and each task runs its own flow in its own worktree. A development task that depends on a PoC starts after the PoC finishes, while unrelated work proceeds. Development tasks merge one at a time. When the goal branch is red, development dispatch waits for the CI/CD repair, while spikes, fact-finders and PoCs keep running because they do not need a green tree. The PM and the plan checker can issue any configured type as a follow-up.
+
+## The architect flow and the orchestration agents
+
+![Two panels. The architect flow by launch reason: an initial consult runs context prep, architect, plan review, an architect return only on technical concerns, and the PM; later consults first run the plan checker and add a code review on the architect's session. Config can add steps, alternate two step lists by iteration and add subarchitects in a saga. The iteration loop: architect flow, PM, task flows in parallel worktrees, merges one at a time, the steward at wave end on a conflict or a red goal branch, the PM's stall decisions and the plan checker, which either sends follow-up tasks back to the task flows or ends the iteration at a boundary where green kept branches land. Steers enter through the PM.](iteration.svg)
+
+The frontier consult is the most expensive call in a run and the one whose mistakes spread furthest: a wrong plan turns into tens of wrong tasks. Three things keep its cost down and its output checked. Cheap agents prepare its context. A review in a fresh context reads the plan before any task is derived. Workhorse agents take over the bookkeeping that would otherwise pull the architect back in the middle of an iteration.
+
+**The architect flow is configuration.** `architecture.flows` selects the consult's steps by launch reason: initial, concerns, iteration done, steer or relaunch. In the shipped config, a first consult runs architect → plan review → PM. Later consults add a code review of what landed since the last consult, run on the architect's own session so that context it has already paid for is reused. Plan review runs one fresh, read-only turn per configured reviewer alias. It is advisory, and the architect returns to it only when it raises technical concerns. Any step id other than the built-in ones runs one agent turn with its own prompt and alias, so a project can add a security architect, a design review or a previous-run assessment without a kernel change. `parity` alternates two step lists between even and odd iterations, for example to run a costly review on every other consult. In a saga, `hierarchy.depth: 2` adds a subarchitect consult per active epic. Calibration presets (`autonomous`, `principal`, `detailed`) set what the architect decides alone and what blocks on the user.
+
+**Orchestration agents.** Three workhorse-tier roles take work that would otherwise reach the architect or a human:
+
+- **PM.** Turns the plan into task files, a DAG and dispatch sets, and repairs artifacts the kernel cannot read. It is deliberately not technical. It does not second-guess the plan, so there is no PM–architect disagreement to settle. It triages steers, and when dispatch stalls it decides each park: amend, split, replace, cancel, or leave it for the architect. The PM stage is a step list as well (`pm.steps`), so a project can add a turn before or after task derivation. An unusable PM turn gets a fresh retry on the same alias; after two failed turns it climbs to the PM alias's `escalateTo` alias, which may stop with one question for the architect.
+- **Plan checker.** Runs before every architect consult. It checks the plan's status against the repo, reading recorded gate results rather than rerunning gates, and makes simple technical decisions on concerns. When dispatchable work runs out and the plan can still progress within the architect's direction, it emits follow-up tasks and the iteration continues, up to `planCheckRounds` rounds (default 2). Otherwise it hands over to the next consult. The frontier model is then not consulted for the last few fixes of a plan it has already settled.
+- **Steward.** Conflicts are normal when tasks run in parallel. A conflicting merge first gets one resolve turn inside the task: merge the goal head into the task branch, resolve, rerun the checks, merge again. A resolution that changed files beyond the conflict goes through QA and review. At wave end the steward takes the conflicts that are left and repairs a red goal branch. What it cannot resolve goes to the architect, with pointers to the branch and worktree.
+
+## Configuration layers and prompts
+
+![Two panels. The repo, process and run layers side by side, each with its file, owner and contents; the process layer names the alias reviewer, and only the run layer maps it to a harness and model. Rendering one prompt: each file is looked up in the run prompt directory, .factory/prompts, the process prompt directory and the shipped prompts, and the first hit wins; LiquidJS renders the template in strict mode with values taken from config and schemas.](config.svg)
+
+With everything in one config file, a model swap, a new gate and a flow change all edit the same file, and a team cannot share one process while each operator runs different subscriptions. Prompts copied between roles drift: one copy of a rule is fixed and the others are not.
+
+**Three layers, one concern each.**
+
+| Layer | File | Owned by | Holds |
+|---|---|---|---|
+| Repo | `.factory/repo.yaml`, tracked | the project | base branch, layout, setup, gates and their report formats, gate semaphores, coding rules, commit template |
+| Process | `config/process.yaml`, overridden key by key by `.factory/process.yaml` | the process designer; the package ships a default | task types, flows, the architecture flow, PM steps, hierarchy, calibration presets, step semaphores; aliases only, never models |
+| Run | `.factory/run.yaml` or `--run-config`, local | the operator and the machine | aliases mapped to harness, model, effort and subscription; fallbacks and `escalateTo`; harness bindings; overall, harness and subscription semaphores; limits, quota, prices, paths, sandbox |
+
+Aliases are the only link between the process and run layers. Model and harness names therefore appear only in the local run config, never in code, tests or tracked config. Two machines with different subscriptions run the same tracked process, and trying another model is a run-config edit; `extends` lets a variant state only what it changes. Each layer is schema-validated on load. `factory validate` checks the three together for consistency, for example that every alias a flow names exists and that semaphore declarations agree, and pre-flight probes every harness leg before a turn uses it.
+
+**Prompt templates.** Every prompt the kernel sends is a LiquidJS template, including the follow-ups: resume, reminder, repair, last call and rescue. Shared rules (the scope rule, calibration, the outcome contract, the code standard) are partials that each role includes rather than copies. Values owned by the config or the kernel schemas, such as task types and their `useWhen`, tiers, gate commands and task-file fields, are rendered into the prompt, not retyped, so a prompt cannot describe a type or field that does not exist. Templates render in strict mode, where an unknown variable is an error rather than an empty string.
+
+**Overlays.** Templates resolve per file, most specific first: the run config's `promptsDir`, the repo's `.factory/prompts/`, the process config's `promptsDir`, then the shipped `prompts/`. A project can override one template, say the reviewer's, without forking the rest. The repo's `codingRules` replaces the shipped clean-code partial, and the selected calibration preset appends its criteria. `factory prompts --dry-run` renders every prompt the loaded config names, so the effect of a shadow or a config change can be read before a launch. The lint gate fails a fragment that no template reaches and a paragraph duplicated across fragments.
+
 ## Harness and model configuration
 
 ![Roles bind to aliases. Config maps aliases to harness legs: omp through its RPC adapter, the other harnesses through ACP via acpx. Legs draw on subscription pools, and the kernel routes alternates, fallbacks and escalation around exhausted pools.](harness.svg)
 
 - **ACP is the access layer.** Harnesses are reached through the Agent Client Protocol, with acpx as the headless client (persistent sessions, embeddable runtime). Adding another ACP agent takes configuration only, with no code change. Claude Code and Codex are reached through their ACP adapters.
 - **One custom adapter.** omp's RPC exposes capabilities that ACP does not: compaction, fork, and subagents that can be addressed and steered over IRC. For that reason omp has its own adapter. A custom adapter for a harness that acpx already supports requires a recorded justification.
-- **Roles reference aliases, not models.** The local config maps each alias to harness legs and subscriptions. No model or harness name appears in code. Pre-flight checks probe every leg (binary, effort, auth) before it is used.
-- **Kernel routing.** The kernel switches models on retry, falls back to another leg in the same worktree on quota exhaustion or outage, and escalates when a task goes wrong. Quota is tracked per subscription pool, across aliases and launches, and each pool has its own semaphore.
+- **Roles reference aliases, not models.** The run config maps each alias to harness legs and subscriptions; see [Configuration layers and prompts](#configuration-layers-and-prompts). Pre-flight checks probe every leg (binary, effort, auth) before it is used.
 - **Tested by rotation.** The operator rotates harnesses across launches: omp, OpenCode, Codex, pi, Claude Code, agy and Command Code. Harness-specific assumptions therefore get exercised and caught.
 - **Session portability.** A session resumes within its harness. Across harnesses, a session can move only in some directions; when it cannot, the agent starts from the context pack.
+
+### Alternative models and escalation
+
+Retrying a failed turn on the same model tends to repeat the failure, a reviewer on the author's model favors the author's output, and the escalation tier costs about ten times the workhorse tier per unit of work. The kernel therefore routes each turn explicitly. The alias a step's turn runs on is chosen most specific first:
+
+1. **Task tier.** When planning, the architect can mark a task complex, and the task's producing steps then run on the named implementer-tier alias. Complex is not large: a large scope is split into several tasks instead. The architect can also set the tier at a later consult, for a task whose last round failed differently from its first.
+2. **Different-model follow-up.** A step can run its fix turns or later review rounds on a named alias, and can carry its compacted session along where the harness pair allows it.
+3. **Step escalation.** `escalation: { afterLaunches: N, alias }` on any step (implementer, QA, reviewer, adjudicator) moves the step's following turns to a stronger alias once the step has been launched N times for the task. The kernel counts launches from its records, so the rule is deterministic and survives restarts.
+4. **Alternates.** After a failed launch (no outcome after the reminders, a declared failure, or fix rounds exhausted on red gates), the next attempt runs on the step's next alternate rather than on the model that just failed.
+5. **The step's alias.**
+
+Within the chosen alias, fallbacks handle infrastructure: a quota stop, a crash or a provider refusal moves the turn to the next leg, in the same worktree. Quota is a state of the subscription pool. It is latched until the provider's stated reset, or for a configured interval, and is shared across aliases, launches and goals on the machine, so no other turn calls a pool that is known to be exhausted. The architect alias falls back only within its own subscription, so a quota stop never hands the plan to a workhorse model. Different steps of one flow can sit on different models, which is how review runs on a model other than the author's.
 
 ## Goal sizes
 
@@ -73,9 +148,27 @@ Context is kept small in four ways:
   - A saga is split into epics owned by subarchitects, at most two levels deep. Subarchitects report bottom-up and receive direction top-down.
 - **Parallel architect flows (option).** With `allowParallelArchitectFlows` set in a saga, an escalation owned by one epic drains only that epic and consults its subarchitect, while the other epics keep dispatching. A red goal branch, conflicts between epics and matters for the top architect still drain the whole goal. The option is off by default, and then every escalation drains the whole goal.
 - **No fixed size limit.** A goal may span many epics and tens of tasks per iteration, across as many resumable iterations as it needs. The architect plans the road to completion with risk and uncertainty first. Details that cannot be settled yet wait for a spike; unblocked work proceeds meanwhile.
-- **Parallelism is limited only by the DAG and semaphores.** Semaphores cap concurrent turns per subscription, harness, flow step or gate. Started work is prioritized to completion. Task branches are cut from the tip of the goal branch, which limits conflicts and the number of open worktrees.
+- **Parallelism is limited only by the DAG and semaphores.** See [Parallelism and semaphores](#parallelism-and-semaphores).
 - **Integration.** Tasks merge one at a time as they pass. Before every turn or check, the goal branch is merged into the task branch. A red CI/CD on the goal branch is repaired before other work is dispatched.
 - **Multiple repositories.** See [Multi-repo projects](#multi-repo-projects).
+
+## Parallelism and semaphores
+
+![Two panels. One admission in four steps: ready work is ordered with CI/CD repair first and started tasks before new ones; the step's alias is picked from task tier, different-model follow-up, step escalation, alternate and the step's own alias, most specific first; the alias's legs are walked, skipping a quota-latched pool and a full pool semaphore; the first leg with every semaphore free is admitted. Below, named semaphores declared by the run, process and repo layers, with their taken and free counts.](dispatch.svg)
+
+Parallel agents compete for limits of different kinds: a subscription that allows one or two concurrent sessions, a harness's process count, the machine's cores, and test resources that cannot be shared, such as a single test database, a fixed port or a browser. One "at most N agents" cap either runs into quota errors and flaky tests, or leaves capacity idle when only one resource is the bottleneck.
+
+Concurrency is expressed as named counting semaphores, `{ name, max }`, each declared by the layer that owns the resource:
+
+- **Run layer**: an overall cap on agent turns, per-harness caps, and one per subscription pool. Every subscription gets a semaphore automatically, with max 1 unless it is declared.
+- **Repo layer**: gates and test resources. An integration suite that needs an exclusive database declares max 1. Per-worktree scratch directories in a gate's `env` keep other suites apart without a lock.
+- **Process layer**: flow steps or agent kinds, for example at most one browser QA at a time.
+
+Names are global, so a step can reference a resource the repo declares. A turn takes one count from each name it references, once, however many ways it references it.
+
+**Dispatch.** The DAG decides what may run in parallel. Ready work is ordered: CI/CD repair first, then merge-side work, then started tasks with those deeper in their flow first, then unstarted tasks, those of an already started epic first and then those that unblock the most dependents. Finishing started work before opening new worktrees keeps open trees and conflicts down, because task branches are cut from the tip of the goal branch and a later branch then already contains the finished work. For each action the kernel picks the alias as described in [Alternative models and escalation](#alternative-models-and-escalation), walks that alias's legs in order, and admits the first leg whose semaphores all have a free count. A turn whose primary subscription is saturated can therefore start on a fallback leg that draws on another pool instead of waiting.
+
+**Test resources.** Gates in different worktrees run in parallel unless they name a semaphore. A gate holds its semaphores for the whole command, and a gate that holds one receives `FACTORY_GATE_CPUS`, the host's cores divided by the largest max it holds, to size its test runner. Merges land one at a time. Because kernel, git and gate work happen between agent turns, more tasks can be in flight than there are turn slots.
 
 ## Multi-repo projects
 
@@ -125,7 +218,7 @@ Gates run once per tree, but in many projects the full suite is too slow to run 
 
 ## Other project types
 
-The kernel requires nothing specific to software. A check is a shell script, judged by its exit code and log. Task types, flows, agents and prompts come from config. The kernel distinguishes only spikes (no code change expected) from development tasks. The same kernel supports:
+The kernel requires nothing specific to software. A check is a shell script, judged by its exit code and log. Task types, flows, agents and prompts come from config (see [Task types and flows](#task-types-and-flows)). The same kernel supports:
 
 - **Deep research**: spikes for library, codebase and web research, PoCs and specialized review. Slugs with open questions stay TBD until the architect decides them.
 - **Loop-based optimization**: the architect selects promising directions and the PM issues research and implementation tasks. Results are merged, and the architect prunes directions that do not pay off.

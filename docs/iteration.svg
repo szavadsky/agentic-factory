@@ -1,0 +1,181 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 874" width="960" height="874" role="img" aria-labelledby="t d" font-family="Inter,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif">
+  <title id="t">The architect flow and the orchestration agents</title>
+  <desc id="d">The architect flow's steps by launch reason, with the steps a config can add, and the loop of one iteration: architect flow, PM, task flows, merges, steward, PM stall decisions and plan checker, back to the next consult.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FAFBFF"/>
+      <stop offset="1" stop-color="#EEF2FA"/>
+    </linearGradient>
+    <filter id="sh" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="3" result="b"/>
+      <feOffset in="b" dx="0" dy="2" result="o"/>
+      <feFlood flood-color="#0F172A" flood-opacity="0.10" result="c"/>
+      <feComposite in="c" in2="o" operator="in" result="s"/>
+      <feMerge><feMergeNode in="s"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <marker id="a64748B" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#64748B"/></marker>
+    <marker id="aC2410C" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#C2410C"/></marker>
+    <marker id="a15803D" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#15803D"/></marker>
+    <marker id="aBE123C" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#BE123C"/></marker>
+    <marker id="a0F766E" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#0F766E"/></marker>
+    <marker id="a4338CA" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#4338CA"/></marker>
+    <marker id="a0369A1" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#0369A1"/></marker>
+    <marker id="a6D28D9" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#6D28D9"/></marker>
+    <marker id="a1E293B" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1E293B"/></marker>
+  </defs>
+  <rect x="8" y="8" width="944" height="858" rx="18" fill="url(#bg)" stroke="#D8DFEC" stroke-width="1"/>
+  <text x="32" y="46" font-size="22" fill="#0F172A" font-weight="700">The architect flow and the orchestration agents</text>
+  <text x="32" y="68" font-size="13.5" fill="#475569">The architect is consulted once per iteration; cheaper agents prepare its context, review its plan and handle the bookkeeping around it.</text>
+  <rect x="24" y="86" width="912" height="328" rx="14" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#sh)"/>
+  <circle cx="54" cy="112" r="11" fill="#1E293B" stroke="none" stroke-width="1.2"/>
+  <text x="54" y="116.5" font-size="12.5" fill="#FFFFFF" font-weight="700" text-anchor="middle">1</text>
+  <text x="74" y="117" font-size="15" fill="#0F172A" font-weight="700">Architect flow, selected by launch reason</text>
+  <rect x="861.603" y="102" width="54.3969" height="18" rx="9" fill="#FEF3C7" stroke="#B45309" stroke-width="1.1"/>
+  <text x="888.802" y="114.78" font-size="10.5" fill="#92400E" font-weight="700" text-anchor="middle">frontier</text>
+  <rect x="784.461" y="102" width="71.1422" height="18" rx="9" fill="#CCFBF1" stroke="#0F766E" stroke-width="1.1"/>
+  <text x="820.032" y="114.78" font-size="10.5" fill="#115E59" font-weight="700" text-anchor="middle">workhorse</text>
+  <rect x="730.673" y="102" width="47.7875" height="18" rx="9" fill="#E0F2FE" stroke="#0369A1" stroke-width="1.1"/>
+  <text x="754.567" y="114.78" font-size="10.5" fill="#075985" font-weight="700" text-anchor="middle">cheap</text>
+  <text x="720.673" y="115" font-size="11" fill="#64748B" text-anchor="end">tier:</text>
+  <rect x="44" y="130" width="49.1875" height="20" rx="10" fill="#E2E8F0" stroke="#64748B" stroke-width="1.1"/>
+  <text x="68.5938" y="143.96" font-size="11" fill="#334155" font-weight="700" text-anchor="middle">initial</text>
+  <rect x="44" y="158" width="108" height="64" rx="10" fill="none" stroke="#E2E8F0" stroke-width="1.2" stroke-dasharray="5 4"/>
+  <text x="98" y="194" font-size="10.5" fill="#94A3B8" text-anchor="middle" font-style="italic">not run</text>
+  <rect x="171" y="158" width="108" height="64" rx="10" fill="#F0F9FF" stroke="#0369A1" stroke-width="1.4" filter="url(#sh)"/>
+  <text x="225" y="179.6" font-size="12" fill="#075985" font-weight="700" text-anchor="middle">context prep</text>
+  <text x="225" y="197.925" font-size="10.5" fill="#334155" text-anchor="middle">digest of records,</text>
+  <text x="225" y="211.425" font-size="10.5" fill="#334155" text-anchor="middle">pack of links</text>
+  <rect x="298" y="158" width="108" height="64" rx="10" fill="#FFFBEB" stroke="#B45309" stroke-width="1.4" filter="url(#sh)"/>
+  <text x="352" y="179.6" font-size="12" fill="#92400E" font-weight="700" text-anchor="middle">architect</text>
+  <text x="352" y="197.925" font-size="10.5" fill="#78350F" text-anchor="middle">plan + delivery</text>
+  <text x="352" y="211.425" font-size="10.5" fill="#78350F" text-anchor="middle">status</text>
+  <rect x="425" y="158" width="108" height="64" rx="10" fill="none" stroke="#E2E8F0" stroke-width="1.2" stroke-dasharray="5 4"/>
+  <text x="479" y="213" font-size="10.5" fill="#94A3B8" text-anchor="middle" font-style="italic">not run</text>
+  <rect x="552" y="158" width="108" height="64" rx="10" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.4" filter="url(#sh)"/>
+  <text x="606" y="179.6" font-size="12" fill="#115E59" font-weight="700" text-anchor="middle">plan review</text>
+  <text x="606" y="197.925" font-size="10.5" fill="#334155" text-anchor="middle">fresh context per</text>
+  <text x="606" y="211.425" font-size="10.5" fill="#334155" text-anchor="middle">reviewer · advisory</text>
+  <rect x="679" y="158" width="108" height="64" rx="10" fill="#FFFBEB" stroke="#B45309" stroke-width="1.4" stroke-dasharray="5 4" filter="url(#sh)"/>
+  <text x="733" y="179.6" font-size="12" fill="#92400E" font-weight="700" text-anchor="middle">architect</text>
+  <text x="733" y="197.925" font-size="10.5" fill="#78350F" text-anchor="middle">only on technical</text>
+  <text x="733" y="211.425" font-size="10.5" fill="#78350F" text-anchor="middle">concerns</text>
+  <rect x="806" y="158" width="108" height="64" rx="10" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.4" filter="url(#sh)"/>
+  <text x="860" y="179.6" font-size="12" fill="#115E59" font-weight="700" text-anchor="middle">PM</text>
+  <text x="860" y="197.925" font-size="10.5" fill="#334155" text-anchor="middle">task files, DAG,</text>
+  <text x="860" y="211.425" font-size="10.5" fill="#334155" text-anchor="middle">dispatch sets</text>
+  <path d="M281,190 L295,190" fill="none" stroke="#64748B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a64748B)"/>
+  <path d="M408,190 L549,190" fill="none" stroke="#64748B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a64748B)"/>
+  <path d="M662,190 L676,190" fill="none" stroke="#64748B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a64748B)"/>
+  <path d="M789,190 L803,190" fill="none" stroke="#64748B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a64748B)"/>
+  <rect x="44" y="234" width="246.589" height="20" rx="10" fill="#E2E8F0" stroke="#64748B" stroke-width="1.1"/>
+  <text x="167.295" y="247.96" font-size="11" fill="#334155" font-weight="700" text-anchor="middle">concerns · iteration done · steer · relaunch</text>
+  <rect x="44" y="262" width="108" height="64" rx="10" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.4" filter="url(#sh)"/>
+  <text x="98" y="283.6" font-size="12" fill="#115E59" font-weight="700" text-anchor="middle">plan checker</text>
+  <text x="98" y="301.925" font-size="10.5" fill="#334155" text-anchor="middle">status of the plan</text>
+  <text x="98" y="315.425" font-size="10.5" fill="#334155" text-anchor="middle">before the consult</text>
+  <rect x="171" y="262" width="108" height="64" rx="10" fill="#F0F9FF" stroke="#0369A1" stroke-width="1.4" filter="url(#sh)"/>
+  <text x="225" y="283.6" font-size="12" fill="#075985" font-weight="700" text-anchor="middle">context prep</text>
+  <text x="225" y="301.925" font-size="10.5" fill="#334155" text-anchor="middle">digest of records,</text>
+  <text x="225" y="315.425" font-size="10.5" fill="#334155" text-anchor="middle">pack of links</text>
+  <rect x="298" y="262" width="108" height="64" rx="10" fill="#FFFBEB" stroke="#B45309" stroke-width="1.4" filter="url(#sh)"/>
+  <text x="352" y="283.6" font-size="12" fill="#92400E" font-weight="700" text-anchor="middle">architect</text>
+  <text x="352" y="301.925" font-size="10.5" fill="#78350F" text-anchor="middle">plan + delivery</text>
+  <text x="352" y="315.425" font-size="10.5" fill="#78350F" text-anchor="middle">status</text>
+  <rect x="425" y="262" width="108" height="64" rx="10" fill="#FFFBEB" stroke="#B45309" stroke-width="1.4" filter="url(#sh)"/>
+  <text x="479" y="283.6" font-size="12" fill="#92400E" font-weight="700" text-anchor="middle">code review</text>
+  <text x="479" y="301.925" font-size="10.5" fill="#78350F" text-anchor="middle">of what landed,</text>
+  <text x="479" y="315.425" font-size="10.5" fill="#78350F" text-anchor="middle">architect's session</text>
+  <rect x="552" y="262" width="108" height="64" rx="10" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.4" filter="url(#sh)"/>
+  <text x="606" y="283.6" font-size="12" fill="#115E59" font-weight="700" text-anchor="middle">plan review</text>
+  <text x="606" y="301.925" font-size="10.5" fill="#334155" text-anchor="middle">fresh context per</text>
+  <text x="606" y="315.425" font-size="10.5" fill="#334155" text-anchor="middle">reviewer · advisory</text>
+  <rect x="679" y="262" width="108" height="64" rx="10" fill="#FFFBEB" stroke="#B45309" stroke-width="1.4" stroke-dasharray="5 4" filter="url(#sh)"/>
+  <text x="733" y="283.6" font-size="12" fill="#92400E" font-weight="700" text-anchor="middle">architect</text>
+  <text x="733" y="301.925" font-size="10.5" fill="#78350F" text-anchor="middle">only on technical</text>
+  <text x="733" y="315.425" font-size="10.5" fill="#78350F" text-anchor="middle">concerns</text>
+  <rect x="806" y="262" width="108" height="64" rx="10" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.4" filter="url(#sh)"/>
+  <text x="860" y="283.6" font-size="12" fill="#115E59" font-weight="700" text-anchor="middle">PM</text>
+  <text x="860" y="301.925" font-size="10.5" fill="#334155" text-anchor="middle">task files, DAG,</text>
+  <text x="860" y="315.425" font-size="10.5" fill="#334155" text-anchor="middle">dispatch sets</text>
+  <path d="M154,294 L168,294" fill="none" stroke="#64748B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a64748B)"/>
+  <path d="M281,294 L295,294" fill="none" stroke="#64748B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a64748B)"/>
+  <path d="M408,294 L422,294" fill="none" stroke="#64748B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a64748B)"/>
+  <path d="M535,294 L549,294" fill="none" stroke="#64748B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a64748B)"/>
+  <path d="M662,294 L676,294" fill="none" stroke="#64748B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a64748B)"/>
+  <path d="M789,294 L803,294" fill="none" stroke="#64748B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a64748B)"/>
+  <text x="44" y="354" font-size="10.5" fill="#64748B" font-weight="700">ADDED BY CONFIG, NO KERNEL CHANGE</text>
+  <rect x="44" y="362" width="382" height="40" rx="9" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2" stroke-dasharray="5 4"/>
+  <text x="54" y="378" font-size="11.5" fill="#0F172A" font-weight="700">any other step id runs one agent turn: prompt + alias</text>
+  <text x="54" y="393" font-size="10.5" fill="#475569">e.g. security architect, design review, previous-run assessor</text>
+  <rect x="438" y="362" width="232" height="40" rx="9" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2" stroke-dasharray="5 4"/>
+  <text x="448" y="378" font-size="11.5" fill="#0F172A" font-weight="700">parity: even / odd</text>
+  <text x="448" y="393" font-size="10.5" fill="#475569">two step lists alternate by iteration</text>
+  <rect x="682" y="362" width="234" height="40" rx="9" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2" stroke-dasharray="5 4"/>
+  <text x="692" y="378" font-size="11.5" fill="#0F172A" font-weight="700">saga: hierarchy depth 2</text>
+  <text x="692" y="393" font-size="10.5" fill="#475569">a subarchitect consult per active epic</text>
+  <rect x="24" y="428" width="912" height="430" rx="14" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1.2" filter="url(#sh)"/>
+  <circle cx="54" cy="454" r="11" fill="#1E293B" stroke="none" stroke-width="1.2"/>
+  <text x="54" y="458.5" font-size="12.5" fill="#FFFFFF" font-weight="700" text-anchor="middle">2</text>
+  <text x="74" y="459" font-size="15" fill="#0F172A" font-weight="700">Where each agent acts in an iteration</text>
+  <rect x="44" y="526" width="176" height="86" rx="10" fill="#FFFBEB" stroke="#B45309" stroke-width="1.5" filter="url(#sh)"/>
+  <text x="132" y="558.15" font-size="13" fill="#92400E" font-weight="700" text-anchor="middle">Architect flow</text>
+  <text x="132" y="577.575" font-size="11" fill="#78350F" text-anchor="middle">plan + delivery status,</text>
+  <text x="132" y="592.075" font-size="11" fill="#78350F" text-anchor="middle">once per iteration</text>
+  <rect x="252" y="526" width="200" height="86" rx="10" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.5" filter="url(#sh)"/>
+  <text x="352" y="550.9" font-size="13" fill="#115E59" font-weight="700" text-anchor="middle">PM</text>
+  <text x="352" y="570.325" font-size="11" fill="#334155" text-anchor="middle">plan → task files, DAG,</text>
+  <text x="352" y="584.825" font-size="11" fill="#334155" text-anchor="middle">dispatch sets</text>
+  <text x="271.533" y="599.325" font-size="11" xml:space="preserve"><tspan fill="#64748B" font-style="italic">not technical: the plan governs</tspan></text>
+  <rect x="492" y="518" width="200" height="86" rx="10" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.1"/>
+  <rect x="488" y="522" width="200" height="86" rx="10" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.1"/>
+  <rect x="484" y="526" width="200" height="86" rx="10" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.5" filter="url(#sh)"/>
+  <text x="584" y="550.9" font-size="13" fill="#115E59" font-weight="700" text-anchor="middle">Task flows</text>
+  <text x="584" y="570.325" font-size="11" fill="#334155" text-anchor="middle">one worktree per task,</text>
+  <text x="584" y="584.825" font-size="11" fill="#334155" text-anchor="middle">parallel within the DAG</text>
+  <text x="584" y="599.325" font-size="11" fill="#334155" text-anchor="middle">and the semaphores</text>
+  <rect x="716" y="526" width="200" height="86" rx="10" fill="#F0FDF4" stroke="#15803D" stroke-width="1.5" filter="url(#sh)"/>
+  <text x="816" y="550.9" font-size="13" fill="#166534" font-weight="700" text-anchor="middle">Merge</text>
+  <text x="816" y="570.325" font-size="11" fill="#334155" text-anchor="middle">squash into the goal branch,</text>
+  <text x="816" y="584.825" font-size="11" fill="#334155" text-anchor="middle">one at a time, as each</text>
+  <text x="816" y="599.325" font-size="11" fill="#334155" text-anchor="middle">task passes</text>
+  <rect x="716" y="696" width="200" height="86" rx="10" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.5" filter="url(#sh)"/>
+  <text x="816" y="720.9" font-size="13" fill="#115E59" font-weight="700" text-anchor="middle">Steward · wave end</text>
+  <text x="816" y="740.325" font-size="11" fill="#334155" text-anchor="middle">only on a conflict left or a</text>
+  <text x="816" y="754.825" font-size="11" fill="#334155" text-anchor="middle">red goal branch;</text>
+  <text x="816" y="769.325" font-size="11" fill="#334155" text-anchor="middle">unresolvable → architect</text>
+  <rect x="484" y="696" width="200" height="86" rx="10" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.5" filter="url(#sh)"/>
+  <text x="584" y="720.9" font-size="13" fill="#115E59" font-weight="700" text-anchor="middle">PM · stall</text>
+  <text x="584" y="740.325" font-size="11" fill="#334155" text-anchor="middle">no dispatchable work left:</text>
+  <text x="584" y="754.825" font-size="11" fill="#334155" text-anchor="middle">amend, split, replace,</text>
+  <text x="584" y="769.325" font-size="11" fill="#334155" text-anchor="middle">cancel or leave each park</text>
+  <rect x="252" y="696" width="200" height="86" rx="10" fill="#F0FDFA" stroke="#0F766E" stroke-width="1.5" filter="url(#sh)"/>
+  <text x="352" y="720.9" font-size="13" fill="#115E59" font-weight="700" text-anchor="middle">Plan checker</text>
+  <text x="352" y="740.325" font-size="11" fill="#334155" text-anchor="middle">plan complete? reads the</text>
+  <text x="352" y="754.825" font-size="11" fill="#334155" text-anchor="middle">recorded gate results;</text>
+  <text x="352" y="769.325" font-size="11" fill="#334155" text-anchor="middle">simple technical decisions</text>
+  <rect x="44" y="696" width="176" height="86" rx="10" fill="#F8FAFC" stroke="#64748B" stroke-width="1.5" filter="url(#sh)"/>
+  <text x="132" y="728.15" font-size="13" fill="#334155" font-weight="700" text-anchor="middle">Boundary</text>
+  <text x="132" y="747.575" font-size="11" fill="#475569" text-anchor="middle">complete, green kept</text>
+  <text x="132" y="762.075" font-size="11" fill="#475569" text-anchor="middle">branches land</text>
+  <path d="M222,569 L248,569" fill="none" stroke="#64748B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a64748B)"/>
+  <path d="M454,569 L480,569" fill="none" stroke="#64748B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a64748B)"/>
+  <path d="M686,569 L712,569" fill="none" stroke="#64748B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a64748B)"/>
+  <path d="M714,739 L688,739" fill="none" stroke="#64748B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a64748B)"/>
+  <path d="M482,739 L456,739" fill="none" stroke="#64748B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a64748B)"/>
+  <path d="M250,739 L224,739" fill="none" stroke="#64748B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a64748B)"/>
+  <path d="M816,614 L816,692" fill="none" stroke="#64748B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a64748B)"/>
+  <text x="824" y="658" font-size="11" fill="#475569" font-weight="600">wave end</text>
+  <path d="M132,694 L132,616" fill="none" stroke="#64748B" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a64748B)"/>
+  <text x="140" y="652" font-size="11" fill="#475569" font-weight="600">next</text>
+  <text x="140" y="666" font-size="11" fill="#475569" font-weight="600">iteration</text>
+  <path d="M352,694 V662 H584 V616" fill="none" stroke="#0F766E" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a0F766E)"/>
+  <text x="362" y="640" font-size="11" fill="#0F766E" font-weight="600">follow-up tasks, up to</text>
+  <text x="362" y="655" font-size="11" xml:space="preserve"><tspan fill="#0F766E" font-weight="600" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace">planCheckRounds</tspan><tspan fill="#0F766E" font-weight="600"> (default 2)</tspan></text>
+  <rect x="272" y="478" width="126.997" height="22" rx="11" fill="#EDE9FE" stroke="#6D28D9" stroke-width="1.1" stroke-dasharray="5 4"/>
+  <text x="335.498" y="492.96" font-size="11" fill="#5B21B6" font-weight="700" text-anchor="middle">steer in the mailbox</text>
+  <path d="M302,501 L302,523" fill="none" stroke="#6D28D9" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#a6D28D9)"/>
+  <text x="408.997" y="493" font-size="11" fill="#475569">PM triage: a task, an intent edit, a hold until the boundary, or an urgent drain</text>
+  <rect x="44" y="804" width="872" height="34" rx="10" fill="#1E293B" stroke="#1E293B" stroke-width="1" filter="url(#sh)"/>
+  <text x="103.07" y="826" font-size="12" xml:space="preserve"><tspan fill="#FFFFFF" font-weight="700">KERNEL  </tspan><tspan fill="#E2E8F0">dispatches the DAG under semaphores · runs the gates · merges one at a time · validates every outcome · spends no tokens</tspan></text>
+</svg>

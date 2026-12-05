@@ -192,7 +192,7 @@
 <text x="788" y="544" class="s">gated once per tree</text>
 <path d="M768,576 L774,566 L780,576 M774,567 V582" fill="none" stroke="#C2410C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="788" y="573" class="tag" fill="#C2410C">escalation ~20x</text>
-<text x="788" y="587" class="m">if a task goes wrong</text>
+<text x="788" y="587" class="m">flagged or failing</text>
 <circle cx="774" cy="608" r="6.5" fill="#CCFBF1" stroke="#0F766E" stroke-width="1.3"/>
 <circle cx="774" cy="608" r="2.2" fill="#0F766E"/>
 <text x="788" y="612" class="s">fresh-context review</text>
