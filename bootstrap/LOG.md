@@ -1402,3 +1402,7 @@ Landing: journal → bootstrap route. Next: debloat fresh i2 (M2 adoption phase)
 ## 2026-12-05 — debloat fresh i2: exit 1 (infra: Claude session limit), 0 merges
 
 Run: pin 963fd6eca293, self-parallel.yaml. 12m. Killed by session-limit error (-32603, resets 8:20am Toronto) before dispatch. 0/1/1 carried. No code delta — journal only. Relaunch i3 on same pin.
+
+## 2026-12-05 — debloat fresh i3: exit 1 (infra: Claude session limit again), 0 merges
+
+Run: pin 041c4a12ebe1, self-parallel.yaml. 19m. Same -32603 session-limit kill (resets 8:20am Toronto / 13:20Z). 0/1/2 carried. No code delta — journal only. Waiting for quota reset before i4 relaunch.
