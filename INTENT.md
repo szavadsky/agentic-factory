@@ -331,6 +331,11 @@ flowchart TD
     - The pack is an index: derived status, infra commands and code facts as paths — links, not content, by default: a one-line summary plus link; only the few items the architect must read anyway are pasted in full. The pack preparer, a secretary (the front agent on a new goal), decides what is worth including in full and what is a reference with a brief summary — an opinion on relevance, none on technical merit — so that expensive context goes to what is most remarkable. The architect can still search, read and scout himself. The pack shows the distance: what is open.
     - No artificial caps; if a size limit ever applies, the pointers to the files the architect needs to read agentically stay in.
 - [[DelayedOrchestrationLaunch]] Launches of orchestration agents are delayed until non-blocked tasks are exhausted, a user steer arrives, or an agentic concern may render the task list moot. Expensive models are used after cheaper-model context prep and funnel concerns.
+- [[ContextProtectedFromOlderArtefacts]] - Kernel determenistally achives older artefact to folder not normally visible to agents, while keeping the summaries and artefacts relevant to particular agent in the pointed folder/context pack. Eg.
+    - From tasks completed during iterations, only final summary and merge commit hash are kept;
+    - Cancelled tasks are archived with their last state
+    - Interim review rounds and concerns filtered out by the funnel are archived with their last state
+    - rationale: in earlier implementations, context visible to PM and Architect greew, and even task agents tend to overreach and stayed unfocused on the task. Speed at the final iterations decreased, and context use increased. Agents are eager for context. Both prompts shall point them to relevant context only, and historic context of no current interest shall be pruned from area agents normally search for. folder like .historicarchiveLargeAgentsDoNotLook helps  
 
 ### Steering
 
