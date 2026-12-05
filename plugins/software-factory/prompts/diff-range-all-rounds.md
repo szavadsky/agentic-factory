@@ -1,1 +1,1 @@
-`{{base_hash}}..{{head_hash}}` — spans every round of this task
+`{{base_hash}}..{{head_hash}}` — all rounds of this task

@@ -1,1 +1,1 @@
-- `approve`: the branch is sufficient. It retries the step that stopped.
+- `approve`: the branch is sufficient; retry the stopped step.

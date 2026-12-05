@@ -24,9 +24,9 @@ import { outcome } from "./test-env.js";
 
 const KERNEL = { name: "Kernel Test", email: "kernel@test" };
 
-/** The diff range a turn rendered, as its prompt states it. */
+/** The diff range a turn rendered, as the commit pair it names. */
 function renderedRange(prompt: string): { base: string; head: string } {
-  const match = /- diff range: `([0-9a-f]{40})\.\.([0-9a-f]{40})`/.exec(prompt);
+  const match = /([0-9a-f]{40})\.\.([0-9a-f]{40})/.exec(prompt);
   if (!match) throw new Error(`no diff range in prompt:\n${prompt}`);
   return { base: match[1]!, head: match[2]! };
 }

@@ -121,9 +121,7 @@ async function writesScriptFactsThenScoutAddsPart2(
   const records = await runtime.store.listRecords();
 
   fake.script((req, ctx) => {
-    expect(req.prompt).toContain(
-      `transcripts: \`${path.join(root, "sessions")}\``,
-    );
+    expect(req.prompt).toContain(path.join(root, "sessions"));
     fs.appendFileSync(
       path.join(runtime.store.goalDir, "iterations/2/digest.md"),
       "\n## Loops\n- a implement repeated 2 rounds\n",

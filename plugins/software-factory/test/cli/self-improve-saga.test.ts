@@ -187,13 +187,6 @@ function epicPlan(epic: string): string {
   ].join("\n");
 }
 
-/** The intent path a turn was handed. */
-function intentPathOf(prompt: string): string {
-  const named = /^- intent: `([^`]+)`/m.exec(prompt);
-  if (!named?.[1]) throw new Error("turn prompt names no intent");
-  return named[1];
-}
-
 /**
  * The top architect splits the intent's layers into one epic each (the register
  * proves the intent arrived), each slug in the delivery status.
@@ -201,7 +194,7 @@ function intentPathOf(prompt: string): string {
 function topArchitect(goalDir: string): FakeTurnHandler {
   return (req, ctx) => {
     expect(req.prompt).toContain("## Architect register");
-    const intent = fs.readFileSync(intentPathOf(req.prompt), "utf8");
+    const intent = fs.readFileSync(path.join(goalDir, "intent.md"), "utf8");
     expect(intent).toContain("bookmarks manager");
     const layers = layersOf(intent);
     expect(layers.length).toBeGreaterThanOrEqual(2);
@@ -218,15 +211,28 @@ function topArchitect(goalDir: string): FakeTurnHandler {
   };
 }
 
-/** Each epic's subarchitect writes its plan in the first iteration's direction pass. */
-function epicArchitect(): FakeTurnHandler {
-  return (req, ctx) => {
-    const epic = /^- epic: `([^`]+)`/m.exec(req.prompt)?.[1];
-    const plan = /^- plan: `([^`]+)`/m.exec(req.prompt)?.[1];
-    if (epic === undefined || plan === undefined) {
-      throw new Error("subarchitect prompt names no epic plan");
+/** The consult's epic, from its record metadata. */
+function recordArchitect(req: Parameters<FakeTurnHandler>[0]): string {
+  if (!req.outcomePath) throw new Error("turn has no outcome path");
+  let dir = path.dirname(req.outcomePath);
+  while (true) {
+    const startedPath = path.join(dir, "started.yaml");
+    if (fs.existsSync(startedPath)) {
+      const parsed = yaml.parse(fs.readFileSync(startedPath, "utf8"));
+      if (typeof parsed?.architect === "string") return parsed.architect;
+      throw new Error("consult record names no architect");
     }
-    expect(req.prompt).toContain("- pass: `direction`");
+    const parent = path.dirname(dir);
+    if (parent === dir) throw new Error("consult record has no started.yaml");
+    dir = parent;
+  }
+}
+
+/** Each epic's subarchitect writes its plan in the first iteration's direction pass. */
+function epicArchitect(goalDir: string): FakeTurnHandler {
+  return (req, ctx) => {
+    const epic = recordArchitect(req);
+    const plan = path.join(goalDir, `epics/${epic}.md`);
     fs.mkdirSync(path.dirname(plan), { recursive: true });
     fs.writeFileSync(plan, epicPlan(epic));
     ctx.writeOutcome(
@@ -252,7 +258,7 @@ function launchHarness(goalDir: string): FakeHarness {
   harness.script(topArchitect(goalDir), {
     when: (req) => step(req) === "architect",
   });
-  harness.script(epicArchitect(), {
+  harness.script(epicArchitect(goalDir), {
     when: (req) => step(req) === "subarchitect",
     fallback: true,
   });

@@ -68,7 +68,6 @@ function registerKERNEL0Scenario5RedGatesOnTheMergedResultPart1(): void {
       script: (harness) => {
         harness.script((req, ctx) => {
           expect(req.prompt).toContain("always-red");
-          expect(req.prompt).toContain("pre-existing");
           fs.writeFileSync(
             path.join(req.cwd!, "feature.txt"),
             "feature\n",

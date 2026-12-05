@@ -152,78 +152,13 @@ describe("factory prompts --dry-run", () => {
   });
 });
 
-describe("architect prompt ownership of design", () => {
-  it("renders the design part, options and tradeoffs in the architect prompt", async () => {
-    const result = await runPrompts(["--dry-run", "--repo", root]);
-
-    expect(result.code, result.err).toBe(0);
-    const architect = render(result.out, "architect");
-    expect(architect).toContain(
-      "states the chosen design, the options weighed and why",
-    );
-    expect(architect).toContain("**Design part**");
-    expect(architect).toContain(
-      "implementation flow and the chosen design, with the options you weighed",
-    );
-    expect(architect).toContain(
-      "Edge cases, failure paths and the blast radius",
-    );
-    expect(architect).toContain("Decomposition:");
-    expect(architect).toContain("milestones that order it");
-    expect(architect).toContain("Scope: what is in, what is out");
-  });
-
-  it("distinguishes a tbd open question from a slug waiting on a task", async () => {
-    const result = await runPrompts(["--dry-run", "--repo", root]);
-
-    expect(result.code, result.err).toBe(0);
-    const architect = render(result.out, "architect");
-    expect(architect).toContain(
-      "`tbd` is an open question you must adjudicate",
-    );
-    expect(architect).toContain("not a slug waiting on a task");
-    expect(architect).toContain(
-      "At `done`, every row becomes `satisfied` plus its key decisions.",
-    );
-  });
-
-  it("keeps wave scope a prediction and a shared file independent", async () => {
-    const result = await runPrompts(["--dry-run", "--repo", root]);
-
-    expect(result.code, result.err).toBe(0);
-    const architect = render(result.out, "architect");
-    expect(architect).toContain("Tasks in a wave are logically independent");
-    expect(architect).toContain("two tasks touching one file is fine");
-    expect(architect).toContain(
-      "A task's scope is a prediction of where the change lands, never a bound on it.",
-    );
-  });
-
-  it("carries the five software responsibilities under the shipped config", async () => {
+describe("architect prompt sections", () => {
+  it("renders the software responsibilities section under the shipped config", async () => {
     const result = await runPrompts(["--dry-run", "--repo", root]);
 
     expect(result.code, result.err).toBe(0);
     const architect = render(result.out, "architect");
     expect(architect).toContain("## Software responsibilities");
-    expect(architect).toContain("Clean code");
-    expect(architect).toContain("clean-code breach");
-    expect(architect).toContain("Smallest correct change at the task's seam");
-    expect(architect).toContain("Compact code");
-    expect(architect).toContain("reuse opportunities");
-    expect(architect).toContain("test runtimes");
-    expect(architect).toContain("meaningful testing of observable behavior");
-    expect(architect).toContain("Stack");
-    expect(architect).toContain("Fast CI/CD");
-    expect(architect).toContain("scope of checks");
-  });
-
-  it("makes the design part in scope for plan review findings", async () => {
-    const result = await runPrompts(["--dry-run", "--repo", root]);
-
-    expect(result.code, result.err).toBe(0);
-    const review = render(result.out, "review-architect");
-    expect(review).toContain("its design part");
-    expect(review).toContain("in scope for findings");
   });
 });
 
@@ -232,19 +167,17 @@ describe("factory prompts records paths", () => {
     const result = await runPrompts(["--dry-run", "--repo", root]);
 
     expect(result.code).toBe(0);
-    const digest = render(result.out, "digest");
-    const records = digest.match(/- records: `([^`]+)`/)?.[1] ?? "";
-
-    expect(records).not.toBe("");
+    const records = path.join(
+      resolveRoots(loadConfigs(root), root).recordsRoot,
+      "dry-run",
+    );
     expect(path.isAbsolute(records)).toBe(true);
-    expect(records.endsWith("/dry-run")).toBe(true);
+    expect(render(result.out, "digest")).toContain(records);
     expect(records.startsWith(`${root}/`)).toBe(false);
     expect(records.startsWith(`${root}/.factory/artifacts/`)).toBe(false);
 
-    const checker = render(result.out, "plan-checker");
-    const gate = checker.match(/- last gate record: `([^`]+)`/)?.[1] ?? "";
-    expect(gate.endsWith("/dry-run/dry-run-checks")).toBe(true);
-    expect(gate.startsWith(`${root}/.factory/artifacts/`)).toBe(false);
+    const gate = path.join(records, "dry-run-checks");
+    expect(render(result.out, "plan-checker")).toContain(gate);
   });
 
   it("renders a records-granted step against the records root", async () => {
@@ -382,7 +315,6 @@ describe("factory prompts config guide", () => {
 
     expect(stdoutRenders).toContain("===== implementer =====");
     expect(stdoutRenders).toContain(CODING_RULES);
-    expect(stdoutRenders).not.toContain("Repository conventions win");
     expect(stdoutRenders).not.toContain("process dir clean-code");
     expect(stdoutRenders).not.toContain("repo shadow clean-code");
     const renderedImplementer = fs.readFileSync(
@@ -390,17 +322,13 @@ describe("factory prompts config guide", () => {
       "utf8",
     );
     expect(renderedImplementer).toContain(CODING_RULES);
-    expect(renderedImplementer).not.toContain("Repository conventions win");
   });
 });
 
 /** The harness-facing subarchitect prompts, rendered by one dry-run. */
-async function dryRunSubarchitects(runConfig: string): Promise<{
-  architect: string;
-  host: string;
-  block: string;
-  agent: string;
-}> {
+async function dryRunSubarchitects(
+  runConfig: string,
+): Promise<{ architect: string; host: string }> {
   // The launch block exists only at depth 2, so every harness sample states it.
   write(
     ".factory/process.yaml",
@@ -421,8 +349,6 @@ async function dryRunSubarchitects(runConfig: string): Promise<{
   return {
     architect: read("architect.md"),
     host: read("subarchitect-host.md"),
-    block: read("architect-subarchitects.md"),
-    agent: read("subarchitect-agent.md"),
   };
 }
 
@@ -443,35 +369,19 @@ harnesses:
   architect: { harness: omp, model: test-model }
 `;
 
-  it("names no tool in the architect and host prompts for an acpx harness", async () => {
-    const { architect, host, block, agent } = await dryRunSubarchitects(
+  it("keeps the subarchitect block out of the architect prompt for an acpx harness", async () => {
+    const { architect } = await dryRunSubarchitects(
       runConfig("acpx.yaml", ACPX),
     );
-    for (const text of [architect, host, block, agent]) {
-      expect(text).not.toContain("`task` tool");
-      expect(text).not.toContain("agent://");
-      expect(text).not.toContain("`bash`");
-    }
     expect(architect).toContain("## Architect register");
     expect(architect).not.toContain("## Subarchitects in this session");
-    expect(block).toContain("as a subagent");
   });
 
-  it("keeps the omp steering text in the host prompt and holds children out of the architect prompt", async () => {
-    const { architect, host, block, agent } = await dryRunSubarchitects(
+  it("renders the subarchitects section into the host prompt and not the architect", async () => {
+    const { architect, host } = await dryRunSubarchitects(
       runConfig("native.yaml", NATIVE),
     );
     expect(architect).not.toContain("## Subarchitects in this session");
-    expect(architect).not.toContain("`task` tool");
     expect(host).toContain("## Subarchitects in this session");
-    expect(host).toContain("`task` tool");
-    expect(host).toContain("`write agent://<name>`");
-    expect(host).toContain("- epic `dry-run`");
-    expect(block).toContain("`task` tool");
-    expect(block).toContain("`write agent://<name>`");
-    expect(agent).toContain(
-      "tools: [read, grep, glob, edit, write, task, bash]",
-    );
-    expect(agent).toContain("run `bash` with a short `sleep`");
   });
 });

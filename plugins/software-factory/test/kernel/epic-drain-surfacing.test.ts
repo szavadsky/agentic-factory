@@ -25,7 +25,13 @@ import {
   setDevPipeline,
   writePipelineScript,
 } from "./dev-cicd-dispatch-helpers.js";
-import { cleanup, launch, makeGoal, writeTask } from "./e2e-helpers.js";
+import {
+  cleanup,
+  launch,
+  makeGoal,
+  recordArchitect,
+  writeTask,
+} from "./e2e-helpers.js";
 import { causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -198,7 +204,7 @@ describe("epic drain surfacing", () => {
       );
       harness.script(
         (req, ctx) => {
-          const epic = /- epic: `([^`]+)`/.exec(req.prompt)?.[1];
+          const epic = recordArchitect(req);
           // A parallel consult that fails keeps its epic drained, a finished one
           // lifts it; a continue decision with no plan change fails it.
           if (!epicsDrained || secondBoundary(req))
@@ -289,7 +295,7 @@ describe("epic drain surfacing", () => {
         );
         harness.script(
           (req, ctx) => {
-            const epic = /- epic: `([^`]+)`/.exec(req.prompt)?.[1];
+            const epic = recordArchitect(req);
             if (epic !== undefined) {
               fs.appendFileSync(
                 path.join(goal.goalDir, `epics/${epic}.md`),

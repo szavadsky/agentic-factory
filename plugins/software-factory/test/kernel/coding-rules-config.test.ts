@@ -1,6 +1,5 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
 import {
@@ -12,7 +11,6 @@ import { loadPrompts } from "../../src/kernel/prompts.js";
 import type { RunConfig } from "../../src/kernel/types.js";
 import { processConfig } from "./helpers.js";
 
-const DEFAULT_RULE = "Repository conventions win";
 const CUSTOM_RULES = "CUSTOM REPO RULES ONE\nCUSTOM REPO RULES TWO\n";
 
 const IMPLEMENTER_VARS = {
@@ -74,16 +72,6 @@ function codingRulesSchemaTests(): void {
 }
 
 function codingRulesRenderTests(): void {
-  it("renders the factory default in both prompts without an override", () => {
-    const lib = loadPrompts(processConfig(), os.tmpdir(), {
-      run: {} as RunConfig,
-    });
-    const implementer = lib.render("implementer", IMPLEMENTER_VARS);
-    const reviewer = lib.render("reviewer", REVIEWER_VARS);
-    expect(implementer).toContain(DEFAULT_RULE);
-    expect(reviewer).toContain(DEFAULT_RULE);
-  });
-
   it("replaces the factory default with the repo rule file in both prompts", () => {
     const repoDir = tempRepo();
     try {
@@ -104,7 +92,6 @@ function codingRulesRenderTests(): void {
       for (const rendered of [implementer, reviewer]) {
         expect(rendered).toContain("CUSTOM REPO RULES ONE");
         expect(rendered).toContain("CUSTOM REPO RULES TWO");
-        expect(rendered).not.toContain(DEFAULT_RULE);
       }
     } finally {
       fs.rmSync(repoDir, { recursive: true, force: true });

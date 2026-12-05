@@ -1,6 +1,6 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="740" viewBox="0 0 960 740" role="img" aria-labelledby="svgTitle svgDesc">
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="820" viewBox="0 0 960 820" role="img" aria-labelledby="svgTitle svgDesc">
 <title id="svgTitle">Cost structure and concern filtering</title>
-<desc id="svgDesc">Left: a five-stage concerns funnel from implementer to human, each stage filtering before anything more expensive sees it. Right: a log-scale bar chart of relative cost per unit of work from kernel (0) to architect (~50x), with a callout naming broken CI/CD, over-reaching reviews and unfocused tasks as sources of waste. Bottom: six token-saving mechanisms.</desc>
+<desc id="svgDesc">Left: a six-stage concerns funnel — implementer, reviewer/QA, PM, plan checker, architect, human — each stage solving what it can before anything more expensive sees the rest; the architect gets only what needs a principal engineer. Right: a log-scale bar chart of relative cost per unit of work from kernel (0) to architect (~50x), with a callout naming broken CI/CD, over-reaching reviews and unfocused tasks as sources of waste. Bottom: six token-saving mechanisms.</desc>
 <style>
 text{font-family:Inter,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif}
 .t{font-size:22px;font-weight:700;fill:#0F172A}
@@ -36,16 +36,16 @@ text{font-family:Inter,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif}
 </feMerge>
 </filter>
 </defs>
-<rect x="1" y="1" width="958" height="738" rx="18" fill="url(#bg)" stroke="#D8DFEC"/>
+<rect x="1" y="1" width="958" height="818" rx="18" fill="url(#bg)" stroke="#D8DFEC"/>
 <text class="t" x="40" y="46">Cost structure and concern filtering</text>
-<text class="st" x="40" y="69">Cheaper models handle most calls; each stage filters concerns before a more expensive stage sees them.</text>
+<text class="st" x="40" y="69">Cheaper models handle most calls; each stage solves what it can before a more expensive stage sees the rest.</text>
 <line x1="40" y1="84" x2="920" y2="84" stroke="#E2E8F0" stroke-width="1"/>
 <!-- Left: concerns funnel -->
-<rect x="32" y="96" width="508" height="452" rx="12" fill="#FFFFFF" stroke="#D8DFEC" stroke-width="1.5" filter="url(#sh)"/>
-<text class="ct" x="56" y="121">Concerns funnel — each stage filters</text>
-<text class="mut" x="524" y="121" text-anchor="end">volume narrows downward</text>
-<line x1="58" y1="134" x2="111" y2="524" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="5 4" stroke-linecap="round"/>
-<line x1="514" y1="134" x2="461" y2="524" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="5 4" stroke-linecap="round"/>
+<rect x="32" y="96" width="508" height="532" rx="12" fill="#FFFFFF" stroke="#D8DFEC" stroke-width="1.5" filter="url(#sh)"/>
+<text class="ct" x="56" y="121">Concerns funnel — each stage solves what it can</text>
+<text class="mut" x="524" y="121" text-anchor="end">volume narrows</text>
+<line x1="58" y1="134" x2="122" y2="604" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="5 4" stroke-linecap="round"/>
+<line x1="514" y1="134" x2="450" y2="604" stroke="#94A3B8" stroke-width="1.5" stroke-dasharray="5 4" stroke-linecap="round"/>
 <!-- Stage 1 -->
 <rect x="64" y="142" width="444" height="68" rx="12" fill="#CCFBF1" stroke="#0F766E" stroke-width="1.5" filter="url(#sh)"/>
 <rect x="67" y="148" width="5" height="56" rx="2.5" fill="#0F766E"/>
@@ -54,7 +54,8 @@ text{font-family:Inter,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif}
 <text class="stg" x="108" y="166">Implementer</text>
 <rect x="416" y="150" width="78" height="18" rx="9" fill="#0F766E"/>
 <text class="pill" x="455" y="163" text-anchor="middle">workhorse</text>
-<text class="sd" x="108" y="187">Raises concerns, tends to over-report</text>
+<text class="sd" x="108" y="184">Achieves the task goal; fixes what is reasonable</text>
+<text class="sd" x="108" y="199">in its scope; reports the rest.</text>
 <!-- Stage 2 -->
 <rect x="78" y="222" width="416" height="68" rx="12" fill="#CCFBF1" stroke="#0F766E" stroke-width="1.5" filter="url(#sh)"/>
 <rect x="81" y="228" width="5" height="56" rx="2.5" fill="#0F766E"/>
@@ -63,41 +64,53 @@ text{font-family:Inter,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif}
 <text class="stg" x="122" y="246">Reviewer / QA</text>
 <rect x="402" y="230" width="78" height="18" rx="9" fill="#0F766E"/>
 <text class="pill" x="441" y="243" text-anchor="middle">workhorse</text>
-<text class="sd" x="122" y="264">Different scope: the diff against the task;</text>
+<text class="sd" x="122" y="264">Judges the task goal without narrowing the scope;</text>
 <text class="sd" x="122" y="279">gates immaterial concerns.</text>
 <!-- Stage 3 -->
 <rect x="92" y="302" width="388" height="68" rx="12" fill="#CCFBF1" stroke="#0F766E" stroke-width="1.5" filter="url(#sh)"/>
 <rect x="95" y="308" width="5" height="56" rx="2.5" fill="#0F766E"/>
 <circle cx="120" cy="322" r="10" fill="#0F766E"/>
 <text class="num" x="120" y="326" text-anchor="middle">3</text>
-<text class="stg" x="136" y="326">PM / plan checker</text>
+<text class="stg" x="136" y="326">PM</text>
 <rect x="388" y="310" width="78" height="18" rx="9" fill="#0F766E"/>
 <text class="pill" x="427" y="323" text-anchor="middle">workhorse</text>
-<text class="sd" x="136" y="344">Blocks wasteful work; simple technical</text>
-<text class="sd" x="136" y="359">decisions as follow-up tasks.</text>
+<text class="sd" x="136" y="344">No technical call: folds concerns and debt into</text>
+<text class="sd" x="136" y="359">pending tasks or follow-ups; no scope creep.</text>
 <!-- Stage 4 -->
-<rect x="106" y="382" width="360" height="68" rx="12" fill="#FEF3C7" stroke="#B45309" stroke-width="1.5" filter="url(#sh)"/>
-<rect x="109" y="388" width="5" height="56" rx="2.5" fill="#B45309"/>
-<circle cx="134" cy="402" r="10" fill="#B45309"/>
+<rect x="106" y="382" width="360" height="68" rx="12" fill="#CCFBF1" stroke="#0F766E" stroke-width="1.5" filter="url(#sh)"/>
+<rect x="109" y="388" width="5" height="56" rx="2.5" fill="#0F766E"/>
+<circle cx="134" cy="402" r="10" fill="#0F766E"/>
 <text class="num" x="134" y="406" text-anchor="middle">4</text>
-<text class="stg" x="150" y="406">Architect</text>
-<rect x="340" y="390" width="112" height="18" rx="9" fill="#B45309"/>
-<text class="pill" x="396" y="403" text-anchor="middle">frontier · ~50×</text>
-<text class="sd" x="150" y="427">The epic’s interactions, layers and sequence</text>
+<text class="stg" x="150" y="406">Plan checker</text>
+<rect x="374" y="390" width="78" height="18" rx="9" fill="#0F766E"/>
+<text class="pill" x="413" y="403" text-anchor="middle">workhorse</text>
+<text class="sd" x="150" y="424">Technical calls within the direction:</text>
+<text class="sd" x="150" y="439">is a concern real? restate or add tasks.</text>
 <!-- Stage 5 -->
-<rect x="120" y="462" width="332" height="68" rx="12" fill="#EDE9FE" stroke="#6D28D9" stroke-width="1.5" filter="url(#sh)"/>
-<rect x="123" y="468" width="5" height="56" rx="2.5" fill="#6D28D9"/>
-<circle cx="148" cy="482" r="10" fill="#6D28D9"/>
+<rect x="120" y="462" width="332" height="68" rx="12" fill="#FEF3C7" stroke="#B45309" stroke-width="1.5" filter="url(#sh)"/>
+<rect x="123" y="468" width="5" height="56" rx="2.5" fill="#B45309"/>
+<circle cx="148" cy="482" r="10" fill="#B45309"/>
 <text class="num" x="148" y="486" text-anchor="middle">5</text>
-<text class="stg" x="164" y="486">Human</text>
-<rect x="366" y="470" width="72" height="18" rx="9" fill="#6D28D9"/>
-<text class="pill" x="402" y="483" text-anchor="middle">operator</text>
-<text class="sd" x="164" y="507">Only what no earlier stage could settle</text>
+<text class="stg" x="164" y="486">Architect</text>
+<rect x="326" y="470" width="112" height="18" rx="9" fill="#B45309"/>
+<text class="pill" x="382" y="483" text-anchor="middle">frontier · ~50×</text>
+<text class="sd" x="164" y="504">Principal engineer: changes of direction,</text>
+<text class="sd" x="164" y="519">patterns across tasks, interface changes.</text>
+<!-- Stage 6 -->
+<rect x="134" y="542" width="304" height="68" rx="12" fill="#EDE9FE" stroke="#6D28D9" stroke-width="1.5" filter="url(#sh)"/>
+<rect x="137" y="548" width="5" height="56" rx="2.5" fill="#6D28D9"/>
+<circle cx="162" cy="562" r="10" fill="#6D28D9"/>
+<text class="num" x="162" y="566" text-anchor="middle">6</text>
+<text class="stg" x="178" y="566">Human</text>
+<rect x="352" y="550" width="72" height="18" rx="9" fill="#6D28D9"/>
+<text class="pill" x="388" y="563" text-anchor="middle">operator</text>
+<text class="sd" x="178" y="587">Only what no earlier stage could settle</text>
 <polygon points="280,211 292,211 286,220" fill="#64748B"/>
 <polygon points="280,291 292,291 286,300" fill="#64748B"/>
 <polygon points="280,371 292,371 286,380" fill="#64748B"/>
 <polygon points="280,451 292,451 286,460" fill="#64748B"/>
-<text class="mut" x="286" y="543" text-anchor="middle">Stages 1–3 run at workhorse cost; later stages see only what passes.</text>
+<polygon points="280,531 292,531 286,540" fill="#64748B"/>
+<text class="mut" x="286" y="623" text-anchor="middle">Stages 1–4 run at workhorse cost; later stages see only what passes.</text>
 <!-- Right: cost chart -->
 <rect x="556" y="96" width="372" height="312" rx="12" fill="#FFFFFF" stroke="#D8DFEC" stroke-width="1.5" filter="url(#sh)"/>
 <text class="ct2" x="576" y="122">Relative cost per unit of work</text>
@@ -137,8 +150,8 @@ text{font-family:Inter,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif}
 <text class="ax" x="818" y="369" text-anchor="middle">50×</text>
 <text class="note" x="576" y="390">Log scale · kernel 0 is a script — zero tokens.</text>
 <!-- Right: waste callout -->
-<rect x="556" y="420" width="372" height="128" rx="12" fill="#FFE4E6" stroke="#BE123C" stroke-width="1.5" filter="url(#sh)"/>
-<rect x="558" y="426" width="6" height="116" rx="3" fill="#BE123C"/>
+<rect x="556" y="420" width="372" height="208" rx="12" fill="#FFE4E6" stroke="#BE123C" stroke-width="1.5" filter="url(#sh)"/>
+<rect x="558" y="426" width="6" height="196" rx="3" fill="#BE123C"/>
 <polygon points="586,445 599,468 573,468" fill="#BE123C"/>
 <line x1="586" y1="452" x2="586" y2="460" stroke="#FFFFFF" stroke-width="2.4" stroke-linecap="round"/>
 <circle cx="586" cy="464" r="1.6" fill="#FFFFFF"/>
@@ -146,31 +159,34 @@ text{font-family:Inter,'Segoe UI',Roboto,'Helvetica Neue',Arial,sans-serif}
 <text class="cob" x="576" y="485">Broken CI/CD, over-reaching reviews</text>
 <text class="cob" x="576" y="503">and unfocused tasks can waste more</text>
 <text class="cob" x="576" y="521">than half of the tokens spent.</text>
+<text class="cob" x="576" y="551">So does a frontier architect pulled into</text>
+<text class="cob" x="576" y="569">task-level fixes and restated done-whens</text>
+<text class="cob" x="576" y="587">that a cheaper stage could settle.</text>
 <!-- Bottom: token savers -->
-<rect x="32" y="562" width="896" height="146" rx="12" fill="#FFFFFF" stroke="#D8DFEC" stroke-width="1.5" filter="url(#sh)"/>
-<text class="ct2" x="56" y="590">Token-saving mechanisms</text>
-<rect x="94" y="602" width="254" height="36" rx="18" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
-<circle cx="111" cy="620" r="8" fill="#15803D"/>
-<path d="M107.5,620 l2.6,2.7 l5.2,-5.6" stroke="#FFFFFF" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-<text class="chip" x="123" y="624">context pack = links, not content</text>
-<rect x="360" y="602" width="318" height="36" rx="18" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
-<circle cx="377" cy="620" r="8" fill="#15803D"/>
-<path d="M373.5,620 l2.6,2.7 l5.2,-5.6" stroke="#FFFFFF" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-<text class="chip" x="389" y="624">compaction at session end, inside the cache TTL</text>
-<rect x="690" y="602" width="176" height="36" rx="18" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
-<circle cx="707" cy="620" r="8" fill="#15803D"/>
-<path d="M703.5,620 l2.6,2.7 l5.2,-5.6" stroke="#FFFFFF" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-<text class="chip" x="719" y="624">a tree is judged once</text>
-<rect x="53" y="646" width="354" height="36" rx="18" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
-<circle cx="70" cy="664" r="8" fill="#15803D"/>
-<path d="M66.5,664 l2.6,2.7 l5.2,-5.6" stroke="#FFFFFF" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-<text class="chip" x="82" y="668">orchestration agents launched late, after cheap prep</text>
-<rect x="417" y="646" width="240" height="36" rx="18" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
-<circle cx="434" cy="664" r="8" fill="#15803D"/>
-<path d="M430.5,664 l2.6,2.7 l5.2,-5.6" stroke="#FFFFFF" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-<text class="chip" x="446" y="668">warm starters gated by measurement</text>
-<rect x="667" y="646" width="240" height="36" rx="18" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
-<circle cx="684" cy="664" r="8" fill="#15803D"/>
-<path d="M680.5,664 l2.6,2.7 l5.2,-5.6" stroke="#FFFFFF" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
-<text class="chip" x="696" y="668">wasted turns tracked and root-caused</text>
+<rect x="32" y="642" width="896" height="146" rx="12" fill="#FFFFFF" stroke="#D8DFEC" stroke-width="1.5" filter="url(#sh)"/>
+<text class="ct2" x="56" y="670">Token-saving mechanisms</text>
+<rect x="94" y="682" width="254" height="36" rx="18" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
+<circle cx="111" cy="700" r="8" fill="#15803D"/>
+<path d="M107.5,700 l2.6,2.7 l5.2,-5.6" stroke="#FFFFFF" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text class="chip" x="123" y="704">context pack = links, not content</text>
+<rect x="360" y="682" width="318" height="36" rx="18" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
+<circle cx="377" cy="700" r="8" fill="#15803D"/>
+<path d="M373.5,700 l2.6,2.7 l5.2,-5.6" stroke="#FFFFFF" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text class="chip" x="389" y="704">compaction at session end, inside the cache TTL</text>
+<rect x="690" y="682" width="176" height="36" rx="18" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
+<circle cx="707" cy="700" r="8" fill="#15803D"/>
+<path d="M703.5,700 l2.6,2.7 l5.2,-5.6" stroke="#FFFFFF" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text class="chip" x="719" y="704">a tree is judged once</text>
+<rect x="53" y="726" width="354" height="36" rx="18" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
+<circle cx="70" cy="744" r="8" fill="#15803D"/>
+<path d="M66.5,744 l2.6,2.7 l5.2,-5.6" stroke="#FFFFFF" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text class="chip" x="82" y="748">orchestration agents launched late, after cheap prep</text>
+<rect x="417" y="726" width="240" height="36" rx="18" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
+<circle cx="434" cy="744" r="8" fill="#15803D"/>
+<path d="M430.5,744 l2.6,2.7 l5.2,-5.6" stroke="#FFFFFF" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text class="chip" x="446" y="748">warm starters gated by measurement</text>
+<rect x="667" y="726" width="240" height="36" rx="18" fill="#FFFFFF" stroke="#94A3B8" stroke-width="1.2"/>
+<circle cx="684" cy="744" r="8" fill="#15803D"/>
+<path d="M680.5,744 l2.6,2.7 l5.2,-5.6" stroke="#FFFFFF" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+<text class="chip" x="696" y="748">wasted turns tracked and root-caused</text>
 </svg>

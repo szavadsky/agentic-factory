@@ -148,9 +148,6 @@ function registerPMTurnReconciliationPart18(): void {
       expect(result.status).toBe("exhausted");
       expect(result.rungs).toHaveLength(2);
       expect(fake.calls).toHaveLength(4);
-      expect(fake.calls[1]!.prompt).toContain(
-        "You are the pm. Your turn did not deliver its task files.",
-      );
       expect(result.rungs[0]!.failure).toContain(
         "missing deliverable: task files",
       );

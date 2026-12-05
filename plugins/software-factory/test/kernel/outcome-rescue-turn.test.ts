@@ -59,7 +59,6 @@ function scriptRescueFlow(
     return fakeTurnResult(req, { text: "wrote the file", usage: { out: 2 } });
   });
   harness.script((req) => {
-    expect(req.prompt).toContain("did not finish the task");
     return fakeTurnResult(req, { text: "still no outcome", usage: { out: 2 } });
   });
   harness.script((req, ctx) => {

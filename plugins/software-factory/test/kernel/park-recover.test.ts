@@ -452,11 +452,8 @@ function registerParkRecoveryInsideTheRunningIterationPart3(): void {
     try {
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, goal, { fake: harness });
-      let amendedPrompt = "";
       let headAtAmend = "";
-      scriptMovedHeadTurns(harness, (prompt) => {
-        amendedPrompt = prompt;
-      });
+      scriptMovedHeadTurns(harness);
       scriptZetaAndReviews(harness);
       scriptMovedHeadAmend(harness, runtime, repo, (head) => {
         headAtAmend = head;
@@ -479,7 +476,7 @@ function registerParkRecoveryInsideTheRunningIterationPart3(): void {
         records,
         runtime.configs.process.flows,
       );
-      expectMovedHeadAmend(records, state, repo, headAtAmend, amendedPrompt);
+      expectMovedHeadAmend(records, state, repo, headAtAmend);
     } finally {
       cleanupFlowRepo(repo);
     }

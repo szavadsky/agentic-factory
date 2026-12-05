@@ -144,9 +144,6 @@ function bindGreenTurns(
   });
   harness.script(
     (req: TurnRequest, ctx) => {
-      expect(req.prompt).toContain("- checks: `pass`");
-      expect(req.prompt).toMatch(/- checks tree: `[0-9a-f]+`/);
-      expect(req.prompt).toMatch(/- checks log: `\S+`/);
       seen.qa = true;
       ctx.writeOutcome(
         outcome({ summary: "qa accepted", qa: { verdict: "accept" } }),
@@ -156,9 +153,6 @@ function bindGreenTurns(
     { when: whenTurn({ step: "qa" }) },
   );
   harness.script((req: TurnRequest, ctx) => {
-    expect(req.prompt).toContain("- checks: `pass`");
-    expect(req.prompt).toMatch(/- checks tree: `[0-9a-f]+`/);
-    expect(req.prompt).toMatch(/- checks log: `\S+`/);
     seen.review = true;
     ctx.writeOutcome(
       outcome({

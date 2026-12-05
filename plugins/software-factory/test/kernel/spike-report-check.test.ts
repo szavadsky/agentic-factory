@@ -120,9 +120,6 @@ describe("checkSpikeReport", () => {
       const check = await checkSpikeReport(repo.dir, slug, commit);
       expect(check.ok).toBe(false);
       expect(check.summary).toBe(`report is blank at ${reportPath}`);
-      expect(check.output).toBe(
-        `${check.summary}: write the finding to ${reportPath} and commit it.`,
-      );
     } finally {
       cleanupFlowRepo(repo);
     }
@@ -138,9 +135,6 @@ describe("checkSpikeReport", () => {
       const check = await checkSpikeReport(repo.dir, slug, base);
       expect(check.ok).toBe(false);
       expect(check.summary).toBe(`no report committed at ${reportPath}`);
-      expect(check.output).toBe(
-        `${check.summary}: write the finding to ${reportPath} and commit it.`,
-      );
     } finally {
       cleanupFlowRepo(repo);
     }

@@ -98,9 +98,6 @@ function registerDeliveryGuardPart5(): void {
 
       expect(fake.calls).toHaveLength(2);
       const repair = fake.calls[1]!.prompt;
-      expect(repair).toContain(
-        "You are the implementer. Your turn did not deliver its outcome.",
-      );
       expect(repair).not.toContain("verdict:");
       expect(repair).not.toContain("decision:");
       expect(result.outcome?.summary).toBe("recovered");
@@ -134,9 +131,6 @@ function registerDeliveryGuardPart6(): void {
 
       expect(fake.calls).toHaveLength(2);
       const repair = fake.calls[1]!.prompt;
-      expect(repair).toContain(
-        "You are the architect. Your turn did not deliver its plan edit or stop decision.",
-      );
       expect(repair).toContain("decision: continue");
       expect(repair).toContain("decision: done");
       expect(repair).not.toContain("verdict:");
@@ -166,9 +160,6 @@ function registerDeliveryGuardPart7(): void {
       });
 
       expect(fake.calls).toHaveLength(4);
-      expect(fake.calls[1]!.prompt).toContain(
-        "You are the pm. Your turn did not deliver its task files.",
-      );
       expect(result.outcome?.status).toBe("failed");
       expect(result.outcome?.summary).toContain(
         "missing deliverable: task files",
@@ -198,9 +189,6 @@ function registerDeliveryGuardPart8(): void {
       });
 
       expect(fake.calls).toHaveLength(4);
-      expect(fake.calls[1]!.prompt).toContain(
-        "You are the front. Your turn did not deliver its class, task, and pack.",
-      );
       expect(result.outcome?.status).toBe("failed");
       expect(result.outcome?.summary).toContain(
         "missing deliverable: class, task, and pack",
@@ -262,9 +250,7 @@ function registerDeliveryGuardPart9(): void {
 
       expect(fake.calls).toHaveLength(4);
       const repair = fake.calls[1]!.prompt;
-      expect(repair).toContain("plan edit or stop decision");
       expect(repair).toContain(`${planPath} does not exist`);
-      expect(repair).toContain("the plan edit must be on disk");
       expect(result.outcome?.status).toBe("failed");
       expect(result.outcome?.summary).toContain(`${planPath} does not exist`);
     } finally {

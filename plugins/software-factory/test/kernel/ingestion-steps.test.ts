@@ -180,7 +180,6 @@ function registersConfiguredStep(): void {
       });
       harness.script(
         (req, ctx) => {
-          expect(req.prompt).toContain("You are the front");
           ctx.writeOutcome(outcomeOf({ summary: "requirements gathered" }));
           return Promise.resolve(fakeTurnResult(req));
         },
@@ -259,7 +258,6 @@ function registersBiggerScout(): void {
       });
       harness.script(
         (req, ctx) => {
-          expect(req.prompt).toContain("You are the scout");
           const goalDir = goalDirOfOutcome(req.outcomePath!);
           fs.writeFileSync(
             path.join(goalDir, CODE_MAP_FILE),

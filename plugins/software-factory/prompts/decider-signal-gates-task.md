@@ -1,1 +1,1 @@
-- `gates` with `task checks red after …`: the fix rounds are spent and the task's own checks still fail; the branch sits on a red base.
+- `gates` with `task checks red after …`: the fix rounds are spent; the branch sits on a red base.

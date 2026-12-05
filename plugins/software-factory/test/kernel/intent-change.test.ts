@@ -56,7 +56,6 @@ function packAt(runtime: KernelRuntime, packPath: string | undefined): string {
 
 function intentAgent(runtime: KernelRuntime, text: string): FakeTurnHandler {
   return (req, ctx) => {
-    expect(req.prompt).toContain("You are the intent agent");
     expect(req.prompt).toContain("Amend intent: export is in scope.");
     expect(req.model.id).toBe("fake-intent");
     fs.writeFileSync(intentPath(runtime), text, "utf8");

@@ -38,8 +38,7 @@ const ALIASES = {
 /**
  * A forced consult with a checker that wants progress: the checker runs once
  * status-only, dispatches no follow-up, and the architect still consults. The
- * checker's prompt carries no intent-trace instruction, and its status reaches
- * the architect through the pack.
+ * checker's status reaches the architect through the pack.
  */
 async function expectForcedStatusOnly(opts: {
   urgent: boolean;
@@ -68,10 +67,8 @@ async function expectForcedStatusOnly(opts: {
       );
     }
 
-    let checkerPrompt = "";
     harness.script(
       (req, ctx) => {
-        checkerPrompt = req.prompt ?? "";
         ctx.writeOutcome(
           outcome({
             summary: "beta can continue",
@@ -155,10 +152,6 @@ async function expectForcedStatusOnly(opts: {
     expect(fs.existsSync(path.join(runtime.store.tasksDir, "beta-2.md"))).toBe(
       false,
     );
-    expect(checkerPrompt).not.toContain("Read the intent");
-    expect(checkerPrompt).not.toContain("Trace every requirement");
-    expect(checkerPrompt).not.toContain("no plan item");
-    expect(checkerPrompt).toContain("Trace every plan item");
     const pack = await runtime.store.readFile(
       contextPackRelPath(boundary.iteration),
     );

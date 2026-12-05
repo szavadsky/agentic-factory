@@ -7,7 +7,6 @@ import type {
 } from "../../src/harness/types.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
-import { RESUME_ASK } from "./resume-helpers.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
 
 const vars = {
@@ -108,7 +107,6 @@ describe("refusing resumed chain leg", () => {
       expect(fake.calls).toHaveLength(2);
       expect(fake.calls[0]!.session?.id).toBe("resumed-1");
       expect(fake.calls[1]!.session).toBeUndefined();
-      expect(fake.calls[1]!.prompt).toContain(RESUME_ASK);
       expect(result.record.stop?.kind).toBe("done");
       expect(result.record.attempts?.map((a) => a.stop.kind)).toEqual([
         "refusal",
@@ -155,7 +153,6 @@ describe("refusing resumed chain leg", () => {
       expect(fake.calls).toHaveLength(4);
       expect(fake.calls[0]!.session?.id).toBe("resumed-1");
       expect(fake.calls[1]!.session).toBeUndefined();
-      expect(fake.calls[1]!.prompt).toContain(RESUME_ASK);
       expect(fake.calls[2]!.session).toBeUndefined();
       expect(fake.calls[3]!.session).toBeUndefined();
       expect(result.record.stop?.kind).toBe("done");

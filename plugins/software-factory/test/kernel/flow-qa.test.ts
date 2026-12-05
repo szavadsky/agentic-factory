@@ -53,8 +53,6 @@ function scriptAcceptFlow(harness: FakeHarness): void {
   });
   harness.script(
     (req: TurnRequest, ctx) => {
-      expect(req.prompt).toContain("- checks: `pass`");
-      expect(req.prompt).toContain("- round: `1` of `3`");
       expect(req.prompt).toContain("qa:");
       expect(req.prompt).toContain("verdict: accept");
       ctx.writeOutcome(
@@ -85,7 +83,6 @@ function scriptQaChangesFlow(harness: FakeHarness): void {
   });
   harness.script(
     (req: TurnRequest, ctx) => {
-      expect(req.prompt).toContain("- round: `1` of `3`");
       ctx.writeOutcome(
         outcome({
           summary: "needs another pass",
@@ -110,7 +107,6 @@ function scriptQaChangesFlow(harness: FakeHarness): void {
   });
   harness.script(
     (req: TurnRequest, ctx) => {
-      expect(req.prompt).toContain("- round: `2` of `3`");
       expect(req.prompt).toContain("1. task.txt:1 needs v2");
       expect(req.prompt).toContain("finding 1: raised to v2");
       ctx.writeOutcome(
@@ -154,7 +150,6 @@ function scriptQaEditFlow(harness: FakeHarness): void {
     { when: whenTurn({ step: "qa" }) },
   );
   harness.script((req: TurnRequest, ctx) => {
-    expect(req.prompt).toContain("- checks: `pass`");
     ctx.writeOutcome(
       outcome({
         summary: "approved",

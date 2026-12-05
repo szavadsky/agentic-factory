@@ -26,6 +26,7 @@ import {
   isSubarchitect,
   settle,
 } from "./epic-consult-helpers.js";
+import { recordArchitect } from "./e2e-helpers.js";
 import { cleanupFlowRepo } from "./s2-helpers.js";
 import { GOAL_PLAN } from "./saga-helpers.js";
 import { outcome } from "./test-env.js";
@@ -74,8 +75,6 @@ describe("parallel epic consult", () => {
       await merge;
 
       expect(landed).toBe(true);
-      const call = ctx.harness.calls.find((c) => isSubarchitect(c))!;
-      expect(call.prompt).toContain("- pass: `parallel`");
       expect(state.running.size).toBe(0);
     } finally {
       cleanupFlowRepo(ctx.repo);
@@ -172,8 +171,6 @@ describe("parallel epic consult", () => {
       expect(await waveEnd(state, snapshot, 0, new Set())).toBe("continue");
       expect([...state.running.keys()]).toContain("epic-consult:alpha");
       await settle(state);
-      const call = ctx.harness.calls.find((c) => isSubarchitect(c))!;
-      expect(call.prompt).toContain("- pass: `parallel`");
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
@@ -187,7 +184,9 @@ describe("parallel epic consult", () => {
       spawnEpicConsults(state);
       await settle(state);
       expect(
-        ctx.harness.calls.filter((c) => c.prompt.includes("- epic: `beta`")),
+        ctx.harness.calls.filter(
+          (c) => isSubarchitect(c) && recordArchitect(c) === "beta",
+        ),
       ).toHaveLength(0);
     } finally {
       cleanupFlowRepo(ctx.repo);

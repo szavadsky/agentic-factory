@@ -1,7 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import {
+  type FakeHarness,
+  fakeTurnIdentity,
+  fakeTurnResult,
+} from "../../src/harness/fake/index.js";
 import { judgedTesterChecks } from "../../src/kernel/gate-tree.js";
 import { runGates } from "../../src/kernel/gates.js";
 import { semaphoresFor } from "../../src/kernel/semaphores.js";
@@ -18,7 +22,7 @@ import {
 } from "./tester-helpers.js";
 
 const testerCalls = (harness: FakeHarness) =>
-  harness.calls.filter((call) => call.prompt.includes("You are the tester"));
+  harness.calls.filter((call) => fakeTurnIdentity(call).step === "tester");
 
 describe("tester beside the iteration loop", () => {
   it("dispatches iteration 1 while the tester turn is in flight and records it skipped when it outlives the launch", async () => {
@@ -43,7 +47,7 @@ describe("tester beside the iteration loop", () => {
           ctx.writeOutcome(goalOutcome());
           return fakeTurnResult(req);
         },
-        { when: (req) => req.prompt.includes("You are the tester") },
+        { when: (req) => fakeTurnIdentity(req).step === "tester" },
       );
       await launchWith(goal, harness);
 

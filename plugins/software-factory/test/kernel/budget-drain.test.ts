@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { emptyUsage, fakeTurnResult } from "../../src/harness/fake/index.js";
+import { emptyUsage, fakeTurnIdentity, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { iterationMetrics } from "../../src/kernel/metrics.js";
 import { loadPriceTable } from "../../src/kernel/openrouter.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";
@@ -193,7 +193,7 @@ function registerIterationUSDBrakePart2(): void {
         for (let i = 0; i < 4; i += 1) {
           harness.script((req, ctx) => {
             const slug = path.basename(req.cwd!);
-            if (req.prompt.startsWith("You review")) {
+            if (fakeTurnIdentity(req).step === "review") {
               ctx.writeOutcome(
                 outcome({
                   summary: `${slug} review`,
@@ -279,8 +279,7 @@ function registerIterationUSDBrakePart3(): void {
       },
       assert: async ({ dispatch, harness, records, runtime, state }) => {
         expect(dispatch.reason).toBe("drained");
-        // $1.00 of OpenRouter-priced input crossed the $1 brake; QA and the
-        // review then finished.
+        // $1.00 of OpenRouter-priced input crossed the $1 brake; QA and review finished.
         expect(dispatch.cause).toEqual(
           cause("budget: iteration USD limit $1.0000 reached (spent $1.0000)"),
         );
@@ -355,7 +354,7 @@ function registerIterationUSDBrakePart5(): void {
         for (let i = 0; i < 4; i += 1) {
           harness.script((req, ctx) => {
             const slug = path.basename(req.cwd!);
-            if (req.prompt.startsWith("You review")) {
+            if (fakeTurnIdentity(req).step === "review") {
               ctx.writeOutcome(
                 outcome({
                   summary: `${slug} review`,

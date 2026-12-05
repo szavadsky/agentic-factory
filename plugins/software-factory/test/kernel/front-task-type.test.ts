@@ -53,7 +53,6 @@ function customTypeGoal(): E2EGoal {
 /** The front classifies a task and writes it with the given type. */
 function customTypeFront(goal: E2EGoal, type: string): FakeTurnHandler {
   return (req, ctx) => {
-    expect(req.prompt).toContain("You are the front");
     writePack(goal);
     writeClass(goal, "class: task\nslug: feat\n");
     writeTask(goal.goalDir, typedTask("feat", "feat.txt", type));
@@ -120,7 +119,6 @@ function registerFollowUpUnknownTypeRepair(): void {
       });
       harness.script((req, ctx) => {
         expect(req.session).toBeDefined();
-        expect(req.prompt).toContain("did not deliver its task file");
         expect(req.prompt).toContain('type "ghost" is not configured');
         writeTask(goal.goalDir, typedTask("feat", "feat.txt", "feature"));
         ctx.writeOutcome(outcome({ summary: "typed the task" }));
@@ -234,9 +232,6 @@ function registerUnknownTypeRepair(): void {
       harness.script((req, ctx) => {
         // The repair resumes the front's session and names the bad type.
         expect(req.session).toBeDefined();
-        expect(req.prompt).toContain(
-          "did not deliver its class, task, and pack",
-        );
         expect(req.prompt).toContain('type "ghost" is not configured');
         writeTask(goal.goalDir, typedTask("feat", "feat.txt", "feature"));
         ctx.writeOutcome(outcome({ summary: "typed the task" }));

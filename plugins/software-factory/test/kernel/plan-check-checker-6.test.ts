@@ -262,10 +262,7 @@ async function handsCheckerLastGateRecordNoGatePart2(
   );
   expect(probe.prompt).toContain(record);
   expect(last.seq).toBe(2);
-  // The checker reads the record; the configured gate commands stay out.
   expect(probe.prompt).not.toContain("test -f README.md");
-  expect(probe.prompt).not.toContain("Run the gate commands");
-  expect(probe.prompt).toContain("never run a gate, test or lint command");
 }
 
 function registerPlanCheckerPart17(): void {

@@ -1,1 +1,1 @@
-- `overflow`: a step's turn overflowed and delivered no outcome; a resumed session already retried once de novo.
+- `overflow`: a step overflowed with no outcome; a resumed session already retried once de novo.

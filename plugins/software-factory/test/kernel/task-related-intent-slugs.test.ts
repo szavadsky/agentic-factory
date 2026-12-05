@@ -2,38 +2,10 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { graphFindings, reconcileTurn } from "../../src/kernel/pm/reconcile.js";
-import { loadPrompts } from "../../src/kernel/prompts.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
-import type {
-  ProcessConfig,
-  RunConfig,
-  State,
-} from "../../src/kernel/types.js";
-import { makeTmp } from "../helpers/tmp.js";
+import type { State } from "../../src/kernel/types.js";
 import { simpleTask } from "./e2e-helpers.js";
-import { TEST_BOUNDARY } from "./helpers.js";
 import { pmSetup, pmWriteTaskText } from "./pm-reconciliation-helpers.js";
-
-const PM_VARS = {
-  iteration: "1",
-  pm_mode: "derive",
-  epic: "",
-  epic_scoped: "false",
-  epics_attributable: "false",
-  intent_path: "/g/intent.md",
-  plans: "- goal: /g/plan.md",
-  plan_diff: "none",
-  tasks_dir: "/g/tasks",
-  existing_tasks: "none",
-  repair: "",
-  steers: "none",
-  concerns: "none",
-  holds_dir: "/g/mailbox/holds",
-  stalls: "none",
-  plan_checks: "none",
-  outcome_path: "/g/outcome.yaml",
-  validate_cmd: "validate",
-};
 
 const INTENT =
   "# Intent\n\n[[Cart]] Carts persist.\n\n[[ctxOnly:Legacy]] Old.\n";
@@ -255,25 +227,5 @@ describe("task relatedIntentSlugs", () => {
     );
     expect(findings).toHaveLength(1);
     expect(findings[0]).toContain("docs/missing-intent.md");
-  });
-});
-
-describe("related intent slugs in the prompts", () => {
-  it("renders the reqs instruction for the architect and the PM", () => {
-    const builtin = loadPrompts(
-      { flows: {}, boundary: TEST_BOUNDARY, reminders: 1 } as ProcessConfig,
-      makeTmp("related-slugs-prompts-"),
-      { run: {} as RunConfig },
-    );
-    const plan = builtin.render("plan-standard", {
-      tiers: "default",
-      task_types: "",
-    });
-    expect(plan).toContain("reqs: [[Slug]]");
-    expect(plan).toContain("foundational or exploratory");
-    const pm = builtin.render("pm", PM_VARS);
-    expect(pm).toContain(
-      "`relatedIntentSlugs` — the bullet's `reqs` slugs without brackets",
-    );
   });
 });

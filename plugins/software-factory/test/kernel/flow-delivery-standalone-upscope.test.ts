@@ -4,6 +4,7 @@ import path from "node:path";
 import yaml from "yaml";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
+import { taskWorktreePath } from "../../src/kernel/worktree/names.js";
 import { promptVars } from "../../src/kernel/flow-context.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { causeText, task } from "./helpers.js";
@@ -218,6 +219,7 @@ describe("standalone upscope", () => {
 describe("standalone reviewer-less upscope", () => {
   it("asks a reviewer-less flow's last agent and escalates on upscope=yes", async () => {
     let prompt = "";
+    let worktree = "";
     const solo = task("solo", { flow: "just-implement" });
     await runDispatchScenario({
       repo: { classYaml: "class: trivial\nslug: solo\n" },
@@ -225,11 +227,13 @@ describe("standalone reviewer-less upscope", () => {
       script: (harness) => {
         harness.script((req, ctx) => {
           prompt = req.prompt;
-          // A trivial turn keeps the front session's cwd and names the absolute
-          // task worktree in the prompt.
-          const worktree = /- worktree: `([^`]+)`/.exec(req.prompt)?.[1];
-          if (worktree === undefined) throw new Error("no worktree in prompt");
-          fs.writeFileSync(path.join(worktree, "task.txt"), "v1\n", "utf8");
+          // A trivial turn keeps the front session's cwd; the work goes to the
+          // task's own worktree.
+          fs.writeFileSync(
+            path.join(worktree, "task.txt"),
+            "v1\n",
+            "utf8",
+          );
           ctx.writeOutcome(
             outcome({
               summary: "needs an architect: two seams, not one",
@@ -242,6 +246,7 @@ describe("standalone reviewer-less upscope", () => {
         scriptStallLeave(harness, ["solo"]);
       },
       prime: async (runtime, { goalDir }) => {
+        worktree = taskWorktreePath(runtime, "solo");
         // A trivial task implements in the front's session, so the front record
         // must carry the session the implement turn resumes.
         await runtime.store.appendRecord(
@@ -300,15 +305,7 @@ describe("standalone reviewer-less upscope", () => {
         expect(dispatch.reason).toBe("boundary");
 
         const pack = path.join(goalDir, "iterations/1/context-pack.md");
-        const ask = prompt
-          .split("\n")
-          .find((line) => line.startsWith("- standalone upscope:"));
-        expect(ask).toBeDefined();
-        expect(prompt).toContain(
-          "one task-sized change, well understood, with no design decision and no review",
-        );
-        expect(ask).toContain("standalone task");
-        expect(ask).toContain(pack);
+        expect(prompt).toContain(pack);
         expect(prompt).toMatch(/^upscope: no$/m);
 
         expect(state.tasks.solo!.status).toBe("parked");

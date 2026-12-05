@@ -42,9 +42,6 @@ describe("delivery guard", () => {
         );
         expect(harness.calls).toHaveLength(3);
         expect(harness.calls[1]!.prompt).toContain(
-          "You are the implementer. Your turn settled no outcome and did not finish the task.",
-        );
-        expect(harness.calls[1]!.prompt).toContain(
           "no outcome written to the outcome path",
         );
         expect(
@@ -89,9 +86,6 @@ describe("delivery guard", () => {
           "verdict is required",
         );
         expect(harness.calls).toHaveLength(5);
-        expect(harness.calls[3]!.prompt).toContain(
-          "You are the reviewer. Your turn did not deliver its verdict.",
-        );
       },
     });
   }, 60_000);

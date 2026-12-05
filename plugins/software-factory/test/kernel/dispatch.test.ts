@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   type FakeTurnHandler,
+  fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
@@ -117,7 +118,7 @@ function registerDispatchAdmissionPart1(): void {
           try {
             await arrive();
             const slug = path.basename(req.cwd!);
-            if (req.prompt.startsWith("You review")) {
+            if (fakeTurnIdentity(req).step === "review") {
               ctx.writeOutcome(
                 outcome({
                   summary: `${slug} approved`,

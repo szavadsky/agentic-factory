@@ -161,10 +161,7 @@ function registerApproveShips(): void {
           records.filter((record) => record.step === "implement"),
         ).toHaveLength(2);
         expect(deciderCalls(harness)).toHaveLength(1);
-        // The decider borrows the reviewer's prompt role and its live session.
-        expect(deciderCalls(harness)[0]!.prompt).toContain(
-          "You decide one task's mechanical signal",
-        );
+        // The decider borrows the reviewer's live session.
         expect(deciderCalls(harness)[0]!.session).toBeDefined();
         expect(state.tasks.task!.status).toBe("merged");
         // The decider's concern reaches the pack that reads these records.

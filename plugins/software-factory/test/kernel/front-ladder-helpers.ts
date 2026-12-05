@@ -27,7 +27,6 @@ export function writePack(
 
 export function trivialFront(goal: E2EGoal, slug: string): FakeTurnHandler {
   return (req, ctx) => {
-    expect(req.prompt).toContain("You are the front");
     writePack(goal);
     writeClass(goal, `class: trivial\nslug: ${slug}\n`);
     writeTask(

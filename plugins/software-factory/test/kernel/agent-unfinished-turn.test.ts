@@ -94,13 +94,8 @@ function asksNoOutcomeNoEditToFinish(): void {
       expect(fake.calls).toHaveLength(2);
       expect(result.record.asks).toEqual(["unfinished"]);
       const ask = fake.calls[1]!.prompt;
-      expect(ask).toContain(
-        "Your turn settled no outcome and did not finish the task.",
-      );
       expect(ask).toContain(implementerVars.task_path);
       expect(ask).toContain(implementerVars.worktree);
-      expect(ask).toContain("Read that task file now");
-      expect(ask).not.toContain("Correct only the outcome");
       // One session: the finish ask resumes the turn that explored.
       expect(fake.calls[1]!.session).toBeDefined();
       expect(fake.knownSessions().size).toBe(1);
@@ -129,7 +124,6 @@ function asksAfterPartialEdits(): void {
       });
 
       expect(result.record.asks).toEqual(["unfinished"]);
-      expect(fake.calls[1]!.prompt).toContain("did not finish the task");
       expect(result.outcome?.status).toBe("done");
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
@@ -159,10 +153,6 @@ function keepsOutcomeAskForMalformedOutcome(): void {
       expect(fake.calls).toHaveLength(2);
       expect(result.record.asks).toEqual(["outcome"]);
       const ask = fake.calls[1]!.prompt;
-      expect(ask).toContain(
-        "You are the implementer. Your turn did not deliver its outcome.",
-      );
-      expect(ask).not.toContain("did not finish the task");
       expect(ask).toContain("not valid YAML");
       expect(result.outcome?.summary).toBe("recovered");
       expect(outcomePath).not.toBe("");
@@ -203,11 +193,7 @@ function keepsOutcomeAskWhenExpectationFails(): void {
       expect(fake.calls).toHaveLength(2);
       expect(result.record.asks).toEqual(["outcome"]);
       const ask = fake.calls[1]!.prompt;
-      expect(ask).toContain(
-        "You are the reviewer. Your turn did not deliver its verdict.",
-      );
       expect(ask).toContain("verdict is required");
-      expect(ask).not.toContain("did not finish the task");
       expect(result.outcome?.verdict).toBe("approve");
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
@@ -322,7 +308,6 @@ function expectUnfinishedFlow(scope: DispatchScenarioResult): void {
   expect(ask).toContain(
     path.join(path.dirname(runtime.paths.goalCheckout), "demo-tasks", "task"),
   );
-  expect(ask).toContain("Read that task file now");
 
   const checks = records.filter(
     (r) => r.slug === "task" && r.step === "checks",

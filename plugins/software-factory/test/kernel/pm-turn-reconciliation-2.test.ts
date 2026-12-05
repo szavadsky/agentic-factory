@@ -40,9 +40,6 @@ async function climbsFromBaseTierFailedBlockedPart1(
   fake.script((req, ctx) => {
     expect(req.session).toBeUndefined();
     expect(req.prompt).toContain("status failed: plan underivable");
-    expect(req.prompt).toContain(
-      "Write task files under the tasks directory, then the outcome.",
-    );
     ctx.writeOutcome(
       outcome({ status: "blocked", summary: "Which task owns the API?" }),
     );
@@ -51,7 +48,6 @@ async function climbsFromBaseTierFailedBlockedPart1(
   fake.script((req, ctx) => {
     expect(req.session).toBeUndefined();
     expect(req.model.id).toBe("fake-escalation");
-    expect(req.prompt).toContain("broader mandate");
     expect(req.prompt).toContain("status blocked: Which task owns the API?");
     fs.writeFileSync(
       path.join(runtime.store.tasksDir, "alpha.md"),
@@ -163,9 +159,6 @@ function registerPMTurnReconciliationPart7(): void {
       fake.script((req, ctx) => {
         expect(req.session).toBeUndefined();
         expect(req.prompt).toContain('depends on missing task "missing"');
-        expect(req.prompt).toContain(
-          "Write task files under the tasks directory, then the outcome.",
-        );
         fs.writeFileSync(
           path.join(runtime.store.tasksDir, "alpha.md"),
           simpleTask("alpha", "alpha.txt"),
@@ -241,10 +234,6 @@ function registerPMTurnReconciliationPart9(): void {
       fake.script((req, ctx) => {
         expect(req.session).toBeUndefined();
         expect(req.model.id).toBe("fake-escalation");
-        expect(req.prompt).toContain("broader mandate");
-        expect(req.prompt).toContain(
-          "Write task files under the tasks directory, then the outcome.",
-        );
         fs.writeFileSync(
           path.join(runtime.store.tasksDir, "alpha.md"),
           simpleTask("alpha", "alpha.txt"),

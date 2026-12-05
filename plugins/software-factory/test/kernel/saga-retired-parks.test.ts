@@ -4,7 +4,6 @@ import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { scriptMeta } from "../../src/kernel/record.js";
-import { pmScopeOf } from "./e2e-helpers.js";
 import { cause, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -15,9 +14,11 @@ import {
 import {
   ALPHA_PLAN,
   BETA_PLAN,
+  epicOf,
   GOAL_PLAN,
   iterationOf,
   passOf,
+  pmScope,
 } from "./saga-helpers.js";
 import { outcome, outcome as typedOutcome } from "./test-env.js";
 
@@ -117,8 +118,7 @@ async function setupRetiredParkBoundary(opts: { retired: boolean }) {
         return fakeTurnResult(req);
       },
       {
-        when: (req) =>
-          req.prompt.includes("- epic: `alpha`") && passOf(req) === "report",
+        when: (req) => epicOf(req) === "alpha" && passOf(req) === "report",
       },
     );
   }
@@ -130,8 +130,7 @@ async function setupRetiredParkBoundary(opts: { retired: boolean }) {
       return fakeTurnResult(req);
     },
     {
-      when: (req) =>
-        req.prompt.includes("- epic: `beta`") && passOf(req) === "report",
+      when: (req) => epicOf(req) === "beta" && passOf(req) === "report",
     },
   );
   harness.script(
@@ -172,8 +171,7 @@ async function setupRetiredParkBoundary(opts: { retired: boolean }) {
       return fakeTurnResult(req);
     },
     {
-      when: (req) =>
-        req.prompt.includes("- epic: `beta`") && passOf(req) === "direction",
+      when: (req) => epicOf(req) === "beta" && passOf(req) === "direction",
     },
   );
   harness.script(
@@ -181,7 +179,7 @@ async function setupRetiredParkBoundary(opts: { retired: boolean }) {
       ctx.writeOutcome(outcome({ summary: "no new tasks" }));
       return fakeTurnResult(req);
     },
-    { fallback: true, when: (req) => pmScopeOf(req) !== undefined },
+    { fallback: true, when: (req) => pmScope(req) !== undefined },
   );
 
   return { repo, runtime, harness, planPath };
@@ -200,9 +198,7 @@ describe("saga boundary closing an epic with a retired park", () => {
       expect(boundary.decision).toBe("continue");
       expect(
         harness.calls.some(
-          (call) =>
-            call.prompt.includes("- epic: `beta`") &&
-            passOf(call) === "direction",
+          (call) => epicOf(call) === "beta" && passOf(call) === "direction",
         ),
       ).toBe(true);
     } finally {

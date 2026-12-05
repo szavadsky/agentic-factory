@@ -264,7 +264,6 @@ function scriptArchitectureFlowTurns(
       expect(req.prompt).toContain("## Bounds");
       expect(req.prompt).toContain("## What the plan carries");
       expect(req.prompt).toContain("## Turn order");
-      expect(req.prompt).toContain("Temporary debt only with a named remover");
       expect(req.prompt).toContain("planReview:");
       expect(req.prompt).toContain("planNotes:");
       expect(req.prompt).not.toContain("verdict:");

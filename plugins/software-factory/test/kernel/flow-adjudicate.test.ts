@@ -151,7 +151,6 @@ describe("review adjudication", () => {
         );
         harness.script(
           (req, ctx) => {
-            expect(req.prompt).toContain("round: `1` of `3`");
             ctx.writeOutcome(
               outcome({
                 summary:
@@ -171,7 +170,6 @@ describe("review adjudication", () => {
             expect(req.prompt).toContain(
               "2. task.txt:1 is slop without a rule",
             );
-            expect(req.prompt).toContain("- round: `1`");
             // Finding 2 is taste without a rule: discard it, keep finding 1.
             ctx.writeOutcome(
               outcome({

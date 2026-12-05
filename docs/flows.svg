@@ -227,5 +227,5 @@
   <circle cx="50" cy="882" r="2.6" fill="#64748B" stroke="none" stroke-width="1.2"/>
   <text x="60" y="886" font-size="11.5" fill="#334155">Goal branch red: development dispatch waits for the CI/CD repair; spikes, fact-finders and PoCs keep running.</text>
   <circle cx="50" cy="901" r="2.6" fill="#64748B" stroke="none" stroke-width="1.2"/>
-  <text x="60" y="905" font-size="11.5" fill="#334155">Knowledge results reach the next architect consult; intent slugs they decide stay TBD until then.</text>
+  <text x="60" y="905" font-size="11.5" fill="#334155">Knowledge feeds the tasks after it without another consult (parser-poc → parser); the architect hears back only on a stated condition.</text>
 </svg>

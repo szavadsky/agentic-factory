@@ -17,6 +17,7 @@ import { createFolderStore } from "../../src/kernel/store.js";
 import type { ArtifactStore, State } from "../../src/kernel/types.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
+import { taskWorktreePath } from "../../src/kernel/worktree/names.js";
 import { scriptKernelRoleFallbacks } from "./fake-defaults.js";
 import { whenTurn } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
@@ -201,6 +202,30 @@ export function optOutOfGates(repo: TmpRepo): void {
 }
 
 /**
+ * The epic that owns a record, read from its `started.yaml`; undefined for
+ * goal-level work. The record exists before its turn, so the request's outcome
+ * path locates it.
+ */
+export function recordArchitect(
+  req: Parameters<FakeTurnHandler>[0],
+): string | undefined {
+  if (!req.outcomePath) return undefined;
+  let dir = path.dirname(req.outcomePath);
+  while (true) {
+    const startedPath = path.join(dir, "started.yaml");
+    if (fs.existsSync(startedPath)) {
+      const parsed = yaml.parse(fs.readFileSync(startedPath, "utf8"));
+      return typeof parsed?.architect === "string"
+        ? parsed.architect
+        : undefined;
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) return undefined;
+    dir = parent;
+  }
+}
+
+/**
  * The PM scope a turn runs in: the epic's name for an epic PM, `goal` for the
  * top PM, undefined for any other turn.
  */
@@ -208,8 +233,7 @@ export function pmScopeOf(
   req: Parameters<FakeTurnHandler>[0],
 ): string | undefined {
   if (fakeTurnIdentity(req).step !== "pm") return undefined;
-  const match = /- epic: `([^`]+)`/.exec(req.prompt);
-  return match?.[1] ?? "goal";
+  return recordArchitect(req) ?? "goal";
 }
 
 /** A goal store reading the records root the goal fixture resolved. */
@@ -285,6 +309,16 @@ export function writeTask(goalDir: string, text: string): void {
   if (!slug) throw new Error("task text has no slug");
   fs.mkdirSync(path.join(goalDir, "tasks"), { recursive: true });
   fs.writeFileSync(path.join(goalDir, "tasks", `${slug}.md`), text, "utf8");
+}
+
+/** The absolute task worktree the goal's kernel gives `slug`. */
+export function taskWorktreeOf(goal: E2EGoal, slug: string): string {
+  const paths = resolveGoalPaths(
+    loadConfigs(goal.repo.dir),
+    goal.repo.dir,
+    "demo",
+  );
+  return taskWorktreePath({ paths }, slug);
 }
 
 /** The boundary's steer turn: route each pending steer to the architect. */

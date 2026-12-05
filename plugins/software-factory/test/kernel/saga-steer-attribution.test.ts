@@ -20,7 +20,6 @@ import { derive } from "../../src/kernel/derive.js";
 import { scanInbox } from "../../src/kernel/mailbox.js";
 import { runSteerPm } from "../../src/kernel/pm.js";
 import type { KernelRuntime, SteerRoute } from "../../src/kernel/types.js";
-import { pmScopeOf } from "./e2e-helpers.js";
 import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -28,7 +27,7 @@ import {
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
-import { ALPHA_PLAN, BETA_PLAN, GOAL_PLAN } from "./saga-helpers.js";
+import { ALPHA_PLAN, BETA_PLAN, GOAL_PLAN, pmScope } from "./saga-helpers.js";
 import { writeHold } from "./steer-helpers.js";
 import { outcome } from "./test-env.js";
 
@@ -87,7 +86,7 @@ function scriptPm(
     return fakeTurnResult(req);
   };
   ctx.harness.script(handler, {
-    when: (req) => pmScopeOf(req) === scope && req.prompt.includes(S3_TEXT),
+    when: (req) => pmScope(req) === scope && req.prompt.includes(S3_TEXT),
   });
 }
 
@@ -237,7 +236,6 @@ describe("steer attribution edges", () => {
     const ctx = await makeCtx(1);
     try {
       const attribute: FakeTurnHandler = (req, turnedCtx) => {
-        expect(req.prompt).not.toContain("epics: [<epic>...]");
         turnedCtx.writeOutcome(
           outcome({
             summary: "attributes at depth 1",
@@ -273,8 +271,7 @@ describe("steer attribution edges", () => {
           return fakeTurnResult(req);
         };
         ctx.harness.script(handler, {
-          when: (req) =>
-            pmScopeOf(req) === epic && req.prompt.includes(S3_TEXT),
+          when: (req) => pmScope(req) === epic && req.prompt.includes(S3_TEXT),
         });
       }
       await runTop(ctx);

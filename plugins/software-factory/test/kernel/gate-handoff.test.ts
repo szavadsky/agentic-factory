@@ -59,10 +59,9 @@ describe("gate-handoff-log", () => {
           .at(-1);
         expect(checks?.tree).toBeTruthy();
         expect(prompts).toHaveLength(1);
-        expect(prompts[0]).toContain("- checks: `pass`");
-        expect(prompts[0]).toContain(`- checks tree: \`${checks!.tree}\``);
+        expect(prompts[0]).toContain(checks!.tree);
         const checksLog = runtime.store.records.checksLog(checks!);
-        expect(prompts[0]).toContain(`- checks log: \`${checksLog}\``);
+        expect(prompts[0]).toContain(checksLog);
         expect(fs.existsSync(checksLog)).toBe(true);
         expect(fs.existsSync(path.join(checksLog, "started.yaml"))).toBe(true);
       },

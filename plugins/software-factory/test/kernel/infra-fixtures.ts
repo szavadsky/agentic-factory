@@ -1,4 +1,3 @@
-import { expect } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
@@ -57,7 +56,6 @@ export function infraTurn(goalDir: string, text: string | null) {
     req: Parameters<FakeHarness["turn"]>[0],
     ctx: { writeOutcome(v: unknown): void },
   ) => {
-    expect(req.prompt).toContain("You are the infra agent");
     if (text !== null) fs.writeFileSync(infraPath(goalDir), text, "utf8");
     ctx.writeOutcome(outcomeOf({ summary: "gates reported" }));
     return Promise.resolve(fakeTurnResult(req));

@@ -8,6 +8,7 @@ import {
 } from "../../src/harness/fake/index.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
+import { spikeReportPath } from "../../src/kernel/spike-report.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { cause, task } from "./helpers.js";
@@ -139,9 +140,7 @@ function registerDispatchPassSignalsPart1(): void {
           const identity = fakeTurnIdentity(call);
           return identity.slug === "probe" && identity.step === "implement";
         });
-        expect(probeTurn?.prompt).toStartWith(
-          "Commit the report at `.factory/spikes/probe.md` first, then refine it.\n",
-        );
+        expect(probeTurn?.prompt).toContain(spikeReportPath("probe"));
       },
     });
   }, 60_000);

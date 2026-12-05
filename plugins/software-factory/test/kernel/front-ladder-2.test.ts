@@ -59,7 +59,6 @@ function registerFrontLadderPart11(): void {
 
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {
-        expect(req.prompt).toContain("You are the architect");
         expect(req.prompt).toContain(
           "- s1 (mailbox/inbox/s1.md): Keep the API stable.",
         );
@@ -260,7 +259,6 @@ function registerFrontLadderPart17(): void {
     try {
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {
-        expect(req.prompt).toContain("You are the front");
         ctx.writeOutcome(
           outcome({ summary: "classified without a class file" }),
         );

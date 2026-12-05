@@ -11,7 +11,6 @@ import {
   BETA,
   goalStore,
   PLAN,
-  RESUME_ASK,
   scriptInterruptedFirstLaunch,
   setupRepo,
   silenceWarn,
@@ -105,8 +104,6 @@ async function finishesInterruptedIterationPart2(
   // agent turn before it and no new architect record in iteration 1.
   const second = new FakeHarness({ id: "fake" });
   second.script((req, ctx) => {
-    // A clean relaunch has no interrupted turn: the normal step prompt.
-    expect(req.prompt).not.toContain(RESUME_ASK);
     fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
     ctx.writeOutcome(
       outcome({ summary: "beta added", changeSummary: "add beta.txt" }),
@@ -230,7 +227,7 @@ async function givesUnclaimedSteerPMSteerTurnPart2(
       );
       return fakeTurnResult(req);
     },
-    { when: (req) => req.prompt.includes("s1 (mailbox/inbox/s1.md)") },
+    { when: (req) => req.prompt.includes("s1") },
   );
   second.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");

@@ -44,7 +44,6 @@ const CODE_FINDINGS: PlanReviewOutcome = {
 
 interface Seen {
   codereviewSession?: SessionRef;
-  codereviewPrompt?: string;
   returnSession?: SessionRef;
   returnPrompt?: string;
   returned: boolean;
@@ -69,7 +68,6 @@ async function runShippedFlow(
   harness.script(
     (req, ctx) => {
       seen.codereviewSession = req.session;
-      seen.codereviewPrompt = req.prompt;
       ctx.writeOutcome(reviewed("reviewed the code", codeFindings));
       return fakeTurnResult(req);
     },
@@ -121,10 +119,6 @@ describe("architect flow step sharing the architect session", () => {
       // The architect's own settle defers; the last sharing step compacts.
       expect(architect?.session?.compacted).toBeFalsy();
       expect(seen.codereviewSession?.id).toBe(architect?.session?.id);
-      // The session is the architect's; the prompt stays the step's own.
-      expect(seen.codereviewPrompt).toContain(
-        "reviewing the code that landed since your last turn",
-      );
       expect(codereview?.session?.compacted).toBe(true);
       expect(seen.returnSession?.id).toBe(codereview?.session?.id);
       expect(seen.returnSession?.compacted).toBe(true);

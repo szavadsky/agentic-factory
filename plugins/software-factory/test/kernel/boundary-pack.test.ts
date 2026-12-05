@@ -163,9 +163,8 @@ async function neverTruncatesStatusTableHundredPart2(
   expect(pack).toContain(
     `- previous-launch digest: ${path.join(goal.goalDir, "iterations/2/digest.md")}`,
   );
-  expect(pack).toContain(
-    "## Debt register (open debt-kind concerns; own one by citing its id in a plan bullet, or close it with `debtClosed: [{id, reason}]`)\n- none open",
-  );
+  expect(pack).toContain("## Debt register");
+  expect(pack).toContain("- none open");
   expect(pack).toContain("## Open records (started, no end)\n- none");
   expect(pack).toContain(
     `- run config: ${path.join(goal.repo.dir, ".factory/run.yaml")}`,
@@ -316,7 +315,7 @@ function expectPreparedPack(
 ): void {
   expect(pack).toContain("# Context pack — goal demo, iteration 2");
   // The one listed section is pasted whole, so its pointer disappears.
-  expect(pack).toContain("## Code map (shallow; read paths directly)");
+  expect(pack).toContain("## Code map");
   expect(pack).not.toContain("(#codeMap)");
   // Every unlisted section keeps its summary and pointer.
   expect(pack).toContain(`- full: ${scope.dataPath} (#paths)`);
@@ -366,10 +365,8 @@ async function hasPreparerReturnFullSectionsPart2(
   );
   expectPreparedPack(pack, expected);
   expect(pack).toContain(`- full: ${dataPath} (#previousWaste)`);
-  expect(state.prepPrompt).toContain("You prepare the context pack");
   expect(state.prepPrompt).toContain(dataPath);
   expect(state.prepPrompt).toContain("packFullSections:");
-  expect(state.prepPrompt).not.toContain("context pack to write");
   const records = await runtime.store.listRecords();
   const prep = records.find(
     (record) => record.step === PACK_PREP_STEP && record.actor === "agent",

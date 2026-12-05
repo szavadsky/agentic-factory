@@ -230,9 +230,13 @@ async function escalatesFinishedEpicDebtToGoalPart1(
   expect(before.goal).toBe("active");
   harness.script(
     (req, ctx) => {
-      const match = /- context pack: `([^`]+)`/.exec(req.prompt);
-      if (!match?.[1]) throw new Error("turn prompt names no context pack");
-      const pack = fs.readFileSync(match[1], "utf8");
+      const goalDir = runtime.store.goalDir; // one iteration pack exists pre-architect
+      const packRel = fs
+        .readdirSync(path.join(goalDir, "iterations"))
+        .map((name) => `iterations/${name}/context-pack.md`)
+        .find((rel) => fs.existsSync(path.join(goalDir, rel)));
+      if (!packRel) throw new Error("no context pack on disk");
+      const pack = fs.readFileSync(path.join(goalDir, packRel), "utf8");
       const register = pack.slice(pack.indexOf("## Debt register"));
       expect(register).toContain(debtId);
       expect(register).toContain(debtText);

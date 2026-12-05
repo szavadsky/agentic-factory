@@ -190,19 +190,6 @@ describe("review last call", () => {
         expect(dispatch.reason).toBe("boundary");
         const reviews = reviewCalls(harness);
         expect(reviews).toHaveLength(4);
-        expect(reviews[0]!.prompt).toContain(
-          "- `changes`: ask for improvement; every fixable defect goes here (failing checks, security defects, broken interfaces).",
-        );
-        expect(reviews[0]!.prompt).toContain("round: `1` of `3`");
-        expect(reviews[1]!.prompt).toContain("round: `2` of `3`");
-        expect(reviews[1]!.prompt).toContain(
-          "- `changes`: ask for improvement; every fixable defect goes here (failing checks, security defects, broken interfaces).",
-        );
-        expect(reviews[2]!.prompt).toContain("round: `3` of `3`");
-        expect(reviews[2]!.prompt).toContain("This is the last call");
-        expect(reviews[2]!.prompt).not.toContain(
-          "- `changes`: ask for improvement; every fixable defect goes here (failing checks, security defects, broken interfaces).",
-        );
         expect(reviews[3]!.prompt).toContain(
           '- verdict "changes" is not available on the last review call: approve with concerns, or reject',
         );
@@ -265,8 +252,6 @@ describe("review last call", () => {
         expect(dispatch.reason).toBe("boundary");
         const reviews = reviewCalls(harness);
         expect(reviews).toHaveLength(1);
-        expect(reviews[0]!.prompt).toContain("round: `1` of `1`");
-        expect(reviews[0]!.prompt).toContain("This is the last call");
 
         expect(state.tasks.probe!.status).toBe("parked");
         expect(causeText(state.tasks.probe!.cause)).toContain(
@@ -349,12 +334,6 @@ describe("review last call", () => {
 
         const reviews = reviewCalls(harness);
         expect(reviews).toHaveLength(3);
-        expect(reviews[1]!.prompt).toContain("round: `2` of `3`");
-        expect(reviews[1]!.prompt).toContain(
-          "- `changes`: ask for improvement; every fixable defect goes here (failing checks, security defects, broken interfaces).",
-        );
-        expect(reviews[2]!.prompt).toContain("round: `3` of `3`");
-        expect(reviews[2]!.prompt).toContain("This is the last call");
 
         expect(state.tasks.task!.status).toBe("merged");
         expect(state.tasks.task!.round).toBe(3);

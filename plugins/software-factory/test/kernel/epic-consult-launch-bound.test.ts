@@ -35,6 +35,12 @@ const URGENT_ALPHA =
 
 const isConsult = whenTurn({ step: "subarchitect" });
 
+/** The record's sequence number, which orders turns within a launch. */
+function recordSeq(req: Parameters<FakeHarness["turn"]>[0]): number {
+  const record = fakeTurnIdentity(req).record;
+  return Number(/^(\d+)/.exec(record)?.[1] ?? 0);
+}
+
 /** Drains alpha in the first iteration: its implement turn posts an urgent alpha steer. */
 async function launchWith(iterations: number) {
   const { repo, goal } = setupFlowRepo({ process: FLAG_ON });
@@ -123,10 +129,15 @@ async function launchWith(iterations: number) {
       baseGates: false,
       priceSource: testPriceSource(repo.dir),
     });
+    // A wave-end consult starts only after dispatch's first task turn; the
+    // boundary's own consults precede every task turn.
+    const firstTask = harness.calls
+      .filter((c) => fakeTurnIdentity(c).step === "implement")
+      .reduce((min, c) => Math.min(min, recordSeq(c)), Infinity);
     return {
       result,
       consults: harness.calls.filter(
-        (c) => isConsult(c) && c.prompt.includes("- pass: `parallel`"),
+        (c) => isConsult(c) && recordSeq(c) > firstTask,
       ).length,
     };
   } finally {

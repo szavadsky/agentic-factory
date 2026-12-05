@@ -73,7 +73,6 @@ function registerStandaloneUpscopePart1(): void {
     try {
       writeGoalTask(goal.goalDir, simpleTask("solo", "solo.txt"));
       const harness = new FakeHarness({ id: "fake" });
-      let reviewPrompt = "";
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "solo.txt"), "v1\n", "utf8");
         ctx.writeOutcome(
@@ -82,7 +81,6 @@ function registerStandaloneUpscopePart1(): void {
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
-        reviewPrompt = req.prompt;
         ctx.writeOutcome(
           outcome({
             summary: "needs an architect: two services, not one",
@@ -94,9 +92,7 @@ function registerStandaloneUpscopePart1(): void {
         return fakeTurnResult(req);
       });
       scriptStallLeave(harness, ["solo"]);
-      let architectPrompt = "";
       harness.script((req, ctx) => {
-        architectPrompt = req.prompt;
         writePlan(goal.goalDir, "# Plan\n\nSplit the boundary.\n");
         ctx.writeOutcome(
           outcome({ summary: "planned the split", decision: "done" }),
@@ -107,8 +103,6 @@ function registerStandaloneUpscopePart1(): void {
       // Iteration 1 escalates through the launch: the class rewrite skips the
       // front stop and admits the architect instead of ending the launch.
       await expectLaunch(0, goal.repo, harness, 1);
-      expect(reviewPrompt).toContain("standalone task");
-      expect(architectPrompt).toContain("You are the architect");
 
       const store = createFolderStore(
         goal.goalDir,
