@@ -30,20 +30,8 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
-
-/** A resolve turn that writes `text` over the conflicted file. */
-function scriptInFlowResolve(text: string): FakeTurnHandler {
-  return (req, ctx) => {
-    expect(req.prompt).toContain("You are the steward (merge agent)");
-    expect(req.prompt).toContain("conflict.txt");
-    fs.writeFileSync(path.join(req.cwd!, "conflict.txt"), `${text}\n`, "utf8");
-    ctx.writeOutcome(
-      outcome({ summary: "resolved the merge conflict in-flow" }),
-    );
-    return fakeTurnResult(req);
-  };
-}
 
 async function parksRedGateAfterFlowResolvePart1(
   repo: TmpRepo,
@@ -96,102 +84,6 @@ async function parksRedGateAfterFlowResolvePart2(repo: TmpRepo) {
   expect(repo.git(["show", "factory/demo:conflict.txt"]).stdout.trim()).toBe(
     "integration",
   );
-}
-
-async function resolvesParallelConflictFlowLandsPart1(
-  repo: TmpRepo,
-  goal: string,
-) {
-  const arrive = twoPartyBarrier();
-  const harness = new FakeHarness({ id: "fake" });
-  const implement: FakeTurnHandler = async (req, ctx) => {
-    await arrive();
-    fs.writeFileSync(
-      path.join(req.cwd!, "conflict.txt"),
-      `${path.basename(req.cwd!)}\n`,
-      "utf8",
-    );
-    ctx.writeOutcome(
-      outcome({
-        summary: `${path.basename(req.cwd!)} implemented`,
-        changeSummary: "write conflict.txt",
-      }),
-    );
-    return fakeTurnResult(req);
-  };
-  const review: FakeTurnHandler = async (req, ctx) => {
-    ctx.writeOutcome(
-      outcome({
-        summary: "approved",
-        verdict: "approve",
-        changeSummary: "write conflict.txt",
-      }),
-    );
-    return fakeTurnResult(req);
-  };
-  for (let i = 0; i < 2; i += 1) {
-    harness.script(implement, { when: whenTurn({ step: "implement" }) });
-    harness.script(review, { when: whenTurn({ step: "review" }) });
-  }
-  harness.script(scriptInFlowResolve("in-flow-resolved"), {
-    when: whenTurn({ step: "resolve" }),
-  });
-
-  const runtime = await makeRuntime(repo, goal, { fake: harness });
-  await writeTask(runtime, task("alpha", { scope: ["conflict.txt"] }));
-  await writeTask(runtime, task("beta", { scope: ["conflict.txt"] }));
-  expect(
-    (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
-  ).toBe("boundary");
-
-  const records = await runtime.store.listRecords();
-  const state = derive(
-    await runtime.store.listTasks(),
-    records,
-    runtime.configs.process.flows,
-  );
-  expect(state.tasks.alpha!.status).toBe("merged");
-  expect(state.tasks.beta!.status).toBe("merged");
-  expect(repo.git(["show", "factory/demo:conflict.txt"]).stdout.trim()).toBe(
-    "in-flow-resolved",
-  );
-
-  return { records };
-}
-
-async function resolvesParallelConflictFlowLandsPart2(
-  scope: Awaited<ReturnType<typeof resolvesParallelConflictFlowLandsPart1>>,
-) {
-  const { records } = scope;
-  const conflicts = records.filter((r) => r.step === "merge" && r.ok === false);
-  expect(conflicts).toHaveLength(1);
-  const loser = conflicts[0]!.slug!;
-  expect(conflicts[0]!.cause?.kind === "conflict").toBe(true);
-  expect(causeText(conflicts[0]!.cause)).toContain("conflict.txt");
-
-  const resolveTurns = records.filter(
-    (r) => r.slug === loser && r.step === "resolve" && r.actor === "agent",
-  );
-  expect(resolveTurns).toHaveLength(1);
-  expect(resolveTurns[0]!.seq).toBeGreaterThan(conflicts[0]!.seq);
-  expect(resolveTurns[0]!.outcome?.status).toBe("done");
-  expect(resolveTurns[0]!.commit).toBeDefined();
-  const resolved = records.find(
-    (r) =>
-      r.slug === loser &&
-      r.step === "checks" &&
-      r.seq > resolveTurns[0]!.seq &&
-      r.ok === true,
-  );
-  expect(resolved).toBeDefined();
-  const landed = records.find(
-    (r) => r.slug === loser && r.step === "merge" && r.ok === true,
-  );
-  expect(landed).toBeDefined();
-  expect(landed!.seq).toBeGreaterThan(resolved!.seq);
-  expect(
-    records.filter((r) => r.step === "steward" && r.actor === "agent"),
-  ).toHaveLength(0);
 }
 
 async function sendsResolveTurnSOutsideChangesPart1(
@@ -386,17 +278,106 @@ function registerBaseConflict(): void {
 
 function registerStewardPart2(): void {
   it("resolves a parallel conflict in-flow and lands it without a steward turn", async () => {
-    const { repo, goal } = setupFlowRepo({
-      aliases: stewardAliases,
-      semaphores: [{ name: "overall", max: 2 }],
-      limits: { overallSemaphore: "overall" },
+    await runDispatchScenario({
+      repo: {
+        aliases: stewardAliases,
+        semaphores: [{ name: "overall", max: 2 }],
+        limits: { overallSemaphore: "overall" },
+      },
+      tasks: [
+        task("alpha", { scope: ["conflict.txt"] }),
+        task("beta", { scope: ["conflict.txt"] }),
+      ],
+      script: (harness) => {
+        const arrive = twoPartyBarrier();
+        const implement: FakeTurnHandler = async (req, ctx) => {
+          await arrive();
+          fs.writeFileSync(
+            path.join(req.cwd!, "conflict.txt"),
+            `${path.basename(req.cwd!)}\n`,
+            "utf8",
+          );
+          ctx.writeOutcome(
+            outcome({
+              summary: `${path.basename(req.cwd!)} implemented`,
+              changeSummary: "write conflict.txt",
+            }),
+          );
+          return fakeTurnResult(req);
+        };
+        const review: FakeTurnHandler = async (req, ctx) => {
+          ctx.writeOutcome(
+            outcome({
+              summary: "approved",
+              verdict: "approve",
+              changeSummary: "write conflict.txt",
+            }),
+          );
+          return fakeTurnResult(req);
+        };
+        for (let i = 0; i < 2; i += 1) {
+          harness.script(implement, { when: whenTurn({ step: "implement" }) });
+          harness.script(review, { when: whenTurn({ step: "review" }) });
+        }
+        harness.script(
+          (req, ctx) => {
+            expect(req.prompt).toContain("You are the steward (merge agent)");
+            expect(req.prompt).toContain("conflict.txt");
+            fs.writeFileSync(
+              path.join(req.cwd!, "conflict.txt"),
+              "in-flow-resolved\n",
+              "utf8",
+            );
+            ctx.writeOutcome(
+              outcome({ summary: "resolved the merge conflict in-flow" }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: "resolve" }) },
+        );
+      },
+      assert: ({ dispatch, records, state, repo }) => {
+        expect(dispatch.reason).toBe("boundary");
+        expect(state.tasks.alpha!.status).toBe("merged");
+        expect(state.tasks.beta!.status).toBe("merged");
+        expect(
+          repo.git(["show", "factory/demo:conflict.txt"]).stdout.trim(),
+        ).toBe("in-flow-resolved");
+
+        const conflicts = records.filter(
+          (r) => r.step === "merge" && r.ok === false,
+        );
+        expect(conflicts).toHaveLength(1);
+        const loser = conflicts[0]!.slug!;
+        expect(conflicts[0]!.cause?.kind === "conflict").toBe(true);
+        expect(causeText(conflicts[0]!.cause)).toContain("conflict.txt");
+
+        const resolveTurns = records.filter(
+          (r) =>
+            r.slug === loser && r.step === "resolve" && r.actor === "agent",
+        );
+        expect(resolveTurns).toHaveLength(1);
+        expect(resolveTurns[0]!.seq).toBeGreaterThan(conflicts[0]!.seq);
+        expect(resolveTurns[0]!.outcome?.status).toBe("done");
+        expect(resolveTurns[0]!.commit).toBeDefined();
+        const resolved = records.find(
+          (r) =>
+            r.slug === loser &&
+            r.step === "checks" &&
+            r.seq > resolveTurns[0]!.seq &&
+            r.ok === true,
+        );
+        expect(resolved).toBeDefined();
+        const landed = records.find(
+          (r) => r.slug === loser && r.step === "merge" && r.ok === true,
+        );
+        expect(landed).toBeDefined();
+        expect(landed!.seq).toBeGreaterThan(resolved!.seq);
+        expect(
+          records.filter((r) => r.step === "steward" && r.actor === "agent"),
+        ).toHaveLength(0);
+      },
     });
-    try {
-      const scope1 = await resolvesParallelConflictFlowLandsPart1(repo, goal);
-      await resolvesParallelConflictFlowLandsPart2(scope1);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
   }, 60_000);
 
   it("parks a red gate after the in-flow resolve instead of merging", async () => {

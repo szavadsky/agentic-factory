@@ -14,6 +14,7 @@ import {
   scriptResolveLeavesConflict,
   stewardAliases,
 } from "./merge-conflict-steward-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
@@ -181,47 +182,40 @@ function registerMergeConflictsPart3(): void {
 
 function registerStewardPart1(): void {
   it("skips (and records) when the wave merges clean and green", async () => {
-    const { repo, goal } = setupFlowRepo({ aliases: stewardAliases });
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      harness.script((req, ctx) => {
-        fs.writeFileSync(path.join(req.cwd!, "clean.txt"), "task\n", "utf8");
-        ctx.writeOutcome(
-          outcome({ summary: "clean task", changeSummary: "add clean.txt" }),
-        );
-        return fakeTurnResult(req);
-      });
-      harness.script((req, ctx) => {
-        ctx.writeOutcome(
-          outcome({
-            summary: "approved",
-            verdict: "approve",
-            changeSummary: "add clean.txt",
-          }),
-        );
-        return fakeTurnResult(req);
-      });
-
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("task", { scope: ["clean.txt"] }));
-      expect(
-        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
-      ).toBe("boundary");
-
-      const records = await runtime.store.listRecords();
-      const state = derive(
-        await runtime.store.listTasks(),
-        records,
-        runtime.configs.process.flows,
-      );
-      expect(state.tasks.task!.status).toBe("merged");
-      const skip = records.find((r) => r.step === "steward" && !r.slug);
-      expect(skip?.ok).toBe(true);
-      expect(skip?.cause).toEqual(cause("skipped: no conflicts"));
-      expect(records.some((r) => r.step === "steward" && r.slug)).toBe(false);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    await runDispatchScenario({
+      repo: { aliases: stewardAliases },
+      tasks: [task("task", { scope: ["clean.txt"] })],
+      script: (harness) => {
+        harness.script((req, ctx) => {
+          fs.writeFileSync(path.join(req.cwd!, "clean.txt"), "task\n", "utf8");
+          ctx.writeOutcome(
+            outcome({
+              summary: "clean task",
+              changeSummary: "add clean.txt",
+            }),
+          );
+          return fakeTurnResult(req);
+        });
+        harness.script((req, ctx) => {
+          ctx.writeOutcome(
+            outcome({
+              summary: "approved",
+              verdict: "approve",
+              changeSummary: "add clean.txt",
+            }),
+          );
+          return fakeTurnResult(req);
+        });
+      },
+      assert: ({ dispatch, records, state }) => {
+        expect(dispatch.reason).toBe("boundary");
+        expect(state.tasks.task!.status).toBe("merged");
+        const skip = records.find((r) => r.step === "steward" && !r.slug);
+        expect(skip?.ok).toBe(true);
+        expect(skip?.cause).toEqual(cause("skipped: no conflicts"));
+        expect(records.some((r) => r.step === "steward" && r.slug)).toBe(false);
+      },
+    });
   }, 60_000);
 }
 

@@ -3,14 +3,12 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { commitAll } from "../../src/core/git/commit.js";
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { checkBase } from "../../src/kernel/baseline.js";
-import { runDispatch } from "../../src/kernel/dispatch.js";
 import { judgeGoalHead } from "../../src/kernel/integrate.js";
 import { type GoalMetrics, writeMetrics } from "../../src/kernel/metrics.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { driveAction } from "./drive-action.js";
 import { task } from "./helpers.js";
 import {
@@ -19,6 +17,7 @@ import {
   Probe,
   runs,
 } from "./multirepo-landing-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -153,94 +152,94 @@ describe("tree-keyed task gate reuse", () => {
 describe("gate reuse in the iteration metrics", () => {
   it("shows fewer gate runs than turns when a reply-only fix leaves the tree unchanged", async () => {
     const probe = makeProbe("factory-tree-metrics-");
-    const { repo, goal } = setupFlowRepo({
-      gates: [{ id: "green", command: greenCommand(probe) }],
-    });
     try {
-      const harness = new FakeHarness({ id: "fake" });
-      harness.script(
-        (req, ctx) => {
-          fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-          ctx.writeOutcome(outcome({ summary: "v1", changeSummary: "add v1" }));
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ step: "implement" }) },
-      );
-      harness.script(
-        (req, ctx) => {
-          ctx.writeOutcome(
-            outcome({
-              summary: "task.txt: needs v2",
-              verdict: "changes",
-              changeSummary: "request v2 change",
-            }),
+      await runDispatchScenario({
+        repo: { gates: [{ id: "green", command: greenCommand(probe) }] },
+        tasks: [task("task", { scope: ["task.txt"] })],
+        script: (harness) => {
+          harness.script(
+            (req, ctx) => {
+              fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
+              ctx.writeOutcome(
+                outcome({ summary: "v1", changeSummary: "add v1" }),
+              );
+              return fakeTurnResult(req);
+            },
+            { when: whenTurn({ step: "implement" }) },
           );
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ step: "review" }) },
-      );
-      harness.script(
-        (req, ctx) => {
-          ctx.writeOutcome(
-            outcome({
-              summary: "replied without a change",
-              changeSummary: "reply to review finding",
-              replies: [{ finding: 1, reply: "already covered in v1" }],
-            }),
+          harness.script(
+            (req, ctx) => {
+              ctx.writeOutcome(
+                outcome({
+                  summary: "task.txt: needs v2",
+                  verdict: "changes",
+                  changeSummary: "request v2 change",
+                }),
+              );
+              return fakeTurnResult(req);
+            },
+            { when: whenTurn({ step: "review" }) },
           );
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ step: "implement" }) },
-      );
-      harness.script(
-        (req, ctx) => {
-          ctx.writeOutcome(
-            outcome({
-              summary: "approved",
-              verdict: "approve",
-              changeSummary: "approve task.txt",
-            }),
+          harness.script(
+            (req, ctx) => {
+              ctx.writeOutcome(
+                outcome({
+                  summary: "replied without a change",
+                  changeSummary: "reply to review finding",
+                  replies: [{ finding: 1, reply: "already covered in v1" }],
+                }),
+              );
+              return fakeTurnResult(req);
+            },
+            { when: whenTurn({ step: "implement" }) },
           );
-          return fakeTurnResult(req);
+          harness.script(
+            (req, ctx) => {
+              ctx.writeOutcome(
+                outcome({
+                  summary: "approved",
+                  verdict: "approve",
+                  changeSummary: "approve task.txt",
+                }),
+              );
+              return fakeTurnResult(req);
+            },
+            { when: whenTurn({ step: "review" }) },
+          );
         },
-        { when: whenTurn({ step: "review" }) },
-      );
+        assert: async ({ dispatch, records, runtime }) => {
+          expect(dispatch.reason).toBe("boundary");
 
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-      expect(result.reason).toBe("boundary");
+          const checks = records.filter(
+            (record) => record.slug === "task" && record.step === "checks",
+          );
+          expect(checks).toHaveLength(2);
+          expect(checks[1]!.reusedFrom).toBe(checks[0]!.seq);
+          // Two checks records, one gate set: the second tree was already judged.
+          expect(runs(probe)).toBe(1);
 
-      const records = await runtime.store.listRecords();
-      const checks = records.filter(
-        (record) => record.slug === "task" && record.step === "checks",
-      );
-      expect(checks).toHaveLength(2);
-      expect(checks[1]!.reusedFrom).toBe(checks[0]!.seq);
-      // Two checks records, one gate set: the second tree was already judged.
-      expect(runs(probe)).toBe(1);
-
-      await writeMetrics(runtime.store, {
-        iteration: 1,
-        status: "in-progress",
-        records,
+          await writeMetrics(runtime.store, {
+            iteration: 1,
+            status: "in-progress",
+            records,
+          });
+          const metrics = yaml.parse(
+            (await runtime.store.readFile("metrics.yaml"))!,
+          ) as GoalMetrics;
+          const one = metrics.iterations[0]!;
+          const turns = records.filter(
+            (record) =>
+              record.iteration === 1 &&
+              record.endedAt !== undefined &&
+              record.actor === "agent",
+          ).length;
+          expect(one.turns).toBe(turns);
+          expect(one.gateRuns).toBe(1);
+          expect(one.gateRuns).toBeLessThan(turns);
+          expect(one.testRuns).toBe(1);
+        },
       });
-      const metrics = yaml.parse(
-        (await runtime.store.readFile("metrics.yaml"))!,
-      ) as GoalMetrics;
-      const one = metrics.iterations[0]!;
-      const turns = records.filter(
-        (record) =>
-          record.iteration === 1 &&
-          record.endedAt !== undefined &&
-          record.actor === "agent",
-      ).length;
-      expect(one.turns).toBe(turns);
-      expect(one.gateRuns).toBe(1);
-      expect(one.gateRuns).toBeLessThan(turns);
-      expect(one.testRuns).toBe(1);
     } finally {
-      cleanupFlowRepo(repo);
       cleanupProbe(probe);
     }
   }, 60_000);

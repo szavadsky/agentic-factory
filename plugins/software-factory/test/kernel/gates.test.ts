@@ -4,7 +4,6 @@ import path from "node:path";
 import type { CheckResult } from "../../src/core/checks/types.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { repoConfigSchema } from "../../src/kernel/config.js";
-import { runDispatch } from "../../src/kernel/dispatch.js";
 import {
   formatFailingChecks,
   GATE_TIMEOUT_SEC,
@@ -15,16 +14,10 @@ import {
   runGates,
 } from "../../src/kernel/gates.js";
 import type { GateConfig } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { runtimeWith, task } from "./helpers.js";
-import {
-  cleanupFlowRepo,
-  makeRuntime,
-  setupFlowRepo,
-  whenTurn,
-  writeTask,
-} from "./s2-helpers.js";
+import { whenTurn } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 
 function check(patch: Partial<CheckResult> = {}): CheckResult {
@@ -430,39 +423,33 @@ describe("advisory gates", () => {
 
 describe("advisory task checks", () => {
   it("lets an advisory task's red check reach merge", async () => {
-    const { repo, goal } = setupFlowRepo({
-      gates: [{ id: "unit", command: "test -f fixed.txt" }],
-    });
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      scriptAdvisoryTask(harness);
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("task", { advisory: true }));
-
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
-
-      const records = await runtime.store.listRecords();
-      const checks = records
-        .filter(
-          (candidate) =>
-            candidate.slug === "task" && candidate.step === "checks",
-        )
-        .at(-1)!;
-      expect(checks.ok).toBe(true);
-      expect(
-        checks.checks?.find((check) => check.name === "unit"),
-      ).toMatchObject({ ok: false, advisory: true });
-      expect(
-        records
+    await runDispatchScenario({
+      repo: { gates: [{ id: "unit", command: "test -f fixed.txt" }] },
+      tasks: [task("task", { advisory: true })],
+      script: (harness) => {
+        scriptAdvisoryTask(harness);
+      },
+      assert: ({ records }) => {
+        const checks = records
           .filter(
             (candidate) =>
-              candidate.slug === "task" && candidate.step === "merge",
+              candidate.slug === "task" && candidate.step === "checks",
           )
-          .at(-1)?.ok,
-      ).toBe(true);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+          .at(-1)!;
+        expect(checks.ok).toBe(true);
+        expect(
+          checks.checks?.find((check) => check.name === "unit"),
+        ).toMatchObject({ ok: false, advisory: true });
+        expect(
+          records
+            .filter(
+              (candidate) =>
+                candidate.slug === "task" && candidate.step === "merge",
+            )
+            .at(-1)?.ok,
+        ).toBe(true);
+      },
+    });
   }, 60_000);
 });
 

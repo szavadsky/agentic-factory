@@ -12,7 +12,6 @@ import {
 } from "../../src/kernel/baseline.js";
 import { derive } from "../../src/kernel/derive.js";
 import { DEFAULT_FLOWS, reduceTask } from "../../src/kernel/derive-task.js";
-import { runDispatch } from "../../src/kernel/dispatch.js";
 import { promptVars } from "../../src/kernel/flow-context-vars.js";
 import { preflight } from "../../src/kernel/preflight.js";
 import { finishChecks, startChecks } from "../../src/kernel/record.js";
@@ -22,7 +21,6 @@ import type {
   KernelRuntime,
   StepRecord,
 } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { makeTmp } from "../helpers/tmp.js";
 import {
   cause,
@@ -33,13 +31,8 @@ import {
   script,
   task,
 } from "./helpers.js";
-import {
-  cleanupFlowRepo,
-  makeRuntime,
-  setupFlowRepo,
-  whenTurn,
-  writeTask,
-} from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
+import { whenTurn } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 
 function check(
@@ -384,31 +377,26 @@ function expectLandedRun(prompts: string[], records: StepRecord[]): void {
 
 describe("inherited red attribution on a dispatch run", () => {
   it("gives the cleanliness revision and lands despite the red base gate", async () => {
-    const { repo, goal } = setupFlowRepo({
-      gates: [{ id: "package", command: "test -f fixed.txt" }],
+    const prompts: string[] = [];
+    let pre: Awaited<ReturnType<typeof preflight>> | undefined;
+    await runDispatchScenario({
+      repo: { gates: [{ id: "package", command: "test -f fixed.txt" }] },
+      tasks: [task("task", { flow: "just-implement", scope: ["big.ts"] })],
+      script: (harness) => {
+        scriptImplementTurns(harness, prompts);
+      },
+      prime: async (runtime) => {
+        pre = await preflight({
+          configs: runtime.configs,
+          paths: runtime.paths,
+          store: runtime.store,
+          harnesses: runtime.harnesses,
+        });
+      },
+      assert: ({ records }) => {
+        expect(pre!.base?.ok).toBe(false);
+        expectLandedRun(prompts, records);
+      },
     });
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      const pre = await preflight({
-        configs: runtime.configs,
-        paths: runtime.paths,
-        store: runtime.store,
-        harnesses: runtime.harnesses,
-      });
-      expect(pre.base?.ok).toBe(false);
-
-      const prompts: string[] = [];
-      scriptImplementTurns(harness, prompts);
-      await writeTask(
-        runtime,
-        task("task", { flow: "just-implement", scope: ["big.ts"] }),
-      );
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
-
-      expectLandedRun(prompts, await runtime.store.listRecords());
-    } finally {
-      cleanupFlowRepo(repo);
-    }
   }, 120_000);
 });
