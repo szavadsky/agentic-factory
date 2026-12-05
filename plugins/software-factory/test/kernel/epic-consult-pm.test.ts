@@ -17,8 +17,9 @@ import {
   settle,
 } from "./epic-consult-helpers.js";
 import { task } from "./helpers.js";
-import { cleanupFlowRepo, outcome } from "./s2-helpers.js";
+import { cleanupFlowRepo } from "./s2-helpers.js";
 import { epicTask, GOAL_PLAN } from "./saga-helpers.js";
+import { outcome } from "./test-env.js";
 
 describe("parallel epic consult PM derive", () => {
   it("runs only the epic's PM after the consult and leaves goal work untouched", async () => {

@@ -9,14 +9,14 @@ import {
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import {
+  executeTaskAction,
+  type TaskActionResult,
+} from "../../src/kernel/flow.js";
+import {
   latchFailedTier,
   stepTarget,
   tierIdentity,
 } from "../../src/kernel/flow-context.js";
-import {
-  executeTaskAction,
-  type TaskActionResult,
-} from "../../src/kernel/flow.js";
 import type { MergeResult } from "../../src/kernel/integrate.js";
 import type {
   Action,
@@ -25,19 +25,19 @@ import type {
   TaskFile,
   TaskState,
 } from "../../src/kernel/types.js";
+import { noBound } from "../helpers/consult-bound.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   type FlowRepoOptions,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   twoPartyBarrier,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 const BASE_ALIASES = {
   architect: { harness: "a", model: "ma-arch" },

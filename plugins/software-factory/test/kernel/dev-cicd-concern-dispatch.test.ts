@@ -11,7 +11,6 @@ import { DEV_PIPELINE_STEP } from "../../src/kernel/dev-cicd-types.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { spikeReportPath } from "../../src/kernel/spike-report.js";
 import { taskWorktreePath } from "../../src/kernel/worktree/names.js";
-import { cause, noBound, task } from "./helpers.js";
 import {
   deferred,
   handleStandardTaskStep,
@@ -21,13 +20,14 @@ import {
   writeFocusedRunner,
   writePipelineScript,
 } from "./dev-cicd-dispatch-helpers.js";
+import { cause, noBound, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 describe("dev CI/CD concern dispatch ordering", () => {
   const reposToClean: ReturnType<typeof setupFlowRepo>["repo"][] = [];

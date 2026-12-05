@@ -8,6 +8,7 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { executeTaskAction } from "../../src/kernel/flow.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
+import { noBound } from "../helpers/consult-bound.js";
 import {
   commitIn,
   head,
@@ -23,12 +24,11 @@ import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
-  outcome,
   scriptStallLeave,
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 describe("parked continuation syncs to the integration head", () => {
   registerParkedContinuationSyncsToTheIntegrationHeadPart1();

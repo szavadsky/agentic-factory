@@ -7,14 +7,14 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
-import { epicTask } from "./saga-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
+import { epicTask } from "./saga-helpers.js";
+import { outcome } from "./test-env.js";
 
 const INTENT = "# Goal\n\n- [[KernelCore]] The kernel works.\n";
 

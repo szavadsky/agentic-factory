@@ -6,8 +6,9 @@ import { reduceTask } from "../../src/kernel/derive-task-reduce.js";
 import { OUTCOME_SCHEMAS } from "../../src/kernel/outcome-schemas.js";
 import type { FlowDefinition } from "../../src/kernel/types.js";
 import { rec, task } from "./helpers.js";
-import { outcome, whenTurn } from "./s2-helpers.js";
+import { whenTurn } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
+import { outcome } from "./test-env.js";
 
 function validateFlow(
   iterateAuthor: boolean,

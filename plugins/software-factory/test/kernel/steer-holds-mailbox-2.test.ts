@@ -12,7 +12,6 @@ import { cause, causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
@@ -22,6 +21,7 @@ import {
   writeHold,
   writePlan,
 } from "./steer-holds-helpers.js";
+import { outcome } from "./test-env.js";
 
 async function answersSteerFileNamedSpacesOrColonPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],

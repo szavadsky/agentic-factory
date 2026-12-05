@@ -7,19 +7,19 @@ import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { resolveTurn, tierPoolKey } from "../../src/kernel/flow-context.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
+import { noBound } from "../helpers/consult-bound.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
-import { task, causeText } from "./helpers.js";
+import { causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   type FlowRepoOptions,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 import { tierRuntime } from "./tier-fallback-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
 
 const implementerVars = {
   task_path: "/g/tasks/a.md",

@@ -1,7 +1,6 @@
 import { expect } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { expectDispatch, recordsDirForGoal } from "./e2e-helpers.js";
 import {
   FakeHarness,
   type FakeTurnHandler,
@@ -9,10 +8,12 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import type { TurnRequest } from "../../src/harness/types.js";
+import { createDrainController } from "../../src/kernel/signals.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { ArtifactStore } from "../../src/kernel/types.js";
-import { createDrainController } from "../../src/kernel/signals.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
+import { expectDispatch, recordsDirForGoal } from "./e2e-helpers.js";
+import { outcome } from "./test-env.js";
 
 export const PLAN = `# Milestone 1 — files
 
@@ -48,10 +49,6 @@ source: Milestone 1 / beta
 
 Create beta.txt.
 `;
-
-export function outcome(value: Record<string, unknown>) {
-  return { status: "done", summary: "ok", concerns: [], forward: [], ...value };
-}
 
 export function setupRepo(): {
   repo: TmpRepo;

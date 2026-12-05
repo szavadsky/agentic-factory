@@ -8,16 +8,16 @@ import { compactSession } from "../../src/kernel/flow-context.js";
 import { iterationMetrics } from "../../src/kernel/metrics.js";
 import { sessionCacheHot } from "../../src/kernel/sessions.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
+import { noBound } from "../helpers/consult-bound.js";
+import { scriptFix } from "./e2e-helpers.js";
 import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
-import { scriptFix } from "./e2e-helpers.js";
+import { outcome } from "./test-env.js";
 
 async function resumesReviewsWhileImplementPart1() {
   const { repo, goal } = setupFlowRepo({

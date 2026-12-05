@@ -7,15 +7,15 @@ import {
   PLAN_REVIEW_STEP,
   runPlanReview,
 } from "../../src/kernel/plan-review.js";
+import { readProcess, writeProcess } from "../helpers/process-config.js";
 import { ALIASES, FINDINGS, reviewed } from "./plan-review-fixtures.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
-import { readProcess, writeProcess } from "../helpers/process-config.js";
+import { outcome } from "./test-env.js";
 
 /** Two-reviewer pass whose first turn rewrites the reviewer list mid-pass. */
 async function midPassReviewers(

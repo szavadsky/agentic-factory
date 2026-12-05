@@ -16,7 +16,7 @@ import {
 } from "../../src/kernel/worktree.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
-import { DEFAULT_RUN_YAML, outcome } from "./e2e-helpers.js";
+import { DEFAULT_RUN_YAML } from "./e2e-helpers.js";
 import { task } from "./helpers.js";
 import {
   type BackendFixture,
@@ -31,6 +31,7 @@ import {
   makeProbe,
   taskStateOf,
 } from "./multirepo-landing-helpers.js";
+import { outcome } from "./test-env.js";
 
 /**
  * A workspace launch whose primary repo is nested (`a/b/app`) beside a

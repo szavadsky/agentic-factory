@@ -14,6 +14,7 @@ import { runStallPm } from "../../src/kernel/pm.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { parseTaskFile } from "../../src/kernel/tasks.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
+import { noBound } from "../helpers/consult-bound.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
 import { cause, causeText, task } from "./helpers.js";
 import {
@@ -26,13 +27,12 @@ import {
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   scriptDecider,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 /** One red gate, then the fix arm: the first red asks for a fix, the second parks. */
 const process = {

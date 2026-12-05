@@ -9,23 +9,23 @@ import {
 } from "../../src/kernel/config/flow-schema.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
-import { CODE_MAP_FILE, contextCodeMap } from "../../src/kernel/ingestion.js";
 import { runFront } from "../../src/kernel/front.js";
+import { CODE_MAP_FILE, contextCodeMap } from "../../src/kernel/ingestion.js";
 import type {
   KernelRuntime,
   State,
   StepRecord,
 } from "../../src/kernel/types.js";
+import { ingestionTrivialFront as trivialFront } from "./boundary-helpers.js";
+import { goalDirOfOutcome, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome as outcomeOf,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { ingestionTrivialFront as trivialFront } from "./boundary-helpers.js";
-import { goalDirOfOutcome, task } from "./helpers.js";
+import { outcome as outcomeOf } from "./test-env.js";
 
 function extraYaml(): Record<string, unknown> {
   return {

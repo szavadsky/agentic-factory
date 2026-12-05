@@ -18,10 +18,10 @@ import {
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome as outcomeOf,
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
+import { outcome as outcomeOf } from "./test-env.js";
 
 /** The kernel-appended section: the marker through the end of the pack. */
 function infraSection(pack: string): string {

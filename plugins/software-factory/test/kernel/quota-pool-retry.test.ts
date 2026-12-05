@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { runWithFallbacks } from "../../src/harness/fallback.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import { runWithFallbacks } from "../../src/harness/fallback.js";
 import type { Stop, TurnRequest, TurnResult } from "../../src/harness/types.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
@@ -9,9 +9,9 @@ import {
   cleanupFlowRepo,
   type FlowRepoOptions,
   makeRuntime,
-  outcome,
   setupFlowRepo,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 const implementerVars = {
   task_path: "/g/tasks/a.md",

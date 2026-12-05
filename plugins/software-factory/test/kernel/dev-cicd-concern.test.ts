@@ -1,7 +1,6 @@
+import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
-import { describe, expect, it } from "bun:test";
 import { repoConfigSchema } from "../../src/kernel/config/repo-schema.js";
 import { derive } from "../../src/kernel/derive.js";
 import { openDevCicdConcern } from "../../src/kernel/dev-cicd.js";
@@ -16,8 +15,9 @@ import type {
   OpenDevCicdConcern,
   StepRecord,
 } from "../../src/kernel/types.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { cause, rec, script, task } from "./helpers.js";
-import { outcome } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 function makeFlow(): FlowDefinition {
   return {

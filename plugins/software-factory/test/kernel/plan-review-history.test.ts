@@ -1,21 +1,21 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
-import { staleMergedFindings } from "../../src/kernel/pm.js";
 import { PLAN_RETURN_STEP } from "../../src/kernel/plan-review.js";
+import { staleMergedFindings } from "../../src/kernel/pm.js";
 import { scriptMeta } from "../../src/kernel/record.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { simpleTask } from "./e2e-helpers.js";
 import { ALIASES } from "./plan-review-fixtures.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 describe("merged plan history", () => {
   mergedBulletFindingsTest();

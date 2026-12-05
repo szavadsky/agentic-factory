@@ -12,22 +12,22 @@ import {
   type E2EGoal,
   expectLaunch,
   makeGoal,
-  outcome,
+  recordsOf,
   simpleTask,
   stateOf,
   writePlan,
   writeTask,
-  recordsOf,
 } from "./e2e-helpers.js";
+import { workCalls } from "./fake-defaults.js";
 import {
   statusLine,
   trivialFront,
   writeClass,
   writePack,
 } from "./front-ladder-helpers.js";
-import { goalCheckout, scriptStallLeave } from "./s2-helpers.js";
-import { workCalls } from "./fake-defaults.js";
 import { causeText } from "./helpers.js";
+import { goalCheckout, scriptStallLeave } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 function taskFront(goal: E2EGoal, slug: string): FakeTurnHandler {
   return (req, ctx) => {

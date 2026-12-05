@@ -7,19 +7,19 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import type { SessionRef } from "../../src/harness/types.js";
-import { architectureFlowsSchema } from "../../src/kernel/config/architect-flow-schema.js";
 import { architectureFlowForReason } from "../../src/kernel/architect-flow.js";
 import {
   ARCHITECT_COMPACT_STEP,
   lastOwnerSession,
   planOwnerSelector,
 } from "../../src/kernel/architect-session.js";
-import { MAIN_ARCHITECT } from "../../src/kernel/tasks.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
+import { architectureFlowsSchema } from "../../src/kernel/config/architect-flow-schema.js";
 import {
   PLAN_RETURN_STEP,
   PLAN_REVIEW_STEP,
 } from "../../src/kernel/plan-review.js";
+import { MAIN_ARCHITECT } from "../../src/kernel/tasks.js";
 import type {
   ArchitectReason,
   Outcome,
@@ -30,10 +30,10 @@ import { ALIASES, FINDINGS, reviewed } from "./plan-review-fixtures.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 const CODE_FINDINGS: PlanReviewOutcome = {
   technical: [

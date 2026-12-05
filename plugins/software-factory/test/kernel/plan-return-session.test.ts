@@ -8,14 +8,14 @@ import {
   PLAN_RETURN_STEP,
   PLAN_REVIEW_STEP,
 } from "../../src/kernel/plan-review.js";
+import { FINDINGS, reviewed } from "./plan-review-fixtures.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
-import { FINDINGS, reviewed } from "./plan-review-fixtures.js";
+import { outcome } from "./test-env.js";
 
 const ALIASES = {
   architect: { harness: "fake", model: "fake-architect" },

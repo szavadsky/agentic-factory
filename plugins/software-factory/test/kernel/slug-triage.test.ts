@@ -12,16 +12,16 @@ import { triageIntentSlugs } from "../../src/kernel/intent.js";
 import { intentProse } from "../../src/kernel/intent-slugs.js";
 import type { Outcome } from "../../src/kernel/types.js";
 import {
-  E2EGoal,
   cleanup,
+  E2EGoal,
   expectLaunch,
   makeGoal,
-  outcome,
   recordsOf,
   stateOf,
   writePlan,
 } from "./e2e-helpers.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 const ANNOTATED = "# Goal\n\n[[TestGoal]] Test goal.\n";
 

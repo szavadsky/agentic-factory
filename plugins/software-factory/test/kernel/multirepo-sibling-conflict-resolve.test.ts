@@ -16,7 +16,8 @@ import {
   prepareApprovedTask,
   taskStateOf,
 } from "./multirepo-landing-helpers.js";
-import { cleanupFlowRepo, outcome, runTaskSteps } from "./s2-helpers.js";
+import { cleanupFlowRepo, runTaskSteps } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 const MARKERS = "<<<<<<< ours\ntask\n=======\ngoal\n>>>>>>> theirs\n";
 

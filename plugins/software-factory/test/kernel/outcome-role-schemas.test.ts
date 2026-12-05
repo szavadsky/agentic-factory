@@ -1,11 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { validateFile } from "../../src/cli/commands.js";
+import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { loadConfigs } from "../../src/kernel/config.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
-import { goalPlan } from "../../src/kernel/plan-file.js";
 import {
   KERNEL_TURN_STEPS,
   parseOutcome,
@@ -13,17 +12,18 @@ import {
   validateExpectation,
 } from "../../src/kernel/outcome.js";
 import {
-  OUTCOME_SCHEMAS,
   kernelStepOutcomeSchema,
+  OUTCOME_SCHEMAS,
   outcomeSchemaNames,
   planReturnOutcomeSchema,
 } from "../../src/kernel/outcome-schemas.js";
+import { PACK_PREP_STEP, runPackPreparer } from "../../src/kernel/pack-prep.js";
 import { packPreparerOutcomeSchema } from "../../src/kernel/pack-prep-outcome.js";
+import { goalPlan } from "../../src/kernel/plan-file.js";
 import {
   PLAN_RETURN_STEP,
   runArchitectReturn,
 } from "../../src/kernel/plan-review.js";
-import { PACK_PREP_STEP, runPackPreparer } from "../../src/kernel/pack-prep.js";
 import { outcomeSchema } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { writeFile } from "../helpers/validate.js";
@@ -33,10 +33,10 @@ import { preflightFixture, preflightRefusal } from "./preflight-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 const STRICT_ROLE_NAMES = [
   "implement",

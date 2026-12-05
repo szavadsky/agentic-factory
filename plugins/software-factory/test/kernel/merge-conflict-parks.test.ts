@@ -13,6 +13,7 @@ import { scriptMeta } from "../../src/kernel/record.js";
 import { runSteward } from "../../src/kernel/steward/run.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
+import { noBound } from "../helpers/consult-bound.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { cause, task } from "./helpers.js";
 import { landIntegrationChange } from "./merge-conflict-steward-helpers.js";
@@ -20,14 +21,13 @@ import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
-  outcome,
   runTaskSteps,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 const GATED_POOL = "gated-pool";
 

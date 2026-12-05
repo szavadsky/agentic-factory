@@ -7,7 +7,7 @@ import {
 } from "../../src/harness/fake/index.js";
 import { holdsDir } from "../../src/kernel/mailbox.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
-import { outcome } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 export const PLAN = `# Milestone 1 — files
 

@@ -11,15 +11,15 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { iterationMetrics } from "../../src/kernel/metrics.js";
 import { loadPriceTable } from "../../src/kernel/openrouter.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";
-import { task, cause } from "./helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
+import { cause, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 describe("iteration USD brake", () => {
   registerIterationUSDBrakePart1();

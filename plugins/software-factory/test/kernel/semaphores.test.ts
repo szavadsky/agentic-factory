@@ -2,28 +2,28 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
+import { Semaphores } from "../../src/core/semaphores.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
-import { GATE_CPUS_ENV, gateCpusEnv } from "../../src/kernel/gates-cpus.js";
 import { runDeclaredGate, runGates } from "../../src/kernel/gates.js";
+import { GATE_CPUS_ENV, gateCpusEnv } from "../../src/kernel/gates-cpus.js";
 import { nonModelFindings } from "../../src/kernel/preflight.js";
 import { semaphoresFor } from "../../src/kernel/semaphores.js";
-import { oneStepFlow } from "./semaphores-helpers.js";
+import type { GateConfig, KernelRuntime } from "../../src/kernel/types.js";
+import { noBound } from "../helpers/consult-bound.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { Semaphores } from "../../src/core/semaphores.js";
-import type { GateConfig, KernelRuntime } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { oneStepFlow } from "./semaphores-helpers.js";
+import { outcome } from "./test-env.js";
 
 const SHARED = "shared";
 

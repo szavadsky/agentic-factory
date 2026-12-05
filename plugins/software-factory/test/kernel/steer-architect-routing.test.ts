@@ -10,25 +10,25 @@ import {
   holdsDir,
   postSteer,
 } from "../../src/kernel/mailbox.js";
-import { task, cause, causeText } from "./helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
+import { cause, causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
 import {
-  writePlan,
-  editPlan,
-  writeHold,
-  stateOf,
-  implementer,
   approver,
-  outboxOf,
+  editPlan,
+  implementer,
   inboxHas,
+  outboxOf,
+  stateOf,
+  writeHold,
+  writePlan,
 } from "./steer-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 async function architectIdNamesRejectedTargetedPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],

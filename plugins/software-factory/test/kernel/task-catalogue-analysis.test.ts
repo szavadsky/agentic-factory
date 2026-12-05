@@ -11,9 +11,8 @@ import {
   type E2EGoal,
   expectLaunch,
   makeGoal,
-  outcome,
-  stateOf,
   recordsOf,
+  stateOf,
 } from "./e2e-helpers.js";
 import {
   approve,
@@ -23,6 +22,7 @@ import {
   pmWrites,
   typedTask,
 } from "./task-catalogue-helpers.js";
+import { outcome } from "./test-env.js";
 
 async function runAnalysis(
   goal: E2EGoal,

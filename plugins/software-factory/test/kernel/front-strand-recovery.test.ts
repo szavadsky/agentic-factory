@@ -6,10 +6,9 @@ import {
   cleanup,
   expectLaunch,
   implementerTurn,
-  outcome,
+  recordsOf,
   stateOf,
   writeTask,
-  recordsOf,
 } from "./e2e-helpers.js";
 import { workCalls } from "./fake-defaults.js";
 import {
@@ -21,6 +20,7 @@ import {
   writeClass,
   writePack,
 } from "./front-task-type-fixtures.js";
+import { outcome } from "./test-env.js";
 
 describe("front stranded type recovery", () => {
   registerStrandedRecovery();

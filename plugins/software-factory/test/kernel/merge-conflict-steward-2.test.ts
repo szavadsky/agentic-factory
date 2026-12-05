@@ -16,6 +16,7 @@ import {
 import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
+import { noBound } from "../helpers/consult-bound.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { freshCounter, rmCounter } from "./continuation-helpers.js";
 import { task } from "./helpers.js";
@@ -28,7 +29,6 @@ import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
-  outcome,
   runTaskSteps,
   scriptDecider,
   scriptStallLeave,
@@ -36,7 +36,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 /** Scripts implement+review for two slugs; each writes the same conflicted file. */
 function scriptConflictPair(harness: FakeHarness): void {

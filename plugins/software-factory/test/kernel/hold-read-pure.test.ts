@@ -1,9 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import { acquireRunLock } from "../../src/cli/lock.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import { formatCause } from "../../src/kernel/cause.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import {
@@ -14,17 +14,17 @@ import {
 } from "../../src/kernel/mailbox.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { testPriceSource } from "../helpers/price-source.js";
+import { makeTmp } from "../helpers/tmp.js";
 import {
   cleanup,
   expectDispatch,
   makeGoal,
-  outcome,
   recordsDirForGoal,
 } from "./e2e-helpers.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
-import { drainedAfterAlpha } from "./resume-helpers.js";
-import { formatCause } from "../../src/kernel/cause.js";
 import { causeText } from "./helpers.js";
+import { drainedAfterAlpha } from "./resume-helpers.js";
+import { outcome } from "./test-env.js";
 
 const MALFORMED = "slugs: [unclosed\n";
 const UNKNOWN_SLUG = "slugs: [ghost]\ngoal: false\n";

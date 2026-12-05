@@ -10,24 +10,24 @@ import { resolveTurn } from "../../src/kernel/flow-context.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import { quotaPoolsPath } from "../../src/kernel/quota-pools.js";
 import { createFolderStore } from "../../src/kernel/store.js";
+import { noBound } from "../helpers/consult-bound.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { cleanup, makeGoal, writePlan } from "./e2e-helpers.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
 import { task } from "./helpers.js";
 import {
+  approveReview,
+  effortNotFoundStop,
+} from "./primary-failure-latch-helpers.js";
+import {
   cleanupFlowRepo,
   type FlowRepoOptions,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import {
-  approveReview,
-  effortNotFoundStop,
-} from "./primary-failure-latch-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 const BASE_ALIASES: NonNullable<FlowRepoOptions["aliases"]> = {
   architect: { harness: "b", model: "mb-arch" },

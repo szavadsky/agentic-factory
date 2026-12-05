@@ -10,14 +10,14 @@ import {
   treeSha,
 } from "../../src/kernel/worktree.js";
 import { expectLaunch, stateOf, writePlan } from "./e2e-helpers.js";
-import { recordStart, task as taskFile, cause } from "./helpers.js";
+import { cause, recordStart, task as taskFile } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 /**
  * Hostile shakedown (KERNEL0 §7, REV §1/§3): a red base, a kill between the

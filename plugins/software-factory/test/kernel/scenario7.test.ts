@@ -2,22 +2,22 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import { formatCause } from "../../src/kernel/cause.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import {
   cleanup,
   expectLaunch,
   implementerTurn,
   makeGoal,
-  outcome,
   scriptDigest,
   simpleTask,
   stateOf,
   writePlan,
   writeTask,
 } from "./e2e-helpers.js";
-import { scriptStallLeave, whenTurn } from "./s2-helpers.js";
-import { formatCause } from "../../src/kernel/cause.js";
 import { causeText } from "./helpers.js";
+import { scriptStallLeave, whenTurn } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 const PLAN_1 = `# Milestone 1
 

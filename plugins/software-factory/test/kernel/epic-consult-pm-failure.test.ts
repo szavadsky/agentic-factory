@@ -18,8 +18,9 @@ import {
   settle,
 } from "./epic-consult-helpers.js";
 import { task } from "./helpers.js";
-import { cleanupFlowRepo, outcome, whenTurn } from "./s2-helpers.js";
+import { cleanupFlowRepo, whenTurn } from "./s2-helpers.js";
 import { epicTask } from "./saga-helpers.js";
+import { outcome } from "./test-env.js";
 
 type Ctx = Awaited<ReturnType<typeof goal>>;
 

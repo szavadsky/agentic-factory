@@ -1,10 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import { Repo } from "../../src/core/git/repo.js";
-import type { Caps } from "../../src/harness/types.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import type { Caps } from "../../src/harness/types.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runPm } from "../../src/kernel/pm.js";
 import { loadPrompts } from "../../src/kernel/prompts.js";
@@ -16,9 +15,10 @@ import type {
   RepoConfig,
   RunConfig,
 } from "../../src/kernel/types.js";
-import { outcome } from "./e2e-helpers.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
 import { TEST_ARCHITECTURE, TEST_BOUNDARY } from "./helpers.js";
+import { outcome } from "./test-env.js";
 
 function runtimeFor(fake: FakeHarness, root: string): KernelRuntime {
   const process: ProcessConfig = {

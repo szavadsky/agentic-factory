@@ -5,7 +5,7 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
-import { outcome } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 export const PLAN = `# Milestone 1 — files
 
@@ -41,6 +41,6 @@ export function routesSteers(
   };
 }
 
-export { approver } from "./saga-helpers.js";
 export { deriveState as tasks } from "./helpers.js";
+export { approver } from "./saga-helpers.js";
 export { editPlan, implementer, writeHold } from "./steer-helpers.js";

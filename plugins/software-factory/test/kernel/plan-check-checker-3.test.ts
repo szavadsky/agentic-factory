@@ -10,18 +10,18 @@ import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { noBound } from "../helpers/consult-bound.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { task } from "./helpers.js";
 import { missingDepFinding } from "./plan-check-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 const ALIASES = {
   architect: { harness: "fake", model: "fake-architect" },

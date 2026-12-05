@@ -6,7 +6,6 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import { derive } from "../../src/kernel/derive.js";
 import { type GoalMetrics, writeMetrics } from "../../src/kernel/metrics.js";
@@ -14,8 +13,9 @@ import { createFolderStore } from "../../src/kernel/store.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import { wasteAccounting } from "../../src/kernel/waste.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { cause, rec, script, task } from "./helpers.js";
-import { USAGE, outcome, pathOf } from "./waste-accounting-fixtures.js";
+import { outcome, pathOf, USAGE } from "./waste-accounting-fixtures.js";
 
 const ROLE_BY_STEP = {
   implement: "implementer",

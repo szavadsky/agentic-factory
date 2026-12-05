@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import {
   FakeHarness,
@@ -12,20 +11,21 @@ import type { TurnRequest } from "../../src/harness/types.js";
 import { forwardedConcerns } from "../../src/kernel/context-pack/misc.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
-import { loadInfraHandling } from "../../src/kernel/infra-handling.js";
 import { infraPath } from "../../src/kernel/infra.js";
+import { loadInfraHandling } from "../../src/kernel/infra-handling.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
+import { noBound } from "../helpers/consult-bound.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { deriveState, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   type FlowRepoOptions,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 const ALIASES = {
   architect: { harness: "fake", model: "fake-architect" },

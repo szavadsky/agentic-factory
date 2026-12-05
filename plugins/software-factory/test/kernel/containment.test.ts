@@ -6,8 +6,9 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { task, causeText } from "./helpers.js";
-import { outcome, scriptStallLeave, whenTurn } from "./s2-helpers.js";
+import { scriptStallLeave, whenTurn } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
+import { outcome } from "./test-env.js";
 
 function scriptReviewApprove(harness: FakeHarness): void {
   harness.script((req, ctx) => {

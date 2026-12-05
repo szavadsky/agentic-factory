@@ -7,14 +7,14 @@ import { resolveTurn } from "../../src/kernel/flow-context.js";
 import { resumeNote } from "../../src/kernel/flow-context-sessions.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
+import { RESUME_ASK } from "./resume-helpers.js";
 import {
   cleanupFlowRepo,
   type FlowRepoOptions,
   makeRuntime,
-  outcome,
   setupFlowRepo,
 } from "./s2-helpers.js";
-import { RESUME_ASK } from "./resume-helpers.js";
+import { outcome } from "./test-env.js";
 
 const implementerVars = {
   cleanliness_revision: "false",

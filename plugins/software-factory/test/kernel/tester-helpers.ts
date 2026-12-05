@@ -4,13 +4,10 @@ import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import { testPriceSource } from "../helpers/price-source.js";
-import {
-  DEFAULT_RUN_YAML,
-  outcome as goalOutcome,
-  type E2EGoal,
-} from "./e2e-helpers.js";
+import { DEFAULT_RUN_YAML, type E2EGoal } from "./e2e-helpers.js";
 import { scriptKernelRoleFallbacks } from "./fake-defaults.js";
 import { whenTurn } from "./s2-helpers.js";
+import { outcome as goalOutcome } from "./test-env.js";
 
 export const REPO_HEAD = [
   "baseBranch: main",

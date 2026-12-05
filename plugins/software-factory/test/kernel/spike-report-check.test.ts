@@ -1,36 +1,36 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import { git } from "../../src/core/git/exec.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import { runDispatch } from "../../src/kernel/dispatch.js";
 import { formatCause } from "../../src/kernel/cause.js";
+import { runDispatch } from "../../src/kernel/dispatch.js";
+import { loadPromptLibrary } from "../../src/kernel/prompts.js";
 import {
   checkSpikeReport,
-  spikeFinding,
   SPIKE_REPORT_CHECK,
+  spikeFinding,
   spikeReportPath,
 } from "../../src/kernel/spike-report.js";
-import { loadPromptLibrary } from "../../src/kernel/prompts.js";
 import type {
   ArtifactStore,
   KernelRuntime,
   StepRecord,
 } from "../../src/kernel/types.js";
+import { noBound } from "../helpers/consult-bound.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
+import { stateOf } from "./continuation-helpers.js";
 import { rec, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   scriptDecider,
   scriptStallLeave,
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
-import { stateOf } from "./continuation-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 const spike = (slug: string) =>
   task(slug, { kind: "spike", flow: "spike", scope: ["spike area"] });

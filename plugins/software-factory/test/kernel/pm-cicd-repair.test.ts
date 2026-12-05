@@ -6,9 +6,9 @@ import { derive } from "../../src/kernel/derive.js";
 import { frontClassTypesVar } from "../../src/kernel/front-type.js";
 import { runPm } from "../../src/kernel/pm.js";
 import { taskTypesVar } from "../../src/kernel/prompt-schema.js";
-import { outcome } from "./e2e-helpers.js";
 import { SHIPPED_TASK_TYPE_GROUPS, SHIPPED_TASK_TYPES } from "./helpers.js";
 import { pmSetup } from "./pm-reconciliation-helpers.js";
+import { outcome } from "./test-env.js";
 
 const REPAIR = [
   "---",

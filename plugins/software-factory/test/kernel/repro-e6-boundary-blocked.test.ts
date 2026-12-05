@@ -10,17 +10,17 @@ import {
 import type { SessionRef } from "../../src/harness/types.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import { createFolderStore } from "../../src/kernel/store.js";
+import { testPriceSource } from "../helpers/price-source.js";
 import {
   cleanup,
   type E2EGoal,
   expectLaunch,
   makeGoal,
-  outcome,
   scriptDigest,
   writePlan,
 } from "./e2e-helpers.js";
-import { testPriceSource } from "../helpers/price-source.js";
 import { withKernelRoleFallbacks, workCalls } from "./fake-defaults.js";
+import { outcome } from "./test-env.js";
 
 const PLAN =
   "# Milestone 1\n\n## alpha\nCreate alpha.txt.\nDone when: alpha.txt exists.\n";

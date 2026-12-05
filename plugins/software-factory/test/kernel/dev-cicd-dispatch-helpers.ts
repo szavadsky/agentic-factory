@@ -8,7 +8,8 @@ import {
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
 import { task } from "./helpers.js";
-import { outcome, setupFlowRepo } from "./s2-helpers.js";
+import { setupFlowRepo } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 export { deferred } from "./helpers.js";
 

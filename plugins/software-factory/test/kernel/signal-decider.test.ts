@@ -11,16 +11,6 @@ import { DEFAULT_FLOWS, reduceTask } from "../../src/kernel/derive-task.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
 import type { StepRecord } from "../../src/kernel/types.js";
-import { causeText, deriveState, script, task } from "./helpers.js";
-import {
-  cleanupFlowRepo,
-  makeRuntime,
-  outcome,
-  scriptStallLeave,
-  setupFlowRepo,
-  whenTurn,
-  writeTask,
-} from "./s2-helpers.js";
 import { noBound } from "../helpers/consult-bound.js";
 import {
   advance,
@@ -29,6 +19,16 @@ import {
   implement,
   review,
 } from "./derive-builders.js";
+import { causeText, deriveState, script, task } from "./helpers.js";
+import {
+  cleanupFlowRepo,
+  makeRuntime,
+  scriptStallLeave,
+  setupFlowRepo,
+  whenTurn,
+  writeTask,
+} from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 const WORKTREE_FILE = "task.txt";
 const APPROVED_CONCERN = "the branch ships on the prior turn's evidence";

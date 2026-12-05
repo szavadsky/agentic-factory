@@ -28,10 +28,10 @@ import {
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 describe("plan review findings", () => {
   planReviewFindingsPart1();

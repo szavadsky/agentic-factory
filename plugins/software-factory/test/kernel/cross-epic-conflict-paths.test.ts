@@ -12,9 +12,9 @@ import {
 } from "../../src/kernel/worktree.js";
 import {
   deriveState,
+  waveDispatchState as dispatchState,
   parked,
   task,
-  waveDispatchState as dispatchState,
 } from "./helpers.js";
 import {
   commitOnBranch,
@@ -25,11 +25,11 @@ import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 const ALIASES = {
   architect: { harness: "fake", model: "fake-architect" },

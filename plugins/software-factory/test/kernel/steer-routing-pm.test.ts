@@ -10,11 +10,11 @@ import { runBoundary } from "../../src/kernel/boundary.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
 import { spikeReportPath } from "../../src/kernel/spike-report.js";
+import { noBound } from "../helpers/consult-bound.js";
 import { causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
   writeTask,
@@ -29,7 +29,7 @@ import {
   writeHold,
   writePlan,
 } from "./steer-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 async function packListsOnlyArchitectRoutedSteersPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],

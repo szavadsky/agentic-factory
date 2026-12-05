@@ -1,6 +1,6 @@
 import type { KernelRuntime, StepRecord } from "../../src/kernel/types.js";
 import { rec } from "./helpers.js";
-import { outcome } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 export const aliases = {
   architect: { harness: "fake", model: "fake-architect" },

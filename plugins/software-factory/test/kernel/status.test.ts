@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import { statusGoal } from "../../src/cli/commands.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import {
@@ -21,16 +20,17 @@ import {
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { RecordStart } from "../../src/kernel/types.js";
 import { offlinePrices, testPriceSource } from "../helpers/price-source.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
+import { usageCosting } from "../helpers/usage.js";
 import { noBound, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
-import { usageCosting } from "../helpers/usage.js";
+import { outcome } from "./test-env.js";
 
 const AGENT: RecordStart = {
   iteration: 1,

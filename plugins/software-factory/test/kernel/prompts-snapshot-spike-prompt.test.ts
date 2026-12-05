@@ -3,14 +3,10 @@ import { FakeHarness } from "../../src/harness/fake/index.js";
 import { promptVars } from "../../src/kernel/flow-context.js";
 import { loadPromptLibrary } from "../../src/kernel/prompts.js";
 import { formatReviewFindings } from "../../src/kernel/record.js";
-import { rec, task } from "./helpers.js";
 import { makeTmp } from "../helpers/tmp.js";
-import {
-  cleanupFlowRepo,
-  makeRuntime,
-  outcome,
-  setupFlowRepo,
-} from "./s2-helpers.js";
+import { rec, task } from "./helpers.js";
+import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 const AUTHOR_REVIEWER = `{%- assign author_body = author | append: '-body' -%}{%- assign review_duties = 'review-' | append: author -%}{% include author_body %}
 {% include review_duties %}`;

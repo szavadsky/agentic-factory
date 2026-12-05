@@ -14,6 +14,7 @@ import {
   stepTarget,
 } from "../../src/kernel/flow-context.js";
 import type { StepRecord } from "../../src/kernel/types.js";
+import { noBound } from "../helpers/consult-bound.js";
 import { cause, causeText, expectTaskMerged, script, task } from "./helpers.js";
 import {
   aliases,
@@ -25,13 +26,12 @@ import {
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 describe("alternate position", () => {
   it("derives the alias from records: the step alias, then each alternate in order", async () => {

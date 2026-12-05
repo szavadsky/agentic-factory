@@ -8,7 +8,7 @@ import { postSteer } from "../../src/kernel/mailbox.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { createFolderStore, recordDirName } from "../../src/kernel/store.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
-import { cleanup, makeGoal, outcome, stateOf } from "./e2e-helpers.js";
+import { cleanup, makeGoal, stateOf } from "./e2e-helpers.js";
 import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -19,6 +19,7 @@ import {
   writeTask as writeRuntimeTask,
 } from "./s2-helpers.js";
 import { writeHold } from "./steer-helpers.js";
+import { outcome } from "./test-env.js";
 
 const PLAN = `# Milestone 1
 

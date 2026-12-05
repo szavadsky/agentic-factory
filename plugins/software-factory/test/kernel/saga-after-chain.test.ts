@@ -8,13 +8,8 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { createFolderStore } from "../../src/kernel/store.js";
-import {
-  cleanup,
-  expectLaunch,
-  makeGoal,
-  outcome,
-  pmScopeOf,
-} from "./e2e-helpers.js";
+import { cleanup, expectLaunch, makeGoal, pmScopeOf } from "./e2e-helpers.js";
+import { outcome } from "./test-env.js";
 
 // Alphabetical order is app, mid, zeta; the chain makes zeta the foundation.
 const CHAIN = ["zeta", "mid", "app"] as const;

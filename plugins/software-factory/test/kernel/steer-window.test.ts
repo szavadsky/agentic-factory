@@ -11,12 +11,12 @@ import {
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
+import { noBound } from "../helpers/consult-bound.js";
 import {
   cleanup,
   implementerTurn,
   launch,
   makeGoal,
-  outcome,
   simpleTask,
   stateOf,
   storeOf,
@@ -27,7 +27,6 @@ import { task, within } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome as flowOutcome,
   setupFlowRepo,
   whenTurn,
   writeTask as writeFlowTask,
@@ -37,7 +36,7 @@ import {
   tasks as flowTasks,
   writePlan as writeFlowPlan,
 } from "./steer-holds-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome as flowOutcome, outcome } from "./test-env.js";
 
 const PLAN = `# Milestone 1
 

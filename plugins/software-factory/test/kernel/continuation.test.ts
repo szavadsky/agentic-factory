@@ -6,33 +6,33 @@ import { runBoundary } from "../../src/kernel/boundary.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
+import { noBound } from "../helpers/consult-bound.js";
+import {
+  flakeRedDispatch,
+  freshCounter,
+  implementThenLand,
+  mergeFixThenLand,
+  mergeOnlyGate,
+  rmCounter,
+  scriptContinueBoundary,
+  scriptImplementApprove,
+  scriptStewardNoRepair,
+  stateOf,
+  writePlan,
+} from "./continuation-helpers.js";
 import { workCalls } from "./fake-defaults.js";
-import { task, cause, causeText } from "./helpers.js";
+import { cause, causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
-  outcome,
   scriptDecider,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import {
-  freshCounter,
-  rmCounter,
-  mergeOnlyGate,
-  flakeRedDispatch,
-  writePlan,
-  scriptContinueBoundary,
-  stateOf,
-  scriptImplementApprove,
-  implementThenLand,
-  mergeFixThenLand,
-  scriptStewardNoRepair,
-} from "./continuation-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 describe("parked continuation", () => {
   it("continues a task with base from the parked task's kept branch", async () => {

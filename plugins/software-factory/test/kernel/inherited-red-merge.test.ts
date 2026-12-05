@@ -18,11 +18,11 @@ import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 /** Lands a failing file on the integration checkout after the branch's checks. */
 function landBrokenCheckout(repo: TmpRepo, goal: string): void {

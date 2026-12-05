@@ -5,10 +5,10 @@ import { runBoundary } from "../../src/kernel/boundary.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 const planWith = (row: string) =>
   [

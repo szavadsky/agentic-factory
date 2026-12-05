@@ -9,12 +9,8 @@ import { resolveTurn } from "../../src/kernel/flow-context.js";
 import { latchFailedTier } from "../../src/kernel/flow-context-targets.js";
 import { task } from "./helpers.js";
 import { RESUME_ASK } from "./resume-helpers.js";
-import {
-  cleanupFlowRepo,
-  outcome,
-  runTaskSteps,
-  writeTask,
-} from "./s2-helpers.js";
+import { cleanupFlowRepo, runTaskSteps, writeTask } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 import { implementerVars, tierRuntime } from "./tier-fallback-helpers.js";
 
 /** A provider refusal: content-specific, so the leg itself is not at fault. */

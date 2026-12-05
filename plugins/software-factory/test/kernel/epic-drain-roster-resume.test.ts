@@ -9,8 +9,8 @@ import {
 import { formatCause, makeCause } from "../../src/kernel/cause.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import {
-  recordedEpicDrains,
   recordEpicDrains,
+  recordedEpicDrains,
 } from "../../src/kernel/epic-drain-roster.js";
 import { prepareIteration } from "../../src/kernel/launch-phases.js";
 import type { GoalRun } from "../../src/kernel/launch-run.js";
@@ -22,19 +22,19 @@ import {
   cleanup,
   launch,
   makeGoal,
-  outcome,
   storeOf,
   writeTask,
 } from "./e2e-helpers.js";
-import { ALPHA_PLAN, GOAL_PLAN, epicTask } from "./saga-helpers.js";
 import { alphaCheck as isAlphaCheck } from "./epic-drain-helpers.js";
+import { deriveState } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
-import { deriveState } from "./helpers.js";
+import { ALPHA_PLAN, epicTask, GOAL_PLAN } from "./saga-helpers.js";
+import { outcome } from "./test-env.js";
 
 const FLAG_ON = { hierarchy: { depth: 2, allowParallelArchitectFlows: true } };
 const FLAG_ON_YAML =
