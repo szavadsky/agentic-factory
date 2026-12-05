@@ -17,6 +17,7 @@ import { resolveTurn } from "./flow-context-targets.js";
 import type { TurnTarget } from "./flow-types.js";
 import {
   gateCommandsText,
+  gateTiersText,
   INFRA_FILE,
   InfraError,
   infraPath,
@@ -202,6 +203,7 @@ function ingestionStepVars(
     infra_path: extra.infraPath,
     current_infra: readInfraRaw(runtime.store.goalDir),
     incident_evidence: "none",
+    gate_tiers: gateTiersText(),
   };
 }
 

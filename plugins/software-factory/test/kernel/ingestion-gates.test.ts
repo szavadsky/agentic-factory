@@ -90,7 +90,7 @@ function registersDiscoveredGate(): void {
           const dir = goalDirOfOutcome(req.outcomePath!);
           fs.writeFileSync(
             path.join(dir, INFRA_FILE),
-            'gates:\n  - name: unit\n    command: "true"\n    speed: fast\n    status: green\n',
+            'gates:\n  - name: unit\n    command: "true"\n    tier: fast\n    status: green\n',
             "utf8",
           );
           ctx.writeOutcome(outcomeOf({ summary: "discovered a gate" }));

@@ -5,9 +5,11 @@
  */
 import type { CheckResult } from "../core/checks/types.js";
 import { commitAll } from "../core/git/commit.js";
+import { errorMessage } from "../core/text.js";
 import { makeCause } from "./cause.js";
 import { CLEANLINESS_CHECK, runCleanlinessCheck } from "./cleanliness.js";
 import { firstBase, revisionBase } from "./flow-context.js";
+import { gateScratchDirs } from "./gate-command.js";
 import { judgedTaskChecks } from "./gate-tree.js";
 import type { TaskActionResult, TaskGateRun } from "./flow-types.js";
 import {
@@ -207,11 +209,23 @@ export async function finishCleanResolve(
   prior: readonly StepRecord[],
 ): Promise<TaskActionResult> {
   const before = await headSha(worktree);
-  const committed = await commitAll(
-    runtime.repo,
-    worktree,
-    `factory: ${task.slug} merge integration head`,
-  );
+  let committed: string | null;
+  try {
+    committed = await commitAll(
+      runtime.repo,
+      worktree,
+      `factory: ${task.slug} merge integration head`,
+      { exclude: gateScratchDirs(runtime.configs.repo.gates) },
+    );
+  } catch (err) {
+    const cause = makeCause("failed", errorMessage(err));
+    await runtime.store.appendRecord(
+      scriptMeta(meta.iteration, "resolve", meta),
+      { ok: false, cause },
+    );
+    await appendPark(runtime.store, meta, cause);
+    return {};
+  }
   const commit = committed ?? before;
   const tree = await taskTreeTuple(runtime, task.slug, worktree);
   await runtime.store.appendRecord(

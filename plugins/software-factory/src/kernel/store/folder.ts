@@ -108,13 +108,8 @@ class FolderStore extends FolderTaskStore implements ArtifactStore {
     );
     await fs.promises.writeFile(temp, text, "utf8");
     const target = path.join(this.mailboxDir, "inbox", name);
-    const write = this.declare(`mailbox/inbox/${name}`);
-    try {
-      await fs.promises.mkdir(path.dirname(target), { recursive: true });
-      await fs.promises.rename(temp, target);
-    } finally {
-      write.endedAt = new Date().toISOString();
-    }
+    await fs.promises.mkdir(path.dirname(target), { recursive: true });
+    await fs.promises.rename(temp, target);
     await this.persist();
   }
 
@@ -126,8 +121,6 @@ class FolderStore extends FolderTaskStore implements ArtifactStore {
   ): Promise<boolean> {
     const source = path.join(this.mailboxDir, from, fromName);
     const target = path.join(this.mailboxDir, to, toName);
-    const removed = this.declare(`mailbox/${from}/${fromName}`);
-    const created = this.declare(`mailbox/${to}/${toName}`);
     try {
       await fs.promises.mkdir(path.dirname(target), { recursive: true });
       await fs.promises.rename(source, target);
@@ -137,10 +130,6 @@ class FolderStore extends FolderTaskStore implements ArtifactStore {
       // A concurrent reader moved it first; the caller has nothing left to do.
       if (isENOENT(err)) return false;
       throw err;
-    } finally {
-      const endedAt = new Date().toISOString();
-      removed.endedAt = endedAt;
-      created.endedAt = endedAt;
     }
   }
 

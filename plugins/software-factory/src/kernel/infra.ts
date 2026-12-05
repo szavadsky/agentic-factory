@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { oneLine } from "../core/text.js";
 import { z } from "zod";
+import { gateTierSchema } from "./config/repo-schema.js";
 import { parseRecord } from "./findings.js";
 import {
   infraGateSchema,
@@ -14,7 +15,8 @@ import {
   type InfraReport,
   type PackGate,
 } from "./infra-types.js";
-import type { GateConfig, KernelRuntime } from "./types.js";
+import { gateWalls } from "./gate-walls.js";
+import type { GateConfig, KernelRuntime, StepRecord } from "./types.js";
 
 /** Goal-relative path of the infra turn's output. */
 export const INFRA_FILE = "infra.yaml";
@@ -63,6 +65,7 @@ export function readInfra(goalDir: string): InfraReport | undefined {
   }
   const parsed = parseRecord(text, infraSchema, {
     empty: {},
+    prepare: migrateLegacySpeed,
     firstIssueOnly: true,
   });
   if (!parsed.ok) {
@@ -75,11 +78,37 @@ export function readInfra(goalDir: string): InfraReport | undefined {
   return parsed.data;
 }
 
+/**
+ * Goals started before `tier` hold `speed` in their `infra.yaml` and never
+ * rerun infra: rename it before the strict parse. A gate holding both keeps
+ * its `tier` and the strict parse rejects the stray `speed`.
+ */
+export function migrateLegacySpeed(raw: unknown): unknown {
+  if (typeof raw !== "object" || raw === null) return raw;
+  const gates = (raw as { gates?: unknown }).gates;
+  if (!Array.isArray(gates)) return raw;
+  return {
+    ...raw,
+    gates: gates.map((gate: unknown) => {
+      if (typeof gate !== "object" || gate === null) return gate;
+      if (!("speed" in gate) || "tier" in gate) return gate;
+      const { speed, ...rest } = gate as { speed: unknown };
+      return { ...rest, tier: speed };
+    }),
+  };
+}
+
+/** The tiers a discovered gate may name, as the infra prompt lists them. */
+export function gateTiersText(): string {
+  return gateTierSchema.options.join(" | ");
+}
+
 /** The gates a discovered report supplies, as the kernel runs them. */
 function discoveredGates(report: InfraReport): GateConfig[] {
   return report.gates.map((gate) => ({
     id: gate.name,
     command: gate.command,
+    tier: gate.tier,
   }));
 }
 
@@ -118,27 +147,36 @@ export function missingGateCause(runtime: KernelRuntime): string | undefined {
   return "no gate: .factory/repo.yaml configures none and the infra step discovered none; declare a gate or set requireGates: false";
 }
 
-/** The configured and discovered gates with the observed status merged in. */
+/**
+ * The configured and discovered gates with the observed status merged in and,
+ * from `records`, each gate's last recorded wall.
+ */
 export function packGates(
   goalDir: string,
   configured: readonly GateConfig[],
+  records: readonly StepRecord[] = [],
 ): PackGate[] {
   const report = readInfra(goalDir);
   const observed = new Map(
     (report?.gates ?? []).map((gate) => [gate.name, gate]),
   );
+  const source = configured.length > 0 ? "configured" : "discovered";
   const gates =
-    configured.length > 0
+    source === "configured"
       ? configured
       : discoveredGates(report ?? { gates: [] });
+  const walls = gateWalls(records);
   return gates.map((gate) => {
     const status = observed.get(gate.id);
+    const wallMs = walls.get(gate.id);
     return {
       id: gate.id,
       command: gate.command,
+      source,
+      ...(wallMs !== undefined ? { wallMs } : {}),
+      tier: gate.tier ?? "fast",
       ...(status
         ? {
-            speed: status.speed,
             status: status.status,
             ...(status.flaky !== undefined ? { flaky: status.flaky } : {}),
             ...(status.notes !== undefined ? { notes: status.notes } : {}),
@@ -150,7 +188,7 @@ export function packGates(
 
 /** The observed status facts of one gate, in the order prompts read them. */
 function statusFacts(gate: PackGate): string[] {
-  return [gate.status, gate.speed, gate.flaky ? "flaky" : undefined].filter(
+  return [gate.status, gate.tier, gate.flaky ? "flaky" : undefined].filter(
     (fact): fact is string => fact !== undefined,
   );
 }
@@ -177,7 +215,7 @@ export function gateCommandsText(
 
 /**
  * The pack's `## Infra` section: setup, then each resolved gate with the
- * status, speed and flakiness the infra turn observed, and its notes.
+ * status, tier and flakiness the infra turn observed, and its notes.
  */
 export function renderInfraSection(
   setup: readonly string[],
@@ -192,6 +230,13 @@ export function renderInfraSection(
     lines.push(
       `- gate ${gate.id}: ${gate.command}${
         facts.length > 0 ? ` — ${facts.join(", ")}` : ""
+      }`,
+    );
+    lines.push(
+      `  - source: ${gate.source}, wall: ${
+        gate.wallMs === undefined
+          ? "not recorded"
+          : `${(gate.wallMs / 1000).toFixed(1)}s`
       }`,
     );
     if (gate.notes !== undefined)
@@ -220,11 +265,12 @@ export async function attachInfraToPack(
   const rel = path.relative(runtime.store.goalDir, packPath);
   const pack = await runtime.store.readFile(rel);
   if (pack === null || pack.includes(ATTACH_MARKER)) return;
+  const records = await runtime.store.listRecords();
   const section = [
     ATTACH_MARKER,
     renderInfraSection(
       runtime.configs.repo.setup,
-      packGates(runtime.store.goalDir, runtime.configs.repo.gates),
+      packGates(runtime.store.goalDir, runtime.configs.repo.gates, records),
     ),
     "",
   ].join("\n");

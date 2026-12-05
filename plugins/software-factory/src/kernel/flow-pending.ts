@@ -3,7 +3,7 @@
  * its own task worktree under its own repo's identity and goal head.
  */
 import path from "node:path";
-import { isAncestor } from "../core/git/commit.js";
+import { isAncestor, stageAllArgs } from "../core/git/commit.js";
 import { git } from "../core/git/exec.js";
 import { hasConflictMarkers } from "../core/git/merge.js";
 import { makeCause } from "./cause.js";
@@ -11,6 +11,7 @@ import { parkTask, recordBaseAdvance, taskMeta } from "./flow-meta.js";
 import type { StepRun } from "./flow-state.js";
 import type { PendingResolve, PendingTarget } from "./flow-types.js";
 import { abortMerge, mergeHeadSha, prepareResolve } from "./merge-conflict.js";
+import { gateScratchDirs } from "./gate-command.js";
 import type { GoalPaths } from "./types.js";
 import { headSha, headTreeTuple, taskTreeTuple } from "./worktree.js";
 
@@ -60,9 +61,10 @@ export function pendingPaths(
 
 /** Stages every pending merge; true when none still carries markers. */
 export async function stagePendingMerges(run: StepRun): Promise<boolean> {
+  const args = stageAllArgs(gateScratchDirs(run.runtime.configs.repo.gates));
   let clean = true;
   for (const { worktree } of pendingTargets(run)) {
-    await git(worktree, ["add", "-A"], { allowFail: true });
+    await git(worktree, args, { allowFail: true });
     if ((await hasConflictMarkers(worktree)).length > 0) clean = false;
   }
   return clean;

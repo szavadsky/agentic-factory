@@ -18,7 +18,7 @@ import {
 } from "../../kernel/config.js";
 import { parseRecord } from "../../kernel/findings.js";
 import { classSchema } from "../../kernel/flow-context.js";
-import { infraSchema } from "../../kernel/infra.js";
+import { infraSchema, migrateLegacySpeed } from "../../kernel/infra.js";
 import { outcomeRecordDir } from "../../kernel/store/folder-records.js";
 import { holdFileSchema } from "../../kernel/mailbox.js";
 import { parseOutcome } from "../../kernel/outcome.js";
@@ -87,8 +87,12 @@ export function schemaFindings(
   text: string,
   file: string,
   schema: ZodType<unknown>,
+  prepare?: (raw: unknown) => unknown,
 ): string[] {
-  const parsed = parseRecord(text, schema, { empty: {} });
+  const parsed = parseRecord(text, schema, {
+    empty: {},
+    ...(prepare ? { prepare } : {}),
+  });
   if (parsed.ok) return [];
   return parsed.kind === "yaml"
     ? [`${file}: invalid YAML: ${parsed.message}`]
@@ -195,7 +199,8 @@ const FILE_CHECKS: Record<ValidateKind, FileCheck> = {
   run: ({ file }) => runConfigFindings(file),
   process: ({ file, text }) =>
     schemaFindings(text, file, processOverrideSchema),
-  infra: ({ file, text }) => schemaFindings(text, file, infraSchema),
+  infra: ({ file, text }) =>
+    schemaFindings(text, file, infraSchema, migrateLegacySpeed),
   policy: ({ file, text }) => schemaFindings(text, file, rotationPolicySchema),
 };
 

@@ -6,6 +6,7 @@ export {
   withEscalationSection,
 } from "./context-pack/escalation.js";
 export { goalDebtRecords, recordsForAudience } from "./context-pack/debt.js";
+export { outsideChanges } from "./context-pack/outside-changes.js";
 export {
   codeMapRoots,
   forwardedConcerns,
@@ -36,6 +37,7 @@ export type {
   ContextPackInput,
   EpicSummaryRef,
   IntentChange,
+  OutsideChange,
   PlanCheckPack,
   PlanReviewPack,
   SpikeFinding,
