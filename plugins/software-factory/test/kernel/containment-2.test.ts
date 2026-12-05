@@ -18,13 +18,13 @@ import { noBound } from "../helpers/consult-bound.js";
 import { causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
-  goalCheckout,
   makeRuntime,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
 function scriptSpanningMergeImplementTurns(
@@ -101,40 +101,36 @@ function scriptSpanningMergeReviewTurns(harness: FakeHarness): void {
 
 function registerAgentContainmentPart10(): void {
   it("merges a task whose turn spans another task's merge of the shared checkout", async () => {
-    const { repo, goal } = setupFlowRepo({
-      semaphores: [{ name: "overall", max: 2 }],
-      limits: { overallSemaphore: "overall" },
+    const headWatch = { initial: "", observed: "" };
+    await runDispatchScenario({
+      repo: {
+        semaphores: [{ name: "overall", max: 2 }],
+        limits: { overallSemaphore: "overall" },
+      },
+      tasks: [
+        task("alpha", { scope: ["alpha.txt"] }),
+        task("beta", { scope: ["beta.txt"] }),
+      ],
+      script: (harness, { repo, checkout }) => {
+        scriptSpanningMergeImplementTurns(harness, repo, checkout, headWatch);
+        scriptSpanningMergeReviewTurns(harness);
+      },
+      prime: (_runtime, { repo, checkout }) => {
+        // makeRuntime prepares the checkout, so latch its head after, as before.
+        headWatch.initial = repo
+          .git(["rev-parse", "HEAD"], { cwd: checkout })
+          .stdout.trim();
+        headWatch.observed = headWatch.initial;
+      },
+      assert: ({ dispatch, records, state }) => {
+        expect(dispatch.reason).toBe("boundary");
+
+        expect(headWatch.observed).not.toBe(headWatch.initial);
+        expect(state.tasks.alpha!.status).toBe("merged");
+        expect(state.tasks.beta!.status).toBe("merged");
+        expect(records.filter((r) => r.step === "containment")).toHaveLength(0);
+      },
     });
-    try {
-      const checkout = goalCheckout(repo, goal);
-      const headWatch = { initial: "", observed: "" };
-      const harness = new FakeHarness({ id: "fake" });
-      scriptSpanningMergeImplementTurns(harness, repo, checkout, headWatch);
-      scriptSpanningMergeReviewTurns(harness);
-
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      headWatch.initial = repo
-        .git(["rev-parse", "HEAD"], { cwd: checkout })
-        .stdout.trim();
-      headWatch.observed = headWatch.initial;
-      await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
-      await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-      expect(result.reason).toBe("boundary");
-
-      const records = await runtime.store.listRecords();
-      const state = derive(
-        await runtime.store.listTasks(),
-        records,
-        runtime.configs.process.flows,
-      );
-      expect(headWatch.observed).not.toBe(headWatch.initial);
-      expect(state.tasks.alpha!.status).toBe("merged");
-      expect(state.tasks.beta!.status).toBe("merged");
-      expect(records.filter((r) => r.step === "containment")).toHaveLength(0);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
   }, 60_000);
 }
 
@@ -390,51 +386,41 @@ function registerAgentContainmentPart15(): void {
 
 function registerAgentContainmentPart16(): void {
   it("merges a turn without parking when a write lands at a goal report path", async () => {
-    const { repo, goal, goalDir } = setupFlowRepo();
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      harness.script((req, ctx) => {
-        fs.mkdirSync(path.join(goalDir, "finish/probe"), { recursive: true });
-        fs.writeFileSync(
-          path.join(goalDir, "finish/probe/report.md"),
-          "# Report\n",
-          "utf8",
-        );
-        fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
-        ctx.writeOutcome(
-          outcome({ summary: "implemented", changeSummary: "add task.txt" }),
-        );
-        return fakeTurnResult(req);
-      });
-      harness.script((req, ctx) => {
-        ctx.writeOutcome(
-          outcome({
-            summary: "approved",
-            verdict: "approve",
-            changeSummary: "add task.txt",
-          }),
-        );
-        return fakeTurnResult(req);
-      });
-
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
-
-      const records = await runtime.store.listRecords();
-      const state = derive(
-        await runtime.store.listTasks(),
-        records,
-        runtime.configs.process.flows,
-      );
-      expect(state.tasks.task!.status).toBe("merged");
-      expect(
-        records.filter((r) => r.slug === "task" && r.step === "park"),
-      ).toHaveLength(0);
-      expect(records.filter((r) => r.step === "containment")).toHaveLength(0);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    await runDispatchScenario({
+      tasks: [task("task", { scope: ["task.txt"] })],
+      script: (harness, { goalDir }) => {
+        harness.script((req, ctx) => {
+          fs.mkdirSync(path.join(goalDir, "finish/probe"), { recursive: true });
+          fs.writeFileSync(
+            path.join(goalDir, "finish/probe/report.md"),
+            "# Report\n",
+            "utf8",
+          );
+          fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
+          ctx.writeOutcome(
+            outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+          );
+          return fakeTurnResult(req);
+        });
+        harness.script((req, ctx) => {
+          ctx.writeOutcome(
+            outcome({
+              summary: "approved",
+              verdict: "approve",
+              changeSummary: "add task.txt",
+            }),
+          );
+          return fakeTurnResult(req);
+        });
+      },
+      assert: ({ records, state }) => {
+        expect(state.tasks.task!.status).toBe("merged");
+        expect(
+          records.filter((r) => r.slug === "task" && r.step === "park"),
+        ).toHaveLength(0);
+        expect(records.filter((r) => r.step === "containment")).toHaveLength(0);
+      },
+    });
   }, 60_000);
 }
 

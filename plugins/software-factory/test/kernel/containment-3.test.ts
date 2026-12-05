@@ -27,6 +27,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
 function scriptReviewApprove(harness: FakeHarness): void {
@@ -140,35 +141,33 @@ async function refusesMergeWhoseIntegrationHeadPart2(
 
 function registerAgentContainmentPart17(): void {
   it("merges a turn without parking when a pre-existing goal artifact changes", async () => {
-    const { repo, goal, goalDir } = setupFlowRepo();
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      harness.script((req, ctx) => {
-        fs.writeFileSync(
-          path.join(goalDir, "iterations/1/summary.md"),
-          "# Updated summary\n",
-          "utf8",
+    await runDispatchScenario({
+      tasks: [task("task", { scope: ["task.txt"] })],
+      script: (harness, { goalDir }) => {
+        harness.script((req, ctx) => {
+          fs.writeFileSync(
+            path.join(goalDir, "iterations/1/summary.md"),
+            "# Updated summary\n",
+            "utf8",
+          );
+          fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
+          ctx.writeOutcome(
+            outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+          );
+          return fakeTurnResult(req);
+        });
+        scriptReviewApprove(harness);
+      },
+      prime: async (runtime) => {
+        await runtime.store.writeFile(
+          "iterations/1/summary.md",
+          "# Summary\nengine wrote this\n",
         );
-        fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
-        ctx.writeOutcome(
-          outcome({ summary: "implemented", changeSummary: "add task.txt" }),
-        );
-        return fakeTurnResult(req);
-      });
-      scriptReviewApprove(harness);
-
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await runtime.store.writeFile(
-        "iterations/1/summary.md",
-        "# Summary\nengine wrote this\n",
-      );
-      await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
-
-      await expectMergedCleanly(runtime);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+      },
+      assert: async ({ runtime }) => {
+        await expectMergedCleanly(runtime);
+      },
+    });
   }, 60_000);
 }
 
@@ -444,30 +443,29 @@ function registerTaskInfraRewriteParks(): void {
 
 function registerTaskInfraWriteParks(): void {
   it("merges a task turn without parking when infra.yaml is written in goalDir", async () => {
-    const { repo, goal, goalDir } = setupFlowRepo();
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      harness.script(
-        (req, ctx) => {
-          fs.writeFileSync(infraPath(goalDir), INCIDENT_REPORT, "utf8");
-          fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
-          ctx.writeOutcome(
-            outcome({ summary: "implemented", changeSummary: "add task.txt" }),
-          );
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ slug: "task", step: "implement" }) },
-      );
-      scriptReviewApprove(harness);
-
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
-
-      await expectMergedCleanly(runtime);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    await runDispatchScenario({
+      tasks: [task("task", { scope: ["task.txt"] })],
+      script: (harness, { goalDir }) => {
+        harness.script(
+          (req, ctx) => {
+            fs.writeFileSync(infraPath(goalDir), INCIDENT_REPORT, "utf8");
+            fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
+            ctx.writeOutcome(
+              outcome({
+                summary: "implemented",
+                changeSummary: "add task.txt",
+              }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ slug: "task", step: "implement" }) },
+        );
+        scriptReviewApprove(harness);
+      },
+      assert: async ({ runtime }) => {
+        await expectMergedCleanly(runtime);
+      },
+    });
   }, 60_000);
 }
 
