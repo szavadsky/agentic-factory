@@ -49,7 +49,43 @@ async function stagedDiff(
 export function stageAllArgs(exclude?: readonly string[]): string[] {
   const dirs = (exclude ?? []).filter((d) => d !== "");
   if (dirs.length === 0) return ["add", "-A"];
+  // `:(exclude)` refuses to run when a parent of an excluded dir is itself
+  // ignored (git errors on the explicit `.` + exclude pathspec). So the
+  // exclusion is tested first: dirs whose nearest existing ancestor-or-self
+  // is git-ignored are already out of `git add -A` and need no exclude.
+  // `commitAll` filters through `ignoredDirs` before calling this; direct
+  // callers pass only non-ignored dirs.
   return ["add", "-A", "--", ".", ...dirs.map((d) => `:(exclude)${d}`)];
+}
+
+/**
+ * The subset of `dirs` already ignored by git in `wt` (nearest existing
+ * ancestor-or-self is ignored): `git add -A` skips them without an
+ * explicit exclude, and an explicit `:(exclude)` on them would fail.
+ */
+export async function ignoredDirs(
+  wt: string,
+  dirs: readonly string[],
+): Promise<Set<string>> {
+  const ignored = new Set<string>();
+  if (dirs.length === 0) return ignored;
+  // check-ignore exits 1 when none of stdin matches; stdout still lists
+  // exactly the ignored ones in both cases.
+  const probe = await git(wt, ["check-ignore", "--stdin"], {
+    allowFail: true,
+    input: dirs.map((d) => `${d}/`).join("\n"),
+  });
+  const lines = new Set(
+    probe.stdout
+      .split("\n")
+      .map((l) => l.trim().replace(/\/$/, ""))
+      .filter((l) => l !== ""),
+  );
+  for (const dir of dirs) {
+    const norm = dir.replace(/\/$/, "");
+    if (lines.has(norm)) ignored.add(dir);
+  }
+  return ignored;
 }
 
 /**
@@ -76,7 +112,10 @@ export async function commitAll(
     if (opts?.paths && opts.paths.length > 0) {
       await git(wt, ["add", "-A", "--", ...opts.paths], { env });
     } else {
-      await git(wt, stageAllArgs(opts?.exclude), { env });
+      const exclude = opts?.exclude ?? [];
+      const ignored = await ignoredDirs(wt, exclude);
+      const live = exclude.filter((d) => !ignored.has(d));
+      await git(wt, stageAllArgs(live), { env });
     }
 
     // The commit would carry every staged path, not only the ones this call
