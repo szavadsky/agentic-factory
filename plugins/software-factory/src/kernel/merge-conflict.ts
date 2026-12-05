@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { isAncestor, stageAllArgs } from "../core/git/commit.js";
+import { isAncestor, stageAll } from "../core/git/commit.js";
 import { git } from "../core/git/exec.js";
 import { hasConflictMarkers, unmergedFiles } from "../core/git/merge.js";
 import { porcelainStatus } from "../core/git/status.js";
@@ -124,13 +124,13 @@ export async function settleMergeTurn(
   let edits: Awaited<ReturnType<typeof commitTaskRepos>>["edits"];
   let turn: Awaited<ReturnType<typeof runtime.store.startRecord>> | undefined;
   try {
-    const args = stageAllArgs(gateScratchDirs(runtime.configs.repo.gates));
+    const exclude = gateScratchDirs(runtime.configs.repo.gates);
     for (const { path: worktree } of await taskRepoWorktrees(
       runtime,
       meta.slug,
       cwd,
     )) {
-      await git(worktree, args);
+      await stageAll(worktree, exclude);
       if ((await hasConflictMarkers(worktree)).length > 0) return {};
     }
     turn = await runtime.store.startRecord(
