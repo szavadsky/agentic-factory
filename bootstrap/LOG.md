@@ -1418,3 +1418,7 @@ Landing: factory/debloat (2cd54757) into factory-v3 clean. Gates GREEN: 3777 tes
 Run: pin d2db40500a13, self-parallel.yaml (pre-sonnet-3x legs). 2.6h. 9 merges: cached-runner-edit-miss, scenario-rollout-fast, test-env-helper-tail, scenario-rollout-state-rest, scenario-rollout-agent-flow-b, scenario-rollout-agent-flow-a, scenario-rollout-plan-scenarios, scenario-rollout-merge-landing, scenario-rollout-steer (full M3 sweep, 79 files, +7278/-9352). 0/0/0. Legs (41 agent turns): go-deepseek 14, go-muse 11, sonnet 7, ember 4, opus 3, hydrogen/qwen 1.
 
 Landing: factory/debloat (8b7d487f) into factory-v3 clean. Gates GREEN: 3778 tests 0 fail (770s). Typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: debloat fresh i6 (first sonnet-3x launch).
+
+## 2026-12-05 — debloat fresh i5 landing vs owner PR #12: merged, GREEN
+
+Owner PR #12 (prompt debloat -11.6%, ~250 prompt pins removed) landed on main mid-landing (fd4e296d). 14 test files conflicted vs debloat i5's runDispatchScenario conversions. Resolution (subagent AlertTarantula): kept helper structure, applied every PR12 pin removal/replacement (fakeTurnIdentity, bare values, counters; one prime-capture adaptation for taskWorktreePath). Touched files 68/0, typecheck clean. Merged tree GREEN: 3766 tests 0 fail (705s), lint clean. Merge commit 1274bf33. Bootstrap route to main, promote, relaunch i6 (first sonnet-3x).
