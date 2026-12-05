@@ -19,8 +19,10 @@ export const INFRA_PROMPT_VARIABLES: PromptVariablesPage = {
       "contents of the existing `infra.yaml`, or `none` when absent",
     incident_evidence:
       "gate timeout or cannot-start failure evidence on an incident turn; `none` during goal-start ingestion",
+    gate_tiers:
+      "the gate tiers a discovered gate may name, from the gate schema, as `a | b`",
     infra_path:
-      "path of the `infra.yaml` to write, naming each gate's command, speed and observed status; the one artifact the turn authors (the outcome file is the other)",
+      "path of the `infra.yaml` to write, naming each gate's command, tier and observed status; the one artifact the turn authors (the outcome file is the other)",
     outcome_path:
       "path where the outcome file must be written when the harness asks for a file",
     validate_cmd:

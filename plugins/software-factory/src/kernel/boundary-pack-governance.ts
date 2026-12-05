@@ -12,6 +12,7 @@ import {
   type ContextPackInput,
   forwardedConcerns,
   goalDebtRecords,
+  outsideChanges,
   type PlanReviewPack,
   upscopeEscalation,
 } from "./context-pack.js";
@@ -32,6 +33,7 @@ type PackGovernance = Pick<
   | "testRuntimes"
   | "forwarded"
   | "debts"
+  | "outsideChanges"
   | "openRecords"
   | "planReview"
   | "runConfigPath"
@@ -49,7 +51,11 @@ export async function packGovernance(
   const orphans = cicdSkipsForArchitect(runtime.store.goalDir, context.state);
   return {
     setup: runtime.configs.repo.setup,
-    gates: packGates(runtime.store.goalDir, runtime.configs.repo.gates),
+    gates: packGates(
+      runtime.store.goalDir,
+      runtime.configs.repo.gates,
+      context.records,
+    ),
     baseGates: recordedBaseGates(context.records),
     cicdConcern: context.state.cicdConcern,
     ...(orphans.length > 0 ? { cicdOrphanedSkips: orphans } : {}),
@@ -62,6 +68,7 @@ export async function packGovernance(
       goalDebtRecords(context.records, context.tasks, context.state.epics),
       planText,
     ),
+    outsideChanges: outsideChanges(context.records),
     runConfigPath: context.opts.runConfigPath,
     escalation: context.opts.upscope ? upscopeEscalation(context) : undefined,
     openRecords: await openRecords(runtime.store),

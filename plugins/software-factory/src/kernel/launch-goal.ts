@@ -191,8 +191,7 @@ async function runPreparedLaunch(
       return recovered;
     }
     // The artifact folder carries the schemas and one LSP config for editors
-    // and any harness rooted there; it is written before the first turn
-    // snapshots goal artifacts, so containment never sees a launch write.
+    // and any harness rooted there, written before the first turn starts.
     const flowOutcomePaths = Object.values(
       setup.configs.process.flows ?? {},
     ).flatMap((flow) =>

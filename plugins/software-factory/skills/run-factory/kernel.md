@@ -63,7 +63,7 @@ it into the repository or a separate one). The goal name must be kebab-case.
   intent.md plan.md tasks/    # intent, plan and one file per task
   epics/<epic>.md             # one plan per architect scope
   class.yaml                  # the front's classification
-  infra.yaml                  # the infra turn's gates, speeds and observed status
+  infra.yaml                  # the infra turn's gates, tiers and observed status
   mailbox/{inbox,processed,outbox,holds}/
   iterations/<n>/{context-pack.md,summary.md,metrics.yaml,plan-bullets.json}
   vendor/{pico.min.css,chart.umd.min.js}
@@ -98,8 +98,7 @@ finding.
 4. Dispatch runs each ready task's flow in its own worktree — one per repo for
    a manifest project — step by step, with real gates that run once over the
    combined parent, and a squash merge into the goal's integration branch. The
-   prompts name every repo's worktree, containment refuses a change outside
-   them, and pre-flight and the base gates cover every repo. State comes from
+   prompts name every repo's worktree, containment parks on task branch switches or combined-parent writes outside them while recording unexplained shared-surface moves as `outside-change` incidents, and pre-flight and the base gates cover every repo. State comes from
    the task files plus the append-only records, so a crash never needs a state
    repair.
 5. The iteration writes one `iterations/<n>/summary.md` and `metrics.yaml`, then

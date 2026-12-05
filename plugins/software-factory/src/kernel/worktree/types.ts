@@ -100,11 +100,11 @@ export interface ContainmentConfig {
 
 export interface ContainmentOptions {
   /**
-   * Task turns check the goal artifacts and read merge records to explain a
-   * checkout move. A boundary turn runs in the integration checkout under the
-   * merge lock and owns the goal artifacts (the plan, the tasks, the digest),
-   * so it skips both the artifact state and the merge-record lookup; the
-   * checkout identity checks still run.
+   * Task turns (default) park only on task branch identity and combined-parent
+   * outside writes; unexplained shared-surface changes become `outside-change`
+   * incidents. Boundary turns run in the integration checkout under the merge
+   * lock and keep reporting shared-checkout changes as `boundary-write`
+   * containment incidents.
    */
   mode?: "task" | "boundary";
 }
@@ -116,11 +116,6 @@ export interface ContainmentSnapshot {
   branch: string;
   /** Wall-clock start; stamps the snapshot for concurrent kernel writes. */
   at: string;
-  /**
-   * Every goal artifact except the operator's mailbox channels: path -> hash.
-   * Empty in boundary mode, which skips the artifact state.
-   */
-  artifacts: ReadonlyMap<string, string>;
   /** The integration branch ref; the merge queue advances it after a merge record. */
   integration: string;
   /** The main checkout: the operator owns it, so a change is an incident, not a breach. */

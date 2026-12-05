@@ -164,11 +164,15 @@ export async function outsideBreaches(
       root.head !== start.head &&
       sameStatus(outsideEntries(root), outsideEntries(start)) &&
       (await storeCommitsOnly(root.repoRoot, start.head, root.head));
-    if (!storeCommit && root.head !== start.head) {
-      outside.push(`HEAD moved in ${root.repoRoot}`);
-    }
-    if (!storeCommit && !sameStatus(root.entries, start.entries)) {
-      outside.push(`files changed in ${root.repoRoot}`);
+    if (storeCommit) continue;
+    if (root.head !== start.head) {
+      outside.push(
+        `HEAD moved in ${root.repoRoot} to ${root.head.slice(0, 10)}`,
+      );
+    } else if (!sameStatus(root.entries, start.entries)) {
+      outside.push(
+        `files changed in ${root.repoRoot}: ${statusDiff(start.entries, root.entries)}`,
+      );
     }
   }
   return outside;
@@ -240,7 +244,7 @@ export async function integrationBreaches(
       !(await moved(now.integration))
     ) {
       breaches.push(
-        `${label}integration branch moved outside the merge queue: HEAD is ${now.integration.slice(0, 10)}`,
+        `${label}integration branch moved outside the merge queue in ${now.path}: HEAD is ${now.integration.slice(0, 10)}`,
       );
     }
     return breaches;
@@ -248,7 +252,7 @@ export async function integrationBreaches(
   if (now.integration !== start.integration) {
     if (!(await moved(now.integration))) {
       breaches.push(
-        `${label}integration branch moved outside the merge queue: HEAD is ${now.integration.slice(0, 10)}`,
+        `${label}integration branch moved outside the merge queue in ${now.path}: HEAD is ${now.integration.slice(0, 10)}`,
       );
     }
     return breaches;

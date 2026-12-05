@@ -6,6 +6,7 @@ import { git } from "../../src/core/git/exec.js";
 import { PrivateArtifactError } from "../../src/core/git/private-artifacts.js";
 import { Repo } from "../../src/core/git/repo.js";
 import { installLspConfig } from "../../src/harness/omp/lsp.js";
+import { gateScratchDirs } from "../../src/kernel/gate-command.js";
 import { installGitCounter } from "../helpers/git-counter.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
@@ -88,6 +89,10 @@ describe("Git commit and revision inspection (§7)", () => {
 
   it("commits a deleted-only index", async () => {
     await commitsDeletedOnlyIndex(tmpRepo, repo);
+  });
+
+  it("leaves gate scratch out of the commit", async () => {
+    await leavesGateScratchUnstaged(tmpRepo, repo);
   });
 });
 
@@ -374,6 +379,69 @@ async function commitsDeletedOnlyIndex(
     await git(tmpRepo.dir, ["show", "--name-only", "--format=", sha!])
   ).stdout;
   expect(committed).toContain(rel);
+}
+
+/** Gate scratch (files and an embedded repo) never stages, and the shared exclude file stays untouched. */
+async function leavesGateScratchUnstaged(
+  tmpRepo: TmpRepo,
+  repo: Repo,
+): Promise<void> {
+  // The operator's own untracked content at the same relative scratch path in
+  // the main checkout: a shared info/exclude write would hide it, since a
+  // linked worktree resolves that file to the common .git directory.
+  tmpRepo.writeFile(path.join(".cache", "gate", "operator.txt"), "operator\n");
+  const wt = tmpRepo.createWorktree("gate-scratch");
+  const scratch = path.join(wt, ".cache", "gate");
+  fs.mkdirSync(path.join(scratch, "embedded"), { recursive: true });
+  fs.writeFileSync(path.join(scratch, "out.txt"), "gate output\n", "utf8");
+  await git(wt, ["init", "-q", path.join(".cache", "gate", "embedded")]);
+  fs.writeFileSync(path.join(wt, "work.txt"), "real work\n", "utf8");
+
+  // Precondition: no ignore covers the scratch dir.
+  const ignored = await git(
+    wt,
+    ["check-ignore", "-q", path.join(".cache", "gate", "out.txt")],
+    { allowFail: true },
+  );
+  expect(ignored.code).toBe(1);
+
+  const excludePath = path.resolve(
+    wt,
+    (await git(wt, ["rev-parse", "--git-path", "info/exclude"])).stdout.trim(),
+  );
+  const excludeBefore = fs.existsSync(excludePath)
+    ? fs.readFileSync(excludePath, "utf8")
+    : null;
+  const mainBefore = (await git(tmpRepo.dir, ["status", "--porcelain"])).stdout;
+  expect(mainBefore).toContain(".cache");
+
+  const sha = await commitAll(repo, wt, "factory: work", {
+    exclude: gateScratchDirs([{ env: { TMPDIR: ".cache/gate" } }]),
+  });
+  expect(sha).toBeString();
+  const committed = (await git(wt, ["show", "--name-only", "--format=", sha!]))
+    .stdout;
+  expect(committed).toContain("work.txt");
+  expect(committed).not.toContain(".cache");
+  // Scratch stays on disk, untracked.
+  expect(fs.existsSync(path.join(scratch, "out.txt"))).toBe(true);
+  expect((await git(wt, ["status", "--porcelain"])).stdout).toContain(
+    ".cache/",
+  );
+  // The shared exclude file and the main checkout are untouched.
+  const excludeAfter = fs.existsSync(excludePath)
+    ? fs.readFileSync(excludePath, "utf8")
+    : null;
+  expect(excludeAfter).toBe(excludeBefore);
+  expect((await git(tmpRepo.dir, ["status", "--porcelain"])).stdout).toBe(
+    mainBefore,
+  );
+  const mainIgnored = await git(
+    tmpRepo.dir,
+    ["check-ignore", "-q", path.join(".cache", "gate", "operator.txt")],
+    { allowFail: true },
+  );
+  expect(mainIgnored.code).toBe(1);
 }
 
 /** Real `git diff --cached` execs recorded in the shim log. */

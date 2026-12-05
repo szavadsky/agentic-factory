@@ -60,6 +60,24 @@ function gateEnvDirs(
 }
 
 /**
+ * The directory names a gate declares in `env` — the same env values
+ * `gateEnvDirs` creates under each worktree. Mechanical commits exclude these
+ * so generated artifacts never leak into a commit.
+ */
+export function gateScratchDirs(
+  gates: readonly Pick<GateConfig, "env">[],
+): string[] {
+  const dirs = new Set<string>();
+  for (const gate of gates) {
+    if (!gate.env) continue;
+    for (const dir of Object.values(gate.env)) {
+      if (dir !== "") dirs.add(dir);
+    }
+  }
+  return [...dirs].sort();
+}
+
+/**
  * Runs one declared gate command with its env dirs created; its host load and
  * gate concurrency are sampled around the run.
  */

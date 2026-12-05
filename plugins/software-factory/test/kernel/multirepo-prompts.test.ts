@@ -199,8 +199,19 @@ describe("multi-repo containment", () => {
         ensured.branch,
         snapshot,
       );
-      expect(checkout).toContain(siblingPaths.goalCheckout);
-      expect(checkout).toContain("files changed outside the worktree");
+      expect(checkout).toBeUndefined();
+      const checkoutIncidents = (await runtime.store.listRecords()).filter(
+        (r) => r.step === "containment",
+      );
+      expect(checkoutIncidents).toHaveLength(1);
+      expect(checkoutIncidents[0]!.cause?.kind).toBe("outside-change");
+      expect(checkoutIncidents[0]!.cause?.detail).toContain(
+        siblingPaths.goalCheckout,
+      );
+      expect(checkoutIncidents[0]!.cause?.detail).toContain(
+        "files changed outside the worktree",
+      );
+      expect(checkoutIncidents[0]!.cause?.detail).toContain("stray.txt");
       fs.rmSync(checkoutStray);
 
       const stray = path.join(combined, "stray.txt");

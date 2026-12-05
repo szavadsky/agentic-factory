@@ -29,6 +29,36 @@ import {
 } from "./s2-helpers.js";
 import { noBound } from "../helpers/consult-bound.js";
 
+function scriptReviewApprove(harness: FakeHarness): void {
+  harness.script(
+    (req, ctx) => {
+      ctx.writeOutcome(
+        outcome({
+          summary: "approved",
+          verdict: "approve",
+          changeSummary: "add task.txt",
+        }),
+      );
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ slug: "task", step: "review" }) },
+  );
+}
+
+async function expectMergedCleanly(runtime: KernelRuntime): Promise<void> {
+  const records = await runtime.store.listRecords();
+  const state = derive(
+    await runtime.store.listTasks(),
+    records,
+    runtime.configs.process.flows,
+  );
+  expect(state.tasks.task!.status).toBe("merged");
+  expect(
+    records.filter((r) => r.slug === "task" && r.step === "park"),
+  ).toHaveLength(0);
+  expect(records.filter((r) => r.step === "containment")).toHaveLength(0);
+}
+
 async function refusesMergeWhoseIntegrationHeadPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
   goal: string,
@@ -109,14 +139,14 @@ async function refusesMergeWhoseIntegrationHeadPart2(
 }
 
 function registerAgentContainmentPart17(): void {
-  it("parks a turn that rewrites a goal file the kernel wrote before the turn", async () => {
+  it("merges a turn without parking when a pre-existing goal artifact changes", async () => {
     const { repo, goal, goalDir } = setupFlowRepo();
     try {
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {
         fs.writeFileSync(
           path.join(goalDir, "iterations/1/summary.md"),
-          "# Forged summary\n",
+          "# Updated summary\n",
           "utf8",
         );
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
@@ -125,8 +155,8 @@ function registerAgentContainmentPart17(): void {
         );
         return fakeTurnResult(req);
       });
+      scriptReviewApprove(harness);
 
-      scriptStallLeave(harness, ["task"]);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await runtime.store.writeFile(
         "iterations/1/summary.md",
@@ -135,16 +165,7 @@ function registerAgentContainmentPart17(): void {
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
       await runDispatch(runtime, { ...noBound, iteration: 1 });
 
-      const records = await runtime.store.listRecords();
-      const state = derive(
-        await runtime.store.listTasks(),
-        records,
-        runtime.configs.process.flows,
-      );
-      expect(state.tasks.task!.status).toBe("parked");
-      expect(causeText(state.tasks.task!.cause)).toContain(
-        "changed iterations/1/summary.md",
-      );
+      await expectMergedCleanly(runtime);
     } finally {
       cleanupFlowRepo(repo);
     }
@@ -333,30 +354,34 @@ async function excusedInfraWritePart1(
   };
 }
 
+function adjudicateInfraTimeout(runtime: KernelRuntime, worktreePath: string) {
+  return adjudicateInfraChecks(
+    runtime,
+    1,
+    "checks",
+    worktreePath,
+    [
+      {
+        name: "tests",
+        ok: false,
+        summary: "tests timed out after 1s",
+        output: "",
+        fingerprint: "infra-timeout",
+        details: { kind: "infra" },
+      },
+    ],
+    new Set(),
+    { lock: true },
+  );
+}
+
 function registerInfraWriteExcused(): void {
   it("excuses the infra turn's infra.yaml write for two task turns in flight", async () => {
     const { repo, goal, goalDir } = setupFlowRepo();
     try {
       const { runtime, alphaWt, betaWt, alphaBefore, betaBefore } =
         await excusedInfraWritePart1(repo, goal, goalDir);
-      const adjudicated = await adjudicateInfraChecks(
-        runtime,
-        1,
-        "checks",
-        alphaWt.path,
-        [
-          {
-            name: "tests",
-            ok: false,
-            summary: "tests timed out after 1s",
-            output: "",
-            fingerprint: "infra-timeout",
-            details: { kind: "infra" },
-          },
-        ],
-        new Set(),
-        { lock: true },
-      );
+      const adjudicated = await adjudicateInfraTimeout(runtime, alphaWt.path);
 
       expect(adjudicated.infra).toBeUndefined();
       expect(fs.existsSync(infraPath(goalDir))).toBe(true);
@@ -388,7 +413,7 @@ function registerInfraWriteExcused(): void {
 }
 
 function registerTaskInfraRewriteParks(): void {
-  it("parks a task turn that rewrites the infra turn's infra.yaml", async () => {
+  it("does not park a task turn when infra.yaml changes after the infra turn", async () => {
     const { repo, goal, goalDir } = setupFlowRepo();
     try {
       const { runtime, alphaWt, alphaBefore } = await excusedInfraWritePart1(
@@ -396,26 +421,7 @@ function registerTaskInfraRewriteParks(): void {
         goal,
         goalDir,
       );
-      // The infra incident turn leaves its own bytes at infra.yaml...
-      await adjudicateInfraChecks(
-        runtime,
-        1,
-        "checks",
-        alphaWt.path,
-        [
-          {
-            name: "tests",
-            ok: false,
-            summary: "tests timed out after 1s",
-            output: "",
-            fingerprint: "infra-timeout",
-            details: { kind: "infra" },
-          },
-        ],
-        new Set(),
-        { lock: true },
-      );
-      // ...so a task turn's later rewrite is not the kernel's write.
+      await adjudicateInfraTimeout(runtime, alphaWt.path);
       fs.writeFileSync(infraPath(goalDir), "gates: []\n", "utf8");
 
       const breach = await containmentViolation(
@@ -424,8 +430,12 @@ function registerTaskInfraRewriteParks(): void {
         alphaWt.branch,
         alphaBefore,
       );
-      expect(breach).toContain("goal artifacts changed outside the worktree");
-      expect(breach).toContain("infra.yaml");
+      expect(breach).toBeUndefined();
+      expect(
+        (await runtime.store.listRecords()).filter(
+          (r) => r.step === "containment",
+        ),
+      ).toHaveLength(0);
     } finally {
       cleanupFlowRepo(repo);
     }
@@ -433,7 +443,7 @@ function registerTaskInfraRewriteParks(): void {
 }
 
 function registerTaskInfraWriteParks(): void {
-  it("parks a task turn that writes infra.yaml itself", async () => {
+  it("merges a task turn without parking when infra.yaml is written in goalDir", async () => {
     const { repo, goal, goalDir } = setupFlowRepo();
     try {
       const harness = new FakeHarness({ id: "fake" });
@@ -448,25 +458,13 @@ function registerTaskInfraWriteParks(): void {
         },
         { when: whenTurn({ slug: "task", step: "implement" }) },
       );
-      scriptStallLeave(harness, ["task"]);
+      scriptReviewApprove(harness);
 
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
       await runDispatch(runtime, { ...noBound, iteration: 1 });
 
-      const records = await runtime.store.listRecords();
-      const state = derive(
-        await runtime.store.listTasks(),
-        records,
-        runtime.configs.process.flows,
-      );
-      expect(state.tasks.task!.status).toBe("parked");
-      expect(causeText(state.tasks.task!.cause)).toContain(
-        "goal artifacts changed outside the worktree",
-      );
-      expect(causeText(state.tasks.task!.cause)).toContain(
-        "created infra.yaml",
-      );
+      await expectMergedCleanly(runtime);
     } finally {
       cleanupFlowRepo(repo);
     }

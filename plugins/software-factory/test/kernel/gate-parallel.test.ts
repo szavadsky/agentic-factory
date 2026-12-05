@@ -4,6 +4,7 @@ import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
 import type { CheckResult } from "../../src/core/checks/types.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
+import { commitTaskRepos } from "../../src/kernel/flow-commit.js";
 import type { GateLoad } from "../../src/kernel/gates-types.js";
 import {
   isInfraCheck,
@@ -89,6 +90,7 @@ describe("gate runs across worktrees", () => {
   gateRunsAcrossWorktreesPart4();
   gateRunsAcrossWorktreesPart5();
   gateRunsAcrossWorktreesPart6();
+  gateRunsAcrossWorktreesPart7();
 });
 
 function gateRunsAcrossWorktreesPart1() {
@@ -354,6 +356,56 @@ function gateRunsAcrossWorktreesPart6() {
       cleanupFlowRepo(first.repo);
       cleanupFlowRepo(second.repo);
       fs.rmSync(shared, { recursive: true, force: true });
+    }
+  }, 30_000);
+}
+
+function gateRunsAcrossWorktreesPart7() {
+  it("commits without the scratch its gates left, embedded repos included", async () => {
+    const { repo, goal } = setupFlowRepo({
+      gates: [
+        {
+          id: "probe",
+          command:
+            'printf out > "$GATE_SCRATCH/out.txt" && git init -q "$GATE_SCRATCH/embedded"',
+          env: { GATE_SCRATCH: ".cache/gate" },
+        },
+        {
+          id: "other",
+          command: 'printf x > "$OTHER/y.txt"',
+          env: { OTHER: ".cache/other", DUP: ".cache/gate" },
+        },
+      ],
+    });
+    try {
+      const runtime = await makeRuntime(repo, goal, {
+        fake: new FakeHarness({ id: "fake" }),
+      });
+      const tree = repo.createWorktree("gate-scratch-commit");
+      fs.writeFileSync(path.join(tree, "work.txt"), "work");
+
+      const checks = await runGates(runtime, tree);
+      expect(checks.map((check) => check.ok)).toEqual([true, true]);
+      expect(fs.existsSync(path.join(tree, ".cache/gate/out.txt"))).toBe(true);
+
+      const { sha } = await commitTaskRepos(
+        runtime,
+        "gate-scratch-commit",
+        tree,
+        "factory: work",
+      );
+      expect(sha).not.toBeNull();
+
+      const committed = repo.git(["show", "--name-only", "--format=", sha!], {
+        cwd: tree,
+      }).stdout;
+      expect(committed).toContain("work.txt");
+      expect(committed).not.toContain(".cache");
+
+      const status = repo.git(["status", "--porcelain"], { cwd: tree }).stdout;
+      expect(status).toContain(".cache/");
+    } finally {
+      cleanupFlowRepo(repo);
     }
   }, 30_000);
 }

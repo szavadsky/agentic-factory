@@ -33,7 +33,7 @@ export function readSkips(goalDir: string): CicdSkipEntry[] {
   }
 }
 
-/** A store write declares the path, so a running turn's containment check ignores it. */
+/** Writes the updated skip entries to the goal's skip list file. */
 async function writeSkips(
   store: ArtifactStore,
   entries: readonly CicdSkipEntry[],

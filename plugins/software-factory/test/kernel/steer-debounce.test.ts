@@ -160,8 +160,7 @@ describe("steers dropped inside one debounce", () => {
       for (const text of steers) expect(batchPm[0]!.prompt).toContain(text);
       const merged = (await flowTasks(runtime)).tasks;
       for (const slug of slugs) {
-        // A containment false positive can park any settled task.
-        expect(["merged", "parked"]).toContain(merged[slug]!.status);
+        expect(merged[slug]!.status).toBe("merged");
       }
     } finally {
       cleanupFlowRepo(repo);

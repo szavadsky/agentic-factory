@@ -1,11 +1,13 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { isAncestor } from "../core/git/commit.js";
+import { isAncestor, stageAllArgs } from "../core/git/commit.js";
 import { git } from "../core/git/exec.js";
 import { hasConflictMarkers, unmergedFiles } from "../core/git/merge.js";
 import { porcelainStatus } from "../core/git/status.js";
+import { errorMessage } from "../core/text.js";
 import { formatBaseGates, recordedBaseGates } from "./baseline.js";
+import { makeCause } from "./cause.js";
 import { gateCommandsText } from "./infra.js";
 import type {
   ConflictSnapshot,
@@ -14,6 +16,7 @@ import type {
 import { repoWorktreesText } from "./prompt-worktrees.js";
 import type { PromptLibrary } from "./prompts.js";
 import { commitTaskRepos } from "./flow-commit.js";
+import { gateScratchDirs } from "./gate-command.js";
 import { scriptMeta } from "./record.js";
 import type {
   GoalPaths,
@@ -116,24 +119,39 @@ export async function settleMergeTurn(
   message: string,
 ): Promise<RecordEnd> {
   // A sibling still carrying markers must not be swept into the shared commit.
-  for (const { path: worktree } of await taskRepoWorktrees(
-    runtime,
-    meta.slug,
-    cwd,
-  )) {
-    await git(worktree, ["add", "-A"]);
-    if ((await hasConflictMarkers(worktree)).length > 0) return {};
+  // A thrown add or commit ends a failed commit record instead of escaping.
+  let committed: string | null;
+  let edits: Awaited<ReturnType<typeof commitTaskRepos>>["edits"];
+  let turn: Awaited<ReturnType<typeof runtime.store.startRecord>> | undefined;
+  try {
+    const args = stageAllArgs(gateScratchDirs(runtime.configs.repo.gates));
+    for (const { path: worktree } of await taskRepoWorktrees(
+      runtime,
+      meta.slug,
+      cwd,
+    )) {
+      await git(worktree, args);
+      if ((await hasConflictMarkers(worktree)).length > 0) return {};
+    }
+    turn = await runtime.store.startRecord(
+      scriptMeta(meta.iteration, "commit", meta),
+    );
+    ({ sha: committed, edits } = await commitTaskRepos(
+      runtime,
+      meta.slug,
+      cwd,
+      message,
+    ));
+  } catch (err) {
+    const cause = makeCause("failed", errorMessage(err));
+    const record =
+      turn ??
+      (await runtime.store.startRecord(
+        scriptMeta(meta.iteration, "commit", meta),
+      ));
+    return await record.finish({ ok: false, cause });
   }
-  const turn = await runtime.store.startRecord(
-    scriptMeta(meta.iteration, "commit", meta),
-  );
   const started = Date.parse(turn.meta.startedAt);
-  const { sha: committed, edits } = await commitTaskRepos(
-    runtime,
-    meta.slug,
-    cwd,
-    message,
-  );
   const head = await headSha(cwd);
   const tree = await taskTreeTuple(runtime, meta.slug, cwd);
   const wallMs = Number.isFinite(started)
