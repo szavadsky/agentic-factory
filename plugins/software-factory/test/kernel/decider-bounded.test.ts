@@ -2,13 +2,10 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import {
-  FakeHarness,
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
-import { derive } from "../../src/kernel/derive.js";
 import { reduceTask } from "../../src/kernel/derive-task.js";
-import { runDispatch } from "../../src/kernel/dispatch.js";
 import {
   DECIDE_STEP,
   isLastDecideCall,
@@ -18,17 +15,10 @@ import type {
   FlowStep,
   StepRecord,
 } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { redMergeGate } from "./derive-builders.js";
 import { causeText, rec, script, task } from "./helpers.js";
-import {
-  cleanupFlowRepo,
-  makeRuntime,
-  scriptStallLeave,
-  setupFlowRepo,
-  whenTurn,
-  writeTask,
-} from "./s2-helpers.js";
+import { scriptStallLeave, whenTurn } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
 const IMPLEMENT: FlowStep = {
@@ -194,124 +184,119 @@ describe("decider bound", () => {
   });
 
   it("renders the last call and records its concerns when dispatch reaches the bound", async () => {
-    const { repo } = setupFlowRepo({
-      gates: [{ id: "unit", command: "exit 1" }],
-      process: {
-        flows: {
-          "implement-review": {
-            steps: [
-              { id: "implement", prompt: "implementer", alias: "implementer" },
-              { id: "checks", changeRequests: 0 },
-              { id: "resolve", prompt: "steward", alias: "steward" },
-            ],
-            decide: { changeRequests: 1 },
+    const debtText = "the unit gate stays red on this branch";
+    await runDispatchScenario({
+      repo: {
+        gates: [{ id: "unit", command: "exit 1" }],
+        process: {
+          flows: {
+            "implement-review": {
+              steps: [
+                {
+                  id: "implement",
+                  prompt: "implementer",
+                  alias: "implementer",
+                },
+                { id: "checks", changeRequests: 0 },
+                { id: "resolve", prompt: "steward", alias: "steward" },
+              ],
+              decide: { changeRequests: 1 },
+            },
           },
         },
       },
-    });
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      let implemented = 0;
-      harness.script(
-        (req, ctx) => {
-          implemented += 1;
-          fs.writeFileSync(
-            path.join(req.cwd!, `file-${implemented}.txt`),
-            `v${implemented}\n`,
-            "utf8",
-          );
-          ctx.writeOutcome(
-            outcome({
-              summary: `implemented v${implemented}`,
-              changeSummary: `implemented v${implemented}`,
-            }),
-          );
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ step: "implement" }), fallback: true },
-      );
-      const debtText = "the unit gate stays red on this branch";
-      harness.script(
-        (req, ctx) => {
-          if (req.prompt.includes("This is the decide turn's last call.")) {
+      tasks: [task("task")],
+      script: (harness) => {
+        let implemented = 0;
+        harness.script(
+          (req, ctx) => {
+            implemented += 1;
+            fs.writeFileSync(
+              path.join(req.cwd!, `file-${implemented}.txt`),
+              `v${implemented}\n`,
+              "utf8",
+            );
             ctx.writeOutcome(
               outcome({
-                summary: "ship the red gate as accepted debt",
-                verdict: "approve",
-                concerns: [
-                  { kind: "risk", calibration: "architect", text: debtText },
-                ],
+                summary: `implemented v${implemented}`,
+                changeSummary: `implemented v${implemented}`,
               }),
             );
-          } else {
-            ctx.writeOutcome(
-              outcome({
-                summary: "1. make the gate green",
-                verdict: "changes",
-              }),
-            );
-          }
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ step: DECIDE_STEP }), fallback: true },
-      );
-      harness.script(
-        (req, ctx) => {
-          ctx.writeOutcome(outcome({ summary: "steward found no repair" }));
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ step: "steward" }), fallback: true },
-      );
-      scriptStallLeave(harness, ["task"]);
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: "implement" }), fallback: true },
+        );
+        harness.script(
+          (req, ctx) => {
+            if (req.prompt.includes("This is the decide turn's last call.")) {
+              ctx.writeOutcome(
+                outcome({
+                  summary: "ship the red gate as accepted debt",
+                  verdict: "approve",
+                  concerns: [
+                    { kind: "risk", calibration: "architect", text: debtText },
+                  ],
+                }),
+              );
+            } else {
+              ctx.writeOutcome(
+                outcome({
+                  summary: "1. make the gate green",
+                  verdict: "changes",
+                }),
+              );
+            }
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: DECIDE_STEP }), fallback: true },
+        );
+        harness.script(
+          (req, ctx) => {
+            ctx.writeOutcome(outcome({ summary: "steward found no repair" }));
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: "steward" }), fallback: true },
+        );
+        scriptStallLeave(harness, ["task"]);
+      },
+      assert: ({ records, state, harness }) => {
+        const decideCalls = harness.calls.filter(
+          (call) => fakeTurnIdentity(call).step === DECIDE_STEP,
+        );
+        expect(decideCalls).toHaveLength(2);
+        expect(decideCalls[0]!.prompt).not.toContain(
+          "This is the decide turn's last call.",
+        );
+        expect(decideCalls[1]!.prompt).toContain(
+          "This is the decide turn's last call.",
+        );
 
-      const runtime = await makeRuntime(repo, "demo", { fake: harness });
-      await writeTask(runtime, task("task"));
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
+        expect(state.tasks.task!.status).toBe("parked");
+        expect(state.tasks.task!.cause?.kind).toBe("gates");
+        expect(causeText(state.tasks.task!.cause)).toContain(
+          "the decider spent its 2 calls",
+        );
 
-      const decideCalls = harness.calls.filter(
-        (call) => fakeTurnIdentity(call).step === DECIDE_STEP,
-      );
-      expect(decideCalls).toHaveLength(2);
-      expect(decideCalls[0]!.prompt).not.toContain(
-        "This is the decide turn's last call.",
-      );
-      expect(decideCalls[1]!.prompt).toContain(
-        "This is the decide turn's last call.",
-      );
-
-      const state = derive(
-        await runtime.store.listTasks(),
-        await runtime.store.listRecords(),
-        runtime.configs.process.flows,
-      );
-      expect(state.tasks.task!.status).toBe("parked");
-      expect(state.tasks.task!.cause?.kind).toBe("gates");
-      expect(causeText(state.tasks.task!.cause)).toContain(
-        "the decider spent its 2 calls",
-      );
-
-      const records = await runtime.store.listRecords();
-      const decides = records.filter(
-        (record) => record.slug === "task" && record.step === DECIDE_STEP,
-      );
-      expect(decides).toHaveLength(2);
-      expect(decides[1]!.outcome?.verdict).toBe("approve");
-      expect(
-        (decides[1]!.outcome?.concerns ?? []).some(
-          (concern) => concern.text === debtText,
-        ),
-      ).toBe(true);
-      const debt = records.find(
-        (record) =>
-          record.slug === "task" &&
-          record.step === "debt" &&
-          (record.outcome?.concerns ?? []).some(
+        const decides = records.filter(
+          (record) => record.slug === "task" && record.step === DECIDE_STEP,
+        );
+        expect(decides).toHaveLength(2);
+        expect(decides[1]!.outcome?.verdict).toBe("approve");
+        expect(
+          (decides[1]!.outcome?.concerns ?? []).some(
             (concern) => concern.text === debtText,
           ),
-      );
-      expect(debt).toBeDefined();
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+        ).toBe(true);
+        const debt = records.find(
+          (record) =>
+            record.slug === "task" &&
+            record.step === "debt" &&
+            (record.outcome?.concerns ?? []).some(
+              (concern) => concern.text === debtText,
+            ),
+        );
+        expect(debt).toBeDefined();
+      },
+    });
   }, 60_000);
 });
