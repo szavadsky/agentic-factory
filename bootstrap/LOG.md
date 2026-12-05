@@ -1392,3 +1392,17 @@ Landing: factory/bugreport2 (f16a9d4c) into factory-v3 clean. Gates GREEN: 3754 
 Run: pin f50653949917, self-parallel.yaml. 17m. Done-check only (4 agent turns: opus architect + go-deepseek/free). Architect verified: 11 tasks merged across i1-i5, ignored-scratch-staging continued as scratch-staging-sites, merge-path-scratch-regression cancelled, base gates green. 0 pending / 0 parks / 0 debt. Goal total: i1 7 + i2 1 + i5 3 = 11 merges; 2 DIY rung-1 repairs (crash, staging) both superseded by architect's tested fixes.
 
 Landing: DONE journal only (no code delta since i5). Bootstrap route (feature branch → local main → upstream main). Next: debloat FRESH (records removed), then denovo-delta FRESH.
+
+## 2026-12-05 — debloat fresh i1: exit 3 (iteration-limit), 0 merges, 6 surveys finished, 1 park
+
+Run: pin 09ea91f03680, self-parallel.yaml. 58m. Survey phase: 6 spikes finished (lib-kernel-dirs, prompts, lib-kernel-flat, lib-edge, tests, dupes-2), 1 park (survey-dupes, invalid outcome, re-dispatched and finished as dupes-2). 0/1/1. No code delta — journal only, no gates needed (tree unchanged). Legs (14 agent turns): go-muse 7, opus 3, ember 2, qwen/go-deepseek 1.
+
+Landing: journal → bootstrap route. Next: debloat fresh i2 (M2 adoption phase).
+
+## 2026-12-05 — debloat fresh i2: exit 1 (infra: Claude session limit), 0 merges
+
+Run: pin 963fd6eca293, self-parallel.yaml. 12m. Killed by session-limit error (-32603, resets 8:20am Toronto) before dispatch. 0/1/1 carried. No code delta — journal only. Relaunch i3 on same pin.
+
+## 2026-12-05 — debloat fresh i3: exit 1 (infra: Claude session limit again), 0 merges
+
+Run: pin 041c4a12ebe1, self-parallel.yaml. 19m. Same -32603 session-limit kill (resets 8:20am Toronto / 13:20Z). 0/1/2 carried. No code delta — journal only. Waiting for quota reset before i4 relaunch.
