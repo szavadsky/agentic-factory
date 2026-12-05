@@ -186,6 +186,23 @@ describe("run-tests-cached", () => {
     expect(fs.existsSync(slotDir)).toBe(false);
   });
 
+  it("misses after an edit to a test helper no suite imports", () => {
+    const cache = makeTmp("turbo-cache-");
+    const pkg = miniPackage();
+    const helper = path.join(pkg, "test", "helpers", "unimported.ts");
+    fs.mkdirSync(path.dirname(helper), { recursive: true });
+    fs.writeFileSync(helper, "export const helper = 1;\n");
+    const junit = path.join(makeTmp("junit-"), "junit.xml");
+
+    expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
+    expect(cached(pkg, "fast", cache, junit).output).toMatch(HIT);
+
+    fs.writeFileSync(helper, "export const helper = 2;\n");
+    const edited = cached(pkg, "fast", cache, junit);
+    expect(edited.code).toBe(0);
+    expect(edited.output).toMatch(MISS);
+  });
+
   it("fails a suite whose JUnit report covers fewer files than its manifest", () => {
     // An empty test file still counts as a suite manifest entry, but bun
     // writes no testsuite for it, so the report names one of the two files.
