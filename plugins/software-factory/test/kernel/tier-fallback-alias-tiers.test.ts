@@ -18,6 +18,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 import { tierRuntime } from "./tier-fallback-helpers.js";
 
@@ -169,29 +170,26 @@ function registerAliasFallbackTiersPart9(): void {
 
 function registerAliasFallbackTiersPart10(): void {
   it("defers a task whose alias has no live tier and names the cause", async () => {
-    const { repo, goal } = setupFlowRepo();
-    try {
-      const fake = new FakeHarness({ id: "fake" });
-      const runtime = await makeRuntime(repo, goal, { fake });
-      const resetAt = Date.now() + 60 * 60_000;
-      runtime.exhaustedPools.set("fake+fake-impl", { resetAt });
-      await writeTask(runtime, task("alpha", { scope: ["alpha-area"] }));
-
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-
-      expect(result.reason).toBe("infra");
-      expect(result.taskTurnsStarted).toBe(0);
-      expect(causeText(result.cause)).toContain("alpha:");
-      expect(causeText(result.cause)).toContain(
-        'alias "implementer" has no live tier',
-      );
-      expect(causeText(result.cause)).toContain(
-        `fake+fake-impl resets at ${new Date(resetAt).toISOString()}`,
-      );
-      expect(fake.calls).toHaveLength(0);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    const resetAt = Date.now() + 60 * 60_000;
+    await runDispatchScenario({
+      tasks: [task("alpha", { scope: ["alpha-area"] })],
+      script: () => {},
+      prime: (runtime) => {
+        runtime.exhaustedPools.set("fake+fake-impl", { resetAt });
+      },
+      assert: ({ dispatch, harness }) => {
+        expect(dispatch.reason).toBe("infra");
+        expect(dispatch.taskTurnsStarted).toBe(0);
+        expect(causeText(dispatch.cause)).toContain("alpha:");
+        expect(causeText(dispatch.cause)).toContain(
+          'alias "implementer" has no live tier',
+        );
+        expect(causeText(dispatch.cause)).toContain(
+          `fake+fake-impl resets at ${new Date(resetAt).toISOString()}`,
+        );
+        expect(harness.calls).toHaveLength(0);
+      },
+    });
   });
 }
 

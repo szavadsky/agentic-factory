@@ -30,6 +30,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
 const stewardAliases = {
@@ -246,34 +247,25 @@ function registerRedAfterMerge(): void {
 
 function registerGreenWave(): void {
   it("records no steward turn when the wave merges green and conflict-free", async () => {
-    const { repo, goal } = setupFlowRepo({
-      aliases: stewardAliases,
-      gates: [GATE],
+    await runDispatchScenario({
+      repo: { aliases: stewardAliases, gates: [GATE] },
+      tasks: [task("alpha", { scope: ["feature.txt"] })],
+      script: (harness, { repo }) => {
+        seedGateFile(repo);
+        scriptGreenWave(harness);
+      },
+      assert: ({ dispatch, records, state }) => {
+        expect(dispatch.reason).toBe("boundary");
+        expect(state.tasks.alpha!.status).toBe("merged");
+        expect(
+          records.some((r) => r.step === "steward" && r.actor === "agent"),
+        ).toBe(false);
+        // Nothing parked on a gate: the head is never gated for the steward.
+        expect(records.some((r) => r.step === "goal-head")).toBe(false);
+        const skip = records.find((r) => r.step === "steward");
+        expect(skip?.cause).toEqual(cause("skipped: no conflicts"));
+      },
     });
-    seedGateFile(repo);
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      scriptGreenWave(harness);
-
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("alpha", { scope: ["feature.txt"] }));
-
-      expect(
-        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
-      ).toBe("boundary");
-
-      const records = await runtime.store.listRecords();
-      expect((await stateOf(runtime)).tasks.alpha!.status).toBe("merged");
-      expect(
-        records.some((r) => r.step === "steward" && r.actor === "agent"),
-      ).toBe(false);
-      // Nothing parked on a gate: the head is never gated for the steward.
-      expect(records.some((r) => r.step === "goal-head")).toBe(false);
-      const skip = records.find((r) => r.step === "steward");
-      expect(skip?.cause).toEqual(cause("skipped: no conflicts"));
-    } finally {
-      cleanupFlowRepo(repo);
-    }
   }, 60_000);
 }
 
