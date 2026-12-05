@@ -22,6 +22,7 @@ import { compactSpend, pricedRecord } from "./pricing.js";
 import type { PriceTable } from "./pricing.js";
 import type { StatusAccountingInput } from "./status-accounting-types.js";
 import type { StatusAccount, StatusCost, StatusWork } from "./status-types.js";
+import { logger } from "../core/logger.js";
 import type { StepRecord } from "./types.js";
 
 /** The sums one goal's agent turns and gate runs accumulate into. */
@@ -158,7 +159,25 @@ export class StatusAccounting {
    */
   fold(records: readonly StepRecord[]): number {
     let folded = 0;
+    // One contribution per seq per pass: a duplicate seq (two record dirs
+    // sharing a seq after a header leak) folds one and skips the rest
+    // instead of ping-ponging fold<->rebuild until the stack blows. An
+    // unsealed record upgrades to its sealed twin: the end landing later in
+    // the same pass still counts.
+    const pass = new Map<number, boolean>();
     for (const rec of records) {
+      const passSealed = pass.get(rec.seq);
+      if (passSealed !== undefined) {
+        if (passSealed || rec.endedAt === undefined) {
+          logger.warn(
+            `[factory] status fold: duplicate seq ${rec.seq} (${rec.step}); folding one only`,
+          );
+          continue;
+        }
+        pass.set(rec.seq, true);
+      } else {
+        pass.set(rec.seq, rec.endedAt !== undefined);
+      }
       const known = this.seen.get(rec.seq);
       if (known !== undefined) {
         // A sealed record was rewritten: its old contribution is gone.
@@ -221,7 +240,30 @@ export class StatusAccounting {
     this.baselines.length = 0;
     this.directTestRuns = 0;
     this.directGate = false;
-    return this.fold(records);
+    // Inline single pass, never a recursive fold call: rebuild always
+    // converges, even when two record objects share one seq.
+    let folded = 0;
+    const pass = new Map<number, boolean>();
+    for (const rec of records) {
+      const passSealed = pass.get(rec.seq);
+      if (passSealed !== undefined) {
+        if (passSealed || rec.endedAt === undefined) {
+          logger.warn(
+            `[factory] status fold: duplicate seq ${rec.seq} (${rec.step}); folding one only`,
+          );
+          continue;
+        }
+        pass.set(rec.seq, true);
+      } else {
+        pass.set(rec.seq, rec.endedAt !== undefined);
+      }
+      this.apply(rec);
+      if (rec.endedAt !== undefined) {
+        this.seen.set(rec.seq, rec);
+        folded += 1;
+      }
+    }
+    return folded;
   }
 
   private apply(rec: StepRecord): void {
