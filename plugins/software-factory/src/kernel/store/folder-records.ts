@@ -18,6 +18,7 @@ import type {
 } from "../types.js";
 import { migrateStallRoutes } from "../types/outcome.js";
 import { FolderStoreCore } from "./folder-core.js";
+import { readRecordEnd, stripRecordIdentity } from "./record-identity.js";
 
 const RECORD_DIR = /^(\d{5})-/;
 
@@ -290,7 +291,7 @@ async function readRecordDir(
   const delivered = await readOptionalYaml(
     outcomeFileIn(dir, started as unknown as StepRecord),
   );
-  const ended = (end ?? {}) as RecordEnd & { endedAt?: string };
+  const ended = readRecordEnd(dir, end);
   const record: StepRecord = {
     ...(started as unknown as StepRecord),
     ...ended,
@@ -388,8 +389,9 @@ export class FolderRecordStore extends FolderStoreCore {
 
   private async closeRecord(name: string, end: RecordEnd): Promise<void> {
     const dir = path.join(this.recordsDir, name);
+    const { cleaned } = stripRecordIdentity(end);
     await writeYamlAtomic(path.join(dir, "end.yaml"), {
-      ...end,
+      ...cleaned,
       endedAt: new Date().toISOString(),
     });
     await sealRecord(dir, await declaredOutcomeFile(dir));
@@ -435,11 +437,12 @@ export class FolderRecordStore extends FolderStoreCore {
     const finish = async (end: RecordEnd): Promise<StepRecord> => {
       // A kernel-owned rewrite reopens a sealed record and seals it again.
       await unsealRecord(dir, outcomePath);
+      const { cleaned } = stripRecordIdentity(end);
       // Per-test runtime maps are kept only for steps that run tests.
       const settledEnd =
-        keepsTestRuntimes(started.step) || !end.checks
-          ? end
-          : { ...end, checks: withoutTestRuntimes(end.checks) };
+        keepsTestRuntimes(started.step) || !cleaned.checks
+          ? cleaned
+          : { ...cleaned, checks: withoutTestRuntimes(cleaned.checks) };
       try {
         if (settledEnd.outcome)
           await writeYamlAtomic(outcomePath, settledEnd.outcome);

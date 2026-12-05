@@ -149,7 +149,11 @@ export async function settleMergeTurn(
       (await runtime.store.startRecord(
         scriptMeta(meta.iteration, "commit", meta),
       ));
-    return await record.finish({ ok: false, cause });
+    // Finish the commit record, but return a bare end: the finished
+    // StepRecord's header (seq/step/actor) must never leak into the
+    // settling turn's own end file through the settle spread.
+    await record.finish({ ok: false, cause });
+    return { ok: false, cause };
   }
   const started = Date.parse(turn.meta.startedAt);
   const head = await headSha(cwd);

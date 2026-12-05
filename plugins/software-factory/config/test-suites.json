@@ -217,6 +217,7 @@
         "test/kernel/qa-catch-sampling.test.ts",
         "test/kernel/qa-slow-overlay-launch.test.ts",
         "test/kernel/quota-pool-retry.test.ts",
+        "test/kernel/record-end-identity.test.ts",
         "test/kernel/records-split.test.ts",
         "test/kernel/recovery.test.ts",
         "test/kernel/register-task-epic-repair.test.ts",
