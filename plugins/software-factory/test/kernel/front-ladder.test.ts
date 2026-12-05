@@ -25,7 +25,7 @@ import {
   writeClass,
   writePack,
 } from "./front-ladder-helpers.js";
-import { scriptStallLeave } from "./s2-helpers.js";
+import { goalCheckout, scriptStallLeave } from "./s2-helpers.js";
 import { workCalls } from "./fake-defaults.js";
 import { causeText } from "./helpers.js";
 
@@ -361,9 +361,10 @@ function registerFrontLadderPart9(): void {
 }
 
 function registerFrontLadderPart10(): void {
-  it("parks a trivial turn that writes the goal checkout as a containment incident", async () => {
+  it("records an outside-change incident and parks no-progress when a trivial turn writes only the goal checkout", async () => {
     const goal = makeGoal({ classYaml: null });
     try {
+      const checkout = goalCheckout(goal.repo, "demo");
       const harness = new FakeHarness({ id: "fake" });
       harness.script(trivialFront(goal, "tiny"));
       harness.script((req, ctx) => {
@@ -379,16 +380,33 @@ function registerFrontLadderPart10(): void {
         );
         return fakeTurnResult(req);
       });
+      harness.script((req, ctx) => {
+        ctx.writeOutcome(
+          outcome({
+            summary: "approved",
+            verdict: "approve",
+            changeSummary: "add oops.txt",
+          }),
+        );
+        return fakeTurnResult(req);
+      });
       scriptStallLeave(harness, ["tiny"]);
 
       await expectLaunch(2, goal.repo, harness, 3);
 
       const records = await recordsOf(goal);
+      const incidents = records.filter(
+        (r) => r.slug === "tiny" && r.step === "containment",
+      );
+      expect(incidents).toHaveLength(1);
+      expect(incidents[0]?.cause?.kind).toBe("outside-change");
+      expect(incidents[0]?.cause?.detail).toContain(checkout);
+      expect(incidents[0]?.cause?.detail).toContain("oops.txt");
       const parks = records.filter(
         (r) => r.slug === "tiny" && r.step === "park",
       );
       expect(parks).toHaveLength(1);
-      expect(causeText(parks[0]?.cause)).toContain("containment:");
+      expect(causeText(parks[0]?.cause)).toContain("no-progress:");
       expect(
         records.some(
           (r) => r.slug === "tiny" && r.step === "merge" && r.ok === true,

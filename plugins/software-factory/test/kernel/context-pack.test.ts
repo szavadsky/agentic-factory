@@ -56,7 +56,14 @@ function rendersIdenticalBytesIdenticalPart2(
     state: derive(tasks, records),
     steers: [],
     setup: [],
-    gates: [{ id: "test", command: "bun test" }],
+    gates: [
+      {
+        id: "test",
+        command: "bun test",
+        source: "configured" as const,
+        tier: "fast" as const,
+      },
+    ],
     baseGates: {
       commit: "feedfacecafebeef",
       ok: false,
@@ -152,7 +159,14 @@ function bulkPointerMailFragment() {
       },
     ],
     setup: ["bun install"],
-    gates: [{ id: "test", command: "bun test" }],
+    gates: [
+      {
+        id: "test",
+        command: "bun test",
+        source: "configured" as const,
+        tier: "fast" as const,
+      },
+    ],
     forwarded: [
       {
         id: "c-bulk003",
@@ -256,7 +270,14 @@ function contextDataSteersFragment() {
       { steer: "s2", slugs: ["bulk-050"], goal: false },
     ],
     setup: ["bun install"],
-    gates: [{ id: "test", command: "bun test" }],
+    gates: [
+      {
+        id: "test",
+        command: "bun test",
+        source: "configured" as const,
+        tier: "fast" as const,
+      },
+    ],
     forwarded: [],
     debts: [],
   };
@@ -318,7 +339,14 @@ function registerContextPackPart3(): void {
     ]);
     expect(data.infra).toEqual({
       setup: ["bun install"],
-      gates: [{ id: "test", command: "bun test" }],
+      gates: [
+        {
+          id: "test",
+          command: "bun test",
+          source: "configured" as const,
+          tier: "fast" as const,
+        },
+      ],
     });
   });
 }

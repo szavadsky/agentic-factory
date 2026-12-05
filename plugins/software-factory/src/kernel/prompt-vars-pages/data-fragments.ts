@@ -176,6 +176,13 @@ export const FRAGMENT_PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
     variables: {},
   },
   {
+    file: "pack-outside-changes.md",
+    prompt: "pack-outside-changes",
+    intro:
+      "The outside-changes section heading the script renders into the context pack; no turn renders this file directly.",
+    variables: {},
+  },
+  {
     file: "spike-report-gate.md",
     prompt: "spike-report-gate",
     intro:

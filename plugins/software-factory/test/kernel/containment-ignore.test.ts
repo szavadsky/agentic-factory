@@ -55,7 +55,6 @@ function combinedSnapshot(
   return {
     branch: "main",
     at: new Date().toISOString(),
-    artifacts: new Map(),
     integration: "",
     root: { branch: "main", head: "", entries: [] },
     checkout: { branch: "main", head: "", entries: [] },
@@ -332,7 +331,7 @@ describe("containmentSnapshot + containmentViolation with repo.yaml containment"
 
       // Repo worktree still honours .gitignore (not containment.ignore):
       // an untracked file matching repo-level containment.ignore inside the
-      // integration checkout is still reported by git status.
+      // integration checkout is still reported as an outside-change incident.
       writeRel(siblingPaths.goalCheckout, "custom-reports/junit.xml");
       const checkoutBreach = await containmentViolation(
         runtime,
@@ -340,8 +339,16 @@ describe("containmentSnapshot + containmentViolation with repo.yaml containment"
         ensured.branch,
         snapshot,
       );
-      expect(checkoutBreach).toContain("files changed outside the worktree");
-      expect(checkoutBreach).toContain("custom-reports/");
+      expect(checkoutBreach).toBeUndefined();
+      const incidents = (await runtime.store.listRecords()).filter(
+        (r) => r.step === "containment",
+      );
+      expect(incidents).toHaveLength(1);
+      expect(incidents[0]!.cause?.kind).toBe("outside-change");
+      expect(incidents[0]!.cause?.detail).toContain(
+        "files changed outside the worktree",
+      );
+      expect(incidents[0]!.cause?.detail).toContain("custom-reports/");
       fs.rmSync(path.join(siblingPaths.goalCheckout, "custom-reports"), {
         recursive: true,
         force: true,

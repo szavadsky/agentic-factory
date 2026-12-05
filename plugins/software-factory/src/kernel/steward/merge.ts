@@ -8,6 +8,7 @@ import { errorMessage } from "../../core/text.js";
 import type { SessionRef } from "../../harness/types.js";
 import { runAgentTurn } from "../agent.js";
 import { formatCause, makeCause } from "../cause.js";
+import { gateScratchDirs } from "../gate-command.js";
 import { boundaryTarget, compactSession } from "../flow-context.js";
 import { abortMerge, resolveVars, settleMergeTurn } from "../merge-conflict.js";
 import { KERNEL_TURN_STEPS } from "../outcome.js";
@@ -69,6 +70,7 @@ async function commitMerge(
       runtime.repo,
       cwd,
       `factory: ${task.slug} merge integration head`,
+      { exclude: gateScratchDirs(runtime.configs.repo.gates) },
     );
     if (commit) return { ok: true };
     return {

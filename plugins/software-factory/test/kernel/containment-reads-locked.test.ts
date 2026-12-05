@@ -97,12 +97,26 @@ describe("containment reads under a landing's lock section", () => {
     expect(landed).toBe(move.to);
     expect(fs.existsSync(path.join(paths.goalCheckout, "beta.txt"))).toBe(true);
 
-    // A write outside the worktree, on a fresh snapshot, still parks.
+    // A write outside the worktree, on a fresh snapshot, records an incident
+    // without parking, while switching the task worktree branch still parks.
     const fresh = await containmentSnapshot(runtime, ensured.path);
     fs.writeFileSync(path.join(paths.goalCheckout, "stray.txt"), "x\n", "utf8");
     expect(
       await containmentViolation(runtime, ensured.path, ensured.branch, fresh),
-    ).toBeDefined();
+    ).toBeUndefined();
+    const incidents = (await runtime.store.listRecords()).filter(
+      (r) => r.step === "containment",
+    );
+    expect(incidents).toHaveLength(1);
+    expect(incidents[0]!.cause?.kind).toBe("outside-change");
+    expect(incidents[0]!.cause?.detail).toContain(paths.goalCheckout);
+    expect(incidents[0]!.cause?.detail).toContain("stray.txt");
+    fs.rmSync(path.join(paths.goalCheckout, "stray.txt"));
+
+    await git(ensured.path, ["checkout", "-b", "rogue"]);
+    expect(
+      await containmentViolation(runtime, ensured.path, ensured.branch, fresh),
+    ).toContain("not the task branch");
   }, 60_000);
 
   it("does not hold the lock across the settle window of a parked stray write", async () => {
@@ -140,7 +154,13 @@ describe("containment reads under a landing's lock section", () => {
       });
       probes++;
     }
-    expect(await check).toBeDefined();
+    expect(await check).toBeUndefined();
+    const incidents = (await runtime.store.listRecords()).filter(
+      (r) => r.step === "containment",
+    );
+    expect(incidents).toHaveLength(1);
+    expect(incidents[0]!.cause?.kind).toBe("outside-change");
+    expect(incidents[0]!.cause?.detail).toContain("stray.txt");
     expect(probes).toBeGreaterThanOrEqual(5);
     expect(worstWaitMs).toBeLessThan(500);
   }, 60_000);

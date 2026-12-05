@@ -37,6 +37,7 @@ import {
   type ContextPackInput,
   epicContextPackRelPath,
   forwardedConcerns,
+  outsideChanges,
   PACK_SECTIONS,
   recordsForAudience,
   renderContextPack,
@@ -92,7 +93,9 @@ async function epicPackInput(
     ...(await contextCodeMapFields(runtime)),
     steers: [...(opts.steers ?? [])],
     setup: runtime.configs.repo.setup,
-    gates: packGates(runtime.store.goalDir, runtime.configs.repo.gates),
+    gates: packGates(runtime.store.goalDir, runtime.configs.repo.gates, [
+      ...opts.records,
+    ]),
     baseGates: recordedBaseGates([...opts.records]),
     ...(testRuntimes ? { testRuntimes } : {}),
     forwarded: forwardedConcerns([...opts.records], {
@@ -103,6 +106,7 @@ async function epicPackInput(
       recordsForAudience(opts.records, opts.tasks, audience),
       opts.planText,
     ),
+    outsideChanges: outsideChanges([...opts.records]),
     openRecords: [...openForEpic],
     ...(opts.runConfigPath ? { runConfigPath: opts.runConfigPath } : {}),
   };

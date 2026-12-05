@@ -3,7 +3,6 @@
  * failures to a resumable infra turn, returning either a `red` verdict
  * (unstamped so normal gate adjudication runs) or an `infra` verdict stop.
  */
-import { createHash } from "node:crypto";
 import fs from "node:fs";
 import type { CheckResult } from "../core/checks/types.js";
 import type { InfraCause, SessionRef } from "../harness/types.js";
@@ -26,6 +25,7 @@ import { appendGateFlake } from "./record.js";
 import { generalOutcomeSchema } from "./outcome-schemas.js";
 import {
   gateCommandsText,
+  gateTiersText,
   INFRA_FILE,
   InfraError,
   type InfraReport,
@@ -146,6 +146,7 @@ function infraTurnVars(
     ),
     infra_path: infraPath(runtime.store.goalDir),
     incident_evidence: evidence,
+    gate_tiers: gateTiersText(),
     current_infra: readInfraRaw(runtime.store.goalDir),
   };
 }
@@ -160,14 +161,6 @@ async function runContainedInfraTurn(
   return lock
     ? runBoundaryTurn(runtime, meta, turn)
     : runContainedBoundaryTurn(runtime, meta, turn);
-}
-
-/** The bytes the infra turn left, for containment's content-bound excuse. */
-function infraFileHash(goalDir: string): string | null {
-  const file = infraPath(goalDir);
-  return fs.existsSync(file)
-    ? createHash("sha256").update(fs.readFileSync(file)).digest("hex")
-    : null;
 }
 
 async function runInfraIncidentTurn(
@@ -198,23 +191,17 @@ async function runInfraIncidentTurn(
         validate: validateInfraIncident(runtime),
       }),
     );
-  const write = runtime.store.declareGoalWrite(INFRA_FILE);
-  try {
-    let result = await call(session, baseRound);
-    const stop = result.record.stop;
-    const lostResume =
-      session !== undefined &&
-      !result.outcome &&
-      stop?.kind === "infra" &&
-      stop.cause !== "overflow";
-    if (lostResume) {
-      result = await call(undefined, baseRound + 1);
-    }
-    return result;
-  } finally {
-    write.endedAt = new Date().toISOString();
-    write.sha256 = infraFileHash(runtime.store.goalDir);
+  let result = await call(session, baseRound);
+  const stop = result.record.stop;
+  const lostResume =
+    session !== undefined &&
+    !result.outcome &&
+    stop?.kind === "infra" &&
+    stop.cause !== "overflow";
+  if (lostResume) {
+    result = await call(undefined, baseRound + 1);
   }
+  return result;
 }
 
 function turnFailureCause(

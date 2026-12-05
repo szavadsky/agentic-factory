@@ -117,7 +117,6 @@ export type { SpawnRef } from "./record-types.js";
 export type {
   ArtifactRef,
   ArtifactStore,
-  DeclaredWrite,
   IterationStore,
   MailboxQueue,
   MailboxStore,

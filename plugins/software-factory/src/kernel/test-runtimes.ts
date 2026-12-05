@@ -77,7 +77,7 @@ function checkTestRunConditions(
 }
 
 /** Reads one gate command's own recorded wall from the check details, if present. */
-function checkGateWallMs(check: CheckResult): number | undefined {
+export function checkGateWallMs(check: CheckResult): number | undefined {
   const details = check.details;
   if (typeof details !== "object" || details === null) return undefined;
   const raw = (details as Record<string, unknown>)[GATE_WALL_MS_DETAIL];
@@ -154,7 +154,7 @@ export function withoutTestRuntimes(checks: CheckResult[]): CheckResult[] {
 }
 
 /** Whether one record is a gate-producing script run that ended with checks. */
-function hasGateChecks(rec: StepRecord): boolean {
+export function hasGateChecks(rec: StepRecord): boolean {
   return (
     rec.actor === "script" &&
     rec.endedAt !== undefined &&

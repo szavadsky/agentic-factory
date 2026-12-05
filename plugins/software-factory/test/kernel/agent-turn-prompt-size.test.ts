@@ -71,7 +71,9 @@ function packFixture(): string {
     state: derive(tasks, []),
     steers: [],
     setup: [],
-    gates: [{ id: "test", command: "bun test" }],
+    gates: [
+      { id: "test", command: "bun test", source: "configured", tier: "fast" },
+    ],
     forwarded: [],
     debts: [],
     fullSections: PACK_SECTIONS,

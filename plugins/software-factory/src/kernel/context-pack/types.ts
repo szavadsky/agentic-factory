@@ -86,6 +86,14 @@ export interface SpikeFinding {
   finding: string;
 }
 
+/** One unexplained shared-surface move, deduplicated on its verbatim detail. */
+export interface OutsideChange {
+  /** The incident's whole cause.detail text, one stable string per surface. */
+  detail: string;
+  /** Record ids (directory names) that observed this detail, in seq order. */
+  records: string[];
+}
+
 /**
  * One epic's latest iteration summary, the top pack's link to it and the
  * one-line rollup its `## Epic` section carries.
@@ -227,6 +235,8 @@ export interface ContextPackInput {
   forwarded: ForwardedConcern[];
   /** Every open debt-kind concern, the register's whole content. */
   debts: OpenDebt[];
+  /** Deduplicated outside-change incidents, one entry per distinct detail. */
+  outsideChanges?: OutsideChange[];
   /** Absolute path of the run config the launch loaded; absent when not recorded. */
   runConfigPath?: string;
   /** Records with started.yaml but no end.yaml, as paths the architect can drill into. */

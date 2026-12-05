@@ -5,7 +5,6 @@ import { repositoryId } from "../config/paths.js";
 import { git } from "../../core/git/exec.js";
 import { hasStoreCommitTrailer } from "../store-backend.js";
 import { makeCause } from "../cause.js";
-import { stopFilePath } from "../launch-bounds.js";
 import type { KernelRuntime, StepRecord } from "../types.js";
 import type {
   ContainmentOptions,
@@ -15,13 +14,9 @@ import type {
 } from "./types.js";
 import {
   appendContainmentIncident,
-  artifactBreaches,
-  artifactState,
   checkoutWritesAt,
   openCheckoutWrites,
   outsideWorktreesState,
-  steerTurnWroteDuring,
-  summarizePaths,
   worktreeState,
 } from "./containment-state.js";
 import { integrationHead, repoFor } from "./checkout.js";
@@ -37,32 +32,16 @@ import { taskSlugForWorktree, taskWorktreesRoot } from "./names.js";
 
 /**
  * The worktree a turn runs in is the only place it may change (implementer.md).
- * The goal artifacts and the integration checkout are shared surfaces a rogue
- * write can damage; sibling task worktrees belong to other live turns and are
- * not attributed here. The main checkout belongs to the operator and is out of
- * scope. Taken before the turn; the settle proves the rest equal.
+ * The integration checkouts and main checkouts are shared surfaces whose
+ * unexplained changes become `outside-change` incidents instead of parking
+ * unrelated turns. Sibling task worktrees belong to other live turns and are
+ * not attributed here.
  */
-function stopIgnoreSet(runtime: KernelRuntime): Set<string> | undefined {
-  const rel = path
-    .relative(runtime.paths.goalDir, stopFilePath(runtime))
-    .split(path.sep)
-    .join("/");
-  if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel)) {
-    return undefined;
-  }
-  return new Set([rel]);
-}
-
 export async function containmentSnapshot(
   runtime: KernelRuntime,
   taskWorktree: string,
-  opts: ContainmentOptions = {},
 ): Promise<ContainmentSnapshot> {
-  const boundary = opts.mode === "boundary";
   const at = new Date().toISOString();
-  const artifacts = boundary
-    ? new Map<string, string>()
-    : artifactState(runtime.paths.goalDir, stopIgnoreSet(runtime));
   const worktreeRepos = await taskWorktreeRepos(runtime, taskWorktree);
   const worktreePaths = worktreeRepos.map((repo) => repo.path);
   const worktrees: RepoWorktreeState[] = [];
@@ -96,7 +75,6 @@ export async function containmentSnapshot(
   return {
     branch: primaryWorktree.branch,
     at,
-    artifacts,
     integration:
       primaryCheckout?.integration ?? (await integrationHead(runtime)),
     root,
@@ -231,61 +209,32 @@ async function taskBranchBreaches(
   return breaches;
 }
 
-/** Goal artifacts the turn wrote outside its worktree. */
-function changedArtifactBreaches(
-  runtime: KernelRuntime,
-  snapshot: ContainmentSnapshot,
-  records: StepRecord[] | undefined,
-  artifacts: ReadonlyMap<string, string> | undefined,
-): string[] {
-  if (artifacts === undefined || records === undefined) return [];
-  const changed = artifactBreaches(snapshot.artifacts, artifacts, {
-    at: snapshot.at,
-    declared: runtime.store.declaredWrites(),
-    steerActive: steerTurnWroteDuring(
-      records,
-      snapshot.at,
-      new Date().toISOString(),
-    ),
-  });
-  return changed.length === 0
-    ? []
-    : [
-        `goal artifacts changed outside the worktree in ${runtime.paths.goalDir}: ${summarizePaths(changed)}`,
-      ];
-}
-
-/** Operator moves in the repo root are incidents, not turn breaches. */
+/** Shared-surface moves a turn cannot have made: one incident record per surface. */
 async function recordOutsideChanges(
   runtime: KernelRuntime,
   taskWorktree: string,
-  records: StepRecord[] | undefined,
-  snapshot: ContainmentSnapshot,
+  records: readonly StepRecord[],
+  outside: readonly string[],
 ): Promise<void> {
-  // The operator may commit or edit in a main checkout while a turn runs. The
-  // task cannot have made that change and must still merge; record it instead.
-  const outside = await outsideBreaches(
-    await repoRootStates(runtime),
-    snapshot,
-    runtime,
-  );
   if (outside.length === 0) return;
-  await appendContainmentIncident(
-    runtime,
-    taskWorktree,
-    records,
-    makeCause("outside-change", outside.join("; ")),
-    taskSlugForWorktree(runtime, taskWorktree),
-  );
+  const slug = taskSlugForWorktree(runtime, taskWorktree);
+  for (const detail of outside) {
+    await appendContainmentIncident(
+      runtime,
+      taskWorktree,
+      records,
+      makeCause("outside-change", detail),
+      slug,
+    );
+  }
 }
 
 /**
  * The predicates that read a checkout move as the queue's, the store's or the
- * intent turn's. An intent record's commit is the kernel landing the repo file
- * the goal note names, so it explains its own head move like a merge does.
+ * intent turn's. Both `commit` and every `refMoves[].to` on a successful
+ * merge or intent record explain the head move in its repo.
  */
 function moveExplanations(
-  runtime: KernelRuntime,
   records: StepRecord[] | undefined,
   from: string,
   cwd: string,
@@ -294,58 +243,41 @@ function moveExplanations(
   mergeExplains: (commit: string) => boolean;
   explained: MoveExplained;
 } {
-  const mergeExplains = (commit: string): boolean =>
-    records?.some(
-      (r) =>
-        ((r.step === "merge" && r.ok !== false) || r.step === "intent") &&
-        r.commit === commit,
-    ) ?? false;
   // A same-repo store landing can stack on a merge or an intent commit, so
   // both are recorded landings the range walk may pass through.
-  const recordedCommits = new Set(
-    records
-      ?.filter(
-        (r) =>
-          ((r.step === "merge" && r.ok !== false) || r.step === "intent") &&
-          r.commit,
-      )
-      .map((r) => r.commit as string) ?? [],
-  );
+  const recordedCommits = new Set<string>();
+  for (const r of records ?? []) {
+    if (!((r.step === "merge" || r.step === "intent") && r.ok !== false)) {
+      continue;
+    }
+    if (r.commit) recordedCommits.add(r.commit);
+    for (const move of r.refMoves ?? []) {
+      if (move.to) recordedCommits.add(move.to);
+    }
+  }
   return {
-    mergeExplains,
+    mergeExplains: (commit) => recordedCommits.has(commit),
     explained: (commit) =>
       landingExplains(cwd, from, commit, recordedCommits, writes),
   };
 }
 
 /**
- * The goal checkout and artifact breaches a turn's records do not explain.
+ * Integration checkout and ref moves a turn's records do not explain.
  * The shared surfaces are read before the records, so a merge or intent record
  * written as its owner moves the ref is seen and explains that move.
  */
 async function goalSurfaceBreaches(
   runtime: KernelRuntime,
   snapshot: ContainmentSnapshot,
-  boundary: boolean,
 ): Promise<{ breaches: string[]; records: StepRecord[] }> {
   const checkouts = await repoCheckoutStates(runtime);
-  const artifacts = boundary
-    ? undefined
-    : artifactState(runtime.paths.goalDir, stopIgnoreSet(runtime));
   const records = await runtime.store.listRecords();
-  // A boundary turn holds the merge lock, so no merge can move the checkout
-  // while it runs: a move only its own merge or intent record explains is the
-  // turn's. Artifacts stay exempt there because the boundary owns them.
   const writes = {
     before: checkoutWritesAt(records, snapshot.at),
     now: openCheckoutWrites(records, new Date().toISOString()),
   };
-  const breaches = await changedArtifactBreaches(
-    runtime,
-    snapshot,
-    boundary ? undefined : records,
-    artifacts,
-  );
+  const breaches: string[] = [];
   // The merge queue moves each checkout's HEAD and resets it; a move recorded
   // as a merge or the intent turn's commit is the queue's, not the turn's.
   for (const now of checkouts) {
@@ -363,7 +295,6 @@ async function goalSurfaceBreaches(
         : undefined);
     if (!start) continue;
     const { mergeExplains, explained } = moveExplanations(
-      runtime,
       records,
       start.state.head,
       now.path,
@@ -408,14 +339,18 @@ export async function containmentViolation(
   );
 
   const boundary = opts.mode === "boundary";
-  const surface = await goalSurfaceBreaches(runtime, snapshot, boundary);
-  breaches.push(...surface.breaches);
-
-  await recordOutsideChanges(
-    runtime,
-    taskWorktree,
-    boundary ? undefined : surface.records,
+  const surface = await goalSurfaceBreaches(runtime, snapshot);
+  const outside = await outsideBreaches(
+    await repoRootStates(runtime),
     snapshot,
+    runtime,
   );
+  if (boundary) {
+    breaches.push(...surface.breaches);
+  } else {
+    outside.unshift(...surface.breaches);
+  }
+
+  await recordOutsideChanges(runtime, taskWorktree, surface.records, outside);
   return breaches.length > 0 ? breaches.join("; ") : undefined;
 }

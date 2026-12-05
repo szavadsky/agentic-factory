@@ -135,7 +135,7 @@ async function setupIngestedInfra(opts: {
             {
               name: opts.gates[0]!.id,
               command: opts.gates[0]!.command,
-              speed: "fast",
+              tier: "fast",
               status: "green",
             },
           ],

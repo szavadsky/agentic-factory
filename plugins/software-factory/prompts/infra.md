@@ -10,7 +10,7 @@ The configured gates below are authoritative. Copy each name and command exactly
 
 With `none` configured, discover the project's commands from its manifests, CI config, task runner and scripts: the checks a task turn runs every round (format, lint, unit) and the slow suites (integration, end to end). Prefer one command per concern, and one that needs no arguments to reproduce a red.
 
-`speed` says how costly a gate is, never how important: `fast` when a task turn can run it every round, `slow` for a full suite. `command` runs from the root of a task worktree; when a tool needs a flag, environment or subdirectory, wrap the invocation rather than relying on the goal checkout's state.
+`tier` says how costly a gate is, never how important: `fast` when a task turn can run it every round, `slow` for a full suite. `command` runs from the root of a task worktree; when a tool needs a flag, environment or subdirectory, wrap the invocation rather than relying on the goal checkout's state.
 
 ## Status
 
@@ -32,17 +32,17 @@ When `incident evidence` is not `none`, a gate timed out twice or could not star
 gates:
   - name: lint
     command: bun run lint
-    speed: fast
+    tier: fast
     status: green
   - name: e2e
     command: bun test e2e
-    speed: slow
+    tier: slow
     status: red
     flaky: true
     notes: one case hit a timeout, then passed on the same tree
 ```
 
-Every configured gate appears exactly once; `name` is unique, `speed` is `fast | slow`, `status` is `green | yellow | red`. An empty list is honest when the project runs nothing. For an incident turn, include `incident` alongside `gates`.
+Every configured gate appears exactly once; `name` is unique, `tier` is `{{gate_tiers}}`, `status` is `green | yellow | red`. An empty list is honest when the project runs nothing. For an incident turn, include `incident` alongside `gates`.
 
 ## Rules
 

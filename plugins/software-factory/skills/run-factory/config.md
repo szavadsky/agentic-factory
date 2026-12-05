@@ -45,7 +45,8 @@ commitMessageTemplate: 'ABCD {{taskSlug}}: {{taskShortDescription}}\n\n{{shortAg
 ```
 
 - Gate `env` values are worktree-relative directories; the kernel creates them
-  and exports absolute paths, so two worktrees never share one.
+  and exports absolute paths, so two worktrees never share one. Mechanical
+  commits exclude the same directories, so gate scratch never stages.
 - Gate runs in different worktrees run in parallel. A gate waits only for the
   semaphores it names in `semaphores`, and a gate that names none never waits.
 - `format` names the report the command writes (`junit`, `ctrf` or `sarif`);
@@ -96,7 +97,13 @@ commitMessageTemplate: 'ABCD {{taskSlug}}: {{taskShortDescription}}\n\n{{shortAg
   negation (`!`): a pattern without `/` matches any single path segment (and
   prunes matching directories), a pattern with `/` matches the
   combined-parent-relative path, and `*`, `?`, `**` follow `Bun.Glob`. Any
-  stray file or directory matching no pattern still breaches containment.
+  stray file or directory matching no pattern still breaches containment. Task
+  and steward turns park `containment` only on their own surfaces (task branch
+  identity and the combined parent outside repo worktrees); goal artifacts are
+  not snapshotted, and unexplained changes on shared surfaces (integration
+  checkouts/refs and main checkouts) are recorded as `outside-change` incidents
+  instead of parking the turn. Boundary turns keep recording `boundary-write`
+  containment incidents for integration-checkout changes.
 - `codingRules` names a repo-relative Markdown file that replaces the factory
   default `clean-code` partial in the implementer, QA, reviewer, steward and
   adjudicator prompts. Absent renders the default; present replaces rather
@@ -105,7 +112,7 @@ commitMessageTemplate: 'ABCD {{taskSlug}}: {{taskShortDescription}}\n\n{{shortAg
 - Gates run once on the base; a red base is recorded and warned once, not fatal.
 - With no `gates` configured, the goal's `infra.yaml` (written by the shipped
   `infra` ingestion step) supplies the commands the task runs; a configured gate
-  always wins. Each discovered gate names a command, `speed: fast | slow`, the
+  always wins. Each discovered gate names a command, `tier: fast | slow`, the
   observed `status` (`green`, `yellow`, `red`) and optional `flaky`/`notes`;
   discovery fills an empty repo config only, and the observed status is
   advisory — the kernel runs the command and judges the tree — and reaches the
@@ -153,7 +160,8 @@ commitMessageTemplate: 'ABCD {{taskSlug}}: {{taskShortDescription}}\n\n{{shortAg
   worktree per project under `<worktreeRoot>/<goal>-tasks/<slug>/`, mirrored
   to each project's workspace-relative path, and its gates run once in that
   combined parent. Prompts name every project's worktree, and containment
-  refuses a change outside them. Pre-flight checks every project's roots and
+  parks on task branch switches or combined-parent writes outside them while
+  recording unexplained shared-surface moves as `outside-change` incidents. Pre-flight checks every project's roots and
   base branch, and its base gates run once per project against that project's
   `factory/<goal>` branch. A one-project layout keeps the single worktree and
   today's prompt, unchanged. Elements and attributes outside the subset are
@@ -185,6 +193,34 @@ commitMessageTemplate: 'ABCD {{taskSlug}}: {{taskShortDescription}}\n\n{{shortAg
   absent, and commits and pushes every write; a local bare repository needs no
   network. A same-repo root must be inside the repository and a git-repo root
   outside it, so one repository never absorbs the other's history.
+
+### Adding and tiering checks (architect procedure)
+
+Checks change through a plan task that edits `.factory/repo.yaml` `gates[]`;
+there is no CLI to edit gates.
+
+- **Add a check**: append a `gates[]` entry with `id` and `command` (plus
+  `format`, `env`). Set `tier: slow` for a check too long for the fast path
+  (absent is `fast`), and give it a `describe` line naming what it checks. Add
+  `semaphores: [<name>]` for a check that needs a shared resource, declaring
+  the name under `semaphores:`.
+- **Change a tier**: edit `tier` (and `describe` when it becomes slow) on the
+  existing entry; change nothing else in the gate.
+- **This repository**: the gate commands run named suites, so a check moves
+  between tiers by moving its test file between suites in
+  `plugins/software-factory/config/test-suites.json` (the `fast` suite against
+  the slower ones), in the same task.
+- **When it takes effect**: the repo config is read at launch, so a landed
+  change applies from the next launch, not to the running goal.
+- **Promote slow to fast** only when the pack's gate walls show it running well
+  inside the fast budget, stable (not flaky) and catching what fast misses.
+  **Demote fast to slow** when its wall eats the fast budget, it is flaky, or
+  another fast check already covers it. Judge from the walls in the pack, never
+  from a guess; with no walls recorded, leave the tier and plan the
+  measurement first.
+- **At bootstrap** the discovered gates (the `infra.yaml` commands with their
+  `speed`) are persisted into `repo.yaml` `gates[]`, `speed` becoming `tier`,
+  so later launches run configured gates instead of rediscovering them.
 
 ## Process layer — `config/process.yaml` and `.factory/process.yaml`
 

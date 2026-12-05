@@ -7,6 +7,7 @@ import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import { runFront } from "../../src/kernel/front.js";
 import { isInfraCheck, runGates } from "../../src/kernel/gates.js";
 import {
+  attachInfraToPack,
   gateCommandsText,
   INFRA_FILE,
   type InfraReport,
@@ -19,6 +20,7 @@ import {
 import { makeTmp } from "../helpers/tmp.js";
 import {
   biggerFront,
+  INFRA_STEP,
   DISCOVERED,
   emptyState,
   packText,
@@ -35,13 +37,13 @@ import {
 const CONFIGURED_REPORT = `gates:
   - name: unit
     command: test -f another-file.txt
-    speed: fast
+    tier: fast
     status: red
     flaky: true
     notes: failed on a timeout, then passed on the same tree
   - name: lint
     command: test -f lint.txt
-    speed: fast
+    tier: fast
     status: green
 `;
 
@@ -49,7 +51,7 @@ const CONFIGURED_REPORT = `gates:
 const FAKE_SUCCESS = `gates:
   - name: unit
     command: definitely-not-a-command-in-the-path
-    speed: fast
+    tier: fast
     status: green
 `;
 
@@ -60,13 +62,13 @@ describe("infra.yaml schema", () => {
         {
           name: "unit",
           command: "bun test",
-          speed: "fast",
+          tier: "fast",
           status: "green",
         },
         {
           name: "e2e",
           command: "bun test e2e",
-          speed: "slow",
+          tier: "slow",
           status: "red",
           flaky: true,
           notes: "one timeout",
@@ -77,14 +79,14 @@ describe("infra.yaml schema", () => {
     expect(
       infraSchema.safeParse({
         gates: [
-          { name: "unit", command: "bun test", speed: "medium", status: "red" },
+          { name: "unit", command: "bun test", tier: "medium", status: "red" },
         ],
       }).success,
     ).toBe(false);
     expect(
       infraSchema.safeParse({
         gates: [
-          { name: "unit", command: "true", speed: "fast", status: "failed" },
+          { name: "unit", command: "true", tier: "fast", status: "failed" },
         ],
       }).success,
     ).toBe(false);
@@ -93,8 +95,8 @@ describe("infra.yaml schema", () => {
   it("refuses two gates with one name", () => {
     const result = infraSchema.safeParse({
       gates: [
-        { name: "unit", command: "true", speed: "fast", status: "green" },
-        { name: "unit", command: "false", speed: "slow", status: "red" },
+        { name: "unit", command: "true", tier: "fast", status: "green" },
+        { name: "unit", command: "false", tier: "slow", status: "red" },
       ],
     });
     expect(result.success).toBe(false);
@@ -108,7 +110,7 @@ describe("infra.yaml schema", () => {
       expect((await validateFile(file)).findings).toEqual([]);
       fs.writeFileSync(
         file,
-        'gates:\n  - { name: unit, command: "true", speed: fast, status: blue }\n',
+        'gates:\n  - { name: unit, command: "true", tier: fast, status: blue }\n',
         "utf8",
       );
       const findings = (await validateFile(file)).findings;
@@ -259,7 +261,8 @@ describe("infra precedence", () => {
         {
           id: "unit",
           command: "test -f README.md",
-          speed: "fast",
+          source: "configured",
+          tier: "fast",
           status: "red",
           flaky: true,
           notes: "failed on a timeout, then passed on the same tree",
@@ -269,7 +272,8 @@ describe("infra precedence", () => {
         "- unit: test -f README.md — red, fast, flaky",
       );
       const pack = packText(goalDir);
-      expect(pack).toContain("- gate unit: test -f README.md — red");
+      expect(pack).toContain("- gate unit: test -f README.md — red, fast");
+      expect(pack).toContain("  - source: configured, wall: not recorded");
       expect(pack).not.toContain("gate lint");
     } finally {
       cleanupFlowRepo(repo);
@@ -292,7 +296,7 @@ describe("infra delivery", () => {
 
   it("fails the step when the turn's file does not parse", async () => {
     const { repo, result } = await runBiggerFront({
-      infra: "gates:\n  - { name: unit, speed: fast, status: green }\n",
+      infra: "gates:\n  - { name: unit, tier: fast, status: green }\n",
     });
     try {
       expect(result.action).toBe("infra");
@@ -333,6 +337,86 @@ describe("infra delivery", () => {
     try {
       expect(readInfra(goalDir)).toBeUndefined();
       expect(resolveGates(goalDir, [])).toEqual([]);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  });
+});
+
+describe("recorded gate walls in the front pack", () => {
+  it("shows the pre-front baseline wall in the pack the architect reads", async () => {
+    const { repo, goalDir, goal } = setupFlowRepo({
+      process: INFRA_STEP,
+      gates: [
+        { id: "unit", command: "true" },
+        { id: "e2e", command: "true" },
+        { id: "lint", command: "true" },
+      ],
+      classYaml: null,
+    });
+    try {
+      fs.writeFileSync(
+        infraPath(goalDir),
+        `gates:
+  - name: unit
+    command: "true"
+    tier: fast
+    status: green
+  - name: e2e
+    command: "true"
+    tier: slow
+    status: green
+  - name: lint
+    command: "true"
+    tier: fast
+    status: green
+`,
+        "utf8",
+      );
+      const packPath = contextPackRelPath(1);
+      fs.mkdirSync(path.dirname(path.join(goalDir, packPath)), {
+        recursive: true,
+      });
+      fs.writeFileSync(path.join(goalDir, packPath), "", "utf8");
+      const runtime: any = await makeRuntime(repo, goal, {});
+
+      await runtime.store.appendRecord(
+        {
+          iteration: 0,
+          step: "baseline",
+          round: 1,
+          actor: "script",
+          base: repo.git(["rev-parse", "HEAD"]).stdout.trim(),
+        },
+        {
+          ok: true,
+          checks: [
+            {
+              name: "unit",
+              ok: true,
+              summary: "pass",
+              output: "",
+              fingerprint: "fp",
+              details: { gateWallMs: 12340 },
+            },
+            {
+              name: "e2e",
+              ok: true,
+              summary: "pass",
+              output: "",
+              fingerprint: "fp",
+              details: { gateWallMs: 61000 },
+            },
+          ],
+          wallMs: 12340,
+        },
+      );
+
+      await attachInfraToPack(runtime, path.join(goalDir, packPath));
+      const pack = packText(goalDir);
+      expect(pack).toContain("wall: 12.3s");
+      expect(pack).toContain("wall: 61.0s");
+      expect(pack).toContain("wall: not recorded");
     } finally {
       cleanupFlowRepo(repo);
     }
