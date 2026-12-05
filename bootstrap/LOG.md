@@ -1412,3 +1412,13 @@ Run: pin 041c4a12ebe1, self-parallel.yaml. 19m. Same -32603 session-limit kill (
 Run: pin 4314745c4543, self-parallel.yaml. 4.6h. 10 merges: merge-validate-tests, run-conditions-zod, kernel-section-helper, delete-suite-closure, scenario-helper-pilot, test-env-helper, step-schema-base, slow-scenario-fixtures, cached-runner-tests-direct, harness-turn-wrapper (parked gates mid-run on repo-wide lint red, recovered and merged). 0/0/8 debt. 2 surveys finished (self-improve-prompts, m4-wall-measure: 338.4s vs 340s target, fragile). Legs (56 agent turns): go-muse 20, go-deepseek 18, ember 9, sonnet 5, opus 3, qwen 1.
 
 Landing: factory/debloat (2cd54757) into factory-v3 clean. Gates GREEN: 3777 tests 0 fail (775s). Typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: debloat fresh i5.
+
+## 2026-12-05 — debloat fresh i5: exit 3 (iteration-limit), landed 9, 0 pending / 0 parks — GREEN
+
+Run: pin d2db40500a13, self-parallel.yaml (pre-sonnet-3x legs). 2.6h. 9 merges: cached-runner-edit-miss, scenario-rollout-fast, test-env-helper-tail, scenario-rollout-state-rest, scenario-rollout-agent-flow-b, scenario-rollout-agent-flow-a, scenario-rollout-plan-scenarios, scenario-rollout-merge-landing, scenario-rollout-steer (full M3 sweep, 79 files, +7278/-9352). 0/0/0. Legs (41 agent turns): go-deepseek 14, go-muse 11, sonnet 7, ember 4, opus 3, hydrogen/qwen 1.
+
+Landing: factory/debloat (8b7d487f) into factory-v3 clean. Gates GREEN: 3778 tests 0 fail (770s). Typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: debloat fresh i6 (first sonnet-3x launch).
+
+## 2026-12-05 — debloat fresh i5 landing vs owner PR #12: merged, GREEN
+
+Owner PR #12 (prompt debloat -11.6%, ~250 prompt pins removed) landed on main mid-landing (fd4e296d). 14 test files conflicted vs debloat i5's runDispatchScenario conversions. Resolution (subagent AlertTarantula): kept helper structure, applied every PR12 pin removal/replacement (fakeTurnIdentity, bare values, counters; one prime-capture adaptation for taskWorktreePath). Touched files 68/0, typecheck clean. Merged tree GREEN: 3766 tests 0 fail (705s), lint clean. Merge commit 1274bf33. Bootstrap route to main, promote, relaunch i6 (first sonnet-3x).

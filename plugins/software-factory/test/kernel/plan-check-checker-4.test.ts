@@ -7,12 +7,10 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
-import { runDispatch } from "../../src/kernel/dispatch.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import { PLAN_CHECK_ROUTES_STEP, runPlanCheckPm } from "../../src/kernel/pm.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { cause, causeText, task } from "./helpers.js";
 import { missingDepFinding, writeFileTurn } from "./plan-check-helpers.js";
 import {
@@ -23,6 +21,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
 const ALIASES = {
@@ -36,89 +35,6 @@ const ALIASES = {
   "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
   "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
 };
-
-async function fallsBackBoundaryWhenPMRoutesPart1() {
-  const harness = new FakeHarness({ id: "fake" });
-  harness.script(writeFileTurn("alpha.txt", "alpha implemented"));
-  harness.script((req, ctx) => {
-    ctx.writeOutcome(
-      outcome({
-        summary: "alpha approved",
-        verdict: "approve",
-        changeSummary: "add alpha.txt",
-      }),
-    );
-    return fakeTurnResult(req);
-  });
-  harness.script((req, ctx) => {
-    ctx.writeOutcome(
-      outcome({ status: "failed", summary: "runner crashed mid-turn" }),
-    );
-    return fakeTurnResult(req);
-  });
-  harness.script(
-    (req, ctx) => {
-      ctx.writeOutcome(
-        outcome({
-          summary: "beta can continue",
-          planCheck: {
-            verdict: "progress",
-            evidence: [],
-            followUps: [
-              {
-                kind: "replace",
-                slug: "beta",
-                reason: "mechanical park",
-              },
-            ],
-          },
-        }),
-      );
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ step: PLAN_CHECK_STEP }) },
-  );
-  // Both ladder rungs answer without routes; the writes roll back.
-  scriptStallLeave(harness, ["beta"]);
-  harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "no routes" }));
-    return fakeTurnResult(req);
-  });
-
-  return { harness };
-}
-
-async function fallsBackBoundaryWhenPMRoutesPart2(
-  repo: ReturnType<typeof setupFlowRepo>["repo"],
-  goal: string,
-  scope: Awaited<ReturnType<typeof fallsBackBoundaryWhenPMRoutesPart1>>,
-) {
-  const { harness } = scope;
-  harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "still no routes" }));
-    return fakeTurnResult(req);
-  });
-
-  const runtime = await makeRuntime(repo, goal, { fake: harness });
-  await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
-  await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
-  fs.writeFileSync(
-    path.join(runtime.store.goalDir, "plan.md"),
-    "# Plan\n\n- alpha — Alpha.\n- beta — Beta.\n",
-    "utf8",
-  );
-
-  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-  expect(result.reason).toBe("boundary");
-  expect(fs.existsSync(path.join(runtime.store.tasksDir, "beta-2.md"))).toBe(
-    false,
-  );
-  const routes = (await runtime.store.listRecords()).filter(
-    (r) => r.iteration === 1 && r.step === PLAN_CHECK_ROUTES_STEP && r.endedAt,
-  );
-  expect(routes).toHaveLength(1);
-  expect(routes[0]!.ok).toBe(false);
-}
 
 async function keepsCleanPlanCheckTurnRoutesPrePart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
@@ -379,13 +295,83 @@ function registerPlanCheckerPart10(): void {
   }, 60_000);
 
   it("falls back to the boundary when the PM routes nothing", async () => {
-    const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
-    try {
-      const scope1 = await fallsBackBoundaryWhenPMRoutesPart1();
-      await fallsBackBoundaryWhenPMRoutesPart2(repo, goal, scope1);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    await runDispatchScenario({
+      repo: { aliases: ALIASES },
+      tasks: [
+        task("alpha", { scope: ["alpha.txt"] }),
+        task("beta", { scope: ["beta.txt"] }),
+      ],
+      script: (harness) => {
+        harness.script(writeFileTurn("alpha.txt", "alpha implemented"));
+        harness.script((req, ctx) => {
+          ctx.writeOutcome(
+            outcome({
+              summary: "alpha approved",
+              verdict: "approve",
+              changeSummary: "add alpha.txt",
+            }),
+          );
+          return fakeTurnResult(req);
+        });
+        harness.script((req, ctx) => {
+          ctx.writeOutcome(
+            outcome({ status: "failed", summary: "runner crashed mid-turn" }),
+          );
+          return fakeTurnResult(req);
+        });
+        harness.script(
+          (req, ctx) => {
+            ctx.writeOutcome(
+              outcome({
+                summary: "beta can continue",
+                planCheck: {
+                  verdict: "progress",
+                  evidence: [],
+                  followUps: [
+                    {
+                      kind: "replace",
+                      slug: "beta",
+                      reason: "mechanical park",
+                    },
+                  ],
+                },
+              }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+        );
+        // Both ladder rungs answer without routes; the writes roll back.
+        scriptStallLeave(harness, ["beta"]);
+        harness.script((req, ctx) => {
+          ctx.writeOutcome(outcome({ summary: "no routes" }));
+          return fakeTurnResult(req);
+        });
+        harness.script((req, ctx) => {
+          ctx.writeOutcome(outcome({ summary: "still no routes" }));
+          return fakeTurnResult(req);
+        });
+      },
+      prime: (runtime) => {
+        fs.writeFileSync(
+          path.join(runtime.store.goalDir, "plan.md"),
+          "# Plan\n\n- alpha — Alpha.\n- beta — Beta.\n",
+          "utf8",
+        );
+      },
+      assert: ({ dispatch: result, runtime, records }) => {
+        expect(result.reason).toBe("boundary");
+        expect(
+          fs.existsSync(path.join(runtime.store.tasksDir, "beta-2.md")),
+        ).toBe(false);
+        const routes = records.filter(
+          (r) =>
+            r.iteration === 1 && r.step === PLAN_CHECK_ROUTES_STEP && r.endedAt,
+        );
+        expect(routes).toHaveLength(1);
+        expect(routes[0]!.ok).toBe(false);
+      },
+    });
   }, 60_000);
 }
 

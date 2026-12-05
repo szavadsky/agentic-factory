@@ -2,11 +2,9 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { validateFile } from "../../src/cli/commands.js";
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { changeSummaryOf } from "../../src/kernel/change-summary.js";
 import { loadConfigs } from "../../src/kernel/config.js";
-import { derive } from "../../src/kernel/derive.js";
-import { runDispatch } from "../../src/kernel/dispatch.js";
 import { promptVars } from "../../src/kernel/flow-context.js";
 import {
   flowStepOutcomeContract,
@@ -14,17 +12,11 @@ import {
 } from "../../src/kernel/outcome.js";
 import { dryRunPrompts } from "../../src/kernel/prompt-dry-run.js";
 import type { FlowDefinition, StepRecord } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { FIXTURE_PROCESS_DEFAULT } from "../helpers/fixture-process.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { rec, task } from "./helpers.js";
-import {
-  cleanupFlowRepo,
-  makeRuntime,
-  setupFlowRepo,
-  whenTurn,
-  writeTask,
-} from "./s2-helpers.js";
+import { whenTurn } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
 const CUSTOM_FLOW: FlowDefinition = {
@@ -172,145 +164,136 @@ describe("shared step -> changeSummary contract", () => {
   });
 
   it("repairs missing changeSummary on development implement/review and never asks or requires it on spike", async () => {
-    const { repo, goal } = setupFlowRepo();
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      let implCalls = 0;
-      harness.script(
-        (req, ctx) => {
-          implCalls += 1;
-          expect(req.prompt).toContain("changeSummary:");
-          if (implCalls === 1) {
-            fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "v1\n", "utf8");
-            ctx.writeOutcome(outcome({ summary: "alpha implemented" }));
-          } else {
-            ctx.writeOutcome(
-              outcome({
-                summary: "alpha implemented",
-                changeSummary: "add alpha.txt",
-              }),
-            );
-          }
-          return fakeTurnResult(req);
-        },
-        {
-          when: whenTurn({ slug: "alpha", step: "implement" }),
-          fallback: true,
-        },
-      );
-
-      let reviewCalls = 0;
-      harness.script(
-        (req, ctx) => {
-          reviewCalls += 1;
-          expect(req.prompt).toContain("changeSummary:");
-          if (reviewCalls === 1) {
-            ctx.writeOutcome(
-              outcome({ summary: "approved", verdict: "approve" }),
-            );
-          } else {
-            ctx.writeOutcome(
-              outcome({
-                summary: "approved",
-                verdict: "approve",
-                changeSummary: "reviewed alpha.txt addition",
-              }),
-            );
-          }
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ slug: "alpha", step: "review" }), fallback: true },
-      );
-
-      harness.script(
-        (req, ctx) => {
-          expect(req.prompt).not.toContain("changeSummary");
-          const report = path.join(req.cwd!, ".factory/spikes/probe.md");
-          fs.mkdirSync(path.dirname(report), { recursive: true });
-          fs.writeFileSync(report, "# Finding\n\nConfirmed.\n", "utf8");
-          ctx.writeOutcome(outcome({ summary: "spike done" }));
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ slug: "probe", step: "implement" }) },
-      );
-      harness.script(
-        (req, ctx) => {
-          expect(req.prompt).not.toContain("changeSummary");
-          ctx.writeOutcome(
-            outcome({ summary: "spike approved", verdict: "approve" }),
-          );
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ slug: "probe", step: "review" }) },
-      );
-
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
-      await writeTask(
-        runtime,
+    let implCalls = 0;
+    let reviewCalls = 0;
+    await runDispatchScenario({
+      tasks: [
+        task("alpha", { scope: ["alpha.txt"] }),
         task("probe", {
           type: "spike",
           kind: "spike",
           flow: "spike",
           scope: [".factory/spikes/probe.md"],
         }),
-      );
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
+      ],
+      script: (harness) => {
+        harness.script(
+          (req, ctx) => {
+            implCalls += 1;
+            expect(req.prompt).toContain("changeSummary:");
+            if (implCalls === 1) {
+              fs.writeFileSync(
+                path.join(req.cwd!, "alpha.txt"),
+                "v1\n",
+                "utf8",
+              );
+              ctx.writeOutcome(outcome({ summary: "alpha implemented" }));
+            } else {
+              ctx.writeOutcome(
+                outcome({
+                  summary: "alpha implemented",
+                  changeSummary: "add alpha.txt",
+                }),
+              );
+            }
+            return fakeTurnResult(req);
+          },
+          {
+            when: whenTurn({ slug: "alpha", step: "implement" }),
+            fallback: true,
+          },
+        );
+        harness.script(
+          (req, ctx) => {
+            reviewCalls += 1;
+            expect(req.prompt).toContain("changeSummary:");
+            if (reviewCalls === 1) {
+              ctx.writeOutcome(
+                outcome({ summary: "approved", verdict: "approve" }),
+              );
+            } else {
+              ctx.writeOutcome(
+                outcome({
+                  summary: "approved",
+                  verdict: "approve",
+                  changeSummary: "reviewed alpha.txt addition",
+                }),
+              );
+            }
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ slug: "alpha", step: "review" }), fallback: true },
+        );
+        harness.script(
+          (req, ctx) => {
+            expect(req.prompt).not.toContain("changeSummary");
+            const report = path.join(req.cwd!, ".factory/spikes/probe.md");
+            fs.mkdirSync(path.dirname(report), { recursive: true });
+            fs.writeFileSync(report, "# Finding\n\nConfirmed.\n", "utf8");
+            ctx.writeOutcome(outcome({ summary: "spike done" }));
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ slug: "probe", step: "implement" }) },
+        );
+        harness.script(
+          (req, ctx) => {
+            expect(req.prompt).not.toContain("changeSummary");
+            ctx.writeOutcome(
+              outcome({ summary: "spike approved", verdict: "approve" }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ slug: "probe", step: "review" }) },
+        );
+      },
+      assert: ({ records, state, runtime }) => {
+        expect(state.tasks.alpha!.status).toBe("merged");
+        expect(state.tasks.probe!.status).toBe("finished");
+        expect(implCalls).toBe(2);
+        expect(reviewCalls).toBe(2);
 
-      const records = await runtime.store.listRecords();
-      const state = derive(
-        await runtime.store.listTasks(),
-        records,
-        runtime.configs.process.flows,
-      );
-      expect(state.tasks.alpha!.status).toBe("merged");
-      expect(state.tasks.probe!.status).toBe("finished");
-      expect(implCalls).toBe(2);
-      expect(reviewCalls).toBe(2);
+        const implRec = records.find(
+          (r) => r.slug === "alpha" && r.step === "implement",
+        );
+        const revRec = records.find(
+          (r) => r.slug === "alpha" && r.step === "review",
+        );
+        expect(implRec?.asks).toEqual(["outcome"]);
+        expect(revRec?.asks).toEqual(["outcome"]);
+        expect(implRec?.repairFindings?.join("\n")).toContain("changeSummary");
+        expect(revRec?.repairFindings?.join("\n")).toContain("changeSummary");
+        expect(
+          changeSummaryOf(
+            records,
+            "alpha",
+            runtime.configs.process.flows["implement-review"]!,
+          ),
+        ).toBe("reviewed alpha.txt addition");
 
-      const implRec = records.find(
-        (r) => r.slug === "alpha" && r.step === "implement",
-      );
-      const revRec = records.find(
-        (r) => r.slug === "alpha" && r.step === "review",
-      );
-      expect(implRec?.asks).toEqual(["outcome"]);
-      expect(revRec?.asks).toEqual(["outcome"]);
-      expect(implRec?.repairFindings?.join("\n")).toContain("changeSummary");
-      expect(revRec?.repairFindings?.join("\n")).toContain("changeSummary");
-      expect(
-        changeSummaryOf(
+        const devVars = promptVars(
+          runtime,
+          task("alpha"),
+          "/tmp/wt",
           records,
-          "alpha",
+          1,
           runtime.configs.process.flows["implement-review"]!,
-        ),
-      ).toBe("reviewed alpha.txt addition");
-
-      const devVars = promptVars(
-        runtime,
-        task("alpha"),
-        "/tmp/wt",
-        records,
-        1,
-        runtime.configs.process.flows["implement-review"]!,
-        undefined,
-        "implement",
-      );
-      expect(devVars.outcome_schema).toContain("changeSummary:");
-      const spikeVars = promptVars(
-        runtime,
-        task("probe", { kind: "spike", flow: "spike" }),
-        "/tmp/wt",
-        records,
-        1,
-        runtime.configs.process.flows.spike!,
-        undefined,
-        "implement",
-      );
-      expect(spikeVars.outcome_schema).not.toContain("changeSummary");
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+          undefined,
+          "implement",
+        );
+        expect(devVars.outcome_schema).toContain("changeSummary:");
+        const spikeVars = promptVars(
+          runtime,
+          task("probe", { kind: "spike", flow: "spike" }),
+          "/tmp/wt",
+          records,
+          1,
+          runtime.configs.process.flows.spike!,
+          undefined,
+          "implement",
+        );
+        expect(spikeVars.outcome_schema).not.toContain("changeSummary");
+      },
+    });
   }, 60_000);
 
   it("allows failed/blocked/upscope without changeSummary and enforces task-aware CLI validation", async () => {

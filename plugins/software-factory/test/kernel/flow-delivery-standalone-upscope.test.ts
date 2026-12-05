@@ -3,11 +3,9 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { taskWorktreePath } from "../../src/kernel/worktree/names.js";
 import { promptVars } from "../../src/kernel/flow-context.js";
-import type { KernelRuntime } from "../../src/kernel/types.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { causeText, task } from "./helpers.js";
 import {
@@ -17,6 +15,7 @@ import {
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
 function writeClass(goalDir: string, text: string): void {
@@ -27,173 +26,131 @@ function readClass(goalDir: string): unknown {
   return yaml.parse(fs.readFileSync(path.join(goalDir, "class.yaml"), "utf8"));
 }
 
-function registerStandaloneUpscopePart2(): void {
+describe("standalone upscope", () => {
   it("keeps the normal verdict path on review upscope=no", async () => {
-    const { repo, goal, goalDir } = setupFlowRepo();
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      const prompts: string[] = [];
-      harness.script((req, ctx) => {
-        prompts.push(req.prompt);
-        fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-        ctx.writeOutcome(
-          outcome({ summary: "implemented", changeSummary: "add task.txt" }),
-        );
-        return fakeTurnResult(req);
-      });
-      harness.script((req, ctx) => {
-        prompts.push(req.prompt);
-        ctx.writeOutcome(
-          outcome({
-            summary: "looks right",
-            verdict: "approve",
-            changeSummary: "add task.txt",
-            upscope: "no",
-          }),
-        );
-        return fakeTurnResult(req);
-      });
+    const prompts: string[] = [];
+    await runDispatchScenario({
+      tasks: [task("solo", { scope: ["task.txt"] })],
+      script: (harness) => {
+        harness.script((req, ctx) => {
+          prompts.push(req.prompt);
+          fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
+          ctx.writeOutcome(
+            outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+          );
+          return fakeTurnResult(req);
+        });
+        harness.script((req, ctx) => {
+          prompts.push(req.prompt);
+          ctx.writeOutcome(
+            outcome({
+              summary: "looks right",
+              verdict: "approve",
+              changeSummary: "add task.txt",
+              upscope: "no",
+            }),
+          );
+          return fakeTurnResult(req);
+        });
+      },
+      prime: (_runtime, { goalDir }) =>
+        writeClass(goalDir, "class: task\nslug: solo\n"),
+      assert: ({ dispatch, goalDir, state }) => {
+        expect(dispatch.reason).toBe("boundary");
 
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      writeClass(goalDir, "class: task\nslug: solo\n");
-      await writeTask(runtime, task("solo", { scope: ["task.txt"] }));
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-      expect(result.reason).toBe("boundary");
+        const reviewerPrompt = prompts.at(-1) ?? "";
+        expect(reviewerPrompt).toContain("- standalone upscope:");
+        expect(reviewerPrompt).toMatch(/^upscope: no$/m);
 
-      const reviewerPrompt = prompts.at(-1) ?? "";
-      expect(reviewerPrompt).toContain("- standalone upscope:");
-      expect(reviewerPrompt).toMatch(/^upscope: no$/m);
-
-      const state = derive(
-        await runtime.store.listTasks(),
-        await runtime.store.listRecords(),
-        runtime.configs.process.flows,
-      );
-      expect(state.tasks.solo!.status).toBe("merged");
-      expect(readClass(goalDir)).toEqual({ class: "task", slug: "solo" });
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+        expect(state.tasks.solo!.status).toBe("merged");
+        expect(readClass(goalDir)).toEqual({ class: "task", slug: "solo" });
+      },
+    });
   }, 60_000);
-}
 
-/**
- * The escalation is recorded, not honoured for a planned task: its reviewed,
- * green branch still lands at the wave end.
- */
-async function expectPlannedUpscopeLanded(
-  runtime: KernelRuntime,
-  goalDir: string,
-): Promise<void> {
-  const records = await runtime.store.listRecords();
-  const state = derive(
-    await runtime.store.listTasks(),
-    records,
-    runtime.configs.process.flows,
-  );
-  expect(state.tasks.planned?.status).toBe("merged");
-  const parks = records.filter(
-    (r) => r.slug === "planned" && r.step === "park",
-  );
-  expect(parks).toHaveLength(1);
-  expect(causeText(parks[0]?.cause)).toMatch(/^upscope: /);
-  expect(causeText(parks[0]?.cause)).toContain("hallucinated escalation");
-  expect(fs.existsSync(path.join(goalDir, "class.yaml"))).toBe(false);
-}
-
-function registerStandaloneUpscopePart3(): void {
   it("never escalates tasks inside an architect plan", async () => {
-    const { repo, goal, goalDir } = setupFlowRepo();
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      harness.script((req, ctx) => {
-        fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-        ctx.writeOutcome(
-          outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+    await runDispatchScenario({
+      tasks: [task("planned", { scope: ["task.txt"] })],
+      script: (harness) => {
+        harness.script((req, ctx) => {
+          fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
+          ctx.writeOutcome(
+            outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+          );
+          return fakeTurnResult(req);
+        });
+        harness.script((req, ctx) => {
+          ctx.writeOutcome(
+            outcome({
+              summary: "hallucinated escalation",
+              verdict: "approve",
+              changeSummary: "add task.txt",
+              upscope: "yes",
+            }),
+          );
+          return fakeTurnResult(req);
+        });
+        scriptStallLeave(harness, ["planned"]);
+      },
+      prime: (runtime) => {
+        const vars = promptVars(
+          runtime,
+          task("planned", { scope: ["task.txt"] }),
+          "/worktrees/demo-tasks/planned",
+          [],
+          1,
+          runtime.configs.process.flows["implement-review"]!,
         );
-        return fakeTurnResult(req);
-      });
-      harness.script((req, ctx) => {
-        ctx.writeOutcome(
-          outcome({
-            summary: "hallucinated escalation",
-            verdict: "approve",
-            changeSummary: "add task.txt",
-            upscope: "yes",
-          }),
+        expect(vars.upscope_ask).toBe("");
+      },
+      assert: ({ dispatch, goalDir, records, state }) => {
+        expect(dispatch.reason).toBe("boundary");
+
+        // The escalation is recorded, not honoured for a planned task: its
+        // reviewed, green branch still lands at the wave end.
+        expect(state.tasks.planned?.status).toBe("merged");
+        const parks = records.filter(
+          (r) => r.slug === "planned" && r.step === "park",
         );
-        return fakeTurnResult(req);
-      });
-      scriptStallLeave(harness, ["planned"]);
-
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      const file = task("planned", { scope: ["task.txt"] });
-      await writeTask(runtime, file);
-
-      const vars = promptVars(
-        runtime,
-        file,
-        "/worktrees/demo-tasks/planned",
-        [],
-        1,
-        runtime.configs.process.flows["implement-review"]!,
-      );
-      expect(vars.upscope_ask).toBe("");
-
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-      expect(result.reason).toBe("boundary");
-
-      await expectPlannedUpscopeLanded(runtime, goalDir);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+        expect(parks).toHaveLength(1);
+        expect(causeText(parks[0]?.cause)).toMatch(/^upscope: /);
+        expect(causeText(parks[0]?.cause)).toContain("hallucinated escalation");
+        expect(fs.existsSync(path.join(goalDir, "class.yaml"))).toBe(false);
+      },
+    });
   }, 60_000);
-}
 
-function registerStandaloneUpscopePart4(): void {
   it("records why and parks without a rewrite when class.yaml is missing", async () => {
-    const { repo, goal, goalDir } = setupFlowRepo();
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      harness.script((req, ctx) => {
-        fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-        ctx.writeOutcome(
-          outcome({
-            status: "upscope",
-            summary: "needs architecture input",
-          }),
+    await runDispatchScenario({
+      tasks: [task("solo", { scope: ["task.txt"] })],
+      script: (harness) => {
+        harness.script((req, ctx) => {
+          fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
+          ctx.writeOutcome(
+            outcome({
+              status: "upscope",
+              summary: "needs architecture input",
+            }),
+          );
+          return fakeTurnResult(req);
+        });
+        scriptStallLeave(harness, ["solo"]);
+      },
+      assert: ({ dispatch, goalDir, state }) => {
+        expect(dispatch.reason).toBe("boundary");
+        expect(state.tasks.solo!.status).toBe("parked");
+        expect(causeText(state.tasks.solo!.cause)).toMatch(/^upscope: /);
+        expect(causeText(state.tasks.solo!.cause)).toContain(
+          "no bigger class to escalate to",
         );
-        return fakeTurnResult(req);
-      });
-      scriptStallLeave(harness, ["solo"]);
-
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("solo", { scope: ["task.txt"] }));
-
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-      expect(result.reason).toBe("boundary");
-
-      const state = derive(
-        await runtime.store.listTasks(),
-        await runtime.store.listRecords(),
-        runtime.configs.process.flows,
-      );
-      expect(state.tasks.solo!.status).toBe("parked");
-      expect(causeText(state.tasks.solo!.cause)).toMatch(/^upscope: /);
-      expect(causeText(state.tasks.solo!.cause)).toContain(
-        "no bigger class to escalate to",
-      );
-      expect(causeText(state.tasks.solo!.cause)).toContain(
-        "needs architecture input",
-      );
-      expect(fs.existsSync(path.join(goalDir, "class.yaml"))).toBe(false);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+        expect(causeText(state.tasks.solo!.cause)).toContain(
+          "needs architecture input",
+        );
+        expect(fs.existsSync(path.join(goalDir, "class.yaml"))).toBe(false);
+      },
+    });
   }, 60_000);
-}
 
-function registerStandaloneUpscopePart5(): void {
   it("refuses dispatch when class.yaml is invalid", async () => {
     const { repo, goal, goalDir } = setupFlowRepo();
     try {
@@ -231,164 +188,131 @@ function registerStandaloneUpscopePart5(): void {
       cleanupFlowRepo(repo);
     }
   }, 60_000);
-}
 
-function registerStandaloneUpscopePart6(): void {
   it("does not relaunch when the task is already in the bigger class", async () => {
-    const { repo, goal, goalDir } = setupFlowRepo();
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      harness.script((req, ctx) => {
-        fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-        ctx.writeOutcome(
-          outcome({
-            status: "upscope",
-            summary: "needs architecture input",
-          }),
-        );
-        return fakeTurnResult(req);
-      });
-      scriptStallLeave(harness, ["planned"]);
-
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      writeClass(goalDir, "class: bigger\n");
-      await writeTask(runtime, task("planned", { scope: ["task.txt"] }));
-
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-      expect(result.reason).toBe("boundary");
-
-      const state = derive(
-        await runtime.store.listTasks(),
-        await runtime.store.listRecords(),
-        runtime.configs.process.flows,
-      );
-      expect(state.tasks.planned!.status).toBe("parked");
-      expect(causeText(state.tasks.planned!.cause)).toMatch(/^upscope: /);
-      expect(readClass(goalDir)).toEqual({ class: "bigger" });
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    await runDispatchScenario({
+      tasks: [task("planned", { scope: ["task.txt"] })],
+      script: (harness) => {
+        harness.script((req, ctx) => {
+          fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
+          ctx.writeOutcome(
+            outcome({
+              status: "upscope",
+              summary: "needs architecture input",
+            }),
+          );
+          return fakeTurnResult(req);
+        });
+        scriptStallLeave(harness, ["planned"]);
+      },
+      prime: (_runtime, { goalDir }) => writeClass(goalDir, "class: bigger\n"),
+      assert: ({ dispatch, goalDir, state }) => {
+        expect(dispatch.reason).toBe("boundary");
+        expect(state.tasks.planned!.status).toBe("parked");
+        expect(causeText(state.tasks.planned!.cause)).toMatch(/^upscope: /);
+        expect(readClass(goalDir)).toEqual({ class: "bigger" });
+      },
+    });
   }, 60_000);
-}
-
-describe("standalone upscope", () => {
-  registerStandaloneUpscopePart2();
-
-  registerStandaloneUpscopePart3();
-
-  registerStandaloneUpscopePart4();
-
-  registerStandaloneUpscopePart5();
-
-  registerStandaloneUpscopePart6();
 });
 
-function registerReviewerlessUpscope(): void {
-  it("asks a reviewer-less flow's last agent and escalates on upscope=yes", async () => {
-    const { repo, goal, goalDir } = setupFlowRepo({
-      classYaml: "class: trivial\nslug: solo\n",
-    });
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      let prompt = "";
-      scriptStallLeave(harness, ["solo"]);
-
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      harness.script((req, ctx) => {
-        prompt = req.prompt;
-        // A trivial turn keeps the front session's cwd; the work goes to the
-        // task's own worktree.
-        fs.writeFileSync(
-          path.join(taskWorktreePath(runtime, "solo"), "task.txt"),
-          "v1\n",
-          "utf8",
-        );
-        ctx.writeOutcome(
-          outcome({
-            summary: "needs an architect: two seams, not one",
-            upscope: "yes",
-            changeSummary: "add task.txt",
-          }),
-        );
-        return fakeTurnResult(req);
-      });
-      // A trivial task implements in the front's session, so the front record
-      // must carry the session the implement turn resumes.
-      await runtime.store.appendRecord(
-        {
-          iteration: 1,
-          step: "front",
-          round: 1,
-          actor: "agent",
-          alias: "front",
-          model: { id: "fake-front" },
-        },
-        {
-          session: {
-            harness: "fake",
-            id: "front-solo",
-            cwd: goalDir,
-            model: { id: "fake-front" },
-            lastRequestStartedAt: new Date().toISOString(),
-            retentionTier: "short",
-            compacted: false,
-          },
-        },
-      );
-      const solo = task("solo", { flow: "just-implement" });
-      await writeTask(runtime, solo);
-      const records = await runtime.store.listRecords();
-      const pack = path.join(goalDir, "iterations/1/context-pack.md");
-
-      // Only the flow's last agent is asked: the same standalone task in a
-      // review flow asks the reviewer, while its implementer gets no ask.
-      const reviewFlow = runtime.configs.process.flows["implement-review"]!;
-      expect(
-        promptVars(
-          runtime,
-          solo,
-          "/worktrees/demo-tasks/solo",
-          records,
-          1,
-          reviewFlow,
-          undefined,
-          "implement",
-        ).upscope_ask,
-      ).toBe("");
-      expect(
-        promptVars(
-          runtime,
-          solo,
-          "/worktrees/demo-tasks/solo",
-          records,
-          1,
-          reviewFlow,
-          undefined,
-          "review",
-        ).upscope_ask,
-      ).toContain(pack);
-
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-      expect(result.reason).toBe("boundary");
-
-      expect(prompt).toContain(pack);
-      expect(prompt).toMatch(/^upscope: no$/m);
-
-      const state = derive(
-        await runtime.store.listTasks(),
-        await runtime.store.listRecords(),
-        runtime.configs.process.flows,
-      );
-      expect(state.tasks.solo!.status).toBe("parked");
-      expect(causeText(state.tasks.solo!.cause)).toMatch(/^upscope: /);
-      expect(causeText(state.tasks.solo!.cause)).toContain("two seams");
-      expect(readClass(goalDir)).toEqual({ class: "bigger" });
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, 60_000);
-}
-
 describe("standalone reviewer-less upscope", () => {
-  registerReviewerlessUpscope();
+  it("asks a reviewer-less flow's last agent and escalates on upscope=yes", async () => {
+    let prompt = "";
+    let worktree = "";
+    const solo = task("solo", { flow: "just-implement" });
+    await runDispatchScenario({
+      repo: { classYaml: "class: trivial\nslug: solo\n" },
+      tasks: [solo],
+      script: (harness) => {
+        harness.script((req, ctx) => {
+          prompt = req.prompt;
+          // A trivial turn keeps the front session's cwd; the work goes to the
+          // task's own worktree.
+          fs.writeFileSync(
+            path.join(worktree, "task.txt"),
+            "v1\n",
+            "utf8",
+          );
+          ctx.writeOutcome(
+            outcome({
+              summary: "needs an architect: two seams, not one",
+              upscope: "yes",
+              changeSummary: "add task.txt",
+            }),
+          );
+          return fakeTurnResult(req);
+        });
+        scriptStallLeave(harness, ["solo"]);
+      },
+      prime: async (runtime, { goalDir }) => {
+        worktree = taskWorktreePath(runtime, "solo");
+        // A trivial task implements in the front's session, so the front record
+        // must carry the session the implement turn resumes.
+        await runtime.store.appendRecord(
+          {
+            iteration: 1,
+            step: "front",
+            round: 1,
+            actor: "agent",
+            alias: "front",
+            model: { id: "fake-front" },
+          },
+          {
+            session: {
+              harness: "fake",
+              id: "front-solo",
+              cwd: goalDir,
+              model: { id: "fake-front" },
+              lastRequestStartedAt: new Date().toISOString(),
+              retentionTier: "short",
+              compacted: false,
+            },
+          },
+        );
+        const records = await runtime.store.listRecords();
+        const pack = path.join(goalDir, "iterations/1/context-pack.md");
+
+        // Only the flow's last agent is asked: the same standalone task in a
+        // review flow asks the reviewer, while its implementer gets no ask.
+        const reviewFlow = runtime.configs.process.flows["implement-review"]!;
+        expect(
+          promptVars(
+            runtime,
+            solo,
+            "/worktrees/demo-tasks/solo",
+            records,
+            1,
+            reviewFlow,
+            undefined,
+            "implement",
+          ).upscope_ask,
+        ).toBe("");
+        expect(
+          promptVars(
+            runtime,
+            solo,
+            "/worktrees/demo-tasks/solo",
+            records,
+            1,
+            reviewFlow,
+            undefined,
+            "review",
+          ).upscope_ask,
+        ).toContain(pack);
+      },
+      assert: ({ dispatch, goalDir, state }) => {
+        expect(dispatch.reason).toBe("boundary");
+
+        const pack = path.join(goalDir, "iterations/1/context-pack.md");
+        expect(prompt).toContain(pack);
+        expect(prompt).toMatch(/^upscope: no$/m);
+
+        expect(state.tasks.solo!.status).toBe("parked");
+        expect(causeText(state.tasks.solo!.cause)).toMatch(/^upscope: /);
+        expect(causeText(state.tasks.solo!.cause)).toContain("two seams");
+        expect(readClass(goalDir)).toEqual({ class: "bigger" });
+      },
+    });
+  }, 60_000);
 });

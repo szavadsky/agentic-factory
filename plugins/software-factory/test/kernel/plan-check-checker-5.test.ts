@@ -3,7 +3,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
-import { runDispatch } from "../../src/kernel/dispatch.js";
 import {
   latestPlanCheck,
   PLAN_CHECK_STEP,
@@ -13,7 +12,6 @@ import {
   validatePlanCheck,
 } from "../../src/kernel/plan-check.js";
 import { runPlanCheckPm } from "../../src/kernel/pm.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { cause, rec, script, task } from "./helpers.js";
 import { writeFileTurn } from "./plan-check-helpers.js";
 import {
@@ -24,6 +22,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
 const ALIASES = {
@@ -40,43 +39,41 @@ const ALIASES = {
 
 function registerPlanCheckerPart11(): void {
   it("skips the checker when the goal has no plan", async () => {
-    const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      harness.script(writeFileTurn("alpha.txt", "alpha implemented"));
-      harness.script((req, ctx) => {
-        ctx.writeOutcome(
-          outcome({
-            summary: "alpha approved",
-            verdict: "approve",
-            changeSummary: "add alpha.txt",
-          }),
-        );
-        return fakeTurnResult(req);
-      });
-      harness.script((req, ctx) => {
-        ctx.writeOutcome(
-          outcome({ status: "failed", summary: "runner crashed mid-turn" }),
-        );
-        return fakeTurnResult(req);
-      });
+    await runDispatchScenario({
+      repo: { aliases: ALIASES },
+      tasks: [
+        task("alpha", { scope: ["alpha.txt"] }),
+        task("beta", { scope: ["beta.txt"] }),
+      ],
+      script: (harness) => {
+        harness.script(writeFileTurn("alpha.txt", "alpha implemented"));
+        harness.script((req, ctx) => {
+          ctx.writeOutcome(
+            outcome({
+              summary: "alpha approved",
+              verdict: "approve",
+              changeSummary: "add alpha.txt",
+            }),
+          );
+          return fakeTurnResult(req);
+        });
+        harness.script((req, ctx) => {
+          ctx.writeOutcome(
+            outcome({ status: "failed", summary: "runner crashed mid-turn" }),
+          );
+          return fakeTurnResult(req);
+        });
 
-      scriptStallLeave(harness, ["beta"]);
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
-      await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
-
-      // No plan on disk and no checker script: the front path dispatches
-      // through exhaustion without spending a checker turn.
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-      expect(result.reason).toBe("boundary");
-      const checks = (await runtime.store.listRecords()).filter(
-        (r) => r.step === "plancheck",
-      );
-      expect(checks).toHaveLength(0);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+        scriptStallLeave(harness, ["beta"]);
+      },
+      assert: ({ dispatch: result, records }) => {
+        // No plan on disk and no checker script: the front path dispatches
+        // through exhaustion without spending a checker turn.
+        expect(result.reason).toBe("boundary");
+        const checks = records.filter((r) => r.step === "plancheck");
+        expect(checks).toHaveLength(0);
+      },
+    });
   }, 60_000);
 }
 

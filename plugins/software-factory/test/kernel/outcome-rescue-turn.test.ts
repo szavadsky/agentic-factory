@@ -19,23 +19,17 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
+
+/** The task worktree demo-tasks/task beside a goal checkout. */
+function taskWorktreeFromCheckout(checkout: string): string {
+  return path.join(path.dirname(checkout), "demo-tasks", "task");
+}
 
 /** The task worktree demo-tasks/task beside the goal checkout. */
 function taskWorktree(runtime: KernelRuntime): string {
-  return path.join(
-    path.dirname(runtime.paths.goalCheckout),
-    "demo-tasks",
-    "task",
-  );
-}
-
-async function setupFlow() {
-  const { repo, goal } = setupFlowRepo();
-  const harness = new FakeHarness({ id: "fake" });
-  const runtime = await makeRuntime(repo, goal, { fake: harness });
-  await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-  return { repo, goal, harness, runtime };
+  return taskWorktreeFromCheckout(runtime.paths.goalCheckout);
 }
 
 /** The review that approves the accepted work, after the QA fallback accepts. */
@@ -97,140 +91,142 @@ async function recordsOf(runtime: KernelRuntime) {
 
 function rescuesTheWorkAfterTheReminder(): void {
   it("rescues the work in one fresh session, then checks, QA and review deliver", async () => {
-    const { repo, harness, runtime } = await setupFlow();
-    try {
-      let rescuePrompt = "";
-      scriptRescueFlow(harness, (req) => {
-        rescuePrompt = req.prompt;
-        expect(req.session).toBeUndefined();
-        expect(req.cwd).toBe(taskWorktree(runtime));
-        expect(fs.readFileSync(path.join(req.cwd!, "task.txt"), "utf8")).toBe(
-          "task.txt\n",
+    let rescuePrompt = "";
+    await runDispatchScenario({
+      tasks: [task("task", { scope: ["task.txt"] })],
+      script: (harness, ctx) => {
+        const worktree = taskWorktreeFromCheckout(ctx.checkout);
+        scriptRescueFlow(harness, (req) => {
+          rescuePrompt = req.prompt;
+          expect(req.session).toBeUndefined();
+          expect(req.cwd).toBe(worktree);
+          expect(fs.readFileSync(path.join(req.cwd!, "task.txt"), "utf8")).toBe(
+            "task.txt\n",
+          );
+        });
+      },
+      assert: async ({ dispatch: result, harness, runtime, repo }) => {
+        expect(result.reason).toBe("boundary");
+        expect(harness.calls).toHaveLength(5);
+        expect(implementCalls(harness)).toHaveLength(3);
+        expect(implementCalls(harness)[2]!.session).toBeUndefined();
+
+        expect(rescuePrompt).toContain(runtime.store.tasks.path("task"));
+        expect(rescuePrompt).toContain(taskWorktree(runtime));
+        expect(rescuePrompt).toMatch(/[0-9a-f]{7,}\.\.[0-9a-f]{7,}/);
+        expect(rescuePrompt).toContain("no outcome after repair");
+
+        const { records, state } = await recordsOf(runtime);
+        const agents = records
+          .filter((rec) => rec.slug === "task" && rec.actor === "agent")
+          .sort((a, b) => a.seq - b.seq);
+        expect(agents.map((rec) => rec.step)).toEqual([
+          "implement",
+          "qa",
+          "review",
+        ]);
+
+        const implement = agents[0]!;
+        expect(implement.asks).toEqual(["unfinished", "rescue"]);
+        expect(implement.repairFindings).toEqual([
+          "no outcome written to the outcome path and no fenced YAML block in the final message",
+          "no outcome after repair",
+        ]);
+        expect(implement.repairFindingsResolved).toBe(true);
+        // The first attempt, the reminder and the rescue each reported tokens.
+        expect(implement.attempts).toHaveLength(3);
+        expect(implement.usage?.out).toBe(6);
+
+        expect(state.tasks.task!.status).toBe("merged");
+        expect(repo.git(["show", "factory/demo:task.txt"]).stdout.trim()).toBe(
+          "task.txt",
         );
-      });
-
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-      expect(result.reason).toBe("boundary");
-      expect(harness.calls).toHaveLength(5);
-      expect(implementCalls(harness)).toHaveLength(3);
-      expect(implementCalls(harness)[2]!.session).toBeUndefined();
-
-      expect(rescuePrompt).toContain(runtime.store.tasks.path("task"));
-      expect(rescuePrompt).toContain(taskWorktree(runtime));
-      expect(rescuePrompt).toMatch(/[0-9a-f]{7,}\.\.[0-9a-f]{7,}/);
-      expect(rescuePrompt).toContain("no outcome after repair");
-
-      const { records, state } = await recordsOf(runtime);
-      const agents = records
-        .filter((rec) => rec.slug === "task" && rec.actor === "agent")
-        .sort((a, b) => a.seq - b.seq);
-      expect(agents.map((rec) => rec.step)).toEqual([
-        "implement",
-        "qa",
-        "review",
-      ]);
-
-      const implement = agents[0]!;
-      expect(implement.asks).toEqual(["unfinished", "rescue"]);
-      expect(implement.repairFindings).toEqual([
-        "no outcome written to the outcome path and no fenced YAML block in the final message",
-        "no outcome after repair",
-      ]);
-      expect(implement.repairFindingsResolved).toBe(true);
-      // The first attempt, the reminder and the rescue each reported tokens.
-      expect(implement.attempts).toHaveLength(3);
-      expect(implement.usage?.out).toBe(6);
-
-      expect(state.tasks.task!.status).toBe("merged");
-      expect(repo.git(["show", "factory/demo:task.txt"]).stdout.trim()).toBe(
-        "task.txt",
-      );
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+      },
+    });
   }, 60_000);
 }
 
 function leavesAnEmptyBranchAsToday(): void {
   it("sends no rescue when the branch holds nothing", async () => {
-    const { repo, harness, runtime } = await setupFlow();
-    try {
-      harness.script((req) => fakeTurnResult(req, { text: "planned" }));
-      harness.script((req) => fakeTurnResult(req, { text: "still planned" }));
-      scriptStallLeave(harness, ["task"]);
-
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
-
-      expect(implementCalls(harness)).toHaveLength(2);
-      const { records } = await recordsOf(runtime);
-      const implement = records.find(
-        (rec) => rec.slug === "task" && rec.step === "implement",
-      )!;
-      expect(implement.asks).toEqual(["unfinished"]);
-      expect(implement.outcome?.status).toBe("failed");
-      expect(
-        records.filter((rec) => rec.slug === "task" && rec.step === "park"),
-      ).toHaveLength(1);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    await runDispatchScenario({
+      tasks: [task("task", { scope: ["task.txt"] })],
+      script: (harness) => {
+        harness.script((req) => fakeTurnResult(req, { text: "planned" }));
+        harness.script((req) => fakeTurnResult(req, { text: "still planned" }));
+        scriptStallLeave(harness, ["task"]);
+      },
+      assert: async ({ harness, runtime }) => {
+        expect(implementCalls(harness)).toHaveLength(2);
+        const { records } = await recordsOf(runtime);
+        const implement = records.find(
+          (rec) => rec.slug === "task" && rec.step === "implement",
+        )!;
+        expect(implement.asks).toEqual(["unfinished"]);
+        expect(implement.outcome?.status).toBe("failed");
+        expect(
+          records.filter((rec) => rec.slug === "task" && rec.step === "park"),
+        ).toHaveLength(1);
+      },
+    });
   });
 }
 
 function leavesAHaltedStopAsToday(): void {
   it("sends no rescue after a halted stop", async () => {
-    const { repo, harness, runtime } = await setupFlow();
-    try {
-      harness.script((req) =>
-        fakeTurnResult(req, { stop: { kind: "refusal", details: "no" } }),
-      );
-      scriptStallLeave(harness, ["task"]);
-
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
-
-      expect(implementCalls(harness)).toHaveLength(1);
-      const { records } = await recordsOf(runtime);
-      const implement = records.find(
-        (rec) => rec.slug === "task" && rec.step === "implement",
-      )!;
-      expect(implement.asks).toBeUndefined();
-      expect(implement.outcome).toBeUndefined();
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    await runDispatchScenario({
+      tasks: [task("task", { scope: ["task.txt"] })],
+      script: (harness) => {
+        harness.script((req) =>
+          fakeTurnResult(req, { stop: { kind: "refusal", details: "no" } }),
+        );
+        scriptStallLeave(harness, ["task"]);
+      },
+      assert: async ({ harness, runtime }) => {
+        expect(implementCalls(harness)).toHaveLength(1);
+        const { records } = await recordsOf(runtime);
+        const implement = records.find(
+          (rec) => rec.slug === "task" && rec.step === "implement",
+        )!;
+        expect(implement.asks).toBeUndefined();
+        expect(implement.outcome).toBeUndefined();
+      },
+    });
   });
 }
 
 function leavesASecondInvalidOutcomeAsToday(): void {
   it("fails the turn when the rescue outcome is invalid", async () => {
-    const { repo, harness, runtime } = await setupFlow();
-    try {
-      harness.script((req) => {
-        fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task.txt\n", "utf8");
-        return fakeTurnResult(req, { text: "wrote the file" });
-      });
-      harness.script((req) => fakeTurnResult(req, { text: "still nothing" }));
-      harness.script((req) => {
-        fs.writeFileSync(req.outcomePath!, "status: [unclosed\n");
-        return fakeTurnResult(req);
-      });
-      scriptStallLeave(harness, ["task"]);
-
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
-
-      expect(implementCalls(harness)).toHaveLength(3);
-      const { records } = await recordsOf(runtime);
-      const implement = records.find(
-        (rec) => rec.slug === "task" && rec.step === "implement",
-      )!;
-      expect(implement.asks).toEqual(["unfinished", "rescue"]);
-      expect(implement.outcome?.status).toBe("failed");
-      expect(
-        records.filter((rec) => rec.slug === "task" && rec.step === "park"),
-      ).toHaveLength(1);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    await runDispatchScenario({
+      tasks: [task("task", { scope: ["task.txt"] })],
+      script: (harness) => {
+        harness.script((req) => {
+          fs.writeFileSync(
+            path.join(req.cwd!, "task.txt"),
+            "task.txt\n",
+            "utf8",
+          );
+          return fakeTurnResult(req, { text: "wrote the file" });
+        });
+        harness.script((req) => fakeTurnResult(req, { text: "still nothing" }));
+        harness.script((req) => {
+          fs.writeFileSync(req.outcomePath!, "status: [unclosed\n");
+          return fakeTurnResult(req);
+        });
+        scriptStallLeave(harness, ["task"]);
+      },
+      assert: async ({ harness, runtime }) => {
+        expect(implementCalls(harness)).toHaveLength(3);
+        const { records } = await recordsOf(runtime);
+        const implement = records.find(
+          (rec) => rec.slug === "task" && rec.step === "implement",
+        )!;
+        expect(implement.asks).toEqual(["unfinished", "rescue"]);
+        expect(implement.outcome?.status).toBe("failed");
+        expect(
+          records.filter((rec) => rec.slug === "task" && rec.step === "park"),
+        ).toHaveLength(1);
+      },
+    });
   });
 }
 
@@ -292,30 +288,29 @@ function scriptFixRoundRescue(
 
 function countsAnUnchangedFixRound(): void {
   it("rescues a fix round whose earlier work is the branch's only diff", async () => {
-    const { repo, harness, runtime } = await setupFlow();
-    try {
-      let rescuePrompt = "";
-      scriptFixRoundStart(harness);
-      scriptFixRoundRescue(harness, (prompt) => {
-        rescuePrompt = prompt;
-      });
-
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
-
-      // Neither the fix nor its reminder touched the tree: the rescue call
-      // proves the earlier round's committed work is the diff it read.
-      expect(rescuePrompt).toContain("no outcome after repair");
-      expect(rescuePrompt).toContain("1. task.txt:1 needs v2");
-      const { records, state } = await recordsOf(runtime);
-      const fix = records.find(
-        (rec) =>
-          rec.slug === "task" && rec.step === "implement" && rec.round === 2,
-      )!;
-      expect(fix.asks).toEqual(["unfinished", "rescue"]);
-      expect(state.tasks.task!.status).toBe("merged");
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    let rescuePrompt = "";
+    await runDispatchScenario({
+      tasks: [task("task", { scope: ["task.txt"] })],
+      script: (harness) => {
+        scriptFixRoundStart(harness);
+        scriptFixRoundRescue(harness, (prompt) => {
+          rescuePrompt = prompt;
+        });
+      },
+      assert: async ({ runtime }) => {
+        // Neither the fix nor its reminder touched the tree: the rescue call
+        // proves the earlier round's committed work is the diff it read.
+        expect(rescuePrompt).toContain("no outcome after repair");
+        expect(rescuePrompt).toContain("1. task.txt:1 needs v2");
+        const { records, state } = await recordsOf(runtime);
+        const fix = records.find(
+          (rec) =>
+            rec.slug === "task" && rec.step === "implement" && rec.round === 2,
+        )!;
+        expect(fix.asks).toEqual(["unfinished", "rescue"]);
+        expect(state.tasks.task!.status).toBe("merged");
+      },
+    });
   }, 60_000);
 }
 

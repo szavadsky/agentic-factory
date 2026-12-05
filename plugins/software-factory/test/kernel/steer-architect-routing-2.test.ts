@@ -25,6 +25,7 @@ import {
   writePlan,
 } from "./steer-helpers.js";
 import { outcome } from "./test-env.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 
 async function architectVoidingEveryPendingTaskPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
@@ -214,116 +215,108 @@ function registerSteerArchitectRoutingPart4(): void {
 
 function registerSteerArchitectRoutingPart5(): void {
   it("architect: goal:true still fails validation and the retry holds slugs with goal:false", async () => {
-    const { repo, goal } = setupFlowRepo({});
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      writePlan(runtime);
-      await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
-      await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
-
-      harness.script(
-        implementer("alpha.txt", async () => {
-          await postSteer(runtime.store, "s1", "Amend intent: drop beta.");
-        }),
-      );
-      harness.script((req, ctx) => {
-        writeHold(runtime, "s1", ["beta"], true);
-        ctx.writeOutcome(
-          outcome({
-            summary: "routed s1",
-            steerRoutes: [{ steer: "s1", route: "architect" }],
+    await runDispatchScenario({
+      tasks: [
+        task("alpha", { scope: ["alpha.txt"] }),
+        task("beta", { scope: ["beta.txt"] }),
+      ],
+      script: () => {},
+      prime: (runtime, { harness }) => {
+        writePlan(runtime);
+        harness.script(
+          implementer("alpha.txt", async () => {
+            await postSteer(runtime.store, "s1", "Amend intent: drop beta.");
           }),
         );
-        return fakeTurnResult(req);
-      });
-      harness.script((req, ctx) => {
-        expect(req.prompt).toContain("goal: true stays reserved for stall");
-        writeHold(runtime, "s1", ["beta"], false);
-        ctx.writeOutcome(
-          outcome({
-            summary: "routed s1",
-            steerRoutes: [{ steer: "s1", route: "architect" }],
-          }),
+        harness.script((req, ctx) => {
+          writeHold(runtime, "s1", ["beta"], true);
+          ctx.writeOutcome(
+            outcome({
+              summary: "routed s1",
+              steerRoutes: [{ steer: "s1", route: "architect" }],
+            }),
+          );
+          return fakeTurnResult(req);
+        });
+        harness.script((req, ctx) => {
+          expect(req.prompt).toContain("goal: true stays reserved for stall");
+          writeHold(runtime, "s1", ["beta"], false);
+          ctx.writeOutcome(
+            outcome({
+              summary: "routed s1",
+              steerRoutes: [{ steer: "s1", route: "architect" }],
+            }),
+          );
+          return fakeTurnResult(req);
+        });
+        harness.script(approver("alpha is correct"));
+      },
+      assert: ({ dispatch, records, state, runtime }) => {
+        expect(dispatch.reason).toBe("boundary");
+        const validates = records.filter((r) => r.step === "pm-validate");
+        expect(validates).toHaveLength(1);
+        expect(causeText(validates[0]!.cause)).toContain(
+          "goal: true stays reserved for stall",
         );
-        return fakeTurnResult(req);
-      });
-      harness.script(approver("alpha is correct"));
-
-      const dispatched = await runDispatch(runtime, {
-        ...noBound,
-        iteration: 1,
-      });
-      expect(dispatched.reason).toBe("boundary");
-      const records = await runtime.store.listRecords();
-      const validates = records.filter((r) => r.step === "pm-validate");
-      expect(validates).toHaveLength(1);
-      expect(causeText(validates[0]!.cause)).toContain(
-        "goal: true stays reserved for stall",
-      );
-      expect(records.some((r) => r.step === "steer-routes")).toBe(true);
-      const hold = yaml.parse(
-        fs.readFileSync(path.join(holdsDir(runtime.store), "s1.yaml"), "utf8"),
-      ) as { slugs: string[]; goal: boolean };
-      expect(hold.slugs).toEqual(["beta"]);
-      expect(hold.goal).toBe(false);
-      expect((await stateOf(runtime)).tasks.alpha!.status).toBe("merged");
-      expect((await stateOf(runtime)).tasks.beta!.status).toBe("ready");
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+        expect(records.some((r) => r.step === "steer-routes")).toBe(true);
+        const hold = yaml.parse(
+          fs.readFileSync(
+            path.join(holdsDir(runtime.store), "s1.yaml"),
+            "utf8",
+          ),
+        ) as { slugs: string[]; goal: boolean };
+        expect(hold.slugs).toEqual(["beta"]);
+        expect(hold.goal).toBe(false);
+        expect(state.tasks.alpha!.status).toBe("merged");
+        expect(state.tasks.beta!.status).toBe("ready");
+      },
+    });
   }, 60_000);
 }
 
 function registerSteerArchitectRoutingPart6(): void {
   it("architect: a hold listing the in-flight task never parks it", async () => {
-    const { repo, goal } = setupFlowRepo({});
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      writePlan(runtime);
-      await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
-      await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
-
-      harness.script(
-        implementer("alpha.txt", async () => {
-          await postSteer(
-            runtime.store,
-            "s1",
-            "Amend intent: reconsider both.",
-          );
-        }),
-      );
-      harness.script((req, ctx) => {
-        writeHold(runtime, "s1", ["alpha", "beta"]);
-        ctx.writeOutcome(
-          outcome({
-            summary: "s1 holds both",
-            steerRoutes: [{ steer: "s1", route: "architect" }],
+    await runDispatchScenario({
+      tasks: [
+        task("alpha", { scope: ["alpha.txt"] }),
+        task("beta", { scope: ["beta.txt"] }),
+      ],
+      script: () => {},
+      prime: (runtime, { harness }) => {
+        writePlan(runtime);
+        harness.script(
+          implementer("alpha.txt", async () => {
+            await postSteer(
+              runtime.store,
+              "s1",
+              "Amend intent: reconsider both.",
+            );
           }),
         );
-        return fakeTurnResult(req);
-      });
-      harness.script(approver("alpha is correct"));
-
-      const dispatched = await runDispatch(runtime, {
-        ...noBound,
-        iteration: 1,
-      });
-      expect(dispatched.reason).toBe("boundary");
-      const state = await stateOf(runtime);
-      expect(state.tasks.alpha!.status).toBe("merged");
-      expect(state.tasks.beta!.status).toBe("ready");
-      const records = await runtime.store.listRecords();
-      expect(records.some((r) => r.slug === "alpha" && r.step === "park")).toBe(
-        false,
-      );
-      expect(
-        records.some((r) => r.slug === "beta" && r.actor === "agent"),
-      ).toBe(false);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+        harness.script((req, ctx) => {
+          writeHold(runtime, "s1", ["alpha", "beta"]);
+          ctx.writeOutcome(
+            outcome({
+              summary: "s1 holds both",
+              steerRoutes: [{ steer: "s1", route: "architect" }],
+            }),
+          );
+          return fakeTurnResult(req);
+        });
+        harness.script(approver("alpha is correct"));
+      },
+      assert: ({ dispatch, state, records }) => {
+        expect(dispatch.reason).toBe("boundary");
+        expect(state.tasks.alpha!.status).toBe("merged");
+        expect(state.tasks.beta!.status).toBe("ready");
+        expect(
+          records.some((r) => r.slug === "alpha" && r.step === "park"),
+        ).toBe(false);
+        expect(
+          records.some((r) => r.slug === "beta" && r.actor === "agent"),
+        ).toBe(false);
+      },
+    });
   }, 60_000);
 }
 

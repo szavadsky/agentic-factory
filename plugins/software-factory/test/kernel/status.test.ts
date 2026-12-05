@@ -2,14 +2,13 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { statusGoal } from "../../src/cli/commands.js";
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import {
   DASHBOARD_ASSETS,
   DASHBOARD_REL_PATH,
   renderDashboard,
 } from "../../src/kernel/dashboard.js";
 import { derive } from "../../src/kernel/derive.js";
-import { runDispatch } from "../../src/kernel/dispatch.js";
 import {
   buildStatus,
   readStatus,
@@ -23,13 +22,8 @@ import { offlinePrices, testPriceSource } from "../helpers/price-source.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
 import { usageCosting } from "../helpers/usage.js";
-import { noBound, task } from "./helpers.js";
-import {
-  cleanupFlowRepo,
-  makeRuntime,
-  setupFlowRepo,
-  writeTask,
-} from "./s2-helpers.js";
+import { task } from "./helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
 const AGENT: RecordStart = {
@@ -409,66 +403,63 @@ describe("status before the kernel runs", () => {
 
 describe("status refresh points", () => {
   it("rewrites the snapshot and dashboard after an agent launch and after its finish", async () => {
-    const { repo, goal, goalDir } = setupFlowRepo();
-    try {
-      const launched: { json: string; dashboard: string }[] = [];
-      const capture = () =>
-        launched.push({
-          json: fs.readFileSync(path.join(goalDir, STATUS_REL_PATH), "utf8"),
-          dashboard: fs.readFileSync(
-            path.join(goalDir, DASHBOARD_REL_PATH),
-            "utf8",
-          ),
+    const launched: { json: string; dashboard: string }[] = [];
+    await runDispatchScenario({
+      tasks: [task("task", { scope: ["task.txt"] })],
+      script: (harness, { goalDir }) => {
+        const capture = () =>
+          launched.push({
+            json: fs.readFileSync(path.join(goalDir, STATUS_REL_PATH), "utf8"),
+            dashboard: fs.readFileSync(
+              path.join(goalDir, DASHBOARD_REL_PATH),
+              "utf8",
+            ),
+          });
+        harness.script((req, ctx) => {
+          capture();
+          fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
+          ctx.writeOutcome(
+            outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+          );
+          return fakeTurnResult(req, { usage: usageCosting(0.01, 10, 5) });
         });
-      const harness = new FakeHarness({ id: "fake" });
-      harness.script((req, ctx) => {
-        capture();
-        fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
-        ctx.writeOutcome(
-          outcome({ summary: "implemented", changeSummary: "add task.txt" }),
-        );
-        return fakeTurnResult(req, { usage: usageCosting(0.01, 10, 5) });
-      });
-      harness.script((req, ctx) => {
-        capture();
-        ctx.writeOutcome(
-          outcome({
-            summary: "approved",
-            verdict: "approve",
-            changeSummary: "add task.txt",
-          }),
-        );
-        return fakeTurnResult(req, { usage: usageCosting(0.02, 20, 5) });
-      });
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
+        harness.script((req, ctx) => {
+          capture();
+          ctx.writeOutcome(
+            outcome({
+              summary: "approved",
+              verdict: "approve",
+              changeSummary: "add task.txt",
+            }),
+          );
+          return fakeTurnResult(req, { usage: usageCosting(0.02, 20, 5) });
+        });
+      },
+      assert: ({ goalDir }) => {
+        expect(launched).toHaveLength(2);
+        const atImplement = logLaunch(launched[0]!.json);
+        expect(atImplement).toEqual({ open: ["task"], turns: 0, merged: [] });
+        const atReview = logLaunch(launched[1]!.json);
+        expect(atReview).toEqual({ open: ["task"], turns: 2, merged: [] });
+        for (const atLaunch of launched) {
+          expect(atLaunch.dashboard).toBe(
+            renderDashboard(JSON.parse(atLaunch.json)),
+          );
+        }
 
-      expect(launched).toHaveLength(2);
-      const atImplement = logLaunch(launched[0]!.json);
-      expect(atImplement).toEqual({ open: ["task"], turns: 0, merged: [] });
-      const atReview = logLaunch(launched[1]!.json);
-      expect(atReview).toEqual({ open: ["task"], turns: 2, merged: [] });
-      for (const atLaunch of launched) {
-        expect(atLaunch.dashboard).toBe(
-          renderDashboard(JSON.parse(atLaunch.json)),
+        const finishedJson = fs.readFileSync(
+          path.join(goalDir, STATUS_REL_PATH),
+          "utf8",
         );
-      }
-
-      const finishedJson = fs.readFileSync(
-        path.join(goalDir, STATUS_REL_PATH),
-        "utf8",
-      );
-      const finished = snapshot(finishedJson);
-      expect(finished.tasks!.open[0]!.turns).toBe(3);
-      expect(finished.cost!.harnessCostUsd).toBeCloseTo(0.03, 10);
-      expect(finished.work!.turns).toBe(3);
-      expect(
-        fs.readFileSync(path.join(goalDir, DASHBOARD_REL_PATH), "utf8"),
-      ).toBe(renderDashboard(JSON.parse(finishedJson)));
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+        const finished = snapshot(finishedJson);
+        expect(finished.tasks!.open[0]!.turns).toBe(3);
+        expect(finished.cost!.harnessCostUsd).toBeCloseTo(0.03, 10);
+        expect(finished.work!.turns).toBe(3);
+        expect(
+          fs.readFileSync(path.join(goalDir, DASHBOARD_REL_PATH), "utf8"),
+        ).toBe(renderDashboard(JSON.parse(finishedJson)));
+      },
+    });
   }, 60_000);
 });
 

@@ -25,6 +25,7 @@ import {
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
 /** Drives one real action and returns the freshly derived state. */
@@ -59,107 +60,86 @@ describe("KERNEL0 scenario 5 — red gates on the merged result", () => {
   registerKERNEL0Scenario5RedGatesOnTheMergedResultPart2();
 });
 
-async function recordsRedBaseOnceDoesNotTaxTaskOrPart1(
-  repo: ReturnType<typeof setupFlowRepo>["repo"],
-  goal: string,
-) {
-  const harness = new FakeHarness({ id: "fake" });
-  harness.script((req, ctx) => {
-    expect(req.prompt).toContain("always-red");
-    fs.writeFileSync(path.join(req.cwd!, "feature.txt"), "feature\n", "utf8");
-    ctx.writeOutcome(
-      outcome({
-        summary: "feature implemented",
-        changeSummary: "feature implemented",
-      }),
-    );
-    return fakeTurnResult(req);
-  });
-  harness.script((req, ctx) => {
-    ctx.writeOutcome(
-      outcome({
-        summary: "approved",
-        verdict: "approve",
-        changeSummary: "feature approved",
-      }),
-    );
-    return fakeTurnResult(req);
-  });
-
-  const runtime = await makeRuntime(repo, goal, { fake: harness });
-  const head = await integrationHead(runtime);
-  await runtime.store.appendRecord(
-    {
-      iteration: 0,
-      step: "baseline",
-      round: 1,
-      actor: "script",
-      base: head,
-    },
-    {
-      ok: false,
-      checks: [
-        {
-          name: "always-red",
-          ok: false,
-          summary: "exit 1",
-          // The gate is silent (`test -f` prints nothing); the real base run
-          // records that silence, so the inherited failure has no signature.
-          output: "",
-          fingerprint: "red",
-        },
-      ],
-    },
-  );
-  await writeTask(runtime, task("task", { scope: ["feature.txt"] }));
-
-  return { harness, runtime };
-}
-
-async function recordsRedBaseOnceDoesNotTaxTaskOrPart2(
-  scope: Awaited<ReturnType<typeof recordsRedBaseOnceDoesNotTaxTaskOrPart1>>,
-) {
-  const { runtime, harness } = scope;
-  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-  expect(result.reason).toBe("boundary");
-
-  const records = await runtime.store.listRecords();
-  const state = derive(
-    await runtime.store.listTasks(),
-    records,
-    runtime.configs.process.flows,
-  );
-  expect(state.tasks.task!.status).toBe("merged");
-  expect(
-    records.filter((r) => r.slug === "task" && r.step === "implement"),
-  ).toHaveLength(1);
-  expect(
-    records.filter((r) => r.slug === "task" && r.step === "park"),
-  ).toHaveLength(0);
-  expect(
-    records.filter((r) => r.slug === "task" && r.step === "merge-checks"),
-  ).toHaveLength(0);
-  const merges = records.filter(
-    (r) => r.slug === "task" && r.step === "merge" && r.ok === true,
-  );
-  expect(merges).toHaveLength(1);
-  expect(causeText(merges[0]!.cause)).toContain("skipped merge-checks");
-  // The inherited red travels with the reused checks.
-  expect(merges[0]!.checks![0]!.ok).toBe(false);
-  expect(harness.calls.length).toBe(3);
-}
-
 function registerKERNEL0Scenario5RedGatesOnTheMergedResultPart1(): void {
   it("records a red base once and does not tax the task or block its merge", async () => {
-    const { repo, goal } = setupFlowRepo({
-      gates: [{ id: "always-red", command: "test -f never.txt" }],
+    await runDispatchScenario({
+      repo: { gates: [{ id: "always-red", command: "test -f never.txt" }] },
+      tasks: [task("task", { scope: ["feature.txt"] })],
+      script: (harness) => {
+        harness.script((req, ctx) => {
+          expect(req.prompt).toContain("always-red");
+          fs.writeFileSync(
+            path.join(req.cwd!, "feature.txt"),
+            "feature\n",
+            "utf8",
+          );
+          ctx.writeOutcome(
+            outcome({
+              summary: "feature implemented",
+              changeSummary: "feature implemented",
+            }),
+          );
+          return fakeTurnResult(req);
+        });
+        harness.script((req, ctx) => {
+          ctx.writeOutcome(
+            outcome({
+              summary: "approved",
+              verdict: "approve",
+              changeSummary: "feature approved",
+            }),
+          );
+          return fakeTurnResult(req);
+        });
+      },
+      prime: async (runtime) => {
+        const head = await integrationHead(runtime);
+        await runtime.store.appendRecord(
+          {
+            iteration: 0,
+            step: "baseline",
+            round: 1,
+            actor: "script",
+            base: head,
+          },
+          {
+            ok: false,
+            checks: [
+              {
+                name: "always-red",
+                ok: false,
+                summary: "exit 1",
+                // The gate is silent (`test -f` prints nothing); the real base run
+                // records that silence, so the inherited failure has no signature.
+                output: "",
+                fingerprint: "red",
+              },
+            ],
+          },
+        );
+      },
+      assert: ({ dispatch, records, state, harness }) => {
+        expect(dispatch.reason).toBe("boundary");
+        expect(state.tasks.task!.status).toBe("merged");
+        expect(
+          records.filter((r) => r.slug === "task" && r.step === "implement"),
+        ).toHaveLength(1);
+        expect(
+          records.filter((r) => r.slug === "task" && r.step === "park"),
+        ).toHaveLength(0);
+        expect(
+          records.filter((r) => r.slug === "task" && r.step === "merge-checks"),
+        ).toHaveLength(0);
+        const merges = records.filter(
+          (r) => r.slug === "task" && r.step === "merge" && r.ok === true,
+        );
+        expect(merges).toHaveLength(1);
+        expect(causeText(merges[0]!.cause)).toContain("skipped merge-checks");
+        // The inherited red travels with the reused checks.
+        expect(merges[0]!.checks![0]!.ok).toBe(false);
+        expect(harness.calls.length).toBe(3);
+      },
     });
-    try {
-      const scope1 = await recordsRedBaseOnceDoesNotTaxTaskOrPart1(repo, goal);
-      await recordsRedBaseOnceDoesNotTaxTaskOrPart2(scope1);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
   }, 60_000);
 }
 

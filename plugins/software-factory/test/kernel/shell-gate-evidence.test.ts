@@ -3,20 +3,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import type { TurnRequest } from "../../src/harness/types.js";
-import { derive } from "../../src/kernel/derive.js";
-import { runDispatch } from "../../src/kernel/dispatch.js";
 import { isInfraCheck, runGates } from "../../src/kernel/gates.js";
 import { infraPath } from "../../src/kernel/infra.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { runtimeWith, task } from "./helpers.js";
-import {
-  cleanupFlowRepo,
-  makeRuntime,
-  setupFlowRepo,
-  whenTurn,
-  writeTask,
-} from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
+import { whenTurn } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 
 function testScriptExitsNonZero() {
@@ -177,41 +169,28 @@ function testScriptGateGreenThroughMerge() {
   it("runs a task with a non-test script gate green through QA, review and merge", async () => {
     const cmd =
       "sh -c 'echo \"[gate] verifying artifact.txt\" && test -f artifact.txt'";
-    const { repo, goal } = setupFlowRepo({
-      gates: [{ id: "verify-artifact", command: cmd }],
-    });
-    const harness = new FakeHarness({ id: "fake" });
     const seen = { qa: false, review: false };
-    bindGreenTurns(harness, seen);
-    const runtime = await makeRuntime(repo, goal, { fake: harness });
-    try {
-      await writeTask(
-        runtime,
-        task("artifact-task", { scope: ["artifact.txt"] }),
-      );
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-      expect(result.reason).toBe("boundary");
-      expect(seen.qa).toBe(true);
-      expect(seen.review).toBe(true);
+    await runDispatchScenario({
+      repo: { gates: [{ id: "verify-artifact", command: cmd }] },
+      tasks: [task("artifact-task", { scope: ["artifact.txt"] })],
+      script: (harness) => {
+        bindGreenTurns(harness, seen);
+      },
+      assert: ({ dispatch, records, state }) => {
+        expect(dispatch.reason).toBe("boundary");
+        expect(seen.qa).toBe(true);
+        expect(seen.review).toBe(true);
 
-      const records = await runtime.store.listRecords();
-      const checks = records.filter(
-        (r) => r.slug === "artifact-task" && r.step === "checks",
-      );
-      expect(checks).toHaveLength(1);
-      expect(checks[0]!.checks![0]?.output).toBe(
-        "[gate] verifying artifact.txt",
-      );
-
-      const state = derive(
-        await runtime.store.listTasks(),
-        records,
-        runtime.configs.process.flows,
-      );
-      expect(state.tasks["artifact-task"]!.status).toBe("merged");
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+        const checks = records.filter(
+          (r) => r.slug === "artifact-task" && r.step === "checks",
+        );
+        expect(checks).toHaveLength(1);
+        expect(checks[0]!.checks![0]?.output).toBe(
+          "[gate] verifying artifact.txt",
+        );
+        expect(state.tasks["artifact-task"]!.status).toBe("merged");
+      },
+    });
   });
 }
 
@@ -261,87 +240,69 @@ function testScriptGateFailureTail() {
   it("non-test script gate failure passes tail to fix turn", async () => {
     const cmd =
       "sh -c 'if [ ! -f fixed.txt ]; then echo \"error: fixed.txt is missing\"; exit 1; fi'";
-    const { repo, goal } = setupFlowRepo({
-      gates: [{ id: "check-script", command: cmd }],
-    });
-    const harness = new FakeHarness({ id: "fake" });
     const seen = { fix: false };
-    bindFixTurns(harness, seen);
+    await runDispatchScenario({
+      repo: { gates: [{ id: "check-script", command: cmd }] },
+      tasks: [task("fix-task", { scope: ["fixed.txt"] })],
+      script: (harness) => {
+        bindFixTurns(harness, seen);
+      },
+      assert: ({ dispatch, state }) => {
+        expect(dispatch.reason).toBe("boundary");
+        expect(seen.fix).toBe(true);
 
-    const runtime = await makeRuntime(repo, goal, { fake: harness });
-    try {
-      await writeTask(runtime, task("fix-task", { scope: ["fixed.txt"] }));
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-      expect(result.reason).toBe("boundary");
-      expect(seen.fix).toBe(true);
-
-      const records = await runtime.store.listRecords();
-      const state = derive(
-        await runtime.store.listTasks(),
-        records,
-        runtime.configs.process.flows,
-      );
-      expect(state.tasks["fix-task"]!.status).toBe("merged");
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+        expect(state.tasks["fix-task"]!.status).toBe("merged");
+      },
+    });
   });
 }
 
 function testScriptGateTimeoutInfra() {
   it("non-test script gate timeout routes to infra verdict when persistent, never a fail verdict", async () => {
-    const { repo, goalDir, goal } = setupFlowRepo({
-      gates: [{ id: "hang-gate", command: "sleep 10", timeoutSec: 0.2 }],
+    await runDispatchScenario({
+      repo: {
+        gates: [{ id: "hang-gate", command: "sleep 10", timeoutSec: 0.2 }],
+      },
+      tasks: [task("hang-task", { scope: ["hang.txt"] })],
+      script: (harness, { goalDir }) => {
+        harness.script(
+          (req: TurnRequest, ctx) => {
+            fs.writeFileSync(path.join(req.cwd!, "hang.txt"), "hang\n", "utf8");
+            ctx.writeOutcome(
+              outcome({ summary: "v1", changeSummary: "add hang.txt" }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: "implement" }) },
+        );
+        harness.script(
+          (req: TurnRequest, ctx) => {
+            fs.writeFileSync(
+              infraPath(goalDir),
+              "gates: []\nincident:\n  verdict: infra\n  handling: stop\n",
+              "utf8",
+            );
+            ctx.writeOutcome(outcome({ summary: "timeout classified infra" }));
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: "infra" }) },
+        );
+      },
+      assert: ({ dispatch, records, state }) => {
+        expect(dispatch.reason).toBe("infra");
+
+        const checks = records.find(
+          (r) => r.slug === "hang-task" && r.step === "checks",
+        );
+        expect(checks?.ok).toBe(false);
+        expect(checks?.checks?.[0]?.details).toMatchObject({
+          kind: "infra",
+          load: { start: expect.any(Number), end: expect.any(Number) },
+          runningGates: { start: expect.any(Number), end: expect.any(Number) },
+        });
+        expect(state.tasks["hang-task"]!.status).not.toBe("parked");
+      },
     });
-    const harness = new FakeHarness({ id: "fake" });
-    harness.script(
-      (req: TurnRequest, ctx) => {
-        fs.writeFileSync(path.join(req.cwd!, "hang.txt"), "hang\n", "utf8");
-        ctx.writeOutcome(
-          outcome({ summary: "v1", changeSummary: "add hang.txt" }),
-        );
-        return fakeTurnResult(req);
-      },
-      { when: whenTurn({ step: "implement" }) },
-    );
-    harness.script(
-      (req: TurnRequest, ctx) => {
-        fs.writeFileSync(
-          infraPath(goalDir),
-          "gates: []\nincident:\n  verdict: infra\n  handling: stop\n",
-          "utf8",
-        );
-        ctx.writeOutcome(outcome({ summary: "timeout classified infra" }));
-        return fakeTurnResult(req);
-      },
-      { when: whenTurn({ step: "infra" }) },
-    );
-
-    const runtime = await makeRuntime(repo, goal, { fake: harness });
-    try {
-      await writeTask(runtime, task("hang-task", { scope: ["hang.txt"] }));
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-      expect(result.reason).toBe("infra");
-
-      const records = await runtime.store.listRecords();
-      const checks = records.find(
-        (r) => r.slug === "hang-task" && r.step === "checks",
-      );
-      expect(checks?.ok).toBe(false);
-      expect(checks?.checks?.[0]?.details).toMatchObject({
-        kind: "infra",
-        load: { start: expect.any(Number), end: expect.any(Number) },
-        runningGates: { start: expect.any(Number), end: expect.any(Number) },
-      });
-      const state = derive(
-        await runtime.store.listTasks(),
-        records,
-        runtime.configs.process.flows,
-      );
-      expect(state.tasks["hang-task"]!.status).not.toBe("parked");
-    } finally {
-      cleanupFlowRepo(repo);
-    }
   });
 }
 

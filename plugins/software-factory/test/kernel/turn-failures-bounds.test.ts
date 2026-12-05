@@ -19,6 +19,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
 describe("turn failures — outcome, crash and wall-clock handling", () => {
@@ -131,212 +132,168 @@ function turnFailuresOutcomeCrashWallClockPart1() {
   }, 60_000);
 
   it("aborts the harness turn when the wall bound fires", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { turnMinutes: 0.0005 },
+    let observed: AbortSignal | undefined;
+    await runDispatchScenario({
+      repo: { limits: { turnMinutes: 0.0005 } },
+      tasks: [task("a", { scope: ["a.txt"] })],
+      script: (harness) => {
+        harness.script(async (req) => {
+          observed = req.signal;
+          await new Promise((resolve) => setTimeout(resolve, 200));
+          return fakeTurnResult(req);
+        });
+      },
+      assert: () => {
+        expect(observed?.aborted).toBe(true);
+      },
     });
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      let observed: AbortSignal | undefined;
-      harness.script(async (req) => {
-        observed = req.signal;
-        await new Promise((resolve) => setTimeout(resolve, 200));
-        return fakeTurnResult(req);
-      });
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("a", { scope: ["a.txt"] }));
-
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
-      expect(observed?.aborted).toBe(true);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
   }, 60_000);
 }
 
 function turnFailuresOutcomeCrashWallClockPart2() {
   it("leaves the signal alone when the turn resolves before the bound", async () => {
-    const { repo, goal } = setupFlowRepo({});
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      harness.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "a implemented" }));
-        return fakeTurnResult(req);
-      });
-      scriptStallLeave(harness, ["a"]);
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("a", { scope: ["a.txt"] }));
-
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
-      expect(harness.calls[0]?.signal).toBeDefined();
-      expect(harness.calls[0]?.signal?.aborted).toBe(false);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    await runDispatchScenario({
+      tasks: [task("a", { scope: ["a.txt"] })],
+      script: (harness) => {
+        harness.script((req, ctx) => {
+          ctx.writeOutcome(outcome({ summary: "a implemented" }));
+          return fakeTurnResult(req);
+        });
+        scriptStallLeave(harness, ["a"]);
+      },
+      assert: ({ harness }) => {
+        expect(harness.calls[0]?.signal).toBeDefined();
+        expect(harness.calls[0]?.signal?.aborted).toBe(false);
+      },
+    });
   }, 60_000);
 
   it("stops an iteration at the wall bound set by limits.iterationMinutes before dispatching anything", async () => {
     // ~0.06ms rounds to 0: the bound is already reached when the loop first reads the clock.
-    const { repo, goal } = setupFlowRepo({
-      limits: { iterationMinutes: 0.000001 },
+    await runDispatchScenario({
+      repo: { limits: { iterationMinutes: 0.000001 } },
+      tasks: [task("a", { scope: ["a.txt"] })],
+      script: () => {},
+      assert: ({ runtime, harness, dispatch }) => {
+        expect(runtime.limits.iterationWallMs).toBe(0);
+        expect(dispatch.reason).toBe("drained");
+        expect(causeText(dispatch.cause)).toContain("wall limit");
+        expect(harness.calls).toHaveLength(0);
+      },
     });
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      expect(runtime.limits.iterationWallMs).toBe(0);
-      await writeTask(runtime, task("a", { scope: ["a.txt"] }));
-
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-      expect(result.reason).toBe("drained");
-      expect(causeText(result.cause)).toContain("wall limit");
-      expect(harness.calls).toHaveLength(0);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
   }, 60_000);
+}
+
+function scriptImplementAndApprove(harness: FakeHarness): {
+  seen: () => { wallMs: number } | undefined;
+} {
+  let seen: { wallMs: number } | undefined;
+  harness.script(
+    (req, ctx) => {
+      seen = req.timeouts;
+      fs.writeFileSync(path.join(req.cwd!, "a.txt"), "a\n", "utf8");
+      ctx.writeOutcome(
+        outcome({ summary: "a implemented", changeSummary: "add a.txt" }),
+      );
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ step: "implement" }) },
+  );
+  harness.script(
+    (req, ctx) => {
+      ctx.writeOutcome(
+        outcome({
+          summary: "a approved",
+          verdict: "approve",
+          changeSummary: "add a.txt",
+        }),
+      );
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ step: "review" }) },
+  );
+  return { seen: () => seen };
+}
+
+async function runTurnWallBound(limits: { turnMinutes: number } | undefined) {
+  let seen: () => { wallMs: number } | undefined = () => undefined;
+  let reason: string | undefined;
+  await runDispatchScenario({
+    repo: { limits },
+    tasks: [task("a", { scope: ["a.txt"], turnMinutes: 30 })],
+    script: (harness) => {
+      seen = scriptImplementAndApprove(harness).seen;
+    },
+    assert: ({ dispatch }) => {
+      reason = dispatch.reason;
+    },
+  });
+  return { reason, wallMs: seen()?.wallMs };
 }
 
 function turnFailuresOutcomeCrashWallClockPart3() {
   it("bounds a task turn at the task file's turnMinutes", async () => {
-    const { repo, goal } = setupFlowRepo({});
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      let seen: { wallMs: number } | undefined;
-      harness.script(
-        (req, ctx) => {
-          seen = req.timeouts;
-          fs.writeFileSync(path.join(req.cwd!, "a.txt"), "a\n", "utf8");
-          ctx.writeOutcome(
-            outcome({ summary: "a implemented", changeSummary: "add a.txt" }),
-          );
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ step: "implement" }) },
-      );
-      harness.script(
-        (req, ctx) => {
-          ctx.writeOutcome(
-            outcome({
-              summary: "a approved",
-              verdict: "approve",
-              changeSummary: "add a.txt",
-            }),
-          );
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ step: "review" }) },
-      );
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(
-        runtime,
-        task("a", { scope: ["a.txt"], turnMinutes: 30 }),
-      );
-
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-      expect(result.reason).toBe("boundary");
-      expect(seen?.wallMs).toBe(30 * 60_000);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    const run = await runTurnWallBound(undefined);
+    expect(run.reason).toBe("boundary");
+    expect(run.wallMs).toBe(30 * 60_000);
   }, 60_000);
 }
 
 function turnFailuresOutcomeCrashWallClockPart4() {
   it("still caps the task file's turnMinutes at the run's turnMinutes", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { turnMinutes: 5 },
-    });
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      let seen: { wallMs: number } | undefined;
-      harness.script(
-        (req, ctx) => {
-          seen = req.timeouts;
-          fs.writeFileSync(path.join(req.cwd!, "a.txt"), "a\n", "utf8");
-          ctx.writeOutcome(
-            outcome({ summary: "a implemented", changeSummary: "add a.txt" }),
-          );
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ step: "implement" }) },
-      );
-      harness.script(
-        (req, ctx) => {
-          ctx.writeOutcome(
-            outcome({
-              summary: "a approved",
-              verdict: "approve",
-              changeSummary: "add a.txt",
-            }),
-          );
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ step: "review" }) },
-      );
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(
-        runtime,
-        task("a", { scope: ["a.txt"], turnMinutes: 30 }),
-      );
-
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-      expect(result.reason).toBe("boundary");
-      expect(seen?.wallMs).toBe(5 * 60_000);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    const run = await runTurnWallBound({ turnMinutes: 5 });
+    expect(run.reason).toBe("boundary");
+    expect(run.wallMs).toBe(5 * 60_000);
   }, 60_000);
 }
 
 function turnFailuresOutcomeCrashWallClockPart5() {
   it("records streamed usage and attempts when a hanging turn is killed at the wall bound", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: { turnMinutes: 0.0005 },
-    });
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      harness.script((req, ctx) => {
-        ctx.streamAttempt({
-          model: req.model,
+    await runDispatchScenario({
+      repo: { limits: { turnMinutes: 0.0005 } },
+      tasks: [task("a", { scope: ["a.txt"] })],
+      script: (harness) => {
+        harness.script((req, ctx) => {
+          ctx.streamAttempt({
+            model: req.model,
+            stop: { kind: "infra", cause: "rate" },
+            usage: { in: 100, out: 25, costUsd: 0.01 },
+          });
+          ctx.streamUsage({ in: 250, out: 60, cacheRead: 40, costUsd: 0.03 });
+          return new Promise<TurnResult>(() => {});
+        });
+      },
+      prime: (runtime) => {
+        runtime.limits.timeoutSettleGraceMs = 50;
+      },
+      assert: ({ dispatch, records }) => {
+        expect(dispatch.reason).toBe("infra");
+        const turn = records.find((r) => r.slug === "a" && r.actor === "agent");
+        expect(turn?.stop?.kind).toBe("infra");
+        if (turn?.stop?.kind === "infra") {
+          expect(turn.stop.cause).toBe("timeout");
+        }
+        expect(turn?.usage?.in).toBe(250);
+        expect(turn?.usage?.out).toBe(60);
+        expect(turn?.usage?.cacheRead).toBe(40);
+        expect(turn?.usage?.costUsd).toBe(0.03);
+        expect(turn?.attempts).toHaveLength(2);
+        expect(turn?.attempts?.[0]).toMatchObject({
+          harness: "fake",
           stop: { kind: "infra", cause: "rate" },
           usage: { in: 100, out: 25, costUsd: 0.01 },
         });
-        ctx.streamUsage({ in: 250, out: 60, cacheRead: 40, costUsd: 0.03 });
-        return new Promise<TurnResult>(() => {});
-      });
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      runtime.limits.timeoutSettleGraceMs = 50;
-      await writeTask(runtime, task("a", { scope: ["a.txt"] }));
-
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-      expect(result.reason).toBe("infra");
-      const records = await runtime.store.listRecords();
-      const turn = records.find((r) => r.slug === "a" && r.actor === "agent");
-      expect(turn?.stop?.kind).toBe("infra");
-      if (turn?.stop?.kind === "infra") {
-        expect(turn.stop.cause).toBe("timeout");
-      }
-      expect(turn?.usage?.in).toBe(250);
-      expect(turn?.usage?.out).toBe(60);
-      expect(turn?.usage?.cacheRead).toBe(40);
-      expect(turn?.usage?.costUsd).toBe(0.03);
-      expect(turn?.attempts).toHaveLength(2);
-      expect(turn?.attempts?.[0]).toMatchObject({
-        harness: "fake",
-        stop: { kind: "infra", cause: "rate" },
-        usage: { in: 100, out: 25, costUsd: 0.01 },
-      });
-      expect(turn?.attempts?.[1]).toMatchObject({
-        harness: "fake",
-        stop: { kind: "infra", cause: "timeout" },
-        usage: { in: 250, out: 60, cacheRead: 40, costUsd: 0.03 },
-      });
-      const total = pricedRecord(turn!, {});
-      expect(total.usage.in).toBe(350);
-      expect(total.usage.out).toBe(85);
-      expect(total.usage.cacheRead).toBe(40);
-      expect(total.usage.costUsd).toBeCloseTo(0.04, 10);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+        expect(turn?.attempts?.[1]).toMatchObject({
+          harness: "fake",
+          stop: { kind: "infra", cause: "timeout" },
+          usage: { in: 250, out: 60, cacheRead: 40, costUsd: 0.03 },
+        });
+        const total = pricedRecord(turn!, {});
+        expect(total.usage.in).toBe(350);
+        expect(total.usage.out).toBe(85);
+        expect(total.usage.cacheRead).toBe(40);
+        expect(total.usage.costUsd).toBeCloseTo(0.04, 10);
+      },
+    });
   }, 60_000);
 }

@@ -4,7 +4,6 @@ import path from "node:path";
 import { git } from "../../src/core/git/exec.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { formatCause } from "../../src/kernel/cause.js";
-import { runDispatch } from "../../src/kernel/dispatch.js";
 import { loadPromptLibrary } from "../../src/kernel/prompts.js";
 import {
   checkSpikeReport,
@@ -17,19 +16,17 @@ import type {
   KernelRuntime,
   StepRecord,
 } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
 import { stateOf } from "./continuation-helpers.js";
 import { rec, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
-  makeRuntime,
   scriptDecider,
   scriptStallLeave,
   setupFlowRepo,
-  writeTask,
 } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
 const spike = (slug: string) =>
@@ -262,160 +259,145 @@ function spikeFindingPart3(scope: ReturnType<typeof spikeFindingPart1>) {
 
 function spikeReportCheckPart1() {
   it("sends a spike that committed no report to a gate-fix turn, not review", async () => {
-    const { repo, goal } = setupFlowRepo();
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      implementTurn(harness, "no-report", "looked around");
-      implementTurn(harness, "no-report", "wrote it down", "# Finding\nA.\n");
-      approveTurn(harness);
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, spike("no-report"));
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
-
-      const records = await stepsOf(runtime, "no-report");
-      expect(names(records)).toEqual([
-        "implement",
-        "checks",
-        "implement",
-        "checks",
-        "review",
-        "finish",
-      ]);
-      const [red, green] = records.filter((r) => r.step === "checks");
-      expect(red!.ok).toBe(false);
-      const missing = red!.checks!.find((c) => c.name === SPIKE_REPORT_CHECK);
-      expect(missing!.ok).toBe(false);
-      expect(missing!.summary).toContain(spikeReportPath("no-report"));
-      expect(
-        green!.checks!.find((c) => c.name === SPIKE_REPORT_CHECK)!.ok,
-      ).toBe(true);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    await runDispatchScenario({
+      tasks: [spike("no-report")],
+      script: (harness) => {
+        implementTurn(harness, "no-report", "looked around");
+        implementTurn(harness, "no-report", "wrote it down", "# Finding\nA.\n");
+        approveTurn(harness);
+      },
+      assert: async ({ runtime }) => {
+        const records = await stepsOf(runtime, "no-report");
+        expect(names(records)).toEqual([
+          "implement",
+          "checks",
+          "implement",
+          "checks",
+          "review",
+          "finish",
+        ]);
+        const [red, green] = records.filter((r) => r.step === "checks");
+        expect(red!.ok).toBe(false);
+        const missing = red!.checks!.find((c) => c.name === SPIKE_REPORT_CHECK);
+        expect(missing!.ok).toBe(false);
+        expect(missing!.summary).toContain(spikeReportPath("no-report"));
+        expect(
+          green!.checks!.find((c) => c.name === SPIKE_REPORT_CHECK)!.ok,
+        ).toBe(true);
+      },
+    });
   }, 60_000);
 }
 
 function spikeReportCheckPart2() {
   it("parks after the gate-fix rounds run out and names the report path", async () => {
-    const { repo, goal } = setupFlowRepo();
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      for (const n of [1, 2, 3, 4]) {
-        implementTurn(
-          harness,
-          "never",
-          `attempt ${n}`,
-          n === 4 ? "  \n\t\n" : undefined,
+    await runDispatchScenario({
+      tasks: [spike("never")],
+      script: (harness) => {
+        for (const n of [1, 2, 3, 4]) {
+          implementTurn(
+            harness,
+            "never",
+            `attempt ${n}`,
+            n === 4 ? "  \n\t\n" : undefined,
+          );
+        }
+        scriptDecider(harness, {
+          summary: "the report is empty; the spike cannot ship",
+          verdict: "reject",
+        });
+        scriptStallLeave(harness, ["never"]);
+      },
+      assert: async ({ runtime }) => {
+        const parked = (await stateOf(runtime)).tasks.never!;
+        expect(parked.status).toBe("parked");
+        expect(parked.cause?.kind).toBe("gates");
+        expect(formatCause(parked.cause!)).toContain(
+          `${SPIKE_REPORT_CHECK} (${spikeReportPath("never")})`,
         );
-      }
-      scriptDecider(harness, {
-        summary: "the report is empty; the spike cannot ship",
-        verdict: "reject",
-      });
-      scriptStallLeave(harness, ["never"]);
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, spike("never"));
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
-
-      const parked = (await stateOf(runtime)).tasks.never!;
-      expect(parked.status).toBe("parked");
-      expect(parked.cause?.kind).toBe("gates");
-      expect(formatCause(parked.cause!)).toContain(
-        `${SPIKE_REPORT_CHECK} (${spikeReportPath("never")})`,
-      );
-      expect(names(await stepsOf(runtime, "never"))).not.toContain("review");
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+        expect(names(await stepsOf(runtime, "never"))).not.toContain("review");
+      },
+    });
   }, 60_000);
 }
 
 function spikeReportCheckPart3() {
   it("lets a spike with a non-empty committed report reach review", async () => {
-    const { repo, goal } = setupFlowRepo();
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      implementTurn(harness, "reported", "done", "# Finding\nB.\n");
-      approveTurn(harness);
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, spike("reported"));
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
-
-      const records = await stepsOf(runtime, "reported");
-      expect(names(records)).toEqual([
-        "implement",
-        "checks",
-        "review",
-        "finish",
-      ]);
-      const checks = records.find((r) => r.step === "checks")!;
-      expect(checks.ok).toBe(true);
-      expect(checks.checks!.map((c) => c.name)).toContain(SPIKE_REPORT_CHECK);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    await runDispatchScenario({
+      tasks: [spike("reported")],
+      script: (harness) => {
+        implementTurn(harness, "reported", "done", "# Finding\nB.\n");
+        approveTurn(harness);
+      },
+      assert: async ({ runtime }) => {
+        const records = await stepsOf(runtime, "reported");
+        expect(names(records)).toEqual([
+          "implement",
+          "checks",
+          "review",
+          "finish",
+        ]);
+        const checks = records.find((r) => r.step === "checks")!;
+        expect(checks.ok).toBe(true);
+        expect(checks.checks!.map((c) => c.name)).toContain(SPIKE_REPORT_CHECK);
+      },
+    });
   }, 60_000);
 }
 
 function spikeReportCheckPart4() {
   it("adds no spike-report check to a development task", async () => {
-    const { repo, goal } = setupFlowRepo();
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      harness.script((req, ctx) => {
-        fs.writeFileSync(path.join(req.cwd!, "dev.txt"), "dev\n", "utf8");
-        ctx.writeOutcome(
-          outcome({ summary: "built", changeSummary: "add dev.txt" }),
+    await runDispatchScenario({
+      tasks: [task("dev", { scope: ["dev.txt"] })],
+      script: (harness) => {
+        harness.script((req, ctx) => {
+          fs.writeFileSync(path.join(req.cwd!, "dev.txt"), "dev\n", "utf8");
+          ctx.writeOutcome(
+            outcome({ summary: "built", changeSummary: "add dev.txt" }),
+          );
+          return fakeTurnResult(req);
+        });
+        approveTurn(harness);
+      },
+      assert: async ({ runtime }) => {
+        const checks = (await stepsOf(runtime, "dev")).filter(
+          (r) => r.step === "checks",
         );
-        return fakeTurnResult(req);
-      });
-      approveTurn(harness);
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("dev", { scope: ["dev.txt"] }));
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
-
-      const checks = (await stepsOf(runtime, "dev")).filter(
-        (r) => r.step === "checks",
-      );
-      expect(checks.length).toBeGreaterThan(0);
-      for (const record of checks) {
-        expect(record.checks!.map((c) => c.name)).not.toContain(
-          SPIKE_REPORT_CHECK,
-        );
-      }
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+        expect(checks.length).toBeGreaterThan(0);
+        for (const record of checks) {
+          expect(record.checks!.map((c) => c.name)).not.toContain(
+            SPIKE_REPORT_CHECK,
+          );
+        }
+      },
+    });
   }, 60_000);
 }
 
 function spikeReportCheckPart5() {
   it("references the report's commit in the finish record and copies nothing", async () => {
-    const { repo, goal } = setupFlowRepo();
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      const report = "# Finding\nSealed\n";
-      implementTurn(harness, "sealed", "done", report);
-      approveTurn(harness);
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, spike("sealed"));
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
-
-      const records = await stepsOf(runtime, "sealed");
-      const finish = records.find((r) => r.step === "finish")!;
-      expect(finish.report).toBe(
-        `${finish.commit}:${spikeReportPath("sealed")}`,
-      );
-      expect(await spikeFinding(runtime.store, records, "sealed")).toBe(
-        report.trim(),
-      );
-      expect(
-        fs.existsSync(
-          path.join(runtime.store.goalDir, "finish/sealed/report.md"),
-        ),
-      ).toBe(false);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    const report = "# Finding\nSealed\n";
+    await runDispatchScenario({
+      tasks: [spike("sealed")],
+      script: (harness) => {
+        implementTurn(harness, "sealed", "done", report);
+        approveTurn(harness);
+      },
+      assert: async ({ runtime }) => {
+        const records = await stepsOf(runtime, "sealed");
+        const finish = records.find((r) => r.step === "finish")!;
+        expect(finish.report).toBe(
+          `${finish.commit}:${spikeReportPath("sealed")}`,
+        );
+        expect(await spikeFinding(runtime.store, records, "sealed")).toBe(
+          report.trim(),
+        );
+        expect(
+          fs.existsSync(
+            path.join(runtime.store.goalDir, "finish/sealed/report.md"),
+          ),
+        ).toBe(false);
+      },
+    });
   }, 60_000);
 }

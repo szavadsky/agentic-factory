@@ -27,6 +27,7 @@ import {
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
 describe("dev CI/CD concern dispatch ordering", () => {
@@ -247,27 +248,25 @@ describe("dev CI/CD concern architect and failure dispatch", () => {
 
   for (const kind of ["failing", "too-slow"] as const) {
     it(`fails loudly as infra when neither devPipeline nor a tests gate exists for a ${kind} concern`, async () => {
-      const flowRepo = setupFlowRepo({
-        semaphores: [{ name: "overall", max: 1 }],
-        limits: { overallSemaphore: "overall" },
+      await runDispatchScenario({
+        repo: {
+          semaphores: [{ name: "overall", max: 1 }],
+          limits: { overallSemaphore: "overall" },
+        },
+        tasks: [task("dev-1")],
+        script: () => {},
+        prime: (runtime, ctx) =>
+          seedConcernRaise(ctx.repo, runtime, "dev-1", {
+            kind,
+            summary: "missing runner",
+          }),
+        assert: ({ dispatch: res, records }) => {
+          expect(res.reason).toBe("infra");
+          expect(res.cause?.detail).toContain("repo declares no tests gate");
+          const pipelineRec = records.find((r) => r.step === DEV_PIPELINE_STEP);
+          expect(pipelineRec?.ok).toBe(false);
+        },
       });
-      reposToClean.push(flowRepo.repo);
-      const { repo, goal } = flowRepo;
-
-      const harness = new FakeHarness({ id: "fake" });
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await seedConcernRaise(repo, runtime, "dev-1", {
-        kind,
-        summary: "missing runner",
-      });
-      await writeTask(runtime, task("dev-1"));
-
-      const res = await runDispatch(runtime, { ...noBound, iteration: 1 });
-      expect(res.reason).toBe("infra");
-      expect(res.cause?.detail).toContain("repo declares no tests gate");
-      const records = await runtime.store.listRecords();
-      const pipelineRec = records.find((r) => r.step === DEV_PIPELINE_STEP);
-      expect(pipelineRec?.ok).toBe(false);
     }, 60_000);
   }
 });

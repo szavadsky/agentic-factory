@@ -23,6 +23,7 @@ import {
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
 /** A harness whose compaction backend is down; every other behaviour is the fake's. */
@@ -37,54 +38,41 @@ class FailingCompactHarness extends FakeHarness {
 
 function registerEndOfTurnCompactionPart1(): void {
   it("does not compact a turn that ends in an infra stop", async () => {
-    const { repo, goal } = setupFlowRepo();
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      harness.script((req) =>
-        fakeTurnResult(req, { stop: { kind: "infra", cause: "timeout" } }),
-      );
-
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      expect(
-        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
-      ).toBe("infra");
-
-      expect(harness.compactions).toHaveLength(0);
-      const record = (await runtime.store.listRecords()).find(
-        (r) => r.step === "implement",
-      )!;
-      expect(record.session?.compacted).toBe(false);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    await runDispatchScenario({
+      tasks: [task("task", { scope: ["task.txt"] })],
+      script: (harness) => {
+        harness.script((req) =>
+          fakeTurnResult(req, { stop: { kind: "infra", cause: "timeout" } }),
+        );
+      },
+      assert: ({ harness, dispatch, records }) => {
+        expect(dispatch.reason).toBe("infra");
+        expect(harness.compactions).toHaveLength(0);
+        const record = records.find((r) => r.step === "implement")!;
+        expect(record.session?.compacted).toBe(false);
+      },
+    });
   }, 60_000);
 }
 
 function registerEndOfTurnCompactionPart2(): void {
   it("does not compact a turn that ends in a refusal", async () => {
-    const { repo, goal } = setupFlowRepo();
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      harness.script((req) =>
-        fakeTurnResult(req, {
-          stop: { kind: "refusal", details: "content policy" },
-        }),
-      );
-      scriptStallLeave(harness, ["task"]);
-
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
-
-      expect(harness.compactions).toHaveLength(0);
-      const record = (await runtime.store.listRecords()).find(
-        (r) => r.step === "implement",
-      )!;
-      expect(record.session?.compacted).toBe(false);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    await runDispatchScenario({
+      tasks: [task("task", { scope: ["task.txt"] })],
+      script: (harness) => {
+        harness.script((req) =>
+          fakeTurnResult(req, {
+            stop: { kind: "refusal", details: "content policy" },
+          }),
+        );
+        scriptStallLeave(harness, ["task"]);
+      },
+      assert: ({ harness, records }) => {
+        expect(harness.compactions).toHaveLength(0);
+        const record = records.find((r) => r.step === "implement")!;
+        expect(record.session?.compacted).toBe(false);
+      },
+    });
   }, 60_000);
 }
 

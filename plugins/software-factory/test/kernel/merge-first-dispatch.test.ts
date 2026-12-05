@@ -3,20 +3,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
-import { runDispatch } from "../../src/kernel/dispatch.js";
 import { undecidedParked } from "../../src/kernel/dispatch-holds.js";
 import { type KernelRuntime } from "../../src/kernel/types.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { scriptOrderedWork, type WorkTurn } from "./e2e-helpers.js";
 import { cause, task } from "./helpers.js";
-import {
-  cleanupFlowRepo,
-  makeRuntime,
-  setupFlowRepo,
-  whenTurn,
-  writeTask,
-} from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
+import { makeRuntime, setupFlowRepo, whenTurn } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 
 /** PM leaves every still-undecided park for this iteration parked, so the boundary still sees it. */
@@ -161,77 +154,74 @@ async function seedReadyMerge(
  * merge and the continuation start before either fresh implement turn.
  */
 async function servesMergeSideWorkBeforeFreshTurns(): Promise<void> {
-  const { repo, goal } = setupFlowRepo({
-    limits: {},
+  const turns: WorkTurn[] = [];
+  let seeded = new Set<number>();
+  await runDispatchScenario({
+    repo: { limits: {} },
+    tasks: [
+      task("zeta-merge"),
+      task("omega-parked"),
+      task("zeta-cont", { base: "omega-parked" }),
+      task("alpha-fresh"),
+      task("beta-fresh"),
+      task("eta-parked"),
+    ],
+    iteration: 2,
+    script: (harness) => {
+      scriptOrderedWork(harness, turns);
+    },
+    prime: async (runtime, ctx) => {
+      await seedReadyMerge(ctx.repo, runtime, "zeta-merge");
+      await seedParkedBranch(ctx.repo, runtime, "omega-parked");
+      // Iteration 2's containment park stands in for the load-time park a breached
+      // turn records; it is on eta-parked, and the PM fallback must answer it.
+      await seedContainmentPark(runtime, 2, "eta-parked");
+      scriptPmLeaveParks(ctx.harness, runtime, 2);
+      seeded = new Set(
+        (await runtime.store.listRecords()).map((record) => record.seq),
+      );
+    },
+    assert: ({ dispatch, records, state }) => {
+      expect(dispatch.reason).toBe("boundary");
+      expect(
+        turns
+          .filter((turn) => turn.step === "implement")
+          .map((turn) => turn.slug),
+      ).toEqual(["zeta-cont", "alpha-fresh", "beta-fresh"]);
+      const merged = records.find(
+        (record) =>
+          !seeded.has(record.seq) &&
+          record.slug === "zeta-merge" &&
+          record.step === "merge",
+      );
+      expect(merged).toBeDefined();
+      expect(merged?.ok).toBe(true);
+      const stallRoutes = records.find(
+        (record) =>
+          !seeded.has(record.seq) &&
+          record.step === "stall-routes" &&
+          record.iteration === 2,
+      );
+      const routes = stallRoutes?.outcome?.stallRoutes ?? [];
+      expect(routes.find((route) => route.slug === "eta-parked")?.action).toBe(
+        "leave",
+      );
+      expect(routes.every((route) => route.action === "leave")).toBe(true);
+      expect(state.tasks["eta-parked"]?.status).toBe("parked");
+      const continuation = records.find(
+        (record) =>
+          !seeded.has(record.seq) &&
+          record.slug === "zeta-cont" &&
+          record.step === "implement",
+      );
+      expect(continuation).toBeDefined();
+      for (const record of records) {
+        if (seeded.has(record.seq) || record.step !== "implement") continue;
+        if (record.slug === "zeta-cont") continue;
+        expect(record.seq).toBeGreaterThan(continuation!.seq);
+      }
+    },
   });
-  try {
-    const harness = new FakeHarness({ id: "fake" });
-    const turns: WorkTurn[] = [];
-    scriptOrderedWork(harness, turns);
-    const runtime = await makeRuntime(repo, goal, { fake: harness });
-    await writeTask(runtime, task("zeta-merge"));
-    await writeTask(runtime, task("omega-parked"));
-    await writeTask(runtime, task("zeta-cont", { base: "omega-parked" }));
-    await writeTask(runtime, task("alpha-fresh"));
-    await writeTask(runtime, task("beta-fresh"));
-    await writeTask(runtime, task("eta-parked"));
-    await seedReadyMerge(repo, runtime, "zeta-merge");
-    await seedParkedBranch(repo, runtime, "omega-parked");
-    await seedContainmentPark(runtime, 2, "eta-parked");
-    scriptPmLeaveParks(harness, runtime, 2);
-    const seeded = new Set(
-      (await runtime.store.listRecords()).map((record) => record.seq),
-    );
-    // Iteration 2's containment park stands in for the load-time park a breached
-    // turn records; it is on eta-parked, and the PM fallback must answer it.
-    const result = await runDispatch(runtime, { ...noBound, iteration: 2 });
-    expect(result.reason).toBe("boundary");
-    expect(
-      turns
-        .filter((turn) => turn.step === "implement")
-        .map((turn) => turn.slug),
-    ).toEqual(["zeta-cont", "alpha-fresh", "beta-fresh"]);
-    const records = await runtime.store.listRecords();
-    const merged = records.find(
-      (record) =>
-        !seeded.has(record.seq) &&
-        record.slug === "zeta-merge" &&
-        record.step === "merge",
-    );
-    expect(merged).toBeDefined();
-    expect(merged?.ok).toBe(true);
-    const stallRoutes = records.find(
-      (record) =>
-        !seeded.has(record.seq) &&
-        record.step === "stall-routes" &&
-        record.iteration === 2,
-    );
-    const routes = stallRoutes?.outcome?.stallRoutes ?? [];
-    expect(routes.find((route) => route.slug === "eta-parked")?.action).toBe(
-      "leave",
-    );
-    expect(routes.every((route) => route.action === "leave")).toBe(true);
-    const state = derive(
-      await runtime.store.listTasks(),
-      records,
-      runtime.configs.process.flows,
-    );
-    expect(state.tasks["eta-parked"]?.status).toBe("parked");
-    const continuation = records.find(
-      (record) =>
-        !seeded.has(record.seq) &&
-        record.slug === "zeta-cont" &&
-        record.step === "implement",
-    );
-    expect(continuation).toBeDefined();
-    for (const record of records) {
-      if (seeded.has(record.seq) || record.step !== "implement") continue;
-      if (record.slug === "zeta-cont") continue;
-      expect(record.seq).toBeGreaterThan(continuation!.seq);
-    }
-  } finally {
-    cleanupFlowRepo(repo);
-  }
 }
 
 describe("merge-first dispatch", () => {

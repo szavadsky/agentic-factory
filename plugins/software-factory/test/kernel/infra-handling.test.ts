@@ -25,6 +25,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
 const ALIASES = {
@@ -134,76 +135,65 @@ function grepChecks(
 
 function testStop(): void {
   it("stop ends the launch and records the incident", async () => {
-    const { repo, goalDir, goal } = setupFlowRepo({
-      gates: [{ id: "broken", command: "exit 126" }],
+    await runDispatchScenario({
+      repo: { gates: [{ id: "broken", command: "exit 126" }] },
+      tasks: [task("a", { flow: "just-implement" })],
+      script: (harness, { goalDir }) => {
+        scriptImplement(harness);
+        scriptInfra(harness, goalDir, { verdict: "infra", handling: "stop" });
+      },
+      assert: async ({ dispatch, harness, runtime }) => {
+        expect(dispatch.reason).toBe("infra");
+        expect((await deriveState(runtime)).tasks.a!.status).not.toBe("merged");
+        expect(infraCalls(harness)).toBe(1);
+        const state = await incidentState(runtime.paths.recordsDir);
+        expect(state.incidents).toHaveLength(1);
+        expect(state.incidents[0]).toMatchObject({
+          handling: "stop",
+          source: "checks",
+          slug: "a",
+          gates: ["broken"],
+          cause: "crash",
+        });
+        expect(state.advisoryGates.size).toBe(0);
+      },
     });
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      scriptImplement(harness);
-      scriptInfra(harness, goalDir, { verdict: "infra", handling: "stop" });
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("a", { flow: "just-implement" }));
-
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-
-      expect(result.reason).toBe("infra");
-      expect((await deriveState(runtime)).tasks.a!.status).not.toBe("merged");
-      expect(infraCalls(harness)).toBe(1);
-      const state = await incidentState(runtime.paths.recordsDir);
-      expect(state.incidents).toHaveLength(1);
-      expect(state.incidents[0]).toMatchObject({
-        handling: "stop",
-        source: "checks",
-        slug: "a",
-        gates: ["broken"],
-        cause: "crash",
-      });
-      expect(state.advisoryGates.size).toBe(0);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
   }, 60_000);
 }
 
 function testRetry(): void {
   it("retry re-reads the fixed config and passes the failing gate once", async () => {
-    const { repo, goalDir, goal } = setupFlowRepo({
-      gates: [{ id: "broken", command: "exit 126" }],
-    });
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      scriptImplement(harness);
-      scriptInfra(
-        harness,
-        goalDir,
-        {
-          verdict: "infra",
-          handling: "retry",
-          fix: {
-            layer: "repo",
-            path: ".factory/repo.yaml",
-            summary: "the gate command was broken",
+    await runDispatchScenario({
+      repo: { gates: [{ id: "broken", command: "exit 126" }] },
+      tasks: [task("a", { flow: "just-implement" })],
+      script: (harness, { goalDir }) => {
+        scriptImplement(harness);
+        scriptInfra(
+          harness,
+          goalDir,
+          {
+            verdict: "infra",
+            handling: "retry",
+            fix: {
+              layer: "repo",
+              path: ".factory/repo.yaml",
+              summary: "the gate command was broken",
+            },
           },
-        },
-        (cwd) => repoGate(cwd, "broken", "exit 0"),
-      );
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("a", { flow: "just-implement" }));
-
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-
-      expect(result.reason).not.toBe("infra");
-      expect((await deriveState(runtime)).tasks.a!.status).toBe("merged");
-      expect(infraCalls(harness)).toBe(1);
-      expect(runtime.configs.repo.gates[0]?.command).toBe("exit 0");
-      const records = await runtime.store.listRecords();
-      expect(grepChecks(records, "a")?.ok).toBe(true);
-      expect(grepChecks(records, "a")?.checks?.[0]?.ok).toBe(true);
-      const state = await incidentState(runtime.paths.recordsDir);
-      expect(state.incidents[0]?.handling).toBe("retry");
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+          (cwd) => repoGate(cwd, "broken", "exit 0"),
+        );
+      },
+      assert: async ({ dispatch, harness, runtime, records }) => {
+        expect(dispatch.reason).not.toBe("infra");
+        expect((await deriveState(runtime)).tasks.a!.status).toBe("merged");
+        expect(infraCalls(harness)).toBe(1);
+        expect(runtime.configs.repo.gates[0]?.command).toBe("exit 0");
+        expect(grepChecks(records, "a")?.ok).toBe(true);
+        expect(grepChecks(records, "a")?.checks?.[0]?.ok).toBe(true);
+        const state = await incidentState(runtime.paths.recordsDir);
+        expect(state.incidents[0]?.handling).toBe("retry");
+      },
+    });
   }, 60_000);
 }
 
@@ -251,37 +241,37 @@ function testIgnore(): void {
 
 function testFallback(): void {
   it("fallback latches the fix step's primary leg and runs the fix on its fallback", async () => {
-    const { repo, goalDir, goal } = setupFlowRepo({
-      gates: [{ id: "broken", command: "test -f fixed.txt || exit 126" }],
-      aliases: ALIASES,
+    const models: string[] = [];
+    await runDispatchScenario({
+      repo: {
+        gates: [{ id: "broken", command: "test -f fixed.txt || exit 126" }],
+        aliases: ALIASES,
+      },
+      tasks: [task("a", { flow: "just-implement" })],
+      script: (harness, { goalDir }) => {
+        scriptImplement(harness, (call, cwd, _slug, model) => {
+          models.push(model);
+          if (call >= 2) fs.writeFileSync(path.join(cwd, "fixed.txt"), "ok\n");
+        });
+        scriptInfra(harness, goalDir, {
+          verdict: "infra",
+          handling: "fallback",
+        });
+      },
+      assert: async ({ dispatch, harness, runtime }) => {
+        expect(dispatch.reason).not.toBe("infra");
+        expect((await deriveState(runtime)).tasks.a!.status).toBe("merged");
+        expect(infraCalls(harness)).toBe(1);
+        expect(models).toEqual(["fake-impl", "fake-impl-b"]);
+        expect(runtime.failedTiers?.size).toBe(1);
+        expect(
+          resolveTurn(runtime, "implementer", "implementer").model.id,
+        ).toBe("fake-impl-b");
+        expect(
+          (await incidentState(runtime.paths.recordsDir)).incidents[0],
+        ).toMatchObject({ handling: "fallback" });
+      },
     });
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      const models: string[] = [];
-      scriptImplement(harness, (call, cwd, _slug, model) => {
-        models.push(model);
-        if (call >= 2) fs.writeFileSync(path.join(cwd, "fixed.txt"), "ok\n");
-      });
-      scriptInfra(harness, goalDir, { verdict: "infra", handling: "fallback" });
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("a", { flow: "just-implement" }));
-
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-
-      expect(result.reason).not.toBe("infra");
-      expect((await deriveState(runtime)).tasks.a!.status).toBe("merged");
-      expect(infraCalls(harness)).toBe(1);
-      expect(models).toEqual(["fake-impl", "fake-impl-b"]);
-      expect(runtime.failedTiers?.size).toBe(1);
-      expect(resolveTurn(runtime, "implementer", "implementer").model.id).toBe(
-        "fake-impl-b",
-      );
-      expect(
-        (await incidentState(runtime.paths.recordsDir)).incidents[0],
-      ).toMatchObject({ handling: "fallback" });
-    } finally {
-      cleanupFlowRepo(repo);
-    }
   }, 60_000);
 }
 
@@ -339,37 +329,34 @@ function testStopTaskTypes(): void {
 
 function testEscalate(): void {
   it("escalate forwards an architect concern and stops", async () => {
-    const { repo, goalDir, goal } = setupFlowRepo({
-      gates: [{ id: "broken", command: "exit 126" }],
+    await runDispatchScenario({
+      repo: { gates: [{ id: "broken", command: "exit 126" }] },
+      tasks: [task("a", { flow: "just-implement" })],
+      script: (harness, { goalDir }) => {
+        scriptImplement(harness);
+        scriptInfra(harness, goalDir, {
+          verdict: "infra",
+          handling: "escalate",
+        });
+      },
+      assert: ({ dispatch, records }) => {
+        expect(dispatch.reason).toBe("infra");
+
+        const escalated = records.filter(
+          (record) => record.step === "infra" && record.actor === "script",
+        );
+        expect(escalated).toHaveLength(1);
+        expect(escalated[0]?.outcome?.concerns[0]).toMatchObject({
+          kind: "risk",
+          calibration: "architect",
+        });
+        expect(
+          forwardedConcerns(records).some((concern) =>
+            concern.text.includes("infra incident"),
+          ),
+        ).toBe(true);
+      },
     });
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      scriptImplement(harness);
-      scriptInfra(harness, goalDir, { verdict: "infra", handling: "escalate" });
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("a", { flow: "just-implement" }));
-
-      expect(
-        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
-      ).toBe("infra");
-
-      const records = await runtime.store.listRecords();
-      const escalated = records.filter(
-        (record) => record.step === "infra" && record.actor === "script",
-      );
-      expect(escalated).toHaveLength(1);
-      expect(escalated[0]?.outcome?.concerns[0]).toMatchObject({
-        kind: "risk",
-        calibration: "architect",
-      });
-      expect(
-        forwardedConcerns(records).some((concern) =>
-          concern.text.includes("infra incident"),
-        ),
-      ).toBe(true);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
   }, 60_000);
 }
 

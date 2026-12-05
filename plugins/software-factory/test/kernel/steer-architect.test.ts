@@ -28,6 +28,7 @@ import {
   writePlan,
 } from "./steer-helpers.js";
 import { outcome } from "./test-env.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 
 async function architectRoutesIntentAmendmentNextPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
@@ -134,57 +135,51 @@ function registerSteerArchitectRoutingPart1(): void {
 
 function registerSteerArchitectRoutingPart2(): void {
   it("architect {id}: keeps the steer for one named architect's boundary", async () => {
-    const { repo, goal } = setupFlowRepo({});
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      writePlan(runtime);
-      await writeTask(
-        runtime,
-        task("auth.alpha", { scope: ["alpha.txt"], epic: "auth" }),
-      );
-      harness.script(
-        implementer("alpha.txt", async () => {
-          await postSteer(
-            runtime.store,
-            "s1",
-            "The auth interface needs a ruling.",
-          );
-        }),
-      );
-      harness.script((req, ctx) => {
-        writeHold(runtime, "s1", []);
-        ctx.writeOutcome(
-          outcome({
-            summary: "s1 goes to the auth architect",
-            steerRoutes: [{ steer: "s1", route: { architect: "auth" } }],
+    await runDispatchScenario({
+      tasks: [task("auth.alpha", { scope: ["alpha.txt"], epic: "auth" })],
+      script: () => {},
+      prime: (runtime, { harness }) => {
+        writePlan(runtime);
+        harness.script(
+          implementer("alpha.txt", async () => {
+            await postSteer(
+              runtime.store,
+              "s1",
+              "The auth interface needs a ruling.",
+            );
           }),
         );
-        return fakeTurnResult(req);
-      });
-      harness.script(approver("alpha is correct"));
-
-      const dispatched = await runDispatch(runtime, {
-        ...noBound,
-        iteration: 1,
-      });
-      expect(dispatched.reason).toBe("boundary");
-      expect(inboxHas(runtime, "s1")).toBe(true);
-      const records = await runtime.store.listRecords();
-      expect(collectSteerRoutes(records).get("s1")).toEqual({
-        route: { architect: "auth" },
-      });
-      expect(
-        records.find((r) => r.slug === "auth.alpha" && r.step === "implement")
-          ?.architect,
-      ).toBe("auth");
-      const hold = yaml.parse(
-        fs.readFileSync(path.join(holdsDir(runtime.store), "s1.yaml"), "utf8"),
-      );
-      expect(hold).toEqual({ slugs: [], goal: false });
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+        harness.script((req, ctx) => {
+          writeHold(runtime, "s1", []);
+          ctx.writeOutcome(
+            outcome({
+              summary: "s1 goes to the auth architect",
+              steerRoutes: [{ steer: "s1", route: { architect: "auth" } }],
+            }),
+          );
+          return fakeTurnResult(req);
+        });
+        harness.script(approver("alpha is correct"));
+      },
+      assert: ({ dispatch, records, runtime }) => {
+        expect(dispatch.reason).toBe("boundary");
+        expect(inboxHas(runtime, "s1")).toBe(true);
+        expect(collectSteerRoutes(records).get("s1")).toEqual({
+          route: { architect: "auth" },
+        });
+        expect(
+          records.find((r) => r.slug === "auth.alpha" && r.step === "implement")
+            ?.architect,
+        ).toBe("auth");
+        const hold = yaml.parse(
+          fs.readFileSync(
+            path.join(holdsDir(runtime.store), "s1.yaml"),
+            "utf8",
+          ),
+        );
+        expect(hold).toEqual({ slugs: [], goal: false });
+      },
+    });
   }, 60_000);
 }
 
