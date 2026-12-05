@@ -1,0 +1,54 @@
+name: Review gate
+
+# One human approval from someone with write access, for every pull request
+# except Dependabot's own updates. The ruleset on main names this check among
+# the required ones, so a PR without a reviewer stays unmergeable for anyone
+# who cannot bypass the ruleset.
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  review-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require one human approval with write access
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          set -euo pipefail
+          if [ "$AUTHOR" = "dependabot[bot]" ]; then
+            echo "Dependabot update: the required checks gate the merge."
+            exit 0
+          fi
+          reviews=$(gh api --paginate "repos/$REPO/pulls/$PR/reviews" \
+            --jq '.[] | select(.state == "APPROVED") | .user.login' | sort -u)
+          approved=""
+          while IFS= read -r reviewer; do
+            case "$reviewer" in
+              "" | "$AUTHOR" | *"[bot]") continue ;;
+            esac
+            permission=$(gh api "repos/$REPO/collaborators/$reviewer/permission" \
+              --jq .permission 2>/dev/null || echo none)
+            case "$permission" in
+              admin | maintain | write)
+                echo "approved by $reviewer ($permission)"
+                approved="$reviewer"
+                break
+                ;;
+            esac
+          done <<< "$reviews"
+          if [ -z "$approved" ]; then
+            echo "::error::a human reviewer with write access must approve this pull request"
+            exit 1
+          fi
