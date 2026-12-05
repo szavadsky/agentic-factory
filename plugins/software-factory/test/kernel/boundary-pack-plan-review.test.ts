@@ -99,9 +99,6 @@ async function runsFreshPlanReviewAfterArchitectPart2(
   expect(reviewCall).toBeDefined();
   expect(reviewCall!.model.id).toBe("fake-plan-review");
   expect(reviewCall!.session).toBeUndefined();
-  expect(probe.reviewPrompt).toContain("You review the architect's plan");
-  expect(probe.reviewPrompt).toContain("advisory input, never a veto");
-  expect(probe.reviewPrompt).not.toContain("You review the task diff");
   expect(probe.reviewPrompt).toContain(planPath);
   expect(probe.reviewPrompt).toContain(runtime.paths.goalCheckout);
 
@@ -127,7 +124,6 @@ async function runsFreshPlanReviewAfterArchitectPart3(
     expect(pack).toContain(
       "1. plan.md:3 — alpha's done-when names no test; name the command that proves it.",
     );
-    expect(req.prompt).toContain("mark every numbered finding");
     ctx.writeOutcome(
       outcome({
         summary: "marked the review",

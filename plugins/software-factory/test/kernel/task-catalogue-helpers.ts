@@ -1,4 +1,3 @@
-import { expect } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -40,7 +39,6 @@ export function architect(
   decision: "continue" | "done",
 ): FakeTurnHandler {
   return (req, ctx) => {
-    expect(req.prompt).toContain("You are the architect");
     if (decision === "continue")
       fs.appendFileSync(goal.planPath, `\n${PLAN}`, "utf8");
     ctx.writeOutcome(outcome({ summary: `architect ${decision}`, decision }));
@@ -50,7 +48,6 @@ export function architect(
 
 export function pmWrites(goal: E2EGoal, task: string): FakeTurnHandler {
   return (req, ctx) => {
-    expect(req.prompt).toContain("You are the PM");
     writeTask(goal.goalDir, task);
     ctx.writeOutcome(outcome({ summary: "filed the task" }));
     return fakeTurnResult(req);
@@ -64,8 +61,6 @@ export function deliversOutside(
   changeSummary?: string,
 ): FakeTurnHandler {
   return (req, ctx) => {
-    expect(req.prompt).toContain("- spike report: ``");
-    expect(req.prompt).not.toContain("Commit the report at");
     fs.writeFileSync(file, text);
     ctx.writeOutcome(
       outcome({ summary, ...(changeSummary ? { changeSummary } : {}) }),

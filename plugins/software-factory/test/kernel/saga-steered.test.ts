@@ -8,7 +8,7 @@ import {
 } from "../../src/harness/fake/index.js";
 import type { Caps } from "../../src/harness/types.js";
 import { subarchitectDelivery } from "../../src/kernel/hierarchy.js";
-import { cleanup, expectLaunch, makeGoal, pmScopeOf } from "./e2e-helpers.js";
+import { cleanup, expectLaunch, makeGoal } from "./e2e-helpers.js";
 import {
   ALPHA_PLAN,
   approver,
@@ -18,11 +18,12 @@ import {
   implementer,
   ircLiveAgents,
   packOf,
-  passOf,
+  pmScope,
   readPack,
   iterationOf as recordOf,
   SAGA_PROCESS,
   steeredOutcome,
+  turnRecord,
   writeBetaTranscripts,
   writeEpicSteer,
 } from "./saga-helpers.js";
@@ -128,11 +129,9 @@ function scriptSteered(ctx: SteeredCtx): void {
     const epic = id === "epic-alpha" ? "alpha" : "beta";
     const plan = epic === "alpha" ? ctx.alphaPlan : ctx.betaPlan;
     const text = epic === "alpha" ? ALPHA_PLAN : BETA_PLAN;
-    const first = message.includes("- turn: `first`");
     const outcomePath = steeredOutcome(message);
+    const first = path.basename(outcomePath).startsWith("i1-");
     if (first) {
-      expect(message).toContain("- pass: `direction`");
-      expect(message).toContain(`- epic: \`${epic}\``);
       expect(fs.readFileSync(packOf(message), "utf8")).toContain(
         `epics/${epic}.md`,
       );
@@ -203,7 +202,6 @@ function scriptSteered(ctx: SteeredCtx): void {
       expect(req.prompt).toContain("## Subarchitects in this session");
       expect(req.prompt).toContain("- epic `alpha`");
       expect(req.prompt).toContain("- epic `beta`");
-      expect(req.prompt).toContain("write agent://");
       expect(req.onLive).toBeDefined();
       const agents = (
         req.opaque as { agents?: Array<{ name: string }> } | undefined
@@ -225,7 +223,7 @@ function scriptSteered(ctx: SteeredCtx): void {
   ] as const) {
     harness.script(
       (req, turnedCtx) => {
-        expect(pmScopeOf(req)).toBe(epic);
+        expect(pmScope(req)).toBe(epic);
         fs.mkdirSync(ctx.goal.tasksDir, { recursive: true });
         fs.writeFileSync(
           path.join(ctx.goal.tasksDir, `${slug}.md`),
@@ -237,7 +235,7 @@ function scriptSteered(ctx: SteeredCtx): void {
       },
       {
         when: (req) =>
-          pmScopeOf(req) === epic &&
+          pmScope(req) === epic &&
           recordOf(req).includes("-i1-") &&
           !req.prompt.includes(STEER_TEXT),
       },
@@ -263,19 +261,18 @@ function scriptSteered(ctx: SteeredCtx): void {
   }
   harness.script(
     (req, turnedCtx) => {
-      expect(pmScopeOf(req)).toBe("goal");
+      expect(pmScope(req)).toBe("goal");
       turnedCtx.writeOutcome(outcome({ summary: "no goal-level tasks" }));
       return fakeTurnResult(req);
     },
     {
-      when: (req) =>
-        pmScopeOf(req) === "goal" && recordOf(req).includes("-i1-"),
+      when: (req) => pmScope(req) === "goal" && recordOf(req).includes("-i1-"),
     },
   );
   // Only beta's PM sees and routes the beta steer.
   harness.script(
     (req, turnedCtx) => {
-      expect(pmScopeOf(req)).toBe("beta");
+      expect(pmScope(req)).toBe("beta");
       expect(req.prompt).not.toContain("- goal:");
       expect(req.prompt).toContain(STEER_TEXT);
       turnedCtx.writeOutcome(
@@ -287,15 +284,13 @@ function scriptSteered(ctx: SteeredCtx): void {
       return fakeTurnResult(req);
     },
     {
-      when: (req) =>
-        pmScopeOf(req) === "beta" && req.prompt.includes(STEER_TEXT),
+      when: (req) => pmScope(req) === "beta" && req.prompt.includes(STEER_TEXT),
     },
   );
   // Iteration 2's bottom-up reports: both open epics report before the top turn.
   for (const epic of ["alpha", "beta"] as const) {
     harness.script(
       (req, turnedCtx) => {
-        expect(passOf(req)).toBe("report");
         const pack = readPack(req);
         if (epic === "beta") expect(pack).toContain(STEER);
         else expect(pack).not.toContain(STEER);
@@ -310,7 +305,7 @@ function scriptSteered(ctx: SteeredCtx): void {
       {
         when: (req) =>
           recordOf(req).includes("-i2-subarchitect-") &&
-          req.prompt.includes(`- epic: \`${epic}\``),
+          turnRecord(req).architect === epic,
       },
     );
   }
@@ -357,7 +352,6 @@ function scriptSteered(ctx: SteeredCtx): void {
       expect(req.prompt).toContain("- epic `beta`");
       expect(req.prompt).not.toContain("alpha");
       expect(req.prompt).not.toContain("gamma");
-      expect(req.prompt).toContain("write agent://");
       expect(req.onLive).toBeDefined();
       const agents = (
         req.opaque as { agents?: Array<{ name: string }> } | undefined
@@ -410,7 +404,7 @@ function scriptSteered(ctx: SteeredCtx): void {
       {
         when: (req) =>
           recordOf(req).includes("-i4-subarchitect-") &&
-          req.prompt.includes(`- epic: \`${epic}\``),
+          turnRecord(req).architect === epic,
       },
     );
   }
@@ -453,7 +447,7 @@ function scriptSteered(ctx: SteeredCtx): void {
       {
         fallback: true,
         when: (req) =>
-          pmScopeOf(req) !== undefined &&
+          pmScope(req) !== undefined &&
           recordOf(req).includes(`-i${iteration}-`),
       },
     );

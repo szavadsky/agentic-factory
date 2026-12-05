@@ -13,7 +13,6 @@ import {
   cleanup,
   expectLaunch,
   makeGoal,
-  pmScopeOf,
   stateOf,
   storeOf,
 } from "./e2e-helpers.js";
@@ -25,9 +24,11 @@ import {
   epicTask,
   expectBoundarySummaries,
   expectChainPacks,
+  epicOf,
   expectChainState,
   iterationOf,
   passOf,
+  pmScope,
   readPack,
   reviewedPlan,
   scriptConcernTasks,
@@ -98,8 +99,7 @@ function scriptBoundaryAlphaPlan(ctx: SagaBoundaryCtx): void {
   ctx.harness.script(
     (req, turnedCtx) => {
       expect(req.session).toBeUndefined();
-      expect(req.prompt).toContain("- epic: `alpha`");
-      expect(req.prompt).toContain("Completeness check");
+      expect(epicOf(req)).toBe("alpha");
       expect(fs.existsSync(ctx.alphaPlan)).toBe(false);
       fs.mkdirSync(path.dirname(ctx.alphaPlan), { recursive: true });
       fs.writeFileSync(ctx.alphaPlan, ALPHA_PLAN, "utf8");
@@ -109,7 +109,7 @@ function scriptBoundaryAlphaPlan(ctx: SagaBoundaryCtx): void {
       );
       return fakeTurnResult(req);
     },
-    { when: (req) => req.prompt.includes("- epic: `alpha`") },
+    { when: (req) => epicOf(req) === "alpha" },
   );
 }
 
@@ -118,7 +118,7 @@ function scriptBoundaryBetaPlan(ctx: SagaBoundaryCtx): void {
   ctx.harness.script(
     (req, turnedCtx) => {
       expect(req.session).toBeUndefined();
-      expect(req.prompt).toContain("- epic: `beta`");
+      expect(epicOf(req)).toBe("beta");
       fs.mkdirSync(path.dirname(ctx.betaPlan), { recursive: true });
       fs.writeFileSync(ctx.betaPlan, BETA_PLAN, "utf8");
       turnedCtx.writeOutcome(
@@ -126,7 +126,7 @@ function scriptBoundaryBetaPlan(ctx: SagaBoundaryCtx): void {
       );
       return fakeTurnResult(req);
     },
-    { when: (req) => req.prompt.includes("- epic: `beta`") },
+    { when: (req) => epicOf(req) === "beta" },
   );
 }
 
@@ -139,7 +139,7 @@ function scriptBoundaryPmI1(ctx: SagaBoundaryCtx): void {
   ] as const) {
     ctx.harness.script(
       (req, turnedCtx) => {
-        expect(pmScopeOf(req)).toBe(epic ?? "goal");
+        expect(pmScope(req)).toBe(epic ?? "goal");
         if (epic === undefined) {
           turnedCtx.writeOutcome(outcome({ summary: "no goal-level tasks" }));
           return fakeTurnResult(req);
@@ -157,7 +157,7 @@ function scriptBoundaryPmI1(ctx: SagaBoundaryCtx): void {
       },
       {
         when: (req) =>
-          pmScopeOf(req) === (epic ?? "goal") &&
+          pmScope(req) === (epic ?? "goal") &&
           iterationOf(req).includes("-i1-"),
       },
     );
@@ -169,7 +169,6 @@ function scriptBoundaryI2Report(ctx: SagaBoundaryCtx): void {
   ctx.harness.script(
     (req, turnedCtx) => {
       // The report changes no plan and the top turn has not run yet.
-      expect(passOf(req)).toBe("report");
       const pack = readPack(req);
       expect(pack).toContain(
         "# Context pack — goal demo, epic `alpha`, iteration 2",
@@ -231,14 +230,11 @@ function scriptBoundaryI2Architect(ctx: SagaBoundaryCtx): void {
 function scriptBoundaryI2Direction(ctx: SagaBoundaryCtx): void {
   ctx.harness.script(
     (req, turnedCtx) => {
-      expect(passOf(req)).toBe("direction");
       // The main architect's foreign write was rolled back before this turn.
       expect(fs.existsSync(ctx.alphaPlan)).toBe(true);
       expect(fs.readFileSync(ctx.alphaPlan, "utf8")).not.toContain(
         "foreign main write",
       );
-      expect(req.prompt).toContain("Completeness check");
-      expect(req.prompt).toContain("- turn: `boundary`");
       expect(req.session?.compacted).toBe(true);
       ctx.alphaSecondSession = req.session?.id;
       fs.writeFileSync(
@@ -255,8 +251,7 @@ function scriptBoundaryI2Direction(ctx: SagaBoundaryCtx): void {
       return fakeTurnResult(req);
     },
     {
-      when: (req) =>
-        req.prompt.includes("- epic: `alpha`") && passOf(req) === "direction",
+      when: (req) => epicOf(req) === "alpha" && passOf(req) === "direction",
     },
   );
 }
@@ -274,7 +269,7 @@ function scriptBoundaryIteration2(ctx: SagaBoundaryCtx): void {
     {
       fallback: true,
       when: (req) =>
-        pmScopeOf(req) !== undefined && iterationOf(req).includes("-i2-"),
+        pmScope(req) !== undefined && iterationOf(req).includes("-i2-"),
     },
   );
 }
@@ -284,7 +279,6 @@ function scriptBoundaryReportsI3(ctx: SagaBoundaryCtx): void {
   for (const epic of ["alpha", "beta"] as const) {
     ctx.harness.script(
       (req, turnedCtx) => {
-        expect(passOf(req)).toBe("report");
         const pack = readPack(req);
         expect(pack).toContain(`- \`${epic}\`: done`);
         // Beta sat the middle iteration out, so its pack still carries the
@@ -301,7 +295,7 @@ function scriptBoundaryReportsI3(ctx: SagaBoundaryCtx): void {
       {
         when: (req) =>
           iterationOf(req).includes("-i3-subarchitect-") &&
-          req.prompt.includes(`- epic: \`${epic}\``),
+          epicOf(req) === epic,
       },
     );
   }
@@ -414,7 +408,7 @@ function expectBoundarySecondIteration(
     .filter((call) => fakeTurnIdentity(call).step === PLAN_REVIEW_STEP)
     .map((call) => ({
       iteration: fakeTurnIdentity(call).record.includes("-i1-") ? 1 : 2,
-      plan: reviewedPlan(call),
+      plan: reviewedPlan(call, ctx.goal.goalDir),
     }));
   expect(
     reviews

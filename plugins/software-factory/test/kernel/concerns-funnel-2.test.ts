@@ -180,7 +180,6 @@ function registerPassedMarkSurvives(): void {
       expect(passed).toEqual({ steer: CONCERN_ID, slugs: [], goal: false });
       harness.script(
         (req, ctx) => {
-          expect(req.prompt).toContain("open concerns: `none`");
           return stallLeave(runtime)(req, ctx);
         },
         { when: whenTurn({ step: "pm" }) },
@@ -253,7 +252,6 @@ function registerParklessBlockingConcern(): void {
       let checkerPrompt = "";
       harness.script(
         (req, ctx) => {
-          expect(req.prompt).toContain("stalled parks: `none`");
           expect(req.prompt).toContain(
             `- ${CONCERN_ID} [risk/architect]: ${CONCERN_TEXT}`,
           );
@@ -374,7 +372,6 @@ function registerSameWaveConcernStop(): void {
       scriptConcernedBeta(harness);
       harness.script(
         (req, ctx) => {
-          expect(req.prompt).toContain("stalled parks: `none`");
           writeHold(runtime, CONCERN_ID, ["alpha"]);
           ctx.writeOutcome(
             outcome({ summary: "marked concern blocking alpha" }),

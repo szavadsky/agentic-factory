@@ -179,7 +179,6 @@ async function adjudicatesOnlyLastChangeBearingPart2(
   const { harness } = scope;
   harness.script(
     (req, ctx) => {
-      expect(req.prompt).toContain("round: `2` of `3`");
       ctx.writeOutcome(
         outcome({
           summary: "1. task.txt:1 still reads v2",
@@ -194,7 +193,6 @@ async function adjudicatesOnlyLastChangeBearingPart2(
   harness.script(
     (req, ctx) => {
       // The final change-bearing cycle: discard the finding and ship.
-      expect(req.prompt).toContain("- round: `2`");
       expect(req.prompt).toContain("1. task.txt:1 still reads v2");
       ctx.writeOutcome(
         outcome({

@@ -8,7 +8,8 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { createFolderStore } from "../../src/kernel/store.js";
-import { cleanup, expectLaunch, makeGoal, pmScopeOf } from "./e2e-helpers.js";
+import { cleanup, expectLaunch, makeGoal } from "./e2e-helpers.js";
+import { epicOf, passOf, pmScope } from "./saga-helpers.js";
 import { outcome } from "./test-env.js";
 
 // Alphabetical order is app, mid, zeta; the chain makes zeta the foundation.
@@ -52,14 +53,6 @@ function epicTask(epic: string): string {
   ].join("\n");
 }
 
-function passOf(req: Parameters<FakeTurnHandler>[0]): string {
-  return /- pass: `([^`]+)`/.exec(req.prompt)?.[1] ?? "";
-}
-
-function epicOf(req: Parameters<FakeTurnHandler>[0]): string {
-  return /- epic: `([^`]+)`/.exec(req.prompt)?.[1] ?? "";
-}
-
 function inIteration(req: Parameters<FakeTurnHandler>[0], n: number): boolean {
   return fakeTurnIdentity(req).record.includes(`-i${n}-`);
 }
@@ -78,9 +71,11 @@ function scriptChain(goal: ReturnType<typeof makeGoal>, harness: FakeHarness) {
   );
   harness.script(
     (req, ctx) => {
-      const plan = path.join(goal.goalDir, `epics/${epicOf(req)}.md`);
+      const epic = epicOf(req);
+      if (epic === undefined) throw new Error("direction turn names no epic");
+      const plan = path.join(goal.goalDir, `epics/${epic}.md`);
       fs.mkdirSync(path.dirname(plan), { recursive: true });
-      fs.writeFileSync(plan, epicPlan(epicOf(req)), "utf8");
+      fs.writeFileSync(plan, epicPlan(epic), "utf8");
       ctx.writeOutcome(outcome({ summary: "planned", decision: "continue" }));
       return fakeTurnResult(req);
     },
@@ -91,7 +86,7 @@ function scriptChain(goal: ReturnType<typeof makeGoal>, harness: FakeHarness) {
   );
   harness.script(
     (req, ctx) => {
-      const epic = pmScopeOf(req) as string;
+      const epic = pmScope(req) as string;
       if (epic === "goal") {
         ctx.writeOutcome(outcome({ summary: "no goal-level tasks" }));
         return fakeTurnResult(req);
@@ -107,7 +102,7 @@ function scriptChain(goal: ReturnType<typeof makeGoal>, harness: FakeHarness) {
     },
     {
       fallback: true,
-      when: (req) => pmScopeOf(req) !== undefined && inIteration(req, 1),
+      when: (req) => pmScope(req) !== undefined && inIteration(req, 1),
     },
   );
   harness.script(

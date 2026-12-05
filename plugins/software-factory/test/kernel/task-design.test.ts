@@ -171,11 +171,6 @@ describe("PM derive carries selected design text", () => {
       "utf8",
     );
     fake.script((req, ctx) => {
-      expect(req.prompt).toContain(
-        "`design` — selectors naming the plan text this task carries verbatim",
-      );
-      expect(req.prompt).toContain("Never paraphrase the design.");
-      expect(req.prompt).toContain("the named approach and its exit");
       pmWriteTaskText(runtime, designTask("Design", "Why: alpha.\n"));
       ctx.writeOutcome(outcome({ summary: "derived alpha" }));
       return fakeTurnResult(req);

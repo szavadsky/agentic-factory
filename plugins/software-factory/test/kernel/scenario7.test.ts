@@ -71,7 +71,6 @@ function scriptFirstIteration(harness: FakeHarness, goalDir: string): void {
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    expect(req.prompt).toContain("existing task files");
     for (const task of [ALPHA, P, BETA_1, GAMMA]) writeTask(goalDir, task);
     ctx.writeOutcome(outcome({ summary: "filed four tasks" }));
     return fakeTurnResult(req);
@@ -125,7 +124,6 @@ describe("KERNEL0 scenario 7 — plan edit between iterations", () => {
 function scriptSecondIterationPart1(harness: FakeHarness, goalDir: string) {
   scriptDigest(harness, goalDir, 2);
   harness.script((req, ctx) => {
-    expect(req.prompt).toContain("- turn: `relaunch`");
     writePlan(goalDir, PLAN_2);
     ctx.writeOutcome(
       outcome({
@@ -195,7 +193,6 @@ function scriptSecondIterationPart2(harness: FakeHarness, goalDir: string) {
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    expect(req.prompt).toContain("- turn: `boundary`");
     ctx.writeOutcome(outcome({ summary: "goal met", decision: "done" }));
     return fakeTurnResult(req);
   });

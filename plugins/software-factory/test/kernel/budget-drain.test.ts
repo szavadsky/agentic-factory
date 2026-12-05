@@ -4,6 +4,7 @@ import path from "node:path";
 import {
   emptyUsage,
   FakeHarness,
+  fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
@@ -58,8 +59,7 @@ async function pricesHarnessSilentTurnsFromPricePart1(
 
   const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
   expect(result.reason).toBe("drained");
-  // $1.00 of OpenRouter-priced input crossed the $1 brake; QA and the
-  // review then finished.
+  // $1.00 of OpenRouter-priced input crossed the $1 brake; QA and review finished.
   expect(result.cause).toEqual(
     cause("budget: iteration USD limit $1.0000 reached (spent $1.0000)"),
   );
@@ -322,7 +322,7 @@ function registerIterationUSDBrakePart2(): void {
       for (let i = 0; i < 4; i += 1) {
         harness.script((req, ctx) => {
           const slug = path.basename(req.cwd!);
-          if (req.prompt.startsWith("You review")) {
+          if (fakeTurnIdentity(req).step === "review") {
             ctx.writeOutcome(
               outcome({
                 summary: `${slug} review`,
@@ -455,7 +455,7 @@ function registerIterationUSDBrakePart5(): void {
       for (let i = 0; i < 4; i += 1) {
         harness.script((req, ctx) => {
           const slug = path.basename(req.cwd!);
-          if (req.prompt.startsWith("You review")) {
+          if (fakeTurnIdentity(req).step === "review") {
             ctx.writeOutcome(
               outcome({
                 summary: `${slug} review`,

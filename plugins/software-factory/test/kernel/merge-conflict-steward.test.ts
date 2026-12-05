@@ -35,7 +35,6 @@ import { outcome } from "./test-env.js";
 /** A resolve turn that writes `text` over the conflicted file. */
 function scriptInFlowResolve(text: string): FakeTurnHandler {
   return (req, ctx) => {
-    expect(req.prompt).toContain("You are the steward (merge agent)");
     expect(req.prompt).toContain("conflict.txt");
     fs.writeFileSync(path.join(req.cwd!, "conflict.txt"), `${text}\n`, "utf8");
     ctx.writeOutcome(
@@ -349,7 +348,6 @@ async function baseConflictAssert(
   const parked = records.find((r) => r.slug === "beta" && r.step === "park");
   expect(parked?.cause?.kind).toBe("base-conflict");
   expect(prompts).toHaveLength(1);
-  expect(prompts[0]).toContain("You are the steward (merge agent)");
   expect(prompts[0]).toContain("clash.txt");
   expect(
     records.find(

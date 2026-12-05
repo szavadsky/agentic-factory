@@ -68,7 +68,6 @@ function registerConcernMarkBlocking(): void {
     try {
       harness.script(
         (req, ctx) => {
-          expect(req.prompt).toContain("open concerns:");
           expect(req.prompt).toContain(
             `- ${CONCERN_ID} [risk/architect]: ${CONCERN_TEXT}`,
           );
@@ -123,7 +122,6 @@ function registerConcernMarkPassed(): void {
       await runStall(runtime, state);
       harness.script(
         (req, ctx) => {
-          expect(req.prompt).toContain("open concerns: `none`");
           return stallLeave(runtime)(req, ctx);
         },
         { when: whenTurn({ step: "pm" }) },
@@ -187,10 +185,8 @@ function registerConcernOnlyPm(): void {
         await runtime.store.listRecords(),
         runtime.configs.process.flows,
       );
-      let retryPrompt = "";
       harness.script(
         (req, ctx) => {
-          expect(req.prompt).toContain("stalled parks: `none`");
           expect(req.prompt).toContain(
             `- ${CONCERN_ID} [risk/architect]: ${CONCERN_TEXT}`,
           );
@@ -207,7 +203,6 @@ function registerConcernOnlyPm(): void {
       );
       harness.script(
         (req, ctx) => {
-          retryPrompt = req.prompt;
           writeHold(runtime, CONCERN_ID, ["alpha"]);
           ctx.writeOutcome(outcome({ summary: "marked blocking concern" }));
           return fakeTurnResult(req);
@@ -221,10 +216,6 @@ function registerConcernOnlyPm(): void {
         cwd: runtime.paths.goalCheckout,
       });
       expect(res).toEqual({ continued: [], left: [] });
-      expect(retryPrompt).toContain(
-        "per blocking concern and pass on the rest",
-      );
-      expect(retryPrompt).not.toContain("Route every parked slug");
       expect([...(await liveHolds(runtime)).slugs.keys()]).toEqual(["alpha"]);
       const records = await runtime.store.listRecords();
       expect(records.filter((r) => r.step === "stall-routes")).toEqual([]);

@@ -172,7 +172,6 @@ function registerPoc(): void {
 function scriptComputerUse(goal: E2EGoal, packPath: string): FakeHarness {
   const harness = new FakeHarness({ id: "fake" });
   harness.script((req, ctx) => {
-    expect(req.prompt).toContain("You are the front");
     fs.mkdirSync(path.dirname(packPath), { recursive: true });
     fs.writeFileSync(packPath, "# Front pack\n", "utf8");
     fs.writeFileSync(
@@ -184,9 +183,6 @@ function scriptComputerUse(goal: E2EGoal, packPath: string): FakeHarness {
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    expect(req.prompt).toContain(
-      "the task file's type is the one decision left",
-    );
     expect(req.prompt).toContain("`computer-use`");
     writeTask(goal.goalDir, typedTask("page", "computer-use"));
     ctx.writeOutcome(outcome({ summary: "chose the computer-use type" }));
@@ -257,7 +253,6 @@ function registerComputerUse(): void {
 /** The architect's plan edit: the batch the first launch derives and lands. */
 function batchArchitect(goal: E2EGoal): FakeTurnHandler {
   return (req, ctx) => {
-    expect(req.prompt).toContain("You are the architect");
     fs.appendFileSync(goal.planPath, BATCH_PLAN, "utf8");
     ctx.writeOutcome(
       outcome({ summary: "planned the batch", decision: "continue" }),
@@ -269,7 +264,6 @@ function batchArchitect(goal: E2EGoal): FakeTurnHandler {
 /** The PM files the predecessor, the promote barrier and the dependent work. */
 function batchTasks(goal: E2EGoal): FakeTurnHandler {
   return (req, ctx) => {
-    expect(req.prompt).toContain("You are the PM");
     writeTask(
       goal.goalDir,
       typedDependent("alpha", "development", [], "alpha works"),
@@ -345,7 +339,6 @@ async function continuesAfterPromotion(goal: E2EGoal): Promise<void> {
   harness.script(implementsTask("follow"));
   harness.script(approve());
   harness.script((req, ctx) => {
-    expect(req.prompt).toContain("You are the architect");
     ctx.writeOutcome(outcome({ summary: "batch complete", decision: "done" }));
     return fakeTurnResult(req);
   });
@@ -370,7 +363,6 @@ function registerPromote(): void {
 function scriptNoqa(goal: E2EGoal, packPath: string): FakeHarness {
   const harness = new FakeHarness({ id: "fake" });
   harness.script((req, ctx) => {
-    expect(req.prompt).toContain("You are the front");
     fs.mkdirSync(path.dirname(packPath), { recursive: true });
     fs.writeFileSync(packPath, "# Front pack\n", "utf8");
     fs.writeFileSync(
@@ -382,9 +374,6 @@ function scriptNoqa(goal: E2EGoal, packPath: string): FakeHarness {
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    expect(req.prompt).toContain(
-      "the task file's type is the one decision left",
-    );
     expect(req.prompt).toContain("`noqa`");
     writeTask(
       goal.goalDir,

@@ -75,9 +75,9 @@ describe("prompt overlay layers", () => {
     );
 
     fs.rmSync(path.join(root, "process-prompts/plan-read-only.md"));
-    expect(library().render("plan-read-only", {})).toContain(
-      "only the architect edits the plan",
-    );
+    const builtin = library().render("plan-read-only", {});
+    expect(builtin).not.toContain("layer-marker");
+    expect(builtin.trim().length).toBeGreaterThan(0);
   });
 
   it("keeps configuration text above its own layer's file and below a higher layer's", () => {

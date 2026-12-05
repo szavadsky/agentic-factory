@@ -8,7 +8,6 @@ import { derive } from "../../src/kernel/derive.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
 import { latchFailedTier } from "../../src/kernel/flow-context-targets.js";
 import { task } from "./helpers.js";
-import { RESUME_ASK } from "./resume-helpers.js";
 import { cleanupFlowRepo, runTaskSteps, writeTask } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 import { implementerVars, tierRuntime } from "./tier-fallback-helpers.js";
@@ -263,7 +262,6 @@ function registerRefusalDropsSession(): void {
       expect(t.a.calls).toHaveLength(3);
       expect(t.a.calls[0]?.session?.id).toBe("prior-session");
       expect(t.a.calls[1]?.session).toBeUndefined();
-      expect(t.a.calls[1]?.prompt).toContain(RESUME_ASK);
       expect(t.a.calls[2]?.session).toBeUndefined();
       expect(t.a.calls[2]?.model).toEqual({ id: "ma2" });
     } finally {

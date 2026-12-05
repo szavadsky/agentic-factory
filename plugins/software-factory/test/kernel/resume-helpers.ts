@@ -155,9 +155,6 @@ export function scriptInterruptedFirstLaunch(
   });
 }
 
-/** The builtin resume fragment's ask; a repo override replaces the fragment. */
-export const RESUME_ASK = "assess status first, keep going";
-
 /** First line of the digest steer a repair resume posts. */
 export const DIGEST_STEER_HEADER = "# Launch digest before iteration";
 

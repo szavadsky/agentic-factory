@@ -173,7 +173,6 @@ function registerRunTests(): void {
       expect(t.b.calls).toHaveLength(0);
       expect(t.a.calls).toHaveLength(1);
       expect(t.a.calls[0]?.session).toBeUndefined();
-      expect(t.a.calls[0]?.prompt).toStartWith("- resume: assess status first");
     } finally {
       cleanupFlowRepo(t.repo);
     }

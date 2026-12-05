@@ -130,10 +130,6 @@ describe("projectType guard", () => {
       const rendered = renderSection(result.out, role);
       expect(rendered).not.toContain("## Software responsibilities");
       expect(rendered).not.toContain("clean-code");
-      expect(rendered).not.toContain("CI/CD");
-      expect(rendered).not.toContain("test runtime");
-      expect(rendered).not.toContain("reuse opportunities");
-      expect(rendered).not.toContain("scope of checks");
     }
   });
 

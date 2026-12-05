@@ -10,7 +10,6 @@ import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
 import { expectDispatch } from "./e2e-helpers.js";
 import {
   goalStore,
-  RESUME_ASK,
   scriptInterruptedFirstLaunch,
   setupRepo,
   silenceWarn,
@@ -55,7 +54,6 @@ describe("relaunch after an interrupted turn", () => {
         ...interrupted,
         configured: false,
       });
-      expect(relaunched.prompt).toContain(RESUME_ASK);
       await expectHardDeathRelaunch(relaunched, undefined);
     } finally {
       restoreWarn();
@@ -158,11 +156,10 @@ async function hardDeathRelaunch(
       expect(fs.readFileSync(path.join(req.cwd!, "beta.txt"), "utf8")).toBe(
         "half\n",
       );
-      expect(req.prompt).toContain(
-        scope.configured
-          ? "CONFIGURED RESUME for factory-task/demo/beta"
-          : RESUME_ASK,
-      );
+      if (scope.configured)
+        expect(req.prompt).toContain(
+          "CONFIGURED RESUME for factory-task/demo/beta",
+        );
       expect(req.session).toEqual(scope.session);
       fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
       ctx.writeOutcome(

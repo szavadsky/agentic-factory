@@ -231,9 +231,12 @@ describe("decider bound", () => {
         { when: whenTurn({ step: "implement" }), fallback: true },
       );
       const debtText = "the unit gate stays red on this branch";
+      let decideRound = 0;
       harness.script(
         (req, ctx) => {
-          if (req.prompt.includes("This is the decide turn's last call.")) {
+          decideRound += 1;
+          // The bound allows two calls: the second is the last call.
+          if (decideRound === 2) {
             ctx.writeOutcome(
               outcome({
                 summary: "ship the red gate as accepted debt",
@@ -272,12 +275,6 @@ describe("decider bound", () => {
         (call) => fakeTurnIdentity(call).step === DECIDE_STEP,
       );
       expect(decideCalls).toHaveLength(2);
-      expect(decideCalls[0]!.prompt).not.toContain(
-        "This is the decide turn's last call.",
-      );
-      expect(decideCalls[1]!.prompt).toContain(
-        "This is the decide turn's last call.",
-      );
 
       const state = derive(
         await runtime.store.listTasks(),

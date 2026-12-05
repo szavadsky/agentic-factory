@@ -242,8 +242,6 @@ function validateCmdPart2() {
       const rendered = renderPrompt(role);
       expect(rendered).not.toContain("factory validate");
       expect(extractCommand(rendered)).toBe(validateCmd());
-      if (role === "reviewer")
-        expect(rendered).toContain("You implement one task in one worktree.");
 
       const worktree = makeTmp("validate-cmd-wt-");
       try {

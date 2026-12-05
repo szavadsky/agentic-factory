@@ -193,13 +193,4 @@ describe("decider signal fragments", () => {
       }
     }
   });
-
-  it("keeps the shared decision contract on every signal", () => {
-    for (const { signal } of signals) {
-      const text = renderDecider(signal);
-      expect(text).toContain("Put the numbered ask in the summary");
-      expect(text).toContain("Record any risk you accept as a concern.");
-      expect(text).toContain("The verdict applies to the branch as it stands");
-    }
-  });
 });

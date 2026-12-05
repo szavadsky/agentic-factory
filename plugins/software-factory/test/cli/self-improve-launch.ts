@@ -3,6 +3,7 @@ import path from "node:path";
 import {
   FakeHarness,
   type FakeTurnHandler,
+  fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import type { TurnRequest } from "../../src/harness/types.js";
@@ -163,27 +164,24 @@ function frontTurn(goalDir: string): FakeTurnHandler {
 }
 
 /**
- * The assess turn does what its prompt asks: it reads the status data and
- * assessment paths it is handed, writes the report, and returns the pack
- * section list. A wrong prompt or a missing status render fails the turn
- * instead of silently writing to a guessed path.
+ * The assess turn: it reads the iteration's status data, writes the report
+ * beside it, and returns the pack section list. A missing status render fails
+ * the turn instead of silently writing to a guessed path.
  */
-function assessTurn(): FakeTurnHandler {
+function assessTurn(goalDir: string): FakeTurnHandler {
   return (req, ctx) => {
-    if (!req.prompt.includes("You are the previous-run assessment")) {
-      throw new Error("assess turn did not receive the assessment prompt");
+    if (fakeTurnIdentity(req).step !== "assess") {
+      throw new Error("assess turn did not run on the assess step");
     }
-    if (!req.prompt.includes("packFullSections:")) {
-      throw new Error(
-        "assessment prompt does not ask for the pack section list",
-      );
-    }
-    const data = /^- status data: `([^`]+)`/m.exec(req.prompt)?.[1];
-    if (!data) throw new Error("assessment prompt names no status data");
+    const iteration = iterationOf(req);
+    const data = path.join(
+      goalDir,
+      "iterations",
+      String(iteration),
+      "context-data.json",
+    );
     if (!fs.existsSync(data)) {
-      throw new Error(
-        `assessment prompt names a missing status data file: ${data}`,
-      );
+      throw new Error(`assess turn has no status data file: ${data}`);
     }
     const status: unknown = JSON.parse(fs.readFileSync(data, "utf8"));
     if (
@@ -194,10 +192,12 @@ function assessTurn(): FakeTurnHandler {
     ) {
       throw new Error(`status data has no task array: ${data}`);
     }
-    const assessment = /^- assessment: `([^`]+)`/m.exec(req.prompt)?.[1];
-    if (!assessment) {
-      throw new Error("assessment prompt names no assessment file");
-    }
+    const assessment = path.join(
+      goalDir,
+      "iterations",
+      String(iteration),
+      "assessment.md",
+    );
     fs.writeFileSync(
       assessment,
       "# Previous-run assessment\n\nFriction: none recorded.\n\n## Attention\n\n- alpha — iterations/1/summary.md\n",
@@ -213,13 +213,12 @@ function assessTurn(): FakeTurnHandler {
 }
 
 /**
- * A review turn does what its prompt asks: it reads the pack it is handed,
- * writes numbered findings beside it and points the pack at them.
+ * A review turn: it reads the iteration's context pack, writes numbered
+ * findings beside it and points the pack at them.
  */
 function adversarialReviewTurn(input: {
+  goalDir: string;
   step: string;
-  prompt: string;
-  mustInclude?: readonly string[];
   heading: string;
   label: string;
   file: string;
@@ -227,13 +226,8 @@ function adversarialReviewTurn(input: {
   summary: string;
 }): FakeTurnHandler {
   return (req, ctx) => {
-    if (!req.prompt.includes(input.prompt)) {
-      throw new Error(`${input.step} turn did not receive its prompt`);
-    }
-    for (const phrase of input.mustInclude ?? []) {
-      if (!req.prompt.includes(phrase)) {
-        throw new Error(`${input.step} prompt lacks "${phrase}"`);
-      }
+    if (fakeTurnIdentity(req).step !== input.step) {
+      throw new Error(`${input.step} turn did not run on its step`);
     }
     if (req.session !== undefined) {
       throw new Error(`${input.step} resumed session ${req.session.id}`);
@@ -243,11 +237,9 @@ function adversarialReviewTurn(input: {
         `${input.step} ran on ${req.model.id}, not the architect`,
       );
     }
-    const named = /^- Context pack: `([^`]+)`/m.exec(req.prompt);
-    if (!named) throw new Error(`${input.step} prompt names no context pack`);
-    const pack = named[1]!;
+    const pack = packFile(input.goalDir, iterationOf(req));
     if (!fs.existsSync(pack)) {
-      throw new Error(`${input.step} prompt names a missing pack: ${pack}`);
+      throw new Error(`${input.step} turn has no context pack: ${pack}`);
     }
     const review = path.join(path.dirname(pack), input.file);
     fs.writeFileSync(review, input.text);
@@ -371,11 +363,13 @@ export function launchHarness(
 ): FakeHarness {
   const harness = new FakeHarness({ id: "fake" });
   harness.script(frontTurn(goalDir), { when: whenTurn({ step: "front" }) });
-  harness.script(assessTurn(), { when: whenTurn({ step: "assess" }) });
+  harness.script(assessTurn(goalDir), {
+    when: whenTurn({ step: "assess" }),
+  });
   harness.script(
     adversarialReviewTurn({
+      goalDir,
       step: "statusreview",
-      prompt: "adversarial status reviewer",
       heading: "## Status review",
       label: "status review",
       file: "status-review.md",
@@ -386,17 +380,8 @@ export function launchHarness(
   );
   harness.script(
     adversarialReviewTurn({
+      goalDir,
       step: "codebasereview",
-      prompt: "adversarial codebase reviewer",
-      mustInclude: [
-        "net change",
-        "interfaces",
-        "edge cases",
-        "ArchClean",
-        "ArchCompact",
-        "ArchTest",
-        "goal-start",
-      ],
       heading: "## Codebase review",
       label: "codebase review",
       file: "codebase-review.md",

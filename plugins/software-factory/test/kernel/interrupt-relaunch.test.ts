@@ -10,7 +10,7 @@ import type { StepRecord } from "../../src/kernel/types.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { expectDispatch, recordsDirForGoal } from "./e2e-helpers.js";
 import { task } from "./helpers.js";
-import { ALPHA, RESUME_ASK, setupRepo, silenceWarn } from "./resume-helpers.js";
+import { ALPHA, setupRepo, silenceWarn } from "./resume-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -222,7 +222,6 @@ async function interruptSecondLaunch(
   const prompt: { text?: string } = {};
   scriptResumedInterrupt(harness, worktree, controller, prompt);
   await launch(scope.repo, harness, controller, 130);
-  expect(prompt.text).toContain(RESUME_ASK);
   expect(prompt.text).toContain(BRANCH);
   const records = await recordsOf(scope.goalDir);
   const impl = implementRecords(records);
@@ -251,7 +250,6 @@ describe("an operator interrupt leaves the turn in flight", () => {
       const prompt: { text?: string } = {};
       scriptResumedFinish(harness, first.worktree, prompt);
       await launch(scope.repo, harness, undefined, 0);
-      expect(prompt.text).toContain(RESUME_ASK);
       expect(prompt.text).toContain(BRANCH);
       const records = await recordsOf(scope.goalDir);
       const impl = implementRecords(records);

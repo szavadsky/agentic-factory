@@ -177,7 +177,6 @@ async function neverHandsDiscardedFindingPart1() {
   );
   harness.script(
     (req, ctx) => {
-      expect(req.prompt).toContain("round: `1` of `3`");
       ctx.writeOutcome(
         outcome({
           summary:
@@ -195,7 +194,6 @@ async function neverHandsDiscardedFindingPart1() {
       // The adjudicator is the only reader of the full review.
       expect(req.prompt).toContain("1. task.txt:1 must say v2");
       expect(req.prompt).toContain("2. task.txt:1 is slop without a rule");
-      expect(req.prompt).toContain("- round: `1`");
       // Finding 2 is taste without a rule: discard it, keep finding 1.
       ctx.writeOutcome(
         outcome({

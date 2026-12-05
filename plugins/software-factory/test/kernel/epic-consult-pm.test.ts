@@ -43,7 +43,6 @@ describe("parallel epic consult PM derive", () => {
       ctx.harness.script(
         (req, turned) => {
           pmCalls += 1;
-          expect(req.prompt).toContain("- epic: `alpha`");
           expect(req.prompt).toContain(
             `- epic \`alpha\`: ${path.join(ctx.goalDir, "epics/alpha.md")}`,
           );

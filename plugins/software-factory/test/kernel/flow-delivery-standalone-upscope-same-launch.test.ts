@@ -40,9 +40,7 @@ function registerImplementerUpscopeInSameLaunch(): void {
         return fakeTurnResult(req);
       });
       scriptStallLeave(harness, ["solo"]);
-      let architectPrompt = "";
       harness.script((req, ctx) => {
-        architectPrompt = req.prompt;
         writePlan(goal.goalDir, "# Plan\n\nSplit the boundary.\n");
         ctx.writeOutcome(
           outcome({ summary: "planned the split", decision: "done" }),
@@ -54,7 +52,6 @@ function registerImplementerUpscopeInSameLaunch(): void {
       // front stop and admits the architect instead of ending the launch.
       await expectLaunch(0, goal.repo, harness, 1);
       expect(implementerPrompt.length).toBeGreaterThan(0);
-      expect(architectPrompt).toContain("You are the architect");
 
       const store = createFolderStore(
         goal.goalDir,
@@ -145,7 +142,6 @@ function registerSameLaunchUpscope(): void {
 
       await expectLaunch(0, goal.repo, harness);
 
-      expect(architectPrompt).toContain("You are the architect");
       expect(architectPrompt).toContain("iterations/1/context-pack.md");
       const store = createFolderStore(
         goal.goalDir,

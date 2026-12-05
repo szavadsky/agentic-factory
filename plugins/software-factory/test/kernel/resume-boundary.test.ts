@@ -4,6 +4,7 @@ import path from "node:path";
 import {
   FakeHarness,
   type FakeTurnHandler,
+  fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
@@ -255,8 +256,7 @@ async function variantBUnderivableLiveFindingRunsPart1(
     {
       when: (req) =>
         whenTurn({ step: "pm" })(req) &&
-        req.prompt.includes("pending steers: `none`") &&
-        req.prompt.includes("stalled parks: `none`"),
+        fakeTurnIdentity(req).record.includes("-i2-pm-"),
     },
   );
   scriptTaskTurns(harness, "alpha", writesTaskFile("alpha", "alpha.txt"));

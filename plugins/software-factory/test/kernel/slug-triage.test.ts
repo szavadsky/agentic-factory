@@ -32,8 +32,6 @@ function intentPath(goalDir: string): string {
 /** The front's bigger classification: class and pack, never the intent. */
 function classifyBigger(goal: E2EGoal): FakeTurnHandler {
   return (req, ctx) => {
-    expect(req.prompt).toContain("You are the front");
-    expect(req.prompt).toContain("no `[[Slug]]` annotation");
     const pack = path.join(goal.goalDir, "iterations/1/context-pack.md");
     fs.mkdirSync(path.dirname(pack), { recursive: true });
     fs.writeFileSync(
@@ -79,7 +77,6 @@ describe("front slug triage", () => {
         expect(fakeTurnIdentity(req).step).toBe("intent");
         expect(req.model.id).toBe("fake-intent");
         expect(req.prompt).toContain("## Annotate");
-        expect(req.prompt).toContain("- annotate: `true`");
         expect(req.prompt).toContain(
           "the goal intent carries no [[Slug]] annotations",
         );

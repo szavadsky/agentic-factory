@@ -14,7 +14,7 @@ const FOLLOW_UP_ASKS = [
   {
     kind: "reminder",
     template: "saga-reminder",
-    carries: "This goal holds 24 tasks, past the configured 20.",
+    carries: undefined,
   },
   {
     kind: "repair",

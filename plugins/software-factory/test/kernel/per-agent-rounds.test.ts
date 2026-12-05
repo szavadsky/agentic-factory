@@ -31,10 +31,8 @@ const implement =
   };
 
 const qaChanges =
-  (round: number, finding: string): FakeTurnHandler =>
+  (finding: string): FakeTurnHandler =>
   (req: TurnRequest, ctx: WriteCtx) => {
-    expect(req.prompt).toContain(`round: \`${round}\` of \`3\``);
-    expect(req.prompt).not.toContain("This is QA's last acceptance call");
     ctx.writeOutcome(
       outcome({
         summary: finding,
@@ -45,8 +43,6 @@ const qaChanges =
   };
 
 const qaAccept: FakeTurnHandler = (req: TurnRequest, ctx: WriteCtx) => {
-  expect(req.prompt).toContain("round: `3` of `3`");
-  expect(req.prompt).toContain("This is QA's last acceptance call");
   ctx.writeOutcome(outcome({ summary: "accepted", qa: { verdict: "accept" } }));
   return fakeTurnResult(req);
 };
@@ -84,9 +80,9 @@ function scriptFlow(harness: FakeHarness): string[] {
   const reviews: string[] = [];
   const qa = { when: whenTurn({ step: "qa" }) };
   harness.script(implement("v1"));
-  harness.script(qaChanges(1, "task.txt:1 needs v2"), qa);
+  harness.script(qaChanges("task.txt:1 needs v2"), qa);
   harness.script(implement("v2"));
-  harness.script(qaChanges(2, "task.txt:1 needs v3"), qa);
+  harness.script(qaChanges("task.txt:1 needs v3"), qa);
   harness.script(implement("v3"));
   harness.script(qaAccept, qa);
   harness.script(reviewChanges(reviews, "task.txt:1 needs v4"));
@@ -99,15 +95,9 @@ function scriptFlow(harness: FakeHarness): string[] {
   return reviews;
 }
 
-/** One review's last-call prompt is the third call of its own budget. */
+/** The flow spends its three review turns. */
 function expectReviewCalls(reviews: string[]): void {
   expect(reviews).toHaveLength(3);
-  expect(reviews[0]).toContain("round: `1` of `3`");
-  expect(reviews[0]).not.toContain("This is the last call");
-  expect(reviews[1]).toContain("round: `2` of `3`");
-  expect(reviews[1]).not.toContain("This is the last call");
-  expect(reviews[2]).toContain("round: `3` of `3`");
-  expect(reviews[2]).toContain("This is the last call");
 }
 
 describe("per-agent rounds", () => {

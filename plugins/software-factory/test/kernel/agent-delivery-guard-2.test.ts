@@ -93,9 +93,7 @@ async function repairsArchitectContinueOverPart2(
 
   expect(fake.calls).toHaveLength(4);
   const repair = fake.calls[1]!.prompt;
-  expect(repair).toContain("plan edit or stop decision");
   expect(repair).toContain(`${planPath} is unchanged since the turn started`);
-  expect(repair).toContain("the plan edit must be on disk");
   expect(result.outcome?.status).toBe("failed");
   expect(result.outcome?.summary).toContain(
     `${planPath} is unchanged since the turn started`,

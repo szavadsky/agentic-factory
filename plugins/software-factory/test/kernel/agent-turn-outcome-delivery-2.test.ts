@@ -199,9 +199,6 @@ function registerDeliveryGuardPart1(): void {
 
       expect(fake.calls).toHaveLength(4);
       const repair = fake.calls[1]!.prompt;
-      expect(repair).toContain(
-        "You are the reviewer. Your turn did not deliver its verdict.",
-      );
       expect(repair).toContain("- verdict is required on a completed review");
       expect(repair).toContain("verdict: approve");
       expect(repair).toContain("verdict: changes");

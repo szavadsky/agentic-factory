@@ -39,10 +39,24 @@ const CLOSED_ALPHA_PLAN = ALPHA_ONLY_PLAN.replace(
   "| opened i1 | closed i1: done early",
 );
 
+/** The epic a consult record names, read from its started.yaml. */
+function consultedEpic(req: Parameters<FakeHarness["turn"]>[0]): string {
+  let dir = path.dirname(req.outcomePath!);
+  while (!fs.existsSync(path.join(dir, "started.yaml"))) {
+    const parent = path.dirname(dir);
+    if (parent === dir) throw new Error("no record directory for the consult");
+    dir = parent;
+  }
+  const started = fs.readFileSync(path.join(dir, "started.yaml"), "utf8");
+  const epic = /^architect: (.+)$/m.exec(started)?.[1];
+  if (epic === undefined) throw new Error("the consult record names no epic");
+  return epic;
+}
+
 function scriptBoundaryTail(harness: FakeHarness, goalDir: string): void {
   harness.script(
     (req, ctx) => {
-      const epic = req.prompt.includes("- epic: `ghost`") ? "ghost" : "alpha";
+      const epic = consultedEpic(req);
       const epicPlanPath = path.join(goalDir, `epics/${epic}.md`);
       fs.mkdirSync(path.dirname(epicPlanPath), { recursive: true });
       fs.writeFileSync(

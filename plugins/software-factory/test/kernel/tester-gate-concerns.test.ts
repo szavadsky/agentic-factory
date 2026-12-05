@@ -4,7 +4,10 @@ import path from "node:path";
 import yaml from "yaml";
 import type { CheckResult } from "../../src/core/checks/types.js";
 import { recordedConcernId } from "../../src/core/concerns.js";
-import { fakeTurnResult } from "../../src/harness/fake/index.js";
+import {
+  fakeTurnIdentity,
+  fakeTurnResult,
+} from "../../src/harness/fake/index.js";
 import { holdsDir } from "../../src/kernel/mailbox.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { syncSeparateHolds } from "../../src/kernel/separate-hold.js";
@@ -137,7 +140,7 @@ describe("red slow gate raises a tester concern with no slow prompt", () => {
           );
           return fakeTurnResult(req);
         },
-        { when: (req) => req.prompt.includes("You are the tester") },
+        { when: (req) => fakeTurnIdentity(req).step === "tester" },
       );
       await launchWith(goal, harness);
 

@@ -9,6 +9,7 @@ import {
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
+import { spikeReportPath } from "../../src/kernel/spike-report.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { cause, task } from "./helpers.js";
 import {
@@ -89,9 +90,7 @@ async function countsOnlyImplementQAReviewTurnsPart2(
   scope: Awaited<ReturnType<typeof countsOnlyImplementQAReviewTurnsPart1>>,
 ) {
   const { probeTurn } = scope;
-  expect(probeTurn?.prompt).toStartWith(
-    "Commit the report at `.factory/spikes/probe.md` first, then refine it.\n",
-  );
+  expect(probeTurn?.prompt).toContain(spikeReportPath("probe"));
 }
 
 async function dispatchesTaskSteerPMTurnCreatedPart1(

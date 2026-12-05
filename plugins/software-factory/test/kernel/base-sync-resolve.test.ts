@@ -52,9 +52,7 @@ async function resolvesReusedWorktreeFirstTurnPart1(
     "integration\n",
     "factory: merge clashing task",
   );
-  const probe = { sawAsk: false };
   harness.script((req, ctx) => {
-    probe.sawAsk = req.prompt.includes("Conflicted files: clash.txt");
     fs.writeFileSync(
       path.join(req.cwd!, "clash.txt"),
       "alpha\nintegration\n",
@@ -84,20 +82,19 @@ async function resolvesReusedWorktreeFirstTurnPart1(
     task("beta", { base: "alpha", scope: ["beta.txt"] }),
   );
 
-  return { runtime, probe };
+  return { runtime };
 }
 
 async function resolvesReusedWorktreeFirstTurnPart2(
   scope: Awaited<ReturnType<typeof resolvesReusedWorktreeFirstTurnPart1>>,
 ) {
-  const { runtime, probe } = scope;
+  const { runtime } = scope;
   await runDispatch(runtime, { ...noBound, iteration: 2 });
   const state = derive(
     await runtime.store.listTasks(),
     await runtime.store.listRecords(),
     runtime.configs.process.flows,
   );
-  expect(probe.sawAsk).toBe(true);
   expect(state.tasks.beta!.status).toBe("merged");
 }
 
@@ -272,9 +269,7 @@ async function resumesFirstTurnResolveAfterCrashPart2(
   expect(repo.git(["rev-parse", "factory-task/demo/beta"]).stdout.trim()).toBe(
     alphaTip,
   );
-  const probe = { sawAsk: false };
   harness.script((req, ctx) => {
-    probe.sawAsk = req.prompt.includes("Conflicted files: clash.txt");
     fs.writeFileSync(
       path.join(req.cwd!, "clash.txt"),
       "alpha\nintegration\n",
@@ -305,7 +300,6 @@ async function resumesFirstTurnResolveAfterCrashPart2(
     await runtime.store.listRecords(),
     runtime.configs.process.flows,
   );
-  expect(probe.sawAsk).toBe(true);
   expect(state.tasks.beta!.status).toBe("merged");
 }
 

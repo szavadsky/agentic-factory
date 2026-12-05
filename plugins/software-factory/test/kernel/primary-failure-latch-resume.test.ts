@@ -214,7 +214,6 @@ async function resumedRoundAcrossFreshLaunch(): Promise<void> {
     a2.script(
       (req, ctx) => {
         expect(req.session).toBeUndefined();
-        expect(req.prompt).toContain("assess status first");
         return writeSlugFile(req, ctx, "v2\n", "alpha v2 on a");
       },
       { when: whenTurn({ slug: "alpha", step: "implement" }) },

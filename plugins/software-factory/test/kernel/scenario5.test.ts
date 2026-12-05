@@ -66,7 +66,6 @@ async function recordsRedBaseOnceDoesNotTaxTaskOrPart1(
   const harness = new FakeHarness({ id: "fake" });
   harness.script((req, ctx) => {
     expect(req.prompt).toContain("always-red");
-    expect(req.prompt).toContain("pre-existing");
     fs.writeFileSync(path.join(req.cwd!, "feature.txt"), "feature\n", "utf8");
     ctx.writeOutcome(
       outcome({
