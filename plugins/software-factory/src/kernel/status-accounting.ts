@@ -158,39 +158,7 @@ export class StatusAccounting {
    * An unsealed record contributes nothing yet, so sealing it folds it then.
    */
   fold(records: readonly StepRecord[]): number {
-    let folded = 0;
-    // One contribution per seq per pass: a duplicate seq (two record dirs
-    // sharing a seq after a header leak) folds one and skips the rest
-    // instead of ping-ponging fold<->rebuild until the stack blows. An
-    // unsealed record upgrades to its sealed twin: the end landing later in
-    // the same pass still counts.
-    const pass = new Map<number, boolean>();
-    for (const rec of records) {
-      const passSealed = pass.get(rec.seq);
-      if (passSealed !== undefined) {
-        if (passSealed || rec.endedAt === undefined) {
-          logger.warn(
-            `[factory] status fold: duplicate seq ${rec.seq} (${rec.step}); folding one only`,
-          );
-          continue;
-        }
-        pass.set(rec.seq, true);
-      } else {
-        pass.set(rec.seq, rec.endedAt !== undefined);
-      }
-      const known = this.seen.get(rec.seq);
-      if (known !== undefined) {
-        // A sealed record was rewritten: its old contribution is gone.
-        if (known !== rec) return this.rebuild(records);
-        continue;
-      }
-      this.apply(rec);
-      if (rec.endedAt !== undefined) {
-        this.seen.set(rec.seq, rec);
-        folded += 1;
-      }
-    }
-    return folded;
+    return this.pass(records, true) ?? this.rebuild(records);
   }
 
   /** The account status.json writes; stable after `fold` returns. */
@@ -233,6 +201,7 @@ export class StatusAccounting {
     };
   }
 
+  /** Starts over from `records`; its pass never detects a rewrite, so it ends. */
   private rebuild(records: readonly StepRecord[]): number {
     this.aggregates = emptyAggregates();
     this.seen.clear();
@@ -240,22 +209,43 @@ export class StatusAccounting {
     this.baselines.length = 0;
     this.directTestRuns = 0;
     this.directGate = false;
-    // Inline single pass, never a recursive fold call: rebuild always
-    // converges, even when two record objects share one seq.
+    return this.pass(records, false)!;
+  }
+
+  /**
+   * One walk over `records`, one contribution per seq: a duplicate seq (two
+   * record dirs sharing a seq after a header leak) folds one and skips the
+   * rest. An unsealed record upgrades to its sealed twin, so an end landing
+   * later in the same walk still counts. Returns the records folded, or
+   * undefined when `detectRewrite` and a sealed record changed since it was
+   * folded, leaving the account for `rebuild` to redo.
+   */
+  private pass(
+    records: readonly StepRecord[],
+    detectRewrite: boolean,
+  ): number | undefined {
     let folded = 0;
-    const pass = new Map<number, boolean>();
+    const walked = new Map<number, boolean>();
     for (const rec of records) {
-      const passSealed = pass.get(rec.seq);
-      if (passSealed !== undefined) {
-        if (passSealed || rec.endedAt === undefined) {
+      const walkedSealed = walked.get(rec.seq);
+      if (walkedSealed !== undefined) {
+        if (walkedSealed || rec.endedAt === undefined) {
           logger.warn(
             `[factory] status fold: duplicate seq ${rec.seq} (${rec.step}); folding one only`,
           );
           continue;
         }
-        pass.set(rec.seq, true);
+        walked.set(rec.seq, true);
       } else {
-        pass.set(rec.seq, rec.endedAt !== undefined);
+        walked.set(rec.seq, rec.endedAt !== undefined);
+      }
+      const known = this.seen.get(rec.seq);
+      if (known !== undefined) {
+        // An unsealed twin of a folded record is not a rewrite of it.
+        if (known !== rec && rec.endedAt !== undefined && detectRewrite) {
+          return undefined;
+        }
+        continue;
       }
       this.apply(rec);
       if (rec.endedAt !== undefined) {
