@@ -1360,3 +1360,9 @@ Owner order: use "Factory Bootstrap" + all template params as the repo's landing
 Run: pin 609aa6554935, self-parallel.yaml. 3.4h. 7 merges: discovered-gate-tier, checks-tiering-guide, gate-scratch-unstaged, containment-own-surfaces, commit-failure-parks, pack-outside-changes, pack-gate-tiers (parked failed mid-run, recovered and merged). 0/0/2 debt. Owner artefact steer consumed. First dogfood-template landings ("Factory Bootstrap <slug>: ..."). Legs (35 agent turns): go-muse 10, sonnet 8, deepseek-free 6, ember 4, opus 3, go-deepseek 2, hydrogen/qwen 1.
 
 Landing: factory/bugreport2 (d23a1ba5) into factory-v3 clean. Gates GREEN: 3725 tests 0 fail (1141s). Typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: bugreport2 i2.
+
+## 2026-12-05 — bugreport2 i2: exit 1 (kernel crash), landed 1, 1 pending / 0 parks — GREEN
+
+Run: pin 0da2c1168148, self-parallel.yaml. 55m. 1 merge: env-dir-not-root (schema rejects worktree-root gate env dirs). Pending: merge-path-scratch-regression. Crash: "Error: Maximum call stack size exceeded" with no stack trace in the log — steered to architect as observation (incident report). Legs (9 agent turns): opus/free 2, qwen/hydrogen/go-deepseek/go-muse/sonnet 1.
+
+Landing: factory/bugreport2 (e299686b) into factory-v3 clean. Gates GREEN: 3726 tests 0 fail (817s). Typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: bugreport2 i3.
