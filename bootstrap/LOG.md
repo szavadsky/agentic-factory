@@ -1386,3 +1386,9 @@ Gates GREEN: 3727 tests 0 fail, typecheck + lint clean. Bootstrap route to main,
 Run: pin f505ec564b89, self-parallel.yaml. 2.3h. 3 merges: scratch-staging-sites (unified stageAll, supersedes rung-1 ignoredDirs), record-end-identity (started.yaml owns identity at store boundary, closes whole graft class incl. settleMergeTurn), status-fold-converges (shared fold pass + convergence tests, supersedes rung-1 guard). 0/0/2 debt. Legs (19 agent turns): sonnet 5, hydrogen/go-deepseek/free/opus 3, go-muse/qwen 1.
 
 Landing: factory/bugreport2 (f16a9d4c) into factory-v3 clean. Gates GREEN: 3754 tests 0 fail (671s). Typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: bugreport2 i6.
+
+## 2026-12-05 — bugreport2 DONE (goal-met, iteration 7)
+
+Run: pin f50653949917, self-parallel.yaml. 17m. Done-check only (4 agent turns: opus architect + go-deepseek/free). Architect verified: 11 tasks merged across i1-i5, ignored-scratch-staging continued as scratch-staging-sites, merge-path-scratch-regression cancelled, base gates green. 0 pending / 0 parks / 0 debt. Goal total: i1 7 + i2 1 + i5 3 = 11 merges; 2 DIY rung-1 repairs (crash, staging) both superseded by architect's tested fixes.
+
+Landing: DONE journal only (no code delta since i5). Bootstrap route (feature branch → local main → upstream main). Next: debloat FRESH (records removed), then denovo-delta FRESH.
