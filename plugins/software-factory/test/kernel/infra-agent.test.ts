@@ -35,13 +35,13 @@ import {
 const CONFIGURED_REPORT = `gates:
   - name: unit
     command: test -f another-file.txt
-    speed: fast
+    tier: fast
     status: red
     flaky: true
     notes: failed on a timeout, then passed on the same tree
   - name: lint
     command: test -f lint.txt
-    speed: fast
+    tier: fast
     status: green
 `;
 
@@ -49,7 +49,7 @@ const CONFIGURED_REPORT = `gates:
 const FAKE_SUCCESS = `gates:
   - name: unit
     command: definitely-not-a-command-in-the-path
-    speed: fast
+    tier: fast
     status: green
 `;
 
@@ -60,13 +60,13 @@ describe("infra.yaml schema", () => {
         {
           name: "unit",
           command: "bun test",
-          speed: "fast",
+          tier: "fast",
           status: "green",
         },
         {
           name: "e2e",
           command: "bun test e2e",
-          speed: "slow",
+          tier: "slow",
           status: "red",
           flaky: true,
           notes: "one timeout",
@@ -77,14 +77,14 @@ describe("infra.yaml schema", () => {
     expect(
       infraSchema.safeParse({
         gates: [
-          { name: "unit", command: "bun test", speed: "medium", status: "red" },
+          { name: "unit", command: "bun test", tier: "medium", status: "red" },
         ],
       }).success,
     ).toBe(false);
     expect(
       infraSchema.safeParse({
         gates: [
-          { name: "unit", command: "true", speed: "fast", status: "failed" },
+          { name: "unit", command: "true", tier: "fast", status: "failed" },
         ],
       }).success,
     ).toBe(false);
@@ -93,8 +93,8 @@ describe("infra.yaml schema", () => {
   it("refuses two gates with one name", () => {
     const result = infraSchema.safeParse({
       gates: [
-        { name: "unit", command: "true", speed: "fast", status: "green" },
-        { name: "unit", command: "false", speed: "slow", status: "red" },
+        { name: "unit", command: "true", tier: "fast", status: "green" },
+        { name: "unit", command: "false", tier: "slow", status: "red" },
       ],
     });
     expect(result.success).toBe(false);
@@ -108,7 +108,7 @@ describe("infra.yaml schema", () => {
       expect((await validateFile(file)).findings).toEqual([]);
       fs.writeFileSync(
         file,
-        'gates:\n  - { name: unit, command: "true", speed: fast, status: blue }\n',
+        'gates:\n  - { name: unit, command: "true", tier: fast, status: blue }\n',
         "utf8",
       );
       const findings = (await validateFile(file)).findings;
@@ -259,7 +259,7 @@ describe("infra precedence", () => {
         {
           id: "unit",
           command: "test -f README.md",
-          speed: "fast",
+          tier: "fast",
           status: "red",
           flaky: true,
           notes: "failed on a timeout, then passed on the same tree",
@@ -292,7 +292,7 @@ describe("infra delivery", () => {
 
   it("fails the step when the turn's file does not parse", async () => {
     const { repo, result } = await runBiggerFront({
-      infra: "gates:\n  - { name: unit, speed: fast, status: green }\n",
+      infra: "gates:\n  - { name: unit, tier: fast, status: green }\n",
     });
     try {
       expect(result.action).toBe("infra");

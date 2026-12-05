@@ -105,7 +105,7 @@ commitMessageTemplate: 'ABCD {{taskSlug}}: {{taskShortDescription}}\n\n{{shortAg
 - Gates run once on the base; a red base is recorded and warned once, not fatal.
 - With no `gates` configured, the goal's `infra.yaml` (written by the shipped
   `infra` ingestion step) supplies the commands the task runs; a configured gate
-  always wins. Each discovered gate names a command, `speed: fast | slow`, the
+  always wins. Each discovered gate names a command, `tier: fast | slow`, the
   observed `status` (`green`, `yellow`, `red`) and optional `flaky`/`notes`;
   discovery fills an empty repo config only, and the observed status is
   advisory — the kernel runs the command and judges the tree — and reaches the

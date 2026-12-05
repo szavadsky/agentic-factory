@@ -472,7 +472,8 @@ The ingestion gate discovery: with repo-config gates present it copies them exac
 - `gate_commands` — configured gate commands as `- id: command` lines with any recorded status; `none` when the repo config declares none, which is when discovery is allowed
 - `current_infra` — contents of the existing `infra.yaml`, or `none` when absent
 - `incident_evidence` — gate timeout or cannot-start failure evidence on an incident turn; `none` during goal-start ingestion
-- `infra_path` — path of the `infra.yaml` to write, naming each gate's command, speed and observed status; the one artifact the turn authors (the outcome file is the other)
+- `gate_tiers` — the gate tiers a discovered gate may name, from the gate schema, as `a | b`
+- `infra_path` — path of the `infra.yaml` to write, naming each gate's command, tier and observed status; the one artifact the turn authors (the outcome file is the other)
 - `outcome_path` — path where the outcome file must be written when the harness asks for a file
 - `validate_cmd` — absolute `bun <build>/bin/factory.ts validate` for this launch; renderer default
 - `outcome_schema` — outcome YAML skeleton from the kernel schema; renderer default

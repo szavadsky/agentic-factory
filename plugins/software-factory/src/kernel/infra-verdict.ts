@@ -26,6 +26,7 @@ import { appendGateFlake } from "./record.js";
 import { generalOutcomeSchema } from "./outcome-schemas.js";
 import {
   gateCommandsText,
+  gateTiersText,
   INFRA_FILE,
   InfraError,
   type InfraReport,
@@ -146,6 +147,7 @@ function infraTurnVars(
     ),
     infra_path: infraPath(runtime.store.goalDir),
     incident_evidence: evidence,
+    gate_tiers: gateTiersText(),
     current_infra: readInfraRaw(runtime.store.goalDir),
   };
 }

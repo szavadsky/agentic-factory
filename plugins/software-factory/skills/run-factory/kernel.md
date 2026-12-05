@@ -63,7 +63,7 @@ it into the repository or a separate one). The goal name must be kebab-case.
   intent.md plan.md tasks/    # intent, plan and one file per task
   epics/<epic>.md             # one plan per architect scope
   class.yaml                  # the front's classification
-  infra.yaml                  # the infra turn's gates, speeds and observed status
+  infra.yaml                  # the infra turn's gates, tiers and observed status
   mailbox/{inbox,processed,outbox,holds}/
   iterations/<n>/{context-pack.md,summary.md,metrics.yaml,plan-bullets.json}
   vendor/{pico.min.css,chart.umd.min.js}

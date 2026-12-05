@@ -356,7 +356,7 @@ function schemaValidationInfra() {
     freshCase(() =>
       write(
         ".factory/artifacts/demo/infra.yaml",
-        'gates:\n  - { name: unit, command: "bun test", speed: fast, status: green }\n',
+        'gates:\n  - { name: unit, command: "bun test", tier: fast, status: green }\n',
       ),
     );
     const result = await validRun();
@@ -368,7 +368,7 @@ function schemaValidationInfra() {
     freshCase(() =>
       write(
         ".factory/artifacts/demo/infra.yaml",
-        'gates:\n  - { name: unit, command: "bun test", speed: medium, status: green }\n',
+        'gates:\n  - { name: unit, command: "bun test", tier: medium, status: green }\n',
       ),
     );
     const result = await validRun();

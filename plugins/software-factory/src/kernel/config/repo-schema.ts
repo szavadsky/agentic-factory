@@ -45,6 +45,8 @@ const gateRegexSchema = z
     severity: z.enum(["error", "warning", "info"]).optional(),
   })
   .strict();
+/** The gate tiers; the repo config and the infra report share this vocabulary. */
+export const gateTierSchema = z.enum(["fast", "slow"]);
 const gateSchema = z
   .object({
     id: z.string().min(1),
@@ -56,7 +58,7 @@ const gateSchema = z
     /** A red from this gate is recorded and shown, never blocking. */
     advisory: z.boolean().optional(),
     /** Absent is fast; a slow gate is skipped by task checks, merge checks and baseline. */
-    tier: z.enum(["fast", "slow"]).optional(),
+    tier: gateTierSchema.optional(),
     /** What the gate checks, as the slow-tier overlay prompt renders it. */
     describe: z.string().min(1).optional(),
     env: z

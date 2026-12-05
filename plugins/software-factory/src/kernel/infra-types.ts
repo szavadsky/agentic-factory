@@ -2,13 +2,14 @@
 
 import { z } from "zod";
 import type { CheckResult } from "../core/checks/types.js";
+import { gateTierSchema } from "./config/repo-schema.js";
 import type { InfraCause } from "../harness/types.js";
 
 export const infraGateSchema = z
   .object({
     name: z.string().min(1),
     command: z.string().min(1),
-    speed: z.enum(["fast", "slow"]),
+    tier: gateTierSchema,
     status: z.enum(["green", "yellow", "red"]),
     flaky: z.boolean().optional(),
     notes: z.string().min(1).optional(),
@@ -70,7 +71,7 @@ export type InfraReport = {
 export interface PackGate {
   id: string;
   command: string;
-  speed?: InfraGate["speed"];
+  tier?: InfraGate["tier"];
   status?: InfraGate["status"];
   flaky?: boolean;
   notes?: string;

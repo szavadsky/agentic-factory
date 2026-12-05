@@ -7,6 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { oneLine } from "../core/text.js";
 import { z } from "zod";
+import { gateTierSchema } from "./config/repo-schema.js";
 import { parseRecord } from "./findings.js";
 import {
   infraGateSchema,
@@ -63,6 +64,7 @@ export function readInfra(goalDir: string): InfraReport | undefined {
   }
   const parsed = parseRecord(text, infraSchema, {
     empty: {},
+    prepare: migrateLegacySpeed,
     firstIssueOnly: true,
   });
   if (!parsed.ok) {
@@ -75,11 +77,37 @@ export function readInfra(goalDir: string): InfraReport | undefined {
   return parsed.data;
 }
 
+/**
+ * Goals started before `tier` hold `speed` in their `infra.yaml` and never
+ * rerun infra: rename it before the strict parse. A gate holding both keeps
+ * its `tier` and the strict parse rejects the stray `speed`.
+ */
+export function migrateLegacySpeed(raw: unknown): unknown {
+  if (typeof raw !== "object" || raw === null) return raw;
+  const gates = (raw as { gates?: unknown }).gates;
+  if (!Array.isArray(gates)) return raw;
+  return {
+    ...raw,
+    gates: gates.map((gate: unknown) => {
+      if (typeof gate !== "object" || gate === null) return gate;
+      if (!("speed" in gate) || "tier" in gate) return gate;
+      const { speed, ...rest } = gate as { speed: unknown };
+      return { ...rest, tier: speed };
+    }),
+  };
+}
+
+/** The tiers a discovered gate may name, as the infra prompt lists them. */
+export function gateTiersText(): string {
+  return gateTierSchema.options.join(" | ");
+}
+
 /** The gates a discovered report supplies, as the kernel runs them. */
 function discoveredGates(report: InfraReport): GateConfig[] {
   return report.gates.map((gate) => ({
     id: gate.name,
     command: gate.command,
+    tier: gate.tier,
   }));
 }
 
@@ -138,7 +166,7 @@ export function packGates(
       command: gate.command,
       ...(status
         ? {
-            speed: status.speed,
+            tier: status.tier,
             status: status.status,
             ...(status.flaky !== undefined ? { flaky: status.flaky } : {}),
             ...(status.notes !== undefined ? { notes: status.notes } : {}),
@@ -150,7 +178,7 @@ export function packGates(
 
 /** The observed status facts of one gate, in the order prompts read them. */
 function statusFacts(gate: PackGate): string[] {
-  return [gate.status, gate.speed, gate.flaky ? "flaky" : undefined].filter(
+  return [gate.status, gate.tier, gate.flaky ? "flaky" : undefined].filter(
     (fact): fact is string => fact !== undefined,
   );
 }
@@ -177,7 +205,7 @@ export function gateCommandsText(
 
 /**
  * The pack's `## Infra` section: setup, then each resolved gate with the
- * status, speed and flakiness the infra turn observed, and its notes.
+ * status, tier and flakiness the infra turn observed, and its notes.
  */
 export function renderInfraSection(
   setup: readonly string[],

@@ -25,11 +25,11 @@ export const INFRA_STEP = {
 export const DISCOVERED = `gates:
   - name: unit
     command: test -f README.md
-    speed: fast
+    tier: fast
     status: green
   - name: lint
     command: test -f missing.txt
-    speed: fast
+    tier: fast
     status: red
     flaky: true
     notes: failed on a timeout,
