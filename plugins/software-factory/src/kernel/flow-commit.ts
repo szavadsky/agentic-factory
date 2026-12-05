@@ -66,7 +66,9 @@ async function stepHeadTree(
 /**
  * Mechanical commit, recorded with its tree for no-progress history. The
  * record opens before the commit so its timestamps stamp the run itself, and
- * carries the diff stats as the turn's work.
+ * carries the diff stats as the turn's work. Gate scratch left by a checks
+ * run is out of the commit by construction: absent when .gitignore covers
+ * it, excluded from the pathspec when the repo ignores nothing above it.
  */
 export async function commitStep(
   runtime: KernelRuntime,
