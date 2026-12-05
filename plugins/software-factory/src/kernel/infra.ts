@@ -15,7 +15,8 @@ import {
   type InfraReport,
   type PackGate,
 } from "./infra-types.js";
-import type { GateConfig, KernelRuntime } from "./types.js";
+import { gateWalls } from "./gate-walls.js";
+import type { GateConfig, KernelRuntime, StepRecord } from "./types.js";
 
 /** Goal-relative path of the infra turn's output. */
 export const INFRA_FILE = "infra.yaml";
@@ -146,27 +147,36 @@ export function missingGateCause(runtime: KernelRuntime): string | undefined {
   return "no gate: .factory/repo.yaml configures none and the infra step discovered none; declare a gate or set requireGates: false";
 }
 
-/** The configured and discovered gates with the observed status merged in. */
+/**
+ * The configured and discovered gates with the observed status merged in and,
+ * from `records`, each gate's last recorded wall.
+ */
 export function packGates(
   goalDir: string,
   configured: readonly GateConfig[],
+  records: readonly StepRecord[] = [],
 ): PackGate[] {
   const report = readInfra(goalDir);
   const observed = new Map(
     (report?.gates ?? []).map((gate) => [gate.name, gate]),
   );
+  const source = configured.length > 0 ? "configured" : "discovered";
   const gates =
-    configured.length > 0
+    source === "configured"
       ? configured
       : discoveredGates(report ?? { gates: [] });
+  const walls = gateWalls(records);
   return gates.map((gate) => {
     const status = observed.get(gate.id);
+    const wallMs = walls.get(gate.id);
     return {
       id: gate.id,
       command: gate.command,
+      source,
+      ...(wallMs !== undefined ? { wallMs } : {}),
+      tier: gate.tier ?? "fast",
       ...(status
         ? {
-            tier: status.tier,
             status: status.status,
             ...(status.flaky !== undefined ? { flaky: status.flaky } : {}),
             ...(status.notes !== undefined ? { notes: status.notes } : {}),
@@ -222,6 +232,13 @@ export function renderInfraSection(
         facts.length > 0 ? ` — ${facts.join(", ")}` : ""
       }`,
     );
+    lines.push(
+      `  - source: ${gate.source}, wall: ${
+        gate.wallMs === undefined
+          ? "not recorded"
+          : `${(gate.wallMs / 1000).toFixed(1)}s`
+      }`,
+    );
     if (gate.notes !== undefined)
       lines.push(`  - notes: ${oneLine(gate.notes)}`);
   }
@@ -248,11 +265,12 @@ export async function attachInfraToPack(
   const rel = path.relative(runtime.store.goalDir, packPath);
   const pack = await runtime.store.readFile(rel);
   if (pack === null || pack.includes(ATTACH_MARKER)) return;
+  const records = await runtime.store.listRecords();
   const section = [
     ATTACH_MARKER,
     renderInfraSection(
       runtime.configs.repo.setup,
-      packGates(runtime.store.goalDir, runtime.configs.repo.gates),
+      packGates(runtime.store.goalDir, runtime.configs.repo.gates, records),
     ),
     "",
   ].join("\n");

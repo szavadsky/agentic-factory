@@ -71,7 +71,12 @@ export type InfraReport = {
 export interface PackGate {
   id: string;
   command: string;
-  tier?: InfraGate["tier"];
+  /** Whether the repo config declares the gate or the infra turn discovered it. */
+  source: "configured" | "discovered";
+  /** Last recorded wall of the gate's own run in milliseconds. */
+  wallMs?: number;
+  /** The configured tier; absent in the config is fast. */
+  tier: InfraGate["tier"];
   status?: InfraGate["status"];
   flaky?: boolean;
   notes?: string;

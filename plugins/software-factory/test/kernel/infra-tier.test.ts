@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { renderInfraSection } from "../../src/kernel/infra.js";
+import { script } from "./helpers.js";
 import { fastGates } from "../../src/kernel/slow-fast.js";
 import {
   gateTiersText,
@@ -78,5 +80,56 @@ describe("discovered gate tiers", () => {
 
   it("lists the schema's tiers for the prompt", () => {
     expect(gateTiersText()).toBe("fast | slow");
+  });
+});
+
+describe("pack gate evidence", () => {
+  const configured = [
+    { id: "unit", command: "bun test" },
+    { id: "e2e", command: "bun e2e", tier: "slow" as const },
+    { id: "lint", command: "bun lint" },
+  ];
+  const check = (name: string, gateWallMs?: number) => ({
+    name,
+    ok: true,
+    summary: "pass",
+    output: "",
+    fingerprint: "fp",
+    ...(gateWallMs !== undefined ? { details: { gateWallMs } } : {}),
+  });
+
+  it("shows tier, source and last recorded wall; an unrun gate is not recorded", () => {
+    const records = [
+      script(1, { step: "baseline", checks: [check("unit", 9_000)] }),
+      script(2, {
+        step: "merge-checks",
+        checks: [check("unit", 12_340), check("e2e", 61_000)],
+      }),
+    ];
+    const gates = packGates(goalWith("gates: []\n"), configured, records);
+    expect(gates.map((g) => [g.id, g.tier, g.source, g.wallMs])).toEqual([
+      ["unit", "fast", "configured", 12_340],
+      ["e2e", "slow", "configured", 61_000],
+      ["lint", "fast", "configured", undefined],
+    ]);
+    expect(renderInfraSection([], gates).split("\n")).toEqual([
+      "## Infra",
+      "- setup: none",
+      "- gate unit: bun test — fast",
+      "  - source: configured, wall: 12.3s",
+      "- gate e2e: bun e2e — slow",
+      "  - source: configured, wall: 61.0s",
+      "- gate lint: bun lint — fast",
+      "  - source: configured, wall: not recorded",
+    ]);
+  });
+
+  it("marks discovered gates and ignores a check run without its own wall", () => {
+    const records = [script(1, { step: "checks", checks: [check("unit")] })];
+    const gates = packGates(goalWith(gatesWith("tier")), [], records);
+    expect(gates.map((g) => [g.id, g.tier, g.source, g.wallMs])).toEqual([
+      ["unit", "fast", "discovered", undefined],
+      ["e2e", "slow", "discovered", undefined],
+    ]);
   });
 });

@@ -93,7 +93,9 @@ async function epicPackInput(
     ...(await contextCodeMapFields(runtime)),
     steers: [...(opts.steers ?? [])],
     setup: runtime.configs.repo.setup,
-    gates: packGates(runtime.store.goalDir, runtime.configs.repo.gates),
+    gates: packGates(runtime.store.goalDir, runtime.configs.repo.gates, [
+      ...opts.records,
+    ]),
     baseGates: recordedBaseGates([...opts.records]),
     ...(testRuntimes ? { testRuntimes } : {}),
     forwarded: forwardedConcerns([...opts.records], {

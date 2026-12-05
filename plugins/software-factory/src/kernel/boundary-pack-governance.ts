@@ -51,7 +51,11 @@ export async function packGovernance(
   const orphans = cicdSkipsForArchitect(runtime.store.goalDir, context.state);
   return {
     setup: runtime.configs.repo.setup,
-    gates: packGates(runtime.store.goalDir, runtime.configs.repo.gates),
+    gates: packGates(
+      runtime.store.goalDir,
+      runtime.configs.repo.gates,
+      context.records,
+    ),
     baseGates: recordedBaseGates(context.records),
     cicdConcern: context.state.cicdConcern,
     ...(orphans.length > 0 ? { cicdOrphanedSkips: orphans } : {}),
