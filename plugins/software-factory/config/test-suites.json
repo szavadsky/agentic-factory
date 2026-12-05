@@ -229,6 +229,7 @@
         "test/kernel/review-findings-validate-iteration.test.ts",
         "test/kernel/review-findings-validate.test.ts",
         "test/kernel/review-implementer-last-call.test.ts",
+        "test/kernel/run-conditions.test.ts",
         "test/kernel/run-log.test.ts",
         "test/kernel/saga-delivery-move.test.ts",
         "test/kernel/saga-plan.test.ts",
