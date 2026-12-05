@@ -97,7 +97,13 @@ commitMessageTemplate: 'ABCD {{taskSlug}}: {{taskShortDescription}}\n\n{{shortAg
   negation (`!`): a pattern without `/` matches any single path segment (and
   prunes matching directories), a pattern with `/` matches the
   combined-parent-relative path, and `*`, `?`, `**` follow `Bun.Glob`. Any
-  stray file or directory matching no pattern still breaches containment.
+  stray file or directory matching no pattern still breaches containment. Task
+  and steward turns park `containment` only on their own surfaces (task branch
+  identity and the combined parent outside repo worktrees); goal artifacts are
+  not snapshotted, and unexplained changes on shared surfaces (integration
+  checkouts/refs and main checkouts) are recorded as `outside-change` incidents
+  instead of parking the turn. Boundary turns keep recording `boundary-write`
+  containment incidents for integration-checkout changes.
 - `codingRules` names a repo-relative Markdown file that replaces the factory
   default `clean-code` partial in the implementer, QA, reviewer, steward and
   adjudicator prompts. Absent renders the default; present replaces rather
@@ -154,7 +160,8 @@ commitMessageTemplate: 'ABCD {{taskSlug}}: {{taskShortDescription}}\n\n{{shortAg
   worktree per project under `<worktreeRoot>/<goal>-tasks/<slug>/`, mirrored
   to each project's workspace-relative path, and its gates run once in that
   combined parent. Prompts name every project's worktree, and containment
-  refuses a change outside them. Pre-flight checks every project's roots and
+  parks on task branch switches or combined-parent writes outside them while
+  recording unexplained shared-surface moves as `outside-change` incidents. Pre-flight checks every project's roots and
   base branch, and its base gates run once per project against that project's
   `factory/<goal>` branch. A one-project layout keeps the single worktree and
   today's prompt, unchanged. Elements and attributes outside the subset are

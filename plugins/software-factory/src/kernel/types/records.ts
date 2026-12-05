@@ -278,25 +278,8 @@ export interface TurnRecord {
 }
 
 /**
- * One write under the goal dir, declared before its bytes land: either the
- * kernel's own write or a turn deliverable the kernel claims. The kernel's
- * store is the declaration point: a goal artifact change the ledger does not
- * explain belongs to the turn in flight, never to the kernel.
+ * The directory a goal artifact lives in; `goal` owns the files no sub-store does.
  */
-export interface DeclaredWrite {
-  /** Goal-relative path with `/` separators. */
-  rel: string;
-  /** When the write settled; absent while it is in flight at the check. */
-  endedAt?: string;
-  /**
-   * sha256 of the bytes the write left at its path; null when it left none,
-   * which excuses no file. Absent for the kernel's own writes, whose declared
-   * path explains the window on its own.
-   */
-  sha256?: string | null;
-}
-
-/** The directory a goal artifact lives in; `goal` owns the files no sub-store does. */
 export type ArtifactArea =
   | "goal"
   | "records"
@@ -466,15 +449,8 @@ export interface ArtifactStore {
   ensureLayout(): Promise<void>;
   /** Goal-relative read; null when absent. */
   readFile(rel: string): Promise<string | null>;
-  /** Goal-relative write; declares the path in the kernel write ledger. */
+  /** Goal-relative write. */
   writeFile(rel: string, text: string): Promise<void>;
-  /**
-   * The kernel's claim on a goal path a turn on its behalf will write (the
-   * infra turn's `infra.yaml`), so a sibling task turn's containment does not
-   * charge it. The caller stamps `endedAt`, and for a content-bound claim the
-   * `sha256` of what the turn left.
-   */
-  declareGoalWrite(rel: string): DeclaredWrite;
   /** Goal-relative directory listing, sorted; empty when absent. */
   listDir(rel: string): Promise<string[]>;
   listTasks(): Promise<TaskFile[]>;
@@ -486,10 +462,4 @@ export interface ArtifactStore {
   appendRecord(meta: RecordStart, end: RecordEnd): Promise<StepRecord>;
   /** Includes unfinished records (started, no end); sorted by seq. */
   listRecords(): Promise<StepRecord[]>;
-  /**
-   * Every goal-dir write this process's kernel declared, in order. Process
-   * local: one launch owns a goal (the run lock), so no other process writes
-   * its artifacts while a turn is contained.
-   */
-  declaredWrites(): readonly DeclaredWrite[];
 }

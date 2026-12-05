@@ -338,6 +338,11 @@ async function exemptsOpenIntentSourceEdit(): Promise<void> {
     expect(
       await containmentViolation(runtime, worktree, branch, snapshot),
     ).toBeUndefined();
+    expect(
+      (await runtime.store.listRecords()).filter(
+        (r) => r.step === "containment",
+      ),
+    ).toHaveLength(0);
     fs.writeFileSync(
       path.join(runtime.paths.goalCheckout, "other.txt"),
       "task\n",
@@ -345,7 +350,14 @@ async function exemptsOpenIntentSourceEdit(): Promise<void> {
     );
     expect(
       await containmentViolation(runtime, worktree, branch, snapshot),
-    ).toContain("files changed outside the worktree");
+    ).toBeUndefined();
+    const incidents = (await runtime.store.listRecords()).filter(
+      (r) => r.step === "containment",
+    );
+    expect(incidents).toHaveLength(1);
+    expect(incidents[0]!.cause?.kind).toBe("outside-change");
+    expect(incidents[0]!.cause?.detail).toContain(runtime.paths.goalCheckout);
+    expect(incidents[0]!.cause?.detail).toContain("other.txt");
   } finally {
     cleanupFlowRepo(repo);
   }
@@ -365,6 +377,11 @@ async function exemptsIntentCommitBeforeRecord(): Promise<void> {
     expect(
       await containmentViolation(runtime, worktree, branch, snapshot),
     ).toBeUndefined();
+    expect(
+      (await runtime.store.listRecords()).filter(
+        (r) => r.step === "containment",
+      ),
+    ).toHaveLength(0);
   } finally {
     cleanupFlowRepo(repo);
   }
@@ -377,11 +394,17 @@ async function closedIntentStillBreachesSourceEdit(): Promise<void> {
     const record = await startIntentTurn(runtime);
     await record.finish({ ok: true });
     fs.writeFileSync(source, REPO_EXPORT, "utf8");
-    // The intent record is closed, so its declared path is no longer the
-    // task's cover for editing the shared checkout.
+    // The intent record is closed, so its declared path is no longer excused.
     expect(
       await containmentViolation(runtime, worktree, branch, snapshot),
-    ).toContain("files changed outside the worktree");
+    ).toBeUndefined();
+    const incidents = (await runtime.store.listRecords()).filter(
+      (r) => r.step === "containment",
+    );
+    expect(incidents).toHaveLength(1);
+    expect(incidents[0]!.cause?.kind).toBe("outside-change");
+    expect(incidents[0]!.cause?.detail).toContain(runtime.paths.goalCheckout);
+    expect(incidents[0]!.cause?.detail).toContain("INTENT.md");
   } finally {
     cleanupFlowRepo(repo);
   }
@@ -394,7 +417,14 @@ async function stillBreachesTaskCheckoutEdit(): Promise<void> {
     fs.writeFileSync(source, REPO_EXPORT, "utf8");
     expect(
       await containmentViolation(runtime, worktree, branch, snapshot),
-    ).toContain("files changed outside the worktree");
+    ).toBeUndefined();
+    const incidents = (await runtime.store.listRecords()).filter(
+      (r) => r.step === "containment",
+    );
+    expect(incidents).toHaveLength(1);
+    expect(incidents[0]!.cause?.kind).toBe("outside-change");
+    expect(incidents[0]!.cause?.detail).toContain(runtime.paths.goalCheckout);
+    expect(incidents[0]!.cause?.detail).toContain("INTENT.md");
   } finally {
     cleanupFlowRepo(repo);
   }
@@ -427,7 +457,7 @@ describe("intent source steer", () => {
     60_000,
   );
   it(
-    "still breaches a task's own goal-checkout edit with no intent turn",
+    "records an outside-change incident for a task's goal-checkout edit with no intent turn",
     stillBreachesTaskCheckoutEdit,
     60_000,
   );

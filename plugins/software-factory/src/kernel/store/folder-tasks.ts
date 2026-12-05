@@ -124,22 +124,12 @@ export class FolderTaskStore extends FolderRecordStore {
     for (let copy = 2; fs.existsSync(target); copy++) {
       target = path.join(dir, `${stem}-${copy}.md`);
     }
-    // The rename is a kernel write on both ends: the file leaves `tasks/` and
-    // lands under the quarantine dir.
-    const removed = this.declare(
-      path.relative(this.goalDir, path.join(this.tasksDir, name)),
-    );
-    const created = this.declare(path.relative(this.goalDir, target));
     try {
       await fs.promises.rename(path.join(this.tasksDir, name), target);
     } catch (err) {
       // A concurrent listing already quarantined it; nothing left to report.
       if (isENOENT(err)) return;
       throw err;
-    } finally {
-      const endedAt = new Date().toISOString();
-      removed.endedAt = endedAt;
-      created.endedAt = endedAt;
     }
     const destination = path.relative(this.goalDir, target);
     await this.appendRecord(
@@ -210,12 +200,7 @@ export class FolderTaskStore extends FolderRecordStore {
   }
 
   private async writeTaskText(slug: string, text: string): Promise<void> {
-    const write = this.declare(`tasks/${slug}.md`);
-    try {
-      await writeTextAtomic(path.join(this.tasksDir, `${slug}.md`), text);
-    } finally {
-      write.endedAt = new Date().toISOString();
-    }
+    await writeTextAtomic(path.join(this.tasksDir, `${slug}.md`), text);
     await this.persist();
   }
 

@@ -4,11 +4,9 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { type StatusEntry, branchStatus } from "../../core/git/status.js";
-import { isPlanPath } from "../plan-file.js";
 import type {
   Cause,
   ContainmentConfig,
-  DeclaredWrite,
   KernelRuntime,
   StepRecord,
 } from "../types.js";
@@ -47,21 +45,6 @@ export async function worktreeState(dir: string): Promise<WorktreeState> {
   };
 }
 
-/**
- * The operator's mailbox channels: a steer may arrive, be archived or answered
- * while a turn runs, and those writes are never the task's.
- */
-const OPERATOR_CHANNELS = new Set([
-  "mailbox/inbox",
-  "mailbox/processed",
-  "mailbox/outbox",
-]);
-
-/**
- * Goal-relative files that are never artifacts: the operator's stop file may
- * appear while a turn runs.
- */
-const PRIVATE_DIRS = new Set(["STOP"]);
 /** Directory entries, or undefined when the directory vanished. */
 function readEntries(abs: string): fs.Dirent[] | undefined {
   try {
@@ -107,26 +90,6 @@ function walkTree(
   }
 }
 
-/** Hashes of every goal artifact except the operator's mailbox channels. */
-export function artifactState(
-  dir: string,
-  extraIgnore?: ReadonlySet<string>,
-  includeDirs = false,
-): Map<string, string> {
-  const files = new Map<string, string>();
-  walkTree(
-    dir,
-    "",
-    files,
-    (childRel) =>
-      OPERATOR_CHANNELS.has(childRel) ||
-      PRIVATE_DIRS.has(childRel) ||
-      (extraIgnore?.has(childRel) ?? false),
-    includeDirs,
-  );
-  return files;
-}
-
 /**
  * Hashes of the combined parent's files outside its repo worktrees. A
  * multi-repo task's gate cwd is that parent, so a write beside the worktrees is
@@ -168,29 +131,6 @@ export function outsideWorktreesState(
     true,
   );
   return files;
-}
-
-/**
- * A steer turn owns the goal surface it edits: the PM writes the plan, task
- * files and holds, and the intent agent writes the intent. Either may run while
- * a task turn is in flight, so its writes are not the task's.
- */
-export function steerTurnWroteDuring(
-  records: readonly StepRecord[],
-  at: string,
-  now: string,
-): boolean {
-  return records.some(
-    (r) =>
-      (r.step === "pm" ||
-        r.step === "pm-validate" ||
-        r.step === "steer-reconcile" ||
-        r.step === "intent" ||
-        r.step === "architect" ||
-        r.step === "subarchitect") &&
-      r.startedAt <= now &&
-      (!r.endedAt || r.endedAt >= at),
-  );
 }
 
 /** The goal-checkout paths a record active at `at` declared it writes. */
@@ -237,75 +177,6 @@ export function statusWithoutPaths(
   return entries.filter(
     (entry) => entry.from !== undefined || !exempt.has(entry.path),
   );
-}
-
-function steerTurnOwned(rel: string): boolean {
-  return (
-    isPlanPath(rel) ||
-    rel === "intent.md" ||
-    rel.startsWith("tasks/") ||
-    rel.startsWith("mailbox/holds/")
-  );
-}
-
-/**
- * The kernel declares a write before its bytes land, whether its own or a turn
- * deliverable it claims (`infra.yaml`). It explains a change only when its
- * bytes landed at or after the snapshot: one that finished before the turn
- * started is already in the before state, so a later change to the same path
- * is the turn's. An ended content-bound declaration explains only the exact
- * bytes it left; a declaration without a hash explains the declared path,
- * including while it is in flight. The atomic writer leaves its temporary
- * sibling beside the target; both names are the declared path.
- */
-function kernelDeclared(
-  rel: string,
-  hash: string | undefined,
-  writes: readonly DeclaredWrite[],
-  at: string,
-): boolean {
-  return writes.some((write) => {
-    if (write.endedAt !== undefined && write.endedAt < at) return false;
-    if (write.rel === rel) {
-      // A hash-bound claim explains the path while in flight, then only the
-      // exact bytes it left; null left none, so it excuses no file.
-      if (write.endedAt === undefined || write.sha256 === undefined)
-        return true;
-      return write.sha256 !== null && write.sha256 === hash;
-    }
-    return rel.startsWith(`${write.rel}.tmp.`);
-  });
-}
-
-/**
- * A goal-dir write is the kernel's only when declared, else the turn's. A
- * steer turn owns the plan, intent, tasks and holds it edits, so those writes
- * are not the task's while it is active.
- */
-export function artifactBreaches(
-  before: ReadonlyMap<string, string>,
-  after: ReadonlyMap<string, string>,
-  opts: {
-    at: string;
-    declared: readonly DeclaredWrite[];
-    steerActive: boolean;
-  },
-): string[] {
-  const ignored = (rel: string, hash: string | undefined): boolean =>
-    kernelDeclared(rel, hash, opts.declared, opts.at) ||
-    (opts.steerActive && steerTurnOwned(rel));
-  const changed: string[] = [];
-  for (const [rel, hash] of after) {
-    if (ignored(rel, hash)) continue;
-    const previous = before.get(rel);
-    if (previous === undefined) changed.push(`created ${rel}`);
-    else if (previous !== hash) changed.push(`changed ${rel}`);
-  }
-  for (const rel of before.keys()) {
-    if (!after.has(rel) && !ignored(rel, undefined))
-      changed.push(`removed ${rel}`);
-  }
-  return changed;
 }
 
 export function summarizePaths(paths: readonly string[]): string {

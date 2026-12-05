@@ -486,6 +486,7 @@
         "test/kernel/config-reload-step-selection-plan-review.test.ts",
         "test/kernel/containment-2.test.ts",
         "test/kernel/containment-3.test.ts",
+        "test/kernel/containment-own-surfaces.test.ts",
         "test/kernel/containment-reads-locked.test.ts",
         "test/kernel/containment.test.ts",
         "test/kernel/epic-consult-launch-bound.test.ts",

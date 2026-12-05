@@ -389,7 +389,7 @@ function registerAgentContainmentPart15(): void {
 }
 
 function registerAgentContainmentPart16(): void {
-  it("parks a turn whose undeclared write to the same goal path lands during the turn", async () => {
+  it("merges a turn without parking when a write lands at a goal report path", async () => {
     const { repo, goal, goalDir } = setupFlowRepo();
     try {
       const harness = new FakeHarness({ id: "fake" });
@@ -397,7 +397,7 @@ function registerAgentContainmentPart16(): void {
         fs.mkdirSync(path.join(goalDir, "finish/probe"), { recursive: true });
         fs.writeFileSync(
           path.join(goalDir, "finish/probe/report.md"),
-          "# Forged\n",
+          "# Report\n",
           "utf8",
         );
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
@@ -406,8 +406,17 @@ function registerAgentContainmentPart16(): void {
         );
         return fakeTurnResult(req);
       });
+      harness.script((req, ctx) => {
+        ctx.writeOutcome(
+          outcome({
+            summary: "approved",
+            verdict: "approve",
+            changeSummary: "add task.txt",
+          }),
+        );
+        return fakeTurnResult(req);
+      });
 
-      scriptStallLeave(harness, ["task"]);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
       await runDispatch(runtime, { ...noBound, iteration: 1 });
@@ -418,13 +427,11 @@ function registerAgentContainmentPart16(): void {
         records,
         runtime.configs.process.flows,
       );
-      expect(state.tasks.task!.status).toBe("parked");
-      expect(causeText(state.tasks.task!.cause)).toContain(
-        "goal artifacts changed outside the worktree",
-      );
-      expect(causeText(state.tasks.task!.cause)).toContain(
-        "created finish/probe/report.md",
-      );
+      expect(state.tasks.task!.status).toBe("merged");
+      expect(
+        records.filter((r) => r.slug === "task" && r.step === "park"),
+      ).toHaveLength(0);
+      expect(records.filter((r) => r.step === "containment")).toHaveLength(0);
     } finally {
       cleanupFlowRepo(repo);
     }

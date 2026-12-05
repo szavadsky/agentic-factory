@@ -34,7 +34,6 @@ export async function runContainedBoundaryTurn<T>(
   const snapshot = await containmentSnapshot(
     runtime,
     runtime.paths.goalCheckout,
-    containment,
   );
   const result = await turn();
   const breach = await containmentViolation(

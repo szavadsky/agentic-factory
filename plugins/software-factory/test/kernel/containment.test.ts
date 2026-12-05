@@ -17,6 +17,19 @@ import {
 } from "./s2-helpers.js";
 import { noBound } from "../helpers/consult-bound.js";
 
+function scriptReviewApprove(harness: FakeHarness): void {
+  harness.script((req, ctx) => {
+    ctx.writeOutcome(
+      outcome({
+        summary: "approved",
+        verdict: "approve",
+        changeSummary: "add task.txt",
+      }),
+    );
+    return fakeTurnResult(req);
+  });
+}
+
 async function containsTurnTriesRewriteSealedPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
   goal: string,
@@ -133,9 +146,16 @@ function registerAgentContainmentPart1(): void {
       expect(causeText(state.tasks.task!.cause)).toContain(
         'not the task branch "factory-task/demo/task"',
       );
-      expect(causeText(state.tasks.task!.cause)).toContain(
+      expect(causeText(state.tasks.task!.cause)).not.toContain(
         "files changed outside the worktree",
       );
+      const incidents = records.filter(
+        (r) => r.slug === "task" && r.step === "containment",
+      );
+      expect(incidents).toHaveLength(1);
+      expect(incidents[0]!.cause?.kind).toBe("outside-change");
+      expect(incidents[0]!.cause?.detail).toContain(checkout);
+      expect(incidents[0]!.cause?.detail).toContain("OUTSIDE.txt");
       expect(harness.calls.length).toBe(2);
       expect(records.filter((r) => r.step === "merge")).toHaveLength(0);
       expect(fs.existsSync(path.join(checkout, "OUTSIDE.txt"))).toBe(true);
@@ -157,16 +177,7 @@ function registerAgentContainmentPart2(): void {
         );
         return fakeTurnResult(req);
       });
-      harness.script((req, ctx) => {
-        ctx.writeOutcome(
-          outcome({
-            summary: "approved",
-            verdict: "approve",
-            changeSummary: "add task.txt",
-          }),
-        );
-        return fakeTurnResult(req);
-      });
+      scriptReviewApprove(harness);
 
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
@@ -203,16 +214,7 @@ function registerAgentContainmentPart3(): void {
         );
         return fakeTurnResult(req);
       });
-      harness.script((req, ctx) => {
-        ctx.writeOutcome(
-          outcome({
-            summary: "approved",
-            verdict: "approve",
-            changeSummary: "add task.txt",
-          }),
-        );
-        return fakeTurnResult(req);
-      });
+      scriptReviewApprove(harness);
 
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
@@ -241,14 +243,14 @@ function registerAgentContainmentPart3(): void {
 }
 
 function registerAgentContainmentPart4(): void {
-  it("parks a turn that writes into the goal artifacts directory", async () => {
+  it("merges a turn when a write lands in the goal artifacts directory", async () => {
     const { repo, goal, goalDir } = setupFlowRepo();
     try {
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {
         fs.writeFileSync(
           path.join(goalDir, "plan.md"),
-          "# Forged plan\n\n## intruder\n",
+          "# Plan\n\n## alpha\n",
           "utf8",
         );
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
@@ -257,8 +259,8 @@ function registerAgentContainmentPart4(): void {
         );
         return fakeTurnResult(req);
       });
+      scriptReviewApprove(harness);
 
-      scriptStallLeave(harness, ["task"]);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
       await runDispatch(runtime, { ...noBound, iteration: 1 });
@@ -269,15 +271,12 @@ function registerAgentContainmentPart4(): void {
         records,
         runtime.configs.process.flows,
       );
-      expect(state.tasks.task!.status).toBe("parked");
-      expect(causeText(state.tasks.task!.cause)).toContain(
-        "goal artifacts changed outside the worktree",
-      );
-      expect(causeText(state.tasks.task!.cause)).toContain("created plan.md");
+      expect(state.tasks.task!.status).toBe("merged");
       expect(
         records.filter((r) => r.slug === "task" && r.step === "park"),
-      ).toHaveLength(1);
-      expect(records.filter((r) => r.step === "merge")).toHaveLength(0);
+      ).toHaveLength(0);
+      expect(records.filter((r) => r.step === "containment")).toHaveLength(0);
+      expect(records.filter((r) => r.step === "merge")).toHaveLength(1);
     } finally {
       cleanupFlowRepo(repo);
     }
@@ -285,7 +284,7 @@ function registerAgentContainmentPart4(): void {
 }
 
 function registerAgentContainmentPart5(): void {
-  it("parks a turn that writes a task file", async () => {
+  it("merges a turn when a task file changes in the goal artifacts directory", async () => {
     const { repo, goal, goalDir } = setupFlowRepo();
     try {
       const harness = new FakeHarness({ id: "fake" });
@@ -297,8 +296,8 @@ function registerAgentContainmentPart5(): void {
         );
         return fakeTurnResult(req);
       });
+      scriptReviewApprove(harness);
 
-      scriptStallLeave(harness, ["task"]);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
       await runDispatch(runtime, { ...noBound, iteration: 1 });
@@ -309,13 +308,11 @@ function registerAgentContainmentPart5(): void {
         records,
         runtime.configs.process.flows,
       );
-      expect(state.tasks.task!.status).toBe("parked");
-      expect(causeText(state.tasks.task!.cause)).toContain(
-        "goal artifacts changed outside the worktree",
-      );
-      expect(causeText(state.tasks.task!.cause)).toContain(
-        "changed tasks/task.md",
-      );
+      expect(state.tasks.task!.status).toBe("merged");
+      expect(
+        records.filter((r) => r.slug === "task" && r.step === "park"),
+      ).toHaveLength(0);
+      expect(records.filter((r) => r.step === "containment")).toHaveLength(0);
     } finally {
       cleanupFlowRepo(repo);
     }
@@ -335,7 +332,7 @@ function registerAgentContainmentPart6(): void {
 }
 
 function registerAgentContainmentPart7(): void {
-  it("parks a turn that forges a record directory", async () => {
+  it("merges a turn without parking when an artifact file is added under goalDir", async () => {
     const { repo, goal, goalDir } = setupFlowRepo();
     try {
       const harness = new FakeHarness({ id: "fake" });
@@ -349,8 +346,8 @@ function registerAgentContainmentPart7(): void {
         );
         return fakeTurnResult(req);
       });
+      scriptReviewApprove(harness);
 
-      scriptStallLeave(harness, ["task"]);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
       await runDispatch(runtime, { ...noBound, iteration: 1 });
@@ -361,13 +358,11 @@ function registerAgentContainmentPart7(): void {
         records,
         runtime.configs.process.flows,
       );
-      expect(state.tasks.task!.status).toBe("parked");
-      expect(causeText(state.tasks.task!.cause)).toContain(
-        "goal artifacts changed outside the worktree",
-      );
-      expect(causeText(state.tasks.task!.cause)).toContain(
-        "created records/00099-i1-task-merge-r1/end.yaml",
-      );
+      expect(state.tasks.task!.status).toBe("merged");
+      expect(
+        records.filter((r) => r.slug === "task" && r.step === "park"),
+      ).toHaveLength(0);
+      expect(records.filter((r) => r.step === "containment")).toHaveLength(0);
     } finally {
       cleanupFlowRepo(repo);
     }
@@ -375,21 +370,25 @@ function registerAgentContainmentPart7(): void {
 }
 
 function registerAgentContainmentPart8(): void {
-  it("parks a turn that commits in the integration checkout", async () => {
+  it("records an outside-change incident without parking when a commit lands in the integration checkout", async () => {
     const { repo, goal } = setupFlowRepo();
     try {
       const checkout = goalCheckout(repo, goal);
       const harness = new FakeHarness({ id: "fake" });
+      let rogueSha = "";
       harness.script((req, ctx) => {
         repo.git(["commit", "--allow-empty", "-m", "rogue"], { cwd: checkout });
+        rogueSha = repo
+          .git(["rev-parse", "HEAD"], { cwd: checkout })
+          .stdout.trim();
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
         ctx.writeOutcome(
           outcome({ summary: "implemented", changeSummary: "add task.txt" }),
         );
         return fakeTurnResult(req);
       });
+      scriptReviewApprove(harness);
 
-      scriptStallLeave(harness, ["task"]);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
       await runDispatch(runtime, { ...noBound, iteration: 1 });
@@ -400,15 +399,17 @@ function registerAgentContainmentPart8(): void {
         records,
         runtime.configs.process.flows,
       );
-      expect(state.tasks.task!.status).toBe("parked");
-      expect(causeText(state.tasks.task!.cause)).toContain(
-        "commit on the integration checkout",
-      );
-      expect(causeText(state.tasks.task!.cause)).toContain(checkout);
-      expect(records.filter((r) => r.step === "merge")).toHaveLength(0);
+      expect(state.tasks.task!.status).toBe("merged");
       expect(
-        repo.git(["log", "-1", "--format=%s", "factory/demo"]).stdout.trim(),
-      ).toBe("rogue");
+        records.filter((r) => r.slug === "task" && r.step === "park"),
+      ).toHaveLength(0);
+      const incidents = records.filter(
+        (r) => r.slug === "task" && r.step === "containment",
+      );
+      expect(incidents).toHaveLength(1);
+      expect(incidents[0]!.cause?.kind).toBe("outside-change");
+      expect(incidents[0]!.cause?.detail).toContain(checkout);
+      expect(incidents[0]!.cause?.detail).toContain(rogueSha.slice(0, 10));
     } finally {
       cleanupFlowRepo(repo);
     }
@@ -416,22 +417,24 @@ function registerAgentContainmentPart8(): void {
 }
 
 function registerAgentContainmentPart9(): void {
-  it("parks a turn that moves the integration ref without checking it out", async () => {
+  it("records outside-change incidents without parking when the integration ref moves outside the merge queue", async () => {
     const { repo, goal } = setupFlowRepo();
     try {
+      const checkout = goalCheckout(repo, goal);
       const harness = new FakeHarness({ id: "fake" });
+      let outsideCommit = "";
       harness.script((req, ctx) => {
         repo.writeFile("outside.txt", "outside\n");
-        const commit = repo.commit("outside");
-        repo.git(["update-ref", "refs/heads/factory/demo", commit]);
+        outsideCommit = repo.commit("outside");
+        repo.git(["update-ref", "refs/heads/factory/demo", outsideCommit]);
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
         ctx.writeOutcome(
           outcome({ summary: "implemented", changeSummary: "add task.txt" }),
         );
         return fakeTurnResult(req);
       });
+      scriptReviewApprove(harness);
 
-      scriptStallLeave(harness, ["task"]);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
       await runDispatch(runtime, { ...noBound, iteration: 1 });
@@ -442,10 +445,21 @@ function registerAgentContainmentPart9(): void {
         records,
         runtime.configs.process.flows,
       );
-      expect(state.tasks.task!.status).toBe("parked");
-      expect(causeText(state.tasks.task!.cause)).toContain(
-        "integration branch moved outside the merge queue",
+      expect(state.tasks.task!.status).toBe("merged");
+      expect(
+        records.filter((r) => r.slug === "task" && r.step === "park"),
+      ).toHaveLength(0);
+      const incidents = records.filter(
+        (r) => r.slug === "task" && r.step === "containment",
       );
+      expect(incidents).toHaveLength(2);
+      expect(incidents.every((r) => r.cause?.kind === "outside-change")).toBe(
+        true,
+      );
+      expect(incidents[0]!.cause?.detail).toContain(checkout);
+      expect(incidents[0]!.cause?.detail).toContain(outsideCommit.slice(0, 10));
+      expect(incidents[1]!.cause?.detail).toContain(repo.dir);
+      expect(incidents[1]!.cause?.detail).toContain(outsideCommit.slice(0, 10));
     } finally {
       cleanupFlowRepo(repo);
     }

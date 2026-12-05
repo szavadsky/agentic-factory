@@ -10,11 +10,7 @@ import {
   writeTextAtomic,
   writeYamlAtomic,
 } from "../../core/records/io.js";
-import type {
-  ArtifactRef,
-  DeclaredWrite,
-  TaskTypeDefinition,
-} from "../types.js";
+import type { ArtifactRef, TaskTypeDefinition } from "../types.js";
 import type { ArtifactWriter } from "./types.js";
 
 /** Record areas that predate the shared records root; migrated on open. */
@@ -154,8 +150,6 @@ export abstract class FolderStoreCore {
   protected readonly taskTypes: Record<string, TaskTypeDefinition>;
   /** Concurrent dispatches allocate sequence numbers; one allocator per store. */
   protected readonly seqLock = new AsyncMutex();
-  /** Goal-dir writes declared by the kernel, so containment can tell them from a turn's. */
-  protected readonly writes: DeclaredWrite[] = [];
 
   protected constructor(
     goalDir: string,
@@ -273,37 +267,8 @@ export abstract class FolderStoreCore {
     return this.readOptional(path.join(this.goalDir, rel));
   }
 
-  /**
-   * Declares a goal-dir write before its bytes land and stamps its end when
-   * the attempt settles. A declaration is the kernel's claim on the path: a
-   * change the ledger explains is never the turn's, and a change it does not
-   * explain still is.
-   */
-  protected declare(rel: string): DeclaredWrite {
-    const write: DeclaredWrite = { rel: rel.split(path.sep).join("/") };
-    this.writes.push(write);
-    return write;
-  }
-
-  declaredWrites(): readonly DeclaredWrite[] {
-    return this.writes;
-  }
-
-  /**
-   * A goal-dir write a turn will make on the kernel's behalf; see
-   * `ArtifactStore.declareGoalWrite`.
-   */
-  declareGoalWrite(rel: string): DeclaredWrite {
-    return this.declare(rel);
-  }
-
   async writeFile(rel: string, text: string): Promise<void> {
-    const write = this.declare(rel);
-    try {
-      await writeTextAtomic(path.join(this.goalDir, rel), text);
-    } finally {
-      write.endedAt = new Date().toISOString();
-    }
+    await writeTextAtomic(path.join(this.goalDir, rel), text);
     await this.persist();
   }
 
@@ -318,12 +283,7 @@ export abstract class FolderStoreCore {
   }
 
   protected async removeGoalFile(rel: string): Promise<void> {
-    const write = this.declare(rel);
-    try {
-      await fs.promises.rm(path.join(this.goalDir, rel), { force: true });
-    } finally {
-      write.endedAt = new Date().toISOString();
-    }
+    await fs.promises.rm(path.join(this.goalDir, rel), { force: true });
     await this.persist();
   }
 
