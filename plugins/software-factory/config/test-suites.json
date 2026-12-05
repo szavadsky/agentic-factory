@@ -241,6 +241,7 @@
         "test/kernel/scratch-staging.test.ts",
         "test/kernel/schema-validation-declared-outcome.test.ts",
         "test/kernel/schema-validation.test.ts",
+        "test/kernel/section.test.ts",
         "test/kernel/session-follows-primary.test.ts",
         "test/kernel/sessions.test.ts",
         "test/kernel/step-escalation.test.ts",

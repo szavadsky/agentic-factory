@@ -8,6 +8,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { extractSection } from "./section.js";
 import {
   REVIEW_STEP_IDS,
   type ArchitectureFlowStep,
@@ -55,14 +56,11 @@ function reviewStepsBeforeArchitect(
 /** The review file a pack's section points at, or undefined when it has none. */
 function reviewPointer(pack: string, review: ReviewStepId): string | undefined {
   const doc = REVIEW_DOCS[review];
-  const lines = pack.split(/\r?\n/);
-  const heading = lines.findIndex((line) => line.trim() === doc.heading);
-  if (heading < 0) return undefined;
+  const section = extractSection(pack, doc.heading);
+  if (section === undefined) return undefined;
   const pointer = new RegExp(`^- ${doc.pointer}: (.+?)(?: — |$)`);
-  for (const line of lines.slice(heading + 1)) {
-    const trimmed = line.trim();
-    if (trimmed.startsWith("## ")) break;
-    const match = pointer.exec(trimmed);
+  for (const line of section) {
+    const match = pointer.exec(line.trim());
     if (match) return match[1]!.trim();
   }
   return undefined;
@@ -70,17 +68,9 @@ function reviewPointer(pack: string, review: ReviewStepId): string | undefined {
 
 /** The numbered findings of one review file, its `none`, or what it lacks. */
 function reviewFindings(text: string): ReviewFindings {
-  const lines = text.split(/\r?\n/);
-  const heading = lines.findIndex((line) =>
-    /^## Findings\s*$/.test(line.trim()),
-  );
-  if (heading < 0) return { kind: "missing" };
-  const body: string[] = [];
-  for (const line of lines.slice(heading + 1)) {
-    const trimmed = line.trim();
-    if (trimmed.startsWith("## ")) break;
-    body.push(trimmed);
-  }
+  const section = extractSection(text, "## Findings");
+  if (section === undefined) return { kind: "missing" };
+  const body = section.map((line) => line.trim());
   const numbers = body
     .map((line) => /^(\d+)\.\s/.exec(line)?.[1])
     .filter((value): value is string => value !== undefined)

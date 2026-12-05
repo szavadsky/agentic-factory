@@ -1,3 +1,4 @@
+import { extractSection } from "./section.js";
 import {
   WASTE_REASON_LABEL,
   WASTE_REASONS,
@@ -88,15 +89,8 @@ export function wasteLines(
 
 /** The `## Waste` section of a rendered summary, for the next consult's pack. */
 export function summaryWaste(text: string): string | undefined {
-  const lines = text.split("\n");
-  const start = lines.indexOf("## Waste");
-  if (start < 0) return undefined;
-  const end = lines.findIndex(
-    (line, index) => index > start && line.startsWith("## "),
-  );
-  const body = lines
-    .slice(start + 1, end < 0 ? lines.length : end)
-    .join("\n")
-    .trim();
+  const section = extractSection(text, "## Waste");
+  if (section === undefined) return undefined;
+  const body = section.join("\n").trim();
   return body === "" ? undefined : body;
 }
