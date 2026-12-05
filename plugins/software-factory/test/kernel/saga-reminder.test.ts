@@ -1,14 +1,13 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { loadConfigs } from "../../src/kernel/config.js";
 import { dryRunPrompts } from "../../src/kernel/prompt-dry-run.js";
 import { loadPrompts } from "../../src/kernel/prompts.js";
 import { sagaReminderVar } from "../../src/kernel/saga-reminder.js";
-import { outcome } from "./e2e-helpers.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -17,6 +16,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 /** A repo whose only process override is the saga task count. */
 function repoWithThreshold(threshold: number): string {

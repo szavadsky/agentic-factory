@@ -2,8 +2,8 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import {
-  type FakeTurnHandler,
   FakeHarness,
+  type FakeTurnHandler,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
@@ -15,12 +15,12 @@ import {
   containmentViolation,
   ensureTaskWorktree,
 } from "../../src/kernel/worktree.js";
+import { noBound } from "../helpers/consult-bound.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
   writeTask,
@@ -34,7 +34,7 @@ import {
   writeHold,
   writePlan,
 } from "./steer-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 const REPO_BEFORE =
   "# Repo intent\n\nThe factory carries every intent bullet.\nDrop the export requirement.\n";

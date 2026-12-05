@@ -10,7 +10,6 @@ import {
   expectDispatch,
   expectLaunch,
   makeGoal,
-  outcome,
   scriptDigest,
   stateOf,
   storeOf,
@@ -25,6 +24,7 @@ import {
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 const PLAN = `# Milestone 1
 

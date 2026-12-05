@@ -208,6 +208,34 @@ function makeRepoOps(
   };
 }
 
+/** Init `dir` on main with one README commit. */
+function initRepo(dir: string, message: string): void {
+  const runGit = makeGitRunner(dir);
+  runGit(["init", "-b", "main"]);
+  runGit(["config", "user.name", "Factory Test"]);
+  runGit(["config", "user.email", "test@factory.local"]);
+  fs.writeFileSync(path.join(dir, "README.md"), "# Test Repository\n", "utf8");
+  runGit(["add", "README.md"]);
+  runGit(["commit", "-m", message]);
+}
+
+/**
+ * Initialised repos by commit message, built once per process and copied for
+ * each caller. A template whose dir the file-end cleanup already removed is
+ * rebuilt. Copies share the initial commit hash, so no test may rely on it
+ * differing between repos.
+ */
+const templates = new Map<string, string>();
+
+function templateFor(message: string): string {
+  const known = templates.get(message);
+  if (known && fs.existsSync(path.join(known, ".git"))) return known;
+  const template = makeTmp("factory-test-repo-template-");
+  initRepo(template, message);
+  templates.set(message, template);
+  return template;
+}
+
 export function createTmpRepo(options?: {
   initialCommitMessage?: string;
   /** Create the repo at this fresh directory instead of a new temp dir. */
@@ -223,15 +251,13 @@ export function createTmpRepo(options?: {
   const worktrees: string[] = [];
   const runGit = makeGitRunner(dir);
 
-  // Initialize repo on branch main
-  runGit(["init", "-b", "main"]);
-  runGit(["config", "user.name", "Factory Test"]);
-  runGit(["config", "user.email", "test@factory.local"]);
-
-  // Create initial commit
-  fs.writeFileSync(path.join(dir, "README.md"), "# Test Repository\n", "utf8");
-  runGit(["add", "README.md"]);
-  runGit(["commit", "-m", options?.initialCommitMessage ?? "Initial commit"]);
+  fs.cpSync(
+    templateFor(options?.initialCommitMessage ?? "Initial commit"),
+    dir,
+    {
+      recursive: true,
+    },
+  );
 
   const repo: TmpRepo = {
     dir,

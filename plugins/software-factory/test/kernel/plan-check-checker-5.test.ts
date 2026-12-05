@@ -13,18 +13,18 @@ import {
   validatePlanCheck,
 } from "../../src/kernel/plan-check.js";
 import { runPlanCheckPm } from "../../src/kernel/pm.js";
-import { rec, script, task, cause } from "./helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
+import { cause, rec, script, task } from "./helpers.js";
 import { writeFileTurn } from "./plan-check-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 const ALIASES = {
   architect: { harness: "fake", model: "fake-architect" },

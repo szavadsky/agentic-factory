@@ -14,10 +14,10 @@ import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 function scriptDoneGoal(harness: FakeHarness, seenCwds: string[]): void {
   harness.script(

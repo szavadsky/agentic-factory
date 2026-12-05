@@ -14,11 +14,11 @@ import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 function validateFlow(iterateAuthor: boolean): Record<string, FlowDefinition> {
   return {

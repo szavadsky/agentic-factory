@@ -1,23 +1,23 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import type { TurnRequest } from "../../src/harness/types.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { isInfraCheck, runGates } from "../../src/kernel/gates.js";
 import { infraPath } from "../../src/kernel/infra.js";
+import { noBound } from "../helpers/consult-bound.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { runtimeWith, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 function testScriptExitsNonZero() {
   it("script exits non-zero: fail with the tail", async () => {

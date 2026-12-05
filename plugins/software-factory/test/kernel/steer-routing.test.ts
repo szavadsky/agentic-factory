@@ -10,11 +10,11 @@ import {
   spikeReportPath,
   spikeReportRef,
 } from "../../src/kernel/spike-report.js";
+import { noBound } from "../helpers/consult-bound.js";
 import { cause, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
@@ -30,7 +30,7 @@ import {
   writeHold,
   writePlan,
 } from "./steer-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 async function doesNotFailSteerTurnFindingGraphPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],

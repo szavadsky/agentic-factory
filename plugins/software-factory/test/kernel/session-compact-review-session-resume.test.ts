@@ -4,18 +4,18 @@ import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { type SessionRef } from "../../src/harness/types.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
-import { RESUME_FALLBACK_STEP } from "../../src/kernel/flow-context-sessions.js";
 import { followUpSession } from "../../src/kernel/flow-context.js";
+import { RESUME_FALLBACK_STEP } from "../../src/kernel/flow-context-sessions.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
+import { noBound } from "../helpers/consult-bound.js";
 import { rec, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 /** The implement step's fix switches to a second harness and keeps the transcript. */
 function crossHarnessFlow(otherModel: string) {

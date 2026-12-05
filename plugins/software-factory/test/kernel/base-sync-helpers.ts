@@ -5,7 +5,7 @@ import { derive } from "../../src/kernel/derive.js";
 import { executeTaskAction } from "../../src/kernel/flow.js";
 import type { KernelRuntime, TaskFile } from "../../src/kernel/types.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
-import { outcome } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 export function head(repo: TmpRepo, dir: string): string {
   return repo.git(["rev-parse", "HEAD"], { cwd: dir }).stdout.trim();

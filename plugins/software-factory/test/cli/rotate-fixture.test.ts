@@ -16,7 +16,8 @@ import { testPriceSource } from "../helpers/price-source.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { validRunConfig } from "../helpers/validate.js";
-import { DEFAULT_RUN_YAML, outcome } from "../kernel/e2e-helpers.js";
+import { DEFAULT_RUN_YAML } from "../kernel/e2e-helpers.js";
+import { outcome } from "../kernel/test-env.js";
 import { scriptKernelRoleFallbacks } from "../kernel/fake-defaults.js";
 
 /** A stand-in for the live self checkout, with a `main` to clone. */

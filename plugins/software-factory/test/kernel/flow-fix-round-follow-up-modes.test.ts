@@ -3,22 +3,22 @@ import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import type { Caps } from "../../src/harness/types.js";
+import { formatCause } from "../../src/kernel/cause.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { RESUME_FALLBACK_STEP } from "../../src/kernel/flow-context-sessions.js";
+import { noBound } from "../helpers/consult-bound.js";
+import { scriptFix } from "./e2e-helpers.js";
 import { followUpFlow, task } from "./helpers.js";
-import { formatCause } from "../../src/kernel/cause.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   scriptDecider,
   scriptStallLeave,
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
-import { scriptFix } from "./e2e-helpers.js";
+import { outcome } from "./test-env.js";
 
 /** A harness whose capability probe throws; its turns run as the fake's. */
 class ProbeFailsHarness extends FakeHarness {

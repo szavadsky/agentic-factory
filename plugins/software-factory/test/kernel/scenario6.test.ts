@@ -9,8 +9,8 @@ import {
   type E2EGoal,
   expectLaunch,
   makeGoal,
-  outcome,
 } from "./e2e-helpers.js";
+import { outcome } from "./test-env.js";
 
 describe("KERNEL0 scenario 6 — steer reaches the architect and is answered", () => {
   steerAnsweredTest();

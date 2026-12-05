@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import type { SessionRef } from "../../src/harness/types.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import type { SessionRef } from "../../src/harness/types.js";
 import {
   loadConfigs,
   repositoryId,
@@ -13,13 +13,13 @@ import { createArtifactStore } from "../../src/kernel/store-backend.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
 import {
   cleanup,
+  type E2EGoal,
   expectLaunch,
   makeGoal,
-  outcome,
   writePlan,
-  type E2EGoal,
 } from "./e2e-helpers.js";
 import { whenTurn } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 const PLAN = `# Milestone 1 — files
 

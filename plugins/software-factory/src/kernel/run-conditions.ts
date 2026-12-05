@@ -4,31 +4,30 @@
  * with one recorded under the same conditions.
  */
 
+import { z } from "zod";
 import { errorMessage } from "../core/text.js";
-import type {
-  GateRunConditions,
-  RunCacheState,
-  TestRunConditions,
-} from "./run-conditions-types.js";
+import type { GateRunConditions } from "./run-conditions-types.js";
+import type { TestRunConditions } from "./run-conditions-types.js";
 
-function isCacheState(value: unknown): value is RunCacheState {
-  return value === "hit" || value === "miss" || value === "unknown";
-}
+const cacheError = (iss: { input: unknown }) =>
+  `run conditions cache must be hit, miss or unknown, got ${JSON.stringify(iss.input)}`;
+const workersError = (iss: { input: unknown }) =>
+  `run conditions workers must be a positive integer or null, got ${JSON.stringify(iss.input)}`;
+const suiteError = (iss: { input: unknown }) =>
+  `run conditions suite must be a string or null, got ${JSON.stringify(iss.input)}`;
 
-function isWorkers(value: unknown): value is number | null {
-  return (
-    value === null ||
-    (typeof value === "number" && Number.isSafeInteger(value) && value > 0)
-  );
-}
+const gateRunConditionsSchema = z.object(
+  {
+    cache: z.enum(["hit", "miss", "unknown"], { error: cacheError }),
+    workers: z.number({ error: workersError }).int().positive().nullable(),
+    suite: z.string({ error: suiteError }).nullable(),
+  },
+  { error: "run conditions are not an object" },
+);
 
-function isSuite(value: unknown): value is string | null {
-  return value === null || typeof value === "string";
-}
-
-function isFileCount(value: unknown): value is number {
-  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-}
+const testRunConditionsSchema = gateRunConditionsSchema.extend({
+  fileCount: z.number().int().nonnegative(),
+});
 
 /**
  * Parses the conditions sidecar a test runner leaves beside its JUnit report.
@@ -42,42 +41,16 @@ export function parseGateRunConditions(text: string): GateRunConditions {
   } catch (error) {
     throw new Error(`run conditions are not JSON: ${errorMessage(error)}`);
   }
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-    throw new Error("run conditions are not an object");
+  const parsed = gateRunConditionsSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new Error(parsed.error.issues[0]!.message);
   }
-  const conditions = raw as Record<string, unknown>;
-  if (!isCacheState(conditions.cache)) {
-    throw new Error(
-      `run conditions cache must be hit, miss or unknown, got ${JSON.stringify(conditions.cache)}`,
-    );
-  }
-  if (!isWorkers(conditions.workers)) {
-    throw new Error(
-      `run conditions workers must be a positive integer or null, got ${JSON.stringify(conditions.workers)}`,
-    );
-  }
-  if (!isSuite(conditions.suite)) {
-    throw new Error(
-      `run conditions suite must be a string or null, got ${JSON.stringify(conditions.suite)}`,
-    );
-  }
-  return {
-    cache: conditions.cache,
-    workers: conditions.workers,
-    suite: conditions.suite,
-  };
+  return parsed.data;
 }
 
 /** Whether a stored check detail is a full recorded conditions map. */
 export function isTestRunConditions(
   value: unknown,
 ): value is TestRunConditions {
-  if (typeof value !== "object" || value === null) return false;
-  const conditions = value as Record<string, unknown>;
-  return (
-    isCacheState(conditions.cache) &&
-    isWorkers(conditions.workers) &&
-    isSuite(conditions.suite) &&
-    isFileCount(conditions.fileCount)
-  );
+  return testRunConditionsSchema.safeParse(value).success;
 }

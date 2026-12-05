@@ -15,9 +15,9 @@ import {
   type E2EGoal,
   expectLaunch,
   makeGoal,
-  outcome,
   stateOf,
 } from "../kernel/e2e-helpers.js";
+import { outcome } from "../kernel/test-env.js";
 import { BWRAP, bwrapBase, recordingWrapper } from "./sandbox-helpers.js";
 
 const CUSTOM_TYPE_PROCESS = [

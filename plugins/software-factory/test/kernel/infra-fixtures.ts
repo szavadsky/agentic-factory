@@ -7,12 +7,8 @@ import { derive } from "../../src/kernel/derive.js";
 import { runFront } from "../../src/kernel/front.js";
 import { infraPath } from "../../src/kernel/infra.js";
 import type { KernelRuntime, State } from "../../src/kernel/types.js";
-import {
-  makeRuntime,
-  outcome as outcomeOf,
-  setupFlowRepo,
-  whenTurn,
-} from "./s2-helpers.js";
+import { makeRuntime, setupFlowRepo, whenTurn } from "./s2-helpers.js";
+import { outcome as outcomeOf } from "./test-env.js";
 
 export const INFRA_STEP = {
   ingestion: [

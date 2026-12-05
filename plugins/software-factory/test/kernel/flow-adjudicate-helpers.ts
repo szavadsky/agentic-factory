@@ -1,6 +1,6 @@
 import type { FlowDefinition, StepRecord } from "../../src/kernel/types.js";
 import { rec } from "./helpers.js";
-import { outcome } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 /** The development flow with one adjudicator step after its review. */
 export function adjudicatedFlow(mode: "last" | "all", changeRequests = 2) {

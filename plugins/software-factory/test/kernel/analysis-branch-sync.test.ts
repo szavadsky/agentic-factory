@@ -10,10 +10,10 @@ import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 const KERNEL = { name: "Kernel Test", email: "kernel@test" };
 

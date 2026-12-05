@@ -8,13 +8,7 @@ import {
 } from "../../src/harness/fake/index.js";
 import type { Caps } from "../../src/harness/types.js";
 import { subarchitectDelivery } from "../../src/kernel/hierarchy.js";
-import {
-  cleanup,
-  expectLaunch,
-  makeGoal,
-  outcome,
-  pmScopeOf,
-} from "./e2e-helpers.js";
+import { cleanup, expectLaunch, makeGoal, pmScopeOf } from "./e2e-helpers.js";
 import {
   ALPHA_PLAN,
   approver,
@@ -23,10 +17,10 @@ import {
   GOAL_PLAN,
   implementer,
   ircLiveAgents,
-  iterationOf as recordOf,
   packOf,
   passOf,
   readPack,
+  iterationOf as recordOf,
   SAGA_PROCESS,
   steeredOutcome,
   writeBetaTranscripts,
@@ -38,11 +32,12 @@ import {
   expectIrcConsultAndState,
   expectIrcSteered,
   expectSteeredHosts,
-  scriptSteeredI3Reports,
   STEER,
   STEER_TEXT,
   type SteeredCtx,
+  scriptSteeredI3Reports,
 } from "./saga-steered-helpers.js";
+import { outcome } from "./test-env.js";
 
 describe("subarchitect delivery strategy", () => {
   registerSubarchitectDeliveryStrategyPart1();

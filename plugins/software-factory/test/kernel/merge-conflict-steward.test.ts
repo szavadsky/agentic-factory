@@ -10,9 +10,10 @@ import {
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
+import { noBound } from "../helpers/consult-bound.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
-import { task, cause, causeText } from "./helpers.js";
 import { commitIn, parkAlpha } from "./base-sync-helpers.js";
+import { cause, causeText, task } from "./helpers.js";
 import {
   landIntegrationChange,
   scriptConflict,
@@ -22,7 +23,6 @@ import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
-  outcome,
   runTaskSteps,
   scriptStallLeave,
   setupFlowRepo,
@@ -30,7 +30,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 /** A resolve turn that writes `text` over the conflicted file. */
 function scriptInFlowResolve(text: string): FakeTurnHandler {

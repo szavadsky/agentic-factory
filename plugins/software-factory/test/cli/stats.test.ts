@@ -10,11 +10,8 @@ import type { GoalStats } from "../../src/kernel/stats-types.js";
 import { createArtifactStore } from "../../src/kernel/store-backend.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { task } from "../kernel/helpers.js";
-import {
-  cleanupFlowRepo,
-  outcome,
-  setupFlowRepo,
-} from "../kernel/s2-helpers.js";
+import { cleanupFlowRepo, setupFlowRepo } from "../kernel/s2-helpers.js";
+import { outcome } from "../kernel/test-env.js";
 import { usageCosting } from "../helpers/usage.js";
 import { runDispatch as run } from "./capture-helpers.js";
 

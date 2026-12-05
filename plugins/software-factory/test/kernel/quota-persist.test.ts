@@ -2,7 +2,6 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
-import { tempPoolPaths } from "../helpers/tmp.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
@@ -16,6 +15,7 @@ import {
   quotaPoolsPath,
   takePoolCall,
 } from "../../src/kernel/quota-pools.js";
+import { tempPoolPaths } from "../helpers/tmp.js";
 import {
   cleanup,
   expectLaunch,
@@ -24,12 +24,8 @@ import {
   writeTask as writeGoalTask,
   writePlan,
 } from "./e2e-helpers.js";
-import {
-  cleanupFlowRepo,
-  makeRuntime,
-  outcome,
-  setupFlowRepo,
-} from "./s2-helpers.js";
+import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 const implementerVars = {
   task_path: "/g/tasks/a.md",

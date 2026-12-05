@@ -11,12 +11,13 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import type { DispatchState } from "../../src/kernel/dispatch-types.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import { LiveSteerSessions } from "../../src/kernel/sessions.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
-import { makeRuntime, outcome, setupFlowRepo, whenTurn } from "./s2-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
+import { makeRuntime, setupFlowRepo, whenTurn } from "./s2-helpers.js";
 import { ALPHA_PLAN, BETA_PLAN, GOAL_PLAN } from "./saga-helpers.js";
+import { outcome } from "./test-env.js";
 
 export const FLAG_ON = {
   hierarchy: { depth: 2, allowParallelArchitectFlows: true },

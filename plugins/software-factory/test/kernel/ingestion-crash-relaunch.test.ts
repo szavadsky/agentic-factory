@@ -7,15 +7,14 @@ import {
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
-import { recoverLaunch } from "../../src/kernel/recovery.js";
 import { runIngestionSteps } from "../../src/kernel/ingestion.js";
+import { recoverLaunch } from "../../src/kernel/recovery.js";
 import {
-  DEFAULT_RUN_YAML,
   cleanup,
+  DEFAULT_RUN_YAML,
   expectDispatch,
   implementerTurn,
   makeGoal,
-  outcome,
   simpleTask,
   storeOf,
   writePlan,
@@ -28,6 +27,7 @@ import {
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 /** Ingestion with a bigger goal's scout: the sequence the crash interrupts. */
 const SCOUT_INGESTION = [

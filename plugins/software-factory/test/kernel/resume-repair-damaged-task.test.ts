@@ -13,7 +13,6 @@ import {
   digestScoutTurn,
   digestSteerId,
   goalStore,
-  outcome,
   queueDigestSteer,
 } from "./resume-helpers.js";
 import {
@@ -22,6 +21,7 @@ import {
   queueTask,
 } from "./resume-repair-helpers.js";
 import { whenTurn } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 /** The digest-steer turn that files beta-2 and repoints gamma's dep. */
 function digestRepairHandler(

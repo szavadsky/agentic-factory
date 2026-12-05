@@ -8,15 +8,15 @@ import {
 } from "../../src/harness/fake/index.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { noBound } from "../helpers/consult-bound.js";
 import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 describe("infra-aware drain", () => {
   it("skips steward, stall-PM and checker stages when a drain ends in an infra fault", async () => {

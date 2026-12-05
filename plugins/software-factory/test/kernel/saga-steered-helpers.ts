@@ -12,13 +12,14 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { parseArchitectRegister } from "../../src/kernel/register.js";
-import { makeGoal, outcome, stateOf, storeOf } from "./e2e-helpers.js";
+import { makeGoal, stateOf, storeOf } from "./e2e-helpers.js";
 import {
   ALPHA_PLAN,
-  iterationOf as recordOf,
   passOf,
+  iterationOf as recordOf,
   type SagaIrcState,
 } from "./saga-helpers.js";
+import { outcome } from "./test-env.js";
 
 export const STEER = "steer-beta";
 export const STEER_TEXT = "hold beta's interface steady";

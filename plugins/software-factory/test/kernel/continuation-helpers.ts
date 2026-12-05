@@ -9,8 +9,9 @@ import type {
   TaskFile,
 } from "../../src/kernel/types.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
-import { outcome, whenTurn } from "./s2-helpers.js";
 import { deriveState } from "./helpers.js";
+import { whenTurn } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 let counterSeq = 0;
 

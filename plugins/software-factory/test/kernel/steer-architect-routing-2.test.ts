@@ -6,25 +6,25 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { holdsDir, postSteer } from "../../src/kernel/mailbox.js";
-import { task, causeText } from "./helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
+import { workCalls } from "./fake-defaults.js";
+import { causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
-import { workCalls } from "./fake-defaults.js";
 import {
-  writePlan,
-  editPlan,
-  writeHold,
-  stateOf,
-  implementer,
   approver,
+  editPlan,
+  implementer,
   outboxOf,
+  stateOf,
+  writeHold,
+  writePlan,
 } from "./steer-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 async function architectVoidingEveryPendingTaskPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],

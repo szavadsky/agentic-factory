@@ -5,7 +5,8 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
-import { outcome, whenTurn } from "./s2-helpers.js";
+import { whenTurn } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 /** Implement writes the conflicted file; review approves it. */
 export function scriptConflict(harness: FakeHarness): void {

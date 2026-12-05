@@ -16,14 +16,10 @@ import {
   taskBranchName,
   treeSha,
 } from "../../src/kernel/worktree.js";
-import { recordStart, task as taskFile } from "./helpers.js";
-import {
-  cleanupFlowRepo,
-  makeRuntime,
-  outcome,
-  setupFlowRepo,
-} from "./s2-helpers.js";
 import { noBound } from "../helpers/consult-bound.js";
+import { recordStart, task as taskFile } from "./helpers.js";
+import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 /** A task approved on its branch, with the integration head still untouched. */
 async function prepareApprovedTask(runtime: KernelRuntime) {

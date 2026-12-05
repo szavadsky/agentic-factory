@@ -2,28 +2,19 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
+import type { CheckResult } from "../../src/core/checks/types.js";
 import { recordedConcernId } from "../../src/core/concerns.js";
 import { fakeTurnResult } from "../../src/harness/fake/index.js";
-import type { CheckResult } from "../../src/core/checks/types.js";
 import { holdsDir } from "../../src/kernel/mailbox.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { syncSeparateHolds } from "../../src/kernel/separate-hold.js";
 import type { RecordedConcern } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
-import {
-  cleanup,
-  makeGoal,
-  outcome as goalOutcome,
-  type E2EGoal,
-  recordsOf,
-} from "./e2e-helpers.js";
+import { cleanup, type E2EGoal, makeGoal, recordsOf } from "./e2e-helpers.js";
 import { task } from "./helpers.js";
-import {
-  makeRuntime,
-  outcome as planOutcome,
-  writeTask,
-} from "./s2-helpers.js";
+import { makeRuntime, writeTask } from "./s2-helpers.js";
 import { writePlan } from "./steer-holds-helpers.js";
+import { outcome as goalOutcome, outcome as planOutcome } from "./test-env.js";
 import {
   gatesYaml,
   harnessHolding,

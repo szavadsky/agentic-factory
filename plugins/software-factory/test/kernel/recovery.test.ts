@@ -7,14 +7,10 @@ import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { recoverLaunch } from "../../src/kernel/recovery.js";
 import { ensureTaskWorktree, treeSha } from "../../src/kernel/worktree.js";
-import { recordStart, task } from "./helpers.js";
-import {
-  cleanupFlowRepo,
-  makeRuntime,
-  outcome,
-  setupFlowRepo,
-} from "./s2-helpers.js";
 import { noBound } from "../helpers/consult-bound.js";
+import { recordStart, task } from "./helpers.js";
+import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 describe("script-step recovery", () => {
   recoveryRerunsChecksTest();

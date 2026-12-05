@@ -9,18 +9,18 @@ import {
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { spikeReportPath } from "../../src/kernel/spike-report.js";
-import { task, causeText } from "./helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
+import { causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
-  outcome,
   scriptDecider,
   scriptStallLeave,
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 function reviewCalls(harness: FakeHarness) {
   return harness.calls.filter((req) => fakeTurnIdentity(req).step === "review");

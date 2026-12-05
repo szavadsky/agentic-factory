@@ -15,10 +15,10 @@ import { ALIASES, FINDINGS, reviewed } from "./plan-review-fixtures.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 describe("custom step notes reach the next pack", () => {
   const note = {

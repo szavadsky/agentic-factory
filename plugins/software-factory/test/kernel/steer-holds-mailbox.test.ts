@@ -13,11 +13,11 @@ import {
   postSteer,
   quarantineDir,
 } from "../../src/kernel/mailbox.js";
+import { noBound } from "../helpers/consult-bound.js";
 import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
@@ -30,7 +30,7 @@ import {
   writeHold,
   writePlan,
 } from "./steer-holds-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 async function runGrowingSteerFirstPass(
   runtime: Awaited<ReturnType<typeof makeRuntime>>,

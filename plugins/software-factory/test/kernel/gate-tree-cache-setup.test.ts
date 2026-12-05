@@ -1,30 +1,30 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { commitAll } from "../../src/core/git/commit.js";
+import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { checkBase } from "../../src/kernel/baseline.js";
 import { CLEANLINESS_CHECK } from "../../src/kernel/cleanliness.js";
 import { runTaskGates } from "../../src/kernel/flow-gates.js";
 import { judgeGoalHead } from "../../src/kernel/integrate.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
+import { driveAction } from "./drive-action.js";
 import { task } from "./helpers.js";
-import {
-  cleanupFlowRepo,
-  goalCheckout,
-  makeRuntime,
-  outcome,
-  setupFlowRepo,
-  whenTurn,
-  writeTask,
-} from "./s2-helpers.js";
 import {
   cleanupProbe,
   gateLines as lines,
   makeProbe,
   type Probe,
 } from "./multirepo-landing-helpers.js";
-import { driveAction } from "./drive-action.js";
+import {
+  cleanupFlowRepo,
+  goalCheckout,
+  makeRuntime,
+  setupFlowRepo,
+  whenTurn,
+  writeTask,
+} from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 const quote = (value: string): string => `'${value}'`;
 

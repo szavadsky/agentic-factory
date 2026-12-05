@@ -3,15 +3,15 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { dispatch } from "../../src/cli/dispatch.js";
-import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
-import { parseIntentSlugs } from "../../src/kernel/intent-slugs.js";
 import {
   FakeHarness,
   type FakeTurnHandler,
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
+import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import { derive } from "../../src/kernel/derive.js";
+import { parseIntentSlugs } from "../../src/kernel/intent-slugs.js";
 import type { PriceSource } from "../../src/kernel/openrouter.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { ArtifactStore, State } from "../../src/kernel/types.js";
@@ -19,6 +19,7 @@ import { testPriceSource } from "../helpers/price-source.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { scriptKernelRoleFallbacks } from "./fake-defaults.js";
 import { whenTurn } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 export interface E2EGoal {
   repo: TmpRepo;
@@ -68,10 +69,6 @@ const DEFAULT_REPO_YAML = [
   "requireGates: false",
   "",
 ].join("\n");
-
-export function outcome(patch: Record<string, unknown> = {}) {
-  return { status: "done", summary: "ok", concerns: [], forward: [], ...patch };
-}
 
 export function makeGoal(opts: GoalOptions = {}): E2EGoal {
   const repo = createTmpRepo();

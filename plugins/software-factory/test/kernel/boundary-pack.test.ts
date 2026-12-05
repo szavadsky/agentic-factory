@@ -19,7 +19,6 @@ import {
   cleanup,
   launch,
   makeGoal,
-  outcome,
   scriptDigest,
   simpleTask,
   storeOf,
@@ -35,6 +34,7 @@ import {
   whenTurn,
   writeTask as writeRuntimeTask,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 const PLAN = `# Milestone 1
 

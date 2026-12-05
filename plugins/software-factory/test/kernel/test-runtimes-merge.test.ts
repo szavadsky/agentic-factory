@@ -1,29 +1,29 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import type { CTRFReport } from "ctrf";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import { derive } from "../../src/kernel/derive.js";
-import { runGates } from "../../src/kernel/gates.js";
 import {
   PACK_SECTIONS,
   renderContextPack,
 } from "../../src/kernel/context-pack.js";
+import { derive } from "../../src/kernel/derive.js";
+import { runGates } from "../../src/kernel/gates.js";
 import {
   checkTestRuntimes,
   testRuntimeComparison,
 } from "../../src/kernel/test-runtimes.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { driveAction } from "./drive-action.js";
 import { runtimeWith, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 function makeCtrfReport(
   tests: Array<{

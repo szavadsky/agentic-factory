@@ -1,13 +1,13 @@
 import { describe, expect, it } from "bun:test";
 import path from "node:path";
 import { createRealHarnesses } from "../../src/cli/harnesses.js";
-import { PreflightError, preflight } from "../../src/kernel/preflight.js";
-import { outcomeSchemaNames } from "../../src/kernel/outcome-schemas.js";
 import { runGoal } from "../../src/kernel/launch.js";
+import { outcomeSchemaNames } from "../../src/kernel/outcome-schemas.js";
+import { PreflightError, preflight } from "../../src/kernel/preflight.js";
 import {
-  RUN_HEAD_NO_HIGHEST,
   preflightFixture,
   preflightRefusal,
+  RUN_HEAD_NO_HIGHEST,
 } from "./preflight-helpers.js";
 
 const RUN_HEAD_NO_HIGHEST_WITH_HIGHEST = `aliases:

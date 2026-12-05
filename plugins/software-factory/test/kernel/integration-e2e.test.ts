@@ -11,15 +11,15 @@ import {
   cleanup,
   expectDispatch,
   optOutOfGates,
-  outcome,
-  scriptDigest,
   recordsDirForGoal,
+  scriptDigest,
   scriptSteerRoutes,
   stateOf,
   storeOf,
 } from "./e2e-helpers.js";
 import { causeText } from "./helpers.js";
 import { scriptStallLeave, whenTurn } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 const PLAN_1 = `# Milestone 1
 

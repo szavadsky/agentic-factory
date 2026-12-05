@@ -5,6 +5,8 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { runGoal } from "../../src/kernel/launch.js";
+import { noBound } from "../helpers/consult-bound.js";
+import { testPriceSource } from "../helpers/price-source.js";
 import {
   cleanup,
   makeGoal,
@@ -12,19 +14,16 @@ import {
   writeTask as writeGoalTask,
   writePlan,
 } from "./e2e-helpers.js";
-import { cause } from "./helpers.js";
-import { testPriceSource } from "../helpers/price-source.js";
-import { task } from "./helpers.js";
+import { withKernelRoleFallbacks } from "./fake-defaults.js";
+import { cause, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
-  setupFlowRepo,
   scriptStallLeave,
+  setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
-import { withKernelRoleFallbacks } from "./fake-defaults.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 /** The scrubbed one-line text a provider.no-route stop carries. */
 const NO_ROUTE = "provider.no-route Model unavailable: local-host/missing-free";

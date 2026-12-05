@@ -15,13 +15,9 @@ import { writeIterationSummary } from "../../src/kernel/summary.js";
 import { prepareIntegrationCheckout } from "../../src/kernel/worktree.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
 import { writeRecordOutcome } from "./outcome-fixtures.js";
-import {
-  cleanupFlowRepo,
-  makeRuntime,
-  outcome,
-  setupFlowRepo,
-} from "./s2-helpers.js";
+import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
 import { writePlan } from "./steer-helpers.js";
+import { outcome } from "./test-env.js";
 
 const STATUS = "- KernelCore — satisfied: src/kernel\n";
 

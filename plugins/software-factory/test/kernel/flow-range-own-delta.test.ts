@@ -2,12 +2,12 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { git } from "../../src/core/git/exec.js";
-import { deltaBase, diffBase } from "../../src/kernel/diff-base.js";
 import {
   FakeHarness,
   type FakeTurnHandler,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
+import { deltaBase, diffBase } from "../../src/kernel/diff-base.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { commitIn } from "./base-sync-helpers.js";
 import { task } from "./helpers.js";
@@ -15,12 +15,12 @@ import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
-  outcome,
   runTaskSteps,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 const KERNEL = { name: "Kernel Test", email: "kernel@test" };
 

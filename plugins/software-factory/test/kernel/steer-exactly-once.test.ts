@@ -16,7 +16,6 @@ import {
   cleanup,
   expectLaunch,
   makeGoal,
-  outcome,
   simpleTask,
   writePlan as writeLaunchPlan,
   writeTask as writeLaunchTask,
@@ -37,6 +36,7 @@ import {
   stateOf,
   writePlan,
 } from "./steer-helpers.js";
+import { outcome } from "./test-env.js";
 
 const DISPATCH = { ...noBound, iteration: 1 };
 

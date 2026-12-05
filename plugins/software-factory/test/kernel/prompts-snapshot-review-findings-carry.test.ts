@@ -2,12 +2,8 @@ import { describe, expect, it } from "bun:test";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import { promptVars } from "../../src/kernel/flow-context.js";
 import { rec, task } from "./helpers.js";
-import {
-  cleanupFlowRepo,
-  makeRuntime,
-  outcome,
-  setupFlowRepo,
-} from "./s2-helpers.js";
+import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 function registerReviewFindingsCarryPart3(): void {
   it("keeps gate-failure findings when red checks are the latest record", async () => {

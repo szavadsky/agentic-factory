@@ -7,8 +7,8 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
-import { runDispatch } from "../../src/kernel/dispatch.js";
 import { reduceTask } from "../../src/kernel/derive-task.js";
+import { runDispatch } from "../../src/kernel/dispatch.js";
 import {
   DECIDE_STEP,
   isLastDecideCall,
@@ -18,18 +18,18 @@ import type {
   FlowStep,
   StepRecord,
 } from "../../src/kernel/types.js";
-import { causeText, rec, script, task } from "./helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 import { redMergeGate } from "./derive-builders.js";
+import { causeText, rec, script, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 const IMPLEMENT: FlowStep = {
   id: "implement",

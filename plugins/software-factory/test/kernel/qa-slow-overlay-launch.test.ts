@@ -9,13 +9,13 @@ import {
   cleanup,
   implementerTurn,
   makeGoal,
-  outcome,
   simpleTask,
   writePlan,
   writeTask,
 } from "./e2e-helpers.js";
 import { scriptKernelRoleFallbacks } from "./fake-defaults.js";
 import { approver } from "./steer-helpers.js";
+import { outcome } from "./test-env.js";
 import { gatesYaml, launchWith, runYaml } from "./tester-helpers.js";
 
 const SLOW_GATES = [

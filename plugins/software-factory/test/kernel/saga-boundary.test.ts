@@ -13,7 +13,6 @@ import {
   cleanup,
   expectLaunch,
   makeGoal,
-  outcome,
   pmScopeOf,
   stateOf,
   storeOf,
@@ -33,6 +32,8 @@ import {
   reviewedPlan,
   scriptConcernTasks,
 } from "./saga-helpers.js";
+import { outcome } from "./test-env.js";
+
 const PROCESS = "hierarchy:\n  depth: 2\n";
 
 const GOAL_PLAN = `# Milestone 1

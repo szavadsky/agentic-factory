@@ -7,18 +7,18 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { createDrainController } from "../../src/kernel/signals.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { StepRecord } from "../../src/kernel/types.js";
+import { noBound } from "../helpers/consult-bound.js";
 import { expectDispatch, recordsDirForGoal } from "./e2e-helpers.js";
 import { task } from "./helpers.js";
 import { ALPHA, RESUME_ASK, setupRepo, silenceWarn } from "./resume-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 const PLAN = `# Milestone 1 — files
 

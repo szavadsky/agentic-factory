@@ -5,13 +5,13 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { makeCause } from "../../src/kernel/cause.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
-import { outcome } from "./e2e-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 describe("boundary drained epic plan checks", () => {
   it("lists each drained epic's latest report beside the goal's own check", async () => {

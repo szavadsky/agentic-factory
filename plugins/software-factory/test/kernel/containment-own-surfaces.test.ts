@@ -20,11 +20,11 @@ import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 function registerDeliveryStatusRegression(): void {
   it("does not park or record an incident on a concurrent boundary write to delivery-status.md", async () => {

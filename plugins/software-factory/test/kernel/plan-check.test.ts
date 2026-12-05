@@ -9,18 +9,18 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import { PLAN_CHECK_ROUTES_STEP } from "../../src/kernel/pm.js";
 import { renderTaskFile } from "../../src/kernel/tasks.js";
+import { noBound } from "../helpers/consult-bound.js";
 import { task } from "./helpers.js";
 import { writeFileTurn } from "./plan-check-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 const ALIASES = {
   architect: { harness: "fake", model: "fake-architect" },

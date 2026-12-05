@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import type { SessionRef } from "../../src/harness/types.js";
-import { resumableSession } from "../../src/kernel/architect-session.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
+import { resumableSession } from "../../src/kernel/architect-session.js";
 import {
   followUpSession,
   resolveTurn,
@@ -11,12 +11,8 @@ import {
 import { resumableRef } from "../../src/kernel/sessions.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import { rec, task } from "./helpers.js";
-import {
-  cleanupFlowRepo,
-  makeRuntime,
-  outcome,
-  setupFlowRepo,
-} from "./s2-helpers.js";
+import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 import {
   BASE_ALIASES,
   implementerVars,

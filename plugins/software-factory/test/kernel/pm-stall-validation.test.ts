@@ -8,16 +8,15 @@ import { derive } from "../../src/kernel/derive.js";
 import { runStallPm } from "../../src/kernel/pm.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { renderTaskFile } from "../../src/kernel/tasks.js";
-import { outcome } from "./e2e-helpers.js";
-import { cause, causeText } from "./helpers.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
-import { task } from "./helpers.js";
+import { cause, causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 async function stallFixture(slugs: string[], cancelled: string[] = []) {
   const { repo, goal } = setupFlowRepo({

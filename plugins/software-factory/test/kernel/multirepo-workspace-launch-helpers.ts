@@ -9,9 +9,10 @@ import {
 } from "../../src/harness/fake/index.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
-import { DEFAULT_RUN_YAML, outcome } from "./e2e-helpers.js";
+import { DEFAULT_RUN_YAML } from "./e2e-helpers.js";
 import { scriptKernelRoleFallbacks } from "./fake-defaults.js";
 import { cleanupFlowRepo } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 export interface LaunchShapeCase {
   label: string;

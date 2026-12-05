@@ -21,7 +21,6 @@ import {
   taskBranchName,
   taskWorktreesRoot,
 } from "../../src/kernel/worktree.js";
-import { outcome } from "./e2e-helpers.js";
 import { task } from "./helpers.js";
 import {
   type BackendFixture,
@@ -47,6 +46,7 @@ import {
   buildNestedWorkspaceFixture,
   verifyNestedWorkspace,
 } from "./multirepo-nested-workspace-helpers.js";
+import { outcome } from "./test-env.js";
 
 /** Phase 3: task-tree create, list, and crash leftovers sweep. */
 async function verifyTaskTreesAndCrashSweep(

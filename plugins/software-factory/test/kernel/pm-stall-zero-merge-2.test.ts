@@ -6,7 +6,6 @@ import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
 import { noBound } from "../helpers/consult-bound.js";
-import { outcome } from "./e2e-helpers.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
 import { causeText, task } from "./helpers.js";
 import {
@@ -16,6 +15,7 @@ import {
   whenTurn,
 } from "./s2-helpers.js";
 import { ALPHA_BODY, pmCalls, stallSetup } from "./stall-pm-helpers.js";
+import { outcome } from "./test-env.js";
 
 async function startsAmendedTaskFreshWhenParkKeptPart1(
   goal: string,

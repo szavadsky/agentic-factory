@@ -25,12 +25,12 @@ import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
 import { ALPHA_PLAN, BETA_PLAN, GOAL_PLAN } from "./saga-helpers.js";
 import { writeHold } from "./steer-helpers.js";
+import { outcome } from "./test-env.js";
 
 const S3 = "s3";
 const S3_TEXT = "tighten the shared API";

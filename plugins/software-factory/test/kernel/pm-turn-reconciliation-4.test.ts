@@ -10,7 +10,6 @@ import { testPriceSource } from "../helpers/price-source.js";
 import {
   cleanup,
   makeGoal,
-  outcome,
   simpleTask,
   writeTask as writeGoalTask,
   writePlan,
@@ -23,6 +22,7 @@ import {
   pmWriteTaskText,
 } from "./pm-reconciliation-helpers.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 function registerPMTurnReconciliationPart16(): void {
   it("ends the boundary with the infra cause and details", async () => {

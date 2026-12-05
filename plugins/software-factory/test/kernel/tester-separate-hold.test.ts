@@ -14,18 +14,18 @@ import {
 import { renderTaskFile } from "../../src/kernel/tasks.js";
 import { startTester } from "../../src/kernel/tester.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
-import { scriptTask, mergedStatuses } from "./concerns-funnel-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
+import { mergedStatuses, scriptTask } from "./concerns-funnel-helpers.js";
 import { cause, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
 import { writeHold, writePlan } from "./steer-holds-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 const CONCERN = {
   kind: "risk" as const,
