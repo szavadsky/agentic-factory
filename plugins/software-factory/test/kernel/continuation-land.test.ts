@@ -29,6 +29,7 @@ import {
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
 describe("kept-land", () => {
@@ -359,53 +360,51 @@ function registerKeptLandPart3(): void {
 function registerKeptLandPart4(): void {
   it("skips merge gates on a branch tree the task checks already judged", async () => {
     const counter = freshCounter();
-    const { repo, goal } = setupFlowRepo({
-      gates: [
-        {
-          id: "unit",
-          command: mergeOnlyGate("kept-skip", flakeRedDispatch(counter)),
-        },
-      ],
-    });
     try {
-      const harness = new FakeHarness({ id: "fake" });
-      scriptImplementApprove(harness, "feature.txt", "feature\n");
-      // Consumed only if a merge gate ran and reddened: that path must fail.
-      harness.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "nothing to fix" }));
-        return fakeTurnResult(req);
+      await runDispatchScenario({
+        repo: {
+          gates: [
+            {
+              id: "unit",
+              command: mergeOnlyGate("kept-skip", flakeRedDispatch(counter)),
+            },
+          ],
+        },
+        tasks: [task("kept-skip", { scope: ["feature.txt"] })],
+        script: (harness) => {
+          scriptImplementApprove(harness, "feature.txt", "feature\n");
+          // Consumed only if a merge gate ran and reddened: that path must fail.
+          harness.script((req, ctx) => {
+            ctx.writeOutcome(outcome({ summary: "nothing to fix" }));
+            return fakeTurnResult(req);
+          });
+          scriptStallLeave(harness, ["kept-skip"]);
+        },
+        prime: (runtime) => writePlan(runtime, ["kept-skip"]),
+        assert: ({ dispatch, harness, records, state }) => {
+          expect(dispatch.reason).toBe("boundary");
+          // The head never moved: the squash lands the tree the checks judged.
+          expect(state.tasks["kept-skip"]!.status).toBe("merged");
+
+          expect(
+            records.filter(
+              (r) => r.slug === "kept-skip" && r.step === "merge-checks",
+            ),
+          ).toHaveLength(0);
+          expect(fs.existsSync(counter)).toBe(false);
+          const merge = records.find(
+            (r) =>
+              r.slug === "kept-skip" && r.step === "merge" && r.ok === true,
+          );
+          expect(merge).toBeDefined();
+          expect(causeText(merge!.cause)).toContain("skipped merge-checks");
+          expect(merge!.checks).toHaveLength(1);
+          expect(merge!.checks![0]!.ok).toBe(true);
+          expect(workCalls(harness)).toHaveLength(3);
+        },
       });
-      scriptStallLeave(harness, ["kept-skip"]);
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("kept-skip", { scope: ["feature.txt"] }));
-      writePlan(runtime, ["kept-skip"]);
-
-      expect(
-        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
-      ).toBe("boundary");
-      // The head never moved: the squash lands the tree the checks judged.
-      expect((await stateOf(runtime)).tasks["kept-skip"]!.status).toBe(
-        "merged",
-      );
-
-      const records = await runtime.store.listRecords();
-      expect(
-        records.filter(
-          (r) => r.slug === "kept-skip" && r.step === "merge-checks",
-        ),
-      ).toHaveLength(0);
-      expect(fs.existsSync(counter)).toBe(false);
-      const merge = records.find(
-        (r) => r.slug === "kept-skip" && r.step === "merge" && r.ok === true,
-      );
-      expect(merge).toBeDefined();
-      expect(causeText(merge!.cause)).toContain("skipped merge-checks");
-      expect(merge!.checks).toHaveLength(1);
-      expect(merge!.checks![0]!.ok).toBe(true);
-      expect(workCalls(harness)).toHaveLength(3);
     } finally {
       rmCounter(counter);
-      cleanupFlowRepo(repo);
     }
   }, 90_000);
 }
