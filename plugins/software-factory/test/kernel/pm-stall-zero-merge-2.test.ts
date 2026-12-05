@@ -6,14 +6,9 @@ import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
 import { noBound } from "../helpers/consult-bound.js";
-import { withKernelRoleFallbacks } from "./fake-defaults.js";
 import { causeText, task } from "./helpers.js";
-import {
-  cleanupFlowRepo,
-  makeRuntime,
-  setupFlowRepo,
-  whenTurn,
-} from "./s2-helpers.js";
+import { cleanupFlowRepo, makeRuntime, whenTurn } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import { ALPHA_BODY, pmCalls, stallSetup } from "./stall-pm-helpers.js";
 import { outcome } from "./test-env.js";
 
@@ -289,86 +284,71 @@ function registerStallPMZeroMergeStallInTheRunningIterationPart4(): void {
 
 function registerStallPMZeroMergeStallInTheRunningIterationPart5(): void {
   it("never runs the stall turn on a drained iteration", async () => {
-    const { repo, goal } = setupFlowRepo({
-      limits: {
-        turns: 1,
+    await runDispatchScenario({
+      repo: {
+        limits: {
+          turns: 1,
+        },
+      },
+      tasks: [task("alpha", { scope: ["alpha.txt"], body: ALPHA_BODY })],
+      script: (harness) => {
+        harness.script(
+          (req, ctx) => {
+            ctx.writeOutcome(
+              outcome({ status: "blocked", summary: "alpha stuck" }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ slug: "alpha", step: "implement" }) },
+        );
+      },
+      assert: ({ dispatch: result, harness, records, state }) => {
+        expect(result.reason).toBe("drained");
+        expect(pmCalls(harness)).toBe(0);
+        expect(records.some((r) => r.step === "stall-routes")).toBe(false);
+        expect(state.tasks.alpha!.status).toBe("parked");
       },
     });
-    const harness = withKernelRoleFallbacks(new FakeHarness({ id: "fake" }));
-    try {
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await runtime.store.writeTask(
-        task("alpha", { scope: ["alpha.txt"], body: ALPHA_BODY }),
-      );
-      harness.script(
-        (req, ctx) => {
-          ctx.writeOutcome(
-            outcome({ status: "blocked", summary: "alpha stuck" }),
-          );
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ slug: "alpha", step: "implement" }) },
-      );
-
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-      expect(result.reason).toBe("drained");
-      expect(pmCalls(harness)).toBe(0);
-      const records = await runtime.store.listRecords();
-      expect(records.some((r) => r.step === "stall-routes")).toBe(false);
-      const state = derive(
-        await runtime.store.listTasks(),
-        records,
-        runtime.configs.process.flows,
-      );
-      expect(state.tasks.alpha!.status).toBe("parked");
-    } finally {
-      cleanupFlowRepo(repo);
-    }
   }, 60_000);
 }
 
 function registerStallPMZeroMergeStallInTheRunningIterationPart6(): void {
   it("falls back to the boundary when the stall turn never validates", async () => {
-    const { repo, goal, harness } = stallSetup();
-    try {
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await runtime.store.writeTask(
-        task("alpha", { scope: ["alpha.txt"], body: ALPHA_BODY }),
-      );
-      harness.script(
-        (req, ctx) => {
-          ctx.writeOutcome(
-            outcome({ status: "blocked", summary: "alpha stuck" }),
-          );
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ slug: "alpha", step: "implement" }) },
-      );
-      // Two rungs, one alias: both omit stallRoutes, so the ladder exhausts.
-      for (let i = 0; i < 2; i++) {
+    await runDispatchScenario({
+      repo: { limits: {} },
+      tasks: [task("alpha", { scope: ["alpha.txt"], body: ALPHA_BODY })],
+      script: (harness) => {
         harness.script(
           (req, ctx) => {
-            ctx.writeOutcome(outcome({ summary: "no routes" }));
+            ctx.writeOutcome(
+              outcome({ status: "blocked", summary: "alpha stuck" }),
+            );
             return fakeTurnResult(req);
           },
-          { when: whenTurn({ step: "pm" }) },
+          { when: whenTurn({ slug: "alpha", step: "implement" }) },
         );
-      }
-
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-      expect(result.reason).toBe("boundary");
-      expect(pmCalls(harness)).toBe(2);
-      const routes = (await runtime.store.listRecords()).filter(
-        (r) => r.step === "stall-routes",
-      );
-      expect(routes).toHaveLength(1);
-      expect(routes[0]!.ok).toBe(false);
-      expect(causeText(routes[0]!.cause)).toContain("stallRoutes");
-      const files = await runtime.store.listDir("tasks");
-      expect(files).toEqual(["alpha.md"]);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+        // Two rungs, one alias: both omit stallRoutes, so the ladder exhausts.
+        for (let i = 0; i < 2; i++) {
+          harness.script(
+            (req, ctx) => {
+              ctx.writeOutcome(outcome({ summary: "no routes" }));
+              return fakeTurnResult(req);
+            },
+            { when: whenTurn({ step: "pm" }) },
+          );
+        }
+      },
+      assert: async ({ dispatch: result, harness, records, runtime }) => {
+        expect(result.reason).toBe("boundary");
+        expect(pmCalls(harness)).toBe(2);
+        const routes = records.filter((r) => r.step === "stall-routes");
+        expect(routes).toHaveLength(1);
+        expect(routes[0]!.ok).toBe(false);
+        expect(causeText(routes[0]!.cause)).toContain("stallRoutes");
+        const files = await runtime.store.listDir("tasks");
+        expect(files).toEqual(["alpha.md"]);
+      },
+    });
   }, 60_000);
 }
 

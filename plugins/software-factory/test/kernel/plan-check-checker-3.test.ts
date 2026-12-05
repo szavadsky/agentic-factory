@@ -7,10 +7,8 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
-import { runDispatch } from "../../src/kernel/dispatch.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { task } from "./helpers.js";
 import { missingDepFinding } from "./plan-check-helpers.js";
@@ -21,6 +19,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
 const ALIASES = {
@@ -99,41 +98,34 @@ const scriptPlanCheckLeave = (harness: FakeHarness): void => {
 
 function registerPlanCheckerPart8(): void {
   it("surfaces the architect exit from a dispatch-lane plan check", async () => {
-    const { repo, goal, goalDir } = setupFlowRepo({
-      aliases: ALIASES,
-      limits: { planCheckRounds: 1 },
+    await runDispatchScenario({
+      repo: { aliases: ALIASES, limits: { planCheckRounds: 1 } },
+      tasks: [task("beta", { scope: ["beta.txt"], deps: ["gone"] })],
+      script: (harness) => {
+        scriptPlanCheckProgress(harness);
+        scriptPlanCheckLeave(harness);
+      },
+      prime: (_runtime, ctx) => {
+        fs.writeFileSync(
+          path.join(ctx.goalDir, "plan.md"),
+          "# Plan\n\n- beta — Beta.\n",
+          "utf8",
+        );
+      },
+      assert: ({ dispatch: result, harness, records }) => {
+        expect(result.reason).toBe("boundary");
+        expect(result.cause?.kind).toBe("boundary");
+        expect(result.cause?.detail).toBe(
+          `PM ladder routed to the architect: ${missingDepFinding("beta", "gone")}`,
+        );
+        expect(
+          harness.calls.filter((call) => fakeTurnIdentity(call).step === "pm"),
+        ).toHaveLength(1);
+        expect(records.some((record) => record.step === "pm-validate")).toBe(
+          false,
+        );
+      },
     });
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(
-        runtime,
-        task("beta", { scope: ["beta.txt"], deps: ["gone"] }),
-      );
-      fs.writeFileSync(
-        path.join(goalDir, "plan.md"),
-        "# Plan\n\n- beta — Beta.\n",
-        "utf8",
-      );
-      scriptPlanCheckProgress(harness);
-      scriptPlanCheckLeave(harness);
-
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-      expect(result.reason).toBe("boundary");
-      expect(result.cause?.kind).toBe("boundary");
-      expect(result.cause?.detail).toBe(
-        `PM ladder routed to the architect: ${missingDepFinding("beta", "gone")}`,
-      );
-      expect(
-        harness.calls.filter((call) => fakeTurnIdentity(call).step === "pm"),
-      ).toHaveLength(1);
-      const records = await runtime.store.listRecords();
-      expect(records.some((record) => record.step === "pm-validate")).toBe(
-        false,
-      );
-    } finally {
-      cleanupFlowRepo(repo);
-    }
   }, 60_000);
 }
 
