@@ -41,56 +41,87 @@ async function stagedDiff(
   return { dirty, privatePaths: privatePaths.sort() };
 }
 
+function normalizeDir(dir: string): string {
+  return dir.replace(/^(?:\.\/+)+/, "").replace(/\/+$/, "");
+}
+
 /**
  * `git add` args staging the whole worktree except the given worktree-relative
- * dirs, left unstaged via `:(exclude)` pathspecs whatever `.gitignore` says.
- * Empty entries are skipped; with no dirs this is a plain `git add -A`.
+ * dirs, left unstaged via `:(exclude)` pathspecs. Empty entries are skipped;
+ * with no dirs this is a plain `git add -A`.
  */
-export function stageAllArgs(exclude?: readonly string[]): string[] {
+function stageAllArgs(exclude?: readonly string[]): string[] {
   const dirs = (exclude ?? []).filter((d) => d !== "");
   if (dirs.length === 0) return ["add", "-A"];
   // `:(exclude)` refuses to run when a parent of an excluded dir is itself
   // ignored (git errors on the explicit `.` + exclude pathspec). So the
-  // exclusion is tested first: dirs whose nearest existing ancestor-or-self
-  // is git-ignored are already out of `git add -A` and need no exclude.
-  // `commitAll` filters through `ignoredDirs` before calling this; direct
-  // callers pass only non-ignored dirs.
+  // exclusion is tested first via `unignoredExcludeDirs` (`--no-index`):
+  // ignored dirs are already out of `git add -A` and need no exclude.
   return ["add", "-A", "--", ".", ...dirs.map((d) => `:(exclude)${d}`)];
 }
 
 /**
- * The subset of `dirs` already ignored by git in `wt` (nearest existing
- * ancestor-or-self is ignored): `git add -A` skips them without an
- * explicit exclude, and an explicit `:(exclude)` on them would fail.
+ * Returns the subset of normalized `dirs` not ignored in `wt` according to
+ * gitignore rules (`--no-index`). Git rejects `:(exclude)<dir>` when `<dir>`
+ * is already ignored, while index-aware `check-ignore` misses ignored dirs
+ * that happen to hold a tracked file.
  */
-export async function ignoredDirs(
+async function unignoredExcludeDirs(
   wt: string,
   dirs: readonly string[],
-): Promise<Set<string>> {
-  const ignored = new Set<string>();
-  if (dirs.length === 0) return ignored;
-  // check-ignore exits 1 when none of stdin matches; stdout still lists
-  // exactly the ignored ones in both cases.
-  const probe = await git(wt, ["check-ignore", "--stdin"], {
+  env?: Record<string, string>,
+): Promise<string[]> {
+  if (dirs.length === 0) return [];
+  const res = await git(wt, ["check-ignore", "--no-index", "--stdin", "-z"], {
     allowFail: true,
-    input: dirs.map((d) => `${d}/`).join("\n"),
+    env,
+    input: `${dirs.map((d) => `${d}/`).join("\0")}\0`,
   });
-  const lines = new Set(
-    probe.stdout
-      .split("\n")
-      .map((l) => l.trim().replace(/\/$/, ""))
-      .filter((l) => l !== ""),
+  if (res.code !== 0) return [...dirs];
+  const ignored = new Set(
+    res.stdout
+      .split("\0")
+      .map((d) => d.replace(/\/+$/, ""))
+      .filter(Boolean),
   );
-  for (const dir of dirs) {
-    const norm = dir.replace(/\/$/, "");
-    if (lines.has(norm)) ignored.add(dir);
+  return dirs.filter((d) => !ignored.has(d));
+}
+
+/**
+ * Stages the worktree except the given worktree-relative scratch dirs.
+ * Only unignored scratch dirs get `:(exclude)` pathspecs (git exits 1 on
+ * `:(exclude)` under an ignored parent), and every scratch dir is unstaged
+ * afterwards so tracked files inside ignored scratch dirs never enter a commit.
+ */
+export async function stageAll(
+  wt: string,
+  exclude?: readonly string[],
+  opts?: { env?: Record<string, string>; allowFail?: boolean },
+): Promise<void> {
+  const dirs = [
+    ...new Set(
+      (exclude ?? []).map(normalizeDir).filter((d) => d !== "" && d !== "."),
+    ),
+  ];
+  if (dirs.length === 0) {
+    await git(wt, ["add", "-A"], opts);
+    return;
   }
-  return ignored;
+  const toExclude = await unignoredExcludeDirs(wt, dirs, opts?.env);
+  const args = stageAllArgs(toExclude);
+  const res = await git(wt, args, { ...opts, allowFail: true });
+  if (res.code !== 0) {
+    if (!opts?.allowFail) {
+      throw new GitError(args.join(" "), res.code, res.stderr, res.stdout);
+    }
+    return;
+  }
+  await git(wt, ["reset", "-q", "--", ...dirs], opts);
 }
 
 /**
  * Commits changes in the given worktree.
- * opts.exclude lists worktree-relative scratch dirs left unstaged via :(exclude) pathspecs, whatever .gitignore says.
+ * opts.exclude lists worktree-relative scratch dirs left unstaged (via :(exclude) when unignored, or gitignore skip + reset when ignored).
  * All git writes are serialized through repo.writeLock (held only per commit).
  * Returns the new commit SHA, or null if there were no changes to commit
  * (unless allowEmpty is true or a merge is in progress, whose ancestry needs
@@ -112,10 +143,7 @@ export async function commitAll(
     if (opts?.paths && opts.paths.length > 0) {
       await git(wt, ["add", "-A", "--", ...opts.paths], { env });
     } else {
-      const exclude = opts?.exclude ?? [];
-      const ignored = await ignoredDirs(wt, exclude);
-      const live = exclude.filter((d) => !ignored.has(d));
-      await git(wt, stageAllArgs(live), { env });
+      await stageAll(wt, opts?.exclude, { env });
     }
 
     // The commit would carry every staged path, not only the ones this call
