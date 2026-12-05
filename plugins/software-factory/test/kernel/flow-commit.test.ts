@@ -17,24 +17,11 @@ import type {
 import { headTreePair } from "../../src/kernel/worktree.js";
 import { repoTaskWorktreePath } from "../../src/kernel/worktree/names.js";
 import { installGitCounter } from "../helpers/git-counter.js";
+import { goalPaths } from "../helpers/goal-paths.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 
 const SLUG = "batch-commit";
-
-function goalPaths(repoRoot: string, tmp: string): GoalPaths {
-  return {
-    repoRoot,
-    worktreeRoot: path.join(tmp, "worktrees"),
-    sessionsDir: path.join(tmp, "sessions"),
-    recordsRoot: path.join(tmp, "records"),
-    goalDir: path.join(tmp, "goal"),
-    recordsDir: path.join(tmp, "records", "goal"),
-    goalCheckout: path.join(tmp, "goal-checkout"),
-    integrationBranch: "main",
-    artifacts: { backend: "folder", root: path.join(tmp, "goal") },
-  };
-}
 
 /** The commit step touches only the record store; its finish is the observable. */
 function runtimeFor(

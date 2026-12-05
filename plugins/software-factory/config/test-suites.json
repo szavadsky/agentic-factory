@@ -162,6 +162,7 @@
         "test/kernel/epic-summaries.test.ts",
         "test/kernel/findings.test.ts",
         "test/kernel/flow-commit.test.ts",
+        "test/kernel/flow-commit-failure.test.ts",
         "test/kernel/flow-outcome-paths.test.ts",
         "test/kernel/friction-metrics-replay.test.ts",
         "test/kernel/friction-record.test.ts",

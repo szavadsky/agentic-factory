@@ -1,5 +1,6 @@
 /** The step's mechanical commit and its park cause. */
 import { commitAll } from "../core/git/commit.js";
+import { errorMessage } from "../core/text.js";
 import { gateScratchDirs } from "./gate-command.js";
 import { makeCause } from "./cause.js";
 import { commitEdits, scriptMeta } from "./record.js";
@@ -77,12 +78,16 @@ export async function commitStep(
     scriptMeta(meta.iteration, "commit", meta),
   );
   const started = Date.parse(turn.meta.startedAt);
-  const { sha, edits } = await commitTaskRepos(
-    runtime,
-    meta.slug,
-    cwd,
-    message,
-  );
+  let sha!: string | null;
+  let edits!: WorkEdits;
+  try {
+    ({ sha, edits } = await commitTaskRepos(runtime, meta.slug, cwd, message));
+  } catch (err) {
+    return await turn.finish({
+      ok: false,
+      cause: makeCause("failed", errorMessage(err)),
+    });
+  }
   const { head: commit, tree } = await stepHeadTree(
     runtime,
     meta.slug,

@@ -465,6 +465,17 @@ export async function settleAfterTurn(
     );
     return {};
   }
+  const failure = result.record.ok === false ? result.record.cause : undefined;
+  if (failure) {
+    if (run.pendingResolve || run.resolve) await abortMerge(run.ensured.path);
+    await abortPendingMerges(run);
+    await parkTask(
+      run.runtime,
+      taskMeta(run.task, run.state, run.iteration),
+      failure,
+    );
+    return {};
+  }
   if (run.resolve && !run.tracked!.timedOut()) {
     const settled = await settleResolveTurn(run, result);
     if (settled) return settled;
