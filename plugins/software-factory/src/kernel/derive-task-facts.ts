@@ -6,17 +6,14 @@
  */
 import type { CheckResult } from "../core/checks/types.js";
 import { makeCause } from "./cause.js";
+import { DEFAULT_CHANGE_REQUESTS } from "./change-request-default.js";
 import type {
   PendingChecks,
   TaskReduction,
   TerminalFact,
 } from "./derive-types.js";
 import { attributedFailures, checksAttributed, isInfraCheck } from "./gates.js";
-import {
-  agentSteps,
-  DEFAULT_CHANGE_REQUESTS,
-  isAdjudicatorStep,
-} from "./review.js";
+import { agentSteps, isAdjudicatorStep } from "./review.js";
 import { SPIKE_REPORT_CHECK, spikeReportPath } from "./spike-report.js";
 import type {
   Cause,

@@ -1,6 +1,6 @@
 /** The mechanical-signal vocabulary, and the kernel turn that decides it. */
 import type { FlowDefinition, FlowStep } from "./types.js";
-import { DEFAULT_CHANGE_REQUESTS } from "./review.js";
+import { DEFAULT_CHANGE_REQUESTS } from "./change-request-default.js";
 
 /** The record step and phase of one decide turn. */
 export const DECIDE_STEP = "decide";
