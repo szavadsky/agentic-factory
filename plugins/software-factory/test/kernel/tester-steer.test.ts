@@ -4,21 +4,17 @@ import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { collectSteerRoutes } from "../../src/kernel/mailbox.js";
-import {
-  cleanup,
-  makeGoal,
-  outcome as goalOutcome,
-  type E2EGoal,
-  recordsOf,
-} from "./e2e-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
+import { cleanup, type E2EGoal, makeGoal, recordsOf } from "./e2e-helpers.js";
 import { task } from "./helpers.js";
-import { makeRuntime, outcome, writeTask } from "./s2-helpers.js";
+import { makeRuntime, writeTask } from "./s2-helpers.js";
 import {
   approver,
   implementer,
   writeHold,
   writePlan,
 } from "./steer-helpers.js";
+import { outcome as goalOutcome, outcome } from "./test-env.js";
 import {
   gatesYaml,
   harnessHolding,
@@ -27,7 +23,6 @@ import {
   runYaml,
   until,
 } from "./tester-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
 
 const TESTER_CONCERNS = [
   { kind: "risk", calibration: "architect", text: "e2e flakes on retry" },

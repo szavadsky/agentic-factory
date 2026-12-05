@@ -4,22 +4,21 @@ import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runKeptLand } from "../../src/kernel/integrate.js";
 import { runSteward } from "../../src/kernel/steward.js";
-import type { KernelRuntime } from "../../src/kernel/types.js";
-import {
-  cleanupFlowRepo,
-  makeRuntime,
-  outcome,
-  setupFlowRepo,
-  whenTurn,
-  writeTask,
-} from "./s2-helpers.js";
-import { task, cause, causeText } from "./helpers.js";
-import type { Cause } from "../../src/kernel/types.js";
+import type { Cause, KernelRuntime } from "../../src/kernel/types.js";
 import {
   implementThenLand,
   scriptImplementApprove,
   stateOf,
 } from "./continuation-helpers.js";
+import { cause, causeText, task } from "./helpers.js";
+import {
+  cleanupFlowRepo,
+  makeRuntime,
+  setupFlowRepo,
+  whenTurn,
+  writeTask,
+} from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 /** Appends an agent review turn approving `commit`. */
 async function approveAt(

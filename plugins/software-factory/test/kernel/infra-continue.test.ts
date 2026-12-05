@@ -12,18 +12,18 @@ import {
   runDispatch,
 } from "../../src/kernel/dispatch.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
-import { task, cause, causeText } from "./helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
+import { cause, causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   type FlowRepoOptions,
   makeRuntime,
-  outcome,
-  setupFlowRepo,
   scriptStallLeave,
+  setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 const ALIASES: FlowRepoOptions["aliases"] = {
   architect: { harness: "fake", model: "fake-architect" },

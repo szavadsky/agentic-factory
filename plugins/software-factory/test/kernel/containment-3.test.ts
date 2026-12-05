@@ -2,32 +2,32 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { git } from "../../src/core/git/exec.js";
-import { landStoreCommits } from "../../src/kernel/store-backend.js";
+import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { executeTaskAction } from "../../src/kernel/flow.js";
-import { adjudicateInfraChecks } from "../../src/kernel/infra-verdict.js";
 import { infraPath } from "../../src/kernel/infra.js";
+import { adjudicateInfraChecks } from "../../src/kernel/infra-verdict.js";
+import { landStoreCommits } from "../../src/kernel/store-backend.js";
 import type { Action, KernelRuntime } from "../../src/kernel/types.js";
 import {
   containmentSnapshot,
   containmentViolation,
   ensureTaskWorktree,
 } from "../../src/kernel/worktree.js";
-import { task, causeText } from "./helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
+import { causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
-  outcome,
-  setupFlowRepo,
   scriptStallLeave,
-  writeTask,
+  setupFlowRepo,
   whenTurn,
+  writeTask,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 function scriptReviewApprove(harness: FakeHarness): void {
   harness.script(

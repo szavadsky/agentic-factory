@@ -7,16 +7,17 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
+import { type TmpRepo } from "../helpers/tmp-repo.js";
 import { expectDispatch } from "./e2e-helpers.js";
 import { cause, causeText } from "./helpers.js";
-import { goalStore, outcome } from "./resume-helpers.js";
+import { goalStore } from "./resume-helpers.js";
 import {
   checkerTurn,
   interruptedAfterAlpha,
   queueTask,
 } from "./resume-repair-helpers.js";
 import { scriptStallLeave, whenTurn } from "./s2-helpers.js";
-import { type TmpRepo } from "../helpers/tmp-repo.js";
+import { outcome } from "./test-env.js";
 
 async function endsStillStuckResumedIterationAtPart1(goalDir: string) {
   await goalStore(goalDir).appendRecord(

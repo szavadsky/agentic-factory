@@ -3,12 +3,8 @@ import { FakeHarness } from "../../src/harness/fake/index.js";
 import { promptVars } from "../../src/kernel/flow-context.js";
 import { formatFixDispositions } from "../../src/kernel/record.js";
 import { rec, task } from "./helpers.js";
-import {
-  cleanupFlowRepo,
-  makeRuntime,
-  outcome,
-  setupFlowRepo,
-} from "./s2-helpers.js";
+import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 function registerFixDispositionsCarryPart1(): void {
   it("carries the current fix round's dispositions into fix_dispositions", async () => {

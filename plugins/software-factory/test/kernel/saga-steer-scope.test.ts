@@ -14,22 +14,22 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import type { LiveAgents } from "../../src/harness/types.js";
-import { derive } from "../../src/kernel/derive.js";
 import {
   partitionSteers,
   prepareBoundary,
 } from "../../src/kernel/boundary-stage.js";
-import { scanInbox } from "../../src/kernel/mailbox.js";
-import { runSteerPm } from "../../src/kernel/pm.js";
+import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
-import type { KernelRuntime } from "../../src/kernel/types.js";
+import { scanInbox } from "../../src/kernel/mailbox.js";
 import type { PmScope } from "../../src/kernel/pm/types.js";
+import { runSteerPm } from "../../src/kernel/pm.js";
+import type { KernelRuntime } from "../../src/kernel/types.js";
+import { noBound } from "../helpers/consult-bound.js";
 import { pmScopeOf } from "./e2e-helpers.js";
 import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
   writeTask,
@@ -41,7 +41,7 @@ import {
   GOAL_PLAN,
   implementer,
 } from "./saga-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 const WATCH_TICK_MS = 20;
 const DEBOUNCE_SECONDS = 0.02;

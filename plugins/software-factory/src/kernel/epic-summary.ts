@@ -1,6 +1,7 @@
 import { oneLine } from "../core/text.js";
 import { epicSummaryRelPath, type EpicSummaryRef } from "./context-pack.js";
 import { reportView } from "./report-view.js";
+import { extractSection } from "./section.js";
 import type {
   ArtifactStore,
   GoalDecision,
@@ -95,11 +96,9 @@ function epicSummaryText(
  * line the writer above put there, read back for the top pack's link.
  */
 function epicSummaryRollup(text: string): string | undefined {
-  const lines = text.split("\n");
-  const heading = lines.indexOf("## Epic");
-  if (heading < 0) return undefined;
-  for (const line of lines.slice(heading + 1)) {
-    if (line.startsWith("## ")) return undefined;
+  const section = extractSection(text, "## Epic");
+  if (section === undefined) return undefined;
+  for (const line of section) {
     if (!line.startsWith("- summary: ")) continue;
     const rollup = oneLine(line.slice("- summary: ".length));
     return rollup === "" ? undefined : rollup;

@@ -14,12 +14,12 @@ import {
   BETA,
   drainedAfterAlpha,
   goalStore,
-  outcome,
   PLAN,
   setLimits,
   setupRepo,
   silenceWarn,
 } from "./resume-helpers.js";
+import { outcome } from "./test-env.js";
 
 describe("resume guards — goal hold", () => {
   it("a goal hold sends the relaunch to the boundary instead of resuming", async () => {

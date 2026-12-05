@@ -17,11 +17,11 @@ import { cause, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 const ALIASES = {
   architect: { harness: "fake", model: "fake-architect" },

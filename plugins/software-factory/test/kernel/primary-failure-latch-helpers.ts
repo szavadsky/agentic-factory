@@ -3,7 +3,8 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import type { TurnRequest } from "../../src/harness/types.js";
-import { outcome, whenTurn } from "./s2-helpers.js";
+import { whenTurn } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 export function approveReview(harness: FakeHarness): void {
   harness.script(

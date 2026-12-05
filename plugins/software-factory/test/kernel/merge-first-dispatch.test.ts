@@ -3,21 +3,21 @@ import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
-import { undecidedParked } from "../../src/kernel/dispatch-holds.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
+import { undecidedParked } from "../../src/kernel/dispatch-holds.js";
 import { type KernelRuntime } from "../../src/kernel/types.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
+import { noBound } from "../helpers/consult-bound.js";
 import { scriptOrderedWork, type WorkTurn } from "./e2e-helpers.js";
 import { cause, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 /** PM leaves every still-undecided park for this iteration parked, so the boundary still sees it. */
 function scriptPmLeaveParks(

@@ -4,24 +4,24 @@ import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
-import { task, causeText } from "./helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
+import { driveAction } from "./drive-action.js";
+import { causeText, task } from "./helpers.js";
+import {
+  cleanupProbe,
+  flakyCommand,
+  GateProbe,
+  makeGateProbe,
+  runs,
+} from "./multirepo-landing-helpers.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
-import {
-  GateProbe,
-  cleanupProbe,
-  flakyCommand,
-  makeGateProbe,
-  runs,
-} from "./multirepo-landing-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
-import { driveAction } from "./drive-action.js";
+import { outcome } from "./test-env.js";
 
 const quote = (value: string): string => `'${value}'`;
 

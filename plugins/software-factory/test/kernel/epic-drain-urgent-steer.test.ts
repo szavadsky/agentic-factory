@@ -16,17 +16,18 @@ import { postSteer, scanInbox } from "../../src/kernel/mailbox.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import {
+  cleanChecker,
   FLAG_OFF,
   FLAG_ON,
+  sagaGoal,
   URGENT_ALPHA,
   URGENT_BETA,
   URGENT_GOAL,
-  cleanChecker,
-  sagaGoal,
 } from "./epic-drain-helpers.js";
 import { causeText, deriveState, noBound, task } from "./helpers.js";
-import { cleanupFlowRepo, outcome, whenTurn, writeTask } from "./s2-helpers.js";
+import { cleanupFlowRepo, whenTurn, writeTask } from "./s2-helpers.js";
 import { approver } from "./saga-helpers.js";
+import { outcome } from "./test-env.js";
 
 /** An implement turn that drops `steers` (id, text) in the inbox before it works. */
 function droppingImplementer(

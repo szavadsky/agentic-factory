@@ -9,13 +9,9 @@ import {
 import { derive } from "../../src/kernel/derive.js";
 import { createDrainController } from "../../src/kernel/signals.js";
 import { expectDispatch } from "./e2e-helpers.js";
-import {
-  goalStore,
-  outcome,
-  setupRepo,
-  silenceWarn,
-} from "./resume-helpers.js";
+import { goalStore, setupRepo, silenceWarn } from "./resume-helpers.js";
 import { whenTurn } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 const PLAN4 = `# Milestone 1 — files
 

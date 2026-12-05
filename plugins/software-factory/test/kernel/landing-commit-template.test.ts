@@ -10,7 +10,7 @@ import { baseConflictsOnOtherEpicWork } from "../../src/kernel/steward/cross-epi
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
 import { noBound } from "../helpers/consult-bound.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
-import { parkAlpha, commitIn } from "./base-sync-helpers.js";
+import { commitIn, parkAlpha } from "./base-sync-helpers.js";
 import { deriveState, parked, task } from "./helpers.js";
 import { stewardAliases } from "./merge-conflict-steward-helpers.js";
 import {
@@ -25,12 +25,12 @@ import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
-  outcome,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 const TEMPLATE =
   "ABCD {{taskSlug}}: {{taskShortDescription}}\\n\\n{{shortAgenticDescriptionOfChanges}}\\n\\nRelated reqs: {{relatedIntentSlugs}}";

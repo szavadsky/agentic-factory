@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import {
   FakeHarness,
@@ -17,16 +16,17 @@ import type {
   KernelRuntime,
   TaskFile,
 } from "../../src/kernel/types.js";
+import { noBound } from "../helpers/consult-bound.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 function writeInfraIncident(
   goalDir: string,

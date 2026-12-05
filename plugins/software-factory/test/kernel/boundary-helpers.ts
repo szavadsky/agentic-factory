@@ -6,7 +6,8 @@ import {
 } from "../../src/harness/fake/index.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
-import { outcome, whenTurn } from "./s2-helpers.js";
+import { whenTurn } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 export function scriptBoundaryFollowThrough(
   harness: FakeHarness,

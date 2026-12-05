@@ -3,23 +3,23 @@ import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import type { TurnResult } from "../../src/harness/types.js";
+import { formatCause } from "../../src/kernel/cause.js";
 import { derive } from "../../src/kernel/derive.js";
-import { TIMEOUT_SETTLE_GRACE_MS } from "../../src/kernel/flow-timeouts.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
+import { TIMEOUT_SETTLE_GRACE_MS } from "../../src/kernel/flow-timeouts.js";
 import { pricedRecord } from "../../src/kernel/pricing.js";
 import { ensureTaskWorktree, treeSha } from "../../src/kernel/worktree.js";
-import { task, causeText } from "./helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
+import { causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { formatCause } from "../../src/kernel/cause.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 describe("turn failures — outcome, crash and wall-clock handling", () => {
   turnFailuresOutcomeCrashWallClockPart1();

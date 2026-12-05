@@ -10,21 +10,13 @@ import type {
 import { BOUNDARY_STEPS, BUILTIN_INGESTION_IDS } from "../types.js";
 import { architectureFlowsSchema } from "./architect-flow-schema.js";
 import { followUpSchema } from "./follow-up-schema.js";
+import { baseStepSchema } from "./step-schema-base.js";
 
 const ingestionClassSchema = z.enum(["trivial", "task", "bigger"]);
 
 /** One ingestion step: a built-in id binds to kernel code, a custom id needs a prompt. */
-export const ingestionStepSchema = z
-  .object({
-    id: z
-      .string()
-      .min(1)
-      .regex(
-        /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/,
-        "step id must be a simple name (no path separators)",
-      ),
-    prompt: z.string().min(1).optional(),
-    alias: z.string().min(1).optional(),
+export const ingestionStepSchema = baseStepSchema
+  .extend({
     deliverable: z.string().min(1).optional(),
     when: z
       .union([
@@ -106,17 +98,8 @@ export const turnSchema = z
   .strict();
 
 /** One flow step; `review` marks the step that consumes a review round. */
-export const flowStepSchema = z
-  .object({
-    id: z
-      .string()
-      .min(1)
-      .regex(
-        /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/,
-        "step id must be a simple name (no path separators)",
-      ),
-    prompt: z.string().min(1).optional(),
-    alias: z.string().min(1).optional(),
+export const flowStepSchema = baseStepSchema
+  .extend({
     semaphores: z.array(z.string().min(1)).optional(), // named step limits
     /** Record-relative outcome path; absent writes outcome/<id>.yaml. */
     outcomePath: z.string().min(1).optional(),

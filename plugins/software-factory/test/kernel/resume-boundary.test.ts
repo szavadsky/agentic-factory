@@ -11,18 +11,18 @@ import { spikeReportPath } from "../../src/kernel/spike-report.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { Cause, Outcome } from "../../src/kernel/types.js";
 import { expectDispatch, recordsDirForGoal } from "./e2e-helpers.js";
-import { whenTurn } from "./s2-helpers.js";
 import { cause } from "./helpers.js";
-import { approves } from "./resume-repair-helpers.js";
 import {
   digestScoutTurn,
   digestSteerId,
-  outcome,
   queueDigestSteer,
   setupRepo,
   silenceWarn,
   turnsBeforeFirstTask,
 } from "./resume-helpers.js";
+import { approves } from "./resume-repair-helpers.js";
+import { whenTurn } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 /** The architect's ruling the injected live finding expects. */
 const RULING = "ruled: beta keeps the cancelled base; the edge is history";

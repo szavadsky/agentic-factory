@@ -7,7 +7,8 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
-import { type E2EGoal, outcome, simpleTask, writeTask } from "./e2e-helpers.js";
+import { type E2EGoal, simpleTask, writeTask } from "./e2e-helpers.js";
+import { outcome } from "./test-env.js";
 
 export function writeClass(goal: E2EGoal, text: string): void {
   fs.writeFileSync(path.join(goal.goalDir, "class.yaml"), text, "utf8");

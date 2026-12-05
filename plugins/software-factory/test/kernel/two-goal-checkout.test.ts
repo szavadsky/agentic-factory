@@ -5,17 +5,17 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import { createArtifactStore } from "../../src/kernel/store-backend.js";
-import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { testPriceSource } from "../helpers/price-source.js";
+import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
-  outcome,
   setupFlowRepo,
   twoPartyBarrier,
   whenTurn,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 /** Creates a second goal beside the fixture's own, with the class `front` skips. */
 function addGoal(repo: TmpRepo, goal: string): void {

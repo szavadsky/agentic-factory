@@ -11,7 +11,6 @@ import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import { PLAN_REVIEW_STEP } from "../../src/kernel/plan-review.js";
 import { latestPlanReview } from "../../src/kernel/plan-review-latest.js";
 import type { Outcome } from "../../src/kernel/types.js";
-import { outcome } from "./e2e-helpers.js";
 import { rec } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -20,6 +19,7 @@ import {
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 const PLAN_REVIEW_ALIASES = {
   architect: { harness: "fake", model: "fake-architect" },

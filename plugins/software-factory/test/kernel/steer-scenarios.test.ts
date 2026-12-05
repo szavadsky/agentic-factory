@@ -7,17 +7,17 @@ import {
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
+import type { TurnRequest } from "../../src/harness/types.js";
 import { type BoundaryResult, runBoundary } from "../../src/kernel/boundary.js";
 import { type DispatchResult, runDispatch } from "../../src/kernel/dispatch.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
 import { appendPark } from "../../src/kernel/record.js";
 import type { KernelRuntime, StepRecord } from "../../src/kernel/types.js";
-import type { TurnRequest } from "../../src/harness/types.js";
+import { noBound } from "../helpers/consult-bound.js";
 import { cause, causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
@@ -31,7 +31,7 @@ import {
   writeHold,
   writePlan,
 } from "./steer-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 /** Where the steer lands relative to the run it interrupts. */
 type Arrival = "before-plan" | "architect" | "in-flight";

@@ -8,6 +8,7 @@ import { derive } from "../../src/kernel/derive.js";
 import { runFront } from "../../src/kernel/front.js";
 import { INFRA_FILE } from "../../src/kernel/infra.js";
 import type { KernelRuntime, State } from "../../src/kernel/types.js";
+import { ingestionTrivialFront as trivialFront } from "./boundary-helpers.js";
 import {
   cleanup,
   expectLaunch,
@@ -15,19 +16,18 @@ import {
   makeGoal,
   simpleTask,
   stateOf,
-  writePlan,
   writeTask as writeGoalTask,
+  writePlan,
 } from "./e2e-helpers.js";
+import { goalDirOfOutcome, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome as outcomeOf,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { ingestionTrivialFront as trivialFront } from "./boundary-helpers.js";
-import { goalDirOfOutcome, task } from "./helpers.js";
+import { outcome as outcomeOf } from "./test-env.js";
 
 async function emptyState(runtime: KernelRuntime): Promise<State> {
   return derive([], [], runtime.configs.process.flows);

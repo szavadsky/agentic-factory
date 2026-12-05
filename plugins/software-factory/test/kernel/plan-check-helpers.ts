@@ -4,7 +4,7 @@ import {
   type FakeTurnHandler,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
-import { outcome } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 /** A turn that writes `file` in the checkout and reports `summary`. */
 export function writeFileTurn(file: string, summary: string): FakeTurnHandler {

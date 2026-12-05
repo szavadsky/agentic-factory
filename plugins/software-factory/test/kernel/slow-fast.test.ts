@@ -2,10 +2,12 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import { runGates } from "../../src/kernel/gates.js";
-import { runGoal } from "../../src/kernel/launch.js";
 import { checkBase } from "../../src/kernel/baseline.js";
+import { promptVars } from "../../src/kernel/flow-context-vars.js";
+import { runGates } from "../../src/kernel/gates.js";
 import { mergeTask } from "../../src/kernel/integrate/merge-checks.js";
+import { runGoal } from "../../src/kernel/launch.js";
+import { builtinPrompts } from "../../src/kernel/prompts.js";
 import {
   fastGates,
   fastTierOnly,
@@ -13,8 +15,6 @@ import {
   slowGatesText,
 } from "../../src/kernel/slow-fast.js";
 import { resolveSlowFastMode } from "../../src/kernel/slow-fast-mode.js";
-import { builtinPrompts } from "../../src/kernel/prompts.js";
-import { promptVars } from "../../src/kernel/flow-context-vars.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type {
   GateConfig,
@@ -22,15 +22,18 @@ import type {
   RunConfig,
   SlowFastMode,
 } from "../../src/kernel/types.js";
-import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { makeTmp } from "../helpers/tmp.js";
+import type { TmpRepo } from "../helpers/tmp-repo.js";
 import {
   runValidate,
   validRunConfig,
   withTmp,
   writeFile,
 } from "../helpers/validate.js";
+import { cleanup, DEFAULT_RUN_YAML, makeGoal } from "./e2e-helpers.js";
+import { scriptKernelRoleFallbacks } from "./fake-defaults.js";
+import { runtimeWith } from "./helpers.js";
 import {
   commitOnBranch,
   makeRepoSetRuntime,
@@ -39,15 +42,8 @@ import {
   runChecksFor,
   taskStateOf,
 } from "./multirepo-landing-helpers.js";
-import {
-  cleanup,
-  DEFAULT_RUN_YAML,
-  makeGoal,
-  outcome as goalOutcome,
-} from "./e2e-helpers.js";
-import { scriptKernelRoleFallbacks } from "./fake-defaults.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
-import { runtimeWith } from "./helpers.js";
+import { outcome as goalOutcome } from "./test-env.js";
 
 function runWith(mode: unknown): RunConfig {
   return { slowFastGate: { mode } } as unknown as RunConfig;

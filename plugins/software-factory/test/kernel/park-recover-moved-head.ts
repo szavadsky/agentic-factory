@@ -11,10 +11,10 @@ import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import {
   type makeRuntime,
-  outcome,
   type setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 export function bumpRevision(
   runtime: Awaited<ReturnType<typeof makeRuntime>>,

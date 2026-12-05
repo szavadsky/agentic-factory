@@ -6,11 +6,11 @@ import {
   cleanup,
   expectLaunch,
   makeGoal,
-  outcome,
   simpleTask,
   writePlan,
   writeTask,
 } from "./e2e-helpers.js";
+import { outcome } from "./test-env.js";
 
 describe("crashed iteration", () => {
   it("still writes the iteration summary", async () => {

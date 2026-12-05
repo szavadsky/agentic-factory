@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import { validateFile } from "../../src/cli/commands/validate.js";
 import {
@@ -16,16 +15,17 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { runFront } from "../../src/kernel/front.js";
 import { infraPath, readInfra } from "../../src/kernel/infra.js";
 import type { KernelRuntime, State } from "../../src/kernel/types.js";
+import { noBound } from "../helpers/consult-bound.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 const INFRA_INGESTION = {
   ingestion: [

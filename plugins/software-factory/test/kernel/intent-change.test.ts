@@ -2,8 +2,8 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import {
-  type FakeTurnHandler,
   FakeHarness,
+  type FakeTurnHandler,
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
@@ -16,11 +16,11 @@ import {
   containmentViolation,
   ensureTaskWorktree,
 } from "../../src/kernel/worktree.js";
+import { noBound } from "../helpers/consult-bound.js";
 import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
   writeTask,
@@ -36,7 +36,7 @@ import {
   writeHold,
   writePlan,
 } from "./steer-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 const BEFORE = "# Goal\n\nTest goal.\nDrop the export requirement.\n";
 const EXPORT = "# Goal\n\nTest goal.\nExport is in scope.\n";

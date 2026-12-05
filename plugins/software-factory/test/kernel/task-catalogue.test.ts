@@ -18,10 +18,9 @@ import {
   type E2EGoal,
   expectLaunch,
   makeGoal,
-  outcome,
+  recordsOf,
   stateOf,
   writeTask,
-  recordsOf,
 } from "./e2e-helpers.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
 import {
@@ -32,6 +31,7 @@ import {
   pmWrites,
   typedTask,
 } from "./task-catalogue-helpers.js";
+import { outcome } from "./test-env.js";
 
 /** A plan whose headings match the batch the PM files below. */
 const BATCH_PLAN = [

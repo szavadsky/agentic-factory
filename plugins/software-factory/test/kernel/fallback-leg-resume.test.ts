@@ -3,7 +3,8 @@ import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import type { SessionRef } from "../../src/harness/types.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { compactSession, resolveTurn } from "../../src/kernel/flow-context.js";
-import { cleanupFlowRepo, outcome } from "./s2-helpers.js";
+import { cleanupFlowRepo } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 import { implementerVars, tierRuntime } from "./tier-fallback-helpers.js";
 
 const unavailable = { stop: { kind: "infra", cause: "unavailable" } as const };

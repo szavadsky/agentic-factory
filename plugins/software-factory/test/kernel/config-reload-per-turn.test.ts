@@ -11,13 +11,13 @@ import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
-  outcome,
   runTaskSteps,
   scriptWork,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 function processOverride(alias: string): string {
   return yaml.stringify({

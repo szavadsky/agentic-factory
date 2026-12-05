@@ -4,8 +4,8 @@ import path from "node:path";
 import { statusGoal } from "../../src/cli/commands.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import {
-  STORE_PICK_STEP,
   createArtifactStore,
+  STORE_PICK_STEP,
 } from "../../src/kernel/store-backend.js";
 import {
   gitIn,
@@ -14,7 +14,8 @@ import {
   runFirstLaunch,
   tempGoalPaths,
 } from "./backend-helpers.js";
-import { expectLaunch, outcome } from "./e2e-helpers.js";
+import { expectLaunch } from "./e2e-helpers.js";
+import { outcome } from "./test-env.js";
 
 /** Two consecutive launches both start when a same-repo store commit conflicts. */
 async function startsTwoLaunchesOverStoreConflict(): Promise<void> {

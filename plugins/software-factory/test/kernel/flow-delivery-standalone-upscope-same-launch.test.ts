@@ -4,17 +4,18 @@ import path from "node:path";
 import yaml from "yaml";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { createFolderStore } from "../../src/kernel/store.js";
-import { causeText } from "./helpers.js";
 import {
   cleanup as cleanupGoal,
   expectLaunch,
   makeGoal,
   simpleTask,
   stateOf,
-  writePlan,
   writeTask as writeGoalTask,
+  writePlan,
 } from "./e2e-helpers.js";
-import { outcome, scriptStallLeave } from "./s2-helpers.js";
+import { causeText } from "./helpers.js";
+import { scriptStallLeave } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 function readClass(goalDir: string): unknown {
   return yaml.parse(fs.readFileSync(path.join(goalDir, "class.yaml"), "utf8"));

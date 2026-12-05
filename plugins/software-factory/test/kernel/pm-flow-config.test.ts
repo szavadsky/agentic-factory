@@ -6,20 +6,20 @@ import {
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
+import { runBoundary } from "../../src/kernel/boundary.js";
 import { pmSchema } from "../../src/kernel/config.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runPmFlow } from "../../src/kernel/pm.js";
-import { runBoundary } from "../../src/kernel/boundary.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
-import { workCalls } from "./fake-defaults.js";
 import { simpleTask } from "./e2e-helpers.js";
+import { workCalls } from "./fake-defaults.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 const PLAN = `# Milestone 1
 

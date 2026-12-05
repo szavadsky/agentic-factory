@@ -16,11 +16,11 @@ import {
 } from "../../src/kernel/mailbox.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { spikeReportPath } from "../../src/kernel/spike-report.js";
+import { noBound } from "../helpers/consult-bound.js";
 import { cause, causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
   writeTask,
@@ -33,7 +33,7 @@ import {
   writeHold,
   writePlan,
 } from "./steer-holds-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 async function ignoresMalformedHoldSteerTurnPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],

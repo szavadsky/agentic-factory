@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import fs from "node:fs";
 import { execFileSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
@@ -12,7 +12,8 @@ import {
   removeGoal,
   tempGoalPaths,
 } from "./backend-helpers.js";
-import { expectLaunch, outcome } from "./e2e-helpers.js";
+import { expectLaunch } from "./e2e-helpers.js";
+import { outcome } from "./test-env.js";
 
 interface HangingRemoteControl {
   hangFile: string;

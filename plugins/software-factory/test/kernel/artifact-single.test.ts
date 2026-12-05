@@ -10,10 +10,10 @@ import {
   cleanup,
   expectLaunch,
   makeGoal,
-  outcome,
   stateOf,
   writeTask,
 } from "./e2e-helpers.js";
+import { outcome } from "./test-env.js";
 
 const PLAN = `# Milestone 1
 

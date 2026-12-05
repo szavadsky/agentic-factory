@@ -6,8 +6,10 @@ import {
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
+import { formatCause } from "../../src/kernel/cause.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
+import { noBound } from "../helpers/consult-bound.js";
 import {
   cleanup,
   expectLaunch,
@@ -17,17 +19,15 @@ import {
   writeTask as writeGoalTask,
   writePlan,
 } from "./e2e-helpers.js";
-import { task, causeText } from "./helpers.js";
+import { causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { formatCause } from "../../src/kernel/cause.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 describe("KERNEL0 scenario 4 — infra stops and item turns", () => {
   registerKERNEL0Scenario4InfraStopsAndItemTurnsPart1();

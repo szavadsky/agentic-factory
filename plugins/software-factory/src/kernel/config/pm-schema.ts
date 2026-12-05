@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { BUILTIN_PM_FLOW_STEPS, DEFAULT_PM_FLOW_STEPS } from "../types.js";
+import { baseStepSchema } from "./step-schema-base.js";
 
 const BUILTIN_PM_STEP_IDS: ReadonlySet<string> = new Set(BUILTIN_PM_FLOW_STEPS);
 
@@ -9,17 +10,8 @@ const BUILTIN_PM_STEP_IDS: ReadonlySet<string> = new Set(BUILTIN_PM_FLOW_STEPS);
  * One PM-flow step: the built-in `derive` id binds the PM ladder and names no
  * turn fields; a non-built-in id names its prompt and alias.
  */
-export const pmFlowStepSchema = z
-  .object({
-    id: z
-      .string()
-      .min(1)
-      .regex(
-        /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/,
-        "step id must be a simple name (no path separators)",
-      ),
-    prompt: z.string().min(1).optional(),
-    alias: z.string().min(1).optional(),
+export const pmFlowStepSchema = baseStepSchema
+  .extend({
     repairPrompt: z.string().min(1).optional(),
     unfinishedPrompt: z.string().min(1).optional(),
     deliverable: z.string().min(1).optional(),

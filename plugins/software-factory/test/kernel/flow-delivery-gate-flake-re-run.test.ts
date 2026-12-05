@@ -7,32 +7,32 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { infraPath } from "../../src/kernel/infra.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
-import { task, causeText } from "./helpers.js";
-import {
-  cleanupFlowRepo,
-  makeRuntime,
-  outcome,
-  scriptStallLeave,
-  setupFlowRepo,
-  whenTurn,
-  writeTask,
-} from "./s2-helpers.js";
+import { driveAction } from "./drive-action.js";
 import {
   cleanup as cleanupGoal,
   expectLaunch,
   makeGoal,
   simpleTask,
   stateOf,
-  writePlan,
   writeTask as writeGoalTask,
+  writePlan,
 } from "./e2e-helpers.js";
+import { causeText, task } from "./helpers.js";
 import {
-  GateProbe,
   cleanupProbe,
+  GateProbe,
   makeGateProbe,
   runs,
 } from "./multirepo-landing-helpers.js";
-import { driveAction } from "./drive-action.js";
+import {
+  cleanupFlowRepo,
+  makeRuntime,
+  scriptStallLeave,
+  setupFlowRepo,
+  whenTurn,
+  writeTask,
+} from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 const quote = (value: string): string => `'${value}'`;
 

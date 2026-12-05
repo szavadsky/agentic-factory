@@ -29,10 +29,10 @@ import { cause, parked, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 const TEST_FILE = "test/kernel/widget.test.ts";
 const CAUSE = `${TEST_FILE} times out on a loaded runner`;

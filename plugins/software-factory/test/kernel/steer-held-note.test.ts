@@ -13,12 +13,12 @@ import {
   cleanup,
   expectLaunch,
   makeGoal,
-  outcome,
+  simpleTask,
   writePlan,
   writeTask,
 } from "./e2e-helpers.js";
-import { simpleTask } from "./e2e-helpers.js";
 import { scriptKernelRoleFallbacks } from "./fake-defaults.js";
+import { outcome } from "./test-env.js";
 
 const OUTBOX = "mailbox/outbox/steer-s1.md";
 const INBOX = "mailbox/inbox/s1.md";

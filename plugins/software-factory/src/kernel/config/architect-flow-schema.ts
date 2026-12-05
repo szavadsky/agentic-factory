@@ -7,19 +7,11 @@ import {
   BUILTIN_ARCHITECTURE_FLOW_STEPS,
   FLOW_PARITIES,
 } from "../types.js";
+import { baseStepSchema } from "./step-schema-base.js";
 
 /** A built-in architect-flow step binds its stage; a custom one names prompt and alias. */
-export const architectureFlowStepSchema = z
-  .object({
-    id: z
-      .string()
-      .min(1)
-      .regex(
-        /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/,
-        "step id must be a simple name (no path separators)",
-      ),
-    prompt: z.string().min(1).optional(),
-    alias: z.string().min(1).optional(),
+export const architectureFlowStepSchema = baseStepSchema
+  .extend({
     repairPrompt: z.string().min(1).optional(),
     unfinishedPrompt: z.string().min(1).optional(),
     deliverable: z.string().min(1).optional(),

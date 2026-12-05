@@ -18,6 +18,7 @@ import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import { appendPark } from "../../src/kernel/record.js";
+import { noBound } from "../helpers/consult-bound.js";
 import {
   handleStandardTaskStep,
   seedConcernRaise,
@@ -29,13 +30,12 @@ import { causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   whenTurn,
   writeTask as writeRuntimeTask,
 } from "./s2-helpers.js";
 import { ALPHA_PLAN, BETA_PLAN, epicTask, GOAL_PLAN } from "./saga-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 const FLAG_ON = { hierarchy: { depth: 2, allowParallelArchitectFlows: true } };
 const FLAG_ON_YAML =

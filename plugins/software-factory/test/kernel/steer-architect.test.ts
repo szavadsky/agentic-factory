@@ -10,24 +10,24 @@ import {
   holdsDir,
   postSteer,
 } from "../../src/kernel/mailbox.js";
+import { noBound } from "../helpers/consult-bound.js";
 import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
 import {
-  writePlan,
-  editPlan,
-  writeHold,
-  implementer,
   approver,
-  outboxOf,
+  editPlan,
+  implementer,
   inboxHas,
+  outboxOf,
+  writeHold,
+  writePlan,
 } from "./steer-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcome } from "./test-env.js";
 
 async function architectRoutesIntentAmendmentNextPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],

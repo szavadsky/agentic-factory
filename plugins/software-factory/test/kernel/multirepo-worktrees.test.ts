@@ -2,8 +2,8 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { canonicalPath } from "../../src/core/fs.js";
-import { baselineScratchPath } from "../../src/kernel/baseline-reuse.js";
 import { Repo } from "../../src/core/git/repo.js";
+import { baselineScratchPath } from "../../src/kernel/baseline-reuse.js";
 import {
   loadConfigs,
   resolveGoalRepos,
@@ -15,14 +15,14 @@ import { loadPrompts } from "../../src/kernel/prompts.js";
 import { createArtifactStore } from "../../src/kernel/store-backend.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import {
-  ensureTaskWorktree,
   type EnsuredWorktree,
+  ensureTaskWorktree,
   repoTaskWorktreePath,
   resetMergeScratch,
   sweepWorktrees,
+  taskWorktreesRoot,
   testerScratchPath,
   testerScratchRoot,
-  taskWorktreesRoot,
 } from "../../src/kernel/worktree.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { task } from "./helpers.js";
@@ -33,7 +33,8 @@ import {
   makeProbe,
   makeWorkspace,
 } from "./multirepo-landing-helpers.js";
-import { cleanupFlowRepo, outcome as typedOutcome } from "./s2-helpers.js";
+import { cleanupFlowRepo } from "./s2-helpers.js";
+import { outcome as typedOutcome } from "./test-env.js";
 
 /** A runtime over the manifest repo's repo set, built as a launch builds it. */
 async function makeRepoSetRuntime(

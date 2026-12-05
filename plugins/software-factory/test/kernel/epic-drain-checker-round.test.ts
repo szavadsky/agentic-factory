@@ -14,16 +14,17 @@ import { runEpicCheckStage } from "../../src/kernel/dispatch-epic-check.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import {
-  FLAG_ON,
-  type SagaCtx,
   alphaCheck,
   betaCheck,
   dispatchState,
+  FLAG_ON,
   progressChecker,
+  type SagaCtx,
   sagaGoal,
 } from "./epic-drain-helpers.js";
 import { task } from "./helpers.js";
-import { cleanupFlowRepo, outcome, writeTask } from "./s2-helpers.js";
+import { cleanupFlowRepo, writeTask } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 /** One status-only epic round that finds alpha's task unsupported and writes anyway. */
 function alphaChecker(ctx: SagaCtx): FakeTurnHandler {

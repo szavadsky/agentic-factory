@@ -17,7 +17,6 @@ import { testPriceSource } from "../helpers/price-source.js";
 import {
   cleanup,
   makeGoal,
-  outcome,
   simpleTask,
   writeTask as writeGoalTask,
   writePlan,
@@ -36,6 +35,7 @@ import {
   whenTurn,
 } from "./s2-helpers.js";
 import { ALPHA_BODY, pmCalls, stallSetup } from "./stall-pm-helpers.js";
+import { outcome } from "./test-env.js";
 
 function registerPMLadderBaselinePart4(): void {
   it("routes the findings to the architect instead of blocking the goal", async () => {

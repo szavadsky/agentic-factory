@@ -1,22 +1,22 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { expectDispatch } from "./e2e-helpers.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import type { SessionRef } from "../../src/harness/types.js";
 import { derive } from "../../src/kernel/derive.js";
 import { createDrainController } from "../../src/kernel/signals.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
-import { makeRuntime, whenTurn } from "./s2-helpers.js";
+import { expectDispatch } from "./e2e-helpers.js";
 import {
-  outcome,
-  setupRepo,
-  scriptInterruptedFirstLaunch,
-  silenceWarn,
-  RESUME_ASK,
   goalStore,
+  RESUME_ASK,
+  scriptInterruptedFirstLaunch,
+  setupRepo,
+  silenceWarn,
 } from "./resume-helpers.js";
+import { makeRuntime, whenTurn } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 /** A repo override that proves the fragment is rendered from config. */
 const CONFIGURED_RESUME =

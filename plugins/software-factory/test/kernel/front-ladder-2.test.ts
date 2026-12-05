@@ -6,14 +6,14 @@ import {
   cleanup,
   expectLaunch,
   makeGoal,
-  outcome,
+  recordsOf,
   simpleTask,
   writeTask,
-  recordsOf,
 } from "./e2e-helpers.js";
-import { trivialFront, writeClass, writePack } from "./front-ladder-helpers.js";
 import { workCalls } from "./fake-defaults.js";
+import { trivialFront, writeClass, writePack } from "./front-ladder-helpers.js";
 import { scriptStallLeave } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 /** Asserts the pending steer bypassed front and implement for the architect. */
 function expectSteeredToArchitect(

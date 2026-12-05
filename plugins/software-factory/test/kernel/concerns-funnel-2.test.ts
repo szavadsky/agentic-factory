@@ -1,22 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { readHolds } from "../../src/kernel/mailbox.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
-import { withKernelRoleFallbacks } from "./fake-defaults.js";
-import {
-  cleanupFlowRepo,
-  makeRuntime,
-  outcome,
-  setupFlowRepo,
-  whenTurn,
-  writeTask,
-} from "./s2-helpers.js";
-import { cause, task } from "./helpers.js";
-import { editPlan, writeHold } from "./steer-holds-helpers.js";
+import { noBound } from "../helpers/consult-bound.js";
 import {
   amendWithMark,
   CONCERN_ID,
@@ -26,12 +16,22 @@ import {
   mergedStatuses,
   parkedWave,
   runStall,
-  scriptTask,
   STALE_ID,
+  scriptTask,
   stallLeave,
   stallWithConcern,
 } from "./concerns-funnel-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { withKernelRoleFallbacks } from "./fake-defaults.js";
+import { cause, task } from "./helpers.js";
+import {
+  cleanupFlowRepo,
+  makeRuntime,
+  setupFlowRepo,
+  whenTurn,
+  writeTask,
+} from "./s2-helpers.js";
+import { editPlan, writeHold } from "./steer-holds-helpers.js";
+import { outcome } from "./test-env.js";
 
 function registerMarkedAmendment(): void {
   it("keeps a marked task out of the wave the same stall turn resumes", async () => {

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
+import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runPm } from "../../src/kernel/pm.js";
 import {
@@ -9,9 +10,9 @@ import {
   resolveDesign,
 } from "../../src/kernel/task-design.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
-import { fakeTurnResult } from "../../src/harness/fake/index.js";
-import { outcome, simpleTask } from "./e2e-helpers.js";
+import { simpleTask } from "./e2e-helpers.js";
 import { pmSetup, pmWriteTaskText } from "./pm-reconciliation-helpers.js";
+import { outcome } from "./test-env.js";
 
 const PLAN = [
   "# Plan",

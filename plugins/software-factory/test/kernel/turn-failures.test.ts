@@ -12,21 +12,21 @@ import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { infraPath } from "../../src/kernel/infra.js";
 import { ensureTaskWorktree, treeSha } from "../../src/kernel/worktree.js";
+import { noBound } from "../helpers/consult-bound.js";
 import { cause, causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 import {
   recordsThrowingTaskAsInfraCrashPart1,
   recordsThrowingTaskAsInfraCrashPart2,
 } from "./turn-failures-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
 
 describe("turn failures — outcome, crash and wall-clock handling", () => {
   registerTurnFailuresOutcomeCrashAndWallClockHandlingPart1();

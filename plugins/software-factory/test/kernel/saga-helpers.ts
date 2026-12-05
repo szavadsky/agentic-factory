@@ -15,7 +15,8 @@ import {
 import type { LiveAgents, SubagentInfo } from "../../src/harness/types.js";
 import { PLAN_REVIEW_STEP } from "../../src/kernel/plan-review.js";
 import type { createFolderStore } from "../../src/kernel/store.js";
-import { makeGoal, outcome, stateOf, storeOf } from "./e2e-helpers.js";
+import { makeGoal, stateOf, storeOf } from "./e2e-helpers.js";
+import { outcome } from "./test-env.js";
 
 export const SAGA_PROCESS = "hierarchy:\n  depth: 2\n";
 

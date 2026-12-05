@@ -13,17 +13,17 @@ import {
   type TurnTarget,
 } from "../../src/kernel/flow-context.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
+import { noBound } from "../helpers/consult-bound.js";
+import { scriptFix } from "./e2e-helpers.js";
 import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  outcome,
   scriptStallLeave,
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
-import { scriptFix } from "./e2e-helpers.js";
+import { outcome } from "./test-env.js";
 
 /** A harness whose compaction backend is down; every other behaviour is the fake's. */
 class FailingCompactHarness extends FakeHarness {
