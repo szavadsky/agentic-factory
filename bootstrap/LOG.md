@@ -1380,3 +1380,9 @@ Run: pin 49c2cf3974b8. 59m. Ran iteration 5 (i4 summary was the crash-sealed stu
 Blocker found: merged gate-scratch exclusion breaks EVERY task commit once .cache/gate exists — `git add -A -- . :(exclude).cache/gate` fails exit 1 when .cache is git-ignored (git refuses explicit pathspec under ignored parent). ignored-scratch-staging parked failed on it; architect escalated risk/owner 00139. Legs (11 agent turns): go-deepseek/go-muse/opus 3, qwen/hydrogen 1.
 DIY repair #2 (rung 1): commitAll filters excluded dirs through check-ignore first (ignoredDirs in core/git/commit.ts) — ignored scratch needs no exclude, non-ignored keeps :exclude. E2E-verified both modes. Regression test test/git/commit-ignored-scratch.test.ts (own file, fast suite). Biome import fix in omp/turn/finish.ts (lint gate).
 Gates GREEN: 3727 tests 0 fail, typecheck + lint clean. Bootstrap route to main, re-promote, relaunch i5.
+
+## 2026-12-05 — bugreport2 i5: exit 3 (iteration-limit), landed 3, 0 pending / 0 parks — GREEN
+
+Run: pin f505ec564b89, self-parallel.yaml. 2.3h. 3 merges: scratch-staging-sites (unified stageAll, supersedes rung-1 ignoredDirs), record-end-identity (started.yaml owns identity at store boundary, closes whole graft class incl. settleMergeTurn), status-fold-converges (shared fold pass + convergence tests, supersedes rung-1 guard). 0/0/2 debt. Legs (19 agent turns): sonnet 5, hydrogen/go-deepseek/free/opus 3, go-muse/qwen 1.
+
+Landing: factory/bugreport2 (f16a9d4c) into factory-v3 clean. Gates GREEN: 3754 tests 0 fail (671s). Typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: bugreport2 i6.
