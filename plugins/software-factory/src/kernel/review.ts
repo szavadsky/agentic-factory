@@ -1,3 +1,4 @@
+import { DEFAULT_CHANGE_REQUESTS } from "./change-request-default.js";
 import { launchKindOf } from "./metrics.js";
 import { revisionStart } from "./revision-start.js";
 import type {
@@ -7,9 +8,6 @@ import type {
   StepLaunches,
   StepRecord,
 } from "./types.js";
-
-/** Reviewer default: the first two reviews may request changes; the third is the last call. */
-export const DEFAULT_CHANGE_REQUESTS = 2;
 
 /**
  * A step that accepts or sends back the work: a review or QA. Each owns its

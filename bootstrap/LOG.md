@@ -1422,3 +1422,9 @@ Landing: factory/debloat (8b7d487f) into factory-v3 clean. Gates GREEN: 3778 tes
 ## 2026-12-05 — debloat fresh i5 landing vs owner PR #12: merged, GREEN
 
 Owner PR #12 (prompt debloat -11.6%, ~250 prompt pins removed) landed on main mid-landing (fd4e296d). 14 test files conflicted vs debloat i5's runDispatchScenario conversions. Resolution (subagent AlertTarantula): kept helper structure, applied every PR12 pin removal/replacement (fakeTurnIdentity, bare values, counters; one prime-capture adaptation for taskWorktreePath). Touched files 68/0, typecheck clean. Merged tree GREEN: 3766 tests 0 fail (705s), lint clean. Merge commit 1274bf33. Bootstrap route to main, promote, relaunch i6 (first sonnet-3x).
+
+## 2026-12-05 — debloat fresh i6: exit 3 (iteration-limit), landed 1, 0 pending / 0 parks — GREEN
+
+Run: pin 5a85b8b5ce64, self-parallel.yaml (sonnet-3x). 58m. 1 merge: kernel-cycle-break (import cycle review->metrics->...->derive-task-facts broken at init-time constants read; import-order regression test). 0/0/0. Legs (12 agent turns): go-deepseek 6, sonnet 3, opus 2, go-muse 1.
+
+Landing: factory/debloat (b618a906) into factory-v3 clean. Gates GREEN: 3767 tests 0 fail (689s). Typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: debloat fresh i7.
