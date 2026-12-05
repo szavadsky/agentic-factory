@@ -12,7 +12,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
  * A tiny package that carries the real runner and wrapper: suite `fast` owns
  * test/a.test.ts, which imports src/dep.ts, which imports src/deep.ts;
  * suite `other` owns test/b.test.ts.
- * src/unrelated.ts is imported by neither suite and is in no closure; prompts/shared.md is a runtime-read shared input of every suite.
+ * src/unrelated.ts is imported by neither suite; prompts/shared.md is a runtime-read shared input of every suite.
  */
 function miniPackage(): string {
   const pkg = makeTmp("run-tests-cached-");
@@ -182,77 +182,48 @@ describe("run-tests-cached", () => {
     );
   });
 
-  it("re-runs only the suite whose import closure changed", () => {
+  it("re-runs every suite when any src or test file changes, including unrelated files", () => {
     const cache = makeTmp("turbo-cache-");
     const pkg = miniPackage();
     const junit = path.join(makeTmp("junit-"), "junit.xml");
     expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
     expect(cached(pkg, "other", cache, junit).output).toMatch(MISS);
+    expect(cached(pkg, "fast", cache, junit).output).toMatch(HIT);
+    expect(cached(pkg, "other", cache, junit).output).toMatch(HIT);
 
-    // A source neither suite imports is in no closure.
+    // An unrelated source file still invalidates every suite under conservative inputs.
     fs.appendFileSync(path.join(pkg, "src/unrelated.ts"), "// a comment\n");
-    expect(cached(pkg, "fast", cache, junit).output).toMatch(HIT);
-    expect(cached(pkg, "other", cache, junit).output).toMatch(HIT);
-
-    // A source one suite imports, one hop past the suite file, re-runs only that suite.
-    fs.appendFileSync(path.join(pkg, "src/deep.ts"), "// a comment\n");
     expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
-    expect(cached(pkg, "other", cache, junit).output).toMatch(HIT);
-
-    // A source the suite file imports directly re-runs only that suite.
-    fs.appendFileSync(path.join(pkg, "src/dep.ts"), "// a comment\n");
-    expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
-    expect(cached(pkg, "other", cache, junit).output).toMatch(HIT);
-
-    // The other suite's test file is not this suite's input.
-    fs.appendFileSync(path.join(pkg, "test/b.test.ts"), "// a comment\n");
-    expect(cached(pkg, "fast", cache, junit).output).toMatch(HIT);
     expect(cached(pkg, "other", cache, junit).output).toMatch(MISS);
 
-    // The suite's own test file is its closure's root.
-    fs.appendFileSync(path.join(pkg, "test/a.test.ts"), "// a comment\n");
+    // Another suite's test file also invalidates every suite.
+    fs.appendFileSync(path.join(pkg, "test/b.test.ts"), "// a comment\n");
+    expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
+    expect(cached(pkg, "other", cache, junit).output).toMatch(MISS);
+
+    // An imported source file invalidates the suite.
+    fs.appendFileSync(path.join(pkg, "src/dep.ts"), "// a comment\n");
     expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
   }, 120_000);
 
-  it("keys the test command's closure and ignores an unimported script", () => {
+  it("misses every suite when any script changes", () => {
     const cache = makeTmp("turbo-cache-");
     const pkg = miniPackage();
     const junit = path.join(makeTmp("junit-"), "junit.xml");
     expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
     expect(cached(pkg, "other", cache, junit).output).toMatch(MISS);
 
-    // A script outside the test command's closure re-runs nothing.
+    // A script not imported by the test runner still misses every suite.
     fs.appendFileSync(path.join(pkg, "scripts/promote.ts"), "// a comment\n");
-    expect(cached(pkg, "fast", cache, junit).output).toMatch(HIT);
-    expect(cached(pkg, "other", cache, junit).output).toMatch(HIT);
+    expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
+    expect(cached(pkg, "other", cache, junit).output).toMatch(MISS);
 
-    // The test command shapes every run and is every suite's closure root.
     fs.appendFileSync(path.join(pkg, "scripts/run-tests.ts"), "// a comment\n");
     expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
     expect(cached(pkg, "other", cache, junit).output).toMatch(MISS);
   }, 120_000);
 
-  it("misses the memo and the cache when the closure walker changes", () => {
-    const cache = makeTmp("turbo-cache-");
-    const pkg = miniPackage();
-    const junit = path.join(makeTmp("junit-"), "junit.xml");
-    const closure = path.join(pkg, ".cache/suite/fast.closure.json");
-    expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
-    expect(cached(pkg, "fast", cache, junit).output).toMatch(HIT);
-    const before = JSON.parse(fs.readFileSync(closure, "utf8"));
-    // A comment-only walker edit changes no closure edge, yet must miss both the memo and the cache.
-    fs.appendFileSync(
-      path.join(pkg, "scripts/suite-closure.ts"),
-      "// walker comment\n",
-    );
-    expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
-    const after = JSON.parse(fs.readFileSync(closure, "utf8"));
-    expect(after.walker).not.toBe(before.walker);
-    expect(after.files).toEqual(before.files);
-    expect(cached(pkg, "fast", cache, junit).output).toMatch(HIT);
-  }, 120_000);
-
-  it("tracks an imported test helper and ignores an unimported one", () => {
+  it("misses on a helper-only edit with no src change for both unimported and imported helpers", () => {
     const cache = makeTmp("turbo-cache-");
     const pkg = miniPackage();
     const junit = path.join(makeTmp("junit-"), "junit.xml");
@@ -263,11 +234,11 @@ describe("run-tests-cached", () => {
     expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
     expect(cached(pkg, "fast", cache, junit).output).toMatch(HIT);
 
-    // An unimported helper is in no closure.
+    // An unimported helper edit with no src change still misses.
     fs.appendFileSync(path.join(pkg, "test/helper.ts"), "// a comment\n");
-    expect(cached(pkg, "fast", cache, junit).output).toMatch(HIT);
+    expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
 
-    // An imported helper rejoins the suite's closure.
+    // An imported helper edit with no src change also misses.
     fs.writeFileSync(
       path.join(pkg, "test/a.test.ts"),
       `import { expect, it } from "bun:test";\nimport { value } from "../src/dep.js";\nimport { helper } from "./helper.js";\nit("a", () => {\n  expect(value).toBe(1);\n  expect(helper).toBe(1);\n});\n`,

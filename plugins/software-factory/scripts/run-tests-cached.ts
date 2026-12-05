@@ -2,12 +2,12 @@
 /**
  * `bun scripts/run-tests-cached.ts --suite <name>`: the uncached runner,
  * `scripts/run-tests.ts --suite <name>`, behind Turborepo. The task's inputs
- * are the suite's cache key — its import closure (suite files plus everything
- * they and the test command import, via scripts/suite-closure.ts), `bin/**` and the shared config below — so an unchanged suite replays
- * the stored result on any worktree; turbo never caches a failed run. The
- * JUnit report and the runner's conditions sidecar are turbo outputs, restored
- * on a hit; this wrapper copies both to their declared paths on hit and miss,
- * and fails a report that covers fewer files than the suite manifest.
+ * are the suite's explicit roots plus conservative package inputs (`src/`,
+ * `scripts/`, `bin/`, `test/`, and the shared config/assets below) — so an unchanged package replays the stored result on any worktree; turbo never
+ * caches a failed run. The JUnit report and the runner's conditions sidecar are
+ * turbo outputs, restored on a hit; this wrapper copies both to their declared
+ * paths on hit and miss, and fails a report that covers fewer files than the
+ * suite manifest.
  *
  * Cache dir: TURBO_CACHE_DIR, default ~/.cache/factory/turbo.
  */
@@ -28,7 +28,6 @@ import {
   omitSkipped,
   suiteProblems,
 } from "./test-suites.js";
-import { cachedSuiteClosure } from "./suite-closure.js";
 import { cacheDir, purgeStaleEntries } from "./turbo-cache.js";
 
 const packageDir = path.resolve(import.meta.dir, "..");
@@ -41,11 +40,8 @@ const SHARED_INPUTS = [
   "bunfig.toml",
   "tsconfig.json",
   "README.md",
-  // The closure walker shapes every suite's input list; a walker edit must miss every suite.
-  "scripts/suite-closure.ts",
-  // Non-code assets under test/ (fixtures, snapshots) are read at runtime, never imported; imported *.ts helpers rejoin below via the suite's import closure.
+  // Non-code assets under test/ (fixtures, snapshots) are read at runtime.
   "test/**",
-  "!test/**/*.ts",
   // Read at runtime by src (templates, schemas, config), never imported.
   "prompts/**",
   "schemas/**",
@@ -113,18 +109,13 @@ const expectedFiles = omitSkipped(
   packageDir,
 ).length;
 
-const closurePath = path.join(
-  packageDir,
-  WORK_DIR,
-  `${suiteName}.closure.json`,
-);
 const inputs = [
   ...SHARED_INPUTS,
-  ...cachedSuiteClosure(packageDir, closurePath, [
-    ...suite.files,
-    "scripts/run-tests.ts",
-  ]),
+  ...suite.files,
+  "src/**",
+  "scripts/**",
   "bin/**",
+  "test/**/*.ts",
   ...NEVER_INPUTS,
 ];
 
