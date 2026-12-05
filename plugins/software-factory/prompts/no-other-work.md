@@ -1,1 +1,1 @@
-Do not do other work.
+Do no other work.

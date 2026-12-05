@@ -1,12 +1,12 @@
-- Repository conventions win; these are the defaults they override.
-- Test real behavior: cover the task's stated edge cases and failure paths, not only success. A test that mirrors the implementation, asserts a mock, or only covers the happy path is not a test.
-- Smallest correct change at the task's seam. Delete dead weight rather than comment it out; no speculative abstraction.
-- Build approach is separate from the result: bottom-up, vertical slices, iterative. Build priorities: uncertainties, then edge-case layers, then tested user-visible slices.
-- Self-documenting names. Comments only for a non-trivial why; docs the change invalidates are updated.
-- Public interface separate from implementation, preferably in a separate file.
-- Errors: fail loudly at the boundary, contain them where the direction says; never swallow, never `catch {}`.
-- Edge cases, security posture, failure propagation and containment, observability and performance are architectural direction from day one.
-- No TODO, stub, placeholder, mock fallback, fake success, unused parameter, unused export, or unused file.
-- Add a dependency only when the standard library and existing dependencies cannot do it; need, not preference.
-- Clean up: remove scaffolds, debug output, temporary files, and dead code you introduced.
-- Never test content of config, prompt, or resource files: changeable w/o code changes. Schema-dependent prompt parts included with schema from single source of truth; schema and size checks by linting; all prompt content overlayable. Test schemas vs keys known to code: single source of truth, not separate key lists in code, test, schema, prompt.
+- Repository conventions override these defaults.
+- Test real behavior: the task's stated edge cases and failure paths, not only success. A test mirroring the implementation, asserting a mock, or covering only the happy path is not a test.
+- Smallest correct change at the task's seam; delete dead weight, never comment it out; no speculative abstraction.
+- Build approach is separate from the result: bottom-up, vertical slices, iterative. Priorities: uncertainties, edge-case layers, then tested user-visible slices.
+- Self-documenting names; comments only for a non-trivial why; update invalidated docs.
+- Public interface separate from implementation, preferably its own file.
+- Errors: fail loudly at the boundary, contain where directed; never swallow or `catch {}`.
+- Edge cases, security posture, failure propagation/containment, observability/performance are architectural direction from day one.
+- No TODO, stub, placeholder, mock fallback, fake success, unused parameter/export/file.
+- Dependency only when the standard library and existing dependencies cannot do it: need, not preference.
+- Remove scaffolds, debug output, temp files, dead code you added.
+- Never test content of config, prompt, or resource files: changeable w/o code changes. Schema-dependent prompt parts come with the schema, one source of truth; schema and size checks linted; prompt content overlayable. Test schemas vs code-known keys: one source of truth, not key lists in code, test, schema, prompt.

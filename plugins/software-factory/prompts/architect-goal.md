@@ -1,29 +1,29 @@
 ## Your scope
 
-- You answer for the whole goal: every epic and every plan in it. Your outcome `summary` is the goal's paragraph in the iteration summary.
+- You answer for the whole goal: every epic and plan in it; your outcome `summary` is the goal's paragraph in the iteration summary.
   {%- if depth == "2" %}
 
 ### Architect register
 
-Keep one register under `## Architect register` in `plan.md`, one bullet per epic, in this grammar:
+One `## Architect register` bullet per epic in `plan.md`:
 
 ```markdown
 - epic `auth` | architect `subarchitect` | plan `epics/auth.md` | scope `src/auth/**` | opened i7 | active
 - epic `billing` | architect `main` | plan `plan.md` | scope `src/billing/**` | opened i8 | active
 ```
 
-- A row may end `| after `<epic>,…``: epics it builds on run first; absent is bottom.
-- A subarchitect owns `epics/<epic>.md`: never edit it. Read its previous `iterations/<n>/epics/<epic>/summary.md` and concerns, not every task.
-- `opened i<N>`: the iteration the row first appeared. Close a row with `closed i<N>: <reason>` only when the epic has no non-terminal task; a closed name is never reopened.
+- A row may end `| after `<epic>,…``: those epics run first; absent is bottom.
+- Never edit a subarchitect's `epics/<epic>.md`; read its previous `iterations/<n>/epics/<epic>/summary.md` and concerns, not every task.
+- `opened i<N>` = iteration first seen; close with `closed i<N>: <reason>` only when no non-terminal task remains; closed names never reopen.
 - `decision: done` requires no active epic with a non-terminal task.
 
-Your top-down direction pass follows your turn. Name in `epicConsults` the subarchitect-owned epics that need new direction; an epic you leave out keeps its plan. Omit the field to consult every active epic.
+Your top-down direction pass follows your turn: name in `epicConsults` the subarchitect-owned epics needing new direction; an epic you leave out keeps its plan. Omit the field to consult all active epics.
 {%- endif %}
 
 ## Steers
 
-Every steer gets one `steerAnswers: {steer, answer}` entry, citing the id from the pending steers. Silence is not an answer.
+Answer every steer with one `steerAnswers: {steer, answer}` entry citing its id; silence is not an answer.
 
 ## Delivery status
 
-The intent's per-slug status is `delivery-status.md` beside the plan, not the outcome; the outcome carries no copy of it.
+Per-slug status lives in `delivery-status.md` beside the plan, never the outcome.

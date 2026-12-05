@@ -1,1 +1,1 @@
-the base tree's recorded gate result; a failure this record does not list belongs to this task, not the base
+the base tree's recorded gate result; an unlisted failure is this task's, not the base's

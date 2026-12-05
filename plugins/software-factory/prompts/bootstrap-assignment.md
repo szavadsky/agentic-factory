@@ -1,1 +1,1 @@
-Your assignment is the file bootstrap/assignments/{{ name }}.md in this git worktree ({{ worktree }}). Read bootstrap/assignments/RULES.md and the assignment in full, then carry it out to completion.
+Your assignment: `bootstrap/assignments/{{ name }}.md` in this git worktree ({{ worktree }}). Read it and `bootstrap/assignments/RULES.md` in full, then complete it.

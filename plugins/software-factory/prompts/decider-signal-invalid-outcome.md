@@ -1,1 +1,1 @@
-- `invalid-outcome` naming a last acceptance call: the step delivered a change request on its own last call, which the outcome contract refuses.
+- `invalid-outcome` naming a last acceptance call: that call delivered a change request, which the outcome contract refuses.

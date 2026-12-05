@@ -1,27 +1,14 @@
 # Saga live proof
 
-The depth-2 hierarchy is proven on the fake harness by the test suite. The
-intent's `[[SagaDepthAndLiveProof]]` asks for more: one live multi-epic goal
-that plans one epic per software layer and runs a subarchitect for each. This
-page is that launch.
+The intent's `[[SagaDepthAndLiveProof]]` asks for one live multi-epic goal: one epic per software layer, a subarchitect for each.
 
-Pass condition: one live launch in which the top architect registers at least
-two epics `architect subarchitect`, every such epic has its own `subarchitect`
-record and `iterations/<n>/epics/<epic>/summary.md`, and the goal reaches
-`done` or parks with a cause that is not the hierarchy. A register that keeps
-an epic on `architect main` is not depth-2 evidence; a depth-1 launch shows no
-`subarchitect` record at all.
+Pass: one live launch where the top architect registers at least two epics `architect subarchitect`, each with its own `subarchitect` record and `iterations/<n>/epics/<epic>/summary.md`, and the goal reaches `done` or parks with a cause that is not the hierarchy. `architect main` epics are not depth-2 evidence; a depth-1 launch shows no `subarchitect` record.
 
-Paths below: `$PIN` is the current pin, `$PLUGIN` this plugin's directory
-(`$V3/plugins/self-improve`, or the installed copy this page came from),
-`$FACTORY` the software-factory package checkout, `$REPO` the scratch proof
-repository, and `$RUN` your live run layer — the campaign run config, outside
-the proof repo. A pin carries only the software-factory package, so copy the
-fixture from the plugin checkout, never from `$PIN`.
+Paths: `$PIN` current pin; `$PLUGIN` this plugin's directory (`$V3/plugins/self-improve` or the installed copy); `$FACTORY` the software-factory checkout; `$REPO` the scratch proof repo; `$RUN` your live run layer (campaign run config, outside the proof repo). A pin carries only the software-factory package: copy the fixture from the plugin checkout, never from `$PIN`.
 
 ## 1. The fixture
 
-`fixtures/saga/` is the goal and the two config layers the proof repo needs:
+`fixtures/saga/` holds the goal and both config layers:
 
 | File | Role |
 |---|---|
@@ -29,35 +16,21 @@ fixture from the plugin checkout, never from `$PIN`.
 | `process.yaml` | the process overlay that sets `hierarchy.depth: 2` |
 | `repo.yaml` | the proof repo's layer: one green gate, no setup |
 
-The process layer is repo-wide: while this overlay is installed, every goal on
-that repository plans with the architect register. Run the proof on a scratch
-repository unless you intend that, and restore the previous overlay when the
-proof ends. A campaign repository keeps its own overlay and merges the
-`hierarchy` block into it for the proof.
+The process layer is repo-wide: every goal there plans with the architect register while installed. Use a scratch repository unless you intend that, and restore the previous overlay after. A campaign repository merges the `hierarchy` block into its own overlay.
 
 ## 2. Smoke it on the fake harness
 
-Before spending live models, run the fixture's own test:
+Run the fixture test before live models:
 
 ```bash saga-live-proof-smoke
 cd "$FACTORY" && bun test test/cli/self-improve-saga.test.ts
 ```
 
-The test prepares the same scratch repo, validates both configs against a
-stand-in run layer, dry-runs the prompts, and launches the fixture intent on
-the fake harness until a `subarchitect` record exists for every layer. It also
-runs step 5's `records` and `status` commands.
+The test prepares the scratch repo, validates both configs against a stand-in run layer, dry-runs the prompts, and runs the fixture intent on the fake harness until every layer has a `subarchitect` record; it also runs step 5's `records` and `status`.
 
 ## 3. Prepare the proof repo
 
-Start from a pinned build (`$PIN`), your live run layer (`$RUN`), and a scratch
-repository on `main`. Point `$RUN` at the run layer you launch campaigns with,
-e.g. `export RUN="$V3/.factory/run.yaml"`. The run layer stays outside the
-repo's history; every command below passes it explicitly, so the proof repo
-needs no `.factory/run.yaml`. Bind the usual aliases, with `architect` on a live
-harness; depth 2 needs no extra alias — a subarchitect turn runs on the
-architect alias. If you merge the depth-2 block into a campaign overlay that
-names `assess`, that alias must resolve too.
+Start from `$PIN`, `$RUN` (e.g. `export RUN="$V3/.factory/run.yaml"`), and a scratch repository on `main`. The run layer stays outside the repo's history; every command passes it explicitly, so the proof repo needs no `.factory/run.yaml`. Bind the usual aliases with `architect` on a live harness; depth 2 needs no extra alias (a subarchitect turn runs on the architect alias). A campaign overlay merged with the depth-2 block and naming `assess` must resolve that alias too.
 
 ```bash saga-live-proof-repo
 test -s "$RUN" || { echo "set RUN to your live run layer" >&2; exit 1; }
@@ -70,7 +43,7 @@ git -C "$REPO" add README.md .factory
 git -C "$REPO" commit -m "saga live proof: repo and process layers"
 ```
 
-Then init the goal and validate the layers against the run layer:
+Then init the goal and validate against the run layer:
 
 ```bash saga-live-proof-goal
 bun run "$PIN/bin/factory.ts" init --repo "$REPO" --goal bookmarks \
@@ -83,29 +56,18 @@ bun run "$PIN/bin/factory.ts" prompts --dry-run --repo "$REPO" \
   --run-config "$RUN" --out "$REPO/.factory/rendered"
 ```
 
-All four commands must be clean before the launch: a missing alias or a prompt
-that does not resolve is a config error, not a runtime surprise. The dry run's
-`architect.md` carries `## Architect register` only when the merged process
-layer has `hierarchy.depth: 2`, and `subarchitect.md` renders from the package
-prompts, so an overlay that does not replace it needs no prompt file of its
-own.
+All four must be clean before the launch: a missing alias or unresolved prompt is a config error, not a runtime surprise. The dry run's `architect.md` carries `## Architect register` only when the merged process layer has `hierarchy.depth: 2`; `subarchitect.md` renders from the package prompts, so an overlay that does not replace it needs no prompt file.
 
 ## 4. Launch one bounded iteration
 
-Launch in the background, with no deadline, and read the tail; never poll.
-Start with one iteration: the first iteration registers the epics and runs
-their written direction consults, so depth 2 is visible before the goal
-spends a second iteration.
+Launch in the background, no deadline; read the tail; never poll. Start with one iteration: it registers the epics and runs their written direction consults, making depth 2 visible before a second iteration.
 
 ```bash saga-live-proof-launch
 bun run "$PIN/bin/factory.ts" run --repo "$REPO" --goal bookmarks \
   --run-config "$RUN" --iterations 1
 ```
 
-Exit `3` is the normal bounded stop; relaunch the same command to continue.
-Exit `0` means the goal decided `done` — still check the proof below. Triage
-parks like a campaign iteration: a park whose cause is not the task's own work
-is an incident.
+Exit `3`: normal bounded stop, relaunch the same command. Exit `0`: goal decided `done` — still check the proof. Triage parks like a campaign iteration: a park not caused by the task's own work is an incident.
 
 ## 5. Prove depth 2
 
@@ -116,31 +78,14 @@ bun run "$PIN/bin/factory.ts" status --repo "$REPO" --goal bookmarks \
   --run-config "$RUN"
 ```
 
-Both readers need the run layer because it names the records root the launch
-wrote under.
+Both readers need the run layer: it names the launch's records root.
 
-- One `subarchitect` record per `architect subarchitect` register row, with
-  `architect: <epic>`. Its outcome carries that epic's boundary brief.
-- `plan.md` carries the `## Architect register`, one row per epic, with
-  `plan: epics/<epic>.md` and `scope` for the layer. The top architect owns
-  the goal-level plan; the subarchitect edits only `epics/<epic>.md`.
-- `iterations/<n>/epics/<epic>/summary.md` holds each epic architect's
-  paragraph and `iterations/<n>/epics/<epic>/context-pack.md` its pack.
+- One `subarchitect` record per `architect subarchitect` register row, with `architect: <epic>`; its outcome carries that epic's boundary brief.
+- `plan.md` carries the `## Architect register`, one row per epic with `plan: epics/<epic>.md` and `scope` for the layer. The top architect owns the goal-level plan; the subarchitect edits only `epics/<epic>.md`.
+- `iterations/<n>/epics/<epic>/summary.md` holds each epic architect's paragraph; `iterations/<n>/epics/<epic>/context-pack.md` its pack.
 
-Read `plan.md` first. No `## Architect register` means the merged process
-layer is not depth 2: check the dry run's rendered `architect.md` and the
-overlay's `hierarchy.depth`, then relaunch. A row with `architect main` is an
-epic the top architect kept; it needs no subarchitect record and is not
-depth-2 evidence — for the proof, every epic must be `architect subarchitect`.
-A subarchitect-owned row without a `subarchitect` record did not get its
-direction pass: read the launch's records and stop reason for the cause. A
-record whose epic has no `epics/<epic>.md` or summary names its own failure
-cause in the record.
+Read `plan.md` first. No `## Architect register` means the merged process layer is not depth 2: check the dry run's `architect.md` and the overlay's `hierarchy.depth`, then relaunch. An `architect main` row is an epic the top architect kept: no subarchitect record, no depth-2 evidence — every epic must be `architect subarchitect`. A subarchitect-owned row without a record did not get its direction pass: read the launch's records and stop reason. A record whose epic has no `epics/<epic>.md` or summary names its own failure cause.
 
 ## 6. Land the proof
 
-Land it like a campaign iteration: merge the goal branch, run the gates from a
-clean checkout, then report to the owner with the record ids that carry the
-subarchitect turns. Keep the scratch repository or delete it; on a campaign
-repository remove the `hierarchy` block and re-run step 3's two validations
-with `$RUN`.
+Land it like a campaign iteration: merge the goal branch, run the gates from a clean checkout, then report the record ids carrying the subarchitect turns to the owner. Keep or delete the scratch repository; on a campaign repository remove the `hierarchy` block and re-run step 3's two validations with `$RUN`.
