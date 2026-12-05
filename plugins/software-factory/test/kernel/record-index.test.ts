@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
-import yaml from "yaml";
 import { writeYamlAtomic } from "../../src/core/records/io.js";
 import { derive } from "../../src/kernel/derive.js";
 import {
@@ -74,7 +73,11 @@ function fixture(seq: number): Fixture {
   };
 }
 
-/** Writes the fixture directories with the three files a record may carry. */
+/**
+ * Writes the fixture directories with the three files a record may carry.
+ * JSON is valid YAML and far cheaper to emit than `yaml.stringify` for 15,000
+ * files; the store still parses them with the YAML reader.
+ */
 function seed(recordsDir: string): StepRecord[] {
   fs.mkdirSync(recordsDir, { recursive: true });
   const records: StepRecord[] = [];
@@ -84,19 +87,19 @@ function seed(recordsDir: string): StepRecord[] {
     fs.mkdirSync(dir);
     fs.writeFileSync(
       path.join(dir, "started.yaml"),
-      yaml.stringify(entry.started),
+      JSON.stringify(entry.started),
       "utf8",
     );
     if (entry.end.outcome) {
       fs.writeFileSync(
         path.join(dir, "outcome.yaml"),
-        yaml.stringify(entry.end.outcome),
+        JSON.stringify(entry.end.outcome),
         "utf8",
       );
     }
     fs.writeFileSync(
       path.join(dir, "end.yaml"),
-      yaml.stringify(entry.end),
+      JSON.stringify(entry.end),
       "utf8",
     );
     records.push(entry.record);
