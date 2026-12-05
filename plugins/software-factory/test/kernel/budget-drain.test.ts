@@ -1,7 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { emptyUsage, fakeTurnIdentity, fakeTurnResult } from "../../src/harness/fake/index.js";
+import {
+  emptyUsage,
+  fakeTurnIdentity,
+  fakeTurnResult,
+} from "../../src/harness/fake/index.js";
 import { iterationMetrics } from "../../src/kernel/metrics.js";
 import { loadPriceTable } from "../../src/kernel/openrouter.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";

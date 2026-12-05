@@ -229,11 +229,7 @@ describe("standalone reviewer-less upscope", () => {
           prompt = req.prompt;
           // A trivial turn keeps the front session's cwd; the work goes to the
           // task's own worktree.
-          fs.writeFileSync(
-            path.join(worktree, "task.txt"),
-            "v1\n",
-            "utf8",
-          );
+          fs.writeFileSync(path.join(worktree, "task.txt"), "v1\n", "utf8");
           ctx.writeOutcome(
             outcome({
               summary: "needs an architect: two seams, not one",
