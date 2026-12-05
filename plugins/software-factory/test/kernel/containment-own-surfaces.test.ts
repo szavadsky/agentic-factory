@@ -3,14 +3,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
-import { runDispatch } from "../../src/kernel/dispatch.js";
 import { attemptStewardMerge } from "../../src/kernel/steward/merge.js";
 import {
   containmentSnapshot,
   containmentViolation,
   ensureTaskWorktree,
 } from "../../src/kernel/worktree.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { task } from "./helpers.js";
 import {
   makeRepoSetRuntime,
@@ -24,65 +22,61 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
 function registerDeliveryStatusRegression(): void {
   it("does not park or record an incident on a concurrent boundary write to delivery-status.md", async () => {
-    const { repo, goal, goalDir } = setupFlowRepo();
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      harness.script(
-        (req, ctx) => {
-          fs.writeFileSync(
-            path.join(goalDir, "delivery-status.md"),
-            "- Alpha — satisfied: done\n",
-            "utf8",
-          );
-          fs.mkdirSync(path.join(goalDir, "epics/alpha"), { recursive: true });
-          fs.writeFileSync(
-            path.join(goalDir, "epics/alpha/delivery-status.md"),
-            "- Alpha — satisfied: done\n",
-            "utf8",
-          );
-          fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
-          ctx.writeOutcome(
-            outcome({ summary: "implemented", changeSummary: "add task.txt" }),
-          );
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ slug: "task", step: "implement" }) },
-      );
-      harness.script(
-        (req, ctx) => {
-          ctx.writeOutcome(
-            outcome({
-              summary: "approved",
-              verdict: "approve",
-              changeSummary: "add task.txt",
-            }),
-          );
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ slug: "task", step: "review" }) },
-      );
-
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-      expect(result.reason).toBe("boundary");
-
-      const records = await runtime.store.listRecords();
-      const state = derive(
-        await runtime.store.listTasks(),
-        records,
-        runtime.configs.process.flows,
-      );
-      expect(state.tasks.task!.status).toBe("merged");
-      expect(records.filter((r) => r.step === "park")).toHaveLength(0);
-      expect(records.filter((r) => r.step === "containment")).toHaveLength(0);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    await runDispatchScenario({
+      tasks: [task("task", { scope: ["task.txt"] })],
+      script: (harness, { goalDir }) => {
+        harness.script(
+          (req, ctx) => {
+            fs.writeFileSync(
+              path.join(goalDir, "delivery-status.md"),
+              "- Alpha — satisfied: done\n",
+              "utf8",
+            );
+            fs.mkdirSync(path.join(goalDir, "epics/alpha"), {
+              recursive: true,
+            });
+            fs.writeFileSync(
+              path.join(goalDir, "epics/alpha/delivery-status.md"),
+              "- Alpha — satisfied: done\n",
+              "utf8",
+            );
+            fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
+            ctx.writeOutcome(
+              outcome({
+                summary: "implemented",
+                changeSummary: "add task.txt",
+              }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ slug: "task", step: "implement" }) },
+        );
+        harness.script(
+          (req, ctx) => {
+            ctx.writeOutcome(
+              outcome({
+                summary: "approved",
+                verdict: "approve",
+                changeSummary: "add task.txt",
+              }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ slug: "task", step: "review" }) },
+        );
+      },
+      assert: ({ dispatch, records, state }) => {
+        expect(dispatch.reason).toBe("boundary");
+        expect(state.tasks.task!.status).toBe("merged");
+        expect(records.filter((r) => r.step === "park")).toHaveLength(0);
+        expect(records.filter((r) => r.step === "containment")).toHaveLength(0);
+      },
+    });
   }, 60_000);
 
   it("does not park steward settle on a concurrent delivery-status.md write", async () => {

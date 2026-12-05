@@ -2,24 +2,18 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import {
-  FakeHarness,
   type FakeTurnHandler,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
-import { runDispatch } from "../../src/kernel/dispatch.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { task } from "./helpers.js";
 import {
-  cleanupFlowRepo,
   type FlowRepoOptions,
   filePerTaskHandler,
-  makeRuntime,
-  setupFlowRepo,
   twoPartyBarrier,
   whenTurn,
-  writeTask,
 } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
 async function runPair(opts: {
@@ -33,236 +27,50 @@ async function runPair(opts: {
   tierA?: string;
   tierB?: string;
 }): Promise<{ max: number; reason: string }> {
-  const { repo, goal } = setupFlowRepo({
-    ...(opts.semaphores ? { semaphores: opts.semaphores } : {}),
-    ...(opts.limits ? { limits: opts.limits } : {}),
-    ...(opts.harnessSemaphores
-      ? { harnessSemaphores: opts.harnessSemaphores }
-      : {}),
-    ...(opts.aliases ? { aliases: opts.aliases } : {}),
-  });
-  try {
-    const counter = { active: 0, max: 0 };
-    const barrier = opts.rendezvous ? twoPartyBarrier() : undefined;
-    const harness = new FakeHarness({ id: "fake" });
-    // Bound by step so either task's turn takes an implement or review
-    // handler no matter which calls first; the handler itself keys off the
-    // worktree it runs in. Concurrent pairs rendezvous instead of sleeping
-    // so the overlap assertion cannot miss under load; serialized pairs
-    // keep the sleep (a barrier would deadlock them).
-    for (let i = 0; i < 2; i += 1) {
-      harness.script(filePerTaskHandler(counter, 20, barrier), {
-        when: whenTurn({ step: "implement" }),
-      });
-      harness.script(filePerTaskHandler(counter, 20, barrier), {
-        when: whenTurn({ step: "review" }),
-      });
-    }
-    const runtime = await makeRuntime(repo, goal, { fake: harness });
-    await writeTask(
-      runtime,
+  const counter = { active: 0, max: 0 };
+  let reason = "";
+  await runDispatchScenario({
+    repo: {
+      ...(opts.semaphores ? { semaphores: opts.semaphores } : {}),
+      ...(opts.limits ? { limits: opts.limits } : {}),
+      ...(opts.harnessSemaphores
+        ? { harnessSemaphores: opts.harnessSemaphores }
+        : {}),
+      ...(opts.aliases ? { aliases: opts.aliases } : {}),
+    },
+    tasks: [
       task("alpha", {
         scope: opts.scopeA,
         ...(opts.tierA ? { tier: opts.tierA } : {}),
       }),
-    );
-    await writeTask(
-      runtime,
       task("beta", {
         scope: opts.scopeB,
         ...(opts.tierB ? { tier: opts.tierB } : {}),
       }),
-    );
-    const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-    const state = derive(
-      await runtime.store.listTasks(),
-      await runtime.store.listRecords(),
-      runtime.configs.process.flows,
-    );
-    expect(state.tasks.alpha!.status).toBe("merged");
-    expect(state.tasks.beta!.status).toBe("merged");
-    return { max: counter.max, reason: result.reason };
-  } finally {
-    cleanupFlowRepo(repo);
-  }
-}
-
-async function doesNotChargeArchitectPMOrInfraPart1(
-  repo: ReturnType<typeof setupFlowRepo>["repo"],
-  goal: string,
-) {
-  const harness = new FakeHarness({ id: "fake" });
-  harness.script((req, ctx) => {
-    fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
-    ctx.writeOutcome(
-      outcome({ summary: "implemented", changeSummary: "add task.txt" }),
-    );
-    return fakeTurnResult(req);
-  });
-  harness.script((req, ctx) => {
-    ctx.writeOutcome(
-      outcome({
-        summary: "approved",
-        verdict: "approve",
-        changeSummary: "add task.txt",
-      }),
-    );
-    return fakeTurnResult(req);
-  });
-
-  const runtime = await makeRuntime(repo, goal, { fake: harness });
-  await writeTask(runtime, task("task", { scope: ["task-area"] }));
-  const model = { id: "fake" };
-  await runtime.store.appendRecord(
-    {
-      iteration: 1,
-      step: "architect",
-      round: 1,
-      actor: "agent",
-      alias: "architect",
-      model,
-    },
-    {
-      stop: { kind: "done" },
-      outcome: outcome({ summary: "go", decision: "continue" }),
-    },
-  );
-  await runtime.store.appendRecord(
-    {
-      iteration: 1,
-      step: "pm",
-      round: 1,
-      actor: "agent",
-      alias: "pm",
-      model,
-    },
-    { stop: { kind: "done" }, outcome: outcome({ summary: "filed" }) },
-  );
-
-  return { runtime, model };
-}
-
-async function doesNotChargeArchitectPMOrInfraPart2(
-  scope: Awaited<ReturnType<typeof doesNotChargeArchitectPMOrInfraPart1>>,
-) {
-  const { runtime, model } = scope;
-  await runtime.store.appendRecord(
-    {
-      iteration: 1,
-      slug: "task",
-      step: "implement",
-      round: 1,
-      actor: "agent",
-      alias: "implementer",
-      model,
-    },
-    { stop: { kind: "infra", cause: "rate" } },
-  );
-
-  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-  expect(result.reason).toBe("drained");
-  // Implement, QA and review are the task's turns; architect, PM and the
-  // infra record are not charged.
-  expect(result.turns).toBe(3);
-  const state = derive(
-    await runtime.store.listTasks(),
-    await runtime.store.listRecords(),
-    runtime.configs.process.flows,
-  );
-  expect(state.tasks.task!.status).toBe("merged");
-}
-
-async function runsDisjointAreasConcurrentlyEvenPart1(
-  repo: ReturnType<typeof setupFlowRepo>["repo"],
-  goal: string,
-) {
-  const counter = { active: 0, max: 0 };
-  const arrive = twoPartyBarrier();
-  const harness = new FakeHarness({ id: "fake" });
-  const handler: FakeTurnHandler = async (req, ctx) => {
-    counter.active += 1;
-    counter.max = Math.max(counter.max, counter.active);
-    try {
-      await arrive();
-      const slug = path.basename(req.cwd!);
-      if (req.prompt.startsWith("You review")) {
-        ctx.writeOutcome(
-          outcome({
-            summary: `${slug} approved`,
-            verdict: "approve",
-            changeSummary: "add shared.txt",
-          }),
-        );
-      } else {
-        fs.writeFileSync(path.join(req.cwd!, "shared.txt"), "shared\n", "utf8");
-        ctx.writeOutcome(
-          outcome({
-            summary: `${slug} implemented`,
-            changeSummary: "add shared.txt",
-          }),
-        );
+    ],
+    script: (harness) => {
+      const barrier = opts.rendezvous ? twoPartyBarrier() : undefined;
+      // Bound by step so either task's turn takes an implement or review
+      // handler no matter which calls first; the handler itself keys off the
+      // worktree it runs in. Concurrent pairs rendezvous instead of sleeping
+      // so the overlap assertion cannot miss under load; serialized pairs
+      // keep the sleep (a barrier would deadlock them).
+      for (let i = 0; i < 2; i += 1) {
+        harness.script(filePerTaskHandler(counter, 20, barrier), {
+          when: whenTurn({ step: "implement" }),
+        });
+        harness.script(filePerTaskHandler(counter, 20, barrier), {
+          when: whenTurn({ step: "review" }),
+        });
       }
-      return fakeTurnResult(req);
-    } finally {
-      counter.active -= 1;
-    }
-  };
-  // Bound by step so either task's turn takes the matching handler no
-  // matter which calls first; the rendezvous (not a sleep) is what the
-  // max-concurrency assertion measures.
-  for (let i = 0; i < 2; i += 1) {
-    harness.script(handler, { when: whenTurn({ step: "implement" }) });
-    harness.script(handler, { when: whenTurn({ step: "review" }) });
-  }
-  const runtime = await makeRuntime(repo, goal, { fake: harness });
-
-  return { counter, harness, runtime };
-}
-
-async function runsDisjointAreasConcurrentlyEvenPart2(
-  scope: Awaited<ReturnType<typeof runsDisjointAreasConcurrentlyEvenPart1>>,
-) {
-  const { harness, runtime, counter } = scope;
-  harness.script(
-    async (req, ctx) => {
-      const tasks = await runtime.store.listTasks();
-      const state = derive(
-        tasks,
-        await runtime.store.listRecords(),
-        runtime.configs.process.flows,
-      );
-      const slugs = Object.keys(state.tasks)
-        .filter((slug) => state.tasks[slug]!.status === "parked")
-        .sort();
-      ctx.writeOutcome(
-        outcome({
-          summary: "left the park for the architect",
-          stallRoutes: slugs.map((slug) => ({
-            slug,
-            action: "leave",
-            reason: "merge queue parked it",
-          })),
-        }),
-      );
-      return fakeTurnResult(req);
     },
-    { when: whenTurn({ step: "pm" }) },
-  );
-  await writeTask(runtime, task("alpha", { scope: ["alpha-area"] }));
-  await writeTask(runtime, task("beta", { scope: ["beta-area"] }));
-  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-  expect(result.reason).toBe("boundary");
-  expect(counter.max).toBe(2);
-  // Admission gates on limits, not files: both implement turns ran even
-  // though both diffs touch shared.txt. The second merge parks as a
-  // no-progress empty diff; that is the merge queue's verdict, not dispatch.
-  const records = await runtime.store.listRecords();
-  expect(
-    records.some((r) => r.slug === "alpha" && r.step === "implement"),
-  ).toBe(true);
-  expect(records.some((r) => r.slug === "beta" && r.step === "implement")).toBe(
-    true,
-  );
+    assert: ({ dispatch, state }) => {
+      expect(state.tasks.alpha!.status).toBe("merged");
+      expect(state.tasks.beta!.status).toBe("merged");
+      reason = dispatch.reason;
+    },
+  });
+  return { max: counter.max, reason };
 }
 
 function registerDispatchAdmissionPart1(): void {
@@ -291,16 +99,98 @@ function registerDispatchAdmissionPart1(): void {
   }, 60_000);
 
   it("runs disjoint areas concurrently even when their diffs touch the same file", async () => {
-    const { repo, goal } = setupFlowRepo({
-      semaphores: [{ name: "overall", max: 2 }],
-      limits: { overallSemaphore: "overall" },
+    const counter = { active: 0, max: 0 };
+    await runDispatchScenario({
+      repo: {
+        semaphores: [{ name: "overall", max: 2 }],
+        limits: { overallSemaphore: "overall" },
+      },
+      tasks: [
+        task("alpha", { scope: ["alpha-area"] }),
+        task("beta", { scope: ["beta-area"] }),
+      ],
+      script: (harness) => {
+        const arrive = twoPartyBarrier();
+        const handler: FakeTurnHandler = async (req, ctx) => {
+          counter.active += 1;
+          counter.max = Math.max(counter.max, counter.active);
+          try {
+            await arrive();
+            const slug = path.basename(req.cwd!);
+            if (req.prompt.startsWith("You review")) {
+              ctx.writeOutcome(
+                outcome({
+                  summary: `${slug} approved`,
+                  verdict: "approve",
+                  changeSummary: "add shared.txt",
+                }),
+              );
+            } else {
+              fs.writeFileSync(
+                path.join(req.cwd!, "shared.txt"),
+                "shared\n",
+                "utf8",
+              );
+              ctx.writeOutcome(
+                outcome({
+                  summary: `${slug} implemented`,
+                  changeSummary: "add shared.txt",
+                }),
+              );
+            }
+            return fakeTurnResult(req);
+          } finally {
+            counter.active -= 1;
+          }
+        };
+        // Bound by step so either task's turn takes the matching handler no
+        // matter which calls first; the rendezvous (not a sleep) is what the
+        // max-concurrency assertion measures.
+        for (let i = 0; i < 2; i += 1) {
+          harness.script(handler, { when: whenTurn({ step: "implement" }) });
+          harness.script(handler, { when: whenTurn({ step: "review" }) });
+        }
+      },
+      prime: (runtime, { harness }) => {
+        harness.script(
+          async (req, ctx) => {
+            const state = derive(
+              await runtime.store.listTasks(),
+              await runtime.store.listRecords(),
+              runtime.configs.process.flows,
+            );
+            const slugs = Object.keys(state.tasks)
+              .filter((slug) => state.tasks[slug]!.status === "parked")
+              .sort();
+            ctx.writeOutcome(
+              outcome({
+                summary: "left the park for the architect",
+                stallRoutes: slugs.map((slug) => ({
+                  slug,
+                  action: "leave",
+                  reason: "merge queue parked it",
+                })),
+              }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: "pm" }) },
+        );
+      },
+      assert: ({ dispatch, records }) => {
+        expect(dispatch.reason).toBe("boundary");
+        expect(counter.max).toBe(2);
+        // Admission gates on limits, not files: both implement turns ran even
+        // though both diffs touch shared.txt. The second merge parks as a
+        // no-progress empty diff; that is the merge queue's verdict, not dispatch.
+        expect(
+          records.some((r) => r.slug === "alpha" && r.step === "implement"),
+        ).toBe(true);
+        expect(
+          records.some((r) => r.slug === "beta" && r.step === "implement"),
+        ).toBe(true);
+      },
     });
-    try {
-      const scope1 = await runsDisjointAreasConcurrentlyEvenPart1(repo, goal);
-      await runsDisjointAreasConcurrentlyEvenPart2(scope1);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
   }, 60_000);
 }
 
@@ -408,13 +298,76 @@ function registerDispatchAdmissionPart4(): void {
   }, 60_000);
 
   it("does not charge architect, PM or infra records to the iteration turn limit", async () => {
-    const { repo, goal } = setupFlowRepo({ limits: { turns: 1 } });
-    try {
-      const scope1 = await doesNotChargeArchitectPMOrInfraPart1(repo, goal);
-      await doesNotChargeArchitectPMOrInfraPart2(scope1);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    const model = { id: "fake" };
+    await runDispatchScenario({
+      repo: { limits: { turns: 1 } },
+      tasks: [task("task", { scope: ["task-area"] })],
+      script: (harness) => {
+        harness.script((req, ctx) => {
+          fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
+          ctx.writeOutcome(
+            outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+          );
+          return fakeTurnResult(req);
+        });
+        harness.script((req, ctx) => {
+          ctx.writeOutcome(
+            outcome({
+              summary: "approved",
+              verdict: "approve",
+              changeSummary: "add task.txt",
+            }),
+          );
+          return fakeTurnResult(req);
+        });
+      },
+      prime: async (runtime) => {
+        await runtime.store.appendRecord(
+          {
+            iteration: 1,
+            step: "architect",
+            round: 1,
+            actor: "agent",
+            alias: "architect",
+            model,
+          },
+          {
+            stop: { kind: "done" },
+            outcome: outcome({ summary: "go", decision: "continue" }),
+          },
+        );
+        await runtime.store.appendRecord(
+          {
+            iteration: 1,
+            step: "pm",
+            round: 1,
+            actor: "agent",
+            alias: "pm",
+            model,
+          },
+          { stop: { kind: "done" }, outcome: outcome({ summary: "filed" }) },
+        );
+        await runtime.store.appendRecord(
+          {
+            iteration: 1,
+            slug: "task",
+            step: "implement",
+            round: 1,
+            actor: "agent",
+            alias: "implementer",
+            model,
+          },
+          { stop: { kind: "infra", cause: "rate" } },
+        );
+      },
+      assert: ({ dispatch, state }) => {
+        expect(dispatch.reason).toBe("drained");
+        // Implement, QA and review are the task's turns; architect, PM and the
+        // infra record are not charged.
+        expect(dispatch.turns).toBe(3);
+        expect(state.tasks.task!.status).toBe("merged");
+      },
+    });
   }, 60_000);
 }
 

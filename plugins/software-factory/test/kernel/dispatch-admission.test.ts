@@ -23,6 +23,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
 async function drainsFirstSignalFlightTaskPart1(
@@ -258,91 +259,99 @@ async function scriptCrashBudgetRelaunches(
 
 function registerScriptCrashBudgetPart2(): void {
   it("logs a store failure from recordCrash instead of swallowing it", async () => {
-    const { repo, goal } = setupFlowRepo({});
     const originalWarn = console.warn;
     const warnings: string[] = [];
     console.warn = (...args: unknown[]) => {
       warnings.push(args.map((a) => String(a)).join(" "));
     };
+    let crashRecords = 0;
     try {
-      const harness = new FakeHarness({ id: "fake" });
-      harness.script(() => {
-        throw new Error("simulated kill");
+      await runDispatchScenario({
+        tasks: [task("a", { scope: ["a-area"] })],
+        script: (harness) => {
+          harness.script(() => {
+            throw new Error("simulated kill");
+          });
+        },
+        prime: (runtime) => {
+          const append = runtime.store.appendRecord.bind(runtime.store);
+          // Only the crash record's append fails: the wave-end steward record is
+          // not what this test is about.
+          runtime.store.appendRecord = (async (
+            meta: Parameters<typeof runtime.store.appendRecord>[0],
+            end: Parameters<typeof runtime.store.appendRecord>[1],
+          ) => {
+            if (meta.step === "implement") {
+              crashRecords += 1;
+              throw new Error("store boom");
+            }
+            return append(meta, end);
+          }) as typeof runtime.store.appendRecord;
+        },
+        assert: ({ dispatch }) => {
+          expect(dispatch.reason).toBe("infra");
+          expect(causeText(dispatch.cause)).toContain(
+            "a: crash: simulated kill",
+          );
+          expect(causeText(dispatch.cause)).not.toContain("store boom");
+          expect(crashRecords).toBe(1);
+          expect(
+            warnings.some(
+              (w) =>
+                w.includes("recordCrash") &&
+                w.includes("store boom") &&
+                w.includes("simulated kill"),
+            ),
+          ).toBe(true);
+        },
       });
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("a", { scope: ["a-area"] }));
-      const append = runtime.store.appendRecord.bind(runtime.store);
-      let crashRecords = 0;
-      // Only the crash record's append fails: the wave-end steward record is
-      // not what this test is about.
-      runtime.store.appendRecord = (async (
-        meta: Parameters<typeof runtime.store.appendRecord>[0],
-        end: Parameters<typeof runtime.store.appendRecord>[1],
-      ) => {
-        if (meta.step === "implement") {
-          crashRecords += 1;
-          throw new Error("store boom");
-        }
-        return append(meta, end);
-      }) as typeof runtime.store.appendRecord;
-
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-      expect(result.reason).toBe("infra");
-      expect(causeText(result.cause)).toContain("a: crash: simulated kill");
-      expect(causeText(result.cause)).not.toContain("store boom");
-      expect(crashRecords).toBe(1);
-      expect(
-        warnings.some(
-          (w) =>
-            w.includes("recordCrash") &&
-            w.includes("store boom") &&
-            w.includes("simulated kill"),
-        ),
-      ).toBe(true);
     } finally {
       console.warn = originalWarn;
-      cleanupFlowRepo(repo);
     }
   }, 60_000);
 }
 
 function registerScriptCrashBudgetPart3(): void {
   it("logs a non-Error store failure with its text, never undefined", async () => {
-    const { repo, goal } = setupFlowRepo({});
     const originalWarn = console.warn;
     const warnings: string[] = [];
     console.warn = (...args: unknown[]) => {
       warnings.push(args.map((a) => String(a)).join(" "));
     };
     try {
-      const harness = new FakeHarness({ id: "fake" });
-      harness.script(() => {
-        throw new Error("simulated kill");
+      await runDispatchScenario({
+        tasks: [task("a", { scope: ["a-area"] })],
+        script: (harness) => {
+          harness.script(() => {
+            throw new Error("simulated kill");
+          });
+        },
+        prime: (runtime) => {
+          const append = runtime.store.appendRecord.bind(runtime.store);
+          runtime.store.appendRecord = (async (
+            meta: Parameters<typeof runtime.store.appendRecord>[0],
+            end: Parameters<typeof runtime.store.appendRecord>[1],
+          ) => {
+            if (meta.step === "implement") {
+              const failure: unknown = "store string boom";
+              throw failure;
+            }
+            return append(meta, end);
+          }) as typeof runtime.store.appendRecord;
+        },
+        assert: ({ dispatch }) => {
+          expect(dispatch.reason).toBe("infra");
+          expect(causeText(dispatch.cause)).toContain(
+            "a: crash: simulated kill",
+          );
+          const logged = warnings.find((w) => w.includes("recordCrash"));
+          expect(logged).toBeDefined();
+          expect(logged).toContain("store string boom");
+          expect(logged).not.toContain("undefined");
+        },
       });
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("a", { scope: ["a-area"] }));
-      const append = runtime.store.appendRecord.bind(runtime.store);
-      runtime.store.appendRecord = (async (
-        meta: Parameters<typeof runtime.store.appendRecord>[0],
-        end: Parameters<typeof runtime.store.appendRecord>[1],
-      ) => {
-        if (meta.step === "implement") {
-          const failure: unknown = "store string boom";
-          throw failure;
-        }
-        return append(meta, end);
-      }) as typeof runtime.store.appendRecord;
-
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-      expect(result.reason).toBe("infra");
-      expect(causeText(result.cause)).toContain("a: crash: simulated kill");
-      const logged = warnings.find((w) => w.includes("recordCrash"));
-      expect(logged).toBeDefined();
-      expect(logged).toContain("store string boom");
-      expect(logged).not.toContain("undefined");
     } finally {
       console.warn = originalWarn;
-      cleanupFlowRepo(repo);
     }
   }, 60_000);
 }
@@ -394,56 +403,42 @@ async function seedStartedTask(
 }
 
 async function dispatchesStartedTaskFirst(): Promise<void> {
-  const { repo, goal } = setupFlowRepo({});
-  try {
-    const harness = new FakeHarness({ id: "fake" });
-    const turns: WorkTurn[] = [];
-    scriptOrderedWork(harness, turns);
-    const runtime = await makeRuntime(repo, goal, { fake: harness });
-    await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
-    await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
-    await seedStartedTask(repo, runtime, "beta");
-    const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-    expect(result.reason).toBe("boundary");
-    expect(turns[0]).toEqual({ slug: "beta", step: "qa" });
-  } finally {
-    cleanupFlowRepo(repo);
-  }
+  const turns: WorkTurn[] = [];
+  await runDispatchScenario({
+    tasks: [
+      task("alpha", { scope: ["alpha.txt"] }),
+      task("beta", { scope: ["beta.txt"] }),
+    ],
+    script: (harness) => scriptOrderedWork(harness, turns),
+    prime: (runtime, { repo }) => seedStartedTask(repo, runtime, "beta"),
+    assert: ({ dispatch }) => {
+      expect(dispatch.reason).toBe("boundary");
+      expect(turns[0]).toEqual({ slug: "beta", step: "qa" });
+    },
+  });
 }
 
 async function dispatchesMostDependentsFirst(): Promise<void> {
-  const { repo, goal } = setupFlowRepo({});
-  try {
-    const harness = new FakeHarness({ id: "fake" });
-    const turns: WorkTurn[] = [];
-    scriptOrderedWork(harness, turns);
-    const runtime = await makeRuntime(repo, goal, { fake: harness });
-    const deps: Record<string, string[]> = {
-      alpha: [],
-      beta: [],
-      gamma: [],
-      delta: ["gamma"],
-      epsilon: ["gamma"],
-    };
-    for (const [slug, taskDeps] of Object.entries(deps)) {
-      await writeTask(
-        runtime,
-        task(slug, { deps: taskDeps, scope: [`${slug}.txt`] }),
-      );
-    }
-    const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-    expect(result.reason).toBe("boundary");
-    expect(turns[0]).toEqual({ slug: "gamma", step: "implement" });
-    const state = derive(
-      await runtime.store.listTasks(),
-      await runtime.store.listRecords(),
-      runtime.configs.process.flows,
-    );
-    expect(state.tasks.delta!.status).toBe("merged");
-    expect(state.tasks.epsilon!.status).toBe("merged");
-  } finally {
-    cleanupFlowRepo(repo);
-  }
+  const turns: WorkTurn[] = [];
+  const deps: Record<string, string[]> = {
+    alpha: [],
+    beta: [],
+    gamma: [],
+    delta: ["gamma"],
+    epsilon: ["gamma"],
+  };
+  await runDispatchScenario({
+    tasks: Object.entries(deps).map(([slug, taskDeps]) =>
+      task(slug, { deps: taskDeps, scope: [`${slug}.txt`] }),
+    ),
+    script: (harness) => scriptOrderedWork(harness, turns),
+    assert: ({ dispatch, state }) => {
+      expect(dispatch.reason).toBe("boundary");
+      expect(turns[0]).toEqual({ slug: "gamma", step: "implement" });
+      expect(state.tasks.delta!.status).toBe("merged");
+      expect(state.tasks.epsilon!.status).toBe("merged");
+    },
+  });
 }
 
 describe("dispatch admission", () => {

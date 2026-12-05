@@ -3,19 +3,19 @@ import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
-import { runDispatch } from "../../src/kernel/dispatch.js";
 import { executeTaskAction } from "../../src/kernel/flow.js";
 import { next } from "../../src/kernel/next.js";
 import type { StepRecord } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
+  type FlowRepoOptions,
   makeRuntime,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
 /**
@@ -61,25 +61,23 @@ function agentSteps(records: StepRecord[]): string[] {
     .map((r) => r.step);
 }
 
-function repoWithBoundaryAliases() {
-  return setupFlowRepo({
-    process: parallelFlow(),
-    // A custom process replaces the default aliases, so the vocabulary
-    // outside the flow must be restated.
-    aliases: {
-      architect: { harness: "fake", model: "fake-architect" },
-      pm: { harness: "fake", model: "fake-pm" },
-      digest: { harness: "fake", model: "fake-digest" },
-      implementer: { harness: "fake", model: "fake-impl" },
-      reviewer: { harness: "fake", model: "fake-review" },
-      steward: { harness: "fake", model: "fake-steward" },
-      "plan-checker": { harness: "fake", model: "fake-check" },
-      intent: { harness: "fake", model: "fake-intent" },
-      "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
-      "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
-    },
-  });
-}
+const PARALLEL_REPO_OPTS: FlowRepoOptions = {
+  process: parallelFlow(),
+  // A custom process replaces the default aliases, so the vocabulary
+  // outside the flow must be restated.
+  aliases: {
+    architect: { harness: "fake", model: "fake-architect" },
+    pm: { harness: "fake", model: "fake-pm" },
+    digest: { harness: "fake", model: "fake-digest" },
+    implementer: { harness: "fake", model: "fake-impl" },
+    reviewer: { harness: "fake", model: "fake-review" },
+    steward: { harness: "fake", model: "fake-steward" },
+    "plan-checker": { harness: "fake", model: "fake-check" },
+    intent: { harness: "fake", model: "fake-intent" },
+    "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
+    "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
+  },
+};
 
 function scriptParallel(harness: FakeHarness): void {
   harness.script((req, ctx) => {
@@ -113,58 +111,35 @@ function scriptParallel(harness: FakeHarness): void {
   });
 }
 
-async function assertParallelMerged(
-  runtime: Awaited<ReturnType<typeof makeRuntime>>,
-  repo: ReturnType<typeof setupFlowRepo>["repo"],
-): Promise<void> {
-  const records = await runtime.store.listRecords();
-  expect(agentSteps(records)).toEqual(["cotaa", "cotbb", "review"]);
-  const state = derive(
-    await runtime.store.listTasks(),
-    records,
-    runtime.configs.process.flows,
-  );
-  expect(state.tasks.task!.status).toBe("merged");
-  expect(repo.git(["show", "factory/demo:a.txt"]).stdout.trim()).toBe("from-a");
-  expect(repo.git(["show", "factory/demo:b.txt"]).stdout.trim()).toBe(
-    "from-a+b",
-  );
-}
-
-async function runParallelPart1(): Promise<{
-  repo: ReturnType<typeof setupFlowRepo>["repo"];
-  runtime: Awaited<ReturnType<typeof makeRuntime>>;
-}> {
-  const { repo, goal } = repoWithBoundaryAliases();
-  const harness = new FakeHarness({ id: "fake" });
-  scriptParallel(harness);
-  const runtime = await makeRuntime(repo, goal, { fake: harness });
-  await writeTask(
-    runtime,
-    task("task", { flow: "two-parallel-review", scope: ["a.txt", "b.txt"] }),
-  );
-  return { repo, runtime };
-}
-
 function runParallelMergedTest(): void {
   it("runs two parallel steps joining into a reviewer", async () => {
-    const scope = await runParallelPart1();
-    try {
-      const result = await runDispatch(scope.runtime, {
-        ...noBound,
-        iteration: 1,
-      });
-      expect(result.reason).toBe("boundary");
-      await assertParallelMerged(scope.runtime, scope.repo);
-    } finally {
-      cleanupFlowRepo(scope.repo);
-    }
+    await runDispatchScenario({
+      repo: PARALLEL_REPO_OPTS,
+      tasks: [
+        task("task", {
+          flow: "two-parallel-review",
+          scope: ["a.txt", "b.txt"],
+        }),
+      ],
+      script: scriptParallel,
+      assert: ({ dispatch, records, state, repo }) => {
+        expect(dispatch.reason).toBe("boundary");
+        expect(agentSteps(records)).toEqual(["cotaa", "cotbb", "review"]);
+        expect(state.tasks.task!.status).toBe("merged");
+        expect(repo.git(["show", "factory/demo:a.txt"]).stdout.trim()).toBe(
+          "from-a",
+        );
+        expect(repo.git(["show", "factory/demo:b.txt"]).stdout.trim()).toBe(
+          "from-a+b",
+        );
+      },
+    });
   }, 60_000);
 }
 
 function runPredecessorBlockedTest(): void {
   it("a step whose predecessor never completes is not ready", async () => {
-    const { repo, goal } = repoWithBoundaryAliases();
+    const { repo, goal } = setupFlowRepo(PARALLEL_REPO_OPTS);
     try {
       const harness = new FakeHarness({ id: "fake" });
       harness.script(

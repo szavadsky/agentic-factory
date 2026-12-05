@@ -32,17 +32,96 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
 describe("parked continuation", () => {
   it("continues a task with base from the parked task's kept branch", async () => {
-    const { repo, goal } = setupFlowRepo({});
-    try {
-      const scope1 = await continuesTaskBaseFromParkedTaskSPart1(repo, goal);
-      await continuesTaskBaseFromParkedTaskSPart2(repo, scope1);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    let integrationHead = "";
+    await runDispatchScenario({
+      tasks: [
+        task("alpha", { scope: ["alpha.txt"] }),
+        task("beta", { base: "alpha", scope: ["beta.txt"] }),
+      ],
+      script: (harness) => {
+        // beta continues the parked alpha and merges, so the park retires: the
+        // wave end offers it no stall turn even though the iteration merged.
+        harness.script((req, ctx) => {
+          fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
+          ctx.writeOutcome(
+            outcome({
+              summary: "alpha implemented",
+              changeSummary: "add alpha.txt",
+            }),
+          );
+          return fakeTurnResult(req);
+        });
+        harness.script((req, ctx) => {
+          ctx.writeOutcome(
+            outcome({
+              summary: "alpha is not acceptable",
+              verdict: "reject",
+              changeSummary: "reject alpha",
+            }),
+          );
+          return fakeTurnResult(req);
+        });
+        harness.script((req, ctx) => {
+          expect(fs.existsSync(path.join(req.cwd!, "alpha.txt"))).toBe(true);
+          fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
+          ctx.writeOutcome(
+            outcome({
+              summary: "beta on top of alpha",
+              changeSummary: "add beta.txt",
+            }),
+          );
+          return fakeTurnResult(req);
+        });
+        harness.script((req, ctx) => {
+          ctx.writeOutcome(
+            outcome({
+              summary: "beta approved",
+              verdict: "approve",
+              changeSummary: "add beta.txt",
+            }),
+          );
+          return fakeTurnResult(req);
+        });
+      },
+      prime: (_runtime, { repo }) => {
+        integrationHead = repo.git(["rev-parse", "factory/demo"]).stdout.trim();
+      },
+      assert: ({ dispatch, records, repo, state }) => {
+        expect(dispatch.reason).toBe("boundary");
+        expect(state.tasks.alpha!.supersededBy).toBe("beta");
+        expect(
+          records.filter((record) => record.step === "stall-routes"),
+        ).toEqual([]);
+        expect(state.tasks.alpha!.status).toBe("parked");
+        expect(state.tasks.beta!.status).toBe("merged");
+
+        // The continuation carries alpha's commits but reviews from the
+        // integration head it synced to, so the parked commits are in the diff.
+        const betaFirst = records
+          .filter((r) => r.slug === "beta" && r.step === "implement")
+          .sort((a, b) => a.seq - b.seq)[0];
+        expect(betaFirst?.base).toBe(integrationHead);
+
+        expect(repo.git(["show", "factory/demo:alpha.txt"]).stdout.trim()).toBe(
+          "alpha",
+        );
+        expect(repo.git(["show", "factory/demo:beta.txt"]).stdout.trim()).toBe(
+          "beta",
+        );
+        expect(
+          repo.git([
+            "rev-parse",
+            "--verify",
+            "refs/heads/factory-task/demo/alpha",
+          ]).code,
+        ).toBe(0);
+      },
+    });
   }, 60_000);
 });
 
@@ -197,104 +276,6 @@ async function leavesConflictedKeptBranchParkedPart2(
   );
   expect(pack).toContain("| kept-conflict | parked |");
   expect(pack).toContain("- kept-conflict:");
-}
-
-async function continuesTaskBaseFromParkedTaskSPart1(
-  repo: ReturnType<typeof setupFlowRepo>["repo"],
-  goal: string,
-) {
-  const harness = new FakeHarness({ id: "fake" });
-  // beta continues the parked alpha and merges, so the park retires: the
-  // wave end offers it no stall turn even though the iteration merged.
-  harness.script((req, ctx) => {
-    fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
-    ctx.writeOutcome(
-      outcome({ summary: "alpha implemented", changeSummary: "add alpha.txt" }),
-    );
-    return fakeTurnResult(req);
-  });
-  harness.script((req, ctx) => {
-    ctx.writeOutcome(
-      outcome({
-        summary: "alpha is not acceptable",
-        verdict: "reject",
-        changeSummary: "reject alpha",
-      }),
-    );
-    return fakeTurnResult(req);
-  });
-  harness.script((req, ctx) => {
-    expect(fs.existsSync(path.join(req.cwd!, "alpha.txt"))).toBe(true);
-    fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
-    ctx.writeOutcome(
-      outcome({
-        summary: "beta on top of alpha",
-        changeSummary: "add beta.txt",
-      }),
-    );
-    return fakeTurnResult(req);
-  });
-  harness.script((req, ctx) => {
-    ctx.writeOutcome(
-      outcome({
-        summary: "beta approved",
-        verdict: "approve",
-        changeSummary: "add beta.txt",
-      }),
-    );
-    return fakeTurnResult(req);
-  });
-
-  const runtime = await makeRuntime(repo, goal, { fake: harness });
-  const integrationHead = repo.git(["rev-parse", "factory/demo"]).stdout.trim();
-  await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
-  await writeTask(
-    runtime,
-    task("beta", { base: "alpha", scope: ["beta.txt"] }),
-  );
-
-  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-  expect(result.reason).toBe("boundary");
-
-  const records = await runtime.store.listRecords();
-  const state = derive(
-    await runtime.store.listTasks(),
-    records,
-    runtime.configs.process.flows,
-  );
-  expect(state.tasks.alpha!.supersededBy).toBe("beta");
-  expect(records.filter((record) => record.step === "stall-routes")).toEqual(
-    [],
-  );
-
-  return { integrationHead, records, state };
-}
-
-async function continuesTaskBaseFromParkedTaskSPart2(
-  repo: ReturnType<typeof setupFlowRepo>["repo"],
-  scope: Awaited<ReturnType<typeof continuesTaskBaseFromParkedTaskSPart1>>,
-) {
-  const { state, records, integrationHead } = scope;
-  expect(state.tasks.alpha!.status).toBe("parked");
-  expect(state.tasks.beta!.status).toBe("merged");
-
-  // The continuation carries alpha's commits but reviews from the
-  // integration head it synced to, so the parked commits are in the diff.
-  const betaFirst = records
-    .filter((r) => r.slug === "beta" && r.step === "implement")
-    .sort((a, b) => a.seq - b.seq)[0];
-  expect(betaFirst?.base).toBe(integrationHead);
-
-  expect(repo.git(["show", "factory/demo:alpha.txt"]).stdout.trim()).toBe(
-    "alpha",
-  );
-  expect(repo.git(["show", "factory/demo:beta.txt"]).stdout.trim()).toBe(
-    "beta",
-  );
-  expect(
-    repo.git(["rev-parse", "--verify", "refs/heads/factory-task/demo/alpha"])
-      .code,
-  ).toBe(0);
 }
 
 async function handsRedKeptBranchToStewardPart1(

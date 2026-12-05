@@ -7,17 +7,9 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import type { TurnRequest } from "../../src/harness/types.js";
-import { derive } from "../../src/kernel/derive.js";
-import { runDispatch } from "../../src/kernel/dispatch.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { task } from "./helpers.js";
-import {
-  cleanupFlowRepo,
-  makeRuntime,
-  setupFlowRepo,
-  whenTurn,
-  writeTask,
-} from "./s2-helpers.js";
+import { whenTurn } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
 type WriteCtx = { writeOutcome(value: unknown): void };
@@ -112,35 +104,28 @@ function expectReviewCalls(reviews: string[]): void {
 
 describe("per-agent rounds", () => {
   it("gives the reviewer its own change requests after QA spent both", async () => {
-    const { repo, goal } = setupFlowRepo();
-    const harness = new FakeHarness({ id: "fake" });
-    const reviews = scriptFlow(harness);
-    try {
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-      expect(result.reason).toBe("boundary");
-      expectReviewCalls(reviews);
+    let reviews: string[] = [];
+    await runDispatchScenario({
+      tasks: [task("task", { scope: ["task.txt"] })],
+      script: (harness) => {
+        reviews = scriptFlow(harness);
+      },
+      assert: ({ dispatch, state }) => {
+        expect(dispatch.reason).toBe("boundary");
+        expectReviewCalls(reviews);
 
-      const records = await runtime.store.listRecords();
-      const state = derive(
-        await runtime.store.listTasks(),
-        records,
-        runtime.configs.process.flows,
-      );
-      expect(state.tasks.task!.status).toBe("merged");
-      expect(state.tasks.task!.launches.qa).toEqual({
-        glitches: 0,
-        changeRequests: 2,
-        failures: 0,
-      });
-      expect(state.tasks.task!.launches.review).toEqual({
-        glitches: 0,
-        changeRequests: 2,
-        failures: 0,
-      });
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+        expect(state.tasks.task!.status).toBe("merged");
+        expect(state.tasks.task!.launches.qa).toEqual({
+          glitches: 0,
+          changeRequests: 2,
+          failures: 0,
+        });
+        expect(state.tasks.task!.launches.review).toEqual({
+          glitches: 0,
+          changeRequests: 2,
+          failures: 0,
+        });
+      },
+    });
   }, 60_000);
 });

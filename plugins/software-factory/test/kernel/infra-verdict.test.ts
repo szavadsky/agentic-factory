@@ -25,6 +25,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
 const INFRA_INGESTION = {
@@ -229,59 +230,54 @@ function testResumableTimeout() {
 
 function testFreshWhenUnrecorded() {
   it("starts a fresh infra turn on the infra step prompt and alias when no ingestion session was recorded", async () => {
-    const { repo, goalDir, goal } = setupFlowRepo({
-      gates: [{ id: "hang", command: "sleep 10", timeoutSec: 0.2 }],
-      process: {
-        ingestion: [
-          { id: "branch" },
-          { id: "front" },
-          { id: "infra", prompt: "infra-custom", alias: "architect" },
-        ],
+    await runDispatchScenario({
+      repo: {
+        gates: [{ id: "hang", command: "sleep 10", timeoutSec: 0.2 }],
+        process: {
+          ingestion: [
+            { id: "branch" },
+            { id: "front" },
+            { id: "infra", prompt: "infra-custom", alias: "architect" },
+          ],
+        },
+      },
+      tasks: [task("a", { flow: "just-implement", scope: ["a.txt"] })],
+      script: (harness, { repo, goalDir }) => {
+        fs.mkdirSync(path.join(repo.dir, ".factory", "prompts"), {
+          recursive: true,
+        });
+        fs.writeFileSync(
+          path.join(repo.dir, ".factory", "prompts", "infra-custom.md"),
+          "Custom infra for {{incident_evidence}}\nCurrent:\n{{current_infra}}\nPath: {{infra_path}}\n",
+          "utf8",
+        );
+        repo.commit("custom infra prompt");
+        scriptSimpleImplement(harness);
+        harness.script(
+          (req, ctx) => {
+            writeInfraYaml(goalDir, { verdict: "infra", handling: "escalate" });
+            ctx.writeOutcome(outcome({ summary: "fresh infra turn done" }));
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: "infra" }) },
+        );
+      },
+      assert: ({ dispatch, goalDir, harness }) => {
+        expect(dispatch.reason).toBe("infra");
+        const infraCalls = harness.calls.filter(
+          (c) => fakeTurnIdentity(c).step === "infra",
+        );
+        expect(infraCalls).toHaveLength(1);
+        expect(infraCalls[0]!.session).toBeUndefined();
+        expect(infraCalls[0]!.model.id).toBe("fake-architect");
+        expect(infraCalls[0]!.prompt).toContain("Custom infra for source:");
+        expect(infraCalls[0]!.prompt).toContain("timed out twice");
+        expect(readInfra(goalDir)?.incident).toEqual({
+          verdict: "infra",
+          handling: "escalate",
+        });
       },
     });
-    try {
-      fs.mkdirSync(path.join(repo.dir, ".factory", "prompts"), {
-        recursive: true,
-      });
-      fs.writeFileSync(
-        path.join(repo.dir, ".factory", "prompts", "infra-custom.md"),
-        "Custom infra for {{incident_evidence}}\nCurrent:\n{{current_infra}}\nPath: {{infra_path}}\n",
-        "utf8",
-      );
-      repo.commit("custom infra prompt");
-      const harness = new FakeHarness({ id: "fake" });
-      scriptSimpleImplement(harness);
-      harness.script(
-        (req, ctx) => {
-          writeInfraYaml(goalDir, { verdict: "infra", handling: "escalate" });
-          ctx.writeOutcome(outcome({ summary: "fresh infra turn done" }));
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ step: "infra" }) },
-      );
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(
-        runtime,
-        task("a", { flow: "just-implement", scope: ["a.txt"] }),
-      );
-      expect(
-        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
-      ).toBe("infra");
-      const infraCalls = harness.calls.filter(
-        (c) => fakeTurnIdentity(c).step === "infra",
-      );
-      expect(infraCalls).toHaveLength(1);
-      expect(infraCalls[0]!.session).toBeUndefined();
-      expect(infraCalls[0]!.model.id).toBe("fake-architect");
-      expect(infraCalls[0]!.prompt).toContain("Custom infra for source:");
-      expect(infraCalls[0]!.prompt).toContain("timed out twice");
-      expect(readInfra(goalDir)?.incident).toEqual({
-        verdict: "infra",
-        handling: "escalate",
-      });
-    } finally {
-      cleanupFlowRepo(repo);
-    }
   }, 60_000);
 }
 
@@ -418,32 +414,24 @@ function testSingleTimeoutFlake() {
   it("runs zero infra turns when a timed-out gate passes on its single retry", async () => {
     const probeDir = makeTmpDir("factory-to-once-");
     const cmd = `if [ ! -f "${path.join(probeDir, "once")}" ]; then touch "${path.join(probeDir, "once")}"; sleep 2; fi; exit 0`;
-    const { repo, goal } = setupFlowRepo({
-      gates: [{ id: "hang-once", command: cmd, timeoutSec: 0.2 }],
-    });
     try {
-      const harness = new FakeHarness({ id: "fake" });
-      scriptSimpleImplement(harness);
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(
-        runtime,
-        task("a", { flow: "just-implement", scope: ["a.txt"] }),
-      );
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
-      expect(
-        harness.calls.filter((c) => fakeTurnIdentity(c).step === "infra"),
-      ).toHaveLength(0);
-      const records = await runtime.store.listRecords();
-      expect(records.some((r) => r.step === "gate-flake")).toBe(true);
-      expect(
-        derive(
-          await runtime.store.listTasks(),
-          records,
-          runtime.configs.process.flows,
-        ).tasks.a!.status,
-      ).toBe("merged");
+      await runDispatchScenario({
+        repo: {
+          gates: [{ id: "hang-once", command: cmd, timeoutSec: 0.2 }],
+        },
+        tasks: [task("a", { flow: "just-implement", scope: ["a.txt"] })],
+        script: (harness) => {
+          scriptSimpleImplement(harness);
+        },
+        assert: ({ harness, records, state }) => {
+          expect(
+            harness.calls.filter((c) => fakeTurnIdentity(c).step === "infra"),
+          ).toHaveLength(0);
+          expect(records.some((r) => r.step === "gate-flake")).toBe(true);
+          expect(state.tasks.a!.status).toBe("merged");
+        },
+      });
     } finally {
-      cleanupFlowRepo(repo);
       fs.rmSync(probeDir, { recursive: true, force: true });
     }
   }, 60_000);

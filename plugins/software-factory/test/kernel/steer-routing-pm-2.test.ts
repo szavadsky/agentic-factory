@@ -27,98 +27,7 @@ import {
   writePlan,
 } from "./steer-helpers.js";
 import { outcome } from "./test-env.js";
-
-async function frozenSteerTurnCannotEditMergedPart1(
-  repo: ReturnType<typeof setupFlowRepo>["repo"],
-  goal: string,
-) {
-  const harness = new FakeHarness({ id: "fake" });
-  const runtime = await makeRuntime(repo, goal, { fake: harness });
-  writePlan(runtime);
-  await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
-  await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
-  await writeTask(runtime, task("gamma", { scope: ["gamma.txt"] }));
-  await runtime.store.appendRecord(
-    {
-      iteration: 1,
-      slug: "alpha",
-      step: "merge",
-      round: 1,
-      actor: "script",
-    },
-    { ok: true },
-  );
-  const frozenBefore = fs.readFileSync(
-    path.join(runtime.store.tasksDir, "alpha.md"),
-    "utf8",
-  );
-
-  harness.script(
-    implementer("beta.txt", async () => {
-      await postSteer(runtime.store, "s1", "Gamma needs edge Z.");
-    }),
-  );
-
-  return { harness, runtime, frozenBefore };
-}
-
-async function frozenSteerTurnCannotEditMergedPart2(
-  scope: Awaited<ReturnType<typeof frozenSteerTurnCannotEditMergedPart1>>,
-) {
-  const { harness, runtime, frozenBefore } = scope;
-  harness.script((req, ctx) => {
-    expect(req.prompt).toContain("- alpha | merged");
-    expect(req.prompt).toContain("frozen (read-only)");
-    fs.appendFileSync(
-      path.join(runtime.store.tasksDir, "alpha.md"),
-      "\nPM broke frozen.\n",
-      "utf8",
-    );
-    writeHold(runtime, "s1", []);
-    ctx.writeOutcome(
-      outcome({
-        summary: "tried frozen",
-        steerRoutes: [{ steer: "s1", route: "task", answer: "edited alpha" }],
-      }),
-    );
-    return fakeTurnResult(req);
-  });
-  harness.script((req, ctx) => {
-    expect(req.prompt).toContain("frozen");
-    const gammaFile = path.join(runtime.store.tasksDir, "gamma.md");
-    fs.appendFileSync(gammaFile, "\nPM amended: edge Z.\n", "utf8");
-    writeHold(runtime, "s1", []);
-    ctx.writeOutcome(
-      outcome({
-        summary: "amended gamma for s1",
-        steerRoutes: [{ steer: "s1", route: "task", answer: "amended gamma" }],
-      }),
-    );
-    return fakeTurnResult(req);
-  });
-  harness.script(approver("beta is correct"));
-  harness.script(implementer("gamma.txt"));
-  harness.script(approver("gamma is correct"));
-
-  const dispatched = await runDispatch(runtime, { ...noBound, iteration: 1 });
-  expect(dispatched.reason).toBe("boundary");
-  expect(
-    fs.readFileSync(path.join(runtime.store.tasksDir, "alpha.md"), "utf8"),
-  ).toBe(frozenBefore);
-}
-
-async function frozenSteerTurnCannotEditMergedPart3(
-  scope: Awaited<ReturnType<typeof frozenSteerTurnCannotEditMergedPart1>>,
-) {
-  const { runtime } = scope;
-  expect(
-    fs.readFileSync(path.join(runtime.store.tasksDir, "gamma.md"), "utf8"),
-  ).toContain("PM amended: edge Z.");
-  expect(outboxOf(runtime, "s1")).toContain("amended gamma");
-  const records = await runtime.store.listRecords();
-  expect(records.filter((r) => r.step === "pm")).toHaveLength(2);
-  expect(records.some((r) => r.step === "pm-reconcile")).toBe(true);
-}
+import { runDispatchScenario } from "./scenario-helpers.js";
 
 async function exhaustedFailedTaskRouteReachesPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
@@ -235,14 +144,93 @@ async function exhaustedFailedTaskRouteReachesPart2(
 
 function steerPMRoutingPart3() {
   it("frozen: a steer turn cannot edit a merged task and retries the ladder", async () => {
-    const { repo, goal } = setupFlowRepo({});
-    try {
-      const scope1 = await frozenSteerTurnCannotEditMergedPart1(repo, goal);
-      await frozenSteerTurnCannotEditMergedPart2(scope1);
-      await frozenSteerTurnCannotEditMergedPart3(scope1);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    let frozenBefore = "";
+    await runDispatchScenario({
+      // Tasks are written in prime so the sealed merge record below can be
+      // appended after them, exactly as the old setup did.
+      tasks: [],
+      script: () => {},
+      prime: async (runtime, { harness }) => {
+        writePlan(runtime);
+        await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
+        await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
+        await writeTask(runtime, task("gamma", { scope: ["gamma.txt"] }));
+        await runtime.store.appendRecord(
+          {
+            iteration: 1,
+            slug: "alpha",
+            step: "merge",
+            round: 1,
+            actor: "script",
+          },
+          { ok: true },
+        );
+        frozenBefore = fs.readFileSync(
+          path.join(runtime.store.tasksDir, "alpha.md"),
+          "utf8",
+        );
+        harness.script(
+          implementer("beta.txt", async () => {
+            await postSteer(runtime.store, "s1", "Gamma needs edge Z.");
+          }),
+        );
+        harness.script((req, ctx) => {
+          expect(req.prompt).toContain("- alpha | merged");
+          expect(req.prompt).toContain("frozen (read-only)");
+          fs.appendFileSync(
+            path.join(runtime.store.tasksDir, "alpha.md"),
+            "\nPM broke frozen.\n",
+            "utf8",
+          );
+          writeHold(runtime, "s1", []);
+          ctx.writeOutcome(
+            outcome({
+              summary: "tried frozen",
+              steerRoutes: [
+                { steer: "s1", route: "task", answer: "edited alpha" },
+              ],
+            }),
+          );
+          return fakeTurnResult(req);
+        });
+        harness.script((req, ctx) => {
+          expect(req.prompt).toContain("frozen");
+          const gammaFile = path.join(runtime.store.tasksDir, "gamma.md");
+          fs.appendFileSync(gammaFile, "\nPM amended: edge Z.\n", "utf8");
+          writeHold(runtime, "s1", []);
+          ctx.writeOutcome(
+            outcome({
+              summary: "amended gamma for s1",
+              steerRoutes: [
+                { steer: "s1", route: "task", answer: "amended gamma" },
+              ],
+            }),
+          );
+          return fakeTurnResult(req);
+        });
+        harness.script(approver("beta is correct"));
+        harness.script(implementer("gamma.txt"));
+        harness.script(approver("gamma is correct"));
+      },
+      assert: ({ dispatch, records, runtime }) => {
+        expect(dispatch.reason).toBe("boundary");
+        expect(
+          fs.readFileSync(
+            path.join(runtime.store.tasksDir, "alpha.md"),
+            "utf8",
+          ),
+        ).toBe(frozenBefore);
+        expect(
+          fs.readFileSync(
+            path.join(runtime.store.tasksDir, "gamma.md"),
+            "utf8",
+          ),
+        ).toContain("PM amended: edge Z.");
+        expect(outboxOf(runtime, "s1")).toContain("amended gamma");
+        expect(records.filter((r) => r.step === "pm")).toHaveLength(2);
+        expect(records.some((r) => r.step === "pm-reconcile")).toBe(true);
+      },
+    });
   }, 60_000);
 
   it("exhausted: a failed task route reaches the architect with no outbox answer", async () => {

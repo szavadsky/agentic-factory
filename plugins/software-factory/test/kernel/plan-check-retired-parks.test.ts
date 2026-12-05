@@ -1,19 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { FakeHarness, fakeTurnIdentity } from "../../src/harness/fake/index.js";
+import { fakeTurnIdentity } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
-import { runDispatch } from "../../src/kernel/dispatch.js";
 import { openWork, PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { cause, script, task } from "./helpers.js";
-import {
-  cleanupFlowRepo,
-  makeRuntime,
-  setupFlowRepo,
-  writeTask,
-} from "./s2-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 
 const ALIASES = {
   architect: { harness: "fake", model: "fake-architect" },
@@ -74,37 +67,35 @@ describe("plan-check openWork with retired parks", () => {
   });
 
   it("does not draw the plan checker at wave end when only a retired park remains", async () => {
-    const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("retired", { scope: ["retired.txt"] }));
-      await writeTask(
-        runtime,
+    await runDispatchScenario({
+      repo: { aliases: ALIASES },
+      tasks: [
+        task("retired", { scope: ["retired.txt"] }),
         task("retired-next", { base: "retired", scope: ["retired.txt"] }),
-      );
-      await runtime.store.appendRecord(
-        scriptMeta(1, "park", { slug: "retired" }),
-        { ok: true, cause: cause("gates: unit") },
-      );
-      await runtime.store.appendRecord(
-        scriptMeta(1, "merge", { slug: "retired-next" }),
-        { ok: true, commit: "deadbeef" },
-      );
-      fs.writeFileSync(
-        path.join(runtime.store.goalDir, "plan.md"),
-        "# Plan\n\n- retired — Retired.\n- retired-next — Landed.\n",
-        "utf8",
-      );
-
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-      expect(result.reason).toBe("boundary");
-      const checks = harness.calls.filter(
-        (call) => fakeTurnIdentity(call).step === PLAN_CHECK_STEP,
-      );
-      expect(checks).toHaveLength(0);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+      ],
+      script: () => {},
+      prime: async (runtime, { goalDir }) => {
+        await runtime.store.appendRecord(
+          scriptMeta(1, "park", { slug: "retired" }),
+          { ok: true, cause: cause("gates: unit") },
+        );
+        await runtime.store.appendRecord(
+          scriptMeta(1, "merge", { slug: "retired-next" }),
+          { ok: true, commit: "deadbeef" },
+        );
+        fs.writeFileSync(
+          path.join(goalDir, "plan.md"),
+          "# Plan\n\n- retired — Retired.\n- retired-next — Landed.\n",
+          "utf8",
+        );
+      },
+      assert: ({ dispatch, harness }) => {
+        expect(dispatch.reason).toBe("boundary");
+        const checks = harness.calls.filter(
+          (call) => fakeTurnIdentity(call).step === PLAN_CHECK_STEP,
+        );
+        expect(checks).toHaveLength(0);
+      },
+    });
   }, 60_000);
 });

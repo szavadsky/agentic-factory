@@ -37,6 +37,7 @@ import {
   writePlan,
 } from "./steer-helpers.js";
 import { outcome } from "./test-env.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 
 const DISPATCH = { ...noBound, iteration: 1 };
 
@@ -79,22 +80,11 @@ async function commitRoutes(
   );
 }
 
-/** A dispatchable goal whose only steer already has a committed route. */
-async function routedSteerScope(routes: NonNullable<Outcome["steerRoutes"]>) {
-  const { repo, goal } = setupFlowRepo({
-    limits: {},
-  });
-  const harness = new FakeHarness({ id: "fake" });
-  const runtime = await makeRuntime(repo, goal, { fake: harness });
-  writePlan(runtime);
-  await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
-  await postSteer(runtime.store, "s1", "Keep alpha small.");
-  await commitRoutes(runtime, routes);
-
-  let calls = 0;
+/** The PM turn that must never run, plus the alpha turns it would precede. */
+function scriptSecondClaimGuard(harness: FakeHarness, onPm: () => void): void {
   harness.script(
     (req, ctx) => {
-      calls += 1;
+      onPm();
       ctx.writeOutcome(
         outcome({
           summary: "s1 claimed a second time",
@@ -111,52 +101,59 @@ async function routedSteerScope(routes: NonNullable<Outcome["steerRoutes"]>) {
   harness.script(approver("alpha is correct"), {
     when: whenTurn({ slug: "alpha", step: "review" }),
   });
-  return { runtime, repo, pmCalls: () => calls };
 }
 
 function routedSteerIsNotClaimedAgain(): void {
   it("does not claim a steer whose non-task route is already committed", async () => {
-    const { runtime, repo, pmCalls } = await routedSteerScope([
-      { steer: "s1", route: "architect" },
-    ]);
-    try {
-      const dispatched = await runDispatch(runtime, DISPATCH);
-
-      expect(dispatched.reason).toBe("boundary");
-      expect(pmCalls()).toBe(0);
-      // The file waits for the architect who answers it, not for a PM turn.
-      expect(inboxHas(runtime, "s1")).toBe(true);
-      expect(
-        fs.existsSync(
-          path.join(runtime.store.goalDir, "mailbox/outbox/steer-s1.md"),
-        ),
-      ).toBe(false);
-      expect((await stateOf(runtime)).tasks.alpha!.status).toBe("merged");
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    let calls = 0;
+    await runDispatchScenario({
+      tasks: [task("alpha", { scope: ["alpha.txt"] })],
+      script: (harness) => scriptSecondClaimGuard(harness, () => (calls += 1)),
+      prime: async (runtime) => {
+        writePlan(runtime);
+        await postSteer(runtime.store, "s1", "Keep alpha small.");
+        await commitRoutes(runtime, [{ steer: "s1", route: "architect" }]);
+      },
+      assert: ({ dispatch, state, runtime }) => {
+        expect(dispatch.reason).toBe("boundary");
+        expect(calls).toBe(0);
+        // The file waits for the architect who answers it, not for a PM turn.
+        expect(inboxHas(runtime, "s1")).toBe(true);
+        expect(
+          fs.existsSync(
+            path.join(runtime.store.goalDir, "mailbox/outbox/steer-s1.md"),
+          ),
+        ).toBe(false);
+        expect(state.tasks.alpha!.status).toBe("merged");
+      },
+    });
   }, 60_000);
 }
 
 function storedTaskAnswerIsDelivered(): void {
   it("delivers a committed task answer from the inbox without a PM claim", async () => {
-    const { runtime, repo, pmCalls } = await routedSteerScope([
-      { steer: "s1", route: "task", answer: "alpha stays small" },
-    ]);
-    try {
-      const dispatched = await runDispatch(runtime, DISPATCH);
-
-      expect(dispatched.reason).toBe("boundary");
-      expect(pmCalls()).toBe(0);
-      expect(outboxOf(runtime, "s1")).toContain("alpha stays small");
-      expect(inboxHas(runtime, "s1")).toBe(false);
-      expect(await runtime.store.mailbox.files("processed")).toContain("s1.md");
-      expect(
-        collectSteerRoutes(await runtime.store.listRecords()).get("s1")?.route,
-      ).toBe("task");
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    let calls = 0;
+    await runDispatchScenario({
+      tasks: [task("alpha", { scope: ["alpha.txt"] })],
+      script: (harness) => scriptSecondClaimGuard(harness, () => (calls += 1)),
+      prime: async (runtime) => {
+        writePlan(runtime);
+        await postSteer(runtime.store, "s1", "Keep alpha small.");
+        await commitRoutes(runtime, [
+          { steer: "s1", route: "task", answer: "alpha stays small" },
+        ]);
+      },
+      assert: async ({ dispatch, records, runtime }) => {
+        expect(dispatch.reason).toBe("boundary");
+        expect(calls).toBe(0);
+        expect(outboxOf(runtime, "s1")).toContain("alpha stays small");
+        expect(inboxHas(runtime, "s1")).toBe(false);
+        expect(await runtime.store.mailbox.files("processed")).toContain(
+          "s1.md",
+        );
+        expect(collectSteerRoutes(records).get("s1")?.route).toBe("task");
+      },
+    });
   }, 60_000);
 }
 

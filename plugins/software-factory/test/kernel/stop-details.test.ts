@@ -2,10 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import { derive } from "../../src/kernel/derive.js";
-import { runDispatch } from "../../src/kernel/dispatch.js";
 import { runGoal } from "../../src/kernel/launch.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import {
   cleanup,
@@ -16,13 +13,8 @@ import {
 } from "./e2e-helpers.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
 import { cause, task } from "./helpers.js";
-import {
-  cleanupFlowRepo,
-  makeRuntime,
-  scriptStallLeave,
-  setupFlowRepo,
-  writeTask,
-} from "./s2-helpers.js";
+import { scriptStallLeave } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
 /** The scrubbed one-line text a provider.no-route stop carries. */
@@ -37,89 +29,72 @@ describe("infra stop details", () => {
 
 function registerInfraStopDetailsPart1(): void {
   it("shows a no-route stop's details in the dispatch cause and keeps the record verbatim", async () => {
-    const { repo, goal } = setupFlowRepo();
-    try {
-      const harness = withKernelRoleFallbacks(new FakeHarness({ id: "fake" }));
-      harness.script((req) =>
-        fakeTurnResult(req, {
-          stop: { kind: "infra", cause: "auth", details: NO_ROUTE },
-        }),
-      );
-
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-      expect(result.reason).toBe("infra");
-      expect(result.cause).toEqual({
-        kind: "boundary",
-        detail: `task: auth: ${NO_ROUTE}`,
-      });
-
-      const stepRecord = (await runtime.store.listRecords()).find(
-        (r) => r.step === "implement",
-      );
-      expect(stepRecord?.stop).toEqual({
-        kind: "infra",
-        cause: "auth",
-        details: NO_ROUTE,
-      });
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    await runDispatchScenario({
+      tasks: [task("task", { scope: ["task.txt"] })],
+      script: (harness) => {
+        withKernelRoleFallbacks(harness).script((req) =>
+          fakeTurnResult(req, {
+            stop: { kind: "infra", cause: "auth", details: NO_ROUTE },
+          }),
+        );
+      },
+      assert: ({ dispatch, records }) => {
+        expect(dispatch.reason).toBe("infra");
+        expect(dispatch.cause).toEqual({
+          kind: "boundary",
+          detail: `task: auth: ${NO_ROUTE}`,
+        });
+        const stepRecord = records.find((r) => r.step === "implement");
+        expect(stepRecord?.stop).toEqual({
+          kind: "infra",
+          cause: "auth",
+          details: NO_ROUTE,
+        });
+      },
+    });
   }, 60_000);
 }
 
 function registerInfraStopDetailsPart2(): void {
   it("prints a stop without details as before", async () => {
-    const { repo, goal } = setupFlowRepo();
-    try {
-      const harness = withKernelRoleFallbacks(new FakeHarness({ id: "fake" }));
-      harness.script((req) =>
-        fakeTurnResult(req, { stop: { kind: "infra", cause: "auth" } }),
-      );
-
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-      expect(result.reason).toBe("infra");
-      expect(result.cause).toEqual({ kind: "boundary", detail: "task: auth" });
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    await runDispatchScenario({
+      tasks: [task("task", { scope: ["task.txt"] })],
+      script: (harness) => {
+        withKernelRoleFallbacks(harness).script((req) =>
+          fakeTurnResult(req, { stop: { kind: "infra", cause: "auth" } }),
+        );
+      },
+      assert: ({ dispatch }) => {
+        expect(dispatch.reason).toBe("infra");
+        expect(dispatch.cause).toEqual({
+          kind: "boundary",
+          detail: "task: auth",
+        });
+      },
+    });
   }, 60_000);
 }
 
 function registerInfraStopDetailsPart3(): void {
   it("keeps refusal details in the park cause", async () => {
-    const { repo, goal } = setupFlowRepo();
-    try {
-      const harness = withKernelRoleFallbacks(new FakeHarness({ id: "fake" }));
-      harness.script((req) =>
-        fakeTurnResult(req, {
-          stop: { kind: "refusal", details: "content policy refusal" },
-        }),
-      );
-      scriptStallLeave(harness, ["task"]);
-
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-      expect(result.reason).toBe("boundary");
-      const state = derive(
-        await runtime.store.listTasks(),
-        await runtime.store.listRecords(),
-        runtime.configs.process.flows,
-      );
-      expect(state.tasks.task!.status).toBe("parked");
-      expect(state.tasks.task!.cause).toEqual(
-        cause("refused: content policy refusal"),
-      );
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    await runDispatchScenario({
+      tasks: [task("task", { scope: ["task.txt"] })],
+      script: (harness) => {
+        withKernelRoleFallbacks(harness).script((req) =>
+          fakeTurnResult(req, {
+            stop: { kind: "refusal", details: "content policy refusal" },
+          }),
+        );
+        scriptStallLeave(harness, ["task"]);
+      },
+      assert: ({ dispatch, state }) => {
+        expect(dispatch.reason).toBe("boundary");
+        expect(state.tasks.task!.status).toBe("parked");
+        expect(state.tasks.task!.cause).toEqual(
+          cause("refused: content policy refusal"),
+        );
+      },
+    });
   }, 60_000);
 }
 

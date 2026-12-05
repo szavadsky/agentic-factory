@@ -2,16 +2,14 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import {
-  FakeHarness,
+  type FakeHarness,
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { forwardedConcerns } from "../../src/kernel/context-pack.js";
 import { DEFAULT_FLOWS, reduceTask } from "../../src/kernel/derive-task.js";
-import { runDispatch } from "../../src/kernel/dispatch.js";
 import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
 import type { StepRecord } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 import {
   advance,
   decide,
@@ -19,15 +17,9 @@ import {
   implement,
   review,
 } from "./derive-builders.js";
-import { causeText, deriveState, script, task } from "./helpers.js";
-import {
-  cleanupFlowRepo,
-  makeRuntime,
-  scriptStallLeave,
-  setupFlowRepo,
-  whenTurn,
-  writeTask,
-} from "./s2-helpers.js";
+import { causeText, script, task } from "./helpers.js";
+import { scriptStallLeave, whenTurn } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
 const WORKTREE_FILE = "task.txt";
@@ -146,128 +138,120 @@ function deciderCalls(harness: FakeHarness) {
   );
 }
 
-async function dispatchJustImplement(
-  scripts: (harness: FakeHarness) => void,
-): Promise<{
-  harness: FakeHarness;
-  runtime: Awaited<ReturnType<typeof makeRuntime>>;
-}> {
-  const { repo, goal } = setupFlowRepo();
-  const harness = new FakeHarness({ id: "fake" });
-  scripts(harness);
-  const runtime = await makeRuntime(repo, goal, { fake: harness });
-  await writeTask(
-    runtime,
-    task("task", { flow: "just-implement", scope: [WORKTREE_FILE] }),
-  );
-  await runDispatch(runtime, { ...noBound, iteration: 1 });
-  return { harness, runtime };
-}
+const justImplementTask = () =>
+  task("task", { flow: "just-implement", scope: [WORKTREE_FILE] });
 
 function registerApproveShips(): void {
   it("follows an empty implement turn with a decider turn that approves and ships", async () => {
-    const { repo, goal } = setupFlowRepo();
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      scriptImplementFirstWrites(harness);
-      scriptReviewChangesThenApprove(harness);
-      scriptDecider(
-        harness,
-        "kept work is sufficient",
-        "approve",
-        APPROVED_CONCERN,
-      );
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("task", { scope: [WORKTREE_FILE] }));
-
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-      expect(result.reason).toBe("boundary");
-
-      const records = await runtime.store.listRecords();
-      expect(
-        records.filter((record) => record.step === "implement"),
-      ).toHaveLength(2);
-      expect(deciderCalls(harness)).toHaveLength(1);
-      // The decider borrows the reviewer's prompt role and its live session.
-      expect(deciderCalls(harness)[0]!.prompt).toContain(
-        "You decide one task's mechanical signal",
-      );
-      expect(deciderCalls(harness)[0]!.session).toBeDefined();
-      expect((await deriveState(runtime)).tasks.task!.status).toBe("merged");
-      // The decider's concern reaches the pack that reads these records.
-      expect(
-        forwardedConcerns(records).some(
-          (concern) => concern.text === APPROVED_CONCERN,
-        ),
-      ).toBe(true);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    await runDispatchScenario({
+      tasks: [task("task", { scope: [WORKTREE_FILE] })],
+      script: (harness) => {
+        scriptImplementFirstWrites(harness);
+        scriptReviewChangesThenApprove(harness);
+        scriptDecider(
+          harness,
+          "kept work is sufficient",
+          "approve",
+          APPROVED_CONCERN,
+        );
+      },
+      assert: ({ dispatch, harness, records, state }) => {
+        expect(dispatch.reason).toBe("boundary");
+        expect(
+          records.filter((record) => record.step === "implement"),
+        ).toHaveLength(2);
+        expect(deciderCalls(harness)).toHaveLength(1);
+        // The decider borrows the reviewer's prompt role and its live session.
+        expect(deciderCalls(harness)[0]!.prompt).toContain(
+          "You decide one task's mechanical signal",
+        );
+        expect(deciderCalls(harness)[0]!.session).toBeDefined();
+        expect(state.tasks.task!.status).toBe("merged");
+        // The decider's concern reaches the pack that reads these records.
+        expect(
+          forwardedConcerns(records).some(
+            (concern) => concern.text === APPROVED_CONCERN,
+          ),
+        ).toBe(true);
+      },
+    });
   }, 60_000);
 }
 
 function registerChangesContinues(): void {
   it("opens the next fix round when the decider answers changes", async () => {
-    const { harness, runtime } = await dispatchJustImplement((fake) => {
-      scriptImplementSecondWrites(fake);
-      scriptDecider(
-        fake,
-        "1. write task.txt with the done-when evidence",
-        "changes",
-      );
+    await runDispatchScenario({
+      tasks: [justImplementTask()],
+      script: (fake) => {
+        scriptImplementSecondWrites(fake);
+        scriptDecider(
+          fake,
+          "1. write task.txt with the done-when evidence",
+          "changes",
+        );
+      },
+      assert: ({ harness, records, state }) => {
+        const implemented = records.filter(
+          (record) => record.step === "implement",
+        );
+        expect(implemented.map((record) => record.round)).toEqual([1, 2]);
+        const second = harness.calls.filter(
+          (call) => fakeTurnIdentity(call).step === "implement",
+        )[1]!;
+        expect(second.prompt).toContain(
+          "write task.txt with the done-when evidence",
+        );
+        // No reviewer session exists on this flow: a fresh reviewer-alias turn.
+        expect(deciderCalls(harness)[0]!.model.id).toBe("fake-review");
+        expect(state.tasks.task!.status).toBe("merged");
+      },
     });
-
-    const records = (await runtime.store.listRecords()).filter(
-      (record) => record.step === "implement",
-    );
-    expect(records.map((record) => record.round)).toEqual([1, 2]);
-    const second = harness.calls.filter(
-      (call) => fakeTurnIdentity(call).step === "implement",
-    )[1]!;
-    expect(second.prompt).toContain(
-      "write task.txt with the done-when evidence",
-    );
-    // No reviewer session exists on this flow: a fresh reviewer-alias turn.
-    expect(deciderCalls(harness)[0]!.model.id).toBe("fake-review");
-    expect((await deriveState(runtime)).tasks.task!.status).toBe("merged");
   }, 60_000);
 }
 
 function registerRejectParks(): void {
   it("parks the signal for the PM when the decider rejects the work", async () => {
-    const { runtime } = await dispatchJustImplement((fake) => {
-      scriptImplementNothing(fake);
-      scriptDecider(fake, "the branch contradicts the done-when", "reject");
-      scriptStallLeave(fake, ["task"]);
+    await runDispatchScenario({
+      tasks: [justImplementTask()],
+      script: (fake) => {
+        scriptImplementNothing(fake);
+        scriptDecider(fake, "the branch contradicts the done-when", "reject");
+        scriptStallLeave(fake, ["task"]);
+      },
+      assert: ({ state }) => {
+        expect(state.tasks.task!.status).toBe("parked");
+        expect(causeText(state.tasks.task!.cause)).toContain(
+          "the branch contradicts the done-when",
+        );
+      },
     });
-    const state = await deriveState(runtime);
-    expect(state.tasks.task!.status).toBe("parked");
-    expect(causeText(state.tasks.task!.cause)).toContain(
-      "the branch contradicts the done-when",
-    );
   }, 60_000);
 }
 
 function registerNoOutcomeStops(): void {
   it("parks after one reminder when the decider settles no outcome, never looping", async () => {
-    const { harness, runtime } = await dispatchJustImplement((fake) => {
-      scriptImplementNothing(fake);
-      // No outcome at all, on the turn and on its reminder.
-      fake.script(
-        (req) => fakeTurnResult(req, { text: "I looked and said nothing" }),
-        { when: whenTurn({ step: DECIDE_STEP }), fallback: true },
-      );
-      scriptStallLeave(fake, ["task"]);
+    await runDispatchScenario({
+      tasks: [justImplementTask()],
+      script: (fake) => {
+        scriptImplementNothing(fake);
+        // No outcome at all, on the turn and on its reminder.
+        fake.script(
+          (req) => fakeTurnResult(req, { text: "I looked and said nothing" }),
+          { when: whenTurn({ step: DECIDE_STEP }), fallback: true },
+        );
+        scriptStallLeave(fake, ["task"]);
+      },
+      assert: ({ harness, records, state }) => {
+        const decides = records.filter(
+          (record) => record.step === DECIDE_STEP && record.endedAt,
+        );
+        expect(decides).toHaveLength(1);
+        expect(decides[0]!.outcome?.status).toBe("failed");
+        // One decide turn and its one outcome reminder; the signal never loops.
+        expect(deciderCalls(harness)).toHaveLength(2);
+        expect(state.tasks.task!.status).toBe("parked");
+      },
     });
-
-    const decides = (await runtime.store.listRecords()).filter(
-      (record) => record.step === DECIDE_STEP && record.endedAt,
-    );
-    expect(decides).toHaveLength(1);
-    expect(decides[0]!.outcome?.status).toBe("failed");
-    // One decide turn and its one outcome reminder; the signal never loops.
-    expect(deciderCalls(harness)).toHaveLength(2);
-    expect((await deriveState(runtime)).tasks.task!.status).toBe("parked");
   }, 60_000);
 }
 

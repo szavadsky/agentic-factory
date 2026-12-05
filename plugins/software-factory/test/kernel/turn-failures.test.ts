@@ -22,6 +22,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 import {
   recordsThrowingTaskAsInfraCrashPart1,
@@ -181,106 +182,95 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart2(): void {
 
 function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart3(): void {
   it("does not stamp a real red gate infra for printing an install-looking error", async () => {
-    const { repo, goal } = setupFlowRepo({
-      gates: [{ id: "unit", command: "echo 'Cannot find module x'; exit 1" }],
-    });
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      harness.script((req, ctx) => {
-        fs.writeFileSync(path.join(req.cwd!, "a.txt"), "a\n", "utf8");
-        ctx.writeOutcome(
-          outcome({ summary: "a implemented", changeSummary: "add a.txt" }),
-        );
-        return fakeTurnResult(req);
-      });
-      harness.script((req, ctx) => {
-        // The retry commits nothing: the red stays the task's own.
-        ctx.writeOutcome(
-          outcome({ summary: "nothing to fix", changeSummary: "no change" }),
-        );
-        return fakeTurnResult(req);
-      });
-      scriptStallLeave(harness, ["a"]);
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("a", { scope: ["a.txt"] }));
-
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
-      const records = await runtime.store.listRecords();
-      const checks = records.find((r) => r.slug === "a" && r.step === "checks");
-      expect(checks?.ok).toBe(false);
-      expect(checks?.checks?.[0]?.summary).toBe("exit 1");
-      expect(
-        (checks?.checks?.[0]?.details as { kind?: unknown } | undefined)?.kind,
-      ).not.toBe("infra");
-
-      const state = derive(
-        await runtime.store.listTasks(),
-        records,
-        runtime.configs.process.flows,
-      );
-      expect(causeText(state.tasks.a!.cause)).not.toContain("infra: gate");
-      expect(state.tasks.a!.status).not.toBe("merged");
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, 60_000);
-}
-
-function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart4(): void {
-  it("routes an unstartable gate through the infra verdict instead of empty-diff or gate-could-not-start park", async () => {
-    const { repo, goalDir, goal } = setupFlowRepo({
-      gates: [{ id: "typecheck", command: "factory-missing-command-xyz-123" }],
-    });
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      harness.script(
-        (req, ctx) => {
+    await runDispatchScenario({
+      repo: {
+        gates: [{ id: "unit", command: "echo 'Cannot find module x'; exit 1" }],
+      },
+      tasks: [task("a", { scope: ["a.txt"] })],
+      script: (harness) => {
+        harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "a.txt"), "a\n", "utf8");
           ctx.writeOutcome(
             outcome({ summary: "a implemented", changeSummary: "add a.txt" }),
           );
           return fakeTurnResult(req);
-        },
-        { when: whenTurn({ step: "implement" }) },
-      );
-      harness.script(
-        (req, ctx) => {
-          fs.writeFileSync(
-            infraPath(goalDir),
-            "gates: []\nincident:\n  verdict: infra\n  handling: stop\n",
-            "utf8",
+        });
+        harness.script((req, ctx) => {
+          // The retry commits nothing: the red stays the task's own.
+          ctx.writeOutcome(
+            outcome({ summary: "nothing to fix", changeSummary: "no change" }),
           );
-          ctx.writeOutcome(outcome({ summary: "unstartable gate is infra" }));
           return fakeTurnResult(req);
-        },
-        { when: whenTurn({ step: "infra" }) },
-      );
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("a", { scope: ["a.txt"] }));
+        });
+        scriptStallLeave(harness, ["a"]);
+      },
+      assert: ({ records, state }) => {
+        const checks = records.find(
+          (r) => r.slug === "a" && r.step === "checks",
+        );
+        expect(checks?.ok).toBe(false);
+        expect(checks?.checks?.[0]?.summary).toBe("exit 1");
+        expect(
+          (checks?.checks?.[0]?.details as { kind?: unknown } | undefined)
+            ?.kind,
+        ).not.toBe("infra");
+        expect(causeText(state.tasks.a!.cause)).not.toContain("infra: gate");
+        expect(state.tasks.a!.status).not.toBe("merged");
+      },
+    });
+  }, 60_000);
+}
 
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-      expect(result.reason).toBe("infra");
-      expect(harness.calls).toHaveLength(2);
-      expect(fakeTurnIdentity(harness.calls[1]!).step).toBe("infra");
-      const records = await runtime.store.listRecords();
-      const checks = records.find((r) => r.slug === "a" && r.step === "checks");
-      expect(checks?.ok).toBe(false);
-      expect(checks?.checks?.[0]?.summary).toBe("exit 127");
-      expect(checks?.checks?.[0]?.details).toMatchObject({ kind: "infra" });
-
-      const state = derive(
-        await runtime.store.listTasks(),
-        records,
-        runtime.configs.process.flows,
-      );
-      expect(state.tasks.a!.status).not.toBe("parked");
-      expect(causeText(state.tasks.a!.cause)).not.toContain("empty-diff");
-      expect(
-        records.filter((r) => r.slug === "a" && r.step === "park"),
-      ).toHaveLength(0);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart4(): void {
+  it("routes an unstartable gate through the infra verdict instead of empty-diff or gate-could-not-start park", async () => {
+    await runDispatchScenario({
+      repo: {
+        gates: [
+          { id: "typecheck", command: "factory-missing-command-xyz-123" },
+        ],
+      },
+      tasks: [task("a", { scope: ["a.txt"] })],
+      script: (harness, { goalDir }) => {
+        harness.script(
+          (req, ctx) => {
+            fs.writeFileSync(path.join(req.cwd!, "a.txt"), "a\n", "utf8");
+            ctx.writeOutcome(
+              outcome({ summary: "a implemented", changeSummary: "add a.txt" }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: "implement" }) },
+        );
+        harness.script(
+          (req, ctx) => {
+            fs.writeFileSync(
+              infraPath(goalDir),
+              "gates: []\nincident:\n  verdict: infra\n  handling: stop\n",
+              "utf8",
+            );
+            ctx.writeOutcome(outcome({ summary: "unstartable gate is infra" }));
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: "infra" }) },
+        );
+      },
+      assert: ({ harness, dispatch, records, state }) => {
+        expect(dispatch.reason).toBe("infra");
+        expect(harness.calls).toHaveLength(2);
+        expect(fakeTurnIdentity(harness.calls[1]!).step).toBe("infra");
+        const checks = records.find(
+          (r) => r.slug === "a" && r.step === "checks",
+        );
+        expect(checks?.ok).toBe(false);
+        expect(checks?.checks?.[0]?.summary).toBe("exit 127");
+        expect(checks?.checks?.[0]?.details).toMatchObject({ kind: "infra" });
+        expect(state.tasks.a!.status).not.toBe("parked");
+        expect(causeText(state.tasks.a!.cause)).not.toContain("empty-diff");
+        expect(
+          records.filter((r) => r.slug === "a" && r.step === "park"),
+        ).toHaveLength(0);
+      },
+    });
   }, 60_000);
 }
 
@@ -301,74 +291,61 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart5(): void {
 
 function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart6(): void {
   it("records a non-Error throw with its crash cause instead of 'crash: undefined'", async () => {
-    const { repo, goal } = setupFlowRepo({});
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      harness.script((): TurnResult => {
-        // A throw that is not an Error must still produce a cause, never "crash: undefined".
-        throw "simulated non-error failure";
-      });
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("a", { scope: ["a.txt"] }));
-
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-      expect(result.reason).toBe("infra");
-      expect(causeText(result.cause)).toContain(
-        "crash: simulated non-error failure",
-      );
-      const records = await runtime.store.listRecords();
-      const crash = records.find(
-        (r) => r.slug === "a" && r.step === "implement" && r.actor === "script",
-      );
-      expect(crash?.cause).toEqual({
-        kind: "error",
-        detail: "crash: simulated non-error failure",
-      });
-      expect(crash?.stop).toEqual({
-        kind: "infra",
-        cause: "crash",
-        details: "simulated non-error failure",
-      });
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    await runDispatchScenario({
+      tasks: [task("a", { scope: ["a.txt"] })],
+      script: (harness) => {
+        harness.script((): TurnResult => {
+          // A throw that is not an Error must still produce a cause, never "crash: undefined".
+          throw "simulated non-error failure";
+        });
+      },
+      assert: ({ dispatch, records }) => {
+        expect(dispatch.reason).toBe("infra");
+        expect(causeText(dispatch.cause)).toContain(
+          "crash: simulated non-error failure",
+        );
+        const crash = records.find(
+          (r) =>
+            r.slug === "a" && r.step === "implement" && r.actor === "script",
+        );
+        expect(crash?.cause).toEqual({
+          kind: "error",
+          detail: "crash: simulated non-error failure",
+        });
+        expect(crash?.stop).toEqual({
+          kind: "infra",
+          cause: "crash",
+          details: "simulated non-error failure",
+        });
+      },
+    });
   }, 60_000);
 }
 
 function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart7(): void {
   it("stops a turn at the turn wall bound set by limits.turnMinutes", async () => {
     // 0.0005 minute = 30ms; the handler returns past the bound, so only the bound ends the turn.
-    const { repo, goal } = setupFlowRepo({
-      limits: { turnMinutes: 0.0005 },
+    await runDispatchScenario({
+      repo: { limits: { turnMinutes: 0.0005 } },
+      tasks: [task("a", { scope: ["a.txt"] })],
+      script: (harness) => {
+        harness.script(async (req) => {
+          await new Promise((resolve) => setTimeout(resolve, 200));
+          return fakeTurnResult(req);
+        });
+      },
+      assert: ({ runtime, dispatch, records, state }) => {
+        expect(runtime.limits.turnMinutes).toBe(0.0005);
+        expect(dispatch.reason).toBe("infra");
+        const turn = records.find((r) => r.slug === "a" && r.actor === "agent");
+        expect(turn?.stop?.kind).toBe("infra");
+        if (turn?.stop?.kind === "infra") {
+          expect(turn.stop.cause).toBe("timeout");
+          expect(turn.stop.details).toContain("wall clock");
+        }
+        expect(state.tasks.a!.turns).toBe(1);
+      },
     });
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      harness.script(async (req) => {
-        await new Promise((resolve) => setTimeout(resolve, 200));
-        return fakeTurnResult(req);
-      });
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      expect(runtime.limits.turnMinutes).toBe(0.0005);
-      await writeTask(runtime, task("a", { scope: ["a.txt"] }));
-
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-      expect(result.reason).toBe("infra");
-      const records = await runtime.store.listRecords();
-      const turn = records.find((r) => r.slug === "a" && r.actor === "agent");
-      expect(turn?.stop?.kind).toBe("infra");
-      if (turn?.stop?.kind === "infra") {
-        expect(turn.stop.cause).toBe("timeout");
-        expect(turn.stop.details).toContain("wall clock");
-      }
-      const state = derive(
-        await runtime.store.listTasks(),
-        records,
-        runtime.configs.process.flows,
-      );
-      expect(state.tasks.a!.turns).toBe(1);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
   }, 60_000);
 }
 

@@ -3,94 +3,84 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { validateFile } from "../../src/cli/commands.js";
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { loadConfigs } from "../../src/kernel/config.js";
 import { derive } from "../../src/kernel/derive.js";
-import { runDispatch } from "../../src/kernel/dispatch.js";
 import { createFolderStore } from "../../src/kernel/store.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { writeFile } from "../helpers/validate.js";
 import { rec, script, task } from "./helpers.js";
-import {
-  cleanupFlowRepo,
-  makeRuntime,
-  setupFlowRepo,
-  whenTurn,
-  writeTask,
-} from "./s2-helpers.js";
+import { whenTurn } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
 describe("per-role outcome schemas: flow, upscope, and pre-change derive", () => {
   it("rejects an implementer outcome carrying decision and triggers a repair turn", async () => {
-    const { repo, goal } = setupFlowRepo();
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      let implCalls = 0;
-      let repairPrompt = "";
-      harness.script(
-        (req, ctx) => {
-          implCalls += 1;
-          if (implCalls === 1) {
-            fs.writeFileSync(path.join(req.cwd!, "a.txt"), "v1\n", "utf8");
+    let implCalls = 0;
+    let repairPrompt = "";
+    await runDispatchScenario({
+      tasks: [task("alpha", { scope: ["a.txt"] })],
+      script: (harness) => {
+        harness.script(
+          (req, ctx) => {
+            implCalls += 1;
+            if (implCalls === 1) {
+              fs.writeFileSync(path.join(req.cwd!, "a.txt"), "v1\n", "utf8");
+              ctx.writeOutcome(
+                outcome({
+                  summary: "implemented",
+                  changeSummary: "add a.txt",
+                  decision: "continue",
+                }),
+              );
+            } else {
+              repairPrompt = req.prompt;
+              ctx.writeOutcome(
+                outcome({
+                  summary: "implemented cleanly",
+                  changeSummary: "add a.txt",
+                }),
+              );
+            }
+            return fakeTurnResult(req);
+          },
+          {
+            when: whenTurn({ slug: "alpha", step: "implement" }),
+            fallback: true,
+          },
+        );
+        harness.script(
+          (req, ctx) => {
             ctx.writeOutcome(
               outcome({
-                summary: "implemented",
-                changeSummary: "add a.txt",
-                decision: "continue",
+                summary: "qa ok",
+                qa: { verdict: "accept", findings: [] },
               }),
             );
-          } else {
-            repairPrompt = req.prompt;
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ slug: "alpha", step: "qa" }) },
+        );
+        harness.script(
+          (req, ctx) => {
             ctx.writeOutcome(
               outcome({
-                summary: "implemented cleanly",
+                summary: "approved",
+                verdict: "approve",
                 changeSummary: "add a.txt",
               }),
             );
-          }
-          return fakeTurnResult(req);
-        },
-        {
-          when: whenTurn({ slug: "alpha", step: "implement" }),
-          fallback: true,
-        },
-      );
-      harness.script(
-        (req, ctx) => {
-          ctx.writeOutcome(
-            outcome({
-              summary: "qa ok",
-              qa: { verdict: "accept", findings: [] },
-            }),
-          );
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ slug: "alpha", step: "qa" }) },
-      );
-      harness.script(
-        (req, ctx) => {
-          ctx.writeOutcome(
-            outcome({
-              summary: "approved",
-              verdict: "approve",
-              changeSummary: "add a.txt",
-            }),
-          );
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ slug: "alpha", step: "review" }) },
-      );
-
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("alpha", { scope: ["a.txt"] }));
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-      expect(result.reason).toBe("boundary");
-      expect(implCalls).toBe(2);
-      expect(repairPrompt).toContain("decision");
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ slug: "alpha", step: "review" }) },
+        );
+      },
+      assert: ({ dispatch }) => {
+        expect(dispatch.reason).toBe("boundary");
+        expect(implCalls).toBe(2);
+        expect(repairPrompt).toContain("decision");
+      },
+    });
   }, 60_000);
 
   it("parks when QA or adjudicator answers upscope: yes", async () => {
