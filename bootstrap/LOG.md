@@ -1354,3 +1354,9 @@ Landing: DONE journal only (no code delta since i3). Bootstrap route (feature br
 ## 2026-12-04 — dogfood commit template (owner order)
 
 Owner order: use "Factory Bootstrap" + all template params as the repo's landing squash message. Added commitMessageTemplate to .factory/repo.yaml. Next launch's landings render through it. Bootstrap route to main, then re-promote.
+
+## 2026-12-05 — bugreport2 i1: exit 3 (iteration-limit), landed 7, 0 pending / 0 parks — GREEN
+
+Run: pin 609aa6554935, self-parallel.yaml. 3.4h. 7 merges: discovered-gate-tier, checks-tiering-guide, gate-scratch-unstaged, containment-own-surfaces, commit-failure-parks, pack-outside-changes, pack-gate-tiers (parked failed mid-run, recovered and merged). 0/0/2 debt. Owner artefact steer consumed. First dogfood-template landings ("Factory Bootstrap <slug>: ..."). Legs (35 agent turns): go-muse 10, sonnet 8, deepseek-free 6, ember 4, opus 3, go-deepseek 2, hydrogen/qwen 1.
+
+Landing: factory/bugreport2 (d23a1ba5) into factory-v3 clean. Gates GREEN: 3725 tests 0 fail (1141s). Typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: bugreport2 i2.
