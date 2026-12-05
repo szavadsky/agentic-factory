@@ -29,73 +29,7 @@ import {
   writePlan,
 } from "./steer-helpers.js";
 import { outcome } from "./test-env.js";
-
-async function architectIdNamesRejectedTargetedPart1(
-  repo: ReturnType<typeof setupFlowRepo>["repo"],
-  goal: string,
-) {
-  const harness = new FakeHarness({ id: "fake" });
-  const runtime = await makeRuntime(repo, goal, { fake: harness });
-  writePlan(runtime);
-  await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
-  harness.script(
-    implementer("alpha.txt", async () => {
-      await postSteer(
-        runtime.store,
-        "s1",
-        "The auth interface needs a ruling.",
-      );
-    }),
-  );
-  harness.script(async (req, ctx) => {
-    await writeTask(
-      runtime,
-      task("s1-note", {
-        scope: ["note.txt"],
-        source: "steer: s1",
-      }),
-    );
-    writeHold(runtime, "s1", []);
-    ctx.writeOutcome(
-      outcome({
-        summary: "s1 goes to auth and writes a task",
-        steerRoutes: [{ steer: "s1", route: { architect: "auth" } }],
-      }),
-    );
-    return fakeTurnResult(req);
-  });
-  harness.script((req, ctx) => {
-    writeHold(runtime, "s1", []);
-    ctx.writeOutcome(
-      outcome({
-        summary: "s1 goes to the auth architect",
-        steerRoutes: [{ steer: "s1", route: { architect: "auth" } }],
-      }),
-    );
-    return fakeTurnResult(req);
-  });
-  harness.script(approver("alpha is correct"));
-
-  const dispatched = await runDispatch(runtime, { ...noBound, iteration: 1 });
-
-  return { runtime, dispatched };
-}
-
-async function architectIdNamesRejectedTargetedPart2(
-  scope: Awaited<ReturnType<typeof architectIdNamesRejectedTargetedPart1>>,
-) {
-  const { dispatched, runtime } = scope;
-  expect(dispatched.reason).toBe("boundary");
-  const records = await runtime.store.listRecords();
-  const validates = records.filter((record) => record.step === "pm-validate");
-  expect(validates).toHaveLength(1);
-  const finding = causeText(validates[0]!.cause);
-  expect(finding).toContain("routed architect auth");
-  expect(finding).not.toContain("[object Object]");
-  expect(collectSteerRoutes(records).get("s1")).toEqual({
-    route: { architect: "auth" },
-  });
-}
+import { runDispatchScenario } from "./scenario-helpers.js";
 
 async function stallDrainsGoalThenArchitectPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
@@ -269,13 +203,63 @@ async function architectIntentAmendmentHoldsPart2(
 
 function registerSteerArchitectRoutingPart3(): void {
   it("architect {id}: names a rejected targeted route in the PM finding", async () => {
-    const { repo, goal } = setupFlowRepo({});
-    try {
-      const scope1 = await architectIdNamesRejectedTargetedPart1(repo, goal);
-      await architectIdNamesRejectedTargetedPart2(scope1);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    await runDispatchScenario({
+      tasks: [task("alpha", { scope: ["alpha.txt"] })],
+      script: () => {},
+      prime: (runtime, { harness }) => {
+        writePlan(runtime);
+        harness.script(
+          implementer("alpha.txt", async () => {
+            await postSteer(
+              runtime.store,
+              "s1",
+              "The auth interface needs a ruling.",
+            );
+          }),
+        );
+        harness.script(async (req, ctx) => {
+          await writeTask(
+            runtime,
+            task("s1-note", {
+              scope: ["note.txt"],
+              source: "steer: s1",
+            }),
+          );
+          writeHold(runtime, "s1", []);
+          ctx.writeOutcome(
+            outcome({
+              summary: "s1 goes to auth and writes a task",
+              steerRoutes: [{ steer: "s1", route: { architect: "auth" } }],
+            }),
+          );
+          return fakeTurnResult(req);
+        });
+        harness.script((req, ctx) => {
+          writeHold(runtime, "s1", []);
+          ctx.writeOutcome(
+            outcome({
+              summary: "s1 goes to the auth architect",
+              steerRoutes: [{ steer: "s1", route: { architect: "auth" } }],
+            }),
+          );
+          return fakeTurnResult(req);
+        });
+        harness.script(approver("alpha is correct"));
+      },
+      assert: ({ dispatch, records }) => {
+        expect(dispatch.reason).toBe("boundary");
+        const validates = records.filter(
+          (record) => record.step === "pm-validate",
+        );
+        expect(validates).toHaveLength(1);
+        const finding = causeText(validates[0]!.cause);
+        expect(finding).toContain("routed architect auth");
+        expect(finding).not.toContain("[object Object]");
+        expect(collectSteerRoutes(records).get("s1")).toEqual({
+          route: { architect: "auth" },
+        });
+      },
+    });
   }, 60_000);
 
   it("stall: drains the goal, then the architect answers", async () => {

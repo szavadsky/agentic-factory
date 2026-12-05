@@ -25,6 +25,7 @@ import {
   writePlan,
 } from "./steer-holds-helpers.js";
 import { outcome } from "./test-env.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 
 async function holdsUnstartedTasksWithoutParkingPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
@@ -210,59 +211,52 @@ function registerMidRunSteerHoldsPart1(): void {
 
 function registerMidRunSteerHoldsPart2(): void {
   it("parks a held in-flight task with the cause it earned, not the steer", async () => {
-    const { repo, goal } = setupFlowRepo({});
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
-
-      // The step commits nothing, so derive has already decided alpha must
-      // park; the steer arrives in that same turn and must not hide the cause.
-      harness.script(async (req, ctx) => {
-        await postSteer(runtime.store, "s1", "Hold alpha.");
-        ctx.writeOutcome(
-          outcome({ summary: "alpha unchanged", changeSummary: "no change" }),
-        );
-        return fakeTurnResult(req);
-      });
-      harness.script((req, ctx) => {
-        writeHold(runtime, "s1", ["alpha"]);
-        ctx.writeOutcome(outcome({ summary: "held alpha" }));
-        return fakeTurnResult(req);
-      });
-      scriptDecider(harness, {
-        summary: "the branch committed no changes",
-        verdict: "reject",
-      });
-      scriptStallLeave(harness, ["alpha"]);
-
-      const dispatched = await runDispatch(runtime, {
-        ...noBound,
-        iteration: 1,
-      });
-      expect(dispatched.reason).toBe("boundary");
-      const state = await tasks(runtime);
-      expect(state.tasks.alpha!.status).toBe("parked");
-      expect(state.tasks.alpha!.cause).toEqual({
-        kind: "review-rejected",
-        detail: "the branch committed no changes",
-      });
-      const records = await runtime.store.listRecords();
-      expect(
-        records.filter((r) => r.slug === "alpha" && r.step === "park"),
-      ).toHaveLength(1);
-      expect(
-        records.find((r) => r.slug === "alpha" && r.step === "park")?.cause,
-      ).toEqual({
-        kind: "review-rejected",
-        detail: "the branch committed no changes",
-      });
-      expect(
-        records.some((r) => r.slug === "alpha" && r.step === "merge"),
-      ).toBe(false);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    await runDispatchScenario({
+      tasks: [task("alpha", { scope: ["alpha.txt"] })],
+      script: (harness) => {
+        scriptDecider(harness, {
+          summary: "the branch committed no changes",
+          verdict: "reject",
+        });
+      },
+      prime: (runtime, { harness }) => {
+        // The step commits nothing, so derive has already decided alpha must
+        // park; the steer arrives in that same turn and must not hide the cause.
+        harness.script(async (req, ctx) => {
+          await postSteer(runtime.store, "s1", "Hold alpha.");
+          ctx.writeOutcome(
+            outcome({ summary: "alpha unchanged", changeSummary: "no change" }),
+          );
+          return fakeTurnResult(req);
+        });
+        harness.script((req, ctx) => {
+          writeHold(runtime, "s1", ["alpha"]);
+          ctx.writeOutcome(outcome({ summary: "held alpha" }));
+          return fakeTurnResult(req);
+        });
+        scriptStallLeave(harness, ["alpha"]);
+      },
+      assert: ({ dispatch, state, records }) => {
+        expect(dispatch.reason).toBe("boundary");
+        expect(state.tasks.alpha!.status).toBe("parked");
+        expect(state.tasks.alpha!.cause).toEqual({
+          kind: "review-rejected",
+          detail: "the branch committed no changes",
+        });
+        expect(
+          records.filter((r) => r.slug === "alpha" && r.step === "park"),
+        ).toHaveLength(1);
+        expect(
+          records.find((r) => r.slug === "alpha" && r.step === "park")?.cause,
+        ).toEqual({
+          kind: "review-rejected",
+          detail: "the branch committed no changes",
+        });
+        expect(
+          records.some((r) => r.slug === "alpha" && r.step === "merge"),
+        ).toBe(false);
+      },
+    });
   }, 60_000);
 }
 
@@ -300,96 +294,85 @@ function registerMidRunSteerHoldsPart3(): void {
 
 function registerMidRunSteerHoldsPart4(): void {
   it("a steer holding nothing changes nothing", async () => {
-    const { repo, goal } = setupFlowRepo({});
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      writePlan(runtime);
-      await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
-      await writeTask(runtime, task("gamma", { scope: ["gamma.txt"] }));
-
-      harness.script(
-        implementer("alpha.txt", async () => {
-          await postSteer(runtime.store, "s1", "No tasks wait.");
-        }),
-      );
-      harness.script((req, ctx) => {
-        writeHold(runtime, "s1", []);
-        ctx.writeOutcome(outcome({ summary: "structures nothing" }));
-        return fakeTurnResult(req);
-      });
-      harness.script(approver("alpha is correct"));
-      harness.script(implementer("gamma.txt"));
-      harness.script(approver("gamma is correct"));
-
-      const dispatched = await runDispatch(runtime, {
-        ...noBound,
-        iteration: 1,
-      });
-      expect(dispatched.reason).toBe("boundary");
-      const state = await tasks(runtime);
-      expect(state.tasks.alpha!.status).toBe("merged");
-      expect(state.tasks.gamma!.status).toBe("merged");
-      expect(
-        (await runtime.store.listRecords()).filter((r) => r.step === "pm"),
-      ).toHaveLength(1);
-      const hold = yaml.parse(
-        fs.readFileSync(path.join(holdsDir(runtime.store), "s1.yaml"), "utf8"),
-      );
-      expect(hold).toEqual({ slugs: [], goal: false });
-      expect(
-        fs.existsSync(path.join(runtime.store.goalDir, "mailbox/inbox/s1.md")),
-      ).toBe(true);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    await runDispatchScenario({
+      tasks: [
+        task("alpha", { scope: ["alpha.txt"] }),
+        task("gamma", { scope: ["gamma.txt"] }),
+      ],
+      script: () => {},
+      prime: (runtime, { harness }) => {
+        writePlan(runtime);
+        harness.script(
+          implementer("alpha.txt", async () => {
+            await postSteer(runtime.store, "s1", "No tasks wait.");
+          }),
+        );
+        harness.script((req, ctx) => {
+          writeHold(runtime, "s1", []);
+          ctx.writeOutcome(outcome({ summary: "structures nothing" }));
+          return fakeTurnResult(req);
+        });
+        harness.script(approver("alpha is correct"));
+        harness.script(implementer("gamma.txt"));
+        harness.script(approver("gamma is correct"));
+      },
+      assert: ({ dispatch, state, records, runtime }) => {
+        expect(dispatch.reason).toBe("boundary");
+        expect(state.tasks.alpha!.status).toBe("merged");
+        expect(state.tasks.gamma!.status).toBe("merged");
+        expect(records.filter((r) => r.step === "pm")).toHaveLength(1);
+        const hold = yaml.parse(
+          fs.readFileSync(
+            path.join(holdsDir(runtime.store), "s1.yaml"),
+            "utf8",
+          ),
+        );
+        expect(hold).toEqual({ slugs: [], goal: false });
+        expect(
+          fs.existsSync(
+            path.join(runtime.store.goalDir, "mailbox/inbox/s1.md"),
+          ),
+        ).toBe(true);
+      },
+    });
   }, 60_000);
 }
 
 function registerMidRunSteerHoldsPart5(): void {
   it("a goal hold drains dispatch while started tasks run to the end, never parked", async () => {
-    const { repo, goal } = setupFlowRepo({});
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      writePlan(runtime);
-      await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
-      await writeTask(runtime, task("gamma", { scope: ["gamma.txt"] }));
-
-      harness.script(
-        implementer("alpha.txt", async () => {
-          await postSteer(runtime.store, "s1", "Stop the goal.");
-        }),
-      );
-      harness.script((req, ctx) => {
-        writeHold(runtime, "s1", [], true);
-        ctx.writeOutcome(outcome({ summary: "goal held" }));
-        return fakeTurnResult(req);
-      });
-      harness.script(approver("alpha is correct"));
-
-      const dispatched = await runDispatch(runtime, {
-        ...noBound,
-        iteration: 1,
-      });
-      expect(dispatched.reason).toBe("drained");
-      expect(dispatched.cause).toEqual(cause("steer: s1 goal hold"));
-      const state = await tasks(runtime);
-      expect(state.tasks.alpha!.status).toBe("merged");
-      expect(state.tasks.alpha!.park).toBeUndefined();
-      expect(state.tasks.gamma!.status).toBe("ready");
-      expect(
-        (await runtime.store.listRecords()).some((r) => r.slug === "gamma"),
-      ).toBe(false);
-      expect(
-        (await runtime.store.listRecords()).some(
-          (r) => r.slug === "alpha" && r.step === "park",
-        ),
-      ).toBe(false);
-      expect(harness.calls).toHaveLength(4);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    await runDispatchScenario({
+      tasks: [
+        task("alpha", { scope: ["alpha.txt"] }),
+        task("gamma", { scope: ["gamma.txt"] }),
+      ],
+      script: () => {},
+      prime: (runtime, { harness }) => {
+        writePlan(runtime);
+        harness.script(
+          implementer("alpha.txt", async () => {
+            await postSteer(runtime.store, "s1", "Stop the goal.");
+          }),
+        );
+        harness.script((req, ctx) => {
+          writeHold(runtime, "s1", [], true);
+          ctx.writeOutcome(outcome({ summary: "goal held" }));
+          return fakeTurnResult(req);
+        });
+        harness.script(approver("alpha is correct"));
+      },
+      assert: ({ dispatch, state, records, harness }) => {
+        expect(dispatch.reason).toBe("drained");
+        expect(dispatch.cause).toEqual(cause("steer: s1 goal hold"));
+        expect(state.tasks.alpha!.status).toBe("merged");
+        expect(state.tasks.alpha!.park).toBeUndefined();
+        expect(state.tasks.gamma!.status).toBe("ready");
+        expect(records.some((r) => r.slug === "gamma")).toBe(false);
+        expect(
+          records.some((r) => r.slug === "alpha" && r.step === "park"),
+        ).toBe(false);
+        expect(harness.calls).toHaveLength(4);
+      },
+    });
   }, 60_000);
 }
 

@@ -34,6 +34,7 @@ import {
   writePlan,
 } from "./steer-holds-helpers.js";
 import { outcome } from "./test-env.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 
 async function ignoresMalformedHoldSteerTurnPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
@@ -257,50 +258,45 @@ async function expiresHoldNamesOwnSteerSSpikePart3(
 
 function registerMidRunSteerHoldsPart6(): void {
   it("an urgent steer drains dispatch, leaves the steer for the next consult, and lets in-flight work finish", async () => {
-    const { repo, goal } = setupFlowRepo({});
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
-      await writeTask(runtime, task("gamma", { scope: ["gamma.txt"] }));
-
-      harness.script(
-        implementer("alpha.txt", async () => {
-          await postSteer(
-            runtime.store,
-            "s1",
-            "---\nurgent: true\n---\nStop the rollout and consult me.",
-          );
-        }),
-      );
-      harness.script(approver("alpha is correct"));
-      // Without the drain, gamma would run and need these next two scripts.
-      harness.script(implementer("gamma.txt"));
-      harness.script(approver("gamma is correct"));
-
-      const dispatched = await runDispatch(runtime, {
-        ...noBound,
-        iteration: 1,
-      });
-      expect(dispatched.reason).toBe("drained");
-      expect(dispatched.cause).toEqual(cause("steer: s1 marked urgent"));
-
-      const state = await tasks(runtime);
-      expect(state.tasks.alpha!.status).toBe("merged");
-      expect(state.tasks.gamma!.status).toBe("ready");
-      const records = await runtime.store.listRecords();
-      expect(records.some((record) => record.slug === "gamma")).toBe(false);
-      // Urgent is the owner's exception: the PM does not answer it and the
-      // steer stays pending for the consult the next iteration opens.
-      expect(records.filter((record) => record.step === "pm")).toHaveLength(0);
-      const pending = await scanInbox(runtime.store, { settleMs: 0 });
-      expect(pending.map((steer) => [steer.id, steer.urgent])).toEqual([
-        ["s1", true],
-      ]);
-      expect(harness.calls).toHaveLength(3);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    await runDispatchScenario({
+      tasks: [
+        task("alpha", { scope: ["alpha.txt"] }),
+        task("gamma", { scope: ["gamma.txt"] }),
+      ],
+      script: () => {},
+      prime: (runtime, { harness }) => {
+        harness.script(
+          implementer("alpha.txt", async () => {
+            await postSteer(
+              runtime.store,
+              "s1",
+              "---\nurgent: true\n---\nStop the rollout and consult me.",
+            );
+          }),
+        );
+        harness.script(approver("alpha is correct"));
+        // Without the drain, gamma would run and need these next two scripts.
+        harness.script(implementer("gamma.txt"));
+        harness.script(approver("gamma is correct"));
+      },
+      assert: async ({ dispatch, state, records, runtime, harness }) => {
+        expect(dispatch.reason).toBe("drained");
+        expect(dispatch.cause).toEqual(cause("steer: s1 marked urgent"));
+        expect(state.tasks.alpha!.status).toBe("merged");
+        expect(state.tasks.gamma!.status).toBe("ready");
+        expect(records.some((record) => record.slug === "gamma")).toBe(false);
+        // Urgent is the owner's exception: the PM does not answer it and the
+        // steer stays pending for the consult the next iteration opens.
+        expect(records.filter((record) => record.step === "pm")).toHaveLength(
+          0,
+        );
+        const pending = await scanInbox(runtime.store, { settleMs: 0 });
+        expect(pending.map((steer) => [steer.id, steer.urgent])).toEqual([
+          ["s1", true],
+        ]);
+        expect(harness.calls).toHaveLength(3);
+      },
+    });
   }, 60_000);
 }
 

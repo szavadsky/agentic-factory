@@ -31,76 +31,7 @@ import {
   writePlan,
 } from "./steer-helpers.js";
 import { outcome } from "./test-env.js";
-
-async function doesNotFailSteerTurnFindingGraphPart1(
-  repo: ReturnType<typeof setupFlowRepo>["repo"],
-  goal: string,
-) {
-  const harness = new FakeHarness({ id: "fake" });
-  const runtime = await makeRuntime(repo, goal, { fake: harness });
-  writePlan(runtime);
-  await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
-  await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
-  // A pre-existing, underivable graph finding: no steer turn can fix it.
-  await writeTask(
-    runtime,
-    task("stuck", { scope: ["stuck.txt"], deps: ["gone"] }),
-  );
-
-  harness.script(
-    implementer("alpha.txt", async () => {
-      await postSteer(runtime.store, "s1", "Beta needs edge W.");
-    }),
-  );
-  harness.script(
-    (req, ctx) => {
-      fs.appendFileSync(
-        path.join(runtime.store.tasksDir, "beta.md"),
-        "\nPM amended: edge W.\n",
-        "utf8",
-      );
-      writeHold(runtime, "s1", []);
-      ctx.writeOutcome(
-        outcome({
-          summary: "amended beta for s1",
-          steerRoutes: [
-            {
-              steer: "s1",
-              route: "task",
-              answer: "amended beta with edge W",
-            },
-          ],
-        }),
-      );
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ step: "pm" }) },
-  );
-  harness.script(approver("alpha is correct"));
-  harness.script(implementer("beta.txt"));
-  harness.script(approver("beta is correct"));
-
-  const dispatched = await runDispatch(runtime, { ...noBound, iteration: 1 });
-
-  return { runtime, dispatched };
-}
-
-async function doesNotFailSteerTurnFindingGraphPart2(
-  scope: Awaited<ReturnType<typeof doesNotFailSteerTurnFindingGraphPart1>>,
-) {
-  const { dispatched, runtime } = scope;
-  expect(dispatched.reason).toBe("boundary");
-  expect(
-    fs.readFileSync(path.join(runtime.store.tasksDir, "beta.md"), "utf8"),
-  ).toContain("PM amended: edge W.");
-  expect(outboxOf(runtime, "s1")).toContain("amended beta with edge W");
-  expect(inboxHas(runtime, "s1")).toBe(false);
-  const records = await runtime.store.listRecords();
-  expect(records.some((r) => r.step === "steer-routes" && r.ok === true)).toBe(
-    true,
-  );
-  expect(records.some((r) => r.step === "pm-validate")).toBe(false);
-}
+import { runDispatchScenario } from "./scenario-helpers.js";
 
 async function taskAmendsPendingTaskFileAnswersPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
@@ -442,13 +373,62 @@ function steerPMRoutingPart1() {
   }, 60_000);
 
   it("does not fail a steer turn on a finding the graph already had", async () => {
-    const { repo, goal } = setupFlowRepo({});
-    try {
-      const scope1 = await doesNotFailSteerTurnFindingGraphPart1(repo, goal);
-      await doesNotFailSteerTurnFindingGraphPart2(scope1);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    await runDispatchScenario({
+      tasks: [
+        task("alpha", { scope: ["alpha.txt"] }),
+        task("beta", { scope: ["beta.txt"] }),
+        // A pre-existing, underivable graph finding: no steer turn can fix it.
+        task("stuck", { scope: ["stuck.txt"], deps: ["gone"] }),
+      ],
+      script: () => {},
+      prime: (runtime, { harness }) => {
+        writePlan(runtime);
+        harness.script(
+          implementer("alpha.txt", async () => {
+            await postSteer(runtime.store, "s1", "Beta needs edge W.");
+          }),
+        );
+        harness.script(
+          (req, ctx) => {
+            fs.appendFileSync(
+              path.join(runtime.store.tasksDir, "beta.md"),
+              "\nPM amended: edge W.\n",
+              "utf8",
+            );
+            writeHold(runtime, "s1", []);
+            ctx.writeOutcome(
+              outcome({
+                summary: "amended beta for s1",
+                steerRoutes: [
+                  {
+                    steer: "s1",
+                    route: "task",
+                    answer: "amended beta with edge W",
+                  },
+                ],
+              }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: "pm" }) },
+        );
+        harness.script(approver("alpha is correct"));
+        harness.script(implementer("beta.txt"));
+        harness.script(approver("beta is correct"));
+      },
+      assert: ({ dispatch, records, runtime }) => {
+        expect(dispatch.reason).toBe("boundary");
+        expect(
+          fs.readFileSync(path.join(runtime.store.tasksDir, "beta.md"), "utf8"),
+        ).toContain("PM amended: edge W.");
+        expect(outboxOf(runtime, "s1")).toContain("amended beta with edge W");
+        expect(inboxHas(runtime, "s1")).toBe(false);
+        expect(
+          records.some((r) => r.step === "steer-routes" && r.ok === true),
+        ).toBe(true);
+        expect(records.some((r) => r.step === "pm-validate")).toBe(false);
+      },
+    });
   }, 60_000);
 
   it("spike: answers its steer when the linked task settles, without a boundary", async () => {
