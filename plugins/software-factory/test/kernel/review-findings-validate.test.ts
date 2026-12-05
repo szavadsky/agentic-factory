@@ -1,21 +1,13 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { reduceTask } from "../../src/kernel/derive-task-reduce.js";
-import { runDispatch } from "../../src/kernel/dispatch.js";
 import { OUTCOME_SCHEMAS } from "../../src/kernel/outcome-schemas.js";
 import type { FlowDefinition } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { rec, task } from "./helpers.js";
-import {
-  cleanupFlowRepo,
-  makeRuntime,
-  outcome,
-  setupFlowRepo,
-  whenTurn,
-  writeTask,
-} from "./s2-helpers.js";
+import { outcome, whenTurn } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 
 function validateFlow(
   iterateAuthor: boolean,
@@ -89,139 +81,130 @@ describe("review findings validate: schemas", () => {
 
 describe("review findings validate: dispatch", () => {
   it("never launches the adjudicator when neither review reports findings", async () => {
-    const { repo, goal } = setupFlowRepo({
-      process: { flows: validateFlow(true) },
-    });
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      let adjudications = 0;
-      harness.script(
-        (req, ctx) => {
-          fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-          ctx.writeOutcome(
-            outcome({ summary: "v1", changeSummary: "add task.txt" }),
+    let adjudications = 0;
+    await runDispatchScenario({
+      repo: { process: { flows: validateFlow(true) } },
+      tasks: [task("task", { scope: ["task.txt"] })],
+      script: (harness) => {
+        harness.script(
+          (req, ctx) => {
+            fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
+            ctx.writeOutcome(
+              outcome({ summary: "v1", changeSummary: "add task.txt" }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: "implement" }) },
+        );
+        for (const step of ["review", "review2"]) {
+          harness.script(
+            (_req, ctx) => {
+              ctx.writeOutcome(
+                outcome({
+                  summary: "clean",
+                  verdict: "approve",
+                  changeSummary: `approve ${step}`,
+                }),
+              );
+              return fakeTurnResult(_req);
+            },
+            { when: whenTurn({ step }) },
           );
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ step: "implement" }) },
-      );
-      for (const step of ["review", "review2"]) {
+        }
+        harness.script(
+          (req, ctx) => {
+            adjudications += 1;
+            ctx.writeOutcome(
+              outcome({
+                summary: "should not run",
+                verdict: "approve",
+                changeSummary: "no adjudication",
+              }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: "adjudicate" }) },
+        );
+      },
+      assert: ({ dispatch, records }) => {
+        expect(dispatch.reason).toBe("boundary");
+        expect(adjudications).toBe(0);
+        expect(
+          records.some((r) => r.slug === "task" && r.step === "adjudicate"),
+        ).toBe(false);
+      },
+    });
+  }, 60_000);
+
+  it("launches the adjudicator once with both outcomes when both report findings", async () => {
+    let adjudications = 0;
+    let adjudicatorPrompt = "";
+    await runDispatchScenario({
+      repo: { process: { flows: validateFlow(true) } },
+      tasks: [task("task", { scope: ["task.txt"] })],
+      script: (harness) => {
+        harness.script(
+          (req, ctx) => {
+            fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
+            ctx.writeOutcome(
+              outcome({ summary: "v1", changeSummary: "add task.txt" }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: "implement" }) },
+        );
         harness.script(
           (_req, ctx) => {
             ctx.writeOutcome(
               outcome({
-                summary: "clean",
-                verdict: "approve",
-                changeSummary: `approve ${step}`,
+                summary: "first review",
+                verdict: "changes",
+                findings: ["task.txt:1 first wants v2"],
+                changeSummary: "first findings",
               }),
             );
             return fakeTurnResult(_req);
           },
-          { when: whenTurn({ step }) },
+          { when: whenTurn({ step: "review" }) },
         );
-      }
-      harness.script(
-        (req, ctx) => {
-          adjudications += 1;
-          ctx.writeOutcome(
-            outcome({
-              summary: "should not run",
-              verdict: "approve",
-              changeSummary: "no adjudication",
-            }),
-          );
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ step: "adjudicate" }) },
-      );
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      expect(
-        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
-      ).toBe("boundary");
-      expect(adjudications).toBe(0);
-      const records = await runtime.store.listRecords();
-      expect(
-        records.some((r) => r.slug === "task" && r.step === "adjudicate"),
-      ).toBe(false);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  }, 60_000);
-
-  it("launches the adjudicator once with both outcomes when both report findings", async () => {
-    const { repo, goal } = setupFlowRepo({
-      process: { flows: validateFlow(true) },
+        harness.script(
+          (_req, ctx) => {
+            ctx.writeOutcome(
+              outcome({
+                summary: "second review",
+                verdict: "changes",
+                findings: ["task.txt:1 second wants a test"],
+                changeSummary: "second findings",
+              }),
+            );
+            return fakeTurnResult(_req);
+          },
+          { when: whenTurn({ step: "review2" }) },
+        );
+        harness.script(
+          (req, ctx) => {
+            adjudications += 1;
+            adjudicatorPrompt = req.prompt;
+            ctx.writeOutcome(
+              outcome({
+                summary: "merged",
+                verdict: "approve",
+                findings: [],
+                changeSummary: "merge findings",
+              }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: "adjudicate" }) },
+        );
+      },
+      assert: ({ dispatch }) => {
+        expect(dispatch.reason).toBe("boundary");
+        expect(adjudications).toBe(1);
+        expect(adjudicatorPrompt).toContain("task.txt:1 first wants v2");
+        expect(adjudicatorPrompt).toContain("task.txt:1 second wants a test");
+      },
     });
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      let adjudications = 0;
-      let adjudicatorPrompt = "";
-      harness.script(
-        (req, ctx) => {
-          fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-          ctx.writeOutcome(
-            outcome({ summary: "v1", changeSummary: "add task.txt" }),
-          );
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ step: "implement" }) },
-      );
-      harness.script(
-        (_req, ctx) => {
-          ctx.writeOutcome(
-            outcome({
-              summary: "first review",
-              verdict: "changes",
-              findings: ["task.txt:1 first wants v2"],
-              changeSummary: "first findings",
-            }),
-          );
-          return fakeTurnResult(_req);
-        },
-        { when: whenTurn({ step: "review" }) },
-      );
-      harness.script(
-        (_req, ctx) => {
-          ctx.writeOutcome(
-            outcome({
-              summary: "second review",
-              verdict: "changes",
-              findings: ["task.txt:1 second wants a test"],
-              changeSummary: "second findings",
-            }),
-          );
-          return fakeTurnResult(_req);
-        },
-        { when: whenTurn({ step: "review2" }) },
-      );
-      harness.script(
-        (req, ctx) => {
-          adjudications += 1;
-          adjudicatorPrompt = req.prompt;
-          ctx.writeOutcome(
-            outcome({
-              summary: "merged",
-              verdict: "approve",
-              findings: [],
-              changeSummary: "merge findings",
-            }),
-          );
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ step: "adjudicate" }) },
-      );
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      expect(
-        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
-      ).toBe("boundary");
-      expect(adjudications).toBe(1);
-      expect(adjudicatorPrompt).toContain("task.txt:1 first wants v2");
-      expect(adjudicatorPrompt).toContain("task.txt:1 second wants a test");
-    } finally {
-      cleanupFlowRepo(repo);
-    }
   }, 60_000);
 });
 
