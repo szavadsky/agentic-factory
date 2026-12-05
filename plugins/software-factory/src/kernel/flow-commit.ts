@@ -83,10 +83,12 @@ export async function commitStep(
   try {
     ({ sha, edits } = await commitTaskRepos(runtime, meta.slug, cwd, message));
   } catch (err) {
-    return await turn.finish({
-      ok: false,
-      cause: makeCause("failed", errorMessage(err)),
-    });
+    // Finish the commit record, but return a bare end: the finished
+    // StepRecord's header (seq/step/actor) must never leak into the
+    // settling turn's own end file through the settle spread.
+    const cause = makeCause("failed", errorMessage(err));
+    await turn.finish({ ok: false, cause });
+    return { ok: false, cause };
   }
   const { head: commit, tree } = await stepHeadTree(
     runtime,
