@@ -29,4 +29,3 @@ In a fix round, check each prior finding against the current diff or its reply: 
 - `reject`: throw away only, when the direction is wrong and nothing is reusable.
 - {% include 'no-manufactured-findings' -%}
   {%- endif %}
-
