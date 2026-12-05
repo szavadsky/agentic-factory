@@ -37,6 +37,7 @@ import {
   type ContextPackInput,
   epicContextPackRelPath,
   forwardedConcerns,
+  outsideChanges,
   PACK_SECTIONS,
   recordsForAudience,
   renderContextPack,
@@ -103,6 +104,7 @@ async function epicPackInput(
       recordsForAudience(opts.records, opts.tasks, audience),
       opts.planText,
     ),
+    outsideChanges: outsideChanges([...opts.records]),
     openRecords: [...openForEpic],
     ...(opts.runConfigPath ? { runConfigPath: opts.runConfigPath } : {}),
   };

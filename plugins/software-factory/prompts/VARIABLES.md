@@ -641,6 +641,10 @@ The rule under the spike-proposals heading the script renders into the context p
 
 The parked-tasks section heading the script renders into the context pack; no turn renders this file directly.
 
+## pack-outside-changes.md
+
+The outside-changes section heading the script renders into the context pack; no turn renders this file directly.
+
 ## spike-report-gate.md
 
 The spike gate's fix instruction, rendered into the check output when the committed report is missing or blank.
