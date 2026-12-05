@@ -4,7 +4,6 @@ import path from "node:path";
 import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { formatCause } from "../../src/kernel/cause.js";
 import { next } from "../../src/kernel/next.js";
-import { derive } from "../../src/kernel/derive.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";
 import { causeText, task } from "./helpers.js";
 import { scriptStallLeave } from "./s2-helpers.js";
@@ -110,13 +109,8 @@ describe("KERNEL0 scenario 2 — last-call review decisions", () => {
           return fakeTurnResult(req);
         });
       },
-      assert: async ({ dispatch: result, records, runtime, repo }) => {
+      assert: async ({ dispatch: result, records, runtime, repo, state }) => {
         expect(result.reason).toBe("boundary");
-        const state = derive(
-          await runtime.store.listTasks(),
-          records,
-          runtime.configs.process.flows,
-        );
         expect(state.tasks.alpha!.status).toBe("parked");
         expect(causeText(state.tasks.alpha!.cause)).toContain(
           "review-rejected",
@@ -238,13 +232,8 @@ describe("KERNEL0 scenario 2 — last-call review decisions", () => {
           return fakeTurnResult(req);
         });
       },
-      assert: async ({ dispatch: result, records, runtime }) => {
+      assert: async ({ dispatch: result, records, runtime, state }) => {
         expect(result.reason).toBe("boundary");
-        const state = derive(
-          await runtime.store.listTasks(),
-          records,
-          runtime.configs.process.flows,
-        );
         expect(state.tasks.task!.status).toBe("merged");
         const debt = records.find(
           (r) => r.slug === "task" && r.step === "debt",
