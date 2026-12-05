@@ -1428,3 +1428,9 @@ Owner PR #12 (prompt debloat -11.6%, ~250 prompt pins removed) landed on main mi
 Run: pin 5a85b8b5ce64, self-parallel.yaml (sonnet-3x). 58m. 1 merge: kernel-cycle-break (import cycle review->metrics->...->derive-task-facts broken at init-time constants read; import-order regression test). 0/0/0. Legs (12 agent turns): go-deepseek 6, sonnet 3, opus 2, go-muse 1.
 
 Landing: factory/debloat (b618a906) into factory-v3 clean. Gates GREEN: 3767 tests 0 fail (689s). Typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: debloat fresh i7.
+
+## 2026-12-06 — debloat fresh i7: exit 3 (iteration-limit), landed 1, 0 pending / 0 parks — GREEN
+
+Run: pin 652055685cd1, self-parallel.yaml (sonnet-3x). 28m. 1 merge: cycle-break-tail (review-first import pin + drop scenario2 re-derive). 0/0/1 (plan.md:113 collapse unapplied). Legs (8 agent turns): go-deepseek 4, opus 2, go-muse/sonnet 1.
+
+Landing: factory/debloat (b91378bc) into factory-v3 clean. Gates GREEN: 3768 tests 0 fail (634s). Typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: debloat fresh i8.
