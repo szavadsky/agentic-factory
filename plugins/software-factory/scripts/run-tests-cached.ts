@@ -14,71 +14,28 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { parseJunit } from "../src/core/checks/junit.js";
 import { errorMessage } from "../src/core/text.js";
 import { skippedTestFiles } from "../src/kernel/cicd-skip.js";
 import { parseGateRunConditions } from "../src/kernel/run-conditions.js";
-import type {
-  GateRunConditions,
-  RunCacheState,
-} from "../src/kernel/run-conditions-types.js";
+import type { GateRunConditions } from "../src/kernel/run-conditions-types.js";
 import {
-  listTestFiles,
-  loadSuites,
-  omitSkipped,
-  suiteProblems,
-} from "./test-suites.js";
+  cacheState,
+  expectedFileCount,
+  reportedFileCount,
+  reportedWorkers,
+  resolveSuite,
+  shortFileSetMessage,
+  suiteInputs,
+} from "./run-tests-cached-core.js";
+import { listTestFiles, loadSuites, suiteProblems } from "./test-suites.js";
 import { cacheDir, purgeStaleEntries } from "./turbo-cache.js";
 
 const packageDir = path.resolve(import.meta.dir, "..");
 const WORK_DIR = ".cache/suite";
 
-/** Files and trees every suite's result depends on. */
-const SHARED_INPUTS = [
-  "package.json",
-  "bun.lock",
-  "bunfig.toml",
-  "tsconfig.json",
-  "README.md",
-  // Non-code assets under test/ (fixtures, snapshots) are read at runtime.
-  "test/**",
-  // Read at runtime by src (templates, schemas, config), never imported.
-  "prompts/**",
-  "schemas/**",
-  "config/**",
-  "skills/**",
-  "vendor/**",
-  "docs/**",
-];
-
-/** Turbo state that must never feed a hash: it is rewritten by every run. */
-const NEVER_INPUTS = ["!.turbo/**", "!.suite-junit/**"];
-
 function fail(message: string): never {
   console.error(`tests cache: ${message}`);
   process.exit(1);
-}
-
-/** Distinct test files one JUnit report names. */
-function reportedFileCount(xml: string): number {
-  const files = new Set<string>();
-  for (const test of parseJunit(xml).cases) {
-    if (test.file) files.add(test.file);
-  }
-  return files.size;
-}
-
-/** The cache outcome turbo prints for this run. */
-function cacheState(output: string): RunCacheState {
-  if (/cache hit, replaying logs/.test(output)) return "hit";
-  if (/cache miss, executing/.test(output)) return "miss";
-  return "unknown";
-}
-
-/** Parallel workers the replayed runner line names, when the sidecar is absent. */
-function reportedWorkers(output: string): number | null {
-  const match = /--parallel=(\d+)/.exec(output);
-  return match ? Number(match[1]) : null;
 }
 
 const argv = process.argv.slice(2);
@@ -90,12 +47,9 @@ const suiteName = argv[1] as string;
 const suites = loadSuites(packageDir);
 const problems = suiteProblems(suites, listTestFiles(packageDir));
 if (problems.length > 0) fail(problems.join("\n"));
-const suite = suites.find((candidate) => candidate.name === suiteName);
-if (suite === undefined) {
-  fail(
-    `unknown suite ${suiteName}; known: ${suites.map((s) => s.name).join(", ")}`,
-  );
-}
+const resolved = resolveSuite(suites, suiteName);
+if ("error" in resolved) fail(resolved.error);
+const suite = resolved.suite;
 const turbo = path.join(packageDir, "node_modules", ".bin", "turbo");
 if (!fs.existsSync(turbo)) fail("turbo is not installed; run bun install");
 
@@ -103,21 +57,9 @@ if (!fs.existsSync(turbo)) fail("turbo is not installed; run bun install");
 // must miss, and the suite's expected file count excludes what it disables.
 const skipped = skippedTestFiles(process.env);
 const skipKey = JSON.stringify([...skipped].sort());
-const expectedFiles = omitSkipped(
-  suite.files.map((file) => `./${file}`),
-  skipped,
-  packageDir,
-).length;
+const expectedFiles = expectedFileCount(suite.files, skipped, packageDir);
 
-const inputs = [
-  ...SHARED_INPUTS,
-  ...suite.files,
-  "src/**",
-  "scripts/**",
-  "bin/**",
-  "test/**/*.ts",
-  ...NEVER_INPUTS,
-];
+const inputs = suiteInputs(suite.files);
 
 const workDir = path.join(packageDir, WORK_DIR);
 fs.mkdirSync(workDir, { recursive: true });
@@ -221,11 +163,17 @@ if (fs.existsSync(junit)) {
       `tests gate: cannot read ${junitRel}: ${errorMessage(error)}`,
     );
   }
-  if (files !== undefined && files !== expectedFiles) {
-    console.error(
-      `tests gate: short file set: ${files} of ${expectedFiles} files for suite ${suiteName} in ${junitRel}`,
+  if (files !== undefined) {
+    const short = shortFileSetMessage(
+      files,
+      expectedFiles,
+      suiteName,
+      junitRel,
     );
-    process.exit(1);
+    if (short !== undefined) {
+      console.error(short);
+      process.exit(1);
+    }
   }
 }
 process.exit(run.status ?? 1);

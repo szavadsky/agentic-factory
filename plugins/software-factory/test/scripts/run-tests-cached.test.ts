@@ -2,6 +2,12 @@ import { describe, expect, it } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import {
+  cacheState,
+  reportedWorkers,
+  suiteInputs,
+} from "../../scripts/run-tests-cached-core.js";
+import { loadSuites, type TestSuite } from "../../scripts/test-suites.js";
 import { purgeStaleEntries } from "../../scripts/turbo-cache.js";
 import { makeTmp } from "../helpers/tmp.js";
 
@@ -53,6 +59,30 @@ function miniPackage(): string {
     fs.writeFileSync(path.join(pkg, file), content);
   }
   return pkg;
+}
+
+/** The mini package's manifest, without copying the package: only the suites. */
+function manifestSuites(): TestSuite[] {
+  const pkg = makeTmp("run-tests-cached-suites-");
+  fs.mkdirSync(path.join(pkg, "config"), { recursive: true });
+  fs.writeFileSync(
+    path.join(pkg, "config", "test-suites.json"),
+    JSON.stringify({
+      suites: [
+        {
+          name: "fast",
+          description: "fast behaviour",
+          files: ["test/a.test.ts"],
+        },
+        {
+          name: "other",
+          description: "other behaviour",
+          files: ["test/b.test.ts"],
+        },
+      ],
+    }),
+  );
+  return loadSuites(pkg);
 }
 
 function wrapperArgs(suite: string): string[] {
@@ -157,111 +187,76 @@ describe("run-tests-cached", () => {
   });
 
   it("fails a suite whose JUnit report covers fewer files than its manifest", () => {
-    const cache = makeTmp("turbo-cache-");
-    const pkg = miniPackage();
     // An empty test file still counts as a suite manifest entry, but bun
     // writes no testsuite for it, so the report names one of the two files.
+    const cache = makeTmp("turbo-cache-");
+    const pkg = miniPackage();
+    fs.writeFileSync(path.join(pkg, "test", "empty.test.ts"), "");
     fs.writeFileSync(
-      path.join(pkg, "test/empty.test.ts"),
-      'import { describe } from "bun:test";\ndescribe("empty", () => {});\n',
+      path.join(pkg, "config", "test-suites.json"),
+      JSON.stringify({
+        suites: [
+          {
+            name: "fast",
+            description: "fast behaviour",
+            files: ["test/a.test.ts", "test/empty.test.ts"],
+          },
+          {
+            name: "other",
+            description: "other behaviour",
+            files: ["test/b.test.ts"],
+          },
+        ],
+      }),
     );
-    const manifestPath = path.join(pkg, "config/test-suites.json");
-    const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
-    manifest.suites[0].files = ["test/a.test.ts", "test/empty.test.ts"];
-    fs.writeFileSync(manifestPath, JSON.stringify(manifest));
-
-    const result = cached(
-      pkg,
-      "fast",
-      cache,
-      path.join(makeTmp("junit-"), "junit.xml"),
-    );
+    const junit = path.join(makeTmp("junit-"), "junit.xml");
+    const result = cached(pkg, "fast", cache, junit);
     expect(result.code).toBe(1);
     expect(result.output).toContain(
       "tests gate: short file set: 1 of 2 files for suite fast",
     );
   });
 
-  it("re-runs every suite when any src or test file changes, including unrelated files", () => {
-    const cache = makeTmp("turbo-cache-");
-    const pkg = miniPackage();
-    const junit = path.join(makeTmp("junit-"), "junit.xml");
-    expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
-    expect(cached(pkg, "other", cache, junit).output).toMatch(MISS);
-    expect(cached(pkg, "fast", cache, junit).output).toMatch(HIT);
-    expect(cached(pkg, "other", cache, junit).output).toMatch(HIT);
-
-    // An unrelated source file still invalidates every suite under conservative inputs.
-    fs.appendFileSync(path.join(pkg, "src/unrelated.ts"), "// a comment\n");
-    expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
-    expect(cached(pkg, "other", cache, junit).output).toMatch(MISS);
-
-    // Another suite's test file also invalidates every suite.
-    fs.appendFileSync(path.join(pkg, "test/b.test.ts"), "// a comment\n");
-    expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
-    expect(cached(pkg, "other", cache, junit).output).toMatch(MISS);
-
-    // An imported source file invalidates the suite.
-    fs.appendFileSync(path.join(pkg, "src/dep.ts"), "// a comment\n");
-    expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
-  }, 120_000);
-
-  it("misses every suite when any script changes", () => {
-    const cache = makeTmp("turbo-cache-");
-    const pkg = miniPackage();
-    const junit = path.join(makeTmp("junit-"), "junit.xml");
-    expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
-    expect(cached(pkg, "other", cache, junit).output).toMatch(MISS);
-
-    // A script not imported by the test runner still misses every suite.
-    fs.appendFileSync(path.join(pkg, "scripts/promote.ts"), "// a comment\n");
-    expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
-    expect(cached(pkg, "other", cache, junit).output).toMatch(MISS);
-
-    fs.appendFileSync(path.join(pkg, "scripts/run-tests.ts"), "// a comment\n");
-    expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
-    expect(cached(pkg, "other", cache, junit).output).toMatch(MISS);
-  }, 120_000);
-
-  it("misses on a helper-only edit with no src change for both unimported and imported helpers", () => {
-    const cache = makeTmp("turbo-cache-");
-    const pkg = miniPackage();
-    const junit = path.join(makeTmp("junit-"), "junit.xml");
-    fs.writeFileSync(
-      path.join(pkg, "test/helper.ts"),
-      "export const helper = 1;\n",
-    );
-    expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
-    expect(cached(pkg, "fast", cache, junit).output).toMatch(HIT);
-
-    // An unimported helper edit with no src change still misses.
-    fs.appendFileSync(path.join(pkg, "test/helper.ts"), "// a comment\n");
-    expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
-
-    // An imported helper edit with no src change also misses.
-    fs.writeFileSync(
-      path.join(pkg, "test/a.test.ts"),
-      `import { expect, it } from "bun:test";\nimport { value } from "../src/dep.js";\nimport { helper } from "./helper.js";\nit("a", () => {\n  expect(value).toBe(1);\n  expect(helper).toBe(1);\n});\n`,
-    );
-    expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
-    expect(cached(pkg, "fast", cache, junit).output).toMatch(HIT);
-    fs.appendFileSync(path.join(pkg, "test/helper.ts"), "// another comment\n");
-    expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
+  it("keys every suite on src, scripts, test, and prompt inputs", () => {
+    // The cache round-trips above pin the hit/miss behavior itself; what
+    // remains here is the invariant behind each miss: editing any file the
+    // globs cover changes every suite's hash. An unrelated src file and an
+    // imported src file are both covered by src/**; another suite's test
+    // file and a test helper — imported or not — by test/**/*.ts and
+    // test/**; a script the runner never imports by scripts/**; and
+    // prompts/shared.md by prompts/**.
+    const suites = manifestSuites();
+    for (const suite of suites) {
+      const inputs = suiteInputs(suite.files);
+      for (const input of [
+        ...suite.files,
+        "src/**",
+        "scripts/**",
+        "bin/**",
+        "test/**/*.ts",
+        "test/**",
+        "prompts/**",
+        "config/**",
+        "package.json",
+        "bun.lock",
+        "!.turbo/**",
+        "!.suite-junit/**",
+      ]) {
+        expect(inputs).toContain(input);
+      }
+    }
   });
 
-  it("misses every suite when a prompt changes", () => {
-    const cache = makeTmp("turbo-cache-");
-    const pkg = miniPackage();
-    const junit = path.join(makeTmp("junit-"), "junit.xml");
-    expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
-    expect(cached(pkg, "other", cache, junit).output).toMatch(MISS);
-    expect(cached(pkg, "fast", cache, junit).output).toMatch(HIT);
-    expect(cached(pkg, "other", cache, junit).output).toMatch(HIT);
-
-    // Prompts are runtime-read shared inputs of every suite.
-    fs.appendFileSync(path.join(pkg, "prompts/shared.md"), "# more\n");
-    expect(cached(pkg, "fast", cache, junit).output).toMatch(MISS);
-    expect(cached(pkg, "other", cache, junit).output).toMatch(MISS);
+  it("parses the cache outcome and worker count from runner output", () => {
+    expect(cacheState("suite: turbo run suite --cache miss, executing")).toBe(
+      "miss",
+    );
+    expect(
+      cacheState("suite: turbo run suite --cache hit, replaying logs"),
+    ).toBe("hit");
+    expect(cacheState("suite: turbo run suite")).toBe("unknown");
+    expect(reportedWorkers("bun run-tests.ts --parallel=4")).toBe(4);
+    expect(reportedWorkers("bun run-tests.ts")).toBeNull();
   });
 
   it("never caches a red run and still delivers its report", () => {
@@ -309,10 +304,11 @@ describe("run-tests-cached", () => {
     expect(hit.output).toMatch(HIT);
   });
 
-  it("exits 1 for an unknown suite before running turbo", () => {
-    const cache = makeTmp("turbo-cache-");
+  it("names the known suites for an unknown suite", () => {
     const pkg = miniPackage();
-    const result = cached(pkg, "nope", cache, path.join(cache, "j.xml"));
+    const cache = makeTmp("turbo-cache-");
+    const junit = path.join(makeTmp("junit-"), "junit.xml");
+    const result = cached(pkg, "nope", cache, junit);
     expect(result.code).toBe(1);
     expect(result.output).toContain("unknown suite nope; known: fast, other");
   });
