@@ -1,33 +1,19 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { Repo } from "../../src/core/git/repo.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
-import { derive } from "../../src/kernel/derive.js";
-import { runDispatch } from "../../src/kernel/dispatch.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
 import { outcomeExampleVar } from "../../src/kernel/outcome-example.js";
-import { loadPrompts } from "../../src/kernel/prompts.js";
-import { createFolderStore } from "../../src/kernel/store.js";
-import type {
-  GoalPaths,
-  KernelRuntime,
-  ProcessConfig,
-  RepoConfig,
-  RunConfig,
-} from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
+import type { KernelRuntime } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { implementerTurn } from "./e2e-helpers.js";
-import { TEST_ARCHITECTURE, TEST_BOUNDARY, task } from "./helpers.js";
+import { task } from "./helpers.js";
 import {
-  cleanupFlowRepo,
-  makeRuntime,
-  setupFlowRepo,
-  writeTask,
-} from "./s2-helpers.js";
-import { outcome } from "./test-env.js";
+  type DispatchScenarioResult,
+  runDispatchScenario,
+} from "./scenario-helpers.js";
+import { makeTestEnv, outcome } from "./test-env.js";
 
 const implementerVars = {
   task_path: "/g/tasks/a.md",
@@ -55,65 +41,13 @@ const reviewTurnVars = {
 };
 
 function runtimeFor(fake: FakeHarness, root: string): KernelRuntime {
-  const process: ProcessConfig = {
-    taskTypes: {},
-    flows: {},
-    boundary: TEST_BOUNDARY,
-    architecture: TEST_ARCHITECTURE,
-    reminders: 1,
-  };
-  const repo: RepoConfig = {
-    baseBranch: "main",
-    artifactRoot: ".factory/artifacts",
-    setup: [],
-    gates: [],
-  };
-  const run: RunConfig = {
+  return makeTestEnv(root, {
+    fake,
     aliases: {
       implementer: { harness: "fake", model: "fake-implementer" },
       reviewer: { harness: "fake", model: "fake-reviewer" },
     },
-    limits: {
-      iterations: 1,
-      planCheckRounds: 2,
-    },
-    sessions: { dir: "", keepRuns: 1, retention: "short" },
-    records: { dir: "" },
-  };
-  const paths: GoalPaths = {
-    repoRoot: root,
-    goalDir: path.join(root, "goal"),
-    goalCheckout: root,
-    integrationBranch: "factory/g",
-    worktreeRoot: root,
-    sessionsDir: path.join(root, "sessions"),
-    recordsRoot: path.join(root, "goal", "records"),
-    recordsDir: path.join(root, "goal", "records"),
-    artifacts: { backend: "folder", root },
-  };
-  const repoInstance = new Repo({ mainRoot: root, worktreeRoot: root });
-  return {
-    paths,
-    configs: { repo, process, run },
-    repo: repoInstance,
-    repos: [repoInstance],
-    repoPaths: [paths],
-    store: createFolderStore(path.join(root, "goal"), undefined, {}),
-    harnesses: new Map([["fake", fake]]),
-    prompts: loadPrompts(process, root, {}),
-    limits: {
-      flows: {},
-      iterations: 1,
-      planCheckRounds: 2,
-    },
-    exhaustedPools: new Map(),
-    priceSource: {
-      cachePath: path.join(root, "price-cache.json"),
-      fetchModels: async () => {
-        throw new Error("price fetch disabled in tests");
-      },
-    },
-  };
+  });
 }
 
 async function setupDirect() {
@@ -372,18 +306,9 @@ describe("unfinished implement turn", () => {
   sendsNoAskAfterHaltedStop();
 });
 
-interface FlowScope {
-  repo: ReturnType<typeof setupFlowRepo>["repo"];
-  runtime: Awaited<ReturnType<typeof makeRuntime>>;
-  harness: FakeHarness;
-  records: Awaited<ReturnType<KernelRuntime["store"]["listRecords"]>>;
-  state: ReturnType<typeof derive>;
-  result: Awaited<ReturnType<typeof runDispatch>>;
-}
-
-function expectUnfinishedFlow(scope: FlowScope): void {
-  const { repo, runtime, harness, records, state, result } = scope;
-  expect(result.reason).toBe("boundary");
+function expectUnfinishedFlow(scope: DispatchScenarioResult): void {
+  const { repo, runtime, harness, records, state, dispatch } = scope;
+  expect(dispatch.reason).toBe("boundary");
   expect(state.tasks.task!.status).toBe("merged");
 
   const implement = records.find(
@@ -411,46 +336,27 @@ function expectUnfinishedFlow(scope: FlowScope): void {
 
 function landsEditsInShippedFlow(): void {
   it("lands the edits made in answer through the commit and the checks", async () => {
-    const { repo, goal } = setupFlowRepo({
-      gates: [{ id: "work", command: "test -f task.txt" }],
-    });
-    try {
-      const harness = new FakeHarness({ id: "fake" });
-      harness.script((req) =>
-        fakeTurnResult(req, { text: "read the task and planned" }),
-      );
-      harness.script(implementerTurn("task.txt"));
-      harness.script((req, ctx) => {
-        ctx.writeOutcome(
-          outcome({
-            summary: "approved",
-            verdict: "approve",
-            changeSummary: "add task.txt",
-          }),
+    await runDispatchScenario({
+      repo: { gates: [{ id: "work", command: "test -f task.txt" }] },
+      tasks: [task("task", { scope: ["task.txt"] })],
+      script: (harness) => {
+        harness.script((req) =>
+          fakeTurnResult(req, { text: "read the task and planned" }),
         );
-        return fakeTurnResult(req);
-      });
-
-      const runtime = await makeRuntime(repo, goal, { fake: harness });
-      await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-      const records = await runtime.store.listRecords();
-      const state = derive(
-        await runtime.store.listTasks(),
-        records,
-        runtime.configs.process.flows,
-      );
-      expectUnfinishedFlow({
-        repo,
-        runtime,
-        harness,
-        records,
-        state,
-        result,
-      });
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+        harness.script(implementerTurn("task.txt"));
+        harness.script((req, ctx) => {
+          ctx.writeOutcome(
+            outcome({
+              summary: "approved",
+              verdict: "approve",
+              changeSummary: "add task.txt",
+            }),
+          );
+          return fakeTurnResult(req);
+        });
+      },
+      assert: expectUnfinishedFlow,
+    });
   }, 60_000);
 }
 
