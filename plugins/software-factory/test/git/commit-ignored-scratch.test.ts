@@ -52,9 +52,8 @@ describe("commitAll with ignored gate scratch", () => {
     });
     expect(sha).toBeString();
     if (sha === null) throw new Error("commitAll returned null");
-    const committed = (
-      await git(wt, ["show", "--name-only", "--format=", sha])
-    ).stdout;
+    const committed = (await git(wt, ["show", "--name-only", "--format=", sha]))
+      .stdout;
     expect(committed).toContain("work.txt");
     expect(committed).not.toContain(".cache");
   });
