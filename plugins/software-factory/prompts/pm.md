@@ -16,7 +16,7 @@ PM: plans → task files + dependency graph; route steers, decide parks, mark bl
 
 ## Derive
 
-One file per task the plan yields; a bullet belongs to its plan. A milestone section (`## <slug> — <title>` with {{milestone_fields}} lines) with no bullets carries no tasks: you author them, each with `milestone: <slug>` and its own done-when written from the milestone's `done:` and `direction:`, splitting at your judgement per the task size above into one-seam tasks with exact `deps` on the specific tasks they need, not a whole milestone. `after:` is the architect's milestone order: a dep on a task of a milestone ordered after its own is rejected; without `after:` a milestone may run in parallel. Tasks of a bulleted milestone may carry `milestone: <slug>` too. Milestone-authored slugs are kebab-case, unique goal-wide; `awaits: <spike>` milestones yield no tasks.
+One file per task the plan yields; a bullet belongs to its plan. A milestone section (`## <slug> — <title>` with {{milestone_fields}} lines) with no bullets carries no tasks: you author them, each with `milestone: <slug>` and its own done-when written from the milestone's `done:` and `direction:`, splitting at your judgement per the task size above into one-seam tasks with exact `deps` on the specific tasks they need, or on a milestone slug when they wait on the whole milestone. `after:` is the architect's milestone order: a dep on a task of a milestone ordered after its own is rejected; without `after:` a milestone may run in parallel. Tasks of a bulleted milestone may carry `milestone: <slug>` too. Milestone-authored slugs are kebab-case, unique goal-wide; `awaits: <spike>` milestones yield no tasks.
 
 A plan edit to the bullet or milestone of a task nobody started (`pending` or `ready`) re-derives that task in place: rewrite its own file and bump `revision` by one.
 
@@ -29,7 +29,7 @@ A plan edit to the bullet or milestone of a task nobody started (`pending` or `r
 The bullet gives what, why and done-when; formalize the rest from it and the repo:
 
 - Edges—non-obvious cases design and done-when imply: inputs, failure paths, boundaries. Never a new requirement.
-- Order—`deps`: tasks the bullet names as interfaces or predecessors; never its position.
+- Order—`deps`: tasks the bullet names as interfaces or predecessors, or a milestone it waits on as a whole; never its position.
 
 {% include 'bullet-delete-cancels' %} Retire a task only through the plan's `cancelled: <slug> — reason` line, which records the cancellation and spends the slug. Replace or split an open task with that line plus the new bullets.
 
@@ -37,7 +37,7 @@ The bullet gives what, why and done-when; formalize the rest from it and the rep
 
 - `slug`—the architect's, immutable, never reused, safe as a branch and file name, unique across the goal including dropped tasks; a short kebab-case one when it has none.
 - `flow`—the bullet's flow, or the marked default when it names none.
-- `deps`—slugs that must merge first, per the order above.
+- `deps`—task slugs that must merge first, or a milestone slug the task waits on as a whole, per the order above.
 - `relatedIntentSlugs`—the bullet's `reqs` slugs without brackets; `[]` if none. Never add a slug it does not name; a non-deliverable `[[Slug]]` of the goal intent is rejected.
 - `epic`—the epic that owns the task when you derive it from an epic plan; the slug starts with `<epic>`. Omit for goal-level work.
 - `tier`—`default` unless the plan names one of the configured tiers.

@@ -1,6 +1,7 @@
 import { z } from "zod";
+import { milestoneMembers } from "./derive/shared.js";
 import { parseRecord } from "./findings.js";
-import { deadDepFindings } from "./task-deps.js";
+import { cycleFindings, deadDepFindings, depFindings } from "./task-deps.js";
 import { fixesSchema } from "./task-fixes.js";
 import { splitTaskFrontmatter } from "./task-frontmatter.js";
 
@@ -58,7 +59,11 @@ export const taskFrontmatterSchema = z
       .optional()
       .describe("legacy: the task type supplies it"),
     deps: z
-      .array(z.string().describe("a slug that must merge first"))
+      .array(
+        z
+          .string()
+          .describe("a task slug or milestone slug that must land first"),
+      )
       .default([]),
     relatedIntentSlugs: z
       .array(z.string().trim().min(1))
@@ -378,23 +383,6 @@ function taskFieldFindings(
   return findings;
 }
 
-/** Missing or self-referencing dependency findings. */
-function depFindings(
-  task: TaskFile,
-  bySlug: ReadonlyMap<string, TaskFile>,
-): string[] {
-  const findings: string[] = [];
-  for (const dep of task.deps) {
-    if (!bySlug.has(dep)) {
-      findings.push(`task "${task.slug}" depends on missing task "${dep}"`);
-    }
-    if (dep === task.slug) {
-      findings.push(`task "${task.slug}" depends on itself`);
-    }
-  }
-  return findings;
-}
-
 /** Findings for one task's base edge, given the other tasks' statuses. */
 function baseFindings(
   task: TaskFile,
@@ -427,28 +415,6 @@ function baseFindings(
   return [];
 }
 
-/** Dependency-cycle findings over the registered tasks. */
-function cycleFindings(bySlug: ReadonlyMap<string, TaskFile>): string[] {
-  const findings: string[] = [];
-  const visiting = new Set<string>();
-  const done = new Set<string>();
-  const walkTaskDeps = (slug: string, path: string[]): void => {
-    if (done.has(slug)) return;
-    if (visiting.has(slug)) {
-      findings.push(`dependency cycle: ${[...path, slug].join(" -> ")}`);
-      return;
-    }
-    visiting.add(slug);
-    for (const dep of bySlug.get(slug)?.deps ?? []) {
-      if (bySlug.has(dep)) walkTaskDeps(dep, [...path, slug]);
-    }
-    visiting.delete(slug);
-    done.add(slug);
-  };
-  for (const slug of [...bySlug.keys()].sort()) walkTaskDeps(slug, []);
-  return findings;
-}
-
 export function validateTaskGraph(
   tasks: TaskFile[],
   opts: { status?: ReadonlyMap<string, TaskStatus> } = {},
@@ -458,14 +424,15 @@ export function validateTaskGraph(
   for (const task of tasks) {
     findings.push(...taskFieldFindings(task, bySlug));
   }
+  const milestones = milestoneMembers(tasks);
   for (const task of tasks) {
     findings.push(
-      ...depFindings(task, bySlug),
+      ...depFindings(task, bySlug, milestones),
       ...baseFindings(task, bySlug, opts.status),
     );
   }
   if (opts.status) findings.push(...deadDepFindings(tasks, opts.status));
-  findings.push(...cycleFindings(bySlug));
+  findings.push(...cycleFindings(bySlug, milestones));
   return [...new Set(findings)];
 }
 

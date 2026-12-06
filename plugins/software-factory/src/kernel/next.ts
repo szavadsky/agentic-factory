@@ -1,5 +1,6 @@
 import { makeCause } from "./cause.js";
 import { CICD_REPAIR_TYPE } from "./cicd-repair-types.js";
+import { milestoneMembers } from "./derive/shared.js";
 import { DEV_PIPELINE_RUNNING_KEY } from "./dev-cicd-types.js";
 import { DECIDE_STEP } from "./pending-signal.js";
 import { agentSteps } from "./review.js";
@@ -75,13 +76,26 @@ function readyTaskAction(
 /**
  * Pending dependents per task: work still waiting on that task to land. A
  * ready or landed dependent is no longer blocked, so only pending counts.
+ * A milestone dep credits each member task.
  */
 function blockedDependents(tasks: State["tasks"]): Map<string, number> {
+  const members = milestoneMembers(
+    Object.entries(tasks).map(([slug, task]) => ({
+      slug,
+      milestone: task.milestone,
+    })),
+  );
   const counts = new Map<string, number>();
   for (const task of Object.values(tasks)) {
     if (task.status !== "pending") continue;
     for (const dep of task.deps ?? []) {
-      counts.set(dep, (counts.get(dep) ?? 0) + 1);
+      if (tasks[dep] !== undefined) {
+        counts.set(dep, (counts.get(dep) ?? 0) + 1);
+      } else {
+        for (const member of members.get(dep) ?? []) {
+          counts.set(member, (counts.get(member) ?? 0) + 1);
+        }
+      }
     }
   }
   return counts;

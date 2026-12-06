@@ -184,6 +184,7 @@
         "test/kernel/metrics-iteration.test.ts",
         "test/kernel/metrics-record-cost-truth.test.ts",
         "test/kernel/metrics-repro.test.ts",
+        "test/kernel/milestone-deps.test.ts",
         "test/kernel/multirepo-tree-seam.test.ts",
         "test/kernel/multirepo-worktrees.test.ts",
         "test/kernel/next.test.ts",

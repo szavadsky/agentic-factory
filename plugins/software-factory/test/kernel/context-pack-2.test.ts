@@ -1,12 +1,16 @@
 import { describe, expect, it } from "bun:test";
 import { recordedConcernId } from "../../src/core/concerns.js";
 import {
+  type ContextPackInput,
   forwardedConcerns,
   PACK_SECTIONS,
   readyAging,
+  renderContextData,
   renderContextPack,
 } from "../../src/kernel/context-pack.js";
+import { pendingLines } from "../../src/kernel/context-pack/append.js";
 import { derive } from "../../src/kernel/derive.js";
+import { mergedTask } from "./derive-builders.js";
 import { rec, script, task } from "./helpers.js";
 
 /** A scoped concern for the pack scoping test. */
@@ -367,4 +371,98 @@ describe("context pack", () => {
   registerContextPackPart12();
 
   registerContextPackPart13();
+
+  registerContextPackPart14();
 });
+
+function registerContextPackPart14(): void {
+  it("names a milestone member that landed in the segment", () => {
+    const tasks = [
+      task("m1-alpha", { milestone: "m1" }),
+      task("m1-beta", { milestone: "m1" }),
+      task("release", { deps: ["m1"] }),
+    ];
+    const records = [
+      script(1, { iteration: 1, slug: "m1-alpha", step: "merge", ok: true }),
+      script(2, { iteration: 1, slug: "m1-beta", step: "merge", ok: true }),
+    ];
+    expect(
+      readyAging({
+        tasks,
+        state: derive(tasks, records),
+        records,
+        segment: 1,
+        pendingSteers: [],
+        holds: [],
+      }),
+    ).toEqual([
+      {
+        slug: "release",
+        causes: [
+          "dep m1/m1-alpha merged in iteration 1",
+          "dep m1/m1-beta merged in iteration 1",
+        ],
+      },
+    ]);
+  });
+
+  it("lists a milestone dep as waiting until its members land", () => {
+    const tasks = [
+      task("m1-alpha", { milestone: "m1" }),
+      task("release", { deps: ["m1"] }),
+    ];
+    const row = (slug: string) => ({
+      slug,
+      title: slug,
+      status: "pending" as const,
+      kind: "development" as const,
+      round: 1,
+      turns: 0,
+    });
+    const deps = new Map([["release", ["m1"] as readonly string[]]]);
+    expect(pendingLines(derive(tasks, []), [row("release")], deps)).toEqual([
+      "- release: waits on m1",
+    ]);
+    expect(
+      pendingLines(
+        derive(tasks, mergedTask("m1-alpha", 1)),
+        [row("release")],
+        deps,
+      ),
+    ).toEqual(["- release: ready"]);
+  });
+
+  it("reports a landed milestone as satisfied in pending waitsOn", () => {
+    const tasks = [
+      task("m1-alpha", { milestone: "m1" }),
+      task("other"),
+      task("release", { deps: ["m1", "other"] }),
+    ];
+    const state = derive(tasks, mergedTask("m1-alpha", 1));
+    const input: ContextPackInput = {
+      goal: "demo",
+      iteration: 2,
+      intentPath: "/goal/intent.md",
+      planPath: "/goal/plan.md",
+      checkout: "/wt/demo",
+      integrationBranch: "factory/demo",
+      headHash: "3".repeat(40),
+      tasksDir: "/goal/tasks",
+      tasks,
+      state,
+      steers: [],
+      setup: [],
+      gates: [],
+      forwarded: [],
+      debts: [],
+      fullSections: PACK_SECTIONS,
+    };
+    const data = JSON.parse(renderContextData(input)) as {
+      pending: { slug: string; waitsOn: string[] }[];
+    };
+    expect(data.pending).toEqual([
+      { slug: "other", waitsOn: [] },
+      { slug: "release", waitsOn: ["other"] },
+    ]);
+  });
+}

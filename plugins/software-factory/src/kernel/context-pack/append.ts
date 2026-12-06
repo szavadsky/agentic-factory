@@ -177,6 +177,26 @@ export function parkedLines(parked: readonly ReportTask[]): string[] {
   );
 }
 
+/**
+ * Display check for an unlanded dep: a task whose status is not merged or
+ * finished, or a milestone with such a member. An unknown dep reads as
+ * waiting, matching derive's pending. Continuations resolve in derive only;
+ * the pack reports raw statuses.
+ */
+export function depWaiting(tasks: State["tasks"], dep: string): boolean {
+  const direct = tasks[dep];
+  if (direct !== undefined) {
+    return direct.status !== "merged" && direct.status !== "finished";
+  }
+  let known = false;
+  for (const task of Object.values(tasks)) {
+    if (task.milestone !== dep) continue;
+    known = true;
+    if (task.status !== "merged" && task.status !== "finished") return true;
+  }
+  return !known;
+}
+
 /** Pending/ready tasks and the deps each still waits on. */
 export function pendingLines(
   state: State,
@@ -185,8 +205,7 @@ export function pendingLines(
 ): string[] {
   return pending.map((task) => {
     const waiting = (deps.get(task.slug) ?? []).filter((dep) => {
-      const status = state.tasks[dep]?.status;
-      return status !== "merged" && status !== "finished";
+      return depWaiting(state.tasks, dep);
     });
     return `- ${task.slug}: ${waiting.length > 0 ? `waits on ${waiting.join(", ")}` : "ready"}`;
   });

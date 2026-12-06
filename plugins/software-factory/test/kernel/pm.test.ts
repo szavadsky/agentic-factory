@@ -281,7 +281,7 @@ function registerPMTurnReconciliationPart1(): void {
       expect(result.rungs).toHaveLength(2);
       expect(fake.calls).toHaveLength(2);
       expect(fake.calls[1]!.prompt).toContain(
-        'depends on missing task "missing"',
+        'depends on missing task or milestone "missing"',
       );
       const records = await runtime.store.listRecords();
       expect(

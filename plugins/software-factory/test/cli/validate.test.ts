@@ -31,7 +31,9 @@ function registerFactoryValidatePart1(): void {
       );
       const result = await runValidate(file);
       expect(result.code).toBe(1);
-      expect(result.err).toContain('depends on missing task "ghost"');
+      expect(result.err).toContain(
+        'depends on missing task or milestone "ghost"',
+      );
       expect(result.out).toBe("");
     }),
   );
@@ -43,7 +45,9 @@ function registerFactoryValidatePart1(): void {
       writeFile(root, "tasks/beta.md", taskFile("beta", ["ghost"]));
       const result = await runValidate(valid);
       expect(result.code).toBe(1);
-      expect(result.err).toContain('depends on missing task "ghost"');
+      expect(result.err).toContain(
+        'depends on missing task or milestone "ghost"',
+      );
     }),
   );
 }

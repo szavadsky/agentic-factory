@@ -26,13 +26,53 @@ function runsAfter(
 /**
  * Findings for tasks whose `milestone` names no milestone section in their own
  * plan (the epic's plan for an epic task, `plan.md` otherwise), and for a task
- * dep that points against the plan's `after:` order: a task depending on a task
+ * or milestone dep that points against the plan's `after:` order: a task depending on a task
  * of a milestone ordered after its own. Parsing stays shape-only; the checks
  * live here so they ride the PM repair turn. The kernel never derives deps
  * from the order; the PM writes the exact DAG.
  * Terminal tasks are dropped: their files are restored byte for byte, so no
  * actor can fix them and a collapsed milestone must not strand them.
  */
+/**
+ * Order findings for one task's deps against the plan's `after:` order: a dep
+ * on a task or milestone the plan orders after the task's own milestone.
+ * Milestone slugs are plan-local: another plan's dep has no place in this order.
+ */
+function depOrderFindings(
+  task: TaskFile,
+  ownMilestone: string,
+  bySlug: ReadonlyMap<string, TaskFile>,
+  milestones: ReadonlyMap<string, PlanMilestone>,
+  planRel: string,
+): string[] {
+  const findings: string[] = [];
+  for (const dep of task.deps) {
+    const depTask = bySlug.get(dep);
+    if (depTask !== undefined) {
+      const depMilestone = depTask.milestone;
+      if (
+        depTask.epic === task.epic &&
+        depMilestone !== undefined &&
+        depMilestone !== ownMilestone &&
+        runsAfter(milestones, depMilestone, ownMilestone)
+      ) {
+        findings.push(
+          `task "${task.slug}" (milestone "${ownMilestone}") depends on "${dep}" of milestone "${depMilestone}", which ${planRel} orders after "${ownMilestone}" (\`after:\`); reverse the dep or drop it`,
+        );
+      }
+    } else if (
+      dep !== ownMilestone &&
+      milestones.has(dep) &&
+      runsAfter(milestones, dep, ownMilestone)
+    ) {
+      findings.push(
+        `task "${task.slug}" (milestone "${ownMilestone}") depends on milestone "${dep}", which ${planRel} orders after "${ownMilestone}" (\`after:\`); reverse the dep or drop it`,
+      );
+    }
+  }
+  return findings;
+}
+
 export async function milestoneFindings(
   runtime: KernelRuntime,
   tasks: readonly TaskFile[],
@@ -64,22 +104,9 @@ export async function milestoneFindings(
       );
       continue;
     }
-    for (const dep of task.deps) {
-      const depTask = bySlug.get(dep);
-      const depMilestone = depTask?.milestone;
-      // Milestone slugs are plan-local: another plan's dep has no place in this order.
-      if (
-        depTask !== undefined &&
-        depTask.epic === task.epic &&
-        depMilestone !== undefined &&
-        depMilestone !== task.milestone &&
-        runsAfter(milestones, depMilestone, task.milestone)
-      ) {
-        findings.push(
-          `task "${task.slug}" (milestone "${task.milestone}") depends on "${dep}" of milestone "${depMilestone}", which ${plan.rel} orders after "${task.milestone}" (\`after:\`); reverse the dep or drop it`,
-        );
-      }
-    }
+    findings.push(
+      ...depOrderFindings(task, task.milestone, bySlug, milestones, plan.rel),
+    );
   }
   return findings;
 }

@@ -47,7 +47,7 @@ export async function pmLadderSetup(chain: string[]) {
 
 /** The graph finding a task file raises when it names a dep nothing declares. */
 export const pmBaselineFinding = (slug: string, dep: string): string =>
-  `task "${slug}" depends on missing task "${dep}"`;
+  `task "${slug}" depends on missing task or milestone "${dep}"`;
 
 export function pmWriteTaskText(runtime: KernelRuntime, text: string): void {
   fs.writeFileSync(

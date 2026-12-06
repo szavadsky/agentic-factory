@@ -1,7 +1,7 @@
 /** One-line deterministic summaries for collapsed pack sections. */
 
 import type { ReportView } from "../types.js";
-import { recordedHash, short } from "./append.js";
+import { depWaiting, recordedHash, short } from "./append.js";
 import {
   formatDeltaMs,
   formatDurationMs,
@@ -59,8 +59,7 @@ function summarizePending(
   let waiting = 0;
   for (const task of view.groups.pending) {
     const blocked = (deps.get(task.slug) ?? []).some((dep) => {
-      const status = input.state.tasks[dep]?.status;
-      return status !== "merged" && status !== "finished";
+      return depWaiting(input.state.tasks, dep);
     });
     if (blocked) waiting += 1;
   }

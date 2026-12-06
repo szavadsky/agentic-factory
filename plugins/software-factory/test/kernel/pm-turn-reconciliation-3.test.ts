@@ -53,7 +53,7 @@ async function blocksIterationEveryRungAsAliasPart1(
   expect(summary).toContain("rung 2 pm (fake-pm)");
   expect(summary).toContain("rung 3 escalation (fake-escalated)");
   expect(summary).toContain("rung 4 escalation (fake-escalated)");
-  expect(summary).toContain('depends on missing task "ghost"');
+  expect(summary).toContain('depends on missing task or milestone "ghost"');
 
   const pm = (
     await createFolderStore(
