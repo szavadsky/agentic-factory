@@ -12,6 +12,8 @@ import type {
 } from "./status-triage.js";
 import { type StatusSummary } from "./status-summary.js";
 import type { DeliveryRow } from "./delivery-status-types.js";
+import type { SummonTrigger, TaskOrigin } from "./origin-metrics-types.js";
+import type { PlanDocument } from "./plan-file-types.js";
 import type {
   ArtifactStore,
   FlowDefinition,
@@ -101,6 +103,10 @@ export interface StatusDocument {
   openConcerns: StatusOpenConcern[];
   /** Every steer the mailbox or a route record names. */
   steers: StatusSteer[];
+  /** Tasks by origin: where each task file came from, first match wins. */
+  origins: Record<TaskOrigin, number>;
+  /** Architect consults by trigger; records predating the stamp count as unknown. */
+  summons: Record<SummonTrigger, number>;
   /** How the last launch stopped; absent while it runs or before the first launch. */
   stop?: StatusStop;
   /** One row per intent slug, read from the goal's delivery status; absent until the architect writes the file. */
@@ -144,6 +150,8 @@ export interface StatusInput {
   /** Absolute path of the latest launch log, under the records root; absent before the first launch. */
   runLog?: string;
   records: readonly StepRecord[];
+  /** Plans on disk for origin classification; absent reads as no bullets or milestones. */
+  plans?: readonly PlanDocument[];
   /** The PM's hold files; a `closed` hold retires its concern from the open views. */
   holds?: ConcernScope["holds"];
   /** Step id -> role; the process flows supply it at write time. */

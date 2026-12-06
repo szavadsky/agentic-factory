@@ -86,6 +86,31 @@ const steerSchema = z
   })
   .strict();
 
+/** Tasks by origin; the vocabulary lives in `origin-metrics.ts`. */
+const originsSchema = z
+  .object({
+    "architect-bullet": z.number().int(),
+    "pm-follow-up": z.number().int(),
+    "checker-new": z.number().int(),
+    "checker-rework": z.number().int(),
+    stall: z.number().int(),
+    steer: z.number().int(),
+    "pm-derive": z.number().int(),
+  })
+  .strict();
+
+/** Architect consults by trigger; the vocabulary lives in `origin-metrics.ts`. */
+const summonsSchema = z
+  .object({
+    initial: z.number().int(),
+    concerns: z.number().int(),
+    "iteration-done": z.number().int(),
+    steer: z.number().int(),
+    relaunch: z.number().int(),
+    unknown: z.number().int(),
+  })
+  .strict();
+
 const costSchema = z
   .object({
     turns: z.number().int(),
@@ -218,6 +243,8 @@ export const statusSchema = z
     concerns: z.array(concernSchema),
     openConcerns: z.array(openConcernSchema),
     steers: z.array(steerSchema),
+    origins: originsSchema,
+    summons: summonsSchema,
     stop: stopSchema.optional(),
     delivery: z.array(deliveryRowSchema).optional(),
     runLog: z.string().optional(),

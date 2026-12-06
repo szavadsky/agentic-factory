@@ -22,6 +22,11 @@ import {
 } from "./status-accounting.js";
 import { statusArchitect } from "./status-architect.js";
 import {
+  countOrigins,
+  countSummons,
+  readPlanDocuments,
+} from "./origin-metrics.js";
+import {
   openConcernEntries,
   readStatusMailbox,
   statusConcerns,
@@ -121,6 +126,8 @@ export function buildStatus(input: StatusInput): StatusDocument {
       input.holds,
     ),
     steers: statusSteers(input.records, input.mailbox),
+    origins: countOrigins(input.tasks, input.plans),
+    summons: countSummons(input.records),
     ...(architect ? { architect } : {}),
     cost: account.cost,
     work: account.work,
@@ -172,6 +179,7 @@ export async function collectStatus(
     state,
     tasks,
     records,
+    plans: await readPlanDocuments(source.store),
     mailbox: await readStatusMailbox(source.store),
     holds: await readStatusHolds(source.store),
     ...(stop ? { stop } : {}),

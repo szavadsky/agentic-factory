@@ -6,6 +6,8 @@ import { recordedBaseGates } from "../baseline.js";
 import { formatCause } from "../cause.js";
 import { indexDismissals, isConcernDismissed } from "../concern-dismissal.js";
 import { costText, medianMs, worstMs } from "../metrics.js";
+import { SUMMON_TRIGGERS, TASK_ORIGINS } from "../origin-metrics-types.js";
+import type { SummonTrigger, TaskOrigin } from "../origin-metrics-types.js";
 import type { DeliveryRow } from "../delivery-status-types.js";
 import type { QaCatchSource, QaCatches } from "../qa.js";
 import type {
@@ -408,6 +410,20 @@ export function budgetLines(
 /** A one-line list, `none` when empty. */
 export function listLine(label: string, items: readonly string[]): string {
   return `- ${label}: ${items.length > 0 ? items.join(", ") : "none"}`;
+}
+
+/** Tasks by origin, nonzero counts in vocabulary order; empty when no task is counted. */
+export function originLines(origins: Record<TaskOrigin, number>): string[] {
+  return TASK_ORIGINS.filter((origin) => origins[origin] > 0).map(
+    (origin) => `- ${origin}: ${origins[origin]}`,
+  );
+}
+
+/** Architect consults by trigger, nonzero counts in vocabulary order; empty when none ran. */
+export function summonLines(summons: Record<SummonTrigger, number>): string[] {
+  return SUMMON_TRIGGERS.filter((trigger) => summons[trigger] > 0).map(
+    (trigger) => `- ${trigger}: ${summons[trigger]}`,
+  );
 }
 
 /** The entries, or the `- none` placeholder every summary section uses. */

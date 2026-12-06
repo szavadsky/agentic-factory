@@ -12,7 +12,7 @@ import type {
 } from "../../harness/types.js";
 import type { PlanFile, PlanScope } from "../plan-file.js";
 import type { SlowFastMode } from "./config.js";
-import type { LaunchKind, StepActor } from "./flow.js";
+import type { ArchitectReason, LaunchKind, StepActor } from "./flow.js";
 import type {
   CicdConcernKind,
   DevPipelineOutcome,
@@ -78,6 +78,8 @@ export interface StepRecord {
   repairFindingsResolved?: boolean;
   /** Incident launches only: why this launch ran again. */
   launchKind?: LaunchKind;
+  /** Architect consults only: why this consult ran, from ARCHITECT_REASONS. Absent on records written before the trigger was stamped; status counts those as unknown. */
+  launchReason?: ArchitectReason;
   /** Resumed turn: unsplit input is priced as the cached prefix. */
   cachedPrefix?: boolean;
   /** Task hash at dispatch, for the frozen-task check. */
@@ -178,6 +180,8 @@ export interface RecordStart {
   startedAt?: string;
   /** The architect that owns this record's work; see `StepRecord.architect`. */
   architect?: string;
+  /** The consult reason stamped at turn start; architect records only, see `StepRecord.launchReason`. */
+  launchReason?: ArchitectReason;
   alias?: string;
   model?: ModelRef;
   taskHash?: string;

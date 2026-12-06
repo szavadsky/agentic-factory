@@ -5,6 +5,7 @@
  */
 import type { LiveAgents, SessionRef } from "../harness/types.js";
 import { runAgentTurn } from "./agent.js";
+import { architectureReason } from "./architect-reason.js";
 import {
   lastOwnerSession,
   planOwnerSelector,
@@ -71,6 +72,7 @@ async function architectTurn(
           step: "architect",
           round: 1,
           architect: MAIN_ARCHITECT,
+          launchReason: architectureReason(context),
         },
         vars: {
           turn,
