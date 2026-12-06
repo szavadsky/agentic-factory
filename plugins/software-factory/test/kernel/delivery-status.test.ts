@@ -93,7 +93,9 @@ describe("deliveryFindings", () => {
     expect(findings.join("\n")).toMatch(/duplicate row for slug "Alpha"/);
     expect(findings.join("\n")).toMatch(/unknown intent slug "Ghost"/);
     expect(findings.join("\n")).toMatch(/ctxOnly/);
-    expect(findings.join("\n")).toMatch(/`gone` is no task bullet/);
+    expect(findings.join("\n")).toMatch(
+      /`gone` is no task bullet or milestone/,
+    );
     expect(
       deliveryFindings(rows("- Alpha — satisfied: x"), slugs, plan, "continue"),
     ).toEqual(['delivery-status.md: no row for intent slug "Beta"']);
@@ -155,7 +157,9 @@ describe("architectDeliveryFindings", () => {
         outcome("continue"),
       );
       expect(findings).toHaveLength(1);
-      expect(findings[0]).toMatch(/`prose-only` is no task bullet/);
+      expect(findings[0]).toMatch(
+        /`prose-only` is no task bullet or milestone/,
+      );
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -189,7 +193,7 @@ describe("architectDeliveryFindings", () => {
     );
     const gone = await run("- Alpha — planned: `alpha-task` `gone-task`");
     expect(gone).toHaveLength(1);
-    expect(gone[0]).toMatch(/`gone-task` is no task bullet/);
+    expect(gone[0]).toMatch(/`gone-task` is no task bullet or milestone/);
   });
 
   it("fails done while a milestone awaits", async () => {
@@ -271,7 +275,7 @@ describe("architectDeliveryFindings", () => {
       );
       expect(done).toEqual([
         'delivery-status.md:1: decision done while "Alpha" is planned',
-        'delivery-status.md:2: "Beta" planned: `gone-task` is no task bullet in plan.md',
+        'delivery-status.md:2: "Beta" planned: `gone-task` is no task bullet or milestone in plan.md',
         'delivery-status.md:2: decision done while "Beta" is planned',
         'delivery-status.md:3: decision done while "Gamma" is tbd',
       ]);
@@ -280,7 +284,7 @@ describe("architectDeliveryFindings", () => {
         outcome("continue"),
       );
       expect(cont).toEqual([
-        'delivery-status.md:2: "Beta" planned: `gone-task` is no task bullet in plan.md',
+        'delivery-status.md:2: "Beta" planned: `gone-task` is no task bullet or milestone in plan.md',
       ]);
       expect(
         await architectDeliveryFindings(ctxOnly.store, outcome("done")),
@@ -388,7 +392,7 @@ describe("saga delivery move", () => {
         outcome("continue"),
       );
       expect(findings).toEqual([
-        'epics/alpha/delivery-status.md:1: "Alpha" planned: `goal-only` is no task bullet in epics/alpha.md',
+        'epics/alpha/delivery-status.md:1: "Alpha" planned: `goal-only` is no task bullet or milestone in epics/alpha.md',
       ]);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });

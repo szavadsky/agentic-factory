@@ -257,32 +257,40 @@ function registerStallPMValidationPart1(): void {
 }
 
 function registerStallPMValidationPart2(): void {
-  it("rejects a replace that changes the done-when", async () => {
+  it("accepts a replace with base that restates the done-when", async () => {
+    const { repo, runtime, harness, state } = await stallFixture(["alpha"]);
+    try {
+      harness.script(
+        (req, ctx) => {
+          writeAlpha2(runtime, { base: "alpha" });
+          ctx.writeOutcome(replaceOutcome());
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "pm" }) },
+      );
+      const result = await runStallPm(runtime, {
+        iteration: 1,
+        state,
+        slugs: ["alpha"],
+        cwd: runtime.paths.goalCheckout,
+      });
+      expect(result.left).toEqual([]);
+      expect(
+        fs.existsSync(path.join(runtime.store.tasksDir, "alpha-2.md")),
+      ).toBe(true);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+
+  it("rejects a base-less fresh task whose done-when differs", async () => {
     const { repo, runtime, harness, state } = await stallFixture(["alpha"]);
     try {
       for (let i = 0; i < 2; i++) {
         harness.script(
           (req, ctx) => {
-            fs.writeFileSync(
-              path.join(runtime.store.tasksDir, "alpha-2.md"),
-              renderTaskFile(
-                task("alpha-2", {
-                  scope: ["alpha.txt"],
-                  base: "alpha",
-                  source: "stall: 1",
-                  body: "New goal.\nDone when: something else works.",
-                }),
-              ),
-              "utf8",
-            );
-            ctx.writeOutcome(
-              outcome({
-                summary: "continue alpha",
-                stallRoutes: [
-                  { slug: "alpha", action: "replace", reason: "retry" },
-                ],
-              }),
-            );
+            writeAlpha2(runtime, {});
+            ctx.writeOutcome(replaceOutcome());
             return fakeTurnResult(req);
           },
           { when: whenTurn({ step: "pm" }) },
@@ -300,7 +308,7 @@ function registerStallPMValidationPart2(): void {
         (r) => r.step === "pm-validate",
       );
       expect(validations).toHaveLength(2);
-      expect(causeText(validations[0]!.cause)).toContain("done-when");
+      expect(causeText(validations[0]!.cause)).toContain("names no base");
       expect(
         fs.existsSync(path.join(runtime.store.tasksDir, "alpha-2.md")),
       ).toBe(false);
@@ -308,6 +316,74 @@ function registerStallPMValidationPart2(): void {
       cleanupFlowRepo(repo);
     }
   }, 60_000);
+
+  it("accepts an amend that restates the done-when and reruns the task", async () => {
+    const { repo, runtime, harness, state } = await stallFixture(
+      ["alpha"],
+      (slug) => `upscope: ${slug} needs a different done-when`,
+    );
+    try {
+      harness.script(
+        (req, ctx) => {
+          const file = path.join(runtime.store.tasksDir, "alpha.md");
+          const current = parseTaskFile(fs.readFileSync(file, "utf8"), "alpha");
+          fs.writeFileSync(
+            file,
+            renderTaskFile({
+              ...current,
+              revision: current.revision + 1,
+              body: "Widened brief; the old floor was wrong.\nDone when: gain is exhausted, with evidence.",
+            }),
+            "utf8",
+          );
+          ctx.writeOutcome(
+            outcome({
+              summary: "restate alpha",
+              stallRoutes: [
+                { slug: "alpha", action: "amend", reason: "restate done-when" },
+              ],
+            }),
+          );
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "pm" }) },
+      );
+      const result = await runStallPm(runtime, {
+        iteration: 1,
+        state,
+        slugs: ["alpha"],
+        cwd: runtime.paths.goalCheckout,
+      });
+      expect(result.continued).toEqual(["alpha"]);
+      expect(
+        fs.readFileSync(path.join(runtime.store.tasksDir, "alpha.md"), "utf8"),
+      ).toContain("gain is exhausted");
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+}
+
+function writeAlpha2(runtime: KernelRuntime, extra: { base?: string }): void {
+  fs.writeFileSync(
+    path.join(runtime.store.tasksDir, "alpha-2.md"),
+    renderTaskFile(
+      task("alpha-2", {
+        scope: ["alpha.txt"],
+        ...extra,
+        source: "stall: 1",
+        body: "New goal.\nDone when: something else works.",
+      }),
+    ),
+    "utf8",
+  );
+}
+
+function replaceOutcome() {
+  return outcome({
+    summary: "continue alpha",
+    stallRoutes: [{ slug: "alpha", action: "replace", reason: "retry" }],
+  });
 }
 
 function registerStallPMValidationPart3(): void {

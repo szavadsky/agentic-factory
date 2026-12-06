@@ -10,7 +10,12 @@ import {
 import { outcomeExampleVar } from "../src/kernel/outcome-example.js";
 import { packPreparerOutcomeSchema } from "../src/kernel/pack-prep-outcome.js";
 import { dryRunPrompts } from "../src/kernel/prompt-dry-run.js";
-import { taskTypesVar, tierNamesVar } from "../src/kernel/prompt-schema.js";
+import { MILESTONE_FIELDS } from "../src/kernel/plan-file.js";
+import {
+  milestoneFieldsVar,
+  taskTypesVar,
+  tierNamesVar,
+} from "../src/kernel/prompt-schema.js";
 import { loadPrompts } from "../src/kernel/prompts.js";
 import type { ProcessConfig } from "../src/kernel/types.js";
 import { makeTmp } from "./helpers/tmp.js";
@@ -361,7 +366,15 @@ function promptsSchemaDefaultsPart2(
     );
     expect(lib.placeholders("pm")).not.toContain("class_types");
     expect(lib.placeholders("architect")).toEqual(
-      expect.arrayContaining(["outcome_schema", "task_types", "tiers"]),
+      expect.arrayContaining([
+        "outcome_schema",
+        "task_types",
+        "tiers",
+        "milestone_fields",
+      ]),
+    );
+    expect(milestoneFieldsVar().split(", ")).toEqual(
+      MILESTONE_FIELDS.map((field) => `\`${field}:\``),
     );
   });
 }

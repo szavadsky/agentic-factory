@@ -150,8 +150,8 @@ parkRoutes:
   # a task that outgrew its scope usually needs a wider brief, not new work
   upscope:
     action: amend
-    reason: the kept work is usually done and the task's scope too narrow
-    exception: the work needs a different seam or milestone; split or replace
+    reason: the kept work is usually done and the brief too narrow or its done-when wrong; amend widens the brief or restates the done-when, recording why
+    exception: the work needs a different seam (split or replace with base:), or the direction is wrong (leave)
   # both conflicts are resolved by the first turn that merges the head
   conflict:
     action: amend

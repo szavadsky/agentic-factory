@@ -68,6 +68,11 @@ export interface TaskFile {
   revision: number;
   /** A parked task whose kept branch this task continues from. */
   base?: string;
+  /**
+   * The plan milestone section this task serves; absent on a task a bullet,
+   * steer, stall or plan check originated. `source` stays the origin.
+   */
+  milestone?: string;
   /** Plan heading this task derives from. */
   source: string;
   /**

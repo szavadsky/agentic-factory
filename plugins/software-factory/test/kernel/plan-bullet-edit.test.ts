@@ -8,6 +8,7 @@ import {
 } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { makeCause } from "../../src/kernel/cause.js";
+import { derive } from "../../src/kernel/derive.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import {
   PLAN_RETURN_STEP,
@@ -146,10 +147,25 @@ function returns(fixture: Fixture): string[] {
     .map((call) => call.prompt);
 }
 
-describe("an open task's bullet edited in place", () => {
+/** Marks `alpha` started: a park record is work the bullet can no longer re-derive. */
+async function startAlpha(runtime: KernelRuntime): Promise<void> {
+  await runtime.store.appendRecord(
+    scriptMeta(1, "park", { slug: "alpha", round: 1, revision: 0 }),
+    { ok: true, cause: makeCause("failed", "runner crashed") },
+  );
+  const state = derive(
+    await runtime.store.listTasks(),
+    await runtime.store.listRecords(),
+    runtime.configs.process.flows,
+  );
+  expect(state.tasks.alpha!.status).toBe("parked");
+}
+
+describe("a started task's bullet edited in place", () => {
   it("carries the immutability rule on the plan-return finding list", async () => {
     const fixture = await derivedGoal();
     try {
+      await startAlpha(fixture.runtime);
       let prompt = "";
       await secondBoundary(
         fixture,
@@ -209,6 +225,12 @@ async function expectNoReturn(
 }
 
 describe("bullets the plan return does not report", () => {
+  it("reports nothing for a reworded bullet of a task nobody started", async () => {
+    await expectNoReturn((plan) =>
+      plan.replace("order: at once.", "order: after beta."),
+    );
+  });
+
   it("reports nothing for an unchanged bullet", async () => {
     await expectNoReturn((plan) => `${plan}\n## note\nPlan stands.\n`);
   });

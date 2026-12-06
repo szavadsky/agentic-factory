@@ -44,6 +44,10 @@ import {
   planCheckDecision,
 } from "../validation.js";
 import {
+  newFollowUpSlugs,
+  newFollowUpWriteFindings,
+} from "./plan-check-new.js";
+import {
   addCredit,
   depFixFindings,
   depRewriteFindings,
@@ -87,7 +91,12 @@ async function validatePlanCheckTurn(
     );
     return [...new Set(findings)];
   }
-  const scan = scanPlanCheckRoutes(routes, slugs, texts);
+  const scan = scanPlanCheckRoutes(
+    routes,
+    slugs,
+    texts,
+    newFollowUpSlugs(opts.followUps),
+  );
   findings.push(...scan.findings);
   if (parseFindings.length === 0) {
     findings.push(
@@ -111,6 +120,7 @@ function scanPlanCheckRoutes(
   routes: readonly PlanCheckRouteEntry[],
   slugs: readonly string[],
   texts: ReadonlyMap<string, string>,
+  fresh: ReadonlySet<string>,
 ): {
   actionOf: Map<string, PlanCheckRouteEntry["action"]>;
   findings: string[];
@@ -145,7 +155,7 @@ function scanPlanCheckRoutes(
         `slug "${slug}" has no route; route each follow-up as continue|leave`,
       );
     }
-    if (!texts.has(slug)) {
+    if (!fresh.has(slug) && !texts.has(slug)) {
       findings.push(
         `follow-up task "${slug}" was deleted; the follow-up set must survive the turn`,
       );
@@ -168,7 +178,15 @@ function planCheckWriteFindings(
   const bySlug = new Map(tasks.map((task) => [task.slug, task]));
   const depFix = depFixFindings(runtime, opts, taskSnapshot, texts, followUpOf);
   const decisionOf = planCheckDecisionOf(opts.followUps, actionOf);
-  const created = [...texts.keys()].filter((slug) => !taskSnapshot.has(slug));
+  const fresh = newFollowUpSlugs(opts.followUps);
+  const created = [...texts.keys()].filter(
+    (slug) => !taskSnapshot.has(slug) && !fresh.has(slug),
+  );
+  const createdNew = new Map(
+    tasks
+      .filter((task) => fresh.has(task.slug) && !taskSnapshot.has(task.slug))
+      .map((task) => [task.slug, task]),
+  );
   const credits = new Map<string, string[]>();
   for (const slug of depFix.depFixed) addCredit(credits, slug, "dep fix");
   const rewrite = depRewriteFindings(
@@ -180,10 +198,21 @@ function planCheckWriteFindings(
   return [
     ...depFix.findings,
     ...rewrite.findings,
-    ...planCheckProvenanceFindings(created, bySlug, opts.iteration),
+    ...newFollowUpWriteFindings(opts.followUps, actionOf, createdNew),
+    ...planCheckProvenanceFindings(
+      [...created, ...createdNew.keys()],
+      bySlug,
+      opts.iteration,
+    ),
     ...decisionFindings({
       turn: "plan-check",
-      slugs: [...new Set(opts.followUps.map((item) => item.slug))].sort(),
+      slugs: [
+        ...new Set(
+          opts.followUps
+            .filter((item) => item.kind !== "new")
+            .map((item) => item.slug),
+        ),
+      ].sort(),
       decisionOf,
       state: opts.state,
       before: taskSnapshot,
@@ -208,6 +237,7 @@ function planCheckDecisionOf(
 ): Map<string, StallDecision> {
   const decisionOf = new Map<string, StallDecision>();
   for (const item of followUps) {
+    if (item.kind === "new") continue;
     decisionOf.set(
       item.slug,
       actionOf.get(item.slug) === "leave"

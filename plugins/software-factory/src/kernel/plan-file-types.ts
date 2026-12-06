@@ -26,6 +26,14 @@ export interface PlanBullet {
   text: string;
 }
 
+/** One `## <slug> — <title>` milestone section of a plan. */
+export interface PlanMilestone {
+  slug: string;
+  title: string;
+  /** 1-based line of the heading. */
+  line: number;
+}
+
 /** A plan's text, keyed by its goal-relative path. */
 export interface PlanDocument {
   rel: string;

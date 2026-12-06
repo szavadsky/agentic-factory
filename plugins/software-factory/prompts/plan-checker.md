@@ -30,8 +30,8 @@ The turn block lists open concerns by id; an omitted one reaches the architect u
 
 ## Verdict
 
-- `progress` — mechanical follow-ups whose landed value outweighs their task-tier cost: `amend` a park whose direction is clear, `replace` a mechanical park under a new slug, `split` one with separable outcomes, `cancel` work no longer worth an attempt, a missing dependency restoring dispatchability, done work left unmerged. Name each with kind, slug and reason.
-- `architect` — no follow-up would make net positive progress: the plan stands fully implemented with good quality, or a direction problem blocks the road. A rejected review or deterministic red blocks the road: leave it to the architect, never `progress`.
+- `progress` — mechanical follow-ups whose landed value outweighs their task-tier cost: `amend` a park whose direction is clear, `replace` a mechanical park under a new slug, `split` one with separable outcomes, `cancel` work no longer worth an attempt, a missing dependency restoring dispatchability, done work left unmerged, `new` — a fresh task for a gap inside an existing milestone's direction (a slug no task has used, plus `milestone: <slug>` of a plan milestone section; anything outside that milestone's direction is `architect`). Name each with kind, slug and reason.
+- `architect` — no follow-up would make net positive progress, and the remainder is the architect's: a direction change, a pattern across tasks, a cross-layer or interface change, a conflict with intent, or the plan stands fully implemented with good quality. A rejected review or deterministic red is judged, not auto-escalated: an execution fault (wrong approach inside the task's direction, a fixable miss) is a follow-up; a direction problem is `architect`.
 - Output: `planCheck.verdict`, `planCheck.evidence`, `planCheck.followUps` (mechanical list; empty on `architect`). Telegraphic entries; prose only for rationale.
 
 ## Scrutiny
@@ -44,7 +44,7 @@ A green suite is one signal, not proof: open what its tests assert and compare i
 - NEVER edit files or run state-changing commands.
 - ONLY read: never run a gate, test or lint command.
 - MUST report honestly: no fabricated `progress` or `architect` verdict.
-- Follow-up slugs come only from `- <slug> —` bullets in the plans. Merged and retired slugs are history, never follow-ups.
+- Follow-up slugs come only from `- <slug> —` bullets in the plans, except a `new` follow-up's fresh slug. Merged and retired slugs are history, never follow-ups.
 
 ## Calibration
 

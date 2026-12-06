@@ -50,6 +50,7 @@ Renderer defaults live outside any `This turn` block and the renderer supplies t
 - `outcome_schema` — outcome examples from the kernel schema; renderer default
 - `task_types` — configured task types, one block per group in config order (the group's when-to-issue line, then its types with their flow, kind, output schema, nogit/promote flags and use-when); renderer default
 - `tiers` — run-config alias names; renderer default
+- `milestone_fields` — the line keys a plan milestone section carries, from the kernel; renderer default
 - `project_type` — the configured project type: 'software' renders the software fragment, empty renders the domain-neutral base; renderer default
 - `depth` — `2` renders the architect register; `1` (renderer default) leaves it out
 - `saga_reminder` — the rendered consider-a-saga block, naming the goal's task count and the configured `sagaTaskCount`; empty at or below the threshold and when none is configured
@@ -101,6 +102,7 @@ One epic's architect, below the top architect: the same bounds, turn order, plan
 - `outcome_schema` — outcome examples from the kernel schema; renderer default
 - `task_types` — configured task types, one block per group in config order (the group's when-to-issue line, then its types with their flow, kind, output schema, nogit/promote flags and use-when); renderer default
 - `tiers` — run-config alias names; renderer default
+- `milestone_fields` — the line keys a plan milestone section carries, from the kernel; renderer default
 - `project_type` — the configured project type: 'software' renders the software fragment, empty renders the domain-neutral base; renderer default
 
 ## front.md
@@ -186,6 +188,7 @@ The turn's record carries the unified diff of the edit; the next architect pack 
 - `task_path` — path to this task's file: frontmatter plus brief
 - `cleanliness_revision` — `true` when this turn is a cleanliness revision turn; selects `cleanliness-revision`
 - `front_pack` — path to the front's context pack for a front-classified trivial or task goal; empty string when no front classified this task
+- `dep_findings` — `- <slug>: <finding>` lines for this task's finished knowledge-task deps (poc, spike, fact-finder); empty string when it has none
 - `worktree` — path to the task worktree to edit
 - `worktrees` — every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project
 - `multirepo_note` — the multirepo cwd note naming the backend and its short doc; empty on a one-repo project and on a spike, research or PoC task
@@ -353,6 +356,7 @@ The plan-review prompt the architecture flow renders on each reviewer alias. It 
 - `outcome_schema` — outcome examples narrowed to `status`, `summary`, `concerns`, `steerAnswers`, `debtClosed` and `planReview`; supplied by the turn
 - `task_types` — configured task types, one block per group in config order (the group's when-to-issue line, then its types with their flow, kind, output schema, nogit/promote flags and use-when), read by the included plan standard; renderer default
 - `tiers` — run-config alias names, read by the included architect scope; renderer default
+- `milestone_fields` — the line keys a plan milestone section carries, from the kernel; renderer default
 - `project_type` — the configured project type: 'software' renders the software fragment, empty renders the domain-neutral base; renderer default
 
 ## codereview.md

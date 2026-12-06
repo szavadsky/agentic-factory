@@ -300,8 +300,11 @@ export async function planCheckPmBrief(
     a.slug.localeCompare(b.slug),
   )) {
     const dep = followUp.dep ? `, dep ${followUp.dep}` : "";
+    const milestone = followUp.milestone
+      ? `, milestone ${followUp.milestone}`
+      : "";
     lines.push(
-      `- ${followUp.slug} (${followUp.kind}${dep}): ${followUp.reason}`,
+      `- ${followUp.slug} (${followUp.kind}${dep}${milestone}): ${followUp.reason}`,
     );
     if (facts.bySlug.has(followUp.slug)) {
       lines.push(...slugFactLines(runtime, facts, opts, followUp.slug));
