@@ -74,6 +74,45 @@ setInterval(() => {}, 1000);
 }
 
 /**
+ * A fake omp that yields like above but also ignores SIGTERM: only SIGKILL
+ * from the shared exit path reaps it and its stray.
+ */
+function sigtermIgnoringOmpScript(
+  strayFile: string,
+  leaderFile: string,
+): string {
+  return `#!/usr/bin/env bun
+const fs = require("node:fs");
+const readline = require("node:readline");
+const { spawn } = require("node:child_process");
+fs.writeFileSync(${JSON.stringify(leaderFile)}, String(process.pid));
+process.on("SIGTERM", () => {});
+process.on("SIGINT", () => {});
+const stray = spawn("sleep", ["30"], { cwd: process.cwd(), detached: true, stdio: "ignore" });
+stray.unref();
+fs.writeFileSync(${JSON.stringify(strayFile)}, String(stray.pid));
+const write = (frame) => process.stdout.write(JSON.stringify(frame) + "\\n");
+write({ type: "ready", protocolVersion: 1 });
+const rl = readline.createInterface({ input: process.stdin });
+rl.on("line", (line) => {
+  let frame;
+  try { frame = JSON.parse(line); } catch { return; }
+  if (frame.type === "prompt") {
+    write({ type: "message_end", message: { role: "assistant", usage: { input: 5, output: 3 }, stopReason: "stop" } });
+    write({ type: "agent_end", yielded: true, messages: [] });
+  } else if (frame.type === "get_session_stats") {
+    write({ id: frame.id, type: "response", command: frame.type, success: true, data: { sessionId: "s", tokens: { input: 5, output: 3 }, cost: 0 } });
+  } else if (frame.type === "get_last_assistant_text") {
+    write({ id: frame.id, type: "response", command: frame.type, success: true, data: { text: "yielded" } });
+  } else if (frame.type === "get_state") {
+    write({ id: frame.id, type: "response", command: frame.type, success: true, data: { sessionId: "s" } });
+  }
+});
+setInterval(() => {}, 1000);
+`;
+}
+
+/**
  * A fake omp whose parent yields while a subarchitect child still runs: the
  * prompt_result stays unsettled for 6s, past the 2s yield grace. The
  * session_settled wait owns the bound up to the wall, so the turn must
@@ -185,6 +224,54 @@ describe("harness exit lifecycle", () => {
       releaseLive();
       killGroupBestEffort(livePid);
       killGroupBestEffort(strayPid);
+      await reapGateProcesses(dir);
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("an omp that yields and ignores SIGTERM is SIGKILLed and reaped", async () => {
+    const tmp = makeTmp("harness-exit-omp-kill-");
+    const dir = path.join(tmp, "wt");
+    fs.mkdirSync(dir, { recursive: true });
+    const strayFile = path.join(dir, "omp-kill-stray.pid");
+    const leaderFile = path.join(dir, "omp-kill-leader.pid");
+    const binary = path.join(tmp, "fake-omp.js");
+    fs.writeFileSync(binary, sigtermIgnoringOmpScript(strayFile, leaderFile), {
+      mode: 0o755,
+    });
+    const harness = new OmpHarness({
+      retention: "short",
+      binary,
+      sessionDir: path.join(tmp, "sessions"),
+      readyTimeoutMs: 5_000,
+    });
+    const { pid: livePid, release: releaseLive } = spawnLiveSeam(dir);
+    let strayPid: number | undefined;
+    let leaderPid: number | undefined;
+    try {
+      const started = Date.now();
+      const result = await harness.turn({
+        model: { id: "provider/fixture" },
+        cwd: dir,
+        prompt: "go",
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 30_000 },
+      });
+      const elapsed = Date.now() - started;
+      expect(elapsed).toBeLessThan(20_000);
+      expect(result.stop).toEqual({
+        kind: "infra",
+        cause: "timeout",
+        details: "no-progress timeout 2000ms exceeded",
+      });
+      strayPid = await waitForPid(strayFile);
+      leaderPid = await waitForPid(leaderFile);
+      expect(await waitDead([leaderPid, strayPid])).toEqual([]);
+      expect(hostOs().isProcessAlive(livePid)).toBe(true);
+    } finally {
+      releaseLive();
+      killGroupBestEffort(livePid);
+      killGroupBestEffort(strayPid);
+      killGroupBestEffort(leaderPid);
       await reapGateProcesses(dir);
       fs.rmSync(tmp, { recursive: true, force: true });
     }

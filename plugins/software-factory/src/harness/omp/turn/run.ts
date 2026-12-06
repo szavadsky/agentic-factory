@@ -1,6 +1,6 @@
 /** The omp turn run: launch, prompt, finish. */
 
-import { HARNESS_TERM_GRACE_MS, HARNESS_YIELD_GRACE_MS } from "../../exit.js";
+import { HARNESS_YIELD_GRACE_MS } from "../../exit.js";
 import type {
   AdapterTurnResult,
   ModelRef,
@@ -200,7 +200,7 @@ class OmpTurnRun {
       // its session_settled wait owns the bound up to the wall, so a pending
       // yield grace must not kill it.
       this.awaitingSettled = true;
-      this.cancelYield();
+      this.cancelYieldGrace();
     } else if (frame?.type === "session_settled") {
       this.awaitingSettled = false;
     } else if (frame?.type === "agent_end") {
@@ -208,7 +208,7 @@ class OmpTurnRun {
       // the wall bound: `agent_end` starts the shared yield grace that ends
       // the turn even when later maintenance frames keep resetting the idle
       // clock.
-      this.markYielded();
+      this.startYieldGrace();
     }
     this.resetNoProgress();
     if (frame.type !== "message_end") return;
@@ -239,30 +239,20 @@ class OmpTurnRun {
     if (this.aborted || this.finished) return;
     this.aborted = true;
     this.abortResolve?.();
-    this.killRpc();
+    this.rpc?.abort();
+    void this.rpc?.terminate();
   };
 
   private abort(reason: TimeoutTier): void {
     if (this.abortReason || this.finished || this.aborted) return;
     this.abortReason = reason;
     this.abortResolve?.();
-    this.killRpc();
-  }
-
-  private killRpc(): void {
     this.rpc?.abort();
-    setTimeout(
-      () => this.rpc?.kill("SIGTERM"),
-      HARNESS_YIELD_GRACE_MS,
-    ).unref?.();
-    setTimeout(
-      () => this.rpc?.kill("SIGKILL"),
-      HARNESS_YIELD_GRACE_MS + HARNESS_TERM_GRACE_MS,
-    ).unref?.();
+    void this.rpc?.terminate();
   }
 
   /** Starts the yield grace once; expiry ends the turn like an idle kill. */
-  private markYielded(): void {
+  private startYieldGrace(): void {
     if (
       this.yielded ||
       this.finished ||
@@ -280,7 +270,7 @@ class OmpTurnRun {
   }
 
   /** Drops a pending yield grace; the session_settled wait owns the bound now. */
-  private cancelYield(): void {
+  private cancelYieldGrace(): void {
     if (this.yieldTimer) clearTimeout(this.yieldTimer);
     this.yieldTimer = undefined;
     this.yielded = false;

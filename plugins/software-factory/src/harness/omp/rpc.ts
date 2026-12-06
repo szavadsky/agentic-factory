@@ -19,6 +19,7 @@ import {
   closeHarnessChild,
   HARNESS_KILL_GRACE_MS,
   HARNESS_TERM_GRACE_MS,
+  HARNESS_YIELD_GRACE_MS,
 } from "../exit.js";
 import { OmpRpcExit, OmpRpcProtocol, OmpRpcTimeout } from "./errors.js";
 import type { OmpRpcOptions } from "./types.js";
@@ -227,7 +228,7 @@ export class OmpRpc {
     }
   }
 
-  kill(signal: NodeJS.Signals = "SIGTERM"): void {
+  private kill(signal: NodeJS.Signals): void {
     if (this.exitResult) return;
     if (this.pid > 0) {
       this.seamCaptured = captureSeamTree(this.pid);
@@ -244,6 +245,20 @@ export class OmpRpc {
     await closeHarnessChild(
       {
         closeStdin: () => this.child.stdin.end(),
+        kill: (signal) => this.kill(signal),
+        exited: this.exited,
+      },
+      graceMs,
+      HARNESS_TERM_GRACE_MS,
+      HARNESS_KILL_GRACE_MS,
+    );
+  }
+
+  /** Abort path: TERM/KILL via the shared exit path without closing stdin, so post-abort session queries still run. */
+  async terminate(graceMs = HARNESS_YIELD_GRACE_MS): Promise<void> {
+    await closeHarnessChild(
+      {
+        closeStdin: () => {},
         kill: (signal) => this.kill(signal),
         exited: this.exited,
       },

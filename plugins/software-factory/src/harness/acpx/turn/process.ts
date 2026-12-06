@@ -16,8 +16,17 @@ import {
   registerChildGroup,
   unregisterChildGroup,
 } from "../../../core/shutdown.js";
-import { HARNESS_TERM_GRACE_MS, HARNESS_YIELD_GRACE_MS } from "../../exit.js";
-import type { TimeoutTier, TurnRequest } from "../../types.js";
+import {
+  closeHarnessChild,
+  HARNESS_KILL_GRACE_MS,
+  HARNESS_TERM_GRACE_MS,
+  HARNESS_YIELD_GRACE_MS,
+} from "../../exit.js";
+import type {
+  HarnessExitHandle,
+  TimeoutTier,
+  TurnRequest,
+} from "../../types.js";
 import type { AcpxRunConfig } from "../config.js";
 import {
   AcpxTranscriptFile,
@@ -50,7 +59,6 @@ class PromptProcessRun {
   private noProgressTimer: ReturnType<typeof setTimeout> | undefined;
   private abortTimer: ReturnType<typeof setTimeout> | undefined;
   private timeoutTier: TimeoutTier | undefined;
-  private yieldTimer: ReturnType<typeof setTimeout> | undefined;
   private yielded = false;
   private timedOut = false;
   private aborted = false;
@@ -65,6 +73,8 @@ class PromptProcessRun {
   private lastEventAt: string | undefined;
   private readonly decoder = new TextDecoder();
   private buffer = "";
+  private exitResolve: (() => void) | undefined;
+  private readonly exited: Promise<void>;
 
   constructor(
     private readonly runtime: AcpxRuntime,
@@ -81,6 +91,9 @@ class PromptProcessRun {
   ) {
     this.opened = openTranscript(transcriptPath);
     this.transcript = this.opened.transcript;
+    this.exited = new Promise<void>((resolve) => {
+      this.exitResolve = resolve;
+    });
   }
 
   public start(): void {
@@ -137,6 +150,7 @@ class PromptProcessRun {
         transcript: this.transcript?.path,
         transcriptError: this.transcript?.close(),
       });
+      this.exitResolve?.();
       return false;
     }
     this.pid = this.child.pid ?? 0;
@@ -181,7 +195,7 @@ class PromptProcessRun {
     }
     // A prompt result settled with no exit is a yield: the child must go
     // within the shared grace instead of idling until the wall bound.
-    if (this.parser.hasPromptResult()) this.markYielded();
+    if (this.parser.hasPromptResult()) this.beginYieldClose();
   }
 
   /**
@@ -235,6 +249,7 @@ class PromptProcessRun {
         transcriptError: this.transcript?.close(),
       };
       void this.reapSeam(true).then(() => {
+        this.exitResolve?.();
         this.releaseGroup();
         this.resolve(result);
       });
@@ -261,6 +276,7 @@ class PromptProcessRun {
       };
       const abnormal = this.timedOut || this.aborted || signal !== null;
       void this.reapSeam(abnormal).then(() => {
+        this.exitResolve?.();
         this.releaseGroup();
         this.resolve(result);
       });
@@ -279,55 +295,60 @@ class PromptProcessRun {
     } catch {}
   }
 
+  /** The shared exit handle: stdin is ignored so only the term/kill states run. */
+  private exitHandle(): HarnessExitHandle {
+    return {
+      closeStdin: () => {},
+      kill: (signal) => this.killGroup(signal),
+      exited: this.exited,
+    };
+  }
+
   private clearTimers = (): void => {
     if (this.responseTimer) clearTimeout(this.responseTimer);
     if (this.noProgressTimer) clearTimeout(this.noProgressTimer);
     if (this.abortTimer) clearTimeout(this.abortTimer);
-    if (this.yieldTimer) clearTimeout(this.yieldTimer);
     this.responseTimer = undefined;
     this.noProgressTimer = undefined;
     this.abortTimer = undefined;
-    this.yieldTimer = undefined;
   };
 
   private timeout = (tier: TimeoutTier): void => {
     if (this.timedOut || this.aborted) return;
     this.timedOut = true;
     this.timeoutTier = tier;
-    this.killGroup("SIGTERM");
-    setTimeout(
-      () => this.killGroup("SIGKILL"),
+    void closeHarnessChild(
+      this.exitHandle(),
+      0,
       HARNESS_TERM_GRACE_MS,
-    ).unref?.();
+      HARNESS_KILL_GRACE_MS,
+    );
   };
 
   private externalAbort = (): void => {
     if (this.aborted || this.closed) return;
     this.aborted = true;
-    this.killGroup("SIGTERM");
-    setTimeout(
-      () => this.killGroup("SIGKILL"),
+    void closeHarnessChild(
+      this.exitHandle(),
+      0,
       HARNESS_TERM_GRACE_MS,
-    ).unref?.();
+      HARNESS_KILL_GRACE_MS,
+    );
   };
 
   /**
-   * Starts the yield grace once; expiry kills the group but keeps `timedOut`
-   * false so the settled prompt result (usually `end_turn` ⇒ done) still
-   * decides the stop instead of a timeout.
+   * Starts the shared yield exit once; the settled prompt result (usually
+   * `end_turn` ⇒ done) still decides the stop instead of a timeout.
    */
-  private markYielded(): void {
+  private beginYieldClose(): void {
     if (this.yielded || this.closed || this.timedOut || this.aborted) return;
     this.yielded = true;
-    this.yieldTimer = setTimeout(() => {
-      if (this.closed || this.timedOut || this.aborted) return;
-      this.killGroup("SIGTERM");
-      setTimeout(
-        () => this.killGroup("SIGKILL"),
-        HARNESS_TERM_GRACE_MS,
-      ).unref?.();
-    }, HARNESS_YIELD_GRACE_MS);
-    this.yieldTimer.unref?.();
+    void closeHarnessChild(
+      this.exitHandle(),
+      HARNESS_YIELD_GRACE_MS,
+      HARNESS_TERM_GRACE_MS,
+      HARNESS_KILL_GRACE_MS,
+    );
   }
 
   private clearSignal = (): void => {
