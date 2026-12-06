@@ -1474,3 +1474,7 @@ Landing: factory/bugreport3 (5f3f5f98) into factory-v3 clean. Gates GREEN: 4044 
 ## 2026-12-06 — bugreport3 i2: exit 1 (infra: auth required), 0 merges
 
 Run: pin dd76a5aa4c51, self-parallel.yaml (agy-2x). 32m. Killed by -32000 Authentication required before dispatch. 0/0/4 carried. No code delta — journal only. Relaunch i3 on same pin.
+
+## 2026-12-06 — bugreport3 i3: exit 1 (infra: auth required again), 0 merges
+
+Run: pin 818ef45a63c6, self-parallel.yaml (agy-2x). 26m. Same -32000 auth kill as i2; opus legs show 0 tokens (failed calls). Pool latches: antigravity + vercel-ai-gateway resetAt 20:0x-20:11Z (stale, expiry passed — latches clear on next launch); opencode-free latched till 01:50Z. No claude latch (auth kill, not quota). No code delta — journal only. Relaunch i4 on same pin.
