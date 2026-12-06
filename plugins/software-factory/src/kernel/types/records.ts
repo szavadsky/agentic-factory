@@ -34,6 +34,22 @@ export interface CicdPipelineRecord {
   worktree: string;
 }
 
+/** Process/launch identity stamped on `started.yaml` when a record opens. */
+export interface RecordOwner {
+  launchId: string;
+  pid: number;
+  host: string;
+  bootId?: string;
+  processStartTime?: string;
+}
+
+/** Evidence recorded in `end.yaml` when an unended record's owner is judged dead. */
+export interface RecordOrphanEvidence {
+  reason: string;
+  closedBy: "recovery" | "dispatch";
+  checkedAt: string;
+}
+
 /**
  * One append-only record, materialized from `records/<dir>/`: `started.yaml`
  * exists before a turn, `end.yaml` commits it and seals its files read-only,
@@ -48,6 +64,8 @@ export interface StepRecord {
   step: string;
   round: number;
   actor: StepActor;
+  /** Process/launch identity that opened this record; absent on legacy records. */
+  owner?: RecordOwner;
   /**
    * The architect that owns this record's work: `main` for goal-level work or
    * an epic's id for epic work.
@@ -151,6 +169,8 @@ export interface StepRecord {
   slowFastMode?: SlowFastMode;
   /** The `tester` record only: the launch ended before the tester finished. */
   skipped?: true;
+  /** Present when recovery or an in-flight check closed a dead-owner orphan. */
+  orphan?: RecordOrphanEvidence;
   startedAt: string;
   endedAt?: string;
 }
@@ -201,6 +221,11 @@ export interface RecordStart {
    * settling beside it does not read the edit or its commit as its own.
    */
   checkoutWrites?: string[];
+  /**
+   * Owner identity for this record; omitted in normal calls so the store
+   * stamps the current launch/process identity.
+   */
+  owner?: RecordOwner;
   /**
    * Record-relative path the step declares for its outcome file; absent means
    * `outcome/<step>.yaml`. Readers also accept the legacy `outcome.yaml`.
@@ -269,6 +294,8 @@ export interface RecordEnd {
   slowFastMode?: SlowFastMode;
   /** The `tester` record only: the launch ended before the tester finished. */
   skipped?: true;
+  /** Evidence recorded when a dead-owner orphan record is closed. */
+  orphan?: RecordOrphanEvidence;
 }
 
 /** Handle for an in-flight turn; the directory exists but has no end. */

@@ -291,6 +291,8 @@ export interface AgingContext {
   terminal: ReadonlyMap<string, string>;
   segment: number;
   unavailableAliases: ReadyAgingInput["unavailableAliases"];
+  /** Milestone members, so a milestone dep reports the member that landed. */
+  milestones: ReadonlyMap<string, readonly string[]>;
 }
 
 /** Source and test file and line totals under the code map's roots. */

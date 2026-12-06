@@ -83,6 +83,7 @@ export function drainedState(
     running: new Map(),
     started: new Set(),
     infra: new Map(),
+    crashWaits: new Map(),
     cancelled: false,
     epicDrains: new Map(),
     epicConsultsInFlight: new Set(),
@@ -145,11 +146,16 @@ export function working(): FakeTurnHandler {
 /** The PM files `alpha.next` for the epic. */
 export function derivingPm(runtime: KernelRuntime): FakeTurnHandler {
   return (req, turned) => {
-    fs.writeFileSync(
-      path.join(runtime.store.tasks.dir, "alpha.next.md"),
-      epicTask("alpha.next", "alpha", "next.txt"),
-      "utf8",
-    );
+    // A merged slug is frozen (and boundary-archived to a stub); rewriting
+    // it trips the frozen guard, so file only when the slug is absent.
+    const file = path.join(runtime.store.tasks.dir, "alpha.next.md");
+    if (!fs.existsSync(file)) {
+      fs.writeFileSync(
+        file,
+        epicTask("alpha.next", "alpha", "next.txt"),
+        "utf8",
+      );
+    }
     turned.writeOutcome(outcome({ summary: "filed alpha.next" }));
     return fakeTurnResult(req);
   };

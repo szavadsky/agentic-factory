@@ -246,6 +246,11 @@ export class AcpxTranscriptParser {
     this.onUsage = onUsage;
   }
 
+  /** Whether the prompt result settled; a settled-but-live child is yielded. */
+  hasPromptResult(): boolean {
+    return this.promptResult !== undefined;
+  }
+
   feedLine(line: string): void {
     const frame = parseJsonLine(line);
     if (frame === undefined) return;

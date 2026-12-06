@@ -15,6 +15,7 @@ import {
 } from "./flow-sync.js";
 import type { TaskActionResult } from "./flow-state.js";
 import { openTaskWorktree } from "./flow-worktree.js";
+import { preexistingWithLedger } from "./gate-identity-ledger.js";
 import type { KernelRuntime, TaskFile, TaskState } from "./types.js";
 
 export async function runChecks(
@@ -41,7 +42,13 @@ export async function runChecks(
     }
   }
   const prior = await runtime.store.listRecords();
-  const preexisting = preexistingRed(recordedBaseGates(prior));
+  const base = recordedBaseGates(prior);
+  const preexisting = await preexistingWithLedger(
+    runtime.store,
+    prior,
+    preexistingRed(base),
+    { base, task, flows: runtime.configs.process.flows },
+  );
   const gated = await runTaskGates(
     runtime,
     task,

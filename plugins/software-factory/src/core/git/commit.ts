@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { GitError, git } from "./exec.js";
 import {
   PrivateArtifactError,
@@ -88,6 +90,41 @@ async function unignoredExcludeDirs(
 }
 
 /**
+ * The subset of explicit `paths` `git add` accepts: git errors on a pathspec
+ * naming an ignored path or one that matches nothing, so those are dropped
+ * (an ignored path is never staged; an absent path has nothing to stage).
+ * A tracked file stays even when ignored, so a deletion still stages.
+ */
+async function stageablePaths(
+  wt: string,
+  paths: readonly string[],
+  env?: Record<string, string>,
+): Promise<{ add: string[]; updateTracked: string[] }> {
+  // `--no-index`: index-aware check-ignore misses an ignored directory that
+  // holds a tracked file, which `git add` still rejects.
+  const ignoredRes = await git(
+    wt,
+    ["check-ignore", "--no-index", "--stdin", "-z"],
+    { allowFail: true, env, input: `${paths.join("\0")}\0` },
+  );
+  const ignored = new Set(ignoredRes.stdout.split("\0").filter(Boolean));
+  const tracked = new Set(
+    (await git(wt, ["ls-files", "-z", "--", ...paths], { env })).stdout
+      .split("\0")
+      .filter(Boolean),
+  );
+  const present = (p: string) =>
+    fs.existsSync(path.join(wt, p)) ||
+    [...tracked].some((t) => t === p || t.startsWith(`${p}/`));
+  return {
+    add: paths.filter((p) => !ignored.has(p) && present(p)),
+    // `git add -A` refuses these (e.g. under an ignored directory); `-u`
+    // stages their edits and deletions without pulling in ignored files.
+    updateTracked: paths.filter((p) => ignored.has(p) && tracked.has(p)),
+  };
+}
+
+/**
  * Stages the worktree except the given worktree-relative scratch dirs.
  * Only unignored scratch dirs get `:(exclude)` pathspecs (git exits 1 on
  * `:(exclude)` under an ignored parent), and every scratch dir is unstaged
@@ -141,7 +178,10 @@ export async function commitAll(
     const env = repo.identityEnv();
 
     if (opts?.paths && opts.paths.length > 0) {
-      await git(wt, ["add", "-A", "--", ...opts.paths], { env });
+      const { add, updateTracked } = await stageablePaths(wt, opts.paths, env);
+      if (add.length > 0) await git(wt, ["add", "-A", "--", ...add], { env });
+      if (updateTracked.length > 0)
+        await git(wt, ["add", "-u", "--", ...updateTracked], { env });
     } else {
       await stageAll(wt, opts?.exclude, { env });
     }

@@ -165,12 +165,22 @@ function promptArgs(context: AcpxTurnContext): string[] {
 export function classifyProcess(
   processResult: PromptProcessResult,
   summary: AcpxTurnSummary,
+  timeouts?: TurnRequest["timeouts"],
 ): Stop {
+  const tier = processResult.timeoutTier ?? "abort";
   return classifyAcpxTurn({
     summary,
     code: processResult.code,
     signal: processResult.signal,
     timedOut: processResult.timedOut,
+    timeoutTier: tier,
+    timeoutMs:
+      tier === "response"
+        ? timeouts?.responseMs
+        : tier === "no-progress"
+          ? timeouts?.noProgressMs
+          : timeouts?.abortMs,
+    probeNote: processResult.probeNote,
     stderr: processResult.stderr,
   });
 }
@@ -291,7 +301,7 @@ export function recordLostAttempt(
   if (!canRetryDeNovo || processResult.aborted) return false;
   const lostAttempt: TurnAttempt = {
     model: context.model,
-    stop: classifyProcess(processResult, summary),
+    stop: classifyProcess(processResult, summary, context.req.timeouts),
     usage: summary.usage,
   };
   context.attempts.push(lostAttempt);

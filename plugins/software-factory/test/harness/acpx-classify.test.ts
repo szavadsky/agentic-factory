@@ -164,7 +164,7 @@ describe("acpx classifyZeroUsageTurn D10", () => {
           model: { id: "fake-host/primary" },
           cwd: path.dirname(stub.binary),
           prompt: "task prompt",
-          timeouts: { idleMs: 10_000, wallMs: 30_000 },
+          timeouts: { responseMs: 0, noProgressMs: 10_000, abortMs: 30_000 },
           pool,
         });
         expect(result.stop).toEqual({

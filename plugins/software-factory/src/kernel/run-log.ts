@@ -8,7 +8,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { format } from "node:util";
 import { isENOENT } from "../core/fs.js";
-import type { RunLog } from "./run-log-types.js";
+import { logger } from "../core/logger.js";
+import type { RunLog, RunLogTurn } from "./run-log-types.js";
 
 /** Directory of the launch logs under the records root; never artifact history. */
 const RUN_LOG_DIR = "logs";
@@ -105,6 +106,73 @@ export function installRunLogTee(
     taps.delete(log.path);
     if (taps.size === 0) restoreConsole();
   };
+}
+
+/** The launch heartbeat cadence: a supervisor treats a quieter log as a dead launch. */
+export const RUN_LOG_HEARTBEAT_MS = 30_000;
+
+/** One `key=value` per present boundary field, in record order. */
+function boundaryFields(turn: RunLogTurn): string {
+  const fields = [`iteration=${turn.iteration}`];
+  if (turn.slug !== undefined) fields.push(`slug=${turn.slug}`);
+  fields.push(`step=${turn.step}`, `round=${turn.round}`);
+  return fields.join(" ");
+}
+
+/** Copies one line into every active launch log, each under its own clock. */
+function broadcast(text: string): void {
+  for (const tap of taps.values()) appendRunLog(tap.log, text, tap.at);
+}
+
+/**
+ * Marks an agent turn's dispatch. A turn runs under exactly one launch, and
+ * the broadcast matches the tee, which already copies every console line into
+ * every active tap; with no active tap it is a silent no-op.
+ */
+export function logTurnStart(turn: RunLogTurn): void {
+  broadcast(`turn start ${boundaryFields(turn)}`);
+}
+
+/**
+ * Marks an agent turn's settle; `stop` is the record stop, `unsettled` on an
+ * operator abort, or `error` when the turn threw.
+ */
+export function logTurnEnd(turn: RunLogTurn, stop: string): void {
+  broadcast(`turn end ${boundaryFields(turn)} stop=${stop}`);
+}
+
+/**
+ * Appends a heartbeat line to `log` every `intervalMs` until the returned
+ * function runs. The timer never holds the process open, never throws out of
+ * a tick — a dead witness must not kill the launch it watches — and stays
+ * armed across transient write failures so the log heals itself.
+ */
+export function startRunLogHeartbeat(
+  log: RunLog,
+  intervalMs: number = RUN_LOG_HEARTBEAT_MS,
+  at: () => Date = () => new Date(),
+): () => void {
+  if (!Number.isFinite(intervalMs) || intervalMs <= 0)
+    throw new RangeError(
+      `run-log heartbeat needs a positive interval, got ${intervalMs}`,
+    );
+  let warned = false;
+  const timer = setInterval(() => {
+    try {
+      appendRunLog(log, "heartbeat", at);
+    } catch {
+      if (warned) return;
+      warned = true;
+      try {
+        logger.warn(`[factory] run log heartbeat failed: ${log.path}`);
+      } catch {
+        // The tee shares the fault, so the warn has nowhere to go; the next
+        // console line surfaces the dead log loudly instead.
+      }
+    }
+  }, intervalMs);
+  timer.unref();
+  return () => clearInterval(timer);
 }
 
 /** A candidate's modification time, or undefined when it is gone or not a file. */

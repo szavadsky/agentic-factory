@@ -16,7 +16,7 @@ import type {
 } from "../types.js";
 import { branchExists, taskBranchName } from "../worktree.js";
 import { bySeq } from "../record.js";
-import { mergeTask } from "./merge-checks.js";
+import { mergeTask } from "./merge-task.js";
 import type { KeptLandResult } from "./types.js";
 
 /**

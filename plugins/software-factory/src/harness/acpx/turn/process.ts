@@ -16,7 +16,19 @@ import {
   registerChildGroup,
   unregisterChildGroup,
 } from "../../../core/shutdown.js";
-import type { TurnRequest } from "../../types.js";
+import {
+  closeHarnessChild,
+  HARNESS_KILL_GRACE_MS,
+  HARNESS_TERM_GRACE_MS,
+  HARNESS_YIELD_GRACE_MS,
+} from "../../exit.js";
+import { onNoProgress } from "../../silence-probe.js";
+import type { HarnessProbe } from "../../silence-probe-types.js";
+import type {
+  HarnessExitHandle,
+  TimeoutTier,
+  TurnRequest,
+} from "../../types.js";
 import type { AcpxRunConfig } from "../config.js";
 import {
   AcpxTranscriptFile,
@@ -45,8 +57,13 @@ class PromptProcessRun {
   private readonly opened: ReturnType<typeof openTranscript>;
   private readonly transcript: AcpxTranscriptFile | undefined;
   private stderr = "";
-  private idleTimer: ReturnType<typeof setTimeout> | undefined;
-  private wallTimer: ReturnType<typeof setTimeout> | undefined;
+  private responseTimer: ReturnType<typeof setTimeout> | undefined;
+  private noProgressTimer: ReturnType<typeof setTimeout> | undefined;
+  private abortTimer: ReturnType<typeof setTimeout> | undefined;
+  private timeoutTier: TimeoutTier | undefined;
+  /** The probe engagement the timeout details name, once no-progress fired on the unprobeable session. */
+  private probeNote: string | undefined;
+  private yielded = false;
   private timedOut = false;
   private aborted = false;
   private closed = false;
@@ -60,6 +77,8 @@ class PromptProcessRun {
   private lastEventAt: string | undefined;
   private readonly decoder = new TextDecoder();
   private buffer = "";
+  private exitResolve: (() => void) | undefined;
+  private readonly exited: Promise<void>;
 
   constructor(
     private readonly runtime: AcpxRuntime,
@@ -76,6 +95,9 @@ class PromptProcessRun {
   ) {
     this.opened = openTranscript(transcriptPath);
     this.transcript = this.opened.transcript;
+    this.exited = new Promise<void>((resolve) => {
+      this.exitResolve = resolve;
+    });
   }
 
   public start(): void {
@@ -92,11 +114,15 @@ class PromptProcessRun {
     }
     this.signal?.addEventListener("abort", this.externalAbort, { once: true });
     if (!this.spawnChild()) return;
-    if (this.timeouts.wallMs > 0) {
-      this.wallTimer = setTimeout(this.timeout, this.timeouts.wallMs);
-      this.wallTimer.unref?.();
+    if (this.timeouts.abortMs > 0) {
+      this.abortTimer = setTimeout(
+        () => this.timeout("abort"),
+        this.timeouts.abortMs,
+      );
+      this.abortTimer.unref?.();
     }
-    this.resetIdle();
+    this.startResponseTimer();
+    this.resetNoProgress();
     this.wireStreams();
     this.wireExit();
   }
@@ -128,6 +154,7 @@ class PromptProcessRun {
         transcript: this.transcript?.path,
         transcriptError: this.transcript?.close(),
       });
+      this.exitResolve?.();
       return false;
     }
     this.pid = this.child.pid ?? 0;
@@ -144,7 +171,12 @@ class PromptProcessRun {
 
   private wireStreams(): void {
     this.child?.stdout?.on("data", (chunk: Buffer) => {
-      this.resetIdle();
+      // The first output answers the prompt; the response tier is spent.
+      if (this.responseTimer) {
+        clearTimeout(this.responseTimer);
+        this.responseTimer = undefined;
+      }
+      this.resetNoProgress();
       this.buffer += this.decoder.decode(chunk, { stream: true });
       this.consumeLines();
     });
@@ -165,6 +197,9 @@ class PromptProcessRun {
       this.lastEventAt = new Date().toISOString();
       this.buffer = this.buffer.slice(index + 1);
     }
+    // A prompt result settled with no exit is a yield: the child must go
+    // within the shared grace instead of idling until the wall bound.
+    if (this.parser.hasPromptResult()) this.beginYieldClose();
   }
 
   /**
@@ -212,11 +247,14 @@ class PromptProcessRun {
         signal: null,
         stderr: this.stderr,
         timedOut: this.timedOut,
+        timeoutTier: this.timeoutTier,
+        probeNote: this.probeNote,
         aborted: this.aborted,
         transcript: this.transcript?.path,
         transcriptError: this.transcript?.close(),
       };
       void this.reapSeam(true).then(() => {
+        this.exitResolve?.();
         this.releaseGroup();
         this.resolve(result);
       });
@@ -235,6 +273,8 @@ class PromptProcessRun {
         signal,
         stderr: this.stderr,
         timedOut: this.timedOut,
+        timeoutTier: this.timeoutTier,
+        probeNote: this.probeNote,
         aborted: this.aborted,
         lastEventAt: this.lastEventAt,
         transcript: this.transcript?.path,
@@ -242,6 +282,7 @@ class PromptProcessRun {
       };
       const abnormal = this.timedOut || this.aborted || signal !== null;
       void this.reapSeam(abnormal).then(() => {
+        this.exitResolve?.();
         this.releaseGroup();
         this.resolve(result);
       });
@@ -260,41 +301,113 @@ class PromptProcessRun {
     } catch {}
   }
 
+  /** The shared exit handle: stdin is ignored so only the term/kill states run. */
+  private exitHandle(): HarnessExitHandle {
+    return {
+      closeStdin: () => {},
+      kill: (signal) => this.killGroup(signal),
+      exited: this.exited,
+    };
+  }
+
   private clearTimers = (): void => {
-    if (this.idleTimer) clearTimeout(this.idleTimer);
-    if (this.wallTimer) clearTimeout(this.wallTimer);
-    this.idleTimer = undefined;
-    this.wallTimer = undefined;
+    if (this.responseTimer) clearTimeout(this.responseTimer);
+    if (this.noProgressTimer) clearTimeout(this.noProgressTimer);
+    if (this.abortTimer) clearTimeout(this.abortTimer);
+    this.responseTimer = undefined;
+    this.noProgressTimer = undefined;
+    this.abortTimer = undefined;
   };
 
-  private timeout = (): void => {
+  private timeout = (tier: TimeoutTier): void => {
     if (this.timedOut || this.aborted) return;
     this.timedOut = true;
-    this.killGroup("SIGTERM");
-    setTimeout(() => this.killGroup("SIGKILL"), 2_000).unref?.();
+    this.timeoutTier = tier;
+    void closeHarnessChild(
+      this.exitHandle(),
+      0,
+      HARNESS_TERM_GRACE_MS,
+      HARNESS_KILL_GRACE_MS,
+    );
   };
 
   private externalAbort = (): void => {
     if (this.aborted || this.closed) return;
     this.aborted = true;
-    this.killGroup("SIGTERM");
-    setTimeout(() => this.killGroup("SIGKILL"), 2_000).unref?.();
+    void closeHarnessChild(
+      this.exitHandle(),
+      0,
+      HARNESS_TERM_GRACE_MS,
+      HARNESS_KILL_GRACE_MS,
+    );
   };
+
+  /**
+   * Starts the shared yield exit once; the settled prompt result (usually
+   * `end_turn` ⇒ done) still decides the stop instead of a timeout.
+   */
+  private beginYieldClose(): void {
+    if (this.yielded || this.closed || this.timedOut || this.aborted) return;
+    this.yielded = true;
+    void closeHarnessChild(
+      this.exitHandle(),
+      HARNESS_YIELD_GRACE_MS,
+      HARNESS_TERM_GRACE_MS,
+      HARNESS_KILL_GRACE_MS,
+    );
+  }
 
   private clearSignal = (): void => {
     this.signal?.removeEventListener("abort", this.externalAbort);
   };
 
-  private resetIdle = (): void => {
-    const { idleMs } = this.timeouts;
-    if (!idleMs || idleMs <= 0) return;
-    if (this.idleTimer) clearTimeout(this.idleTimer);
-    this.idleTimer = setTimeout(this.timeout, idleMs);
-    this.idleTimer.unref?.();
+  private startResponseTimer = (): void => {
+    const { responseMs } = this.timeouts;
+    if (!responseMs || responseMs <= 0) return;
+    if (this.responseTimer) clearTimeout(this.responseTimer);
+    this.responseTimer = setTimeout(() => this.timeout("response"), responseMs);
+    this.responseTimer.unref?.();
+  };
+
+  private resetNoProgress = (
+    waitMs: number = this.timeouts.noProgressMs,
+  ): void => {
+    if (!waitMs || waitMs <= 0) return;
+    if (this.noProgressTimer) clearTimeout(this.noProgressTimer);
+    this.noProgressTimer = setTimeout(
+      () => void this.onNoProgressTimer(),
+      waitMs,
+    );
+    this.noProgressTimer.unref?.();
+  };
+
+  /**
+   * Mid-turn silence on acpx waits under abort instead of dying at
+   * no-progress: a concurrent prompt is queued until the tool ends, so no
+   * answer could arrive mid-turn and the silence counts as a declared wait
+   * bounded by the abort tier. Nothing is ever sent.
+   */
+  private onNoProgressTimer = async (): Promise<void> => {
+    if (this.timedOut || this.aborted || this.closed || this.yielded) return;
+    const probe: HarnessProbe = {
+      canProbeNow: () => false,
+      probe: async () => "unprobeable",
+    };
+    const outcome = await onNoProgress(probe, this.timeouts);
+    if (this.timedOut || this.aborted || this.closed || this.yielded) return;
+    if ("abort" in outcome) {
+      // Contractual: the policy never aborts today, but its word is final.
+      this.probeNote = outcome.abort;
+      this.timeout("no-progress");
+      return;
+    }
+    this.probeNote ??=
+      "unprobeable: no-progress silence, acpx never answers mid-turn";
+    this.resetNoProgress(outcome.wait);
   };
 }
 
-/** One prompt process: stream stdout into the parser, enforce idle and wall bounds. */
+/** One prompt process: stream stdout into the parser, enforce the three tier bounds. */
 export function runPromptProcess(
   runtime: AcpxRuntime,
   config: AcpxRunConfig,

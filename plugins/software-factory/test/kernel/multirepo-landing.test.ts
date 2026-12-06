@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { mergeTask } from "../../src/kernel/integrate/merge-checks.js";
+import { mergeTask } from "../../src/kernel/integrate/merge-task.js";
 import { mergeScratchRoot, taskBranchName } from "../../src/kernel/worktree.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
 import {

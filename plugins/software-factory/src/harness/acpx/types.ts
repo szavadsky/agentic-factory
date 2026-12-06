@@ -1,6 +1,6 @@
 import type { SandboxCommand } from "../../core/os/index.js";
 import type { RetryPolicy } from "../fallback.js";
-import type { CacheTtl, Usage } from "../types.js";
+import type { CacheTtl, TimeoutTier, Usage } from "../types.js";
 import type { AcpxConfig } from "./config.js";
 
 export interface AcpxHarnessOptions {
@@ -84,6 +84,12 @@ export interface AcpxTurnClassificationInput {
   code: number | null;
   signal: string | null;
   timedOut: boolean;
+  /** The tier whose bound fired the timeout; named in the timeout stop. */
+  timeoutTier?: TimeoutTier;
+  /** The fired tier's bound in ms. */
+  timeoutMs?: number;
+  /** The probe engagement the timeout details name, when no-progress fired before the end. */
+  probeNote?: string;
   /** Raw stderr; only reached when stdout carried no error frame. */
   stderr?: string;
 }

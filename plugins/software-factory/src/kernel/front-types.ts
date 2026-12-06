@@ -14,6 +14,8 @@ export interface FrontResult {
   packPath?: string;
   /** Why the front ended the launch as blocked or infra. */
   cause?: string;
+  /** the front turn's bare infra stop cause, when it stopped on infrastructure. */
+  stopCause?: string;
   /** Which ingestion step the stop came from: a step, or the classifier, or a runner error. */
   step?: string;
 }

@@ -20,11 +20,7 @@ import type {
 } from "./plan-bullets-types.js";
 import type { BulletBaseline } from "./plan-sessions-types.js";
 
-/**
- * For a task that has not started, the task file is the only artifact, so a
- * wording change to its bullet re-derives that file in place rather than
- * forcing a cancel and re-slug.
- */
+/** A task nobody started: its task file is the only artifact. */
 function unstarted(status: TaskStatus | undefined): boolean {
   return status === undefined || status === "pending" || status === "ready";
 }
@@ -75,11 +71,11 @@ function reDerived(baseline: BulletBaseline, task: OpenTask): boolean {
 }
 
 /**
- * The open tasks whose bullet changed since the baseline: the in-place edits a
- * task file cannot carry. New bullets have no baseline entry, terminal tasks
- * are history, and a plan `cancelled:` line is the sanctioned leave, so none
- * of those is an edit. An unstarted task whose revision differs from the
- * baseline's re-derived the edit in place, so it is no edit either; an
+ * The open tasks whose bullet changed since the baseline without the task file
+ * following. New bullets have no baseline entry, terminal tasks are history,
+ * and a plan `cancelled:` line is the sanctioned leave, so none of those is an
+ * edit. An open task, started or not, whose revision differs from the
+ * baseline's amended its file to the edit, so it is no edit either; an
  * un-bumped file is stale and is one.
  */
 export function bulletEdits(
@@ -108,7 +104,7 @@ export function bulletEdits(
         unstarted: unstarted(task.status),
       });
     } else if (normalizeBullet(now.text) !== normalizeBullet(before.text)) {
-      if (!unstarted(task.status) || !reDerived(baseline, task)) {
+      if (!reDerived(baseline, task)) {
         edits.push({
           slug: task.slug,
           plan: now.rel,
@@ -244,7 +240,7 @@ export function bulletEditFindings(
     if (edit.missing) {
       return {
         planLine: `${edit.plan} (removed bullet "${edit.slug}")`,
-        finding: `task "${edit.slug}" bullet was removed from ${edit.plan} while its task file is open; task file is immutable outside amend; cancel and re-slug, or continue via \`base\``,
+        finding: `task "${edit.slug}" bullet was removed from ${edit.plan} while its task file is open; restore the bullet, or retire the task with a \`cancelled: ${edit.slug} — reason\` line`,
       };
     }
     const planLine = `${edit.plan}:${edit.line} (${edit.slug})`;
@@ -262,7 +258,7 @@ export function bulletEditFindings(
     }
     return {
       planLine,
-      finding: `task "${edit.slug}" bullet was edited in place while its task file is open; task file is immutable outside amend; cancel and re-slug, or continue via \`base\``,
+      finding: `task "${edit.slug}" bullet was edited in place while its task is started; amend its task file in place and bump "revision": the branch is kept and its next turn sees the amendment`,
     };
   });
 }

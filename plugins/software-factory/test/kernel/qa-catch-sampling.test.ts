@@ -284,6 +284,56 @@ function registerBoundsSample() {
   });
 }
 
+function registerCustomFlowRoles() {
+  it("attributes QA catches through rebound aliases and unconventional step ids", () => {
+    const roleByStep = { acceptance: "qa", "deep-review": "reviewer" };
+    const customQa = (
+      seq: number,
+      slug: string,
+      round: number,
+      findings: string[],
+    ): StepRecord =>
+      rec(seq, {
+        slug,
+        round,
+        step: "acceptance",
+        alias: "tester",
+        outcome: qaOutcome("changes", findings),
+      });
+    const customReview = (
+      seq: number,
+      slug: string,
+      round: number,
+      summary: string,
+    ): StepRecord =>
+      rec(seq, {
+        slug,
+        round,
+        step: "deep-review",
+        alias: "codereviewer",
+        outcome: reviewOutcome("changes", summary),
+      });
+    const earlier = "src/a.ts:10 null deref in the parser fallback";
+    const later = "src/a.ts:50 swallowed error in the retry loop";
+    const alone = "src/a.ts:90 missing bounds check in decoder";
+    const records = [
+      customReview(1, "task-a", 1, `1. ${earlier}`),
+      customQa(2, "task-a", 2, [earlier, alone]),
+      customQa(3, "task-a", 3, [later]),
+      customReview(4, "task-a", 3, `1. ${later}`),
+    ];
+    const result = qaCatches(records, undefined, roleByStep);
+    expect(result.total).toBe(3);
+    expect(result.count).toBe(1);
+    expect(result.byTask).toEqual({ "task-a": 1 });
+    expect(result.sample.map((entry) => entry.alsoCaughtBy)).toEqual([
+      "reviewer",
+      "none",
+      "reviewer-after",
+    ]);
+  });
+}
+
 describe("QA catches", () => {
   registerQaOnlyCount();
   registerGateScope();
@@ -291,6 +341,7 @@ describe("QA catches", () => {
   registerReviewerAfter();
   registerDedupeAcrossRounds();
   registerBoundsSample();
+  registerCustomFlowRoles();
 });
 
 function registerMetricsSums() {

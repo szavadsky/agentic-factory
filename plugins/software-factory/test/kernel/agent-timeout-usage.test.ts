@@ -48,7 +48,7 @@ function makeRuntime(
       architect: {
         harness: harness.id,
         model: "fake-architect",
-        timeouts: { idleMs: 0, wallMs: 80 },
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 80 },
       },
     },
     limits: {
@@ -140,7 +140,7 @@ describe("wall-bounded streamed usage and attempts", () => {
       expect(result.record.stop).toEqual({
         kind: "infra",
         cause: "timeout",
-        details: "wall clock 80ms exceeded",
+        details: "abort timeout 80ms exceeded",
       });
       expect(result.record.usage?.in).toBe(90);
       expect(result.record.usage?.out).toBe(35);
@@ -152,7 +152,7 @@ describe("wall-bounded streamed usage and attempts", () => {
           stop: {
             kind: "infra",
             cause: "timeout",
-            details: "wall clock 80ms exceeded",
+            details: "abort timeout 80ms exceeded",
           },
           usage: {
             in: 90,
@@ -234,7 +234,7 @@ describe("wall-bounded streamed usage and attempts", () => {
         meta: { iteration: 1, step: "architect", round: 1 },
         vars: { ...ARCH_VARS, plan_path: path.join(root, "plan.md") },
         expectation: "architect",
-        timeouts: { idleMs: 0, wallMs: 5_000 },
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 5_000 },
       });
 
       expect(result.record.stop).toEqual({ kind: "done" });
@@ -295,7 +295,7 @@ setInterval(() => {}, 1000);
         meta: { iteration: 1, step: "architect", round: 1 },
         vars: ARCH_VARS,
         expectation: "architect",
-        timeouts: { idleMs: 0, wallMs: 3_000 },
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 3_000 },
       });
 
       expect(result.record.stop?.kind).toBe("infra");

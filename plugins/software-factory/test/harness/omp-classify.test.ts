@@ -7,6 +7,8 @@ import {
   classifyOmpStopReason,
   classifyOmpTurn,
 } from "../../src/harness/omp/classify.js";
+import { OmpRpcTimeout } from "../../src/harness/omp/rpc.js";
+import { launchFailure } from "../../src/harness/omp/turn/launch.js";
 import { zeroUsage } from "../../src/harness/usage.js";
 
 const FIXTURES = path.resolve(import.meta.dir, "../fixtures/omp");
@@ -138,6 +140,31 @@ describe("classifyOmpTurn", () => {
       promptResult: { status: "completed" },
     });
     expect(stop).toMatchObject({ kind: "done" });
+  });
+
+  it("names the RPC wait and bound for a launch timeout, not a tier", () => {
+    expect(launchFailure(new OmpRpcTimeout("ready", 30_000))).toEqual({
+      kind: "infra",
+      cause: "timeout",
+      details: "omp RPC timeout waiting for ready (30000ms)",
+    });
+  });
+
+  it("falls back to an un-tiered stop when the wait facts are missing", () => {
+    expect(classifyOmpTurn({ failure: { timedOut: true } })).toEqual({
+      kind: "infra",
+      cause: "timeout",
+      details: "omp RPC timeout",
+    });
+    expect(
+      classifyOmpTurn({
+        failure: { timedOut: true, timeoutLabel: "ready" },
+      }),
+    ).toEqual({
+      kind: "infra",
+      cause: "timeout",
+      details: "omp RPC timeout waiting for ready",
+    });
   });
 });
 

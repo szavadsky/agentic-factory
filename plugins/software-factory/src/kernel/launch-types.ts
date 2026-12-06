@@ -73,6 +73,8 @@ export interface RunGoalOptions {
   niceness?: number;
   /** Launch-bound clock; defaults to Date.now. */
   now?: () => number;
+  /** Test seam for the run-log heartbeat cadence; defaults to RUN_LOG_HEARTBEAT_MS. */
+  runLogHeartbeatMs?: number;
 }
 
 export type InfraWaitStop = "retry" | "stop-file" | "interrupted" | "wall";

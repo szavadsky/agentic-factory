@@ -308,7 +308,7 @@ describe("turn seam reap", () => {
           ].join("\n"),
         ],
         dir,
-        { idleMs: 0, wallMs: 5_000 },
+        { responseMs: 0, noProgressMs: 0, abortMs: 5_000 },
         new AcpxTranscriptParser(),
         undefined,
       );
@@ -346,7 +346,7 @@ describe("turn seam reap", () => {
         { agent: "test", env: {} },
         ["-c", script],
         dir,
-        { idleMs: 0, wallMs: 300 },
+        { responseMs: 0, noProgressMs: 0, abortMs: 300 },
         new AcpxTranscriptParser(),
         undefined,
       );
@@ -385,7 +385,7 @@ describe("turn seam reap", () => {
         { agent: "test", env: {} },
         ["-c", script],
         dir,
-        { idleMs: 0, wallMs: 10_000 },
+        { responseMs: 0, noProgressMs: 0, abortMs: 10_000 },
         new AcpxTranscriptParser(),
         undefined,
         abort.signal,
@@ -424,7 +424,7 @@ describe("turn seam reap", () => {
         model: { id: "provider/fixture" },
         cwd: dir,
         prompt: "go",
-        timeouts: { idleMs: 0, wallMs: 10_000 },
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 10_000 },
       });
       expect(result.stop.kind).toBe("done");
       strayPid = await waitForPid(strayFile);
@@ -459,7 +459,7 @@ describe("turn seam reap", () => {
         model: { id: "provider/fixture" },
         cwd: dir,
         prompt: "go",
-        timeouts: { idleMs: 0, wallMs: 10_000 },
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 10_000 },
         signal: abort.signal,
       });
       strayPid = await waitForPid(strayFile);

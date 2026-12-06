@@ -101,7 +101,7 @@ function registerOmpAliasTurnUsagePart1(): void {
         model: { id: "@free" },
         cwd: tmp,
         prompt: "go",
-        timeouts: { idleMs: 0, wallMs: 10_000 },
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 10_000 },
       });
       expect(result.stop).toEqual({ kind: "done" });
       expect(result.served).toEqual([
@@ -162,7 +162,7 @@ function registerOmpAliasTurnUsagePart2(): void {
         model: { id: "@one" },
         cwd: tmp,
         prompt: "go",
-        timeouts: { idleMs: 0, wallMs: 10_000 },
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 10_000 },
       });
       expect(result.stop).toEqual({ kind: "done" });
       expect(result.served).toEqual([
@@ -203,7 +203,7 @@ function registerOmpAliasTurnUsagePart3(): void {
         model: { id: "local-host/lamp-mini-free" },
         cwd: tmp,
         prompt: "go",
-        timeouts: { idleMs: 0, wallMs: 10_000 },
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 10_000 },
       });
       expect(result.stop).toEqual({ kind: "done" });
       expect(result.served).toBeUndefined();

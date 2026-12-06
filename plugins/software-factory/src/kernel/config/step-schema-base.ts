@@ -14,5 +14,6 @@ export const baseStepSchema = z
     id: stepIdSchema,
     prompt: z.string().min(1).optional(),
     alias: z.string().min(1).optional(),
+    role: z.string().min(1).optional(),
   })
   .strict();

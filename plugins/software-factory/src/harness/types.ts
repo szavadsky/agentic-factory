@@ -3,6 +3,8 @@
  * `manifesto.advice.md:96-143`; flows branch on Caps, never on harness id.
  */
 
+import type { SilenceProbeExchange } from "./silence-probe-types.js";
+
 /** Provider-qualified model id plus the effort level to request. */
 export interface ModelRef {
   id: string;
@@ -94,6 +96,14 @@ export type Stop =
         | "protocol";
       details?: string;
     };
+
+/** The silence tier that ended a turn; a timeout stop's details name it. */
+export type TimeoutTier = "response" | "no-progress" | "abort";
+
+/** The stop details for a fired tier: the tier name and its bound. */
+export function timeoutTierDetails(tier: TimeoutTier, ms: number): string {
+  return `${tier} timeout ${ms}ms exceeded`;
+}
 
 /** Every infrastructure cause a stop can carry. */
 export type InfraCause = Extract<Stop, { kind: "infra" }>["cause"];
@@ -227,7 +237,18 @@ export interface TurnRequest {
    * records mount.
    */
   records?: { root: string; grant: boolean };
-  timeouts: { idleMs: number; wallMs: number };
+  /**
+   * The three silence tiers (FI-103): response bounds waiting for the first
+   * frame after the prompt, no-progress bounds silence between frames, and
+   * abort bounds the whole turn. Zero disables a tier.
+   */
+  timeouts: { responseMs: number; noProgressMs: number; abortMs: number };
+  /**
+   * Mid-turn silence probe (FI-103): text the adapter sends when no-progress
+   * fires on a probeable harness, and the lenient Silent N
+   * reply parse. Supplied by the kernel; adapters fall back to shared defaults when absent.
+   */
+  silenceProbe?: SilenceProbeExchange;
   /**
    * Cancellation from the kernel (the wall bound fired). Adapters kill their
    * child and report `cancelled`; aborting after the turn resolved is a no-op.
@@ -298,6 +319,19 @@ export function portable(
 export interface CompactResult {
   session: SessionRef;
   usage?: Usage;
+}
+
+/**
+ * The handles one harness child's shared exit path needs: stdin close, group
+ * kill and the leader's exit. Omp and acpx share `closeHarnessChild` through it.
+ */
+export interface HarnessExitHandle {
+  /** Closes stdin (drains accepted commands); no-op when stdin is ignored. */
+  closeStdin: () => void;
+  /** Signals the harness process group (capturing re-grouped trees first). */
+  kill: (signal: NodeJS.Signals) => void;
+  /** Resolves when the harness leader exits. */
+  exited: Promise<unknown>;
 }
 
 export interface Harness {

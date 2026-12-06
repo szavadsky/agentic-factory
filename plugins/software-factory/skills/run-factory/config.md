@@ -226,7 +226,13 @@ there is no CLI to edit gates.
 
 The package file is the default; the repo file is an optional override. The
 override merges key by key, so it may retarget one flow, boundary step or
-architecture field without restating the rest.
+architecture field without restating the rest. Every step that runs an agent
+turn may name a `role`: the per-agent alias an operator rebinds in run.yaml
+(`aliases.<role>`); when run.yaml does not define the role, the step runs on
+its declared default `alias`. A role with no default and no run.yaml entry
+fails pre-flight. Script steps (`checks`), built-in flow steps, and prompt-only
+specs (`planReview`, `planReturn`, `subarchitect`) take no `role`: nothing
+resolves one there.
 
 ```yaml
 flows:
@@ -234,9 +240,11 @@ flows:
     steps:
       - { id: implement, prompt: implementer, alias: implementer, alternates: [implementer-b] }
       - { id: qa, prompt: qa, alias: qa, qa: true, changeRequests: 2, deliverable: verdict }
-      - { id: review, prompt: reviewer, alias: reviewer, review: true, changeRequests: 2, deliverable: verdict }
+      - { id: review, prompt: reviewer, role: codereviewer, alias: reviewer, review: true, changeRequests: 2, deliverable: verdict }
       - { id: resolve, prompt: steward, alias: steward }   # merge-conflict turn only
     decide: { changeRequests: 2 }                        # rework budget for the flow's final decision
+  # A step may name its own tier bounds, each overridable per alias and run limits:
+  #   - { id: implement, prompt: implementer, alias: implementer, timeouts: { noProgressMs: 1800000 } }
 taskTypeGroups:                  # render order; each line tells a planner when to issue the group's types
   delivery: { useWhen: "the work changes the repo and lands through QA and review" }
   knowledge: { useWhen: "the next decision needs an answer, a finding or a report rather than a merged change" }
@@ -419,7 +427,13 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   key. A missing base and a cycle are refused by name.
 - An alias may carry `effort`, `fallbacks` (infrastructure stops and provider
   refusals: quota, crash, refusal), `escalateTo` (PM ladder) and
-  `timeouts`; a fallback may name another alias. A role's fallback chain walks
+  `timeouts`; a fallback may name another alias. Every turn is bounded by
+  three silence tiers — `responseMs` (no frame at all after the prompt, 5m),
+  `noProgressMs` (no frame between frames, 20m) and `abortMs` (the whole
+  turn, 6h); a timeout stop names the tier that ended it. A flow step may
+  declare its own `timeouts` in `process.yaml`; alias bounds override the
+  step's per tier, and `limits.timeouts` in `run.yaml` overrides both. The
+  legacy `idleMs`/`wallMs` spellings still parse as `noProgressMs`/`abortMs`. A role's fallback chain walks
   the subscriptions whose roles fit it; architecture is the exception and falls
   back only within its own subscription.
 - `escalateTo` names the PM's next rung: an unusable PM turn gets a fresh retry

@@ -183,6 +183,110 @@ describe("decider bound", () => {
     expect(causeText(afterRed.park)).toContain("the decider spent its 2 calls");
   });
 
+  it("serves the decide turn on the review step's resolved role", async () => {
+    await runDispatchScenario({
+      repo: {
+        gates: [{ id: "unit", command: "exit 1" }],
+        aliases: {
+          architect: { harness: "fake", model: "fake-architect" },
+          pm: { harness: "fake", model: "fake-pm" },
+          digest: { harness: "fake", model: "fake-digest" },
+          implementer: {
+            harness: "fake",
+            model: "fake-impl",
+            fallbacks: [{ model: "fake-impl-b" }],
+          },
+          "implementer-b": { harness: "fake", model: "fake-impl-b" },
+          researcher: { harness: "fake", model: "fake-research" },
+          reviewer: { harness: "fake", model: "fake-review" },
+          codereviewer: { harness: "fake", model: "fake-code" },
+          qa: { harness: "fake", model: "fake-qa" },
+          steward: { harness: "fake", model: "fake-steward" },
+          "plan-checker": { harness: "fake", model: "fake-check" },
+          intent: { harness: "fake", model: "fake-intent" },
+          "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
+          "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
+        },
+        process: {
+          flows: {
+            "implement-review": {
+              steps: [
+                {
+                  id: "implement",
+                  prompt: "implementer",
+                  alias: "implementer",
+                },
+                { id: "checks", changeRequests: 0 },
+                {
+                  id: "review",
+                  prompt: "reviewer",
+                  role: "codereviewer",
+                  alias: "reviewer",
+                  review: true,
+                },
+              ],
+              decide: { changeRequests: 1 },
+            },
+          },
+        },
+      },
+      tasks: [task("task")],
+      script: (harness) => {
+        let implemented = 0;
+        harness.script(
+          (req, ctx) => {
+            implemented += 1;
+            fs.writeFileSync(
+              path.join(req.cwd!, `file-${implemented}.txt`),
+              `v${implemented}\n`,
+              "utf8",
+            );
+            ctx.writeOutcome(
+              outcome({
+                summary: `implemented v${implemented}`,
+                changeSummary: `implemented v${implemented}`,
+              }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: "implement" }), fallback: true },
+        );
+        let decideRound = 0;
+        harness.script(
+          (req, ctx) => {
+            decideRound += 1;
+            ctx.writeOutcome(
+              outcome({
+                summary:
+                  decideRound === 2 ? "ship the red gate" : "1. make it green",
+                verdict: decideRound === 2 ? "approve" : "changes",
+              }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: DECIDE_STEP }), fallback: true },
+        );
+        scriptStallLeave(harness, ["task"]);
+      },
+      assert: ({ records, harness }) => {
+        const decideCalls = harness.calls.filter(
+          (call) => fakeTurnIdentity(call).step === DECIDE_STEP,
+        );
+        expect(decideCalls).toHaveLength(2);
+        for (const call of decideCalls) {
+          expect(call.model.id).toBe("fake-code");
+        }
+        const decides = records.filter(
+          (record) => record.slug === "task" && record.step === DECIDE_STEP,
+        );
+        expect(decides.map((record) => record.alias)).toEqual([
+          "codereviewer",
+          "codereviewer",
+        ]);
+      },
+    });
+  }, 60_000);
+
   it("renders the last call and records its concerns when dispatch reaches the bound", async () => {
     const debtText = "the unit gate stays red on this branch";
     await runDispatchScenario({

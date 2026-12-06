@@ -17,5 +17,5 @@ export function writeFileTurn(file: string, summary: string): FakeTurnHandler {
 
 /** The graph finding a task file raises when it names a dep nothing declares. */
 export function missingDepFinding(slug: string, dep: string): string {
-  return `task "${slug}" depends on missing task "${dep}"`;
+  return `task "${slug}" depends on missing task or milestone "${dep}"`;
 }

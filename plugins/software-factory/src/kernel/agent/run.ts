@@ -1,6 +1,7 @@
 /** The agent turn entry point. */
 
 import { maybeReloadConfigs } from "../config-reload.js";
+import { logTurnEnd, logTurnStart } from "../run-log.js";
 import { statusSource, writeStatus } from "../status.js";
 import type { KernelRuntime } from "../types.js";
 import { finalizeTurn } from "./price.js";
@@ -13,7 +14,33 @@ import {
 } from "./turn.js";
 import type { AgentTurnResult, AgentTurnSpec } from "./types.js";
 
+/** The record stop on the turn's end line, or the unsettled marker. */
+function describeTurnStop(result: AgentTurnResult): string {
+  if (result.unsettled) return "unsettled";
+  const stop = result.record.stop;
+  if (!stop) return "unknown";
+  return stop.kind === "infra" ? `infra:${stop.cause}` : stop.kind;
+}
+
 export async function runAgentTurn(
+  runtime: KernelRuntime,
+  spec: AgentTurnSpec,
+): Promise<AgentTurnResult> {
+  // The launch log's turn boundaries: the start line before dispatch, the end
+  // line once the turn settles, errors included, so a silent log means a dead
+  // launch and never a quiet turn.
+  logTurnStart(spec.meta);
+  let stop = "error";
+  try {
+    const result = await runAgentTurnInner(runtime, spec);
+    stop = describeTurnStop(result);
+    return result;
+  } finally {
+    logTurnEnd(spec.meta, stop);
+  }
+}
+
+async function runAgentTurnInner(
   runtime: KernelRuntime,
   spec: AgentTurnSpec,
 ): Promise<AgentTurnResult> {

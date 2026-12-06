@@ -90,6 +90,7 @@ export {
   DEFAULT_PM_FLOW_STEPS,
   DEFAULT_TIMEOUTS,
   FLOW_PARITIES,
+  resolveTimeouts,
   KERNEL_STEPS,
 } from "./types/flow.js";
 export type {
@@ -108,9 +109,10 @@ export type {
   KernelStep,
   LaunchKind,
   Limits,
+  PartialTimeouts,
   PmFlowStep,
   RepairSpec,
-  Timeouts,
+  RoleAliasRef,
   TurnSpec,
 } from "./types/flow.js";
 export type { SpawnRef } from "./record-types.js";
@@ -123,6 +125,8 @@ export type {
   PlanStore,
   RecordDir,
   RecordEnd,
+  RecordOrphanEvidence,
+  RecordOwner,
   RecordStart,
   RecordStore,
   RefMovePlan,

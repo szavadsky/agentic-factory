@@ -4,6 +4,12 @@ import path from "node:path";
 import { git } from "../../src/core/git/exec.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { formatCause } from "../../src/kernel/cause.js";
+import { depFindingsText } from "../../src/kernel/dep-findings.js";
+import {
+  spikeAnswer,
+  spikeFindings,
+} from "../../src/kernel/boundary-context.js";
+import { appendFinish } from "../../src/kernel/record.js";
 import { loadPromptLibrary } from "../../src/kernel/prompts.js";
 import {
   checkSpikeReport,
@@ -152,6 +158,51 @@ describe("checkSpikeReport", () => {
   });
 });
 
+describe("committed report reads route through the owning repo", () => {
+  it("reads the finish record, dep findings, boundary answer and findings from the repo, not a non-repo goal dir", async () => {
+    const repo = createTmpRepo();
+    try {
+      const report = "# Finding\nFrom the repo.\n";
+      repo.writeFile(spikeReportPath("probe"), report);
+      const commit = repo.commit("report");
+      const appended: StepRecord[] = [];
+      const store = {
+        goalDir: makeTmp("folder-goal-"),
+        appendRecord: async (_meta: unknown, body: Partial<StepRecord>) => {
+          appended.push(
+            rec(2, { slug: "probe", step: "finish", actor: "script", ...body }),
+          );
+        },
+      } as unknown as ArtifactStore;
+
+      await appendFinish(
+        store,
+        repo.dir,
+        { iteration: 1, slug: "probe", round: 1 },
+        spike("probe"),
+        commit,
+      );
+      expect(appended[0]?.report).toBe(`${commit}:${spikeReportPath("probe")}`);
+
+      const tasks = [spike("probe"), task("dependent", { deps: ["probe"] })];
+      expect(
+        await depFindingsText(store, repo.dir, appended, tasks[1]!, tasks),
+      ).toBe(`- probe: ${report.trim()}`);
+      expect(
+        (await spikeFindings(store, repo.dir, appended, [tasks[0]!]))[0]
+          ?.finding,
+      ).toBe(report.trim());
+      expect(
+        await spikeAnswer(store, repo.dir, appended, { tasks: {} } as never, [
+          tasks[0]!,
+        ]),
+      ).toBe(`probe: ${report.trim()}`);
+    } finally {
+      repo.cleanup();
+    }
+  });
+});
+
 describe("spikeFinding", () => {
   const scope1 = spikeFindingPart1();
   spikeFindingPart2(scope1);
@@ -183,10 +234,10 @@ function spikeFindingPart1() {
       const commit = repo.commit("report");
       // Only the commit carries the finding; the working tree lost it.
       fs.rmSync(path.join(repo.dir, spikeReportPath("probe")));
-      const store = { goalDir: repo.dir } as ArtifactStore;
+      const store = storeWith();
 
       expect(
-        await spikeFinding(store, withReport(refOf(commit)), "probe"),
+        await spikeFinding(store, repo.dir, withReport(refOf(commit)), "probe"),
       ).toBe(report.trim());
     } finally {
       repo.cleanup();
@@ -209,10 +260,10 @@ function spikeFindingPart2(scope: ReturnType<typeof spikeFindingPart1>) {
         path.join(repo.dir, "finish/probe/report.md"),
         "# Finding\nLegacy copy.\n",
       );
-      const store = { goalDir: repo.dir } as ArtifactStore;
+      const store = storeWith();
 
       expect(
-        await spikeFinding(store, withReport(refOf(commit)), "probe"),
+        await spikeFinding(store, repo.dir, withReport(refOf(commit)), "probe"),
       ).toBe(committed.trim());
     } finally {
       repo.cleanup();
@@ -221,21 +272,21 @@ function spikeFindingPart2(scope: ReturnType<typeof spikeFindingPart1>) {
 
   it("reads a legacy finish/ copy for a spike that sealed none", async () => {
     const store = storeWith("# Finding\nCursor wins.\n");
-    expect(await spikeFinding(store, withOutcome("short"), "probe")).toBe(
-      "# Finding\nCursor wins.",
-    );
+    expect(
+      await spikeFinding(store, "/nonexistent", withOutcome("short"), "probe"),
+    ).toBe("# Finding\nCursor wins.");
   });
 
   it("falls back to the outcome summary when a reference's tree lacks the report", async () => {
     const repo = createTmpRepo();
     try {
       const commit = repo.git(["rev-parse", "HEAD"]).stdout.trim();
-      const store = { goalDir: repo.dir } as ArtifactStore;
+      const store = storeWith();
       const records = [
         ...withOutcome("legacy summary"),
         ...withReport(refOf(commit)),
       ];
-      expect(await spikeFinding(store, records, "probe")).toBe(
+      expect(await spikeFinding(store, repo.dir, records, "probe")).toBe(
         "legacy summary",
       );
     } finally {
@@ -248,12 +299,19 @@ function spikeFindingPart3(scope: ReturnType<typeof spikeFindingPart1>) {
   const { storeWith, withOutcome } = scope;
   it("falls back to the implement outcome summary for a legacy spike", async () => {
     expect(
-      await spikeFinding(storeWith(), withOutcome("legacy summary"), "probe"),
+      await spikeFinding(
+        storeWith(),
+        "/nonexistent",
+        withOutcome("legacy summary"),
+        "probe",
+      ),
     ).toBe("legacy summary");
   });
 
   it("is undefined when there is neither a report nor an outcome", async () => {
-    expect(await spikeFinding(storeWith(), [], "probe")).toBeUndefined();
+    expect(
+      await spikeFinding(storeWith(), "/nonexistent", [], "probe"),
+    ).toBeUndefined();
   });
 }
 
@@ -389,9 +447,14 @@ function spikeReportCheckPart5() {
         expect(finish.report).toBe(
           `${finish.commit}:${spikeReportPath("sealed")}`,
         );
-        expect(await spikeFinding(runtime.store, records, "sealed")).toBe(
-          report.trim(),
-        );
+        expect(
+          await spikeFinding(
+            runtime.store,
+            runtime.paths.repoRoot,
+            records,
+            "sealed",
+          ),
+        ).toBe(report.trim());
         expect(
           fs.existsSync(
             path.join(runtime.store.goalDir, "finish/sealed/report.md"),

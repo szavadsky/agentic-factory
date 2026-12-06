@@ -22,6 +22,7 @@ export const pmFlowStepSchema = baseStepSchema
       !BUILTIN_PM_STEP_IDS.has(step.id) ||
       (step.prompt === undefined &&
         step.alias === undefined &&
+        step.role === undefined &&
         step.repairPrompt === undefined &&
         step.unfinishedPrompt === undefined &&
         step.deliverable === undefined),
@@ -34,7 +35,8 @@ export const pmFlowStepSchema = baseStepSchema
   .refine(
     (step) =>
       BUILTIN_PM_STEP_IDS.has(step.id) ||
-      (step.prompt !== undefined && step.alias !== undefined),
+      (step.prompt !== undefined &&
+        (step.alias !== undefined || step.role !== undefined)),
     {
       message: "a non-built-in PM flow step needs a prompt and an alias",
       path: ["prompt"],

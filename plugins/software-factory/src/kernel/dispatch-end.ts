@@ -1,7 +1,8 @@
 /**
- * The end of a dispatch wave: a transient retry, the drained stop, the
- * steward, the stall PM, kept-land and the plan checker. Only when every stage
- * declines does the iteration end at the boundary or as infra.
+ * The end of a dispatch wave: the drained stop, the steward, the stall PM,
+ * kept-land and the plan checker. Only when every stage declines does the
+ * iteration end at the boundary or as infra. The infra wait behind the stop
+ * lives in `dispatch-infra-wait.ts`.
  */
 import { errorMessage } from "../core/text.js";
 import { formatCause, makeCause } from "./cause.js";
@@ -14,13 +15,14 @@ import {
   heldBoundaryCause,
   stallStageNeeds,
 } from "./dispatch-holds.js";
-import { reloadHolds } from "./dispatch-poll.js";
 import {
-  dispatchable,
-  INFRA_REDISPATCH_DELAYS_MS,
-  noteInfra,
-} from "./dispatch-start.js";
-import { drainsOf, planCheckCause, settledTurns } from "./dispatch-state.js";
+  infraStopResult,
+  maybeWaitForInfra,
+  waveResult,
+} from "./dispatch-infra-wait.js";
+import { reloadHolds } from "./dispatch-poll.js";
+import { dispatchable, noteInfra } from "./dispatch-start.js";
+import { planCheckCause, settledTurns } from "./dispatch-state.js";
 import type {
   ActiveHolds,
   DispatchResult,
@@ -30,11 +32,7 @@ import { applyUrgentDrain, urgentSteers } from "./dispatch-urgent.js";
 import { executeTaskAction } from "./flow.js";
 import { runKeptLand } from "./integrate.js";
 import { runBoundaryTurn } from "./integration-lock.js";
-import {
-  hasStopFile,
-  stopFileCause,
-  waitForInfraRetry,
-} from "./launch-bounds.js";
+import { hasStopFile, stopFileCause } from "./launch-bounds.js";
 import { scanInbox } from "./mailbox.js";
 import { parallelArchitectFlows } from "./parallel-flows.js";
 import {
@@ -49,22 +47,6 @@ import type { Cause, State } from "./types.js";
 import { headSha } from "./worktree.js";
 
 type Wave = DispatchResult | "continue";
-
-function result(
-  state: DispatchState,
-  reason: DispatchResult["reason"],
-  turns: number,
-  extra: Partial<DispatchResult> = {},
-): DispatchResult {
-  return {
-    reason,
-    turns,
-    taskTurnsStarted: state.taskTurnsStarted,
-    allReadyHeld: false,
-    ...(state.epicDrains.size > 0 ? { drainedEpics: drainsOf(state) } : {}),
-    ...extra,
-  };
-}
 
 async function freshTurns(state: DispatchState): Promise<number> {
   return settledTurns(await state.runtime.store.listRecords(), state.iteration);
@@ -85,7 +67,7 @@ async function runStewardStage(
     });
   } catch (err) {
     const cause = errorMessage(err);
-    return result(state, "infra", await freshTurns(state), {
+    return waveResult(state, "infra", await freshTurns(state), {
       cause: makeCause("error", `steward: ${cause}`),
     });
   }
@@ -112,7 +94,7 @@ async function runStewardStage(
     }
   }
   if (steward.cancelled) {
-    return result(state, "cancelled", await freshTurns(state));
+    return waveResult(state, "cancelled", await freshTurns(state));
   }
   return steward.skipped ? undefined : "continue";
 }
@@ -150,7 +132,7 @@ async function runStallStage(state: DispatchState): Promise<Wave | undefined> {
   // the next stages and boundary see any newly written holds.
   const holdError = await reloadHolds(state, "holds after the stall turn");
   if (holdError) {
-    return result(state, "infra", await freshTurns(state), {
+    return waveResult(state, "infra", await freshTurns(state), {
       cause: makeCause("error", holdError),
     });
   }
@@ -265,7 +247,7 @@ async function promoteResult(
     );
   }
   const rev = (await headSha(state.runtime.paths.goalCheckout)).slice(0, 12);
-  return result(state, "promote", turns, {
+  return waveResult(state, "promote", turns, {
     cause: makeCause(
       "boundary",
       `promote task ${slugs.join(", ")}: goal build ${rev} awaits promotion; promote it, then relaunch`,
@@ -278,7 +260,7 @@ function drainedResult(state: DispatchState, turns: number): DispatchResult {
   const checked = planCheckCause(state);
   const drain = state.drain ?? makeCause("boundary", "drain requested");
   const merged = checked && formatCause(checked) !== formatCause(drain);
-  return result(state, "drained", turns, {
+  return waveResult(state, "drained", turns, {
     cause: merged
       ? makeCause(
           drain.kind === "budget" ? "budget" : "boundary",
@@ -312,7 +294,7 @@ function holdBoundaryResult(
       : causes.length > 1
         ? makeCause("boundary", causes.map(formatCause).join("; "))
         : undefined;
-  return result(state, "boundary", turns, {
+  return waveResult(state, "boundary", turns, {
     ...(cause ? { cause } : {}),
     planCheck: state.planCheckVerdict,
     allReadyHeld: heldCause !== undefined,
@@ -351,64 +333,6 @@ async function drainOnUrgent(
   if (!urgent) return undefined;
   applyUrgentDrain(state, urgent);
   return state.drain === undefined ? undefined : drainedResult(state, turns);
-}
-
-function infraStopResult(state: DispatchState, turns: number): DispatchResult {
-  const causes = [...state.infra.entries()].map(
-    ([slug, fault]) => `${slug}: ${fault.cause}`,
-  );
-  return result(state, "infra", turns, {
-    cause: makeCause("boundary", causes.join("; ")),
-  });
-}
-
-async function maybeWaitForInfra(
-  state: DispatchState,
-  turnsUsed: number,
-  draining: boolean,
-): Promise<Wave | undefined> {
-  const waiting = [...state.infra.values()].find(
-    (fault) => fault.retry && !fault.due,
-  );
-  if (waiting && !draining) {
-    await state.sleep(INFRA_REDISPATCH_DELAYS_MS[waiting.retries]!);
-    waiting.due = true;
-    waiting.retries += 1;
-    return "continue";
-  }
-  if (
-    state.infra.size === 0 ||
-    draining ||
-    state.runtime.configs.run.onInfra !== "wait-and-retry"
-  ) {
-    return undefined;
-  }
-  const waited = await waitForInfraRetry({
-    runtime: state.runtime,
-    signals: state.opts.signals,
-    launchStartedAt: state.launchStartedAt,
-    sleep: state.sleep,
-  });
-  if (waited === "retry") {
-    for (const fault of state.infra.values()) {
-      fault.due = true;
-      fault.retries += 1;
-    }
-    return "continue";
-  }
-  if (waited === "stop-file") {
-    return result(state, "stop-file", turnsUsed, {
-      cause: stopFileCause(state.runtime),
-    });
-  }
-  if (waited === "interrupted") return result(state, "cancelled", turnsUsed);
-  state.drain =
-    state.drain ??
-    makeCause(
-      "budget",
-      `launch wall limit ${state.runtime.limits.launchWallMs}ms reached`,
-    );
-  return undefined;
 }
 
 async function runRecoveryStages(
@@ -451,9 +375,9 @@ export async function waveEnd(
   runningAtRead: ReadonlySet<string>,
 ): Promise<Wave> {
   if (runningAtRead.size > 0) return "continue";
-  if (state.cancelled) return result(state, "cancelled", turnsUsed);
+  if (state.cancelled) return waveResult(state, "cancelled", turnsUsed);
   if (hasStopFile(state.runtime)) {
-    return result(state, "stop-file", turnsUsed, {
+    return waveResult(state, "stop-file", turnsUsed, {
       cause: stopFileCause(state.runtime),
     });
   }
@@ -462,7 +386,7 @@ export async function waveEnd(
   const waited = await maybeWaitForInfra(state, turnsUsed, draining);
   if (waited !== undefined) return waited;
   if (state.cicdPipelineFailed !== undefined) {
-    return result(state, "infra", await freshTurns(state), {
+    return waveResult(state, "infra", await freshTurns(state), {
       cause: makeCause("error", state.cicdPipelineFailed),
     });
   }

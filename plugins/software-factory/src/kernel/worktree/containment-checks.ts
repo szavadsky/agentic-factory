@@ -2,6 +2,7 @@
 
 import path from "node:path";
 import { repositoryId } from "../config/paths.js";
+import { runtimeLivenessContext } from "../record-ownership.js";
 import { git } from "../../core/git/exec.js";
 import { hasStoreCommitTrailer } from "../store-backend.js";
 import { makeCause } from "../cause.js";
@@ -275,7 +276,11 @@ async function goalSurfaceBreaches(
   const records = await runtime.store.listRecords();
   const writes = {
     before: checkoutWritesAt(records, snapshot.at),
-    now: openCheckoutWrites(records, new Date().toISOString()),
+    now: openCheckoutWrites(
+      records,
+      new Date().toISOString(),
+      runtimeLivenessContext(runtime),
+    ),
   };
   const breaches: string[] = [];
   // The merge queue moves each checkout's HEAD and resets it; a move recorded

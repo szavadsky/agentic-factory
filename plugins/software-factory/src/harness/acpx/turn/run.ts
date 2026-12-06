@@ -56,7 +56,7 @@ async function runAttempt(
 
   let stop: Stop = processResult.aborted
     ? { kind: "cancelled" }
-    : classifyProcess(processResult, summary);
+    : classifyProcess(processResult, summary, context.req.timeouts);
   // A session that acpx says is gone must not be handed back to the kernel.
   const session = lost
     ? undefined

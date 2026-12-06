@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { commitAll } from "../../src/core/git/commit.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import { mergeTask } from "../../src/kernel/integrate/merge-checks.js";
+import { mergeTask } from "../../src/kernel/integrate/merge-task.js";
 import type { KernelRuntime, TaskFile } from "../../src/kernel/types.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";

@@ -131,7 +131,11 @@ function registerAgentTurnOutcomeDeliveryPart6(): void {
     const fake = new FakeHarness({ id: "fake" });
     const runtime = runtimeFor(fake, root);
     await runtime.store.ensureLayout();
-    const turn = async (timeouts?: { idleMs: number; wallMs: number }) => {
+    const turn = async (timeouts?: {
+      responseMs: number;
+      noProgressMs: number;
+      abortMs: number;
+    }) => {
       fake.script((req, ctx) => {
         ctx.writeOutcome({
           status: "done",
@@ -152,17 +156,29 @@ function registerAgentTurnOutcomeDeliveryPart6(): void {
 
     await turn();
     expect(fake.calls[0]!.timeouts).toEqual({
-      idleMs: 20 * 60_000,
-      wallMs: 60 * 60_000,
+      responseMs: 5 * 60_000,
+      noProgressMs: 20 * 60_000,
+      abortMs: 6 * 60 * 60_000,
     });
+    expect(fake.calls[0]!.silenceProbe?.text).toContain("Silent N min");
+    expect(fake.calls[0]!.silenceProbe?.parseMinutes("Silent 5")).toBe(5);
     runtime.configs.run.aliases.architect!.timeouts = {
-      idleMs: 111,
-      wallMs: 222,
+      responseMs: 0,
+      noProgressMs: 111,
+      abortMs: 222,
     };
     await turn();
-    expect(fake.calls[1]!.timeouts).toEqual({ idleMs: 111, wallMs: 222 });
-    await turn({ idleMs: 7, wallMs: 9 });
-    expect(fake.calls[2]!.timeouts).toEqual({ idleMs: 7, wallMs: 9 });
+    expect(fake.calls[1]!.timeouts).toEqual({
+      responseMs: 0,
+      noProgressMs: 111,
+      abortMs: 222,
+    });
+    await turn({ responseMs: 0, noProgressMs: 7, abortMs: 9 });
+    expect(fake.calls[2]!.timeouts).toEqual({
+      responseMs: 0,
+      noProgressMs: 7,
+      abortMs: 9,
+    });
     fs.rmSync(root, { recursive: true, force: true });
   });
 }

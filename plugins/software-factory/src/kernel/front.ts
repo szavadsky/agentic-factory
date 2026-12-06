@@ -288,9 +288,11 @@ function frontTurnFailure(
   result: Awaited<ReturnType<typeof runAgentTurn>>,
 ): FrontResult | undefined {
   if (!result.outcome) {
+    const stop = result.record.stop;
     return {
       action: "infra",
       cause: `front turn produced no outcome (${formatStop(result.record.stop)})`,
+      ...(stop && stop.kind === "infra" ? { stopCause: stop.cause } : {}),
     };
   }
   if (result.outcome.status === "blocked") {
@@ -320,6 +322,7 @@ async function triageBiggerGoal(
     action: triage.blocked ? "blocked" : "infra",
     cause: triage.cause,
     step: "intent",
+    ...(triage.stopCause !== undefined ? { stopCause: triage.stopCause } : {}),
   };
 }
 

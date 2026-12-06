@@ -275,6 +275,64 @@ function testFallback(): void {
   }, 60_000);
 }
 
+function testFallbackOnRole(): void {
+  it("fallback runs the fix on the fix step's resolved role alias", async () => {
+    const models: string[] = [];
+    await runDispatchScenario({
+      repo: {
+        gates: [{ id: "broken", command: "test -f fixed.txt || exit 126" }],
+        aliases: {
+          ...ALIASES,
+          reviewer: {
+            harness: "fake",
+            model: "fake-review",
+            fallbacks: [{ model: "fake-review-b" }],
+          },
+        },
+        process: {
+          flows: {
+            "just-implement": {
+              steps: [
+                {
+                  id: "implement",
+                  prompt: "implementer",
+                  role: "reviewer",
+                  alias: "implementer",
+                  schema: "implement",
+                  alternates: ["implementer-b"],
+                  unfinishedPrompt: "unfinished-turn",
+                },
+                {
+                  id: "resolve",
+                  prompt: "steward",
+                  role: "steward",
+                  alias: "steward",
+                },
+              ],
+            },
+          },
+        },
+      },
+      tasks: [task("a", { flow: "just-implement" })],
+      script: (harness, { goalDir }) => {
+        scriptImplement(harness, (call, cwd, _slug, model) => {
+          models.push(model);
+          if (call >= 2) fs.writeFileSync(path.join(cwd, "fixed.txt"), "ok\n");
+        });
+        scriptInfra(harness, goalDir, {
+          verdict: "infra",
+          handling: "fallback",
+        });
+      },
+      assert: async ({ dispatch, runtime }) => {
+        expect(dispatch.reason).not.toBe("infra");
+        expect((await deriveState(runtime)).tasks.a!.status).toBe("merged");
+        expect(models).toEqual(["fake-review", "fake-review-b"]);
+      },
+    });
+  }, 60_000);
+}
+
 function testStopTaskTypes(): void {
   it("stop-task-types blocks only the named type on the next launch", async () => {
     const { repo, goalDir, goal } = setupFlowRepo({
@@ -411,6 +469,7 @@ describe("infra handling values", () => {
   testRetry();
   testIgnore();
   testFallback();
+  testFallbackOnRole();
   testStopTaskTypes();
   testEscalate();
   testRepeatEscalates();

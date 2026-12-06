@@ -288,6 +288,9 @@ export function toLimits(configs: ConfigBundle): Limits {
     ...(runLimits.turnMinutes !== undefined
       ? { turnMinutes: runLimits.turnMinutes }
       : {}),
+    ...(runLimits.timeouts !== undefined
+      ? { timeouts: runLimits.timeouts }
+      : {}),
     ...(runLimits.iterationMinutes !== undefined
       ? { iterationMinutes: runLimits.iterationMinutes }
       : {}),

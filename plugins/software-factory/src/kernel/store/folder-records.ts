@@ -3,9 +3,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { isENOENT } from "../../core/fs.js";
-import { readYaml, writeYamlAtomic } from "../../core/records/io.js";
+import { writeYamlAtomic } from "../../core/records/io.js";
 import { readCause } from "../cause.js";
-import { keepsTestRuntimes, withoutTestRuntimes } from "../test-runtimes.js";
+import { currentRecordOwner } from "../record-ownership.js";
+import { keepsTestRuntimes } from "../test-runtimes.js";
 import type {
   RecordDir,
   RecordedOutcome,
@@ -18,33 +19,22 @@ import type {
 } from "../types.js";
 import { migrateStallRoutes } from "../types/outcome.js";
 import { FolderStoreCore } from "./folder-core.js";
-import { readRecordEnd, stripRecordIdentity } from "./record-identity.js";
+import {
+  commitRecordEnd,
+  declaredOutcomeFile,
+  isPlainObject,
+  LEGACY_OUTCOME,
+  readOptionalYaml,
+  recordCacheKey,
+  sealedRecords,
+  sealRecord,
+  unsealRecord,
+} from "./record-commit.js";
+import { readRecordEnd, reportDuplicateSeqs } from "./record-identity.js";
+
+export { sealRecord, unsealRecord };
 
 const RECORD_DIR = /^(\d{5})-/;
-
-/**
- * Parsed records by absolute record directory, kept for the process: a record
- * with a committed `end.yaml` is sealed history (`record-seal`), so its parse
- * never changes again. Every dispatch pass lists the same directories; without
- * this each pass re-read and re-parsed the whole history.
- *
- * `sealRecord`/`unsealRecord` drop the entry, so the kernel's own rewrite of a
- * sealed record is read fresh. A record read before its end lands is not
- * cached; the read after the seal caches it.
- */
-const sealedRecords = new Map<string, StepRecord>();
-
-function recordCacheKey(dir: string): string {
-  return path.resolve(dir);
-}
-
-function forgetSealedRecord(dir: string): void {
-  sealedRecords.delete(recordCacheKey(dir));
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 /**
  * Agent-written object arrays may be truncated mid-stream (see readRecordDir):
@@ -143,12 +133,6 @@ export function recordPath(record: StepRecord): string {
   return `records/${recordDirName(record.seq, record)}`;
 }
 
-/** The legacy single outcome file of a record directory. */
-const LEGACY_OUTCOME = "outcome.yaml";
-
-/** The files the store owns in a record directory; nothing else is a record. */
-const RECORD_FILES = ["started.yaml", LEGACY_OUTCOME, "end.yaml"] as const;
-
 /** Where a record's new outcome is written: the declared path, else `outcome/<step>.yaml`. */
 export function outcomeRelPath(
   meta: Pick<RecordStart, "step" | "outcomePath">,
@@ -170,14 +154,6 @@ export function outcomeFileIn(
   return fs.existsSync(legacy) ? legacy : current;
 }
 
-/** The absolute declared outcome file of a record directory, from started.yaml. */
-async function declaredOutcomeFile(dir: string): Promise<string | undefined> {
-  const started = await readOptionalYaml(path.join(dir, "started.yaml"));
-  return isPlainObject(started) && typeof started.outcomePath === "string"
-    ? path.join(dir, started.outcomePath)
-    : undefined;
-}
-
 /**
  * The record directory an outcome file belongs to, whatever its layout: the
  * file's own directory (legacy) or a declared path below it. Undefined when
@@ -194,58 +170,6 @@ export function outcomeRecordDir(file: string): string | undefined {
   }
 }
 
-async function chmodRecordFile(file: string, mode: number): Promise<void> {
-  try {
-    await fs.promises.chmod(file, mode);
-  } catch (err) {
-    // An outcome file is absent on a script step; the rest exist from start.
-    if (!isENOENT(err)) throw err;
-  }
-}
-
-/** Every file under `outcome/` plus the record's own files and any declared outcome path. */
-async function chmodRecord(
-  dir: string,
-  mode: number,
-  declared?: string,
-): Promise<void> {
-  for (const name of RECORD_FILES)
-    await chmodRecordFile(path.join(dir, name), mode);
-  const outcomeDir = path.join(dir, "outcome");
-  let entries: string[] = [];
-  try {
-    entries = await fs.promises.readdir(outcomeDir);
-  } catch (err) {
-    if (!isENOENT(err)) throw err;
-  }
-  for (const entry of entries)
-    await chmodRecordFile(path.join(outcomeDir, entry), mode);
-  if (declared) await chmodRecordFile(declared, mode);
-}
-
-/**
- * A record is history once `end.yaml` lands: its files are read-only, so a
- * resumed turn still holding the record's stale outcome path gets a write
- * error instead of rewriting it. Only the kernel reopens one, for a rewrite
- * it owns, and seals it again.
- */
-export async function sealRecord(
-  dir: string,
-  declared?: string,
-): Promise<void> {
-  await chmodRecord(dir, 0o444, declared);
-  forgetSealedRecord(dir);
-}
-
-/** Reopen a sealed record for a kernel-owned rewrite; seal it after. */
-export async function unsealRecord(
-  dir: string,
-  declared?: string,
-): Promise<void> {
-  await chmodRecord(dir, 0o644, declared);
-  forgetSealedRecord(dir);
-}
-
 /**
  * A broken file for a merged, finished or cancelled slug is history: it
  * must stay in `tasks/` so the record keeps the only file it names.
@@ -256,23 +180,6 @@ function isTerminalHistory(
   status: TaskStatus | null,
 ): status is "merged" | "finished" | "cancelled" {
   return status === "merged" || status === "finished" || status === "cancelled";
-}
-
-/**
- * A record file that is absent or torn reads as `undefined`: a torn write must
- * degrade to an orphan, never kill the launch. Any other error propagates.
- */
-async function readOptionalYaml(file: string): Promise<unknown> {
-  try {
-    return await readYaml(file);
-  } catch (err) {
-    if (
-      isENOENT(err) ||
-      (err instanceof Error && err.name === "YAMLParseError")
-    )
-      return undefined;
-    throw err;
-  }
 }
 
 /**
@@ -325,94 +232,86 @@ export class FolderRecordStore extends FolderStoreCore {
       start: (meta) => this.startRecord(meta),
       append: (meta, end) => this.appendRecord(meta, end),
       close: (name, end) => this.closeRecord(name, end),
-      seal: async (name) =>
-        sealRecord(
-          path.join(this.recordsDir, name),
-          await declaredOutcomeFile(path.join(this.recordsDir, name)),
-        ),
+      seal: async (name) => {
+        const dir = this.resolveRecordDir(name);
+        await sealRecord(dir, await declaredOutcomeFile(dir));
+      },
     };
   }
 
   protected recordDirOf(record: StepRecord): string {
-    return path.join(this.recordsDir, recordDirName(record.seq, record));
+    return this.resolveRecordDir(recordDirName(record.seq, record));
   }
 
-  /**
-   * Reads `this.recordsDir`, falling back read-only to `<goalDir>/records` when
-   * the records root has not been created yet (an unmigrated pre-split goal or
-   * fixture queried by `status`, `stats`, or `records`).
-   */
-  private async readRecordRoot(): Promise<{
-    dir: string;
-    entries: fs.Dirent[];
-  } | null> {
-    try {
-      return {
-        dir: this.recordsDir,
-        entries: await fs.promises.readdir(this.recordsDir, {
-          withFileTypes: true,
-        }),
-      };
-    } catch (err) {
-      if (!isENOENT(err)) throw err;
-    }
+  private resolveRecordDir(name: string): string {
+    const primary = path.join(this.recordsDir, name);
+    if (fs.existsSync(primary)) return primary;
+    const legacy = path.join(this.goalDir, "records", name);
+    return path.resolve(legacy) !== path.resolve(primary) &&
+      fs.existsSync(legacy)
+      ? legacy
+      : primary;
+  }
+
+  /** Reads `this.recordsDir` and any distinct unmigrated `<goalDir>/records` root. */
+  private async readRecordRoots(): Promise<
+    { dir: string; entries: fs.Dirent[] }[]
+  > {
+    const roots: { dir: string; entries: fs.Dirent[] }[] = [];
+    const candidates = [this.recordsDir];
     const legacy = path.join(this.goalDir, "records");
-    if (path.resolve(legacy) === path.resolve(this.recordsDir)) return null;
-    try {
-      return {
-        dir: legacy,
-        entries: await fs.promises.readdir(legacy, { withFileTypes: true }),
-      };
-    } catch (err) {
-      if (isENOENT(err)) return null;
-      throw err;
+    if (path.resolve(legacy) !== path.resolve(this.recordsDir)) {
+      candidates.push(legacy);
     }
+    for (const candidate of candidates) {
+      try {
+        roots.push({
+          dir: candidate,
+          entries: await fs.promises.readdir(candidate, {
+            withFileTypes: true,
+          }),
+        });
+      } catch (err) {
+        if (!isENOENT(err)) throw err;
+      }
+    }
+    return roots;
   }
 
   private async recordDirs(): Promise<RecordDir[]> {
-    const root = await this.readRecordRoot();
-    if (!root) return [];
-    return root.entries
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => entry.name)
-      .sort()
-      .map((name) => {
-        const dir = path.join(root.dir, name);
-        return {
-          name,
+    const byName = new Map<string, RecordDir>();
+    for (const root of await this.readRecordRoots()) {
+      for (const entry of root.entries) {
+        if (!entry.isDirectory() || byName.has(entry.name)) continue;
+        const dir = path.join(root.dir, entry.name);
+        byName.set(entry.name, {
+          name: entry.name,
           path: dir,
           started: fs.existsSync(path.join(dir, "started.yaml")),
           ended: fs.existsSync(path.join(dir, "end.yaml")),
-        };
-      });
+        });
+      }
+    }
+    return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
   }
 
   private async closeRecord(name: string, end: RecordEnd): Promise<void> {
-    const dir = path.join(this.recordsDir, name);
-    const { cleaned } = stripRecordIdentity(end);
-    await writeYamlAtomic(path.join(dir, "end.yaml"), {
-      ...cleaned,
-      endedAt: new Date().toISOString(),
+    const dir = this.resolveRecordDir(name);
+    await commitRecordEnd(dir, end, {
+      writeOutcomeFile: false,
+      filterChecks: false,
     });
-    await sealRecord(dir, await declaredOutcomeFile(dir));
     await this.persist();
   }
 
   private async nextSeq(): Promise<number> {
-    let entries: fs.Dirent[];
-    try {
-      entries = await fs.promises.readdir(this.recordsDir, {
-        withFileTypes: true,
-      });
-    } catch (err) {
-      if (isENOENT(err)) return 0;
-      throw err;
-    }
     let max = 0;
-    for (const entry of entries) {
-      if (!entry.isDirectory()) continue;
-      const match = RECORD_DIR.exec(entry.name);
-      if (match?.[1]) max = Math.max(max, Number(match[1]));
+    for (const root of await this.readRecordRoots()) {
+      for (const entry of root.entries) {
+        if (!entry.isDirectory()) continue;
+        const match = RECORD_DIR.exec(entry.name);
+        if (match?.[1]) max = Math.max(max, Number(match[1]));
+      }
     }
     return max;
   }
@@ -423,6 +322,7 @@ export class FolderRecordStore extends FolderStoreCore {
       const seq = (await this.nextSeq()) + 1;
       const record: StepRecord = {
         ...meta,
+        owner: meta.owner ?? currentRecordOwner(),
         seq,
         startedAt: meta.startedAt ?? new Date().toISOString(),
       };
@@ -434,33 +334,18 @@ export class FolderRecordStore extends FolderStoreCore {
     await this.persist();
     const outcomePath = path.join(dir, outcomeRelPath(started));
     await fs.promises.mkdir(path.dirname(outcomePath), { recursive: true });
-    const finish = async (end: RecordEnd): Promise<StepRecord> => {
-      // A kernel-owned rewrite reopens a sealed record and seals it again.
-      await unsealRecord(dir, outcomePath);
-      const { cleaned } = stripRecordIdentity(end);
-      // Per-test runtime maps are kept only for steps that run tests.
-      const settledEnd =
-        keepsTestRuntimes(started.step) || !cleaned.checks
-          ? cleaned
-          : { ...cleaned, checks: withoutTestRuntimes(cleaned.checks) };
-      try {
-        if (settledEnd.outcome)
-          await writeYamlAtomic(outcomePath, settledEnd.outcome);
-        const ended = { ...settledEnd, endedAt: new Date().toISOString() };
-        await writeYamlAtomic(path.join(dir, "end.yaml"), ended);
-        return { ...started, ...ended };
-      } finally {
-        await sealRecord(dir, outcomePath);
-      }
-    };
     return {
       dir,
       meta: started,
       outcomePath,
       finish: async (end) => {
-        const record = await finish(end);
+        const ended = await commitRecordEnd(dir, end, {
+          outcomePath,
+          writeOutcomeFile: true,
+          filterChecks: !keepsTestRuntimes(started.step),
+        });
         await this.persist();
-        return record;
+        return { ...started, ...ended };
       },
     };
   }
@@ -471,25 +356,35 @@ export class FolderRecordStore extends FolderStoreCore {
   }
 
   async listRecords(): Promise<StepRecord[]> {
-    const root = await this.readRecordRoot();
-    if (!root) return [];
+    const seen = new Set<string>();
     const records: StepRecord[] = [];
-    for (const entry of root.entries) {
-      if (!entry.isDirectory()) continue;
-      const dir = path.join(root.dir, entry.name);
-      const cached = sealedRecords.get(recordCacheKey(dir));
-      if (cached) {
-        records.push(cached);
-        continue;
+    const dirs = new Map<StepRecord, string>();
+    for (const root of await this.readRecordRoots()) {
+      for (const entry of root.entries) {
+        if (!entry.isDirectory() || seen.has(entry.name)) continue;
+        seen.add(entry.name);
+        const dir = path.join(root.dir, entry.name);
+        const cached = sealedRecords.get(recordCacheKey(dir));
+        if (cached) {
+          records.push(cached);
+          dirs.set(cached, entry.name);
+          continue;
+        }
+        const loaded = await readRecordDir(dir, entry.name);
+        if (loaded === null) continue;
+        if (loaded.sealed) {
+          sealedRecords.set(recordCacheKey(dir), loaded.record);
+        }
+        records.push(loaded.record);
+        dirs.set(loaded.record, entry.name);
       }
-      const loaded = await readRecordDir(dir, entry.name);
-      if (loaded === null) continue;
-      if (loaded.sealed) {
-        sealedRecords.set(recordCacheKey(dir), loaded.record);
-      }
-      records.push(loaded.record);
     }
-    return records.sort((a, b) => a.seq - b.seq);
+    const sorted = records.sort((a, b) => a.seq - b.seq);
+    reportDuplicateSeqs(
+      sorted,
+      (twin) => dirs.get(twin) ?? recordDirName(twin.seq, twin),
+    );
+    return sorted;
   }
 
   /**

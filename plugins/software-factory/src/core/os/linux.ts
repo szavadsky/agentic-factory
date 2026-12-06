@@ -167,6 +167,16 @@ export function linuxOs(primitives: OsPrimitives): Os {
         return undefined;
       }
     },
+    bootId: () => {
+      try {
+        const id = primitives
+          .readText("/proc/sys/kernel/random/boot_id")
+          .trim();
+        return id === "" ? undefined : id;
+      } catch {
+        return undefined;
+      }
+    },
     ...signalApi(primitives),
     ...priorityApi(primitives),
     ...pathApi(),

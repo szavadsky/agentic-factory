@@ -360,6 +360,7 @@ function threeConfigLayersPart30() {
       {
         id: "implement",
         prompt: "implementer",
+        role: "implementer",
         alias: "implementer",
         schema: "implement",
         alternates: ["implementer-b"],
@@ -370,6 +371,7 @@ function threeConfigLayersPart30() {
       {
         id: "review",
         prompt: "reviewer",
+        role: "codereviewer",
         alias: "reviewer",
         review: true,
         qa: false,
@@ -379,6 +381,7 @@ function threeConfigLayersPart30() {
       {
         id: "resolve",
         prompt: "steward",
+        role: "steward",
         alias: "steward",
         review: false,
         qa: false,

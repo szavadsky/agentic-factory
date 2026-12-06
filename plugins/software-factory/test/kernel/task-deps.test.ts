@@ -23,6 +23,7 @@ describe("dead dependency edges", () => {
   deadDepPart1();
   deadDepPart2();
   deadDepPart3();
+  deadDepPart4();
 });
 
 function deadDepPart1(): void {
@@ -143,5 +144,71 @@ function deadDepPart3(): void {
     ).toEqual([
       'task "a-next" depends on "a", which is cancelled with no continuation that can land; the edge can never be satisfied',
     ]);
+  });
+}
+
+function deadDepPart4(): void {
+  it("refuses a milestone dep whose member is parked with no landed continuation", () => {
+    const tasks = [
+      task("m1-alpha", { milestone: "m1" }),
+      task("release", { deps: ["m1"] }),
+    ];
+    expect(
+      deadDepFindings(
+        tasks,
+        statusOf([
+          ["m1-alpha", "parked"],
+          ["release", "pending"],
+        ]),
+      ),
+    ).toEqual([
+      'task "release" depends on milestone "m1", whose task "m1-alpha" is parked with no landed continuation; a parked dependency is satisfied only by one that landed',
+    ]);
+  });
+
+  it("refuses a milestone dep whose member is cancelled with no continuation", () => {
+    const tasks = [
+      task("m1-alpha", { milestone: "m1" }),
+      task("release", { deps: ["m1"] }),
+    ];
+    expect(
+      deadDepFindings(
+        tasks,
+        statusOf([
+          ["m1-alpha", "cancelled"],
+          ["release", "pending"],
+        ]),
+      ),
+    ).toEqual([
+      'task "release" depends on milestone "m1", whose task "m1-alpha" is cancelled with no continuation that can land; the edge can never be satisfied',
+    ]);
+  });
+
+  it("accepts a milestone dep a continuation still retires", () => {
+    const tasks = [
+      task("m1-alpha", { milestone: "m1" }),
+      task("m1-alpha-next", { base: "m1-alpha" }),
+      task("release", { deps: ["m1"] }),
+    ];
+    expect(
+      deadDepFindings(
+        tasks,
+        statusOf([
+          ["m1-alpha", "parked"],
+          ["m1-alpha-next", "merged"],
+          ["release", "pending"],
+        ]),
+      ),
+    ).toEqual([]);
+    expect(
+      deadDepFindings(
+        tasks,
+        statusOf([
+          ["m1-alpha", "cancelled"],
+          ["m1-alpha-next", "pending"],
+          ["release", "pending"],
+        ]),
+      ),
+    ).toEqual([]);
   });
 }

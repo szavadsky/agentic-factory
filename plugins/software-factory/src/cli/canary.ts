@@ -116,7 +116,7 @@ async function canaryTurn(
     model: { id: combination.modelId },
     cwd,
     prompt: `canary ${kind}`,
-    timeouts: { idleMs: 60_000, wallMs: 300_000 },
+    timeouts: { responseMs: 0, noProgressMs: 60_000, abortMs: 300_000 },
   });
   return result.stop.kind === "done"
     ? undefined

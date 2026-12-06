@@ -4,7 +4,7 @@
  */
 import { git } from "../core/git/exec.js";
 import type { SessionRef } from "../harness/types.js";
-import { DEFAULT_TIMEOUTS, runAgentTurn } from "./agent.js";
+import { runAgentTurn } from "./agent.js";
 import { makeCause } from "./cause.js";
 import { commitStep } from "./flow-commit.js";
 import {
@@ -96,6 +96,7 @@ export async function buildVars(run: StepRun): Promise<void> {
       ? ""
       : await depFindingsText(
           runtime.store,
+          runtime.paths.repoRoot,
           run.records,
           task,
           await runtime.store.listTasks(),
@@ -179,27 +180,6 @@ function setResolveAsk(run: StepRun, vars: Record<string, string>): void {
     )
     .join("\n\n");
   vars.findings = vars.findings ? `${ask}\n\n${vars.findings}` : ask;
-}
-
-/** The task's wall bound overrides the alias; the run's bound still caps it. */
-export function turnTimeouts(run: StepRun): NonNullable<StepRun["timeouts"]> {
-  const aliasTimeouts = run.target!.timeouts;
-  const aliasWallMs = aliasTimeouts?.wallMs ?? DEFAULT_TIMEOUTS.wallMs;
-  const taskWallMs =
-    run.task.turnMinutes !== undefined
-      ? Math.round(run.task.turnMinutes * 60_000)
-      : aliasWallMs;
-  const runWallMs =
-    run.runtime.limits.turnMinutes !== undefined
-      ? Math.round(run.runtime.limits.turnMinutes * 60_000)
-      : undefined;
-  if (run.task.turnMinutes === undefined && runWallMs === undefined)
-    return aliasTimeouts ?? DEFAULT_TIMEOUTS;
-  return {
-    idleMs: aliasTimeouts?.idleMs ?? DEFAULT_TIMEOUTS.idleMs,
-    wallMs:
-      runWallMs !== undefined ? Math.min(taskWallMs, runWallMs) : taskWallMs,
-  };
 }
 
 /** Every tier harness is wrapped in one shared orphan account for the turn. */
@@ -477,7 +457,9 @@ export async function settleAfterTurn(
     );
     return {};
   }
-  const failure = result.record.ok === false ? result.record.cause : undefined;
+  const infra = result.record.stop?.kind === "infra";
+  const failure =
+    result.record.ok === false && !infra ? result.record.cause : undefined;
   if (failure) {
     if (run.pendingResolve || run.resolve) await abortMerge(run.ensured.path);
     await abortPendingMerges(run);

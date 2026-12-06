@@ -14,6 +14,7 @@ import {
 } from "./outcome.js";
 
 import { loadPrompts } from "./prompts.js";
+import { resolveRoleAlias } from "./role-alias.js";
 import { sagaReminderVar } from "./saga-reminder.js";
 import { DEFAULT_HIERARCHY_DEPTH, outcomeSchema } from "./types.js";
 import type {
@@ -265,7 +266,9 @@ function goalVars(goal: string): Record<string, string> {
  * they never claim `spawn`.
  */
 function sampledSubagents(configs: ConfigBundle): string {
-  const alias = configs.run.aliases[configs.process.boundary.architect.alias];
+  const step = configs.process.boundary.architect;
+  const resolved = resolveRoleAlias(step, configs.run.aliases) ?? "pm";
+  const alias = configs.run.aliases[resolved];
   if (!alias) return "none";
   return configs.run.harnesses?.[alias.harness]?.acpx ? "none" : "steer";
 }

@@ -33,6 +33,7 @@ export const ingestionStepSchema = baseStepSchema
       if (
         step.prompt !== undefined ||
         step.alias !== undefined ||
+        step.role !== undefined ||
         step.deliverable !== undefined ||
         step.when !== undefined
       ) {
@@ -88,6 +89,7 @@ export const turnSchema = z
   .object({
     prompt: z.string().min(1),
     alias: z.string().min(1),
+    role: z.string().min(1).optional(),
     /** Prompt template for the missing-outcome repair ask; defaults to `delivery-repair`. */
     repairPrompt: z.string().min(1).optional(),
     /** Prompt template for the no-outcome-at-all ask; absent keeps the repair ask. */
@@ -96,6 +98,35 @@ export const turnSchema = z
     deliverable: z.string().min(1).optional(),
   })
   .strict();
+
+/** One tier bound in milliseconds; zero is refused (an omitted tier inherits the next layer's bound, ultimately the default). */
+const tierMsSchema = z.number().int().positive();
+
+/**
+ * Per-tier turn bounds at any layer (flow step, alias, run limits). Every
+ * tier is optional; layers merge per tier over the defaults. The legacy
+ * `idleMs`/`wallMs` spellings still parse as `noProgressMs`/`abortMs`.
+ */
+export const timeoutsSchema = z
+  .object({
+    responseMs: tierMsSchema.optional(),
+    noProgressMs: tierMsSchema.optional(),
+    abortMs: tierMsSchema.optional(),
+    idleMs: tierMsSchema.optional(),
+    wallMs: tierMsSchema.optional(),
+  })
+  .strict()
+  .transform((timeouts) => ({
+    ...(timeouts.responseMs !== undefined
+      ? { responseMs: timeouts.responseMs }
+      : {}),
+    ...(timeouts.noProgressMs !== undefined || timeouts.idleMs !== undefined
+      ? { noProgressMs: timeouts.noProgressMs ?? timeouts.idleMs }
+      : {}),
+    ...(timeouts.abortMs !== undefined || timeouts.wallMs !== undefined
+      ? { abortMs: timeouts.abortMs ?? timeouts.wallMs }
+      : {}),
+  }));
 
 /** One flow step; `review` marks the step that consumes a review round. */
 export const flowStepSchema = baseStepSchema
@@ -131,6 +162,8 @@ export const flowStepSchema = baseStepSchema
       .optional(),
     /** How this step's later turn follows the one it repairs. */
     followUp: followUpSchema.optional(),
+    /** Step-level tier bounds; per-alias and run-limits bounds override them per tier. */
+    timeouts: timeoutsSchema.optional(),
     /**
      * Steps that complete before this one becomes ready. A flow that names no
      * `after` is a plain linear flow; every other flow must name `after` on
@@ -142,20 +175,38 @@ export const flowStepSchema = baseStepSchema
   .refine(
     (step) =>
       step.id === "checks" ||
-      (step.prompt !== undefined && step.alias !== undefined),
+      (step.prompt !== undefined &&
+        (step.alias !== undefined || step.role !== undefined)),
     {
       message: "a step other than checks needs a prompt and an alias",
       path: ["prompt"],
     },
   )
-  .refine((step) => step.alternates === undefined || step.alias !== undefined, {
-    message: "alternates need a step alias to alternate with",
-    path: ["alternates"],
+  .refine((step) => step.id !== "checks" || step.role === undefined, {
+    message:
+      "a checks step cannot name a role: it runs gates, not an agent turn",
+    path: ["role"],
   })
-  .refine((step) => step.escalation === undefined || step.alias !== undefined, {
-    message: "escalation needs a step alias to escalate from",
-    path: ["escalation"],
-  })
+  .refine(
+    (step) =>
+      step.alternates === undefined ||
+      step.alias !== undefined ||
+      step.role !== undefined,
+    {
+      message: "alternates need a step alias to alternate with",
+      path: ["alternates"],
+    },
+  )
+  .refine(
+    (step) =>
+      step.escalation === undefined ||
+      step.alias !== undefined ||
+      step.role !== undefined,
+    {
+      message: "escalation needs a step alias to escalate from",
+      path: ["escalation"],
+    },
+  )
   .refine((step) => !(step.review && step.qa), {
     message: "a step is either a review or a QA acceptance step, not both",
     path: ["qa"],
@@ -363,7 +414,7 @@ export const boundaryOverrideSchema = z
  * An architecture prompt: the reviewers supply the aliases, the architect
  * boundary step supplies the return's alias.
  */
-const promptSpecSchema = turnSchema.omit({ alias: true });
+const promptSpecSchema = turnSchema.omit({ alias: true, role: true });
 
 /** The plan review flow: its prompt, reviewers, and the architect's return. */
 export const architectureSchema = z

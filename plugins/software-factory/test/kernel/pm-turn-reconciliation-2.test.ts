@@ -118,7 +118,9 @@ function registerPMTurnReconciliationPart6(): void {
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
-        expect(req.prompt).toContain('depends on missing task "ghost"');
+        expect(req.prompt).toContain(
+          'depends on missing task or milestone "ghost"',
+        );
         fs.writeFileSync(
           path.join(goal.tasksDir, "c.md"),
           simpleTask("c", "c.txt", { deps: ["c"] }),
@@ -158,7 +160,9 @@ function registerPMTurnReconciliationPart7(): void {
       });
       fake.script((req, ctx) => {
         expect(req.session).toBeUndefined();
-        expect(req.prompt).toContain('depends on missing task "missing"');
+        expect(req.prompt).toContain(
+          'depends on missing task or milestone "missing"',
+        );
         fs.writeFileSync(
           path.join(runtime.store.tasksDir, "alpha.md"),
           simpleTask("alpha", "alpha.txt"),
@@ -181,7 +185,7 @@ function registerPMTurnReconciliationPart7(): void {
         model: "fake-pm",
       });
       expect(result.rungs[0]!.failure).toContain(
-        'depends on missing task "missing"',
+        'depends on missing task or milestone "missing"',
       );
 
       const pm = (await runtime.store.listRecords()).filter(

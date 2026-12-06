@@ -400,7 +400,7 @@ function compactionCommandTests(): void {
         model: { id: "fake/model" },
         cwd,
         prompt: "first",
-        timeouts: { idleMs: 10_000, wallMs: 30_000 },
+        timeouts: { responseMs: 0, noProgressMs: 10_000, abortMs: 30_000 },
       });
       expect(first.stop).toEqual({ kind: "done" });
       if (first.session === undefined) {
@@ -448,7 +448,7 @@ describe("acpx session cache TTL", () => {
         model: { id: "fake/model" },
         cwd,
         prompt: "hello",
-        timeouts: { idleMs: 10_000, wallMs: 30_000 },
+        timeouts: { responseMs: 0, noProgressMs: 10_000, abortMs: 30_000 },
       });
       expect(result.stop).toEqual({ kind: "done" });
       expect(result.session?.retentionTier).toBe("long");

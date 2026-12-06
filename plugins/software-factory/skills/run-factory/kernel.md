@@ -219,12 +219,16 @@ the step's: the retry changes the model, not the role. Pre-flight refuses
 implements in the front's session, so the step never follows up.
 
 The kernel adds one technical finding of its own: an in-place edit to the bullet
-of a task whose file already exists. A task file is immutable outside amend, so
-the finding names the one sanctioned fix — `cancelled:` plus a new slug, or a
-`base` continuation — instead of letting the edit drop. The derive turn stores
-each plan's bullets in `iterations/<n>/plan-bullets.json`; the comparison
-catches a bullet or any of its nested lines. New, merged, cancelled and
-unchanged bullets are not findings.
+of a task whose file already exists and did not follow. The fix is an in-place
+amend: the PM rewrites the task file and bumps `revision`, which re-derives a
+parked task to pending on its kept branch; a deps-only change bumps nothing.
+The one other leave is an explicit `cancelled: <slug> — reason` line in the
+plan, and a removed bullet is restored or cancelled the same way. The derive
+turn stores each plan's bullets and each open task's revision in
+`iterations/<n>/plan-bullets.json`, and an accepted stall- or plan-check-route
+amend refreshes the stored revision; the comparison catches a bullet or any of
+its nested lines. New, merged, cancelled, amended and unchanged bullets are not
+findings.
 
 ### Hierarchy
 

@@ -277,7 +277,7 @@ async function runOmpTurnWithLsp(
     model: { id: "provider/model" },
     cwd: f.cwd,
     prompt: "quick",
-    timeouts: { idleMs: 5_000, wallMs: 20_000 },
+    timeouts: { responseMs: 0, noProgressMs: 5_000, abortMs: 20_000 },
   });
   expect(result.stop.kind).toBe("done");
   expect(argv(f.argvFile)).not.toContain("--no-lsp");
@@ -345,7 +345,7 @@ function ompArtifactLSPPart1() {
         model: { id: "provider/model" },
         cwd: f.cwd,
         prompt: "quick",
-        timeouts: { idleMs: 5_000, wallMs: 20_000 },
+        timeouts: { responseMs: 0, noProgressMs: 5_000, abortMs: 20_000 },
       });
       expect(result.stop.kind).toBe("done");
       const args = argv(f.argvFile);
@@ -383,7 +383,7 @@ function ompArtifactLSPPart2() {
         model: { id: "provider/model" },
         cwd: f.cwd,
         prompt: "quick",
-        timeouts: { idleMs: 5_000, wallMs: 20_000 },
+        timeouts: { responseMs: 0, noProgressMs: 5_000, abortMs: 20_000 },
       });
       expect(result.stop.kind).toBe("done");
       expect(argv(f.argvFile)).not.toContain("--no-lsp");
@@ -400,7 +400,7 @@ function ompArtifactLSPPart2() {
         model: { id: "provider/model" },
         cwd: f.cwd,
         prompt: "quick",
-        timeouts: { idleMs: 5_000, wallMs: 20_000 },
+        timeouts: { responseMs: 0, noProgressMs: 5_000, abortMs: 20_000 },
       });
       expect(result.stop.kind).toBe("done");
       expect(argv(f.argvFile)).toContain("--no-lsp");

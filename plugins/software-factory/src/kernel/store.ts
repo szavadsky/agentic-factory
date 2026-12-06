@@ -16,4 +16,8 @@ export {
   sealRecord,
   unsealRecord,
 } from "./store/folder-records.js";
-export { RECORD_IDENTITY_KEYS } from "./store/record-identity.js";
+export {
+  RECORD_IDENTITY_KEYS,
+  duplicateSeqs,
+  foldFirstBySeq,
+} from "./store/record-identity.js";

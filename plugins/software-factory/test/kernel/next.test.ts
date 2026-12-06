@@ -459,6 +459,22 @@ function registerNextPart7(): void {
     ]);
   });
 
+  it("prefers a milestone member that unblocks a milestone dependent", () => {
+    const tasks = [
+      task("aaa-lone"),
+      task("m1-alpha", { milestone: "m1" }),
+      task("m1-beta", { milestone: "m1" }),
+      task("release", { deps: ["m1"] }),
+    ];
+    const state = deriveFlow(tasks, []);
+    expect(state.tasks["release"]!.status).toBe("pending");
+    expect(next(state, limits, new Set())).toEqual([
+      { kind: "step", slug: "m1-alpha", step: "implement", round: 1 },
+      { kind: "step", slug: "m1-beta", step: "implement", round: 1 },
+      { kind: "step", slug: "aaa-lone", step: "implement", round: 1 },
+    ]);
+  });
+
   it("dispatches a CI/CD repair task before merge-side work", () => {
     const tasks = [
       task("aaa-merge"),

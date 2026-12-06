@@ -111,6 +111,13 @@ const summonsSchema = z
   })
   .strict();
 
+const duplicateSeqSchema = z
+  .object({
+    seq: z.number().int(),
+    records: z.array(z.string()),
+  })
+  .strict();
+
 const costSchema = z
   .object({
     turns: z.number().int(),
@@ -245,6 +252,7 @@ export const statusSchema = z
     steers: z.array(steerSchema),
     origins: originsSchema,
     summons: summonsSchema,
+    duplicateSeqs: z.array(duplicateSeqSchema).optional(),
     stop: stopSchema.optional(),
     delivery: z.array(deliveryRowSchema).optional(),
     runLog: z.string().optional(),

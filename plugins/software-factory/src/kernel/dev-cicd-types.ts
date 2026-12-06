@@ -3,6 +3,7 @@
  * `dev-pipeline` script dispatched in the raising turn's worktree.
  */
 
+import type { GateFailureIdentity } from "./gate-identity-ledger-types.js";
 import type { DevPipelineOutcome, StepRecord } from "./types.js";
 
 export const DEV_PIPELINE_STEP = "dev-pipeline";
@@ -17,10 +18,30 @@ export interface DevPipelineRunResult {
   error?: string;
 }
 
-/** The outcome a kernel concern re-run records: closing, or the architect route. */
+/** Outcome a kernel concern re-run records: closing, or the architect route. */
 export interface ConcernRecovery {
   outcome: DevPipelineOutcome;
   summary: string;
   /** Worktree-relative test files the unblock turn disables; the kernel opens their repair. */
   skipTests?: string[];
+  /** New or regressed identities confirmed for routing. */
+  routedIdentities?: GateFailureIdentity[];
+  /** Previously open identities that passed cleanly during recovery. */
+  resolvedIdentities?: GateFailureIdentity[];
+  /**
+   * Kernel-observed red->green re-runs for flaky quarantine: a subset of the
+   * resolved identities. Never set for too-slow greens (no red asserted) or
+   * agent-asserted outcomes (code may have changed).
+   */
+  flippedIdentities?: GateFailureIdentity[];
+}
+
+export interface DevPipelineBodyResult {
+  outcome: DevPipelineOutcome;
+  summary: string;
+  skipTests?: string[];
+  routedIdentities: GateFailureIdentity[];
+  resolvedIdentities: GateFailureIdentity[];
+  /** Kernel-observed red->green flips; the only flaky-quarantine candidates. */
+  flippedIdentities: GateFailureIdentity[];
 }

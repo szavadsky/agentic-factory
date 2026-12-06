@@ -1,199 +1,33 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import {
-  FakeHarness,
-  fakeTurnIdentity,
-  fakeTurnResult,
-} from "../../src/harness/fake/index.js";
-import { runBoundary } from "../../src/kernel/boundary.js";
+import { fakeTurnIdentity } from "../../src/harness/fake/index.js";
 import { makeCause } from "../../src/kernel/cause.js";
 import { derive } from "../../src/kernel/derive.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
-import {
-  PLAN_RETURN_STEP,
-  PLAN_REVIEW_STEP,
-} from "../../src/kernel/plan-review.js";
+import { PLAN_REVIEW_STEP } from "../../src/kernel/plan-review.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { simpleTask } from "./e2e-helpers.js";
-import { ALIASES } from "./plan-review-fixtures.js";
 import {
-  cleanupFlowRepo,
-  makeRuntime,
-  setupFlowRepo,
-  whenTurn,
-} from "./s2-helpers.js";
-import { outcome } from "./test-env.js";
+  amendThroughPlanCheck,
+  amendThroughStall,
+  bumpRevision,
+  derivedGoal,
+  derivedMilestoneGoal,
+  expectNoNewReturn,
+  reparkAtRevision,
+  returns,
+  secondBoundary,
+  startAlpha,
+} from "./plan-bullet-edit-helpers.js";
+import { cleanupFlowRepo } from "./s2-helpers.js";
 
-const RULE =
-  "task file is immutable outside amend; cancel and re-slug, or continue via `base`";
-
-/** The review fixtures plus the boundary roles a second iteration runs. */
-const ALIASES_WITH_PACK = {
-  ...ALIASES,
-  digest: { harness: "fake", model: "fake-digest" },
-  "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
-};
-
-interface Fixture {
-  repo: ReturnType<typeof setupFlowRepo>["repo"];
-  runtime: KernelRuntime;
-  harness: FakeHarness;
-  planPath: string;
-}
-
-/** A goal whose first boundary derives `alpha` and stores the bullet baseline. */
-async function derivedGoal(
-  planText = "# Plan\n\n- alpha — Create alpha.\n  - order: at once.\n",
-  taskText?: string | Record<string, string>,
-): Promise<Fixture> {
-  const { repo, goal } = setupFlowRepo({ aliases: ALIASES_WITH_PACK });
-  const harness = new FakeHarness({ id: "fake" });
-  const runtime = await makeRuntime(repo, goal, { fake: harness });
-  const planPath = path.join(runtime.store.goalDir, "plan.md");
-  const files =
-    typeof taskText === "string"
-      ? { alpha: taskText }
-      : (taskText ?? { alpha: simpleTask("alpha", "alpha.txt") });
-  harness.script(
-    (req, ctx) => {
-      fs.writeFileSync(planPath, planText);
-      ctx.writeOutcome(
-        outcome({ summary: "planned alpha", decision: "continue" }),
-      );
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ step: "architect" }) },
-  );
-  harness.script(
-    (req, ctx) => {
-      for (const [slug, text] of Object.entries(files)) {
-        fs.writeFileSync(path.join(runtime.store.tasksDir, `${slug}.md`), text);
-      }
-      ctx.writeOutcome(outcome({ summary: "filed alpha" }));
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ step: "pm" }) },
-  );
-  const first = await runBoundary(runtime, { relaunch: false });
-  expect(first.decision).toBe("continue");
-  expect(
-    fs.existsSync(
-      path.join(runtime.store.goalDir, "iterations/1/plan-bullets.json"),
-    ),
-  ).toBe(true);
-  return { repo, runtime, harness, planPath };
-}
-
-/** A goal whose plan carries `alpha` under milestone `m1`, derived with that tag. */
-async function derivedMilestoneGoal(): Promise<Fixture> {
-  return derivedGoal(
-    "# Plan\n\n## m1 — Followthrough.\ndirection: Build alpha first.\n\n- alpha — Create alpha.\n  - order: at once.\n",
-    simpleTask("alpha", "alpha.txt").replace(
-      "source: plan",
-      "milestone: m1\nsource: plan",
-    ),
-  );
-}
-
-/** Rewrites a task file with a bumped revision: the PM re-derived it in place. */
-function bumpRevision(runtime: KernelRuntime, slug: string): void {
-  const file = path.join(runtime.store.tasksDir, `${slug}.md`);
-  fs.writeFileSync(
-    file,
-    fs
-      .readFileSync(file, "utf8")
-      .replace("source: plan", "revision: 1\nsource: plan"),
-  );
-}
-
-/** Runs a second boundary whose architect rewrites the plan with `edit`. */
-async function secondBoundary(
-  fixture: Fixture,
-  edit: (plan: string) => string,
-  returnPrompt?: (prompt: string) => void,
-  onPm?: () => void,
-  marks = 1,
-): Promise<Fixture> {
-  const { runtime, harness, planPath } = fixture;
-  harness.script(
-    (req, ctx) => {
-      ctx.writeOutcome(
-        outcome({
-          summary: "plan holds",
-          planCheck: { verdict: "progress", evidence: [], followUps: [] },
-        }),
-      );
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ step: PLAN_CHECK_STEP }) },
-  );
-  harness.script(
-    (req, ctx) => {
-      fs.writeFileSync(
-        planPath,
-        edit(fs.readFileSync(planPath, "utf8")),
-        "utf8",
-      );
-      ctx.writeOutcome(
-        outcome({ summary: "edited the plan", decision: "continue" }),
-      );
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ step: "architect" }) },
-  );
-  harness.script(
-    (req, ctx) => {
-      returnPrompt?.(req.prompt);
-      ctx.writeOutcome(
-        outcome({
-          summary: "answered the finding",
-          planReviewMarks: Array.from({ length: marks }, (_, i) => ({
-            finding: i + 1,
-            mark: "helpful" as const,
-          })),
-        }),
-      );
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ step: PLAN_RETURN_STEP }) },
-  );
-  harness.script(
-    (req, ctx) => {
-      onPm?.();
-      ctx.writeOutcome(outcome({ summary: "the plan stands" }));
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ step: "pm" }) },
-  );
-  const result = await runBoundary(runtime, { relaunch: false });
-  expect(result.decision).toBe("continue");
-  return fixture;
-}
-
-function returns(fixture: Fixture): string[] {
-  return fixture.harness.calls
-    .filter((call) => fakeTurnIdentity(call).step === PLAN_RETURN_STEP)
-    .map((call) => call.prompt);
-}
-
-/** Marks `alpha` started: a park record is work the bullet can no longer re-derive. */
-async function startAlpha(runtime: KernelRuntime): Promise<void> {
-  await runtime.store.appendRecord(
-    scriptMeta(1, "park", { slug: "alpha", round: 1, revision: 0 }),
-    { ok: true, cause: makeCause("failed", "runner crashed") },
-  );
-  const state = derive(
-    await runtime.store.listTasks(),
-    await runtime.store.listRecords(),
-    runtime.configs.process.flows,
-  );
-  expect(state.tasks.alpha!.status).toBe("parked");
-}
+const STARTED_RULE =
+  'amend its task file in place and bump "revision": the branch is kept';
+const REMOVED_RULE = "restore the bullet, or retire the task with a";
 
 describe("a started task's bullet edited in place", () => {
-  it("carries the immutability rule on the plan-return finding list", async () => {
+  it("asks for an in-place amend, never a cancel and re-slug", async () => {
     const fixture = await derivedGoal();
     try {
       await startAlpha(fixture.runtime);
@@ -206,9 +40,73 @@ describe("a started task's bullet edited in place", () => {
         },
       );
       expect(returns(fixture)).toHaveLength(1);
-      expect(prompt).toContain(RULE);
+      expect(prompt).toContain(STARTED_RULE);
+      expect(prompt).not.toContain("re-slug");
       expect(prompt).toContain('"alpha"');
       expect(prompt).toContain("plan.md");
+    } finally {
+      cleanupFlowRepo(fixture.repo);
+    }
+  });
+
+  it("reports nothing once the started task's file bumps revision, and keeps it started", async () => {
+    const fixture = await derivedGoal();
+    try {
+      await startAlpha(fixture.runtime);
+      bumpRevision(fixture.runtime, "alpha");
+      await reparkAtRevision(fixture.runtime, "alpha", 1);
+      await secondBoundary(fixture, (plan) =>
+        plan.replace("order: at once.", "order: after beta."),
+      );
+      expect(returns(fixture)).toHaveLength(0);
+      const state = derive(
+        await fixture.runtime.store.listTasks(),
+        await fixture.runtime.store.listRecords(),
+        fixture.runtime.configs.process.flows,
+      );
+      expect(state.tasks.alpha?.started).toBe(true);
+      expect(state.tasks.alpha?.status).toBe("parked");
+    } finally {
+      cleanupFlowRepo(fixture.repo);
+    }
+  });
+
+  it("still reports a bullet edit after a stall amend re-parks the task at the new revision", async () => {
+    const fixture = await derivedGoal();
+    try {
+      await startAlpha(fixture.runtime);
+      await amendThroughStall(fixture, "alpha");
+      let prompt = "";
+      await secondBoundary(
+        fixture,
+        (plan) => plan.replace("order: at once.", "order: after beta."),
+        (text) => {
+          prompt = text;
+        },
+      );
+      expect(returns(fixture)).toHaveLength(1);
+      expect(prompt).toContain('"alpha"');
+    } finally {
+      cleanupFlowRepo(fixture.repo);
+    }
+  });
+
+  it("still reports a bullet edit after a plan-check amend re-parks the task at the new revision", async () => {
+    const fixture = await derivedGoal();
+    try {
+      await startAlpha(fixture.runtime);
+      await amendThroughPlanCheck(fixture, "alpha");
+      let prompt = "";
+      await secondBoundary(
+        fixture,
+        (plan) => plan.replace("order: at once.", "order: after beta."),
+        (text) => {
+          prompt = text;
+        },
+      );
+      expect(returns(fixture)).toHaveLength(1);
+      expect(prompt).toContain('"alpha"');
+      expect(prompt).toContain(STARTED_RULE);
     } finally {
       cleanupFlowRepo(fixture.repo);
     }
@@ -226,7 +124,7 @@ describe("a started task's bullet edited in place", () => {
         },
       );
       expect(returns(fixture)).toHaveLength(1);
-      expect(prompt).toContain(RULE);
+      expect(prompt).toContain(REMOVED_RULE);
       expect(prompt).toContain("removed");
     } finally {
       cleanupFlowRepo(fixture.repo);
@@ -494,5 +392,79 @@ describe("bullets that are history or a sanctioned leave", () => {
       (plan) =>
         `${plan.replace("Create alpha.", "Create alpha later.")}cancelled: alpha — replaced by alpha-v2\n- alpha-v2 — Continue the work.\n`,
     );
+  });
+});
+
+describe("an upstream bullet edit alongside a downstream deps change", () => {
+  it("continues both tasks: no cancel, no re-slug, revision bumped only on the brief change", async () => {
+    const fixture = await derivedGoal(
+      "# Plan\n\n- alpha — Create alpha.\n  - order: at once.\n- beta — Create beta.\n  - order: at once.\n- gamma — Create gamma.\n  - order: at once.\n",
+      {
+        alpha: simpleTask("alpha", "alpha.txt"),
+        beta: simpleTask("beta", "beta.txt", { deps: ["alpha"] }),
+        gamma: simpleTask("gamma", "gamma.txt"),
+      },
+    );
+    try {
+      await startAlpha(fixture.runtime);
+      let prompt = "";
+      await secondBoundary(
+        fixture,
+        (plan) =>
+          plan.replace(
+            "alpha.\n  - order: at once.",
+            "alpha.\n  - order: after gamma.",
+          ),
+        (text) => {
+          prompt = text;
+        },
+        () => {
+          bumpRevision(fixture.runtime, "alpha");
+          const beta = path.join(fixture.runtime.store.tasksDir, "beta.md");
+          fs.writeFileSync(
+            beta,
+            fs
+              .readFileSync(beta, "utf8")
+              .replace("deps: [alpha]", "deps: [gamma]"),
+          );
+        },
+      );
+      expect(returns(fixture)).toHaveLength(1);
+      expect(prompt).toContain('"alpha"');
+      expect(prompt).not.toContain('"beta"');
+      const tasks = await fixture.runtime.store.listTasks();
+      const state = derive(
+        tasks,
+        await fixture.runtime.store.listRecords(),
+        fixture.runtime.configs.process.flows,
+      );
+      expect(tasks.map((task) => task.slug).sort()).toEqual([
+        "alpha",
+        "beta",
+        "gamma",
+      ]);
+      const bySlug = new Map(tasks.map((task) => [task.slug, task]));
+      expect(bySlug.get("alpha")?.revision).toBe(1);
+      expect(bySlug.get("beta")?.revision).toBe(0);
+      expect(bySlug.get("beta")?.deps).toEqual(["gamma"]);
+      // The bump re-derives the parked task to pending: it continues, uncancelled.
+      expect(state.tasks.alpha?.status).toBe("ready");
+      expect(state.tasks.alpha?.park).toBeUndefined();
+      expect(state.tasks.alpha?.started).toBe(true);
+      // The amend settles the edit: the next changed plan raises no return.
+      await expectNoNewReturn(fixture);
+      const later = derive(
+        await fixture.runtime.store.listTasks(),
+        await fixture.runtime.store.listRecords(),
+        fixture.runtime.configs.process.flows,
+      );
+      expect(later.tasks.alpha?.started).toBe(true);
+      expect(later.tasks.alpha?.status).not.toBe("cancelled");
+      for (const slug of ["beta", "gamma"]) {
+        expect(state.tasks[slug]?.status).not.toBe("cancelled");
+      }
+    } finally {
+      cleanupFlowRepo(fixture.repo);
+    }
   });
 });

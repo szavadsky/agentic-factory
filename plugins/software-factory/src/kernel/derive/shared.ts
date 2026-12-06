@@ -57,6 +57,23 @@ export function baseContinuations(
 }
 
 /**
+ * Milestone membership: milestone slug -> member task slugs, in file order. A task slug wins over a milestone of the same name, so a colliding dep resolves as a task everywhere.
+ */
+export function milestoneMembers(
+  tasks: readonly { slug: string; milestone?: string }[],
+): Map<string, string[]> {
+  const slugs = new Set(tasks.map((task) => task.slug));
+  const members = new Map<string, string[]>();
+  for (const task of tasks) {
+    if (task.milestone === undefined || slugs.has(task.milestone)) continue;
+    const list = members.get(task.milestone) ?? [];
+    list.push(task.slug);
+    members.set(task.milestone, list);
+  }
+  return members;
+}
+
+/**
  * The two records a park's retirement compares: its own last park and each
  * slug's last verified merge.
  */
@@ -84,13 +101,33 @@ export function landingFacts(sorted: readonly StepRecord[]): LandingFacts {
  * continuing it through `base`, transitively. Only a parked or cancelled slug
  * resolves through a continuation: a live one owes its own work. A parked or
  * cancelled slug with no merged or finished continuation stays unsatisfied.
+ *
+ * A milestone dep is satisfied when every member task is satisfied the same
+ * way. `ignoreMilestones` (a started task keeps its admission) treats a
+ * milestone as already satisfied.
  */
 function depSatisfied(
   slug: string,
   statuses: ReadonlyMap<string, TaskStatus>,
   continuations: ReadonlyMap<string, readonly string[]>,
+  milestones: ReadonlyMap<string, readonly string[]>,
+  ignoreMilestones: boolean,
 ): boolean {
   const status = statuses.get(slug);
+  if (status === undefined) {
+    const members = milestones.get(slug);
+    if (members === undefined) return false;
+    if (ignoreMilestones) return true;
+    return members.every((member) =>
+      depSatisfied(
+        member,
+        statuses,
+        continuations,
+        milestones,
+        ignoreMilestones,
+      ),
+    );
+  }
   if (status === "merged" || status === "finished") return true;
   if (status !== "parked" && status !== "cancelled") return false;
   const pending = [slug];
@@ -108,13 +145,17 @@ function depSatisfied(
   return false;
 }
 
-/** Dependency edges are satisfied by merged work, a landed spike finding, or a merged/finished base continuation. */
+/** Dependency edges are satisfied by merged work, a landed spike finding, or a merged/finished base continuation; milestone deps are satisfied when all members are. */
 export function depsSatisfied(
   task: TaskFile,
   statuses: ReadonlyMap<string, TaskStatus>,
   continuations: ReadonlyMap<string, readonly string[]>,
+  milestones: ReadonlyMap<string, readonly string[]> = new Map(),
+  ignoreMilestones = false,
 ): boolean {
-  return task.deps.every((dep) => depSatisfied(dep, statuses, continuations));
+  return task.deps.every((dep) =>
+    depSatisfied(dep, statuses, continuations, milestones, ignoreMilestones),
+  );
 }
 
 /** True when the child's last verified merge sorts after the park. */

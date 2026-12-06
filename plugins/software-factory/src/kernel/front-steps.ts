@@ -21,6 +21,7 @@ export function ingestionStop(failed: IngestionResult): FrontResult {
     action: failed.blocked ? "blocked" : "infra",
     cause: failed.cause,
     step: failed.step,
+    ...(failed.stopCause !== undefined ? { stopCause: failed.stopCause } : {}),
   };
 }
 

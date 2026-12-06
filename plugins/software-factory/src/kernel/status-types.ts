@@ -4,6 +4,10 @@ import type { ConcernScope } from "./context-pack/types.js";
 import { type PriceSource } from "./openrouter.js";
 import type { PriceTable } from "./pricing.js";
 import type {
+  GoalLockProbe,
+  RecordLivenessContext,
+} from "./record-ownership-types.js";
+import type {
   StatusConcern,
   StatusMailbox,
   StatusOpenConcern,
@@ -48,6 +52,12 @@ export interface StatusWork {
 
 /** The cost and work figures a status build reads and status.json names. */
 export type StatusAccount = Pick<StatusDocument, "cost" | "work">;
+
+/** One seq shared by several record dirs; the goal-relative record paths that carry it. */
+export interface DuplicateSeqEntry {
+  seq: number;
+  records: string[];
+}
 
 /** One architect key decision as status.json names it. */
 export interface StatusArchitectDecision {
@@ -107,6 +117,11 @@ export interface StatusDocument {
   origins: Record<TaskOrigin, number>;
   /** Architect consults by trigger; records predating the stamp count as unknown. */
   summons: Record<SummonTrigger, number>;
+  /**
+   * Seqs shared by several record dirs (legacy duplicates); absent when every
+   * seq is unique. Readers fold the first record per seq, never cross-pair.
+   */
+  duplicateSeqs?: DuplicateSeqEntry[];
   /** How the last launch stopped; absent while it runs or before the first launch. */
   stop?: StatusStop;
   /** One row per intent slug, read from the goal's delivery status; absent until the architect writes the file. */
@@ -164,6 +179,8 @@ export interface StatusInput {
   effortLevels?: readonly string[];
   /** Cost and work figures the dashboard account panel reads. */
   account?: StatusAccount;
+  /** Task slugs currently running (live in-flight owner); overrides derived status. */
+  running?: readonly string[];
   /** Injected by tests; production stamps the write time. */
   updatedAt?: string;
 }
@@ -175,4 +192,6 @@ export interface StatusSource {
   priceIds?: Record<string, string>;
   effortLevels?: readonly string[];
   priceSource?: PriceSource;
+  goalLock?: GoalLockProbe;
+  liveness?: RecordLivenessContext;
 }

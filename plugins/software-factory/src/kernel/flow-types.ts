@@ -19,7 +19,7 @@ import type {
   StepRecord,
   TaskFile,
   TaskState,
-  Timeouts,
+  PartialTimeouts,
 } from "./types.js";
 import type { RepoBranchSync } from "./worktree/types.js";
 
@@ -92,7 +92,7 @@ export interface TurnTarget {
   unavailable?: string;
   /** Chain index `tiers[0]` had in the alias's configured chain before exhausted tiers were dropped; the chain length when none is left. */
   tierOffset: number;
-  timeouts?: Timeouts;
+  timeouts?: PartialTimeouts;
   /** Harness configuration passed through `TurnRequest.opaque`. */
   opaque?: unknown;
 }

@@ -1,5 +1,6 @@
 import { exitDetails, stopDetails, withDetails } from "../details.js";
-import type { Stop } from "../types.js";
+import { probeTimeoutDetails } from "../silence-probe.js";
+import { type Stop } from "../types.js";
 import type {
   OmpPromptError,
   OmpTurnFailure,
@@ -126,10 +127,34 @@ function classifyFailure(failure: OmpTurnFailure): Stop {
   return stop;
 }
 
+/** Un-tiered details for an RPC wait timeout: the wait and bound, never a tier. */
+function rpcTimeoutDetails(failure: OmpTurnFailure): string {
+  if (failure.timeoutLabel !== undefined && failure.timeoutMs !== undefined)
+    return `omp RPC timeout waiting for ${failure.timeoutLabel} (${failure.timeoutMs}ms)`;
+  if (failure.timeoutLabel !== undefined)
+    return `omp RPC timeout waiting for ${failure.timeoutLabel}`;
+  return "omp RPC timeout";
+}
+
 /** Final stop for one omp RPC process, from the frames the adapter collected. */
 export function classifyOmpTurn(input: OmpTurnOutcomeInput): Stop {
-  if (input.abortReason || input.failure?.timedOut) {
-    return { kind: "infra", cause: "timeout" };
+  if (input.abortReason) {
+    return {
+      kind: "infra",
+      cause: "timeout",
+      details: probeTimeoutDetails(
+        input.abortReason,
+        input.timeoutMs ?? 0,
+        input.probeNote,
+      ),
+    };
+  }
+  if (input.failure?.timedOut) {
+    return {
+      kind: "infra",
+      cause: "timeout",
+      details: rpcTimeoutDetails(input.failure),
+    };
   }
   if (input.failure?.protocol) {
     return withDetails(

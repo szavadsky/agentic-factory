@@ -1,5 +1,6 @@
 import type { Release } from "../core/semaphores-types.js";
 import { preexistingRed, recordedBaseGates } from "./baseline.js";
+import { preexistingWithLedger } from "./gate-identity-ledger.js";
 import { makeCause } from "./cause.js";
 import { maybeReloadConfigs } from "./config-reload.js";
 import {
@@ -32,8 +33,8 @@ import {
   runTurn,
   settleAfterTurn,
   trackedTarget,
-  turnTimeouts,
 } from "./flow-turn.js";
+import { turnTimeouts } from "./flow-timeouts.js";
 import { openTaskWorktree } from "./flow-worktree.js";
 import { abortMerge, prepareResolve } from "./merge-conflict.js";
 import { isDecideStep } from "./pending-signal.js";
@@ -181,7 +182,13 @@ async function prepareBase(
 async function prepareResolveStage(
   run: StepRun,
 ): Promise<TaskActionResult | undefined> {
-  run.preexisting = preexistingRed(recordedBaseGates(run.records));
+  const base = recordedBaseGates(run.records);
+  run.preexisting = await preexistingWithLedger(
+    run.runtime.store,
+    run.records,
+    preexistingRed(base),
+    { base, task: run.task, flows: run.runtime.configs.process.flows },
+  );
   if (!run.resolveStep) return undefined;
   const meta = taskMeta(run.task, run.state, run.iteration);
   const prepared = await prepareResolve(
