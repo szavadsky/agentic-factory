@@ -1,5 +1,5 @@
 import { parseIntentSlugs, resolveGoalIntent } from "./intent-slugs.js";
-import { planBullets } from "./plan-file.js";
+import { planBullets, planMilestones } from "./plan-file.js";
 import { parseArchitectRegister, type RegisterContext } from "./register.js";
 import type { DeliveryRow } from "./delivery-status-types.js";
 import type { ArtifactStore, Outcome } from "./types.js";
@@ -52,6 +52,14 @@ export function parseDeliveryStatus(md: string): DeliveryRow[] {
   return rows;
 }
 
+/** The slugs a row's `planned:` may name: task bullets and milestone sections. */
+function plannedSlugs(planMd: string): Set<string> {
+  return new Set([
+    ...planBullets(planMd).keys(),
+    ...planMilestones(planMd).keys(),
+  ]);
+}
+
 /** What a `done` decision still finds open in one row, if anything. */
 function openDeliveryWork(row: DeliveryRow): string | undefined {
   if (row.tbd !== undefined) return "tbd";
@@ -88,7 +96,7 @@ function rowFindings(
   for (const ref of row.planned) {
     if (!planSlugs.has(ref)) {
       findings.push(
-        `${where}: "${row.slug}" planned: \`${ref}\` is no task bullet in ${planName}`,
+        `${where}: "${row.slug}" planned: \`${ref}\` is no task bullet or milestone in ${planName}`,
       );
     }
   }
@@ -246,7 +254,7 @@ export async function architectDeliveryFindings(
   const planMd = (await store.readFile("plan.md")) ?? "";
   const awaits = awaitsFindings(planMd, outcome);
   const decision = outcome.decision;
-  const planSlugs = new Set(planBullets(planMd).keys());
+  const planSlugs = plannedSlugs(planMd);
   const md = await store.readFile(DELIVERY_STATUS_REL);
   const rows = md === null ? [] : parseDeliveryStatus(md);
   const register = parseArchitectRegister(planMd, {
@@ -334,7 +342,7 @@ export async function epicDeliveryFindings(
           ...awaits,
         ];
   }
-  const planSlugs = new Set(planBullets(planMd).keys());
+  const planSlugs = plannedSlugs(planMd);
   return [
     ...deliveryFindings(
       parseDeliveryStatus(md),

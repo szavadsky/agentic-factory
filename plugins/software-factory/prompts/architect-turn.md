@@ -16,7 +16,7 @@ On a relaunch (`turn` = `relaunch`): review implementation debt and gaps from th
 
 ### 4. Delivery status
 
-Goal-level architect: keep `delivery-status.md` beside `plan.md` — one row per `[[Slug]]` (never `ctxOnly`), any non-empty subset of parts, `planned` naming `plan.md` task bullets. Goal `done` fails while a row is planned/tbd or a milestone `awaits:`.
+Goal-level architect: keep `delivery-status.md` beside `plan.md` — one row per `[[Slug]]` (never `ctxOnly`), any non-empty subset of parts, `planned` naming `plan.md` task bullets or milestone slugs. Goal `done` fails while a row is planned/tbd or a milestone `awaits:`.
 
 ```
 - <Slug> — satisfied: <artifacts> · planned: `<plan-slug>`… · tbd: <reason>

@@ -5,6 +5,7 @@ import type {
   PlanScope,
   PlanFile,
   PlanBullet,
+  PlanMilestone,
   PlanDocument,
 } from "./plan-file-types.js";
 export type { PlanDocument, PlanFile, PlanScope } from "./plan-file-types.js";
@@ -122,6 +123,40 @@ export function planBullets(text: string): Map<string, PlanBullet> {
     open = undefined;
   }
   return bullets;
+}
+
+/**
+ * The line keys a milestone section's body carries. The architect prompt
+ * renders them from here, so the kernel and the prompt name one vocabulary.
+ */
+export const MILESTONE_FIELDS = [
+  "done",
+  "direction",
+  "known issues",
+  "options",
+  "limits",
+] as const;
+
+/** A milestone heading: `## <slug> — <title>`; the em dash is the plan's. */
+const MILESTONE_HEADING = /^##\s+`?([a-z0-9][a-z0-9-]*)`?\s+—\s*(\S.*?)\s*$/u;
+
+/**
+ * The milestone sections one plan carries, by slug. A milestone is a level-2
+ * heading `## <slug> — <title>`; any other heading, and a bullet outside every
+ * milestone, names none, so a bullet-only plan has no milestones.
+ */
+export function planMilestones(text: string): Map<string, PlanMilestone> {
+  const milestones = new Map<string, PlanMilestone>();
+  for (const [index, line] of text.split(/\r?\n/).entries()) {
+    const match = MILESTONE_HEADING.exec(line);
+    if (!match || milestones.has(match[1]!)) continue;
+    milestones.set(match[1]!, {
+      slug: match[1]!,
+      title: match[2]!,
+      line: index + 1,
+    });
+  }
+  return milestones;
 }
 
 /**

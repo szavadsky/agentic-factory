@@ -9,6 +9,7 @@ import {
   goalPlan,
   isPlanPath,
   planBullets,
+  planMilestones,
   registeredPlans,
   resolvePlan,
 } from "../../src/kernel/plan-file.js";
@@ -222,5 +223,27 @@ describe("planBullets", () => {
 
   it("drops lines that are not bullets", () => {
     expect(planBullets("Prose `x` — mention.\n- no dash here\n").size).toBe(0);
+  });
+});
+
+describe("planMilestones", () => {
+  it("reads `## <slug> — <title>` sections and ignores other headings and bullets", () => {
+    const plan = [
+      "## Milestone 1",
+      "## m1-shape — Plan shape",
+      "- done: it works",
+      "### nested-slug — not a milestone",
+      "## `m2` — Second",
+      "- bullet-slug — Not a milestone.",
+      "## m1-shape — duplicate heading",
+    ].join("\n");
+    expect([...planMilestones(plan).values()]).toEqual([
+      { slug: "m1-shape", title: "Plan shape", line: 2 },
+      { slug: "m2", title: "Second", line: 5 },
+    ]);
+  });
+
+  it("finds none in a bullet-only plan", () => {
+    expect(planMilestones("## M1\n\n- alpha — Do alpha.\n").size).toBe(0);
   });
 });

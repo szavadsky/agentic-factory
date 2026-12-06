@@ -58,6 +58,14 @@ interface BulletEdit {
   line?: number;
 }
 
+/**
+ * A task nobody started: its file is the only artifact, so a wording edit to
+ * its bullet re-derives it in place instead of forcing a cancel and re-slug.
+ */
+function unstarted(status: TaskStatus | undefined): boolean {
+  return status === undefined || status === "pending" || status === "ready";
+}
+
 function history(status: TaskStatus): boolean {
   return status === "merged" || status === "finished" || status === "cancelled";
 }
@@ -123,7 +131,8 @@ function baselineBullet(
  * The open tasks whose bullet changed since the baseline: the in-place edits a
  * task file cannot carry. New bullets have no baseline entry, terminal tasks
  * are history, and a plan `cancelled:` line is the sanctioned leave, so none
- * of those is an edit.
+ * of those is an edit. A changed bullet of an unstarted task is no edit
+ * either: the next derive turn amends that file in place.
  */
 function bulletEdits(
   plans: readonly PlanText[],
@@ -150,7 +159,10 @@ function bulletEdits(
         before: before.text,
         missing: true,
       });
-    } else if (normalizeBullet(now.text) !== normalizeBullet(before.text)) {
+    } else if (
+      !unstarted(task.status) &&
+      normalizeBullet(now.text) !== normalizeBullet(before.text)
+    ) {
       edits.push({
         slug: task.slug,
         plan: now.rel,

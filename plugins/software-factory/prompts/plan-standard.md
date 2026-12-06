@@ -7,7 +7,9 @@
 - Decomposition: how work splits across layers and tasks, and the milestones ordering it.
 - Scope: what is in, what is out.
 
-**Work bullets** — a section per milestone, a bullet per task:
+**Milestones** — the plan's unit of direction: a section `## <slug> — <title>` whose body carries the lines {{milestone_fields}} (omit one that has nothing to say), then zero or more work bullets. A milestone with no bullets is derived by the PM into tasks it authors, done-whens included, splitting at its judgement; the delivery status's `planned:` may name a milestone slug. Write direction, not tasks, where the PM can author them; keep a bullet where you want to emphasize or fix one task. A bullet outside any milestone section stays valid.
+
+**Work bullets** — a bullet per task, under its milestone:
 
 1. What and why — two lines.
 2. Done-when — observable behaviour or a command.
@@ -16,7 +18,7 @@
 5. Tier — configured alias ({{tiers}}) plus one line of reason, only when escalating. Complex is not large: divide a large scope into several tasks, never escalate it as one.
 6. Reqs — `reqs: [[Slug]] [[Other]]`: the deliverable intent slugs the task serves, never a `ctxOnly` one. Empty for foundational or exploratory work; an unknown slug is rejected.
 
-Each bullet starts with its slug: short kebab-case, unique goal-wide, never renamed or reused.
+Each bullet starts with its slug: short kebab-case, unique goal-wide, never renamed or reused. Rewording the bullet of a task nobody started re-derives that task in place; a started task's bullet is cancelled and re-slugged, or continued via `base`.
 
 {% include 'bullet-delete-cancels' %} Retire with `cancelled: <slug> — reason`; replace or split one with that line plus the new bullets.
 
