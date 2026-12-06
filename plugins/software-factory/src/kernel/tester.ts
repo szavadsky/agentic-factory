@@ -282,19 +282,28 @@ async function runTester(
     });
     return;
   }
-  const routedByGate = await evaluateTesterChecks(runtime.store, checks, {
-    flows: runtime.configs.process.flows,
-    iteration: 0,
-    seq: record.meta.seq,
-  });
-  const gateConcerns = redGateConcerns(checks, routedByGate);
+  let routedByGate: ReadonlyMap<string, readonly GateFailureIdentity[]> =
+    new Map();
+  let gateConcerns: ReturnType<typeof redGateConcerns> = [];
+  let concernOutcome: ReturnType<typeof gateConcernOutcome> = {};
+  try {
+    routedByGate = await evaluateTesterChecks(runtime.store, checks, {
+      flows: runtime.configs.process.flows,
+      iteration: 0,
+      seq: record.meta.seq,
+    });
+    gateConcerns = redGateConcerns(checks, routedByGate);
+    concernOutcome = gateConcernOutcome(checks, gateConcerns);
+  } catch (err) {
+    failure ??= (err as Error).message;
+  }
   const finished = await record.finish({
     ok: failure === undefined && checks.every((check) => check.ok),
     checks,
     ...(tree === undefined ? {} : { tree }),
     ...(reusedFrom === undefined ? {} : { reusedFrom }),
     ...(failure === undefined ? {} : { cause: makeCause("error", failure) }),
-    ...gateConcernOutcome(checks, gateConcerns),
+    ...concernOutcome,
   });
   if (routedByGate.size > 0) {
     const routes = [...routedByGate.entries()].flatMap(

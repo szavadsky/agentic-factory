@@ -1,5 +1,6 @@
 import type { CheckResult } from "../core/checks/types.js";
 import { git } from "../core/git/exec.js";
+import { errorMessage } from "../core/text.js";
 import { newGateFailures, stampAttribution } from "./gates.js";
 import { committedSpikeReport, spikeReportRef } from "./spike-report.js";
 import { makeCause } from "./cause.js";
@@ -58,6 +59,19 @@ export async function startChecks(
   return store.startRecord(
     scriptMeta(meta.iteration, opts.step ?? "checks", meta),
   );
+}
+
+/** Closes an open turn record with a minimal infra end when a step throws before finishing. */
+export async function finishWithInfraError(
+  turn: { finish(end: RecordEnd): Promise<StepRecord> },
+  err: unknown,
+): Promise<StepRecord> {
+  const detail = errorMessage(err).trim() || "step failed before finish";
+  return turn.finish({
+    stop: { kind: "infra", cause: "crash", details: detail },
+    ok: false,
+    cause: makeCause("infra", detail),
+  });
 }
 
 /**

@@ -29,6 +29,7 @@ import { taskMeta } from "../flow-meta.js";
 import {
   appendFinish,
   finishChecks,
+  finishWithInfraError,
   scriptMeta,
   startChecks,
 } from "../record.js";
@@ -121,34 +122,42 @@ async function settleMergeChecks(
     architect: taskArchitect(task),
   };
   const gate = await startChecks(runtime.store, meta, { step: "merge-checks" });
-  let ran = await runGates(runtime, gateCwd, {
-    ...fastTierOnly(runtime),
-    owner: task.slug,
-  });
-  markInfraGates(ran);
-  if (task.advisory) ran = advisoryChecks(ran);
-  ran = await rerunMergeGates(
-    runtime,
-    meta,
-    gateCwd,
-    mergedTree,
-    ran,
-    preexisting,
-  );
-  const adjudicated = await adjudicateInfraChecks(
-    runtime,
-    iteration,
-    "merge-checks",
-    gateCwd,
-    ran,
-    preexisting,
-    { slug: task.slug, round, lock: false },
-  );
-  ran = adjudicated.checks;
-  const record = await finishChecks(gate, ran, {
-    preexisting,
-    tree: mergedTree,
-  });
+  let ran: CheckResult[];
+  let adjudicated: Awaited<ReturnType<typeof adjudicateInfraChecks>>;
+  let record: StepRecord;
+  try {
+    ran = await runGates(runtime, gateCwd, {
+      ...fastTierOnly(runtime),
+      owner: task.slug,
+    });
+    markInfraGates(ran);
+    if (task.advisory) ran = advisoryChecks(ran);
+    ran = await rerunMergeGates(
+      runtime,
+      meta,
+      gateCwd,
+      mergedTree,
+      ran,
+      preexisting,
+    );
+    adjudicated = await adjudicateInfraChecks(
+      runtime,
+      iteration,
+      "merge-checks",
+      gateCwd,
+      ran,
+      preexisting,
+      { slug: task.slug, round, lock: false },
+    );
+    ran = adjudicated.checks;
+    record = await finishChecks(gate, ran, {
+      preexisting,
+      tree: mergedTree,
+    });
+  } catch (err) {
+    await finishWithInfraError(gate, err);
+    throw err;
+  }
   if (adjudicated.infra || adjudicated.cancelled) {
     await removeMergeScratches(runtime);
     return {
@@ -253,24 +262,29 @@ async function landMergedTask(
       await refMoveAndSync(runtime, move.to, move.from, squash.paths);
     }
   } catch (err) {
-    const rollback = await rollbackRefMoves(runtime, landing.refMoves);
-    await removeMergeScratches(runtime);
-    const failedRepos = rollback.conflicts.map((move) =>
-      path.basename(move.repoRoot),
-    );
-    const note = `; rolled back ${rollback.rolledBack.length} ref moves${
-      failedRepos.length > 0
-        ? `; could not roll back: ${failedRepos.join(", ")}`
-        : ""
-    }`;
-    await turn.finish({
-      ok: false,
-      cause:
-        err instanceof IntegrationMovedError
-          ? makeCause("integration-moved", `${err.detail}${note}`)
-          : makeCause("merge-failed", `${errorMessage(err)}${note}`),
-      refMoves: [],
-    });
+    try {
+      const rollback = await rollbackRefMoves(runtime, landing.refMoves);
+      await removeMergeScratches(runtime);
+      const failedRepos = rollback.conflicts.map((move) =>
+        path.basename(move.repoRoot),
+      );
+      const note = `; rolled back ${rollback.rolledBack.length} ref moves${
+        failedRepos.length > 0
+          ? `; could not roll back: ${failedRepos.join(", ")}`
+          : ""
+      }`;
+      await turn.finish({
+        ok: false,
+        cause:
+          err instanceof IntegrationMovedError
+            ? makeCause("integration-moved", `${err.detail}${note}`)
+            : makeCause("merge-failed", `${errorMessage(err)}${note}`),
+        refMoves: [],
+      });
+    } catch (rollbackErr) {
+      await finishWithInfraError(turn, rollbackErr);
+      throw rollbackErr;
+    }
     return;
   }
   await turn.finish({
@@ -414,33 +428,47 @@ async function runGoalHeadScratchChecks(
     const turn = await runtime.store.startRecord(
       scriptMeta(iteration, GOAL_HEAD_STEP),
     );
-    let checks = await runGates(runtime, scratch, fastTierOnly(runtime));
-    markInfraGates(checks);
-    const timedOut = newGateFailures(checks, preexisting).filter(isTimeoutGate);
-    if (timedOut.length > 0) {
-      const targets = new Set(timedOut.map((check) => check.name));
-      checks = await rerunGateSubset(runtime, scratch, tree, checks, targets, {
-        replaceInfraFor: targets,
-      });
+    try {
+      let checks = await runGates(runtime, scratch, fastTierOnly(runtime));
+      markInfraGates(checks);
+      const timedOut = newGateFailures(checks, preexisting).filter(
+        isTimeoutGate,
+      );
+      if (timedOut.length > 0) {
+        const targets = new Set(timedOut.map((check) => check.name));
+        checks = await rerunGateSubset(
+          runtime,
+          scratch,
+          tree,
+          checks,
+          targets,
+          {
+            replaceInfraFor: targets,
+          },
+        );
+      }
+      const judgedChecks = await adjudicateInfraChecks(
+        runtime,
+        iteration,
+        "goal-head",
+        scratch,
+        checks,
+        preexisting,
+        { lock: false },
+      );
+      checks = judgedChecks.checks;
+      const record = await finishChecks(turn, checks, { preexisting, tree });
+      if (!judgedChecks.infra && !judgedChecks.cancelled) {
+        await recordGoalGateRun(runtime.store, checks, {
+          source: "goal-head",
+          seq: record.seq,
+        });
+      }
+      return { record, red: newRedChecks(checks, preexisting) };
+    } catch (err) {
+      await finishWithInfraError(turn, err);
+      throw err;
     }
-    const judgedChecks = await adjudicateInfraChecks(
-      runtime,
-      iteration,
-      "goal-head",
-      scratch,
-      checks,
-      preexisting,
-      { lock: false },
-    );
-    checks = judgedChecks.checks;
-    const record = await finishChecks(turn, checks, { preexisting, tree });
-    if (!judgedChecks.infra && !judgedChecks.cancelled) {
-      await recordGoalGateRun(runtime.store, checks, {
-        source: "goal-head",
-        seq: record.seq,
-      });
-    }
-    return { record, red: newRedChecks(checks, preexisting) };
   } finally {
     // Kept for the next merge's setup; its tracked state is reset per run.
     await reapGateProcesses(scratch);

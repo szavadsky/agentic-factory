@@ -478,7 +478,9 @@ export async function settleAfterTurn(
     );
     return {};
   }
-  const failure = result.record.ok === false ? result.record.cause : undefined;
+  const infra = result.record.stop?.kind === "infra";
+  const failure =
+    result.record.ok === false && !infra ? result.record.cause : undefined;
   if (failure) {
     if (run.pendingResolve || run.resolve) await abortMerge(run.ensured.path);
     await abortPendingMerges(run);

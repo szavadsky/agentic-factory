@@ -21,7 +21,13 @@ import {
 import { adjudicateInfraChecks, rerunGateSubset } from "./infra-verdict.js";
 import { isTimeoutGate, markInfraGates } from "./infra-gates.js";
 import { fastTierOnly } from "./slow-fast.js";
-import { appendPark, finishChecks, scriptMeta, startChecks } from "./record.js";
+import {
+  appendPark,
+  finishChecks,
+  finishWithInfraError,
+  scriptMeta,
+  startChecks,
+} from "./record.js";
 import { checkSpikeReport } from "./spike-report.js";
 import type { Cause, KernelRuntime, StepRecord, TaskFile } from "./types.js";
 import {
@@ -133,60 +139,71 @@ export async function runTaskGates(
   const tree = await taskTreeTuple(runtime, task.slug, worktree);
   const gateCwd = taskWorktreesRoot(runtime, task.slug);
   const gate = await startChecks(runtime.store, meta);
-  const reused = judgedTaskChecks(prior, meta.slug, tree, preexisting);
-  let checks = reused
-    ? (reused.checks ?? []).filter((check) => check.name !== CLEANLINESS_CHECK)
-    : await runGates(runtime, gateCwd, {
-        ...fastTierOnly(runtime),
-        owner: task.slug,
+  try {
+    const reused = judgedTaskChecks(prior, meta.slug, tree, preexisting);
+    let checks = reused
+      ? (reused.checks ?? []).filter(
+          (check) => check.name !== CLEANLINESS_CHECK,
+        )
+      : await runGates(runtime, gateCwd, {
+          ...fastTierOnly(runtime),
+          owner: task.slug,
+        });
+    if (!reused) markInfraGates(checks);
+    checks = await taskChecksWithCleanliness(runtime, task, worktree, checks);
+    if (reused) {
+      if (task.advisory) checks = advisoryChecks(checks);
+      await finishChecks(gate, checks, {
+        preexisting,
+        tree,
+        reusedFrom: reused,
       });
-  if (!reused) markInfraGates(checks);
-  checks = await taskChecksWithCleanliness(runtime, task, worktree, checks);
-  if (reused) {
-    if (task.advisory) checks = advisoryChecks(checks);
-    await finishChecks(gate, checks, { preexisting, tree, reusedFrom: reused });
-    return { checks };
-  }
+      return { checks };
+    }
 
-  checks = await rerunRedOrTimedOutGates(
-    runtime,
-    meta,
-    gateCwd,
-    checks,
-    preexisting,
-    prior,
-    tree,
-  );
-  // A spike's product is its committed report, gated like a repo gate but
-  // never re-run: it reads the commit, which a re-run cannot change. A
-  // `nogit` type delivers outside git, so it has no report to gate.
-  if (task.kind === "spike" && !task.nogit) {
-    checks.push(
-      await checkSpikeReport(
-        worktree,
-        task.slug,
-        await headSha(worktree),
-        runtime.prompts,
-      ),
+    checks = await rerunRedOrTimedOutGates(
+      runtime,
+      meta,
+      gateCwd,
+      checks,
+      preexisting,
+      prior,
+      tree,
     );
+    // A spike's product is its committed report, gated like a repo gate but
+    // never re-run: it reads the commit, which a re-run cannot change. A
+    // `nogit` type delivers outside git, so it has no report to gate.
+    if (task.kind === "spike" && !task.nogit) {
+      checks.push(
+        await checkSpikeReport(
+          worktree,
+          task.slug,
+          await headSha(worktree),
+          runtime.prompts,
+        ),
+      );
+    }
+    if (task.advisory) checks = advisoryChecks(checks);
+    const adjudicated = await adjudicateInfraChecks(
+      runtime,
+      meta.iteration,
+      "checks",
+      gateCwd,
+      checks,
+      preexisting,
+      { slug: meta.slug, round: meta.round, lock: true },
+    );
+    checks = adjudicated.checks;
+    await finishChecks(gate, checks, { preexisting, tree });
+    return {
+      checks,
+      ...(adjudicated.infra ? { infra: adjudicated.infra } : {}),
+      ...(adjudicated.cancelled ? { cancelled: true } : {}),
+    };
+  } catch (err) {
+    await finishWithInfraError(gate, err);
+    throw err;
   }
-  if (task.advisory) checks = advisoryChecks(checks);
-  const adjudicated = await adjudicateInfraChecks(
-    runtime,
-    meta.iteration,
-    "checks",
-    gateCwd,
-    checks,
-    preexisting,
-    { slug: meta.slug, round: meta.round, lock: true },
-  );
-  checks = adjudicated.checks;
-  await finishChecks(gate, checks, { preexisting, tree });
-  return {
-    checks,
-    ...(adjudicated.infra ? { infra: adjudicated.infra } : {}),
-    ...(adjudicated.cancelled ? { cancelled: true } : {}),
-  };
 }
 
 /**

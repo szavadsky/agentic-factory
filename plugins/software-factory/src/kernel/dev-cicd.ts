@@ -9,11 +9,7 @@ import {
   type DevPipelineBodyResult,
   type DevPipelineRunResult,
 } from "./dev-cicd-types.js";
-import {
-  devCicdGateName,
-  recoverCicdConcern,
-  worktreeTestFiles,
-} from "./dev-cicd-flaky.js";
+import { devCicdGateName, recoverCicdConcern } from "./dev-cicd-flaky.js";
 import {
   customPipelineBody,
   customPipelineCandidates,
@@ -392,53 +388,57 @@ export async function runDevPipeline(
   const commands: readonly string[] = runtime.configs.repo.devPipeline ?? [];
 
   let body: DevPipelineBodyResult;
-  if (commands.length === 0) {
-    const recovered = await recoverCicdConcern(
-      runtime,
-      concern,
-      worktree,
-      timeoutSec,
-      { iteration },
-    );
-    if ("error" in recovered) return finishError(recovered.error);
-    body = {
-      outcome: recovered.outcome,
-      summary: recovered.summary,
-      ...(recovered.skipTests ? { skipTests: recovered.skipTests } : {}),
-      routedIdentities: recovered.routedIdentities ?? [],
-      resolvedIdentities: recovered.resolvedIdentities ?? [],
-    };
-  } else {
-    const custom = await runCustomDevPipeline(
+  try {
+    if (commands.length === 0) {
+      const recovered = await recoverCicdConcern(
+        runtime,
+        concern,
+        worktree,
+        timeoutSec,
+        { iteration },
+      );
+      if ("error" in recovered) return finishError(recovered.error);
+      body = {
+        outcome: recovered.outcome,
+        summary: recovered.summary,
+        ...(recovered.skipTests ? { skipTests: recovered.skipTests } : {}),
+        routedIdentities: recovered.routedIdentities ?? [],
+        resolvedIdentities: recovered.resolvedIdentities ?? [],
+      };
+    } else {
+      const custom = await runCustomDevPipeline(
+        runtime,
+        iteration,
+        concern,
+        worktree,
+        commands,
+        turn.outcomePath,
+        timeoutSec,
+      );
+      if ("error" in custom) return finishError(custom.error);
+      body = custom;
+    }
+
+    const summary = await settleDevPipelineLedger(
       runtime,
       iteration,
+      turn.meta.seq,
       concern,
-      worktree,
-      commands,
-      turn.outcomePath,
-      timeoutSec,
+      body,
     );
-    if ("error" in custom) return finishError(custom.error);
-    body = custom;
+    const record = await turn.finish({
+      ok: true,
+      wallMs: Math.max(0, Date.now() - startedAt),
+      cicdPipeline: {
+        concernSeq: concern.concernSeq,
+        kind: concern.kind,
+        outcome: body.outcome,
+        summary,
+        worktree,
+      },
+    });
+    return { record, ok: true, outcome: body.outcome };
+  } catch (err) {
+    return finishError(errorMessage(err));
   }
-
-  const summary = await settleDevPipelineLedger(
-    runtime,
-    iteration,
-    turn.meta.seq,
-    concern,
-    body,
-  );
-  const record = await turn.finish({
-    ok: true,
-    wallMs: Math.max(0, Date.now() - startedAt),
-    cicdPipeline: {
-      concernSeq: concern.concernSeq,
-      kind: concern.kind,
-      outcome: body.outcome,
-      summary,
-      worktree,
-    },
-  });
-  return { record, ok: true, outcome: body.outcome };
 }
