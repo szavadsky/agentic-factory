@@ -110,7 +110,7 @@ Each entry carries raw cause and detail, record paths, kept branch, spent turns,
 `concerns` lists open concerns nobody has marked yet, then the debt register. Mark each concern one way:
 
 - `fold`—local to a pending or ready task: add its id to that task's `concerns:`; put the work in its brief.
-- `follow-up`—a new task for the milestone it serves: `source: "concern: <iteration>"`, `milestone`, `concerns: [<concern-id>]`.
+- `follow-up`—a new task for the milestone it serves: `source: "concern: <iteration>"`, `milestone`, `concerns: [<concern-id>]`; `type: fact-finder` when only evidence answers whether a decision above is needed — its outcome raises the residual concern.
 - `close`—stale: `<concern-id>.yaml` with `slugs: []`, `goal: false`, `closed: <reason>`.
 - `forward`—needs the checker or architect (cross-layer, direction, interface, intent): no file.
 - `block`—makes remaining work wasteful: `<concern-id>.yaml` in the steer hold shape, `goal: false`.

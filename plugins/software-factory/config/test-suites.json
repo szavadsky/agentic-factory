@@ -518,6 +518,7 @@
         "test/kernel/ingestion-steps.test.ts",
         "test/kernel/metrics.test.ts",
         "test/kernel/per-agent-rounds.test.ts",
+        "test/kernel/pm-fact-finder.test.ts",
         "test/kernel/pricing-priced-metrics-and-summary-2.test.ts",
         "test/kernel/pricing-priced-metrics-and-summary.test.ts",
         "test/kernel/quota-persist.test.ts",
