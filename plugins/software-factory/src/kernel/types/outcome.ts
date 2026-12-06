@@ -141,7 +141,7 @@ export type PlanCheckEvidence = z.infer<typeof planCheckEvidenceSchema>;
  * One follow-up the checker names without new direction. A parked slug gets
  * the decider's four decisions — amend under the same slug, cancel, replace
  * with one new task, split into several; a dead dep or unmerged work keeps its
- * mechanical fix.
+ * mechanical fix; `new` asks for a fresh task under an existing milestone.
  */
 export const planCheckFollowUpSchema = z.object({
   kind: z.enum([
@@ -151,11 +151,17 @@ export const planCheckFollowUpSchema = z.object({
     "split",
     "missing-dep",
     "unmerged",
+    "new",
   ]),
-  /** The slug this follow-up acts on: a parked task, or the pending task a dead dep blocks. */
+  /**
+   * The slug this follow-up acts on: a parked task, or the pending task a dead
+   * dep blocks; a `new` follow-up's slug is the fresh task it asks for.
+   */
   slug: outcomeSlugSchema,
   /** A missing-dep follow-up's dead dependency; absent for every other kind. */
   dep: optionalOutcomeSlugSchema,
+  /** A `new` follow-up's plan milestone slug; absent for every other kind. */
+  milestone: z.string().min(1).optional(),
   reason: z.string().min(1),
 });
 export type PlanCheckFollowUp = z.infer<typeof planCheckFollowUpSchema>;

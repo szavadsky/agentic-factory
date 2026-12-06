@@ -225,6 +225,10 @@ function promptsOutcomeExamplesNested() {
           // `epics_attributable` paragraph documents it, not the shared example.
           else if (key === "epics" && field === "steerRoutes")
             expect(text).not.toContain(key);
+          // `milestone` is valid only on a `new` follow-up; the example's
+          // `missing-dep` entry would be refused by `validatePlanCheck` with it.
+          else if (key === "milestone" && field === "planCheck")
+            expect(text).not.toContain(key);
           else expect(text, `${prompt} ${field} missing ${key}`).toContain(key);
         }
       }

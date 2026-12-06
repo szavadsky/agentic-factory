@@ -123,7 +123,8 @@ Each entry carries raw cause and detail, record paths, kept branch, spent turns,
 - `continue`—the follow-up's action under Follow-up files, with `source: "plan-check: <iteration>"`; at the amend limit, `leave` it.
 - `continue` on a `missing-dep` slug—the task waits on a dead dependency: write the missing dep as a new task file carrying its name, or drop the dead dep from the slug's own dependency list.
 - `continue` on an `unmerged` slug—the work is done but sits on a branch: write a task continuing that branch and landing it, per `replace` above.
-- `leave`—the follow-up needs the architect; a review rejection or deterministic red is direction, not a retry: leave it with the reason.
+- `continue` on a `new` slug—write that task: `milestone`, no `base:`, in the milestone's direction; else `leave`.
+- `leave`—the follow-up needs the architect; a rejection or red is judged: execution continues, direction is left.
   {% endif %}
 
 ## Rules

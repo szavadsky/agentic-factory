@@ -75,7 +75,7 @@ function spendCommitted(
  * fix a replace carries.
  */
 export function planCheckDecision(
-  kind: PlanCheckFollowUp["kind"],
+  kind: Exclude<PlanCheckFollowUp["kind"], "new">,
 ): StallDecision {
   return kind === "missing-dep" || kind === "unmerged" ? "replace" : kind;
 }

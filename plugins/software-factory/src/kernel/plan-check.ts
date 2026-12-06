@@ -8,6 +8,7 @@ import { logger } from "../core/logger.js";
 import { readHolds } from "./mailbox.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
 import { kernelStepOutcomeSchema } from "./outcome-schemas.js";
+import { newFollowUpFindings } from "./plan-check-new-findings.js";
 import { formatPlanList, planBullets } from "./plan-file.js";
 import {
   existingTasks,
@@ -100,12 +101,13 @@ function concernFindings(
  * check. A concern entry must name an open concern, and a `task` entry must
  * name one of the report's own follow-up slugs. When the caller has no record
  * tree to resolve ids against, the open-id check is skipped like the debt
- * check is; the follow-up and duplicate checks always run.
+ * check is; the follow-up and duplicate checks always run. `new` needs no bullet.
  */
 export function validatePlanCheck(
   plans: readonly string[],
   outcome: Outcome,
   openConcernIds?: ReadonlySet<string>,
+  taken: ReadonlySet<string> = new Set(),
 ): string[] {
   if (outcome.status !== "done" || !outcome.planCheck) return [];
   const check = outcome.planCheck;
@@ -113,6 +115,7 @@ export function validatePlanCheck(
   const outside = [
     ...new Set(
       check.followUps
+        .filter((followUp) => followUp.kind !== "new")
         .map((followUp) => normalizeSlug(followUp.slug))
         .filter((slug) => !named.has(slug)),
     ),
@@ -125,6 +128,7 @@ export function validatePlanCheck(
       (slug) =>
         `follow-up slug "${slug}" has no "- ${slug} —" bullet in the plan; merged and retired slugs are history`,
     ),
+    ...newFollowUpFindings(check.followUps, plans, taken),
     ...concernFindings(check.concerns ?? [], followUps, openConcernIds),
   ];
 }
@@ -217,8 +221,9 @@ export function lastGateRecord(
 /**
  * The checker's brief: every task file with status, then parked slugs with
  * the cause that parked them. The causes let the checker tell a mechanical
- * park (a follow-up) from a review rejection or a deterministic red (the
- * architect), without opening every record first.
+ * park from a review rejection or a deterministic red, without opening every
+ * record first; each is judged, an execution fault a follow-up and a direction
+ * problem the architect.
  */
 export function planCheckBrief(
   state: State,
@@ -407,6 +412,7 @@ export async function runPlanCheck(
         texts,
         outcome,
         new Set(openConcerns(records, tasks).map((concern) => concern.id)),
+        new Set(Object.keys(opts.state.tasks).concat(tasks.map((t) => t.slug))),
       ),
   });
   await recordDiscardedWrites(
