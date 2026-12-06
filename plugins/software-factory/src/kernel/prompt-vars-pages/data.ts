@@ -241,6 +241,8 @@ export const PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
         "`true` when this turn is a cleanliness revision turn; selects `cleanliness-revision`",
       front_pack:
         "path to the front's context pack for a front-classified trivial or task goal; empty string when no front classified this task",
+      dep_findings:
+        "`- <slug>: <finding>` lines for this task's finished knowledge-task deps (poc, spike, fact-finder); empty string when it has none",
       worktree: "path to the task worktree to edit",
       worktrees:
         "every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project",

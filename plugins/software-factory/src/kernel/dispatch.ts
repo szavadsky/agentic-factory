@@ -197,7 +197,7 @@ async function runAdmitPass(
 ): Promise<DispatchResult | "continue" | undefined> {
   drainForPromote(state, stage.snapshot);
   await settleCicdSkips(state.runtime, stage.snapshot);
-  await admitWave(state, stage, runningAtRead);
+  const settledInline = await admitWave(state, stage, runningAtRead);
   const cicdArchitect = await maybeRunCicdArchitect(state, stage.snapshot);
   if (cicdArchitect !== undefined) return cicdArchitect;
   if (state.running.size > 0) {
@@ -209,7 +209,9 @@ async function runAdmitPass(
     ]);
     return "continue";
   }
-  return undefined;
+  // A terminal action settled inline: the read predates it, and a dependent
+  // it unblocked is ready only in a fresh one.
+  return settledInline ? "continue" : undefined;
 }
 
 /** Waits out a debounced steer batch; the watch's own wake ends it early. Aborts the sleep on either outcome so a woken wait leaves no timer armed. */
@@ -343,7 +345,7 @@ async function admitWave(
   state: DispatchState,
   stage: PollStage,
   runningAtRead: ReadonlySet<string>,
-): Promise<void> {
+): Promise<boolean> {
   const candidates = next(
     stage.snapshot,
     state.runtime.limits,
@@ -354,8 +356,9 @@ async function admitWave(
       action.kind !== "exit" &&
       !typeBlocked(state, stage.tasks, action.slug),
   );
+  let settledInline = false;
   for (const action of candidates) {
-    await admitAction(
+    const ranTerminal = await admitAction(
       state,
       action,
       stage.tasks,
@@ -365,7 +368,9 @@ async function admitWave(
       stage.records,
       runningAtRead,
     );
+    settledInline ||= ranTerminal;
   }
+  return settledInline;
 }
 
 /**

@@ -315,7 +315,8 @@ function admitDevPipeline(
 /**
  * Admits one candidate. A slug already running (now or at the read snapshot) is
  * skipped; a cancelled dispatch or a frozen fault admits nothing new. A park
- * or finish is a terminal script step and runs even while draining.
+ * or finish is a terminal script step and runs even while draining; it settles
+ * inline, so the result says whether one ran and the caller's read is stale.
  */
 export async function admitAction(
   state: DispatchState,
@@ -326,13 +327,14 @@ export async function admitAction(
   turnsUsed: number,
   records: StepRecord[],
   runningAtRead: ReadonlySet<string>,
-): Promise<void> {
+): Promise<boolean> {
   if (action.kind === "dev-pipeline") {
     admitDevPipeline(state, tasks, snapshot, runningAtRead);
-    return;
+    return false;
   }
-  if (runningAtRead.has(action.slug) || state.running.has(action.slug)) return;
-  if (state.cancelled || !dispatchable(state, action.slug)) return;
+  if (runningAtRead.has(action.slug) || state.running.has(action.slug))
+    return false;
+  if (state.cancelled || !dispatchable(state, action.slug)) return false;
   // A signal or stop file raised while a turn was awaited must refuse the next start.
   if (state.drain === undefined && state.opts.signals?.shouldStop()) {
     state.drain = makeCause("boundary", "signal: drain requested");
@@ -341,15 +343,16 @@ export async function admitAction(
   }
   const task = tasks.find((candidate) => candidate.slug === action.slug);
   if (!task) throw new Error(`action names unknown task "${action.slug}"`);
-  if (snapshot.cicdConcern && task.kind !== "spike") return;
+  if (snapshot.cicdConcern && task.kind !== "spike") return false;
   const taskState = snapshot.tasks[action.slug]!;
   if (action.kind === "step") {
     admitStep(state, action, task, taskState, hold, turnsUsed, records);
-    return;
+    return false;
   }
   if (action.kind === "checks" || action.kind === "merge") {
     admitScript(state, action, task, taskState, hold);
-    return;
+    return false;
   }
   await runTerminalAction(state, action, taskState, task);
+  return true;
 }

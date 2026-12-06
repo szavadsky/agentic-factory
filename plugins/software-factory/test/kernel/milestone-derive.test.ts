@@ -142,6 +142,52 @@ describe("a milestone-only plan", () => {
   });
 });
 
+describe("an exploration chain milestone", () => {
+  const CHAIN_PLAN = [
+    "# Plan",
+    "",
+    "## m1-pick — Pick an approach",
+    "",
+    "- done: the best approach is built.",
+    "- limits: return if every approach fails the load test — no approach fits the load budget.",
+    "",
+    "- poc-a — Approach A.",
+    "- poc-b — Approach B.",
+    "- poc-c — Approach C.",
+    "- build — Build the best approach or a synthesis.",
+    "  - deps: poc-a, poc-b, poc-c",
+    "",
+  ].join("\n");
+
+  it("derives the three pocs and the implement task depending on them", async () => {
+    const pocs = ["poc-a", "poc-b", "poc-c"];
+    const run = await derive(CHAIN_PLAN, () => ({
+      ...Object.fromEntries(
+        pocs.map((slug) => [
+          slug,
+          simpleTask(slug, `${slug}.txt`)
+            .replace("kind: task\nflow: implement-review", "type: poc")
+            .replace("source: plan\n", "source: plan\nmilestone: m1-pick\n"),
+        ]),
+      ),
+      build: taskWith("build", ["milestone: m1-pick"]).replace(
+        "deps: []",
+        `deps: [${pocs.join(", ")}]`,
+      ),
+    }));
+    try {
+      expect(run.pmCalls()).toBe(1);
+      expect(await rejections(run.runtime)).toEqual([]);
+      for (const slug of pocs) {
+        expect(readTask(run.runtime, slug).kind).toBe("spike");
+      }
+      expect(readTask(run.runtime, "build").deps).toEqual(pocs);
+    } finally {
+      cleanupFlowRepo(run.repo);
+    }
+  });
+});
+
 describe("a pending task's bullet edited", () => {
   const PLAN = "# Plan\n\n- alpha — Create alpha.\n  - order: at once.\n";
 

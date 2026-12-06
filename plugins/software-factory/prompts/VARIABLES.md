@@ -188,6 +188,7 @@ The turn's record carries the unified diff of the edit; the next architect pack 
 - `task_path` — path to this task's file: frontmatter plus brief
 - `cleanliness_revision` — `true` when this turn is a cleanliness revision turn; selects `cleanliness-revision`
 - `front_pack` — path to the front's context pack for a front-classified trivial or task goal; empty string when no front classified this task
+- `dep_findings` — `- <slug>: <finding>` lines for this task's finished knowledge-task deps (poc, spike, fact-finder); empty string when it has none
 - `worktree` — path to the task worktree to edit
 - `worktrees` — every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project
 - `multirepo_note` — the multirepo cwd note naming the backend and its short doc; empty on a one-repo project and on a spike, research or PoC task

@@ -420,6 +420,8 @@ export function loadPrompts(
       // A task with no environment notes renders none; promptVars supplies them per task.
       env_notes: "",
       prior_concerns: "",
+      // A task with no finished knowledge deps renders no findings; promptVars supplies them.
+      dep_findings: "",
       // No launch mode or no slow gate renders no QA slow-suite overlay.
       slow_gates: "",
       fix_dispositions: "",
