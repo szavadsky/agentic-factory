@@ -24,6 +24,7 @@ import {
   renderStatus,
   renderStatusYaml,
 } from "../../kernel/status.js";
+import { duplicateSeqs, recordPath } from "../../kernel/store.js";
 import { createArtifactStore } from "../../kernel/store-backend.js";
 import type { ArtifactStore, ConfigBundle } from "../../kernel/types.js";
 import type { PriceSource } from "../../kernel/openrouter.js";
@@ -112,11 +113,8 @@ export async function statusGoal(
     throw new Error(`goal "${goal}" has no directory at ${paths.goalDir}`);
   const taskTypes = configs.process.taskTypes;
   const store = createArtifactStore(paths, taskTypes);
-  const state = derive(
-    await store.listTasks(),
-    await store.listRecords(),
-    configs.process.flows,
-  );
+  const records = await store.listRecords();
+  const state = derive(await store.listTasks(), records, configs.process.flows);
 
   let lastSummary: string | undefined;
   const iterations = (await store.listDir("iterations"))
@@ -136,15 +134,23 @@ export async function statusGoal(
   const statusYaml = opts.yaml
     ? await statusYamlFor(store, configs, opts.priceSource)
     : undefined;
-  const preflightWarnings = (await store.listRecords())
+  const preflightWarnings = records
     .filter((r) => r.step === PREFLIGHT_WARNING_STEP && r.cause)
     .map((r) => r.cause?.detail ?? "");
+  const recordWarnings = duplicateSeqs(records).map(
+    (dup) =>
+      `duplicate record seq ${dup.seq} shared by ${dup.records
+        .map((twin) => recordPath(twin))
+        .sort()
+        .join(", ")}`,
+  );
   return {
     goal,
     state,
     lastSummary,
     goalDir: paths.goalDir,
     preflightWarnings,
+    recordWarnings,
     ...(statusJson !== undefined ? { statusJson } : {}),
     ...(statusYaml !== undefined ? { statusYaml } : {}),
   };

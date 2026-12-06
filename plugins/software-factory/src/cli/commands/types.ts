@@ -20,6 +20,8 @@ export interface StatusResult {
   goalDir: string;
   /** Preflight probe warnings the launches recorded, oldest first. */
   preflightWarnings: string[];
+  /** Record-store warnings derived now: one line per seq several records share. */
+  recordWarnings: string[];
   /** The derived status JSON text `factory status --json` prints; set when asked. */
   statusJson?: string;
   /** The same snapshot as YAML; set when `--yaml` asked for it. */

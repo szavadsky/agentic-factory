@@ -16,6 +16,7 @@ import { aliasEffortLevels } from "./pricing.js";
 import type { PriceTable } from "./pricing.js";
 import { latestRunLog } from "./run-log.js";
 import { reportView } from "./report-view.js";
+import { duplicateSeqs, recordPath } from "./store.js";
 import {
   type StatusAccounting,
   statusAccounting,
@@ -103,6 +104,10 @@ export function buildStatus(input: StatusInput): StatusDocument {
         )
       : undefined;
   const architect = statusArchitect(input.records);
+  const duplicates = duplicateSeqs(input.records).map((dup) => ({
+    seq: dup.seq,
+    records: dup.records.map((twin) => recordPath(twin)).sort(),
+  }));
   return {
     goal: input.goal,
     status: input.state.goal,
@@ -128,6 +133,7 @@ export function buildStatus(input: StatusInput): StatusDocument {
     steers: statusSteers(input.records, input.mailbox),
     origins: countOrigins(input.tasks, input.plans),
     summons: countSummons(input.records),
+    ...(duplicates.length > 0 ? { duplicateSeqs: duplicates } : {}),
     ...(architect ? { architect } : {}),
     cost: account.cost,
     work: account.work,

@@ -1,5 +1,5 @@
 import { logger } from "../../core/logger.js";
-import type { RecordEnd, RecordStart } from "../types/records.js";
+import type { RecordEnd, RecordStart, StepRecord } from "../types/records.js";
 
 type RecordIdentityKey = Exclude<keyof RecordStart, keyof RecordEnd> | "seq";
 
@@ -70,4 +70,41 @@ export function readRecordEnd(
     );
   }
   return cleaned;
+}
+
+/**
+ * Every seq several records carry, first-seen order: a legacy graft survivor
+ * or a planted twin. Each entry names the seq and the records carrying it, in
+ * read order. Readers fold the first and report the rest, never cross-pair.
+ */
+export function duplicateSeqs(
+  records: readonly StepRecord[],
+): { seq: number; records: StepRecord[] }[] {
+  const bySeq = new Map<number, StepRecord[]>();
+  for (const record of records) {
+    const group = bySeq.get(record.seq);
+    if (group) group.push(record);
+    else bySeq.set(record.seq, [record]);
+  }
+  const duplicates: { seq: number; records: StepRecord[] }[] = [];
+  for (const [seq, group] of bySeq) {
+    if (group.length > 1) duplicates.push({ seq, records: group });
+  }
+  return duplicates;
+}
+
+/**
+ * Warns once per seq several records carry, naming the record dirs in sorted
+ * order so the line is stable whatever order the directory read returned.
+ */
+export function reportDuplicateSeqs(
+  records: readonly StepRecord[],
+  dirOf: (record: StepRecord) => string,
+): void {
+  for (const dup of duplicateSeqs(records)) {
+    const names = dup.records.map(dirOf).sort();
+    logger.warn(
+      `[factory] records: duplicate seq ${dup.seq} shared by ${names.join(", ")}; folding the first only`,
+    );
+  }
 }

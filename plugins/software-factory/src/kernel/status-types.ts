@@ -49,6 +49,12 @@ export interface StatusWork {
 /** The cost and work figures a status build reads and status.json names. */
 export type StatusAccount = Pick<StatusDocument, "cost" | "work">;
 
+/** One seq shared by several record dirs; the goal-relative record paths that carry it. */
+export interface DuplicateSeqEntry {
+  seq: number;
+  records: string[];
+}
+
 /** One architect key decision as status.json names it. */
 export interface StatusArchitectDecision {
   decision: string;
@@ -107,6 +113,11 @@ export interface StatusDocument {
   origins: Record<TaskOrigin, number>;
   /** Architect consults by trigger; records predating the stamp count as unknown. */
   summons: Record<SummonTrigger, number>;
+  /**
+   * Seqs shared by several record dirs (legacy duplicates); absent when every
+   * seq is unique. Readers fold the first record per seq, never cross-pair.
+   */
+  duplicateSeqs?: DuplicateSeqEntry[];
   /** How the last launch stopped; absent while it runs or before the first launch. */
   stop?: StatusStop;
   /** One row per intent slug, read from the goal's delivery status; absent until the architect writes the file. */

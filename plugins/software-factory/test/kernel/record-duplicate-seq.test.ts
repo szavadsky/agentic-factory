@@ -1,0 +1,316 @@
+import { describe, expect, it, spyOn } from "bun:test";
+import fs from "node:fs";
+import path from "node:path";
+import { statusGoal } from "../../src/cli/commands.js";
+import { logger } from "../../src/core/logger.js";
+import {
+  loadConfigs,
+  resolveGoalPaths,
+  resolveLaunchTarget,
+} from "../../src/kernel/config.js";
+import {
+  deliveredConcerns,
+  windowRecords,
+} from "../../src/kernel/record-window.js";
+import { statusAccounting } from "../../src/kernel/status-accounting.js";
+import { latestPmSummary } from "../../src/kernel/status-summary.js";
+import {
+  openConcernEntries,
+  statusConcerns,
+  statusSteers,
+} from "../../src/kernel/status-triage.js";
+import {
+  createFolderStore,
+  duplicateSeqs,
+  recordPath,
+} from "../../src/kernel/store.js";
+import type { StepRecord } from "../../src/kernel/types.js";
+import { testPriceSource } from "../helpers/price-source.js";
+import { makeTmp } from "../helpers/tmp.js";
+import { createTmpRepo } from "../helpers/tmp-repo.js";
+import { usageCosting } from "../helpers/usage.js";
+import { rec, task } from "./helpers.js";
+import { outcome } from "./test-env.js";
+
+/**
+ * A sealed record on disk under an explicit directory name, bypassing the
+ * append-only seq allocator so two records can share one seq. JSON parses as
+ * YAML, so the store reads these files as it reads its own writes.
+ */
+function plantRecord(
+  recordsDir: string,
+  name: string,
+  started: Record<string, unknown>,
+  end: Record<string, unknown>,
+): string {
+  const dir = path.join(recordsDir, name);
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "started.yaml"), JSON.stringify(started));
+  fs.writeFileSync(path.join(dir, "end.yaml"), JSON.stringify(end));
+  return dir;
+}
+
+function sealedTwin(
+  recordsDir: string,
+  name: string,
+  record: StepRecord,
+  endPatch: Record<string, unknown> = {},
+): string {
+  const { endedAt, ...started } = record as unknown as Record<string, unknown>;
+  return plantRecord(recordsDir, name, started, { endedAt, ...endPatch });
+}
+
+describe("duplicateSeqs", () => {
+  it("groups records sharing a seq in first-seen order", () => {
+    const first = rec(2, { step: "implement" });
+    const other = rec(1, { step: "pm" });
+    const twin = rec(2, { step: "review" });
+    expect(duplicateSeqs([first, other, twin])).toEqual([
+      { seq: 2, records: [first, twin] },
+    ]);
+  });
+
+  it("returns nothing when every seq is unique", () => {
+    expect(duplicateSeqs([])).toEqual([]);
+    expect(duplicateSeqs([rec(1), rec(2)])).toEqual([]);
+  });
+});
+
+describe("record index under a duplicate seq", () => {
+  it("reports planted twins once, naming both dirs, and keeps each twin's own end", async () => {
+    const root = makeTmp("factory-duplicate-index-");
+    const store = createFolderStore(path.join(root, "goal"), undefined, {});
+    try {
+      await store.ensureLayout();
+      await store.writeTask(task("a"));
+      sealedTwin(store.recordsDir, "00007-i1-a-implement-r1", rec(7), {
+        outcome: outcome({ summary: "twin one" }),
+      });
+      sealedTwin(
+        store.recordsDir,
+        "00007-i1-b-review-r1",
+        rec(7, { slug: "b", step: "review" }),
+        { outcome: outcome({ summary: "twin two" }) },
+      );
+
+      const warnSpy = spyOn(logger, "warn").mockImplementation(() => {});
+      try {
+        const records = await store.listRecords();
+        expect(records.map((r) => r.seq)).toEqual([7, 7]);
+        expect(warnSpy).toHaveBeenCalledTimes(1);
+        const line = String(warnSpy.mock.calls[0]?.[0] ?? "");
+        expect(line).toContain("duplicate seq 7");
+        expect(line).toContain("00007-i1-a-implement-r1");
+        expect(line).toContain("00007-i1-b-review-r1");
+        // No cross-pair: each twin reads the end its own directory holds.
+        const bySlug = new Map(records.map((r) => [r.slug, r]));
+        expect(bySlug.get("a")?.outcome?.summary).toBe("twin one");
+        expect(bySlug.get("b")?.outcome?.summary).toBe("twin two");
+      } finally {
+        warnSpy.mockRestore();
+      }
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("reads a grafted end seq as its own seq and yields no duplicate", async () => {
+    const root = makeTmp("factory-duplicate-graft-");
+    const store = createFolderStore(path.join(root, "goal"), undefined, {});
+    try {
+      await store.ensureLayout();
+      // The FI-110 shape: an end.yaml carrying another record's seq.
+      sealedTwin(store.recordsDir, "00008-i1-a-implement-r1", rec(8), {
+        seq: 9,
+      });
+
+      const warnSpy = spyOn(logger, "warn").mockImplementation(() => {});
+      try {
+        const records = await store.listRecords();
+        expect(records).toHaveLength(1);
+        expect(records[0]?.seq).toBe(8);
+        expect(duplicateSeqs(records)).toEqual([]);
+        expect(warnSpy).toHaveBeenCalledTimes(1);
+        expect(String(warnSpy.mock.calls[0]?.[0] ?? "")).toContain(
+          "identity key(s)",
+        );
+      } finally {
+        warnSpy.mockRestore();
+      }
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("status readers under a duplicate seq", () => {
+  const twins: [StepRecord, StepRecord] = [
+    rec(1, { usage: usageCosting(0.5, 0, 0) }),
+    rec(1, {
+      step: "review",
+      startedAt: new Date(500).toISOString(),
+      usage: usageCosting(0.25, 0, 0),
+    }),
+  ];
+
+  it("folds the first twin and reports the duplicate", () => {
+    const warnSpy = spyOn(logger, "warn").mockImplementation(() => {});
+    try {
+      const account = statusAccounting(twins);
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(String(warnSpy.mock.calls[0]?.[0] ?? "")).toContain(
+        "duplicate seq 1",
+      );
+      expect(account.view().work.turns).toBe(1);
+      expect(account.view().cost.harnessCostUsd).toBeCloseTo(0.5, 10);
+      expect(account.fold(twins)).toBe(0);
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it("picks the later twin summary deterministically", () => {
+    const first = rec(5, {
+      step: "pm",
+      outcome: outcome({ summary: "first twin" }),
+    });
+    const second = rec(5, {
+      step: "pm",
+      startedAt: new Date(500).toISOString(),
+      outcome: outcome({ summary: "second twin" }),
+    });
+    expect(latestPmSummary([first, second])?.text).toBe("second twin");
+    expect(latestPmSummary([first, second])?.record).toBe(recordPath(second));
+  });
+
+  it("attributes each twin's concerns to its own record", () => {
+    const concernTwin = (step: string, text: string): StepRecord =>
+      rec(3, {
+        step,
+        outcome: outcome({
+          concerns: [
+            { kind: "risk", calibration: "architect", text, evidence: step },
+          ],
+        }),
+      });
+    const a = concernTwin("implement", "twin-a debt");
+    const b = concernTwin("review", "twin-b debt");
+    const entries = statusConcerns([a, b]);
+    expect(entries).toHaveLength(2);
+    for (const entry of entries) {
+      const twin = entry.text === "twin-a debt" ? a : b;
+      expect(entry.step).toBe(twin.step);
+      expect(entry.record).toBe(recordPath(twin));
+      expect(entry.evidence).toBe(twin.step);
+    }
+    // The open view links a twice-raised fingerprint to one record only.
+    const open = openConcernEntries([a, b], [], undefined, undefined);
+    const twinOpen = open.filter((entry) => entry.text.endsWith("debt"));
+    expect(twinOpen.map((entry) => entry.record).sort()).toEqual(
+      [recordPath(a), recordPath(b)].sort(),
+    );
+  });
+
+  it("folds twin steer routes to one deterministic entry", () => {
+    const routeTwin = (startedAt: string): StepRecord =>
+      rec(4, {
+        step: "steer-routes",
+        actor: "script",
+        alias: undefined,
+        model: undefined,
+        startedAt,
+        outcome: outcome({
+          steerRoutes: [{ steer: "s1", route: "task" as const }],
+        }),
+      });
+    const first = routeTwin(new Date(0).toISOString());
+    const second = routeTwin(new Date(500).toISOString());
+    const steers = statusSteers([first, second], undefined);
+    expect(steers).toHaveLength(1);
+    expect(steers[0]?.state).toBe("routed");
+    expect(steers[0]?.record).toBe(recordPath(second));
+  });
+
+  it("keeps both twins in the window with own-record attribution", () => {
+    const a = rec(3, {
+      step: "implement",
+      outcome: outcome({
+        concerns: [{ kind: "risk", calibration: "owner", text: "twin-a" }],
+      }),
+    });
+    const b = rec(3, {
+      step: "review",
+      startedAt: new Date(500).toISOString(),
+      outcome: outcome({
+        concerns: [{ kind: "risk", calibration: "owner", text: "twin-b" }],
+      }),
+    });
+    const windowed = windowRecords([rec(1), a, b], { kind: "seq", seq: 3 });
+    expect(windowed).toEqual([a, b]);
+    const delivered = deliveredConcerns([a, b]);
+    expect(delivered).toHaveLength(2);
+    for (const { record, concern } of delivered) {
+      expect(concern.text).toBe(
+        record.step === "implement" ? "twin-a" : "twin-b",
+      );
+    }
+  });
+});
+
+describe("factory status under a duplicate seq", () => {
+  it("reports a planted duplicate in plain and json status, and stays silent when clean", async () => {
+    const repo = createTmpRepo();
+    try {
+      repo.writeFile(
+        ".factory/repo.yaml",
+        "baseBranch: main\nartifactRoot: .factory/artifacts\n",
+      );
+      const target = resolveLaunchTarget(repo.dir);
+      const configs = loadConfigs(target, {});
+      const paths = resolveGoalPaths(configs, target, "demo");
+      fs.mkdirSync(paths.goalDir, { recursive: true });
+
+      const clean = await statusGoal(repo.dir, "demo");
+      expect(clean.recordWarnings).toEqual([]);
+      const cleanJson = await statusGoal(repo.dir, "demo", {
+        json: true,
+        priceSource: testPriceSource(repo.dir),
+      });
+      expect(
+        (JSON.parse(cleanJson.statusJson!) as { duplicateSeqs?: unknown })
+          .duplicateSeqs,
+      ).toBeUndefined();
+
+      fs.mkdirSync(paths.recordsDir, { recursive: true });
+      const first = rec(7);
+      const second = rec(7, { slug: "b", step: "review" });
+      sealedTwin(paths.recordsDir, "00007-i1-a-implement-r1", first);
+      sealedTwin(paths.recordsDir, "00007-i1-b-review-r1", second);
+
+      const plain = await statusGoal(repo.dir, "demo");
+      expect(plain.recordWarnings).toHaveLength(1);
+      expect(plain.recordWarnings[0]).toContain("duplicate record seq 7");
+      expect(plain.recordWarnings[0]).toContain(recordPath(first));
+      expect(plain.recordWarnings[0]).toContain(recordPath(second));
+
+      const json = await statusGoal(repo.dir, "demo", {
+        json: true,
+        priceSource: testPriceSource(repo.dir),
+      });
+      const parsed = JSON.parse(json.statusJson!) as {
+        duplicateSeqs: { seq: number; records: string[] }[];
+        work: { turns: number };
+      };
+      expect(parsed.duplicateSeqs).toEqual([
+        {
+          seq: 7,
+          records: [recordPath(first), recordPath(second)].sort(),
+        },
+      ]);
+      // The snapshot still folds one contribution per seq.
+      expect(parsed.work.turns).toBe(1);
+    } finally {
+      repo.cleanup();
+    }
+  });
+});

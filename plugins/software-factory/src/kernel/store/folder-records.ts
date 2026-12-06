@@ -13,12 +13,15 @@ import type {
   RecordStart,
   RecordStore,
   StepRecord,
-  TaskStatus,
   TurnRecord,
 } from "../types.js";
 import { migrateStallRoutes } from "../types/outcome.js";
 import { FolderStoreCore } from "./folder-core.js";
-import { readRecordEnd, stripRecordIdentity } from "./record-identity.js";
+import {
+  readRecordEnd,
+  reportDuplicateSeqs,
+  stripRecordIdentity,
+} from "./record-identity.js";
 
 const RECORD_DIR = /^(\d{5})-/;
 
@@ -247,18 +250,6 @@ export async function unsealRecord(
 }
 
 /**
- * A broken file for a merged, finished or cancelled slug is history: it
- * must stay in `tasks/` so the record keeps the only file it names.
- * Terminal facts come from `derive-task`, the single source.
- */
-
-function isTerminalHistory(
-  status: TaskStatus | null,
-): status is "merged" | "finished" | "cancelled" {
-  return status === "merged" || status === "finished" || status === "cancelled";
-}
-
-/**
  * A record file that is absent or torn reads as `undefined`: a torn write must
  * degrade to an orphan, never kill the launch. Any other error propagates.
  */
@@ -474,12 +465,14 @@ export class FolderRecordStore extends FolderStoreCore {
     const root = await this.readRecordRoot();
     if (!root) return [];
     const records: StepRecord[] = [];
+    const dirs = new Map<StepRecord, string>();
     for (const entry of root.entries) {
       if (!entry.isDirectory()) continue;
       const dir = path.join(root.dir, entry.name);
       const cached = sealedRecords.get(recordCacheKey(dir));
       if (cached) {
         records.push(cached);
+        dirs.set(cached, entry.name);
         continue;
       }
       const loaded = await readRecordDir(dir, entry.name);
@@ -488,8 +481,14 @@ export class FolderRecordStore extends FolderStoreCore {
         sealedRecords.set(recordCacheKey(dir), loaded.record);
       }
       records.push(loaded.record);
+      dirs.set(loaded.record, entry.name);
     }
-    return records.sort((a, b) => a.seq - b.seq);
+    const sorted = records.sort((a, b) => a.seq - b.seq);
+    reportDuplicateSeqs(
+      sorted,
+      (twin) => dirs.get(twin) ?? recordDirName(twin.seq, twin),
+    );
+    return sorted;
   }
 
   /**
