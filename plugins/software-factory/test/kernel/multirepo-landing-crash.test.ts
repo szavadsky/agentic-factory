@@ -5,7 +5,7 @@ import { git } from "../../src/core/git/exec.js";
 import { readYaml } from "../../src/core/records/io.js";
 import { squashTaskBranches } from "../../src/kernel/integrate/landing.js";
 import { refMove } from "../../src/kernel/integrate/merge.js";
-import { mergeTask } from "../../src/kernel/integrate/merge-checks.js";
+import { mergeTask } from "../../src/kernel/integrate/merge-task.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import type { RefMovePlan } from "../../src/kernel/types.js";
 import { taskBranchName } from "../../src/kernel/worktree.js";

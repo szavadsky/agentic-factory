@@ -5,7 +5,7 @@ import yaml from "yaml";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
-import { mergeTask } from "../../src/kernel/integrate/merge-checks.js";
+import { mergeTask } from "../../src/kernel/integrate/merge-task.js";
 import { baseConflictsOnOtherEpicWork } from "../../src/kernel/steward/cross-epic.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
 import { noBound } from "../helpers/consult-bound.js";

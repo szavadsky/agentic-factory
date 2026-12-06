@@ -1,0 +1,137 @@
+/** The integration head's gate verdict. */
+
+import { ensureWorktreeSetup } from "../../core/checks/setup.js";
+import { preexistingRed, recordedBaseGates } from "../baseline.js";
+import { makeCause } from "../cause.js";
+import {
+  preexistingWithLedger,
+  recordGoalGateRun,
+} from "../gate-identity-ledger.js";
+import { judgedTree } from "../gate-tree.js";
+import {
+  newGateFailures,
+  newRedChecks,
+  reapGateProcesses,
+  runGates,
+} from "../gates.js";
+import { isTimeoutGate, markInfraGates } from "../infra-gates.js";
+import { fastTierOnly } from "../slow-fast.js";
+import { adjudicateInfraChecks, rerunGateSubset } from "../infra-verdict.js";
+import { integrationExclusive } from "../integration-lock.js";
+import { finishChecks, finishWithInfraError, scriptMeta } from "../record.js";
+import type { KernelRuntime, StepRecord } from "../types.js";
+import {
+  headTreeTuple,
+  integrationHead,
+  resetMergeScratch,
+} from "../worktree.js";
+import type { GoalHeadJudgement } from "./types.js";
+
+/** Record step of the gate run on the integration head itself. */
+const GOAL_HEAD_STEP = "goal-head";
+
+/**
+ * The integration head's gate verdict — the one place head redness is
+ * established. A task's merge-check judges a merged result that never landed,
+ * so it cannot speak for the head; gating the head can. The head's tree is the
+ * key: a tree an earlier run already judged (the merge that just landed gated
+ * the tree the head now has) reuses that run, so a wave end pays for the gates
+ * once per head tree. The gates run in a detached scratch at the head, never
+ * in the goal checkout, which the boundary also uses.
+ */
+async function runGoalHeadScratchChecks(
+  runtime: KernelRuntime,
+  iteration: number,
+  head: string,
+  tree: string,
+  preexisting: ReadonlySet<string>,
+): Promise<GoalHeadJudgement | undefined> {
+  const scratch = await resetMergeScratch(runtime, head);
+  try {
+    const setup = await ensureWorktreeSetup({
+      commands: runtime.configs.repo.setup,
+      cwd: scratch,
+    });
+    if (setup && !setup.ok) {
+      await runtime.store.appendRecord(scriptMeta(iteration, GOAL_HEAD_STEP), {
+        ok: false,
+        cause: makeCause("setup", setup.error ?? "unknown"),
+        tree,
+      });
+      return undefined;
+    }
+    const turn = await runtime.store.startRecord(
+      scriptMeta(iteration, GOAL_HEAD_STEP),
+    );
+    try {
+      let checks = await runGates(runtime, scratch, fastTierOnly(runtime));
+      markInfraGates(checks);
+      const timedOut = newGateFailures(checks, preexisting).filter(
+        isTimeoutGate,
+      );
+      if (timedOut.length > 0) {
+        const targets = new Set(timedOut.map((check) => check.name));
+        checks = await rerunGateSubset(
+          runtime,
+          scratch,
+          tree,
+          checks,
+          targets,
+          {
+            replaceInfraFor: targets,
+          },
+        );
+      }
+      const judgedChecks = await adjudicateInfraChecks(
+        runtime,
+        iteration,
+        "goal-head",
+        scratch,
+        checks,
+        preexisting,
+        { lock: false },
+      );
+      checks = judgedChecks.checks;
+      const record = await finishChecks(turn, checks, { preexisting, tree });
+      if (!judgedChecks.infra && !judgedChecks.cancelled) {
+        await recordGoalGateRun(runtime.store, checks, {
+          source: "goal-head",
+          seq: record.seq,
+        });
+      }
+      return { record, red: newRedChecks(checks, preexisting) };
+    } catch (err) {
+      await finishWithInfraError(turn, err);
+      throw err;
+    }
+  } finally {
+    // Kept for the next merge's setup; its tracked state is reset per run.
+    await reapGateProcesses(scratch);
+  }
+}
+
+export async function judgeGoalHead(
+  runtime: KernelRuntime,
+  iteration: number,
+  records: readonly StepRecord[],
+): Promise<GoalHeadJudgement | undefined> {
+  const head = await integrationHead(runtime);
+  const tree = await headTreeTuple(runtime, head);
+  const base = recordedBaseGates(records);
+  const preexisting = await preexistingWithLedger(
+    runtime.store,
+    records,
+    preexistingRed(base),
+    { base, flows: runtime.configs.process.flows },
+  );
+  const judged = judgedTree(records, tree, preexisting);
+  if (judged)
+    return {
+      record: judged.record,
+      red: newRedChecks(judged.checks, preexisting),
+    };
+
+  return integrationExclusive(runtime, () =>
+    runGoalHeadScratchChecks(runtime, iteration, head, tree, preexisting),
+  );
+}

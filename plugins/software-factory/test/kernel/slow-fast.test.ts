@@ -5,7 +5,7 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { checkBase } from "../../src/kernel/baseline.js";
 import { promptVars } from "../../src/kernel/flow-context-vars.js";
 import { runGates } from "../../src/kernel/gates.js";
-import { mergeTask } from "../../src/kernel/integrate/merge-checks.js";
+import { mergeTask } from "../../src/kernel/integrate/merge-task.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import { builtinPrompts } from "../../src/kernel/prompts.js";
 import {
