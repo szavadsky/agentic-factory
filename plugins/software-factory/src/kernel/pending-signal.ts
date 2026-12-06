@@ -15,6 +15,9 @@ export function decideStep(flow: FlowDefinition): FlowStep {
   return {
     id: DECIDE_STEP,
     prompt: "decider",
+    // The decide turn borrows the reviewer's role so the same choke point
+    // (`stepTurn`) resolves it; the reviewer's default alias is the fallback.
+    ...(review?.role !== undefined ? { role: review.role } : {}),
     alias: review?.alias ?? "reviewer",
     review: true,
     deliverable: "verdict",

@@ -27,6 +27,7 @@ import {
 } from "./infra-gates.js";
 import { appendGateFlake } from "./record.js";
 import { generalOutcomeSchema } from "./outcome-schemas.js";
+import { resolveRoleAlias } from "./role-alias.js";
 import {
   gateCommandsText,
   gateTiersText,
@@ -52,7 +53,8 @@ function infraTurnTarget(runtime: KernelRuntime): TurnTarget {
     (entry) => entry.id === "infra",
   );
   const prompt = step?.prompt ?? "infra";
-  const alias = step?.alias ?? "pm";
+  const alias =
+    resolveRoleAlias(step ?? {}, runtime.configs.run.aliases) ?? "pm";
   return {
     ...resolveTurn(runtime, prompt, alias, undefined),
     deliverable: step?.deliverable ?? "gate commands and incident verdict",

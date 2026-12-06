@@ -327,6 +327,7 @@ function threeConfigLayersPart9() {
     // A boundary override retargets one step; the package default fills the rest.
     expect(configs.process.boundary.pm).toEqual({
       prompt: "pm",
+      role: "pm",
       alias: "pm",
       deliverable: "task files",
     });

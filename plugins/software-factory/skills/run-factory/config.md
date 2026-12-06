@@ -226,7 +226,13 @@ there is no CLI to edit gates.
 
 The package file is the default; the repo file is an optional override. The
 override merges key by key, so it may retarget one flow, boundary step or
-architecture field without restating the rest.
+architecture field without restating the rest. Every step that runs an agent
+turn may name a `role`: the per-agent alias an operator rebinds in run.yaml
+(`aliases.<role>`); when run.yaml does not define the role, the step runs on
+its declared default `alias`. A role with no default and no run.yaml entry
+fails pre-flight. Script steps (`checks`), built-in flow steps, and prompt-only
+specs (`planReview`, `planReturn`, `subarchitect`) take no `role`: nothing
+resolves one there.
 
 ```yaml
 flows:
@@ -234,7 +240,7 @@ flows:
     steps:
       - { id: implement, prompt: implementer, alias: implementer, alternates: [implementer-b] }
       - { id: qa, prompt: qa, alias: qa, qa: true, changeRequests: 2, deliverable: verdict }
-      - { id: review, prompt: reviewer, alias: reviewer, review: true, changeRequests: 2, deliverable: verdict }
+      - { id: review, prompt: reviewer, role: codereviewer, alias: reviewer, review: true, changeRequests: 2, deliverable: verdict }
       - { id: resolve, prompt: steward, alias: steward }   # merge-conflict turn only
     decide: { changeRequests: 2 }                        # rework budget for the flow's final decision
 taskTypeGroups:                  # render order; each line tells a planner when to issue the group's types

@@ -6,6 +6,7 @@ import type { Harness, ModelRef, SessionRef } from "../harness/types.js";
 import { reloadConfigsIfChanged } from "./config-reload.js";
 import type { ResolvedTier, TurnTarget } from "./flow-types.js";
 import { poolExhausted } from "./quota-pools.js";
+import { resolveRoleAlias } from "./role-alias.js";
 import type {
   AdmittedTier,
   BoundaryStep,
@@ -420,7 +421,13 @@ export function boundaryTarget(
   const spec: TurnSpec | undefined = runtime.configs.process.boundary[step];
   if (!spec) throw new Error(`process config has no boundary step "${step}"`);
   return {
-    ...resolveTurn(runtime, spec.prompt, spec.alias, aliasOverride, session),
+    ...resolveTurn(
+      runtime,
+      spec.prompt,
+      resolveRoleAlias(spec, runtime.configs.run.aliases) ?? spec.alias,
+      aliasOverride,
+      session,
+    ),
     ...repairFields(spec),
   };
 }
@@ -444,7 +451,10 @@ export function subarchitectTarget(
     ...resolveTurn(
       runtime,
       spec.prompt,
-      runtime.configs.process.boundary.architect.alias,
+      resolveRoleAlias(
+        runtime.configs.process.boundary.architect,
+        runtime.configs.run.aliases,
+      ) ?? runtime.configs.process.boundary.architect.alias,
       undefined,
       session,
     ),

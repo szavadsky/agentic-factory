@@ -1,7 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import {
+  FakeHarness,
+  fakeTurnIdentity,
+  fakeTurnResult,
+} from "../../src/harness/fake/index.js";
 import {
   DEFAULT_INGESTION_STEPS,
   ingestionSchema,
@@ -35,6 +39,7 @@ function extraYaml(): Record<string, unknown> {
       {
         id: "requirements",
         prompt: "front",
+        role: "reviewer",
         alias: "pm",
         deliverable: "requirements note",
       },
@@ -198,7 +203,11 @@ function registersConfiguredStep(): void {
       expect(await agentSteps(runtime)).toEqual(["front", "requirements"]);
       const requirements = await recordOf(runtime, "requirements");
       expect(requirements?.outcome?.summary).toBe("requirements gathered");
-      expect(requirements?.alias).toBe("pm");
+      expect(requirements?.alias).toBe("reviewer");
+      const call = harness.calls.find(
+        (candidate) => fakeTurnIdentity(candidate).step === "requirements",
+      );
+      expect(call?.model.id).toBe("fake-review");
     } finally {
       cleanupFlowRepo(repo);
     }

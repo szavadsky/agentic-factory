@@ -142,6 +142,43 @@ function configOnlyFlowTest(): void {
   }, 90_000);
 }
 
+function configOnlyStepRoleTest(): void {
+  it("runs a config-only architect step on its resolved role alias", async () => {
+    const scope = await runsConfiguredArchitectFlow({
+      flows: [
+        {
+          when: ["initial"],
+          steps: [
+            {
+              id: "assess",
+              prompt: "assess",
+              role: "reviewer",
+              alias: "architect",
+            },
+            { id: "architect" },
+            {
+              id: "secondreview",
+              prompt: "secondreview",
+              alias: "plan-reviewer",
+            },
+            { id: "planreview" },
+            { id: "pm" },
+          ],
+        },
+      ],
+    });
+    try {
+      expect(scope.boundary.decision).toBe("continue");
+      const assess = scope.harness.calls.find(
+        (call) => fakeTurnIdentity(call).step === "assess",
+      );
+      expect(assess?.model.id).toBe("fake-review");
+    } finally {
+      cleanupFlowRepo(scope.repo);
+    }
+  }, 90_000);
+}
+
 function launchReasonFlowTest(): void {
   it("selects the flow its launch reason names", async () => {
     const scope = await runsConfiguredArchitectFlow({
@@ -243,6 +280,8 @@ function architectTriggerStampTest(): void {
 
 describe("configured architect flow", () => {
   configOnlyFlowTest();
+
+  configOnlyStepRoleTest();
 
   launchReasonFlowTest();
 

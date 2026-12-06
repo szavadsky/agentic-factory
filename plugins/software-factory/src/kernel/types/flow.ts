@@ -6,11 +6,20 @@ export type BuiltinIngestionId = (typeof BUILTIN_INGESTION_IDS)[number];
 
 export type IngestionWhenClass = "trivial" | "task" | "bigger";
 
+/** The alias fields any step-shaped config names. */
+export interface RoleAliasRef {
+  /** Per-agent role alias; run.yaml's `aliases.<role>` rebinds the step. */
+  role?: string;
+  /** Declared default alias, used when run.yaml does not define `role`. */
+  alias?: string;
+}
+
 /** One ingestion step from process config. */
 export interface IngestionStepConfig {
   id: string;
   prompt?: string;
   alias?: string;
+  role?: string;
   deliverable?: string;
   /** Goal classes this step runs for; absent runs for every class. */
   when?: IngestionWhenClass[];
@@ -40,6 +49,7 @@ export interface RepairSpec {
 export interface TurnSpec extends PromptSpec {
   /** Run-config alias; pre-flight requires every named alias. */
   alias: string;
+  role?: string;
 }
 
 /**
@@ -117,6 +127,7 @@ export interface ArchitectureFlowStep extends RepairSpec {
   prompt?: string;
   /** Run-config alias; required for a non-built-in step. */
   alias?: string;
+  role?: string;
   /** The flow's pack preparer: its outcome lists the sections the script pastes whole. */
   preparesPack?: boolean;
   /**
@@ -178,6 +189,7 @@ export interface PmFlowStep extends RepairSpec {
   prompt?: string;
   /** Run-config alias; required for a non-built-in step. */
   alias?: string;
+  role?: string;
 }
 
 /** The PM stage's step list: the derive turn and any configured turns around it. */
@@ -212,6 +224,7 @@ export interface FlowStep extends RepairSpec {
   /** Non-script steps name their prompt and alias; script steps (`checks`) name neither. */
   prompt?: string;
   alias?: string;
+  role?: string;
   /** Semaphores this agent step's turns hold; absent holds none beyond its tier's. */
   semaphores?: string[];
   /**

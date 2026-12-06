@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { bootstrapRunProblems } from "../../scripts/bootstrap-run-lint.js";
-import { requiredAliases } from "../../src/kernel/preflight/checks.js";
+import { requiredAliases } from "../../src/kernel/preflight/required-aliases.js";
 import { loadConfigs } from "../../src/kernel/config.js";
 import { makeTmp } from "../helpers/tmp.js";
 

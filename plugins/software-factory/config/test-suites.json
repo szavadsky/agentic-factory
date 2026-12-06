@@ -235,6 +235,7 @@
         "test/kernel/register-task-epic-repair.test.ts",
         "test/kernel/register-tolerance.test.ts",
         "test/kernel/register.test.ts",
+        "test/kernel/role-alias.test.ts",
         "test/kernel/relaunch-prompt.test.ts",
         "test/kernel/repair-config.test.ts",
         "test/kernel/report-view.test.ts",

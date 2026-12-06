@@ -14,6 +14,7 @@ import { reloadConfigsIfChanged } from "./config-reload.js";
 import type { CodeScope } from "./context-pack/types.js";
 import { FrontClassError, readFrontClass } from "./flow-context.js";
 import { resolveTurn } from "./flow-context-targets.js";
+import { resolveRoleAlias } from "./role-alias.js";
 import type { TurnTarget } from "./flow-types.js";
 import {
   gateCommandsText,
@@ -219,7 +220,7 @@ async function runGenericIngestionStep(
     area: "iterations",
     rel: `${iteration}/context-pack.md`,
   });
-  const alias = fresh.alias ?? "pm";
+  const alias = resolveRoleAlias(fresh, runtime.configs.run.aliases) ?? "pm";
   const codeMapPath = codeMapFile(runtime);
   const target: TurnTarget = {
     ...resolveTurn(runtime, fresh.prompt!, alias, undefined),

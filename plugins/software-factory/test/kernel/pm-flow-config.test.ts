@@ -160,6 +160,50 @@ function runsConfiguredPmFlow(): void {
   }, 90_000);
 }
 
+function runsConfigOnlyStepOnRole(): void {
+  it("runs a config-only step on its resolved role alias", async () => {
+    const { repo, runtime, harness } = await pmFlowRuntime([
+      { id: "preassess", prompt: "preassess", role: "reviewer", alias: "pm" },
+      DERIVE,
+    ]);
+    try {
+      harness.script(
+        (req, ctx) => {
+          ctx.writeOutcome(outcome({ summary: "assessed the run" }));
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "preassess" }) },
+      );
+      harness.script(
+        (req, ctx) => {
+          fs.writeFileSync(
+            path.join(runtime.store.tasksDir, "alpha.md"),
+            simpleTask("alpha", "alpha.txt"),
+            "utf8",
+          );
+          ctx.writeOutcome(outcome({ summary: "derived alpha" }));
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "pm" }) },
+      );
+
+      const result = await runPmFlow(runtime, {
+        iteration: 1,
+        state: derive([], []),
+        cwd: runtime.paths.goalCheckout,
+      });
+
+      expect(result.status).toBe("done");
+      const preassess = harness.calls.find(
+        (call) => fakeTurnIdentity(call).step === "preassess",
+      );
+      expect(preassess?.model.id).toBe("fake-review");
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 90_000);
+}
+
 function runsPmDeriveAlone(): void {
   it("runs the derive turn alone when the config names no PM flow", async () => {
     const { repo, runtime, harness } = await pmFlowRuntime();
@@ -299,6 +343,8 @@ function refusesPmFlowShape(): void {
 
 describe("configured PM flow", () => {
   runsConfiguredPmFlow();
+
+  runsConfigOnlyStepOnRole();
 
   runsPmStepsInsideStage();
 

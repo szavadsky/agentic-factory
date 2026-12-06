@@ -3,7 +3,7 @@ import { FakeHarness } from "../../src/harness/fake/index.js";
 import { flowStepSchema } from "../../src/kernel/config/flow-schema.js";
 import { derive } from "../../src/kernel/derive.js";
 import { stepLaunchTotal, stepTarget } from "../../src/kernel/flow-context.js";
-import { requiredAliases } from "../../src/kernel/preflight/checks.js";
+import { requiredAliases } from "../../src/kernel/preflight/required-aliases.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import { rec, task } from "./helpers.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";

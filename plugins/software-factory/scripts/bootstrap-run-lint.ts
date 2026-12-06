@@ -8,7 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { loadConfigs } from "../src/kernel/config.js";
-import { requiredAliases } from "../src/kernel/preflight/checks.js";
+import { requiredAliases } from "../src/kernel/preflight/required-aliases.js";
 
 /** Every problem in the tree's bootstrap run library; none when it has none. */
 export function bootstrapRunProblems(treeRoot: string): string[] {
@@ -22,7 +22,7 @@ export function bootstrapRunProblems(treeRoot: string): string[] {
       const { run, process } = loadConfigs(treeRoot, {
         runConfigPath: path.join(dir, name),
       });
-      for (const [alias, ref] of requiredAliases(process)) {
+      for (const [alias, ref] of requiredAliases(process, run.aliases)) {
         if (!(alias in (run.aliases ?? {}))) {
           problems.push(
             `${label}: aliases.${alias}: required by ${ref} but missing`,

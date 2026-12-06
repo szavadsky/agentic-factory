@@ -23,6 +23,7 @@ import {
   isVerdictStep,
   launchesBefore,
 } from "./review.js";
+import { resolveRoleAlias } from "./role-alias.js";
 import type {
   FlowDefinition,
   FlowStep,
@@ -116,7 +117,8 @@ function stepTurn(
 ): TurnSpec {
   const flow = flowOf(runtime, task);
   const step = findStep(flow, stepId);
-  if (!step.prompt || !step.alias) {
+  const resolvedAlias = resolveRoleAlias(step, runtime.configs.run.aliases);
+  if (!step.prompt || !resolvedAlias) {
     throw new Error(
       `flow "${task.flow}": step "${stepId}" needs a prompt and an alias`,
     );
@@ -141,7 +143,7 @@ function stepTurn(
   }
   return {
     prompt: step.prompt,
-    alias: step.alias,
+    alias: resolvedAlias,
     repairPrompt: step.repairPrompt,
     unfinishedPrompt: step.unfinishedPrompt,
     deliverable: step.deliverable,
@@ -286,7 +288,10 @@ function trivialPriorSession(
   records: readonly StepRecord[],
 ): SessionRef | undefined {
   const flow = flowOf(runtime, task);
-  const frontAlias = runtime.configs.process.boundary.front.alias;
+  const frontAlias = resolveRoleAlias(
+    runtime.configs.process.boundary.front,
+    runtime.configs.run.aliases,
+  );
   const own = isFixTurn(flow, state, stepId)
     ? records
         .filter(
@@ -364,7 +369,7 @@ export function stepTarget(
   // names the fix turn's own alias) and the task tier override. A task tier
   // still escalates the producer, alias or not.
   const alias =
-    turn.alias === step.alias
+    turn.alias === resolveRoleAlias(step, runtime.configs.run.aliases)
       ? (escalated ?? alternate ?? turn.alias)
       : turn.alias;
   const tierOverride = isVerdictStep(step) ? undefined : task.tier;

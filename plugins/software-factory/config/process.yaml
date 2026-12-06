@@ -1,9 +1,9 @@
 # Package-default process config. A repo may override any key in .factory/process.yaml.
 #
-# Every step names the prompt it renders and the run-config alias it runs on.
-# The same prompt may run on another alias without declaring a new role: the
-# prompt is the role, the alias is the model choice. A development implement
-# turn retries on `implementer-b` instead of repeating the model that failed.
+# Every step names the prompt it renders, the per-agent role alias it runs
+# on, and the run-config alias it falls back to when run.yaml does not
+# define the role. A development implement turn retries on `implementer-b`
+# instead of repeating the model that failed.
 # Software project type: the architect prompt renders the software
 # responsibilities fragment on top of the domain-neutral base.
 projectType: software
@@ -12,6 +12,7 @@ flows:
     steps:
       - id: implement
         prompt: implementer
+        role: implementer
         alias: implementer
         schema: implement
         alternates: [implementer-b]
@@ -22,12 +23,14 @@ flows:
       # QA edits to tests and scripts are gated again before review.
       - id: qa
         prompt: qa
+        role: tester
         alias: qa
         qa: true
         changeRequests: 2
         deliverable: verdict
       - id: review
         prompt: reviewer
+        role: codereviewer
         alias: reviewer
         review: true
         changeRequests: 2
@@ -63,6 +66,7 @@ flows:
       # part of the normal agent sequence.
       - id: resolve
         prompt: steward
+        role: steward
         alias: steward
     # The decide turn's own bound: every decide call counts, so an approve
     # that re-queues a red merge stops at the last call.
@@ -71,12 +75,14 @@ flows:
     steps:
       - id: implement
         prompt: implementer
+        role: implementer
         alias: implementer
         schema: implement
         alternates: [implementer-b]
         unfinishedPrompt: unfinished-turn
       - id: resolve
         prompt: steward
+        role: steward
         alias: steward
   # A spike delivers a report, not a merge: it runs on the researcher alias and
   # retries on other task models instead of the one that failed.
@@ -84,12 +90,14 @@ flows:
     steps:
       - id: implement
         prompt: implementer
+        role: researcher
         alias: researcher
         schema: implement
         alternates: [implementer, reviewer]
         unfinishedPrompt: unfinished-turn
       - id: review
         prompt: reviewer
+        role: codereviewer
         alias: reviewer
         review: true
         changeRequests: 0
@@ -100,6 +108,7 @@ flows:
     steps:
       - id: implement
         prompt: implementer
+        role: researcher
         alias: researcher
         schema: implement
         alternates: [implementer, reviewer]
@@ -110,18 +119,21 @@ flows:
     steps:
       - id: implement
         prompt: implementer
+        role: researcher
         alias: researcher
         schema: implement
         alternates: [implementer, reviewer]
         unfinishedPrompt: unfinished-turn
       - id: review
         prompt: reviewer
+        role: codereviewer
         alias: reviewer
         review: true
         changeRequests: 2
         deliverable: verdict
       - id: resolve
         prompt: steward
+        role: steward
         alias: steward
   # A PoC keeps the spike's two-agent acceptance but has no committed report
   # and no merge: its product may live outside git.
@@ -129,12 +141,14 @@ flows:
     steps:
       - id: implement
         prompt: implementer
+        role: implementer
         alias: implementer
         schema: implement
         alternates: [implementer-b]
         unfinishedPrompt: unfinished-turn
       - id: review
         prompt: reviewer
+        role: codereviewer
         alias: reviewer
         review: true
         changeRequests: 2
@@ -145,30 +159,35 @@ flows:
     steps:
       - id: implement
         prompt: implementer
+        role: implementer
         alias: implementer
         schema: implement
         alternates: [implementer-b]
         unfinishedPrompt: unfinished-turn
       - id: browser
         prompt: browser-qa
+        role: tester
         alias: qa
         qa: true
         changeRequests: 2
         deliverable: verdict
       - id: qa
         prompt: qa
+        role: tester
         alias: qa
         qa: true
         changeRequests: 2
         deliverable: verdict
       - id: review
         prompt: reviewer
+        role: codereviewer
         alias: reviewer
         review: true
         changeRequests: 2
         deliverable: verdict
       - id: resolve
         prompt: steward
+        role: steward
         alias: steward
     decide: { changeRequests: 2 }
 
@@ -178,18 +197,21 @@ flows:
     steps:
       - id: implement
         prompt: implementer
+        role: implementer
         alias: implementer
         schema: implement
         alternates: [implementer-b]
         unfinishedPrompt: unfinished-turn
       - id: review
         prompt: reviewer
+        role: codereviewer
         alias: reviewer
         review: true
         changeRequests: 2
         deliverable: verdict
       - id: resolve
         prompt: steward
+        role: steward
         alias: steward
 # The goal-start ingestion sequence: `branch` first, then the `front`
 # classifier, then extra prompt steps (e.g. a requirements agent) in list
@@ -205,30 +227,32 @@ ingestion:
   # discovers them from the checkout.
   - id: infra
     prompt: infra
+    role: pm
     alias: pm
     deliverable: gate commands and status
   - id: scout
     prompt: scout
+    role: pm
     alias: pm
     deliverable: code map
     when: [bigger]
 # The kernel turns outside any task flow. Each names its prompt and the alias
-# pre-flight requires; `front` runs on the PM alias, as before. A turn may also
+# pre-flight requires when run.yaml defines no role; `front` runs on the PM alias, as before. A turn may also
 # name the repair ask its missing outcome renders and the product that ask
 # calls for; the process `repairPrompt` default and the turn's expectation
 # cover steps that name neither.
 boundary:
-  architect: { prompt: architect, alias: architect, repairPrompt: architect-repair, deliverable: "plan edit or stop decision" }
-  digest: { prompt: digest, alias: digest }
-  front: { prompt: front, alias: pm, deliverable: "class, task, and pack" }
-  intent: { prompt: intent, alias: intent, deliverable: "intent edit" }
-  packprep: { prompt: pack-preparer, alias: pack-preparer, deliverable: "pack section list" }
-  plancheck: { prompt: plan-checker, alias: plan-checker, deliverable: "plan verdict" }
-  pm: { prompt: pm, alias: pm, deliverable: "task files" }
-  steward: { prompt: steward, alias: steward, deliverable: merge resolution }
+  architect: { prompt: architect, role: architect, alias: architect, repairPrompt: architect-repair, deliverable: "plan edit or stop decision" }
+  digest: { prompt: digest, role: digest, alias: digest }
+  front: { prompt: front, role: front, alias: pm, deliverable: "class, task, and pack" }
+  intent: { prompt: intent, role: intent, alias: intent, deliverable: "intent edit" }
+  packprep: { prompt: pack-preparer, role: pack-preparer, alias: pack-preparer, deliverable: "pack section list" }
+  plancheck: { prompt: plan-checker, role: plan-checker, alias: plan-checker, deliverable: "plan verdict" }
+  pm: { prompt: pm, role: pm, alias: pm, deliverable: "task files" }
+  steward: { prompt: steward, role: steward, alias: steward, deliverable: merge resolution }
   # Runs beside the iteration loop when the launch's slow/fast mode is not `off` and slow work
   # (a slow-tier gate or a `slow.prompt`) is configured.
-  tester: { prompt: tester, alias: pm, deliverable: slow-tier concerns }
+  tester: { prompt: tester, role: tester, alias: pm, deliverable: slow-tier concerns }
 # Plan review is the architecture flow: one fresh read-only review turn per
 # reviewer alias, then, when technical concerns exist and the policy allows it,
 # one architect turn on them. Both complete before the PM derives tasks.
@@ -258,6 +282,7 @@ architecture:
         - id: architect
         - id: codereview
           prompt: codereview
+          role: codereviewer
           alias: architect
           session: architect
           deliverable: "code review findings"

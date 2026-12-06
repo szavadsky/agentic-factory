@@ -24,7 +24,8 @@ export const architectureFlowStepSchema = baseStepSchema
       BUILTIN_ARCHITECTURE_FLOW_STEPS.includes(
         step.id as (typeof BUILTIN_ARCHITECTURE_FLOW_STEPS)[number],
       ) ||
-      (step.prompt !== undefined && step.alias !== undefined),
+      (step.prompt !== undefined &&
+        (step.alias !== undefined || step.role !== undefined)),
     {
       message: "a non-built-in architect flow step needs a prompt and an alias",
       path: ["prompt"],
@@ -37,6 +38,7 @@ export const architectureFlowStepSchema = baseStepSchema
       ) ||
       (step.prompt === undefined &&
         step.alias === undefined &&
+        step.role === undefined &&
         step.repairPrompt === undefined &&
         step.unfinishedPrompt === undefined &&
         step.deliverable === undefined &&
@@ -44,7 +46,7 @@ export const architectureFlowStepSchema = baseStepSchema
         step.session === undefined),
     {
       message:
-        "a built-in architect flow step cannot name a prompt, alias, repair prompt, unfinished prompt, deliverable, pack preparation or session",
+        "a built-in architect flow step cannot name a prompt, alias, role, repair prompt, unfinished prompt, deliverable, pack preparation or session",
       path: ["id"],
     },
   );

@@ -10,13 +10,10 @@ import { formatFindings } from "../findings.js";
 import type { Finding } from "../findings.js";
 import { fallbackChangesPrimary } from "../flow-context-targets.js";
 import { FRONT_TRIVIAL_FLOW } from "../front-type.js";
-import { BOUNDARY_STEPS, BUILTIN_INGESTION_IDS } from "../types.js";
 import type {
   AliasConfig,
-  BuiltinIngestionId,
   ConfigBundle,
   FallbackModelConfig,
-  FlowDefinition,
   ProcessConfig,
 } from "../types.js";
 
@@ -155,89 +152,6 @@ export function fallbackAliasFindings(
     unique.set(`${finding.key}\u0000${finding.message}`, finding);
   }
   return [...unique.values()];
-}
-
-/**
- * Exactly the aliases process config names, each with the step that names it:
- * every boundary step, every architecture reviewer, every architecture and PM
- * flow step, every flow step, every step alternate and every different-model
- * follow-up. Nothing is derived from a role name, so a renamed alias is the
- * only requirement.
- */
-/** Every alias one flow names, with its step context. */
-function noteFlowAliases(
-  note: (alias: string, ref: string) => void,
-  name: string,
-  flow: FlowDefinition,
-): void {
-  for (const step of flow.steps) {
-    if (step.alias) note(step.alias, `flow "${name}" step "${step.id}"`);
-    for (const alternate of step.alternates ?? []) {
-      note(alternate, `flow "${name}" step "${step.id}" alternates`);
-    }
-    if (step.escalation)
-      note(
-        step.escalation.alias,
-        `flow "${name}" step "${step.id}" escalation`,
-      );
-    if (step.followUp?.mode === "different-model" && step.followUp.alias) {
-      note(step.followUp.alias, `flow "${name}" step "${step.id}" follow-up`);
-    }
-  }
-}
-
-/** Every alias the architecture flow names, with its step context. */
-function noteArchitectureAliases(
-  note: (alias: string, ref: string) => void,
-  process: ProcessConfig,
-): void {
-  for (const alias of process.architecture.reviewers) {
-    note(alias, "architecture reviewer");
-  }
-  for (const flow of process.architecture.flows ?? []) {
-    for (const step of flow.steps) {
-      if (step.alias) note(step.alias, `architecture flow step "${step.id}"`);
-    }
-  }
-}
-
-/** Every alias a config-only PM flow step names. */
-function notePmAliases(
-  note: (alias: string, ref: string) => void,
-  process: ProcessConfig,
-): void {
-  for (const step of process.pm?.steps ?? []) {
-    if (step.alias) note(step.alias, `pm flow step "${step.id}"`);
-  }
-}
-
-/** Every alias a non-built-in ingestion step names. */
-function noteIngestionAliases(
-  note: (alias: string, ref: string) => void,
-  process: ProcessConfig,
-): void {
-  for (const step of process.ingestion ?? []) {
-    if (!BUILTIN_INGESTION_IDS.includes(step.id as BuiltinIngestionId)) {
-      note(step.alias ?? "pm", `ingestion step "${step.id}"`);
-    }
-  }
-}
-
-export function requiredAliases(process: ProcessConfig): Map<string, string> {
-  const refs = new Map<string, string>();
-  const note = (alias: string, ref: string): void => {
-    if (!refs.has(alias)) refs.set(alias, ref);
-  };
-  for (const step of BOUNDARY_STEPS) {
-    note(process.boundary[step].alias, `boundary step "${step}"`);
-  }
-  noteArchitectureAliases(note, process);
-  notePmAliases(note, process);
-  for (const [name, flow] of Object.entries(process.flows)) {
-    noteFlowAliases(note, name, flow);
-  }
-  noteIngestionAliases(note, process);
-  return refs;
 }
 
 /**

@@ -110,6 +110,7 @@ export type {
   Limits,
   PmFlowStep,
   RepairSpec,
+  RoleAliasRef,
   Timeouts,
   TurnSpec,
 } from "./types/flow.js";

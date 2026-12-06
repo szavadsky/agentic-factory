@@ -14,6 +14,7 @@ import {
 } from "./context-pack.js";
 import { architectureTarget } from "./flow-context.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
+import { resolveRoleAlias } from "./role-alias.js";
 import {
   kernelStepOutcomeSchema,
   planReturnOutcomeSchema,
@@ -375,10 +376,12 @@ export async function runArchitectReturn(
     records,
     planOwnerSelector(opts.flow, architect),
   );
+  const architectStep = runtime.configs.process.boundary.architect;
   const target = architectureTarget(
     runtime,
     "planReturn",
-    runtime.configs.process.boundary.architect.alias,
+    resolveRoleAlias(architectStep, runtime.configs.run.aliases) ??
+      architectStep.alias,
     priorSession,
   );
   const numbered = numberedPlanFindings(opts.findings);

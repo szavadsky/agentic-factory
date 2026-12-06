@@ -33,6 +33,7 @@ export const ingestionStepSchema = baseStepSchema
       if (
         step.prompt !== undefined ||
         step.alias !== undefined ||
+        step.role !== undefined ||
         step.deliverable !== undefined ||
         step.when !== undefined
       ) {
@@ -88,6 +89,7 @@ export const turnSchema = z
   .object({
     prompt: z.string().min(1),
     alias: z.string().min(1),
+    role: z.string().min(1).optional(),
     /** Prompt template for the missing-outcome repair ask; defaults to `delivery-repair`. */
     repairPrompt: z.string().min(1).optional(),
     /** Prompt template for the no-outcome-at-all ask; absent keeps the repair ask. */
@@ -142,20 +144,38 @@ export const flowStepSchema = baseStepSchema
   .refine(
     (step) =>
       step.id === "checks" ||
-      (step.prompt !== undefined && step.alias !== undefined),
+      (step.prompt !== undefined &&
+        (step.alias !== undefined || step.role !== undefined)),
     {
       message: "a step other than checks needs a prompt and an alias",
       path: ["prompt"],
     },
   )
-  .refine((step) => step.alternates === undefined || step.alias !== undefined, {
-    message: "alternates need a step alias to alternate with",
-    path: ["alternates"],
+  .refine((step) => step.id !== "checks" || step.role === undefined, {
+    message:
+      "a checks step cannot name a role: it runs gates, not an agent turn",
+    path: ["role"],
   })
-  .refine((step) => step.escalation === undefined || step.alias !== undefined, {
-    message: "escalation needs a step alias to escalate from",
-    path: ["escalation"],
-  })
+  .refine(
+    (step) =>
+      step.alternates === undefined ||
+      step.alias !== undefined ||
+      step.role !== undefined,
+    {
+      message: "alternates need a step alias to alternate with",
+      path: ["alternates"],
+    },
+  )
+  .refine(
+    (step) =>
+      step.escalation === undefined ||
+      step.alias !== undefined ||
+      step.role !== undefined,
+    {
+      message: "escalation needs a step alias to escalate from",
+      path: ["escalation"],
+    },
+  )
   .refine((step) => !(step.review && step.qa), {
     message: "a step is either a review or a QA acceptance step, not both",
     path: ["qa"],
@@ -363,7 +383,7 @@ export const boundaryOverrideSchema = z
  * An architecture prompt: the reviewers supply the aliases, the architect
  * boundary step supplies the return's alias.
  */
-const promptSpecSchema = turnSchema.omit({ alias: true });
+const promptSpecSchema = turnSchema.omit({ alias: true, role: true });
 
 /** The plan review flow: its prompt, reviewers, and the architect's return. */
 export const architectureSchema = z

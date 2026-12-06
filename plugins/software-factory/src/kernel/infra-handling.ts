@@ -18,6 +18,7 @@ import { loadConfigs, repoTarget, toLimits } from "./config.js";
 import { reloadConfigsIfChanged } from "./config-reload.js";
 import { parseRecord } from "./findings.js";
 import { latchFailedTier, resolveTurn } from "./flow-context.js";
+import { resolveRoleAlias } from "./role-alias.js";
 import type { TurnTarget } from "./flow-types.js";
 import { isInfraCheck, newGateFailures, runGates } from "./gates.js";
 import {
@@ -197,10 +198,14 @@ async function fixTarget(
   reloadConfigsIfChanged(runtime);
   const step = runtime.configs.process.flows[task.flow]?.steps.find(
     (candidate) =>
-      candidate.prompt !== undefined && candidate.alias !== undefined,
+      candidate.prompt !== undefined &&
+      resolveRoleAlias(candidate, runtime.configs.run.aliases) !== undefined,
   );
-  if (!step?.prompt || !step.alias) return undefined;
-  return resolveTurn(runtime, step.prompt, step.alias, task.tier);
+  const alias = step
+    ? resolveRoleAlias(step, runtime.configs.run.aliases)
+    : undefined;
+  if (!step?.prompt || !alias) return undefined;
+  return resolveTurn(runtime, step.prompt, alias, task.tier);
 }
 
 /**
