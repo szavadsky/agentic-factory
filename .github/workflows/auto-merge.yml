@@ -1,0 +1,109 @@
+name: Auto-merge
+
+# Enables auto-merge (squash) on pull requests targeting main when the PR is
+#   - a Dependabot update,
+#   - raised by an owner/admin, or
+#   - approved by an owner/admin.
+# GitHub merges only after every required status check on main passes (see the
+# main ruleset), so this workflow never merges red code. It runs from the base
+# branch (pull_request_target / workflow_run) and never checks out PR code, so
+# fork PRs cannot alter its logic. Approval-driven eligibility is re-evaluated
+# whenever the Review gate completes, which it does on every review.
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, ready_for_review]
+  workflow_run:
+    workflows: ['Review gate']
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  auto-merge:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Enable auto-merge on eligible PRs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          GATE_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+        run: |
+          set -euo pipefail
+
+          prs=""
+          if [ "$EVENT" = "pull_request_target" ]; then
+            prs="$PR_NUMBER"
+          elif [ "$EVENT" = "workflow_run" ]; then
+            if [ "$GATE_CONCLUSION" != "success" ]; then
+              echo "Review gate concluded '$GATE_CONCLUSION': nothing newly eligible."
+              exit 0
+            fi
+            prs=$(gh api "repos/$REPO/commits/$HEAD_SHA/pulls" --jq '.[].number')
+          else
+            echo "Unexpected event '$EVENT'" >&2
+            exit 1
+          fi
+
+          if [ -z "$prs" ]; then
+            echo "No pull requests to evaluate."
+            exit 0
+          fi
+
+          for pr in $prs; do
+            IFS=$'\t' read -r state base author auto url <<< \
+              "$(gh api "repos/$REPO/pulls/$pr" --jq \
+                '[.state, .base.ref, .user.login, (.autoMergeRequest != null), .html_url] | @tsv')"
+            if [ "$state" != "open" ]; then
+              echo "PR #$pr is $state: skip."
+              continue
+            fi
+            if [ "$base" != "main" ]; then
+              echo "PR #$pr targets '$base': only main is gated for auto-merge, skip."
+              continue
+            fi
+            if [ "$auto" = "true" ]; then
+              echo "PR #$pr already has auto-merge enabled."
+              continue
+            fi
+
+            eligible=""
+            if [ "$author" = "dependabot[bot]" ]; then
+              eligible="dependabot update"
+            else
+              author_perm=$(gh api "repos/$REPO/collaborators/$author/permission" \
+                --jq .permission 2>/dev/null || echo none)
+              if [ "$author_perm" = "admin" ]; then
+                eligible="raised by admin $author"
+              else
+                while IFS= read -r reviewer; do
+                  case "$reviewer" in
+                    "" | *"[bot]") continue ;;
+                  esac
+                  reviewer_perm=$(gh api "repos/$REPO/collaborators/$reviewer/permission" \
+                    --jq .permission 2>/dev/null || echo none)
+                  if [ "$reviewer_perm" = "admin" ]; then
+                    eligible="approved by admin $reviewer"
+                    break
+                  fi
+                done <<< "$(gh api --paginate "repos/$REPO/pulls/$pr/reviews" \
+                  --jq '.[] | select(.state == "APPROVED") | .user.login' | sort -u)"
+              fi
+            fi
+
+            if [ -z "$eligible" ]; then
+              echo "PR #$pr is not eligible (author $author, no admin approval)."
+              continue
+            fi
+            if gh pr merge --auto --squash "$url"; then
+              echo "PR #$pr: auto-merge enabled ($eligible)."
+            else
+              echo "::warning::PR #$pr: could not enable auto-merge ($eligible); retries on next push or gate run."
+            fi
+          done

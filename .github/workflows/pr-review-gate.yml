@@ -1,9 +1,10 @@
 name: Review gate
 
-# One human approval from someone with write access, for every pull request
-# except Dependabot's own updates. The ruleset on main names this check among
-# the required ones, so a PR without a reviewer stays unmergeable for anyone
-# who cannot bypass the ruleset.
+# Passes for Dependabot's own updates and for pull requests raised by admins
+# (accountable owners; they can bypass the ruleset anyway). Every other pull
+# request needs one human approval from someone with write access. The ruleset
+# on main names this check among the required ones, so an unreviewed PR stays
+# unmergeable for anyone who cannot bypass the ruleset.
 
 on:
   pull_request:
@@ -19,7 +20,7 @@ jobs:
   review-gate:
     runs-on: ubuntu-latest
     steps:
-      - name: Require one human approval with write access
+      - name: Require approval or an accountable author
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
@@ -29,6 +30,12 @@ jobs:
           set -euo pipefail
           if [ "$AUTHOR" = "dependabot[bot]" ]; then
             echo "Dependabot update: the required checks gate the merge."
+            exit 0
+          fi
+          author_perm=$(gh api "repos/$REPO/collaborators/$AUTHOR/permission" \
+            --jq .permission 2>/dev/null || echo none)
+          if [ "$author_perm" = "admin" ]; then
+            echo "Author $AUTHOR is an admin and accountable for this change."
             exit 0
           fi
           reviews=$(gh api --paginate "repos/$REPO/pulls/$PR/reviews" \
