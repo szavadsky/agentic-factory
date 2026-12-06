@@ -7,7 +7,7 @@
 
 ### 2. Relaunch debt review
 
-On a relaunch (`turn` = `relaunch`): review implementation debt and gaps from the digest, pack hashes and diffs via scouts, and sampled artifacts. Historic debt may need addressing to enable the goal, which itself creates no new debt. Carry open debt into the plan as explicit tasks with a named remover, or close it with a reason.
+On a relaunch (`turn` = `relaunch`): review implementation debt and gaps from the digest, pack hashes and diffs via scouts, and sampled artifacts. Historic debt may need addressing to enable the goal, which itself creates no new debt. Schedule open debt below you: name it in the direction or known issues of the milestone that removes it, and the PM authors the task; close it with a reason when nothing needs removing. Write a task bullet for it only where you want that one task fixed.
 
 ### 3. Stop decision
 
