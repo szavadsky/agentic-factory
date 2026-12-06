@@ -1486,3 +1486,14 @@ Run: pin 79548fe895fa, self-parallel.yaml (agy-2x). 27m. Architect turns died wi
 ## 2026-12-06 — bugreport3 i5: exit 1 (infra: claude-code exit 130 again), 0 merges
 
 Run: pin 82b8722acc0e, self-parallel.yaml (agy-2x). 27m. 4th consecutive kill on the architect turn (i2/i3 auth, i4/i5 exit 130 SIGINT ~3min into the turn). Evidence: transcript shows healthy mid-turn work (plan.md Write completed) then session/cancel; canary passes; no OOM; no-progress path cannot SIGINT (policy never aborts, waits under abort tier). SIGINT sender unidentified — operator/owner action or external process suspected, not a kernel timeout. 0/0/8 carried. No code delta — journal only. Relaunch i6 on same pin.
+
+## 2026-12-06 — bugreport3 i6: killed by operator before dispatch (no relaunch per owner order)
+
+Run: pin 5948171299a6. Killed during packprep (SIGTERM drain + SIGINT abort + SIGKILL, ~15min to die — omp child ignored abort, acpx child mid architect-turn resume). No records advanced past 00578 packprep. No code delta, no journal push needed (nothing to land). Per owner order: no further relaunches until RCA complete.
+
+RCA (4 consecutive architect-turn kills, i2-i5):
+- i2/i3: claude-code exit 1, -32000 Authentication required (~15s into turn). Fixed by owner claude re-login (CLI 2.1.337 alive, authStatus Claude Pro confirmed in transcripts).
+- i4/i5: claude-code exit 130, signal none (~20s and ~3min into turn). Transcript shows healthy mid-turn work (plan.md Write completed) then bare session/cancel; no error frame, no stopReason, 0 tokens recorded. Killed turns were fresh sessions (7f06f901, 818895ac), NOT resumes.
+- Ruled out: OOM (12GB avail, no dmesg), zombies (none system-wide), harness strays (none; SIGKILL reaped all), kernel timeouts (no-progress policy waits under 6h abort tier, never SIGINTs; abort tier is 4-6h, turns died in seconds-minutes), auth (canary + acpx resume both pass post-relogin, authStatus account in-transcript), disk (n/a).
+- i6 was resuming killed i5 session 818895ac (acpx -s flag) — resume itself works (verified manually, session/resume succeeds).
+- Remaining hypothesis: external SIGINT to the acpx/claude child (operator terminal, process-group signal, or host-level killer), OR claude CLI internal abort on the architect prompt shape (xhigh effort + huge pack) that bypasses ACP error frames. Distinguisher: relaunch once and watch whether the fresh architect turn survives past 5min; if killed again with identical bare-cancel shape, instrument the acpx child (strace/exit-code capture) or bisect the prompt size.
