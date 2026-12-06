@@ -27,7 +27,7 @@ Commit the report at `{{ report_path }}` first, then refine it.
 - milestone limits: {{milestone_limits}}
   {%- endif %}
   {%- if dep_findings != '' %}
-- findings of the finished knowledge tasks this task depends on — pick the best approach or a synthesis; the milestone's `limits:` line names when to return instead:
+- findings of the finished knowledge tasks this task depends on — pick the best approach or a synthesis; the milestone's `limits:` line above names when to return instead, soft per the contract above when a better solution within the goal exists (report the deviation as a concern):
   {{ dep_findings }}
   {%- endif %}
 - worktree: `{{worktree}}`{{resume_note}}{% include 'repo-worktrees' %}

@@ -403,6 +403,7 @@
         "test/kernel/signals.test.ts",
         "test/kernel/steward-on-red.test.ts",
         "test/kernel/stop-details.test.ts",
+        "test/kernel/task-contract.test.ts",
         "test/kernel/task-read-pure.test.ts",
         "test/kernel/tier-admission-identity.test.ts",
         "test/kernel/tier-fallback-alias-tiers.test.ts",

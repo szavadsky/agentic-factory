@@ -22,6 +22,8 @@ A plan edit to the bullet or milestone of a task nobody started (`pending` or `r
 
 {% include 'task-scope' %}
 
+{% include 'task-contract' %}
+
 {% include 'task-size' %}
 
 The bullet gives what, why and done-when; formalize the rest from it and the repo:
@@ -106,6 +108,8 @@ Each entry carries raw cause and detail, record paths, kept branch, spent turns,
 {% if pm_mode == "concerns" or pm_mode == "stall-concerns" %}
 
 ## Concerns
+
+{% include 'task-contract' %}
 
 `concerns` lists open concerns nobody has marked yet, then the debt register. Mark each concern one way:
 
