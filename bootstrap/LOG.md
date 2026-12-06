@@ -1452,3 +1452,9 @@ Landing: factory/architect (be353be4) into factory-v3 clean. Gates GREEN: 3795 t
 Run: pin c67704593103, self-parallel.yaml (agy-2x). ~5.5h. 14 merges: checker-example-concerns, milestone-limits-vars, validate-plan-check-taken-slugs, task-expected-milestone, concern-debt-funnel, citation-pm-brief, closed-hold-views, pm-fact-finder, debt-register-pack, origin-metrics, milestone-order, stale-redrive-finding, task-contract-prompts, checker-concern-chain. 0/0/23 debt. Owner combined steer (decomposition/DAG/concerns-chain) consumed. Legs (104 agent turns): go-muse 31, go-deepseek 27, sonnet 24, ember 7, opus 6, free 5, hydrogen 4.
 
 Landing: factory/architect (2ca56f9b) into factory-v3 clean. Gates GREEN: 3852 tests 0 fail (651s). Typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: architect i3.
+
+## 2026-12-06 — architect i3: exit 3 (iteration-limit), landed 6, 0 pending / 0 parks — GREEN
+
+Run: pin 646ffbfdecd7, self-parallel.yaml (agy-2x). 1.3h. 6 merges: cross-plan-dep-order-skip, after-unknown-milestone-finding, expected-map-lint, stale-milestone-finding-persists, split-plan-bullets, suite-replay-own-log (cached suite replay fix for the state-steering log mixup). 0/0/14 debt. Legs (26 agent turns): go-deepseek 10, sonnet 8, hydrogen/opus 3, go-muse/ember 1.
+
+Landing: factory/architect (5660f3bf) into factory-v3 clean. Gates GREEN: 3864 tests 0 fail (605s). Typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: architect i4.
