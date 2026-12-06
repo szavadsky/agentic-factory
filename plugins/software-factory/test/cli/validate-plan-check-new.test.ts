@@ -47,4 +47,31 @@ describe("validate: new follow-up slug", () => {
       expect(fresh.out).toContain(": valid");
     }),
   );
+  it(
+    "rejects a slug a cancelled task spent and accepts a fresh one",
+    withTmp(async (root) => {
+      const record = goalWithTask(root);
+      writeFile(
+        root,
+        ".records/demo/00001-i1-old-cancel-r1/started.yaml",
+        "seq: 1\niteration: 1\nslug: old\nstep: cancel\nround: 1\nactor: script\n",
+      );
+      writeFile(
+        root,
+        ".records/demo/00001-i1-old-cancel-r1/end.yaml",
+        "ok: true\nendedAt: 2026-01-02T03:04:05.000Z\n",
+      );
+      const spent = await runValidate(
+        writeFile(root, `${record}/outcome.yaml`, newOutcome("old")),
+      );
+      expect(spent.code).toBe(1);
+      expect(spent.err).toContain('new follow-up slug "old" is already a task');
+
+      const fresh = await runValidate(
+        writeFile(root, `${record}/outcome.yaml`, newOutcome("gamma")),
+      );
+      expect(fresh.code).toBe(0);
+      expect(fresh.out).toContain(": valid");
+    }),
+  );
 });
