@@ -19,6 +19,7 @@ import type {
 } from "./test-runtimes-types.js";
 import type { StepRecord } from "./types.js";
 import { wallMsOf } from "./metrics/record.js";
+import { foldFirstBySeq } from "./store/record-identity.js";
 
 export type {
   SuiteWall,
@@ -229,14 +230,18 @@ function referencedRuntimeRun(
   };
 }
 
-/** All ended script gate records carrying their own map or a `testRuntimesFrom` map, in seq order. */
+/**
+ * All ended script gate records carrying their own map or a `testRuntimesFrom` map, in seq order.
+ * The shared fold resolves a duplicate seq to the first record; `bySeq` stays as the domain map,
+ * fed by that fold, so a `testRuntimesFrom` reference never reads the second twin.
+ */
 function recordedRuntimeRuns(records: readonly StepRecord[]): TestRuntimeRun[] {
-  const sorted = [...records].sort((a, b) => a.seq - b.seq);
+  const folded = foldFirstBySeq([...records].sort((a, b) => a.seq - b.seq));
   const bySeq = new Map<number, StepRecord>(
-    sorted.map((rec): [number, StepRecord] => [rec.seq, rec]),
+    folded.map((rec): [number, StepRecord] => [rec.seq, rec]),
   );
   const runs: TestRuntimeRun[] = [];
-  for (const rec of sorted) {
+  for (const rec of folded) {
     const run = recordTestRuntimes(rec) ?? referencedRuntimeRun(rec, bySeq);
     if (run) runs.push(run);
   }
@@ -374,7 +379,8 @@ function sharedTotals(rows: readonly TestRuntimeDelta[]): SharedTotals {
  */
 export function suiteWalls(records: readonly StepRecord[]): SuiteWall[] {
   const walls = new Map<string, SuiteWall>();
-  for (const rec of [...records].sort((a, b) => a.seq - b.seq)) {
+  const folded = foldFirstBySeq([...records].sort((a, b) => a.seq - b.seq));
+  for (const rec of folded) {
     if (
       rec.actor !== "script" ||
       rec.endedAt === undefined ||

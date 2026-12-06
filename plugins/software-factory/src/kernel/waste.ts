@@ -1,7 +1,7 @@
 import { countOutcomeRepairs } from "../harness/usage.js";
 import { formatCause, stopDetail } from "./cause.js";
 import { isGlitchTurn } from "./glitch.js";
-import { recordPath } from "./store.js";
+import { foldFirstBySeq, recordPath } from "./store.js";
 import { KERNEL_STEPS } from "./types.js";
 import type { Cause, CauseKind, StepRecord } from "./types.js";
 import { isQuotaStop, quotaStopsOf } from "./waste-quota.js";
@@ -354,7 +354,8 @@ function collectCandidates(
   // A park in an earlier iteration still names this iteration's re-run: the
   // first agent turn after it repeats work the infra fault threw away.
   const measured = new Set(ordered.map((rec) => rec.seq));
-  for (const rerun of rerunWaste([...history, ...ordered], measured)) {
+  const known = foldFirstBySeq([...history, ...ordered]);
+  for (const rerun of rerunWaste(known, measured)) {
     addOwnCandidate(candidates, rerun.turn, {
       reason: "incorrectRejection",
       priority: PRIORITY.incorrectRejection,
@@ -404,7 +405,9 @@ function wasteEntries(
  * (park, stop) also names it; rebutted reviews are counted apart, never as waste.
  */
 export function wasteAccounting(input: WasteInput): WasteAccounting {
-  const ordered = [...input.records].sort((a, b) => a.seq - b.seq);
+  const ordered = foldFirstBySeq(
+    [...input.records].sort((a, b) => a.seq - b.seq),
+  );
   const entries = wasteEntries(
     ordered,
     collectCandidates(ordered, input.roleOf, input.history ?? []),

@@ -22,6 +22,7 @@ import { compactSpend, pricedRecord } from "./pricing.js";
 import type { PriceTable } from "./pricing.js";
 import type { StatusAccountingInput } from "./status-accounting-types.js";
 import type { StatusAccount, StatusCost, StatusWork } from "./status-types.js";
+import { duplicateSeqs, foldFirstBySeq } from "./store/record-identity.js";
 import { logger } from "../core/logger.js";
 import type { StepRecord } from "./types.js";
 
@@ -213,32 +214,23 @@ export class StatusAccounting {
   }
 
   /**
-   * One walk over `records`, one contribution per seq: a duplicate seq (two
-   * record dirs sharing a seq after a header leak) folds one and skips the
-   * rest. An unsealed record upgrades to its sealed twin, so an end landing
-   * later in the same walk still counts. Returns the records folded, or
-   * undefined when `detectRewrite` and a sealed record changed since it was
-   * folded, leaving the account for `rebuild` to redo.
+   * One walk over `records`, one contribution per seq: the shared fold
+   * resolves a duplicate seq to the first record, so this pass only reports
+   * the duplicates and skips the seqs it already folded. Returns the records
+   * folded, or undefined when `detectRewrite` and a sealed record changed
+   * since it was folded, leaving the account for `rebuild` to redo.
    */
   private pass(
     records: readonly StepRecord[],
     detectRewrite: boolean,
   ): number | undefined {
     let folded = 0;
-    const walked = new Map<number, boolean>();
-    for (const rec of records) {
-      const walkedSealed = walked.get(rec.seq);
-      if (walkedSealed !== undefined) {
-        if (walkedSealed || rec.endedAt === undefined) {
-          logger.warn(
-            `[factory] status fold: duplicate seq ${rec.seq} (${rec.step}); folding one only`,
-          );
-          continue;
-        }
-        walked.set(rec.seq, true);
-      } else {
-        walked.set(rec.seq, rec.endedAt !== undefined);
-      }
+    for (const dup of duplicateSeqs(records)) {
+      logger.warn(
+        `[factory] status fold: duplicate seq ${dup.seq} (${dup.records[1]?.step}); folding one only`,
+      );
+    }
+    for (const rec of foldFirstBySeq(records)) {
       const known = this.seen.get(rec.seq);
       if (known !== undefined) {
         // An unsealed twin of a folded record is not a rewrite of it.

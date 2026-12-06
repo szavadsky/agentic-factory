@@ -19,4 +19,5 @@ export {
 export {
   RECORD_IDENTITY_KEYS,
   duplicateSeqs,
+  foldFirstBySeq,
 } from "./store/record-identity.js";

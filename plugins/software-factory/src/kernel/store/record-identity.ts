@@ -95,6 +95,27 @@ export function duplicateSeqs(
 }
 
 /**
+ * The one fold-first-per-seq rule every seq-keyed reader shares: the first
+ * record per seq in first-seen order. An unsealed first-seen upgrades to its
+ * sealed twin so the end counts; the duplicate itself is reported through
+ * `duplicateSeqs`, never cross-paired.
+ */
+export function foldFirstBySeq(records: readonly StepRecord[]): StepRecord[] {
+  const picked = new Map<number, StepRecord>();
+  const sealed = new Set<number>();
+  for (const record of records) {
+    if (!picked.has(record.seq)) {
+      picked.set(record.seq, record);
+      if (record.endedAt !== undefined) sealed.add(record.seq);
+    } else if (!sealed.has(record.seq) && record.endedAt !== undefined) {
+      picked.set(record.seq, record);
+      sealed.add(record.seq);
+    }
+  }
+  return [...picked.values()];
+}
+
+/**
  * Warns once per seq several records carry, naming the record dirs in sorted
  * order so the line is stable whatever order the directory read returned.
  */
