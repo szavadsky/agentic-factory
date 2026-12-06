@@ -413,7 +413,7 @@ export function iterationMetrics(
     incidents,
     waste,
     planReviewMarks,
-    qaCatches: qaCatches(all),
+    qaCatches: qaCatches(all, undefined, roleByStep),
     ...iterationFriction(all, recs, tasks),
     friction: frictionEvents(all, prices, priceIds, effortLevels, tasks),
   });
