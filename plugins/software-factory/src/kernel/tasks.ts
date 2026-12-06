@@ -155,6 +155,31 @@ export function isValidTaskSlug(slug: string): boolean {
 }
 
 /**
+ * Type wording per frontmatter field; `kind` and `title` have their own
+ * sentences in `frontmatterIssue`. A test lints it against the schema shape.
+ */
+export const frontmatterTypeWording: Record<string, string> = {
+  slug: "a non-empty string",
+  type: "a non-empty string",
+  flow: "a non-empty string",
+  deps: "a list of strings",
+  relatedIntentSlugs: "a list of non-empty strings",
+  tier: "a non-empty string",
+  revision: "a non-negative integer",
+  base: "a non-empty string",
+  epic: "a non-empty string",
+  concerns: "a list of non-empty strings",
+  fixes: "a list of non-empty strings",
+  milestone: "a non-empty string",
+  source: "a string",
+  design: "a list of non-empty strings",
+  envNotes: "a list of non-empty strings",
+  repairTurns: "a non-negative integer",
+  turnMinutes: "a positive number",
+  advisory: "a boolean",
+};
+
+/**
  * One schema issue as the operator-facing sentence. Field-specific wording
  * stays stable for the artifact gate and existing repairs; an undeclared
  * `after` names the declared field that replaced it.
@@ -185,25 +210,8 @@ function frontmatterIssue(
       ? `task "${fileSlug}" has no title`
       : `frontmatter "title" must be a string`;
   }
-  const expected: Record<string, string> = {
-    slug: "a non-empty string",
-    type: "a non-empty string",
-    flow: "a non-empty string",
-    deps: "a list of strings",
-    relatedIntentSlugs: "a list of non-empty strings",
-    tier: "a non-empty string",
-    revision: "a non-negative integer",
-    base: "a non-empty string",
-    milestone: "a non-empty string",
-    source: "a string",
-    design: "a list of non-empty strings",
-    envNotes: "a list of non-empty strings",
-    repairTurns: "a non-negative integer",
-    turnMinutes: "a positive number",
-    advisory: "a boolean",
-  };
-  return expected[field]
-    ? `frontmatter "${field}" must be ${expected[field]}`
+  return frontmatterTypeWording[field]
+    ? `frontmatter "${field}" must be ${frontmatterTypeWording[field]}`
     : `frontmatter "${field || "(root)"}": ${issue.message}`;
 }
 

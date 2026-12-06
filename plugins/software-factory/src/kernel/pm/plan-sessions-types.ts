@@ -2,10 +2,12 @@
 
 import type { SessionRef } from "../../harness/types.js";
 
-/** Per plan, the bullet block each slug was derived from, the plan text, and stored revisions. */
+/** Per plan, the bullet block and milestone section text each slug was derived from, the plan text, and stored revisions. */
 export interface BulletBaseline {
   plans: Record<string, Record<string, string>>;
   texts?: Record<string, string>;
+  /** Per plan, the milestone section text each slug was derived from. */
+  milestones?: Record<string, Record<string, string>>;
   /** The task-file revision each slug was derived at, so a later changed bullet or milestone text without a bump is visible. */
   revisions?: Record<string, number>;
 }

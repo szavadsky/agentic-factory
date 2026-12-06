@@ -132,6 +132,9 @@ function withoutSessions(baseline: StoredBaseline): BulletBaseline {
   return {
     plans: baseline.plans,
     ...(baseline.texts !== undefined ? { texts: baseline.texts } : {}),
+    ...(baseline.milestones !== undefined
+      ? { milestones: baseline.milestones }
+      : {}),
     ...(baseline.revisions !== undefined
       ? { revisions: baseline.revisions }
       : {}),

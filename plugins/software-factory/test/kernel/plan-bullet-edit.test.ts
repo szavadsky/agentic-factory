@@ -46,12 +46,16 @@ interface Fixture {
 /** A goal whose first boundary derives `alpha` and stores the bullet baseline. */
 async function derivedGoal(
   planText = "# Plan\n\n- alpha — Create alpha.\n  - order: at once.\n",
-  taskText?: string,
+  taskText?: string | Record<string, string>,
 ): Promise<Fixture> {
   const { repo, goal } = setupFlowRepo({ aliases: ALIASES_WITH_PACK });
   const harness = new FakeHarness({ id: "fake" });
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   const planPath = path.join(runtime.store.goalDir, "plan.md");
+  const files =
+    typeof taskText === "string"
+      ? { alpha: taskText }
+      : (taskText ?? { alpha: simpleTask("alpha", "alpha.txt") });
   harness.script(
     (req, ctx) => {
       fs.writeFileSync(planPath, planText);
@@ -64,10 +68,9 @@ async function derivedGoal(
   );
   harness.script(
     (req, ctx) => {
-      fs.writeFileSync(
-        path.join(runtime.store.tasksDir, "alpha.md"),
-        taskText ?? simpleTask("alpha", "alpha.txt"),
-      );
+      for (const [slug, text] of Object.entries(files)) {
+        fs.writeFileSync(path.join(runtime.store.tasksDir, `${slug}.md`), text);
+      }
       ctx.writeOutcome(outcome({ summary: "filed alpha" }));
       return fakeTurnResult(req);
     },
@@ -95,10 +98,7 @@ async function derivedMilestoneGoal(): Promise<Fixture> {
 }
 
 /** Rewrites a task file with a bumped revision: the PM re-derived it in place. */
-async function bumpRevision(
-  runtime: KernelRuntime,
-  slug: string,
-): Promise<void> {
+function bumpRevision(runtime: KernelRuntime, slug: string): void {
   const file = path.join(runtime.store.tasksDir, `${slug}.md`);
   fs.writeFileSync(
     file,
@@ -113,6 +113,8 @@ async function secondBoundary(
   fixture: Fixture,
   edit: (plan: string) => string,
   returnPrompt?: (prompt: string) => void,
+  onPm?: () => void,
+  marks = 1,
 ): Promise<Fixture> {
   const { runtime, harness, planPath } = fixture;
   harness.script(
@@ -147,7 +149,10 @@ async function secondBoundary(
       ctx.writeOutcome(
         outcome({
           summary: "answered the finding",
-          planReviewMarks: [{ finding: 1, mark: "helpful" }],
+          planReviewMarks: Array.from({ length: marks }, (_, i) => ({
+            finding: i + 1,
+            mark: "helpful" as const,
+          })),
         }),
       );
       return fakeTurnResult(req);
@@ -156,6 +161,7 @@ async function secondBoundary(
   );
   harness.script(
     (req, ctx) => {
+      onPm?.();
       ctx.writeOutcome(outcome({ summary: "the plan stands" }));
       return fakeTurnResult(req);
     },
@@ -297,6 +303,97 @@ describe("a pending task's edit without a revision bump", () => {
         ),
       );
       expect(returns(fixture)).toHaveLength(0);
+    } finally {
+      cleanupFlowRepo(fixture.repo);
+    }
+  });
+
+  it("keeps a milestone edit finding across later derive stores until the task bumps revision", async () => {
+    const fixture = await derivedMilestoneGoal();
+    try {
+      await secondBoundary(fixture, (plan) =>
+        plan.replace(
+          "direction: Build alpha first.",
+          "direction: Build beta first.",
+        ),
+      );
+      expect(returns(fixture)).toHaveLength(1);
+      let thirdPrompt = "";
+      await secondBoundary(
+        fixture,
+        (plan) => `${plan}\n## note\nPlan stands.\n`,
+        (text) => {
+          thirdPrompt = text;
+        },
+        () => bumpRevision(fixture.runtime, "alpha"),
+      );
+      expect(returns(fixture)).toHaveLength(2);
+      expect(thirdPrompt).toContain('"alpha"');
+      expect(thirdPrompt).toContain('"m1"');
+      expect(thirdPrompt).toContain('bump "revision"');
+      await secondBoundary(fixture, (plan) => `${plan}\nMore notes.\n`);
+      expect(returns(fixture)).toHaveLength(2);
+    } finally {
+      cleanupFlowRepo(fixture.repo);
+    }
+  });
+
+  it("clears a persisted milestone edit finding when the plan reverts the milestone text", async () => {
+    const fixture = await derivedMilestoneGoal();
+    try {
+      await secondBoundary(fixture, (plan) =>
+        plan.replace(
+          "direction: Build alpha first.",
+          "direction: Build beta first.",
+        ),
+      );
+      expect(returns(fixture)).toHaveLength(1);
+      await secondBoundary(fixture, (plan) =>
+        plan.replace(
+          "direction: Build beta first.",
+          "direction: Build alpha first.",
+        ),
+      );
+      expect(returns(fixture)).toHaveLength(1);
+    } finally {
+      cleanupFlowRepo(fixture.repo);
+    }
+  });
+
+  it("isolates persisted milestone findings per task when another task bumps revision", async () => {
+    const withMilestone = (slug: string) =>
+      simpleTask(slug, `${slug}.txt`).replace(
+        "source: plan",
+        "milestone: m1\nsource: plan",
+      );
+    const fixture = await derivedGoal(
+      "# Plan\n\n## m1 — Followthrough.\ndirection: Build alpha first.\n\n- alpha — Create alpha.\n  - order: at once.\n- gamma — Create gamma.\n  - order: at once.\n",
+      { alpha: withMilestone("alpha"), gamma: withMilestone("gamma") },
+    );
+    try {
+      await secondBoundary(
+        fixture,
+        (plan) =>
+          plan.replace(
+            "direction: Build alpha first.",
+            "direction: Build beta first.",
+          ),
+        undefined,
+        () => bumpRevision(fixture.runtime, "gamma"),
+        2,
+      );
+      expect(returns(fixture)).toHaveLength(1);
+      let thirdPrompt = "";
+      await secondBoundary(
+        fixture,
+        (plan) => `${plan}\n## note\nPlan stands.\n`,
+        (text) => {
+          thirdPrompt = text;
+        },
+      );
+      expect(returns(fixture)).toHaveLength(2);
+      expect(thirdPrompt).toContain('"alpha"');
+      expect(thirdPrompt).not.toContain('"gamma"');
     } finally {
       cleanupFlowRepo(fixture.repo);
     }

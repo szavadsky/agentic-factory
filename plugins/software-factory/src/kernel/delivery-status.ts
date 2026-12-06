@@ -1,5 +1,6 @@
 import { parseIntentSlugs, resolveGoalIntent } from "./intent-slugs.js";
 import {
+  milestoneAfterFindings,
   milestoneLimitFindings,
   planBullets,
   planMilestones,
@@ -246,6 +247,19 @@ function awaitsFindings(planMd: string, outcome: Outcome): string[] {
   );
 }
 
+/** Milestone body checks shared across goal and epic plan validation. */
+function planMilestoneFindings(
+  planMd: string,
+  planName: string,
+  outcome: Outcome,
+): string[] {
+  return [
+    ...awaitsFindings(planMd, outcome),
+    ...milestoneLimitFindings(planMd, planName),
+    ...milestoneAfterFindings(planMd, planName),
+  ];
+}
+
 export async function architectDeliveryFindings(
   store: ArtifactStore,
   outcome: Outcome,
@@ -256,8 +270,7 @@ export async function architectDeliveryFindings(
   } = {},
 ): Promise<string[]> {
   const planMd = (await store.readFile("plan.md")) ?? "";
-  const awaits = awaitsFindings(planMd, outcome);
-  const limits = milestoneLimitFindings(planMd, "plan.md");
+  const milestones = planMilestoneFindings(planMd, "plan.md", outcome);
   const decision = outcome.decision;
   const planSlugs = plannedSlugs(planMd);
   const md = await store.readFile(DELIVERY_STATUS_REL);
@@ -279,8 +292,7 @@ export async function architectDeliveryFindings(
     return [
       ...registerFindings,
       ...deliveryFindings(rows, undefined, planSlugs, decision),
-      ...awaits,
-      ...limits,
+      ...milestones,
       ...saga,
     ];
   }
@@ -290,8 +302,7 @@ export async function architectDeliveryFindings(
       `referenced intent file "${resolved.ref}" could not be resolved (${resolved.reason})`,
       ...registerFindings,
       ...rowChecks,
-      ...awaits,
-      ...limits,
+      ...milestones,
       ...saga,
     ];
   }
@@ -299,12 +310,11 @@ export async function architectDeliveryFindings(
   const deliverables = slugs.filter((item) => !item.ctxOnly).map((i) => i.slug);
   if (md === null) {
     return deliverables.length === 0
-      ? [...registerFindings, ...awaits, ...limits, ...saga]
+      ? [...registerFindings, ...milestones, ...saga]
       : [
           `${DELIVERY_STATUS_REL} is missing: write it beside plan.md with one row per deliverable intent slug`,
           ...registerFindings,
-          ...awaits,
-          ...limits,
+          ...milestones,
           ...saga,
         ];
   }
@@ -317,8 +327,7 @@ export async function architectDeliveryFindings(
       decision,
       new Set(slugs.filter((item) => item.ctxOnly).map((item) => item.slug)),
     ),
-    ...awaits,
-    ...limits,
+    ...milestones,
     ...saga,
   ];
 }
@@ -342,15 +351,13 @@ export async function epicDeliveryFindings(
   const rel = epicDeliveryStatusRel(epic);
   const md = await store.readFile(rel);
   const planMd = (await store.readFile(epicPlanRel)) ?? "";
-  const awaits = awaitsFindings(planMd, outcome);
-  const limits = milestoneLimitFindings(planMd, epicPlanRel);
+  const milestones = planMilestoneFindings(planMd, epicPlanRel, outcome);
   if (md === null) {
     return moved.length === 0
-      ? [...awaits, ...limits]
+      ? milestones
       : [
           `${rel} is missing: write it beside epics/${epic}.md with one row per moved intent slug`,
-          ...awaits,
-          ...limits,
+          ...milestones,
         ];
   }
   const planSlugs = plannedSlugs(planMd);
@@ -364,7 +371,6 @@ export async function epicDeliveryFindings(
       rel,
       epicPlanRel,
     ),
-    ...awaits,
-    ...limits,
+    ...milestones,
   ];
 }
