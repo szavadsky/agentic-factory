@@ -487,6 +487,7 @@
         "test/kernel/boundary-pack.test.ts",
         "test/kernel/boundary-serialize.test.ts",
         "test/kernel/boundary-session.test.ts",
+        "test/kernel/blocked-resume.test.ts",
         "test/kernel/budget-drain.test.ts",
         "test/kernel/cleanliness.test.ts",
         "test/kernel/config-reload-non-flow.test.ts",
