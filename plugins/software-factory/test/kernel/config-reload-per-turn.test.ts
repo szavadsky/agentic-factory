@@ -171,6 +171,28 @@ describe("config reload per turn", () => {
         }),
       );
 
+      // Role precedence: the reload picked up the edited defaults, but the
+      // run-bound roles still win over them.
+      expect(boundaryTarget(runtime, "pm").alias).toBe("pm");
+      expect(boundaryTarget(runtime, "architect").alias).toBe("architect");
+      expect(runtime.configs.process.boundary.pm.alias).toBe("researcher");
+      expect(runtime.configs.process.boundary.architect.alias).toBe("steward");
+
+      // Unbind the roles mid-launch: the next turn falls back to the reloaded
+      // defaults.
+      const runFile = path.join(repo.dir, ".factory/run.yaml");
+      const runData = yaml.parse(fs.readFileSync(runFile, "utf8")) as {
+        aliases: Record<string, unknown>;
+        [key: string]: unknown;
+      };
+      const aliases = { ...runData.aliases };
+      delete aliases.architect;
+      delete aliases.pm;
+      repo.writeFile(
+        ".factory/run.yaml",
+        yaml.stringify({ ...runData, aliases }),
+      );
+
       // The PM resolves through the same hook: fresh on first read after the edit.
       expect(boundaryTarget(runtime, "pm").alias).toBe("researcher");
 
