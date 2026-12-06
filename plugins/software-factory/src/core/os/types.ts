@@ -76,6 +76,11 @@ export interface Os {
    * Absent when the process is gone or the host will not say.
    */
   processStartTime(pid: number): string | undefined;
+  /**
+   * An opaque token for the host's current boot, so a rebooted host never
+   * mistakes a reused pid for an earlier launch. Absent when unavailable.
+   */
+  bootId(): string | undefined;
   /** True when the group has a member; `EPERM` counts as alive. */
   isGroupAlive(pgid: number): boolean;
   /** Best-effort signal to the group, falling back to its leader. */

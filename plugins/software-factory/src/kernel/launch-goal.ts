@@ -21,6 +21,10 @@ import type { GoalRun } from "./launch-run.js";
 import { prepareLaunch, recoverOrInfra } from "./launch-setup.js";
 import type { PreparedLaunch } from "./launch-setup.js";
 import { drainHeldNotes } from "./mailbox.js";
+import {
+  isRecordOwnerLive,
+  runtimeLivenessContext,
+} from "./record-ownership.js";
 import { landStoreCommits } from "./store-backend.js";
 import { startTester } from "./tester.js";
 import { statusSource, writeStatus } from "./status.js";
@@ -178,8 +182,9 @@ async function runPreparedLaunch(
     prepared;
 
   try {
+    const liveness = runtimeLivenessContext(runtime);
     const interrupted = (await store.listRecords()).filter(
-      (r) => !r.endedAt,
+      (r) => !r.endedAt && !isRecordOwnerLive(r, liveness),
     ).length;
     const recovered = await recoverOrInfra(runtime, opts, interrupted);
     if (recovered) {

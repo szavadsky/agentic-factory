@@ -123,6 +123,8 @@ export type {
   PlanStore,
   RecordDir,
   RecordEnd,
+  RecordOrphanEvidence,
+  RecordOwner,
   RecordStart,
   RecordStore,
   RefMovePlan,

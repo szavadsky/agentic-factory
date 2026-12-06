@@ -8,6 +8,10 @@ import {
   outcomeSchema,
   type StepRecord,
 } from "./types.js";
+import {
+  closeOrphanRecords,
+  runtimeLivenessContext,
+} from "./record-ownership.js";
 import { prepareIntegrationCheckout } from "./worktree.js";
 
 interface SettledRecords {
@@ -74,38 +78,11 @@ function deliveredIngestionOutcome(
 async function settleRecords(runtime: KernelRuntime): Promise<SettledRecords> {
   const { store } = runtime;
   const steps = ingestionStepIds(runtime);
-  const delivered = new Map<string, Outcome>();
-  for (const record of await store.listRecords()) {
-    if (record.endedAt !== undefined) continue;
-    const outcome = deliveredIngestionOutcome(runtime, steps, record);
-    if (outcome !== undefined)
-      delivered.set(store.records.dir(record), outcome);
-  }
-  let closed = 0;
-  let adopted = 0;
-  for (const dir of await store.records.dirs()) {
-    if (!dir.started) continue;
-    if (dir.ended) {
-      await store.records.seal(dir.name);
-      continue;
-    }
-    const outcome = delivered.get(dir.path);
-    if (outcome !== undefined) {
-      await store.records.close(dir.name, {
-        stop: { kind: "done" },
-        ok: true,
-        outcome,
-      });
-      adopted += 1;
-    } else {
-      await store.records.close(dir.name, {
-        stop: { kind: "infra", cause: "crash" },
-        ok: false,
-      });
-    }
-    closed += 1;
-  }
-  return { closed, adopted };
+  return closeOrphanRecords(store, {
+    closedBy: "recovery",
+    liveness: runtimeLivenessContext(runtime),
+    adoptOutcome: (record) => deliveredIngestionOutcome(runtime, steps, record),
+  });
 }
 
 /**

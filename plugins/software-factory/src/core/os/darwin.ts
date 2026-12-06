@@ -333,6 +333,16 @@ export function darwinOs(primitives: OsPrimitives): Os {
         return undefined;
       }
     },
+    bootId: () => {
+      try {
+        const id = primitives
+          .exec("/usr/sbin/sysctl", ["-n", "kern.bootsessionuuid"])
+          .trim();
+        return id === "" ? undefined : id;
+      } catch {
+        return undefined;
+      }
+    },
     ...signalApi(primitives),
     ...priorityApi(primitives),
     ...pathApi(),

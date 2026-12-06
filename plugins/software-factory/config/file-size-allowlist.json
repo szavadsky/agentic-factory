@@ -3,5 +3,6 @@
   "src/kernel/launch-phases.ts": "split-launch-phases",
   "src/kernel/integrate/merge-checks.ts": "split-merge-checks",
   "test/kernel/saga-helpers.ts": "split-saga-helpers",
-  "test/kernel/finish-minimal-end.test.ts": "split-finish-minimal-end"
+  "test/kernel/finish-minimal-end.test.ts": "split-finish-minimal-end",
+  "test/kernel/record-ownership.test.ts": "split-record-ownership-tests"
 }

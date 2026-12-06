@@ -24,6 +24,7 @@ import type {
 } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
+import { deadOwner } from "./dead-owner.js";
 import { makeTestEnv, outcome } from "./test-env.js";
 
 const dirs: string[] = [];
@@ -276,7 +277,11 @@ function registerDoubleFailureTest(): void {
     runtime.paths.goalCheckout = path.join(tmpDir(), "goal-wt");
     await runtime.store.ensureLayout();
 
-    const badTurn = await runtime.store.startRecord(startMeta("bad"));
+    // A previous launch turn: dead owner, so the next launch recovery closes it.
+    const badTurn = await runtime.store.startRecord({
+      ...startMeta("bad"),
+      owner: deadOwner(),
+    });
     const goodTurn = await runtime.store.startRecord(startMeta("good"));
 
     const origWriteFile = fs.promises.writeFile.bind(fs.promises);

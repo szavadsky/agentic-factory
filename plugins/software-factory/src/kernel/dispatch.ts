@@ -28,6 +28,7 @@ import { taskTypeBlocked } from "./infra-handling.js";
 import { hasStopFile, stopFileCause } from "./launch-bounds.js";
 import { scanInbox } from "./mailbox.js";
 import { next } from "./next.js";
+import { reconcileInFlightRecords } from "./record-ownership.js";
 import { LiveSteerSessions } from "./sessions.js";
 import { defaultSleep } from "./sleep.js";
 import type { Action, KernelRuntime, TaskFile } from "./types.js";
@@ -50,7 +51,11 @@ async function prepareDispatch(
   opts: DispatchOptions,
 ): Promise<DispatchState | DispatchResult> {
   const initialTasks = await runtime.store.listTasks();
-  const initialRecords = await runtime.store.listRecords();
+  const { records: initialRecords } = await reconcileInFlightRecords(
+    runtime,
+    new Set(),
+    await runtime.store.listRecords(),
+  );
   const initial = derive(
     initialTasks,
     initialRecords,
@@ -192,12 +197,12 @@ async function maybeRunCicdArchitect(
 async function runAdmitPass(
   state: DispatchState,
   stage: PollStage,
-  runningAtRead: ReadonlySet<string>,
+  read: LoopRead,
   watch: SteerWatch,
 ): Promise<DispatchResult | "continue" | undefined> {
   drainForPromote(state, stage.snapshot);
   await settleCicdSkips(state.runtime, stage.snapshot);
-  const settledInline = await admitWave(state, stage, runningAtRead);
+  const settledInline = await admitWave(state, stage, read);
   const cicdArchitect = await maybeRunCicdArchitect(state, stage.snapshot);
   if (cicdArchitect !== undefined) return cicdArchitect;
   if (state.running.size > 0) {
@@ -242,6 +247,7 @@ export async function waitForBatch(
  */
 interface LoopRead {
   runningAtRead: Set<string>;
+  externalRunning: Set<string>;
   tasks: Awaited<ReturnType<KernelRuntime["store"]["listTasks"]>>;
   recordsBefore: Awaited<ReturnType<KernelRuntime["store"]["listRecords"]>>;
   snapshot: ReturnType<typeof derive>;
@@ -259,9 +265,15 @@ interface PollStage {
 async function readLoop(state: DispatchState): Promise<LoopRead> {
   const runningAtRead = new Set(state.running.keys());
   const tasks = await state.runtime.store.listTasks();
-  const recordsBefore = await state.runtime.store.listRecords();
+  const { records: recordsBefore, externalRunning } =
+    await reconcileInFlightRecords(
+      state.runtime,
+      runningAtRead,
+      await state.runtime.store.listRecords(),
+    );
   return {
     runningAtRead,
+    externalRunning: new Set(externalRunning),
     tasks,
     recordsBefore,
     snapshot: derive(tasks, recordsBefore, state.runtime.configs.process.flows),
@@ -344,12 +356,13 @@ function typeBlocked(
 async function admitWave(
   state: DispatchState,
   stage: PollStage,
-  runningAtRead: ReadonlySet<string>,
+  read: LoopRead,
 ): Promise<boolean> {
+  const withheld = new Set([...read.runningAtRead, ...read.externalRunning]);
   const candidates = next(
     stage.snapshot,
     state.runtime.limits,
-    runningAtRead,
+    withheld,
   ).filter(
     (action): action is Action & { slug: string } =>
       action.kind !== "boundary" &&
@@ -366,7 +379,7 @@ async function admitWave(
       stage.polled.hold,
       stage.turnsUsed,
       stage.records,
-      runningAtRead,
+      read.runningAtRead,
     );
     settledInline ||= ranTerminal;
   }
@@ -445,12 +458,7 @@ export async function runDispatch(
       }
       const stage = await pollStage(state, read, watch);
       if ("reason" in stage) return stage;
-      const postAdmit = await runAdmitPass(
-        state,
-        stage,
-        read.runningAtRead,
-        watch,
-      );
+      const postAdmit = await runAdmitPass(state, stage, read, watch);
       if (postAdmit === "continue") continue;
       if (postAdmit !== undefined) return postAdmit;
       // Pending steers inside their debounce window keep the pass alive: the

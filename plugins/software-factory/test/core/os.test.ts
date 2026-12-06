@@ -84,6 +84,19 @@ describe("Linux OS driver", () => {
     expect(os.processStartTime(43)).toBeUndefined();
   });
 
+  it("reads /proc/sys/kernel/random/boot_id and returns undefined when missing", () => {
+    const os = linuxOs(
+      primitives({
+        readText: (file) => {
+          if (file === "/proc/sys/kernel/random/boot_id") return "boot-abc\n";
+          throw errno("ENOENT");
+        },
+      }),
+    );
+    expect(os.bootId()).toBe("boot-abc");
+    expect(linuxOs(primitives()).bootId()).toBeUndefined();
+  });
+
   it("returns no processes when /proc itself cannot be read", () => {
     expect(linuxOs(primitives()).processes()).toEqual([]);
   });
@@ -400,5 +413,23 @@ describe("macOS start time", () => {
     expect(os.processStartTime(43)).toBeUndefined();
     expect(os.processStartTime(44)).toBeUndefined();
     expect(calls[0]).toEqual(["-o", "lstart=", "-p", "42"]);
+  });
+
+  it("reads kern.bootsessionuuid via sysctl and returns undefined on failure", () => {
+    const ok = darwinOs(
+      primitives({
+        exec: (exe, args) => {
+          if (
+            exe === "/usr/sbin/sysctl" &&
+            args[1] === "kern.bootsessionuuid"
+          ) {
+            return "UUID-1234\n";
+          }
+          return "";
+        },
+      }),
+    );
+    expect(ok.bootId()).toBe("UUID-1234");
+    expect(darwinOs(primitives()).bootId()).toBeUndefined();
   });
 });

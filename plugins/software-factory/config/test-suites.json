@@ -229,6 +229,7 @@
         "test/kernel/quota-pool-retry.test.ts",
         "test/kernel/record-duplicate-seq.test.ts",
         "test/kernel/record-end-identity.test.ts",
+        "test/kernel/record-ownership.test.ts",
         "test/kernel/records-split.test.ts",
         "test/kernel/recovery.test.ts",
         "test/kernel/register-task-epic-repair.test.ts",

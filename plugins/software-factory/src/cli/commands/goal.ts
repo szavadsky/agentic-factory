@@ -19,6 +19,11 @@ import { derive } from "../../kernel/derive.js";
 import { PREFLIGHT_WARNING_STEP } from "../../kernel/launch-setup.js";
 import { aliasEffortLevels } from "../../kernel/pricing.js";
 import {
+  type GoalLockProbe,
+  liveInFlightSlugs,
+  readGoalLock,
+} from "../../kernel/record-ownership.js";
+import {
   collectStatus,
   readStatus,
   renderStatus,
@@ -114,7 +119,17 @@ export async function statusGoal(
   const taskTypes = configs.process.taskTypes;
   const store = createArtifactStore(paths, taskTypes);
   const records = await store.listRecords();
+  const goalLock = readGoalLock(target.root, goal, paths.worktreeRoot);
   const state = derive(await store.listTasks(), records, configs.process.flows);
+  for (const slug of liveInFlightSlugs(records, { goalLock })) {
+    const taskState = state.tasks[slug];
+    if (
+      taskState &&
+      (taskState.status === "pending" || taskState.status === "ready")
+    ) {
+      state.tasks[slug] = { ...taskState, status: "running" };
+    }
+  }
 
   let lastSummary: string | undefined;
   const iterations = (await store.listDir("iterations"))
@@ -129,10 +144,10 @@ export async function statusGoal(
     }
   }
   const statusJson = opts.json
-    ? await statusTextFor(store, configs, opts.priceSource)
+    ? await statusTextFor(store, configs, opts.priceSource, goalLock)
     : undefined;
   const statusYaml = opts.yaml
-    ? await statusYamlFor(store, configs, opts.priceSource)
+    ? await statusYamlFor(store, configs, opts.priceSource, goalLock)
     : undefined;
   const preflightWarnings = records
     .filter((r) => r.step === PREFLIGHT_WARNING_STEP && r.cause)
@@ -161,8 +176,11 @@ async function statusTextFor(
   store: ArtifactStore,
   configs: ConfigBundle,
   priceSource: PriceSource | undefined,
+  goalLock: GoalLockProbe,
 ): Promise<string> {
-  return renderStatus(await deriveStatus(store, configs, priceSource));
+  return renderStatus(
+    await deriveStatus(store, configs, priceSource, goalLock),
+  );
 }
 
 /** The stored snapshot's YAML form, or the one derived now when none exists. */
@@ -170,11 +188,14 @@ async function statusYamlFor(
   store: ArtifactStore,
   configs: ConfigBundle,
   priceSource: PriceSource | undefined,
+  goalLock: GoalLockProbe,
 ): Promise<string> {
   const stored = await readStatus(store);
   if (stored !== null)
     return renderStatusYaml(JSON.parse(stored) as StatusDocument);
-  return renderStatusYaml(await deriveStatus(store, configs, priceSource));
+  return renderStatusYaml(
+    await deriveStatus(store, configs, priceSource, goalLock),
+  );
 }
 
 /** The snapshot without a stored copy: the same derivation a launch writes. */
@@ -182,6 +203,7 @@ function deriveStatus(
   store: ArtifactStore,
   configs: ConfigBundle,
   priceSource: PriceSource | undefined,
+  goalLock: GoalLockProbe,
 ): Promise<StatusDocument> {
   return collectStatus({
     store,
@@ -189,6 +211,7 @@ function deriveStatus(
     priceIds: configs.run.priceIds,
     effortLevels: aliasEffortLevels(configs.run),
     priceSource,
+    goalLock,
   });
 }
 
