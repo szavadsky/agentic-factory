@@ -1,0 +1,155 @@
+import { recordedConcernId } from "../core/concerns.js";
+import { preexistingRed, recordedBaseGates } from "./baseline-state.js";
+import type { BaseGateState } from "./baseline-types.js";
+import { readSkips } from "./cicd-skip.js";
+import {
+  ledgerCheckIdentities,
+  ledgerEntryKey,
+  ledgerPreexistingKey,
+} from "./gate-identity-ledger-identities.js";
+import { reconcileGateLedger } from "./gate-identity-ledger-reconcile.js";
+import {
+  entryMap,
+  loadReconciledLedger,
+  readGateLedger,
+  readGateLedgerSync,
+} from "./gate-identity-ledger-store.js";
+import type {
+  GateIdentityLedger,
+  GateLedgerEntry,
+} from "./gate-identity-ledger-types.js";
+import { isAdvisoryCheck, isInfraCheck } from "./gates-normalise.js";
+import type { Hold } from "./mailbox.js";
+import { TESTER_STEP } from "./tester-types.js";
+import type {
+  ArtifactStore,
+  FlowDefinition,
+  StepRecord,
+  TaskFile,
+} from "./types.js";
+
+/**
+ * Filters `separate`-mode tester concern ids through the reconciled ledger: a
+ * concern whose gate identities are all resolved does not re-hold work;
+ * concerns with no ledger entries (agent-authored or synthetic records) stay
+ * untouched.
+ */
+export async function filterSeparateHoldConcerns(
+  store: ArtifactStore,
+  concernIds: readonly string[],
+  ctx: {
+    records: readonly StepRecord[];
+    tasks: readonly TaskFile[];
+    holds: readonly Hold[];
+    flows?: Record<string, FlowDefinition>;
+  },
+): Promise<string[]> {
+  if (concernIds.length === 0) return [];
+  const raw = await readGateLedger(store);
+  if (raw.entries.length === 0) return [...concernIds];
+  const reconciled = reconcileGateLedger(raw, {
+    records: ctx.records,
+    tasks: ctx.tasks,
+    holds: ctx.holds,
+    skips: readSkips(store.goalDir),
+    ...(ctx.flows ? { flows: ctx.flows } : {}),
+  });
+  const map = entryMap(reconciled);
+  const concernEntryKeys = new Map<string, Set<string>>();
+  for (const rec of ctx.records) {
+    if (rec.step !== TESTER_STEP || !rec.checks) continue;
+    for (const concern of rec.outcome?.concerns ?? []) {
+      const id = recordedConcernId(concern);
+      const matchingCheck = rec.checks.find(
+        (c) => !c.ok && concern.evidence === c.name,
+      );
+      if (!matchingCheck) continue;
+      const keys = concernEntryKeys.get(id) ?? new Set<string>();
+      for (const item of ledgerCheckIdentities(matchingCheck)) {
+        keys.add(ledgerEntryKey(item.gate, item.fingerprint));
+      }
+      concernEntryKeys.set(id, keys);
+    }
+  }
+  return concernIds.filter((id) => {
+    const keys = concernEntryKeys.get(id);
+    if (!keys || keys.size === 0) return true;
+    let sawEntry = false;
+    for (const key of keys) {
+      const entry = map.get(key);
+      if (!entry) continue;
+      sawEntry = true;
+      if (entry.state === "open") return true;
+    }
+    return !sawEntry;
+  });
+}
+
+function taskOwnsLedgerEntry(
+  task: TaskFile | undefined,
+  entry: GateLedgerEntry,
+): boolean {
+  if (!task || !entry.owner) return false;
+  if (entry.owner.kind === "task" && entry.owner.id === task.slug) return true;
+  return (
+    (task.fixes ?? []).includes(entry.owner.id) ||
+    (task.concerns ?? []).includes(entry.owner.id)
+  );
+}
+
+/**
+ * Adds open ledger entries (excluding entries owned or fixed by `opts.task` and
+ * invalidated `baseline` entries) into `preexisting` so fast-gate checks and
+ * merge checks do not charge unrelated tasks for already-owned failures.
+ */
+export function mergeLedgerPreexisting(
+  baseSet: Set<string>,
+  ledger: GateIdentityLedger,
+  opts: { base?: BaseGateState; task?: TaskFile } = {},
+): Set<string> {
+  const merged = new Set(baseSet);
+  for (const check of opts.base?.checks ?? []) {
+    if (check.ok || isInfraCheck(check) || isAdvisoryCheck(check)) continue;
+    for (const id of ledgerCheckIdentities(check)) {
+      merged.add(ledgerPreexistingKey(id.gate, id.fingerprint));
+    }
+  }
+  for (const entry of ledger.entries) {
+    if (entry.state !== "open" || !entry.owner) continue;
+    if (entry.owner.kind === "baseline" && opts.base === undefined) continue;
+    if (taskOwnsLedgerEntry(opts.task, entry)) continue;
+    merged.add(ledgerPreexistingKey(entry.gate, entry.fingerprint));
+  }
+  return merged;
+}
+
+/** Reads and reconciles the ledger, returning `preexisting` augmented with open ledger owners. */
+export async function preexistingWithLedger(
+  store: ArtifactStore,
+  records: readonly StepRecord[],
+  baseSet: Set<string>,
+  opts: {
+    base?: BaseGateState;
+    task?: TaskFile;
+    flows?: Record<string, FlowDefinition>;
+  } = {},
+): Promise<Set<string>> {
+  const { reconciled } = await loadReconciledLedger(store, {
+    records,
+    flows: opts.flows,
+  });
+  return mergeLedgerPreexisting(baseSet, reconciled, opts);
+}
+
+/** Synchronous pre-existing set augmented with open ledger entries when `store` is present. */
+export function preexistingWithLedgerSync(
+  records: readonly StepRecord[],
+  store?: ArtifactStore,
+): Set<string> {
+  const base = recordedBaseGates(records);
+  const baseSet = preexistingRed(base);
+  if (!store) return baseSet;
+  return mergeLedgerPreexisting(baseSet, readGateLedgerSync(store.goalDir), {
+    base,
+  });
+}

@@ -15,7 +15,9 @@ import { recordedConcernId } from "../core/concerns.js";
 import { makeCause } from "./cause.js";
 import { openConcernIds } from "./context-pack/misc.js";
 import { derive } from "./derive.js";
-import { expireHold } from "./mailbox.js";
+import { readHoldSafe } from "./gate-identity-ledger-store.js";
+import { filterSeparateHoldConcerns } from "./gate-identity-ledger.js";
+import { expireHold, type Hold } from "./mailbox.js";
 import { SEPARATE_HOLD_PREFIX, YAML_HOLD } from "./mailbox/steer.js";
 import { scriptMeta } from "./record.js";
 import { latestRecordedMode } from "./slow-fast.js";
@@ -48,17 +50,20 @@ export function separateHoldConcern(owner: string): string | undefined {
     : undefined;
 }
 
-/** Ids of the concerns the tester raised that carry weight (not fyi, not debt). */
-function testerConcernIds(records: readonly StepRecord[]): Set<string> {
-  const ids = new Set<string>();
+/** Ids of the concerns the tester raised that carry weight (not fyi, not debt), with latest raise seq. */
+function testerConcernRaises(
+  records: readonly StepRecord[],
+): Map<string, number> {
+  const raised = new Map<string, number>();
   for (const record of records) {
     if (record.step !== TESTER_STEP) continue;
     for (const concern of record.outcome?.concerns ?? []) {
       if (concern.calibration === "fyi" || concern.kind === "debt") continue;
-      ids.add(recordedConcernId(concern));
+      const id = recordedConcernId(concern);
+      raised.set(id, Math.max(raised.get(id) ?? -1, record.seq));
     }
   }
-  return ids;
+  return raised;
 }
 
 /** Tester concerns that are still open and whose cap has not lifted their hold. */
@@ -66,17 +71,42 @@ function holdingConcernIds(
   records: readonly StepRecord[],
   tasks: readonly TaskFile[],
 ): string[] {
-  const capped = new Set(
-    records
-      .filter((record) => record.step === CAP_STEP)
-      .flatMap((record) =>
-        (record.outcome?.concerns ?? []).map((concern) => concern.evidence),
-      ),
-  );
+  const capSeqById = new Map<string, number>();
+  for (const record of records) {
+    if (record.step !== CAP_STEP) continue;
+    for (const concern of record.outcome?.concerns ?? []) {
+      if (!concern.evidence) continue;
+      capSeqById.set(
+        concern.evidence,
+        Math.max(capSeqById.get(concern.evidence) ?? -1, record.seq),
+      );
+    }
+  }
   const open = openConcernIds(records, tasks);
-  return [...testerConcernIds(records)].filter(
-    (id) => open.has(id) && !capped.has(id),
-  );
+  const raises = testerConcernRaises(records);
+  return [...raises.entries()]
+    .filter(([id, raiseSeq]) => {
+      if (!open.has(id)) return false;
+      const capSeq = capSeqById.get(id);
+      return capSeq === undefined || capSeq < raiseSeq;
+    })
+    .map(([id]) => id);
+}
+
+async function activeHoldingConcernIds(
+  runtime: KernelRuntime,
+  records: readonly StepRecord[],
+  tasks: readonly TaskFile[],
+  holds?: readonly Hold[],
+): Promise<string[]> {
+  const candidates = holdingConcernIds(records, tasks);
+  if (candidates.length === 0) return [];
+  return filterSeparateHoldConcerns(runtime.store, candidates, {
+    records,
+    tasks,
+    holds: holds ?? (await readHoldSafe(runtime.store)),
+    flows: runtime.configs.process.flows,
+  });
 }
 
 interface SeparateHoldFile {
@@ -120,7 +150,8 @@ export async function separateHoldOpen(
   runtime: KernelRuntime,
   mode: SlowFastMode,
 ): Promise<boolean> {
-  const holding = holdingConcernIds(
+  const holding = await activeHoldingConcernIds(
+    runtime,
     await runtime.store.listRecords(),
     await runtime.store.listTasks(),
   );
@@ -183,7 +214,7 @@ export async function syncSeparateHolds(
   const max =
     runtime.configs.run.slowFastGate?.maxSeparateIterations ??
     DEFAULT_MAX_SEPARATE_ITERATIONS;
-  const holding = holdingConcernIds(records, tasks);
+  const holding = await activeHoldingConcernIds(runtime, records, tasks);
   const existing = new Map(
     (await separateHoldFiles(runtime)).map((file) => [file.concern, file]),
   );

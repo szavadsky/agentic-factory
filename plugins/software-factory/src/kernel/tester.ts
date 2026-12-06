@@ -6,12 +6,18 @@
  */
 
 import type { Finding } from "../core/checks/findings.js";
+import { recordedConcernId } from "../core/concerns.js";
 import { ensureWorktreeSetup } from "../core/checks/setup.js";
 import type { CheckResult } from "../core/checks/types.js";
 import { logger } from "../core/logger.js";
 import { runAgentTurn } from "./agent.js";
 import { makeCause } from "./cause.js";
 import { boundaryTarget } from "./flow-context.js";
+import {
+  commitGateLedgerRoutes,
+  evaluateTesterChecks,
+  type GateFailureIdentity,
+} from "./gate-identity-ledger.js";
 import { judgedTesterChecks } from "./gate-tree.js";
 import {
   isAdvisoryCheck,
@@ -70,6 +76,7 @@ function gateConcernText(name: string): string {
 function gateFailure(
   concern: RecordedConcern,
   checks: readonly CheckResult[],
+  routedByGate: ReadonlyMap<string, readonly GateFailureIdentity[]>,
 ): string {
   const check = checks.find(
     (c) =>
@@ -78,18 +85,26 @@ function gateFailure(
       concern.text === gateConcernText(c.name),
   );
   if (!check) return "";
-  const fingerprints = findingFingerprints(check);
-  const findings =
-    fingerprints.length > 0 ? `; findings: ${fingerprints.join(", ")}` : "";
+  const allFingerprints = findingFingerprints(check);
+  const routed = new Set(
+    (routedByGate.get(check.name) ?? []).map((item) => item.fingerprint),
+  );
+  const fingerprints =
+    routed.size > 0
+      ? allFingerprints.filter((fp) => routed.has(fp))
+      : allFingerprints;
+  const shown = fingerprints.length > 0 ? fingerprints : allFingerprints;
+  const findings = shown.length > 0 ? `; findings: ${shown.join(", ")}` : "";
   return ` (failing: ${check.summary}${findings})`;
 }
 
 function testerConcernLine(
   { concern, recordId, index }: CarriedConcern,
   checks: readonly CheckResult[],
+  routedByGate: ReadonlyMap<string, readonly GateFailureIdentity[]>,
 ) {
   const evidence = concern.evidence ? ` (evidence: ${concern.evidence})` : "";
-  return `- ${recordId}#${index + 1} [${concern.kind}, ${concern.calibration}]: ${concern.text}${evidence}${gateFailure(concern, checks)}`;
+  return `- ${recordId}#${index + 1} [${concern.kind}, ${concern.calibration}]: ${concern.text}${evidence}${gateFailure(concern, checks, routedByGate)}`;
 }
 
 function findingFingerprints(check: CheckResult): string[] {
@@ -99,20 +114,23 @@ function findingFingerprints(check: CheckResult): string[] {
 }
 
 /**
- * One concern per red slow gate, keyed by the gate alone: the concern id
- * hashes text and evidence, so a changed failure set stays one concern and a
- * `fixes: [<id>]` keeps matching. Kind `risk` and calibration `architect` carry
- * weight in the `separate` hold. Advisory and infra reds raise none. The
- * failing summary reaches the steer from the check, not the concern.
+ * One concern per red slow gate with new or regressed identities in the gate
+ * ledger, keyed by the gate alone: the concern id hashes text and evidence, so
+ * a changed failure set stays one concern and a `fixes: [<id>]` keeps
+ * matching. Known open identities do not re-steer or re-hold.
  */
-function redGateConcerns(checks: readonly CheckResult[]): Concern[] {
+function redGateConcerns(
+  checks: readonly CheckResult[],
+  routedByGate: ReadonlyMap<string, readonly GateFailureIdentity[]>,
+): Concern[] {
   return checks
     .filter(
       (check) =>
         !check.ok &&
         !check.skipped &&
         !isAdvisoryCheck(check) &&
-        !isInfraCheck(check),
+        !isInfraCheck(check) &&
+        routedByGate.has(check.name),
     )
     .map(
       (check): Concern => ({
@@ -150,13 +168,16 @@ async function postTesterSteer(
   head: string,
   concerns: readonly CarriedConcern[],
   checks: readonly CheckResult[],
+  routedByGate: ReadonlyMap<string, readonly GateFailureIdentity[]>,
 ): Promise<void> {
   const text = [
     `# Tester concerns on goal head ${head.slice(0, 10)}`,
     "",
     "The tester raised these concerns beside the iteration loop. Route them like any steer. The PM routes this steer in `steerRoutes`; the architect answers each concern by its id in `steerAnswers`.",
     "",
-    ...concerns.map((concern) => testerConcernLine(concern, checks)),
+    ...concerns.map((concern) =>
+      testerConcernLine(concern, checks, routedByGate),
+    ),
   ].join("\n");
   await postSteer(runtime.store, `tester-${record.seq}`, text);
 }
@@ -261,7 +282,12 @@ async function runTester(
     });
     return;
   }
-  const gateConcerns = redGateConcerns(checks);
+  const routedByGate = await evaluateTesterChecks(runtime.store, checks, {
+    flows: runtime.configs.process.flows,
+    iteration: 0,
+    seq: record.meta.seq,
+  });
+  const gateConcerns = redGateConcerns(checks, routedByGate);
   const finished = await record.finish({
     ok: failure === undefined && checks.every((check) => check.ok),
     checks,
@@ -270,6 +296,31 @@ async function runTester(
     ...(failure === undefined ? {} : { cause: makeCause("error", failure) }),
     ...gateConcernOutcome(checks, gateConcerns),
   });
+  if (routedByGate.size > 0) {
+    const routes = [...routedByGate.entries()].flatMap(
+      ([gateName, identities]) => {
+        const concern = (finished.outcome?.concerns ?? []).find(
+          (c) =>
+            c.evidence === gateName && c.text === gateConcernText(gateName),
+        );
+        return concern
+          ? [
+              {
+                identities,
+                owner: {
+                  kind: "concern" as const,
+                  id: recordedConcernId(concern),
+                },
+              },
+            ]
+          : [];
+      },
+    );
+    await commitGateLedgerRoutes(runtime.store, routes, {
+      seq: finished.seq,
+      iteration: finished.iteration,
+    });
+  }
   const concerns = [...carried(finished, gateConcerns), ...agentConcerns];
   // A tester killed while its record settles posts nothing after the drain.
   if (
@@ -278,7 +329,14 @@ async function runTester(
     concerns.length > 0 &&
     !signal.aborted
   )
-    await postTesterSteer(runtime, finished, head, concerns, checks);
+    await postTesterSteer(
+      runtime,
+      finished,
+      head,
+      concerns,
+      checks,
+      routedByGate,
+    );
 }
 
 /**

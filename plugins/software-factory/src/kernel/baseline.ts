@@ -28,6 +28,7 @@ import {
   runDeclaredGate,
 } from "./gates.js";
 import { gateLoadOf } from "./gate-load.js";
+import { recordGoalGateRun } from "./gate-identity-ledger.js";
 import { resolveGates } from "./infra.js";
 import { judgedTree } from "./gate-tree.js";
 import {
@@ -420,6 +421,10 @@ export async function checkBase(
     wall,
     repo,
   );
+  await recordGoalGateRun(store, checks, {
+    source: "baseline",
+    ownerId: target,
+  });
   return {
     commit: target,
     ok,

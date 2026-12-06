@@ -4,12 +4,22 @@ import yaml from "yaml";
 import { runProcess } from "../core/proc.js";
 import { errorMessage } from "../core/text.js";
 import { makeCause } from "./cause.js";
-import { skipAndOpenRepair } from "./cicd-repair.js";
 import {
   DEV_PIPELINE_STEP,
+  type DevPipelineBodyResult,
   type DevPipelineRunResult,
 } from "./dev-cicd-types.js";
-import { recoverCicdConcern, worktreeTestFiles } from "./dev-cicd-flaky.js";
+import {
+  devCicdGateName,
+  recoverCicdConcern,
+  worktreeTestFiles,
+} from "./dev-cicd-flaky.js";
+import {
+  customPipelineBody,
+  customPipelineCandidates,
+  settleDevPipelineLedger,
+} from "./dev-cicd-ledger.js";
+import { filterNewOrRegressedIdentities } from "./gate-identity-ledger.js";
 import { fencedOutcome } from "./outcome.js";
 import { scriptMeta } from "./record.js";
 import {
@@ -278,6 +288,63 @@ async function runPipelineCommands(
   return { outputs };
 }
 
+async function runCustomDevPipeline(
+  runtime: KernelRuntime,
+  iteration: number,
+  concern: OpenDevCicdConcern,
+  worktree: string,
+  commands: readonly string[],
+  outcomePath: string,
+  timeoutSec: number,
+): Promise<DevPipelineBodyResult | { error: string }> {
+  const gateName = devCicdGateName(runtime, concern);
+  const candidateIdentities = customPipelineCandidates(
+    gateName,
+    concern,
+    worktree,
+  );
+  const consulted = await filterNewOrRegressedIdentities(
+    runtime.store,
+    candidateIdentities,
+    { iteration, flows: runtime.configs.process.flows },
+  );
+  if (consulted.newOrRegressed.length === 0) {
+    return {
+      outcome: "ok",
+      summary:
+        "known failure identity already owned in gate ledger; skipping duplicate routing",
+      routedIdentities: [],
+      resolvedIdentities: [],
+    };
+  }
+  const env: Record<string, string> = {
+    FACTORY_CICD_CONCERN_KIND: concern.kind,
+    FACTORY_CICD_CONCERN_SUMMARY: concern.summary,
+    FACTORY_CICD_CONCERN_SEQ: String(concern.concernSeq),
+    FACTORY_CICD_CONCERN_SLUG: concern.slug,
+    FACTORY_CICD_WORKTREE: worktree,
+    FACTORY_CICD_OUTCOME_PATH: outcomePath,
+  };
+  const run = await runPipelineCommands(
+    runtime,
+    commands,
+    worktree,
+    env,
+    timeoutSec,
+  );
+  if ("error" in run) return run;
+  const parsed = parseDevPipelineOutput(run.outputs.join("\n"), outcomePath);
+  if ("error" in parsed) return parsed;
+  return customPipelineBody(
+    parsed,
+    concern,
+    gateName,
+    worktree,
+    candidateIdentities,
+    consulted.newOrRegressed,
+  );
+}
+
 /**
  * Runs the configured `repo.devPipeline` commands inside the raising turn's
  * worktree and records the pipeline outcome back onto a `dev-pipeline` record.
@@ -307,8 +374,6 @@ export async function runDevPipeline(
     return { record, ok: false, error: message };
   };
 
-  const commands: readonly string[] = runtime.configs.repo.devPipeline ?? [];
-
   let worktree: string;
   try {
     worktree = await resolveConcernWorktree(runtime, tasks, concern);
@@ -324,82 +389,56 @@ export async function runDevPipeline(
   const timeoutSec = runtime.limits.turnMinutes
     ? runtime.limits.turnMinutes * 60
     : Math.ceil(DEFAULT_TIMEOUTS.wallMs / 1000);
+  const commands: readonly string[] = runtime.configs.repo.devPipeline ?? [];
 
-  const finishPipeline = async (
-    outcome: DevPipelineOutcome,
-    summary: string,
-  ): Promise<DevPipelineRunResult> => {
-    const record = await turn.finish({
-      ok: true,
-      wallMs: Math.max(0, Date.now() - startedAt),
-      cicdPipeline: {
-        concernSeq: concern.concernSeq,
-        kind: concern.kind,
-        outcome,
-        summary,
-        worktree,
-      },
-    });
-    return { record, ok: true, outcome };
-  };
-
-  let outcome: DevPipelineOutcome;
-  let summary: string;
-  let skipTests: string[] | undefined;
-
+  let body: DevPipelineBodyResult;
   if (commands.length === 0) {
     const recovered = await recoverCicdConcern(
       runtime,
       concern,
       worktree,
       timeoutSec,
+      { iteration },
     );
     if ("error" in recovered) return finishError(recovered.error);
-    outcome = recovered.outcome;
-    summary = recovered.summary;
-    skipTests = recovered.skipTests;
-  } else {
-    const env: Record<string, string> = {
-      FACTORY_CICD_CONCERN_KIND: concern.kind,
-      FACTORY_CICD_CONCERN_SUMMARY: concern.summary,
-      FACTORY_CICD_CONCERN_SEQ: String(concern.concernSeq),
-      FACTORY_CICD_CONCERN_SLUG: concern.slug,
-      FACTORY_CICD_WORKTREE: worktree,
-      FACTORY_CICD_OUTCOME_PATH: turn.outcomePath,
+    body = {
+      outcome: recovered.outcome,
+      summary: recovered.summary,
+      ...(recovered.skipTests ? { skipTests: recovered.skipTests } : {}),
+      routedIdentities: recovered.routedIdentities ?? [],
+      resolvedIdentities: recovered.resolvedIdentities ?? [],
     };
-
-    const run = await runPipelineCommands(
+  } else {
+    const custom = await runCustomDevPipeline(
       runtime,
-      commands,
+      iteration,
+      concern,
       worktree,
-      env,
+      commands,
+      turn.outcomePath,
       timeoutSec,
     );
-    if ("error" in run) return finishError(run.error);
-
-    const parsed = parseDevPipelineOutput(
-      run.outputs.join("\n"),
-      turn.outcomePath,
-    );
-    if ("error" in parsed) {
-      return finishError(parsed.error);
-    }
-    outcome = parsed.outcome;
-    summary = parsed.summary;
-    if (outcome === "temporary workaround") {
-      const files = worktreeTestFiles([summary], worktree, parsed.files);
-      if (files.length > 0) skipTests = files;
-    }
+    if ("error" in custom) return finishError(custom.error);
+    body = custom;
   }
 
-  if (skipTests && skipTests.length > 0) {
-    const repair = await skipAndOpenRepair(
-      runtime,
-      concern,
-      skipTests,
-      concern.summary,
-    );
-    return finishPipeline(outcome, `${summary}; repair task ${repair}`);
-  }
-  return finishPipeline(outcome, summary);
+  const summary = await settleDevPipelineLedger(
+    runtime,
+    iteration,
+    turn.meta.seq,
+    concern,
+    body,
+  );
+  const record = await turn.finish({
+    ok: true,
+    wallMs: Math.max(0, Date.now() - startedAt),
+    cicdPipeline: {
+      concernSeq: concern.concernSeq,
+      kind: concern.kind,
+      outcome: body.outcome,
+      summary,
+      worktree,
+    },
+  });
+  return { record, ok: true, outcome: body.outcome };
 }

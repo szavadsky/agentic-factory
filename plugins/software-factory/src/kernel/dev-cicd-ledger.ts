@@ -1,0 +1,301 @@
+import type { CheckResult } from "../core/checks/types.js";
+import { skipAndOpenRepair } from "./cicd-repair.js";
+import { namedTestFiles, worktreeTestFiles } from "./dev-cicd-flaky.js";
+import type {
+  ConcernRecovery,
+  DevPipelineBodyResult,
+} from "./dev-cicd-types.js";
+import {
+  cicdConcernOwnerId,
+  commitGateLedgerRoutes,
+  devCicdConcernFingerprint,
+  devCicdFileFingerprint,
+  filterNewOrRegressedIdentities,
+  type GateFailureIdentity,
+  ledgerCheckIdentities,
+  resolveGateLedgerIdentities,
+} from "./gate-identity-ledger.js";
+import { isAdvisoryCheck, isInfraCheck, runGates } from "./gates.js";
+import { resolveGates } from "./infra.js";
+import { fastGates } from "./slow-fast.js";
+import { GATE_WALL_MS_DETAIL } from "./test-runtimes-types.js";
+import type {
+  DevPipelineOutcome,
+  GateConfig,
+  KernelRuntime,
+  OpenDevCicdConcern,
+} from "./types.js";
+import type { CicdConcernKind } from "./types/outcome.js";
+
+export const LEDGER_DEDUPED_RECOVERY: ConcernRecovery = {
+  outcome: "ok",
+  summary:
+    "known failure identity already owned in gate ledger; skipping duplicate routing",
+};
+
+export function targetFileIdentity(
+  gate: string,
+  kind: CicdConcernKind,
+  worktreePath: string,
+): GateFailureIdentity {
+  return {
+    gate,
+    fingerprint: devCicdFileFingerprint(gate, kind, worktreePath),
+    unstructured: false,
+    label: worktreePath,
+  };
+}
+
+export function concernFallbackIdentity(
+  gate: string,
+  concern: Pick<OpenDevCicdConcern, "kind" | "summary" | "evidence">,
+): GateFailureIdentity {
+  return {
+    gate,
+    fingerprint: devCicdConcernFingerprint(gate, concern),
+    unstructured: true,
+    label: concern.summary,
+  };
+}
+
+export async function consultSingleIdentity(
+  runtime: KernelRuntime,
+  identity: GateFailureIdentity,
+  iteration?: number,
+): Promise<boolean> {
+  const { newOrRegressed } = await filterNewOrRegressedIdentities(
+    runtime.store,
+    [identity],
+    { iteration, flows: runtime.configs.process.flows },
+  );
+  return newOrRegressed.length > 0;
+}
+
+export async function consultIdentities(
+  runtime: KernelRuntime,
+  identities: readonly GateFailureIdentity[],
+  iteration?: number,
+): Promise<GateFailureIdentity[]> {
+  const { newOrRegressed } = await filterNewOrRegressedIdentities(
+    runtime.store,
+    identities,
+    { iteration, flows: runtime.configs.process.flows },
+  );
+  return newOrRegressed;
+}
+
+export async function consultCheckReds(
+  runtime: KernelRuntime,
+  redChecks: readonly CheckResult[],
+  iteration?: number,
+): Promise<GateFailureIdentity[]> {
+  const redIdentities = redChecks.flatMap((check) =>
+    ledgerCheckIdentities(check),
+  );
+  return consultIdentities(runtime, redIdentities, iteration);
+}
+
+export function customPipelineCandidates(
+  gateName: string,
+  concern: OpenDevCicdConcern,
+  worktree: string,
+): GateFailureIdentity[] {
+  const named = worktreeTestFiles(
+    [concern.summary, concern.evidence ?? ""],
+    worktree,
+  );
+  if (named.length > 0) {
+    return named.map((file) =>
+      targetFileIdentity(gateName, concern.kind, file),
+    );
+  }
+  return [concernFallbackIdentity(gateName, concern)];
+}
+
+export function customPipelineBody(
+  parsed: { outcome: DevPipelineOutcome; summary: string; files?: string[] },
+  concern: OpenDevCicdConcern,
+  gateName: string,
+  worktree: string,
+  candidateIdentities: readonly GateFailureIdentity[],
+  newOrRegressed: readonly GateFailureIdentity[],
+): DevPipelineBodyResult {
+  const result: DevPipelineBodyResult = {
+    outcome: parsed.outcome,
+    summary: parsed.summary,
+    routedIdentities: [],
+    resolvedIdentities: [],
+  };
+  if (parsed.outcome === "temporary workaround") {
+    const files = worktreeTestFiles([parsed.summary], worktree, parsed.files);
+    if (files.length > 0) {
+      result.skipTests = files;
+      result.routedIdentities = files.map((file) =>
+        targetFileIdentity(gateName, concern.kind, file),
+      );
+    }
+  } else if (parsed.outcome === "architect design needed") {
+    result.routedIdentities = [...newOrRegressed];
+  } else {
+    result.resolvedIdentities = [...candidateIdentities];
+  }
+  return result;
+}
+
+export async function settleDevPipelineLedger(
+  runtime: KernelRuntime,
+  iteration: number,
+  seq: number,
+  concern: OpenDevCicdConcern,
+  body: DevPipelineBodyResult,
+): Promise<string> {
+  if (body.resolvedIdentities.length > 0) {
+    await resolveGateLedgerIdentities(runtime.store, body.resolvedIdentities, {
+      seq,
+    });
+  }
+  if (body.skipTests && body.skipTests.length > 0) {
+    const repair = await skipAndOpenRepair(
+      runtime,
+      concern,
+      body.skipTests,
+      concern.summary,
+    );
+    if (body.routedIdentities.length > 0) {
+      await commitGateLedgerRoutes(
+        runtime.store,
+        [
+          {
+            identities: body.routedIdentities,
+            owner: { kind: "task", id: repair },
+          },
+        ],
+        { seq, iteration },
+      );
+    }
+    return `${body.summary}; repair task ${repair}`;
+  }
+  if (
+    body.outcome === "architect design needed" &&
+    body.routedIdentities.length > 0
+  ) {
+    await commitGateLedgerRoutes(
+      runtime.store,
+      [
+        {
+          identities: body.routedIdentities,
+          owner: {
+            kind: "concern",
+            id: cicdConcernOwnerId(concern.concernSeq),
+          },
+        },
+      ],
+      { seq, iteration },
+    );
+  }
+  return body.summary;
+}
+
+function checkWallMs(check: CheckResult | undefined): number | undefined {
+  const details = check?.details;
+  if (typeof details !== "object" || details === null) return undefined;
+  const raw = (details as Record<string, unknown>)[GATE_WALL_MS_DETAIL];
+  return typeof raw === "number" && Number.isFinite(raw) && raw >= 0
+    ? raw
+    : undefined;
+}
+
+/** The declared tests gate in the fast tier; a slow-tier gate never runs here. */
+export function fastTestsGate(runtime: KernelRuntime): GateConfig | undefined {
+  return testsGate(
+    fastGates(resolveGates(runtime.store.goalDir, runtime.configs.repo.gates)),
+  );
+}
+
+/** The declared tests gate in any tier. */
+export function declaredTestsGate(
+  runtime: KernelRuntime,
+): GateConfig | undefined {
+  return testsGate(
+    resolveGates(runtime.store.goalDir, runtime.configs.repo.gates),
+  );
+}
+
+export function noFastTestsGate(kind: CicdConcernKind): { error: string } {
+  return {
+    error: `repo declares no fast tests gate to re-run the ${kind} CI/CD concern; its tests gate is slow-tier`,
+  };
+}
+
+/** The gate id this repo uses for its suite, else its single JUnit owner. */
+function testsGate(gates: readonly GateConfig[]): GateConfig | undefined {
+  const named = gates.find((gate) => gate.id === "tests" || gate.id === "test");
+  if (named) return named;
+  const junit = gates.filter((gate) => gate.format?.junit !== undefined);
+  return junit.length === 1 ? junit[0] : undefined;
+}
+
+/** The repo's declared tests gate, unscoped, for a worktree without the runner. */
+export async function runDeclaredTestsGate(
+  runtime: KernelRuntime,
+  concern: OpenDevCicdConcern,
+  worktree: string,
+  boundMs: number,
+  gateName: string,
+  opts: { iteration?: number } = {},
+): Promise<ConcernRecovery | { error: string }> {
+  const gate = fastTestsGate(runtime);
+  if (!gate) {
+    return declaredTestsGate(runtime)
+      ? noFastTestsGate(concern.kind)
+      : {
+          error: `repo declares no tests gate to re-run the ${concern.kind} CI/CD concern; add a gate with id "tests" or a JUnit report`,
+        };
+  }
+  const named = namedTestFiles(concern, worktree);
+  const preIdentities: GateFailureIdentity[] =
+    named.length > 0
+      ? named.map((file) => targetFileIdentity(gateName, concern.kind, file))
+      : [concernFallbackIdentity(gateName, concern)];
+  const newPre = await consultIdentities(
+    runtime,
+    preIdentities,
+    opts.iteration,
+  );
+  if (newPre.length === 0) return LEDGER_DEDUPED_RECOVERY;
+  const startedAt = performance.now();
+  const checks = await runGates(runtime, worktree, {
+    only: new Set([gate.id]),
+  });
+  const elapsedMs = performance.now() - startedAt;
+  const infra = checks.find((check) => !check.ok && isInfraCheck(check));
+  if (infra)
+    return { error: `tests gate "${gate.id}" could not run: ${infra.summary}` };
+  const red = checks.filter((check) => !check.ok);
+  if (red.length === 0) {
+    const wallMs = checkWallMs(checks[0]) ?? elapsedMs;
+    if (concern.kind === "too-slow" && wallMs > boundMs) {
+      return {
+        outcome: "architect design needed",
+        summary: `re-ran the declared tests gate "${gate.id}" in the raising worktree: wall ${Math.round(wallMs)}ms exceeded suite bound ${boundMs}ms`,
+        routedIdentities: newPre,
+      };
+    }
+    return {
+      outcome: "ok",
+      summary: `re-ran the declared tests gate "${gate.id}" in the raising worktree: green`,
+      resolvedIdentities: preIdentities,
+    };
+  }
+  const newReds = await consultCheckReds(runtime, red, opts.iteration);
+  if (newReds.length === 0) return LEDGER_DEDUPED_RECOVERY;
+  return {
+    outcome: "architect design needed",
+    summary: `re-ran the declared tests gate "${gate.id}" in the raising worktree: still red (${red
+      .map((check) =>
+        isAdvisoryCheck(check) ? `${check.name}, advisory` : check.name,
+      )
+      .join("; ")})`,
+    routedIdentities: [...newReds, newPre[0]!],
+  };
+}

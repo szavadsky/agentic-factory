@@ -7,6 +7,10 @@ import { errorMessage } from "../../core/text.js";
 import { preexistingRed, recordedBaseGates } from "../baseline.js";
 import { makeCause } from "../cause.js";
 import { CLEANLINESS_CHECK } from "../cleanliness.js";
+import {
+  preexistingWithLedger,
+  recordGoalGateRun,
+} from "../gate-identity-ledger.js";
 import { judgedTree } from "../gate-tree.js";
 import {
   advisoryChecks,
@@ -318,7 +322,13 @@ export async function mergeTask(
       records,
     );
     if (!landing) return {};
-    const preexisting = preexistingRed(recordedBaseGates(records));
+    const base = recordedBaseGates(records);
+    const preexisting = await preexistingWithLedger(
+      runtime.store,
+      records,
+      preexistingRed(base),
+      { base, task, flows: runtime.configs.process.flows },
+    );
     const checked = await mergeChecks(
       runtime,
       task,
@@ -413,18 +423,23 @@ async function runGoalHeadScratchChecks(
         replaceInfraFor: targets,
       });
     }
-    checks = (
-      await adjudicateInfraChecks(
-        runtime,
-        iteration,
-        "goal-head",
-        scratch,
-        checks,
-        preexisting,
-        { lock: false },
-      )
-    ).checks;
+    const judgedChecks = await adjudicateInfraChecks(
+      runtime,
+      iteration,
+      "goal-head",
+      scratch,
+      checks,
+      preexisting,
+      { lock: false },
+    );
+    checks = judgedChecks.checks;
     const record = await finishChecks(turn, checks, { preexisting, tree });
+    if (!judgedChecks.infra && !judgedChecks.cancelled) {
+      await recordGoalGateRun(runtime.store, checks, {
+        source: "goal-head",
+        seq: record.seq,
+      });
+    }
     return { record, red: newRedChecks(checks, preexisting) };
   } finally {
     // Kept for the next merge's setup; its tracked state is reset per run.
@@ -439,7 +454,13 @@ export async function judgeGoalHead(
 ): Promise<GoalHeadJudgement | undefined> {
   const head = await integrationHead(runtime);
   const tree = await headTreeTuple(runtime, head);
-  const preexisting = preexistingRed(recordedBaseGates(records));
+  const base = recordedBaseGates(records);
+  const preexisting = await preexistingWithLedger(
+    runtime.store,
+    records,
+    preexistingRed(base),
+    { base, flows: runtime.configs.process.flows },
+  );
   const judged = judgedTree(records, tree, preexisting);
   if (judged)
     return {

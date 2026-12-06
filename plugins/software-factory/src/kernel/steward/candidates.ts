@@ -1,7 +1,7 @@
 /** Candidate selection, holds and landing. */
 
 import type { SessionRef } from "../../harness/types.js";
-import { preexistingRed, recordedBaseGates } from "../baseline.js";
+import { preexistingWithLedgerSync } from "../gate-identity-ledger.js";
 import { formatCause, makeCause } from "../cause.js";
 import { derive } from "../derive.js";
 import { newRedChecks } from "../gates.js";
@@ -257,7 +257,7 @@ export function stewardCandidates(
   goalHead?: GoalHeadJudgement,
   keptLeft: ReadonlyMap<string, Cause> = new Map(),
 ): StewardCandidate[] {
-  const preexisting = preexistingRed(recordedBaseGates(records));
+  const preexisting = preexistingWithLedgerSync(records, store);
   const candidates: StewardCandidate[] = [];
   for (const park of stewardParks(tasks, state, attempted, frozen, keptLeft)) {
     if (park.kind === "conflict") {

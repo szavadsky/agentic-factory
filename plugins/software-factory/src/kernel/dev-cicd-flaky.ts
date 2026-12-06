@@ -8,13 +8,25 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { CheckResult } from "../core/checks/types.js";
 import { type ProcessResult, runProcess } from "../core/proc.js";
+import {
+  concernFallbackIdentity,
+  consultIdentities,
+  consultSingleIdentity,
+  declaredTestsGate,
+  fastTestsGate,
+  LEDGER_DEDUPED_RECOVERY,
+  noFastTestsGate,
+  runDeclaredTestsGate,
+  targetFileIdentity,
+} from "./dev-cicd-ledger.js";
 import type { ConcernRecovery } from "./dev-cicd-types.js";
-import { isAdvisoryCheck, isInfraCheck, runGates } from "./gates.js";
+import {
+  type GateFailureIdentity,
+  resolveDevCicdGateName,
+} from "./gate-identity-ledger.js";
 import { resolveGates } from "./infra.js";
-import { fastGates } from "./slow-fast.js";
-import { GATE_WALL_MS_DETAIL, SUITE_BUDGET_MS } from "./test-runtimes-types.js";
+import { SUITE_BUDGET_MS } from "./test-runtimes-types.js";
 import type { GateConfig, KernelRuntime, OpenDevCicdConcern } from "./types.js";
 import type { CicdConcernKind } from "./types/outcome.js";
 
@@ -154,31 +166,42 @@ function suiteBoundMs(gate: GateConfig | undefined): number {
   return SUITE_BUDGET_MS;
 }
 
-function checkWallMs(check: CheckResult | undefined): number | undefined {
-  const details = check?.details;
-  if (typeof details !== "object" || details === null) return undefined;
-  const raw = (details as Record<string, unknown>)[GATE_WALL_MS_DETAIL];
-  return typeof raw === "number" && Number.isFinite(raw) && raw >= 0
-    ? raw
-    : undefined;
+export function devCicdGateName(
+  runtime: KernelRuntime,
+  concern: Pick<OpenDevCicdConcern, "summary" | "evidence">,
+): string {
+  const gates = resolveGates(runtime.store.goalDir, runtime.configs.repo.gates);
+  const fallback = fastTestsGate(runtime) ?? declaredTestsGate(runtime);
+  return resolveDevCicdGateName(gates, concern, fallback);
 }
 
 /**
  * Confirms the concern's named tests in `worktree` according to `concern.kind`
  * and returns the skip+repair outcome, a clean `ok`, or the architect route.
+ * Consults the gate identity ledger first so already-owned failures never
+ * re-run or re-route.
  */
 export async function recoverCicdConcern(
   runtime: KernelRuntime,
   concern: OpenDevCicdConcern,
   worktree: string,
   timeoutSec: number,
+  opts: { iteration?: number } = {},
 ): Promise<ConcernRecovery | { error: string }> {
   const gate = fastTestsGate(runtime);
   if (!gate && declaredTestsGate(runtime)) return noFastTestsGate(concern.kind);
+  const gateName = devCicdGateName(runtime, concern);
   const boundMs = suiteBoundMs(gate);
   const runnerDir = findRunnerDir(worktree, gate);
   if (runnerDir === undefined) {
-    return runDeclaredTestsGate(runtime, concern, worktree, boundMs);
+    return runDeclaredTestsGate(
+      runtime,
+      concern,
+      worktree,
+      boundMs,
+      gateName,
+      opts,
+    );
   }
   const named = namedTestFiles(concern, worktree);
   const targets: TestTarget[] = named
@@ -192,11 +215,42 @@ export async function recoverCicdConcern(
     .filter((target) => !target.runnerPath.startsWith(".."));
 
   if (targets.length === 0) {
-    return runFullSuite(runtime, runnerDir, concern.kind, timeoutSec, boundMs);
+    const preIdentity = concernFallbackIdentity(gateName, concern);
+    if (!(await consultSingleIdentity(runtime, preIdentity, opts.iteration))) {
+      return LEDGER_DEDUPED_RECOVERY;
+    }
+    return runFullSuite(
+      runtime,
+      runnerDir,
+      concern.kind,
+      timeoutSec,
+      boundMs,
+      preIdentity,
+    );
   }
 
+  const targetByFp = new Map(
+    targets.map((target) => {
+      const id = targetFileIdentity(
+        gateName,
+        concern.kind,
+        target.worktreePath,
+      );
+      return [id.fingerprint, { target, id }] as const;
+    }),
+  );
+  const newOrRegressed = await consultIdentities(
+    runtime,
+    [...targetByFp.values()].map((entry) => entry.id),
+    opts.iteration,
+  );
+  if (newOrRegressed.length === 0) return LEDGER_DEDUPED_RECOVERY;
+  const activeTargets = newOrRegressed
+    .map((id) => targetByFp.get(id.fingerprint)?.target)
+    .filter((t): t is TestTarget => t !== undefined);
+
   const results: TargetConfirmation[] = [];
-  for (const target of targets) {
+  for (const target of activeTargets) {
     const confirmation = await confirmTarget(
       runtime,
       runnerDir,
@@ -208,7 +262,7 @@ export async function recoverCicdConcern(
     if ("error" in confirmation) return confirmation;
     results.push(confirmation);
   }
-  return summarizeTargets(concern.kind, results, boundMs);
+  return summarizeTargets(concern.kind, results, boundMs, gateName);
 }
 
 async function runFullSuite(
@@ -217,6 +271,7 @@ async function runFullSuite(
   kind: CicdConcernKind,
   timeoutSec: number,
   boundMs: number,
+  identity: GateFailureIdentity,
 ): Promise<ConcernRecovery | { error: string }> {
   const result = await runFocusedTests(
     runtime,
@@ -231,18 +286,21 @@ async function runFullSuite(
     return {
       outcome: "architect design needed",
       summary: `re-ran the full test suite in the raising worktree 1 time(s); still red: ${result.detail}`,
+      routedIdentities: [identity],
     };
   }
   if (kind === "too-slow" && result.durationMs > boundMs) {
     return {
       outcome: "architect design needed",
       summary: `re-ran the full test suite in the raising worktree: wall ${Math.round(result.durationMs)}ms exceeded suite bound ${boundMs}ms`,
+      routedIdentities: [identity],
     };
   }
   return {
     outcome: "ok",
     summary:
       "re-ran the full test suite in the raising worktree: green on attempt 1 of 1",
+    resolvedIdentities: [identity],
   };
 }
 
@@ -292,7 +350,10 @@ function summarizeTargets(
   kind: CicdConcernKind,
   results: readonly TargetConfirmation[],
   boundMs: number,
+  gateName: string,
 ): ConcernRecovery {
+  const idOf = (r: TargetConfirmation) =>
+    targetFileIdentity(gateName, kind, r.target.worktreePath);
   const confirmed = results.filter((r) => r.confirmed);
   const unconfirmed = results.filter((r) => !r.confirmed);
   if (confirmed.length > 0) {
@@ -312,6 +373,10 @@ function summarizeTargets(
       outcome: "temporary workaround",
       summary: `re-ran ${confirmedLabel} in the raising worktree: ${reason}; skipping ${skipTests.join(", ")} until its repair task merges${unconfirmedNote}`,
       skipTests,
+      routedIdentities: confirmed.map(idOf),
+      ...(kind === "failing" && unconfirmed.length > 0
+        ? { resolvedIdentities: unconfirmed.filter((r) => r.ok).map(idOf) }
+        : {}),
     };
   }
 
@@ -324,12 +389,14 @@ function summarizeTargets(
     return {
       outcome: "architect design needed",
       summary: `re-ran ${allLabel} in the raising worktree ${NAMED_RERUN_ATTEMPTS} time(s); still red: ${detail}`,
+      routedIdentities: results.map(idOf),
     };
   }
   if (kind === "failing") {
     return {
       outcome: "ok",
       summary: `re-ran ${allLabel} in the raising worktree: green on re-run; nothing skipped`,
+      resolvedIdentities: results.map(idOf),
     };
   }
   const firstRed = results.find((r) => !r.ok);
@@ -337,11 +404,13 @@ function summarizeTargets(
     return {
       outcome: "architect design needed",
       summary: `re-ran ${allLabel} in the raising worktree: within suite bound (${boundMs}ms) but still red: ${firstRed.detail}`,
+      routedIdentities: results.filter((r) => !r.ok).map(idOf),
     };
   }
   return {
     outcome: "ok",
     summary: `re-ran ${allLabel} in the raising worktree: green within suite bound (${boundMs}ms); nothing skipped`,
+    resolvedIdentities: results.map(idOf),
   };
 }
 
@@ -407,79 +476,4 @@ function failureDetail(result: ProcessResult): string {
   return detail.length > DETAIL_CHARS
     ? `${detail.slice(0, DETAIL_CHARS)}…`
     : detail;
-}
-
-/** The repo's declared tests gate, unscoped, for a worktree without the runner. */
-async function runDeclaredTestsGate(
-  runtime: KernelRuntime,
-  concern: OpenDevCicdConcern,
-  worktree: string,
-  boundMs: number,
-): Promise<ConcernRecovery | { error: string }> {
-  const gate = fastTestsGate(runtime);
-  if (!gate) {
-    return declaredTestsGate(runtime)
-      ? noFastTestsGate(concern.kind)
-      : {
-          error: `repo declares no tests gate to re-run the ${concern.kind} CI/CD concern; add a gate with id "tests" or a JUnit report`,
-        };
-  }
-  const startedAt = performance.now();
-  const checks = await runGates(runtime, worktree, {
-    only: new Set([gate.id]),
-  });
-  const elapsedMs = performance.now() - startedAt;
-  const infra = checks.find((check) => !check.ok && isInfraCheck(check));
-  if (infra)
-    return { error: `tests gate "${gate.id}" could not run: ${infra.summary}` };
-  const red = checks.filter((check) => !check.ok);
-  if (red.length === 0) {
-    const wallMs = checkWallMs(checks[0]) ?? elapsedMs;
-    if (concern.kind === "too-slow" && wallMs > boundMs) {
-      return {
-        outcome: "architect design needed",
-        summary: `re-ran the declared tests gate "${gate.id}" in the raising worktree: wall ${Math.round(wallMs)}ms exceeded suite bound ${boundMs}ms`,
-      };
-    }
-    return {
-      outcome: "ok",
-      summary: `re-ran the declared tests gate "${gate.id}" in the raising worktree: green`,
-    };
-  }
-  return {
-    outcome: "architect design needed",
-    summary: `re-ran the declared tests gate "${gate.id}" in the raising worktree: still red (${red
-      .map((check) =>
-        isAdvisoryCheck(check) ? `${check.name}, advisory` : check.name,
-      )
-      .join("; ")})`,
-  };
-}
-
-/** The declared tests gate in the fast tier; a slow-tier gate never runs here. */
-function fastTestsGate(runtime: KernelRuntime): GateConfig | undefined {
-  return testsGate(
-    fastGates(resolveGates(runtime.store.goalDir, runtime.configs.repo.gates)),
-  );
-}
-
-/** The declared tests gate in any tier. */
-function declaredTestsGate(runtime: KernelRuntime): GateConfig | undefined {
-  return testsGate(
-    resolveGates(runtime.store.goalDir, runtime.configs.repo.gates),
-  );
-}
-
-function noFastTestsGate(kind: CicdConcernKind): { error: string } {
-  return {
-    error: `repo declares no fast tests gate to re-run the ${kind} CI/CD concern; its tests gate is slow-tier`,
-  };
-}
-
-/** The gate id this repo uses for its suite, else its single JUnit owner. */
-function testsGate(gates: readonly GateConfig[]): GateConfig | undefined {
-  const named = gates.find((gate) => gate.id === "tests" || gate.id === "test");
-  if (named) return named;
-  const junit = gates.filter((gate) => gate.format?.junit !== undefined);
-  return junit.length === 1 ? junit[0] : undefined;
 }

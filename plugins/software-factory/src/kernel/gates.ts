@@ -6,6 +6,10 @@ import type { ProcessResult } from "../core/proc.js";
 import { errorMessage } from "../core/text.js";
 import { AcquireAborted, type Semaphores } from "../core/semaphores.js";
 import {
+  ledgerCheckIdentities,
+  ledgerPreexistingKey,
+} from "./gate-identity-ledger-identities.js";
+import {
   GATE_TIMEOUT_SEC,
   gateTimeoutSec,
   runGateCommand,
@@ -414,15 +418,16 @@ export function newGateFailures(
     const identities = gateFailureIdentities(check);
     // A silent red gate offers only its name, exactly as before signature
     // matching: there is no evidence that this run's failure is a new one.
-    if (identities.size === 0) {
-      return !preexisting.has(
-        gateSignatureKey(check.name, UNIDENTIFIED_GATE_FAILURE),
-      );
-    }
-    for (const identity of identities) {
-      if (!preexisting.has(identity)) return true;
-    }
-    return false;
+    const rawUnmatched =
+      identities.size === 0
+        ? !preexisting.has(
+            gateSignatureKey(check.name, UNIDENTIFIED_GATE_FAILURE),
+          )
+        : [...identities].some((identity) => !preexisting.has(identity));
+    if (!rawUnmatched) return false;
+    return ledgerCheckIdentities(check).some(
+      (id) => !preexisting.has(ledgerPreexistingKey(id.gate, id.fingerprint)),
+    );
   });
 }
 
