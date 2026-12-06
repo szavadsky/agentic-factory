@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import { ARCHIVED_MARKER } from "../../src/kernel/context-archive.js";
 import { derive } from "../../src/kernel/derive.js";
 import { createDrainController } from "../../src/kernel/signals.js";
 import { expectDispatch } from "./e2e-helpers.js";
@@ -60,6 +61,7 @@ function isRecordTree(rel: string): boolean {
     rel.startsWith("mailbox/") ||
     rel.startsWith("vendor/") ||
     rel.startsWith("logs/") ||
+    rel.startsWith("archive/") ||
     rel === "metrics.yaml" ||
     rel === "status.json" ||
     rel === "dashboard.html"
@@ -87,6 +89,19 @@ function diffTrees(
 }
 
 /**
+ * A live task file the closing boundary archived: the live path holds the
+ * archive stub and the archived original keeps the pre-boundary body. Any
+ * other tasks/ change is still an authored rewrite and must fail.
+ */
+function isArchiveStubChange(before: Tree, after: Tree, rel: string): boolean {
+  if (!rel.startsWith("tasks/") || !rel.endsWith(".md")) return false;
+  const old = before.get(rel);
+  const text = after.get(rel);
+  if (old === undefined || text === undefined) return false;
+  return text.includes(ARCHIVED_MARKER) && after.get(`archive/${rel}`) === old;
+}
+
+/**
  * Every change is a record or a script artifact derived from one, except the
  * paths an agent turn is allowed to author (the architect edits the plan).
  */
@@ -99,7 +114,12 @@ function expectOnlyRecordTreeChanges(
   const diff = diffTrees(before, after);
   expect(diff.removed.filter((rel) => !isRecordTree(rel))).toEqual([]);
   expect(
-    diff.changed.filter((rel) => !isRecordTree(rel) && !allowed.has(rel)),
+    diff.changed.filter(
+      (rel) =>
+        !isRecordTree(rel) &&
+        !allowed.has(rel) &&
+        !isArchiveStubChange(before, after, rel),
+    ),
   ).toEqual([]);
   expect(
     diff.added.filter((rel) => !isRecordTree(rel) && !allowed.has(rel)),
@@ -391,14 +411,13 @@ async function twoRelaunchesResumeSameIterationPart6(
   // no record was rewritten and no task file changed.
   const finalTree = snapshotTree(goalDir);
   expectOnlyRecordTreeChanges(interruptedTree, finalTree, ["plan.md"]);
-  for (const rel of [
-    "intent.md",
-    "class.yaml",
-    "tasks/alpha.md",
-    "tasks/beta.md",
-    "tasks/gamma.md",
-  ]) {
+  for (const rel of ["intent.md", "class.yaml"]) {
     expect(finalTree.get(rel)).toBe(interruptedTree.get(rel));
+  }
+  // The closing boundary archived the merged tasks: stubs live, originals kept.
+  for (const rel of ["tasks/alpha.md", "tasks/beta.md", "tasks/gamma.md"]) {
+    expect(finalTree.get(rel)).toContain(ARCHIVED_MARKER);
+    expect(finalTree.get(`archive/${rel}`)).toBe(interruptedTree.get(rel));
   }
   expect(finalTree.get("plan.md")).toContain(
     "## architect ruling after the resume",

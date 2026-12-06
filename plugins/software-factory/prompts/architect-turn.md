@@ -2,7 +2,7 @@
 
 ### 1. Completeness check
 
-- Evaluate your whole scope against the intent — completeness, quality, correctness of what exists, not just the last iteration — from the intent, pack and evidence.
+- Evaluate your whole scope against the intent — completeness, quality, correctness of what exists, not just the last iteration — from the intent, pack and evidence. The pack points only to live context plus archived task summaries; never read `archive/`.
 - Truly blocked, or does continuing make sense? For the rest, name in the plan what is incomplete and what must be redone.
 
 ### 2. Relaunch debt review
