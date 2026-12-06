@@ -16,12 +16,12 @@
     "schema-validation": "bun src/schema-check.ts"
   },
   "dependencies": {
-    "@osdlc/file-lock": "^0.4.0",
+    "@osdlc/file-lock": "^0.4.1",
     "ajv-draft-04": "^1.0.0",
     "ctrf": "^0.6.0",
     "diff": "^9.0.0",
     "junit-to-ctrf": "^0.2.0",
-    "liquidjs": "^10.30.1",
+    "liquidjs": "^10.31.0",
     "loglevel": "^1.9.2",
     "yaml": "^2.9.1",
     "zod": "^4.6.7"
@@ -30,8 +30,8 @@
     "@biomejs/biome": "^2.6.9",
     "@types/bun": "^1.4.5",
     "@types/sarif": "^2.1.7",
-    "knip": "^6.48.0",
-    "oxc-parser": "^0.160.0",
+    "knip": "^6.50.0",
+    "oxc-parser": "^0.161.0",
     "turbo": "2.11.13",
     "typescript": "^7.0.2"
   },
