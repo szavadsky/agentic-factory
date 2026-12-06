@@ -190,26 +190,39 @@ export async function stallBrief(
 
 /**
  * The open concerns a wave-end turn marks, one per identity: the id names the
- * hold file, and the rest is what the PM judges. `none` when no concern waits
- * for a mark.
+ * hold file, and the rest is what the PM judges. Then the debt register the
+ * PM may own or close, and the debts an open task already owns by citation
+ * (no mark needed). `none` when no concern waits for a mark and no debt is
+ * open or owned.
  */
 export function openConcernBrief(
   concerns: readonly ForwardedConcern[],
   debts: readonly OpenDebt[] = [],
+  owned: readonly { debt: OpenDebt; slug: string }[] = [],
 ): string {
-  if (concerns.length === 0 && debts.length === 0) return "none";
+  if (concerns.length === 0 && debts.length === 0 && owned.length === 0)
+    return "none";
   const lines = concerns.map(
     (concern) =>
       `- ${concern.id} [${concern.kind}/${concern.calibration}]: ${concern.text}${
         concern.evidence ? ` (${concern.evidence})` : ""
       }\n  raised by ${concern.source}`,
   );
-  if (debts.length === 0) return lines.join("\n");
-  return [
-    ...lines,
-    "debt register (cite an id in a task's `concerns:` to own it, or close it with `debtClosed`):",
-    ...debts.map(debtRegisterLine),
-  ].join("\n");
+  if (debts.length > 0) {
+    lines.push(
+      "debt register (cite an id in a task's `concerns:` to own it, or close it with `debtClosed`):",
+      ...debts.map(debtRegisterLine),
+    );
+  }
+  if (owned.length > 0) {
+    lines.push(
+      "owned debt (folded into its task; close it with `debtClosed` when done):",
+      ...owned.map(
+        ({ debt, slug }) => `${debtRegisterLine(debt)} — folded into ${slug}`,
+      ),
+    );
+  }
+  return lines.join("\n");
 }
 
 /** Everything a per-slug brief entry needs, read once per PM turn. */

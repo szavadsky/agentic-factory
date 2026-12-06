@@ -23,6 +23,7 @@ import {
   expireConcernHolds,
   markPassedConcerns,
   markPassedDebts,
+  ownedDebts,
 } from "../holds.js";
 import {
   failureReasons,
@@ -325,6 +326,7 @@ export async function runStallPm(
   const seen = await judgedIds(runtime);
   const concerns = await unmarkedConcerns(runtime, undefined, undefined, seen);
   const debts = await unmarkedDebts(runtime, undefined, undefined, seen);
+  const owned = await ownedDebts(runtime);
   const brief =
     opts.slugs.length > 0 ? await stallBrief(runtime, opts) : "none";
   /**
@@ -334,7 +336,7 @@ export async function runStallPm(
   const mode: PmTurnMode =
     opts.slugs.length === 0
       ? "concerns"
-      : concerns.length === 0 && debts.length === 0
+      : concerns.length === 0 && debts.length === 0 && owned.length === 0
         ? "stall"
         : "stall-concerns";
   const ladderNote =
@@ -355,7 +357,7 @@ export async function runStallPm(
       steers: "none",
       stalls: brief,
       planChecks: "none",
-      concerns: openConcernBrief(concerns, debts),
+      concerns: openConcernBrief(concerns, debts, owned),
     });
     const outcome = result.outcome;
     const findings = introducedFindings(

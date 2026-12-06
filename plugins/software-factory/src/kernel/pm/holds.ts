@@ -196,6 +196,17 @@ export function debtsToJudge(
   );
 }
 
+/** The debts an open task owns by citation: shown in the brief, never judged. */
+export async function ownedDebts(
+  runtime: KernelRuntime,
+  records?: readonly StepRecord[],
+  tasks?: readonly TaskFile[],
+): Promise<{ debt: OpenDebt; slug: string }[]> {
+  const recs = records ?? (await runtime.store.listRecords());
+  const taskFiles = tasks ?? (await runtime.store.listTasks());
+  return partitionDebts(recs, undefined, taskFiles).owned;
+}
+
 /**
  * Records the wave-end pass on every open debt the PM left unowned and
  * unclosed so subsequent waves do not re-ask the PM about the same debt.

@@ -14,7 +14,12 @@ import { holdsDir } from "../../src/kernel/mailbox.js";
 import { goalPlan } from "../../src/kernel/plan-file.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import { openConcernBrief } from "../../src/kernel/pm/prompts.js";
-import { runStallPm, unmarkedDebts } from "../../src/kernel/pm.js";
+import {
+  ownedDebts,
+  runStallPm,
+  unmarkedConcerns,
+  unmarkedDebts,
+} from "../../src/kernel/pm.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
@@ -390,6 +395,65 @@ describe("debt-only concerns turn", () => {
         1,
       );
       expect(needs.run).toBe(false);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+
+  it("shows a cited debt in the PM brief when no concern is listed", async () => {
+    const { repo, goal } = setupFlowRepo({});
+    try {
+      const harness = new FakeHarness({ id: "fake" });
+      const runtime = await makeRuntime(repo, goal, { fake: harness });
+      setupGoalPlan(runtime);
+      await raise(runtime, "raiser", DEBT);
+      const id = await debtId(runtime);
+      await writeTask(runtime, task("owner", { concerns: [id] }));
+      await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
+
+      const concerns = await unmarkedConcerns(runtime);
+      const debts = await unmarkedDebts(runtime);
+      expect(concerns).toEqual([]);
+      expect(debts).toEqual([]);
+      const owned = await ownedDebts(runtime);
+      expect(owned.map((entry) => entry.debt.id)).toEqual([id]);
+      const brief = openConcernBrief(concerns, debts, owned);
+      expect(brief).toContain(DEBT.text);
+      expect(brief).toContain("owner");
+
+      const prompts: string[] = [];
+      harness.script(
+        (req, ctx) => {
+          prompts.push(req.prompt);
+          ctx.writeOutcome(
+            outcome({
+              summary: "left the park; the owned debt stays visible",
+              stallRoutes: [
+                { slug: "alpha", action: "leave", reason: "needs a ruling" },
+              ],
+            }),
+          );
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "pm" }) },
+      );
+      await runtime.store.appendRecord(
+        scriptMeta(1, "park", { slug: "alpha", round: 1 }),
+        { ok: true, cause: cause("blocked: alpha stuck") },
+      );
+      await runStallPm(runtime, {
+        iteration: 1,
+        state: derive(
+          await runtime.store.listTasks(),
+          await runtime.store.listRecords(),
+          runtime.configs.process.flows,
+        ),
+        slugs: ["alpha"],
+        cwd: runtime.paths.goalCheckout,
+      });
+      expect(prompts[0]).toContain("## Concerns");
+      expect(prompts[0]).toContain(DEBT.text);
+      expect(prompts[0]).toContain("owner");
     } finally {
       cleanupFlowRepo(repo);
     }
