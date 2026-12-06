@@ -180,6 +180,7 @@ export function classifyProcess(
         : tier === "no-progress"
           ? timeouts?.noProgressMs
           : timeouts?.abortMs,
+    probeNote: processResult.probeNote,
     stderr: processResult.stderr,
   });
 }

@@ -1,6 +1,7 @@
 import { exitWithDetails, lastNonBannerLine, withDetails } from "../details.js";
 import { isTransportFailure } from "../transport.js";
-import { timeoutTierDetails, type Stop } from "../types.js";
+import { probeTimeoutDetails } from "../silence-probe.js";
+import { type Stop } from "../types.js";
 import type {
   AcpxError,
   AcpxTurnClassificationInput,
@@ -196,9 +197,10 @@ export function classifyAcpxTurn(input: AcpxTurnClassificationInput): Stop {
     return {
       kind: "infra",
       cause: "timeout",
-      details: timeoutTierDetails(
+      details: probeTimeoutDetails(
         input.timeoutTier ?? "abort",
         input.timeoutMs ?? 0,
+        input.probeNote,
       ),
     };
   }

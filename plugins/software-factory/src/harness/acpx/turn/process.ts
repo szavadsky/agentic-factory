@@ -22,6 +22,8 @@ import {
   HARNESS_TERM_GRACE_MS,
   HARNESS_YIELD_GRACE_MS,
 } from "../../exit.js";
+import { onNoProgress } from "../../silence-probe.js";
+import type { HarnessProbe } from "../../silence-probe-types.js";
 import type {
   HarnessExitHandle,
   TimeoutTier,
@@ -59,6 +61,8 @@ class PromptProcessRun {
   private noProgressTimer: ReturnType<typeof setTimeout> | undefined;
   private abortTimer: ReturnType<typeof setTimeout> | undefined;
   private timeoutTier: TimeoutTier | undefined;
+  /** The probe engagement the timeout details name, once no-progress fired on the unprobeable session. */
+  private probeNote: string | undefined;
   private yielded = false;
   private timedOut = false;
   private aborted = false;
@@ -244,6 +248,7 @@ class PromptProcessRun {
         stderr: this.stderr,
         timedOut: this.timedOut,
         timeoutTier: this.timeoutTier,
+        probeNote: this.probeNote,
         aborted: this.aborted,
         transcript: this.transcript?.path,
         transcriptError: this.transcript?.close(),
@@ -269,6 +274,7 @@ class PromptProcessRun {
         stderr: this.stderr,
         timedOut: this.timedOut,
         timeoutTier: this.timeoutTier,
+        probeNote: this.probeNote,
         aborted: this.aborted,
         lastEventAt: this.lastEventAt,
         transcript: this.transcript?.path,
@@ -363,15 +369,41 @@ class PromptProcessRun {
     this.responseTimer.unref?.();
   };
 
-  private resetNoProgress = (): void => {
-    const { noProgressMs } = this.timeouts;
-    if (!noProgressMs || noProgressMs <= 0) return;
+  private resetNoProgress = (
+    waitMs: number = this.timeouts.noProgressMs,
+  ): void => {
+    if (!waitMs || waitMs <= 0) return;
     if (this.noProgressTimer) clearTimeout(this.noProgressTimer);
     this.noProgressTimer = setTimeout(
-      () => this.timeout("no-progress"),
-      noProgressMs,
+      () => void this.onNoProgressTimer(),
+      waitMs,
     );
     this.noProgressTimer.unref?.();
+  };
+
+  /**
+   * Mid-turn silence on acpx waits under abort instead of dying at
+   * no-progress: a concurrent prompt is queued until the tool ends, so no
+   * answer could arrive mid-turn and the silence counts as a declared wait
+   * bounded by the abort tier. Nothing is ever sent.
+   */
+  private onNoProgressTimer = async (): Promise<void> => {
+    if (this.timedOut || this.aborted || this.closed || this.yielded) return;
+    const probe: HarnessProbe = {
+      canProbeNow: () => false,
+      probe: async () => "unprobeable",
+    };
+    const outcome = await onNoProgress(probe, this.timeouts);
+    if (this.timedOut || this.aborted || this.closed || this.yielded) return;
+    if ("abort" in outcome) {
+      // Contractual: the policy never aborts today, but its word is final.
+      this.probeNote = outcome.abort;
+      this.timeout("no-progress");
+      return;
+    }
+    this.probeNote ??=
+      "unprobeable: no-progress silence, acpx never answers mid-turn";
+    this.resetNoProgress(outcome.wait);
   };
 }
 

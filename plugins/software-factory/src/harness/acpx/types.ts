@@ -88,6 +88,8 @@ export interface AcpxTurnClassificationInput {
   timeoutTier?: TimeoutTier;
   /** The fired tier's bound in ms. */
   timeoutMs?: number;
+  /** The probe engagement the timeout details name, when no-progress fired before the end. */
+  probeNote?: string;
   /** Raw stderr; only reached when stdout carried no error frame. */
   stderr?: string;
 }

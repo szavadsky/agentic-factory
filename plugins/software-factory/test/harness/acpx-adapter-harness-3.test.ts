@@ -184,17 +184,31 @@ function acpxHarnessPromptResultPrecedencePart3(
     }
   }, 20_000);
 
-  it("names the no-progress tier when silence outlives the between-frames bound", async () => {
+  it("waits a silent unprobeable turn under abort instead of dying at no-progress", async () => {
     const stub = createAcpxStub({});
     try {
+      const started = Date.now();
       const result = await turnOn(stub, "Say [[mode:hang]]", {
-        timeouts: { responseMs: 0, noProgressMs: 150, abortMs: 30_000 },
+        timeouts: { responseMs: 0, noProgressMs: 150, abortMs: 600 },
       });
+      const elapsed = Date.now() - started;
+      // Several no-progress rounds passed without killing the session: the end
+      // is the abort tier, naming the unprobeable silence.
+      expect(elapsed).toBeGreaterThanOrEqual(500);
+      expect(elapsed).toBeLessThan(15_000);
       expect(result.stop).toEqual({
         kind: "infra",
         cause: "timeout",
-        details: "no-progress timeout 150ms exceeded",
+        details:
+          "abort timeout 600ms exceeded (probe: unprobeable: no-progress silence, acpx never answers mid-turn)",
       });
+      // No probe prompt ever reached the fake: one setup plus the one prompt.
+      expect(stub.invocations()).toHaveLength(2);
+      expect(
+        stub
+          .invocations()
+          .filter((args) => args.at(-1)?.includes("[[mode:hang]]")),
+      ).toHaveLength(1);
     } finally {
       stub.cleanup();
     }
