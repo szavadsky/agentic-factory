@@ -1482,3 +1482,7 @@ Run: pin 818ef45a63c6, self-parallel.yaml (agy-2x). 26m. Same -32000 auth kill a
 ## 2026-12-06 — bugreport3 i4: exit 1 (infra: claude-code exit 130 SIGINT), 0 merges
 
 Run: pin 79548fe895fa, self-parallel.yaml (agy-2x). 27m. Architect turns died with claude-code harness exit 130 (SIGINT, signal none) — same single-attempt shape as the auth kills but a different signal; canary `claude --print` passes (CLI alive, auth OK). 0/0/5 carried. No code delta — journal only. Relaunch i5 on same pin.
+
+## 2026-12-06 — bugreport3 i5: exit 1 (infra: claude-code exit 130 again), 0 merges
+
+Run: pin 82b8722acc0e, self-parallel.yaml (agy-2x). 27m. 4th consecutive kill on the architect turn (i2/i3 auth, i4/i5 exit 130 SIGINT ~3min into the turn). Evidence: transcript shows healthy mid-turn work (plan.md Write completed) then session/cancel; canary passes; no OOM; no-progress path cannot SIGINT (policy never aborts, waits under abort tier). SIGINT sender unidentified — operator/owner action or external process suspected, not a kernel timeout. 0/0/8 carried. No code delta — journal only. Relaunch i6 on same pin.
