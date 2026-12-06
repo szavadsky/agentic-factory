@@ -1458,3 +1458,9 @@ Landing: factory/architect (2ca56f9b) into factory-v3 clean. Gates GREEN: 3852 t
 Run: pin 646ffbfdecd7, self-parallel.yaml (agy-2x). 1.3h. 6 merges: cross-plan-dep-order-skip, after-unknown-milestone-finding, expected-map-lint, stale-milestone-finding-persists, split-plan-bullets, suite-replay-own-log (cached suite replay fix for the state-steering log mixup). 0/0/14 debt. Legs (26 agent turns): go-deepseek 10, sonnet 8, hydrogen/opus 3, go-muse/ember 1.
 
 Landing: factory/architect (5660f3bf) into factory-v3 clean. Gates GREEN: 3864 tests 0 fail (605s). Typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: architect i4.
+
+## 2026-12-06 — architect DONE (goal-met, iteration 3)
+
+Run: pin f29092074730, self-parallel.yaml (agy-2x). 34m. Done-check only (4 agent turns: opus architect + 3 go-deepseek). Architect verified at head: all 26 tasks merged (6 + 14 + 6), base gates green, every delivery-status row satisfied, both open debts closed with reasons. 0 pending / 0 parks / 0 debt. Origin metrics: pm-derive 26.
+
+Landing: DONE journal only (no code delta since i3). Bootstrap route (feature branch → local main → upstream main). Next: bugreport3 (pre-launch upstream sweep first).
