@@ -1497,3 +1497,7 @@ RCA (4 consecutive architect-turn kills, i2-i5):
 - Ruled out: OOM (12GB avail, no dmesg), zombies (none system-wide), harness strays (none; SIGKILL reaped all), kernel timeouts (no-progress policy waits under 6h abort tier, never SIGINTs; abort tier is 4-6h, turns died in seconds-minutes), auth (canary + acpx resume both pass post-relogin, authStatus account in-transcript), disk (n/a).
 - i6 was resuming killed i5 session 818895ac (acpx -s flag) — resume itself works (verified manually, session/resume succeeds).
 - Remaining hypothesis: external SIGINT to the acpx/claude child (operator terminal, process-group signal, or host-level killer), OR claude CLI internal abort on the architect prompt shape (xhigh effort + huge pack) that bypasses ACP error frames. Distinguisher: relaunch once and watch whether the fresh architect turn survives past 5min; if killed again with identical bare-cancel shape, instrument the acpx child (strace/exit-code capture) or bisect the prompt size.
+
+## 2026-12-06 — bugreport3 i7: exit 1 (infra: claude-code exit 130 x2, 5th kill), 0 merges
+
+Run: pin 5948171299a6, self-parallel.yaml. 23m. Fresh architect turn killed again (00589 ~20s, 00590 retry) — same bare-cancel shape post-reboot, ruling out host-state causes. Packprep noted FI-118/FI-119 outside plan scope; steer-stale-worktrees intent task done (00587). 0/0/8 carried. Per owner order: no journal push needed for code-unchanged tip — journal only here, relaunch i8 with architect on omp opus + observability steer.
