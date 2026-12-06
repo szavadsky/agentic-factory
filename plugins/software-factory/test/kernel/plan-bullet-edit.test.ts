@@ -44,17 +44,17 @@ interface Fixture {
 }
 
 /** A goal whose first boundary derives `alpha` and stores the bullet baseline. */
-async function derivedGoal(): Promise<Fixture> {
+async function derivedGoal(
+  planText = "# Plan\n\n- alpha — Create alpha.\n  - order: at once.\n",
+  taskText?: string,
+): Promise<Fixture> {
   const { repo, goal } = setupFlowRepo({ aliases: ALIASES_WITH_PACK });
   const harness = new FakeHarness({ id: "fake" });
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   const planPath = path.join(runtime.store.goalDir, "plan.md");
   harness.script(
     (req, ctx) => {
-      fs.writeFileSync(
-        planPath,
-        "# Plan\n\n- alpha — Create alpha.\n  - order: at once.\n",
-      );
+      fs.writeFileSync(planPath, planText);
       ctx.writeOutcome(
         outcome({ summary: "planned alpha", decision: "continue" }),
       );
@@ -66,7 +66,7 @@ async function derivedGoal(): Promise<Fixture> {
     (req, ctx) => {
       fs.writeFileSync(
         path.join(runtime.store.tasksDir, "alpha.md"),
-        simpleTask("alpha", "alpha.txt"),
+        taskText ?? simpleTask("alpha", "alpha.txt"),
       );
       ctx.writeOutcome(outcome({ summary: "filed alpha" }));
       return fakeTurnResult(req);
@@ -81,6 +81,31 @@ async function derivedGoal(): Promise<Fixture> {
     ),
   ).toBe(true);
   return { repo, runtime, harness, planPath };
+}
+
+/** A goal whose plan carries `alpha` under milestone `m1`, derived with that tag. */
+async function derivedMilestoneGoal(): Promise<Fixture> {
+  return derivedGoal(
+    "# Plan\n\n## m1 — Followthrough.\ndirection: Build alpha first.\n\n- alpha — Create alpha.\n  - order: at once.\n",
+    simpleTask("alpha", "alpha.txt").replace(
+      "source: plan",
+      "milestone: m1\nsource: plan",
+    ),
+  );
+}
+
+/** Rewrites a task file with a bumped revision: the PM re-derived it in place. */
+async function bumpRevision(
+  runtime: KernelRuntime,
+  slug: string,
+): Promise<void> {
+  const file = path.join(runtime.store.tasksDir, `${slug}.md`);
+  fs.writeFileSync(
+    file,
+    fs
+      .readFileSync(file, "utf8")
+      .replace("source: plan", "revision: 1\nsource: plan"),
+  );
 }
 
 /** Runs a second boundary whose architect rewrites the plan with `edit`. */
@@ -203,6 +228,111 @@ describe("a started task's bullet edited in place", () => {
   });
 });
 
+describe("a pending task's edit without a revision bump", () => {
+  it("reports a reworded bullet whose file did not bump revision", async () => {
+    const fixture = await derivedGoal();
+    try {
+      let prompt = "";
+      await secondBoundary(
+        fixture,
+        (plan) => plan.replace("order: at once.", "order: after beta."),
+        (text) => {
+          prompt = text;
+        },
+      );
+      expect(returns(fixture)).toHaveLength(1);
+      expect(prompt).toContain('"alpha"');
+      expect(prompt).toContain('bump "revision"');
+      expect(prompt).toContain("plan.md");
+    } finally {
+      cleanupFlowRepo(fixture.repo);
+    }
+  });
+
+  it("reports nothing for the same edit once the file bumps revision", async () => {
+    const fixture = await derivedGoal();
+    try {
+      await bumpRevision(fixture.runtime, "alpha");
+      await secondBoundary(fixture, (plan) =>
+        plan.replace("order: at once.", "order: after beta."),
+      );
+      expect(returns(fixture)).toHaveLength(0);
+    } finally {
+      cleanupFlowRepo(fixture.repo);
+    }
+  });
+
+  it("reports a changed milestone whose file did not bump revision", async () => {
+    const fixture = await derivedMilestoneGoal();
+    try {
+      let prompt = "";
+      await secondBoundary(
+        fixture,
+        (plan) =>
+          plan.replace(
+            "direction: Build alpha first.",
+            "direction: Build beta first.",
+          ),
+        (text) => {
+          prompt = text;
+        },
+      );
+      expect(returns(fixture)).toHaveLength(1);
+      expect(prompt).toContain('"alpha"');
+      expect(prompt).toContain('"m1"');
+      expect(prompt).toContain('bump "revision"');
+    } finally {
+      cleanupFlowRepo(fixture.repo);
+    }
+  });
+
+  it("reports nothing for the milestone edit once the file bumps revision", async () => {
+    const fixture = await derivedMilestoneGoal();
+    try {
+      await bumpRevision(fixture.runtime, "alpha");
+      await secondBoundary(fixture, (plan) =>
+        plan.replace(
+          "direction: Build alpha first.",
+          "direction: Build beta first.",
+        ),
+      );
+      expect(returns(fixture)).toHaveLength(0);
+    } finally {
+      cleanupFlowRepo(fixture.repo);
+    }
+  });
+
+  it("reports nothing for an untouched milestone", async () => {
+    const fixture = await derivedMilestoneGoal();
+    try {
+      await secondBoundary(
+        fixture,
+        (plan) => `${plan}\n## note\nPlan stands.\n`,
+      );
+      expect(returns(fixture)).toHaveLength(0);
+    } finally {
+      cleanupFlowRepo(fixture.repo);
+    }
+  });
+  it("reports nothing for an edit confined to a fenced code sample", async () => {
+    const fixture = await derivedGoal(
+      "# Plan\n\n## m1 — Followthrough.\ndirection: Build alpha first.\n\n```md\ndirection: sample v1\n## m2 — sample heading\n```\n\n- alpha — Create alpha.\n  - order: at once.\n",
+      simpleTask("alpha", "alpha.txt").replace(
+        "source: plan",
+        "milestone: m1\nsource: plan",
+      ),
+    );
+    try {
+      await secondBoundary(fixture, (plan) =>
+        plan.replace("direction: sample v1", "direction: sample v2"),
+      );
+      expect(returns(fixture)).toHaveLength(0);
+    } finally {
+      cleanupFlowRepo(fixture.repo);
+    }
+  });
+});
+
 /** Runs the second boundary and asserts it raised no plan-return finding. */
 async function expectNoReturn(
   edit: (plan: string) => string,
@@ -225,12 +355,6 @@ async function expectNoReturn(
 }
 
 describe("bullets the plan return does not report", () => {
-  it("reports nothing for a reworded bullet of a task nobody started", async () => {
-    await expectNoReturn((plan) =>
-      plan.replace("order: at once.", "order: after beta."),
-    );
-  });
-
   it("reports nothing for an unchanged bullet", async () => {
     await expectNoReturn((plan) => `${plan}\n## note\nPlan stands.\n`);
   });

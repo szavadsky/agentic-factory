@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import {
   existingPlans,
   formatPlanDiff,
@@ -11,9 +10,11 @@ import {
   milestoneLimitFindings,
   planBullets,
   planMilestones,
+  planMilestoneTexts,
   registeredPlans,
   resolvePlan,
 } from "../../src/kernel/plan-file.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 const REGISTER = [
   "# Goal plan",
@@ -278,6 +279,27 @@ describe("planMilestones", () => {
       },
       { slug: "m2", title: "No limits", line: 11, after: [] },
     ]);
+  });
+});
+
+describe("planMilestoneTexts", () => {
+  it("ignores a fenced milestone heading, excludes fenced lines, and keeps post-fence body", () => {
+    const plan = [
+      "## m1 — First",
+      "before fence",
+      "```markdown",
+      "## m2 — phantom",
+      "fenced line",
+      "```",
+      "after fence",
+    ].join("\n");
+    const texts = planMilestoneTexts(plan);
+    expect(texts.has("m2")).toBe(false);
+    const m1 = texts.get("m1")?.text ?? "";
+    expect(m1).toContain("before fence");
+    expect(m1).not.toContain("fenced line");
+    expect(m1).not.toContain("phantom");
+    expect(m1).toContain("after fence");
   });
 });
 

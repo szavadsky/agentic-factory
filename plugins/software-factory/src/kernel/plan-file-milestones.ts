@@ -172,3 +172,73 @@ export function milestoneLimitFindings(
   });
   return findings;
 }
+
+interface MilestoneTextState {
+  sections: Map<string, { text: string; line: number }>;
+  open?: { slug: string; line: number; lines: string[] } | undefined;
+  inTaskBullet: boolean;
+  fence: string | null;
+}
+
+function finalizeMilestoneText(state: MilestoneTextState): void {
+  if (state.open && !state.sections.has(state.open.slug)) {
+    state.sections.set(state.open.slug, {
+      text: state.open.lines.join("\n"),
+      line: state.open.line,
+    });
+  }
+}
+
+function stepMilestoneTextLine(
+  state: MilestoneTextState,
+  line: string,
+  index: number,
+): void {
+  const toggled = toggleFence(line, state.fence);
+  state.fence = toggled.fence;
+  if (toggled.isFence || state.fence !== null) return;
+  if (/^#{1,2}\s/.test(line)) {
+    finalizeMilestoneText(state);
+    state.open = undefined;
+    state.inTaskBullet = false;
+    const match = MILESTONE_HEADING.exec(line);
+    if (match && !state.sections.has(match[1]!)) {
+      state.open = { slug: match[1]!, line: index + 1, lines: [line] };
+    }
+    return;
+  }
+  if (state.inTaskBullet) {
+    if (line.trim() === "" || /^\s+\S/u.test(line)) return;
+    state.inTaskBullet = false;
+  }
+  if (TASK_BULLET.test(line)) {
+    state.inTaskBullet = true;
+    return;
+  }
+  if (line.trim() === "") return;
+  if (state.open) state.open.lines.push(line);
+}
+
+/**
+ * The full text of each milestone section, keyed by slug. A level-1/2 heading
+ * closes the current section and opens a new one only when it matches
+ * MILESTONE_HEADING (first heading per slug wins). Lines inside a task bullet
+ * and blank lines are skipped; fenced lines are skipped from section detection
+ * and text; every other line is appended. Each value joins the heading line and
+ * kept body lines with "\n", with `line` the 1-based heading line.
+ */
+export function planMilestoneTexts(
+  text: string,
+): Map<string, { text: string; line: number }> {
+  const state: MilestoneTextState = {
+    sections: new Map<string, { text: string; line: number }>(),
+    open: undefined,
+    inTaskBullet: false,
+    fence: null,
+  };
+  for (const [index, line] of text.split(/\r?\n/).entries()) {
+    stepMilestoneTextLine(state, line, index);
+  }
+  finalizeMilestoneText(state);
+  return state.sections;
+}

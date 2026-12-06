@@ -1,6 +1,5 @@
 import fs from "node:fs";
 import path from "node:path";
-import { type EpicRow, parseArchitectRegister } from "./register.js";
 import { HEADING_LINE, TASK_BULLET } from "./plan-file-milestones.js";
 import type {
   PlanBullet,
@@ -8,12 +7,15 @@ import type {
   PlanFile,
   PlanScope,
 } from "./plan-file-types.js";
-export type { PlanDocument, PlanFile, PlanScope } from "./plan-file-types.js";
+import { type EpicRow, parseArchitectRegister } from "./register.js";
+
 export {
   MILESTONE_FIELDS,
   milestoneLimitFindings,
   planMilestones,
+  planMilestoneTexts,
 } from "./plan-file-milestones.js";
+export type { PlanDocument, PlanFile, PlanScope } from "./plan-file-types.js";
 
 /** The goal's own plan, relative path and absolute path. */
 export function goalPlan(goalDir: string): PlanFile {
