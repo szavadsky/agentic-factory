@@ -214,6 +214,12 @@ function initRepo(dir: string, message: string): void {
   runGit(["init", "-b", "main"]);
   runGit(["config", "user.name", "Factory Test"]);
   runGit(["config", "user.email", "test@factory.local"]);
+  // Background git tasks create and delete lock files under .git while
+  // createTmpRepo copies the template, racing its readdir against lstat
+  // (ENOENT on maintenance.lock failed the macOS gate). Copies inherit
+  // .git/config, so disabling here covers every repo.
+  runGit(["config", "maintenance.auto", "false"]);
+  runGit(["config", "gc.auto", "0"]);
   fs.writeFileSync(path.join(dir, "README.md"), "# Test Repository\n", "utf8");
   runGit(["add", "README.md"]);
   runGit(["commit", "-m", message]);
@@ -236,6 +242,23 @@ function templateFor(message: string): string {
   return template;
 }
 
+/**
+ * Copy a template repo, retrying transient ENOENTs: files under the
+ * template's .git can vanish between the copy's readdir and lstat. The
+ * destination is fresh, so retrying the whole copy over a partial one
+ * is safe.
+ */
+function copyTemplateWithRetry(src: string, dest: string): void {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      fs.cpSync(src, dest, { recursive: true });
+      return;
+    } catch (err: any) {
+      if (err?.code !== "ENOENT" || attempt >= 5) throw err;
+    }
+  }
+}
+
 export function createTmpRepo(options?: {
   initialCommitMessage?: string;
   /** Create the repo at this fresh directory instead of a new temp dir. */
@@ -251,12 +274,9 @@ export function createTmpRepo(options?: {
   const worktrees: string[] = [];
   const runGit = makeGitRunner(dir);
 
-  fs.cpSync(
+  copyTemplateWithRetry(
     templateFor(options?.initialCommitMessage ?? "Initial commit"),
     dir,
-    {
-      recursive: true,
-    },
   );
 
   const repo: TmpRepo = {

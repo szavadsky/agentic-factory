@@ -30,4 +30,14 @@ describe("createTmpRepo", () => {
       else process.env.TMPDIR = priorTmpdir;
     }
   });
+
+  test("disables git background maintenance so template copies cannot race lock files", () => {
+    const repo = createTmpRepo();
+    try {
+      expect(repo.git(["config", "maintenance.auto"]).stdout).toBe("false");
+      expect(repo.git(["config", "gc.auto"]).stdout).toBe("0");
+    } finally {
+      repo.cleanup();
+    }
+  });
 });
