@@ -361,13 +361,18 @@ function recordConcerns(
 /**
  * Every open concern, deduplicated by identity: the forwarded set without the
  * free-text `forward` lines, which are remarks, not concerns the PM judges,
- * and without debt, which its register owns.
+ * and without debt, which its register owns. A hold with `closed` retires
+ * the concern its name carries.
  */
 export function openConcerns(
   records: readonly StepRecord[],
   tasks?: readonly TaskFile[],
+  holds?: ConcernScope["holds"],
 ): ForwardedConcern[] {
-  return forwardedConcerns(records, tasks ? { tasks } : {}).filter(
+  const scope: ConcernScope = {};
+  if (tasks !== undefined) scope.tasks = tasks;
+  if (holds !== undefined) scope.holds = holds;
+  return forwardedConcerns(records, scope).filter(
     (concern) => concern.kind !== "forward",
   );
 }

@@ -1,5 +1,6 @@
 import path from "node:path";
 import yaml from "yaml";
+import { logger } from "../core/logger.js";
 import {
   DASHBOARD_REL_PATH,
   renderDashboard,
@@ -8,6 +9,7 @@ import {
 import { DELIVERY_STATUS_REL, parseDeliveryStatus } from "./delivery-status.js";
 import type { DeliveryRow } from "./delivery-status-types.js";
 import { derive } from "./derive.js";
+import { readHolds, type Hold } from "./mailbox.js";
 import { rolesByStep } from "./metrics.js";
 import { readCachedPriceTable } from "./openrouter.js";
 import { aliasEffortLevels } from "./pricing.js";
@@ -116,6 +118,7 @@ export function buildStatus(input: StatusInput): StatusDocument {
       input.records,
       view.distance.openDebt,
       input.tasks,
+      input.holds,
     ),
     steers: statusSteers(input.records, input.mailbox),
     ...(architect ? { architect } : {}),
@@ -143,6 +146,18 @@ async function readDeliveryRows(
   return md === null ? undefined : parseDeliveryStatus(md);
 }
 
+/** The PM's hold files; unreadable holds keep the open views, never block the snapshot. */
+async function readStatusHolds(store: ArtifactStore): Promise<Hold[]> {
+  try {
+    return (await readHolds(store)).holds;
+  } catch (err) {
+    logger.warn(
+      `[factory] holds unreadable for status: ${(err as Error).message}`,
+    );
+    return [];
+  }
+}
+
 /** Derives the snapshot from the goal's current task files and records. */
 export async function collectStatus(
   source: StatusSource,
@@ -158,6 +173,7 @@ export async function collectStatus(
     tasks,
     records,
     mailbox: await readStatusMailbox(source.store),
+    holds: await readStatusHolds(source.store),
     ...(stop ? { stop } : {}),
     delivery: await readDeliveryRows(source.store),
     runLog: await latestRunLog(source.store.recordsDir),

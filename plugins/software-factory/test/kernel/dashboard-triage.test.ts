@@ -1,10 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import yaml from "yaml";
 import { makeTmp } from "../helpers/tmp.js";
 import { offlinePrices } from "../helpers/price-source.js";
 import { recordedConcernId } from "../../src/core/concerns.js";
 import { renderDashboard } from "../../src/kernel/dashboard.js";
+import { holdsDir } from "../../src/kernel/mailbox.js";
 import { createFolderStore, recordDirName } from "../../src/kernel/store.js";
 import { writeStatus } from "../../src/kernel/status.js";
 import type { StatusDocument } from "../../src/kernel/status.js";
@@ -74,6 +76,11 @@ async function writeTriageConcerns(store: TriageStore): Promise<string> {
             calibration: "architect",
             text: "Answered risk <gone>",
           },
+          {
+            kind: "risk",
+            calibration: "architect",
+            text: "Closed hold <gone>",
+          },
         ],
       }),
     },
@@ -130,6 +137,16 @@ async function writeTriageConcerns(store: TriageStore): Promise<string> {
       }),
     },
   );
+  const holdId = recordedConcernId({
+    kind: "risk",
+    text: "Closed hold <gone>",
+  });
+  fs.mkdirSync(holdsDir(store), { recursive: true });
+  fs.writeFileSync(
+    path.join(holdsDir(store), holdId + ".yaml"),
+    yaml.stringify({ slugs: [], goal: false, closed: "stale on head" }),
+    "utf8",
+  );
   return recordDirName(architect.seq, architect);
 }
 
@@ -172,6 +189,7 @@ async function triageFixture(): Promise<TriageFixture> {
 }
 
 interface StoredTriageStatus {
+  concerns: { text: string }[];
   openConcerns: { text: string }[];
   steers: { id: string; state: string }[];
   stop?: typeof TRIAGE_STOP;
@@ -223,11 +241,15 @@ it("lists the store's open non-FYI concerns with their record links", async () =
       "Open debt <shown>",
       "Open risk <shown>",
     ]);
+    expect(stored.concerns.map((concern) => concern.text)).toContain(
+      "Closed hold <gone>",
+    );
     const html = (await found.store.readFile("dashboard.html"))!;
     expect(html).toContain("Open risk &lt;shown&gt;");
     expect(html).toContain("Open debt &lt;shown&gt;");
     expect(html).not.toContain("FYI note &lt;hidden&gt;");
     expect(html).not.toContain("Answered risk &lt;gone&gt;");
+    expect(html).not.toContain("Closed hold &lt;gone&gt;");
     expect(html).not.toContain("Closed debt &lt;gone&gt;");
     expect(html).toContain(`href="records/${found.architectRecord}/"`);
   } finally {

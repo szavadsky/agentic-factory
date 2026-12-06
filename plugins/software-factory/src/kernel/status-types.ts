@@ -1,5 +1,6 @@
 /** The status snapshot the page and `factory status --json` read. */
 
+import type { ConcernScope } from "./context-pack/types.js";
 import { type PriceSource } from "./openrouter.js";
 import type { PriceTable } from "./pricing.js";
 import type {
@@ -143,6 +144,8 @@ export interface StatusInput {
   /** Absolute path of the latest launch log, under the records root; absent before the first launch. */
   runLog?: string;
   records: readonly StepRecord[];
+  /** The PM's hold files; a `closed` hold retires its concern from the open views. */
+  holds?: ConcernScope["holds"];
   /** Step id -> role; the process flows supply it at write time. */
   roleByStep?: Record<string, string>;
   /** OpenRouter price table; absent means the records' own priced usage only. */
