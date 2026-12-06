@@ -245,9 +245,10 @@ function withoutEpicAttribution(routes: unknown[]): unknown[] {
 }
 
 /**
- * The schema cannot say that `milestone` is valid only on a `new` follow-up
- * and `slug` only on a `task` concern; the sample drops both where the plan-check
- * validator would refuse them, so the example passes it, not only schema parsing.
+ * The schema cannot say that `milestone` is valid only on a `new` follow-up, nor
+ * that a concern id must be open; the sample drops the milestone where the
+ * plan-check validator would refuse it and lists no concerns (the prompt documents
+ * their entries), so the example passes in a goal with no open concerns.
  */
 function withValidPlanCheck(planCheck: Record<string, unknown>): void {
   type Item = Record<string, unknown>;
@@ -264,11 +265,7 @@ function withValidPlanCheck(planCheck: Record<string, unknown>): void {
     "milestone",
     (followUp) => followUp.kind === "new",
   );
-  planCheck.concerns = strip(
-    planCheck.concerns,
-    "slug",
-    (concern) => concern.action === "task",
-  );
+  planCheck.concerns = [];
 }
 
 /** One schema's filled sample for a step, narrowed to the fields it writes. */

@@ -22,6 +22,7 @@ import {
   taskFrontmatterVar,
 } from "../src/kernel/prompt-schema.js";
 import { loadPromptLibrary, loadPrompts } from "../src/kernel/prompts.js";
+import { validatePlanCheck } from "../src/kernel/plan-check.js";
 import { qaOutcomeSchema } from "../src/kernel/qa.js";
 import { parseTaskFile, taskFrontmatterSchema } from "../src/kernel/tasks.js";
 import type { ProcessConfig, RunConfig } from "../src/kernel/types.js";
@@ -233,6 +234,23 @@ function promptsOutcomeExamplesNested() {
         }
       }
     }
+  });
+}
+
+function promptsPlanCheckExampleNoConcerns() {
+  it("the plan-checker example names no concern, so it passes a goal with no open concerns", () => {
+    const outcome = outcomeSchema.parse(
+      outcomeExamples("plan-checker", "any").primary,
+    );
+    expect(outcome.planCheck).toBeDefined();
+    const plans = (outcome.planCheck?.followUps ?? []).map(
+      (followUp) => `- ${followUp.slug} — bullet\n`,
+    );
+    expect(
+      validatePlanCheck(plans, outcome, new Set()).filter((finding) =>
+        finding.startsWith("concern"),
+      ),
+    ).toEqual([]);
   });
 }
 
@@ -452,6 +470,7 @@ describe("prompts: outcome examples", () => {
   promptsOutcomeExamplesAlternatives();
   promptsOutcomeExamplesNarrowing();
   promptsOutcomeExamplesNested();
+  promptsPlanCheckExampleNoConcerns();
   promptsOutcomeExamplesPart2();
 });
 describe("prompts: schema skeletons", () => {
