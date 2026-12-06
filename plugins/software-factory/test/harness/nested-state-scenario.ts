@@ -212,7 +212,7 @@ async function runTurn(
       cwd,
       prompt: "write the nested state",
       outcomePath: path.join(outcomeDir, "outcome.yaml"),
-      timeouts: { idleMs: 30_000, wallMs: 120_000 },
+      timeouts: { responseMs: 0, noProgressMs: 30_000, abortMs: 120_000 },
     });
     return {
       label: spec.label,

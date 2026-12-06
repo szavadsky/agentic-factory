@@ -25,6 +25,7 @@ import {
 } from "../quota-pools.js";
 import { semaphoresFor, turnSemaphoreNames } from "../semaphores.js";
 import type { KernelRuntime } from "../types.js";
+import type { Timeouts } from "../types/flow.js";
 import {
   absorbChainCall,
   chainOutcome,
@@ -199,7 +200,7 @@ async function runChainTier(
   ask: string,
   current: SessionRef | undefined,
   outcomePath: string,
-  timeouts: { idleMs: number; wallMs: number },
+  timeouts: Timeouts,
 ): Promise<TurnResult> {
   const addDirs = goalCheckoutAddDirs(runtime, spec.cwd);
   try {
@@ -284,7 +285,7 @@ async function runTierCall(
   tierAsk: string,
   current: SessionRef | undefined,
   outcomePath: string,
-  timeouts: { idleMs: number; wallMs: number },
+  timeouts: Timeouts,
 ): Promise<TurnResult> {
   const pool = tierPoolKey(tier);
   const release =
@@ -326,7 +327,7 @@ async function retryRefusedResume(
   ask: string,
   resumed: SessionRef | undefined,
   outcomePath: string,
-  timeouts: { idleMs: number; wallMs: number },
+  timeouts: Timeouts,
   state: ChainState,
   refused: TurnResult,
 ): Promise<TurnResult> {
@@ -367,7 +368,7 @@ export async function callChain(
   runtime: KernelRuntime,
   spec: AgentTurnSpec,
   outcomePath: string,
-  timeouts: { idleMs: number; wallMs: number },
+  timeouts: Timeouts,
   fromIndex: number,
   ask: string,
   chainSession: SessionRef | undefined,

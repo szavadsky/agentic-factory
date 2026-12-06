@@ -1,6 +1,6 @@
 import type { SandboxCommand } from "../../core/os/index.js";
 import type { RetryPolicy } from "../fallback.js";
-import type { CacheTtl, ModelRef, Usage } from "../types.js";
+import type { CacheTtl, ModelRef, TimeoutTier, Usage } from "../types.js";
 
 /** Directories the runtime keeps for one launch: sessions, prompts and their base. */
 export interface OmpDirs {
@@ -98,15 +98,21 @@ export interface OmpTurnFailure {
   /** Child process exit signal, when omp died before a prompt_result. */
   signal?: string | null;
   stderr?: string;
-  /** The adapter's own wall/idle timer caused the kill. */
+  /** An RPC wait (ready, prompt frame, settle) hit its bound; not a turn tier. */
   timedOut?: boolean;
+  /** The RPC wait that timed out, e.g. "ready". */
+  timeoutLabel?: string;
+  /** The RPC wait's bound in ms, when the thrower knew it. */
+  timeoutMs?: number;
   /** A stdout line that was not an RPC frame, as the fault described it. */
   protocol?: string;
 }
 
 /** Fields one omp turn's stop is classified from. */
 export interface OmpTurnOutcomeInput {
-  abortReason?: "idle" | "wall";
+  abortReason?: TimeoutTier;
+  /** The fired tier's bound in ms; the timeout details name the tier and bound. */
+  timeoutMs?: number;
   failure?: OmpTurnFailure;
   promptResult?: OmpPromptResult;
   lastStopReason?: string;

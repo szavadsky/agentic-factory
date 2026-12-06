@@ -124,6 +124,7 @@ describe("OmpHarness fake process", () => {
   ompHarnessFakeProcessPart4();
   ompHarnessFakeProcessPart5();
   ompHarnessFakeProcessPart6();
+  ompHarnessFakeProcessPart7();
 });
 
 function ompHarnessFakeProcessPart1() {
@@ -134,9 +135,13 @@ function ompHarnessFakeProcessPart1() {
         model: { id: "local-host/lamp-mini-free" },
         cwd: os.tmpdir(),
         prompt: "hang",
-        timeouts: { idleMs: 150, wallMs: 10_000 },
+        timeouts: { responseMs: 0, noProgressMs: 150, abortMs: 10_000 },
       });
-      expect(result.stop).toEqual({ kind: "infra", cause: "timeout" });
+      expect(result.stop).toEqual({
+        kind: "infra",
+        cause: "timeout",
+        details: "no-progress timeout 150ms exceeded",
+      });
       expect(result.usage.in).toBe(10);
       expect(result.usage.out).toBe(3);
       expect(result.usage.reasoningOut).toBe(2);
@@ -148,16 +153,20 @@ function ompHarnessFakeProcessPart1() {
     }
   }, 20_000);
 
-  it("wall timeout is distinct from idle and still reports usage", async () => {
+  it("abort timeout is distinct from no-progress and still reports usage", async () => {
     const { harness, cleanup } = fakeHarness();
     try {
       const result = await harness.turn({
         model: { id: "local-host/lamp-mini-free" },
         cwd: os.tmpdir(),
         prompt: "hang",
-        timeouts: { idleMs: 0, wallMs: 150 },
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 150 },
       });
-      expect(result.stop).toEqual({ kind: "infra", cause: "timeout" });
+      expect(result.stop).toEqual({
+        kind: "infra",
+        cause: "timeout",
+        details: "abort timeout 150ms exceeded",
+      });
       expect(result.usage.in).toBe(10);
       expect(result.usage.out).toBe(3);
     } finally {
@@ -177,7 +186,7 @@ function ompHarnessFakeProcessPart2() {
         model: { id: "local-host/lamp-mini-free" },
         cwd: os.tmpdir(),
         prompt: "hang",
-        timeouts: { idleMs: 0, wallMs: 60_000 },
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 60_000 },
         signal: controller.signal,
       });
       const pid = await waitForPid(pidFile);
@@ -204,7 +213,7 @@ function ompHarnessFakeProcessPart3() {
         model: { id: "local-host/lamp-mini-free" },
         cwd: os.tmpdir(),
         prompt: "quick",
-        timeouts: { idleMs: 0, wallMs: 60_000 },
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 60_000 },
         signal: controller.signal,
       });
       expect(result.stop).toEqual({ kind: "done" });
@@ -232,7 +241,7 @@ function ompHarnessFakeProcessPart4() {
         model: { id: "local-host/lamp-mini-free" },
         cwd: os.tmpdir(),
         prompt: "hang",
-        timeouts: { idleMs: 0, wallMs: 60_000 },
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 60_000 },
         signal: controller.signal,
       });
       const pid = await waitForPid(pidFile);
@@ -262,7 +271,7 @@ function ompHarnessFakeProcessPart5() {
         model: { id: "local-host/lamp-mini-free" },
         cwd: os.tmpdir(),
         prompt: "hang",
-        timeouts: { idleMs: 0, wallMs: 60_000 },
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 60_000 },
         signal: controller.signal,
       });
       expect(result.stop).toEqual({ kind: "cancelled" });
@@ -295,7 +304,7 @@ function ompHarnessFakeProcessPart6() {
         model: { id: "local-host/lamp-mini-free" },
         cwd: os.tmpdir(),
         prompt: "quick",
-        timeouts: { idleMs: 0, wallMs: 60_000 },
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 60_000 },
       });
       const elapsed = Date.now() - started;
       expect(result.stop).toEqual({ kind: "done" });
@@ -307,6 +316,53 @@ function ompHarnessFakeProcessPart6() {
       expectDead(pid);
     } finally {
       delete process.env.FAKE_OMP_PID_FILE;
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  }, 20_000);
+}
+
+/** A fake omp that answers housekeeping frames but never the prompt. */
+const SILENT_OMP = `#!/usr/bin/env bun
+const readline = require("node:readline");
+process.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1 }) + "\\n");
+const rl = readline.createInterface({ input: process.stdin });
+rl.on("close", () => process.exit(0));
+rl.on("line", (line) => {
+  let frame;
+  try { frame = JSON.parse(line); } catch { return; }
+  if (frame.type === "prompt") return;
+  if (frame.type === "abort") { process.exit(0); return; }
+  const data = { tokens: { input: 0, output: 0 }, cost: 0 };
+  process.stdout.write(JSON.stringify({
+    id: frame.id, type: "response", command: frame.type, success: true, data,
+  }) + "\\n");
+});
+`;
+
+function ompHarnessFakeProcessPart7() {
+  it("response timeout names the tier when the harness never answers", async () => {
+    const tmp = makeTmp("omp-silent-");
+    const binary = path.join(tmp, "fake-omp.js");
+    fs.writeFileSync(binary, SILENT_OMP, { mode: 0o755 });
+    const harness = new OmpHarness({
+      retention: "short",
+      binary,
+      sessionDir: path.join(tmp, "sessions"),
+      readyTimeoutMs: 5_000,
+    });
+    try {
+      const result = await harness.turn({
+        model: { id: "local-host/lamp-mini-free" },
+        cwd: os.tmpdir(),
+        prompt: "hang",
+        timeouts: { responseMs: 150, noProgressMs: 60_000, abortMs: 60_000 },
+      });
+      expect(result.stop).toEqual({
+        kind: "infra",
+        cause: "timeout",
+        details: "response timeout 150ms exceeded",
+      });
+    } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   }, 20_000);

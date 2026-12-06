@@ -36,7 +36,7 @@ describe("one settle grace per timed-out or cancelled turn", () => {
           model: { id: "fake-architect" },
           cwd: root,
           prompt: "hang",
-          timeouts: { idleMs: 0, wallMs },
+          timeouts: { responseMs: 0, noProgressMs: 0, abortMs: wallMs },
         },
         { graceMs },
       );
@@ -46,7 +46,7 @@ describe("one settle grace per timed-out or cancelled turn", () => {
       expect(result.stop).toEqual({
         kind: "infra",
         cause: "timeout",
-        details: `wall clock ${wallMs}ms exceeded`,
+        details: `abort timeout ${wallMs}ms exceeded`,
       });
       // Wall plus one grace, never wall plus two.
       expect(elapsed).toBeLessThan(wallMs + 2 * graceMs - 300);
@@ -76,7 +76,7 @@ describe("one settle grace per timed-out or cancelled turn", () => {
           model: { id: "fake-architect" },
           cwd: root,
           prompt: "hang",
-          timeouts: { idleMs: 0, wallMs: 5_000 },
+          timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 5_000 },
           signal: caller.signal,
         },
         { graceMs },
@@ -116,7 +116,7 @@ describe("one settle grace per timed-out or cancelled turn", () => {
           model: { id: "fake-architect" },
           cwd: root,
           prompt: "spawn and hang",
-          timeouts: { idleMs: 0, wallMs: 80 },
+          timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 80 },
         },
         { graceMs: 1_000 },
       );

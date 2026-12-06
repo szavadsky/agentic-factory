@@ -6,6 +6,7 @@ import type {
   ModelRef,
   SessionRef,
   Stop,
+  TimeoutTier,
   TurnRequest,
 } from "../../types.js";
 import type { zeroUsage } from "../../usage.js";
@@ -64,7 +65,7 @@ export async function awaitPrompt(
     // A subarchitect child keeps the session open after the parent yields; the
     // wall bound, not a fixed minute, is when the launch is truly over.
     const settleBoundMs =
-      req.timeouts.wallMs > 0 ? req.timeouts.wallMs : 60_000;
+      req.timeouts.abortMs > 0 ? req.timeouts.abortMs : 60_000;
     await rpc
       .awaitFrame(
         (frame) => frame.type === "session_settled",
@@ -91,7 +92,12 @@ function turnFailure(
       stderr: promptFailed.stderr || rpc.stderr(),
     };
   }
-  if (promptFailed instanceof OmpRpcTimeout) return { timedOut: true };
+  if (promptFailed instanceof OmpRpcTimeout)
+    return {
+      timedOut: true,
+      timeoutLabel: promptFailed.label,
+      timeoutMs: promptFailed.timeoutMs,
+    };
   if (promptFailed) return { stderr: String(promptFailed) };
   return undefined;
 }
@@ -100,7 +106,8 @@ function turnFailure(
 function turnStop(
   aborted: boolean,
   promptResult: any,
-  abortReason: "idle" | "wall" | undefined,
+  abortReason: TimeoutTier | undefined,
+  timeoutMs: number | undefined,
   failure: OmpTurnFailure | undefined,
   summary: ReturnType<typeof summarizeOmpFrames>,
   usage: ReturnType<typeof zeroUsage>,
@@ -109,6 +116,7 @@ function turnStop(
   if (aborted && !promptResult) return { kind: "cancelled" };
   return classifyOmpTurn({
     abortReason,
+    timeoutMs,
     failure,
     promptResult,
     lastStopReason: summary.lastAssistantStopReason,
@@ -226,6 +234,7 @@ export async function finishOmpTurn(
     state.aborted,
     state.promptResult,
     state.abortReason,
+    state.timeoutMs,
     failure,
     summary,
     usage,

@@ -4,6 +4,7 @@ import { HARNESS_TERM_GRACE_MS, HARNESS_YIELD_GRACE_MS } from "../../exit.js";
 import type {
   AdapterTurnResult,
   ModelRef,
+  TimeoutTier,
   TurnAttempt,
   TurnRequest,
 } from "../../types.js";
@@ -29,14 +30,15 @@ class OmpTurnRun {
   private readonly retainedFrames: any[] = [];
   private readonly abortSignal: Promise<void>;
   private abortResolve: (() => void) | undefined;
-  private idleTimer: ReturnType<typeof setTimeout> | undefined;
-  private wallTimer: ReturnType<typeof setTimeout> | undefined;
+  private responseTimer: ReturnType<typeof setTimeout> | undefined;
+  private noProgressTimer: ReturnType<typeof setTimeout> | undefined;
+  private abortTimer: ReturnType<typeof setTimeout> | undefined;
   private yieldTimer: ReturnType<typeof setTimeout> | undefined;
   private yielded = false;
   // A prompt_result with sessionSettled false hands the bound to the
   // session_settled wait up to the wall; the yield grace must not kill it.
   private awaitingSettled = false;
-  private abortReason: "idle" | "wall" | undefined;
+  private abortReason: TimeoutTier | undefined;
   // Set by the kernel's AbortSignal (the wall bound fired): the child is
   // stopped and the turn reports `cancelled`, never `timeout`.
   private aborted = false;
@@ -75,6 +77,7 @@ class OmpTurnRun {
     // follows the last streamed model frame: a long final request refreshes the
     // cache while it streams.
     const startedAtMs = Date.now();
+    this.startResponseTimer();
     const { promptResult, promptFailed } = await awaitPrompt(
       live,
       this.abortSignal,
@@ -130,14 +133,14 @@ class OmpTurnRun {
     }
     // Idle resets on every frame, including streamed deltas the RPC discards.
     launch.rpc.setOnFrame(this.onFrame);
-    if (this.req.timeouts.wallMs > 0) {
-      this.wallTimer = setTimeout(
-        () => this.abort("wall"),
-        this.req.timeouts.wallMs,
+    if (this.req.timeouts.abortMs > 0) {
+      this.abortTimer = setTimeout(
+        () => this.abort("abort"),
+        this.req.timeouts.abortMs,
       );
-      this.wallTimer.unref?.();
+      this.abortTimer.unref?.();
     }
-    this.resetIdle();
+    this.resetNoProgress();
     state.baseline = await launch.rpc
       .request("get_session_stats", {}, 10_000)
       .then((frame) => frame.data as OmpStats)
@@ -162,6 +165,16 @@ class OmpTurnRun {
       promptResult,
       promptFailed,
       abortReason: this.abortReason,
+      timeoutMs:
+        this.abortReason === "response"
+          ? this.req.timeouts.responseMs
+          : this.abortReason === "no-progress"
+            ? // The yield grace is the effective no-progress wait after an
+              // agent_end; name its bound when the tier itself is disabled.
+              this.req.timeouts.noProgressMs || HARNESS_YIELD_GRACE_MS
+            : this.abortReason === "abort"
+              ? this.req.timeouts.abortMs
+              : undefined,
       aborted: this.aborted,
       lastModelEventAtMs: this.lastModelEventAtMs,
       retainedFrames: this.retainedFrames,
@@ -174,6 +187,11 @@ class OmpTurnRun {
   /** Retains a bounded text-only tail of message_end frames for the transcript. */
   private readonly onFrame = (frame: any): void => {
     if (this.finished) return;
+    // The first frame answers the prompt; the response tier is spent.
+    if (this.responseTimer) {
+      clearTimeout(this.responseTimer);
+      this.responseTimer = undefined;
+    }
     // Frame timestamps mark message creation, not completion. Receipt time is
     // the freshest evidence that the final request's cache is still hot.
     this.lastModelEventAtMs = Date.now();
@@ -192,7 +210,7 @@ class OmpTurnRun {
       // clock.
       this.markYielded();
     }
-    this.resetIdle();
+    this.resetNoProgress();
     if (frame.type !== "message_end") return;
     const message = frame.message ?? {};
     if (message.role === "assistant" && message.usage) {
@@ -224,7 +242,7 @@ class OmpTurnRun {
     this.killRpc();
   };
 
-  private abort(reason: "idle" | "wall"): void {
+  private abort(reason: TimeoutTier): void {
     if (this.abortReason || this.finished || this.aborted) return;
     this.abortReason = reason;
     this.abortResolve?.();
@@ -255,7 +273,7 @@ class OmpTurnRun {
       return;
     this.yielded = true;
     this.yieldTimer = setTimeout(
-      () => this.abort("idle"),
+      () => this.abort("no-progress"),
       HARNESS_YIELD_GRACE_MS,
     );
     this.yieldTimer.unref?.();
@@ -269,11 +287,13 @@ class OmpTurnRun {
   }
 
   private clearTimers(): void {
-    if (this.idleTimer) clearTimeout(this.idleTimer);
-    if (this.wallTimer) clearTimeout(this.wallTimer);
+    if (this.responseTimer) clearTimeout(this.responseTimer);
+    if (this.noProgressTimer) clearTimeout(this.noProgressTimer);
+    if (this.abortTimer) clearTimeout(this.abortTimer);
     if (this.yieldTimer) clearTimeout(this.yieldTimer);
-    this.idleTimer = undefined;
-    this.wallTimer = undefined;
+    this.responseTimer = undefined;
+    this.noProgressTimer = undefined;
+    this.abortTimer = undefined;
     this.yieldTimer = undefined;
   }
 
@@ -281,12 +301,24 @@ class OmpTurnRun {
     this.req.signal?.removeEventListener("abort", this.externalAbort);
   }
 
-  private resetIdle(): void {
-    const { idleMs } = this.req.timeouts;
-    if (!idleMs || idleMs <= 0) return;
-    if (this.idleTimer) clearTimeout(this.idleTimer);
-    this.idleTimer = setTimeout(() => this.abort("idle"), idleMs);
-    this.idleTimer.unref?.();
+  /** The response tier: no frame at all within responseMs of the prompt. */
+  private startResponseTimer(): void {
+    const { responseMs } = this.req.timeouts;
+    if (!responseMs || responseMs <= 0) return;
+    if (this.responseTimer) clearTimeout(this.responseTimer);
+    this.responseTimer = setTimeout(() => this.abort("response"), responseMs);
+    this.responseTimer.unref?.();
+  }
+
+  private resetNoProgress(): void {
+    const { noProgressMs } = this.req.timeouts;
+    if (!noProgressMs || noProgressMs <= 0) return;
+    if (this.noProgressTimer) clearTimeout(this.noProgressTimer);
+    this.noProgressTimer = setTimeout(
+      () => this.abort("no-progress"),
+      noProgressMs,
+    );
+    this.noProgressTimer.unref?.();
   }
 
   private async cancelBeforePrompt(): Promise<AdapterTurnResult> {

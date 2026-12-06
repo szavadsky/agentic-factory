@@ -385,7 +385,7 @@ export async function runDevPipeline(
 
   const timeoutSec = runtime.limits.turnMinutes
     ? runtime.limits.turnMinutes * 60
-    : Math.ceil(DEFAULT_TIMEOUTS.wallMs / 1000);
+    : Math.ceil(DEFAULT_TIMEOUTS.abortMs / 1000);
   const commands: readonly string[] = runtime.configs.repo.devPipeline ?? [];
 
   let body: DevPipelineBodyResult;

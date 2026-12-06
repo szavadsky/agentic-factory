@@ -51,7 +51,7 @@ describe("production timer windows", () => {
       },
     });
     const turn = tracker.harnesses[0]!.turn({
-      timeouts: { wallMs: 1 },
+      timeouts: { abortMs: 1 },
     } as never);
     // The grace sleep resolves immediately, so the orphan is abandoned.
     await tracker.waitSettled();
@@ -80,7 +80,7 @@ describe("production timer windows", () => {
       },
     });
     const turn = tracker.harnesses[0]!.turn({
-      timeouts: { wallMs: 1 },
+      timeouts: { abortMs: 1 },
     } as never);
     await tracker.waitSettled();
     expect(sleepCalls).toEqual([50]);
@@ -183,7 +183,7 @@ describe("production timer windows", () => {
         await new Promise<void>(() => {});
       },
     });
-    tracker.harnesses[0]!.turn({ timeouts: { wallMs: 1 } } as never);
+    tracker.harnesses[0]!.turn({ timeouts: { abortMs: 1 } } as never);
     const settled = tracker.waitSettled();
     resolveTurn({} as never);
     await settled;

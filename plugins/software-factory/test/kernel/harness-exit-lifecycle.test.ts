@@ -130,7 +130,7 @@ describe("harness exit lifecycle", () => {
         meta: { iteration: 1, step: "architect", round: 1 },
         vars: { ...agentVars, plan_path: planPath },
         expectation: "any",
-        timeouts: { idleMs: 0, wallMs },
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: wallMs },
       });
       const elapsed = Date.now() - started;
       expect(fake.calls).toHaveLength(1);
@@ -168,12 +168,16 @@ describe("harness exit lifecycle", () => {
         model: { id: "provider/fixture" },
         cwd: dir,
         prompt: "go",
-        timeouts: { idleMs: 0, wallMs: 30_000 },
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 30_000 },
       });
       const elapsed = Date.now() - started;
       // Yield grace + abort grace + close: bounded, far short of the wall.
       expect(elapsed).toBeLessThan(20_000);
-      expect(result.stop).toEqual({ kind: "infra", cause: "timeout" });
+      expect(result.stop).toEqual({
+        kind: "infra",
+        cause: "timeout",
+        details: "no-progress timeout 2000ms exceeded",
+      });
       strayPid = await waitForPid(strayFile);
       expect(await waitDead([strayPid])).toEqual([]);
       expect(hostOs().isProcessAlive(livePid)).toBe(true);
@@ -204,7 +208,7 @@ describe("harness exit lifecycle", () => {
         model: { id: "provider/fixture" },
         cwd: dir,
         prompt: "go",
-        timeouts: { idleMs: 0, wallMs: 30_000 },
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 30_000 },
       });
       const elapsed = Date.now() - started;
       // Past the 6s settle, not cut at the 2s yield grace.
@@ -247,7 +251,7 @@ describe("harness exit lifecycle", () => {
         { agent: "test", env: {} },
         ["-c", script],
         dir,
-        { idleMs: 0, wallMs: 30_000 },
+        { responseMs: 0, noProgressMs: 0, abortMs: 30_000 },
         new AcpxTranscriptParser(),
         undefined,
       );

@@ -95,7 +95,7 @@ function resumedSession(cwd: string): SessionRef {
   };
 }
 
-const silent = { idleMs: 0, wallMs: 10_000 };
+const silent = { responseMs: 0, noProgressMs: 0, abortMs: 10_000 };
 
 describe("omp launch tools", () => {
   it("omits task by default, including on a resumed turn", async () => {

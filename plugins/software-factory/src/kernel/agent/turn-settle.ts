@@ -6,7 +6,7 @@ import { HARNESS_LIVE_SETTLE_GRACE_MS } from "../../harness/exit.js";
 import type { Harness } from "../../harness/types.js";
 import type { OutcomeSource } from "../outcome.js";
 import { OUTCOME_SETTLE_MS } from "./chain.js";
-import { liveSettleTimeoutStop, wallTimeoutStop } from "./turn-timeout.js";
+import { liveSettleTimeoutStop, tierTimeoutStop } from "./turn-timeout.js";
 import type { AgentTurnState } from "./types.js";
 
 /** How the live-process wait before a read ended. */
@@ -16,7 +16,7 @@ type LiveSettle =
 
 /**
  * Waits out a child that outlives the stop it reported, bounded by the yield
- * grace from the turn's return (never past the wall). The outcome path is
+ * grace from the turn's return (never past the abort bound). The outcome path is
  * probed between bounded waits, so a late write ends the wait without the
  * child exiting and is never lost at the bound. A harness that cannot report
  * liveness is never waited for; a dead one keeps the fixed settle read that
@@ -31,14 +31,14 @@ export async function settleLiveProcess(
   const harness = state.spec.target.tiers[state.tierIndex]?.harness;
   if (harness?.isLive === undefined) return { status: "dead" };
   if (!(await harness.isLive(state.session))) return { status: "dead" };
-  const wallMs = state.timeouts.wallMs;
-  if (wallMs <= 0) return { status: "dead" };
+  const abortMs = state.timeouts.abortMs;
+  if (abortMs <= 0) return { status: "dead" };
   const startedMs = new Date(state.started.meta.startedAt).getTime();
-  const wallDeadline = startedMs + wallMs;
+  const abortDeadline = startedMs + abortMs;
   // The grace runs from the yield (now), not the turn start: a harness that
   // yielded and never exits ends its record within grace, not the wall.
   const deadline = Math.min(
-    wallDeadline,
+    abortDeadline,
     Date.now() + HARNESS_LIVE_SETTLE_GRACE_MS,
   );
   for (;;) {
@@ -47,10 +47,10 @@ export async function settleLiveProcess(
       const delivered = readLive();
       if (delivered !== null) return { status: "delivered", delivered };
       // The deadline that expired decides the stop: the grace names itself
-      // instead of masquerading as the wall bound.
+      // instead of masquerading as the abort bound.
       state.stop =
-        Date.now() >= wallDeadline
-          ? wallTimeoutStop(wallMs)
+        Date.now() >= abortDeadline
+          ? tierTimeoutStop("abort", abortMs)
           : liveSettleTimeoutStop(HARNESS_LIVE_SETTLE_GRACE_MS);
       await reapSeamStrays();
       return { status: "expired" };

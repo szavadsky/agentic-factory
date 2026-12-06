@@ -277,7 +277,7 @@ function spawnedChildEnvironmentsPart4() {
         model: { id: "fake-host/lamp-mini-free" },
         cwd: dir,
         prompt: "Say [[text:PONG]]",
-        timeouts: { idleMs: 10_000, wallMs: 30_000 },
+        timeouts: { responseMs: 0, noProgressMs: 10_000, abortMs: 30_000 },
       });
 
       expect(result.stop).toEqual({ kind: "done" });
@@ -311,7 +311,7 @@ function spawnedChildEnvironmentsPart5() {
         model: { id: "fake-host/lamp-mini-free" },
         cwd: dir,
         prompt: "Say [[text:PONG]]",
-        timeouts: { idleMs: 10_000, wallMs: 30_000 },
+        timeouts: { responseMs: 0, noProgressMs: 10_000, abortMs: 30_000 },
       });
 
       expect(readEnvFile(envFile)[PLANTED]).toBe("inherited");

@@ -4,7 +4,8 @@
  * tracker sees the orphan and waits a bounded grace for it before a reset.
  */
 import type { Harness, TurnRequest, TurnResult } from "../harness/types.js";
-import type { TimeoutTracker } from "./flow-types.js";
+import type { StepRun, TimeoutTracker } from "./flow-types.js";
+import { resolveTimeouts } from "./types/flow.js";
 import type { SleepFn } from "./dispatch-types.js";
 import { defaultSleep } from "./sleep.js";
 
@@ -34,7 +35,7 @@ export function trackHarnessTimeouts(
     id: inner.id,
     caps: (model) => inner.caps(model),
     turn: (req: TurnRequest): Promise<TurnResult> => {
-      const wallMs = req.timeouts.wallMs;
+      const abortMs = req.timeouts.abortMs;
       const start = Date.now();
       pending += 1;
       let tracked: Promise<TurnResult>;
@@ -44,7 +45,7 @@ export function trackHarnessTimeouts(
         orphans.delete(tracked);
         graceDeadlines.delete(tracked);
         if (onAbort) req.signal?.removeEventListener("abort", onAbort);
-        if (wallMs > 0 && Date.now() - start >= wallMs) sawTimeout = true;
+        if (abortMs > 0 && Date.now() - start >= abortMs) sawTimeout = true;
       };
       try {
         tracked = inner.turn(req).then(
@@ -103,4 +104,30 @@ export function trackHarnessTimeouts(
       }
     },
   };
+}
+
+/**
+ * One step's effective tier bounds: defaults, the step's own bounds, the
+ * alias partial, then the run's, each layer winning per tier. turnMinutes bounds
+ * the abort tier, the run's still capping the task's.
+ */
+export function turnTimeouts(run: StepRun): NonNullable<StepRun["timeouts"]> {
+  const aliasTimeouts = run.target?.alias
+    ? run.runtime.configs.run.aliases[run.target.alias]?.timeouts
+    : undefined;
+  const resolved = resolveTimeouts(
+    run.step.timeouts,
+    aliasTimeouts ?? run.target?.timeouts,
+    run.runtime.limits.timeouts,
+  );
+  const capMinutes = Math.min(
+    run.task.turnMinutes ?? Infinity,
+    run.runtime.limits.turnMinutes ?? Infinity,
+  );
+  if (capMinutes !== Infinity)
+    resolved.abortMs = Math.min(
+      resolved.abortMs,
+      Math.round(capMinutes * 60_000),
+    );
+  return resolved;
 }

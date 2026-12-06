@@ -327,7 +327,7 @@ export class OmpRpc {
       if (timeoutMs > 0) {
         waiter.timer = setTimeout(() => {
           this.waiters.delete(waiter);
-          reject(new OmpRpcTimeout(label));
+          reject(new OmpRpcTimeout(label, timeoutMs));
         }, timeoutMs);
       }
       this.waiters.add(waiter);

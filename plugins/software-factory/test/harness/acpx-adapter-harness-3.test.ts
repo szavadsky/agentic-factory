@@ -152,13 +152,49 @@ function acpxHarnessPromptResultPrecedencePart3(
     }
   }, 20_000);
 
-  it("keeps a wall timeout over a parsed result", async () => {
+  it("keeps an abort timeout over a parsed result", async () => {
     const stub = createAcpxStub({ hangAfterResult: true });
     try {
       const result = await turnOn(stub, "Say [[text:COMPLETE]]", {
-        timeouts: { idleMs: 0, wallMs: 250 },
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 250 },
       });
-      expect(result.stop).toEqual({ kind: "infra", cause: "timeout" });
+      expect(result.stop).toEqual({
+        kind: "infra",
+        cause: "timeout",
+        details: "abort timeout 250ms exceeded",
+      });
+    } finally {
+      stub.cleanup();
+    }
+  }, 20_000);
+
+  it("names the response tier when silence outlives the first-frame bound", async () => {
+    const stub = createAcpxStub({});
+    try {
+      const result = await turnOn(stub, "Say [[mode:hang]]", {
+        timeouts: { responseMs: 150, noProgressMs: 0, abortMs: 30_000 },
+      });
+      expect(result.stop).toEqual({
+        kind: "infra",
+        cause: "timeout",
+        details: "response timeout 150ms exceeded",
+      });
+    } finally {
+      stub.cleanup();
+    }
+  }, 20_000);
+
+  it("names the no-progress tier when silence outlives the between-frames bound", async () => {
+    const stub = createAcpxStub({});
+    try {
+      const result = await turnOn(stub, "Say [[mode:hang]]", {
+        timeouts: { responseMs: 0, noProgressMs: 150, abortMs: 30_000 },
+      });
+      expect(result.stop).toEqual({
+        kind: "infra",
+        cause: "timeout",
+        details: "no-progress timeout 150ms exceeded",
+      });
     } finally {
       stub.cleanup();
     }
@@ -266,7 +302,7 @@ function registerAcpxHarnessPart24(): void {
       const controller = new AbortController();
       const pending = harness.turn(
         request(cwd, "[[mode:hang]]", {
-          timeouts: { idleMs: 0, wallMs: 60_000 },
+          timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 60_000 },
           signal: controller.signal,
         }),
       );
@@ -299,7 +335,7 @@ function registerAcpxHarnessPart25(): void {
       const controller = new AbortController();
       const result = await harness.turn(
         request(cwd, "hello", {
-          timeouts: { idleMs: 0, wallMs: 60_000 },
+          timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 60_000 },
           signal: controller.signal,
         }),
       );

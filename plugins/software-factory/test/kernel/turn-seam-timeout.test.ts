@@ -126,7 +126,7 @@ describe("turn seam reap on wall timeout", () => {
         meta: { iteration: 1, step: "architect", round: 1 },
         vars: { ...agentVars, plan_path: planPath },
         expectation: "any",
-        timeouts: { idleMs: 0, wallMs: 100 },
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 100 },
         settle: async () => {
           const strayPid = Number(
             fs.readFileSync(path.join(dir, "tracked-stray.pid"), "utf8").trim(),

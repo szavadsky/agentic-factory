@@ -15,8 +15,9 @@ const SETUP_TIMEOUT_SEC = 120;
 export const MAX_STDERR_BYTES = 64 * 1024;
 /** A slash command reuses the session; no model turn runs, so the bound is setup-sized. */
 export const COMMAND_TIMEOUTS: TurnRequest["timeouts"] = {
-  idleMs: 120_000,
-  wallMs: 180_000,
+  responseMs: 0,
+  noProgressMs: 120_000,
+  abortMs: 180_000,
 };
 
 export function turnConfig(

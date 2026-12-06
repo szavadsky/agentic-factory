@@ -4,6 +4,7 @@ import type {
   AdapterTurnResult,
   ModelRef,
   ServedUsage,
+  TimeoutTier,
   TurnAttempt,
   TurnRequest,
   Usage,
@@ -35,7 +36,8 @@ export interface OmpTurnFinish {
   startedAtMs: number;
   promptResult: OmpPromptResult | undefined;
   promptFailed: Error | undefined;
-  abortReason: "idle" | "wall" | undefined;
+  abortReason: TimeoutTier | undefined;
+  timeoutMs: number | undefined;
   aborted: boolean;
   lastModelEventAtMs: number | undefined;
   retainedFrames: readonly unknown[];

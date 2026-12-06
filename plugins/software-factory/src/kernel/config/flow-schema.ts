@@ -99,6 +99,35 @@ export const turnSchema = z
   })
   .strict();
 
+/** One tier bound in milliseconds; zero is refused (an omitted tier inherits the next layer's bound, ultimately the default). */
+const tierMsSchema = z.number().int().positive();
+
+/**
+ * Per-tier turn bounds at any layer (flow step, alias, run limits). Every
+ * tier is optional; layers merge per tier over the defaults. The legacy
+ * `idleMs`/`wallMs` spellings still parse as `noProgressMs`/`abortMs`.
+ */
+export const timeoutsSchema = z
+  .object({
+    responseMs: tierMsSchema.optional(),
+    noProgressMs: tierMsSchema.optional(),
+    abortMs: tierMsSchema.optional(),
+    idleMs: tierMsSchema.optional(),
+    wallMs: tierMsSchema.optional(),
+  })
+  .strict()
+  .transform((timeouts) => ({
+    ...(timeouts.responseMs !== undefined
+      ? { responseMs: timeouts.responseMs }
+      : {}),
+    ...(timeouts.noProgressMs !== undefined || timeouts.idleMs !== undefined
+      ? { noProgressMs: timeouts.noProgressMs ?? timeouts.idleMs }
+      : {}),
+    ...(timeouts.abortMs !== undefined || timeouts.wallMs !== undefined
+      ? { abortMs: timeouts.abortMs ?? timeouts.wallMs }
+      : {}),
+  }));
+
 /** One flow step; `review` marks the step that consumes a review round. */
 export const flowStepSchema = baseStepSchema
   .extend({
@@ -133,6 +162,8 @@ export const flowStepSchema = baseStepSchema
       .optional(),
     /** How this step's later turn follows the one it repairs. */
     followUp: followUpSchema.optional(),
+    /** Step-level tier bounds; per-alias and run-limits bounds override them per tier. */
+    timeouts: timeoutsSchema.optional(),
     /**
      * Steps that complete before this one becomes ready. A flow that names no
      * `after` is a plain linear flow; every other flow must name `after` on

@@ -7,7 +7,7 @@ import { makeTmp } from "../../helpers/tmp.js";
 const live = process.env.FACTORY_LIVE === "1" ? describe : describe.skip;
 const PARENT = { id: "local-host/lamp-mini-free" };
 const SUBAGENT = "local-host/mini-2.5-free";
-const TIMEOUTS = { idleMs: 120_000, wallMs: 240_000 };
+const TIMEOUTS = { responseMs: 0, noProgressMs: 120_000, abortMs: 240_000 };
 
 function jsonlFiles(dir: string): string[] {
   const out: string[] = [];

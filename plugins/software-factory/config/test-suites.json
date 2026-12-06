@@ -298,6 +298,7 @@
         "test/kernel/waste-rebutted.test.ts",
         "test/kernel/waste-summary.test.ts",
         "test/kernel/waste-timeout-reruns.test.ts",
+        "test/kernel/timeout-tiers.test.ts",
         "test/mutex.test.ts",
         "test/no-run-archive.test.ts",
         "test/package-boundary.test.ts",
@@ -426,6 +427,7 @@
         "test/kernel/tier-fallback-refusal.test.ts",
         "test/kernel/tier-fallback.test.ts",
         "test/kernel/tier-target.test.ts",
+        "test/kernel/timeout-tiers-dispatch.test.ts",
         "test/kernel/turn-failures-bounds.test.ts",
         "test/kernel/turn-failures.test.ts"
       ]

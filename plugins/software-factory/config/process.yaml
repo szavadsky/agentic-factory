@@ -17,6 +17,9 @@ flows:
         schema: implement
         alternates: [implementer-b]
         unfinishedPrompt: unfinished-turn
+        # A step may name its own tier bounds (responseMs/noProgressMs/abortMs);
+        # per-alias bounds in run.yaml and limits.timeouts override them per tier.
+        # timeouts: { noProgressMs: 1800000 }
       # QA accepts the work before the reviewer reads it: it gets the checks
       # result and log, verifies the done-when, adds tests where coverage
       # requires them, and sends actionable findings back to the implementer.

@@ -33,8 +33,8 @@ import {
   runTurn,
   settleAfterTurn,
   trackedTarget,
-  turnTimeouts,
 } from "./flow-turn.js";
+import { turnTimeouts } from "./flow-timeouts.js";
 import { openTaskWorktree } from "./flow-worktree.js";
 import { abortMerge, prepareResolve } from "./merge-conflict.js";
 import { isDecideStep } from "./pending-signal.js";

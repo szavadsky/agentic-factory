@@ -4,7 +4,7 @@ import { z } from "zod";
 import { acpxConfigSchema } from "../../harness/acpx/config.js";
 import { CACHE_TTLS } from "../../harness/types.js";
 import { DEFAULT_POOL_RESET_MINUTES } from "../quota-pools.js";
-import { DEFAULT_HIERARCHY_DEPTH, DEFAULT_TIMEOUTS } from "../types.js";
+import { DEFAULT_HIERARCHY_DEPTH } from "../types.js";
 import {
   architectureOverrideSchema,
   architectureSchema,
@@ -17,6 +17,7 @@ import {
   ingestionSchema,
   taskTypeGroupSchema,
   taskTypeSchema,
+  timeoutsSchema,
 } from "./flow-schema.js";
 import { DEFAULT_PM_FLOW, pmSchema } from "./pm-schema.js";
 import { projectTypeSchema } from "../project-types.js";
@@ -153,13 +154,8 @@ export const aliasSchema = z
     fallbacks: z.array(fallbackSchema).default([]),
     /** Run-config alias the PM ladder climbs to after this alias's tier fails. */
     escalateTo: z.string().min(1).optional(),
-    /** Per-alias turn bounds; the defaults cover a full test-suite run. */
-    timeouts: z
-      .object({
-        idleMs: z.number().int().positive().default(DEFAULT_TIMEOUTS.idleMs),
-        wallMs: z.number().int().positive().default(DEFAULT_TIMEOUTS.wallMs),
-      })
-      .default(() => ({ ...DEFAULT_TIMEOUTS })),
+    /** Per-alias tier bounds; override the step's per tier. */
+    timeouts: timeoutsSchema.optional(),
   })
   .strict();
 
@@ -351,6 +347,8 @@ export const limitsSchema = z
     /** Optional launch bound on subscription-backed agent calls. */
     subscriptionUse: z.number().int().positive().optional(),
     turnMinutes: z.number().positive().optional(),
+    /** Run-wide tier bounds; override step and alias bounds per tier. */
+    timeouts: timeoutsSchema.optional(),
     iterationMinutes: z.number().positive().optional(),
     /** Seconds between retries in wait-and-retry infra mode. */
     infraRetrySeconds: z.number().positive().optional(),

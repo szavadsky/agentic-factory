@@ -17,7 +17,7 @@ import {
   unregisterChildGroup,
 } from "../../../core/shutdown.js";
 import { HARNESS_TERM_GRACE_MS, HARNESS_YIELD_GRACE_MS } from "../../exit.js";
-import type { TurnRequest } from "../../types.js";
+import type { TimeoutTier, TurnRequest } from "../../types.js";
 import type { AcpxRunConfig } from "../config.js";
 import {
   AcpxTranscriptFile,
@@ -46,8 +46,10 @@ class PromptProcessRun {
   private readonly opened: ReturnType<typeof openTranscript>;
   private readonly transcript: AcpxTranscriptFile | undefined;
   private stderr = "";
-  private idleTimer: ReturnType<typeof setTimeout> | undefined;
-  private wallTimer: ReturnType<typeof setTimeout> | undefined;
+  private responseTimer: ReturnType<typeof setTimeout> | undefined;
+  private noProgressTimer: ReturnType<typeof setTimeout> | undefined;
+  private abortTimer: ReturnType<typeof setTimeout> | undefined;
+  private timeoutTier: TimeoutTier | undefined;
   private yieldTimer: ReturnType<typeof setTimeout> | undefined;
   private yielded = false;
   private timedOut = false;
@@ -95,11 +97,15 @@ class PromptProcessRun {
     }
     this.signal?.addEventListener("abort", this.externalAbort, { once: true });
     if (!this.spawnChild()) return;
-    if (this.timeouts.wallMs > 0) {
-      this.wallTimer = setTimeout(this.timeout, this.timeouts.wallMs);
-      this.wallTimer.unref?.();
+    if (this.timeouts.abortMs > 0) {
+      this.abortTimer = setTimeout(
+        () => this.timeout("abort"),
+        this.timeouts.abortMs,
+      );
+      this.abortTimer.unref?.();
     }
-    this.resetIdle();
+    this.startResponseTimer();
+    this.resetNoProgress();
     this.wireStreams();
     this.wireExit();
   }
@@ -147,7 +153,12 @@ class PromptProcessRun {
 
   private wireStreams(): void {
     this.child?.stdout?.on("data", (chunk: Buffer) => {
-      this.resetIdle();
+      // The first output answers the prompt; the response tier is spent.
+      if (this.responseTimer) {
+        clearTimeout(this.responseTimer);
+        this.responseTimer = undefined;
+      }
+      this.resetNoProgress();
       this.buffer += this.decoder.decode(chunk, { stream: true });
       this.consumeLines();
     });
@@ -218,6 +229,7 @@ class PromptProcessRun {
         signal: null,
         stderr: this.stderr,
         timedOut: this.timedOut,
+        timeoutTier: this.timeoutTier,
         aborted: this.aborted,
         transcript: this.transcript?.path,
         transcriptError: this.transcript?.close(),
@@ -241,6 +253,7 @@ class PromptProcessRun {
         signal,
         stderr: this.stderr,
         timedOut: this.timedOut,
+        timeoutTier: this.timeoutTier,
         aborted: this.aborted,
         lastEventAt: this.lastEventAt,
         transcript: this.transcript?.path,
@@ -267,17 +280,20 @@ class PromptProcessRun {
   }
 
   private clearTimers = (): void => {
-    if (this.idleTimer) clearTimeout(this.idleTimer);
-    if (this.wallTimer) clearTimeout(this.wallTimer);
+    if (this.responseTimer) clearTimeout(this.responseTimer);
+    if (this.noProgressTimer) clearTimeout(this.noProgressTimer);
+    if (this.abortTimer) clearTimeout(this.abortTimer);
     if (this.yieldTimer) clearTimeout(this.yieldTimer);
-    this.idleTimer = undefined;
-    this.wallTimer = undefined;
+    this.responseTimer = undefined;
+    this.noProgressTimer = undefined;
+    this.abortTimer = undefined;
     this.yieldTimer = undefined;
   };
 
-  private timeout = (): void => {
+  private timeout = (tier: TimeoutTier): void => {
     if (this.timedOut || this.aborted) return;
     this.timedOut = true;
+    this.timeoutTier = tier;
     this.killGroup("SIGTERM");
     setTimeout(
       () => this.killGroup("SIGKILL"),
@@ -318,16 +334,27 @@ class PromptProcessRun {
     this.signal?.removeEventListener("abort", this.externalAbort);
   };
 
-  private resetIdle = (): void => {
-    const { idleMs } = this.timeouts;
-    if (!idleMs || idleMs <= 0) return;
-    if (this.idleTimer) clearTimeout(this.idleTimer);
-    this.idleTimer = setTimeout(this.timeout, idleMs);
-    this.idleTimer.unref?.();
+  private startResponseTimer = (): void => {
+    const { responseMs } = this.timeouts;
+    if (!responseMs || responseMs <= 0) return;
+    if (this.responseTimer) clearTimeout(this.responseTimer);
+    this.responseTimer = setTimeout(() => this.timeout("response"), responseMs);
+    this.responseTimer.unref?.();
+  };
+
+  private resetNoProgress = (): void => {
+    const { noProgressMs } = this.timeouts;
+    if (!noProgressMs || noProgressMs <= 0) return;
+    if (this.noProgressTimer) clearTimeout(this.noProgressTimer);
+    this.noProgressTimer = setTimeout(
+      () => this.timeout("no-progress"),
+      noProgressMs,
+    );
+    this.noProgressTimer.unref?.();
   };
 }
 
-/** One prompt process: stream stdout into the parser, enforce idle and wall bounds. */
+/** One prompt process: stream stdout into the parser, enforce the three tier bounds. */
 export function runPromptProcess(
   runtime: AcpxRuntime,
   config: AcpxRunConfig,

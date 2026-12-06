@@ -185,9 +185,9 @@ function turnFailuresOutcomeCrashWallClockPart2() {
 }
 
 function scriptImplementAndApprove(harness: FakeHarness): {
-  seen: () => { wallMs: number } | undefined;
+  seen: () => { abortMs: number } | undefined;
 } {
-  let seen: { wallMs: number } | undefined;
+  let seen: { abortMs: number } | undefined;
   harness.script(
     (req, ctx) => {
       seen = req.timeouts;
@@ -215,8 +215,8 @@ function scriptImplementAndApprove(harness: FakeHarness): {
   return { seen: () => seen };
 }
 
-async function runTurnWallBound(limits: { turnMinutes: number } | undefined) {
-  let seen: () => { wallMs: number } | undefined = () => undefined;
+async function runTurnAbortBound(limits: { turnMinutes: number } | undefined) {
+  let seen: () => { abortMs: number } | undefined = () => undefined;
   let reason: string | undefined;
   await runDispatchScenario({
     repo: { limits },
@@ -228,22 +228,22 @@ async function runTurnWallBound(limits: { turnMinutes: number } | undefined) {
       reason = dispatch.reason;
     },
   });
-  return { reason, wallMs: seen()?.wallMs };
+  return { reason, abortMs: seen()?.abortMs };
 }
 
 function turnFailuresOutcomeCrashWallClockPart3() {
   it("bounds a task turn at the task file's turnMinutes", async () => {
-    const run = await runTurnWallBound(undefined);
+    const run = await runTurnAbortBound(undefined);
     expect(run.reason).toBe("boundary");
-    expect(run.wallMs).toBe(30 * 60_000);
+    expect(run.abortMs).toBe(30 * 60_000);
   }, 60_000);
 }
 
 function turnFailuresOutcomeCrashWallClockPart4() {
   it("still caps the task file's turnMinutes at the run's turnMinutes", async () => {
-    const run = await runTurnWallBound({ turnMinutes: 5 });
+    const run = await runTurnAbortBound({ turnMinutes: 5 });
     expect(run.reason).toBe("boundary");
-    expect(run.wallMs).toBe(5 * 60_000);
+    expect(run.abortMs).toBe(5 * 60_000);
   }, 60_000);
 }
 

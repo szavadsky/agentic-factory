@@ -17,7 +17,7 @@ import {
 } from "../outcome.js";
 import { outcomeExampleVar } from "../outcome-example.js";
 import type { KernelRuntime, RepairAsk, TurnRecord } from "../types.js";
-import { DEFAULT_TIMEOUTS, outcomeSchema } from "../types.js";
+import { outcomeSchema, resolveTimeouts } from "../types.js";
 import {
   callChain,
   deliverableOf,
@@ -67,7 +67,7 @@ async function prepareTurn(
   // replaces it in the same session, so the record carries the first ask.
   const promptBytes = Buffer.byteLength(prompt, "utf8");
   const pack = await measurePack(runtime, spec);
-  const timeouts = spec.timeouts ?? aliasTimeouts ?? DEFAULT_TIMEOUTS;
+  const timeouts = resolveTimeouts(aliasTimeouts, spec.timeouts);
   // The plan snapshot is taken once before the first attempt, so the repair
   // turn compares against the pre-turn plan, not the first attempt's.
   const planWho =

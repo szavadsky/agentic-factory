@@ -1,6 +1,6 @@
 import { exitWithDetails, lastNonBannerLine, withDetails } from "../details.js";
 import { isTransportFailure } from "../transport.js";
-import type { Stop } from "../types.js";
+import { timeoutTierDetails, type Stop } from "../types.js";
 import type {
   AcpxError,
   AcpxTurnClassificationInput,
@@ -192,7 +192,16 @@ function stopForStopReason(reason: string | undefined): Stop | undefined {
  * SIGTERM/SIGINT with no result is the caller's cancellation.
  */
 export function classifyAcpxTurn(input: AcpxTurnClassificationInput): Stop {
-  if (input.timedOut) return { kind: "infra", cause: "timeout" };
+  if (input.timedOut) {
+    return {
+      kind: "infra",
+      cause: "timeout",
+      details: timeoutTierDetails(
+        input.timeoutTier ?? "abort",
+        input.timeoutMs ?? 0,
+      ),
+    };
+  }
 
   const error = input.summary.errors.at(-1);
   if (error) {

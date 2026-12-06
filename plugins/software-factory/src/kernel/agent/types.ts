@@ -12,6 +12,7 @@ import type {
   Usage,
 } from "../../harness/types.js";
 import type { TurnTarget } from "../flow-context.js";
+import type { Timeouts } from "../types/flow.js";
 import type { OutcomeExpectation } from "../outcome.js";
 import type { pricedServed } from "../pricing.js";
 import type {
@@ -70,7 +71,7 @@ export interface AgentTurnSpec {
   session?: SessionRef;
   /** A prior session the turn could not resume, so it starts fresh and its ask carries the resume fragment. */
   droppedSession?: SessionRef;
-  timeouts?: { idleMs: number; wallMs: number };
+  timeouts?: Timeouts;
   /** Outcome reminders after the first attempt; defaults to process `reminders`. */
   repairTurns?: number;
   /**
@@ -149,7 +150,7 @@ export interface AgentTurnState {
   prompt: string;
   promptBytes: number;
   pack: Awaited<ReturnType<typeof measurePack>>;
-  timeouts: { idleMs: number; wallMs: number };
+  timeouts: Timeouts;
   planWho: string;
   planBefore: string | null;
   deliverable: string;
@@ -179,7 +180,7 @@ export interface TurnPreparation {
   prompt: string;
   promptBytes: number;
   pack: Awaited<ReturnType<typeof measurePack>>;
-  timeouts: { idleMs: number; wallMs: number };
+  timeouts: Timeouts;
   planWho: string;
   planBefore: string | null;
 }

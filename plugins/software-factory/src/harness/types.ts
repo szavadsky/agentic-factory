@@ -95,6 +95,14 @@ export type Stop =
       details?: string;
     };
 
+/** The silence tier that ended a turn; a timeout stop's details name it. */
+export type TimeoutTier = "response" | "no-progress" | "abort";
+
+/** The stop details for a fired tier: the tier name and its bound. */
+export function timeoutTierDetails(tier: TimeoutTier, ms: number): string {
+  return `${tier} timeout ${ms}ms exceeded`;
+}
+
 /** Every infrastructure cause a stop can carry. */
 export type InfraCause = Extract<Stop, { kind: "infra" }>["cause"];
 
@@ -227,7 +235,12 @@ export interface TurnRequest {
    * records mount.
    */
   records?: { root: string; grant: boolean };
-  timeouts: { idleMs: number; wallMs: number };
+  /**
+   * The three silence tiers (FI-103): response bounds waiting for the first
+   * frame after the prompt, no-progress bounds silence between frames, and
+   * abort bounds the whole turn. Zero disables a tier.
+   */
+  timeouts: { responseMs: number; noProgressMs: number; abortMs: number };
   /**
    * Cancellation from the kernel (the wall bound fired). Adapters kill their
    * child and report `cancelled`; aborting after the turn resolved is a no-op.

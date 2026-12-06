@@ -148,7 +148,7 @@ function defaultHome(sessionDir: string): string {
   return path.join(sessionDir, "omp", "sessions");
 }
 
-const silent = { idleMs: 0, wallMs: 10_000 };
+const silent = { responseMs: 0, noProgressMs: 0, abortMs: 10_000 };
 
 describe("omp resume", () => {
   registerOmpResumePart1();
