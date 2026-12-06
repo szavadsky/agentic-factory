@@ -12,6 +12,10 @@ import { formatStop } from "./cause.js";
 import { reloadConfigsIfChanged } from "./config-reload.js";
 import { resolveTurn } from "./flow-context-targets.js";
 import type { TurnTarget } from "./flow-types.js";
+import {
+  ledgerCheckIdentities,
+  recordGateFlips,
+} from "./gate-identity-ledger.js";
 import { gateLoadNote } from "./gate-load.js";
 import { isInfraCheck, newGateFailures, runGates } from "./gates.js";
 import { gateFlakeTests } from "./gates.js";
@@ -261,6 +265,13 @@ export async function rerunGateSubset(
       })),
       checks: flipped,
     });
+  }
+  if (flipped.length > 0) {
+    await recordGateFlips(
+      runtime.store,
+      flipped.flatMap((check) => ledgerCheckIdentities(check)),
+      opts.meta ? { meta: opts.meta } : {},
+    );
   }
   return checks.map((check) => {
     const next = fresh.get(check.name);

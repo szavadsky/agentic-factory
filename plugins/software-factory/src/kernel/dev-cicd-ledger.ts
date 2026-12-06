@@ -5,6 +5,7 @@ import type {
   ConcernRecovery,
   DevPipelineBodyResult,
 } from "./dev-cicd-types.js";
+import { ledgerEntryKey } from "./gate-identity-ledger-identities.js";
 import {
   cicdConcernOwnerId,
   commitGateLedgerRoutes,
@@ -13,6 +14,7 @@ import {
   filterNewOrRegressedIdentities,
   type GateFailureIdentity,
   ledgerCheckIdentities,
+  recordGateFlips,
   resolveGateLedgerIdentities,
 } from "./gate-identity-ledger.js";
 import { isAdvisoryCheck, isInfraCheck, runGates } from "./gates.js";
@@ -125,6 +127,9 @@ export function customPipelineBody(
     summary: parsed.summary,
     routedIdentities: [],
     resolvedIdentities: [],
+    // Custom pipelines assert outcomes after arbitrary worktree changes; the
+    // kernel observed no re-run, so their resolutions never count as flips.
+    flippedIdentities: [],
   };
   if (parsed.outcome === "temporary workaround") {
     const files = worktreeTestFiles([parsed.summary], worktree, parsed.files);
@@ -149,10 +154,28 @@ export async function settleDevPipelineLedger(
   concern: OpenDevCicdConcern,
   body: DevPipelineBodyResult,
 ): Promise<string> {
+  const { quarantined } =
+    body.flippedIdentities.length > 0
+      ? await recordGateFlips(runtime.store, body.flippedIdentities, {
+          meta: { iteration, slug: concern.slug },
+        })
+      : { quarantined: [] };
   if (body.resolvedIdentities.length > 0) {
-    await resolveGateLedgerIdentities(runtime.store, body.resolvedIdentities, {
-      seq,
-    });
+    const quarantinedKeys = new Set(
+      quarantined.map((id) => ledgerEntryKey(id.gate, id.fingerprint)),
+    );
+    const toResolve = body.resolvedIdentities.filter(
+      (id) => !quarantinedKeys.has(ledgerEntryKey(id.gate, id.fingerprint)),
+    );
+    if (toResolve.length > 0) {
+      await resolveGateLedgerIdentities(runtime.store, toResolve, { seq });
+    }
+    if (quarantined.length > 0) {
+      body.summary +=
+        quarantined.length === 1
+          ? "; quarantined 1 flaky identity as debt"
+          : `; quarantined ${quarantined.length} flaky identities as debt`;
+    }
   }
   if (body.skipTests && body.skipTests.length > 0) {
     const repair = await skipAndOpenRepair(
@@ -285,6 +308,9 @@ export async function runDeclaredTestsGate(
       outcome: "ok",
       summary: `re-ran the declared tests gate "${gate.id}" in the raising worktree: green`,
       resolvedIdentities: preIdentities,
+      ...(concern.kind !== "too-slow"
+        ? { flippedIdentities: preIdentities }
+        : {}),
     };
   }
   const newReds = await consultCheckReds(runtime, red, opts.iteration);

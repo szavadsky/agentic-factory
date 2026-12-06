@@ -28,6 +28,12 @@ export interface ConcernRecovery {
   routedIdentities?: GateFailureIdentity[];
   /** Previously open identities that passed cleanly during recovery. */
   resolvedIdentities?: GateFailureIdentity[];
+  /**
+   * Kernel-observed red->green re-runs for flaky quarantine: a subset of the
+   * resolved identities. Never set for too-slow greens (no red asserted) or
+   * agent-asserted outcomes (code may have changed).
+   */
+  flippedIdentities?: GateFailureIdentity[];
 }
 
 export interface DevPipelineBodyResult {
@@ -36,4 +42,6 @@ export interface DevPipelineBodyResult {
   skipTests?: string[];
   routedIdentities: GateFailureIdentity[];
   resolvedIdentities: GateFailureIdentity[];
+  /** Kernel-observed red->green flips; the only flaky-quarantine candidates. */
+  flippedIdentities: GateFailureIdentity[];
 }

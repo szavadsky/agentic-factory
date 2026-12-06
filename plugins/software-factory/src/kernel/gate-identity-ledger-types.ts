@@ -42,6 +42,9 @@ export const gateLedgerEntrySchema = z.object({
   resolvedAt: z.string().optional(),
   routeCount: z.number().int().nonnegative(),
   seenCount: z.number().int().nonnegative(),
+  /** Red→green rerun flips observed for this identity; quarantine at FLIP_QUARANTINE_THRESHOLD. */
+  flipCount: z.number().int().nonnegative().optional(),
+  lastFlipAt: z.string().optional(),
   lastRoutedSeq: z.number().int().nonnegative().optional(),
   lastRoutedIteration: z.number().int().nonnegative().optional(),
   resolvedSeq: z.number().int().nonnegative().optional(),

@@ -301,6 +301,7 @@ async function runFullSuite(
     summary:
       "re-ran the full test suite in the raising worktree: green on attempt 1 of 1",
     resolvedIdentities: [identity],
+    ...(kind !== "too-slow" ? { flippedIdentities: [identity] } : {}),
   };
 }
 
@@ -369,13 +370,14 @@ function summarizeTargets(
         : kind === "failing"
           ? "still red"
           : `wall over suite bound (${boundMs}ms)`;
+    const greens = unconfirmed.filter((r) => r.ok).map(idOf);
     return {
       outcome: "temporary workaround",
       summary: `re-ran ${confirmedLabel} in the raising worktree: ${reason}; skipping ${skipTests.join(", ")} until its repair task merges${unconfirmedNote}`,
       skipTests,
       routedIdentities: confirmed.map(idOf),
-      ...(kind === "failing" && unconfirmed.length > 0
-        ? { resolvedIdentities: unconfirmed.filter((r) => r.ok).map(idOf) }
+      ...(kind === "failing" && greens.length > 0
+        ? { resolvedIdentities: greens, flippedIdentities: greens }
         : {}),
     };
   }
@@ -397,6 +399,7 @@ function summarizeTargets(
       outcome: "ok",
       summary: `re-ran ${allLabel} in the raising worktree: green on re-run; nothing skipped`,
       resolvedIdentities: results.map(idOf),
+      flippedIdentities: results.map(idOf),
     };
   }
   const firstRed = results.find((r) => !r.ok);

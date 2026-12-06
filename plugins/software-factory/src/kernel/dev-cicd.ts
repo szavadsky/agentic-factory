@@ -311,6 +311,7 @@ async function runCustomDevPipeline(
         "known failure identity already owned in gate ledger; skipping duplicate routing",
       routedIdentities: [],
       resolvedIdentities: [],
+      flippedIdentities: [],
     };
   }
   const env: Record<string, string> = {
@@ -404,6 +405,7 @@ export async function runDevPipeline(
         ...(recovered.skipTests ? { skipTests: recovered.skipTests } : {}),
         routedIdentities: recovered.routedIdentities ?? [],
         resolvedIdentities: recovered.resolvedIdentities ?? [],
+        flippedIdentities: recovered.flippedIdentities ?? [],
       };
     } else {
       const custom = await runCustomDevPipeline(

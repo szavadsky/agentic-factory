@@ -7,6 +7,7 @@ import {
   entryMap,
   loadReconciledLedger,
   readGateLedger,
+  upsertRoutedEntry,
   withGateLedgerLock,
   writeGateLedger,
 } from "./gate-identity-ledger-store.js";
@@ -37,6 +38,10 @@ export {
   ledgerCheckIdentities,
   resolveDevCicdGateName,
 } from "./gate-identity-ledger-identities.js";
+export {
+  FLIP_QUARANTINE_THRESHOLD,
+  recordGateFlips,
+} from "./gate-identity-ledger-flaky.js";
 
 function openUnstructuredForGate(
   entries: ReadonlyMap<string, GateLedgerEntry>,
@@ -68,43 +73,6 @@ function shouldSuppressEntry(
     return true;
   }
   return false;
-}
-
-function upsertRoutedEntry(
-  map: Map<string, GateLedgerEntry>,
-  identity: GateFailureIdentity,
-  owner: GateLedgerOwner,
-  opts: { now: string; seq?: number; iteration?: number },
-): void {
-  const key = ledgerEntryKey(identity.gate, identity.fingerprint);
-  const existing = map.get(key);
-  if (existing && existing.state === "open") {
-    map.set(key, {
-      ...existing,
-      lastSeenAt: opts.now,
-      seenCount: existing.seenCount + 1,
-      ...(identity.label ? { label: identity.label } : {}),
-    });
-    return;
-  }
-  map.set(key, {
-    gate: identity.gate,
-    fingerprint: identity.fingerprint,
-    state: "open",
-    owner,
-    ...(identity.unstructured ? { unstructured: true } : {}),
-    firstSeenAt: existing?.firstSeenAt ?? opts.now,
-    lastSeenAt: opts.now,
-    lastRoutedAt: opts.now,
-    ...(existing?.resolvedAt ? { resolvedAt: existing.resolvedAt } : {}),
-    routeCount: (existing?.routeCount ?? 0) + 1,
-    seenCount: (existing?.seenCount ?? 0) + 1,
-    ...(opts.seq !== undefined ? { lastRoutedSeq: opts.seq } : {}),
-    ...(opts.iteration !== undefined
-      ? { lastRoutedIteration: opts.iteration }
-      : {}),
-    ...(identity.label ? { label: identity.label } : {}),
-  });
 }
 
 function touchSeenEntry(

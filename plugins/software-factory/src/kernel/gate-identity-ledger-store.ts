@@ -7,8 +7,10 @@ import { ledgerEntryKey } from "./gate-identity-ledger-identities.js";
 import { reconcileGateLedger } from "./gate-identity-ledger-reconcile.js";
 import {
   GATE_LEDGER_FILE,
+  type GateFailureIdentity,
   type GateIdentityLedger,
   type GateLedgerEntry,
+  type GateLedgerOwner,
   gateIdentityLedgerSchema,
 } from "./gate-identity-ledger-types.js";
 import { type Hold, readHolds } from "./mailbox.js";
@@ -71,6 +73,47 @@ export function entryMap(
       entry,
     ]),
   );
+}
+
+export function upsertRoutedEntry(
+  map: Map<string, GateLedgerEntry>,
+  identity: GateFailureIdentity,
+  owner: GateLedgerOwner,
+  opts: { now: string; seq?: number; iteration?: number },
+): void {
+  const key = ledgerEntryKey(identity.gate, identity.fingerprint);
+  const existing = map.get(key);
+  if (existing && existing.state === "open") {
+    map.set(key, {
+      ...existing,
+      lastSeenAt: opts.now,
+      seenCount: existing.seenCount + 1,
+      ...(identity.label ? { label: identity.label } : {}),
+    });
+    return;
+  }
+  map.set(key, {
+    gate: identity.gate,
+    fingerprint: identity.fingerprint,
+    state: "open",
+    owner,
+    ...(identity.unstructured ? { unstructured: true } : {}),
+    firstSeenAt: existing?.firstSeenAt ?? opts.now,
+    lastSeenAt: opts.now,
+    lastRoutedAt: opts.now,
+    ...(existing?.resolvedAt ? { resolvedAt: existing.resolvedAt } : {}),
+    ...(existing?.flipCount !== undefined
+      ? { flipCount: existing.flipCount }
+      : {}),
+    ...(existing?.lastFlipAt ? { lastFlipAt: existing.lastFlipAt } : {}),
+    routeCount: (existing?.routeCount ?? 0) + 1,
+    seenCount: (existing?.seenCount ?? 0) + 1,
+    ...(opts.seq !== undefined ? { lastRoutedSeq: opts.seq } : {}),
+    ...(opts.iteration !== undefined
+      ? { lastRoutedIteration: opts.iteration }
+      : {}),
+    ...(identity.label ? { label: identity.label } : {}),
+  });
 }
 
 export async function readHoldSafe(store: ArtifactStore): Promise<Hold[]> {
