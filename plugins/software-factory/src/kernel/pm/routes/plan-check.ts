@@ -29,6 +29,7 @@ import {
   scopeWriteFindings,
   unfixedBaseline,
 } from "../reconcile.js";
+import { openTaskTexts, refreshBulletRevisions } from "../plan-bullets.js";
 import { scopeEpic } from "../scope.js";
 import { PLAN_CHECK_ROUTES_STEP } from "../steps.js";
 import type {
@@ -426,6 +427,24 @@ async function acceptPlanCheckRoutes(
       )
       .map((entry) => ({ slug: entry.slug, cause: entry.reason })),
   );
+  const continued = accepted
+    .filter(
+      (entry) =>
+        entry.action === "continue" && kindOf.get(entry.slug) !== "cancel",
+    )
+    .map((entry) => entry.slug);
+  // An amend bumped its file's revision; the bullet baseline follows it, so a
+  // later bullet edit still reads as stale rather than as this amend.
+  await refreshBulletRevisions(
+    runtime,
+    opts.iteration,
+    openTaskTexts(
+      await runtime.store.tasks.texts(),
+      opts.state,
+      runtime.configs.process.taskTypes,
+    ),
+    continued.filter((slug) => kindOf.get(slug) === "amend"),
+  );
   // The boundary reads routes from this record only, never from the agent
   // rung outcomes: a failed rung's routes die with its rollback.
   await runtime.store.appendRecord(
@@ -441,12 +460,6 @@ async function acceptPlanCheckRoutes(
       },
     },
   );
-  const continued = accepted
-    .filter(
-      (entry) =>
-        entry.action === "continue" && kindOf.get(entry.slug) !== "cancel",
-    )
-    .map((entry) => entry.slug);
   const left = accepted
     .filter((entry) => entry.action === "leave")
     .map((entry) => entry.slug);

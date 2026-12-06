@@ -34,6 +34,7 @@ import {
   runPmTurn,
   setupPmTurn,
 } from "../ladder.js";
+import { openTaskTexts, refreshBulletRevisions } from "../plan-bullets.js";
 import {
   concernsLadderNote,
   openConcernBrief,
@@ -411,6 +412,18 @@ async function acceptStallRoutes(
     accepted
       .filter((entry) => entry.action === "cancel")
       .map((entry) => ({ slug: entry.slug, cause: entry.reason })),
+  );
+  // An amend bumped its file's revision; the bullet baseline follows it, so a
+  // later bullet edit still reads as stale rather than as this amend.
+  await refreshBulletRevisions(
+    runtime,
+    opts.iteration,
+    openTaskTexts(
+      await runtime.store.tasks.texts(),
+      opts.state,
+      runtime.configs.process.taskTypes,
+    ),
+    accepted.filter((entry) => entry.action === "amend").map((e) => e.slug),
   );
   // The boundary reads routes from this record only, never from the agent
   // rung outcomes: a failed rung's routes die with its rollback.

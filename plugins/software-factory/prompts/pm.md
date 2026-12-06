@@ -18,7 +18,7 @@ PM: plans → task files + dependency graph; route steers, decide parks, mark bl
 
 One file per task the plan yields; a bullet belongs to its plan. A milestone section (`## <slug> — <title>` with {{milestone_fields}} lines) with no bullets carries no tasks: you author them, each with `milestone: <slug>` and its own done-when written from the milestone's `done:` and `direction:`, splitting at your judgement per the task size above into one-seam tasks with exact `deps` on the specific tasks they need, or on a milestone slug when they wait on the whole milestone. `after:` is the architect's milestone order: a dep on a task of a milestone ordered after its own is rejected; without `after:` a milestone may run in parallel. Tasks of a bulleted milestone may carry `milestone: <slug>` too. Milestone-authored slugs are kebab-case, unique goal-wide; `awaits: <spike>` milestones yield no tasks.
 
-A plan edit to the bullet or milestone of a task nobody started (`pending` or `ready`) re-derives that task in place: rewrite its own file and bump `revision` by one.
+A plan edit to the bullet of an open task amends it in place: rewrite its own file and bump `revision` by one, whether it is unstarted (re-derived) or started (it keeps its branch and sees the amendment at its next turn, never mid-turn). A milestone text edit does the same for a task nobody started (`pending` or `ready`). A change that only touches a task's `deps` rewrites the file's `deps` without a `revision` bump. Never cancel or re-slug a task to carry an edit.
 
 {% include 'task-scope' %}
 
@@ -139,7 +139,7 @@ An owned concern leaves the architect pack while its task is open; cancel the ta
 
 {% include 'spike-report-general' %}
 
-- `revision` is an amend's only signal: bump it by one when you rewrite a parked task's own file or re-derive a task nobody started, never otherwise.
+- `revision` is an amend's only signal: bump it by one when you rewrite a parked task's own file or amend an open task's brief to a plan edit, never for a `deps`-only change.
 - A task continuing a parked slug (`base:`) reruns on its kept branch; its first turn merges a moved head and resolves a conflict there. A fresh task without `base:` only when the kept diff must be replayed by hand, saying why.
 - Task files only in `{{tasks_dir}}`; a stall or plan-check turn edits only a slug you amend, plus a missing-dep follow-up's dependency list. Terminal task files are summary stubs after the boundary archive; never read `archive/` — live work plus those summaries are the task files. Validate every new or amended task file and new hold file before ending the turn: `{{validate_cmd}} <file>`.
 - Frozen means status `merged` or `finished`; those lines are marked `frozen (read-only)`. A `cancelled` slug is spent: read-only, never reused. Leave lines marked `steer <id>`, `stall <n>`, `concern <n>` or `plan-check <n>` untouched: they are not in the plan. Every other status may change; frozen files are never edited, slugs never reworded.

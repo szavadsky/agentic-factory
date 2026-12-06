@@ -18,7 +18,7 @@
 5. Tier — configured alias ({{tiers}}) plus one line of reason, only when escalating. Complex is not large: divide a large scope into several tasks, never escalate it as one.
 6. Reqs — `reqs: [[Slug]] [[Other]]`: the deliverable intent slugs the task serves, never a `ctxOnly` one. Empty for foundational or exploratory work; an unknown slug is rejected.
 
-Each bullet starts with its slug: short kebab-case, unique goal-wide, never renamed or reused. Rewording the bullet of a task nobody started re-derives that task in place; a started task's bullet is cancelled and re-slugged, or continued via `base`.
+Each bullet starts with its slug: short kebab-case, unique goal-wide, never renamed or reused. Rewording the bullet of an open task amends its task file in place (`revision` bumped by the PM): a task nobody started is re-derived, a started one keeps its branch and sees the amendment at its next turn. Cancel only with an explicit `cancelled:` line, which never reaches dependents the cancel does not touch.
 
 {% include 'bullet-delete-cancels' %} Retire with `cancelled: <slug> — reason`; replace or split one with that line plus the new bullets.
 

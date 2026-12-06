@@ -33,7 +33,7 @@ export interface BulletEdit {
   origin: "bullet" | "milestone";
   /** The milestone whose section text changed; absent on a bullet edit. */
   milestone?: string;
-  /** An unstarted task re-derives in place; a started one never does. */
+  /** Whether the task has not started; a started task is amended, not re-derived. */
   unstarted: boolean;
 }
 

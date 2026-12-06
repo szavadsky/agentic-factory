@@ -1,10 +1,9 @@
 /**
  * The plan-bullet baseline: the text a derive turn wrote task files from, kept
  * so a later architect edit to an open task's bullet is visible instead of
- * silently dropped. Task files are immutable outside amend, so the edit can
- * only be answered in the plan. Revision bumps on a task file mark an
- * in-place re-derive of an unstarted task, which is applied rather than
- * flagged as a bullet edit.
+ * silently dropped. A revision bump on an open task's file marks the edit
+ * applied (re-derived in place when unstarted, amended when started), so it is
+ * not flagged as a bullet edit.
  */
 import type { SessionRef } from "../../harness/types.js";
 import { planBullets, planMilestoneTexts } from "../plan-file.js";
@@ -213,7 +212,7 @@ function planEntries(
   for (const [slug, bullet] of planBullets(plan.text)) {
     const kept = keep.get(slug);
     // A drifted bullet keeps its old text in its old plan, so the finding
-    // stands until the architect cancels, re-slugs or reverts it.
+    // stands until the PM amends the task or the architect reverts it.
     if (kept && kept.rel !== plan.rel) continue;
     entries[slug] = kept ? kept.text : bullet.text;
   }
@@ -341,6 +340,33 @@ export async function storePlanBulletBaseline(
   if (Object.keys(sessions).length > 0) {
     await writePlanSessions(runtime.store, iteration, sessions);
   }
+}
+
+/**
+ * Records the revision an amend gave these slugs. The bullets stay as stored:
+ * a later bullet edit is judged against the text the file was derived from,
+ * and the amended revision must not read as that edit's own amend.
+ */
+export async function refreshBulletRevisions(
+  runtime: KernelRuntime,
+  iteration: number,
+  tasks: readonly OpenTask[],
+  slugs: readonly string[],
+): Promise<void> {
+  const previous = await latestBulletBaseline(runtime);
+  if (!previous || slugs.length === 0) return;
+  const { session: _session, sessions: _sessions, ...baseline } = previous;
+  const revisions = { ...(baseline.revisions ?? {}) };
+  for (const task of tasks) {
+    if (slugs.includes(task.slug) && task.slug in revisions) {
+      revisions[task.slug] = task.revision;
+    }
+  }
+  await runtime.store.iterations.write(
+    iteration,
+    PLAN_BULLET_FILE,
+    `${JSON.stringify({ ...baseline, revisions }, null, 2)}\n`,
+  );
 }
 
 /** This scope's fresh entries merged over the previous baseline, pruned to plans on disk. */
