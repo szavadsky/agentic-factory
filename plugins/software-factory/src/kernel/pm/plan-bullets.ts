@@ -52,6 +52,7 @@ interface OpenTask {
   status?: TaskStatus;
   revision: number;
   milestone?: string;
+  epic?: string;
 }
 
 /** An open task's bullet no longer matches the text from which its file was derived. */
@@ -105,6 +106,7 @@ function planTaskRows(tasks: readonly TaskFile[], state: State): OpenTask[] {
     status: state.tasks[task.slug]?.status,
     revision: task.revision,
     milestone: task.milestone,
+    epic: task.epic,
   }));
 }
 
@@ -126,6 +128,7 @@ export function openTaskTexts(
       status: state.tasks[slug]?.status,
       revision: task?.revision ?? 0,
       milestone: task?.milestone,
+      epic: task?.epic,
     };
   });
 }
@@ -221,76 +224,115 @@ function bulletEdits(
   return edits.sort((a, b) => a.slug.localeCompare(b.slug));
 }
 
-/**
- * Milestone sections whose text differs from the baseline, by slug. The first
- * plan carrying a changed milestone wins; a removed or added milestone is no
- * text change, and other findings cover it.
- */
-function changedMilestones(
+type MilestoneSectionMap = ReadonlyMap<string, { text: string; line: number }>;
+
+/** The plan carrying a milestone task: its epic's plan when on disk, else its bullet's plan or `plan.md`. */
+function taskPlanRel(
+  task: OpenTask,
+  knownPlans: ReadonlySet<string>,
+  bullets: ReadonlyMap<string, { rel: string }>,
   plans: readonly PlanText[],
-  texts: Record<string, string>,
-): Map<string, { plan: string; line: number; text: string }> {
-  const changed = new Map<
-    string,
-    { plan: string; line: number; text: string }
-  >();
+  sectionsByPlan: ReadonlyMap<string, MilestoneSectionMap>,
+): string | undefined {
+  if (task.epic !== undefined) {
+    const epicRel = `epics/${task.epic}.md`;
+    if (knownPlans.has(epicRel)) return epicRel;
+  }
+  const bullet = bullets.get(task.slug);
+  if (bullet) return bullet.rel;
+  if (knownPlans.has("plan.md")) return "plan.md";
   for (const plan of plans) {
-    const beforeText = texts[plan.rel];
-    if (beforeText === undefined) continue;
-    const before = planMilestoneTexts(beforeText);
-    const now = planMilestoneTexts(plan.text);
-    for (const [slug, section] of now) {
-      if (changed.has(slug)) continue;
-      const previous = before.get(slug);
-      if (!previous) continue;
-      if (normalizeBullet(section.text) === normalizeBullet(previous.text)) {
-        continue;
-      }
-      changed.set(slug, {
-        plan: plan.rel,
-        line: section.line,
-        text: previous.text,
-      });
+    if (
+      task.milestone !== undefined &&
+      sectionsByPlan.get(plan.rel)?.has(task.milestone)
+    ) {
+      return plan.rel;
     }
   }
-  return changed;
+  return undefined;
+}
+
+/**
+ * The milestone section text a task was derived from: the kept per-task
+ * entry when present, falling back to `baseline.texts` for baselines written
+ * before per-task `milestones` were stored.
+ */
+function baselineMilestone(
+  baseline: BulletBaseline,
+  planRel: string,
+  task: OpenTask,
+): string | undefined {
+  const perPlan = baseline.milestones?.[planRel];
+  if (perPlan !== undefined) return perPlan[task.slug];
+  const beforeText = baseline.texts?.[planRel];
+  if (beforeText === undefined || task.milestone === undefined) {
+    return undefined;
+  }
+  return planMilestoneTexts(beforeText).get(task.milestone)?.text;
+}
+
+function milestoneEditForTask(
+  task: OpenTask,
+  plans: readonly PlanText[],
+  baseline: BulletBaseline,
+  knownPlans: ReadonlySet<string>,
+  bullets: ReadonlyMap<string, { rel: string }>,
+  sectionsByPlan: ReadonlyMap<string, MilestoneSectionMap>,
+  cancelled: ReadonlySet<string>,
+): BulletEdit | undefined {
+  if (task.milestone === undefined || !unstarted(task.status)) return undefined;
+  if (cancelled.has(task.slug) || reDerived(baseline, task)) return undefined;
+  const planRel = taskPlanRel(task, knownPlans, bullets, plans, sectionsByPlan);
+  if (planRel === undefined) return undefined;
+  const section = sectionsByPlan.get(planRel)?.get(task.milestone);
+  if (!section) return undefined;
+  const before = baselineMilestone(baseline, planRel, task);
+  if (before === undefined) return undefined;
+  if (normalizeBullet(section.text) === normalizeBullet(before)) {
+    return undefined;
+  }
+  return {
+    slug: task.slug,
+    plan: planRel,
+    baselinePlan: planRel,
+    before,
+    missing: false,
+    line: section.line,
+    origin: "milestone",
+    milestone: task.milestone,
+    unstarted: true,
+  };
 }
 
 /**
  * The unstarted tasks serving a milestone whose section text changed since
  * the baseline without a revision bump: the milestone analogue of a bullet
- * edit. Only a baseline that stored the plan texts carries milestone text, so
- * an older baseline yields nothing.
+ * edit.
  */
 function milestoneEdits(
   plans: readonly PlanText[],
   tasks: readonly OpenTask[],
   baseline: BulletBaseline | null,
+  knownPlans: ReadonlySet<string>,
 ): BulletEdit[] {
-  if (baseline?.texts === undefined) return [];
-  const changed = changedMilestones(plans, baseline.texts);
-  if (changed.size === 0) return [];
+  if (!baseline) return [];
+  const bullets = currentBullets(plans);
+  const sectionsByPlan = new Map(
+    plans.map((plan) => [plan.rel, planMilestoneTexts(plan.text)]),
+  );
   const cancelled = plannedCancelledSlugs(plans);
   const edits: BulletEdit[] = [];
   for (const task of tasks) {
-    if (task.milestone === undefined) continue;
-    const section = changed.get(task.milestone);
-    if (!section) continue;
-    if (task.status !== undefined && history(task.status)) continue;
-    if (cancelled.has(task.slug)) continue;
-    if (!unstarted(task.status)) continue;
-    if (reDerived(baseline, task)) continue;
-    edits.push({
-      slug: task.slug,
-      plan: section.plan,
-      baselinePlan: section.plan,
-      before: section.text,
-      missing: false,
-      line: section.line,
-      origin: "milestone",
-      milestone: task.milestone,
-      unstarted: true,
-    });
+    const edit = milestoneEditForTask(
+      task,
+      plans,
+      baseline,
+      knownPlans,
+      bullets,
+      sectionsByPlan,
+      cancelled,
+    );
+    if (edit) edits.push(edit);
   }
   return edits.sort((a, b) => a.slug.localeCompare(b.slug));
 }
@@ -369,11 +411,12 @@ export async function planBulletEditFindings(
   const current = planTaskRows(tasks, state);
   const plans = await readPlanTexts(runtime);
   const baseline = await latestBulletBaseline(runtime);
+  const knownPlans = new Set(plans.map((p) => p.rel));
   const bulletList = bulletEdits(plans, current, baseline);
   const bulletSlugs = new Set(bulletList.map((edit) => edit.slug));
   const edits = [
     ...bulletList,
-    ...milestoneEdits(plans, current, baseline).filter(
+    ...milestoneEdits(plans, current, baseline, knownPlans).filter(
       (edit) => !bulletSlugs.has(edit.slug),
     ),
   ];
@@ -484,15 +527,61 @@ function planEntries(
   return sortedEntries(entries);
 }
 
+/** One plan's milestone baseline entries: current section text, except a stale task keeps its old text. */
+function milestoneEntries(
+  plan: PlanText,
+  tasks: readonly OpenTask[],
+  knownPlans: ReadonlySet<string>,
+  bullets: ReadonlyMap<string, { rel: string }>,
+  plans: readonly PlanText[],
+  sectionsByPlan: ReadonlyMap<string, MilestoneSectionMap>,
+  milestoneKeep: ReadonlyMap<string, { rel: string; text: string }>,
+): Record<string, string> {
+  const sections = sectionsByPlan.get(plan.rel);
+  const entries: Record<string, string> = {};
+  for (const task of tasks) {
+    if (task.milestone === undefined) continue;
+    if (
+      taskPlanRel(task, knownPlans, bullets, plans, sectionsByPlan) !== plan.rel
+    ) {
+      continue;
+    }
+    const kept = milestoneKeep.get(task.slug);
+    if (kept && kept.rel !== plan.rel) continue;
+    if (kept) {
+      entries[task.slug] = kept.text;
+      continue;
+    }
+    const section = sections?.get(task.milestone);
+    if (section) entries[task.slug] = section.text;
+  }
+  return sortedEntries(entries);
+}
+
 function baselineOf(
   plans: readonly PlanText[],
   tasks: readonly OpenTask[],
   keep: ReadonlyMap<string, { rel: string; text: string }>,
+  milestoneKeep: ReadonlyMap<string, { rel: string; text: string }>,
   previous: BulletBaseline | null,
+  knownPlans: ReadonlySet<string>,
 ): BulletBaseline {
-  const out: BulletBaseline = { plans: {} };
+  const out: BulletBaseline = { plans: {}, milestones: {} };
+  const bullets = currentBullets(plans);
+  const sectionsByPlan = new Map(
+    plans.map((plan) => [plan.rel, planMilestoneTexts(plan.text)]),
+  );
   for (const plan of [...plans].sort((a, b) => a.rel.localeCompare(b.rel))) {
     out.plans[plan.rel] = planEntries(plan, keep, previous);
+    out.milestones![plan.rel] = milestoneEntries(
+      plan,
+      tasks,
+      knownPlans,
+      bullets,
+      plans,
+      sectionsByPlan,
+      milestoneKeep,
+    );
   }
   const revisions: Record<string, number> = {};
   for (const task of [...tasks].sort((a, b) => a.slug.localeCompare(b.slug))) {
@@ -500,6 +589,17 @@ function baselineOf(
   }
   if (Object.keys(revisions).length > 0) out.revisions = revisions;
   return out;
+}
+
+function editKeepMap(
+  edits: readonly BulletEdit[],
+): Map<string, { rel: string; text: string }> {
+  return new Map(
+    edits.map((edit) => [
+      edit.slug,
+      { rel: edit.baselinePlan, text: edit.before },
+    ]),
+  );
 }
 
 /**
@@ -517,19 +617,21 @@ export async function storePlanBulletBaseline(
 ): Promise<void> {
   const previous = await latestBulletBaseline(runtime);
   const previousSessions = await latestPlanSessions(runtime.store);
-  const keep = new Map(
-    bulletEdits(plans, tasks, previous).map((edit) => [
-      edit.slug,
-      { rel: edit.baselinePlan, text: edit.before },
-    ]),
+  const onDisk = new Set(
+    runtime.store.plans.filesOnDisk().map((plan) => plan.rel),
+  );
+  const knownPlans = new Set([...onDisk, ...plans.map((plan) => plan.rel)]);
+  const keep = editKeepMap(bulletEdits(plans, tasks, previous));
+  const milestoneKeep = editKeepMap(
+    milestoneEdits(plans, tasks, previous, knownPlans),
   );
   // One saga runs one PM per epic plus the top, so each PM updates only its
   // own plan's bullets and session; the other scopes' entries are preserved.
   const { baseline, sessions } = mergeBaseline(
-    runtime,
+    onDisk,
     previous,
     previousSessions,
-    baselineOf(plans, tasks, keep, previous),
+    baselineOf(plans, tasks, keep, milestoneKeep, previous, knownPlans),
     plans,
     session,
     scope,
@@ -546,7 +648,7 @@ export async function storePlanBulletBaseline(
 
 /** This scope's fresh entries merged over the previous baseline, pruned to plans on disk. */
 function mergeBaseline(
-  runtime: KernelRuntime,
+  onDisk: ReadonlySet<string>,
   previous: BulletBaseline | null,
   previousSessions: PlanSessions | null,
   fresh: BulletBaseline,
@@ -554,9 +656,6 @@ function mergeBaseline(
   session: SessionRef | undefined,
   scope: PmScope,
 ): { baseline: BulletBaseline; sessions: PlanSessions } {
-  const onDisk = new Set(
-    runtime.store.plans.filesOnDisk().map((plan) => plan.rel),
-  );
   const kept = <T>(entries: Record<string, T>): Record<string, T> => {
     const out: Record<string, T> = {};
     for (const [rel, value] of Object.entries(entries)) {
@@ -567,6 +666,11 @@ function mergeBaseline(
   const merged: BulletBaseline = {
     plans: { ...kept(previous?.plans ?? {}), ...fresh.plans },
   };
+  const milestones = {
+    ...kept(previous?.milestones ?? {}),
+    ...(fresh.milestones ?? {}),
+  };
+  if (Object.keys(milestones).length > 0) merged.milestones = milestones;
   const texts = {
     ...kept(previous?.texts ?? {}),
     ...Object.fromEntries(plans.map((plan) => [plan.rel, plan.text])),
