@@ -35,6 +35,7 @@ import {
   type TurnTarget,
 } from "./flow-context.js";
 import { repairFields } from "./flow-context-targets.js";
+import { resolveRoleAlias } from "./role-alias.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import { hasStopFile } from "./launch-bounds.js";
 import { formatSteers } from "./mailbox.js";
@@ -149,7 +150,7 @@ async function sharedSession(
     ...resolveTurn(
       runtime,
       step.prompt!,
-      step.alias!,
+      resolveRoleAlias(step, runtime.configs.run.aliases)!,
       undefined,
       lastOwnerSession(records, select),
     ),

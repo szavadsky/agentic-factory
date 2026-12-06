@@ -33,7 +33,11 @@ export function launchFailure(error: unknown): Stop {
       error instanceof OmpRpcProtocol
         ? { protocol: error.message }
         : error instanceof OmpRpcTimeout
-          ? { timedOut: true }
+          ? {
+              timedOut: true,
+              timeoutLabel: error.label,
+              timeoutMs: error.timeoutMs,
+            }
           : error instanceof OmpRpcExit
             ? { code: error.code, signal: error.signal, stderr: error.stderr }
             : { stderr: String(error) },

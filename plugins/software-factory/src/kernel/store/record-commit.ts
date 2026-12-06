@@ -1,0 +1,207 @@
+/** Record end commit, fallback minimal end and sealing helpers. */
+
+import fs from "node:fs";
+import path from "node:path";
+import { isENOENT } from "../../core/fs.js";
+import { logger } from "../../core/logger.js";
+import { readYaml, writeYamlAtomic } from "../../core/records/io.js";
+import { errorMessage } from "../../core/text.js";
+import { makeCause } from "../cause.js";
+import { withoutTestRuntimes } from "../test-runtimes.js";
+import type { RecordEnd, StepRecord } from "../types.js";
+import { stripRecordIdentity } from "./record-identity.js";
+
+/** The legacy single outcome file of a record directory. */
+export const LEGACY_OUTCOME = "outcome.yaml";
+
+/** The files the store owns in a record directory; nothing else is a record. */
+const RECORD_FILES = ["started.yaml", LEGACY_OUTCOME, "end.yaml"] as const;
+
+/**
+ * Parsed records by absolute record directory, kept for the process: a record
+ * with a committed `end.yaml` is sealed history (`record-seal`), so its parse
+ * never changes again. Every dispatch pass lists the same directories; without
+ * this each pass re-read and re-parsed the whole history.
+ *
+ * `sealRecord`/`unsealRecord` drop the entry, so the kernel's own rewrite of a
+ * sealed record is read fresh. A record read before its end lands is not
+ * cached; the read after the seal caches it.
+ */
+export const sealedRecords = new Map<string, StepRecord>();
+
+export function recordCacheKey(dir: string): string {
+  return path.resolve(dir);
+}
+
+function forgetSealedRecord(dir: string): void {
+  sealedRecords.delete(recordCacheKey(dir));
+}
+
+export function isPlainObject(
+  value: unknown,
+): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * A record file that is absent or torn reads as `undefined`: a torn write must
+ * degrade to an orphan, never kill the launch. Any other error propagates.
+ */
+export async function readOptionalYaml(file: string): Promise<unknown> {
+  try {
+    return await readYaml(file);
+  } catch (err) {
+    if (
+      isENOENT(err) ||
+      (err instanceof Error && err.name === "YAMLParseError")
+    )
+      return undefined;
+    throw err;
+  }
+}
+
+/** The absolute declared outcome file of a record directory, from started.yaml. */
+export async function declaredOutcomeFile(
+  dir: string,
+): Promise<string | undefined> {
+  const started = await readOptionalYaml(path.join(dir, "started.yaml"));
+  return isPlainObject(started) && typeof started.outcomePath === "string"
+    ? path.join(dir, started.outcomePath)
+    : undefined;
+}
+
+async function chmodRecordFile(file: string, mode: number): Promise<void> {
+  try {
+    await fs.promises.chmod(file, mode);
+  } catch (err) {
+    // An outcome file is absent on a script step; the rest exist from start.
+    if (!isENOENT(err)) throw err;
+  }
+}
+
+/** Every file under `outcome/` plus the record's own files and any declared outcome path. */
+async function chmodRecord(
+  dir: string,
+  mode: number,
+  declared?: string,
+): Promise<void> {
+  for (const name of RECORD_FILES)
+    await chmodRecordFile(path.join(dir, name), mode);
+  const outcomeDir = path.join(dir, "outcome");
+  let entries: string[] = [];
+  try {
+    entries = await fs.promises.readdir(outcomeDir);
+  } catch (err) {
+    if (!isENOENT(err)) throw err;
+  }
+  for (const entry of entries)
+    await chmodRecordFile(path.join(outcomeDir, entry), mode);
+  if (declared) await chmodRecordFile(declared, mode);
+}
+
+/**
+ * A record is history once `end.yaml` lands: its files are read-only, so a
+ * resumed turn still holding the record's stale outcome path gets a write
+ * error instead of rewriting it. Only the kernel reopens one, for a rewrite
+ * it owns, and seals it again.
+ */
+export async function sealRecord(
+  dir: string,
+  declared?: string,
+): Promise<void> {
+  forgetSealedRecord(dir);
+  await chmodRecord(dir, 0o444, declared);
+  forgetSealedRecord(dir);
+}
+
+/** Reopen a sealed record for a kernel-owned rewrite; seal it after. */
+export async function unsealRecord(
+  dir: string,
+  declared?: string,
+): Promise<void> {
+  await chmodRecord(dir, 0o644, declared);
+  forgetSealedRecord(dir);
+}
+
+async function safeSealRecord(dir: string, declared?: string): Promise<void> {
+  try {
+    await sealRecord(dir, declared);
+  } catch (err) {
+    logger.warn(
+      `[factory] record ${dir}: failed to seal record (${errorMessage(err)})`,
+    );
+  }
+}
+
+async function safeDeclaredOutcomeFile(
+  dir: string,
+): Promise<string | undefined> {
+  try {
+    return await declaredOutcomeFile(dir);
+  } catch {
+    return undefined;
+  }
+}
+
+function minimalInfraEnd(err: unknown): RecordEnd & { endedAt: string } {
+  const detail = errorMessage(err).trim() || "record finish failed";
+  return {
+    stop: { kind: "infra", cause: "crash", details: detail },
+    ok: false,
+    cause: makeCause("infra", detail),
+    endedAt: new Date().toISOString(),
+  };
+}
+
+/**
+ * Commits `end.yaml` (and any outcome file on `finish`), falling back to a
+ * minimal `infra` end if serialization or the primary write throws, and
+ * always sealing in `finally`. If the fallback write also fails, logs loudly
+ * and rethrows so next launch's recovery closes it while siblings stay clean.
+ */
+export async function commitRecordEnd(
+  dir: string,
+  end: RecordEnd,
+  opts: {
+    outcomePath?: string;
+    writeOutcomeFile: boolean;
+    filterChecks: boolean;
+  },
+): Promise<RecordEnd & { endedAt: string }> {
+  const endPath = path.join(dir, "end.yaml");
+  const sealTarget = opts.outcomePath ?? (await safeDeclaredOutcomeFile(dir));
+  try {
+    try {
+      await unsealRecord(dir, sealTarget);
+      const { cleaned } = stripRecordIdentity(end);
+      // Per-test runtime maps are kept only for steps that run tests.
+      const settledEnd =
+        !opts.filterChecks || !cleaned.checks
+          ? cleaned
+          : { ...cleaned, checks: withoutTestRuntimes(cleaned.checks) };
+      if (opts.writeOutcomeFile && opts.outcomePath && settledEnd.outcome) {
+        await writeYamlAtomic(opts.outcomePath, settledEnd.outcome);
+      }
+      const ended = { ...settledEnd, endedAt: new Date().toISOString() };
+      await writeYamlAtomic(endPath, ended);
+      return ended;
+    } catch (primaryErr) {
+      const message = errorMessage(primaryErr);
+      logger.warn(
+        `[factory] record ${dir}: finish failed (${message}); writing minimal infra end`,
+      );
+      const fallback = minimalInfraEnd(primaryErr);
+      try {
+        await writeYamlAtomic(endPath, fallback);
+      } catch (fallbackErr) {
+        logger.warn(
+          `[factory] record ${dir}: minimal infra end write also failed (${errorMessage(fallbackErr)}); original error: ${message}`,
+        );
+        throw fallbackErr;
+      }
+      return fallback;
+    }
+  } finally {
+    await safeSealRecord(dir, sealTarget);
+  }
+}

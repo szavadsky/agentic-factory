@@ -1,0 +1,99 @@
+/**
+ * The wave-end infra wait: the transient backoff, the wait-and-retry pause
+ * and the infra stop. The fault classifier lives in `fault-class.ts`; this
+ * module is the wave-end policy that applies it.
+ */
+import { makeCause } from "./cause.js";
+import { INFRA_REDISPATCH_DELAYS_MS } from "./dispatch-start.js";
+import { drainsOf } from "./dispatch-state.js";
+import type { DispatchResult, DispatchState } from "./dispatch-types.js";
+import {
+  classifyInfraFault,
+  hasOutageFault,
+  retryableInfraFaults,
+} from "./fault-class.js";
+import { stopFileCause, waitForInfraRetry } from "./launch-bounds.js";
+
+/** One wave result: the reason and turns, plus the epic drains when any. */
+export function waveResult(
+  state: DispatchState,
+  reason: DispatchResult["reason"],
+  turns: number,
+  extra: Partial<DispatchResult> = {},
+): DispatchResult {
+  return {
+    reason,
+    turns,
+    taskTurnsStarted: state.taskTurnsStarted,
+    allReadyHeld: false,
+    ...(state.epicDrains.size > 0 ? { drainedEpics: drainsOf(state) } : {}),
+    ...extra,
+  };
+}
+
+export function infraStopResult(
+  state: DispatchState,
+  turns: number,
+): DispatchResult {
+  const causes = [...state.infra.entries()].map(
+    ([slug, fault]) => `${slug}: ${fault.cause}`,
+  );
+  return waveResult(state, "infra", turns, {
+    cause: makeCause("boundary", causes.join("; ")),
+    infraOutage: hasOutageFault(state.infra.values()),
+  });
+}
+
+export async function maybeWaitForInfra(
+  state: DispatchState,
+  turnsUsed: number,
+  draining: boolean,
+): Promise<DispatchResult | "continue" | undefined> {
+  const waiting = [...state.infra.values()].find(
+    (fault) => fault.retry && !fault.due,
+  );
+  if (waiting && !draining) {
+    await state.sleep(INFRA_REDISPATCH_DELAYS_MS[waiting.retries]!);
+    waiting.due = true;
+    waiting.retries += 1;
+    return "continue";
+  }
+  if (
+    state.infra.size === 0 ||
+    draining ||
+    state.runtime.configs.run.onInfra !== "wait-and-retry"
+  ) {
+    return undefined;
+  }
+  const retryable = await retryableInfraFaults(state);
+  if (retryable.length === 0) return undefined;
+  const waited = await waitForInfraRetry({
+    runtime: state.runtime,
+    signals: state.opts.signals,
+    launchStartedAt: state.launchStartedAt,
+    sleep: state.sleep,
+  });
+  if (waited === "retry") {
+    for (const { slug, fault } of retryable) {
+      fault.due = true;
+      fault.retries += 1;
+      if (classifyInfraFault(fault.cause) === "crash")
+        state.crashWaits.set(slug, (state.crashWaits.get(slug) ?? 0) + 1);
+    }
+    return "continue";
+  }
+  if (waited === "stop-file") {
+    return waveResult(state, "stop-file", turnsUsed, {
+      cause: stopFileCause(state.runtime),
+    });
+  }
+  if (waited === "interrupted")
+    return waveResult(state, "cancelled", turnsUsed);
+  state.drain =
+    state.drain ??
+    makeCause(
+      "budget",
+      `launch wall limit ${state.runtime.limits.launchWallMs}ms reached`,
+    );
+  return undefined;
+}

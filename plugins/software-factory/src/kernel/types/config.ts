@@ -16,6 +16,7 @@ import type {
   IngestionStepConfig,
   Limits,
   PmConfig,
+  PartialTimeouts,
   Timeouts,
   TurnSpec,
 } from "./flow.js";
@@ -260,8 +261,8 @@ export interface AliasConfig {
   fallbacks?: FallbackConfig[];
   /** Alias the PM ladder climbs to after a tier fails; absent ends the ladder. */
   escalateTo?: string;
-  /** Alias-level turn bounds; config defaults match `DEFAULT_TIMEOUTS`. */
-  timeouts?: Timeouts;
+  /** Alias-level tier bounds; override the step's per tier. */
+  timeouts?: PartialTimeouts;
 }
 
 /** One harness entry's compaction policy; disabling it records why. */
@@ -322,6 +323,8 @@ export interface RunConfig {
     subscriptionUse?: number;
     /** Per-turn wall bound in minutes; caps the alias wall timeout. */
     turnMinutes?: number;
+    /** Run-wide tier bounds; override step and alias bounds per tier. */
+    timeouts?: PartialTimeouts;
     /** Per-iteration wall bound in minutes; folds into `iterationWallMs`. */
     iterationMinutes?: number;
     /** Seconds between retries in wait-and-retry infra mode. */

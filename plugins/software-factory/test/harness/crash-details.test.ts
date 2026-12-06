@@ -17,7 +17,7 @@ import { zeroUsage } from "../../src/harness/usage.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 const SECRET = "sk-live-TOPSECRETTOKEN1234567890";
-const TIMEOUTS = { idleMs: 0, wallMs: 5_000 };
+const TIMEOUTS = { responseMs: 0, noProgressMs: 0, abortMs: 5_000 };
 const ACPX_BANNER =
   "[acpx] session agent-test (00000000-0000-0000-0000-000000000000) · /tmp · agent connected";
 

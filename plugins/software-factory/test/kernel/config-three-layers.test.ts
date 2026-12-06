@@ -178,7 +178,7 @@ function threeConfigLayersPart17() {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
-  it("resolves alias-level timeouts with long defaults", () => {
+  it("keeps alias timeouts partial per tier with legacy spellings", () => {
     const root = tmpRepo();
     fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
     fs.writeFileSync(
@@ -186,18 +186,22 @@ function threeConfigLayersPart17() {
       [
         "aliases:",
         "  architect: { harness: fake, model: big }",
-        "  implementer: { harness: fake, model: small, timeouts: { idleMs: 5000, wallMs: 9000 } }",
+        "  implementer: { harness: fake, model: small, timeouts: { responseMs: 4000, noProgressMs: 5000, abortMs: 9000 } }",
+        "  legacy: { harness: fake, model: tiny, timeouts: { idleMs: 7000, wallMs: 8000 } }",
         "",
       ].join("\n"),
     );
     const configs = loadConfigs(root);
-    expect(configs.run.aliases.architect!.timeouts).toEqual({
-      idleMs: 20 * 60_000,
-      wallMs: 60 * 60_000,
-    });
+    // Absent on the alias: the defaults fill in when the turn resolves.
+    expect(configs.run.aliases.architect!.timeouts).toBeUndefined();
     expect(configs.run.aliases.implementer!.timeouts).toEqual({
-      idleMs: 5000,
-      wallMs: 9000,
+      responseMs: 4000,
+      noProgressMs: 5000,
+      abortMs: 9000,
+    });
+    expect(configs.run.aliases.legacy!.timeouts).toEqual({
+      noProgressMs: 7000,
+      abortMs: 8000,
     });
     fs.rmSync(root, { recursive: true, force: true });
   });

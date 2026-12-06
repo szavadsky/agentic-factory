@@ -85,7 +85,7 @@ function ompHarnessFallbackChainPart1() {
         fallbacks: [{ id: "provider/good" }],
         cwd: tmp,
         prompt: "go",
-        timeouts: { idleMs: 10_000, wallMs: 20_000 },
+        timeouts: { responseMs: 0, noProgressMs: 10_000, abortMs: 20_000 },
         pool,
       });
 
@@ -123,7 +123,7 @@ function ompHarnessFallbackChainPart2() {
         fallbacks: [{ id: "provider/good" }],
         cwd: tmp,
         prompt: "go",
-        timeouts: { idleMs: 10_000, wallMs: 20_000 },
+        timeouts: { responseMs: 0, noProgressMs: 10_000, abortMs: 20_000 },
       });
 
       expect(result.stop).toEqual({ kind: "done" });

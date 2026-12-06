@@ -4,5 +4,6 @@ export type {
   GoalHeadJudgement,
   MergeResult,
 } from "./integrate/types.js";
-export { judgeGoalHead, mergeTask } from "./integrate/merge-checks.js";
+export { judgeGoalHead } from "./integrate/goal-head.js";
+export { mergeTask } from "./integrate/merge-task.js";
 export { runKeptLand } from "./integrate/kept-land.js";

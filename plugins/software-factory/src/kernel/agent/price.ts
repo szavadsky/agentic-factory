@@ -1,13 +1,16 @@
 /** Pricing and closing the turn's record. */
 
 import fs from "node:fs";
+import { logger } from "../../core/logger.js";
+import { errorMessage } from "../../core/text.js";
 import type { ModelRef, TurnResult } from "../../harness/types.js";
 import { launchKindOf } from "../metrics.js";
 import { loadPriceTable } from "../openrouter.js";
 import { failedOutcome } from "../outcome.js";
 import { aliasEffortLevels, pricedServed, pricedUsage } from "../pricing.js";
+import { finishWithInfraError } from "../record.js";
 import { statusSource, writeStatus } from "../status.js";
-import type { LaunchKind, RecordEnd } from "../types.js";
+import type { LaunchKind, RecordEnd, StepRecord } from "../types.js";
 import { isHalted } from "./chain.js";
 import type { AgentTurnResult, AgentTurnState, TurnPricing } from "./types.js";
 
@@ -124,6 +127,16 @@ function unsettledTurn(state: AgentTurnState): AgentTurnResult {
   return { record: state.started.meta, text: state.text, unsettled: true };
 }
 
+async function refreshStatus(state: AgentTurnState): Promise<void> {
+  try {
+    await writeStatus(statusSource(state.runtime));
+  } catch (err) {
+    logger.warn(
+      `[factory] record ${state.started.dir}: status refresh failed (${errorMessage(err)})`,
+    );
+  }
+}
+
 export async function finalizeTurn(
   state: AgentTurnState,
 ): Promise<AgentTurnResult> {
@@ -139,21 +152,29 @@ export async function finalizeTurn(
     }
   }
 
-  const settled = state.spec.settle
-    ? await state.spec.settle(
-        state.started.meta,
-        state.outcome ?? undefined,
-        state.session,
-      )
-    : {};
-  if (state.spec.interrupted?.()) return unsettledTurn(state);
-  const pricing = await priceTurn(state, settled);
-  if (state.spec.interrupted?.()) return unsettledTurn(state);
-  const record = await state.started.finish(
-    turnRecordEnd(state, settled, pricing),
-  );
-  // An overflow that survived the de-novo retry is a signal for the decider,
-  // raised by derive from the turn record; the agent layer never parks it.
-  await writeStatus(statusSource(state.runtime));
-  return { record, outcome: state.outcome ?? undefined, text: state.text };
+  let record: StepRecord;
+  try {
+    const settled = state.spec.settle
+      ? await state.spec.settle(
+          state.started.meta,
+          state.outcome ?? undefined,
+          state.session,
+        )
+      : {};
+    if (state.spec.interrupted?.()) return unsettledTurn(state);
+    const pricing = await priceTurn(state, settled);
+    if (state.spec.interrupted?.()) return unsettledTurn(state);
+    record = await state.started.finish(turnRecordEnd(state, settled, pricing));
+  } catch (err) {
+    if (state.spec.interrupted?.()) return unsettledTurn(state);
+    logger.warn(
+      `[factory] record ${state.started.dir}: finalize failed (${errorMessage(err)}); closing as infra`,
+    );
+    record = await finishWithInfraError(state.started, err);
+    await refreshStatus(state);
+    return { record, outcome: undefined, text: state.text };
+  }
+  await refreshStatus(state);
+  // An overflow surviving de-novo retry is a decider signal raised by derive from the turn record; the agent layer never parks it.
+  return { record, outcome: record.outcome, text: state.text };
 }

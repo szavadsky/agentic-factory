@@ -17,7 +17,7 @@ function request(overrides: Partial<TurnRequest> = {}): TurnRequest {
     model,
     cwd: os.tmpdir(),
     prompt: "do the thing",
-    timeouts: { idleMs: 1_000, wallMs: 5_000 },
+    timeouts: { responseMs: 0, noProgressMs: 1_000, abortMs: 5_000 },
     ...overrides,
   };
 }

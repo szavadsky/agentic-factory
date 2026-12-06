@@ -449,7 +449,7 @@ describe("compaction timing and cost", () => {
       cwd: "/tmp",
       prompt: "fix it",
       session: cold,
-      timeouts: { idleMs: 1_000, wallMs: 10_000 },
+      timeouts: { responseMs: 0, noProgressMs: 1_000, abortMs: 10_000 },
     });
     expect(resumed.session?.id).toBe("cold-session");
     expect(sessionCacheHot(resumed.session!)).toBe(true);

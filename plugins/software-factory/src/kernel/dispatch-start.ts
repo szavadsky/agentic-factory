@@ -8,6 +8,7 @@ import { logger } from "../core/logger.js";
 import { errorMessage } from "../core/text.js";
 import { isTransientInfraCause } from "../harness/fallback.js";
 import { makeCause } from "./cause.js";
+import { classifyInfraFault } from "./fault-class.js";
 import type { DispatchState, InfraFault, TurnHold } from "./dispatch-types.js";
 import type { TaskActionResult } from "./flow.js";
 import { executeTaskAction } from "./flow.js";
@@ -77,7 +78,9 @@ async function recordCrash(
 /**
  * Records one fault for its slug. A transient cause earns the next backoff;
  * once every delay is spent, or for auth/crash/timeout/overflow, the slug is
- * frozen for the launch.
+ * frozen for the launch. The backoff index resets when the fault class
+ * changes; crash waits are counted per slug on the dispatch state instead,
+ * so an interleaved outage or a successful settle cannot zero the bound.
  */
 export function noteInfra(
   state: DispatchState,
@@ -85,7 +88,12 @@ export function noteInfra(
   cause: string,
   details?: string,
 ): void {
-  const retries = state.infra.get(slug)?.retries ?? 0;
+  const prev = state.infra.get(slug);
+  const retries =
+    prev !== undefined &&
+    classifyInfraFault(prev.cause) === classifyInfraFault(cause)
+      ? prev.retries
+      : 0;
   const fault: InfraFault = {
     cause: details ? `${cause}: ${details}` : cause,
     retries,

@@ -3,7 +3,11 @@
  * work no continuation has retired leaves its task waiting on a stopped task,
  * so the turn that wrote it is refused instead of chaining work behind it.
  */
-import { baseContinuations, OPEN_TASK_STATUSES } from "./derive/shared.js";
+import {
+  baseContinuations,
+  milestoneMembers,
+  OPEN_TASK_STATUSES,
+} from "./derive/shared.js";
 import type { TaskFile, TaskStatus } from "./types.js";
 
 /**
@@ -47,36 +51,165 @@ function continuationReaches(
 }
 
 /**
+ * The finding for a task dep on stopped work no continuation retires, if any:
+ * a parked slug needs a continuation that already landed, a cancelled one a
+ * continuation that can still land.
+ */
+function stoppedTaskDepFinding(
+  taskSlug: string,
+  dep: string,
+  depStatus: TaskStatus | undefined,
+  continuations: ReadonlyMap<string, readonly string[]>,
+  status: ReadonlyMap<string, TaskStatus>,
+): string | undefined {
+  if (
+    depStatus === "parked" &&
+    !continuationReaches(dep, continuations, status, LANDED, taskSlug)
+  ) {
+    return `task "${taskSlug}" depends on "${dep}", which is parked with no landed continuation; a parked dependency is satisfied only by one that landed`;
+  }
+  if (
+    depStatus === "cancelled" &&
+    !continuationReaches(dep, continuations, status, STILL_LIVE, taskSlug)
+  ) {
+    return `task "${taskSlug}" depends on "${dep}", which is cancelled with no continuation that can land; the edge can never be satisfied`;
+  }
+  return undefined;
+}
+
+/**
+ * Findings for a milestone dep's members on stopped work no continuation
+ * retires. The dependent's own membership reads as live: the cycle check owns
+ * that finding.
+ */
+function stoppedMilestoneDepFindings(
+  taskSlug: string,
+  dep: string,
+  members: readonly string[],
+  continuations: ReadonlyMap<string, readonly string[]>,
+  status: ReadonlyMap<string, TaskStatus>,
+): string[] {
+  const findings: string[] = [];
+  for (const member of members) {
+    if (member === taskSlug) continue;
+    const memberStatus = status.get(member);
+    if (
+      memberStatus === "parked" &&
+      !continuationReaches(member, continuations, status, LANDED, taskSlug)
+    ) {
+      findings.push(
+        `task "${taskSlug}" depends on milestone "${dep}", whose task "${member}" is parked with no landed continuation; a parked dependency is satisfied only by one that landed`,
+      );
+    } else if (
+      memberStatus === "cancelled" &&
+      !continuationReaches(member, continuations, status, STILL_LIVE, taskSlug)
+    ) {
+      findings.push(
+        `task "${taskSlug}" depends on milestone "${dep}", whose task "${member}" is cancelled with no continuation that can land; the edge can never be satisfied`,
+      );
+    }
+  }
+  return findings;
+}
+
+/** Missing or self-referencing dependency findings. */
+export function depFindings(
+  task: TaskFile,
+  bySlug: ReadonlyMap<string, TaskFile>,
+  milestones: ReadonlyMap<string, readonly string[]>,
+): string[] {
+  const findings: string[] = [];
+  for (const dep of task.deps) {
+    if (bySlug.has(dep)) {
+      if (dep === task.slug) {
+        findings.push(`task "${task.slug}" depends on itself`);
+      }
+      continue;
+    }
+    if (milestones.has(dep)) {
+      if (dep === task.milestone) {
+        findings.push(
+          `task "${task.slug}" depends on its own milestone "${dep}"`,
+        );
+      }
+      continue;
+    }
+    findings.push(
+      `task "${task.slug}" depends on missing task or milestone "${dep}"`,
+    );
+  }
+  return findings;
+}
+
+/** Dependency-cycle findings over the registered tasks. */
+export function cycleFindings(
+  bySlug: ReadonlyMap<string, TaskFile>,
+  milestones: ReadonlyMap<string, readonly string[]>,
+): string[] {
+  const findings: string[] = [];
+  const visiting = new Set<string>();
+  const done = new Set<string>();
+  const walkTaskDeps = (slug: string, path: string[]): void => {
+    if (done.has(slug)) return;
+    if (visiting.has(slug)) {
+      findings.push(`dependency cycle: ${[...path, slug].join(" -> ")}`);
+      return;
+    }
+    visiting.add(slug);
+    for (const dep of bySlug.get(slug)?.deps ?? []) {
+      if (bySlug.has(dep)) {
+        walkTaskDeps(dep, [...path, slug]);
+      } else {
+        for (const member of milestones.get(dep) ?? []) {
+          walkTaskDeps(member, [...path, slug]);
+        }
+      }
+    }
+    visiting.delete(slug);
+    done.add(slug);
+  };
+  for (const slug of [...bySlug.keys()].sort()) walkTaskDeps(slug, []);
+  return findings;
+}
+
+/**
  * Dependency edges onto work no continuation has retired: a parked slug needs a
  * continuation that already landed, a cancelled one a continuation that can
- * still land. The findings name both slugs, so the PM turn that wrote the task
- * can re-route the dependency instead of chaining it behind stopped work.
+ * still land. Milestone deps resolve per member task. The findings name both
+ * slugs, so the PM turn that wrote the task can re-route the dependency
+ * instead of chaining it behind stopped work.
  */
 export function deadDepFindings(
   tasks: readonly TaskFile[],
   status: ReadonlyMap<string, TaskStatus>,
 ): string[] {
   const continuations = baseContinuations(tasks);
+  const bySlug = new Set(tasks.map((task) => task.slug));
+  const milestones = milestoneMembers(tasks);
   const findings: string[] = [];
   for (const task of tasks) {
     if (!isOpen(status.get(task.slug))) continue;
     for (const dep of task.deps) {
-      const depStatus = status.get(dep);
-      if (
-        depStatus === "parked" &&
-        !continuationReaches(dep, continuations, status, LANDED, task.slug)
-      ) {
+      if (!bySlug.has(dep)) {
         findings.push(
-          `task "${task.slug}" depends on "${dep}", which is parked with no landed continuation; a parked dependency is satisfied only by one that landed`,
+          ...stoppedMilestoneDepFindings(
+            task.slug,
+            dep,
+            milestones.get(dep) ?? [],
+            continuations,
+            status,
+          ),
         );
-      } else if (
-        depStatus === "cancelled" &&
-        !continuationReaches(dep, continuations, status, STILL_LIVE, task.slug)
-      ) {
-        findings.push(
-          `task "${task.slug}" depends on "${dep}", which is cancelled with no continuation that can land; the edge can never be satisfied`,
-        );
+        continue;
       }
+      const finding = stoppedTaskDepFinding(
+        task.slug,
+        dep,
+        status.get(dep),
+        continuations,
+        status,
+      );
+      if (finding !== undefined) findings.push(finding);
     }
   }
   return findings;

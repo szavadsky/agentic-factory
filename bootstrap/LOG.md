@@ -1464,3 +1464,9 @@ Landing: factory/architect (5660f3bf) into factory-v3 clean. Gates GREEN: 3864 t
 Run: pin f29092074730, self-parallel.yaml (agy-2x). 34m. Done-check only (4 agent turns: opus architect + 3 go-deepseek). Architect verified at head: all 26 tasks merged (6 + 14 + 6), base gates green, every delivery-status row satisfied, both open debts closed with reasons. 0 pending / 0 parks / 0 debt. Origin metrics: pm-derive 26.
 
 Landing: DONE journal only (no code delta since i3). Bootstrap route (feature branch → local main → upstream main). Next: bugreport3 (pre-launch upstream sweep first).
+
+## 2026-12-06 — bugreport3 i1: exit 3 (iteration-limit), landed 27, 0 pending / 0 parks — GREEN
+
+Run: pin 3a765b6cbb25, self-parallel.yaml (agy-2x). 8.8h. 27 merges: full plan (blocked-resume, launch-log, committed-artifact-repo, harness-exit-lifecycle, milestone-deps, gate-identity-ledger, seq-claim, finish-minimal-end, context-archive, flaky-quarantine, record-ownership, role-aliases, timeout-tiers, crash-retry-bound) + follow-up wave (role-alias-reload-test, seq-fold-readers, qa-step-roles, split-dispatch-end, archive-budget-report, harness-exit-single-path, split-finish-minimal-end, split-merge-checks, plan-amend, split-record-ownership-tests, finish-catch-tests, silence-probe-omp, silence-probe-acpx). 1 spike (silence-probe-spike). 0/0/6. Origins: architect-bullet 21, pm-derive 6, checker-new 1. Legs (171 agent turns): go-muse 82, go-deepseek 54, sonnet 14, ember 8, opus 6, free 5, hydrogen 2.
+
+Landing: factory/bugreport3 (5f3f5f98) into factory-v3 clean. Gates GREEN: 4044 tests 0 fail (681s). Typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: bugreport3 i2.

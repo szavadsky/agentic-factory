@@ -210,7 +210,7 @@ function registerFrontLadderPart15(): void {
         path.join(goal.goalDir, "iterations/1/summary.md"),
         "utf8",
       );
-      expect(summary).toContain('depends on missing task "ghost"');
+      expect(summary).toContain('depends on missing task or milestone "ghost"');
       expect(workCalls(harness)).toHaveLength(2);
     } finally {
       cleanup(goal);

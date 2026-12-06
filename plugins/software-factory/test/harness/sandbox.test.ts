@@ -234,7 +234,7 @@ describe("per-turn harness and probe wrapping", () => {
             addDirs: [addDir],
             records: { root: recordsRoot, grant: false },
             onLive: () => {},
-            timeouts: { idleMs: 10_000, wallMs: 30_000 },
+            timeouts: { responseMs: 0, noProgressMs: 10_000, abortMs: 30_000 },
           });
 
           expect(res.stop.kind).toBe("done");
@@ -354,7 +354,11 @@ describe("per-turn harness and probe wrapping", () => {
               outcomePath: path.join(outcomeDir, "outcome.yaml"),
               addDirs: [path.dirname(stub.binary)],
               records: { root: recordsRoot, grant: true },
-              timeouts: { idleMs: 10_000, wallMs: 30_000 },
+              timeouts: {
+                responseMs: 0,
+                noProgressMs: 10_000,
+                abortMs: 30_000,
+              },
             });
             expect(turned.stop).toEqual({ kind: "done" });
             expect(

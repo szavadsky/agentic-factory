@@ -229,7 +229,7 @@ function testResumableTimeout() {
 }
 
 function testFreshWhenUnrecorded() {
-  it("starts a fresh infra turn on the infra step prompt and alias when no ingestion session was recorded", async () => {
+  it("starts a fresh infra turn on the infra step prompt and resolved role when no ingestion session was recorded", async () => {
     await runDispatchScenario({
       repo: {
         gates: [{ id: "hang", command: "sleep 10", timeoutSec: 0.2 }],
@@ -237,7 +237,12 @@ function testFreshWhenUnrecorded() {
           ingestion: [
             { id: "branch" },
             { id: "front" },
-            { id: "infra", prompt: "infra-custom", alias: "architect" },
+            {
+              id: "infra",
+              prompt: "infra-custom",
+              role: "reviewer",
+              alias: "architect",
+            },
           ],
         },
       },
@@ -269,7 +274,7 @@ function testFreshWhenUnrecorded() {
         );
         expect(infraCalls).toHaveLength(1);
         expect(infraCalls[0]!.session).toBeUndefined();
-        expect(infraCalls[0]!.model.id).toBe("fake-architect");
+        expect(infraCalls[0]!.model.id).toBe("fake-review");
         expect(infraCalls[0]!.prompt).toContain("Custom infra for source:");
         expect(infraCalls[0]!.prompt).toContain("timed out twice");
         expect(readInfra(goalDir)?.incident).toEqual({

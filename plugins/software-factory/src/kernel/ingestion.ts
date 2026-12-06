@@ -14,6 +14,7 @@ import { reloadConfigsIfChanged } from "./config-reload.js";
 import type { CodeScope } from "./context-pack/types.js";
 import { FrontClassError, readFrontClass } from "./flow-context.js";
 import { resolveTurn } from "./flow-context-targets.js";
+import { resolveRoleAlias } from "./role-alias.js";
 import type { TurnTarget } from "./flow-types.js";
 import {
   gateCommandsText,
@@ -219,7 +220,7 @@ async function runGenericIngestionStep(
     area: "iterations",
     rel: `${iteration}/context-pack.md`,
   });
-  const alias = fresh.alias ?? "pm";
+  const alias = resolveRoleAlias(fresh, runtime.configs.run.aliases) ?? "pm";
   const codeMapPath = codeMapFile(runtime);
   const target: TurnTarget = {
     ...resolveTurn(runtime, fresh.prompt!, alias, undefined),
@@ -248,6 +249,7 @@ async function runGenericIngestionStep(
     return {
       cause: `ingestion step "${fresh.id}" produced no outcome (${stop?.kind ?? "no stop"}${detail})`,
       step: fresh.id,
+      ...(stop?.kind === "infra" ? { stopCause: stop.cause } : {}),
     };
   }
   if (result.outcome.status !== "done") {
@@ -408,16 +410,9 @@ async function runStepList(
   for (const step of steps) {
     if (hasStopFile(runtime)) return { records: current };
     if (isStepFinished(step, current, runtime)) continue;
-    const {
-      cause,
-      step: failedStep,
-      blocked,
-    } = await runGenericIngestionStep(runtime, iteration, step);
-    if (cause) {
-      return {
-        records: current,
-        failure: { cause, step: failedStep, blocked },
-      };
+    const failure = await runGenericIngestionStep(runtime, iteration, step);
+    if (failure.cause) {
+      return { records: current, failure };
     }
     const missing = missingDeliverable(step, runtime);
     if (missing !== undefined) {

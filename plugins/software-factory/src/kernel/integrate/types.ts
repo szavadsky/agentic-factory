@@ -1,7 +1,7 @@
 /** Merge and kept-land result shapes. */
 
 import type { CheckResult } from "../../core/checks/types.js";
-import type { GoalPaths, RefMovePlan, StepRecord } from "../types.js";
+import type { Cause, GoalPaths, RefMovePlan, StepRecord } from "../types.js";
 
 export interface MergeSquash {
   paths: GoalPaths;
@@ -41,3 +41,14 @@ export interface GoalHeadJudgement {
   /** New failures on the head's tree; empty when the head is green. */
   red: CheckResult[];
 }
+
+/** The merge-gate run outcome: green checks, a red merge, or infra. */
+export type MergeChecksOutcome =
+  | {
+      kind: "ok";
+      checks: CheckResult[];
+      skipCause?: Cause;
+      testRuntimesFrom?: number;
+    }
+  | { kind: "failed" }
+  | { kind: "infra"; infra?: MergeResult["infra"]; cancelled?: boolean };

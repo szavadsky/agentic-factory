@@ -23,6 +23,7 @@ import { runSpikeSteer } from "./boundary-spike.js";
 import { queueArchitectSteers } from "./boundary-steer-queue.js";
 import type { BoundaryOptions, ConsultContext } from "./boundary-types.js";
 import { makeCause } from "./cause.js";
+import { archiveReportRel, archiveTerminalTasks } from "./context-archive.js";
 import {
   type ContextPackInput,
   contextDataRelPath,
@@ -67,7 +68,7 @@ export async function prepareBoundary(
   runtime: KernelRuntime,
   opts: BoundaryOptions,
 ): Promise<ConsultContext> {
-  const tasks = await runtime.store.listTasks();
+  let tasks = await runtime.store.listTasks();
   let records = await runtime.store.listRecords();
   let state = derive(tasks, records, runtime.configs.process.flows);
   const iteration = opts.iteration ?? state.iteration + 1;
@@ -75,6 +76,15 @@ export async function prepareBoundary(
   if (!opts.cicdArchitect && !state.cicdConcern) {
     await runKeptLand(runtime, iteration);
     records = await runtime.store.listRecords();
+    state = derive(tasks, records, runtime.configs.process.flows);
+  }
+  const archived = await archiveTerminalTasks(runtime.store, iteration);
+  await runtime.store.writeFile(
+    archiveReportRel(iteration),
+    JSON.stringify(archived, null, 2),
+  );
+  if (archived.archived.length > 0) {
+    tasks = await runtime.store.listTasks();
     state = derive(tasks, records, runtime.configs.process.flows);
   }
   // A steer's hold must never gate the task its own route created.
@@ -95,6 +105,7 @@ export async function prepareBoundary(
     forEpicArchitect: new Map(),
     epicSteersAnswered: new Set(),
     pmAnswers: [],
+    archiveReport: archived,
   };
 }
 
@@ -312,6 +323,7 @@ async function packInput(context: ConsultContext): Promise<ContextPackInput> {
     epicSummaries: await latestEpicSummaries(runtime.store, iteration, state),
     spikeFindings: await spikeFindings(
       runtime.store,
+      runtime.paths.repoRoot,
       context.records,
       context.tasks,
     ),

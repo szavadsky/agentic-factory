@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { formatCause } from "../../src/kernel/cause.js";
+import { ARCHIVED_MARKER } from "../../src/kernel/context-archive.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import {
   cleanup,
@@ -146,9 +147,15 @@ function scriptSecondIterationPart1(harness: FakeHarness, goalDir: string) {
   });
   harness.script((req, ctx) => {
     expect(req.prompt).toContain('frozen task "alpha" was edited; restored');
-    expect(fs.readFileSync(path.join(goalDir, "tasks/alpha.md"), "utf8")).toBe(
-      ALPHA,
+    const restored = fs.readFileSync(
+      path.join(goalDir, "tasks/alpha.md"),
+      "utf8",
     );
+    expect(restored).toContain(ARCHIVED_MARKER);
+    expect(restored).not.toContain("Edited by the PM.");
+    expect(
+      fs.readFileSync(path.join(goalDir, "archive/tasks/alpha.md"), "utf8"),
+    ).toBe(ALPHA);
     // The failed rung's task writes were rolled back; the retry re-derives them.
     writeTask(goalDir, BETA_2);
     writeTask(goalDir, DELTA);
@@ -221,8 +228,14 @@ async function reReadsChangedPendingTaskKeepsPart1(
   expect(state.tasks.delta!.status).toBe("merged");
   expect(state.tasks.gamma!.status).toBe("pending");
   expect(state.tasks.p!.status).toBe("parked");
+  const live = fs.readFileSync(
+    path.join(goal.goalDir, "tasks/alpha.md"),
+    "utf8",
+  );
+  expect(live).toContain(ARCHIVED_MARKER);
+  expect(live).not.toContain("Edited by the PM.");
   expect(
-    fs.readFileSync(path.join(goal.goalDir, "tasks/alpha.md"), "utf8"),
+    fs.readFileSync(path.join(goal.goalDir, "archive/tasks/alpha.md"), "utf8"),
   ).toBe(ALPHA);
 
   const store = createFolderStore(

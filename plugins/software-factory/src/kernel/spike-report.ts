@@ -23,7 +23,9 @@ export function spikeReportRef(commit: string, slug: string): string {
 }
 
 /**
- * The report text a commit carries at the spike path, or null when that tree
+ * The report text a commit carries at the spike path, read from the repo that
+ * owns the commit (never the artifact dir, which is no repo under a folder
+ * backend), or null when that tree
  * does not carry it. Any other git failure throws; it is not a verdict on the
  * spike.
  */
@@ -49,10 +51,11 @@ export async function committedSpikeReport(
  */
 export async function spikeFinding(
   store: ArtifactStore,
+  repoDir: string,
   records: StepRecord[],
   slug: string,
 ): Promise<string | undefined> {
-  const report = await spikeReport(store, records, slug);
+  const report = await spikeReport(store, repoDir, records, slug);
   if (report !== null) return report.trim();
   const own = records
     .filter((record) => record.slug === slug && record.outcome)
@@ -66,6 +69,7 @@ export async function spikeFinding(
 /** The finished report a spike's records name, or null when none is readable. */
 async function spikeReport(
   store: ArtifactStore,
+  repoDir: string,
   records: StepRecord[],
   slug: string,
 ): Promise<string | null> {
@@ -76,7 +80,7 @@ async function spikeReport(
     )
     .sort((a, b) => b.seq - a.seq)[0]?.report;
   if (ref !== undefined) {
-    const report = await committedSpikeReport(store.goalDir, ref);
+    const report = await committedSpikeReport(repoDir, ref);
     if (report !== null) return report;
   }
   return legacySpikeReport(store, slug);

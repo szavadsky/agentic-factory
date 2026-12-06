@@ -5,6 +5,8 @@ export interface IngestionResult {
   cause?: string;
   /** Which step failed. */
   step?: string;
+  /** A failed turn's bare infra stop cause, when the stop carries one. */
+  stopCause?: string;
   /** The step ended blocked on input only the user can supply, not as infra. */
   blocked?: boolean;
 }

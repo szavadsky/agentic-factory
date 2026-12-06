@@ -241,13 +241,14 @@ export function spikeTerminal(state: State, linked: TaskFile[]): boolean {
 
 export async function spikeAnswer(
   store: ArtifactStore,
+  repoDir: string,
   records: StepRecord[],
   state: State,
   linked: TaskFile[],
 ): Promise<string> {
   const parts = await Promise.all(
     linked.map(async (task) => {
-      const finding = await spikeFinding(store, records, task.slug);
+      const finding = await spikeFinding(store, repoDir, records, task.slug);
       if (finding) return `${task.slug}: ${finding}`;
       const cause = state.tasks[task.slug]?.cause;
       return cause
@@ -260,13 +261,14 @@ export async function spikeAnswer(
 
 export async function spikeFindings(
   store: ArtifactStore,
+  repoDir: string,
   records: StepRecord[],
   tasks: TaskFile[],
 ): Promise<SpikeFinding[]> {
   const findings: SpikeFinding[] = [];
   for (const task of tasks) {
     if (task.kind !== "spike") continue;
-    const finding = await spikeFinding(store, records, task.slug);
+    const finding = await spikeFinding(store, repoDir, records, task.slug);
     if (finding) findings.push({ slug: task.slug, finding });
   }
   return findings;

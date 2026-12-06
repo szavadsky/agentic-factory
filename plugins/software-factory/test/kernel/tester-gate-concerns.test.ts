@@ -402,4 +402,43 @@ describe("gate concern shape", () => {
       cleanup(goal);
     }
   }, 90_000);
+
+  it("deduplicates identical slow-gate failures across launches in steer mode and routes once on regression", async () => {
+    const dir = makeTmp("factory-gate-dedupe-");
+    fs.writeFileSync(path.join(dir, "fail.xml"), junit("case-a"));
+    fs.writeFileSync(
+      path.join(dir, "pass.xml"),
+      `<testsuites><testsuite name="s" tests="1" failures="0"><testcase classname="c" name="case-a"/></testsuite></testsuites>`,
+    );
+    const modeFile = path.join(dir, "mode");
+    fs.writeFileSync(modeFile, "fail");
+    const command = `m=$(cat ${modeFile}); mkdir -p reports; cp ${dir}/$m.xml $FACTORY_JUNIT_PATH; test $m = pass`;
+    const goal = makeGoal({
+      runYaml: runYaml("steer"),
+      repoYaml: gatesYaml(
+        `{ id: e2e, tier: slow, describe: e2e, command: "${command}", format: { junit: "reports/junit.xml" } }`,
+      ),
+    });
+    try {
+      await launchNth(goal, 1);
+      await launchNth(goal, 2);
+      await launchNth(goal, 3);
+      expect(inbox(goal)).toHaveLength(1);
+
+      fs.writeFileSync(modeFile, "pass");
+      await launchNth(goal, 4);
+      expect(inbox(goal)).toHaveLength(1);
+
+      // Move the goal branch tree so Launch 5 re-runs the slow gate instead of reusing Launch 4's green tree verdict.
+      goal.repo.writeFile("touch.txt", "regressed\n");
+      goal.repo.commit("advance goal tree");
+      fs.writeFileSync(modeFile, "fail");
+      await launchNth(goal, 5);
+      await launchNth(goal, 6);
+      expect(inbox(goal)).toHaveLength(2);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+      cleanup(goal);
+    }
+  }, 90_000);
 });

@@ -17,6 +17,7 @@ import {
   treeSha,
 } from "../../src/kernel/worktree.js";
 import { noBound } from "../helpers/consult-bound.js";
+import { deadOwner } from "./dead-owner.js";
 import { recordStart, task as taskFile } from "./helpers.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
@@ -86,6 +87,7 @@ describe("merge queue crash recovery", () => {
       await runtime.store.startRecord({
         ...scriptMeta(1, "merge", { slug: "task", round: 1 }),
         commit: planned,
+        owner: deadOwner(),
       });
 
       const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
@@ -129,6 +131,7 @@ async function completesRecordedMergeAfterCrashPart1(
   await runtime.store.startRecord({
     ...scriptMeta(1, "merge", { slug: "task", round: 1 }),
     commit: mergeCommit,
+    owner: deadOwner(),
   });
 
   // The next launch always runs recovery first; it seals the interrupted

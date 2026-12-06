@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { FakeHarness } from "../../src/harness/fake/index.js";
-import { mergeTask } from "../../src/kernel/integrate/merge-checks.js";
+import { mergeTask } from "../../src/kernel/integrate/merge-task.js";
 import { preflight } from "../../src/kernel/preflight.js";
 import { prepareIntegrationCheckout } from "../../src/kernel/worktree.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";

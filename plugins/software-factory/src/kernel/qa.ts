@@ -73,10 +73,14 @@ function numberedFindings(summary: string): string[] {
   });
 }
 
-/** Reviewer findings before the QA turn: what the reviewer already caught. */
-function reviewerFindings(records: readonly StepRecord[]): FindingEvidence[] {
+/** Reviewer findings before the QA turn: what the reviewer already caught. The flow step's role identifies rebound/custom review steps. */
+function reviewerFindings(
+  records: readonly StepRecord[],
+  roleByStep?: Record<string, string>,
+): FindingEvidence[] {
   return records.flatMap((rec) => {
-    if (rec.step !== "review" && rec.alias !== "reviewer") return [];
+    if (rec.step !== "review" && roleByStep?.[rec.step] !== "reviewer")
+      return [];
     const texts = [
       ...numberedFindings(rec.outcome?.summary ?? ""),
       ...(rec.outcome?.findings ?? []),
@@ -89,11 +93,14 @@ function reviewerFindings(records: readonly StepRecord[]): FindingEvidence[] {
   });
 }
 
-function isQaRecord(rec: StepRecord): boolean {
+function isQaRecord(
+  rec: StepRecord,
+  roleByStep?: Record<string, string>,
+): boolean {
   return (
     rec.slug !== undefined &&
     (rec.step === "qa" ||
-      rec.alias === "qa" ||
+      roleByStep?.[rec.step] === "qa" ||
       qaReportOf(rec.outcome) !== undefined)
   );
 }
@@ -185,12 +192,16 @@ function addQaCatch(
  * finding nobody else carried is QA-only. A finding raised in several QA rounds
  * stays one catch: its first QA occurrence is the one classified, and later
  * duplicates are dropped. Every task with a QA record is in `byTask`, zero included.
+ * @param roleByStep flow step id -> prompt role (from rolesByStep); identifies review/QA steps whose ids are unconventional or whose aliases are rebound
  */
 export function qaCatches(
   records: readonly StepRecord[],
   limit = MAX_QA_CATCH_SAMPLES,
+  roleByStep?: Record<string, string>,
 ): QaCatches {
-  const qaRecords = records.filter(isQaRecord).sort((a, b) => a.seq - b.seq);
+  const qaRecords = records
+    .filter((rec) => isQaRecord(rec, roleByStep))
+    .sort((a, b) => a.seq - b.seq);
   const acc: QaCatchAccumulator = {
     seen: new Set<string>(),
     byTask: {},
@@ -202,7 +213,7 @@ export function qaCatches(
     acc.byTask[task] = 0;
 
   const gates = gateFailures(records);
-  const reviewers = reviewerFindings(records);
+  const reviewers = reviewerFindings(records, roleByStep);
   for (const rec of qaRecords) {
     const report = qaReportOf(rec.outcome);
     if (!report) continue;

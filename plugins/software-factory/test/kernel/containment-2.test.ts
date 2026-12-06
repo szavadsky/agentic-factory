@@ -300,6 +300,7 @@ function registerAgentContainmentPart14(): void {
         .stdout.trim();
       await appendFinish(
         runtime.store,
+        runtime.paths.repoRoot,
         { iteration: 1, slug: "probe", round: 1 },
         probe,
         commit,

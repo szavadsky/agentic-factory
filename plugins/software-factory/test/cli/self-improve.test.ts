@@ -13,7 +13,7 @@ import {
   processOverrideSchema,
   resolveGoalPaths,
 } from "../../src/kernel/config.js";
-import { requiredAliases } from "../../src/kernel/preflight/checks.js";
+import { requiredAliases } from "../../src/kernel/preflight/required-aliases.js";
 import { architectureFlowForReason } from "../../src/kernel/architect-flow.js";
 import { loadPrompts } from "../../src/kernel/prompts.js";
 import { PACK_PREP_STEP } from "../../src/kernel/pack-prep.js";

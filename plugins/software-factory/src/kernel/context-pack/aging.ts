@@ -1,5 +1,6 @@
 /** Ready-task aging. */
 
+import { milestoneMembers } from "../derive/shared.js";
 import { KERNEL_STEPS } from "../types.js";
 import type { StepRecord, TaskFile } from "../types.js";
 import { openConcernIds } from "./misc.js";
@@ -78,7 +79,18 @@ function agingCauses(
   if (owners.length > 0) causes.push(`held by ${owners.join(", ")}`);
   for (const dep of [...new Set(task.deps)].sort()) {
     const end = context.terminal.get(dep);
-    if (end) causes.push(`dep ${dep} ${end} in iteration ${context.segment}`);
+    if (end) {
+      causes.push(`dep ${dep} ${end} in iteration ${context.segment}`);
+      continue;
+    }
+    for (const member of context.milestones.get(dep) ?? []) {
+      const memberEnd = context.terminal.get(member);
+      if (memberEnd) {
+        causes.push(
+          `dep ${dep}/${member} ${memberEnd} in iteration ${context.segment}`,
+        );
+      }
+    }
   }
   const alias = context.unavailableAliases?.get(task.slug);
   if (alias !== undefined) causes.push(alias);
@@ -107,6 +119,7 @@ export function readyAging(input: ReadyAgingInput): ReadyAgingTask[] {
     terminal,
     segment: input.segment,
     unavailableAliases: input.unavailableAliases,
+    milestones: milestoneMembers(input.tasks),
   };
   const aged: ReadyAgingTask[] = [];
   for (const task of [...input.tasks].sort((a, b) =>

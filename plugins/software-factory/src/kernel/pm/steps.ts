@@ -2,6 +2,7 @@
 import { runAgentTurn } from "../agent.js";
 import { reloadConfigsIfChanged } from "../config-reload.js";
 import { resolveTurn } from "../flow-context.js";
+import { resolveRoleAlias } from "../role-alias.js";
 import { repairFields } from "../flow-context-targets.js";
 import { generalOutcomeSchema } from "../outcome-schemas.js";
 import { formatPlanList } from "../plan-file.js";
@@ -98,7 +99,12 @@ async function runPmFlowStep(
   const epic = scopeEpic(scope);
   const result = await runAgentTurn(runtime, {
     target: {
-      ...resolveTurn(runtime, fresh.prompt!, fresh.alias!, undefined),
+      ...resolveTurn(
+        runtime,
+        fresh.prompt!,
+        resolveRoleAlias(fresh, runtime.configs.run.aliases)!,
+        undefined,
+      ),
       ...repairFields(fresh),
     },
     cwd: opts.cwd,

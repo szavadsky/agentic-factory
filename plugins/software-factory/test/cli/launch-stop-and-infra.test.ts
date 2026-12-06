@@ -2,7 +2,6 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
-import { dispatch } from "../../src/cli/dispatch.js";
 import {
   FakeHarness,
   fakeTurnIdentity,
@@ -10,7 +9,7 @@ import {
 } from "../../src/harness/fake/index.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import { createFolderStore } from "../../src/kernel/store.js";
-import { testPriceSource } from "../helpers/price-source.js";
+import { runCli } from "../helpers/run-cli.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { scriptKernelRoleFallbacks } from "../kernel/fake-defaults.js";
 
@@ -73,28 +72,6 @@ function makeGoal(name: string): string {
   fs.writeFileSync(path.join(goalDir, "intent.md"), "# Goal\n\nStop.\n");
   fs.writeFileSync(path.join(goalDir, "class.yaml"), "class: bigger\n");
   return goalDir;
-}
-
-async function runCli(
-  args: string[],
-  harness: FakeHarness,
-  repoDir: string,
-  sleep?: (ms: number) => Promise<void>,
-): Promise<{ code: number; out: string }> {
-  const original = console.log;
-  const lines: string[] = [];
-  console.log = (...items: unknown[]) =>
-    lines.push(items.map(String).join(" "));
-  try {
-    const code = await dispatch(args, {
-      harnesses: { fake: harness },
-      priceSource: testPriceSource(repoDir),
-      ...(sleep ? { sleep } : {}),
-    });
-    return { code, out: lines.join("\n") };
-  } finally {
-    console.log = original;
-  }
 }
 
 function scriptPlanAndTasks(

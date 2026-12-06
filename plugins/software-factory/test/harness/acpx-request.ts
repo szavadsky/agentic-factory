@@ -1,7 +1,7 @@
 import type { TurnRequest } from "../../src/harness/types.js";
 
 /** No prompt runs near these bounds; a hung stub ends on the harness's own wall. */
-const TIMEOUTS = { idleMs: 10_000, wallMs: 30_000 };
+const TIMEOUTS = { responseMs: 0, noProgressMs: 10_000, abortMs: 30_000 };
 
 /**
  * A turn against the acpx stub bound to `model`. `extra` overrides any turn

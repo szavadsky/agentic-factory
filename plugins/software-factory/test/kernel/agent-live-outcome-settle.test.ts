@@ -205,7 +205,7 @@ function neverWaitsForDeadProcess(): void {
 }
 
 function boundsLiveWaitByWall(): void {
-  it("bounds a live process's wait by the remaining wall clock", async () => {
+  it("bounds a live process's wait by the remaining abort bound", async () => {
     const { root, fake, runtime } = await setup();
     try {
       fake.isLive = () => true;
@@ -213,7 +213,7 @@ function boundsLiveWaitByWall(): void {
       fake.script((req) => fakeTurnResult(req, { text: "live" }));
 
       const result = await turn(runtime, root, {
-        timeouts: { idleMs: 0, wallMs: 100 },
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 100 },
       });
 
       expect(fake.calls).toHaveLength(1);
@@ -222,7 +222,7 @@ function boundsLiveWaitByWall(): void {
       expect(result.record.stop).toEqual({
         kind: "infra",
         cause: "timeout",
-        details: "wall clock 100ms exceeded",
+        details: "abort timeout 100ms exceeded",
       });
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
@@ -287,7 +287,7 @@ function deliversLateWriteWithoutExit(): void {
 
       const before = Date.now();
       const result = await turn(runtime, root, {
-        timeouts: { idleMs: 0, wallMs: 10_000 },
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 10_000 },
       });
 
       expect(Date.now() - before).toBeLessThan(5_000);
@@ -322,7 +322,7 @@ function survivesPartialLateWrite(): void {
       });
 
       const result = await turn(runtime, root, {
-        timeouts: { idleMs: 0, wallMs: 5_000 },
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 5_000 },
       });
 
       expect(result.outcome?.summary).toBe("completed after partial");
@@ -355,7 +355,7 @@ function survivesPartialBeforeStop(): void {
       });
 
       const result = await turn(runtime, root, {
-        timeouts: { idleMs: 0, wallMs: 10_000 },
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 10_000 },
       });
 
       expect(result.outcome?.summary).toBe("completed from a partial");

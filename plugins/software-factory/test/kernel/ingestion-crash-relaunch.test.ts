@@ -20,6 +20,7 @@ import {
   writePlan,
   writeTask,
 } from "./e2e-helpers.js";
+import { deadOwner } from "./dead-owner.js";
 import { goalDirOfOutcome, recordStart } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -309,6 +310,7 @@ async function stageIngestionCrashes(runtime: FlowRuntime): Promise<void> {
       step: "scout",
       alias: "pm",
       model: { id: "fake-pm" },
+      owner: deadOwner(),
     }),
   );
   fs.writeFileSync(
@@ -322,6 +324,7 @@ async function stageIngestionCrashes(runtime: FlowRuntime): Promise<void> {
       step: "scout",
       alias: "pm",
       model: { id: "fake-pm" },
+      owner: deadOwner(),
     }),
   );
   fs.writeFileSync(torn.outcomePath, "status: [unclosed\n", "utf8");
@@ -371,7 +374,12 @@ describe("recovery adopts a delivered ingestion outcome", () => {
         fake: new FakeHarness({ id: "fake" }),
       });
       const turn = await runtime.store.startRecord(
-        recordStart({ iteration: 1, slug: "alpha", step: "implement" }),
+        recordStart({
+          iteration: 1,
+          slug: "alpha",
+          step: "implement",
+          owner: deadOwner(),
+        }),
       );
       fs.writeFileSync(
         turn.outcomePath,
@@ -416,6 +424,7 @@ async function stageKilledScout(
       step: "scout",
       alias: "pm",
       model: { id: "fake-pm" },
+      owner: deadOwner(),
     }),
   );
   fs.writeFileSync(turn.outcomePath, delivered, "utf8");

@@ -1,29 +1,41 @@
 /** The kernel-owned wall bound around one harness turn. */
 
-import type {
-  Harness,
-  Stop,
-  TurnAttempt,
-  TurnRequest,
-  TurnResult,
-  Usage,
+import {
+  timeoutTierDetails,
+  type Harness,
+  type Stop,
+  type TimeoutTier,
+  type TurnAttempt,
+  type TurnRequest,
+  type TurnResult,
+  type Usage,
 } from "../../harness/types.js";
+import { DEFAULT_SILENCE_PROBE } from "../../harness/silence-probe.js";
 import { reportsUsage, zeroUsage } from "../../harness/usage.js";
 import type { SleepFn } from "../dispatch-types.js";
 import { TIMEOUT_SETTLE_GRACE_MS } from "../flow-timeouts.js";
 import { defaultSleep } from "../sleep.js";
 
-/** The stop the kernel reports when the turn's wall bound fires. */
-export function wallTimeoutStop(wallMs: number): Stop {
+/** The stop the kernel reports when a tier's bound fires, naming the tier. */
+export function tierTimeoutStop(tier: TimeoutTier, ms: number): Stop {
   return {
     kind: "infra",
     cause: "timeout",
-    details: `wall clock ${wallMs}ms exceeded`,
+    details: timeoutTierDetails(tier, ms),
+  };
+}
+
+/** The stop the kernel reports when the live-settle grace expires first. */
+export function liveSettleTimeoutStop(graceMs: number): Stop {
+  return {
+    kind: "infra",
+    cause: "timeout",
+    details: `harness live-settle grace ${graceMs}ms exceeded`,
   };
 }
 
 /**
- * Runs one harness turn under the request's wall bound. When the bound fires
+ * Runs one harness turn under the request's abort bound. When the bound fires
  * the harness child is aborted so it cannot write past the bound, and the race
  * resolves with the synthesized timeout carrying any usage and attempts
  * streamed before it. A caller's `signal` aborts the same way and resolves
@@ -36,7 +48,7 @@ export async function turnWithTimeout(
   request: TurnRequest,
   opts: { graceMs?: number; sleep?: SleepFn } = {},
 ): Promise<TurnResult> {
-  const wallMs = request.timeouts.wallMs;
+  const abortMs = request.timeouts.abortMs;
   const controller = new AbortController();
   let settled = false;
   const streamedAttempts: TurnAttempt[] = [];
@@ -44,6 +56,7 @@ export async function turnWithTimeout(
   let activeModel = request.model;
   const req: TurnRequest = {
     ...request,
+    silenceProbe: request.silenceProbe ?? DEFAULT_SILENCE_PROBE,
     signal: controller.signal,
     onUsage: (usage, model) => {
       if (settled) return;
@@ -102,7 +115,7 @@ export async function turnWithTimeout(
         resolve(result);
       })();
     };
-    timer = setTimeout(() => end(wallTimeoutStop(wallMs)), wallMs);
+    timer = setTimeout(() => end(tierTimeoutStop("abort", abortMs)), abortMs);
     const caller = request.signal;
     if (caller === undefined) return;
     onCallerAbort = () => end({ kind: "cancelled" });

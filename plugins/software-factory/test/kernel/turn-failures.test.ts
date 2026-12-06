@@ -341,7 +341,7 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart7(): void {
         expect(turn?.stop?.kind).toBe("infra");
         if (turn?.stop?.kind === "infra") {
           expect(turn.stop.cause).toBe("timeout");
-          expect(turn.stop.details).toContain("wall clock");
+          expect(turn.stop.details).toContain("abort timeout");
         }
         expect(state.tasks.a!.turns).toBe(1);
       },

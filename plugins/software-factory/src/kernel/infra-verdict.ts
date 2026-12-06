@@ -12,6 +12,10 @@ import { formatStop } from "./cause.js";
 import { reloadConfigsIfChanged } from "./config-reload.js";
 import { resolveTurn } from "./flow-context-targets.js";
 import type { TurnTarget } from "./flow-types.js";
+import {
+  ledgerCheckIdentities,
+  recordGateFlips,
+} from "./gate-identity-ledger.js";
 import { gateLoadNote } from "./gate-load.js";
 import { isInfraCheck, newGateFailures, runGates } from "./gates.js";
 import { gateFlakeTests } from "./gates.js";
@@ -23,6 +27,7 @@ import {
 } from "./infra-gates.js";
 import { appendGateFlake } from "./record.js";
 import { generalOutcomeSchema } from "./outcome-schemas.js";
+import { resolveRoleAlias } from "./role-alias.js";
 import {
   gateCommandsText,
   gateTiersText,
@@ -48,7 +53,8 @@ function infraTurnTarget(runtime: KernelRuntime): TurnTarget {
     (entry) => entry.id === "infra",
   );
   const prompt = step?.prompt ?? "infra";
-  const alias = step?.alias ?? "pm";
+  const alias =
+    resolveRoleAlias(step ?? {}, runtime.configs.run.aliases) ?? "pm";
   return {
     ...resolveTurn(runtime, prompt, alias, undefined),
     deliverable: step?.deliverable ?? "gate commands and incident verdict",
@@ -261,6 +267,13 @@ export async function rerunGateSubset(
       })),
       checks: flipped,
     });
+  }
+  if (flipped.length > 0) {
+    await recordGateFlips(
+      runtime.store,
+      flipped.flatMap((check) => ledgerCheckIdentities(check)),
+      opts.meta ? { meta: opts.meta } : {},
+    );
   }
   return checks.map((check) => {
     const next = fresh.get(check.name);

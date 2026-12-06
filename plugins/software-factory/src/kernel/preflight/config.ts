@@ -24,12 +24,12 @@ import {
   escalationFindings,
   fallbackAliasFindings,
   isExecutable,
-  requiredAliases,
   sameRepoMultiRepoFindings,
   scoutsConsumerFindings,
   subscriptionPoolFindings,
   trivialFollowUpFindings,
 } from "./checks.js";
+import { requiredAliases, roleAliasFindings } from "./required-aliases.js";
 
 /**
  * The acpx adapter reads `options.args` and `options.env`; every other option
@@ -132,7 +132,7 @@ function requiredAliasFindings(
   file: string,
 ): Finding[] {
   const findings: Finding[] = [];
-  for (const [alias, ref] of requiredAliases(process)) {
+  for (const [alias, ref] of requiredAliases(process, aliases)) {
     if (!aliases[alias]) {
       findings.push({
         file,
@@ -465,6 +465,9 @@ export async function configFindings(
   findings.push(...sameRepoMultiRepoFindings(configs, files.repo));
   findings.push(
     ...requiredAliasFindings(configs.process, configs.run.aliases, files.run),
+  );
+  findings.push(
+    ...roleAliasFindings(configs.process, configs.run.aliases, files.run),
   );
   findings.push(...escalationFindings(configs.run.aliases, files.run));
   findings.push(...fallbackAliasFindings(configs.run.aliases, files.run));

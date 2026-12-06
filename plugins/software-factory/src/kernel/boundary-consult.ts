@@ -87,6 +87,7 @@ async function epicPackInput(
     state: opts.state,
     spikeFindings: await spikeFindings(
       runtime.store,
+      runtime.paths.repoRoot,
       [...opts.records],
       [...epicTasks],
     ),

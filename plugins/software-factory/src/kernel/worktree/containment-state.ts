@@ -11,6 +11,10 @@ import type {
   StepRecord,
 } from "../types.js";
 import { compileContainmentIgnore } from "./containment-ignore.js";
+import {
+  isRecordOwnerLive,
+  type RecordLivenessContext,
+} from "../record-ownership.js";
 import type { WorktreeState } from "./types.js";
 
 /**
@@ -156,10 +160,13 @@ export function checkoutWritesAt(
 export function openCheckoutWrites(
   records: readonly StepRecord[],
   now: string,
+  liveness?: RecordLivenessContext,
 ): Set<string> {
   const paths = new Set<string>();
   for (const record of records) {
     if (record.endedAt !== undefined || record.startedAt > now) continue;
+    if (liveness !== undefined && !isRecordOwnerLive(record, liveness))
+      continue;
     for (const rel of record.checkoutWrites ?? []) paths.add(rel);
   }
   return paths;

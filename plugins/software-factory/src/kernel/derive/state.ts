@@ -18,6 +18,7 @@ import {
   baseContinuations,
   depsSatisfied,
   landingFacts,
+  milestoneMembers,
   openEpicTask,
   supersedingContinuation,
 } from "./shared.js";
@@ -188,6 +189,7 @@ function taskStateFor(
   return {
     status,
     ...(task.epic !== undefined ? { epic: task.epic } : {}),
+    ...(task.milestone !== undefined ? { milestone: task.milestone } : {}),
     deps: task.deps,
     ...(task.base !== undefined ? { base: task.base } : {}),
     cause: terminal?.cause ?? reduction.park,
@@ -223,12 +225,23 @@ export function buildTaskStates(
   epics: Record<string, EpicState>,
 ): void {
   const continuations = baseContinuations(tasks);
+  const milestones = milestoneMembers(tasks);
   const landings = landingFacts(sorted);
   for (const task of tasks) {
     const reduction = reductions.get(task.slug)!;
+    // A started task keeps its admission: adding a milestone member re-gates
+    // only unstarted dependents.
     const status: TaskStatus =
       statuses.get(task.slug) ??
-      (depsSatisfied(task, statuses, continuations) ? "ready" : "pending");
+      (depsSatisfied(
+        task,
+        statuses,
+        continuations,
+        milestones,
+        reduction.started,
+      )
+        ? "ready"
+        : "pending");
     statuses.set(task.slug, status);
     taskStates[task.slug] = taskStateFor(
       task,

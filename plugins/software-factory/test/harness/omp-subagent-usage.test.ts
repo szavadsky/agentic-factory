@@ -65,7 +65,7 @@ describe("omp subagent usage", () => {
         model: { id: "local-host/lamp-mini-free" },
         cwd: tmp,
         prompt: "go",
-        timeouts: { idleMs: 0, wallMs: 10_000 },
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 10_000 },
       });
       expect(result.stop).toEqual({ kind: "done" });
       expect(result.text).toBe("ok");

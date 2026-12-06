@@ -81,6 +81,8 @@ export interface TaskState {
   status: TaskStatus;
   /** The task file's epic, copied so a consumer reading state keeps the owner. */
   epic?: string;
+  /** The task file's milestone, copied so dep consumers resolve milestone deps from state. */
+  milestone?: string;
   /** The task's dependency edges, copied so dispatch can order ready work. */
   deps?: readonly string[];
   /** The parked slug this task continues; its first turn carries the kept branch. */

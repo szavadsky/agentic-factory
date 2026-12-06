@@ -174,6 +174,20 @@ const cicdPipelineSchema = z.object({
   worktree: z.string().min(1),
 });
 
+const recordOwnerSchema = z.object({
+  launchId: z.string().min(1),
+  pid: z.number().int(),
+  host: z.string().min(1),
+  bootId: z.string().min(1).optional(),
+  processStartTime: z.string().min(1).optional(),
+});
+
+const recordOrphanEvidenceSchema = z.object({
+  reason: z.string().min(1),
+  closedBy: z.enum(["recovery", "dispatch"]),
+  checkedAt: z.string().min(1),
+});
+
 /**
  * One record: its start fields, the settled fields `end.yaml` commits, and the
  * agent outcome. Strict: a key here that the store does not read is drift.
@@ -186,6 +200,7 @@ const rawStepRecordSchema = z
     step: z.string().min(1),
     round: z.number().int(),
     actor: z.enum(["agent", "script"]),
+    owner: recordOwnerSchema.optional(),
     architect: z.string().optional(),
     alias: z.string().optional(),
     model: modelRefSchema.optional(),
@@ -231,6 +246,7 @@ const rawStepRecordSchema = z
     outcome: recordedOutcomeSchema.optional(),
     slowFastMode: slowFastModeSchema.optional(),
     skipped: z.literal(true).optional(),
+    orphan: recordOrphanEvidenceSchema.optional(),
     ok: z.boolean().optional(),
     cause: causeSchema.optional(),
     drainedEpics: z.array(drainedEpicSchema).optional(),

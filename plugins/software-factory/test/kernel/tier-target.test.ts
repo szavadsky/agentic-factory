@@ -30,7 +30,7 @@ const aliases = {
     model: "fake-escalated",
     effort: "high",
     fallbacks: [{ model: "fake-fallback" }],
-    timeouts: { idleMs: 123, wallMs: 456 },
+    timeouts: { noProgressMs: 123, abortMs: 456 },
   },
 };
 
@@ -81,7 +81,8 @@ async function runsProducerTierAliasLeavesReviewPart1(
     model: { id: "fake-escalated", effort: "high" },
     effort: "high",
     tierOffset: 0,
-    timeouts: { idleMs: 123, wallMs: 456 },
+    // The target carries the raw alias partial; turnTimeouts layers it over the step.
+    timeouts: { noProgressMs: 123, abortMs: 456 },
   });
 
   return { runtime };

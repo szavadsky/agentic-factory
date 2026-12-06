@@ -54,7 +54,7 @@ async function badFrameTurn(prompt: string) {
       model: { id: "fake-host/test" },
       cwd: os.tmpdir(),
       prompt,
-      timeouts: { idleMs: 60_000, wallMs: 60_000 },
+      timeouts: { responseMs: 0, noProgressMs: 60_000, abortMs: 60_000 },
       signal: controller.signal,
     });
     return { result, logged };

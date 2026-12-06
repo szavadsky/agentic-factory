@@ -205,7 +205,7 @@ function admitTarget(
   semaphores: readonly string[] | undefined,
 ): ReservedTier | undefined {
   if (target.unavailable !== undefined) {
-    noteInfra(state, slug, target.unavailable);
+    noteInfra(state, slug, "unavailable", target.unavailable);
     return undefined;
   }
   for (const tier of target.tiers) {

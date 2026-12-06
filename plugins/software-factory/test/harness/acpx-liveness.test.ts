@@ -40,7 +40,7 @@ async function promptChild(dir: string, script: string, name: string) {
     { agent: "test", env: {} },
     ["-c", script],
     dir,
-    { idleMs: 0, wallMs: 5_000 },
+    { responseMs: 0, noProgressMs: 0, abortMs: 5_000 },
     new AcpxTranscriptParser(),
     undefined,
     undefined,

@@ -91,7 +91,11 @@ export interface FlowRepoOptions {
             sharesPool?: true;
           }
       )[];
-      timeouts?: { idleMs: number; wallMs: number };
+      timeouts?: {
+        responseMs?: number;
+        noProgressMs?: number;
+        abortMs?: number;
+      };
     }
   >;
   goal?: string;

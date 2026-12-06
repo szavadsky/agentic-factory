@@ -46,7 +46,11 @@ import { loadPrompts } from "./prompts.js";
 import { loadPoolResets } from "./quota-pools.js";
 import { scriptMeta } from "./record.js";
 import { recoverLaunch } from "./recovery.js";
-import { installRunLogTee, openRunLog } from "./run-log.js";
+import {
+  installRunLogTee,
+  openRunLog,
+  startRunLogHeartbeat,
+} from "./run-log.js";
 import { createLaunchSessions } from "./sessions.js";
 import { recordSlowFastMode } from "./slow-fast.js";
 import { createDrainController, type DrainController } from "./signals.js";
@@ -343,7 +347,17 @@ async function prepareRun(
   // The goal exists, so the launch's own file may: one log per launch, opened
   // before any line can print. A mistyped goal still creates nothing.
   const runLog = openRunLog(setup.paths.recordsDir, sessions.launchId);
-  const closeRunLog = installRunLogTee(runLog);
+  const closeRunLogTee = installRunLogTee(runLog);
+  const stopRunLogHeartbeat = startRunLogHeartbeat(
+    runLog,
+    opts.runLogHeartbeatMs,
+  );
+  // one cleanup stops both the tee and the heartbeat
+  const closeRunLog = () => {
+    stopRunLogHeartbeat();
+    closeRunLogTee();
+  };
+  logger.info(`[factory] run log: ${runLog.path}`);
   try {
     if (refusal !== undefined && override !== undefined)
       await recordPinOverride(store, refusal, override);

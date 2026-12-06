@@ -108,7 +108,7 @@ describe("omp glitch turn text", () => {
         cwd,
         prompt: "silent",
         session: resumedSession(cwd),
-        timeouts: { idleMs: 0, wallMs: 10_000 },
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 10_000 },
       });
 
       expect(result.stop).toEqual({
@@ -139,7 +139,7 @@ describe("omp glitch turn text", () => {
         cwd,
         prompt: "productive",
         session: resumedSession(cwd),
-        timeouts: { idleMs: 0, wallMs: 10_000 },
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 10_000 },
       });
 
       expect(result.stop).toEqual({ kind: "done" });

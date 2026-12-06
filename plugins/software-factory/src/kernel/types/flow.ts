@@ -6,11 +6,20 @@ export type BuiltinIngestionId = (typeof BUILTIN_INGESTION_IDS)[number];
 
 export type IngestionWhenClass = "trivial" | "task" | "bigger";
 
+/** The alias fields any step-shaped config names. */
+export interface RoleAliasRef {
+  /** Per-agent role alias; run.yaml's `aliases.<role>` rebinds the step. */
+  role?: string;
+  /** Declared default alias, used when run.yaml does not define `role`. */
+  alias?: string;
+}
+
 /** One ingestion step from process config. */
 export interface IngestionStepConfig {
   id: string;
   prompt?: string;
   alias?: string;
+  role?: string;
   deliverable?: string;
   /** Goal classes this step runs for; absent runs for every class. */
   when?: IngestionWhenClass[];
@@ -40,6 +49,7 @@ export interface RepairSpec {
 export interface TurnSpec extends PromptSpec {
   /** Run-config alias; pre-flight requires every named alias. */
   alias: string;
+  role?: string;
 }
 
 /**
@@ -117,6 +127,7 @@ export interface ArchitectureFlowStep extends RepairSpec {
   prompt?: string;
   /** Run-config alias; required for a non-built-in step. */
   alias?: string;
+  role?: string;
   /** The flow's pack preparer: its outcome lists the sections the script pastes whole. */
   preparesPack?: boolean;
   /**
@@ -178,6 +189,7 @@ export interface PmFlowStep extends RepairSpec {
   prompt?: string;
   /** Run-config alias; required for a non-built-in step. */
   alias?: string;
+  role?: string;
 }
 
 /** The PM stage's step list: the derive turn and any configured turns around it. */
@@ -212,6 +224,7 @@ export interface FlowStep extends RepairSpec {
   /** Non-script steps name their prompt and alias; script steps (`checks`) name neither. */
   prompt?: string;
   alias?: string;
+  role?: string;
   /** Semaphores this agent step's turns hold; absent holds none beyond its tier's. */
   semaphores?: string[];
   /**
@@ -256,6 +269,8 @@ export interface FlowStep extends RepairSpec {
   escalation?: StepEscalation;
   /** How this step's later turn follows the one it repairs; default same-session. */
   followUp?: FollowUp;
+  /** Step-level tier bounds (process config); per-alias and run-limits bounds override them per tier. */
+  timeouts?: PartialTimeouts;
   /**
    * Steps that must complete before this one becomes ready. Absent on a plain
    * linear flow: the list order is the dependency. Steps keep their list slot
@@ -329,6 +344,8 @@ export interface Limits {
   infraRetryMs?: number;
   /** Per-turn wall bound in minutes; caps the alias wall timeout. */
   turnMinutes?: number;
+  /** Run-wide tier bounds; override step and alias bounds per tier. */
+  timeouts?: PartialTimeouts;
   /** Per-iteration wall bound in minutes; folds into `iterationWallMs`. */
   iterationMinutes?: number;
   /** Stable-window an inbox steer waits before it interrupts a running turn. */
@@ -356,14 +373,39 @@ export type StepActor = "agent" | "script";
  */
 export type LaunchKind = "glitch" | "change-request" | "qa-finding" | "failure";
 
-/** Idle is separate from wall: a long tool call streams nothing but is not stuck. */
+/**
+ * Three-tier turn bounds (FI-103): `responseMs` bounds waiting for the first
+ * frame after the prompt, `noProgressMs` bounds silence between frames (a
+ * long tool call streams nothing but is not stuck), and `abortMs` bounds the
+ * whole turn. At runtime zero disables a tier (config layers refuse zero;
+ * an omitted tier inherits the next layer's bound instead).
+ */
 export interface Timeouts {
-  idleMs: number;
-  wallMs: number;
+  responseMs: number;
+  noProgressMs: number;
+  abortMs: number;
 }
 
-/** A full test-suite run can stream nothing for many minutes. */
+export type PartialTimeouts = Partial<Timeouts>;
+
+/** Merges timeout layers over the defaults, later layers winning per tier. */
+export function resolveTimeouts(
+  ...layers: (PartialTimeouts | undefined)[]
+): Timeouts {
+  const resolved = { ...DEFAULT_TIMEOUTS };
+  for (const layer of layers) {
+    if (!layer) continue;
+    if (layer.responseMs !== undefined) resolved.responseMs = layer.responseMs;
+    if (layer.noProgressMs !== undefined)
+      resolved.noProgressMs = layer.noProgressMs;
+    if (layer.abortMs !== undefined) resolved.abortMs = layer.abortMs;
+  }
+  return resolved;
+}
+
+/** Response within 5m, silence under 20m, the whole turn under 6h. */
 export const DEFAULT_TIMEOUTS: Timeouts = {
-  idleMs: 20 * 60_000,
-  wallMs: 60 * 60_000,
+  responseMs: 5 * 60_000,
+  noProgressMs: 20 * 60_000,
+  abortMs: 6 * 60 * 60_000,
 };

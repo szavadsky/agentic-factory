@@ -16,6 +16,7 @@ import {
   type PlanReviewPack,
   upscopeEscalation,
 } from "./context-pack.js";
+import type { ForwardedConcern } from "./context-pack/types.js";
 import { packGates } from "./infra.js";
 import type { Hold } from "./mailbox.js";
 import { packPlanChecks } from "./pack-plan-checks.js";
@@ -62,17 +63,7 @@ export async function packGovernance(
     cicdConcern: context.state.cicdConcern,
     ...(orphans.length > 0 ? { cicdOrphanedSkips: orphans } : {}),
     ...(testRuntimes ? { testRuntimes } : {}),
-    ...funnelSections({
-      concernRecords: context.records,
-      debtRecords: goalDebtRecords(
-        context.records,
-        context.tasks,
-        context.state.epics,
-      ),
-      tasks: context.tasks,
-      scope: { audience: { kind: "goal" }, holds },
-      planText,
-    }),
+    ...turnBudgetFunnel(context, holds, planText),
     outsideChanges: outsideChanges(context.records),
     runConfigPath: context.opts.runConfigPath,
     escalation: context.opts.upscope ? upscopeEscalation(context) : undefined,
@@ -80,6 +71,57 @@ export async function packGovernance(
     ...packPlanChecks(context.records, context.opts.drainedEpics),
     planReview: await planReviewWithKernel(context),
   };
+}
+
+/**
+ * The funnel's forwarded set plus the FI-107 turn-budget signal: an
+ * over-envelope re-plan turn reaches the architect as a forwarded concern.
+ * The measurement lives in the archive report; the pack only routes the
+ * reject.
+ */
+function turnBudgetFunnel(
+  context: ConsultContext,
+  holds: readonly Hold[],
+  planText: string,
+): Pick<ContextPackInput, "forwarded" | "debts" | "handled"> {
+  const funnel = funnelSections({
+    concernRecords: context.records,
+    debtRecords: goalDebtRecords(
+      context.records,
+      context.tasks,
+      context.state.epics,
+    ),
+    tasks: context.tasks,
+    scope: { audience: { kind: "goal" }, holds },
+    planText,
+  });
+  return {
+    ...funnel,
+    forwarded: [...funnel.forwarded, ...turnBudgetConcerns(context)],
+  };
+}
+
+/** One architect concern when the re-plan turn read over the 24.2M baseline. */
+function turnBudgetConcerns(context: ConsultContext): ForwardedConcern[] {
+  const budget = context.archiveReport?.turnBudget;
+  if (
+    budget?.status !== "reject" ||
+    budget.cachedInputTokens === null ||
+    budget.iteration === null
+  ) {
+    return [];
+  }
+  const packBytes = context.archiveReport?.packBytes ?? null;
+  return [
+    {
+      id: "archive-turn-budget",
+      source: "goal archive",
+      calibration: "architect",
+      kind: "risk",
+      text: `turn budget over envelope: the iteration ${budget.iteration} architect re-plan turn read ${budget.cachedInputTokens} cached input tokens, over the 24.2M baseline; the archive has not shrunk the re-plan turn's context`,
+      evidence: `archive/report-${context.iteration}.json${packBytes === null ? "" : ` (pack ${packBytes} bytes)`}`,
+    },
+  ];
 }
 
 /**

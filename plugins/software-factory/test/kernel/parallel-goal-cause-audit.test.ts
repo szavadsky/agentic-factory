@@ -377,7 +377,7 @@ describe("flag-on goal-wide causes keep the goal drain", () => {
       expect(wave).not.toBe("continue");
       expect((wave as DispatchResult).reason).toBe("drained");
       expect(state.drain?.detail).toContain(
-        'PM ladder routed to the architect: task "beta" depends on missing task "gone"',
+        'PM ladder routed to the architect: task "beta" depends on missing task or milestone "gone"',
       );
       expectRefusedEverywhere(state, [alpha, gamma]);
       expect(drainAllows(state, beta)).toBe(true);

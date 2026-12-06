@@ -21,6 +21,7 @@ import {
   appendSpikeProposals,
   appendTaskStatus,
   appendWaste,
+  depWaiting,
   parkedLines,
   pendingLines,
   SECTION_HEADINGS,
@@ -337,10 +338,9 @@ export function renderContextData(input: ContextPackInput): string {
     escalation: input.escalation ?? null,
     pending: view.groups.pending.map((task) => ({
       slug: task.slug,
-      waitsOn: (deps.get(task.slug) ?? []).filter((dep) => {
-        const status = input.state.tasks[dep]?.status;
-        return status !== "merged" && status !== "finished";
-      }),
+      waitsOn: (deps.get(task.slug) ?? []).filter((dep) =>
+        depWaiting(input.state.tasks, dep),
+      ),
     })),
     agedReady: input.agedReady ?? null,
     planCheck: input.planCheck ?? null,

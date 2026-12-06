@@ -11,7 +11,10 @@ export class OmpRpcExit extends Error {
 }
 
 export class OmpRpcTimeout extends Error {
-  constructor(readonly label: string) {
+  constructor(
+    readonly label: string,
+    readonly timeoutMs?: number,
+  ) {
     super(`omp RPC timeout waiting for ${label}`);
     this.name = "OmpRpcTimeout";
   }

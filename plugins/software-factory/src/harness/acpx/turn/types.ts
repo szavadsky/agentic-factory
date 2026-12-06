@@ -1,6 +1,7 @@
 /** The acpx turn's public runtime shape and its internal turn state. */
 
 import type { SandboxCommand } from "../../../core/os/index.js";
+import type { TimeoutTier } from "../../types.js";
 import type {
   AdapterTurnResult,
   CacheTtl,
@@ -42,6 +43,10 @@ export interface PromptProcessResult {
   signal: string | null;
   stderr: string;
   timedOut: boolean;
+  /** The tier whose bound fired, when `timedOut`; named in the timeout stop. */
+  timeoutTier?: TimeoutTier;
+  /** The probe engagement the timeout details name, once no-progress fired; absent when the turn never went silent. */
+  probeNote?: string;
   /** The kernel's AbortSignal fired; the child was killed, not reaped. */
   aborted: boolean;
   /** Local receipt time of the last non-empty stdout line; absent when none arrived. */

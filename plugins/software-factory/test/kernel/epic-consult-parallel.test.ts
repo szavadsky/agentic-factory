@@ -69,7 +69,7 @@ describe("parallel epic consult", () => {
         model: { id: "fake" } as never,
         cwd: ctx.goalDir,
         prompt: "task turn",
-        timeouts: { idleMs: 1000, wallMs: 1000 },
+        timeouts: { responseMs: 0, noProgressMs: 1000, abortMs: 1000 },
       });
       await Promise.all([taskTurn, settle(state)]);
       await merge;
