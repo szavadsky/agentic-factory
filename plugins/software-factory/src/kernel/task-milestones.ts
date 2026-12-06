@@ -65,8 +65,12 @@ export async function milestoneFindings(
       continue;
     }
     for (const dep of task.deps) {
-      const depMilestone = bySlug.get(dep)?.milestone;
+      const depTask = bySlug.get(dep);
+      const depMilestone = depTask?.milestone;
+      // Milestone slugs are plan-local: another plan's dep has no place in this order.
       if (
+        depTask !== undefined &&
+        depTask.epic === task.epic &&
         depMilestone !== undefined &&
         depMilestone !== task.milestone &&
         runsAfter(milestones, depMilestone, task.milestone)
