@@ -4,13 +4,18 @@ import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
 import { derive } from "../../src/kernel/derive.js";
 import { createFolderStore } from "../../src/kernel/store.js";
-import { parseTaskFile } from "../../src/kernel/tasks.js";
+import {
+  frontmatterTypeWording,
+  parseTaskFile,
+  taskFrontmatterSchema,
+} from "../../src/kernel/tasks.js";
 import { causeText } from "./helpers.js";
 import { TEXT } from "./tasks-fixtures.js";
 
 describe("unreadable task files", () => {
   registerUnreadableTaskFilesPart1();
   registerUnreadableTaskFilesPart2();
+  registerFrontmatterWording();
 });
 
 function registerUnreadableTaskFilesPart1(): void {
@@ -107,5 +112,23 @@ function registerUnreadableTaskFilesPart2(): void {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
+  });
+}
+
+function registerFrontmatterWording(): void {
+  it.each([
+    ["epic: 7", 'frontmatter "epic" must be a non-empty string'],
+    ["fixes: [3]", 'frontmatter "fixes" must be a list of non-empty strings'],
+  ])("words a wrong-typed %s like milestone", (line, message) => {
+    const bad = TEXT.replace("source:", `${line}\nsource:`);
+    expect(() => parseTaskFile(bad, "auth.token-refresh")).toThrow(message);
+  });
+
+  it("words every schema field the issue map does not special-case", () => {
+    const special = new Set(["kind", "title"]);
+    const fields = Object.keys(taskFrontmatterSchema.shape).filter(
+      (key) => !special.has(key),
+    );
+    expect(Object.keys(frontmatterTypeWording).sort()).toEqual(fields.sort());
   });
 }
