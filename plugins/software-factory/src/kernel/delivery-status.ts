@@ -1,5 +1,9 @@
 import { parseIntentSlugs, resolveGoalIntent } from "./intent-slugs.js";
-import { planBullets, planMilestones } from "./plan-file.js";
+import {
+  milestoneLimitFindings,
+  planBullets,
+  planMilestones,
+} from "./plan-file.js";
 import { parseArchitectRegister, type RegisterContext } from "./register.js";
 import type { DeliveryRow } from "./delivery-status-types.js";
 import type { ArtifactStore, Outcome } from "./types.js";
@@ -253,6 +257,7 @@ export async function architectDeliveryFindings(
 ): Promise<string[]> {
   const planMd = (await store.readFile("plan.md")) ?? "";
   const awaits = awaitsFindings(planMd, outcome);
+  const limits = milestoneLimitFindings(planMd, "plan.md");
   const decision = outcome.decision;
   const planSlugs = plannedSlugs(planMd);
   const md = await store.readFile(DELIVERY_STATUS_REL);
@@ -275,6 +280,7 @@ export async function architectDeliveryFindings(
       ...registerFindings,
       ...deliveryFindings(rows, undefined, planSlugs, decision),
       ...awaits,
+      ...limits,
       ...saga,
     ];
   }
@@ -285,6 +291,7 @@ export async function architectDeliveryFindings(
       ...registerFindings,
       ...rowChecks,
       ...awaits,
+      ...limits,
       ...saga,
     ];
   }
@@ -292,11 +299,12 @@ export async function architectDeliveryFindings(
   const deliverables = slugs.filter((item) => !item.ctxOnly).map((i) => i.slug);
   if (md === null) {
     return deliverables.length === 0
-      ? [...registerFindings, ...awaits, ...saga]
+      ? [...registerFindings, ...awaits, ...limits, ...saga]
       : [
           `${DELIVERY_STATUS_REL} is missing: write it beside plan.md with one row per deliverable intent slug`,
           ...registerFindings,
           ...awaits,
+          ...limits,
           ...saga,
         ];
   }
@@ -310,6 +318,7 @@ export async function architectDeliveryFindings(
       new Set(slugs.filter((item) => item.ctxOnly).map((item) => item.slug)),
     ),
     ...awaits,
+    ...limits,
     ...saga,
   ];
 }
@@ -334,12 +343,14 @@ export async function epicDeliveryFindings(
   const md = await store.readFile(rel);
   const planMd = (await store.readFile(epicPlanRel)) ?? "";
   const awaits = awaitsFindings(planMd, outcome);
+  const limits = milestoneLimitFindings(planMd, epicPlanRel);
   if (md === null) {
     return moved.length === 0
-      ? awaits
+      ? [...awaits, ...limits]
       : [
           `${rel} is missing: write it beside epics/${epic}.md with one row per moved intent slug`,
           ...awaits,
+          ...limits,
         ];
   }
   const planSlugs = plannedSlugs(planMd);
@@ -354,5 +365,6 @@ export async function epicDeliveryFindings(
       epicPlanRel,
     ),
     ...awaits,
+    ...limits,
   ];
 }

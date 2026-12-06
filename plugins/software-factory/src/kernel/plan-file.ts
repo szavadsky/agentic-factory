@@ -159,6 +159,76 @@ export function planMilestones(text: string): Map<string, PlanMilestone> {
   return milestones;
 }
 
+const FENCE_LINE = /^\s*(`{3,}|~{3,})/;
+const LIMIT_LINE = /^\s*(?:[-*+]\s+)?`?limits:`?\s*(.*)$/iu;
+const LIMIT_WITH_REASON = /^\S.*?\s+—\s*\S/u;
+
+function toggleFence(
+  line: string,
+  fence: string | null,
+): { fence: string | null; isFence: boolean } {
+  const match = FENCE_LINE.exec(line);
+  if (!match) return { fence, isFence: false };
+  const marker = match[1]?.[0] ?? null;
+  if (fence === null) return { fence: marker, isFence: true };
+  return { fence: marker === fence ? null : fence, isFence: true };
+}
+
+interface MilestoneLimitState {
+  fence: string | null;
+  milestone?: string;
+  inTaskBullet: boolean;
+}
+
+function stepMilestoneLimitLine(
+  line: string,
+  index: number,
+  planName: string,
+  state: MilestoneLimitState,
+): string | undefined {
+  const toggled = toggleFence(line, state.fence);
+  state.fence = toggled.fence;
+  if (toggled.isFence || state.fence !== null) return undefined;
+  if (HEADING_LINE.test(line)) {
+    state.inTaskBullet = false;
+    if (/^#{1,2}\s/.test(line)) {
+      state.milestone = MILESTONE_HEADING.exec(line)?.[1];
+    }
+    return undefined;
+  }
+  if (state.milestone === undefined) return undefined;
+  if (state.inTaskBullet && (line.trim() === "" || /^\s+\S/u.test(line))) {
+    return undefined;
+  }
+  state.inTaskBullet = false;
+  const limit = LIMIT_LINE.exec(line);
+  if (limit) {
+    return LIMIT_WITH_REASON.test((limit[1] ?? "").trim())
+      ? undefined
+      : `${planName}:${index + 1}: milestone "${state.milestone}" \`limits:\` entry has no \`— <reason>\``;
+  }
+  state.inTaskBullet = TASK_BULLET.test(line);
+  return undefined;
+}
+
+/**
+ * Findings for milestone `limits:` entries that lack a `— <reason>`. Only
+ * milestone body lines outside code fences and task bullets are checked;
+ * judging whether a present reason is strong enough stays the plan reviewer's.
+ */
+export function milestoneLimitFindings(
+  text: string,
+  planName = "plan.md",
+): string[] {
+  const findings: string[] = [];
+  const state: MilestoneLimitState = { fence: null, inTaskBullet: false };
+  for (const [index, line] of text.split(/\r?\n/).entries()) {
+    const finding = stepMilestoneLimitLine(line, index, planName, state);
+    if (finding !== undefined) findings.push(finding);
+  }
+  return findings;
+}
+
 /**
  * The plan's explicit leave decisions: a line `cancelled: <slug> — reason`.
  * Absence of a bullet says nothing, so no cancellation is ever inferred from

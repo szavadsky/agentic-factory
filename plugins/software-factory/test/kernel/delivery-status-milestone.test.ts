@@ -85,4 +85,51 @@ describe("delivery status against milestone sections", () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("flags a reasonless milestone limit and accepts the same limit with a reason", async () => {
+    const withLimit = (limitLine: string) =>
+      ["## m2-shape — Shape", "", "- done: shaped", limitLine].join("\n");
+    const bad = setup({
+      "intent.md": INTENT,
+      "plan.md": withLimit("- limits: keep old API"),
+      "delivery-status.md": "- Alpha — planned: `m2-shape`",
+    });
+    const weak = setup({
+      "intent.md": INTENT,
+      "plan.md": withLimit("- limits: keep old API — preference"),
+      "delivery-status.md": "- Alpha — planned: `m2-shape`",
+    });
+    const epicBad = setup({
+      "plan.md": [
+        "## Architect register",
+        "",
+        "- epic `alpha` | architect `subarchitect` | plan `epics/alpha.md` | scope `src/alpha/**` | opened i1 | active",
+      ].join("\n"),
+      "delivery-status.md": "- Alpha — in alpha: planned",
+      "epics/alpha.md":
+        "# Epic\n\n## a-shape — Shape\n\n- limits: no new dep\n",
+      "epics/alpha/delivery-status.md": "- Alpha — planned: `a-shape`",
+    });
+    try {
+      const badFindings = await architectDeliveryFindings(
+        bad.store,
+        outcome("continue"),
+      );
+      expect(badFindings).toEqual([
+        'plan.md:4: milestone "m2-shape" `limits:` entry has no `— <reason>`',
+      ]);
+      expect(
+        await architectDeliveryFindings(weak.store, outcome("continue")),
+      ).toEqual([]);
+      expect(
+        await epicDeliveryFindings(epicBad.store, "alpha", outcome("continue")),
+      ).toEqual([
+        'epics/alpha.md:5: milestone "a-shape" `limits:` entry has no `— <reason>`',
+      ]);
+    } finally {
+      fs.rmSync(bad.root, { recursive: true, force: true });
+      fs.rmSync(weak.root, { recursive: true, force: true });
+      fs.rmSync(epicBad.root, { recursive: true, force: true });
+    }
+  });
 });
