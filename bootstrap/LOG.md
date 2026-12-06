@@ -1434,3 +1434,9 @@ Landing: factory/debloat (b618a906) into factory-v3 clean. Gates GREEN: 3767 tes
 Run: pin 652055685cd1, self-parallel.yaml (sonnet-3x). 28m. 1 merge: cycle-break-tail (review-first import pin + drop scenario2 re-derive). 0/0/1 (plan.md:113 collapse unapplied). Legs (8 agent turns): go-deepseek 4, opus 2, go-muse/sonnet 1.
 
 Landing: factory/debloat (b91378bc) into factory-v3 clean. Gates GREEN: 3768 tests 0 fail (634s). Typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: debloat fresh i8.
+
+## 2026-12-06 — debloat fresh DONE (goal-met, iteration 8)
+
+Run: pin fa566b1b71d9, self-parallel.yaml (sonnet-3x). 24m. Done-check only (4 agent turns: opus architect + 3 go-deepseek). Architect verified: 21 merges across i4-i7 (10 + 9 + 1 + 1), 8 surveys finished, base gates green. 0 pending / 0 parks / 0 debt (1 accepted stale-text debt on plan.md:116-119 collapse wording). Goal total: i1 surveys, i2+i3 infra kills, i4-i7 21 merges, 0 parks at close.
+
+Landing: DONE journal only (no code delta since i7). Bootstrap route (feature branch → local main → upstream main). Next: architect (new goal).
