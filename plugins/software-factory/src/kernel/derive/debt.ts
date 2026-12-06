@@ -1,10 +1,17 @@
 /** Open, closed and plan-owned debt extraction. */
 
 import { indexDismissals, isConcernDismissed } from "../concern-dismissal.js";
-import type { ConcernId, RecordedConcern, StepRecord } from "../types.js";
-import type { OpenDebt } from "./types.js";
+import type { ConcernRaise } from "../concern-ownership-types.js";
+import { ownedKeys } from "../concern-ownership.js";
 import { bySeq } from "../record.js";
 import { quotes } from "../text-match.js";
+import type {
+  ConcernId,
+  RecordedConcern,
+  StepRecord,
+  TaskFile,
+} from "../types.js";
+import type { DebtPartition, OpenDebt } from "./types.js";
 
 function normalizeDebtText(text: string): string {
   return text.trim().toLowerCase().replace(/\s+/g, " ");
@@ -127,10 +134,59 @@ function isClosedDebt(
   return false;
 }
 
-export function openDebts(
+/** Every record that raised each debt text, by normalized text. */
+function debtRaises(
+  records: readonly StepRecord[],
+  dismissals: ReturnType<typeof indexDismissals>,
+): Map<string, ConcernRaise[]> {
+  const byText = new Map<string, ConcernRaise[]>();
+  for (const rec of records) {
+    for (const concern of rec.outcome?.concerns ?? []) {
+      if (concern.kind !== "debt") continue;
+      if (isConcernDismissed(dismissals, rec, concern)) continue;
+      const key = normalizeDebtText(concern.text);
+      byText.set(key, [
+        ...(byText.get(key) ?? []),
+        { slug: rec.slug, seq: rec.seq },
+      ]);
+    }
+  }
+  return byText;
+}
+
+/**
+ * The normalized debt texts tasks own, by the owning task's openness. A task
+ * cites a debt by the id ingest assigned it; see `ownedKeys` for when a merged
+ * owner lets go.
+ */
+function taskOwnedDebtTexts(
+  records: readonly StepRecord[],
+  tasks: readonly TaskFile[],
+  byId: ReadonlyMap<ConcernId, string>,
+  dismissals: ReturnType<typeof indexDismissals>,
+): Map<string, string | undefined> {
+  const raises = debtRaises(records, dismissals);
+  const owned = ownedKeys(records, tasks, (id) => {
+    const text = byId.get(id);
+    return text ? (raises.get(text) ?? []) : [];
+  });
+  const byText = new Map<string, string | undefined>();
+  for (const [id, owner] of owned) {
+    const text = byId.get(id);
+    if (!text) continue;
+    if (owner.open || !byText.has(text)) {
+      byText.set(text, owner.open ? owner.slug : undefined);
+    }
+  }
+  return byText;
+}
+
+/** Splits the register into open debt and the debt an open task owns. */
+export function partitionDebts(
   records: readonly StepRecord[],
   plan?: string,
-): OpenDebt[] {
+  tasks: readonly TaskFile[] = [],
+): DebtPartition {
   const dismissals = indexDismissals(records);
   const byText = new Map<string, OpenDebt>();
   for (const rec of [...records].sort(bySeq)) {
@@ -142,11 +198,35 @@ export function openDebts(
   }
   const byId = debtTextsById(records, dismissals);
   const { cited, quoted } = closedDebtTexts(records, byId);
-  const owned = plan ? planOwnedDebtTexts(plan, byId) : new Set<string>();
-  return [...byText.entries()]
-    .filter(([norm]) => !owned.has(norm) && !isClosedDebt(norm, cited, quoted))
-    .map(([, debt]) => debt)
-    .sort((a, b) => a.seq - b.seq);
+  const planOwned = plan ? planOwnedDebtTexts(plan, byId) : new Set<string>();
+  const taskOwned = taskOwnedDebtTexts(records, tasks, byId, dismissals);
+  const open: OpenDebt[] = [];
+  const owned: DebtPartition["owned"] = [];
+  for (const [norm, debt] of byText) {
+    if (planOwned.has(norm) || isClosedDebt(norm, cited, quoted)) continue;
+    if (!taskOwned.has(norm)) open.push(debt);
+    else {
+      const slug = taskOwned.get(norm);
+      if (slug) owned.push({ debt, slug });
+    }
+  }
+  const bySeqOrder = (a: OpenDebt, b: OpenDebt) => a.seq - b.seq;
+  open.sort(bySeqOrder);
+  owned.sort((a, b) => bySeqOrder(a.debt, b.debt));
+  return { open, owned };
+}
+
+/**
+ * Every open debt-kind concern, any calibration, deduplicated by text and
+ * carrying the id of the record that first raised it. A debt a task owns while
+ * it is open is handled below and not listed; `partitionDebts` names it.
+ */
+export function openDebts(
+  records: readonly StepRecord[],
+  plan?: string,
+  tasks: readonly TaskFile[] = [],
+): OpenDebt[] {
+  return partitionDebts(records, plan, tasks).open;
 }
 
 /** The open debts the summary's distance reports: architect/owner calibration. */

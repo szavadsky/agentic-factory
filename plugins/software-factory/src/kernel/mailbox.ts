@@ -1,13 +1,5 @@
 /** The mailbox's public surface; steers, holds and routes are split under `mailbox/`. */
 
-export type { Hold, Steer } from "./mailbox/types.js";
-export {
-  holdFileSchema,
-  isBoundarySteer,
-  markProcessed,
-  postSteer,
-  scanInbox,
-} from "./mailbox/steer.js";
 export {
   answerFromStoredRoute,
   drainHeldNotes,
@@ -20,10 +12,11 @@ export {
 } from "./mailbox/holds.js";
 export {
   collectSteerRoutes,
+  concernProvenance,
   formatPmAnswers,
   formatSteerRoute,
-  formatSteerTurn,
   formatSteers,
+  formatSteerTurn,
   isArchitectRoute,
   planCheckProvenance,
   selfHeldSlugs,
@@ -32,3 +25,11 @@ export {
   steerProvenance,
   steerResponses,
 } from "./mailbox/routes.js";
+export {
+  holdFileSchema,
+  isBoundarySteer,
+  markProcessed,
+  postSteer,
+  scanInbox,
+} from "./mailbox/steer.js";
+export type { Hold, Steer } from "./mailbox/types.js";

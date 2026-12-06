@@ -43,6 +43,23 @@ function emptySnapshot(): StatusDocument {
     concerns: [],
     openConcerns: [],
     steers: [],
+    origins: {
+      "architect-bullet": 0,
+      "pm-follow-up": 0,
+      "checker-new": 0,
+      "checker-rework": 0,
+      stall: 0,
+      steer: 0,
+      "pm-derive": 0,
+    },
+    summons: {
+      initial: 0,
+      concerns: 0,
+      "iteration-done": 0,
+      steer: 0,
+      relaunch: 0,
+      unknown: 0,
+    },
     cost: {
       harnessCostUsd: null,
       listCostUsd: null,

@@ -1,6 +1,8 @@
 import { formatCause, makeCause } from "../cause.js";
 import { DEFAULT_PARK_AMENDS } from "../config.js";
 import type { ForwardedConcern } from "../context-pack/types.js";
+import { debtRegisterLine } from "../context-pack.js";
+import type { OpenDebt } from "../derive.js";
 import type { TurnTarget } from "../flow-context.js";
 import {
   formatSteerTurn,
@@ -24,6 +26,7 @@ import type {
   TaskStatus,
 } from "../types.js";
 import { integrationHead, taskBranchName } from "../worktree.js";
+import { concernTexts, FOLD_VALIDITY_ASK } from "./concern-fold.js";
 import { isFrozenStatus } from "./reconcile.js";
 import { registeredEpicNames, scopeEpic } from "./scope.js";
 import type { PlanSnapshot, PmMandate, PmScope, PmTurnMode } from "./types.js";
@@ -85,6 +88,7 @@ export function pmTurnVars(
     stalls: input.stalls,
     plan_checks: input.planChecks,
     concerns: input.concerns,
+    fold_validity_ask: FOLD_VALIDITY_ASK,
   };
 }
 
@@ -188,21 +192,39 @@ export async function stallBrief(
 
 /**
  * The open concerns a wave-end turn marks, one per identity: the id names the
- * hold file, and the rest is what the PM judges. `none` when no concern waits
- * for a mark.
+ * hold file, and the rest is what the PM judges. Then the debt register the
+ * PM may own or close, and the debts an open task already owns by citation
+ * (no mark needed). `none` when no concern waits for a mark and no debt is
+ * open or owned.
  */
 export function openConcernBrief(
   concerns: readonly ForwardedConcern[],
+  debts: readonly OpenDebt[] = [],
+  owned: readonly { debt: OpenDebt; slug: string }[] = [],
 ): string {
-  if (concerns.length === 0) return "none";
-  return concerns
-    .map(
-      (concern) =>
-        `- ${concern.id} [${concern.kind}/${concern.calibration}]: ${concern.text}${
-          concern.evidence ? ` (${concern.evidence})` : ""
-        }\n  raised by ${concern.source}`,
-    )
-    .join("\n");
+  if (concerns.length === 0 && debts.length === 0 && owned.length === 0)
+    return "none";
+  const lines = concerns.map(
+    (concern) =>
+      `- ${concern.id} [${concern.kind}/${concern.calibration}]: ${concern.text}${
+        concern.evidence ? ` (${concern.evidence})` : ""
+      }\n  raised by ${concern.source}`,
+  );
+  if (debts.length > 0) {
+    lines.push(
+      "debt register (cite an id in a task's `concerns:` to own it, or close it with `debtClosed`):",
+      ...debts.map(debtRegisterLine),
+    );
+  }
+  if (owned.length > 0) {
+    lines.push(
+      "owned debt (folded into its task; close it with `debtClosed` when done):",
+      ...owned.map(
+        ({ debt, slug }) => `${debtRegisterLine(debt)} — folded into ${slug}`,
+      ),
+    );
+  }
+  return lines.join("\n");
 }
 
 /** Everything a per-slug brief entry needs, read once per PM turn. */
@@ -285,16 +307,22 @@ export function concernsLadderNote(
   return ladderNote(prompts, "concerns", rung, target, failure);
 }
 /**
- * One brief entry per checker follow-up: its kind, slug, dead dep and reason,
- * plus the slug's facts when the task file exists (cause, record paths, kept
- * branch, spent turns, done-when). The integration head lets the PM check a
- * base for conflicts before choosing.
+ * One brief entry per checker follow-up: its kind, slug, dead dep, milestone,
+ * cited concerns and reason, plus the slug's facts when the task file exists
+ * (cause, record paths, kept branch, spent turns, done-when). A cited concern
+ * carries its text with the validity ask, so the continued task's brief can
+ * carry both. The integration head lets the PM check a base for conflicts
+ * before choosing.
  */
 export async function planCheckPmBrief(
   runtime: KernelRuntime,
   opts: { iteration: number; state: State; followUps: PlanCheckFollowUp[] },
 ): Promise<string> {
   const facts = await briefFacts(runtime, opts.iteration);
+  const texts = concernTexts(
+    await runtime.store.listRecords(),
+    new Set(opts.followUps.flatMap((followUp) => followUp.concerns ?? [])),
+  );
   const lines: string[] = [];
   for (const followUp of [...opts.followUps].sort((a, b) =>
     a.slug.localeCompare(b.slug),
@@ -303,9 +331,17 @@ export async function planCheckPmBrief(
     const milestone = followUp.milestone
       ? `, milestone ${followUp.milestone}`
       : "";
+    const cited = (followUp.concerns ?? []).length
+      ? `, concerns ${(followUp.concerns ?? []).join(", ")}`
+      : "";
     lines.push(
-      `- ${followUp.slug} (${followUp.kind}${dep}${milestone}): ${followUp.reason}`,
+      `- ${followUp.slug} (${followUp.kind}${dep}${milestone}${cited}): ${followUp.reason}`,
     );
+    for (const id of followUp.concerns ?? []) {
+      lines.push(
+        `  concern ${id}: ${texts.get(id) ?? "(text not in records)"} — carry this text in the brief with the ask: ${FOLD_VALIDITY_ASK}`,
+      );
+    }
     if (facts.bySlug.has(followUp.slug)) {
       lines.push(...slugFactLines(runtime, facts, opts, followUp.slug));
     }

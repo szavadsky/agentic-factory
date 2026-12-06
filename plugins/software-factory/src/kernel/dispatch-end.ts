@@ -12,7 +12,7 @@ import { spawnEpicConsults } from "./dispatch-epic-consult.js";
 import {
   activeHolds,
   heldBoundaryCause,
-  undecidedParked,
+  stallStageNeeds,
 } from "./dispatch-holds.js";
 import { reloadHolds } from "./dispatch-poll.js";
 import {
@@ -43,7 +43,7 @@ import {
   planChecksSinceConsult,
   runPlanCheckRound,
 } from "./plan-check.js";
-import { runStallPm, unmarkedConcerns } from "./pm.js";
+import { runStallPm } from "./pm.js";
 import { runSteward } from "./steward.js";
 import type { Cause, State } from "./types.js";
 import { headSha } from "./worktree.js";
@@ -117,28 +117,24 @@ async function runStewardStage(
   return steward.skipped ? undefined : "continue";
 }
 
-/** Tasks that could still start or become ready: a concern hold only gates these. */
-function hasBlockableWork(snapshot: State): boolean {
-  return Object.values(snapshot.tasks).some(
-    (task) => task.status === "pending" || task.status === "ready",
-  );
-}
-
 /**
  * Wave-end stall and concern judgement: undecided parks get one PM decision
- * each, and when no park waits, unmarked open concerns still get judged if
- * pending or ready work remains for them to block.
+ * each, and when no park waits, unmarked open concerns or debts still get
+ * judged if pending or ready work remains for them to block.
  */
 async function runStallStage(state: DispatchState): Promise<Wave | undefined> {
   if (state.opts.signals?.shouldStop()) return undefined;
   const tasks = await state.runtime.store.listTasks();
   const records = await state.runtime.store.listRecords();
   const snapshot = derive(tasks, records, state.runtime.configs.process.flows);
-  const slugs = undecidedParked(records, snapshot, state.iteration);
-  const concerns = await unmarkedConcerns(state.runtime, records, tasks);
-  const judgeConcernsOnly =
-    slugs.length === 0 && concerns.length > 0 && hasBlockableWork(snapshot);
-  if (slugs.length === 0 && !judgeConcernsOnly) return undefined;
+  const { slugs, run } = await stallStageNeeds(
+    state.runtime,
+    snapshot,
+    records,
+    tasks,
+    state.iteration,
+  );
+  if (!run) return undefined;
   const stalled = await runBoundaryTurn(
     state.runtime,
     { iteration: state.iteration, step: "pm" },

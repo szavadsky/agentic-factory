@@ -422,6 +422,9 @@ export function loadPrompts(
       prior_concerns: "",
       // A task with no finished knowledge deps renders no findings; promptVars supplies them.
       dep_findings: "",
+      // A task without a milestone or with a limit-free milestone renders no limits;
+      // buildVars supplies the milestone's limits line per task.
+      milestone_limits: "",
       // No launch mode or no slow gate renders no QA slow-suite overlay.
       slow_gates: "",
       fix_dispositions: "",

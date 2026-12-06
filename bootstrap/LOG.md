@@ -1446,3 +1446,9 @@ Landing: DONE journal only (no code delta since i7). Bootstrap route (feature br
 Run: pin 2ca351d7d733, self-parallel.yaml (sonnet-3x). 2.1h. 6 merges: done-when-restate, milestone-derive, architect-direction-prompts, plan-review-soft-limits, checker-new-followups, exploration-chain. Pending: concern-debt-funnel, origin-metrics, pm-fact-finder, task-contract-prompts. Owner steers filed mid-run (decomposition/focused-tasks, deps+parallel/DAG) — pickup pending i2. Legs (36 agent turns): sonnet 18, go-deepseek 11, opus 3, go-muse/hydrogen 2.
 
 Landing: factory/architect (be353be4) into factory-v3 clean. Gates GREEN: 3795 tests 0 fail (648s). Typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). HOLD: claude sub out ~2h → i2 relaunch no earlier than ~04:30Z on agy-2x config.
+
+## 2026-12-06 — architect i2: exit 3 (iteration-limit), landed 14, 0 pending / 0 parks — GREEN
+
+Run: pin c67704593103, self-parallel.yaml (agy-2x). ~5.5h. 14 merges: checker-example-concerns, milestone-limits-vars, validate-plan-check-taken-slugs, task-expected-milestone, concern-debt-funnel, citation-pm-brief, closed-hold-views, pm-fact-finder, debt-register-pack, origin-metrics, milestone-order, stale-redrive-finding, task-contract-prompts, checker-concern-chain. 0/0/23 debt. Owner combined steer (decomposition/DAG/concerns-chain) consumed. Legs (104 agent turns): go-muse 31, go-deepseek 27, sonnet 24, ember 7, opus 6, free 5, hydrogen 4.
+
+Landing: factory/architect (2ca56f9b) into factory-v3 clean. Gates GREEN: 3852 tests 0 fail (651s). Typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). Next: architect i3.

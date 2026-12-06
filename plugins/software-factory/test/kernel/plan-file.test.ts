@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import {
   existingPlans,
   formatPlanDiff,
@@ -11,9 +10,11 @@ import {
   milestoneLimitFindings,
   planBullets,
   planMilestones,
+  planMilestoneTexts,
   registeredPlans,
   resolvePlan,
 } from "../../src/kernel/plan-file.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 const REGISTER = [
   "# Goal plan",
@@ -239,13 +240,66 @@ describe("planMilestones", () => {
       "## m1-shape — duplicate heading",
     ].join("\n");
     expect([...planMilestones(plan).values()]).toEqual([
-      { slug: "m1-shape", title: "Plan shape", line: 2 },
-      { slug: "m2", title: "Second", line: 5 },
+      { slug: "m1-shape", title: "Plan shape", line: 2, after: [] },
+      { slug: "m2", title: "Second", line: 5, after: [] },
     ]);
   });
 
   it("finds none in a bullet-only plan", () => {
     expect(planMilestones("## M1\n\n- alpha — Do alpha.\n").size).toBe(0);
+  });
+
+  it("extracts milestone body limits while ignoring fences, task bullets, and duplicates", () => {
+    const plan = [
+      "## m1-shape — Plan shape",
+      "- done: it works",
+      "- limits: keep old API — live callers depend on it",
+      "limits: max 2 calls — preference",
+      "```markdown",
+      "## fenced — ignored",
+      "- limits: inside fence — ignored",
+      "```",
+      "- alpha — Implement alpha.",
+      "  - limits: nested in bullet — ignored",
+      "## m2 — No limits",
+      "- done: simple",
+      "## m1-shape — duplicate heading",
+      "- limits: duplicate — ignored",
+    ].join("\n");
+    expect([...planMilestones(plan).values()]).toEqual([
+      {
+        slug: "m1-shape",
+        title: "Plan shape",
+        line: 1,
+        after: [],
+        limits: [
+          "keep old API — live callers depend on it",
+          "max 2 calls — preference",
+        ],
+      },
+      { slug: "m2", title: "No limits", line: 11, after: [] },
+    ]);
+  });
+});
+
+describe("planMilestoneTexts", () => {
+  it("ignores a fenced milestone heading, excludes fenced lines, and keeps post-fence body", () => {
+    const plan = [
+      "## m1 — First",
+      "before fence",
+      "```markdown",
+      "## m2 — phantom",
+      "fenced line",
+      "```",
+      "after fence",
+    ].join("\n");
+    const texts = planMilestoneTexts(plan);
+    expect(texts.has("m2")).toBe(false);
+    const m1 = texts.get("m1")?.text ?? "";
+    expect(m1).toContain("before fence");
+    expect(m1).not.toContain("fenced line");
+    expect(m1).not.toContain("phantom");
+    expect(m1).toContain("after fence");
   });
 });
 
@@ -301,5 +355,25 @@ describe("milestoneLimitFindings", () => {
       "Prose mentions limits: mid-line.",
     ].join("\n");
     expect(milestoneLimitFindings(plan)).toEqual([]);
+  });
+});
+
+describe("planMilestones after", () => {
+  it("parses after: lines per milestone and leaves absent ones empty", () => {
+    const milestones = planMilestones(
+      [
+        "## a-one — One",
+        "- done: x",
+        "## b-two — Two",
+        "- after: a-one, `c-three`",
+        "- slug — a bullet",
+        "  - after: ignored-sub-line",
+        "## c-three — Three",
+        "",
+      ].join("\n"),
+    );
+    expect(milestones.get("a-one")?.after).toEqual([]);
+    expect(milestones.get("b-two")?.after).toEqual(["a-one", "c-three"]);
+    expect(milestones.get("c-three")?.after).toEqual([]);
   });
 });

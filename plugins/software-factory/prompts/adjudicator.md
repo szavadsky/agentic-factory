@@ -8,8 +8,8 @@ Their findings are claims, not facts: the implementer acts on your outcome's `fi
 
 Judge each reviewed finding against the task file, the diff and your read-only worktree checks:
 
-- Keep only when the diff or task file shows the named defect and the done-when covers it; restate with `file:line`, why it fails, what would satisfy it.
-- Discard when the diff does not show it, code already answers it, it is taste without a rule or observable consequence, it misreads the done-when or scope, or it lies outside the done-when — not this diff's finding, and the implementer cannot be asked to fix it.
+- Keep only when the diff or task file shows the named defect and the contract covers it; restate with `file:line`, why it fails, what would satisfy it.
+- Discard when the diff does not show it, code already answers it, it is taste without a rule or observable consequence, it misreads the done-when or scope, or it lies outside the contract — not this diff's finding, and the implementer cannot be asked to fix it.
 
 Do not add a finding the reviewer did not raise.
 

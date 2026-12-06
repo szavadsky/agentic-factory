@@ -13,6 +13,8 @@ import type { PromptVariablesPage } from "./types.js";
 /** The acceptance variables both QA prompts read: the code QA and browser QA. */
 const QA_VARIABLES: Record<string, string> = {
   task_path: "path to the task file whose done-when this turn accepts",
+  milestone_limits:
+    "the task's milestone `limits:` line from the plan; empty when the task has no milestone or the milestone has no limits",
   worktree: "path to the task worktree holding the gated tree",
   worktrees:
     "every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project",
@@ -216,6 +218,8 @@ export const PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
       stalls:
         "this iteration's undecided parks as one entry per slug (cause, record paths, kept branch, spent turns, amends used of the limit, the cause's default action, done-when); `none` except on a stall turn",
       concerns: "open concerns no wave-end turn has marked yet, one per line",
+      fold_validity_ask:
+        "the validity ask a folded task's brief carries verbatim after the concern text, from the kernel",
       plan_checks:
         "checker follow-ups as one entry per slug (kind, reason, cause, record paths, kept branch, spent turns, amends used of the limit, the cause's default action, done-when); `none` except on a plan-check turn",
       holds_dir: "directory for one `<id>.yaml` hold per steer or concern",
@@ -230,6 +234,8 @@ export const PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
       task_types:
         "configured task types, one block per group in config order (the group's when-to-issue line, then its types with their flow, kind, output schema, nogit/promote flags and use-when); renderer default",
       tiers: "run-config alias names; renderer default",
+      milestone_fields:
+        "the line keys a plan milestone section carries, from the kernel; renderer default",
     },
   },
   {
@@ -237,6 +243,8 @@ export const PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
     prompt: "implementer",
     variables: {
       task_path: "path to this task's file: frontmatter plus brief",
+      milestone_limits:
+        "the task's milestone `limits:` line from the plan; empty when the task has no milestone or the milestone has no limits",
       cleanliness_revision:
         "`true` when this turn is a cleanliness revision turn; selects `cleanliness-revision`",
       front_pack:

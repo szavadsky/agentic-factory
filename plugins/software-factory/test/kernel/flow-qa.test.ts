@@ -329,6 +329,93 @@ describe("default development flow", () => {
     ]);
     expect(steps.find((step) => step.id === "qa")?.qa).toBe(true);
   });
+
+  it("renders milestone limits into implementer, QA and reviewer turns when present and omits them otherwise", async () => {
+    const limitLine = "keep old API — live callers depend on it";
+    const promptsByTurn = new Map<string, string>();
+    await runDispatchScenario({
+      tasks: [
+        task("limited", { milestone: "m1-limits", scope: ["limited.txt"] }),
+        task("nolimits", { milestone: "m2-plain", scope: ["nolimits.txt"] }),
+        task("plain", { scope: ["plain.txt"] }),
+      ],
+      prime: async (runtime) => {
+        await runtime.store.plans.write(
+          { kind: "goal" },
+          [
+            "# Plan",
+            "",
+            "## m1-limits — With limits",
+            "- done: works",
+            `- limits: ${limitLine}`,
+            "",
+            "## m2-plain — Without limits",
+            "- done: plain",
+          ].join("\n"),
+        );
+      },
+      script: (harness) => {
+        for (const slug of ["limited", "nolimits", "plain"]) {
+          harness.script(
+            (req, ctx) => {
+              promptsByTurn.set(`${slug}:implement`, req.prompt);
+              fs.writeFileSync(
+                path.join(req.cwd!, `${slug}.txt`),
+                `${slug}\n`,
+                "utf8",
+              );
+              ctx.writeOutcome(
+                outcome({ summary: slug, changeSummary: `add ${slug}.txt` }),
+              );
+              return fakeTurnResult(req);
+            },
+            { when: whenTurn({ slug, step: "implement" }) },
+          );
+          harness.script(
+            (req, ctx) => {
+              promptsByTurn.set(`${slug}:qa`, req.prompt);
+              ctx.writeOutcome(
+                outcome({ summary: "accepted", qa: { verdict: "accept" } }),
+              );
+              return fakeTurnResult(req);
+            },
+            { when: whenTurn({ slug, step: "qa" }) },
+          );
+          harness.script(
+            (req, ctx) => {
+              promptsByTurn.set(`${slug}:review`, req.prompt);
+              ctx.writeOutcome(
+                outcome({
+                  summary: "approved",
+                  verdict: "approve",
+                  changeSummary: `add ${slug}.txt`,
+                }),
+              );
+              return fakeTurnResult(req);
+            },
+            { when: whenTurn({ slug, step: "review" }) },
+          );
+        }
+      },
+      assert: ({ dispatch, state }) => {
+        expect(dispatch.reason).toBe("boundary");
+        for (const slug of ["limited", "nolimits", "plain"]) {
+          expect(state.tasks[slug]!.status).toBe("merged");
+        }
+        for (const step of ["implement", "qa", "review"]) {
+          const limitedPrompt = promptsByTurn.get(`limited:${step}`)!;
+          expect(limitedPrompt).toContain(`- milestone limits: ${limitLine}`);
+          expect(limitedPrompt).not.toContain("plan.md");
+          expect(promptsByTurn.get(`nolimits:${step}`)).not.toContain(
+            "milestone limits:",
+          );
+          expect(promptsByTurn.get(`plain:${step}`)).not.toContain(
+            "milestone limits:",
+          );
+        }
+      },
+    });
+  }, 60_000);
 });
 
 describe("QA contract breaches", () => {

@@ -3,7 +3,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
+import { derive as deriveState } from "../../src/kernel/derive.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { PLAN_RETURN_STEP } from "../../src/kernel/plan-review.js";
 import { parseTaskFile } from "../../src/kernel/tasks.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { simpleTask } from "./e2e-helpers.js";
@@ -142,6 +144,81 @@ describe("a milestone-only plan", () => {
   });
 });
 
+describe("an ordered milestone plan", () => {
+  const ORDER_PLAN = [
+    "# Plan",
+    "",
+    "## m1-core — Core",
+    "",
+    "- done: the core files exist.",
+    "",
+    "## m2-extend — Extend the core",
+    "",
+    "- done: the extension exists.",
+    "- after: m1-core",
+    "",
+    "## m3-docs — Docs",
+    "",
+    "- done: docs exist.",
+    "",
+  ].join("\n");
+
+  const inMilestone = (slug: string, milestone: string, deps: string[] = []) =>
+    taskWith(slug, [`milestone: ${milestone}`]).replace(
+      "deps: []",
+      `deps: [${deps.join(", ")}]`,
+    );
+
+  it("derives tasks depending on specific predecessors, the unordered milestone ready at once", async () => {
+    const run = await derive(ORDER_PLAN, () => ({
+      "core-a": inMilestone("core-a", "m1-core"),
+      "core-b": inMilestone("core-b", "m1-core"),
+      "extend-a": inMilestone("extend-a", "m2-extend", ["core-a"]),
+      "docs-a": inMilestone("docs-a", "m3-docs"),
+    }));
+    try {
+      expect(run.pmCalls()).toBe(1);
+      expect(await rejections(run.runtime)).toEqual([]);
+      expect(readTask(run.runtime, "extend-a").deps).toEqual(["core-a"]);
+      expect(readTask(run.runtime, "docs-a").deps).toEqual([]);
+      expect(readTask(run.runtime, "core-b").deps).toEqual([]);
+      const state = deriveState(
+        ["core-a", "core-b", "extend-a", "docs-a"].map((slug) =>
+          readTask(run.runtime, slug),
+        ),
+        await run.runtime.store.listRecords(),
+        run.runtime.configs.process.flows,
+      );
+      expect(state.tasks["docs-a"]?.status).toBe("ready");
+      expect(state.tasks["core-b"]?.status).toBe("ready");
+      expect(state.tasks["extend-a"]?.status).toBe("pending");
+    } finally {
+      cleanupFlowRepo(run.repo);
+    }
+  });
+
+  it("refuses a task dep against the milestone order, then accepts the fix", async () => {
+    const run = await derive(ORDER_PLAN, (call) => ({
+      "core-a": inMilestone(
+        "core-a",
+        "m1-core",
+        call === 1 ? ["extend-a"] : [],
+      ),
+      "extend-a": inMilestone("extend-a", "m2-extend"),
+    }));
+    try {
+      expect(run.pmCalls()).toBe(2);
+      const failed = await rejections(run.runtime);
+      expect(failed).toHaveLength(1);
+      expect(failed[0]).toContain('depends on \\"extend-a\\"');
+      expect(failed[0]).toContain("orders after");
+      expect(readTask(run.runtime, "core-a").deps).toEqual([]);
+    } finally {
+      cleanupFlowRepo(run.repo);
+    }
+  });
+});
+
 describe("an exploration chain milestone", () => {
   const CHAIN_PLAN = [
     "# Plan",
@@ -224,6 +301,18 @@ describe("a pending task's bullet edited", () => {
         return fakeTurnResult(req);
       },
       { when: whenTurn({ step: "architect" }) },
+    );
+    harness.script(
+      (req, ctx) => {
+        ctx.writeOutcome(
+          outcome({
+            summary: "answered the finding",
+            planReviewMarks: [{ finding: 1, mark: "helpful" }],
+          }),
+        );
+        return fakeTurnResult(req);
+      },
+      { when: whenTurn({ step: PLAN_RETURN_STEP }) },
     );
     second = true;
     const result = await runBoundary(runtime, { relaunch: false });

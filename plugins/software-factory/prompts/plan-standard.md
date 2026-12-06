@@ -7,7 +7,7 @@
 - Decomposition: how work splits across layers and tasks, and the milestones ordering it.
 - Scope: what is in, what is out.
 
-**Milestones** — the plan's unit of direction: a section `## <slug> — <title>` whose body carries the lines {{milestone_fields}} (omit one that has nothing to say), then zero or more work bullets. A milestone with no bullets is derived by the PM into tasks it authors, done-whens included, splitting at its judgement; the delivery status's `planned:` may name a milestone slug. Write direction, not tasks, where the PM can author them; keep a bullet where you want to emphasize or fix one task. A bullet outside any milestone section stays valid. A limit is written `<limit> — <reason>`; state the reason, since the PM may deviate from it when a better solution exists within the goal, reporting it as a concern.
+**Milestones** — the plan's unit of direction: a section `## <slug> — <title>` whose body carries the lines {{milestone_fields}} (omit one that has nothing to say), then zero or more work bullets. `after: <milestone>…` names the milestones this one follows; absent, it may run in parallel. Milestones, their order and lanes are yours; the PM writes task deps. A milestone with no bullets is derived by the PM into tasks it authors, done-whens included, splitting at its judgement; the delivery status's `planned:` may name a milestone slug. Write direction, not tasks, where the PM can author them; keep a bullet where you want to emphasize or fix one task. A bullet outside any milestone section stays valid. A limit is written `<limit> — <reason>`; state the reason, since the PM may deviate from it when a better solution exists within the goal, reporting it as a concern.
 
 **Work bullets** — a bullet per task, under its milestone:
 

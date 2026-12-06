@@ -36,18 +36,18 @@ import {
   type ConcernAudience,
   type ContextPackInput,
   epicContextPackRelPath,
-  forwardedConcerns,
+  funnelSections,
   outsideChanges,
   PACK_SECTIONS,
   recordsForAudience,
   renderContextPack,
 } from "./context-pack.js";
 import { epicDeliveryFindings } from "./delivery-status.js";
-import { openDebts } from "./derive.js";
 import { compactSession, subarchitectTarget } from "./flow-context.js";
 import { packGates } from "./infra.js";
 import { contextCodeMapFields } from "./ingestion.js";
 import { runBoundaryTurn } from "./integration-lock.js";
+import { readHolds } from "./mailbox.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
 import { kernelStepOutcomeSchema } from "./outcome-schemas.js";
 import type { PlanFile } from "./plan-file.js";
@@ -98,14 +98,13 @@ async function epicPackInput(
     ]),
     baseGates: recordedBaseGates([...opts.records]),
     ...(testRuntimes ? { testRuntimes } : {}),
-    forwarded: forwardedConcerns([...opts.records], {
+    ...funnelSections({
+      concernRecords: opts.records,
+      debtRecords: recordsForAudience(opts.records, opts.tasks, audience),
       tasks: opts.tasks,
-      audience,
+      scope: { audience, holds: (await readHolds(runtime.store)).holds },
+      planText: opts.planText,
     }),
-    debts: openDebts(
-      recordsForAudience(opts.records, opts.tasks, audience),
-      opts.planText,
-    ),
     outsideChanges: outsideChanges([...opts.records]),
     openRecords: [...openForEpic],
     ...(opts.runConfigPath ? { runConfigPath: opts.runConfigPath } : {}),

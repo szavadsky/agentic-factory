@@ -1,10 +1,11 @@
 /** Pack paths and the two renderers. */
 
 import { makeCause } from "../cause.js";
-import { reportView } from "../report-view.js";
-import type { ReportView, TaskFile } from "../types.js";
+import { handledOf } from "./funnel.js";
 import type { PromptLibrary } from "../prompts.js";
 import { builtinPrompts } from "../prompts.js";
+import { reportView } from "../report-view.js";
+import type { ReportView, TaskFile } from "../types.js";
 import {
   appendAgedReady,
   appendAssessment,
@@ -17,17 +18,14 @@ import {
   appendPaths,
   appendPlanReview,
   appendSection,
+  appendSpikeProposals,
   appendTaskStatus,
   appendWaste,
   parkedLines,
   pendingLines,
-  appendSpikeProposals,
-  sectionHeading,
   SECTION_HEADINGS,
+  sectionHeading,
 } from "./append.js";
-import { appendEscalation } from "./escalation.js";
-import { appendOutsideChanges } from "./outside-changes.js";
-import { appendTestRuntimes } from "./append-test-runtimes.js";
 import {
   appendIntentChanges,
   appendPmAnswers,
@@ -35,6 +33,9 @@ import {
   appendSteers,
   appendTaskFiles,
 } from "./append-lists.js";
+import { appendTestRuntimes } from "./append-test-runtimes.js";
+import { appendEscalation } from "./escalation.js";
+import { appendOutsideChanges } from "./outside-changes.js";
 import { appendPlanCheck } from "./plan-check.js";
 import { PACK_SECTIONS } from "./sections.js";
 import { sectionSummary } from "./summaries.js";
@@ -349,6 +350,7 @@ export function renderContextData(input: ContextPackInput): string {
     assessment: input.assessment ?? null,
     spikeProposals: input.spikeProposals ?? [],
     forwarded: input.forwarded,
+    handled: handledOf(input),
     debts: input.debts,
     outsideChanges: contextOutsideChanges(input),
     openRecords: input.openRecords ?? [],

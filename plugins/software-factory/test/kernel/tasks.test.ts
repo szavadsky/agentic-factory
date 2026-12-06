@@ -488,4 +488,11 @@ function taskFilesPart12() {
     );
     expect(() => parseTaskFile(bad, "auth.token-refresh")).toThrow(/advisory/);
   });
+
+  it("names milestone among the expected frontmatter keys", () => {
+    const bad = TEXT.replace("source:", "bogus: 1\nmilestone: 42\nsource:");
+    const parse = () => parseTaskFile(bad, "auth.token-refresh");
+    expect(parse).toThrow('frontmatter "milestone" must be a non-empty string');
+    expect(parse).toThrow(/accepted keys are [^;]*milestone/);
+  });
 }

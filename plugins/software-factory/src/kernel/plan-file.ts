@@ -1,13 +1,20 @@
 import fs from "node:fs";
 import path from "node:path";
-import { type EpicRow, parseArchitectRegister } from "./register.js";
+import { HEADING_LINE, TASK_BULLET } from "./plan-file-milestones.js";
 import type {
-  PlanScope,
-  PlanFile,
   PlanBullet,
-  PlanMilestone,
   PlanDocument,
+  PlanFile,
+  PlanScope,
 } from "./plan-file-types.js";
+import { type EpicRow, parseArchitectRegister } from "./register.js";
+
+export {
+  MILESTONE_FIELDS,
+  milestoneLimitFindings,
+  planMilestones,
+  planMilestoneTexts,
+} from "./plan-file-milestones.js";
 export type { PlanDocument, PlanFile, PlanScope } from "./plan-file-types.js";
 
 /** The goal's own plan, relative path and absolute path. */
@@ -85,12 +92,6 @@ export function isPlanPath(rel: string): boolean {
 }
 
 /**
- * A top-level task bullet: `- slug — …`, `- \`slug\` — …` or
- * `- \`slug\` (type) — …`; the em dash is the plan's. Group 1 is the bare slug.
- */
-const TASK_BULLET = /^-\s+`?([^\s`]+)`?(?:\s+\([^()\n]*\))?\s+—/u;
-
-/**
  * The task bullets one plan carries, by slug. Prose mentions and nested
  * bullets (`  - done: …`) name no task, so a rule about "the bullet" reads the
  * same lines the plan-checker's slug scan does.
@@ -123,110 +124,6 @@ export function planBullets(text: string): Map<string, PlanBullet> {
     open = undefined;
   }
   return bullets;
-}
-
-/**
- * The line keys a milestone section's body carries. The architect prompt
- * renders them from here, so the kernel and the prompt name one vocabulary.
- */
-export const MILESTONE_FIELDS = [
-  "done",
-  "direction",
-  "known issues",
-  "options",
-  "limits",
-] as const;
-
-/** A milestone heading: `## <slug> — <title>`; the em dash is the plan's. */
-const MILESTONE_HEADING = /^##\s+`?([a-z0-9][a-z0-9-]*)`?\s+—\s*(\S.*?)\s*$/u;
-
-/**
- * The milestone sections one plan carries, by slug. A milestone is a level-2
- * heading `## <slug> — <title>`; any other heading, and a bullet outside every
- * milestone, names none, so a bullet-only plan has no milestones.
- */
-export function planMilestones(text: string): Map<string, PlanMilestone> {
-  const milestones = new Map<string, PlanMilestone>();
-  for (const [index, line] of text.split(/\r?\n/).entries()) {
-    const match = MILESTONE_HEADING.exec(line);
-    if (!match || milestones.has(match[1]!)) continue;
-    milestones.set(match[1]!, {
-      slug: match[1]!,
-      title: match[2]!,
-      line: index + 1,
-    });
-  }
-  return milestones;
-}
-
-const FENCE_LINE = /^\s*(`{3,}|~{3,})/;
-const LIMIT_LINE = /^\s*(?:[-*+]\s+)?`?limits:`?\s*(.*)$/iu;
-const LIMIT_WITH_REASON = /^\S.*?\s+—\s*\S/u;
-
-function toggleFence(
-  line: string,
-  fence: string | null,
-): { fence: string | null; isFence: boolean } {
-  const match = FENCE_LINE.exec(line);
-  if (!match) return { fence, isFence: false };
-  const marker = match[1]?.[0] ?? null;
-  if (fence === null) return { fence: marker, isFence: true };
-  return { fence: marker === fence ? null : fence, isFence: true };
-}
-
-interface MilestoneLimitState {
-  fence: string | null;
-  milestone?: string;
-  inTaskBullet: boolean;
-}
-
-function stepMilestoneLimitLine(
-  line: string,
-  index: number,
-  planName: string,
-  state: MilestoneLimitState,
-): string | undefined {
-  const toggled = toggleFence(line, state.fence);
-  state.fence = toggled.fence;
-  if (toggled.isFence || state.fence !== null) return undefined;
-  if (HEADING_LINE.test(line)) {
-    state.inTaskBullet = false;
-    if (/^#{1,2}\s/.test(line)) {
-      state.milestone = MILESTONE_HEADING.exec(line)?.[1];
-    }
-    return undefined;
-  }
-  if (state.milestone === undefined) return undefined;
-  if (state.inTaskBullet && (line.trim() === "" || /^\s+\S/u.test(line))) {
-    return undefined;
-  }
-  state.inTaskBullet = false;
-  const limit = LIMIT_LINE.exec(line);
-  if (limit) {
-    return LIMIT_WITH_REASON.test((limit[1] ?? "").trim())
-      ? undefined
-      : `${planName}:${index + 1}: milestone "${state.milestone}" \`limits:\` entry has no \`— <reason>\``;
-  }
-  state.inTaskBullet = TASK_BULLET.test(line);
-  return undefined;
-}
-
-/**
- * Findings for milestone `limits:` entries that lack a `— <reason>`. Only
- * milestone body lines outside code fences and task bullets are checked;
- * judging whether a present reason is strong enough stays the plan reviewer's.
- */
-export function milestoneLimitFindings(
-  text: string,
-  planName = "plan.md",
-): string[] {
-  const findings: string[] = [];
-  const state: MilestoneLimitState = { fence: null, inTaskBullet: false };
-  for (const [index, line] of text.split(/\r?\n/).entries()) {
-    const finding = stepMilestoneLimitLine(line, index, planName, state);
-    if (finding !== undefined) findings.push(finding);
-  }
-  return findings;
 }
 
 /**
@@ -289,7 +186,6 @@ interface ParseState {
   open?: { slug?: string; heading: string; lines: string[] };
 }
 
-const HEADING_LINE = /^#{1,6}\s+(.+)$/;
 const BULLET_START = /^-\s+/u;
 
 function normalizePlanText(text: string): string {

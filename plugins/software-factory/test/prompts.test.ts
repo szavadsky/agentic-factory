@@ -22,6 +22,7 @@ import {
   taskFrontmatterVar,
 } from "../src/kernel/prompt-schema.js";
 import { loadPromptLibrary, loadPrompts } from "../src/kernel/prompts.js";
+import { validatePlanCheck } from "../src/kernel/plan-check.js";
 import { qaOutcomeSchema } from "../src/kernel/qa.js";
 import { parseTaskFile, taskFrontmatterSchema } from "../src/kernel/tasks.js";
 import type { ProcessConfig, RunConfig } from "../src/kernel/types.js";
@@ -236,6 +237,23 @@ function promptsOutcomeExamplesNested() {
   });
 }
 
+function promptsPlanCheckExampleNoConcerns() {
+  it("the plan-checker example names no concern, so it passes a goal with no open concerns", () => {
+    const outcome = outcomeSchema.parse(
+      outcomeExamples("plan-checker", "any").primary,
+    );
+    expect(outcome.planCheck).toBeDefined();
+    const plans = (outcome.planCheck?.followUps ?? []).map(
+      (followUp) => `- ${followUp.slug} — bullet\n`,
+    );
+    expect(
+      validatePlanCheck(plans, outcome, new Set()).filter((finding) =>
+        finding.startsWith("concern"),
+      ),
+    ).toEqual([]);
+  });
+}
+
 function promptsOutcomeExamplesPart2() {
   it("renders both examples for every fixture flow step, and factory validate accepts them", async () => {
     const root = makeTmp("prompts-examples-");
@@ -308,7 +326,7 @@ function promptsSchemaSkeletonsPart3() {
 function promptsSchemaSkeletonsPart4() {
   it("renders the fields a prompt author writes", () => {
     expect(skeletonKeys(taskFrontmatterVar())).toEqual(
-      "slug title type deps relatedIntentSlugs epic tier revision base milestone source design envNotes repairTurns turnMinutes advisory fixes".split(
+      "slug title type deps relatedIntentSlugs epic tier revision base milestone concerns source design envNotes repairTurns turnMinutes advisory fixes".split(
         " ",
       ),
     );
@@ -329,6 +347,7 @@ function promptsSchemaSkeletonsPart6() {
       "revision: 1",
       "base: auth.probe",
       "milestone: auth-refresh",
+      "concerns: [c-0123456789]",
       "source: Milestone auth / refresh",
       "envNotes:",
       "  - bun install needs the network",
@@ -452,6 +471,7 @@ describe("prompts: outcome examples", () => {
   promptsOutcomeExamplesAlternatives();
   promptsOutcomeExamplesNarrowing();
   promptsOutcomeExamplesNested();
+  promptsPlanCheckExampleNoConcerns();
   promptsOutcomeExamplesPart2();
 });
 describe("prompts: schema skeletons", () => {

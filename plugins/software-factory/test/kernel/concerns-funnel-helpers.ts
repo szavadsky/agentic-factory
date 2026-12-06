@@ -12,12 +12,13 @@ import { openConcernIds } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
 import { activeHolds } from "../../src/kernel/dispatch-holds.js";
 import { type Hold, readHolds } from "../../src/kernel/mailbox.js";
+import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import { runStallPm } from "../../src/kernel/pm.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
 import type { KernelRuntime, StepRecord } from "../../src/kernel/types.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
-import { cause, task } from "./helpers.js";
+import { cause, rec, task } from "./helpers.js";
 import {
   makeRuntime,
   setupFlowRepo,
@@ -59,6 +60,38 @@ export async function recordConcern(
       },
     },
   );
+}
+
+/** One record raising concerns, for funnel unit tests. */
+export function raisedRecord(
+  seq: number,
+  slug: string,
+  ...concerns: object[]
+): StepRecord {
+  return rec(seq, {
+    slug,
+    outcome: { status: "done", summary: "x", concerns, forward: [] } as never,
+  });
+}
+
+/** One checker record reopening a concern, for funnel unit tests. */
+export function reopenedRecord(seq: number, id: string): StepRecord {
+  return rec(seq, {
+    slug: undefined,
+    step: PLAN_CHECK_STEP,
+    outcome: {
+      status: "done",
+      summary: "x",
+      concerns: [],
+      forward: [],
+      planCheck: {
+        verdict: "architect",
+        evidence: [],
+        followUps: [],
+        concerns: [{ id, action: "reopen", reason: "the PM mark is wrong" }],
+      },
+    } as never,
+  });
 }
 
 /** A hold as one read renders it; the name is the steer id or concern id. */

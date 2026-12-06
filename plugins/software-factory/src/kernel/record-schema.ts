@@ -24,6 +24,7 @@ import {
   outcomeSchema,
 } from "./types/outcome.js";
 import { causeSchema } from "./types/state.js";
+import { ARCHITECT_REASONS } from "./types/flow.js";
 import type { DrainedEpic } from "./dispatch-types.js";
 
 /** Evaluates to `true` only when `Inferred` covers every key of `Target` (including optional) and admits no unretired extra keys. */
@@ -196,6 +197,7 @@ const rawStepRecordSchema = z
     launchKind: z
       .enum(["glitch", "change-request", "qa-finding", "failure"])
       .optional(),
+    launchReason: z.enum(ARCHITECT_REASONS).optional(),
     cachedPrefix: z.boolean().optional(),
     taskHash: z.string().optional(),
     revision: z.number().int().optional(),

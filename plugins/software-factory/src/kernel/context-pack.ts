@@ -1,20 +1,25 @@
 /** The context pack's public surface; its appenders and renderers are split under `context-pack/`. */
 
 export { readyAging } from "./context-pack/aging.js";
+export { debtRegisterLine } from "./context-pack/append.js";
+export { goalDebtRecords, recordsForAudience } from "./context-pack/debt.js";
 export {
   upscopeEscalation,
   withEscalationSection,
 } from "./context-pack/escalation.js";
-export { goalDebtRecords, recordsForAudience } from "./context-pack/debt.js";
-export { outsideChanges } from "./context-pack/outside-changes.js";
+export { funnelSections } from "./context-pack/funnel.js";
 export {
   codeMapRoots,
-  forwardedConcerns,
-  openConcernIds,
   isTestPath,
-  openConcerns,
   shallowCodeMap,
+} from "./context-pack/code-map.js";
+export {
+  forwardedConcerns,
+  markedConcerns,
+  openConcernIds,
+  openConcerns,
 } from "./context-pack/misc.js";
+export { outsideChanges } from "./context-pack/outside-changes.js";
 export {
   formatOpenConcern,
   formatPlanFinding,

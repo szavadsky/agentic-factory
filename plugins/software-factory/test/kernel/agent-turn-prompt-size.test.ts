@@ -11,6 +11,7 @@ import {
 import { derive } from "../../src/kernel/derive.js";
 import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
 import { makeTmp } from "../helpers/tmp.js";
+import { FOLD_VALIDITY_ASK } from "../../src/kernel/pm/concern-fold.js";
 import { runtimeFor, setupAgentRuntime } from "./agent-runtime-fixtures.js";
 import { task } from "./helpers.js";
 
@@ -42,6 +43,7 @@ const pmVars = {
   holds_dir: "/g/mailbox/holds",
   stalls: "none",
   plan_checks: "none",
+  fold_validity_ask: FOLD_VALIDITY_ASK,
 };
 
 const implementerVars = {
