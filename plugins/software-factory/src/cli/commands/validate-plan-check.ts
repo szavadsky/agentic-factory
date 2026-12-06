@@ -1,8 +1,8 @@
-/** Plan-check deliverable validation: follow-up slugs in the plans, concern ids open, in the goal records layout and outside it. */
+/** Plan-check deliverable validation: follow-up slugs in the plans, concern ids in the brief, in the goal records layout and outside it. */
 
 import fs from "node:fs";
 import path from "node:path";
-import { openConcernIds } from "../../kernel/context-pack.js";
+import { briefConcernIds } from "../../kernel/plan-check-concerns.js";
 import { derive } from "../../kernel/derive.js";
 import { validatePlanCheck } from "../../kernel/plan-check.js";
 import { existingPlans, registeredPlans } from "../../kernel/plan-file.js";
@@ -82,13 +82,16 @@ export async function planCheckFindings(
   const plans = recordPlans(location.goalDir);
   if (plans.length === 0) return [];
   const { records, tasks } = await recordGoalTree(abs, location, process);
-  const open =
-    (outcome.planCheck?.concerns?.length ?? 0) > 0
-      ? openConcernIds(records, tasks)
+  const cites = (outcome.planCheck?.followUps ?? []).some(
+    (followUp) => (followUp.concerns ?? []).length > 0,
+  );
+  const known =
+    (outcome.planCheck?.concerns?.length ?? 0) > 0 || cites
+      ? briefConcernIds(records, tasks)
       : undefined;
   const state = derive(tasks, records, process.flows);
   const taken = new Set(
     Object.keys(state.tasks).concat(tasks.map((task) => task.slug)),
   );
-  return validatePlanCheck(plans, outcome, open, taken);
+  return validatePlanCheck(plans, outcome, known, taken);
 }

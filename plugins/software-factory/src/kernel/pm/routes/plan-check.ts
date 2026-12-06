@@ -43,6 +43,7 @@ import {
   decisionFindings,
   planCheckDecision,
 } from "../validation.js";
+import { concernTexts } from "../concern-fold.js";
 import {
   newFollowUpSlugs,
   newFollowUpWriteFindings,
@@ -72,7 +73,12 @@ async function validatePlanCheckTurn(
     plansBefore,
     taskSnapshot,
   );
-  const used = amendsUsed(await runtime.store.listRecords(), opts.iteration);
+  const records = await runtime.store.listRecords();
+  const used = amendsUsed(records, opts.iteration);
+  const citedTexts = concernTexts(
+    records,
+    new Set(opts.followUps.flatMap((followUp) => followUp.concerns ?? [])),
+  );
   findings.push(
     ...scopeWriteFindings(
       opts.scope ?? { kind: "goal" },
@@ -109,6 +115,7 @@ async function validatePlanCheckTurn(
         followUpOf,
         scan.actionOf,
         used,
+        citedTexts,
       ),
     );
   }
@@ -174,6 +181,7 @@ function planCheckWriteFindings(
   followUpOf: ReadonlyMap<string, PlanCheckFollowUp>,
   actionOf: ReadonlyMap<string, PlanCheckRouteEntry["action"]>,
   used: ReadonlyMap<string, number>,
+  citedTexts: ReadonlyMap<string, string>,
 ): string[] {
   const bySlug = new Map(tasks.map((task) => [task.slug, task]));
   const depFix = depFixFindings(runtime, opts, taskSnapshot, texts, followUpOf);
@@ -198,7 +206,12 @@ function planCheckWriteFindings(
   return [
     ...depFix.findings,
     ...rewrite.findings,
-    ...newFollowUpWriteFindings(opts.followUps, actionOf, createdNew),
+    ...newFollowUpWriteFindings(
+      opts.followUps,
+      actionOf,
+      createdNew,
+      citedTexts,
+    ),
     ...planCheckProvenanceFindings(
       [...created, ...createdNew.keys()],
       bySlug,

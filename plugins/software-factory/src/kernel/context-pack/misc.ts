@@ -1,88 +1,19 @@
-/** Code map, calibration and forwarded concerns. */
+/** Forwarded concerns: calibration, ownership and the funnel split. */
 
 import type { ConcernKind } from "../../core/concern-types.js";
 import { concernFingerprint, recordedConcernId } from "../../core/concerns.js";
-import { hostOs } from "../../core/os/index.js";
 import { indexDismissals, isConcernDismissed } from "../concern-dismissal.js";
-import type { ConcernRaise } from "../concern-ownership-types.js";
+import type { ConcernOwner, ConcernRaise } from "../concern-ownership-types.js";
 import { ownedKeys } from "../concern-ownership.js";
 import { baseContinuations } from "../derive/shared.js";
 import type { StepRecord, TaskFile } from "../types.js";
 import { epicByTask, visibleToAudience } from "./debt.js";
 import type {
-  CodeScope,
   ConcernScope,
   ForwardedConcern,
   HandledConcern,
+  MarkedConcern,
 } from "./types.js";
-
-/**
- * A package with at least this many files is one unhelpful row, so the index
- * shows its subdirectories instead.
- */
-const PACKAGE_SPLIT_MIN_FILES = 20;
-
-interface CodeMapEntry {
-  count: number;
-  directory: boolean;
-}
-
-/**
- * Groups repository-relative paths into a shallow index. A directory keeps
- * its trailing slash and file count; a file is its bare path, so a slash
- * alone tells the two apart. The architect gets shapes and paths, never file
- * bodies; scouting reads them. Every group is kept: the pack preparer decides
- * what the index shows.
- */
-export function shallowCodeMap(paths: string[]): string[] {
-  const os = hostOs();
-  const clean = paths
-    .map((raw) => os.repoPath(raw))
-    .filter((path) => {
-      if (!path) return false;
-      const top = os.repoPathParts(path)[0];
-      return top !== "node_modules" && top !== ".git";
-    });
-
-  const packageCounts = new Map<string, number>();
-  for (const path of clean) {
-    const parts = os.repoPathParts(path);
-    if (parts.length < 3) continue;
-    const pkg = os.joinRepoPath(...parts.slice(0, 2));
-    packageCounts.set(pkg, (packageCounts.get(pkg) ?? 0) + 1);
-  }
-
-  const entries = new Map<string, CodeMapEntry>();
-  const count = (label: string, directory: boolean): void => {
-    const entry = entries.get(label) ?? { count: 0, directory };
-    entry.count += 1;
-    entries.set(label, entry);
-  };
-  for (const path of clean) {
-    const parts = os.repoPathParts(path);
-    if (parts.length === 1) {
-      count("(root)", true);
-      continue;
-    }
-    const pkg = os.joinRepoPath(...parts.slice(0, 2));
-    const split =
-      parts.length > 2 &&
-      (packageCounts.get(pkg) ?? 0) >= PACKAGE_SPLIT_MIN_FILES;
-    const depth = split ? 3 : 2;
-    if (parts.length <= depth) {
-      count(path, false);
-    } else {
-      count(`${os.joinRepoPath(...parts.slice(0, depth))}/`, true);
-    }
-  }
-  return [...entries.entries()]
-    .sort((a, b) => a[0].localeCompare(b[0]))
-    .map(([label, entry]) =>
-      entry.directory
-        ? `${label} — ${entry.count} file${entry.count === 1 ? "" : "s"}`
-        : label,
-    );
-}
 
 function calibrationRank(calibration: string): number {
   return calibration === "owner" ? 2 : calibration === "architect" ? 1 : 0;
@@ -108,8 +39,8 @@ function mergedAt(records: readonly StepRecord[]): Map<string, number> {
   return merged;
 }
 
-/** When each non-dismissed concern was last raised; FYI entries never travel. */
-function raisedAt(
+/** When each non-dismissed concern was last raised; FYI entries never travel. Exported so a PM close stamps the raising record it covers. */
+export function raisedAt(
   records: readonly StepRecord[],
   dismissals: ReturnType<typeof indexDismissals>,
 ): Map<string, number> {
@@ -153,7 +84,7 @@ function followUpMergeSeq(
 }
 
 /**
- * When each concern was last answered: a checker's own check, or the merge of
+ * When each concern was last answered: a checker's own check (`resolve`), or the merge of
  * the follow-up task it named (or its `base:` continuation). An answer names a
  * concern once, so the first record wins; a later answer only moves the
  * position forward.
@@ -166,6 +97,7 @@ function answeredAt(
   const answered = new Map<string, number>();
   for (const rec of records) {
     for (const entry of rec.outcome?.planCheck?.concerns ?? []) {
+      if (entry.action === "reopen") continue;
       const seq =
         entry.action === "resolve"
           ? rec.seq
@@ -199,6 +131,18 @@ function resolvedConcernIds(
       .filter(([id, seq]) => seq > (raised.get(id) ?? -1))
       .map(([id]) => id),
   );
+}
+
+/** When the checker last reopened each concern: a `reopen` entry's own record. A reopen after the last raise defeats a PM fold or close, so the concern travels again. */
+function reopenedAt(records: readonly StepRecord[]): Map<string, number> {
+  const reopened = new Map<string, number>();
+  for (const rec of records) {
+    for (const entry of rec.outcome?.planCheck?.concerns ?? []) {
+      if (entry.action !== "reopen") continue;
+      reopened.set(entry.id, Math.max(reopened.get(entry.id) ?? -1, rec.seq));
+    }
+  }
+  return reopened;
 }
 
 /** The pack audience's filter: a subarchitect's concerns go upward only. */
@@ -262,20 +206,41 @@ function concernRaises(
  * checker answered, or whose follow-up task merged after it was raised, does
  * not travel either. A concern an open task owns, or the PM closed as stale
  * with a `closed` hold, is handled below: it leaves the open set and appears
- * in `handled`. Without an audience, every record counts: the depth-1 pack's
+ * in `handled`. A close covers only raises up to its `closedSeq` watermark, so
+ * an identical later raise reopens; a close without one predates the keying
+ * and covers every raise. A checker `reopen` after the last raise defeats a
+ * fold or close. Without an audience, every record counts: the depth-1 pack's
  * single architect.
  */
-export function partitionConcerns(
+/** One PM close: its reason and the raising-record watermark it covers. */
+interface CloseEntry {
+  reason: string;
+  seq: number | undefined;
+}
+/** Every input the concern classifiers read. */
+interface GatheredConcerns {
+  byFingerprint: Map<string, ForwardedConcern>;
+  maxRaise: Map<string, number>;
+  owned: Map<string, ConcernOwner>;
+  closed: Map<string, CloseEntry>;
+  reopened: Map<string, number>;
+}
+function gatheredConcerns(
   records: readonly StepRecord[],
-  scope: ConcernScope = {},
-): { open: ForwardedConcern[]; handled: HandledConcern[] } {
+  scope: ConcernScope,
+): GatheredConcerns {
   const visible = audienceFilter(scope);
   const dismissals = indexDismissals(records);
   const resolved = resolvedConcernIds(records, dismissals, scope.tasks);
   const byFingerprint = new Map<string, ForwardedConcern>();
+  const maxRaise = new Map<string, number>();
   for (const rec of records) {
     if (!rec.outcome || !visible(rec)) continue;
     for (const concern of recordConcerns(rec, dismissals)) {
+      maxRaise.set(
+        concern.id,
+        Math.max(maxRaise.get(concern.id) ?? -1, rec.seq),
+      );
       if (!resolved.has(concern.id)) addForwarded(byFingerprint, concern);
     }
   }
@@ -286,14 +251,52 @@ export function partitionConcerns(
   );
   const closed = new Map(
     (scope.holds ?? []).flatMap((hold) =>
-      hold.closed ? [[hold.steer, hold.closed] as const] : [],
+      hold.closed
+        ? [[hold.steer, { reason: hold.closed, seq: hold.closedSeq }] as const]
+        : [],
     ),
+  );
+  return {
+    byFingerprint,
+    maxRaise,
+    owned,
+    closed,
+    reopened: reopenedAt(records),
+  };
+}
+
+/**
+ * Whether a PM close still stands: it covers raises up to its watermark, and
+ * no checker reopen names it after that. A close without a watermark predates
+ * the keying and covers every raise, but any reopen defeats it.
+ */
+function closeApplies(
+  entry: CloseEntry,
+  raiseSeq: number,
+  reopenSeq: number | undefined,
+): boolean {
+  if (raiseSeq > (entry.seq ?? Number.POSITIVE_INFINITY)) return false;
+  return !(reopenSeq !== undefined && reopenSeq > (entry.seq ?? -1));
+}
+
+export function partitionConcerns(
+  records: readonly StepRecord[],
+  scope: ConcernScope = {},
+): { open: ForwardedConcern[]; handled: HandledConcern[] } {
+  const { byFingerprint, maxRaise, owned, closed, reopened } = gatheredConcerns(
+    records,
+    scope,
   );
   const open: ForwardedConcern[] = [];
   const handled: HandledConcern[] = [];
   for (const concern of byFingerprint.values()) {
+    const reopenSeq = reopened.get(concern.id);
+    const raiseSeq = maxRaise.get(concern.id) ?? -1;
+    if (reopenSeq !== undefined && reopenSeq > raiseSeq) {
+      open.push(concern);
+      continue;
+    }
     const owner = owned.get(concern.id);
-    const closedReason = closed.get(concern.id);
     if (owner) {
       if (owner.open) {
         handled.push({
@@ -302,15 +305,59 @@ export function partitionConcerns(
           how: `folded into ${owner.slug}`,
         });
       }
-    } else if (closedReason) {
+      continue;
+    }
+    const entry = closed.get(concern.id);
+    if (entry && closeApplies(entry, raiseSeq, reopenSeq)) {
       handled.push({
         id: concern.id,
         text: concern.text,
-        how: `closed as stale: ${closedReason}`,
+        how: `closed as stale: ${entry.reason}`,
       });
     } else open.push(concern);
   }
   return { open, handled };
+}
+
+/**
+ * Every concern the checker judges: open and PM-handled alike, each carrying
+ * the PM's mark. Checker-answered concerns are done and excluded, as are the
+ * free-text `forward` lines, debt (the register owns it), FYI entries and
+ * dismissed concerns.
+ */
+export function markedConcerns(
+  records: readonly StepRecord[],
+  scope: ConcernScope = {},
+): MarkedConcern[] {
+  const { byFingerprint, maxRaise, owned, closed, reopened } = gatheredConcerns(
+    records,
+    scope,
+  );
+  const marked: MarkedConcern[] = [];
+  for (const concern of byFingerprint.values()) {
+    if (concern.kind === "forward") continue;
+    const reopenSeq = reopened.get(concern.id);
+    const raiseSeq = maxRaise.get(concern.id) ?? -1;
+    if (reopenSeq !== undefined && reopenSeq > raiseSeq) {
+      marked.push({ concern, mark: undefined });
+      continue;
+    }
+    const owner = owned.get(concern.id);
+    if (owner?.open) {
+      marked.push({ concern, mark: `folded into ${owner.slug}` });
+      continue;
+    }
+    if (owner) continue;
+    const entry = closed.get(concern.id);
+    marked.push({
+      concern,
+      mark:
+        entry && closeApplies(entry, raiseSeq, reopenSeq)
+          ? `closed as stale: ${entry.reason}`
+          : undefined,
+    });
+  }
+  return marked;
 }
 
 /** The concerns that reach the architect; see `partitionConcerns`. */
@@ -383,35 +430,4 @@ export function openConcernIds(
   tasks?: readonly TaskFile[],
 ): Set<string> {
   return new Set(openConcerns(records, tasks).map((concern) => concern.id));
-}
-
-const TEST_PATH = /(^|\/)(tests?|__tests__)\/|\.(test|spec)\.[^/]+$/;
-
-/** True for a path that is a test file by directory or name. */
-export function isTestPath(path: string): boolean {
-  return TEST_PATH.test(path);
-}
-
-/**
- * The top-level directories the code map names; a root-level file or the
- * `(root)` group is not a root, so loose root files stay out of the scope.
- */
-export function codeMapRoots(codeMap: readonly string[]): string[] {
-  const roots = new Set<string>();
-  for (const entry of codeMap) {
-    const slash = entry.indexOf("/");
-    if (slash > 0) roots.add(entry.slice(0, slash));
-  }
-  return [...roots].sort();
-}
-
-/** The scope line: files and lines per kind under the roots, then open and total plan tasks. */
-export function formatScope(
-  scope: CodeScope,
-  openTasks: number,
-  totalTasks: number,
-): string {
-  const kind = (label: string, files: number, lines: number): string =>
-    `${files} ${label} file${files === 1 ? "" : "s"} (${lines} lines)`;
-  return `Scope: ${kind("source", scope.sourceFiles, scope.sourceLines)}, ${kind("test", scope.testFiles, scope.testLines)} under ${scope.roots.map((root) => `${root}/`).join(", ")}; ${openTasks} open of ${totalTasks} plan tasks`;
 }

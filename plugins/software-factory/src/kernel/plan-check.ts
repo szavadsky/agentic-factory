@@ -2,13 +2,17 @@ import { logger } from "../core/logger.js";
 import { runAgentTurn } from "./agent.js";
 import { formatCause, makeCause } from "./cause.js";
 import type { PlanCheckPack } from "./context-pack.js";
-import { openConcerns } from "./context-pack.js";
 import { openEpicTask } from "./derive.js";
 import { boundaryTarget } from "./flow-context.js";
-import { readHolds } from "./mailbox.js";
+import { readHolds, type Hold } from "./mailbox.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
 import { kernelStepOutcomeSchema } from "./outcome-schemas.js";
-import { openConcernLines } from "./plan-check-concerns.js";
+import {
+  briefConcernIds,
+  citedConcernFindings,
+  concernFindings,
+  openConcernLines,
+} from "./plan-check-concerns.js";
 import { newFollowUpFindings } from "./plan-check-new-findings.js";
 import type { PlanCheckRound, PlanCheckTurn } from "./plan-check-types.js";
 import { formatPlanList, planBullets } from "./plan-file.js";
@@ -26,7 +30,6 @@ import {
   normalizeSlug,
   type Outcome,
   type PlanCheck,
-  type PlanCheckConcern,
   type State,
   type StepRecord,
   type TaskFile,
@@ -51,64 +54,20 @@ export function planSlugs(plan: string): Set<string> {
 }
 
 /**
- * One checker report's findings about its concern entries: each names an open
- * concern once, a `task` names a follow-up the same report carries, and a
- * `resolve` names no slug. Without a record tree the open-id check is skipped.
- */
-function concernFindings(
-  entries: readonly PlanCheckConcern[],
-  followUps: ReadonlySet<string>,
-  openConcernIds?: ReadonlySet<string>,
-): string[] {
-  const findings: string[] = [];
-  const seen = new Set<string>();
-  for (const entry of entries) {
-    if (seen.has(entry.id)) {
-      findings.push(
-        `concern ${entry.id} is named twice; one entry per concern`,
-      );
-    }
-    seen.add(entry.id);
-    if (openConcernIds && !openConcernIds.has(entry.id)) {
-      findings.push(
-        `concern id "${entry.id}" is not an open concern; name an id from the brief's concern list`,
-      );
-    }
-    if (entry.action === "resolve") {
-      if (entry.slug) {
-        findings.push(
-          `concern ${entry.id} action resolve takes no slug; drop "${normalizeSlug(entry.slug)}"`,
-        );
-      }
-      continue;
-    }
-    if (!entry.slug) {
-      findings.push(
-        `concern ${entry.id} action task needs the slug of a follow-up it relies on`,
-      );
-    } else if (!followUps.has(normalizeSlug(entry.slug))) {
-      findings.push(
-        `concern ${entry.id} names slug "${normalizeSlug(entry.slug)}" that no follow-up carries`,
-      );
-    }
-  }
-  return findings;
-}
-
-/**
  * Findings for a plan-check report whose follow-ups reach outside every active
  * plan: each follow-up's own slug must be a `- <slug> —` bullet in one of them.
  * A `missing-dep` follow-up's dead dependency may be absent from the plans; it
  * is the dep, not the slug acted on. Only a `done` outcome carries a report to
- * check. A concern entry must name an open concern, and a `task` entry must
- * name one of the report's own follow-up slugs. When the caller has no record
- * tree to resolve ids against, the open-id check is skipped like the debt
- * check is; the follow-up and duplicate checks always run. `new` needs no bullet.
+ * check. A concern entry must name a brief concern, and a `task` entry must
+ * name one of the report's own follow-up slugs; a `new` follow-up's cited
+ * concerns must name brief concerns too. When the caller has no record tree to
+ * resolve ids against, the brief-id checks are skipped like the debt check is;
+ * the follow-up and duplicate checks always run. `new` needs no bullet.
  */
 export function validatePlanCheck(
   plans: readonly string[],
   outcome: Outcome,
-  openConcernIds?: ReadonlySet<string>,
+  knownConcernIds?: ReadonlySet<string>,
   taken: ReadonlySet<string> = new Set(),
 ): string[] {
   if (outcome.status !== "done" || !outcome.planCheck) return [];
@@ -131,7 +90,8 @@ export function validatePlanCheck(
         `follow-up slug "${slug}" has no "- ${slug} —" bullet in the plan; merged and retired slugs are history`,
     ),
     ...newFollowUpFindings(check.followUps, plans, taken),
-    ...concernFindings(check.concerns ?? [], followUps, openConcernIds),
+    ...concernFindings(check.concerns ?? [], followUps, knownConcernIds),
+    ...citedConcernFindings(check.followUps, knownConcernIds),
   ];
 }
 
@@ -247,20 +207,15 @@ export function planCheckBrief(
   return lines.join("\n");
 }
 
-/** Holds keyed by concern id, empty on read error so a corrupt hold never blocks the check. */
-async function heldByConcern(
-  store: ArtifactStore,
-): Promise<ReadonlyMap<string, readonly string[]>> {
+/** The PM's holds for the checker's brief, empty on read error so a corrupt hold never blocks the check. */
+async function checkHolds(store: ArtifactStore): Promise<readonly Hold[]> {
   try {
-    const { holds } = await readHolds(store);
-    return new Map(
-      holds.filter((h) => h.slugs.length > 0).map((h) => [h.steer, h.slugs]),
-    );
+    return (await readHolds(store)).holds;
   } catch (err) {
     logger.warn(
       `[factory] holds unreadable for plan-checker brief: ${(err as Error).message}`,
     );
-    return new Map();
+    return [];
   }
 }
 
@@ -272,7 +227,7 @@ function planCheckVars(
   tasks: Awaited<ReturnType<KernelRuntime["store"]["listTasks"]>>,
   gateRecord: string | undefined,
   records: readonly StepRecord[],
-  heldBy: ReadonlyMap<string, readonly string[]>,
+  holds: readonly Hold[],
 ): Record<string, string> {
   return {
     iteration: String(opts.iteration),
@@ -281,7 +236,7 @@ function planCheckVars(
     checkout: runtime.paths.goalCheckout,
     tasks_dir: runtime.store.tasks.dir,
     existing_tasks: planCheckBrief(opts.state, tasks, opts.epic),
-    open_concerns: openConcernLines(records, tasks, heldBy),
+    open_concerns: openConcernLines(records, tasks, holds),
     gate_record_path: gateRecord ?? "none recorded",
   };
 }
@@ -373,7 +328,7 @@ export async function runPlanCheck(
   const snapshot = await snapshotTurn(runtime, allPlans);
   const tasks = await runtime.store.listTasks();
   const records = await runtime.store.listRecords();
-  const heldBy = await heldByConcern(runtime.store);
+  const holds = await checkHolds(runtime.store);
   const gateRecord = lastGateRecord(records, runtime.store);
   const result = await runAgentTurn(runtime, {
     target: boundaryTarget(runtime, "plancheck"),
@@ -391,7 +346,7 @@ export async function runPlanCheck(
       tasks,
       gateRecord,
       records,
-      heldBy,
+      holds,
     ),
     expectation: KERNEL_TURN_STEPS[PLAN_CHECK_STEP],
     outcomeSchema: kernelStepOutcomeSchema(PLAN_CHECK_STEP),
@@ -399,7 +354,7 @@ export async function runPlanCheck(
       validatePlanCheck(
         texts,
         outcome,
-        new Set(openConcerns(records, tasks).map((concern) => concern.id)),
+        briefConcernIds(records, tasks),
         new Set(Object.keys(opts.state.tasks).concat(tasks.map((t) => t.slug))),
       ),
   });

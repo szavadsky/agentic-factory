@@ -1,7 +1,7 @@
 import { planMilestones } from "./plan-file.js";
 import { normalizeSlug, type PlanCheckFollowUp } from "./types.js";
 
-/** Findings for `new` follow-ups: a known milestone, a goal-unique slug, no other `milestone`. */
+/** Findings for `new` follow-ups: a known milestone, a goal-unique slug, no other `milestone` or `concerns`. */
 export function newFollowUpFindings(
   followUps: readonly PlanCheckFollowUp[],
   plans: readonly string[],
@@ -17,6 +17,11 @@ export function newFollowUpFindings(
       if (followUp.milestone !== undefined) {
         findings.push(
           `follow-up "${slug}" (${followUp.kind}) carries a milestone; only a new follow-up names one`,
+        );
+      }
+      if (followUp.concerns !== undefined) {
+        findings.push(
+          `follow-up "${slug}" (${followUp.kind}) cites concerns; only a new follow-up cites concern keys`,
         );
       }
       continue;

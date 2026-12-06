@@ -26,6 +26,7 @@ import type {
   TaskStatus,
 } from "../types.js";
 import { integrationHead, taskBranchName } from "../worktree.js";
+import { concernTexts, FOLD_VALIDITY_ASK } from "./concern-fold.js";
 import { isFrozenStatus } from "./reconcile.js";
 import { registeredEpicNames, scopeEpic } from "./scope.js";
 import type { PlanSnapshot, PmMandate, PmScope, PmTurnMode } from "./types.js";
@@ -87,6 +88,7 @@ export function pmTurnVars(
     stalls: input.stalls,
     plan_checks: input.planChecks,
     concerns: input.concerns,
+    fold_validity_ask: FOLD_VALIDITY_ASK,
   };
 }
 
@@ -305,16 +307,22 @@ export function concernsLadderNote(
   return ladderNote(prompts, "concerns", rung, target, failure);
 }
 /**
- * One brief entry per checker follow-up: its kind, slug, dead dep and reason,
- * plus the slug's facts when the task file exists (cause, record paths, kept
- * branch, spent turns, done-when). The integration head lets the PM check a
- * base for conflicts before choosing.
+ * One brief entry per checker follow-up: its kind, slug, dead dep, milestone,
+ * cited concerns and reason, plus the slug's facts when the task file exists
+ * (cause, record paths, kept branch, spent turns, done-when). A cited concern
+ * carries its text with the validity ask, so the continued task's brief can
+ * carry both. The integration head lets the PM check a base for conflicts
+ * before choosing.
  */
 export async function planCheckPmBrief(
   runtime: KernelRuntime,
   opts: { iteration: number; state: State; followUps: PlanCheckFollowUp[] },
 ): Promise<string> {
   const facts = await briefFacts(runtime, opts.iteration);
+  const texts = concernTexts(
+    await runtime.store.listRecords(),
+    new Set(opts.followUps.flatMap((followUp) => followUp.concerns ?? [])),
+  );
   const lines: string[] = [];
   for (const followUp of [...opts.followUps].sort((a, b) =>
     a.slug.localeCompare(b.slug),
@@ -323,9 +331,17 @@ export async function planCheckPmBrief(
     const milestone = followUp.milestone
       ? `, milestone ${followUp.milestone}`
       : "";
+    const cited = (followUp.concerns ?? []).length
+      ? `, concerns ${(followUp.concerns ?? []).join(", ")}`
+      : "";
     lines.push(
-      `- ${followUp.slug} (${followUp.kind}${dep}${milestone}): ${followUp.reason}`,
+      `- ${followUp.slug} (${followUp.kind}${dep}${milestone}${cited}): ${followUp.reason}`,
     );
+    for (const id of followUp.concerns ?? []) {
+      lines.push(
+        `  concern ${id}: ${texts.get(id) ?? "(text not in records)"} — carry this text in the brief with the ask: ${FOLD_VALIDITY_ASK}`,
+      );
+    }
     if (facts.bySlug.has(followUp.slug)) {
       lines.push(...slugFactLines(runtime, facts, opts, followUp.slug));
     }

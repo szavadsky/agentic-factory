@@ -10,11 +10,14 @@ export {
 export { funnelSections } from "./context-pack/funnel.js";
 export {
   codeMapRoots,
-  forwardedConcerns,
   isTestPath,
+  shallowCodeMap,
+} from "./context-pack/code-map.js";
+export {
+  forwardedConcerns,
+  markedConcerns,
   openConcernIds,
   openConcerns,
-  shallowCodeMap,
 } from "./context-pack/misc.js";
 export { outsideChanges } from "./context-pack/outside-changes.js";
 export {

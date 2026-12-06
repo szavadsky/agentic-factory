@@ -1,9 +1,8 @@
 import type { AgentTurnResult } from "../../agent.js";
 import { makeCause } from "../../cause.js";
 import { DEFAULT_PARK_AMENDS } from "../../config.js";
-import { openConcerns } from "../../context-pack/misc.js";
 import type { ForwardedConcern } from "../../context-pack/types.js";
-import { knownDebtIds, type OpenDebt, partitionDebts } from "../../derive.js";
+import { knownDebtIds, type OpenDebt } from "../../derive.js";
 import { boundaryTarget } from "../../flow-context.js";
 import { readHolds, stallProvenance } from "../../mailbox.js";
 import { scriptMeta } from "../../record.js";
@@ -24,6 +23,9 @@ import {
   markPassedConcerns,
   markPassedDebts,
   ownedDebts,
+  stampClosedConcerns,
+  stillOpen,
+  stillOpenDebts,
 } from "../holds.js";
 import {
   failureReasons,
@@ -76,44 +78,6 @@ export async function unmarkedDebts(
 }
 
 /**
- * The listed concerns no task owns after the turn: a folded or filed concern
- * is handled by its task and stays unmarked, so cancelling that task returns
- * it to the next concerns turn.
- */
-async function stillOpen(
-  runtime: KernelRuntime,
-  concerns: readonly ForwardedConcern[],
-): Promise<ForwardedConcern[]> {
-  const open = new Set(
-    openConcerns(
-      await runtime.store.listRecords(),
-      await runtime.store.listTasks(),
-    ).map((concern) => concern.id),
-  );
-  return concerns.filter((concern) => open.has(concern.id));
-}
-
-/**
- * The listed debts still open after the turn: a folded or closed debt stays
- * unmarked, so cancelling its owning task returns it to the next PM turn.
- */
-async function stillOpenDebts(
-  runtime: KernelRuntime,
-  debts: readonly OpenDebt[],
-): Promise<OpenDebt[]> {
-  const open = new Set(
-    partitionDebts(
-      await runtime.store.listRecords(),
-      undefined,
-      await runtime.store.listTasks(),
-    )
-      .open.map((debt) => debt.id)
-      .filter((id): id is string => id !== undefined),
-  );
-  return debts.filter((debt) => debt.id !== undefined && open.has(debt.id));
-}
-
-/**
  * Which parked slugs a stall turn resumed (amend, replace, split); a leave
  * stays parked with its reason and a cancel spends the slug.
  */
@@ -156,6 +120,7 @@ async function validateStallTurn(
       ...concerns.map((concern) => concern.id),
       ...knownDebtIds(records),
     ]),
+    texts: new Map(concerns.map((concern) => [concern.id, concern.text])),
     taskTypes: runtime.configs.process.taskTypes,
   });
   findings.push(...writes.findings);
@@ -372,6 +337,7 @@ export async function runStallPm(
       setup.baselineKeys,
     );
     if (outcome?.status === "done" && findings.length === 0) {
+      await stampClosedConcerns(runtime, concerns);
       await markPassedConcerns(runtime, await stillOpen(runtime, concerns));
       await markPassedDebts(runtime, await stillOpenDebts(runtime, debts));
       return acceptStallRoutes(runtime, opts, outcome.stallRoutes ?? [], round);

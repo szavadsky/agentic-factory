@@ -1,6 +1,7 @@
 import { concernProvenance } from "../../mailbox.js";
 import { parseTaskFile } from "../../tasks.js";
 import type { State, TaskFile, TaskTypeDefinition } from "../../types.js";
+import { foldBriefFindings } from "../concern-fold.js";
 import type { ConcernWrites } from "./concern-funnel-types.js";
 
 function declaredConcerns(
@@ -23,6 +24,8 @@ interface WriteInput {
   tasks: readonly TaskFile[];
   /** Concern keys this turn judges and the debt ids it may own. */
   keys: ReadonlySet<string>;
+  /** The listed concerns' texts, by key; a folded key's brief must carry its text. */
+  texts?: ReadonlyMap<string, string>;
   taskTypes: Record<string, TaskTypeDefinition> | undefined;
 }
 
@@ -46,7 +49,8 @@ function filedFindings(task: TaskFile, gained: readonly string[]): string[] {
  * Checks the task files a concerns turn wrote against the funnel's rules: a
  * follow-up carries `source: concern: <iteration>`, names its milestone and
  * cites the concern it files; a fold lands only in a task that has not
- * started; every key a task gains names an open concern or a debt id.
+ * started; every key a task gains names an open concern or a debt id; a task
+ * gaining a concern key carries its text with the validity ask in its brief.
  */
 export function concernWrites(input: WriteInput): ConcernWrites {
   const writes: ConcernWrites = {
@@ -77,6 +81,14 @@ export function concernWrites(input: WriteInput): ConcernWrites {
         `task "${task.slug}" cites "${key}", which is neither an open concern nor a debt id; cite a listed key`,
       );
     }
+    writes.findings.push(
+      ...foldBriefFindings(
+        task.slug,
+        task.body,
+        gained,
+        input.texts ?? new Map(),
+      ),
+    );
   }
   return writes;
 }

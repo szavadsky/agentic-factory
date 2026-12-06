@@ -113,8 +113,8 @@ Each entry carries raw cause and detail, record paths, kept branch, spent turns,
 
 `concerns` lists open concerns nobody has marked yet, then the debt register. Mark each concern one way:
 
-- `fold`—local to a pending or ready task: add its id to that task's `concerns:`; put the work in its brief.
-- `follow-up`—a new task for the milestone it serves: `source: "concern: <iteration>"`, `milestone`, `concerns: [<concern-id>]`; `type: fact-finder` when only evidence answers whether a decision above is needed — its outcome raises the residual concern.
+- `fold`—local to a bona fide overlapping pending or ready task: add its id to that task's `concerns:`; its brief carries the concern text with the ask `{{fold_validity_ask}}`.
+- `follow-up`—a new task for the milestone it serves: `source: "concern: <iteration>"`, `milestone`, `concerns: [<concern-id>]`, brief as a fold (concern text with the ask `{{fold_validity_ask}}`); `type: fact-finder` when only evidence answers whether a decision above is needed — its outcome raises the residual concern.
 - `close`—stale: `<concern-id>.yaml` with `slugs: []`, `goal: false`, `closed: <reason>`.
 - `forward`—needs the checker or architect (cross-layer, direction, interface, intent): no file.
 - `block`—makes remaining work wasteful: `<concern-id>.yaml` in the steer hold shape, `goal: false`.
@@ -131,7 +131,7 @@ An owned concern leaves the architect pack while its task is open; cancel the ta
 - `continue`—the follow-up's action under Follow-up files, with `source: "plan-check: <iteration>"`; at the amend limit, `leave` it.
 - `continue` on a `missing-dep` slug—the task waits on a dead dependency: write the missing dep as a new task file carrying its name, or drop the dead dep from the slug's own dependency list.
 - `continue` on an `unmerged` slug—the work is done but sits on a branch: write a task continuing that branch and landing it, per `replace` above.
-- `continue` on a `new` slug—write that task: `milestone`, no `base:`, in the milestone's direction; else `leave`.
+- `continue` on a `new` slug—write that task: `milestone`, no `base:`, in the milestone's direction; cite the follow-up's concerns in `concerns:` and carry each text with the ask `{{fold_validity_ask}}` in the brief; else `leave`.
 - `leave`—the follow-up needs the architect; a rejection or red is judged: execution continues, direction is left.
   {% endif %}
 

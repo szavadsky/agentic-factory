@@ -33,6 +33,16 @@ export interface ForwardedConcern {
   occurrences?: number;
 }
 
+/** One concern the checker judges, with the PM's mark when one stands. */
+export interface MarkedConcern {
+  concern: ForwardedConcern;
+  /**
+   * `folded into <task>` or `closed as stale: <reason>`; absent when the
+   * concern is open.
+   */
+  mark: string | undefined;
+}
+
 /** A concern the funnel handled below the architect: the pack lists it as one digest line. */
 export interface HandledConcern {
   id: string;
@@ -50,8 +60,8 @@ export interface ConcernScope {
   tasks?: readonly TaskFile[];
   /** Absent keeps every record, the depth-1 pack. */
   audience?: ConcernAudience;
-  /** The PM's hold files: a hold with `closed` retires the concern its name carries. */
-  holds?: readonly Pick<Hold, "steer" | "closed">[];
+  /** The PM's hold files: a hold with `closed` retires the concern its name carries, up to its `closedSeq` watermark. */
+  holds?: readonly Pick<Hold, "steer" | "closed" | "closedSeq">[];
 }
 
 /** The latest plan-check turn's report, for the architect that it summoned. */

@@ -7,6 +7,7 @@ import type { TurnRequest } from "../../src/harness/types.js";
 import { funnelSections } from "../../src/kernel/context-pack/funnel.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runStallPm, unmarkedConcerns } from "../../src/kernel/pm.js";
+import { FOLD_VALIDITY_ASK } from "../../src/kernel/pm/concern-fold.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
 import { task } from "./helpers.js";
 import { whenTurn, writeTask } from "./s2-helpers.js";
@@ -171,7 +172,11 @@ describe("task contract", () => {
             );
             fs.writeFileSync(
               file,
-              renderTaskFile({ ...current, concerns: [deviationId] }),
+              renderTaskFile({
+                ...current,
+                concerns: [deviationId],
+                body: `${current.body}\n\n${DEVIATION}\n${FOLD_VALIDITY_ASK}`,
+              }),
               "utf8",
             );
             ctx.writeOutcome(

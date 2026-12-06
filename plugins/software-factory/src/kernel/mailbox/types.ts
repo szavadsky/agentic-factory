@@ -34,6 +34,8 @@ export interface Hold {
   goal: boolean;
   /** Why the PM closed the concern this hold names as stale; absent on every other hold. */
   closed?: string;
+  /** Max raising record seq the close covers, stamped by the kernel when the turn lands; a later raise reopens. */
+  closedSeq?: number;
 }
 /** Options for reading hold files. */
 export interface ReadHoldsOptions {

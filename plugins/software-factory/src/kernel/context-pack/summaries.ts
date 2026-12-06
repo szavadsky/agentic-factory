@@ -9,7 +9,7 @@ import {
   pluralTests,
 } from "./append-test-runtimes.js";
 import { handledOf } from "./funnel.js";
-import { formatScope } from "./misc.js";
+import { formatScope } from "./code-map.js";
 import type { ContextPackInput, PackSection } from "./types.js";
 
 function plural(count: number, singular: string, pluralWord: string): string {

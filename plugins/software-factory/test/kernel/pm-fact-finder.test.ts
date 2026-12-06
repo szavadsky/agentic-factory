@@ -8,6 +8,7 @@ import { partitionConcerns } from "../../src/kernel/context-pack/misc.js";
 import { derive } from "../../src/kernel/derive.js";
 import { holdsDir } from "../../src/kernel/mailbox.js";
 import { runStallPm, unmarkedConcerns } from "../../src/kernel/pm.js";
+import { FOLD_VALIDITY_ASK } from "../../src/kernel/pm/concern-fold.js";
 import { renderTaskFile } from "../../src/kernel/tasks.js";
 import {
   CONCERN_ID,
@@ -75,7 +76,7 @@ describe("pm fact-finder", () => {
                 milestone: "m1",
                 concerns: [CONCERN_ID],
                 source: "concern: 1",
-                body: "Check whether the retry window needs a decision above.\nDone when: the finding answers it, raising the residual concern when one remains.",
+                body: `Check whether the retry window needs a decision above.\n${CONCERN_TEXT}\n${FOLD_VALIDITY_ASK}\nDone when: the finding answers it, raising the residual concern when one remains.`,
               }),
             ),
             "utf8",

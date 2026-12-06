@@ -218,6 +218,8 @@ export const PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
       stalls:
         "this iteration's undecided parks as one entry per slug (cause, record paths, kept branch, spent turns, amends used of the limit, the cause's default action, done-when); `none` except on a stall turn",
       concerns: "open concerns no wave-end turn has marked yet, one per line",
+      fold_validity_ask:
+        "the validity ask a folded task's brief carries verbatim after the concern text, from the kernel",
       plan_checks:
         "checker follow-ups as one entry per slug (kind, reason, cause, record paths, kept branch, spent turns, amends used of the limit, the cause's default action, done-when); `none` except on a plan-check turn",
       holds_dir: "directory for one `<id>.yaml` hold per steer or concern",

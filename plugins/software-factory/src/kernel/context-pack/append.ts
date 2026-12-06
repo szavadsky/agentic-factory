@@ -8,7 +8,7 @@ import type { WasteSpikeProposal } from "../metrics/types.js";
 import type { PromptLibrary } from "../prompts.js";
 import type { ReportTask, ReportView, State } from "../types.js";
 import { handledOf } from "./funnel.js";
-import { formatScope } from "./misc.js";
+import { formatScope } from "./code-map.js";
 import { formatPlanFinding, numberedPlanFindings } from "./plan-findings.js";
 import type {
   ContextPackInput,

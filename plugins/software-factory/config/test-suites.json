@@ -571,6 +571,7 @@
       "name": "plan-scenarios",
       "description": "Plan review and scenario behaviour: plan checks, PM reconciliation, delivery gates, long scenarios and incident repros.",
       "files": [
+        "test/kernel/checker-concern-chain.test.ts",
         "test/kernel/concern-debt-funnel-pack.test.ts",
         "test/kernel/concern-debt-funnel.test.ts",
         "test/kernel/concerns-funnel-2.test.ts",

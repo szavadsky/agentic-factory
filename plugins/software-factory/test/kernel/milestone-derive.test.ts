@@ -5,6 +5,7 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { derive as deriveState } from "../../src/kernel/derive.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { PLAN_RETURN_STEP } from "../../src/kernel/plan-review.js";
 import { parseTaskFile } from "../../src/kernel/tasks.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { simpleTask } from "./e2e-helpers.js";
@@ -300,6 +301,18 @@ describe("a pending task's bullet edited", () => {
         return fakeTurnResult(req);
       },
       { when: whenTurn({ step: "architect" }) },
+    );
+    harness.script(
+      (req, ctx) => {
+        ctx.writeOutcome(
+          outcome({
+            summary: "answered the finding",
+            planReviewMarks: [{ finding: 1, mark: "helpful" }],
+          }),
+        );
+        return fakeTurnResult(req);
+      },
+      { when: whenTurn({ step: PLAN_RETURN_STEP }) },
     );
     second = true;
     const result = await runBoundary(runtime, { relaunch: false });

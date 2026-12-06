@@ -5,6 +5,7 @@ import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
 import { frontClassTypesVar } from "../../src/kernel/front-type.js";
+import { FOLD_VALIDITY_ASK } from "../../src/kernel/pm/concern-fold.js";
 import { setupAgentRuntime } from "./agent-runtime-fixtures.js";
 
 const vars = {
@@ -64,6 +65,7 @@ const pmVars = {
   holds_dir: "/g/mailbox/holds",
   stalls: "none",
   plan_checks: "none",
+  fold_validity_ask: FOLD_VALIDITY_ASK,
 };
 
 const implementerVars = {

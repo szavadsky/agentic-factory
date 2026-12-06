@@ -1,5 +1,6 @@
 import yaml from "yaml";
-import { openConcerns } from "../context-pack/misc.js";
+import { openConcerns, raisedAt } from "../context-pack/misc.js";
+import { indexDismissals } from "../concern-dismissal.js";
 import type { ForwardedConcern } from "../context-pack/types.js";
 import { expireHold, selfHeldSlugs } from "../mailbox.js";
 import { partitionDebts, type OpenDebt } from "../derive.js";
@@ -13,19 +14,30 @@ import type {
 type ParsedHold =
   | { status: "missing" }
   | { status: "bad"; message: string }
-  | { status: "ok"; slugs: unknown; goal: unknown; closed: unknown };
+  | {
+      status: "ok";
+      name: string;
+      slugs: unknown;
+      goal: unknown;
+      closed: unknown;
+      closedSeq: unknown;
+    };
 
 async function parseHoldFile(
   runtime: KernelRuntime,
   steerId: string,
 ): Promise<ParsedHold> {
   const candidates = [`${steerId}.yaml`, `${steerId}.yml`];
-  let text: string | null = null;
-  for (const name of candidates) {
-    text = await runtime.store.mailbox.read("holds", name);
-    if (text !== null) break;
+  let found: { name: string; text: string } | undefined;
+  for (const candidate of candidates) {
+    const text = await runtime.store.mailbox.read("holds", candidate);
+    if (text !== null) {
+      found = { name: candidate, text };
+      break;
+    }
   }
-  if (text === null) return { status: "missing" };
+  if (!found) return { status: "missing" };
+  const { name, text } = found;
   let parsed: unknown;
   try {
     parsed = yaml.parse(text);
@@ -35,12 +47,13 @@ async function parseHoldFile(
   if (typeof parsed !== "object" || parsed === null) {
     return { status: "bad", message: "hold is not a mapping" };
   }
-  const { slugs, goal, closed } = parsed as {
+  const { slugs, goal, closed, closedSeq } = parsed as {
     slugs?: unknown;
     goal?: unknown;
     closed?: unknown;
+    closedSeq?: unknown;
   };
-  return { status: "ok", slugs, goal, closed };
+  return { status: "ok", name, slugs, goal, closed, closedSeq };
 }
 
 export async function stallHoldProblem(
@@ -150,6 +163,14 @@ export async function concernHoldProblem(
       return `concern ${concern.id} hold is closed and also blocks tasks; a closed concern blocks nothing, so use slugs: []`;
     }
   }
+  if (
+    hold.closedSeq !== undefined &&
+    (typeof hold.closedSeq !== "number" ||
+      !Number.isInteger(hold.closedSeq) ||
+      hold.closedSeq < 0)
+  ) {
+    return `concern ${concern.id} hold "closedSeq" must be a non-negative integer; the kernel stamps it when the turn lands`;
+  }
   const known = new Set(tasks.map((task) => task.slug));
   const unknown = hold.slugs.filter(
     (slug): slug is string => typeof slug === "string" && !known.has(slug),
@@ -168,6 +189,34 @@ async function markPassedId(runtime: KernelRuntime, id: string): Promise<void> {
     `${id}.yaml`,
     "slugs: []\ngoal: false\n",
   );
+}
+
+/**
+ * Stamps every listed concern's close with the raising record it covers: the
+ * close's `closedSeq` is the concern's last raising seq, so an identical later
+ * raise reopens. Runs once the turn's marks are accepted, never on a rung the
+ * kernel rejects.
+ */
+export async function stampClosedConcerns(
+  runtime: KernelRuntime,
+  concerns: readonly ForwardedConcern[],
+): Promise<void> {
+  const records = await runtime.store.listRecords();
+  const seqs = raisedAt(records, indexDismissals(records));
+  for (const concern of concerns) {
+    const hold = await parseHoldFile(runtime, concern.id);
+    if (hold.status !== "ok" || typeof hold.closed !== "string") continue;
+    await runtime.store.mailbox.write(
+      "holds",
+      hold.name,
+      yaml.stringify({
+        slugs: hold.slugs,
+        goal: hold.goal,
+        closed: hold.closed,
+        closedSeq: seqs.get(concern.id) ?? 0,
+      }),
+    );
+  }
 }
 
 /**
@@ -218,6 +267,44 @@ export async function markPassedDebts(
   for (const debt of debts) {
     if (debt.id) await markPassedId(runtime, debt.id);
   }
+}
+
+/**
+ * The listed concerns no task owns after the turn: a folded or filed concern
+ * is handled by its task and stays unmarked, so cancelling that task returns
+ * it to the next concerns turn.
+ */
+export async function stillOpen(
+  runtime: KernelRuntime,
+  concerns: readonly ForwardedConcern[],
+): Promise<ForwardedConcern[]> {
+  const open = new Set(
+    openConcerns(
+      await runtime.store.listRecords(),
+      await runtime.store.listTasks(),
+    ).map((concern) => concern.id),
+  );
+  return concerns.filter((concern) => open.has(concern.id));
+}
+
+/**
+ * The listed debts still open after the turn: a folded or closed debt stays
+ * unmarked, so cancelling its owning task returns it to the next PM turn.
+ */
+export async function stillOpenDebts(
+  runtime: KernelRuntime,
+  debts: readonly OpenDebt[],
+): Promise<OpenDebt[]> {
+  const open = new Set(
+    partitionDebts(
+      await runtime.store.listRecords(),
+      undefined,
+      await runtime.store.listTasks(),
+    )
+      .open.map((debt) => debt.id)
+      .filter((id): id is string => id !== undefined),
+  );
+  return debts.filter((debt) => debt.id !== undefined && open.has(debt.id));
 }
 
 /**
