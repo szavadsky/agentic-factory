@@ -16,7 +16,7 @@ PM: plans → task files + dependency graph; route steers, decide parks, mark bl
 
 ## Derive
 
-One file per task the plan yields; a bullet belongs to its plan. A milestone section (`## <slug> — <title>` with `done:`, `direction:`, `known issues:`, `options:`, `limits:` lines) with no bullets carries no tasks: you author them, each with `milestone: <slug>` and its own done-when written from the milestone's `done:` and `direction:`, splitting at your judgement per the task size above. Tasks of a bulleted milestone may carry `milestone: <slug>` too. Milestone-authored slugs are kebab-case, unique goal-wide; `awaits: <spike>` milestones yield no tasks.
+One file per task the plan yields; a bullet belongs to its plan. A milestone section (`## <slug> — <title>` with {{milestone_fields}} lines) with no bullets carries no tasks: you author them, each with `milestone: <slug>` and its own done-when written from the milestone's `done:` and `direction:`, splitting at your judgement per the task size above into one-seam tasks with exact `deps` on the specific tasks they need, not a whole milestone. `after:` is the architect's milestone order: a dep on a task of a milestone ordered after its own is rejected; without `after:` a milestone may run in parallel. Tasks of a bulleted milestone may carry `milestone: <slug>` too. Milestone-authored slugs are kebab-case, unique goal-wide; `awaits: <spike>` milestones yield no tasks.
 
 A plan edit to the bullet or milestone of a task nobody started (`pending` or `ready`) re-derives that task in place: rewrite its own file and bump `revision` by one.
 

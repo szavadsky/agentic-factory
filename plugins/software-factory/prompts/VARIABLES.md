@@ -182,6 +182,7 @@ The turn's record carries the unified diff of the edit; the next architect pack 
 - `task_frontmatter` — frontmatter YAML skeleton from the kernel schema; renderer default
 - `task_types` — configured task types, one block per group in config order (the group's when-to-issue line, then its types with their flow, kind, output schema, nogit/promote flags and use-when); renderer default
 - `tiers` — run-config alias names; renderer default
+- `milestone_fields` — the line keys a plan milestone section carries, from the kernel; renderer default
 
 ## implementer.md
 

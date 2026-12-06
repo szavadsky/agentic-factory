@@ -232,6 +232,8 @@ export const PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
       task_types:
         "configured task types, one block per group in config order (the group's when-to-issue line, then its types with their flow, kind, output schema, nogit/promote flags and use-when); renderer default",
       tiers: "run-config alias names; renderer default",
+      milestone_fields:
+        "the line keys a plan milestone section carries, from the kernel; renderer default",
     },
   },
   {

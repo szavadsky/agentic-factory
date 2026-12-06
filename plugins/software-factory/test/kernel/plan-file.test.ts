@@ -239,8 +239,8 @@ describe("planMilestones", () => {
       "## m1-shape — duplicate heading",
     ].join("\n");
     expect([...planMilestones(plan).values()]).toEqual([
-      { slug: "m1-shape", title: "Plan shape", line: 2 },
-      { slug: "m2", title: "Second", line: 5 },
+      { slug: "m1-shape", title: "Plan shape", line: 2, after: [] },
+      { slug: "m2", title: "Second", line: 5, after: [] },
     ]);
   });
 
@@ -270,12 +270,13 @@ describe("planMilestones", () => {
         slug: "m1-shape",
         title: "Plan shape",
         line: 1,
+        after: [],
         limits: [
           "keep old API — live callers depend on it",
           "max 2 calls — preference",
         ],
       },
-      { slug: "m2", title: "No limits", line: 11 },
+      { slug: "m2", title: "No limits", line: 11, after: [] },
     ]);
   });
 });
@@ -332,5 +333,25 @@ describe("milestoneLimitFindings", () => {
       "Prose mentions limits: mid-line.",
     ].join("\n");
     expect(milestoneLimitFindings(plan)).toEqual([]);
+  });
+});
+
+describe("planMilestones after", () => {
+  it("parses after: lines per milestone and leaves absent ones empty", () => {
+    const milestones = planMilestones(
+      [
+        "## a-one — One",
+        "- done: x",
+        "## b-two — Two",
+        "- after: a-one, `c-three`",
+        "- slug — a bullet",
+        "  - after: ignored-sub-line",
+        "## c-three — Three",
+        "",
+      ].join("\n"),
+    );
+    expect(milestones.get("a-one")?.after).toEqual([]);
+    expect(milestones.get("b-two")?.after).toEqual(["a-one", "c-three"]);
+    expect(milestones.get("c-three")?.after).toEqual([]);
   });
 });

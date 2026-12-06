@@ -18,6 +18,7 @@ export const MILESTONE_FIELDS = [
   "known issues",
   "options",
   "limits",
+  "after",
 ] as const;
 
 /** A milestone heading: `## <slug> — <title>`; the em dash is the plan's. */
@@ -25,6 +26,8 @@ const MILESTONE_HEADING = /^##\s+`?([a-z0-9][a-z0-9-]*)`?\s+—\s*(\S.*?)\s*$/u;
 
 const FENCE_LINE = /^\s*(`{3,}|~{3,})/;
 const LIMIT_LINE = /^\s*(?:[-*+]\s+)?`?limits:`?\s*(.*)$/iu;
+/** A milestone's own top-level `after: <milestone>…` line; bullet sub-lines are indented. */
+const AFTER_LINE = /^(?:[-*+]\s+)?`?after:`?\s*(.*)$/iu;
 const LIMIT_WITH_REASON = /^\S.*?\s+—\s*\S/u;
 
 function toggleFence(
@@ -42,6 +45,29 @@ interface MilestoneScanCallbacks {
   onMilestone?: (slug: string, title: string, line: number) => void;
   onH1OrH2End?: () => void;
   onLimit: (milestone: string, value: string, line: number) => void;
+  onAfter?: (milestone: string, value: string, line: number) => void;
+}
+
+/**
+ * Fires onLimit/onAfter for a milestone body line; true when the line is consumed.
+ */
+function scanKeyLine(
+  line: string,
+  milestone: string,
+  index: number,
+  callbacks: MilestoneScanCallbacks,
+): boolean {
+  const limit = LIMIT_LINE.exec(line);
+  if (limit) {
+    callbacks.onLimit(milestone, (limit[1] ?? "").trim(), index + 1);
+    return true;
+  }
+  const after = AFTER_LINE.exec(line);
+  if (after) {
+    callbacks.onAfter?.(milestone, (after[1] ?? "").trim(), index + 1);
+    return true;
+  }
+  return false;
 }
 
 /**
@@ -77,11 +103,7 @@ function scanMilestoneBodies(
       continue;
     }
     inTaskBullet = false;
-    const limit = LIMIT_LINE.exec(line);
-    if (limit) {
-      callbacks.onLimit(milestone, (limit[1] ?? "").trim(), index + 1);
-      continue;
-    }
+    if (scanKeyLine(line, milestone, index, callbacks)) continue;
     inTaskBullet = TASK_BULLET.test(line);
   }
 }
@@ -101,11 +123,22 @@ export function planMilestones(text: string): Map<string, PlanMilestone> {
         activeSlug = undefined;
         return;
       }
-      milestones.set(slug, { slug, title, line });
+      milestones.set(slug, { slug, title, line, after: [] });
       activeSlug = slug;
     },
     onH1OrH2End() {
       activeSlug = undefined;
+    },
+    onAfter(_milestone, value) {
+      if (activeSlug === undefined || value === "") return;
+      const entry = milestones.get(activeSlug);
+      if (!entry) return;
+      (entry.after as string[]).push(
+        ...value
+          .split(/[\s,]+/u)
+          .map((slug) => slug.replace(/`/gu, ""))
+          .filter((slug) => slug !== ""),
+      );
     },
     onLimit(_milestone, value) {
       if (activeSlug === undefined || value === "") return;
