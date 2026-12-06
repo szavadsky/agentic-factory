@@ -1,5 +1,6 @@
 /** The omp turn run: launch, prompt, finish. */
 
+import { HARNESS_TERM_GRACE_MS, HARNESS_YIELD_GRACE_MS } from "../../exit.js";
 import type {
   AdapterTurnResult,
   ModelRef,
@@ -9,12 +10,11 @@ import type {
 import { addUsage, reportsUsage, zeroUsage } from "../../usage.js";
 import type { OmpRpc } from "../rpc.js";
 import type { OmpRuntime } from "../runtime.js";
-import { OMP_ID } from "../types.js";
 import type { OmpTurnOpaque } from "../types.js";
-import { textOfContent, usageFromMessage } from "../usage.js";
+import { OMP_ID } from "../types.js";
 import type { OmpStats } from "../usage.js";
+import { textOfContent, usageFromMessage } from "../usage.js";
 import { assertOmpSessionCwd, awaitPrompt, finishOmpTurn } from "./finish.js";
-import type { LaunchState } from "./types.js";
 import {
   cancelledTurn,
   launchFailure,
@@ -22,6 +22,7 @@ import {
   liveAgents,
   turnArgs,
 } from "./launch.js";
+import type { LaunchState } from "./types.js";
 
 /** One omp turn's state: the RPC child, its timers and the prompt result. */
 class OmpTurnRun {
@@ -30,6 +31,11 @@ class OmpTurnRun {
   private abortResolve: (() => void) | undefined;
   private idleTimer: ReturnType<typeof setTimeout> | undefined;
   private wallTimer: ReturnType<typeof setTimeout> | undefined;
+  private yieldTimer: ReturnType<typeof setTimeout> | undefined;
+  private yielded = false;
+  // A prompt_result with sessionSettled false hands the bound to the
+  // session_settled wait up to the wall; the yield grace must not kill it.
+  private awaitingSettled = false;
   private abortReason: "idle" | "wall" | undefined;
   // Set by the kernel's AbortSignal (the wall bound fired): the child is
   // stopped and the turn reports `cancelled`, never `timeout`.
@@ -171,6 +177,21 @@ class OmpTurnRun {
     // Frame timestamps mark message creation, not completion. Receipt time is
     // the freshest evidence that the final request's cache is still hot.
     this.lastModelEventAtMs = Date.now();
+    if (frame?.type === "prompt_result" && frame?.sessionSettled === false) {
+      // A subarchitect child keeps the session open after the parent yields;
+      // its session_settled wait owns the bound up to the wall, so a pending
+      // yield grace must not kill it.
+      this.awaitingSettled = true;
+      this.cancelYield();
+    } else if (frame?.type === "session_settled") {
+      this.awaitingSettled = false;
+    } else if (frame?.type === "agent_end") {
+      // A yielded harness that never sends prompt_result must not idle until
+      // the wall bound: `agent_end` starts the shared yield grace that ends
+      // the turn even when later maintenance frames keep resetting the idle
+      // clock.
+      this.markYielded();
+    }
     this.resetIdle();
     if (frame.type !== "message_end") return;
     const message = frame.message ?? {};
@@ -212,15 +233,48 @@ class OmpTurnRun {
 
   private killRpc(): void {
     this.rpc?.abort();
-    setTimeout(() => this.rpc?.kill("SIGTERM"), 2_000).unref?.();
-    setTimeout(() => this.rpc?.kill("SIGKILL"), 4_000).unref?.();
+    setTimeout(
+      () => this.rpc?.kill("SIGTERM"),
+      HARNESS_YIELD_GRACE_MS,
+    ).unref?.();
+    setTimeout(
+      () => this.rpc?.kill("SIGKILL"),
+      HARNESS_YIELD_GRACE_MS + HARNESS_TERM_GRACE_MS,
+    ).unref?.();
+  }
+
+  /** Starts the yield grace once; expiry ends the turn like an idle kill. */
+  private markYielded(): void {
+    if (
+      this.yielded ||
+      this.finished ||
+      this.aborted ||
+      this.abortReason ||
+      this.awaitingSettled
+    )
+      return;
+    this.yielded = true;
+    this.yieldTimer = setTimeout(
+      () => this.abort("idle"),
+      HARNESS_YIELD_GRACE_MS,
+    );
+    this.yieldTimer.unref?.();
+  }
+
+  /** Drops a pending yield grace; the session_settled wait owns the bound now. */
+  private cancelYield(): void {
+    if (this.yieldTimer) clearTimeout(this.yieldTimer);
+    this.yieldTimer = undefined;
+    this.yielded = false;
   }
 
   private clearTimers(): void {
     if (this.idleTimer) clearTimeout(this.idleTimer);
     if (this.wallTimer) clearTimeout(this.wallTimer);
+    if (this.yieldTimer) clearTimeout(this.yieldTimer);
     this.idleTimer = undefined;
     this.wallTimer = undefined;
+    this.yieldTimer = undefined;
   }
 
   private clearSignal(): void {

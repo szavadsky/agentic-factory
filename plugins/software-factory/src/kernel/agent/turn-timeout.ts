@@ -22,6 +22,15 @@ export function wallTimeoutStop(wallMs: number): Stop {
   };
 }
 
+/** The stop the kernel reports when the live-settle grace expires first. */
+export function liveSettleTimeoutStop(graceMs: number): Stop {
+  return {
+    kind: "infra",
+    cause: "timeout",
+    details: `harness live-settle grace ${graceMs}ms exceeded`,
+  };
+}
+
 /**
  * Runs one harness turn under the request's wall bound. When the bound fires
  * the harness child is aborted so it cannot write past the bound, and the race

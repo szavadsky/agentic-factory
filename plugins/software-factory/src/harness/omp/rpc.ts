@@ -1,7 +1,7 @@
 import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { childEnv } from "../../core/env.js";
+import { logger } from "../../core/logger.js";
 import { hostOs } from "../../core/os/index.js";
-
 import { newSeamId } from "../../core/seam-marker.js";
 import {
   captureSeamTree,
@@ -15,7 +15,11 @@ import {
   unregisterChildGroup,
 } from "../../core/shutdown.js";
 import { stopDetails } from "../details.js";
-import { logger } from "../../core/logger.js";
+import {
+  closeHarnessChild,
+  HARNESS_KILL_GRACE_MS,
+  HARNESS_TERM_GRACE_MS,
+} from "../exit.js";
 import { OmpRpcExit, OmpRpcProtocol, OmpRpcTimeout } from "./errors.js";
 import type { OmpRpcOptions } from "./types.js";
 
@@ -24,12 +28,14 @@ export type { OmpRpcOptions } from "./types.js";
 export { OmpRpcExit, OmpRpcProtocol, OmpRpcTimeout };
 
 // Only frames someone awaits are retained; message_end reaches the harness
-// through onFrame and is not held for the whole turn.
+// through onFrame and is not held for the whole turn. `agent_end` marks a
+// yielded harness so the turn can close it within grace instead of the wall.
 const KEEP_FRAME_TYPES = new Set([
   "ready",
   "response",
   "prompt_result",
   "session_settled",
+  "agent_end",
 ]);
 
 interface Waiter {
@@ -233,32 +239,18 @@ export class OmpRpc {
     } catch {}
   }
 
-  /** Closes stdin (drains accepted commands) and waits; kills after `graceMs`. */
+  /** Closes stdin (drains accepted commands) and waits; kills after `graceMs`. Shared with acpx via `closeHarnessChild`. */
   async close(graceMs = 2_000): Promise<void> {
-    try {
-      this.child.stdin.end();
-    } catch {}
-    const closed = await Promise.race([
-      this.exited.then(() => true),
-      new Promise<boolean>((resolve) =>
-        setTimeout(() => resolve(false), graceMs),
-      ),
-    ]);
-    if (closed) return;
-    this.kill("SIGTERM");
-    const graceful = await Promise.race([
-      this.exited.then(() => true),
-      new Promise<boolean>((resolve) =>
-        setTimeout(() => resolve(false), 1_000),
-      ),
-    ]);
-    if (!graceful) {
-      this.kill("SIGKILL");
-      await Promise.race([
-        this.exited,
-        new Promise<void>((resolve) => setTimeout(resolve, 500)),
-      ]);
-    }
+    await closeHarnessChild(
+      {
+        closeStdin: () => this.child.stdin.end(),
+        kill: (signal) => this.kill(signal),
+        exited: this.exited,
+      },
+      graceMs,
+      HARNESS_TERM_GRACE_MS,
+      HARNESS_KILL_GRACE_MS,
+    );
   }
 
   private onStdout(chunk: string): void {

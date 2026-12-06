@@ -300,6 +300,19 @@ export interface CompactResult {
   usage?: Usage;
 }
 
+/**
+ * The handles one harness child's shared exit path needs: stdin close, group
+ * kill and the leader's exit. Omp and acpx share `closeHarnessChild` through it.
+ */
+export interface HarnessExitHandle {
+  /** Closes stdin (drains accepted commands); no-op when stdin is ignored. */
+  closeStdin: () => void;
+  /** Signals the harness process group (capturing re-grouped trees first). */
+  kill: (signal: NodeJS.Signals) => void;
+  /** Resolves when the harness leader exits. */
+  exited: Promise<unknown>;
+}
+
 export interface Harness {
   id: string;
   /** Probed at pre-flight, per model. */

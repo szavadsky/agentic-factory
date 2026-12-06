@@ -16,6 +16,7 @@ import {
   registerChildGroup,
   unregisterChildGroup,
 } from "../../../core/shutdown.js";
+import { HARNESS_TERM_GRACE_MS, HARNESS_YIELD_GRACE_MS } from "../../exit.js";
 import type { TurnRequest } from "../../types.js";
 import type { AcpxRunConfig } from "../config.js";
 import {
@@ -47,6 +48,8 @@ class PromptProcessRun {
   private stderr = "";
   private idleTimer: ReturnType<typeof setTimeout> | undefined;
   private wallTimer: ReturnType<typeof setTimeout> | undefined;
+  private yieldTimer: ReturnType<typeof setTimeout> | undefined;
+  private yielded = false;
   private timedOut = false;
   private aborted = false;
   private closed = false;
@@ -165,6 +168,9 @@ class PromptProcessRun {
       this.lastEventAt = new Date().toISOString();
       this.buffer = this.buffer.slice(index + 1);
     }
+    // A prompt result settled with no exit is a yield: the child must go
+    // within the shared grace instead of idling until the wall bound.
+    if (this.parser.hasPromptResult()) this.markYielded();
   }
 
   /**
@@ -263,23 +269,50 @@ class PromptProcessRun {
   private clearTimers = (): void => {
     if (this.idleTimer) clearTimeout(this.idleTimer);
     if (this.wallTimer) clearTimeout(this.wallTimer);
+    if (this.yieldTimer) clearTimeout(this.yieldTimer);
     this.idleTimer = undefined;
     this.wallTimer = undefined;
+    this.yieldTimer = undefined;
   };
 
   private timeout = (): void => {
     if (this.timedOut || this.aborted) return;
     this.timedOut = true;
     this.killGroup("SIGTERM");
-    setTimeout(() => this.killGroup("SIGKILL"), 2_000).unref?.();
+    setTimeout(
+      () => this.killGroup("SIGKILL"),
+      HARNESS_TERM_GRACE_MS,
+    ).unref?.();
   };
 
   private externalAbort = (): void => {
     if (this.aborted || this.closed) return;
     this.aborted = true;
     this.killGroup("SIGTERM");
-    setTimeout(() => this.killGroup("SIGKILL"), 2_000).unref?.();
+    setTimeout(
+      () => this.killGroup("SIGKILL"),
+      HARNESS_TERM_GRACE_MS,
+    ).unref?.();
   };
+
+  /**
+   * Starts the yield grace once; expiry kills the group but keeps `timedOut`
+   * false so the settled prompt result (usually `end_turn` ⇒ done) still
+   * decides the stop instead of a timeout.
+   */
+  private markYielded(): void {
+    if (this.yielded || this.closed || this.timedOut || this.aborted) return;
+    this.yielded = true;
+    this.yieldTimer = setTimeout(() => {
+      if (this.closed || this.timedOut || this.aborted) return;
+      this.killGroup("SIGTERM");
+      setTimeout(
+        () => this.killGroup("SIGKILL"),
+        HARNESS_TERM_GRACE_MS,
+      ).unref?.();
+    }, HARNESS_YIELD_GRACE_MS);
+    this.yieldTimer.unref?.();
+  }
 
   private clearSignal = (): void => {
     this.signal?.removeEventListener("abort", this.externalAbort);

@@ -1,3 +1,4 @@
+import { logger } from "../core/logger.js";
 import { deliveredIngestionComplete, ingestionStepIds } from "./ingestion.js";
 import { OutcomeInvalidError, readDeliveredOutcome } from "./outcome.js";
 import { backfillSummaries } from "./summary.js";
@@ -7,7 +8,6 @@ import {
   outcomeSchema,
   type StepRecord,
 } from "./types.js";
-import { logger } from "../core/logger.js";
 import { prepareIntegrationCheckout } from "./worktree.js";
 
 interface SettledRecords {
