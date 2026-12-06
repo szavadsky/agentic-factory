@@ -120,7 +120,7 @@ interface DecisionInput {
  * turn left. `amend` edits the slug's own file and bumps its revision;
  * `cancel` and `leave` write nothing; `replace` writes exactly one task that
  * continues the kept branch (or, when that branch conflicts with the head, a
- * fresh task keeping the same done-when); `split` writes at least two, each
+ * fresh task keeping the same done-when); a replace with `base:` may restate it; `split` writes at least two, each
  * naming the slug as its base. The kernel owns the consequences the files
  * cannot carry: the cancel record, and derive's cut at the park a revision
  * amended past.
@@ -264,16 +264,6 @@ function baseTaskFindings(
     ];
   }
   claimTask(claimedBy, base, made.slug);
-  const baseTask = input.bySlug.get(base);
-  if (
-    decision === "replace" &&
-    baseTask &&
-    doneWhen(made.body) !== doneWhen(baseTask.body)
-  ) {
-    return [
-      `new task "${made.slug}" changes the done-when; a replace keeps its base's done-when`,
-    ];
-  }
   return [];
 }
 

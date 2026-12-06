@@ -82,9 +82,9 @@ goal: false
 
 `amend`, `replace` and `split` write task files; `cancel` and `leave` write none. No hold file; one route entry per slug, no extras. A turn's `source` is `"stall: <iteration>"` or `"plan-check: <iteration>"`.
 
-- `amend`—rewrite the parked task's brief in place, its slug unchanged and its `revision` bumped by one; say what must be preserved and how a conflict with a moved head is judged.
+- `amend`—rewrite the parked task's brief in place, its slug unchanged and its `revision` bumped by one; say what must be preserved and how a conflict with a moved head is judged. When the task's goal stands but its done-when is wrong (an optimization floor, an upscope mislabel), restate the done-when here and record the reason in the brief; a broad done-when ("goal pursued, what was tried, what limits further gain") is a valid form. Every restatement spends the slug's amend limit.
 - `cancel`—nothing about the park is worth another attempt.
-- `replace`—one file, new slug, `base:` naming the parked slug, the same done-when, the turn's `source`; it may set `turnMinutes` and `repairTurns` for its own turns.
+- `replace`—one file, new slug, `base:` naming the parked slug, the turn's `source`; it may restate the done-when when the old one was wrong, with the reason in the brief; a different seam is `replace`/`split`, a direction problem is `leave`; it may set `turnMinutes` and `repairTurns` for its own turns.
 - `split`—one file per separable outcome, each a new slug, `base:` naming the parked slug, its own done-when, the turn's `source`.
 - `leave`—the park needs the architect: a rejected premise or an approach that cannot work is usually direction, not a retry; the entry's `default` line is this repo's route for the cause, and its evidence overrides it.
 - `amends: <used> of <limit>`—`limits.parkAmends` (default 1) bounds how many times one slug may be amended in an iteration. At the limit an `amend` is refused: choose `replace`, `split`, `cancel` or `leave`.
