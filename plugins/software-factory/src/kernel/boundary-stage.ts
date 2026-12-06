@@ -320,7 +320,7 @@ async function packInput(context: ConsultContext): Promise<ContextPackInput> {
     holds,
     pmAnswers: context.pmAnswers,
     intentChanges: context.intentChanges,
-    ...(await packGovernance(context, planText)),
+    ...(await packGovernance(context, planText, holds)),
     agedReady: aged,
   };
 }

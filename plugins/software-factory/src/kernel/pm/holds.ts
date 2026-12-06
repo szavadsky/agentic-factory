@@ -2,13 +2,18 @@ import yaml from "yaml";
 import { openConcerns } from "../context-pack/misc.js";
 import type { ForwardedConcern } from "../context-pack/types.js";
 import { expireHold, selfHeldSlugs } from "../mailbox.js";
-import type { SteerRoute } from "../types.js";
-import type { KernelRuntime, StepRecord, TaskFile } from "../types.js";
+import { partitionDebts, type OpenDebt } from "../derive.js";
+import type {
+  KernelRuntime,
+  SteerRoute,
+  StepRecord,
+  TaskFile,
+} from "../types.js";
 
 type ParsedHold =
   | { status: "missing" }
   | { status: "bad"; message: string }
-  | { status: "ok"; slugs: unknown; goal: unknown };
+  | { status: "ok"; slugs: unknown; goal: unknown; closed: unknown };
 
 async function parseHoldFile(
   runtime: KernelRuntime,
@@ -30,8 +35,12 @@ async function parseHoldFile(
   if (typeof parsed !== "object" || parsed === null) {
     return { status: "bad", message: "hold is not a mapping" };
   }
-  const { slugs, goal } = parsed as { slugs?: unknown; goal?: unknown };
-  return { status: "ok", slugs, goal };
+  const { slugs, goal, closed } = parsed as {
+    slugs?: unknown;
+    goal?: unknown;
+    closed?: unknown;
+  };
+  return { status: "ok", slugs, goal, closed };
 }
 
 export async function stallHoldProblem(
@@ -133,6 +142,14 @@ export async function concernHoldProblem(
   if (hold.goal !== false) {
     return `concern ${concern.id} hold has no goal: false; goal: true stays reserved for stall`;
   }
+  if (hold.closed !== undefined) {
+    if (typeof hold.closed !== "string" || !hold.closed.trim()) {
+      return `concern ${concern.id} hold "closed" must be a non-empty reason`;
+    }
+    if (hold.slugs.length > 0) {
+      return `concern ${concern.id} hold is closed and also blocks tasks; a closed concern blocks nothing, so use slugs: []`;
+    }
+  }
   const known = new Set(tasks.map((task) => task.slug));
   const unknown = hold.slugs.filter(
     (slug): slug is string => typeof slug === "string" && !known.has(slug),
@@ -141,6 +158,16 @@ export async function concernHoldProblem(
     return `concern ${concern.id} hold names unknown task(s): ${unknown.join(", ")}; name only tasks on disk`;
   }
   return undefined;
+}
+
+async function markPassedId(runtime: KernelRuntime, id: string): Promise<void> {
+  const hold = await parseHoldFile(runtime, id);
+  if (hold.status !== "missing") return;
+  await runtime.store.mailbox.write(
+    "holds",
+    `${id}.yaml`,
+    "slugs: []\ngoal: false\n",
+  );
 }
 
 /**
@@ -152,14 +179,33 @@ export async function markPassedConcerns(
   runtime: KernelRuntime,
   concerns: readonly ForwardedConcern[],
 ): Promise<void> {
-  for (const concern of concerns) {
-    const hold = await parseHoldFile(runtime, concern.id);
-    if (hold.status !== "missing") continue;
-    await runtime.store.mailbox.write(
-      "holds",
-      `${concern.id}.yaml`,
-      "slugs: []\ngoal: false\n",
-    );
+  for (const concern of concerns) await markPassedId(runtime, concern.id);
+}
+
+/**
+ * Open debts the wave-end PM has not judged yet: a hold file named by the
+ * debt's id marks a debt the PM already saw and left open for the architect.
+ */
+export function debtsToJudge(
+  records: readonly StepRecord[],
+  judged: ReadonlySet<string>,
+  tasks?: readonly TaskFile[],
+): OpenDebt[] {
+  return partitionDebts(records, undefined, tasks).open.filter(
+    (debt) => !debt.id || !judged.has(debt.id),
+  );
+}
+
+/**
+ * Records the wave-end pass on every open debt the PM left unowned and
+ * unclosed so subsequent waves do not re-ask the PM about the same debt.
+ */
+export async function markPassedDebts(
+  runtime: KernelRuntime,
+  debts: readonly OpenDebt[],
+): Promise<void> {
+  for (const debt of debts) {
+    if (debt.id) await markPassedId(runtime, debt.id);
   }
 }
 

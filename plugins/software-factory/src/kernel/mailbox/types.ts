@@ -32,6 +32,8 @@ export interface Hold {
   steer: string;
   slugs: string[];
   goal: boolean;
+  /** Why the PM closed the concern this hold names as stale; absent on every other hold. */
+  closed?: string;
 }
 /** Options for reading hold files. */
 export interface ReadHoldsOptions {

@@ -40,6 +40,7 @@ The bullet gives what, why and done-when; formalize the rest from it and the rep
 - `epic`—the epic that owns the task when you derive it from an epic plan; the slug starts with `<epic>`. Omit for goal-level work.
 - `tier`—`default` unless the plan names one of the configured tiers.
 - `milestone`—the plan milestone section's slug this task serves; it must exist in the plan. Omit for a task a bare bullet yields.
+- `concerns`—concern keys or debt ids this task owns; concerns turn only.
 - `base`—the parked task this continues, when the plan names one.
 - `design`—selectors naming the plan text this task carries verbatim; the kernel extracts it; a selector resolving to nothing fails validation. Never paraphrase the design.
 
@@ -106,13 +107,16 @@ Each entry carries raw cause and detail, record paths, kept branch, spent turns,
 
 ## Concerns
 
-`concerns` lists open concerns nobody has marked yet; judge each by whether it makes the remaining work wasteful. One hold file per blocking concern, `<concern-id>.yaml`, in the steer hold shape:
+`concerns` lists open concerns nobody has marked yet, then the debt register. Mark each concern one way:
 
-- `slugs`—the tasks this concern blocks until it is resolved.
-- `goal`—always `false`; `true` only for stall.
-- A passed-on concern needs no file; it travels to the architect unchanged.
-- Mark only blocking concerns; never rewrite a task file on this account.
-  {% endif %}
+- `fold`—local to a pending or ready task: add its id to that task's `concerns:`; put the work in its brief.
+- `follow-up`—a new task for the milestone it serves: `source: "concern: <iteration>"`, `milestone`, `concerns: [<concern-id>]`.
+- `close`—stale: `<concern-id>.yaml` with `slugs: []`, `goal: false`, `closed: <reason>`.
+- `forward`—needs the checker or architect (cross-layer, direction, interface, intent): no file.
+- `block`—makes remaining work wasteful: `<concern-id>.yaml` in the steer hold shape, `goal: false`.
+
+An owned concern leaves the architect pack while its task is open; cancel the task and it returns to you. Close done debt with `debtClosed: [{id, reason}]`; own it by citing its id in `concerns:`.
+{% endif %}
 
 {% if pm_mode == "plan-check" %}
 
@@ -134,7 +138,7 @@ Each entry carries raw cause and detail, record paths, kept branch, spent turns,
 - `revision` is an amend's only signal: bump it by one when you rewrite a parked task's own file or re-derive a task nobody started, never otherwise.
 - A task continuing a parked slug (`base:`) reruns on its kept branch; its first turn merges a moved head and resolves a conflict there. A fresh task without `base:` only when the kept diff must be replayed by hand, saying why.
 - Task files only in `{{tasks_dir}}`; a stall or plan-check turn edits only a slug you amend, plus a missing-dep follow-up's dependency list. Validate every new or amended task file and new hold file before ending the turn: `{{validate_cmd}} <file>`.
-- Frozen means status `merged` or `finished`; those lines are marked `frozen (read-only)`. A `cancelled` slug is spent: read-only, never reused. Leave lines marked `steer <id>`, `stall <n>` or `plan-check <n>` untouched: they are not in the plan. Every other status may change; frozen files are never edited, slugs never reworded.
+- Frozen means status `merged` or `finished`; those lines are marked `frozen (read-only)`. A `cancelled` slug is spent: read-only, never reused. Leave lines marked `steer <id>`, `stall <n>`, `concern <n>` or `plan-check <n>` untouched: they are not in the plan. Every other status may change; frozen files are never edited, slugs never reworded.
 - A frozen task changes only through a new task with its own slug: a new bullet, or a new task you author for a milestone that still has work to do. A change no bullet or milestone states: file nothing, record a concern.
 - Split or merge a bullet's task only as formalization of the plan's own bullets: every resulting task keeps a done-when; merge only when the plan gives one direction. Tasks of a milestone you author split as you judge.
 - Ambiguity: formalize only what the plan or milestone states. If a task's done-when cannot be derived, file no task for it and record `kind: uncertainty`, `calibration: architect`, naming the missing statement and the plan heading.

@@ -23,7 +23,7 @@ A task's status already accounts for its `deps`. A continuation is a task whose 
 
 ## Concerns
 
-The turn block lists open concerns by id; an omitted one reaches the architect unresolved. A debt-kind concern retires only through `debtClosed` or a `debt closed:` line.
+The turn block lists open concerns by id; an omitted one reaches the architect unresolved. A debt-kind concern retires only through `debtClosed` or a `debt closed:` line; the turn block also lists the debt register, and you close debt your own check shows is already gone, with the id and a reason.
 
 - `resolve` — your check answers it (a stale claim, work already on head): write `{id, action: resolve, reason}`.
 - `task` — one of your follow-ups does the work: write `{id, action: task, slug: <follow-up slug>, reason}`; the concern leaves the pack when that task merges.

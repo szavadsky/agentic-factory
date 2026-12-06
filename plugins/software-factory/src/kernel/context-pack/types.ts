@@ -4,7 +4,7 @@ import type { BaseGateState } from "../baseline.js";
 import type { CicdSkipEntry } from "../cicd-repair-types.js";
 import type { OpenDebt } from "../derive.js";
 import type { PackGate } from "../infra.js";
-import type { Steer } from "../mailbox.js";
+import type { Hold, Steer } from "../mailbox.js";
 import type { WasteSpikeProposal } from "../metrics/types.js";
 import type { TestRuntimeComparison } from "../test-runtimes-types.js";
 import type {
@@ -33,6 +33,14 @@ export interface ForwardedConcern {
   occurrences?: number;
 }
 
+/** A concern the funnel handled below the architect: the pack lists it as one digest line. */
+export interface HandledConcern {
+  id: string;
+  text: string;
+  /** What handled it: the open task it was folded into, or the PM's stale close. */
+  how: string;
+}
+
 /** Whose pack reads a record: the goal's architect or one epic's. */
 export type ConcernAudience = { kind: "goal" } | { kind: "epic"; epic: string };
 
@@ -42,6 +50,8 @@ export interface ConcernScope {
   tasks?: readonly TaskFile[];
   /** Absent keeps every record, the depth-1 pack. */
   audience?: ConcernAudience;
+  /** The PM's hold files: a hold with `closed` retires the concern its name carries. */
+  holds?: readonly Pick<Hold, "steer" | "closed">[];
 }
 
 /** The latest plan-check turn's report, for the architect that it summoned. */
@@ -216,7 +226,12 @@ export interface ContextPackInput {
   /** Steers routed to the architect; PM-handled steers are answered elsewhere, never here. */
   steers: Steer[];
   /** The PM's hold per steer; the pack shows each steer's held slugs under it. */
-  holds?: { steer: string; slugs: readonly string[]; goal: boolean }[];
+  holds?: {
+    steer: string;
+    slugs: readonly string[];
+    goal: boolean;
+    closed?: string;
+  }[];
   /** The PM's routed answers, one line per steer, for architect context. */
   pmAnswers?: string[];
   /** Pending steers the intent agent carried or failed to carry before this pack. */
@@ -233,6 +248,8 @@ export interface ContextPackInput {
   /** Recorded CTRF per-test runtime comparison (current vs goal start); absent without CTRF runs. */
   testRuntimes?: TestRuntimeComparison;
   forwarded: ForwardedConcern[];
+  /** Concerns and debt handled below the architect, one digest line each. */
+  handled?: HandledConcern[];
   /** Every open debt-kind concern, the register's whole content. */
   debts: OpenDebt[];
   /** Deduplicated outside-change incidents, one entry per distinct detail. */

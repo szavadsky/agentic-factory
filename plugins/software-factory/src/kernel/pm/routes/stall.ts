@@ -1,8 +1,10 @@
 import type { AgentTurnResult } from "../../agent.js";
 import { makeCause } from "../../cause.js";
 import { DEFAULT_PARK_AMENDS } from "../../config.js";
-import { boundaryTarget } from "../../flow-context.js";
+import { openConcerns } from "../../context-pack/misc.js";
 import type { ForwardedConcern } from "../../context-pack/types.js";
+import { knownDebtIds, type OpenDebt, partitionDebts } from "../../derive.js";
+import { boundaryTarget } from "../../flow-context.js";
 import { readHolds, stallProvenance } from "../../mailbox.js";
 import { scriptMeta } from "../../record.js";
 import type {
@@ -15,10 +17,18 @@ import type {
   TaskFile,
 } from "../../types.js";
 import {
+  concernHoldProblem,
+  concernsToJudge,
+  debtsToJudge,
+  expireConcernHolds,
+  markPassedConcerns,
+  markPassedDebts,
+} from "../holds.js";
+import {
   failureReasons,
   recordPmRejection,
-  runPmTurn,
   rungSteps,
+  runPmTurn,
   setupPmTurn,
 } from "../ladder.js";
 import {
@@ -28,28 +38,78 @@ import {
   stallLadderNote,
 } from "../prompts.js";
 import { introducedFindings, readTasks, reconcileTurn } from "../reconcile.js";
-import {
-  concernHoldProblem,
-  concernsToJudge,
-  expireConcernHolds,
-  markPassedConcerns,
-} from "../holds.js";
 import { STALL_ROUTES_STEP } from "../steps.js";
 import type { PlanSnapshot, PmTurnMode, PmTurnSetup } from "../types.js";
 import { amendsUsed, cancelRoutes, decisionFindings } from "../validation.js";
+import { concernWrites } from "./concern-funnel.js";
+import type { ConcernWrites } from "./concern-funnel-types.js";
+
+async function judgedIds(runtime: KernelRuntime): Promise<Set<string>> {
+  return new Set(
+    (await readHolds(runtime.store)).holds.map((hold) => hold.steer),
+  );
+}
 
 /** The open concerns no wave-end turn has marked yet, read once before the ladder. */
 export async function unmarkedConcerns(
   runtime: KernelRuntime,
   records?: readonly StepRecord[],
   tasks?: readonly TaskFile[],
+  judged?: ReadonlySet<string>,
 ): Promise<ForwardedConcern[]> {
   const recs = records ?? (await runtime.store.listRecords());
   const taskFiles = tasks ?? (await runtime.store.listTasks());
-  const judged = new Set(
-    (await readHolds(runtime.store)).holds.map((hold) => hold.steer),
+  return concernsToJudge(recs, judged ?? (await judgedIds(runtime)), taskFiles);
+}
+
+/** The open debts no wave-end turn has judged yet, read once before the ladder. */
+export async function unmarkedDebts(
+  runtime: KernelRuntime,
+  records?: readonly StepRecord[],
+  tasks?: readonly TaskFile[],
+  judged?: ReadonlySet<string>,
+): Promise<OpenDebt[]> {
+  const recs = records ?? (await runtime.store.listRecords());
+  const taskFiles = tasks ?? (await runtime.store.listTasks());
+  return debtsToJudge(recs, judged ?? (await judgedIds(runtime)), taskFiles);
+}
+
+/**
+ * The listed concerns no task owns after the turn: a folded or filed concern
+ * is handled by its task and stays unmarked, so cancelling that task returns
+ * it to the next concerns turn.
+ */
+async function stillOpen(
+  runtime: KernelRuntime,
+  concerns: readonly ForwardedConcern[],
+): Promise<ForwardedConcern[]> {
+  const open = new Set(
+    openConcerns(
+      await runtime.store.listRecords(),
+      await runtime.store.listTasks(),
+    ).map((concern) => concern.id),
   );
-  return concernsToJudge(recs, judged, taskFiles);
+  return concerns.filter((concern) => open.has(concern.id));
+}
+
+/**
+ * The listed debts still open after the turn: a folded or closed debt stays
+ * unmarked, so cancelling its owning task returns it to the next PM turn.
+ */
+async function stillOpenDebts(
+  runtime: KernelRuntime,
+  debts: readonly OpenDebt[],
+): Promise<OpenDebt[]> {
+  const open = new Set(
+    partitionDebts(
+      await runtime.store.listRecords(),
+      undefined,
+      await runtime.store.listTasks(),
+    )
+      .open.map((debt) => debt.id)
+      .filter((id): id is string => id !== undefined),
+  );
+  return debts.filter((debt) => debt.id !== undefined && open.has(debt.id));
 }
 
 /**
@@ -84,7 +144,20 @@ async function validateStallTurn(
     const problem = await concernHoldProblem(runtime, concern, tasks);
     if (problem) findings.push(problem);
   }
-  const used = amendsUsed(await runtime.store.listRecords(), opts.iteration);
+  const records = await runtime.store.listRecords();
+  const used = amendsUsed(records, opts.iteration);
+  const writes = concernWrites({
+    iteration: opts.iteration,
+    state: opts.state,
+    before: taskSnapshot,
+    tasks,
+    keys: new Set([
+      ...concerns.map((concern) => concern.id),
+      ...knownDebtIds(records),
+    ]),
+    taskTypes: runtime.configs.process.taskTypes,
+  });
+  findings.push(...writes.findings);
 
   const routes = outcome?.stallRoutes;
   if (!routes && opts.slugs.length > 0) {
@@ -105,6 +178,7 @@ async function validateStallTurn(
         tasks,
         scan.actionOf,
         used,
+        writes,
       ),
     );
   }
@@ -167,9 +241,12 @@ function stallDecisionFindings(
   tasks: readonly TaskFile[],
   actionOf: ReadonlyMap<string, StallDecision>,
   used: ReadonlyMap<string, number>,
+  writes: ConcernWrites,
 ): string[] {
   const bySlug = new Map(tasks.map((task) => [task.slug, task]));
-  const created = [...texts.keys()].filter((slug) => !taskSnapshot.has(slug));
+  const created = [...texts.keys()]
+    .filter((slug) => !taskSnapshot.has(slug))
+    .filter((slug) => !writes.filed.has(slug));
   const findings = stallProvenanceFindings(created, bySlug, opts.iteration);
   findings.push(
     ...decisionFindings({
@@ -185,7 +262,7 @@ function stallDecisionFindings(
         .map((slug) => bySlug.get(slug))
         .filter((task): task is TaskFile => task !== undefined),
       credits: new Map(),
-      fixed: new Set(),
+      fixed: writes.folded,
       amendsUsed: used,
       parkAmends: runtime.limits.parkAmends ?? DEFAULT_PARK_AMENDS,
     }),
@@ -245,7 +322,9 @@ export async function runStallPm(
 ): Promise<StallResult> {
   const left = [...opts.slugs].sort();
   const setup = await setupPmTurn(runtime, opts);
-  const concerns = await unmarkedConcerns(runtime);
+  const seen = await judgedIds(runtime);
+  const concerns = await unmarkedConcerns(runtime, undefined, undefined, seen);
+  const debts = await unmarkedDebts(runtime, undefined, undefined, seen);
   const brief =
     opts.slugs.length > 0 ? await stallBrief(runtime, opts) : "none";
   /**
@@ -255,7 +334,7 @@ export async function runStallPm(
   const mode: PmTurnMode =
     opts.slugs.length === 0
       ? "concerns"
-      : concerns.length === 0
+      : concerns.length === 0 && debts.length === 0
         ? "stall"
         : "stall-concerns";
   const ladderNote =
@@ -276,7 +355,7 @@ export async function runStallPm(
       steers: "none",
       stalls: brief,
       planChecks: "none",
-      concerns: openConcernBrief(concerns),
+      concerns: openConcernBrief(concerns, debts),
     });
     const outcome = result.outcome;
     const findings = introducedFindings(
@@ -291,7 +370,8 @@ export async function runStallPm(
       setup.baselineKeys,
     );
     if (outcome?.status === "done" && findings.length === 0) {
-      await markPassedConcerns(runtime, concerns);
+      await markPassedConcerns(runtime, await stillOpen(runtime, concerns));
+      await markPassedDebts(runtime, await stillOpenDebts(runtime, debts));
       return acceptStallRoutes(runtime, opts, outcome.stallRoutes ?? [], round);
     }
     const reasons = failureReasons(outcome, findings, result.record);

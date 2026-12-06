@@ -1,6 +1,8 @@
 import { formatCause, makeCause } from "../cause.js";
 import { DEFAULT_PARK_AMENDS } from "../config.js";
 import type { ForwardedConcern } from "../context-pack/types.js";
+import { debtRegisterLine } from "../context-pack.js";
+import type { OpenDebt } from "../derive.js";
 import type { TurnTarget } from "../flow-context.js";
 import {
   formatSteerTurn,
@@ -193,16 +195,21 @@ export async function stallBrief(
  */
 export function openConcernBrief(
   concerns: readonly ForwardedConcern[],
+  debts: readonly OpenDebt[] = [],
 ): string {
-  if (concerns.length === 0) return "none";
-  return concerns
-    .map(
-      (concern) =>
-        `- ${concern.id} [${concern.kind}/${concern.calibration}]: ${concern.text}${
-          concern.evidence ? ` (${concern.evidence})` : ""
-        }\n  raised by ${concern.source}`,
-    )
-    .join("\n");
+  if (concerns.length === 0 && debts.length === 0) return "none";
+  const lines = concerns.map(
+    (concern) =>
+      `- ${concern.id} [${concern.kind}/${concern.calibration}]: ${concern.text}${
+        concern.evidence ? ` (${concern.evidence})` : ""
+      }\n  raised by ${concern.source}`,
+  );
+  if (debts.length === 0) return lines.join("\n");
+  return [
+    ...lines,
+    "debt register (cite an id in a task's `concerns:` to own it, or close it with `debtClosed`):",
+    ...debts.map(debtRegisterLine),
+  ].join("\n");
 }
 
 /** Everything a per-slug brief entry needs, read once per PM turn. */

@@ -1,14 +1,16 @@
+import { logger } from "../core/logger.js";
 import { runAgentTurn } from "./agent.js";
 import { formatCause, makeCause } from "./cause.js";
 import type { PlanCheckPack } from "./context-pack.js";
-import { formatOpenConcern, openConcerns } from "./context-pack.js";
+import { openConcerns } from "./context-pack.js";
 import { openEpicTask } from "./derive.js";
 import { boundaryTarget } from "./flow-context.js";
-import { logger } from "../core/logger.js";
 import { readHolds } from "./mailbox.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
 import { kernelStepOutcomeSchema } from "./outcome-schemas.js";
+import { openConcernLines } from "./plan-check-concerns.js";
 import { newFollowUpFindings } from "./plan-check-new-findings.js";
+import type { PlanCheckRound, PlanCheckTurn } from "./plan-check-types.js";
 import { formatPlanList, planBullets } from "./plan-file.js";
 import {
   existingTasks,
@@ -16,8 +18,8 @@ import {
   runPlanCheckPm,
   snapshotTurn,
 } from "./pm.js";
-import { reportView } from "./report-view.js";
 import { scriptMeta } from "./record.js";
+import { reportView } from "./report-view.js";
 import {
   type ArtifactStore,
   type KernelRuntime,
@@ -29,7 +31,7 @@ import {
   type StepRecord,
   type TaskFile,
 } from "./types.js";
-import type { PlanCheckTurn, PlanCheckRound } from "./plan-check-types.js";
+
 export type { PlanCheckTurn } from "./plan-check-types.js";
 
 /** Agent step of a plan-checker turn; slug-less, so it stays out of the item's turn count. */
@@ -260,20 +262,6 @@ async function heldByConcern(
     );
     return new Map();
   }
-}
-
-/** The open concerns the checker judges, carrying any PM hold mark, or `none`. */
-function openConcernLines(
-  records: readonly StepRecord[],
-  tasks: readonly TaskFile[],
-  heldBy: ReadonlyMap<string, readonly string[]>,
-): string {
-  const open = openConcerns(records, tasks);
-  return open.length > 0
-    ? open
-        .map((concern) => formatOpenConcern(concern, heldBy.get(concern.id)))
-        .join("\n")
-    : "none";
 }
 
 /** The template variables of one plan-checker turn. */

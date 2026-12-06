@@ -73,6 +73,12 @@ export interface TaskFile {
    * steer, stall or plan check originated. `source` stays the origin.
    */
   milestone?: string;
+  /**
+   * Concern keys and debt ids this task owns: a folded or filed concern's id
+   * (else its `source` plus a content hash). An owned item leaves the architect
+   * pack while this task is open.
+   */
+  concerns?: string[];
   /** Plan heading this task derives from. */
   source: string;
   /**

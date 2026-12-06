@@ -14,10 +14,11 @@ export const YAML_HOLD = /\.ya?ml$/i;
 /** Hold owners the kernel's separate mode writes; steer ids must not shadow them. */
 export const SEPARATE_HOLD_PREFIX = "separate-";
 
-/** Hold-file shape the PM writes: `{ slugs: string[], goal: boolean }`, extras ignored. */
+/** Hold-file shape the PM writes: `{ slugs: string[], goal: boolean, closed?: string }`, extras ignored. */
 export const holdFileSchema = z.object({
   slugs: z.array(z.string()),
   goal: z.boolean(),
+  closed: z.string().trim().min(1).optional(),
 });
 
 export function contentHash(text: string): string {

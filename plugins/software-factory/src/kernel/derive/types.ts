@@ -22,3 +22,10 @@ export interface OrphanReductions {
   slugs: Set<string>;
   reductions: Map<string, TaskReduction>;
 }
+
+/** The open debt, and the debt an open task owns: handled below the architect. */
+export interface DebtPartition {
+  open: OpenDebt[];
+  /** Each owned open debt with the open task that owns it. */
+  owned: { debt: OpenDebt; slug: string }[];
+}

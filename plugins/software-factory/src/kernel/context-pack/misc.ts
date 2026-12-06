@@ -1,13 +1,20 @@
 /** Code map, calibration and forwarded concerns. */
 
 import type { ConcernKind } from "../../core/concern-types.js";
-import { hostOs } from "../../core/os/index.js";
 import { concernFingerprint, recordedConcernId } from "../../core/concerns.js";
+import { hostOs } from "../../core/os/index.js";
 import { indexDismissals, isConcernDismissed } from "../concern-dismissal.js";
+import type { ConcernRaise } from "../concern-ownership-types.js";
+import { ownedKeys } from "../concern-ownership.js";
 import { baseContinuations } from "../derive/shared.js";
 import type { StepRecord, TaskFile } from "../types.js";
-import type { CodeScope, ConcernScope, ForwardedConcern } from "./types.js";
 import { epicByTask, visibleToAudience } from "./debt.js";
+import type {
+  CodeScope,
+  ConcernScope,
+  ForwardedConcern,
+  HandledConcern,
+} from "./types.js";
 
 /**
  * A package with at least this many files is one unhelpful row, so the index
@@ -229,19 +236,39 @@ function addForwarded(
   existing.source = concern.source;
 }
 
+/** Every record that raised each non-FYI, non-dismissed concern, by identity. */
+function concernRaises(
+  records: readonly StepRecord[],
+  dismissals: ReturnType<typeof indexDismissals>,
+): (key: string) => ConcernRaise[] {
+  const byId = new Map<string, ConcernRaise[]>();
+  for (const rec of records) {
+    for (const concern of rec.outcome?.concerns ?? []) {
+      if (concern.calibration === "fyi") continue;
+      if (isConcernDismissed(dismissals, rec, concern)) continue;
+      const id = recordedConcernId(concern);
+      byId.set(id, [...(byId.get(id) ?? []), { slug: rec.slug, seq: rec.seq }]);
+    }
+  }
+  return (key) => byId.get(key) ?? [];
+}
+
 /**
- * Collects forwarded concerns from the records an audience may read,
- * deduplicated by the kept concern fingerprint. The same text raised every
- * round is one line with a count; an owner calibration outranks an architect
- * one. FYI entries and debt-kind concerns do not travel here; the debt
- * register owns debt. A concern a checker answered, or whose follow-up task
- * merged after it was raised, does not travel either. Without an audience,
- * every record counts: the depth-1 pack's single architect.
+ * Splits the concerns an audience may read into the ones that reach the
+ * architect and the ones handled below it. Deduplicated by the kept concern
+ * fingerprint: the same text raised every round is one line with a count; an
+ * owner calibration outranks an architect one. FYI entries and debt-kind
+ * concerns do not travel here; the debt register owns debt. A concern a
+ * checker answered, or whose follow-up task merged after it was raised, does
+ * not travel either. A concern an open task owns, or the PM closed as stale
+ * with a `closed` hold, is handled below: it leaves the open set and appears
+ * in `handled`. Without an audience, every record counts: the depth-1 pack's
+ * single architect.
  */
-export function forwardedConcerns(
+export function partitionConcerns(
   records: readonly StepRecord[],
   scope: ConcernScope = {},
-): ForwardedConcern[] {
+): { open: ForwardedConcern[]; handled: HandledConcern[] } {
   const visible = audienceFilter(scope);
   const dismissals = indexDismissals(records);
   const resolved = resolvedConcernIds(records, dismissals, scope.tasks);
@@ -252,7 +279,46 @@ export function forwardedConcerns(
       if (!resolved.has(concern.id)) addForwarded(byFingerprint, concern);
     }
   }
-  return [...byFingerprint.values()];
+  const owned = ownedKeys(
+    records,
+    scope.tasks ?? [],
+    concernRaises(records, dismissals),
+  );
+  const closed = new Map(
+    (scope.holds ?? []).flatMap((hold) =>
+      hold.closed ? [[hold.steer, hold.closed] as const] : [],
+    ),
+  );
+  const open: ForwardedConcern[] = [];
+  const handled: HandledConcern[] = [];
+  for (const concern of byFingerprint.values()) {
+    const owner = owned.get(concern.id);
+    const closedReason = closed.get(concern.id);
+    if (owner) {
+      if (owner.open) {
+        handled.push({
+          id: concern.id,
+          text: concern.text,
+          how: `folded into ${owner.slug}`,
+        });
+      }
+    } else if (closedReason) {
+      handled.push({
+        id: concern.id,
+        text: concern.text,
+        how: `closed as stale: ${closedReason}`,
+      });
+    } else open.push(concern);
+  }
+  return { open, handled };
+}
+
+/** The concerns that reach the architect; see `partitionConcerns`. */
+export function forwardedConcerns(
+  records: readonly StepRecord[],
+  scope: ConcernScope = {},
+): ForwardedConcern[] {
+  return partitionConcerns(records, scope).open;
 }
 
 /**
