@@ -1,6 +1,5 @@
 {
   "src/cli/dispatch/spec.ts": "split-dispatch-spec",
   "src/kernel/launch-phases.ts": "split-launch-phases",
-  "test/kernel/saga-helpers.ts": "split-saga-helpers",
-  "test/kernel/record-ownership.test.ts": "split-record-ownership-tests"
+  "test/kernel/saga-helpers.ts": "split-saga-helpers"
 }
