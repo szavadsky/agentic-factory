@@ -10,14 +10,14 @@ import type { ConsultContext } from "./boundary-types.js";
 import { cicdSkipsForArchitect } from "./cicd-repair.js";
 import {
   type ContextPackInput,
-  forwardedConcerns,
+  funnelSections,
   goalDebtRecords,
   outsideChanges,
   type PlanReviewPack,
   upscopeEscalation,
 } from "./context-pack.js";
-import { openDebts } from "./derive.js";
 import { packGates } from "./infra.js";
+import type { Hold } from "./mailbox.js";
 import { packPlanChecks } from "./pack-plan-checks.js";
 import { latestPlanReview } from "./plan-review-latest.js";
 import { planBulletEditFindings } from "./pm.js";
@@ -32,6 +32,7 @@ type PackGovernance = Pick<
   | "cicdOrphanedSkips"
   | "testRuntimes"
   | "forwarded"
+  | "handled"
   | "debts"
   | "outsideChanges"
   | "openRecords"
@@ -45,6 +46,7 @@ type PackGovernance = Pick<
 export async function packGovernance(
   context: ConsultContext,
   planText: string,
+  holds: readonly Hold[],
 ): Promise<PackGovernance> {
   const { runtime } = context;
   const testRuntimes = testRuntimeComparison(context.records);
@@ -60,14 +62,17 @@ export async function packGovernance(
     cicdConcern: context.state.cicdConcern,
     ...(orphans.length > 0 ? { cicdOrphanedSkips: orphans } : {}),
     ...(testRuntimes ? { testRuntimes } : {}),
-    forwarded: forwardedConcerns(context.records, {
+    ...funnelSections({
+      concernRecords: context.records,
+      debtRecords: goalDebtRecords(
+        context.records,
+        context.tasks,
+        context.state.epics,
+      ),
       tasks: context.tasks,
-      audience: { kind: "goal" },
-    }),
-    debts: openDebts(
-      goalDebtRecords(context.records, context.tasks, context.state.epics),
+      scope: { audience: { kind: "goal" }, holds },
       planText,
-    ),
+    }),
     outsideChanges: outsideChanges(context.records),
     runConfigPath: context.opts.runConfigPath,
     escalation: context.opts.upscope ? upscopeEscalation(context) : undefined,

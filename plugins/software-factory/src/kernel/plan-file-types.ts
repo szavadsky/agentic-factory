@@ -32,6 +32,10 @@ export interface PlanMilestone {
   title: string;
   /** 1-based line of the heading. */
   line: number;
+  /** Milestones this one runs after; empty means it may run in parallel. */
+  after: readonly string[];
+  /** `limits:` lines in the milestone body (text after `limits:`), when present. */
+  limits?: string[];
 }
 
 /** A plan's text, keyed by its goal-relative path. */

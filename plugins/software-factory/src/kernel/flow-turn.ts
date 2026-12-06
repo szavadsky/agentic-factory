@@ -44,6 +44,7 @@ import {
   reviewRoundLimit,
 } from "./review.js";
 import { materialHash } from "./task-material.js";
+import { milestoneLimitsText } from "./task-milestones.js";
 import type { StepRecord } from "./types.js";
 import {
   containmentViolation,
@@ -99,6 +100,7 @@ export async function buildVars(run: StepRun): Promise<void> {
           task,
           await runtime.store.listTasks(),
         );
+  vars.milestone_limits = await milestoneLimitsText(runtime, task);
   await setRangeVars(run, vars);
   setLastCallVars(run, vars);
   setResumeNote(run, vars);

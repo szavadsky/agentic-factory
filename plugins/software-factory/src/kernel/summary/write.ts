@@ -15,6 +15,11 @@ import {
   writeMetrics,
 } from "../metrics.js";
 import type { IterationMetrics, SteerLatency } from "../metrics.js";
+import {
+  countOrigins,
+  countSummons,
+  readPlanDocuments,
+} from "../origin-metrics.js";
 import { loadPriceTable } from "../openrouter.js";
 import { aliasEffortLevels } from "../pricing.js";
 import type { ArtifactStore, KernelRuntime } from "../types.js";
@@ -97,6 +102,8 @@ export async function writeIterationSummary(
   const budgetStop =
     input.cause?.kind === "budget" ? input.cause.detail : undefined;
   const facts = summaryTaskFacts(recs, input.state, input.records);
+  const origins = countOrigins(input.tasks ?? [], input.plans);
+  const summons = countSummons(input.records);
   const remarks = await summaryRemarkFacts(
     store,
     input,
@@ -122,6 +129,8 @@ export async function writeIterationSummary(
     delivery,
     facts,
     remarks,
+    origins,
+    summons,
     computed,
     steers,
     named: summaryNamedRows(computed),
@@ -141,11 +150,9 @@ export async function writeIterationSummary(
  */
 export async function backfillSummaries(runtime: KernelRuntime): Promise<void> {
   const records = await runtime.store.listRecords();
-  const state = derive(
-    await runtime.store.listTasks(),
-    records,
-    runtime.configs.process.flows,
-  );
+  const tasks = await runtime.store.listTasks();
+  const plans = await readPlanDocuments(runtime.store);
+  const state = derive(tasks, records, runtime.configs.process.flows);
   const status =
     state.goal === "done"
       ? "goal-met"
@@ -162,6 +169,8 @@ export async function backfillSummaries(runtime: KernelRuntime): Promise<void> {
       iteration: n,
       state,
       records,
+      tasks,
+      plans,
       status,
       roleByStep,
       prices,

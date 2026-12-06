@@ -362,6 +362,7 @@ function promptsSchemaDefaultsPart2(
         "task_frontmatter",
         "task_types",
         "tiers",
+        "milestone_fields",
       ]),
     );
     expect(lib.placeholders("pm")).not.toContain("class_types");

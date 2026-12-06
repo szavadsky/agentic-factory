@@ -1,5 +1,7 @@
 import { makeCause } from "../cause.js";
+import { CICD_REPAIR_TYPE } from "../cicd-repair-types.js";
 import {
+  concernProvenance,
   planCheckProvenance,
   stallProvenance,
   steerProvenance,
@@ -7,9 +9,8 @@ import {
 import type { PlanFile } from "../plan-file.js";
 import { planCancellations } from "../plan-file.js";
 import { appendCancel, scriptMeta } from "../record.js";
-import { milestoneFindings } from "../task-milestones.js";
 import { relatedIntentFindings } from "../task-intent-slugs.js";
-import { designTaskFiles } from "./design.js";
+import { milestoneFindings } from "../task-milestones.js";
 import {
   parseTaskFile,
   TaskFileError,
@@ -23,7 +24,7 @@ import type {
   TaskStatus,
   TaskTypeDefinition,
 } from "../types.js";
-import { CICD_REPAIR_TYPE } from "../cicd-repair-types.js";
+import { designTaskFiles } from "./design.js";
 import { scopeEpic } from "./scope.js";
 import type { PlanSnapshot, PmScope, TurnSnapshot } from "./types.js";
 
@@ -327,6 +328,10 @@ function deletionFinding(slug: string, source: string): string {
   const stall = stallProvenance(source);
   if (stall) {
     return `stall task "${slug}" was deleted; restored: a task with provenance stall ${stall} is not in the plan and the PM must leave it`;
+  }
+  const concern = concernProvenance(source);
+  if (concern) {
+    return `concern task "${slug}" was deleted; restored: a task with provenance concern ${concern} is not in the plan and the PM must leave it`;
   }
   const check = planCheckProvenance(source);
   if (check) {

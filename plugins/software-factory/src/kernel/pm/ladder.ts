@@ -1,12 +1,12 @@
 import type { LiveAgents, SessionRef } from "../../harness/types.js";
 import { type AgentTurnResult, runAgentTurn } from "../agent.js";
 import { formatStop, makeCause } from "../cause.js";
-import { hasStopFile } from "../launch-bounds.js";
 import {
   boundaryTarget,
   compactSession,
   type TurnTarget,
 } from "../flow-context.js";
+import { hasStopFile } from "../launch-bounds.js";
 import { KERNEL_TURN_STEPS } from "../outcome.js";
 import { kernelStepOutcomeSchema } from "../outcome-schemas.js";
 import { formatPlanList } from "../plan-file.js";
@@ -41,9 +41,9 @@ import {
 import { pmScopeKey, scopeEpic, scopePlanFile } from "./scope.js";
 import type {
   PmMandate,
-  PmRungStep,
   PmRun,
   PmRung,
+  PmRungStep,
   PmScope,
   PmTurnMode,
   PmTurnSetup,
@@ -347,7 +347,11 @@ async function acceptPmTurn(
     setup.scopePlans
       .filter((before) => before.exists)
       .map((before) => ({ rel: before.plan.rel, text: before.text })),
-    openTaskTexts(setup.taskSnapshot, opts.state),
+    openTaskTexts(
+      await runtime.store.tasks.texts(),
+      opts.state,
+      runtime.configs.process.taskTypes,
+    ),
     live,
     setup.scope,
   );

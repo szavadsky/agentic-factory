@@ -6,8 +6,10 @@ import {
   type FakeTurnHandler,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
+import { recordedConcernId } from "../../src/core/concerns.js";
 import { derive } from "../../src/kernel/derive.js";
 import { outcomeExamples } from "../../src/kernel/outcome-example.js";
+import { FOLD_VALIDITY_ASK } from "../../src/kernel/pm/concern-fold.js";
 import { validatePlanCheck } from "../../src/kernel/plan-check.js";
 import { runPlanCheckPm } from "../../src/kernel/pm.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
@@ -91,6 +93,40 @@ describe("plan-check new follow-up validation", () => {
     for (const example of [primary, alternative]) {
       expect(validatePlanCheck([PLAN], example)).toEqual([]);
     }
+  });
+
+  it("accepts a new follow-up citing a brief concern and refuses an unknown key", () => {
+    const known = new Set(["c-abc"]);
+    expect(
+      validatePlanCheck([PLAN], check([fresh({ concerns: ["c-abc"] })]), known),
+    ).toEqual([]);
+    expect(
+      validatePlanCheck(
+        [PLAN],
+        check([fresh({ slug: "delta", concerns: ["c-ghost"] })]),
+        known,
+      ),
+    ).toEqual([
+      'follow-up "delta" cites concern id "c-ghost", which is not in the brief\'s concern list; cite an id from the brief\'s list',
+    ]);
+  });
+
+  it("refuses concerns on a follow-up that is not new", () => {
+    expect(
+      validatePlanCheck(
+        [PLAN],
+        check([
+          {
+            kind: "amend",
+            slug: "alpha",
+            concerns: ["c-abc"],
+            reason: "retry",
+          },
+        ]),
+      ),
+    ).toEqual([
+      'follow-up "alpha" (amend) cites concerns; only a new follow-up cites concern keys',
+    ]);
   });
 
   it("still requires a plan bullet for other kinds and bars their milestone", () => {
@@ -196,6 +232,116 @@ describe("plan-check new follow-up routing", () => {
     );
     try {
       const result = await run();
+      expect(result.status).toBe("exhausted");
+      expect(fs.existsSync(taskPath)).toBe(false);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  });
+
+  /**
+   * Routes one cited new follow-up through the PM turn, writing gamma from
+   * `patch`. The concern record the brief and the checks read is seeded first.
+   */
+  async function routeCited(patch: (id: string) => Partial<TaskFile>) {
+    const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
+    const harness = new FakeHarness({ id: "fake" });
+    const runtime = await makeRuntime(repo, goal, { fake: harness });
+    fs.writeFileSync(path.join(runtime.store.goalDir, "plan.md"), PLAN);
+    await writeTask(runtime, task("alpha", { milestone: "m1-shape" }));
+    const concern = {
+      kind: "risk",
+      calibration: "architect",
+      text: "the gap spans the milestone",
+    } as const;
+    const id = recordedConcernId(concern);
+    await runtime.store.appendRecord(
+      {
+        iteration: 1,
+        slug: "alpha",
+        step: "implement",
+        round: 1,
+        actor: "agent",
+      },
+      {
+        ok: true,
+        outcome: outcome({
+          summary: "alpha shipped with a gap",
+          concerns: [concern],
+        }),
+      },
+    );
+    const taskPath = path.join(runtime.store.tasksDir, "gamma.md");
+    let prompt = "";
+    const pmTurn: FakeTurnHandler = (req, ctx) => {
+      prompt = req.prompt;
+      fs.writeFileSync(taskPath, gamma(patch(id)));
+      ctx.writeOutcome(
+        outcome({
+          summary: "routed",
+          planCheckRoutes: [
+            {
+              slug: "gamma",
+              action: fs.existsSync(taskPath) ? "continue" : "leave",
+              reason: "inside the milestone",
+            },
+          ],
+        }),
+      );
+      return fakeTurnResult(req);
+    };
+    for (let rung = 0; rung < 3; rung++) {
+      harness.script(pmTurn, { when: whenTurn({ step: "pm" }) });
+    }
+    const result = await runPlanCheckPm(runtime, {
+      iteration: 1,
+      state: derive(
+        await runtime.store.listTasks(),
+        await runtime.store.listRecords(),
+        runtime.configs.process.flows,
+      ),
+      followUps: [fresh({ concerns: [id] })],
+      cwd: runtime.paths.goalCheckout,
+    });
+    return { repo, runtime, taskPath, result, prompt, concern, id };
+  }
+
+  it("carries a new follow-up's cited concerns into the task file and brief", async () => {
+    const { repo, taskPath, result, prompt, concern, id } = await routeCited(
+      (key) => ({
+        concerns: [key],
+        body: `Close the gap.\nDone when: the gap is gone.\n\nthe gap spans the milestone. ${FOLD_VALIDITY_ASK}.`,
+      }),
+    );
+    try {
+      expect(result.status).toBe("routed");
+      expect(result.continued).toEqual(["gamma"]);
+      expect(prompt).toContain(`concern ${id}: ${concern.text}`);
+      expect(prompt).toContain(FOLD_VALIDITY_ASK);
+      const made = parseTaskFile(fs.readFileSync(taskPath, "utf8"), "gamma");
+      expect(made.concerns).toEqual([id]);
+      expect(made.body).toContain(concern.text);
+      expect(made.body).toContain(FOLD_VALIDITY_ASK);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  });
+
+  it("refuses a continued new task that drops a cited concern", async () => {
+    const { repo, taskPath, result } = await routeCited(() => ({}));
+    try {
+      expect(result.status).toBe("exhausted");
+      expect(fs.existsSync(taskPath)).toBe(false);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  });
+
+  it("refuses a continued new task whose brief lacks the cited text", async () => {
+    const { repo, taskPath, result } = await routeCited((key) => ({
+      concerns: [key],
+    }));
+    try {
       expect(result.status).toBe("exhausted");
       expect(fs.existsSync(taskPath)).toBe(false);
     } finally {

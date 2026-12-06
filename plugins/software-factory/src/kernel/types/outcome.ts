@@ -162,21 +162,24 @@ export const planCheckFollowUpSchema = z.object({
   dep: optionalOutcomeSlugSchema,
   /** A `new` follow-up's plan milestone slug; absent for every other kind. */
   milestone: z.string().min(1).optional(),
+  /** A `new` follow-up's cited concern keys from the checker's brief; absent for every other kind. */
+  concerns: z.array(z.string().trim().min(1)).optional(),
   reason: z.string().min(1),
 });
 export type PlanCheckFollowUp = z.infer<typeof planCheckFollowUpSchema>;
 
 /**
- * What the checker decided about one open concern: it answered the concern in
- * its own check (`resolve`), or a follow-up it emits does the work (`task`,
- * naming that follow-up's slug). Anything the checker leaves out is
- * unresolved and reaches the architect.
+ * What the checker decided about one brief-listed concern: it answered the
+ * concern in its own check (`resolve`), a follow-up it emits does the work
+ * (`task`, naming that follow-up's slug), or the PM's fold or close is wrong
+ * (`reopen`). A forwarded concern the checker leaves out is unresolved and
+ * reaches the architect; a PM-handled one stays handled.
  */
 export const planCheckConcernSchema = z.object({
   /** The concern's id from the checker's brief. */
   id: z.string().min(1),
-  action: z.enum(["resolve", "task"]),
-  /** A `task` concern's follow-up slug; absent for `resolve`. */
+  action: z.enum(["resolve", "task", "reopen"]),
+  /** A `task` concern's follow-up slug; absent for `resolve` and `reopen`. */
   slug: optionalOutcomeSlugSchema,
   reason: z.string().min(1),
 });

@@ -1,19 +1,20 @@
 /** One appender per pack section. */
 
 import { formatCause } from "../cause.js";
-import { openEpicTask } from "../derive.js";
 import type { OpenDebt } from "../derive.js";
+import { openEpicTask } from "../derive.js";
 import { renderInfraSection } from "../infra.js";
 import type { WasteSpikeProposal } from "../metrics/types.js";
+import type { PromptLibrary } from "../prompts.js";
 import type { ReportTask, ReportView, State } from "../types.js";
-import { formatScope } from "./misc.js";
+import { handledOf } from "./funnel.js";
+import { formatScope } from "./code-map.js";
 import { formatPlanFinding, numberedPlanFindings } from "./plan-findings.js";
 import type {
   ContextPackInput,
   ForwardedConcern,
   PackSection,
 } from "./types.js";
-import type { PromptLibrary } from "../prompts.js";
 
 /** The headings a full section and its collapsed link share, so only the body differs. */
 export const SECTION_HEADINGS = {
@@ -106,7 +107,7 @@ function formatForwarded(
 }
 
 /** One register line: the id the architect closes, then what the debt is and where it came from. */
-function formatDebt(debt: OpenDebt): string {
+export function debtRegisterLine(debt: OpenDebt): string {
   const id = debt.id ? `${debt.id} ` : "";
   return `- ${id}[${debt.calibration}] ${debt.text}${
     debt.evidence ? ` (${debt.evidence})` : ""
@@ -295,13 +296,15 @@ export function appendSpikeProposals(
 }
 /**
  * The forwarded concerns. A concern the wave-end PM marked blocking carries
- * the tasks its hold withholds; one it passed on renders unchanged.
+ * the tasks its hold withholds; one it passed on renders unchanged. What the
+ * funnel handled below follows as one digest line each.
  */
 export function appendForwarded(
   lines: string[],
   input: ContextPackInput,
 ): void {
-  if (input.forwarded.length === 0) return;
+  const handled = handledOf(input);
+  if (input.forwarded.length === 0 && handled.length === 0) return;
   const heldBy = new Map(
     (input.holds ?? [])
       .filter((hold) => hold.slugs.length > 0)
@@ -310,6 +313,9 @@ export function appendForwarded(
   lines.push("", SECTION_HEADINGS.forwarded);
   for (const concern of input.forwarded) {
     lines.push(formatForwarded(concern, heldBy.get(concern.id) ?? []));
+  }
+  for (const item of handled) {
+    lines.push(`- handled below: ${item.text} — ${item.how}`);
   }
 }
 
@@ -323,7 +329,7 @@ export function appendDebts(
     lines.push("- none open");
     return;
   }
-  for (const debt of input.debts) lines.push(formatDebt(debt));
+  for (const debt of input.debts) lines.push(debtRegisterLine(debt));
 }
 
 export function appendOpenRecords(

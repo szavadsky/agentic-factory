@@ -4,11 +4,18 @@
  * turn has decided yet.
  */
 import { makeCause } from "./cause.js";
+import { partitionDebts } from "./derive.js";
 import type { ActiveHolds } from "./dispatch-types.js";
-import type { Hold } from "./mailbox.js";
-import { STALL_ROUTES_STEP } from "./pm.js";
+import { type Hold, readHolds } from "./mailbox.js";
+import { STALL_ROUTES_STEP, unmarkedConcerns } from "./pm.js";
 import { separateHoldConcern } from "./separate-hold.js";
-import type { Cause, State, StepRecord } from "./types.js";
+import type {
+  Cause,
+  KernelRuntime,
+  State,
+  StepRecord,
+  TaskFile,
+} from "./types.js";
 
 /**
  * A hold applies only while its owner still decides something: a steer's hold
@@ -112,4 +119,52 @@ export function undecidedParked(
         .map((record) => record.slug!),
     ),
   ].sort();
+}
+
+/** Tasks that could still start or become ready: a concern hold only gates these. */
+export function hasBlockableWork(snapshot: State): boolean {
+  return Object.values(snapshot.tasks).some(
+    (task) => task.status === "pending" || task.status === "ready",
+  );
+}
+
+/**
+ * Open debt awaiting wave-end PM judgement: an ingested debt carries an id
+ * whose hold file marks it judged once the PM forwards it; an id-less
+ * synthetic debt falls back to one judgement per iteration via stall-routes.
+ */
+export function debtAwaitsJudgement(
+  records: readonly StepRecord[],
+  tasks: readonly TaskFile[],
+  judged: ReadonlySet<string>,
+  iteration: number,
+): boolean {
+  const stallJudged = records.some(
+    (record) =>
+      record.iteration === iteration && record.step === STALL_ROUTES_STEP,
+  );
+  return partitionDebts(records, undefined, tasks).open.some((debt) =>
+    debt.id ? !judged.has(debt.id) : !stallJudged,
+  );
+}
+
+/** Whether wave-end has parked tasks to route or unmarked concerns/debt for blockable work. */
+export async function stallStageNeeds(
+  runtime: KernelRuntime,
+  snapshot: State,
+  records: readonly StepRecord[],
+  tasks: readonly TaskFile[],
+  iteration: number,
+): Promise<{ slugs: string[]; run: boolean }> {
+  const slugs = undecidedParked(records, snapshot, iteration);
+  if (slugs.length > 0) return { slugs, run: true };
+  if (!hasBlockableWork(snapshot)) return { slugs, run: false };
+  const judged = new Set(
+    (await readHolds(runtime.store)).holds.map((hold) => hold.steer),
+  );
+  const concerns = await unmarkedConcerns(runtime, records, tasks, judged);
+  const run =
+    concerns.length > 0 ||
+    debtAwaitsJudgement(records, tasks, judged, iteration);
+  return { slugs, run };
 }

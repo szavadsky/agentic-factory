@@ -1,6 +1,8 @@
 /** Summary input and the fact shapes the renderer reads. */
 
 import type { DeliveryRow } from "../delivery-status-types.js";
+import type { SummonTrigger, TaskOrigin } from "../origin-metrics-types.js";
+import type { PlanDocument } from "../plan-file-types.js";
 import type { IterationMetrics, SteerLatency } from "../metrics.js";
 import type { PriceTable } from "../pricing.js";
 import type {
@@ -10,6 +12,7 @@ import type {
   ReportDebt,
   State,
   StepRecord,
+  TaskFile,
 } from "../types.js";
 import type { summaryNamedRows } from "./facts.js";
 
@@ -23,6 +26,10 @@ export interface SummaryInput {
   iteration: number;
   state: State;
   records: StepRecord[];
+  /** Task files for origin counts; absent reads as no tasks. */
+  tasks?: readonly TaskFile[];
+  /** Plans on disk for origin classification; absent reads as no bullets or milestones. */
+  plans?: readonly PlanDocument[];
   decision?: GoalDecision;
   /** Boundary/launch cause shown as a remarkable (PM ladder, crash). */
   cause?: Cause;
@@ -71,6 +78,9 @@ export interface SummaryRender {
   architect: StepRecord | undefined;
   facts: SummaryTaskFacts;
   remarks: SummaryRemarkFacts;
+  /** Tasks by origin and architect consults by trigger, goal-cumulative like the distance. */
+  origins: Record<TaskOrigin, number>;
+  summons: Record<SummonTrigger, number>;
   computed: IterationMetrics;
   /** The mailbox's steer latency; a goal fact the iteration summary reports. */
   steers: SteerLatency;

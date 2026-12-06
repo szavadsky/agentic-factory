@@ -197,6 +197,7 @@ function commonVars(
     round: String(round),
     base_hash: "",
     head_hash: "",
+    milestone_limits: "",
   };
 }
 

@@ -16,7 +16,7 @@ Findings are actionable: `file:line`, why it fails, what would satisfy; a number
 
 {% include 'finding-standards' -%}
 
-In a fix round, check each prior finding against the current diff or its reply: either resolving it closes it, and a re-raise cites what remains. A defect the done-when covers is a finding wherever it lives; one outside it is not a finding against this diff: forward it as a task with the smallest next step.
+In a fix round, check each prior finding against the current diff or its reply: either resolving it closes it, and a re-raise cites what remains. A defect the done-when covers is a finding wherever it lives, and so is a defect in the changed code; one outside both is not a finding against this diff: forward it as a task with the smallest next step.
 
 {% if last_call == "true" -%}
 {% include 'review-implementer-last-call' %}

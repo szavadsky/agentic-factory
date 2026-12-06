@@ -2,10 +2,12 @@ You implement one task{% if worktrees == '' %} in one worktree{% else %} across 
 
 {% include 'task-scope' %}
 
+{% include 'task-contract' %}
+
 ## Work
 
 1. Read the task file fully, then the code and tests it touches; read widely through read-only scouts if useful. If dependencies are missing, run the setup command first; a setup failure is infrastructure-broken — report it once, do not retry.
-2. Implement the change that meets the done-when; do not refactor beside it. An exploration is not an end: deliver the work and its outcome.
+2. Implement the change that meets the done-when within the contract above, and report what was done. An exploration is not an end: deliver the work and its outcome.
 3. Prove the done-when with tests that pass after; where practical show them red before by temporarily reverting your own hunk in place — never via stash, checkout or commit.
 4. Run the gate commands. Fix what your change broke; baseline failures are reported, not fixed. Re-run after every change and report only the final run. An infrastructure-broken gate is reported, never papered over.
 5. Answer every finding from the previous review round: fix it or reply.

@@ -7,6 +7,7 @@ import path from "node:path";
 import { recordedConcernId } from "../core/concerns.js";
 import { deliveredConcerns } from "./record-window.js";
 import { openConcerns } from "./context-pack/misc.js";
+import type { ConcernScope } from "./context-pack/types.js";
 import { steerResponses } from "./mailbox/routes.js";
 import { recordPath } from "./store.js";
 import type {
@@ -76,28 +77,32 @@ function concernRecords(records: readonly StepRecord[]): Map<string, string> {
 
 /**
  * Open, non-FYI concerns: the forwarded set the checker did not answer plus
- * the view's open debt. Debt also appears in the distance view; this panel
+ * the view's open debt. A hold with `closed` retires the concern its name
+ * carries. Debt also appears in the distance view; this panel
  * lists every open concern so the page has one triage list.
  */
 export function openConcernEntries(
   records: readonly StepRecord[],
   debts: readonly ReportDebt[],
   tasks?: readonly TaskFile[],
+  holds?: ConcernScope["holds"],
 ): StatusOpenConcern[] {
   const recordsById = concernRecords(records);
-  const forwarded: StatusOpenConcern[] = openConcerns(records, tasks).map(
-    (concern) => ({
-      id: concern.id,
-      kind: concern.kind as Concern["kind"],
-      calibration: concern.calibration as Concern["calibration"],
-      text: concern.text,
-      ...(concern.evidence ? { evidence: concern.evidence } : {}),
-      source: concern.source,
-      ...(recordsById.has(concern.id)
-        ? { record: recordsById.get(concern.id) }
-        : {}),
-    }),
-  );
+  const forwarded: StatusOpenConcern[] = openConcerns(
+    records,
+    tasks,
+    holds,
+  ).map((concern) => ({
+    id: concern.id,
+    kind: concern.kind as Concern["kind"],
+    calibration: concern.calibration as Concern["calibration"],
+    text: concern.text,
+    ...(concern.evidence ? { evidence: concern.evidence } : {}),
+    source: concern.source,
+    ...(recordsById.has(concern.id)
+      ? { record: recordsById.get(concern.id) }
+      : {}),
+  }));
   return [...forwarded, ...debts.map(statusDebtEntry)].sort(
     (a, b) =>
       (a.record ?? "").localeCompare(b.record ?? "") ||

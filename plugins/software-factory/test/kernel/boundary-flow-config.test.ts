@@ -117,7 +117,7 @@ async function runsConfiguredArchitectFlow(opts: ConfiguredFlowOptions = {}) {
     relaunch: false,
     ...(opts.launchReason ? { launchReason: opts.launchReason } : {}),
   });
-  return { repo, harness, boundary };
+  return { repo, harness, boundary, runtime };
 }
 
 function ranSteps(harness: FakeHarness): (string | undefined)[] {
@@ -209,10 +209,44 @@ function initialFlowFallbackTest(): void {
   }, 90_000);
 }
 
+function architectTriggerStampTest(): void {
+  it("stamps the derived initial reason on the first consult's record", async () => {
+    const scope = await runsConfiguredArchitectFlow();
+    try {
+      const records = await scope.runtime.store.listRecords();
+      const triggers = records
+        .filter((record) => record.step === "architect")
+        .map((record) => record.launchReason);
+      expect(triggers.length).toBeGreaterThan(0);
+      expect(triggers).toEqual(triggers.map(() => "initial"));
+    } finally {
+      cleanupFlowRepo(scope.repo);
+    }
+  }, 90_000);
+
+  it("stamps the launch reason override on the architect record", async () => {
+    const scope = await runsConfiguredArchitectFlow({
+      launchReason: "relaunch",
+    });
+    try {
+      const records = await scope.runtime.store.listRecords();
+      const triggers = records
+        .filter((record) => record.step === "architect")
+        .map((record) => record.launchReason);
+      expect(triggers.length).toBeGreaterThan(0);
+      expect(triggers).toEqual(triggers.map(() => "relaunch"));
+    } finally {
+      cleanupFlowRepo(scope.repo);
+    }
+  }, 90_000);
+}
+
 describe("configured architect flow", () => {
   configOnlyFlowTest();
 
   launchReasonFlowTest();
 
   initialFlowFallbackTest();
+
+  architectTriggerStampTest();
 });

@@ -1,6 +1,9 @@
 ## This turn
 
 - task: `{{task_path}}`
+  {%- if milestone_limits != '' %}
+- milestone limits: {{milestone_limits}}
+  {%- endif %}
 - worktree: `{{worktree}}` — every path you cite is relative to it{% include 'repo-worktrees' %}
 - diff range: `{{base_hash}}..{{head_hash}}`
 - round: `{{round}}` of `{{max_rounds}}`

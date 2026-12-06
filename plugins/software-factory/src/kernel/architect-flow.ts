@@ -7,6 +7,7 @@
  */
 import type { SessionRef } from "../harness/types.js";
 import { runAgentTurn } from "./agent.js";
+import { architectureReason } from "./architect-reason.js";
 import {
   ARCHITECT_COMPACT_STEP,
   lastOwnerSession,
@@ -20,7 +21,6 @@ import { reloadConfigsIfChanged } from "./config-reload.js";
 import { boundaryResult } from "./boundary-state.js";
 import { writePack } from "./boundary-stage.js";
 import type { BoundaryResult, ConsultContext } from "./boundary-types.js";
-import { indexDismissals, isConcernDismissed } from "./concern-dismissal.js";
 import {
   reviewChangedPlans,
   returnStepFindings,
@@ -57,41 +57,6 @@ import {
   DEFAULT_ARCHITECTURE_FLOWS,
   DEFAULT_HIERARCHY_DEPTH,
 } from "./types.js";
-
-/** Non-FYI, non-dismissed concerns the previous iteration recorded. */
-function previousConcerns(context: ConsultContext): boolean {
-  const dismissals = indexDismissals(context.records);
-  return context.records.some(
-    (record) =>
-      record.iteration === context.iteration - 1 &&
-      record.endedAt !== undefined &&
-      (record.outcome?.concerns ?? []).some(
-        (concern) =>
-          concern.calibration !== "fyi" &&
-          !isConcernDismissed(dismissals, record, concern),
-      ),
-  );
-}
-
-/** Why this consult ran, read from this launch's own inputs. */
-function architectureReason(context: ConsultContext): ArchitectReason {
-  if (context.opts.launchReason) return context.opts.launchReason;
-  if (context.opts.cicdArchitect || context.state.cicdConcern?.needsArchitect) {
-    return "concerns";
-  }
-  if (context.forArchitect.length > 0) return "steer";
-  if (context.opts.relaunch) return "relaunch";
-  if (previousConcerns(context)) return "concerns";
-  // Iteration 0 is the pre-flight baseline, not a previous iteration: a goal's
-  // first consult is initial even though that record already exists.
-  const priorIteration = context.records.some(
-    (record) =>
-      record.iteration > 0 &&
-      record.iteration < context.iteration &&
-      record.endedAt !== undefined,
-  );
-  return priorIteration ? "iteration-done" : "initial";
-}
 
 /** The parity of an iteration; iteration numbers start at 1. */
 function iterationParity(iteration: number): FlowParity {

@@ -1,14 +1,15 @@
 /** One-line deterministic summaries for collapsed pack sections. */
 
 import type { ReportView } from "../types.js";
+import { recordedHash, short } from "./append.js";
 import {
   formatDeltaMs,
   formatDurationMs,
   pluralSharedTests,
   pluralTests,
 } from "./append-test-runtimes.js";
-import { recordedHash, short } from "./append.js";
-import { formatScope } from "./misc.js";
+import { handledOf } from "./funnel.js";
+import { formatScope } from "./code-map.js";
 import type { ContextPackInput, PackSection } from "./types.js";
 
 function plural(count: number, singular: string, pluralWord: string): string {
@@ -137,7 +138,9 @@ function summarizeSpikeProposals(input: ContextPackInput): string {
 function summarizeForwarded(input: ContextPackInput): string {
   const owner = input.forwarded.filter((c) => c.calibration === "owner").length;
   const architect = input.forwarded.length - owner;
-  return `${input.forwarded.length} forwarded ${input.forwarded.length === 1 ? "concern" : "concerns"} (${owner} owner, ${architect} architect)`;
+  const handled = handledOf(input).length;
+  const digest = handled > 0 ? `, ${handled} handled below` : "";
+  return `${input.forwarded.length} forwarded ${input.forwarded.length === 1 ? "concern" : "concerns"} (${owner} owner, ${architect} architect${digest})`;
 }
 
 function summarizeInfra(input: ContextPackInput): string {

@@ -53,6 +53,8 @@ export const REVIEWER_PROMPT_PAGES: readonly PromptVariablesPage[] = [
     author: "implementer",
     variables: {
       task_path: "path to the task file the diff is judged against",
+      milestone_limits:
+        "the task's milestone `limits:` line from the plan; empty when the task has no milestone or the milestone has no limits",
       base_hash:
         "commit the range starts at: the task's own base, or the prior round's commit on a resumed review; a sync that absorbed a moved goal head moves it to the merge base, so the siblings merged there stay out of the range",
       head_hash: "commit hash after the latest implementer turn",

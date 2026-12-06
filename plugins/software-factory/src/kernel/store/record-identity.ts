@@ -17,6 +17,7 @@ export const RECORD_IDENTITY_KEYS = [
   "actor",
   "startedAt",
   "architect",
+  "launchReason",
   "alias",
   "taskHash",
   "revision",

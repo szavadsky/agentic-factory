@@ -379,9 +379,9 @@ presets:
     calibration: |
       Human involvement (`principal`):
       - Decide alone: task decomposition, routine internal interfaces, local implementation tradeoffs, and test implementation within settled architecture and interfaces — record reversible assumptions as remarkable and continue. Never invent intent or ask what the intent, pack, task or repo already answers.
-      - Blocks on user (`owner`): stack or layer decisions, external interfaces and config shapes, roles of major classes or modules, system-wide performance or edge-case tradeoffs, and intent deviations or clean-code exceptions. Continue unblocked work while surfacing these; every `owner` concern names the default the factory proceeds with.
+      - Blocks on user (`owner`): only an intent ambiguity or deviation, or a missing external prerequisite. Continue unblocked work while surfacing these; every `owner` concern names the default the factory proceeds with.
   detailed:
     calibration: |
       Human involvement (`detailed`):
       - Decide alone: only local task mechanics and minor implementation details within already-approved interfaces, schemas, and test scenarios — record reversible assumptions as remarkable and continue. Never invent intent or ask what the intent, pack, task or repo already answers.
-      - Blocks on user (`owner`): all `principal` items (stack/layer decisions, external interfaces and config shapes, major module roles, performance/edge-case tradeoffs, intent deviations and clean-code exceptions) plus any change to external interfaces or configs, major internal interfaces, and test-scenario coverage for major internal layers and classes. Every `owner` concern names the default the factory proceeds with.
+      - Blocks on user (`owner`): intent ambiguity or deviation, a missing external prerequisite, stack or layer decisions, external interfaces and config shapes, major module roles, system-wide performance or edge-case tradeoffs, and clean-code exceptions, plus any change to external interfaces or configs, major internal interfaces, and test-scenario coverage for major internal layers and classes. Every `owner` concern names the default the factory proceeds with.
