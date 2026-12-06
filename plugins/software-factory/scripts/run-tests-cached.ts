@@ -3,8 +3,10 @@
  * `bun scripts/run-tests-cached.ts --suite <name>`: the uncached runner,
  * `scripts/run-tests.ts --suite <name>`, behind Turborepo. The task's inputs
  * are the suite's explicit roots plus conservative package inputs (`src/`,
- * `scripts/`, `bin/`, `test/`, and the shared config/assets below) — so an unchanged package replays the stored result on any worktree; turbo never
- * caches a failed run. The JUnit report and the runner's conditions sidecar are
+ * `scripts/`, `bin/`, `test/`, and the shared config/assets below), with the
+ * generated per-suite turbo config itself hashed in — so an unchanged
+ * package replays the stored result on any worktree; turbo never caches a
+ * failed run. The JUnit report and the runner's conditions sidecar are
  * turbo outputs, restored on a hit; this wrapper copies both to their declared
  * paths on hit and miss, and fails a report that covers fewer files than the
  * suite manifest.
@@ -59,11 +61,16 @@ const skipped = skippedTestFiles(process.env);
 const skipKey = JSON.stringify([...skipped].sort());
 const expectedFiles = expectedFileCount(suite.files, skipped, packageDir);
 
-const inputs = suiteInputs(suite.files);
-
 const workDir = path.join(packageDir, WORK_DIR);
 fs.mkdirSync(workDir, { recursive: true });
 const config = path.join(workDir, `${suiteName}.turbo.json`);
+// The generated config is itself an input: the shared inputs cover the whole
+// test tree, so without it the key would tell suites apart only through env
+// and output hashing — and a suite could replay another suite's log.
+const inputs = [
+  ...suiteInputs(suite.files),
+  `${WORK_DIR}/${suiteName}.turbo.json`,
+];
 const junitRel = `${WORK_DIR}/${suiteName}.xml`;
 const junit = path.join(packageDir, junitRel);
 const conditionsRel = `${WORK_DIR}/${suiteName}.conditions.json`;
