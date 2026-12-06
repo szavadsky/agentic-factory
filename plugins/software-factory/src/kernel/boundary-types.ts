@@ -5,6 +5,7 @@
  * verdict, the steered hosting contract and a boundary turn's meta.
  */
 import type { LiveAgents, SubagentInfo } from "../harness/types.js";
+import type { ArchiveReport } from "./context-archive-types.js";
 import type { PackSection } from "./context-pack/types.js";
 import type { DrainedEpic } from "./dispatch-types.js";
 import type { IntentChange } from "./context-pack.js";
@@ -93,6 +94,8 @@ export interface ConsultContext {
   intentChanges?: IntentChange[];
   digestPath?: string;
   packRel?: string;
+  /** This boundary's archive report; the pack routes its turn-budget reject. */
+  archiveReport?: ArchiveReport;
   /** The preparer's full sections, reused when the report pass re-renders the pack. */
   packFullSections?: PackSection[];
   /** Files and plans the architect turn must not have touched or written. */

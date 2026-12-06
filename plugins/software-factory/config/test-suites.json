@@ -133,6 +133,7 @@
         "test/kernel/context-pack.test.ts",
         "test/kernel/context-archive.test.ts",
         "test/kernel/context-archive-boundary.test.ts",
+        "test/kernel/archive-budget-report.test.ts",
         "test/kernel/crash-retry-bound.test.ts",
         "test/kernel/crash-retry-interleave.test.ts",
         "test/kernel/crash-summary.test.ts",

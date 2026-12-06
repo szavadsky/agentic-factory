@@ -23,7 +23,7 @@ import { runSpikeSteer } from "./boundary-spike.js";
 import { queueArchitectSteers } from "./boundary-steer-queue.js";
 import type { BoundaryOptions, ConsultContext } from "./boundary-types.js";
 import { makeCause } from "./cause.js";
-import { archiveTerminalTasks } from "./context-archive.js";
+import { archiveReportRel, archiveTerminalTasks } from "./context-archive.js";
 import {
   type ContextPackInput,
   contextDataRelPath,
@@ -80,7 +80,7 @@ export async function prepareBoundary(
   }
   const archived = await archiveTerminalTasks(runtime.store, iteration);
   await runtime.store.writeFile(
-    `archive/report-${iteration}.json`,
+    archiveReportRel(iteration),
     JSON.stringify(archived, null, 2),
   );
   if (archived.archived.length > 0) {
@@ -105,6 +105,7 @@ export async function prepareBoundary(
     forEpicArchitect: new Map(),
     epicSteersAnswered: new Set(),
     pmAnswers: [],
+    archiveReport: archived,
   };
 }
 

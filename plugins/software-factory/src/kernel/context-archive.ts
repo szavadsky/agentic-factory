@@ -11,7 +11,12 @@
  * which the archive never touches.
  */
 
-import type { ArchivedTask, ArchiveReport } from "./context-archive-types.js";
+import { logger } from "../core/logger.js";
+import type {
+  ArchivedTask,
+  ArchiveReport,
+  ArchiveTurnBudget,
+} from "./context-archive-types.js";
 import { terminalFactFromRecords } from "./derive-task-facts.js";
 import { TaskFileError } from "./tasks.js";
 import type {
@@ -21,13 +26,20 @@ import type {
   TaskStatus,
 } from "./types.js";
 
-export type { ArchivedTask, ArchiveReport };
+export type { ArchivedTask, ArchiveReport, ArchiveTurnBudget };
 
 /** Goal-relative directory holding archived originals; outside `tasks/`. */
 export const ARCHIVE_TASKS_REL = "archive/tasks";
 
 /** First line of an archived stub body; a rerun leaves such files alone. */
 export const ARCHIVED_MARKER = "Archived at iteration";
+
+/**
+ * FI-107 baseline: cached input tokens of the pre-archive re-plan turn
+ * (24.2M). Records carry no tool-call count, so the 152-call figure is not
+ * re-measured.
+ */
+export const ARCHIVE_TURN_BASELINE_CACHED_INPUT = 24_200_000;
 
 const ARCHIVABLE: ReadonlySet<TaskStatus> = new Set([
   "merged",
@@ -104,6 +116,8 @@ export async function archiveTerminalTasks(
     archived,
     liveBytesBefore,
     liveBytesAfter,
+    packBytes: await previousPackBytes(store, records, iteration),
+    turnBudget: archiveTurnBudget(records, iteration),
     verdict: archiveVerdict(records, archived, liveBytesBefore, liveBytesAfter),
   };
 }
@@ -125,6 +139,134 @@ export function archiveVerdict(
     if (fact?.status !== entry.status) return "reject";
   }
   return "accept";
+}
+
+/** Goal-relative path of one boundary's archive report. */
+export function archiveReportRel(iteration: number): string {
+  return `archive/report-${iteration}.json`;
+}
+
+/**
+ * One boundary's archive report; null when it was never written or is not
+ * valid JSON. The reader that keeps the report from being write-only.
+ */
+export async function readArchiveReport(
+  store: ArtifactStore,
+  iteration: number,
+): Promise<ArchiveReport | null> {
+  const rel = archiveReportRel(iteration);
+  const text = await store.readFile(rel);
+  if (text === null) return null;
+  try {
+    return JSON.parse(text) as ArchiveReport;
+  } catch (err) {
+    logger.warn(
+      `[factory] ${rel} is not valid JSON: ${(err as Error).message}`,
+    );
+    return null;
+  }
+}
+
+/**
+ * The latest ended goal-architect turn before `iteration`, the re-plan turn
+ * the boundary measures. Epic subarchitects read their own packs, so only
+ * the goal `architect` step counts; an in-flight turn has no settled usage.
+ */
+export function previousArchitectTurn(
+  records: readonly StepRecord[],
+  iteration: number,
+): StepRecord | null {
+  let best: StepRecord | null = null;
+  for (const record of records) {
+    if (record.step !== "architect" || record.endedAt === undefined) continue;
+    if (record.iteration >= iteration) continue;
+    if (
+      best !== null &&
+      (record.iteration < best.iteration ||
+        (record.iteration === best.iteration && record.seq < best.seq))
+    ) {
+      continue;
+    }
+    best = record;
+  }
+  return best;
+}
+
+/**
+ * Bytes of the previous iteration's rendered pack, the context the measured
+ * re-plan turn read. Falls back to that turn's recorded `packBytes` — the
+ * same measurement, taken when the pack file existed — and null when neither
+ * exists.
+ */
+async function previousPackBytes(
+  store: ArtifactStore,
+  records: readonly StepRecord[],
+  iteration: number,
+): Promise<number | null> {
+  if (iteration > 1) {
+    const pack = await store.iterations.read(iteration - 1, "context-pack.md");
+    if (pack !== null) return byteLength(pack);
+  }
+  const measured = previousArchitectTurn(records, iteration)?.packBytes;
+  return typeof measured === "number" && Number.isFinite(measured)
+    ? measured
+    : null;
+}
+
+/**
+ * The re-plan turn's cached input against the FI-107 baseline: the previous
+ * ended goal-architect turn's `usage.cacheRead`. Over-envelope rejects; no
+ * previous turn (first launch) or unreported counters record "no baseline
+ * turn" rather than a verdict. The turn budget itself stays deferred: this
+ * measurement only reports, and a reject routes one architect concern.
+ */
+export function archiveTurnBudget(
+  records: readonly StepRecord[],
+  iteration: number,
+): ArchiveTurnBudget {
+  const baseline = ARCHIVE_TURN_BASELINE_CACHED_INPUT;
+  const turn = previousArchitectTurn(records, iteration);
+  if (turn === null) {
+    return {
+      status: "no-baseline-turn",
+      cachedInputTokens: null,
+      baselineCachedInputTokens: baseline,
+      iteration: null,
+      seq: null,
+      detail: "no baseline turn",
+    };
+  }
+  // `tokensReported: false` marks a zero the harness never measured.
+  const cached =
+    turn.usage?.tokensReported === false ? undefined : turn.usage?.cacheRead;
+  if (typeof cached !== "number" || !Number.isFinite(cached)) {
+    return {
+      status: "no-baseline-turn",
+      cachedInputTokens: null,
+      baselineCachedInputTokens: baseline,
+      iteration: turn.iteration,
+      seq: turn.seq,
+      detail: `no baseline turn: iteration ${turn.iteration} architect turn has no reported cached input`,
+    };
+  }
+  if (cached > baseline) {
+    return {
+      status: "reject",
+      cachedInputTokens: cached,
+      baselineCachedInputTokens: baseline,
+      iteration: turn.iteration,
+      seq: turn.seq,
+      detail: `turn budget reject: iteration ${turn.iteration} architect turn read ${cached} cached input tokens, over the 24.2M baseline`,
+    };
+  }
+  return {
+    status: "accept",
+    cachedInputTokens: cached,
+    baselineCachedInputTokens: baseline,
+    iteration: turn.iteration,
+    seq: turn.seq,
+    detail: `turn budget accept: iteration ${turn.iteration} architect turn read ${cached} cached input tokens, within the 24.2M baseline`,
+  };
 }
 
 /** Raw archived original for a slug, or null when it was never archived. */
