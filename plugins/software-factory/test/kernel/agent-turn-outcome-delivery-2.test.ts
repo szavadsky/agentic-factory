@@ -160,6 +160,8 @@ function registerAgentTurnOutcomeDeliveryPart6(): void {
       noProgressMs: 20 * 60_000,
       abortMs: 6 * 60 * 60_000,
     });
+    expect(fake.calls[0]!.silenceProbe?.text).toContain("Silent N min");
+    expect(fake.calls[0]!.silenceProbe?.parseMinutes("Silent 5")).toBe(5);
     runtime.configs.run.aliases.architect!.timeouts = {
       responseMs: 0,
       noProgressMs: 111,

@@ -113,6 +113,8 @@ export interface OmpTurnOutcomeInput {
   abortReason?: TimeoutTier;
   /** The fired tier's bound in ms; the timeout details name the tier and bound. */
   timeoutMs?: number;
+  /** The silence-probe engagement the timeout details name, when the no-progress policy engaged. */
+  probeNote?: string;
   failure?: OmpTurnFailure;
   promptResult?: OmpPromptResult;
   lastStopReason?: string;

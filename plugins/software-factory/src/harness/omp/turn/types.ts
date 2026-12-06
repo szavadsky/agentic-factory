@@ -38,6 +38,7 @@ export interface OmpTurnFinish {
   promptFailed: Error | undefined;
   abortReason: TimeoutTier | undefined;
   timeoutMs: number | undefined;
+  probeNote: string | undefined;
   aborted: boolean;
   lastModelEventAtMs: number | undefined;
   retainedFrames: readonly unknown[];
@@ -49,6 +50,19 @@ export interface OmpTurnFinish {
 export interface EndedUsage {
   served: ServedUsage[] | undefined;
   usage: Usage;
+}
+
+/** What the probe state machine needs from its turn: flags, timers and RPC. */
+export interface SilenceProbeHost {
+  timeouts(): TurnRequest["timeouts"];
+  rpc(): OmpRpc | undefined;
+  supportsSteering(): Promise<boolean>;
+  settled(): boolean;
+  yielded(): boolean;
+  awaitingSettled(): boolean;
+  resetNoProgress(waitMs?: number): void;
+  abort(reason: TimeoutTier): void;
+  extendAbort(waitMs: number): void;
 }
 
 /** The launched RPC state, or the failure that ends the turn. */

@@ -10,6 +10,7 @@ import {
   type TurnResult,
   type Usage,
 } from "../../harness/types.js";
+import { DEFAULT_SILENCE_PROBE } from "../../harness/silence-probe.js";
 import { reportsUsage, zeroUsage } from "../../harness/usage.js";
 import type { SleepFn } from "../dispatch-types.js";
 import { TIMEOUT_SETTLE_GRACE_MS } from "../flow-timeouts.js";
@@ -55,6 +56,7 @@ export async function turnWithTimeout(
   let activeModel = request.model;
   const req: TurnRequest = {
     ...request,
+    silenceProbe: request.silenceProbe ?? DEFAULT_SILENCE_PROBE,
     signal: controller.signal,
     onUsage: (usage, model) => {
       if (settled) return;

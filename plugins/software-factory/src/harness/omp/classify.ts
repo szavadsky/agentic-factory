@@ -1,5 +1,6 @@
 import { exitDetails, stopDetails, withDetails } from "../details.js";
-import { timeoutTierDetails, type Stop } from "../types.js";
+import { probeTimeoutDetails } from "../silence-probe.js";
+import { type Stop } from "../types.js";
 import type {
   OmpPromptError,
   OmpTurnFailure,
@@ -141,7 +142,11 @@ export function classifyOmpTurn(input: OmpTurnOutcomeInput): Stop {
     return {
       kind: "infra",
       cause: "timeout",
-      details: timeoutTierDetails(input.abortReason, input.timeoutMs ?? 0),
+      details: probeTimeoutDetails(
+        input.abortReason,
+        input.timeoutMs ?? 0,
+        input.probeNote,
+      ),
     };
   }
   if (input.failure?.timedOut) {

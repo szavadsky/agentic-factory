@@ -88,6 +88,8 @@
         "test/harness/omp-probe.test.ts",
         "test/harness/omp-resume.test.ts",
         "test/harness/omp-runtime.test.ts",
+        "test/harness/omp-silence-probe.test.ts",
+        "test/harness/omp-silence-stream.test.ts",
         "test/harness/omp-subagent-usage.test.ts",
         "test/harness/omp-timeout.test.ts",
         "test/harness/omp-tools.test.ts",

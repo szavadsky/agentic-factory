@@ -3,6 +3,8 @@
  * `manifesto.advice.md:96-143`; flows branch on Caps, never on harness id.
  */
 
+import type { SilenceProbeExchange } from "./silence-probe-types.js";
+
 /** Provider-qualified model id plus the effort level to request. */
 export interface ModelRef {
   id: string;
@@ -241,6 +243,12 @@ export interface TurnRequest {
    * abort bounds the whole turn. Zero disables a tier.
    */
   timeouts: { responseMs: number; noProgressMs: number; abortMs: number };
+  /**
+   * Mid-turn silence probe (FI-103): text the adapter sends when no-progress
+   * fires on a probeable harness, and the lenient Silent N
+   * reply parse. Supplied by the kernel; adapters fall back to shared defaults when absent.
+   */
+  silenceProbe?: SilenceProbeExchange;
   /**
    * Cancellation from the kernel (the wall bound fired). Adapters kill their
    * child and report `cancelled`; aborting after the turn resolved is a no-op.

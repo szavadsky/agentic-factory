@@ -1,6 +1,7 @@
 /** The omp turn run: launch, prompt, finish. */
 
 import { HARNESS_YIELD_GRACE_MS } from "../../exit.js";
+import { DEFAULT_SILENCE_PROBE } from "../../silence-probe.js";
 import type {
   AdapterTurnResult,
   ModelRef,
@@ -23,6 +24,7 @@ import {
   liveAgents,
   turnArgs,
 } from "./launch.js";
+import { OmpTurnSilence } from "./silence.js";
 import type { LaunchState } from "./types.js";
 
 /** One omp turn's state: the RPC child, its timers and the prompt result. */
@@ -47,6 +49,9 @@ class OmpTurnRun {
   private finished = false;
   private lastModelEventAtMs: number | undefined;
   private streamedUsage = zeroUsage();
+  private readonly silence: OmpTurnSilence;
+  private turnStartMs = 0;
+  private abortDeadlineMs = 0;
 
   constructor(
     private readonly runtime: OmpRuntime,
@@ -57,6 +62,20 @@ class OmpTurnRun {
     private readonly resume: string | undefined,
     private readonly extraArgs: string[],
   ) {
+    this.silence = new OmpTurnSilence(
+      {
+        timeouts: () => this.req.timeouts,
+        rpc: () => this.rpc,
+        supportsSteering: () => this.runtime.supportsSteering(),
+        settled: () => !!this.abortReason || this.finished || this.aborted,
+        yielded: () => this.yielded,
+        awaitingSettled: () => this.awaitingSettled,
+        resetNoProgress: (waitMs) => this.resetNoProgress(waitMs),
+        abort: (reason) => this.abort(reason),
+        extendAbort: (waitMs) => this.extendAbort(waitMs),
+      },
+      req.silenceProbe ?? DEFAULT_SILENCE_PROBE,
+    );
     this.abortSignal = new Promise<void>((resolve) => {
       this.abortResolve = resolve;
     });
@@ -134,6 +153,8 @@ class OmpTurnRun {
     // Idle resets on every frame, including streamed deltas the RPC discards.
     launch.rpc.setOnFrame(this.onFrame);
     if (this.req.timeouts.abortMs > 0) {
+      this.turnStartMs = Date.now();
+      this.abortDeadlineMs = this.turnStartMs + this.req.timeouts.abortMs;
       this.abortTimer = setTimeout(
         () => this.abort("abort"),
         this.req.timeouts.abortMs,
@@ -165,8 +186,10 @@ class OmpTurnRun {
       promptResult,
       promptFailed,
       abortReason: this.abortReason,
+      probeNote: this.silence.note,
       timeoutMs:
-        this.abortReason === "response"
+        this.silence.abortTimeoutMs ??
+        (this.abortReason === "response"
           ? this.req.timeouts.responseMs
           : this.abortReason === "no-progress"
             ? // The yield grace is the effective no-progress wait after an
@@ -174,7 +197,7 @@ class OmpTurnRun {
               this.req.timeouts.noProgressMs || HARNESS_YIELD_GRACE_MS
             : this.abortReason === "abort"
               ? this.req.timeouts.abortMs
-              : undefined,
+              : undefined),
       aborted: this.aborted,
       lastModelEventAtMs: this.lastModelEventAtMs,
       retainedFrames: this.retainedFrames,
@@ -210,7 +233,9 @@ class OmpTurnRun {
       // clock.
       this.startYieldGrace();
     }
-    this.resetNoProgress();
+    this.silence.noteToolFrame(frame);
+    if (this.silence.awaitingReply) this.silence.accumulateReply(frame);
+    else this.resetNoProgress();
     if (frame.type !== "message_end") return;
     const message = frame.message ?? {};
     if (message.role === "assistant" && message.usage) {
@@ -262,6 +287,7 @@ class OmpTurnRun {
     )
       return;
     this.yielded = true;
+    this.silence.clearReplyWait();
     this.yieldTimer = setTimeout(
       () => this.abort("no-progress"),
       HARNESS_YIELD_GRACE_MS,
@@ -300,15 +326,32 @@ class OmpTurnRun {
     this.responseTimer.unref?.();
   }
 
-  private resetNoProgress(): void {
-    const { noProgressMs } = this.req.timeouts;
-    if (!noProgressMs || noProgressMs <= 0) return;
+  private resetNoProgress(
+    waitMs: number = this.req.timeouts.noProgressMs,
+  ): void {
+    if (!waitMs || waitMs <= 0) return;
     if (this.noProgressTimer) clearTimeout(this.noProgressTimer);
     this.noProgressTimer = setTimeout(
-      () => this.abort("no-progress"),
-      noProgressMs,
+      () => void this.silence.onNoProgressTimer(),
+      waitMs,
     );
     this.noProgressTimer.unref?.();
+  }
+
+  /** Extends the abort deadline for a declared wait, at most until abort + N. */
+  private extendAbort(waitMs: number): void {
+    const { abortMs } = this.req.timeouts;
+    if (!abortMs || abortMs <= 0 || this.abortDeadlineMs <= 0) return;
+    const now = Date.now();
+    const deadline = Math.min(
+      now + waitMs,
+      this.turnStartMs + abortMs + waitMs,
+    );
+    if (deadline <= this.abortDeadlineMs) return;
+    this.abortDeadlineMs = deadline;
+    if (this.abortTimer) clearTimeout(this.abortTimer);
+    this.abortTimer = setTimeout(() => this.abort("abort"), deadline - now);
+    this.abortTimer.unref?.();
   }
 
   private async cancelBeforePrompt(): Promise<AdapterTurnResult> {

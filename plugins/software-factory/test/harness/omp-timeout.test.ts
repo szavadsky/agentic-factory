@@ -7,6 +7,7 @@ import { waitForPid } from "../helpers/process.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 const FAKE_OMP = `#!/usr/bin/env bun
+if (process.argv.includes("--version")) { console.log("omp 19.4.5"); process.exit(0); }
 const fs = require("node:fs");
 const readline = require("node:readline");
 if (process.env.FAKE_OMP_PID_FILE) fs.writeFileSync(process.env.FAKE_OMP_PID_FILE, String(process.pid));
@@ -128,7 +129,7 @@ describe("OmpHarness fake process", () => {
 });
 
 function ompHarnessFakeProcessPart1() {
-  it("idle timeout aborts the turn and returns partial usage", async () => {
+  it("no-progress probes a silent turn, and a missing reply aborts it", async () => {
     const { harness, cleanup } = fakeHarness();
     try {
       const result = await harness.turn({
@@ -140,7 +141,8 @@ function ompHarnessFakeProcessPart1() {
       expect(result.stop).toEqual({
         kind: "infra",
         cause: "timeout",
-        details: "no-progress timeout 150ms exceeded",
+        details:
+          "no-progress timeout 150ms exceeded (probe: probe delivered, no reply within 150ms)",
       });
       expect(result.usage.in).toBe(10);
       expect(result.usage.out).toBe(3);

@@ -112,6 +112,7 @@ function turnStop(
   summary: ReturnType<typeof summarizeOmpFrames>,
   usage: ReturnType<typeof zeroUsage>,
   turnText: string,
+  probeNote: string | undefined,
 ): Stop {
   if (aborted && !promptResult) return { kind: "cancelled" };
   return classifyOmpTurn({
@@ -122,6 +123,7 @@ function turnStop(
     lastStopReason: summary.lastAssistantStopReason,
     usage,
     text: turnText,
+    probeNote,
   });
 }
 
@@ -239,6 +241,7 @@ export async function finishOmpTurn(
     summary,
     usage,
     turnText,
+    state.probeNote,
   );
   const text = turnTextFor(stop, ended.textFrame?.data?.text, turnText);
   const session = sessionRefFor(
