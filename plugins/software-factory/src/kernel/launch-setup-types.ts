@@ -21,6 +21,6 @@ export interface PreparedLaunch {
   lock: RunLockHandle;
   /** This launch's resolved slow/fast mode; `off` starts no tester. */
   slowFastMode: SlowFastMode;
-  /** Stops copying console lines into this launch's file. */
+  /** Stops this launch's run log: the console copy and the heartbeat. */
   closeRunLog: () => void;
 }
