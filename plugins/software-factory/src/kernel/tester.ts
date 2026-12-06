@@ -28,7 +28,7 @@ import {
 import { postSteer } from "./mailbox.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
 import { kernelStepOutcomeSchema } from "./outcome-schemas.js";
-import { scriptMeta } from "./record.js";
+import { finishWithInfraError, scriptMeta } from "./record.js";
 import { separateHoldOpen } from "./separate-hold.js";
 import { slowTierOnly } from "./slow-fast.js";
 import { recordDirName } from "./store/folder-records.js";
@@ -295,7 +295,9 @@ async function runTester(
     gateConcerns = redGateConcerns(checks, routedByGate);
     concernOutcome = gateConcernOutcome(checks, gateConcerns);
   } catch (err) {
-    failure ??= (err as Error).message;
+    // A ledger/eval throw is infra, not a gate verdict: close infra and post nothing.
+    await finishWithInfraError(record, err);
+    return;
   }
   const finished = await record.finish({
     ok: failure === undefined && checks.every((check) => check.ok),

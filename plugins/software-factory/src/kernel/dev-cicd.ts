@@ -17,7 +17,7 @@ import {
 } from "./dev-cicd-ledger.js";
 import { filterNewOrRegressedIdentities } from "./gate-identity-ledger.js";
 import { fencedOutcome } from "./outcome.js";
-import { scriptMeta } from "./record.js";
+import { finishWithInfraError, scriptMeta } from "./record.js";
 import {
   DEFAULT_TIMEOUTS,
   DEV_PIPELINE_OUTCOMES,
@@ -441,6 +441,7 @@ export async function runDevPipeline(
     });
     return { record, ok: true, outcome: body.outcome };
   } catch (err) {
-    return finishError(errorMessage(err));
+    const record = await finishWithInfraError(turn, err);
+    return { record, ok: false, error: errorMessage(err) };
   }
 }

@@ -170,6 +170,7 @@
         "test/kernel/findings.test.ts",
         "test/kernel/finish-minimal-end-callers.test.ts",
         "test/kernel/finish-minimal-end-store.test.ts",
+        "test/kernel/finish-catch-wrappers.test.ts",
         "test/kernel/flaky-quarantine-devcicd.test.ts",
         "test/kernel/flaky-quarantine.test.ts",
         "test/kernel/flow-commit.test.ts",
