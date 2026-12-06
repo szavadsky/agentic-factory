@@ -249,6 +249,7 @@ async function runGenericIngestionStep(
     return {
       cause: `ingestion step "${fresh.id}" produced no outcome (${stop?.kind ?? "no stop"}${detail})`,
       step: fresh.id,
+      ...(stop?.kind === "infra" ? { stopCause: stop.cause } : {}),
     };
   }
   if (result.outcome.status !== "done") {
@@ -409,16 +410,9 @@ async function runStepList(
   for (const step of steps) {
     if (hasStopFile(runtime)) return { records: current };
     if (isStepFinished(step, current, runtime)) continue;
-    const {
-      cause,
-      step: failedStep,
-      blocked,
-    } = await runGenericIngestionStep(runtime, iteration, step);
-    if (cause) {
-      return {
-        records: current,
-        failure: { cause, step: failedStep, blocked },
-      };
+    const failure = await runGenericIngestionStep(runtime, iteration, step);
+    if (failure.cause) {
+      return { records: current, failure };
     }
     const missing = missingDeliverable(step, runtime);
     if (missing !== undefined) {

@@ -370,7 +370,9 @@ async function runIntentTurn(
 export async function triageIntentSlugs(
   runtime: KernelRuntime,
   iteration: number,
-): Promise<{ cause: string; blocked: boolean } | undefined> {
+): Promise<
+  { cause: string; blocked: boolean; stopCause?: string } | undefined
+> {
   const result = await runIntentTurn(runtime, iteration, {
     steer: "none",
     triageNote: triageNoteFor,
@@ -383,6 +385,9 @@ export async function triageIntentSlugs(
       ? `slug triage ended ${outcome.status}: ${outcome.summary}`
       : "slug triage produced no outcome",
     blocked: outcome?.status === "blocked",
+    ...(result.record.stop?.kind === "infra"
+      ? { stopCause: result.record.stop.cause }
+      : {}),
   };
 }
 

@@ -239,6 +239,28 @@ describe("front slug triage", () => {
 });
 
 describe("slug triage turn", () => {
+  it("carries the triage turn's bare infra stop cause for wait-and-retry", async () => {
+    const { repo } = setupFlowRepo();
+    try {
+      const harness = new FakeHarness({ id: "fake" });
+      harness.script((req) => {
+        expect(fakeTurnIdentity(req).step).toBe("intent");
+        return fakeTurnResult(req, {
+          stop: { kind: "infra", cause: "auth", details: "token outage" },
+        });
+      });
+      const runtime = await makeRuntime(repo, "demo", { fake: harness });
+
+      const result = await triageIntentSlugs(runtime, 1);
+
+      expect(result?.blocked).toBe(false);
+      expect(result?.cause).toContain("no outcome");
+      expect(result?.stopCause).toBe("auth");
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 60_000);
+
   it("adds annotations in place, then skips the annotated intent on a relaunch", async () => {
     const { repo, goalDir } = setupFlowRepo();
     try {

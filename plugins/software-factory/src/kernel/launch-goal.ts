@@ -7,6 +7,7 @@
 import { hostOs } from "../core/os/index.js";
 import { writeArtifactLsp } from "./artifact-lsp.js";
 import { formatCause, makeCause } from "./cause.js";
+import { isLaunchInfraOutage } from "./fault-class.js";
 import { derive } from "./derive.js";
 import {
   hasStopFile,
@@ -17,7 +18,7 @@ import {
 import { safeSummary } from "./launch-facts.js";
 import { prepareIteration, runIteration } from "./launch-phases.js";
 import { steersWaiting } from "./launch-resume.js";
-import type { GoalRun } from "./launch-run.js";
+import type { GoalRun, IterationRun } from "./launch-run.js";
 import { prepareLaunch, recoverOrInfra } from "./launch-setup.js";
 import type { PreparedLaunch } from "./launch-setup.js";
 import { drainHeldNotes } from "./mailbox.js";
@@ -47,13 +48,31 @@ async function preIterationStop(run: GoalRun): Promise<boolean> {
   return true;
 }
 
-async function handleInfraWait(run: GoalRun): Promise<boolean> {
+async function handleInfraWait(
+  run: GoalRun,
+  it: IterationRun,
+): Promise<boolean> {
   if (
     run.ended !== "infra" ||
     run.runtime.configs.run.onInfra !== "wait-and-retry" ||
     run.signals.shouldStop() ||
     hasStopFile(run.runtime)
   ) {
+    return false;
+  }
+  if (!isLaunchInfraOutage(it)) {
+    // A deterministic fault never waits out a pause; a launch bound reached
+    // meanwhile still reports as the stop.
+    const stopped = await launchStopOrBound({
+      runtime: run.runtime,
+      records: await run.store.listRecords(),
+      launchStartedAt: run.launchStartedAt,
+      launchSeqAfter: run.launchSeqAfter,
+    });
+    if (stopped) {
+      run.ended = stopped.ended;
+      run.stopCause = stopped.cause;
+    }
     return false;
   }
   const waited = await waitForInfraRetry({
@@ -107,7 +126,7 @@ async function runIterations(run: GoalRun): Promise<void> {
       throw err;
     }
     if (outcome === "stop") {
-      if (await handleInfraWait(run)) continue;
+      if (await handleInfraWait(run, it)) continue;
       return;
     }
     if (outcome === "giveBack") run.iterations -= 1;

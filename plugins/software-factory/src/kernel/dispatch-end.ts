@@ -27,6 +27,11 @@ import type {
   DispatchState,
 } from "./dispatch-types.js";
 import { applyUrgentDrain, urgentSteers } from "./dispatch-urgent.js";
+import {
+  classifyInfraFault,
+  hasOutageFault,
+  retryableInfraFaults,
+} from "./fault-class.js";
 import { executeTaskAction } from "./flow.js";
 import { runKeptLand } from "./integrate.js";
 import { runBoundaryTurn } from "./integration-lock.js";
@@ -359,6 +364,7 @@ function infraStopResult(state: DispatchState, turns: number): DispatchResult {
   );
   return result(state, "infra", turns, {
     cause: makeCause("boundary", causes.join("; ")),
+    infraOutage: hasOutageFault(state.infra.values()),
   });
 }
 
@@ -383,6 +389,8 @@ async function maybeWaitForInfra(
   ) {
     return undefined;
   }
+  const retryable = await retryableInfraFaults(state);
+  if (retryable.length === 0) return undefined;
   const waited = await waitForInfraRetry({
     runtime: state.runtime,
     signals: state.opts.signals,
@@ -390,9 +398,11 @@ async function maybeWaitForInfra(
     sleep: state.sleep,
   });
   if (waited === "retry") {
-    for (const fault of state.infra.values()) {
+    for (const { slug, fault } of retryable) {
       fault.due = true;
       fault.retries += 1;
+      if (classifyInfraFault(fault.cause) === "crash")
+        state.crashWaits.set(slug, (state.crashWaits.get(slug) ?? 0) + 1);
     }
     return "continue";
   }

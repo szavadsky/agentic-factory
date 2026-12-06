@@ -4,5 +4,6 @@
   "src/kernel/integrate/merge-checks.ts": "split-merge-checks",
   "test/kernel/saga-helpers.ts": "split-saga-helpers",
   "test/kernel/finish-minimal-end.test.ts": "split-finish-minimal-end",
-  "test/kernel/record-ownership.test.ts": "split-record-ownership-tests"
+  "test/kernel/record-ownership.test.ts": "split-record-ownership-tests",
+  "src/kernel/dispatch-end.ts": "split-dispatch-end"
 }

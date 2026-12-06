@@ -28,6 +28,8 @@ export interface DispatchResult {
     | "infra"
     | "cancelled";
   cause?: Cause;
+  /** At least one infra fault is outage-class and worth wait-and-retry; absent (a kernel error, not per-slug faults) means the launch does not wait. */
+  infraOutage?: boolean;
   /** Per-epic drains set this iteration, sorted by epic; absent when none. */
   drainedEpics?: DrainedEpic[];
   /** Completed agent turns in this iteration. */
@@ -123,6 +125,12 @@ export interface DispatchState {
   running: Map<string, Running>;
   started: Set<string>;
   infra: Map<string, InfraFault>;
+  /**
+   * Wait-and-retry pauses a crash-class fault of each slug has consumed.
+   * Separate from the fault entry (a successful settle deletes that): an
+   * interleaved outage or a decider turn cannot zero the crash bound.
+   */
+  crashWaits: Map<string, number>;
   cancelled: boolean;
   drain?: Cause;
   /** Per-epic drains keyed by `TaskFile.epic`; empty unless the parallel-flow flag is on. */

@@ -11,6 +11,7 @@ import {
 import { answerSettledSpikeSteers } from "./boundary-spike.js";
 import { runBoundary } from "./boundary.js";
 import { makeCause } from "./cause.js";
+import { classifyInfraFault } from "./fault-class.js";
 import { derive } from "./derive.js";
 import { admitAction, updateDrain } from "./dispatch-admit.js";
 import { drainForPromote, waveEnd } from "./dispatch-end.js";
@@ -77,6 +78,7 @@ async function prepareDispatch(
         .map((r) => r.slug!),
     ),
     infra: new Map(),
+    crashWaits: new Map(),
     cancelled: false,
     epicDrains: new Map(),
     epicConsultsInFlight: new Set(),
@@ -168,6 +170,7 @@ async function maybeRunCicdArchitect(
           ? `${boundary.stop.cause}: ${boundary.stop.details}`
           : boundary.stop.cause,
       ),
+      infraOutage: classifyInfraFault(boundary.stop.cause) === "outage",
       turns: await currentTurns(),
       taskTurnsStarted: state.taskTurnsStarted,
       allReadyHeld: false,
