@@ -321,6 +321,87 @@ describe("run-tests-cached", () => {
     expect(hit.output).toMatch(HIT);
   });
 
+  it("replays only its own suite's log on a cache hit", () => {
+    const cache = makeTmp("turbo-cache-");
+    const pkg = miniPackage();
+    const junit = path.join(makeTmp("junit-"), "junit.xml");
+
+    const fastMiss = cached(pkg, "fast", cache, junit);
+    expect(fastMiss.code).toBe(0);
+    expect(fastMiss.output).toMatch(MISS);
+    expect(fs.readFileSync(junit, "utf8")).toContain("test/a.test.ts");
+
+    const otherMiss = cached(pkg, "other", cache, junit);
+    expect(otherMiss.code).toBe(0);
+    expect(otherMiss.output).toMatch(MISS);
+    expect(fs.readFileSync(junit, "utf8")).toContain("test/b.test.ts");
+    expect(otherMiss.output).not.toContain("test/a.test.ts");
+
+    const otherHit = cached(pkg, "other", cache, junit);
+    expect(otherHit.code).toBe(0);
+    expect(otherHit.output).toMatch(HIT);
+    expect(fs.readFileSync(junit, "utf8")).toContain("test/b.test.ts");
+
+    const fastHit = cached(pkg, "fast", cache, junit);
+    expect(fastHit.code).toBe(0);
+    expect(fastHit.output).toMatch(HIT);
+    expect(fs.readFileSync(junit, "utf8")).toContain("test/a.test.ts");
+    expect(fastHit.output).not.toContain("test/b.test.ts");
+  });
+
+  it("keys different suites apart through inputs alone, with no env discrimination", () => {
+    // The shared inputs cover the whole test tree, so the suite files alone
+    // cannot tell two suites apart; dropping env and equalizing outputs
+    // removes every other discriminator. The remaining key must still
+    // differ, or one suite can replay the other's log.
+    const cache = makeTmp("turbo-cache-");
+    const pkg = miniPackage();
+    const junit = path.join(makeTmp("junit-"), "junit.xml");
+    for (const suite of ["fast", "other"]) {
+      expect(cached(pkg, suite, cache, junit).code).toBe(0);
+    }
+    const hashes = ["fast", "other"].map((suite) => {
+      const configPath = path.join(pkg, ".cache/suite", `${suite}.turbo.json`);
+      const config = JSON.parse(fs.readFileSync(configPath, "utf8")) as {
+        tasks: { suite: { env: string[]; outputs: string[] } };
+      };
+      config.tasks.suite.env = [];
+      config.tasks.suite.outputs = [".cache/suite/shared.xml"];
+      const flat = path.join(pkg, ".cache/suite", `${suite}.flat.json`);
+      fs.writeFileSync(flat, JSON.stringify(config));
+      const dry = spawnSync(
+        path.join(pkg, "node_modules", ".bin", "turbo"),
+        [
+          "run",
+          "suite",
+          "--root-turbo-json",
+          flat,
+          "--cache-dir",
+          cache,
+          "--env-mode=loose",
+          "--ui=stream",
+          "--log-prefix=none",
+          "--dry-run=json",
+        ],
+        {
+          cwd: pkg,
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            FACTORY_SUITE: "fast",
+            FACTORY_SKIP_KEY: "[]",
+          },
+        },
+      );
+      const parsed = JSON.parse(dry.stdout as string) as {
+        tasks: { hash: string }[];
+      };
+      return parsed.tasks[0]?.hash;
+    });
+    expect(hashes[0]).toBeDefined();
+    expect(hashes[0]).not.toBe(hashes[1]);
+  });
+
   it("names the known suites for an unknown suite", () => {
     const pkg = miniPackage();
     const cache = makeTmp("turbo-cache-");

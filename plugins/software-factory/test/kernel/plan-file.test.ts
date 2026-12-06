@@ -7,6 +7,7 @@ import {
   formatPlanList,
   goalPlan,
   isPlanPath,
+  milestoneAfterFindings,
   milestoneLimitFindings,
   planBullets,
   planMilestones,
@@ -375,5 +376,55 @@ describe("planMilestones after", () => {
     expect(milestones.get("a-one")?.after).toEqual([]);
     expect(milestones.get("b-two")?.after).toEqual(["a-one", "c-three"]);
     expect(milestones.get("c-three")?.after).toEqual([]);
+  });
+});
+
+describe("milestoneAfterFindings", () => {
+  it("flags after: targets not in the plan and accepts known targets in any order", () => {
+    const unknown = [
+      "# Plan",
+      "",
+      "## m1-shape — Shape",
+      "- after: m2-build, `m9-typo`",
+      "",
+      "## m2-build — Build",
+      "- after: m1-shape",
+      "after: m8-ghost",
+    ].join("\n");
+    expect(milestoneAfterFindings(unknown)).toEqual([
+      'plan.md:4: milestone "m1-shape" `after:` names unknown milestone "m9-typo"',
+      'plan.md:8: milestone "m2-build" `after:` names unknown milestone "m8-ghost"',
+    ]);
+
+    const clean = [
+      "# Plan",
+      "",
+      "## m1-shape — Shape",
+      "- after: m2-build",
+      "",
+      "## m2-build — Build",
+      "- after:",
+    ].join("\n");
+    expect(milestoneAfterFindings(clean)).toEqual([]);
+  });
+
+  it("ignores after: outside milestones, in code fences, and inside task bullets", () => {
+    const plan = [
+      "- after: top-level",
+      "",
+      "## Design",
+      "",
+      "- after: in-non-milestone",
+      "",
+      "## m1-shape — Shape",
+      "",
+      "```markdown",
+      "- after: fenced-ghost",
+      "```",
+      "",
+      "- alpha — Implement alpha.",
+      "  - after: nested-in-bullet",
+    ].join("\n");
+    expect(milestoneAfterFindings(plan)).toEqual([]);
   });
 });

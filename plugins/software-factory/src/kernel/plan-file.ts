@@ -11,6 +11,7 @@ import { type EpicRow, parseArchitectRegister } from "./register.js";
 
 export {
   MILESTONE_FIELDS,
+  milestoneAfterFindings,
   milestoneLimitFindings,
   planMilestones,
   planMilestoneTexts,

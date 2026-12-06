@@ -41,10 +41,18 @@ function toggleFence(
   return { fence: marker === fence ? null : fence, isFence: true };
 }
 
+function parseAfterSlugs(value: string): string[] {
+  if (value === "") return [];
+  return value
+    .split(/[\s,]+/u)
+    .map((slug) => slug.replace(/`/gu, ""))
+    .filter((slug) => slug !== "");
+}
+
 interface MilestoneScanCallbacks {
   onMilestone?: (slug: string, title: string, line: number) => void;
   onH1OrH2End?: () => void;
-  onLimit: (milestone: string, value: string, line: number) => void;
+  onLimit?: (milestone: string, value: string, line: number) => void;
   onAfter?: (milestone: string, value: string, line: number) => void;
 }
 
@@ -59,7 +67,7 @@ function scanKeyLine(
 ): boolean {
   const limit = LIMIT_LINE.exec(line);
   if (limit) {
-    callbacks.onLimit(milestone, (limit[1] ?? "").trim(), index + 1);
+    callbacks.onLimit?.(milestone, (limit[1] ?? "").trim(), index + 1);
     return true;
   }
   const after = AFTER_LINE.exec(line);
@@ -130,15 +138,12 @@ export function planMilestones(text: string): Map<string, PlanMilestone> {
       activeSlug = undefined;
     },
     onAfter(_milestone, value) {
-      if (activeSlug === undefined || value === "") return;
+      if (activeSlug === undefined) return;
+      const slugs = parseAfterSlugs(value);
+      if (slugs.length === 0) return;
       const entry = milestones.get(activeSlug);
       if (!entry) return;
-      (entry.after as string[]).push(
-        ...value
-          .split(/[\s,]+/u)
-          .map((slug) => slug.replace(/`/gu, ""))
-          .filter((slug) => slug !== ""),
-      );
+      (entry.after as string[]).push(...slugs);
     },
     onLimit(_milestone, value) {
       if (activeSlug === undefined || value === "") return;
@@ -170,6 +175,38 @@ export function milestoneLimitFindings(
       }
     },
   });
+  return findings;
+}
+
+/**
+ * Findings for milestone `after:` entries that name a milestone not in the
+ * same plan. Only milestone body lines outside code fences and task bullets
+ * are checked; target slugs are plan-local.
+ */
+export function milestoneAfterFindings(
+  text: string,
+  planName = "plan.md",
+): string[] {
+  const known = new Set<string>();
+  const refs: { milestone: string; target: string; line: number }[] = [];
+  scanMilestoneBodies(text, {
+    onMilestone(slug) {
+      known.add(slug);
+    },
+    onAfter(milestone, value, line) {
+      for (const target of parseAfterSlugs(value)) {
+        refs.push({ milestone, target, line });
+      }
+    },
+  });
+  const findings: string[] = [];
+  for (const { milestone, target, line } of refs) {
+    if (!known.has(target)) {
+      findings.push(
+        `${planName}:${line}: milestone "${milestone}" \`after:\` names unknown milestone "${target}"`,
+      );
+    }
+  }
   return findings;
 }
 

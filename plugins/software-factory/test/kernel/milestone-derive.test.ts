@@ -7,6 +7,7 @@ import { derive as deriveState } from "../../src/kernel/derive.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import { PLAN_RETURN_STEP } from "../../src/kernel/plan-review.js";
 import { parseTaskFile } from "../../src/kernel/tasks.js";
+import { milestoneFindings } from "../../src/kernel/task-milestones.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { simpleTask } from "./e2e-helpers.js";
 import { ALIASES } from "./plan-review-fixtures.js";
@@ -215,6 +216,50 @@ describe("an ordered milestone plan", () => {
       expect(readTask(run.runtime, "core-a").deps).toEqual([]);
     } finally {
       cleanupFlowRepo(run.repo);
+    }
+  });
+
+  it("judges a dep against this plan's order only when the dep task is in this plan", async () => {
+    const { repo, goal } = setupFlowRepo({ aliases: ALIASES_WITH_PACK });
+    const runtime = await makeRuntime(repo, goal, {
+      fake: new FakeHarness({ id: "fake" }),
+    });
+    try {
+      fs.writeFileSync(path.join(runtime.store.goalDir, "plan.md"), ORDER_PLAN);
+      fs.mkdirSync(path.join(runtime.store.goalDir, "epics"), {
+        recursive: true,
+      });
+      fs.writeFileSync(
+        path.join(runtime.store.goalDir, "epics", "e1.md"),
+        "# Epic\n\n## m2-extend — Epic extension\n\n- done: it exists.\n",
+      );
+      const load = (slug: string, extra: string[], deps: string[] = []) =>
+        parseTaskFile(
+          taskWith(slug, extra).replace(
+            "deps: []",
+            `deps: [${deps.join(", ")}]`,
+          ),
+          slug,
+          runtime.configs.process.taskTypes,
+        );
+      // "m2-extend" collides with this plan's slug but belongs to epic "e1".
+      const foreign = load("ext-e1", ["milestone: m2-extend", "epic: e1"]);
+      const local = load("ext-a", ["milestone: m2-extend"]);
+      const mainTask = (dep: string) =>
+        load("core-a", ["milestone: m1-core"], [dep]);
+      const status = new Map();
+      expect(
+        await milestoneFindings(runtime, [mainTask("ext-e1"), foreign], status),
+      ).toEqual([]);
+      const reversed = await milestoneFindings(
+        runtime,
+        [mainTask("ext-a"), local],
+        status,
+      );
+      expect(reversed).toHaveLength(1);
+      expect(reversed[0]).toContain("orders after");
+    } finally {
+      cleanupFlowRepo(repo);
     }
   });
 });
