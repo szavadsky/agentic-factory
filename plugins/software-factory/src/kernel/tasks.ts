@@ -186,6 +186,7 @@ function frontmatterIssue(
     tier: "a non-empty string",
     revision: "a non-negative integer",
     base: "a non-empty string",
+    milestone: "a non-empty string",
     source: "a string",
     design: "a list of non-empty strings",
     envNotes: "a list of non-empty strings",
