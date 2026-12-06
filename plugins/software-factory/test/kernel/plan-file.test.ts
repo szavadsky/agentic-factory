@@ -247,6 +247,37 @@ describe("planMilestones", () => {
   it("finds none in a bullet-only plan", () => {
     expect(planMilestones("## M1\n\n- alpha — Do alpha.\n").size).toBe(0);
   });
+
+  it("extracts milestone body limits while ignoring fences, task bullets, and duplicates", () => {
+    const plan = [
+      "## m1-shape — Plan shape",
+      "- done: it works",
+      "- limits: keep old API — live callers depend on it",
+      "limits: max 2 calls — preference",
+      "```markdown",
+      "## fenced — ignored",
+      "- limits: inside fence — ignored",
+      "```",
+      "- alpha — Implement alpha.",
+      "  - limits: nested in bullet — ignored",
+      "## m2 — No limits",
+      "- done: simple",
+      "## m1-shape — duplicate heading",
+      "- limits: duplicate — ignored",
+    ].join("\n");
+    expect([...planMilestones(plan).values()]).toEqual([
+      {
+        slug: "m1-shape",
+        title: "Plan shape",
+        line: 1,
+        limits: [
+          "keep old API — live callers depend on it",
+          "max 2 calls — preference",
+        ],
+      },
+      { slug: "m2", title: "No limits", line: 11 },
+    ]);
+  });
 });
 
 describe("milestoneLimitFindings", () => {

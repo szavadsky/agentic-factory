@@ -41,3 +41,20 @@ export async function milestoneFindings(
   }
   return findings;
 }
+
+/**
+ * The task's milestone `limits:` lines from its plan (goal or epic), formatted
+ * for turn prompts; empty when the task has no milestone, the plan is absent,
+ * or the milestone declares no limits.
+ */
+export async function milestoneLimitsText(
+  runtime: KernelRuntime,
+  task: Pick<TaskFile, "epic" | "milestone">,
+): Promise<string> {
+  if (task.milestone === undefined) return "";
+  const plan = designPlanFor(runtime.store.goalDir, task);
+  const text = await runtime.store.plans.read(plan.scope);
+  if (text === null) return "";
+  const limits = planMilestones(text).get(task.milestone)?.limits;
+  return limits && limits.length > 0 ? limits.join("\n  ") : "";
+}

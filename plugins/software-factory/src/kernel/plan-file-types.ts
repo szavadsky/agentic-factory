@@ -32,6 +32,8 @@ export interface PlanMilestone {
   title: string;
   /** 1-based line of the heading. */
   line: number;
+  /** `limits:` lines in the milestone body (text after `limits:`), when present. */
+  limits?: string[];
 }
 
 /** A plan's text, keyed by its goal-relative path. */

@@ -23,6 +23,9 @@ Commit the report at `{{ report_path }}` first, then refine it.
   {%- if upscope_ask != '' %}
 - standalone upscope: {{upscope_ask}}
   {%- endif %}
+  {%- if milestone_limits != '' %}
+- milestone limits: {{milestone_limits}}
+  {%- endif %}
   {%- if dep_findings != '' %}
 - findings of the finished knowledge tasks this task depends on — pick the best approach or a synthesis; the milestone's `limits:` line names when to return instead:
   {{ dep_findings }}

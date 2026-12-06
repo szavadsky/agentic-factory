@@ -13,6 +13,8 @@ import type { PromptVariablesPage } from "./types.js";
 /** The acceptance variables both QA prompts read: the code QA and browser QA. */
 const QA_VARIABLES: Record<string, string> = {
   task_path: "path to the task file whose done-when this turn accepts",
+  milestone_limits:
+    "the task's milestone `limits:` line from the plan; empty when the task has no milestone or the milestone has no limits",
   worktree: "path to the task worktree holding the gated tree",
   worktrees:
     "every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project",
@@ -237,6 +239,8 @@ export const PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
     prompt: "implementer",
     variables: {
       task_path: "path to this task's file: frontmatter plus brief",
+      milestone_limits:
+        "the task's milestone `limits:` line from the plan; empty when the task has no milestone or the milestone has no limits",
       cleanliness_revision:
         "`true` when this turn is a cleanliness revision turn; selects `cleanliness-revision`",
       front_pack:

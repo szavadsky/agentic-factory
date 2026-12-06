@@ -1,4 +1,7 @@
 - task: `{{task_path}}`
+  {%- if milestone_limits != '' %}
+- milestone limits: {{milestone_limits}}
+  {%- endif %}
 - diff range: {% include 'diff-range-all-rounds' %}
 - round: `{{round}}`/`{{max_rounds}}`
 - base gates: {{base_gates}} — {% include 'base-gates-record' %}. It is commit plus `green`, the pre-existing failing checks, or `not recorded`; a claimed "pre-existing" failure is a finding unless this record lists it, and always when `not recorded`

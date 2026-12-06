@@ -186,6 +186,7 @@ The turn's record carries the unified diff of the edit; the next architect pack 
 ## implementer.md
 
 - `task_path` — path to this task's file: frontmatter plus brief
+- `milestone_limits` — the task's milestone `limits:` line from the plan; empty when the task has no milestone or the milestone has no limits
 - `cleanliness_revision` — `true` when this turn is a cleanliness revision turn; selects `cleanliness-revision`
 - `front_pack` — path to the front's context pack for a front-classified trivial or task goal; empty string when no front classified this task
 - `dep_findings` — `- <slug>: <finding>` lines for this task's finished knowledge-task deps (poc, spike, fact-finder); empty string when it has none
@@ -213,6 +214,7 @@ The cleanliness revision follow-up instruction (clean up, ignore or override), i
 The QA step's acceptance prompt: the implementer's Work, Bounds and Code standard, then the acceptance focus, its own `qa` verdict, and the checks handoff. QA sends actionable findings back to the author or accepts the work; its own test and script edits are gated again before review.
 
 - `task_path` — path to the task file whose done-when this turn accepts
+- `milestone_limits` — the task's milestone `limits:` line from the plan; empty when the task has no milestone or the milestone has no limits
 - `worktree` — path to the task worktree holding the gated tree
 - `worktrees` — every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project
 - `multirepo_note` — the multirepo cwd note naming the backend and its short doc; empty on a one-repo project and on a spike, research or PoC task
@@ -239,6 +241,7 @@ The QA step's acceptance prompt: the implementer's Work, Bounds and Code standar
 The browser-test acceptance prompt: the QA body plus one browser-surface turn before the code QA, with the same `qa` verdict and the same checks handoff.
 
 - `task_path` — path to the task file whose done-when this turn accepts
+- `milestone_limits` — the task's milestone `limits:` line from the plan; empty when the task has no milestone or the milestone has no limits
 - `worktree` — path to the task worktree holding the gated tree
 - `worktrees` — every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project
 - `multirepo_note` — the multirepo cwd note naming the backend and its short doc; empty on a one-repo project and on a spike, research or PoC task
@@ -311,6 +314,7 @@ The ship-or-park decision, included by `review-implementer.md` on the last call.
 ## review-implementer-turn.md
 
 - `task_path` — path to the task file the diff is judged against
+- `milestone_limits` — the task's milestone `limits:` line from the plan; empty when the task has no milestone or the milestone has no limits
 - `base_hash` — commit the range starts at: the task's own base, or the prior round's commit on a resumed review; a sync that absorbed a moved goal head moves it to the merge base, so the siblings merged there stay out of the range
 - `head_hash` — commit hash after the latest implementer turn
 - `round` — 1-based review round of this step's own change-request budget
