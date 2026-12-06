@@ -54,6 +54,7 @@ export async function executeTaskAction(
   if (action.kind === "finish") {
     await appendFinish(
       runtime.store,
+      runtime.paths.repoRoot,
       taskMeta(task, state, iteration),
       task,
       state.commit,

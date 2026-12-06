@@ -312,6 +312,7 @@ async function packInput(context: ConsultContext): Promise<ContextPackInput> {
     epicSummaries: await latestEpicSummaries(runtime.store, iteration, state),
     spikeFindings: await spikeFindings(
       runtime.store,
+      runtime.paths.repoRoot,
       context.records,
       context.tasks,
     ),

@@ -53,6 +53,7 @@
         "test/git-identity-probe.test.ts",
         "test/git/branch-status.test.ts",
         "test/git/commit-and-guard.test.ts",
+        "test/git/commit-explicit-paths.test.ts",
         "test/git/merge.test.ts",
         "test/git/optional-locks.test.ts",
         "test/harness/acpx-adapter-harness-2.test.ts",

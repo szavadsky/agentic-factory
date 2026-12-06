@@ -229,6 +229,7 @@ export async function appendPark(
 
 export async function appendFinish(
   store: ArtifactStore,
+  repoDir: string,
   meta: {
     iteration: number;
     slug: string;
@@ -242,7 +243,7 @@ export async function appendFinish(
   // references `<commit>:<report path>`; nothing is copied into the goal.
   const report =
     task.kind === "spike" && !task.nogit && commit
-      ? await spikeFinishReport(store.goalDir, task.slug, commit)
+      ? await spikeFinishReport(repoDir, task.slug, commit)
       : undefined;
   await store.appendRecord(scriptMeta(meta.iteration, "finish", meta), {
     ok: true,

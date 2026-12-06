@@ -302,7 +302,12 @@ export async function mergeTask(
     // A nogit development task that committed nothing ends with its report
     // and no merge; one that committed lands like any development task.
     if (task.nogit && !(await taskBranchAhead(runtime, task))) {
-      await appendFinish(runtime.store, taskMeta(task, state, iteration), task);
+      await appendFinish(
+        runtime.store,
+        runtime.paths.repoRoot,
+        taskMeta(task, state, iteration),
+        task,
+      );
       return {};
     }
     const landing = await squashTaskBranches(

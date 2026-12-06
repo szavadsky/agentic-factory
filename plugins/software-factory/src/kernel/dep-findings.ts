@@ -9,6 +9,7 @@ import type { ArtifactStore, StepRecord, TaskFile } from "./types.js";
  */
 export async function depFindingsText(
   store: ArtifactStore,
+  repoDir: string,
   records: StepRecord[],
   task: TaskFile,
   tasks: readonly TaskFile[],
@@ -17,7 +18,7 @@ export async function depFindingsText(
   const lines: string[] = [];
   for (const slug of [...new Set(task.deps)].sort()) {
     if (bySlug.get(slug)?.kind !== "spike") continue;
-    const finding = await spikeFinding(store, records, slug);
+    const finding = await spikeFinding(store, repoDir, records, slug);
     if (finding) lines.push(`- ${slug}: ${finding}`);
   }
   return lines.join("\n");

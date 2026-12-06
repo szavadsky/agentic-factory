@@ -29,7 +29,13 @@ export async function runSpikeSteer(
   const linked = spikeLinkedTasks(tasks, steer.id);
   if (linked.length === 0) return "architect";
   if (!spikeTerminal(state, linked)) return "skip";
-  const answer = await spikeAnswer(runtime.store, records, state, linked);
+  const answer = await spikeAnswer(
+    runtime.store,
+    runtime.paths.repoRoot,
+    records,
+    state,
+    linked,
+  );
   await writeOutbox(
     runtime.store,
     steer.id,

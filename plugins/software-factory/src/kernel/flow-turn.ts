@@ -96,6 +96,7 @@ export async function buildVars(run: StepRun): Promise<void> {
       ? ""
       : await depFindingsText(
           runtime.store,
+          runtime.paths.repoRoot,
           run.records,
           task,
           await runtime.store.listTasks(),
