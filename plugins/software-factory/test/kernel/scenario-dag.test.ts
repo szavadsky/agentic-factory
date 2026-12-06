@@ -1,7 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import {
+  FakeHarness,
+  fakeTurnIdentity,
+  fakeTurnResult,
+} from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { executeTaskAction } from "../../src/kernel/flow.js";
 import { next } from "../../src/kernel/next.js";
@@ -197,7 +201,60 @@ async function blockedDrivenPart(
   );
 }
 
+function runExplorationChainTest(): void {
+  it("hands a dependent implement turn the findings of its finished poc deps with no architect turn between", async () => {
+    const approaches = ["poc-a", "poc-b", "poc-c"];
+    const prompts: string[] = [];
+    await runDispatchScenario({
+      tasks: [
+        ...approaches.map((slug) =>
+          task(slug, { kind: "spike", flow: "poc", nogit: true }),
+        ),
+        task("build", { deps: approaches }),
+      ],
+      script: (harness) => {
+        harness.script(
+          (req, ctx) => {
+            const { slug, step } = fakeTurnIdentity(req);
+            if (step === "implement" && slug === "build") {
+              prompts.push(req.prompt);
+              fs.writeFileSync(path.join(req.cwd!, "built.txt"), "built\n");
+            }
+            ctx.writeOutcome(
+              step === "implement"
+                ? outcome({
+                    summary: `finding of ${slug}`,
+                    changeSummary: `${slug} done`,
+                  })
+                : outcome({ summary: "ok", verdict: "approve" }),
+            );
+            return fakeTurnResult(req);
+          },
+          { fallback: true },
+        );
+      },
+      assert: ({ records }) => {
+        expect(prompts).toHaveLength(1);
+        for (const slug of approaches) {
+          expect(prompts[0]).toContain(`- ${slug}: finding of ${slug}`);
+        }
+        const first = (slug: string) =>
+          Math.min(...records.filter((r) => r.slug === slug).map((r) => r.seq));
+        for (const slug of approaches) {
+          expect(first("build")).toBeGreaterThan(
+            Math.max(
+              ...records.filter((r) => r.slug === slug).map((r) => r.seq),
+            ),
+          );
+        }
+        expect(records.some((r) => r.step === "architect")).toBe(false);
+      },
+    });
+  }, 60_000);
+}
+
 describe("flows as DAGs", () => {
+  runExplorationChainTest();
   runParallelMergedTest();
   runPredecessorBlockedTest();
 });

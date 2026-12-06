@@ -10,9 +10,9 @@ The assignment and body above are what the plan must meet; you judge, never edit
 
 ### Focus, in order
 
-1. Impracticality: a task undeliverable as written, a dependency or ordering that cannot dispatch, an interface or foundation the repo lacks.
+1. Impracticality: a task undeliverable as written, a done-when that does not follow from its action (e.g., an optimization floor the action cannot guarantee), a dependency or ordering that cannot dispatch, an interface or foundation the repo lacks.
 2. Unclarity: a bullet not actionable — a missing done-when, an interface or approach contradicting the repo, or a bullet not task-sized.
-3. Rule violations: plan rules or intent — parked work continued only through a base, debt with a named remover, no direction contradicting the intent.
+3. Rule violations: plan rules or intent — parked work continued only through a base, debt with a named remover, no direction contradicting the intent; challenge milestone `limits:` whose reason is weak or over-prescriptive.
 4. Real bugs: a direction that breaks existing behaviour, plans around a known-red foundation, or makes a requirement unreachable.
 5. Coverage: an intent or pack-evidence requirement with no plan item, or a plan item no task's done-when verifies.
 

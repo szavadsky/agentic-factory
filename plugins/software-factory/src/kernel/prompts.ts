@@ -9,6 +9,7 @@ import { outcomeExampleVar } from "./outcome-example.js";
 import {
   taskFrontmatterVar,
   taskTypesVar,
+  milestoneFieldsVar,
   tierNamesVar,
 } from "./prompt-schema.js";
 import { multirepoNote } from "./prompt-worktrees.js";
@@ -419,6 +420,8 @@ export function loadPrompts(
       // A task with no environment notes renders none; promptVars supplies them per task.
       env_notes: "",
       prior_concerns: "",
+      // A task with no finished knowledge deps renders no findings; promptVars supplies them.
+      dep_findings: "",
       // No launch mode or no slow gate renders no QA slow-suite overlay.
       slow_gates: "",
       fix_dispositions: "",
@@ -428,6 +431,7 @@ export function loadPrompts(
       task_frontmatter: taskFrontmatterVar(),
       task_types: taskTypesVar(process.taskTypes, process.taskTypeGroups),
       tiers: tierNamesVar(aliases),
+      milestone_fields: milestoneFieldsVar(),
       ...CHECK_HANDOFF_DEFAULTS,
       // A render with no base record must never read as a clean base: the
       // reviewer treats a "pre-existing" claim without a record as a finding.

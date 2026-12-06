@@ -79,6 +79,8 @@ export const PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
       task_types:
         "configured task types, one block per group in config order (the group's when-to-issue line, then its types with their flow, kind, output schema, nogit/promote flags and use-when); renderer default",
       tiers: "run-config alias names; renderer default",
+      milestone_fields:
+        "the line keys a plan milestone section carries, from the kernel; renderer default",
       project_type:
         "the configured project type: 'software' renders the software fragment, empty renders the domain-neutral base; renderer default",
       depth:
@@ -155,6 +157,8 @@ export const PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
       task_types:
         "configured task types, one block per group in config order (the group's when-to-issue line, then its types with their flow, kind, output schema, nogit/promote flags and use-when); renderer default",
       tiers: "run-config alias names; renderer default",
+      milestone_fields:
+        "the line keys a plan milestone section carries, from the kernel; renderer default",
       project_type:
         "the configured project type: 'software' renders the software fragment, empty renders the domain-neutral base; renderer default",
     },
@@ -237,6 +241,8 @@ export const PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
         "`true` when this turn is a cleanliness revision turn; selects `cleanliness-revision`",
       front_pack:
         "path to the front's context pack for a front-classified trivial or task goal; empty string when no front classified this task",
+      dep_findings:
+        "`- <slug>: <finding>` lines for this task's finished knowledge-task deps (poc, spike, fact-finder); empty string when it has none",
       worktree: "path to the task worktree to edit",
       worktrees:
         "every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project",
@@ -341,6 +347,8 @@ export const PROMPT_VARIABLES: readonly PromptVariablesPage[] = [
         "configured task types, one block per group in config order (the group's when-to-issue line, then its types with their flow, kind, output schema, nogit/promote flags and use-when), read by the included plan standard; renderer default",
       tiers:
         "run-config alias names, read by the included architect scope; renderer default",
+      milestone_fields:
+        "the line keys a plan milestone section carries, from the kernel; renderer default",
       project_type:
         "the configured project type: 'software' renders the software fragment, empty renders the domain-neutral base; renderer default",
     },

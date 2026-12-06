@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { openConcernIds } from "../../kernel/context-pack.js";
+import { derive } from "../../kernel/derive.js";
 import { validatePlanCheck } from "../../kernel/plan-check.js";
 import { existingPlans, registeredPlans } from "../../kernel/plan-file.js";
 import {
@@ -42,15 +43,14 @@ function recordPlans(goalDir: string): string[] {
 }
 
 /**
- * The open concern ids the records beside an outcome carry, so a checker's
- * `planCheck.concerns` names a concern that exists. Outside a goal's record
- * tree there is nothing to resolve against, so the check is skipped.
+ * The goal's tasks and records beside an outcome, minus the outcome's own
+ * record: it is the proposal, not a resolution of the concerns it names.
  */
-async function recordOpenConcernIds(
+async function recordGoalTree(
   abs: string,
   location: { recordsDir: string; goalDir: string },
   process: ProcessConfig,
-): Promise<Set<string>> {
+) {
   const store = createFolderStore(
     location.goalDir,
     undefined,
@@ -62,13 +62,13 @@ async function recordOpenConcernIds(
     store.listRecords(),
     store.listTasks(),
   ]);
-  // The outcome being validated is the tree's own; its answers are the
-  // proposal, not a resolution of the concerns it names.
   const current = path.basename(outcomeRecordDir(abs) ?? path.dirname(abs));
-  return openConcernIds(
-    records.filter((record) => recordDirName(record.seq, record) !== current),
+  return {
+    records: records.filter(
+      (record) => recordDirName(record.seq, record) !== current,
+    ),
     tasks,
-  );
+  };
 }
 
 /** The plan-check delivery's findings; an outcome outside a goal has no plan to check. */
@@ -81,9 +81,14 @@ export async function planCheckFindings(
   if (!location) return [];
   const plans = recordPlans(location.goalDir);
   if (plans.length === 0) return [];
+  const { records, tasks } = await recordGoalTree(abs, location, process);
   const open =
     (outcome.planCheck?.concerns?.length ?? 0) > 0
-      ? await recordOpenConcernIds(abs, location, process)
+      ? openConcernIds(records, tasks)
       : undefined;
-  return validatePlanCheck(plans, outcome, open);
+  const state = derive(tasks, records, process.flows);
+  const taken = new Set(
+    Object.keys(state.tasks).concat(tasks.map((task) => task.slug)),
+  );
+  return validatePlanCheck(plans, outcome, open, taken);
 }

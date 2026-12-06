@@ -23,6 +23,10 @@ Commit the report at `{{ report_path }}` first, then refine it.
   {%- if upscope_ask != '' %}
 - standalone upscope: {{upscope_ask}}
   {%- endif %}
+  {%- if dep_findings != '' %}
+- findings of the finished knowledge tasks this task depends on — pick the best approach or a synthesis; the milestone's `limits:` line names when to return instead:
+  {{ dep_findings }}
+  {%- endif %}
 - worktree: `{{worktree}}`{{resume_note}}{% include 'repo-worktrees' %}
 - spike report: `{{report_path}}` — a spike commits its finding here; the check is red until it is non-empty. Empty on a development task and on a `nogit` task, whose product lives outside git
 - setup command: `{{setup_command}}`

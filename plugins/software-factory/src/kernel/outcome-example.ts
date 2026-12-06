@@ -244,6 +244,33 @@ function withoutEpicAttribution(routes: unknown[]): unknown[] {
   });
 }
 
+/**
+ * The schema cannot say that `milestone` is valid only on a `new` follow-up
+ * and `slug` only on a `task` concern; the sample drops both where the plan-check
+ * validator would refuse them, so the example passes it, not only schema parsing.
+ */
+function withValidPlanCheck(planCheck: Record<string, unknown>): void {
+  type Item = Record<string, unknown>;
+  const strip = (items: unknown, key: string, keep: (item: Item) => boolean) =>
+    Array.isArray(items)
+      ? items.map((item: Item) => {
+          if (keep(item)) return item;
+          const { [key]: _dropped, ...rest } = item;
+          return rest;
+        })
+      : items;
+  planCheck.followUps = strip(
+    planCheck.followUps,
+    "milestone",
+    (followUp) => followUp.kind === "new",
+  );
+  planCheck.concerns = strip(
+    planCheck.concerns,
+    "slug",
+    (concern) => concern.action === "task",
+  );
+}
+
 /** One schema's filled sample for a step, narrowed to the fields it writes. */
 function sampleOutcome(
   prompt: string,
@@ -266,6 +293,9 @@ function sampleOutcome(
   }
   if (Array.isArray(sample.steerRoutes)) {
     sample.steerRoutes = withoutEpicAttribution(sample.steerRoutes);
+  }
+  if (sample.planCheck) {
+    withValidPlanCheck(sample.planCheck as Record<string, unknown>);
   }
   if (expectation !== "review" && Array.isArray(sample.concerns)) {
     sample.concerns = (sample.concerns as Record<string, unknown>[]).map(

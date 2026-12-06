@@ -85,6 +85,7 @@ export const taskFrontmatterSchema = z
       .min(1)
       .optional()
       .describe("the parked slug this continues"),
+    milestone: z.string().min(1).optional().describe("plan milestone slug"),
     source: z
       .string()
       .default("")
@@ -303,10 +304,7 @@ export function renderTaskFile(task: TaskFile): string {
     title: task.title,
   };
   if (task.type !== undefined) front.type = task.type;
-  else {
-    front.kind = task.kind;
-    front.flow = task.flow;
-  }
+  else Object.assign(front, { kind: task.kind, flow: task.flow });
   front.deps = task.deps;
   if (task.relatedIntentSlugs.length > 0)
     front.relatedIntentSlugs = task.relatedIntentSlugs;
@@ -314,10 +312,10 @@ export function renderTaskFile(task: TaskFile): string {
   if (task.tier) front.tier = task.tier;
   if (task.revision > 0) front.revision = task.revision;
   if (task.base) front.base = task.base;
+  if (task.milestone !== undefined) front.milestone = task.milestone;
   if (task.source) front.source = task.source;
   if (task.design?.length) front.design = task.design;
-  if (task.envNotes !== undefined && task.envNotes.length > 0)
-    front.envNotes = task.envNotes;
+  if (task.envNotes?.length) front.envNotes = task.envNotes;
   if (task.repairTurns !== undefined) front.repairTurns = task.repairTurns;
   if (task.turnMinutes !== undefined) front.turnMinutes = task.turnMinutes;
   if (task.advisory !== undefined) front.advisory = task.advisory;

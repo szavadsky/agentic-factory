@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { oneLine } from "../core/text.js";
+import { MILESTONE_FIELDS } from "./plan-file.js";
 import { type JsonNode, resolveNode } from "./json-schema.js";
 import { taskFrontmatterSchema } from "./tasks.js";
 import type { TaskTypeDefinition, TaskTypeGroup } from "./types.js";
@@ -228,4 +229,9 @@ export function tierNamesVar(
 ): string {
   const names = Object.keys(aliases ?? {});
   return names.length > 0 ? names.join(", ") : "none";
+}
+
+/** The `milestone_fields` prompt variable: the kernel's milestone line keys. */
+export function milestoneFieldsVar(): string {
+  return MILESTONE_FIELDS.map((field) => `\`${field}:\``).join(", ");
 }

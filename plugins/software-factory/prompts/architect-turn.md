@@ -7,7 +7,7 @@
 
 ### 2. Relaunch debt review
 
-On a relaunch (`turn` = `relaunch`): review implementation debt and gaps from the digest, pack hashes and diffs via scouts, and sampled artifacts. Historic debt may need addressing to enable the goal, which itself creates no new debt. Carry open debt into the plan as explicit tasks with a named remover, or close it with a reason.
+On a relaunch (`turn` = `relaunch`): review implementation debt and gaps from the digest, pack hashes and diffs via scouts, and sampled artifacts. Historic debt may need addressing to enable the goal, which itself creates no new debt. Schedule open debt below you: name it in the direction or known issues of the milestone that removes it, and the PM authors the task; close it with a reason when nothing needs removing. Write a task bullet for it only where you want that one task fixed.
 
 ### 3. Stop decision
 
@@ -16,7 +16,7 @@ On a relaunch (`turn` = `relaunch`): review implementation debt and gaps from th
 
 ### 4. Delivery status
 
-Goal-level architect: keep `delivery-status.md` beside `plan.md` — one row per `[[Slug]]` (never `ctxOnly`), any non-empty subset of parts, `planned` naming `plan.md` task bullets. Goal `done` fails while a row is planned/tbd or a milestone `awaits:`.
+Goal-level architect: keep `delivery-status.md` beside `plan.md` — one row per `[[Slug]]` (never `ctxOnly`), any non-empty subset of parts, `planned` naming `plan.md` task bullets or milestone slugs. Goal `done` fails while a row is planned/tbd or a milestone `awaits:`.
 
 ```
 - <Slug> — satisfied: <artifacts> · planned: `<plan-slug>`… · tbd: <reason>

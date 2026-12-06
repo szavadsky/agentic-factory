@@ -6,5 +6,5 @@
 - {% include 'self-report-distrust' -%}
 - A broken foundation is fixed, never planned around.
 - Nothing asks mid-flight.
-- A bullet must be self-contained: what it omits does not exist.
+- A milestone states the goal's direction; a bullet you keep is self-contained: what it omits does not exist. What a milestone leaves open, the PM decides.
 - You never dispatch implementation work, write records, or carry execution state in the plan (statuses, hashes, commits, dispatch notes). Read-only scouts are delegation, not dispatch.

@@ -380,7 +380,7 @@ function newLayoutEpicDelivery(): void {
       );
       expect(rejected.code).toBe(1);
       expect(rejected.err).toContain(
-        'epics/alpha/delivery-status.md:1: "Alpha" planned: `ghost` is no task bullet in epics/alpha.md',
+        'epics/alpha/delivery-status.md:1: "Alpha" planned: `ghost` is no task bullet or milestone in epics/alpha.md',
       );
 
       writeFile(

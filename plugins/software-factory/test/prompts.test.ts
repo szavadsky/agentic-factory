@@ -225,6 +225,10 @@ function promptsOutcomeExamplesNested() {
           // `epics_attributable` paragraph documents it, not the shared example.
           else if (key === "epics" && field === "steerRoutes")
             expect(text).not.toContain(key);
+          // `milestone` is valid only on a `new` follow-up; the example's
+          // `missing-dep` entry would be refused by `validatePlanCheck` with it.
+          else if (key === "milestone" && field === "planCheck")
+            expect(text).not.toContain(key);
           else expect(text, `${prompt} ${field} missing ${key}`).toContain(key);
         }
       }
@@ -304,7 +308,7 @@ function promptsSchemaSkeletonsPart3() {
 function promptsSchemaSkeletonsPart4() {
   it("renders the fields a prompt author writes", () => {
     expect(skeletonKeys(taskFrontmatterVar())).toEqual(
-      "slug title type deps relatedIntentSlugs epic tier revision base source design envNotes repairTurns turnMinutes advisory fixes".split(
+      "slug title type deps relatedIntentSlugs epic tier revision base milestone source design envNotes repairTurns turnMinutes advisory fixes".split(
         " ",
       ),
     );
@@ -324,6 +328,7 @@ function promptsSchemaSkeletonsPart6() {
       "tier: escalation",
       "revision: 1",
       "base: auth.probe",
+      "milestone: auth-refresh",
       "source: Milestone auth / refresh",
       "envNotes:",
       "  - bun install needs the network",

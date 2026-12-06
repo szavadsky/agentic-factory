@@ -1,5 +1,9 @@
 import { parseIntentSlugs, resolveGoalIntent } from "./intent-slugs.js";
-import { planBullets } from "./plan-file.js";
+import {
+  milestoneLimitFindings,
+  planBullets,
+  planMilestones,
+} from "./plan-file.js";
 import { parseArchitectRegister, type RegisterContext } from "./register.js";
 import type { DeliveryRow } from "./delivery-status-types.js";
 import type { ArtifactStore, Outcome } from "./types.js";
@@ -52,6 +56,14 @@ export function parseDeliveryStatus(md: string): DeliveryRow[] {
   return rows;
 }
 
+/** The slugs a row's `planned:` may name: task bullets and milestone sections. */
+function plannedSlugs(planMd: string): Set<string> {
+  return new Set([
+    ...planBullets(planMd).keys(),
+    ...planMilestones(planMd).keys(),
+  ]);
+}
+
 /** What a `done` decision still finds open in one row, if anything. */
 function openDeliveryWork(row: DeliveryRow): string | undefined {
   if (row.tbd !== undefined) return "tbd";
@@ -88,7 +100,7 @@ function rowFindings(
   for (const ref of row.planned) {
     if (!planSlugs.has(ref)) {
       findings.push(
-        `${where}: "${row.slug}" planned: \`${ref}\` is no task bullet in ${planName}`,
+        `${where}: "${row.slug}" planned: \`${ref}\` is no task bullet or milestone in ${planName}`,
       );
     }
   }
@@ -245,8 +257,9 @@ export async function architectDeliveryFindings(
 ): Promise<string[]> {
   const planMd = (await store.readFile("plan.md")) ?? "";
   const awaits = awaitsFindings(planMd, outcome);
+  const limits = milestoneLimitFindings(planMd, "plan.md");
   const decision = outcome.decision;
-  const planSlugs = new Set(planBullets(planMd).keys());
+  const planSlugs = plannedSlugs(planMd);
   const md = await store.readFile(DELIVERY_STATUS_REL);
   const rows = md === null ? [] : parseDeliveryStatus(md);
   const register = parseArchitectRegister(planMd, {
@@ -267,6 +280,7 @@ export async function architectDeliveryFindings(
       ...registerFindings,
       ...deliveryFindings(rows, undefined, planSlugs, decision),
       ...awaits,
+      ...limits,
       ...saga,
     ];
   }
@@ -277,6 +291,7 @@ export async function architectDeliveryFindings(
       ...registerFindings,
       ...rowChecks,
       ...awaits,
+      ...limits,
       ...saga,
     ];
   }
@@ -284,11 +299,12 @@ export async function architectDeliveryFindings(
   const deliverables = slugs.filter((item) => !item.ctxOnly).map((i) => i.slug);
   if (md === null) {
     return deliverables.length === 0
-      ? [...registerFindings, ...awaits, ...saga]
+      ? [...registerFindings, ...awaits, ...limits, ...saga]
       : [
           `${DELIVERY_STATUS_REL} is missing: write it beside plan.md with one row per deliverable intent slug`,
           ...registerFindings,
           ...awaits,
+          ...limits,
           ...saga,
         ];
   }
@@ -302,6 +318,7 @@ export async function architectDeliveryFindings(
       new Set(slugs.filter((item) => item.ctxOnly).map((item) => item.slug)),
     ),
     ...awaits,
+    ...limits,
     ...saga,
   ];
 }
@@ -326,15 +343,17 @@ export async function epicDeliveryFindings(
   const md = await store.readFile(rel);
   const planMd = (await store.readFile(epicPlanRel)) ?? "";
   const awaits = awaitsFindings(planMd, outcome);
+  const limits = milestoneLimitFindings(planMd, epicPlanRel);
   if (md === null) {
     return moved.length === 0
-      ? awaits
+      ? [...awaits, ...limits]
       : [
           `${rel} is missing: write it beside epics/${epic}.md with one row per moved intent slug`,
           ...awaits,
+          ...limits,
         ];
   }
-  const planSlugs = new Set(planBullets(planMd).keys());
+  const planSlugs = plannedSlugs(planMd);
   return [
     ...deliveryFindings(
       parseDeliveryStatus(md),
@@ -346,5 +365,6 @@ export async function epicDeliveryFindings(
       epicPlanRel,
     ),
     ...awaits,
+    ...limits,
   ];
 }

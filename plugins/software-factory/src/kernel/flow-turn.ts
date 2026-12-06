@@ -14,6 +14,7 @@ import {
   resumeNote,
   revisionBase,
 } from "./flow-context.js";
+import { depFindingsText } from "./dep-findings.js";
 import { parkTask, taskMeta } from "./flow-meta.js";
 import {
   abortPendingMerges,
@@ -89,6 +90,15 @@ export async function buildVars(run: StepRun): Promise<void> {
       ),
     );
   }
+  vars.dep_findings =
+    task.deps.length === 0
+      ? ""
+      : await depFindingsText(
+          runtime.store,
+          run.records,
+          task,
+          await runtime.store.listTasks(),
+        );
   await setRangeVars(run, vars);
   setLastCallVars(run, vars);
   setResumeNote(run, vars);

@@ -1440,3 +1440,9 @@ Landing: factory/debloat (b91378bc) into factory-v3 clean. Gates GREEN: 3768 tes
 Run: pin fa566b1b71d9, self-parallel.yaml (sonnet-3x). 24m. Done-check only (4 agent turns: opus architect + 3 go-deepseek). Architect verified: 21 merges across i4-i7 (10 + 9 + 1 + 1), 8 surveys finished, base gates green. 0 pending / 0 parks / 0 debt (1 accepted stale-text debt on plan.md:116-119 collapse wording). Goal total: i1 surveys, i2+i3 infra kills, i4-i7 21 merges, 0 parks at close.
 
 Landing: DONE journal only (no code delta since i7). Bootstrap route (feature branch → local main → upstream main). Next: architect (new goal).
+
+## 2026-12-06 — architect i1: exit 130 (external interrupt), landed 6, 4 pending / 0 parks — GREEN
+
+Run: pin 2ca351d7d733, self-parallel.yaml (sonnet-3x). 2.1h. 6 merges: done-when-restate, milestone-derive, architect-direction-prompts, plan-review-soft-limits, checker-new-followups, exploration-chain. Pending: concern-debt-funnel, origin-metrics, pm-fact-finder, task-contract-prompts. Owner steers filed mid-run (decomposition/focused-tasks, deps+parallel/DAG) — pickup pending i2. Legs (36 agent turns): sonnet 18, go-deepseek 11, opus 3, go-muse/hydrogen 2.
+
+Landing: factory/architect (be353be4) into factory-v3 clean. Gates GREEN: 3795 tests 0 fail (648s). Typecheck + lint clean. Bootstrap route (feature branch → local main → upstream main). HOLD: claude sub out ~2h → i2 relaunch no earlier than ~04:30Z on agy-2x config.

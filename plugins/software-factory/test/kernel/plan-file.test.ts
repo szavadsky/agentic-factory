@@ -8,7 +8,9 @@ import {
   formatPlanList,
   goalPlan,
   isPlanPath,
+  milestoneLimitFindings,
   planBullets,
+  planMilestones,
   registeredPlans,
   resolvePlan,
 } from "../../src/kernel/plan-file.js";
@@ -222,5 +224,82 @@ describe("planBullets", () => {
 
   it("drops lines that are not bullets", () => {
     expect(planBullets("Prose `x` — mention.\n- no dash here\n").size).toBe(0);
+  });
+});
+
+describe("planMilestones", () => {
+  it("reads `## <slug> — <title>` sections and ignores other headings and bullets", () => {
+    const plan = [
+      "## Milestone 1",
+      "## m1-shape — Plan shape",
+      "- done: it works",
+      "### nested-slug — not a milestone",
+      "## `m2` — Second",
+      "- bullet-slug — Not a milestone.",
+      "## m1-shape — duplicate heading",
+    ].join("\n");
+    expect([...planMilestones(plan).values()]).toEqual([
+      { slug: "m1-shape", title: "Plan shape", line: 2 },
+      { slug: "m2", title: "Second", line: 5 },
+    ]);
+  });
+
+  it("finds none in a bullet-only plan", () => {
+    expect(planMilestones("## M1\n\n- alpha — Do alpha.\n").size).toBe(0);
+  });
+});
+
+describe("milestoneLimitFindings", () => {
+  it("flags milestone limits without an em-dash reason and accepts any reason", () => {
+    const reasonless = [
+      "# Plan",
+      "",
+      "## m1-shape — Shape",
+      "",
+      "- done: shaped",
+      "- limits: keep old API",
+      "limits: max 2 calls",
+      "- limits: no foo —   ",
+      "- limits: — missing limit",
+    ].join("\n");
+    expect(milestoneLimitFindings(reasonless)).toEqual([
+      'plan.md:6: milestone "m1-shape" `limits:` entry has no `— <reason>`',
+      'plan.md:7: milestone "m1-shape" `limits:` entry has no `— <reason>`',
+      'plan.md:8: milestone "m1-shape" `limits:` entry has no `— <reason>`',
+      'plan.md:9: milestone "m1-shape" `limits:` entry has no `— <reason>`',
+    ]);
+
+    const reasoned = [
+      "# Plan",
+      "",
+      "## m1-shape — Shape",
+      "",
+      "- done: shaped",
+      "- limits: keep old API — live callers depend on it",
+      "limits: max 2 calls — preference",
+    ].join("\n");
+    expect(milestoneLimitFindings(reasoned)).toEqual([]);
+  });
+
+  it("ignores limits outside milestones, in code fences, and inside task bullets", () => {
+    const plan = [
+      "limits: top-level prose",
+      "",
+      "## Design",
+      "",
+      "- limits: in non-milestone heading",
+      "",
+      "## m1-shape — Shape",
+      "",
+      "```markdown",
+      "- limits: inside code fence",
+      "```",
+      "",
+      "- alpha — Implement alpha.",
+      "  - limits: nested inside a task bullet",
+      "",
+      "Prose mentions limits: mid-line.",
+    ].join("\n");
+    expect(milestoneLimitFindings(plan)).toEqual([]);
   });
 });

@@ -24,7 +24,10 @@ export function pmCalls(harness: FakeHarness): number {
     .length;
 }
 
-export async function stallFixture(slugs: string[]) {
+export async function stallFixture(
+  slugs: string[],
+  parkCause: (slug: string) => string = (slug) => `blocked: ${slug} stuck`,
+) {
   const { repo, goal } = setupFlowRepo({
     limits: {},
   });
@@ -44,7 +47,7 @@ export async function stallFixture(slugs: string[]) {
     );
     await runtime.store.appendRecord(
       scriptMeta(1, "park", { slug, round: 1 }),
-      { ok: true, cause: cause(`blocked: ${slug} stuck`) },
+      { ok: true, cause: cause(parkCause(slug)) },
     );
   }
   const state = derive(
