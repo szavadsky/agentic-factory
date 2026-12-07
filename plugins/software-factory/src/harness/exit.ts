@@ -9,6 +9,9 @@ import type { HarnessExitHandle } from "./types.js";
 /** Grace after a yield for the harness to exit before stdin is closed. */
 export const HARNESS_YIELD_GRACE_MS = 2_000;
 
+/** Grace between stdin close and SIGTERM on the abort path, so the harness observes EOF before the signal. It is carved out of the yield grace, keeping the abort exit within yield + term + kill. */
+export const HARNESS_STDIN_SETTLE_MS = 250;
+
 /** Grace after SIGTERM before SIGKILL on the harness process group. */
 export const HARNESS_TERM_GRACE_MS = 1_000;
 
