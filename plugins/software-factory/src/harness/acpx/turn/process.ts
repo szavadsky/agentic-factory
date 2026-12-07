@@ -68,6 +68,8 @@ class PromptProcessRun {
   private timeoutTier: TimeoutTier | undefined;
   /** The probe engagement the timeout details name, once no-progress fired on the unprobeable session. */
   private probeNote: string | undefined;
+  private turnStartMs = 0;
+  private abortDeadlineMs = 0;
   private yielded = false;
   private timedOut = false;
   private aborted = false;
@@ -98,6 +100,7 @@ class PromptProcessRun {
     private readonly resolve: (result: PromptProcessResult) => void,
     private readonly sessionName?: string,
     private readonly sandbox?: SandboxCommand,
+    private readonly onDeadline?: TurnRequest["onDeadline"],
   ) {
     this.opened = openTranscript(transcriptPath);
     this.transcript = this.opened.transcript;
@@ -121,6 +124,8 @@ class PromptProcessRun {
     this.signal?.addEventListener("abort", this.externalAbort, { once: true });
     if (!this.spawnChild()) return;
     if (this.timeouts.abortMs > 0) {
+      this.turnStartMs = Date.now();
+      this.abortDeadlineMs = this.turnStartMs + this.timeouts.abortMs;
       this.abortTimer = setTimeout(
         () => this.timeout("abort"),
         this.timeouts.abortMs,
@@ -414,13 +419,25 @@ class PromptProcessRun {
     if ("abort" in outcome) {
       // Contractual: the policy never aborts today, but its word is final.
       this.probeNote = outcome.abort;
+      this.reportDeadline();
       this.timeout("no-progress");
       return;
     }
     this.probeNote ??=
       "unprobeable: no-progress silence, acpx never answers mid-turn";
+    this.reportDeadline();
     this.resetNoProgress(outcome.wait);
   };
+
+  /** Reports the abort deadline and probe note so the kernel wall yields to the adapter. */
+  private reportDeadline(): void {
+    if (this.abortDeadlineMs <= 0) return;
+    if (this.timedOut || this.aborted || this.closed || this.yielded) return;
+    this.onDeadline?.({
+      deadlineMs: this.abortDeadlineMs,
+      note: this.probeNote,
+    });
+  }
 }
 
 /** One prompt process: stream stdout into the parser, enforce the three tier bounds. */
@@ -435,6 +452,7 @@ export function runPromptProcess(
   signal?: AbortSignal,
   sessionName?: string,
   sandbox?: SandboxCommand,
+  onDeadline?: TurnRequest["onDeadline"],
 ): Promise<PromptProcessResult> {
   if (signal?.aborted) {
     return Promise.resolve({
@@ -458,6 +476,7 @@ export function runPromptProcess(
       resolve,
       sessionName,
       sandbox,
+      onDeadline,
     ).start();
   });
 }

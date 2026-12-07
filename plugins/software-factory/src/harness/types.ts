@@ -298,6 +298,12 @@ export interface TurnRequest {
    * the active one's streamed usage.
    */
   onAttempt?: (attempt: TurnAttempt) => void;
+  /**
+   * Adapter's abort-deadline report: every extension and probe outcome.
+   * `deadlineMs` is absolute (`Date.now`); `note` is the probe engagement.
+   * Kernel re-arms its wall, never shortens, ignores late signals.
+   */
+  onDeadline?: (event: { deadlineMs: number; note?: string }) => void;
 }
 
 export type TurnResult = {

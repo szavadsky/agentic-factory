@@ -42,6 +42,13 @@ export function liveSettleTimeoutStop(graceMs: number): Stop {
  * `cancelled`. A turn that resolves first is never aborted. The synthesized
  * result waits a bounded grace for the orphaned harness turn to settle, so
  * its seam reap finishes before any settle hook runs.
+ *
+ * The wall follows the adapter's reported abort deadline (the `onDeadline`
+ * upcall): each report re-arms the wall to the reported deadline plus the
+ * settle grace so the adapter's precise stop wins the race, hard-capped at
+ * turn start + 2 x abortMs. The wall never shortens; late reports after the
+ * turn ended are ignored. The synthesized stop names the abort tier, the last
+ * probe note and the cap when it cut the wall.
  */
 export async function turnWithTimeout(
   harness: Harness,
@@ -49,11 +56,37 @@ export async function turnWithTimeout(
   opts: { graceMs?: number; sleep?: SleepFn } = {},
 ): Promise<TurnResult> {
   const abortMs = request.timeouts.abortMs;
+  const graceMs = opts.graceMs ?? TIMEOUT_SETTLE_GRACE_MS;
+  const turnStartMs = Date.now();
+  const capMs =
+    abortMs > 0 ? turnStartMs + 2 * abortMs : Number.POSITIVE_INFINITY;
+  let wallDeadlineMs =
+    abortMs > 0 ? turnStartMs + abortMs : Number.POSITIVE_INFINITY;
+  let lastNote: string | undefined;
+  let capped = false;
+  const wallStop = (): Stop => {
+    const base = timeoutTierDetails("abort", abortMs);
+    const suffix: string[] = [];
+    if (lastNote) suffix.push(`probe: ${lastNote}`);
+    if (capped) suffix.push(`wall capped at ${2 * abortMs}ms`);
+    if (suffix.length === 0) {
+      return { kind: "infra", cause: "timeout", details: base };
+    }
+    return {
+      kind: "infra",
+      cause: "timeout",
+      details: `${base} (${suffix.join("; ")})`,
+    };
+  };
   const controller = new AbortController();
   let settled = false;
   const streamedAttempts: TurnAttempt[] = [];
   let activeUsage: Usage | undefined;
   let activeModel = request.model;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let onCallerAbort: (() => void) | undefined;
+  let ended = false;
+  let end: (stop: Stop) => void = () => {};
   const req: TurnRequest = {
     ...request,
     silenceProbe: request.silenceProbe ?? DEFAULT_SILENCE_PROBE,
@@ -71,13 +104,30 @@ export async function turnWithTimeout(
       activeModel = request.model;
       request.onAttempt?.(attempt);
     },
+    onDeadline: (event) => {
+      if (settled || ended) return;
+      if (abortMs <= 0) return;
+      if (event.note !== undefined) lastNote = event.note;
+      const wall = event.deadlineMs + graceMs;
+      if (!Number.isFinite(wall)) {
+        request.onDeadline?.(event);
+        return;
+      }
+      let next = wall;
+      if (next > capMs) {
+        next = capMs;
+        capped = true;
+      }
+      request.onDeadline?.(event);
+      if (next <= wallDeadlineMs) return;
+      wallDeadlineMs = next;
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => end(wallStop()), Math.max(0, next - Date.now()));
+    },
   };
   const harnessTurn = harness.turn(req);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let onCallerAbort: (() => void) | undefined;
-  let ended = false;
   const endedEarly = new Promise<TurnResult>((resolve) => {
-    const end = (stop: Stop): void => {
+    end = (stop: Stop): void => {
       if (ended) return;
       ended = true;
       settled = true;
@@ -102,12 +152,9 @@ export async function turnWithTimeout(
         try {
           await Promise.race([
             Promise.allSettled([harnessTurn]),
-            (opts.sleep ?? defaultSleep)(
-              opts.graceMs ?? TIMEOUT_SETTLE_GRACE_MS,
-              {
-                signal: loser.signal,
-              },
-            ),
+            (opts.sleep ?? defaultSleep)(graceMs, {
+              signal: loser.signal,
+            }),
           ]);
         } finally {
           loser.abort();
@@ -115,7 +162,12 @@ export async function turnWithTimeout(
         resolve(result);
       })();
     };
-    timer = setTimeout(() => end(tierTimeoutStop("abort", abortMs)), abortMs);
+    if (abortMs > 0) {
+      timer = setTimeout(
+        () => end(wallStop()),
+        Math.max(0, wallDeadlineMs - Date.now()),
+      );
+    }
     const caller = request.signal;
     if (caller === undefined) return;
     onCallerAbort = () => end({ kind: "cancelled" });

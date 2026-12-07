@@ -73,6 +73,7 @@ class OmpTurnRun {
         resetNoProgress: (waitMs) => this.resetNoProgress(waitMs),
         abort: (reason) => this.abort(reason),
         extendAbort: (waitMs) => this.extendAbort(waitMs),
+        reportDeadline: (note) => this.reportDeadline(note),
       },
       req.silenceProbe ?? DEFAULT_SILENCE_PROBE,
     );
@@ -342,6 +343,7 @@ class OmpTurnRun {
   private extendAbort(waitMs: number): void {
     const { abortMs } = this.req.timeouts;
     if (!abortMs || abortMs <= 0 || this.abortDeadlineMs <= 0) return;
+    if (this.abortReason || this.finished || this.aborted) return;
     const now = Date.now();
     const deadline = Math.min(
       now + waitMs,
@@ -352,6 +354,22 @@ class OmpTurnRun {
     if (this.abortTimer) clearTimeout(this.abortTimer);
     this.abortTimer = setTimeout(() => this.abort("abort"), deadline - now);
     this.abortTimer.unref?.();
+    this.req.onDeadline?.({
+      deadlineMs: this.abortDeadlineMs,
+      note: this.silence.note,
+    });
+  }
+
+  /** Reports the current abort deadline and probe note through the turn request. */
+  private reportDeadline(note: string | undefined): void {
+    if (this.abortDeadlineMs <= 0) return;
+    if (this.abortReason || this.finished || this.aborted) {
+      // A settled turn's note still rides its own stop; the kernel wall is done.
+      return;
+    }
+    // Pass undefined through so the kernel keeps its last note when this
+    // outcome carries none (an unprobed wait under abort).
+    this.req.onDeadline?.({ deadlineMs: this.abortDeadlineMs, note });
   }
 
   private async cancelBeforePrompt(): Promise<AdapterTurnResult> {

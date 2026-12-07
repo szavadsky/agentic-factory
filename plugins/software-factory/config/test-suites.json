@@ -404,6 +404,7 @@
         "test/kernel/pre-turn-branch-sync.test.ts",
         "test/kernel/primary-failure-latch-resume.test.ts",
         "test/kernel/primary-failure-latch.test.ts",
+        "test/kernel/probe-kernel-wall.test.ts",
         "test/kernel/relaunch-idempotent.test.ts",
         "test/kernel/rescue-bounded-finish.test.ts",
         "test/kernel/resume-across-models.test.ts",

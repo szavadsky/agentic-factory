@@ -278,6 +278,7 @@ export async function runPromptPhase(
     context.req.signal,
     context.name,
     context.sandbox,
+    context.req.onDeadline,
   );
   if (processResult.transcriptError) {
     throw new Error(
