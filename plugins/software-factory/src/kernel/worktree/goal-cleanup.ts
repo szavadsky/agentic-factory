@@ -17,6 +17,7 @@ import {
   pruneSweptWorktrees,
   removeWorktree,
 } from "./sweep.js";
+import { touchedBlobsLanded } from "./landed-blobs.js";
 
 export const GOAL_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 const SUFFIXES = ["-tasks", "-merge", "-tester", "-baseline"] as const;
@@ -76,9 +77,11 @@ async function cherryEquivalent(
 
 /**
  * True when `factory/<goal>` is landed in the base branch (local base or
- * `origin/<base>` when that remote ref exists): an ancestor merge, or a
+ * `origin/<base>` when that remote ref exists): an ancestor merge, a
  * squash/rebase landing where every commit has a patch-equivalent upstream
- * (`git cherry` shows nothing outstanding). A missing branch or a git failure
+ * (`git cherry` shows nothing outstanding), or a multi-commit squash whose
+ * touched files all match some upstream commit.
+ * A missing branch or a git failure
  * reads as not landed, so an unsure probe never deletes; the missing-branch
  * rule lives with the caller, which knows the goal's registered worktrees.
  * Equal tips read as not landed (a just-created branch equals its base).
@@ -104,6 +107,8 @@ export async function isGoalBranchLanded(
     if (baseTip === undefined || baseTip === tip) continue;
     if (await ancestorOf(repoRoot, integrationBranch, base)) return true;
     if (await cherryEquivalent(repoRoot, integrationBranch, base)) return true;
+    if (await touchedBlobsLanded(repoRoot, integrationBranch, base))
+      return true;
   }
   return false;
 }
