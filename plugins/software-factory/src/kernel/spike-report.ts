@@ -5,6 +5,8 @@ import { readGoalFile } from "./store.js";
 import { builtinPrompts } from "./prompts.js";
 import type { PromptLibrary } from "./prompts.js";
 import type { ArtifactStore, StepRecord } from "./types.js";
+import type { SpikeReportTarget } from "./record-types.js";
+export type { SpikeReportTarget } from "./record-types.js";
 
 /** Check name a spike's task gates carry for its report. */
 export const SPIKE_REPORT_CHECK = "spike-report";
@@ -102,35 +104,63 @@ async function legacySpikeReport(
 }
 
 /**
- * The spike's report as a synthetic gate: red unless `commit` carries a
- * non-blank file at the report path. It reads the commit's tree, never the
+ * The spike's report as a synthetic gate: red unless a target commit carries a
+ * non-blank file at the report path. It reads each commit's tree, never the
  * working directory, so an uncommitted report cannot pass. Any git failure
  * other than an absent path throws; it is not a verdict on the spike.
  */
-export async function checkSpikeReport(
+export function checkSpikeReport(
   worktree: string,
   slug: string,
   commit: string,
+  prompts?: PromptLibrary,
+): Promise<CheckResult>;
+export function checkSpikeReport(
+  targets: readonly SpikeReportTarget[],
+  slug: string,
+  prompts?: PromptLibrary,
+): Promise<CheckResult>;
+export async function checkSpikeReport(
+  worktreeOrTargets: string | readonly SpikeReportTarget[],
+  slug: string,
+  commitOrPrompts?: string | PromptLibrary,
   prompts: PromptLibrary = builtinPrompts(),
 ): Promise<CheckResult> {
+  const targets =
+    typeof worktreeOrTargets === "string"
+      ? [{ worktree: worktreeOrTargets, commit: commitOrPrompts as string }]
+      : worktreeOrTargets;
+  const promptLibrary =
+    typeof worktreeOrTargets === "string"
+      ? prompts
+      : ((commitOrPrompts as PromptLibrary | undefined) ?? builtinPrompts());
   const reportPath = spikeReportPath(slug);
-  const report = await committedSpikeReport(
-    worktree,
-    spikeReportRef(commit, slug),
-  );
-  const problem =
-    report === null
-      ? "no report committed"
-      : report.trim() === ""
-        ? "report is blank"
-        : undefined;
+  let sawBlank = false;
+  let found = false;
+  for (const { worktree, commit } of targets) {
+    const report = await committedSpikeReport(
+      worktree,
+      spikeReportRef(commit, slug),
+    );
+    if (report === null) continue;
+    if (report.trim() !== "") {
+      found = true;
+      break;
+    }
+    sawBlank = true;
+  }
+  const problem = found
+    ? undefined
+    : sawBlank
+      ? "report is blank"
+      : "no report committed";
   const summary = problem ? `${problem} at ${reportPath}` : "pass";
   return {
     name: SPIKE_REPORT_CHECK,
     ok: problem === undefined,
     summary,
     output: problem
-      ? prompts
+      ? promptLibrary
           .render("spike-report-gate", { summary, report_path: reportPath })
           .trimEnd()
       : "",

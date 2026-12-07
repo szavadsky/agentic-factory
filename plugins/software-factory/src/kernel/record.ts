@@ -17,7 +17,8 @@ import type {
   TaskFile,
   WorkEdits,
 } from "./types.js";
-import type { GateFlake } from "./record-types.js";
+import type { GateFlake, SpikeFinishTarget } from "./record-types.js";
+export type { SpikeFinishTarget } from "./record-types.js";
 
 /** Record order: sequence, then start time when steps share a sequence. */
 export function bySeq(a: StepRecord, b: StepRecord): number {
@@ -243,7 +244,7 @@ export async function appendPark(
 
 export async function appendFinish(
   store: ArtifactStore,
-  repoDirs: readonly string[],
+  repoDirs: readonly (string | SpikeFinishTarget)[],
   meta: {
     iteration: number;
     slug: string;
@@ -257,7 +258,7 @@ export async function appendFinish(
   // references `<commit>:<report path>` plus the checkout owning the commit;
   // nothing is copied into the goal.
   const finishReport =
-    task.kind === "spike" && !task.nogit && commit
+    task.kind === "spike" && !task.nogit
       ? await spikeFinishReport(repoDirs, task.slug, commit)
       : undefined;
   await store.appendRecord(scriptMeta(meta.iteration, "finish", meta), {
@@ -267,18 +268,29 @@ export async function appendFinish(
   });
 }
 
-/** The finish record's report reference plus its owning checkout, once a checkout is known to carry it. Scans in order; the first carrier wins. */
+/** The finish record's report reference plus its owning checkout, once a checkout is known to carry it. Scans in order; the first non-blank carrier wins. */
 async function spikeFinishReport(
-  repoDirs: readonly string[],
+  repoDirs: readonly (string | SpikeFinishTarget)[],
   slug: string,
-  commit: string,
+  fallbackCommit?: string,
 ): Promise<{ report: string; reportRepo: string } | undefined> {
-  const ref = spikeReportRef(commit, slug);
-  for (const repoDir of repoDirs) {
-    if ((await committedSpikeReport(repoDir, ref)) !== null)
-      return { report: ref, reportRepo: repoDir };
+  let blankFallback: { report: string; reportRepo: string } | undefined;
+  for (const entry of repoDirs) {
+    const reportRepo = typeof entry === "string" ? entry : entry.reportRepo;
+    const probeDir =
+      typeof entry === "string" ? entry : (entry.probeDir ?? entry.reportRepo);
+    const commit =
+      typeof entry === "string"
+        ? fallbackCommit
+        : (entry.commit ?? fallbackCommit);
+    if (!commit) continue;
+    const ref = spikeReportRef(commit, slug);
+    const report = await committedSpikeReport(probeDir, ref);
+    if (report === null) continue;
+    if (report.trim() !== "") return { report: ref, reportRepo };
+    blankFallback ??= { report: ref, reportRepo };
   }
-  return undefined;
+  return blankFallback;
 }
 
 /** A task an explicit leave decision cancels; the slug stays spent. */

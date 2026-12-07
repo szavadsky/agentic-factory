@@ -33,6 +33,7 @@ import type { Cause, KernelRuntime, StepRecord, TaskFile } from "./types.js";
 import {
   headSha,
   integrationHead,
+  taskRepoWorktrees,
   taskTreeTuple,
   taskWorktreesRoot,
 } from "./worktree.js";
@@ -174,14 +175,14 @@ export async function runTaskGates(
     // never re-run: it reads the commit, which a re-run cannot change. A
     // `nogit` type delivers outside git, so it has no report to gate.
     if (task.kind === "spike" && !task.nogit) {
-      checks.push(
-        await checkSpikeReport(
-          worktree,
-          task.slug,
-          await headSha(worktree),
-          runtime.prompts,
-        ),
+      const worktrees = await taskRepoWorktrees(runtime, task.slug, worktree);
+      const targets = await Promise.all(
+        worktrees.map(async ({ path }) => ({
+          worktree: path,
+          commit: await headSha(path),
+        })),
       );
+      checks.push(await checkSpikeReport(targets, task.slug, runtime.prompts));
     }
     if (task.advisory) checks = advisoryChecks(checks);
     const adjudicated = await adjudicateInfraChecks(
