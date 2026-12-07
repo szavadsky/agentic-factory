@@ -32,6 +32,8 @@ export interface CicdPipelineRecord {
   outcome: DevPipelineOutcome;
   summary: string;
   worktree: string;
+  /** Present when the pipeline could not start; the derived concern is advisory (`blocking: false`). Absent on records that ran. */
+  couldNotStart?: true;
 }
 
 /** Process/launch identity stamped on `started.yaml` when a record opens. */

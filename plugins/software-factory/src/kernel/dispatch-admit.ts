@@ -343,7 +343,12 @@ export async function admitAction(
   }
   const task = tasks.find((candidate) => candidate.slug === action.slug);
   if (!task) throw new Error(`action names unknown task "${action.slug}"`);
-  if (snapshot.cicdConcern && task.kind !== "spike") return false;
+  if (
+    snapshot.cicdConcern &&
+    snapshot.cicdConcern.blocking !== false &&
+    task.kind !== "spike"
+  )
+    return false;
   const taskState = snapshot.tasks[action.slug]!;
   if (action.kind === "step") {
     admitStep(state, action, task, taskState, hold, turnsUsed, records);

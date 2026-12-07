@@ -172,6 +172,7 @@ const cicdPipelineSchema = z.object({
   outcome: devPipelineOutcomeSchema,
   summary: z.string().min(1),
   worktree: z.string().min(1),
+  couldNotStart: z.literal(true).optional(),
 });
 
 const recordOwnerSchema = z.object({
