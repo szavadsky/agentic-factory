@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { AcpxConfig } from "../../src/harness/acpx/config.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
+import type { KillEvidence } from "../../src/harness/types.js";
 import { waitForPid } from "../helpers/process.js";
 import { request } from "./acpx-request.js";
 import { createAcpxStub } from "./acpx-stub.js";
@@ -179,6 +180,30 @@ function acpxHarnessPromptResultPrecedencePart3(
         cause: "timeout",
         details: "response timeout 150ms exceeded",
       });
+    } finally {
+      stub.cleanup();
+    }
+  }, 20_000);
+
+  it("records stderr, last stdout lines and provenance when SIGINT kills the child mid-turn", async () => {
+    const stub = createAcpxStub({});
+    try {
+      const result = await turnOn(stub, "Say [[mode:sigint]]");
+      expect(result.stop).toMatchObject({
+        kind: "infra",
+        cause: "killed",
+        details: expect.stringContaining("exit 130, signal none"),
+      });
+      const evidence = (result.stop as { evidence?: KillEvidence }).evidence;
+      expect(evidence?.stderrTail).toContain("[acpx] interrupted");
+      expect(evidence?.stderrTail).not.toContain("hunter2secret");
+      expect(evidence?.transcriptTail.at(-1)).toContain("agent_message_chunk");
+      expect(evidence?.provenance).toMatchObject({
+        origin: "external",
+        timeoutTier: "none",
+        abortSignal: "not-fired",
+      });
+      expect(evidence?.provenance.missing.join(" ")).toContain("sender");
     } finally {
       stub.cleanup();
     }

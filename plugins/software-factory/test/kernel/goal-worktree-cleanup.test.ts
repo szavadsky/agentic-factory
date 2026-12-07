@@ -1,0 +1,196 @@
+import { describe, expect, it } from "bun:test";
+import fs from "node:fs";
+import path from "node:path";
+import { canonicalPath } from "../../src/core/fs.js";
+import {
+  isGoalBranchLanded,
+  removeLandedGoalWorktrees,
+  pruneLandedAndLeftoverGoalWorktrees,
+} from "../../src/kernel/worktree.js";
+import type { KernelRuntime } from "../../src/kernel/types.js";
+import type { TmpRepo } from "../helpers/tmp-repo.js";
+import { makeTmp } from "../helpers/tmp.js";
+import {
+  addGoal,
+  cleanupFlowRepo,
+  goalCheckout,
+  makeRuntime,
+  setupFlowRepo,
+} from "./s2-helpers.js";
+
+function commitIn(
+  repo: TmpRepo,
+  wt: string,
+  file: string,
+  content: string,
+  message: string,
+): void {
+  fs.writeFileSync(path.join(wt, file), content, "utf8");
+  repo.git(["add", file], { cwd: wt });
+  repo.git(["commit", "-m", message], { cwd: wt });
+}
+
+/** Startup (`makeRuntime` runs `prepareIntegrationCheckout`) under log capture. */
+async function capturedStartup(
+  repo: TmpRepo,
+  goal: string,
+): Promise<{ runtime: KernelRuntime; out: string }> {
+  const lines: string[] = [];
+  const original = console.log;
+  console.log = (...parts: unknown[]) => {
+    lines.push(parts.map(String).join(" "));
+  };
+  try {
+    const runtime = await makeRuntime(repo, goal, {});
+    return { runtime, out: lines.join("\n") };
+  } finally {
+    console.log = original;
+  }
+}
+
+describe("landed goals drop their worktrees", () => {
+  it("startup drops a landed goal's worktrees while a live goal's remain", async () => {
+    const { repo } = setupFlowRepo({ goal: "live" });
+    try {
+      addGoal(repo, "landed");
+      const liveCheckout = goalCheckout(repo, "live");
+      const landedCheckout = goalCheckout(repo, "landed");
+      const root = path.dirname(liveCheckout);
+      const liveTask = path.join(root, "live-tasks", "alpha");
+      const landedTask = path.join(root, "landed-tasks", "alpha");
+      const landedMerge = path.join(root, "landed-merge");
+      repo.createWorktree("factory/live", liveCheckout);
+      repo.createWorktree("factory/landed", landedCheckout);
+      repo.createWorktree("factory-task/live/alpha", liveTask);
+      repo.createWorktree("factory-task/landed/alpha", landedTask);
+      repo.git(["worktree", "add", "--detach", landedMerge, "HEAD"]);
+      commitIn(repo, liveCheckout, "live.txt", "live\n", "live work");
+      commitIn(repo, landedCheckout, "landed.txt", "landed\n", "landed work");
+      repo.git(["merge", "--no-ff", "factory/landed", "-m", "land landed"]);
+
+      expect(await isGoalBranchLanded(repo.dir, "factory/landed", "main")).toBe(
+        true,
+      );
+      expect(await isGoalBranchLanded(repo.dir, "factory/live", "main")).toBe(
+        false,
+      );
+
+      const { out } = await capturedStartup(repo, "live");
+      for (const wt of [landedCheckout, landedTask, landedMerge].map(
+        canonicalPath,
+      )) {
+        expect(fs.existsSync(wt)).toBe(false);
+        expect(out).toContain(`removed worktree: ${wt}`);
+      }
+      for (const wt of [liveCheckout, liveTask].map(canonicalPath)) {
+        expect(fs.existsSync(wt)).toBe(true);
+        expect(out).not.toContain(wt);
+      }
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 90_000);
+
+  it("startup prunes only unregistered leftovers and keeps live, queued and registered orphans", async () => {
+    const { repo } = setupFlowRepo({ goal: "live" });
+    try {
+      addGoal(repo, "queued");
+      const liveCheckout = goalCheckout(repo, "live");
+      const root = path.dirname(liveCheckout);
+      repo.createWorktree("factory/live", liveCheckout);
+
+      const orphan = path.join(root, "orphan-goal");
+      const orphanTasks = path.join(root, "orphan2-tasks");
+      const queuedDir = path.join(root, "queued");
+      const liveStale = path.join(root, "live-tasks", "stale-slug");
+      const orphanReg = path.join(root, "orphan-reg");
+      for (const dir of [orphan, orphanTasks, queuedDir, liveStale])
+        fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(orphan, "file.txt"), "orphan\n");
+      repo.createWorktree("factory/orphan-reg", orphanReg);
+
+      const { out } = await capturedStartup(repo, "live");
+      for (const dir of [orphan, orphanTasks].map(canonicalPath)) {
+        expect(fs.existsSync(dir)).toBe(false);
+        expect(out).toContain(`pruned leftover worktree: ${dir}`);
+      }
+      for (const dir of [queuedDir, liveStale, liveCheckout, orphanReg].map(
+        canonicalPath,
+      )) {
+        expect(fs.existsSync(dir)).toBe(true);
+        expect(out).not.toContain(dir);
+      }
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 90_000);
+
+  it("per-goal landed removal drops the landed goal and keeps the live one", async () => {
+    const { repo } = setupFlowRepo({ goal: "live" });
+    try {
+      addGoal(repo, "landed");
+      const liveCheckout = goalCheckout(repo, "live");
+      const landedCheckout = goalCheckout(repo, "landed");
+      const root = path.dirname(liveCheckout);
+      const liveTask = path.join(root, "live-tasks", "alpha");
+      const landedTask = path.join(root, "landed-tasks", "alpha");
+      repo.createWorktree("factory/live", liveCheckout);
+      repo.createWorktree("factory/landed", landedCheckout);
+      repo.createWorktree("factory-task/live/alpha", liveTask);
+      repo.createWorktree("factory-task/landed/alpha", landedTask);
+      // Startup before landing: nothing is landed, nothing goes.
+      const runtime = await makeRuntime(repo, "live", {});
+      expect(fs.existsSync(landedCheckout)).toBe(true);
+
+      commitIn(repo, liveCheckout, "live.txt", "live\n", "live work");
+      commitIn(repo, landedCheckout, "landed.txt", "landed\n", "landed work");
+      repo.git(["merge", "--no-ff", "factory/landed", "-m", "land landed"]);
+
+      expect(await removeLandedGoalWorktrees(runtime, "live")).toEqual([]);
+      expect(fs.existsSync(liveCheckout)).toBe(true);
+      expect(fs.existsSync(liveTask)).toBe(true);
+      const removed = await removeLandedGoalWorktrees(runtime, "landed");
+      for (const wt of [landedCheckout, landedTask].map(canonicalPath)) {
+        expect(fs.existsSync(wt)).toBe(false);
+        expect(removed).toContain(wt);
+      }
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 90_000);
+
+  it("startup never deletes kernel roots under the worktree root", async () => {
+    const { repo } = setupFlowRepo({ goal: "live" });
+    try {
+      const base = await makeRuntime(repo, "live", {});
+      const wt = makeTmp("factory-sheltered-wt-");
+      try {
+        const artifactRoot = path.join(wt, "artifacts");
+        fs.mkdirSync(path.join(artifactRoot, "demo"), { recursive: true });
+        fs.mkdirSync(path.join(wt, "sessions-custom", "repoid"), {
+          recursive: true,
+        });
+        const paths = {
+          ...base.paths,
+          worktreeRoot: wt,
+          sessionsDir: path.join(wt, "sessions-custom", "repoid"),
+          recordsRoot: path.join(wt, ".records"),
+          goalDir: path.join(artifactRoot, "demo"),
+          recordsDir: path.join(wt, ".records", "demo"),
+          goalCheckout: path.join(wt, "demo"),
+          integrationBranch: "factory/demo",
+          artifacts: { ...base.paths.artifacts, root: artifactRoot },
+        };
+        const runtime: KernelRuntime = { ...base, paths, repoPaths: [paths] };
+        const removed = await pruneLandedAndLeftoverGoalWorktrees(runtime);
+        expect(fs.existsSync(artifactRoot)).toBe(true);
+        expect(fs.existsSync(path.join(wt, "sessions-custom"))).toBe(true);
+        expect(removed).toEqual([]);
+      } finally {
+        fs.rmSync(wt, { recursive: true, force: true });
+      }
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 90_000);
+});

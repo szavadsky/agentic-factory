@@ -9,7 +9,10 @@ import type {
   ReduceContext,
   ReduceState,
 } from "./derive-types.js";
-import { raisePendingSignal } from "./derive-task-state.js";
+import {
+  clearEmptyFixStreak,
+  raisePendingSignal,
+} from "./derive-task-state.js";
 import { qaReportOf } from "./qa.js";
 import {
   adjudicationDue,
@@ -63,6 +66,7 @@ export function advanceAfterQa(
   state.stepIndex = idx + 1;
   state.gateFix = false;
   state.gateLastCall = false;
+  clearEmptyFixStreak(state);
   state.cleanlinessRevision = false;
   // The accepted cleanliness finding and its justification stay: QA accepting
   // the tree does not re-judge a red the author already answered, and the
@@ -92,6 +96,7 @@ export function advancePastStep(
   state.stepIndex = idx + 1;
   state.gateFix = false;
   state.gateLastCall = false;
+  clearEmptyFixStreak(state);
   state.cleanlinessRevision = false;
   state.cleanlinessJustified = false;
   state.mergeFix = false;
@@ -247,6 +252,7 @@ function applyValidateReview(
   }
   state.gateFix = false;
   state.gateLastCall = false;
+  clearEmptyFixStreak(state);
   state.cleanlinessRevision = false;
   state.cleanlinessJustified = false;
   state.mergeFix = false;
@@ -318,6 +324,7 @@ function applyChanges(
   const adjudicator = context.steps[idx + 1];
   state.gateFix = false;
   state.gateLastCall = false;
+  clearEmptyFixStreak(state);
   state.cleanlinessRevision = false;
   state.cleanlinessJustified = false;
   state.mergeFix = false;
@@ -354,6 +361,7 @@ export function startFixRound(
   state.stepIndex = 0;
   state.gateFix = false;
   state.gateLastCall = false;
+  clearEmptyFixStreak(state);
   state.cleanlinessRevision = false;
   state.cleanlinessJustified = false;
   state.mergeFix = false;

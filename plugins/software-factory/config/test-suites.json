@@ -201,6 +201,7 @@
         "test/kernel/metrics-iteration.test.ts",
         "test/kernel/metrics-record-cost-truth.test.ts",
         "test/kernel/metrics-repro.test.ts",
+        "test/kernel/metrics-role-forwarding.test.ts",
         "test/kernel/milestone-deps.test.ts",
         "test/kernel/multirepo-tree-seam.test.ts",
         "test/kernel/multirepo-worktrees.test.ts",
@@ -265,6 +266,7 @@
         "test/kernel/scenario8.test.ts",
         "test/kernel/scenario9.test.ts",
         "test/kernel/scratch-staging.test.ts",
+        "test/kernel/schema-validation-archive.test.ts",
         "test/kernel/schema-validation-declared-outcome.test.ts",
         "test/kernel/schema-validation.test.ts",
         "test/kernel/section.test.ts",
@@ -387,6 +389,7 @@
         "test/kernel/flow-review-spikes.test.ts",
         "test/kernel/flow-review.test.ts",
         "test/kernel/flow.test.ts",
+        "test/kernel/flow-dag-gate-fix.test.ts",
         "test/kernel/harness-exit-lifecycle.test.ts",
         "test/kernel/hold-read-pure.test.ts",
         "test/kernel/intent-change.test.ts",
@@ -401,6 +404,7 @@
         "test/kernel/pre-turn-branch-sync.test.ts",
         "test/kernel/primary-failure-latch-resume.test.ts",
         "test/kernel/primary-failure-latch.test.ts",
+        "test/kernel/probe-kernel-wall.test.ts",
         "test/kernel/relaunch-idempotent.test.ts",
         "test/kernel/rescue-bounded-finish.test.ts",
         "test/kernel/resume-across-models.test.ts",
@@ -499,7 +503,8 @@
         "test/kernel/store-backends-landing.test.ts",
         "test/kernel/store-backends-merge.test.ts",
         "test/kernel/two-goal-checkout.test.ts",
-        "test/kernel/worktree-sweep.test.ts"
+        "test/kernel/worktree-sweep.test.ts",
+        "test/kernel/goal-worktree-cleanup.test.ts"
       ]
     },
     {
@@ -616,9 +621,9 @@
         "test/kernel/front-strand-recovery.test.ts",
         "test/kernel/front-task-type.test.ts",
         "test/kernel/front.test.ts",
+        "test/kernel/milestone-derive.test.ts",
         "test/kernel/outcome-rescue-turn.test.ts",
         "test/kernel/plan-bullet-edit.test.ts",
-        "test/kernel/milestone-derive.test.ts",
         "test/kernel/plan-check-checker-2.test.ts",
         "test/kernel/plan-check-checker-3.test.ts",
         "test/kernel/plan-check-checker-4.test.ts",
@@ -640,6 +645,7 @@
         "test/kernel/pm-ladder-baseline.test.ts",
         "test/kernel/pm-mode-sections.test.ts",
         "test/kernel/pm-over-plan-scopes.test.ts",
+        "test/kernel/pm-stall-held-amend.test.ts",
         "test/kernel/pm-stall-validation.test.ts",
         "test/kernel/pm-stall-zero-merge-2.test.ts",
         "test/kernel/pm-stall-zero-merge-3.test.ts",
@@ -665,6 +671,7 @@
         "test/kernel/scenario7.test.ts",
         "test/kernel/slug-triage.test.ts",
         "test/kernel/spike-report-check.test.ts",
+        "test/kernel/spike-report-owner.test.ts",
         "test/kernel/task-catalogue-analysis.test.ts",
         "test/kernel/task-catalogue.test.ts",
         "test/kernel/waste-spike-proposals.test.ts"

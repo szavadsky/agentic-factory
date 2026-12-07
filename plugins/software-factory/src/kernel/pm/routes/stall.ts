@@ -44,7 +44,12 @@ import {
 import { introducedFindings, readTasks, reconcileTurn } from "../reconcile.js";
 import { STALL_ROUTES_STEP } from "../steps.js";
 import type { PlanSnapshot, PmTurnMode, PmTurnSetup } from "../types.js";
-import { amendsUsed, cancelRoutes, decisionFindings } from "../validation.js";
+import {
+  amendsUsed,
+  cancelRoutes,
+  decisionFindings,
+  heldSlugs,
+} from "../validation.js";
 import { concernWrites } from "./concern-funnel.js";
 import type { ConcernWrites } from "./concern-funnel-types.js";
 
@@ -137,7 +142,7 @@ async function validateStallTurn(
   findings.push(...scan.findings);
   if (parseFindings.length === 0) {
     findings.push(
-      ...stallDecisionFindings(
+      ...(await stallDecisionFindings(
         runtime,
         opts,
         taskSnapshot,
@@ -146,7 +151,7 @@ async function validateStallTurn(
         scan.actionOf,
         used,
         writes,
-      ),
+      )),
     );
   }
   return [...new Set(findings)];
@@ -200,7 +205,7 @@ function scanStallRoutes(
 }
 
 /** Provenance and decision checks over the task files the turn wrote. */
-function stallDecisionFindings(
+async function stallDecisionFindings(
   runtime: KernelRuntime,
   opts: { iteration: number; state: State; slugs: string[] },
   taskSnapshot: Map<string, string>,
@@ -209,7 +214,7 @@ function stallDecisionFindings(
   actionOf: ReadonlyMap<string, StallDecision>,
   used: ReadonlyMap<string, number>,
   writes: ConcernWrites,
-): string[] {
+): Promise<string[]> {
   const bySlug = new Map(tasks.map((task) => [task.slug, task]));
   const created = [...texts.keys()]
     .filter((slug) => !taskSnapshot.has(slug))
@@ -232,6 +237,7 @@ function stallDecisionFindings(
       fixed: writes.folded,
       amendsUsed: used,
       parkAmends: runtime.limits.parkAmends ?? DEFAULT_PARK_AMENDS,
+      held: await heldSlugs(runtime),
     }),
   );
   return findings;

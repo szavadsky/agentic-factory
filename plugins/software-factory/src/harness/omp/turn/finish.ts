@@ -32,6 +32,12 @@ import type { EndedUsage, OmpTurnFinish, PromptExchange } from "./types.js";
  * short grace. A subarchitect child that keeps the session open is awaited up
  * to the wall bound.
  */
+/**
+ * How long an aborted turn waits for a late prompt_result. It stays well
+ * inside the yield grace that bounds the post-abort session queries.
+ */
+const POST_ABORT_RESULT_WAIT_MS = 500;
+
 export async function awaitPrompt(
   rpc: OmpRpc,
   abortSignal: Promise<void>,
@@ -53,7 +59,7 @@ export async function awaitPrompt(
       abortSignal.then(
         () =>
           new Promise<undefined>((resolve) =>
-            setTimeout(() => resolve(undefined), 2_500),
+            setTimeout(() => resolve(undefined), POST_ABORT_RESULT_WAIT_MS),
           ),
       ),
     ]);

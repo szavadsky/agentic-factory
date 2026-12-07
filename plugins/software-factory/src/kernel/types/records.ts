@@ -32,6 +32,8 @@ export interface CicdPipelineRecord {
   outcome: DevPipelineOutcome;
   summary: string;
   worktree: string;
+  /** Present when the pipeline could not start; the derived concern is advisory (`blocking: false`). Absent on records that ran. */
+  couldNotStart?: true;
 }
 
 /** Process/launch identity stamped on `started.yaml` when a record opens. */
@@ -120,8 +122,9 @@ export interface StepRecord {
   commit?: string;
   /** Git ref moves this step declared and made, in plan order. */
   refMoves?: RefMovePlan[];
-  /** Spike finish only: `<commit>:<report path>`, the finding's one copy. */
+  /** Spike finish only: `<commit>:<report path>` in `reportRepo`; absent means the primary repo. */
   report?: string;
+  reportRepo?: string;
   /** Intent turn only: the unified diff the turn carried into the goal's intent. */
   diff?: string;
   /** Goal-checkout paths this turn declared it may write; see `RecordStart`. */
@@ -267,8 +270,9 @@ export interface RecordEnd {
   commit?: string;
   /** Git ref moves this step committed, in plan order. */
   refMoves?: RefMovePlan[];
-  /** Spike finish only: `<commit>:<report path>`, the finding's one copy. */
+  /** Spike finish only: `<commit>:<report path>` in `reportRepo`; absent means the primary repo. */
   report?: string;
+  reportRepo?: string;
   /** Intent turn only: the unified diff the turn carried into the goal's intent. */
   diff?: string;
   tree?: string;

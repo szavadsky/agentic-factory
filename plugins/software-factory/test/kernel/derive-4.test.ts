@@ -52,14 +52,15 @@ function stillLoopsImplementerWhenRedCheckPart1() {
   expect(state.tasks.a!.park).toBeUndefined();
   expect(state.tasks.a!.gateFix).toBe(true);
 
-  // An empty fix waits for the following checks; an identical red then names
+  // The first zero-edit earns one more fix turn; an identical red then names
   // only the actionable red: the unstartable gate is not a verdict on the task.
   const deferred = derive(tasks, [
     ...prefix,
     implement(4, 1, { tree: "tree-1", commit: "c1", base: "c0" }),
   ]);
-  expect(deferred.tasks.a!.phase).toBe("checks");
+  expect(deferred.tasks.a!.phase).toBe("implement");
   expect(deferred.tasks.a!.park).toBeUndefined();
+  expect(deferred.tasks.a!.pendingSignal).toBeUndefined();
 
   return { tasks, prefix };
 }

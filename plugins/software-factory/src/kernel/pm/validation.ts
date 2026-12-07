@@ -1,5 +1,6 @@
 import { makeCause } from "../cause.js";
 import { PLAN_CHECK_STEP } from "../plan-check.js";
+import { readHolds, scanInbox } from "../mailbox.js";
 import { appendCancel } from "../record.js";
 import { doneWhen } from "../task-material.js";
 import { parseTaskFile } from "../tasks.js";
@@ -34,6 +35,27 @@ export function amendsUsed(
     spendCommitted(rec, kinds, used);
   }
   return used;
+}
+
+/**
+ * Slugs held by a still-pending steer: the hold ledger intersected with the
+ * inbox. A hold applies while its steer id is still an unprocessed inbox
+ * file; answering the steer lifts every slug it held.
+ */
+export async function heldSlugs(
+  runtime: KernelRuntime,
+): Promise<Map<string, string>> {
+  const { holds } = await readHolds(runtime.store);
+  const inbox = await scanInbox(runtime.store, { settleMs: 0 });
+  const pending = new Set(inbox.map((steer) => steer.id));
+  const held = new Map<string, string>();
+  for (const hold of holds) {
+    if (!pending.has(hold.steer)) continue;
+    for (const slug of hold.slugs) {
+      if (!held.has(slug)) held.set(slug, hold.steer);
+    }
+  }
+  return held;
 }
 
 function followUpKinds(
@@ -113,6 +135,8 @@ interface DecisionInput {
   amendsUsed: ReadonlyMap<string, number>;
   /** `limits.parkAmends`: amends one slug may spend per iteration. */
   parkAmends: number;
+  /** Slug -> pending steer holding it; an amend for a held slug is refused. */
+  held: ReadonlyMap<string, string>;
 }
 
 /**
@@ -123,7 +147,8 @@ interface DecisionInput {
  * fresh task keeping the same done-when); a replace with `base:` may restate it; `split` writes at least two, each
  * naming the slug as its base. The kernel owns the consequences the files
  * cannot carry: the cancel record, and derive's cut at the park a revision
- * amended past.
+ * amended past. An amend for a slug held by a pending steer is refused;
+ * cancel and leave stay valid.
  */
 export function decisionFindings(input: DecisionInput): string[] {
   const overBound = new Set<string>();
@@ -138,7 +163,7 @@ export function decisionFindings(input: DecisionInput): string[] {
   return findings;
 }
 
-/** A frozen or spent slug cannot be amended or cancelled again. */
+/** A frozen or spent slug cannot be amended or cancelled again; a held slug cannot be amended. */
 function boundDecisionFindings(
   input: DecisionInput,
   overBound: Set<string>,
@@ -159,6 +184,7 @@ function boundDecisionFindings(
     }
     if (decision === "amend") {
       findings.push(...amendBudgetFindings(input, slug, overBound));
+      findings.push(...heldAmendFindings(input, slug, overBound));
     }
   }
   return findings;
@@ -175,6 +201,20 @@ function amendBudgetFindings(
   overBound.add(slug);
   return [
     `slug "${slug}" already spent ${used} of ${input.parkAmends} amend(s) this iteration (limits.parkAmends); amend is refused: leave it for the architect, or replace, split or cancel it`,
+  ];
+}
+
+/** An amend for a slug held by a pending steer is refused for that slug. */
+function heldAmendFindings(
+  input: DecisionInput,
+  slug: string,
+  overBound: Set<string>,
+): string[] {
+  const owner = input.held.get(slug);
+  if (owner === undefined) return [];
+  overBound.add(slug);
+  return [
+    `slug "${slug}" is held by steer "${owner}"; amend is refused: steer "${owner}" is still pending, so leave it for the architect or cancel it`,
   ];
 }
 

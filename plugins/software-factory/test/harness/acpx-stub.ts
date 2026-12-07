@@ -92,6 +92,8 @@ export interface AcpxStubOptions {
   errorAfterResult?: { code: number; message: string };
   /** Keep the process alive after the prompt result, so a wall timeout wins. */
   hangAfterResult?: boolean;
+  /** Trap SIGINT and exit 130 on the prompt phase, like a child killed mid-turn. */
+  sigintOnPrompt?: boolean;
   /** session_info_update adapter error frame emitted during prompt */
   sessionInfoError?: {
     httpStatusCode?: number;
@@ -178,6 +180,7 @@ const promptExitCode = ${js.promptExitCodeJs};
 const omitPromptResult = ${js.omitPromptResultJs};
 const errorAfterResult = ${js.errorAfterResultJs};
 const hangAfterResult = ${js.hangAfterResultJs};
+const sigintOnPrompt = ${js.sigintOnPromptJs};
 const sessionFile = (name) => path.join(stateDir, "session-" + name);
 const sessionUsageFile = (name) => path.join(stateDir, "usage-" + name);
 const addSessionUsage = (name, amount) => {
@@ -416,6 +419,14 @@ if (banner) {
 if (reply) {
   chunk(reply.slice(0, 1), "msg_stub");
   chunk(reply.slice(1), "msg_stub");
+}
+
+if (sigintOnPrompt || mode === "sigint") {
+  fs.writeSync(2, "[acpx] interrupted token=hunter2secret\\n");
+  // The real child traps SIGINT and exits 130, so no signal reaches the parent.
+  process.on("SIGINT", () => process.exit(130));
+  process.kill(process.pid, "SIGINT");
+  await new Promise(() => {});
 }
 
 if (mode === "cancelled") {

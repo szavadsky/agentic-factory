@@ -14,6 +14,7 @@ import {
   scriptDecider,
   scriptStallLeave,
   setupFlowRepo,
+  whenTurn,
   writeTask,
 } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
@@ -241,15 +242,16 @@ describe("empty diff", () => {
     });
   }, 60_000);
 
-  it("carries an empty gate fix to review when the following checks go green", async () => {
-    // m5-kept-land (i30): the fix turn verified the work and committed nothing
-    // while the red was a twice-red flake; the checks on the same tree came
-    // back green. The task must reach review instead of parking empty-diff.
+  it("carries a twice-red flake to review after the empty-fix signal approves", async () => {
+    // m5-kept-land (i30) under the no-progress debounce: the first empty
+    // earns one more fix turn with no checks run, the second signals, and
+    // the decider\u2019s approve re-gates the same tree, which comes back
+    // green. No automatic second run; the flake clears on the approved run.
     const dir = makeTmp("factory-gatefix-");
     const count = path.join(dir, "count");
     const quote = (value: string): string => `'${value}'`;
     // Red on the first two runs (initial + the flake re-run), then green: no
-    // gate-flake record, one red checks record, and the fix turn runs.
+    // gate-flake record, one red checks record, and the fix turns run.
     const twiceRed =
       `echo run >> ${quote(count)}; ` +
       `if [ "$(grep -c . ${quote(count)})" -ge 3 ]; then exit 0; ` +
@@ -279,19 +281,44 @@ describe("empty diff", () => {
           harness.script((req, ctx) => {
             ctx.writeOutcome(
               outcome({
-                summary: "approved",
-                verdict: "approve",
-                changeSummary: "add task.txt",
+                summary: "verified again; still no change",
+                changeSummary: "verify task.txt",
               }),
             );
             return fakeTurnResult(req);
           });
+          scriptDecider(harness, {
+            summary: "twice-red flake; re-gate the same tree",
+            verdict: "approve",
+          });
+          harness.script(
+            (req, ctx) => {
+              ctx.writeOutcome(
+                outcome({ summary: "qa accepted", qa: { verdict: "accept" } }),
+              );
+              return fakeTurnResult(req);
+            },
+            { when: whenTurn({ step: "qa" }), fallback: true },
+          );
+          harness.script(
+            (req, ctx) => {
+              ctx.writeOutcome(
+                outcome({
+                  summary: "approved",
+                  verdict: "approve",
+                  changeSummary: "add task.txt",
+                }),
+              );
+              return fakeTurnResult(req);
+            },
+            { when: whenTurn({ step: "review" }), fallback: true },
+          );
         },
         assert: ({ dispatch, harness, records, state }) => {
           expect(dispatch.reason).toBe("boundary");
           expect(state.tasks.task!.status).toBe("merged");
-          // Implement, the empty gate fix, QA's acceptance, and the review.
-          expect(harness.calls).toHaveLength(4);
+          // Implement, two empty fixes, the decider\u2019s approve, QA, review.
+          expect(harness.calls).toHaveLength(6);
 
           const checks = records.filter(
             (r) => r.slug === "task" && r.step === "checks",

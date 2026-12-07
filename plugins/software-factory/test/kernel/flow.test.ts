@@ -375,3 +375,94 @@ describe("fix-round follow-up modes", () => {
     });
   }, 60_000);
 });
+
+describe("fix-turn no-progress debounce", () => {
+  it("fails the round after two consecutive zero-edits with no second checks run", async () => {
+    await runDispatchScenario({
+      repo: { gates: [{ id: "lint", command: "echo lint-error; exit 1" }] },
+      tasks: [task("task", { flow: "just-implement", scope: ["task.txt"] })],
+      script: (harness) => {
+        harness.script((req, ctx) => {
+          fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
+          ctx.writeOutcome(
+            outcome({ summary: "v1", changeSummary: "add task.txt" }),
+          );
+          return fakeTurnResult(req);
+        });
+        harness.script((req, ctx) => {
+          ctx.writeOutcome(
+            outcome({ summary: "no change 1", changeSummary: "no change" }),
+          );
+          return fakeTurnResult(req);
+        });
+        harness.script((req, ctx) => {
+          ctx.writeOutcome(
+            outcome({ summary: "no change 2", changeSummary: "no change" }),
+          );
+          return fakeTurnResult(req);
+        });
+        scriptDecider(harness, {
+          summary: "empty fix twice, still red",
+          verdict: "reject",
+        });
+        scriptStallLeave(harness, ["task"]);
+      },
+      assert: ({ dispatch, harness, records, state }) => {
+        expect(dispatch.reason).toBe("boundary");
+        const checks = records.filter(
+          (r) => r.slug === "task" && r.step === "checks",
+        );
+        expect(checks).toHaveLength(1);
+        expect(checks[0]!.ok).toBe(false);
+        const implTurns = records.filter(
+          (r) => r.slug === "task" && r.step === "implement",
+        );
+        expect(implTurns).toHaveLength(3);
+        const trees = new Set(implTurns.map((r) => r.tree));
+        expect(trees.size).toBe(1);
+        expect(checks[0]!.tree).toBe([...trees][0]);
+        expect(
+          records.some((r) => r.slug === "task" && r.step === "decide"),
+        ).toBe(true);
+        const deciderPrompt = harness.calls
+          .map((call) => call.prompt ?? "")
+          .find((prompt) => prompt.includes("empty-diff"));
+        expect(deciderPrompt).toBeDefined();
+        expect(state.tasks.task!.status).toBe("parked");
+      },
+    });
+  }, 60_000);
+
+  it("an edited fix proceeds to checks as today", async () => {
+    await runDispatchScenario({
+      repo: { gates: [{ id: "lint", command: "test -f fixed.txt" }] },
+      tasks: [task("task", { flow: "just-implement", scope: ["task.txt"] })],
+      script: (harness) => {
+        harness.script((req, ctx) => {
+          fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
+          ctx.writeOutcome(
+            outcome({ summary: "v1", changeSummary: "add task.txt" }),
+          );
+          return fakeTurnResult(req);
+        });
+        harness.script((req, ctx) => {
+          fs.writeFileSync(path.join(req.cwd!, "fixed.txt"), "fixed\n", "utf8");
+          ctx.writeOutcome(
+            outcome({ summary: "fixed", changeSummary: "add fixed.txt" }),
+          );
+          return fakeTurnResult(req);
+        });
+      },
+      assert: ({ dispatch, records, state }) => {
+        expect(dispatch.reason).toBe("boundary");
+        const checks = records.filter(
+          (r) => r.slug === "task" && r.step === "checks",
+        );
+        expect(checks).toHaveLength(2);
+        expect(checks[0]!.ok).toBe(false);
+        expect(checks[1]!.ok).toBe(true);
+        expect(state.tasks.task!.status).toBe("merged");
+      },
+    });
+  }, 60_000);
+});

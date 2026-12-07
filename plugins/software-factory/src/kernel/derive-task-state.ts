@@ -37,6 +37,7 @@ export function createReduceState(
     gateFix: false,
     gateLastCall: false,
     gateFixCount: 0,
+    emptyFixStreak: 0,
     cleanlinessRevision: false,
     cleanlinessRevised: false,
     cleanlinessJustified: false,
@@ -58,6 +59,14 @@ export function createReduceState(
     infraRepeatCount: 0,
     validateHasFindings: false,
   };
+}
+
+/** Clears the consecutive zero-edit gate-fix streak and its snapshots. */
+export function clearEmptyFixStreak(state: ReduceState): void {
+  state.emptyFixStreak = 0;
+  state.emptyFixTree = undefined;
+  state.emptyFixGate = undefined;
+  state.emptyFixFailure = undefined;
 }
 
 /** Add one ended agent turn to its step's launch counts. */
@@ -120,6 +129,7 @@ export function routeResolve(
   state.gateLastCall = false;
   state.mergeFix = false;
   state.changesPending = false;
+  clearEmptyFixStreak(state);
 }
 
 /**

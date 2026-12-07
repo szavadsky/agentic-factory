@@ -30,6 +30,11 @@ export {
   testerScratchRoot,
 } from "./worktree/names.js";
 export { sweepWorktrees } from "./worktree/sweep.js";
+export {
+  isGoalBranchLanded,
+  removeLandedGoalWorktrees,
+} from "./worktree/goal-cleanup.js";
+export { pruneLandedAndLeftoverGoalWorktrees } from "./worktree/goal-leftover-prune.js";
 export { syncTaskRepos } from "./worktree/sync.js";
 export { ensureTaskWorktree, headSha, headTreePair } from "./worktree/task.js";
 export {

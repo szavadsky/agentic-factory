@@ -177,12 +177,13 @@ describe("committed report reads route through the owning repo", () => {
 
       await appendFinish(
         store,
-        repo.dir,
+        [repo.dir],
         { iteration: 1, slug: "probe", round: 1 },
         spike("probe"),
         commit,
       );
       expect(appended[0]?.report).toBe(`${commit}:${spikeReportPath("probe")}`);
+      expect(appended[0]?.reportRepo).toBe(repo.dir);
 
       const tasks = [spike("probe"), task("dependent", { deps: ["probe"] })];
       expect(

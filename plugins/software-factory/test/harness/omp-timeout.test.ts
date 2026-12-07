@@ -126,6 +126,7 @@ describe("OmpHarness fake process", () => {
   ompHarnessFakeProcessPart5();
   ompHarnessFakeProcessPart6();
   ompHarnessFakeProcessPart7();
+  ompHarnessFakeProcessPart8();
 });
 
 function ompHarnessFakeProcessPart1() {
@@ -367,5 +368,83 @@ function ompHarnessFakeProcessPart7() {
     } finally {
       fs.rmSync(tmp, { recursive: true, force: true });
     }
+  }, 20_000);
+}
+
+/**
+ * A fake omp that ignores abort and, per FAKE_OMP_MODE, answers or swallows
+ * post-abort queries; it logs stdin EOF and SIGTERM in order to FAKE_OMP_LOG.
+ */
+const ABORT_ORDER_OMP = `#!/usr/bin/env bun
+const fs = require("node:fs");
+const readline = require("node:readline");
+const log = (event) => fs.appendFileSync(process.env.FAKE_OMP_LOG, event + "\\n");
+process.on("SIGTERM", () => { log("sigterm"); process.exit(0); });
+process.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1 }) + "\\n");
+let aborted = false;
+const rl = readline.createInterface({ input: process.stdin });
+rl.on("close", () => { log("stdin-closed"); if (process.env.FAKE_OMP_MODE === "responsive") process.exit(0); });
+rl.on("line", (line) => {
+  let frame;
+  try { frame = JSON.parse(line); } catch { return; }
+  if (frame.type === "prompt") return;
+  if (frame.type === "abort") { aborted = true; return; }
+  if (aborted && process.env.FAKE_OMP_MODE === "hung") return;
+  const data = frame.type === "get_last_assistant_text"
+    ? { text: "partial" }
+    : { tokens: { input: aborted ? 7 : 0, output: aborted ? 3 : 0 }, cost: 0 };
+  process.stdout.write(JSON.stringify({
+    id: frame.id, type: "response", command: frame.type, success: true, data,
+  }) + "\\n");
+});
+setInterval(() => {}, 1000);
+`;
+
+function ompHarnessFakeProcessPart8() {
+  const run = async (mode: "hung" | "responsive") => {
+    const tmp = makeTmp("omp-abort-order-");
+    const binary = path.join(tmp, "fake-omp.js");
+    fs.writeFileSync(binary, ABORT_ORDER_OMP, { mode: 0o755 });
+    const logFile = path.join(tmp, "events.log");
+    process.env.FAKE_OMP_LOG = logFile;
+    process.env.FAKE_OMP_MODE = mode;
+    try {
+      const harness = new OmpHarness({
+        retention: "short",
+        binary,
+        sessionDir: path.join(tmp, "sessions"),
+        envAllowlist: ["FAKE_OMP_LOG", "FAKE_OMP_MODE"],
+        readyTimeoutMs: 5_000,
+      });
+      const started = Date.now();
+      const result = await harness.turn({
+        model: { id: "local-host/lamp-mini-free" },
+        cwd: os.tmpdir(),
+        prompt: "hang",
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 150 },
+      });
+      const events = fs.readFileSync(logFile, "utf8").trim().split("\n");
+      return { result, events, elapsed: Date.now() - started };
+    } finally {
+      delete process.env.FAKE_OMP_LOG;
+      delete process.env.FAKE_OMP_MODE;
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  };
+
+  it("an abort whose post-abort queries never answer closes stdin before SIGTERM", async () => {
+    const { events, elapsed } = await run("hung");
+    expect(events.indexOf("stdin-closed")).toBeGreaterThanOrEqual(0);
+    expect(events.indexOf("stdin-closed")).toBeLessThan(
+      events.indexOf("sigterm"),
+    );
+    // abort 150ms + yield 2s + term 1s + kill 0.5s, with slack.
+    expect(elapsed).toBeLessThan(150 + 2_000 + 1_000 + 500 + 2_000);
+  }, 20_000);
+
+  it("a responsive harness still returns session usage after abort", async () => {
+    const { result } = await run("responsive");
+    expect(result.usage.in).toBe(7);
+    expect(result.usage.out).toBe(3);
   }, 20_000);
 }

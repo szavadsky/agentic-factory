@@ -23,6 +23,7 @@ describe("streamed probe reply", () => {
       extendAbort: (waitMs: number) => {
         extended.push(waitMs);
       },
+      reportDeadline: () => {},
     };
     return {
       silence: new OmpTurnSilence(host, DEFAULT_SILENCE_PROBE),

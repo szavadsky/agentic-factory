@@ -395,6 +395,11 @@ export function appendInfra(lines: string[], input: ContextPackInput): void {
         `- dev-pipeline outcome: \`${c.pipelineOutcome}\` — ${c.pipelineSummary ?? ""}`,
       );
     }
+    if (c.blocking === false) {
+      lines.push(
+        "- advisory: development dispatch continues while this concern stays open",
+      );
+    }
     lines.push(
       "- resolution: address the CI/CD architecture/design issue; ending the architect turn with decision `continue` or `done` resolves it unless `resolveCicdConcern: false` is set",
     );

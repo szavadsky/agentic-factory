@@ -201,7 +201,7 @@ export interface EpicState {
   done: boolean;
 }
 
-/** An open goal-branch CI/CD concern blocking development dispatch until closed. */
+/** An open goal-branch CI/CD concern; blocking development dispatch until closed unless advisory (`blocking: false`). */
 export interface OpenDevCicdConcern {
   /** Seq of the ended development record that raised this concern. */
   concernSeq: number;
@@ -216,6 +216,8 @@ export interface OpenDevCicdConcern {
   pipelineSummary?: string;
   /** True when dev-pipeline reported `architect design needed` and waits for architect design. */
   needsArchitect: boolean;
+  /** False when the pipeline could not run and the concern is advisory: development dispatch proceeds while the architect is consulted. Absent (legacy records) means blocking. */
+  blocking?: boolean;
 }
 
 export interface State {

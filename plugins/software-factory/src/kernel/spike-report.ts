@@ -46,8 +46,9 @@ export async function committedSpikeReport(
 
 /**
  * A spike's finding: the report its finish record references, read from that
- * commit; else a legacy `finish/` copy; else the implement outcome's summary
- * for a legacy spike that sealed none; undefined when neither exists.
+ * commit's repo (reportRepo first, falling back to repoDir for legacy records);
+ * else a legacy `finish/` copy; else the implement outcome's summary for a
+ * legacy spike that sealed none; undefined when neither exists.
  */
 export async function spikeFinding(
   store: ArtifactStore,
@@ -73,14 +74,17 @@ async function spikeReport(
   records: StepRecord[],
   slug: string,
 ): Promise<string | null> {
-  const ref = records
+  const finish = records
     .filter(
       (record) =>
         record.slug === slug && record.step === "finish" && record.report,
     )
-    .sort((a, b) => b.seq - a.seq)[0]?.report;
-  if (ref !== undefined) {
-    const report = await committedSpikeReport(repoDir, ref);
+    .sort((a, b) => b.seq - a.seq)[0];
+  if (finish !== undefined && finish.report !== undefined) {
+    const report = await committedSpikeReport(
+      finish.reportRepo ?? repoDir,
+      finish.report,
+    );
     if (report !== null) return report;
   }
   return legacySpikeReport(store, slug);

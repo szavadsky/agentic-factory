@@ -66,7 +66,7 @@ function emptyGateFixDeferralPart2(
       startedAt: new Date(seq).toISOString(),
     });
 
-  it("waits for the following checks instead of parking an empty gate fix at once", () => {
+  it("earns one more fix turn with no checks dispatched after the first zero-edit", () => {
     const t = task("a");
     const flow = DEFAULT_FLOWS["implement-review"]!;
     const reduction = reduceTask(
@@ -78,10 +78,51 @@ function emptyGateFixDeferralPart2(
       ],
       flow,
     );
-    expect(reduction.phase).toBe("checks");
+    expect(reduction.phase).toBe("implement");
     expect(reduction.round).toBe(1);
     expect(reduction.park).toBeUndefined();
+    expect(reduction.pendingSignal).toBeUndefined();
     expect(reduction.gateFix).toBe(true);
+  });
+
+  it("fails the round without checks on the second consecutive zero-edit", () => {
+    const t = task("a");
+    const flow = DEFAULT_FLOWS["implement-review"]!;
+    const reduction = reduceTask(
+      t,
+      [
+        implement(1, 1, { tree: "tree-1", commit: "c1", base: "c0" }),
+        failedChecks(2, ["unit"]),
+        implement(3, 1, { tree: "tree-1", commit: "c1", base: "c0" }),
+        implement(4, 1, { tree: "tree-1", commit: "c1", base: "c0" }),
+      ],
+      flow,
+    );
+    expect(reduction.phase).toBe("decide");
+    expect(reduction.park).toBeUndefined();
+    expect(reduction.pendingSignal).toEqual({
+      kind: "empty-diff",
+      evidence:
+        "implement r1 committed no changes after red checks: unit (exit 1)",
+    });
+  });
+
+  it("an edited fix after the reminder proceeds to checks as today", () => {
+    const t = task("a");
+    const flow = DEFAULT_FLOWS["implement-review"]!;
+    const reduction = reduceTask(
+      t,
+      [
+        implement(1, 1, { tree: "tree-1", commit: "c1", base: "c0" }),
+        failedChecks(2, ["unit"]),
+        implement(3, 1, { tree: "tree-1", commit: "c1", base: "c0" }),
+        implement(4, 1, { tree: "tree-2", commit: "c2", base: "c0" }),
+      ],
+      flow,
+    );
+    expect(reduction.phase).toBe("checks");
+    expect(reduction.park).toBeUndefined();
+    expect(reduction.pendingSignal).toBeUndefined();
   });
 
   return { ...scope, mergeGatesRed };
@@ -188,6 +229,47 @@ function emptyGateFixDeferralPart5(
         failedChecks(2, ["unit"]),
         implement(3, 1, { tree: "tree-1", commit: "c1", base: "c0" }),
         infraChecks(4),
+      ],
+      flow,
+    );
+    expect(reduction.phase).toBe("implement");
+    expect(reduction.park).toBeUndefined();
+    expect(reduction.pendingSignal).toBeUndefined();
+    expect(reduction.gateFix).toBe(true);
+  });
+
+  it("a zero-edit gate fix on an already-green tree is not no-progress", () => {
+    const t = task("a", { flow: "just-implement" });
+    const flow = DEFAULT_FLOWS["just-implement"]!;
+    const green = script(2, {
+      step: "checks",
+      ok: true,
+      tree: "tree-1",
+      checks: [],
+      startedAt: new Date(2).toISOString(),
+    });
+    const mergeRed = script(3, {
+      step: "merge",
+      ok: false,
+      cause: cause("gates: unit"),
+      checks: [
+        {
+          name: "unit",
+          ok: false,
+          summary: "exit 1",
+          output: "boom",
+          fingerprint: "fp-unit",
+        },
+      ],
+      startedAt: new Date(3).toISOString(),
+    });
+    const reduction = reduceTask(
+      t,
+      [
+        implement(1, 1, { tree: "tree-1", commit: "c1", base: "c0" }),
+        green,
+        mergeRed,
+        implement(4, 1, { tree: "tree-1", commit: "c1", base: "c0" }),
       ],
       flow,
     );

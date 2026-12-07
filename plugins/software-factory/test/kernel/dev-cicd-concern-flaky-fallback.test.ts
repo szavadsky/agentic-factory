@@ -260,7 +260,7 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
     expect(summary).not.toContain(": green");
   }, 60_000);
 
-  it("stops loudly when the repo has neither a runner nor a tests gate", async () => {
+  it("derives an advisory concern when the repo has neither a runner nor a tests gate", async () => {
     const flowRepo = setupFlowRepo({});
     repos.push(flowRepo.repo);
     const runtime = await makeRuntime(flowRepo.repo, flowRepo.goal, {});
@@ -272,8 +272,15 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
       [],
     );
 
-    expect(res.ok).toBe(false);
-    expect(res.error).toContain("repo declares no tests gate");
+    expect(res.ok).toBe(true);
+    expect(res.outcome).toBe("architect design needed");
+    expect(res.record.cicdPipeline?.couldNotStart).toBe(true);
+    expect(res.record.cicdPipeline?.summary).toContain(
+      "dev-pipeline could not run",
+    );
+    expect(res.record.cicdPipeline?.summary).toContain(
+      "repo declares no tests gate",
+    );
   }, 60_000);
 
   it("stops with an infra error when the raising turn's worktree was removed", async () => {
@@ -309,7 +316,7 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
     expect(res.error).toContain("timed out");
   }, 60_000);
 
-  it("never runs a slow-tier tests gate and reports no fast tests gate", async () => {
+  it("derives an advisory concern without running a slow-tier tests gate", async () => {
     for (const runnerExit of [undefined, 0]) {
       const { runtime, runnerLog, gateLog } = await setup({
         tier: "slow",
@@ -322,14 +329,19 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
         [],
       );
 
-      expect(res.ok).toBe(false);
-      expect(res.error).toContain("no fast tests gate");
+      expect(res.ok).toBe(true);
+      expect(res.outcome).toBe("architect design needed");
+      expect(res.record.cicdPipeline?.couldNotStart).toBe(true);
+      expect(res.record.cicdPipeline?.summary).toContain(
+        "dev-pipeline could not run",
+      );
+      expect(res.record.cicdPipeline?.summary).toContain("no fast tests gate");
       expect(readLines(gateLog)).toEqual([]);
       expect(readLines(runnerLog)).toEqual([]);
     }
   }, 120_000);
 
-  it("keeps an advisory tests gate that cannot run loud", async () => {
+  it("derives an advisory concern when the tests gate itself cannot run", async () => {
     const { runtime } = await setup({ gateExit: 127 });
     for (const gate of runtime.configs.repo.gates) gate.advisory = true;
     const res = await runDevPipeline(
@@ -339,7 +351,14 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
       [],
     );
 
-    expect(res.ok).toBe(false);
-    expect(res.error).toContain('tests gate "tests" could not run');
+    expect(res.ok).toBe(true);
+    expect(res.outcome).toBe("architect design needed");
+    expect(res.record.cicdPipeline?.couldNotStart).toBe(true);
+    expect(res.record.cicdPipeline?.summary).toContain(
+      "dev-pipeline could not run",
+    );
+    expect(res.record.cicdPipeline?.summary).toContain(
+      'tests gate "tests" could not run',
+    );
   }, 60_000);
 });

@@ -42,7 +42,7 @@ type SweepState = {
  * A worktree with uncommitted work is not swept; an unreadable one is treated
  * the same way, so a status probe never turns into a deletion.
  */
-async function hasUncommittedWork(wt: string): Promise<boolean> {
+export async function hasUncommittedWork(wt: string): Promise<boolean> {
   const status = await git(
     wt,
     ["status", "--porcelain", "--untracked-files=normal"],
@@ -51,7 +51,7 @@ async function hasUncommittedWork(wt: string): Promise<boolean> {
   return status.code !== 0 || status.stdout.trim() !== "";
 }
 
-async function removeWorktree(
+export async function removeWorktree(
   repo: Repo,
   repoRoot: string,
   wt: string,
@@ -84,7 +84,7 @@ type ScratchSet = {
   names: ReadonlySet<string>;
 };
 
-function isUnder(wt: string, root: string): boolean {
+export function isUnder(wt: string, root: string): boolean {
   const rel = path.relative(root, wt);
   return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
 }
@@ -148,12 +148,14 @@ function taskSlug(entry: WorktreeEntry, prefix: string): string | undefined {
     : undefined;
 }
 
-async function listWorktrees(repoRoot: string): Promise<WorktreeEntry[]> {
+export async function listWorktrees(
+  repoRoot: string,
+): Promise<WorktreeEntry[]> {
   const listing = await git(repoRoot, ["worktree", "list", "--porcelain"]);
   return parseWorktreeEntries(listing.stdout);
 }
 
-async function pruneSweptWorktrees(repoRoot: string): Promise<void> {
+export async function pruneSweptWorktrees(repoRoot: string): Promise<void> {
   await git(repoRoot, ["worktree", "prune"], { allowFail: true });
 }
 

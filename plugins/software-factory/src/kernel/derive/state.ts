@@ -96,7 +96,7 @@ export function hasBlockingCrash(
     (rec) =>
       rec.iteration === iteration &&
       rec.stop?.kind === "infra" &&
-      rec.stop?.cause === "crash" &&
+      (rec.stop?.cause === "crash" || rec.stop?.cause === "killed") &&
       !isRecoveryCrash(rec),
   );
 }

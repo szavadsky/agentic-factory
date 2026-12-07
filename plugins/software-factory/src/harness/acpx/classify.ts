@@ -1,7 +1,12 @@
-import { exitWithDetails, lastNonBannerLine, withDetails } from "../details.js";
+import {
+  exitWithDetails,
+  lastNonBannerLine,
+  scrubSecrets,
+  withDetails,
+} from "../details.js";
 import { isTransportFailure } from "../transport.js";
 import { probeTimeoutDetails } from "../silence-probe.js";
-import { type Stop } from "../types.js";
+import type { KillEvidence, Stop } from "../types.js";
 import type {
   AcpxError,
   AcpxTurnClassificationInput,
@@ -186,6 +191,57 @@ function stopForStopReason(reason: string | undefined): Stop | undefined {
   return undefined;
 }
 
+/** The shell's status for a process ended by SIGINT, when no signal reaches us. */
+const SIGINT_EXIT_CODE = 130;
+
+/** Longest scrubbed stderr tail kept as kill evidence. */
+const MAX_KILL_STDERR_CHARS = 2_000;
+
+/**
+ * Exit 130 with no signal and no result: SIGINT hit the child (or a wrapper
+ * that reports it so). No timeout tier and no AbortSignal fired, or an earlier
+ * branch would have decided, so the origin is external. Whatever the exit
+ * status cannot tell is named missing, never left silently empty.
+ */
+function killedStop(input: AcpxTurnClassificationInput): Stop {
+  const stderrTail = scrubSecrets(input.stderr ?? "")
+    .trim()
+    .slice(-MAX_KILL_STDERR_CHARS);
+  const transcriptTail = input.transcriptTail ?? [];
+  const missing = [
+    "signal name: exit status 130 arrived without a signal",
+    "sender: the child exit status does not name the process that sent SIGINT",
+  ];
+  if (!stderrTail) missing.push("stderr: the child wrote nothing");
+  if (transcriptTail.length === 0) {
+    missing.push("transcript: the child wrote no stdout lines");
+  }
+  const evidence: KillEvidence = {
+    stderrTail,
+    transcriptTail,
+    provenance: {
+      origin: "external",
+      timeoutTier: "none",
+      abortSignal: "not-fired",
+      missing,
+    },
+  };
+  // The provenance rides last: truncation keeps the tail end, so a long stderr line yields to it while the exit facts stay outside the cut.
+  const provenance = `killed externally: no timeout tier or abort signal fired; unobtainable: ${missing.map((m) => m.split(":")[0]).join(", ")}`;
+  const tail = lastNonBannerLine(input.stderr);
+  return {
+    kind: "infra",
+    cause: "killed",
+    details:
+      exitWithDetails(
+        input.code,
+        input.signal,
+        tail ? `${tail}; ${provenance}` : provenance,
+      ) ?? provenance,
+    evidence,
+  };
+}
+
 /**
  * A wall timeout or an ACP error frame means any result already on stdout is
  * untrustworthy, so those decide first. Otherwise the prompt result decides,
@@ -216,6 +272,9 @@ export function classifyAcpxTurn(input: AcpxTurnClassificationInput): Stop {
   const byResult = stopForStopReason(input.summary.stopReason);
   if (byResult) return byResult;
 
+  if (input.code === SIGINT_EXIT_CODE && input.signal === null) {
+    return killedStop(input);
+  }
   if (input.code !== 0) {
     if (input.signal === "SIGTERM" || input.signal === "SIGINT") {
       return { kind: "cancelled" };
