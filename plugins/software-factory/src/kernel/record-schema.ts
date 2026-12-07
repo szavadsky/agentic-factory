@@ -81,8 +81,21 @@ const stopSchema = z.discriminatedUnion("kind", [
       "unavailable",
       "glitch",
       "protocol",
+      "killed",
     ]),
     details: z.string().optional(),
+    evidence: z
+      .object({
+        stderrTail: z.string(),
+        transcriptTail: z.array(z.string()),
+        provenance: z.object({
+          origin: z.literal("external"),
+          timeoutTier: z.literal("none"),
+          abortSignal: z.literal("not-fired"),
+          missing: z.array(z.string()),
+        }),
+      })
+      .optional(),
   }),
 ]);
 type _ExactStop = AssertTrue<

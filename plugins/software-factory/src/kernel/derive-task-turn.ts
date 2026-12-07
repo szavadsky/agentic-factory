@@ -56,9 +56,12 @@ export function applyAgentTurn(
   const hasOutcome = !!outcome && !!status;
   const isInfra = stop?.kind === "infra";
   const isTimeoutOrCrash =
-    isInfra && (stop.cause === "timeout" || stop.cause === "crash");
+    isInfra &&
+    (stop.cause === "timeout" ||
+      stop.cause === "crash" ||
+      stop.cause === "killed");
 
-  // Infra without a valid outcome: a reported timeout/crash counts as a turn,
+  // Infra without a valid outcome: a reported timeout/crash/kill counts as a turn,
   // its second stop on one step raises the repeat signal; bare recovery seals
   // (free interruptions) and other infra stay free and resumable. An overflow
   // its de-novo retry did not cure is the overflow signal, never a park.

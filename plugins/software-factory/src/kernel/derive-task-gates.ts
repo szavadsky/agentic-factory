@@ -302,7 +302,9 @@ export function applyScriptFailure(
   const stop = rec.stop;
   const timeoutOrCrash =
     stop?.kind === "infra" &&
-    (stop.cause === "timeout" || stop.cause === "crash");
+    (stop.cause === "timeout" ||
+      stop.cause === "crash" ||
+      stop.cause === "killed");
   if (
     !timeoutOrCrash ||
     rec.outcome?.status ||

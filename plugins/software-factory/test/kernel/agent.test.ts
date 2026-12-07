@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
+import type { KillEvidence } from "../../src/harness/types.js";
 import {
   emptyUsage,
   FakeHarness,
@@ -206,6 +207,76 @@ function registerAgentTurnOutcomeDeliveryPart4(): void {
   });
 }
 
+function registerAgentTurnOutcomeDeliveryPart5(): void {
+  it("persists kill evidence when SIGINT kills the acpx child mid-turn", async () => {
+    const root = makeTmp("factory-agent-acpx-kill-");
+    const stub = createAcpxStub({
+      sigintOnPrompt: true,
+      modelBehaviors: {
+        "local-host/lamp-mini-free": {
+          reply: "partial work before the kill",
+        },
+      },
+    });
+    const sessionDir = path.join(root, "sessions");
+    const harness = new AcpxHarness({
+      retention: "short" as const,
+      id: "agent-a",
+      binary: stub.binary,
+      sessionDir,
+      acpx: { agent: "agent-a" },
+    });
+    const runtime = runtimeFor(new FakeHarness({ id: "fake" }), root);
+    runtime.harnesses = new Map([["agent-a", harness]]);
+    runtime.configs.run.aliases.architect = {
+      harness: "agent-a",
+      model: "local-host/lamp-mini-free",
+    };
+    await runtime.store.ensureLayout();
+    const planPath = path.join(runtime.store.goalDir, "plan.md");
+    fs.writeFileSync(planPath, "# Plan\n", "utf8");
+    try {
+      const result = await runAgentTurn(runtime, {
+        target: boundaryTarget(runtime, "architect"),
+        cwd: root,
+        meta: { iteration: 1, step: "architect", round: 1 },
+        vars: { ...vars, plan_path: planPath },
+        expectation: "architect",
+      });
+
+      expect(result.record.stop).toMatchObject({
+        kind: "infra",
+        cause: "killed",
+      });
+      // The record file, not only the in-memory result, carries the evidence.
+      const records = await runtime.store.listRecords();
+      const persisted = records.at(-1)?.stop;
+      expect(persisted).toMatchObject({
+        kind: "infra",
+        cause: "killed",
+        evidence: {
+          provenance: {
+            origin: "external",
+            timeoutTier: "none",
+            abortSignal: "not-fired",
+          },
+        },
+      });
+      const evidence = (persisted as { evidence?: KillEvidence }).evidence;
+      expect(evidence?.stderrTail).toContain("[acpx] interrupted");
+      expect(evidence?.stderrTail).not.toContain("hunter2secret");
+      expect(evidence?.transcriptTail.length).toBeGreaterThan(0);
+      expect(evidence?.provenance.missing.join(" ")).toContain("sender");
+      if (persisted?.kind !== "infra")
+        throw new Error("expected an infra stop");
+      expect(persisted.details?.length ?? 0).toBeLessThanOrEqual(501);
+    } finally {
+      stub.cleanup();
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+}
+
 describe("agent turn outcome delivery", () => {
   registerAgentTurnOutcomeDeliveryPart1();
 
@@ -214,4 +285,6 @@ describe("agent turn outcome delivery", () => {
   registerAgentTurnOutcomeDeliveryPart3();
 
   registerAgentTurnOutcomeDeliveryPart4();
+
+  registerAgentTurnOutcomeDeliveryPart5();
 });

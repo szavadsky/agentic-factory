@@ -92,4 +92,6 @@ export interface AcpxTurnClassificationInput {
   probeNote?: string;
   /** Raw stderr; only reached when stdout carried no error frame. */
   stderr?: string;
+  /** Last stdout lines, kept as evidence of what the turn was doing when it died. */
+  transcriptTail?: string[];
 }

@@ -22,6 +22,7 @@ import {
   HARNESS_TERM_GRACE_MS,
   HARNESS_YIELD_GRACE_MS,
 } from "../../exit.js";
+import { scrubSecrets } from "../../details.js";
 import { onNoProgress } from "../../silence-probe.js";
 import type { HarnessProbe } from "../../silence-probe-types.js";
 import type {
@@ -36,6 +37,10 @@ import {
 } from "../transcript.js";
 import { MAX_STDERR_BYTES } from "./setup.js";
 import type { AcpxRuntime, PromptProcessResult } from "./types.js";
+
+/** Stdout lines kept as evidence, and each line's cut. */
+const TRANSCRIPT_TAIL_LINES = 5;
+const MAX_TAIL_LINE_CHARS = 400;
 
 /** Opens the transcript file, or reports why it could not be opened. */
 function openTranscript(path: string | undefined): {
@@ -77,6 +82,7 @@ class PromptProcessRun {
   private lastEventAt: string | undefined;
   private readonly decoder = new TextDecoder();
   private buffer = "";
+  private tail: string[] = [];
   private exitResolve: (() => void) | undefined;
   private readonly exited: Promise<void>;
 
@@ -187,6 +193,13 @@ class PromptProcessRun {
     });
   }
 
+  /** Keeps the last lines the child wrote, scrubbed and cut, for abnormal-exit evidence. */
+  private keepTail(line: string): void {
+    if (!line.trim()) return;
+    this.tail.push(scrubSecrets(line).slice(0, MAX_TAIL_LINE_CHARS));
+    if (this.tail.length > TRANSCRIPT_TAIL_LINES) this.tail.shift();
+  }
+
   private consumeLines(): void {
     while (true) {
       const index = this.buffer.indexOf("\n");
@@ -195,6 +208,7 @@ class PromptProcessRun {
       this.parser.feedLine(line);
       this.transcript?.line(line);
       this.lastEventAt = new Date().toISOString();
+      this.keepTail(line);
       this.buffer = this.buffer.slice(index + 1);
     }
     // A prompt result settled with no exit is a yield: the child must go
@@ -265,6 +279,7 @@ class PromptProcessRun {
         this.parser.feedLine(this.buffer);
         this.transcript?.line(this.buffer);
         this.lastEventAt = new Date().toISOString();
+        this.keepTail(this.buffer);
       }
       this.clearTimers();
       this.clearSignal();
@@ -277,6 +292,7 @@ class PromptProcessRun {
         probeNote: this.probeNote,
         aborted: this.aborted,
         lastEventAt: this.lastEventAt,
+        transcriptTail: this.tail,
         transcript: this.transcript?.path,
         transcriptError: this.transcript?.close(),
       };

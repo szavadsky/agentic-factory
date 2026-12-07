@@ -80,6 +80,8 @@ export type Stop =
    * provider itself marked retryable; `quota` and `rate` are retried alike.
    * `unavailable` means the turn never reached a harness: its alias had no live
    * tier, and `details` names the exhausted pools and their stored resets.
+   * `killed` is an acpx child that died from an outside SIGINT (exit 130, no
+   * signal) with no result; `evidence` holds what the factory could capture.
    */
   | {
       kind: "infra";
@@ -93,9 +95,30 @@ export type Stop =
         | "timeout"
         | "unavailable"
         | "glitch"
-        | "protocol";
+        | "protocol"
+        | "killed";
       details?: string;
+      evidence?: KillEvidence;
     };
+
+/**
+ * Who ended a killed child, as far as the factory can tell: neither a timeout
+ * tier nor the kernel's AbortSignal fired, so the kill came from outside.
+ * `missing` names every fact that could not be obtained.
+ */
+export type KillProvenance = {
+  origin: "external";
+  timeoutTier: "none";
+  abortSignal: "not-fired";
+  missing: string[];
+};
+
+/** What an abnormal acpx exit left behind: scrubbed stderr, last stdout lines, provenance. */
+export type KillEvidence = {
+  stderrTail: string;
+  transcriptTail: string[];
+  provenance: KillProvenance;
+};
 
 /** The silence tier that ended a turn; a timeout stop's details name it. */
 export type TimeoutTier = "response" | "no-progress" | "abort";

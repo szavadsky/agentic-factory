@@ -182,6 +182,7 @@ export function classifyProcess(
           : timeouts?.abortMs,
     probeNote: processResult.probeNote,
     stderr: processResult.stderr,
+    transcriptTail: processResult.transcriptTail,
   });
 }
 

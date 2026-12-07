@@ -184,6 +184,22 @@ describe("AcpxHarness crash classification", () => {
     expect(details).not.toContain("agent connected");
     expect(details).not.toContain(SECRET);
   });
+
+  it("caps a killed stop's details with the provenance intact", () => {
+    const stop = classifyAcpxTurn({
+      summary: { text: "", usage: zeroUsage(), errors: [] },
+      code: 130,
+      signal: null,
+      timedOut: false,
+      stderr: "x".repeat(4000),
+    });
+    expect(stop).toMatchObject({ kind: "infra", cause: "killed" });
+    if (stop.kind !== "infra") throw new Error("expected an infra stop");
+    expect(stop.details?.length ?? 0).toBeLessThanOrEqual(501);
+    expect(stop.details).toContain("exit 130, signal none");
+    expect(stop.details).toContain("killed externally");
+    expect(stop.evidence?.stderrTail.length).toBeLessThanOrEqual(2000);
+  });
 });
 
 describe("OmpHarness crash details", () => {
