@@ -22,7 +22,7 @@ import { infraSchema, migrateLegacySpeed } from "../../kernel/infra.js";
 import { outcomeRecordDir } from "../../kernel/store/folder-records.js";
 import { holdFileSchema } from "../../kernel/mailbox.js";
 import { parseOutcome } from "../../kernel/outcome.js";
-import { designFileFindings } from "../../kernel/task-design.js";
+import { designFileFindings, tasksGoalDir } from "../../kernel/task-design.js";
 import {
   parseTaskFile,
   validateTaskFlows,
@@ -166,7 +166,8 @@ export async function taskDirFindings(
       findings.push(`${file}: ${(err as Error).message}`);
     }
   }
-  for (const finding of validateTaskGraph(tasks)) {
+  const { archived } = tasksGoalDir(dir);
+  for (const finding of validateTaskGraph(tasks, { archived })) {
     findings.push(`${dir}: ${finding}`);
   }
   if (flows) {

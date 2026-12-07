@@ -99,4 +99,24 @@ describe("schema validation of archived task originals", () => {
       `${factory("artifacts/demo/tasks")}: task "demo.live" design selector "MissingHeading" names no heading in plan.md`,
     ]);
   });
+
+  it("yields no dep finding for an archived task depending on a live task, but fails a live task with a dangling dep", async () => {
+    write(
+      ".factory/artifacts/demo/archive/tasks/demo.archived.md",
+      ARCHIVED_TASK.replace("deps: []", "deps: [demo.live]")
+        .replace('  - "Design#L1-L5"\n', "")
+        .replace("design:\n", ""),
+    );
+    expect((await run()).err).toEqual([]);
+    write(
+      ".factory/artifacts/demo/tasks/demo.live.md",
+      LIVE_TASK.replace("deps: []", "deps: [demo.gone]")
+        .replace('  - "MissingHeading"\n', "")
+        .replace("design:\n", ""),
+    );
+    const result = await run();
+    expect(result.code).toBe(1);
+    expect(result.err.join("\n")).toContain("demo.gone");
+    expect(result.err.join("\n")).not.toContain("archive/tasks");
+  });
 });
