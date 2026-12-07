@@ -1,6 +1,24 @@
-/** The bare-crash predicate shared by launch recovery and the task turn count. */
+/** Crash-class stop predicates shared by recovery, archive accounting and derive. */
 
 import type { StepRecord } from "./types.js";
+
+/**
+ * Whether a stop is crash-class (a harness crash or an external kill) rather
+ * than a clean exit, truncation, provider outage or timeout.
+ */
+export function isCrashStop(stop: StepRecord["stop"]): boolean {
+  return (
+    stop?.kind === "infra" &&
+    (stop.cause === "crash" || stop.cause === "killed")
+  );
+}
+
+/** Whether a stop is a timeout or a crash-class infra failure. */
+export function isTimeoutOrCrashStop(stop: StepRecord["stop"]): boolean {
+  return (
+    isCrashStop(stop) || (stop?.kind === "infra" && stop.cause === "timeout")
+  );
+}
 
 /**
  * A record recovery sealed after a hard death (SIGKILL, reboot, second signal):

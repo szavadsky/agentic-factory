@@ -28,7 +28,7 @@ import {
 } from "./derive-task-state.js";
 import { attributedFailures, isInfraCheck } from "./gates.js";
 import { isDecideStep } from "./pending-signal.js";
-import { isRecoveryCrash } from "./recovery-seal.js";
+import { isRecoveryCrash, isTimeoutOrCrashStop } from "./recovery-seal.js";
 import { checksFixLimit, isLastChecksFixCall } from "./review.js";
 import type { Cause, StepRecord } from "./types.js";
 
@@ -310,11 +310,7 @@ export function applyScriptFailure(
   rec: StepRecord,
 ): void {
   const stop = rec.stop;
-  const timeoutOrCrash =
-    stop?.kind === "infra" &&
-    (stop.cause === "timeout" ||
-      stop.cause === "crash" ||
-      stop.cause === "killed");
+  const timeoutOrCrash = isTimeoutOrCrashStop(stop);
   if (
     !timeoutOrCrash ||
     rec.outcome?.status ||

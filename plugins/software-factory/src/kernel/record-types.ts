@@ -34,3 +34,16 @@ export interface RefMovePlan {
   /** Planned squash commit to move the ref to; empty when the move deletes it. */
   to: string;
 }
+
+/** One repo checkout to probe at spike finish time, with its own commit and permanent owner path. */
+export interface SpikeFinishTarget {
+  reportRepo: string;
+  probeDir?: string;
+  commit?: string;
+}
+
+/** One checkout and the commit in that checkout whose tree is probed for a spike report. */
+export interface SpikeReportTarget {
+  worktree: string;
+  commit: string;
+}
