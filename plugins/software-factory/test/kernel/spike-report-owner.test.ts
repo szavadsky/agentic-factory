@@ -1,15 +1,33 @@
 import { describe, expect, it } from "bun:test";
+import fs from "node:fs";
+import path from "node:path";
+import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { depFindingsText } from "../../src/kernel/dep-findings.js";
+import { runDispatch } from "../../src/kernel/dispatch.js";
 import { spikeFindings } from "../../src/kernel/boundary-context.js";
 import { appendFinish } from "../../src/kernel/record.js";
 import {
+  checkSpikeReport,
+  SPIKE_REPORT_CHECK,
   spikeFinding,
   spikeReportPath,
 } from "../../src/kernel/spike-report.js";
 import type { ArtifactStore, StepRecord } from "../../src/kernel/types.js";
+import {
+  headSha,
+  sweepWorktrees,
+  taskRepoWorktrees,
+} from "../../src/kernel/worktree.js";
+import { noBound } from "../helpers/consult-bound.js";
 import { makeTmp } from "../helpers/tmp.js";
-import { createTmpRepo } from "../helpers/tmp-repo.js";
+import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { rec, task } from "./helpers.js";
+import {
+  makeRepoSetRuntime,
+  makeWorkspace,
+} from "./multirepo-landing-helpers.js";
+import { cleanupFlowRepo } from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 const spike = (slug: string) =>
   task(slug, { kind: "spike", flow: "spike", scope: ["spike area"] });
@@ -147,4 +165,143 @@ describe("spike report owner", () => {
       second.cleanup();
     }
   });
+
+  it("checks every checkout at its own head in checkSpikeReport", async () => {
+    const primary = createTmpRepo();
+    const secondary = createTmpRepo();
+    try {
+      const slug = "probe";
+      const primaryHead = primary.git(["rev-parse", "HEAD"]).stdout.trim();
+      const blankHead = (() => {
+        secondary.writeFile(spikeReportPath(slug), " \n\t\n");
+        return secondary.commit("blank report");
+      })();
+
+      const blankCheck = await checkSpikeReport(
+        [
+          { worktree: primary.dir, commit: primaryHead },
+          { worktree: secondary.dir, commit: blankHead },
+        ],
+        slug,
+      );
+      expect(blankCheck.ok).toBe(false);
+      expect(blankCheck.summary).toBe(
+        `report is blank at ${spikeReportPath(slug)}`,
+      );
+
+      secondary.writeFile(spikeReportPath(slug), "# Finding\nSecondary.\n");
+      const secondaryHead = secondary.commit("valid report");
+      const greenCheck = await checkSpikeReport(
+        [
+          { worktree: primary.dir, commit: primaryHead },
+          { worktree: secondary.dir, commit: secondaryHead },
+        ],
+        slug,
+      );
+      expect(greenCheck.ok).toBe(true);
+      expect(greenCheck.summary).toBe("pass");
+    } finally {
+      primary.cleanup();
+      secondary.cleanup();
+    }
+  });
+
+  it("production gate and finish resolve a secondary-only report under a divergent secondary head", async () => {
+    const { projects, goal } = makeWorkspace(2, [
+      { id: "green", command: "true" },
+    ]);
+    const [, sibling] = projects as [TmpRepo, TmpRepo];
+    try {
+      // Advance the secondary checkout so its head diverges from primary's history.
+      sibling.writeFile("divergent.txt", "secondary-only history\n");
+      sibling.commit("divergent secondary head");
+
+      const report = "# Finding\nCommitted solely in secondary checkout.\n";
+      const harness = new FakeHarness({ id: "fake" });
+      const runtime = await makeRepoSetRuntime(projects, goal, {
+        fake: harness,
+      });
+      const probe = spike("probe");
+      const dependent = task("dependent", { deps: ["probe"] });
+      await runtime.store.writeTask(probe);
+
+      let secondaryHead = "";
+      harness.script(async (req, ctx) => {
+        const worktrees = await taskRepoWorktrees(runtime, "probe", req.cwd);
+        const secondaryWt = worktrees[1]!.path;
+        const file = path.join(secondaryWt, spikeReportPath("probe"));
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, report, "utf8");
+        sibling.git(["add", "-A"], { cwd: secondaryWt });
+        sibling.git(["commit", "-m", "secondary spike report"], {
+          cwd: secondaryWt,
+        });
+        secondaryHead = await headSha(secondaryWt);
+        ctx.writeOutcome(outcome({ summary: "secondary spike done" }));
+        return fakeTurnResult(req);
+      });
+      harness.script((req, ctx) => {
+        ctx.writeOutcome(
+          outcome({
+            summary: "approved",
+            verdict: "approve",
+            changeSummary: "approve secondary spike",
+          }),
+        );
+        return fakeTurnResult(req);
+      });
+
+      await runDispatch(runtime, { ...noBound, iteration: 1 });
+
+      const records = (await runtime.store.listRecords()).filter(
+        (r) => r.slug === "probe" && r.endedAt,
+      );
+      expect(
+        records.filter((r) => r.step !== "commit").map((r) => r.step),
+      ).toEqual(["implement", "checks", "review", "finish"]);
+
+      const checks = records.find((r) => r.step === "checks")!;
+      expect(checks.ok).toBe(true);
+      const reportCheck = checks.checks!.find(
+        (c) => c.name === SPIKE_REPORT_CHECK,
+      );
+      expect(reportCheck?.ok).toBe(true);
+      expect(reportCheck?.summary).toBe("pass");
+
+      const finish = records.find((r) => r.step === "finish")!;
+      expect(finish.ok).toBe(true);
+      expect(finish.commit).not.toBe(secondaryHead);
+      expect(finish.report).toBe(
+        `${secondaryHead}:${spikeReportPath("probe")}`,
+      );
+      expect(finish.reportRepo).toBe(runtime.repoPaths[1]!.goalCheckout);
+
+      // Readers resolve the secondary owner even after task worktrees are swept.
+      await sweepWorktrees(runtime);
+      expect(
+        await spikeFinding(
+          runtime.store,
+          runtime.paths.repoRoot,
+          records,
+          "probe",
+        ),
+      ).toBe(report.trim());
+      expect(
+        await spikeFindings(runtime.store, runtime.paths.repoRoot, records, [
+          probe,
+        ]),
+      ).toEqual([{ slug: "probe", finding: report.trim() }]);
+      expect(
+        await depFindingsText(
+          runtime.store,
+          runtime.paths.repoRoot,
+          records,
+          dependent,
+          [probe, dependent],
+        ),
+      ).toBe(`- probe: ${report.trim()}`);
+    } finally {
+      for (const repo of projects) cleanupFlowRepo(repo);
+    }
+  }, 60_000);
 });

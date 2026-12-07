@@ -1,6 +1,5 @@
 {
   "src/cli/dispatch/spec.ts": "split-dispatch-spec",
   "src/kernel/launch-phases.ts": "split-launch-phases",
-  "test/kernel/saga-helpers.ts": "split-saga-helpers",
-  "test/kernel/dev-cicd-concern-dispatch.test.ts": "split-cicd-advisory"
+  "test/kernel/saga-helpers.ts": "split-saga-helpers"
 }

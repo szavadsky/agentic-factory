@@ -611,6 +611,7 @@
         "test/kernel/concerns-funnel-2.test.ts",
         "test/kernel/concerns-funnel-reviewer.test.ts",
         "test/kernel/concerns-funnel.test.ts",
+        "test/kernel/dev-cicd-concern-dispatch-flaky.test.ts",
         "test/kernel/dev-cicd-concern-dispatch.test.ts",
         "test/kernel/dev-cicd-concern-flaky-fallback.test.ts",
         "test/kernel/dev-cicd-concern-pipeline-spike.test.ts",

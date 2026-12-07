@@ -61,43 +61,61 @@ async function tipOf(
   return out === "" ? undefined : out;
 }
 
+/** True when every commit of `branch` has a patch-equivalent in `base`. */
+async function cherryEquivalent(
+  repoRoot: string,
+  branch: string,
+  base: string,
+): Promise<boolean> {
+  const res = await git(repoRoot, ["cherry", base, branch], {
+    allowFail: true,
+  });
+  if (res.code !== 0) return false;
+  return !res.stdout.split("\n").some((line) => line.startsWith("+"));
+}
+
 /**
- * True when `factory/<goal>` is merged into the base branch: either the local
- * base or `origin/<base>` when that remote ref exists. A missing branch or a
- * git failure reads as not landed, so an unsure probe never deletes. Equal
- * tips read as not landed (a just-created branch equals its base).
+ * True when `factory/<goal>` is landed in the base branch (local base or
+ * `origin/<base>` when that remote ref exists): an ancestor merge, or a
+ * squash/rebase landing where every commit has a patch-equivalent upstream
+ * (`git cherry` shows nothing outstanding). A missing branch or a git failure
+ * reads as not landed, so an unsure probe never deletes; the missing-branch
+ * rule lives with the caller, which knows the goal's registered worktrees.
+ * Equal tips read as not landed (a just-created branch equals its base).
  */
 export async function isGoalBranchLanded(
   repoRoot: string,
   integrationBranch: string,
   baseBranch: string,
 ): Promise<boolean> {
-  if (
-    !(await refExists(repoRoot, `refs/heads/${integrationBranch}`)) &&
-    !(await refExists(repoRoot, integrationBranch))
-  ) {
-    return false;
-  }
+  if (!(await goalBranchExists(repoRoot, integrationBranch))) return false;
   const tip = await tipOf(repoRoot, integrationBranch);
   if (tip === undefined) return false;
-  if (await refExists(repoRoot, `refs/remotes/origin/${baseBranch}`)) {
-    const baseTip = await tipOf(repoRoot, `origin/${baseBranch}`);
-    if (baseTip !== undefined && baseTip !== tip) {
-      if (await ancestorOf(repoRoot, integrationBranch, `origin/${baseBranch}`))
-        return true;
-    }
-  }
+  const bases: string[] = [];
+  if (await refExists(repoRoot, `refs/remotes/origin/${baseBranch}`))
+    bases.push(`origin/${baseBranch}`);
   if (
     (await refExists(repoRoot, `refs/heads/${baseBranch}`)) ||
     (await refExists(repoRoot, baseBranch))
-  ) {
-    const baseTip = await tipOf(repoRoot, baseBranch);
-    if (baseTip !== undefined && baseTip !== tip) {
-      if (await ancestorOf(repoRoot, integrationBranch, baseBranch))
-        return true;
-    }
+  )
+    bases.push(baseBranch);
+  for (const base of bases) {
+    const baseTip = await tipOf(repoRoot, base);
+    if (baseTip === undefined || baseTip === tip) continue;
+    if (await ancestorOf(repoRoot, integrationBranch, base)) return true;
+    if (await cherryEquivalent(repoRoot, integrationBranch, base)) return true;
   }
   return false;
+}
+
+async function goalBranchExists(
+  repoRoot: string,
+  integrationBranch: string,
+): Promise<boolean> {
+  return (
+    (await refExists(repoRoot, `refs/heads/${integrationBranch}`)) ||
+    (await refExists(repoRoot, integrationBranch))
+  );
 }
 
 interface GoalLayout {
@@ -341,6 +359,65 @@ export function isSheltered(sheltered: Set<string>, abs: string): boolean {
   }
   return false;
 }
+/** True when git registers any worktree this goal owns. */
+async function hasRegisteredEntries(
+  runtime: CleanupRuntime,
+  goalRef: string,
+  taskPrefix: string,
+  scratchNames: Set<string>,
+  known: Set<string>,
+): Promise<boolean> {
+  for (const [index] of repoEntries(runtime)) {
+    const { paths } = repoAt(runtime, index);
+    let entries: WorktreeEntry[];
+    try {
+      entries = await listWorktrees(paths.repoRoot);
+    } catch {
+      continue;
+    }
+    const root = canonicalPath(paths.repoRoot);
+    for (const entry of entries) {
+      const wt = canonicalPath(entry.path);
+      if (wt === root) continue;
+      if (
+        taskSlugFor(entry, taskPrefix) !== undefined ||
+        isGoalSweepTarget(entry, wt, index, goalRef, scratchNames, known)
+      )
+        return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Landed by branch state, or a deleted branch whose worktrees are still
+ * registered (used then removed). A queued goal with no entries is not landed.
+ */
+async function goalLanded(
+  runtime: CleanupRuntime,
+  goal: string,
+  goalRef: string,
+  taskPrefix: string,
+  scratchNames: Set<string>,
+  known: Set<string>,
+): Promise<boolean> {
+  const repoRoot = runtime.paths.repoRoot;
+  const branch = `factory/${goal}`;
+  if (await goalBranchExists(repoRoot, branch))
+    return isGoalBranchLanded(
+      repoRoot,
+      branch,
+      runtime.configs.repo.baseBranch,
+    );
+  return hasRegisteredEntries(
+    runtime,
+    goalRef,
+    taskPrefix,
+    scratchNames,
+    known,
+  );
+}
+
 /**
  * Removes one landed goal's worktrees: its checkouts, task worktrees and
  * scratch. Branches stay; a worktree with uncommitted work stays. Returns the
@@ -350,12 +427,6 @@ export async function removeLandedGoalWorktrees(
   runtime: CleanupRuntime,
   goal: string,
 ): Promise<string[]> {
-  const landed = await isGoalBranchLanded(
-    runtime.paths.repoRoot,
-    `factory/${goal}`,
-    runtime.configs.repo.baseBranch,
-  );
-  if (!landed) return [];
   const layout = goalLayout(runtime, goal);
   const known = knownGoalPaths(runtime, layout, goal);
   const goalRef = `refs/heads/factory/${goal}`;
@@ -365,6 +436,10 @@ export async function removeLandedGoalWorktrees(
     `${goal}-baseline`,
     `${goal}-tester`,
   ]);
+  if (
+    !(await goalLanded(runtime, goal, goalRef, taskPrefix, scratchNames, known))
+  )
+    return [];
   const removed: string[] = [];
   const kept: string[] = [];
   const tasks = new Map<string, TaskWorktree[]>();

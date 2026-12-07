@@ -417,13 +417,18 @@ function baseFindings(
 
 export function validateTaskGraph(
   tasks: TaskFile[],
-  opts: { status?: ReadonlyMap<string, TaskStatus> } = {},
+  opts: {
+    status?: ReadonlyMap<string, TaskStatus>;
+    /** Terminal evidence: deps and bases are history, so only fields are checked. */
+    archived?: boolean;
+  } = {},
 ): string[] {
   const findings: string[] = [];
   const bySlug = new Map<string, TaskFile>();
   for (const task of tasks) {
     findings.push(...taskFieldFindings(task, bySlug));
   }
+  if (opts.archived) return [...new Set(findings)];
   const milestones = milestoneMembers(tasks);
   for (const task of tasks) {
     findings.push(

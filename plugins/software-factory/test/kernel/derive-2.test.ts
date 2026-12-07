@@ -1,5 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { derive } from "../../src/kernel/derive.js";
+import { hasBlockingCrash } from "../../src/kernel/derive/state.js";
+import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import { doneCheck, implement, redCheck, review } from "./derive-builders.js";
 import { cause, rec, script, task } from "./helpers.js";
@@ -305,6 +307,156 @@ function registerDerivePart53(): void {
   });
 }
 
+function registerDerivePart54(): void {
+  it("treats killed like crash in applyAgentTurn (counts turns and signals infra-repeat)", () => {
+    for (const infraCause of ["crash", "killed"] as const) {
+      const stop = {
+        kind: "infra",
+        cause: infraCause,
+        details: `${infraCause} externally`,
+      } as const;
+      const first = derive(
+        [task("a")],
+        [implement(1, 1, { stop, outcome: undefined })],
+      );
+      expect(first.tasks.a!.turns).toBe(1);
+      expect(first.tasks.a!.phase).toBe("implement");
+      expect(first.tasks.a!.pendingSignal).toBeUndefined();
+
+      const second = derive(
+        [task("a")],
+        [
+          implement(1, 1, { stop, outcome: undefined }),
+          implement(2, 1, { stop, outcome: undefined }),
+        ],
+      );
+      expect(second.tasks.a!.turns).toBe(2);
+      expect(second.tasks.a!.phase).toBe("decide");
+      expect(second.tasks.a!.pendingSignal).toEqual({
+        kind: "infra-repeat",
+        evidence: `implement reported ${infraCause}: ${infraCause} externally twice`,
+      });
+
+      const decideParked = derive(
+        [task("a")],
+        [
+          rec(1, { step: DECIDE_STEP, stop, outcome: undefined }),
+          rec(2, { step: DECIDE_STEP, stop, outcome: undefined }),
+        ],
+      );
+      expect(decideParked.tasks.a!.phase).toBe("parked");
+      expect(decideParked.tasks.a!.park?.kind).toBe("infra-repeat");
+    }
+  });
+}
+
+function registerDerivePart55(): void {
+  it("treats killed like crash in applyScriptFailure on flow steps", () => {
+    for (const infraCause of ["crash", "killed"] as const) {
+      const stop = {
+        kind: "infra",
+        cause: infraCause,
+        details: "pre-harness abort",
+      } as const;
+      const first = derive(
+        [task("a")],
+        [script(1, { step: "implement", ok: false, stop })],
+      );
+      expect(first.tasks.a!.turns).toBe(1);
+      expect(first.tasks.a!.phase).toBe("implement");
+      expect(first.tasks.a!.pendingSignal).toBeUndefined();
+
+      const second = derive(
+        [task("a")],
+        [
+          script(1, { step: "implement", ok: false, stop }),
+          script(2, { step: "implement", ok: false, stop }),
+        ],
+      );
+      expect(second.tasks.a!.turns).toBe(2);
+      expect(second.tasks.a!.phase).toBe("decide");
+      expect(second.tasks.a!.pendingSignal).toEqual({
+        kind: "infra-repeat",
+        evidence: `implement reported ${infraCause}: pre-harness abort twice`,
+      });
+    }
+    // Non-flow script steps stay free even on killed.
+    const free = derive(
+      [task("a")],
+      [
+        script(1, {
+          step: "drain",
+          ok: false,
+          stop: { kind: "infra", cause: "killed" },
+        }),
+      ],
+    );
+    expect(free.tasks.a!.turns).toBe(0);
+    expect(free.tasks.a!.pendingSignal).toBeUndefined();
+  });
+}
+
+function registerDerivePart56(): void {
+  it("treats killed as a blocking crash in hasBlockingCrash and blocks resume", () => {
+    const decision = rec(1, {
+      slug: undefined,
+      step: "architect",
+      iteration: 1,
+      outcome: {
+        status: "done",
+        summary: "continue",
+        concerns: [],
+        forward: [],
+        decision: "continue",
+      },
+    });
+    for (const stop of [
+      { kind: "infra", cause: "crash", details: "worker died" },
+      { kind: "infra", cause: "killed", details: "killed externally" },
+      { kind: "infra", cause: "killed" },
+    ] as const) {
+      const records = [
+        decision,
+        rec(2, { iteration: 1, ok: false, stop, outcome: undefined }),
+      ];
+      expect(hasBlockingCrash(records, 1)).toBe(true);
+      expect(derive([task("a")], records).interrupted).toBe(false);
+    }
+
+    // Bare recovery crash still interrupts without blocking.
+    const recovery = [
+      decision,
+      rec(2, {
+        iteration: 1,
+        ok: false,
+        stop: { kind: "infra", cause: "crash" },
+        outcome: undefined,
+      }),
+    ];
+    expect(hasBlockingCrash(recovery, 1)).toBe(false);
+    expect(derive([task("a")], recovery).interrupted).toBe(true);
+
+    // An ingestion-phase kill also blocks resume.
+    const killedIngestion = [
+      script(1, {
+        slug: undefined,
+        step: "ingest-classify",
+        iteration: 1,
+        ok: true,
+      }),
+      rec(2, {
+        slug: undefined,
+        step: "architect",
+        iteration: 1,
+        ok: false,
+        stop: { kind: "infra", cause: "killed" },
+      }),
+    ];
+    expect(hasBlockingCrash(killedIngestion, 1)).toBe(true);
+    expect(derive([task("a")], killedIngestion).interrupted).toBe(false);
+  });
+}
+
 describe("derive", () => {
   registerDerivePart45();
 
@@ -323,4 +475,10 @@ describe("derive", () => {
   registerDerivePart52();
 
   registerDerivePart53();
+
+  registerDerivePart54();
+
+  registerDerivePart55();
+
+  registerDerivePart56();
 });
