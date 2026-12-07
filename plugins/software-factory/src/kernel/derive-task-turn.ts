@@ -25,7 +25,7 @@ import {
   applyReview,
 } from "./derive-task-verdict.js";
 import { DECIDE_STEP, isDecideStep } from "./pending-signal.js";
-import { isRecoveryCrash } from "./recovery-seal.js";
+import { isRecoveryCrash, isTimeoutOrCrashStop } from "./recovery-seal.js";
 import { stepFingerprint } from "./progress.js";
 import { isVerdictStep } from "./review.js";
 import type { FlowStep, StepRecord } from "./types.js";
@@ -59,11 +59,7 @@ export function applyAgentTurn(
   const status = outcome?.status;
   const hasOutcome = !!outcome && !!status;
   const isInfra = stop?.kind === "infra";
-  const isTimeoutOrCrash =
-    isInfra &&
-    (stop.cause === "timeout" ||
-      stop.cause === "crash" ||
-      stop.cause === "killed");
+  const isTimeoutOrCrash = isTimeoutOrCrashStop(stop);
 
   // Infra without a valid outcome: a reported timeout/crash/kill counts as a turn,
   // its second stop on one step raises the repeat signal; bare recovery seals

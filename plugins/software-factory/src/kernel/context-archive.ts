@@ -12,6 +12,7 @@
  */
 
 import { reportsUsage } from "../harness/usage.js";
+import { isCrashStop } from "./recovery-seal.js";
 import type {
   ArchivedTask,
   ArchiveReport,
@@ -150,7 +151,7 @@ export function archiveReportRel(iteration: number): string {
  * The latest ended goal-architect turn with reported usage before `iteration`,
  * the re-plan turn the boundary measures. Epic subarchitects read their own
  * packs, so only the goal `architect` step counts; an in-flight turn has no
- * settled usage. A crashed or zero-usage record is skipped, not measured.
+ * settled usage. A crashed/killed or zero-usage record is skipped, not measured.
  */
 export function previousArchitectTurn(
   records: readonly StepRecord[],
@@ -175,12 +176,12 @@ export function previousArchitectTurn(
 }
 
 /**
- * Whether the record's turn died to a harness crash instead of completing
- * its re-plan read. A crash stop marks an interrupted turn even when the
+ * Whether the record's turn died to a harness crash or external kill instead
+ * of completing its re-plan read. Both mark an interrupted turn even when the
  * harness salvaged usage counters.
  */
 function hasCrashStop(record: StepRecord): boolean {
-  return record.stop?.kind === "infra" && record.stop.cause === "crash";
+  return isCrashStop(record.stop);
 }
 
 /**
