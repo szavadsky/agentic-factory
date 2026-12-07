@@ -159,6 +159,112 @@ describe("landed goals drop their worktrees", () => {
     }
   }, 90_000);
 
+  it("a squash landing with the local branch retained reads as landed; clean worktrees go, dirty ones stay", async () => {
+    const { repo } = setupFlowRepo({ goal: "live" });
+    try {
+      addGoal(repo, "squashed");
+      addGoal(repo, "dirty");
+      addGoal(repo, "fresh");
+      const liveCheckout = goalCheckout(repo, "live");
+      const root = path.dirname(liveCheckout);
+      repo.createWorktree("factory/live", liveCheckout);
+      const squashedCheckout = goalCheckout(repo, "squashed");
+      const squashedTask = path.join(root, "squashed-tasks", "alpha");
+      const dirtyCheckout = goalCheckout(repo, "dirty");
+      const dirtyTask = path.join(root, "dirty-tasks", "alpha");
+      const dirtyTaskClean = path.join(root, "dirty-tasks", "beta");
+      const freshCheckout = goalCheckout(repo, "fresh");
+      repo.createWorktree("factory/squashed", squashedCheckout);
+      repo.createWorktree("factory-task/squashed/alpha", squashedTask);
+      repo.createWorktree("factory/dirty", dirtyCheckout);
+      repo.createWorktree("factory-task/dirty/alpha", dirtyTask);
+      repo.createWorktree("factory-task/dirty/beta", dirtyTaskClean);
+      commitIn(repo, squashedCheckout, "sq.txt", "sq\n", "squashed work");
+      commitIn(repo, dirtyCheckout, "dirty.txt", "dirty\n", "dirty work");
+      repo.git(["merge", "--squash", "factory/squashed"]);
+      repo.git(["commit", "-m", "squash squashed"]);
+      repo.git(["merge", "--squash", "factory/dirty"]);
+      repo.git(["commit", "-m", "squash dirty"]);
+      fs.writeFileSync(path.join(dirtyTask, "wip.txt"), "wip\n");
+      // Created at main's tip: equal tips stay not-landed.
+      repo.createWorktree("factory/fresh", freshCheckout);
+
+      expect(
+        await isGoalBranchLanded(repo.dir, "factory/squashed", "main"),
+      ).toBe(true);
+      expect(await isGoalBranchLanded(repo.dir, "factory/fresh", "main")).toBe(
+        false,
+      );
+
+      const { out } = await capturedStartup(repo, "live");
+      for (const wt of [squashedCheckout, squashedTask].map(canonicalPath)) {
+        expect(fs.existsSync(wt)).toBe(false);
+        expect(out).toContain(`removed worktree: ${wt}`);
+      }
+      // A dirty task checkout stays; its clean sibling slug and the clean goal checkout go.
+      expect(fs.existsSync(canonicalPath(dirtyTask))).toBe(true);
+      expect(fs.existsSync(canonicalPath(dirtyTaskClean))).toBe(false);
+      expect(fs.existsSync(canonicalPath(dirtyCheckout))).toBe(false);
+      // Equal tip stays not-landed.
+      expect(fs.existsSync(canonicalPath(freshCheckout))).toBe(true);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 90_000);
+
+  it("a dirty landed goal checkout is kept", async () => {
+    const { repo } = setupFlowRepo({ goal: "live" });
+    try {
+      addGoal(repo, "landed");
+      const landedCheckout = goalCheckout(repo, "landed");
+      repo.createWorktree("factory/landed", landedCheckout);
+      commitIn(repo, landedCheckout, "landed.txt", "landed\n", "landed work");
+      repo.git(["merge", "--no-ff", "factory/landed", "-m", "land landed"]);
+      fs.writeFileSync(path.join(landedCheckout, "wip.txt"), "wip\n");
+
+      const { out } = await capturedStartup(repo, "live");
+      expect(fs.existsSync(canonicalPath(landedCheckout))).toBe(true);
+      expect(out).not.toContain(
+        `removed worktree: ${canonicalPath(landedCheckout)}`,
+      );
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 90_000);
+
+  it("a deleted-branch goal with registered entries is removed; a queued goal without entries keeps its dirs", async () => {
+    const { repo } = setupFlowRepo({ goal: "live" });
+    try {
+      addGoal(repo, "gone");
+      addGoal(repo, "queued");
+      const liveCheckout = goalCheckout(repo, "live");
+      const root = path.dirname(liveCheckout);
+      repo.createWorktree("factory/live", liveCheckout);
+      const goneCheckout = goalCheckout(repo, "gone");
+      const goneTask = path.join(root, "gone-tasks", "alpha");
+      repo.createWorktree("factory/gone", goneCheckout);
+      repo.createWorktree("factory-task/gone/alpha", goneTask);
+      repo.git(["checkout", "--detach"], { cwd: goneCheckout });
+      repo.git(["branch", "-D", "factory/gone"]);
+      const queuedDir = path.join(root, "queued");
+      const queuedTasks = path.join(root, "queued-tasks", "alpha");
+      fs.mkdirSync(queuedDir, { recursive: true });
+      fs.mkdirSync(queuedTasks, { recursive: true });
+
+      const { out } = await capturedStartup(repo, "live");
+      for (const wt of [goneCheckout, goneTask].map(canonicalPath)) {
+        expect(fs.existsSync(wt)).toBe(false);
+        expect(out).toContain(`removed worktree: ${wt}`);
+      }
+      for (const dir of [queuedDir, queuedTasks, liveCheckout].map(
+        canonicalPath,
+      ))
+        expect(fs.existsSync(dir)).toBe(true);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 90_000);
+
   it("startup never deletes kernel roots under the worktree root", async () => {
     const { repo } = setupFlowRepo({ goal: "live" });
     try {
