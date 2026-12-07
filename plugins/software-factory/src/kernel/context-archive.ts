@@ -11,7 +11,7 @@
  * which the archive never touches.
  */
 
-import { logger } from "../core/logger.js";
+import { reportsUsage } from "../harness/usage.js";
 import type {
   ArchivedTask,
   ArchiveReport,
@@ -147,30 +147,10 @@ export function archiveReportRel(iteration: number): string {
 }
 
 /**
- * One boundary's archive report; null when it was never written or is not
- * valid JSON. The reader that keeps the report from being write-only.
- */
-export async function readArchiveReport(
-  store: ArtifactStore,
-  iteration: number,
-): Promise<ArchiveReport | null> {
-  const rel = archiveReportRel(iteration);
-  const text = await store.readFile(rel);
-  if (text === null) return null;
-  try {
-    return JSON.parse(text) as ArchiveReport;
-  } catch (err) {
-    logger.warn(
-      `[factory] ${rel} is not valid JSON: ${(err as Error).message}`,
-    );
-    return null;
-  }
-}
-
-/**
- * The latest ended goal-architect turn before `iteration`, the re-plan turn
- * the boundary measures. Epic subarchitects read their own packs, so only
- * the goal `architect` step counts; an in-flight turn has no settled usage.
+ * The latest ended goal-architect turn with reported usage before `iteration`,
+ * the re-plan turn the boundary measures. Epic subarchitects read their own
+ * packs, so only the goal `architect` step counts; an in-flight turn has no
+ * settled usage. A crashed or zero-usage record is skipped, not measured.
  */
 export function previousArchitectTurn(
   records: readonly StepRecord[],
@@ -180,6 +160,8 @@ export function previousArchitectTurn(
   for (const record of records) {
     if (record.step !== "architect" || record.endedAt === undefined) continue;
     if (record.iteration >= iteration) continue;
+    if (hasCrashStop(record)) continue;
+    if (!hasReportedUsage(record)) continue;
     if (
       best !== null &&
       (record.iteration < best.iteration ||
@@ -190,6 +172,28 @@ export function previousArchitectTurn(
     best = record;
   }
   return best;
+}
+
+/**
+ * Whether the record's turn died to a harness crash instead of completing
+ * its re-plan read. A crash stop marks an interrupted turn even when the
+ * harness salvaged usage counters.
+ */
+function hasCrashStop(record: StepRecord): boolean {
+  return record.stop?.kind === "infra" && record.stop.cause === "crash";
+}
+
+/**
+ * Whether the record ended with a measured re-plan turn: present usage the
+ * harness reported (non-zero counters), with a finite cached-input reading.
+ * `tokensReported: false` marks a zero the harness never measured.
+ */
+function hasReportedUsage(record: StepRecord): boolean {
+  const usage = record.usage;
+  if (usage === undefined || usage.tokensReported === false) return false;
+  if (typeof usage.cacheRead !== "number" || !Number.isFinite(usage.cacheRead))
+    return false;
+  return reportsUsage(usage);
 }
 
 /**
@@ -215,9 +219,9 @@ async function previousPackBytes(
 
 /**
  * The re-plan turn's cached input against the FI-107 baseline: the previous
- * ended goal-architect turn's `usage.cacheRead`. Over-envelope rejects; no
- * previous turn (first launch) or unreported counters record "no baseline
- * turn" rather than a verdict. The turn budget itself stays deferred: this
+ * ended goal-architect turn with reported usage's `usage.cacheRead`.
+ * Over-envelope rejects; no usable previous turn records "no baseline turn"
+ * rather than a verdict. The turn budget itself stays deferred: this
  * measurement only reports, and a reject routes one architect concern.
  */
 export function archiveTurnBudget(
@@ -236,19 +240,8 @@ export function archiveTurnBudget(
       detail: "no baseline turn",
     };
   }
-  // `tokensReported: false` marks a zero the harness never measured.
-  const cached =
-    turn.usage?.tokensReported === false ? undefined : turn.usage?.cacheRead;
-  if (typeof cached !== "number" || !Number.isFinite(cached)) {
-    return {
-      status: "no-baseline-turn",
-      cachedInputTokens: null,
-      baselineCachedInputTokens: baseline,
-      iteration: turn.iteration,
-      seq: turn.seq,
-      detail: `no baseline turn: iteration ${turn.iteration} architect turn has no reported cached input`,
-    };
-  }
+  // `previousArchitectTurn` guarantees a finite reported reading.
+  const cached = turn.usage?.cacheRead as number;
   if (cached > baseline) {
     return {
       status: "reject",

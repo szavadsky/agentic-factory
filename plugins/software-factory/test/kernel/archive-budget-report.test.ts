@@ -3,9 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   ARCHIVE_TURN_BASELINE_CACHED_INPUT,
+  type ArchiveReport,
+  archiveReportRel,
   archiveTerminalTasks,
   archiveTurnBudget,
-  readArchiveReport,
 } from "../../src/kernel/context-archive.js";
 import {
   prepareBoundary,
@@ -13,7 +14,11 @@ import {
   writePack,
 } from "../../src/kernel/boundary-stage.js";
 import { createFolderStore } from "../../src/kernel/store.js";
-import type { RecordEnd, RecordStart } from "../../src/kernel/types.js";
+import type {
+  ArtifactStore,
+  RecordEnd,
+  RecordStart,
+} from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { usage } from "../helpers/usage.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
@@ -30,6 +35,16 @@ function architectStart(over: Partial<RecordStart> = {}): RecordStart {
     model: { id: "fake-architect" },
     ...over,
   };
+}
+
+/** The persisted boundary report, read straight from the report file. */
+async function readPersistedReport(
+  store: ArtifactStore,
+  iteration: number,
+): Promise<ArchiveReport | null> {
+  const text = await store.readFile(archiveReportRel(iteration));
+  if (text === null) return null;
+  return JSON.parse(text) as ArchiveReport;
 }
 
 describe("archive budget report", () => {
@@ -98,30 +113,139 @@ describe("archive budget report", () => {
         status: "no-baseline-turn",
         detail: "no baseline turn",
       });
-      // Unreported counters are unmeasured, not in envelope: the turn is
-      // named but no verdict is recorded.
-      const unreported = await store.appendRecord(
-        architectStart({ iteration: 1, round: 2 }),
-        { usage: usage({ tokensReported: false }) },
-      );
+      // Unreported counters are skipped, not measured: as if the turn never ran.
+      await store.appendRecord(architectStart({ iteration: 1, round: 2 }), {
+        usage: usage({ tokensReported: false }),
+      });
       expect(archiveTurnBudget(await store.listRecords(), 2)).toMatchObject({
         status: "no-baseline-turn",
         cachedInputTokens: null,
-        iteration: 1,
-        seq: unreported.seq,
+        iteration: null,
+        seq: null,
+        detail: "no baseline turn",
       });
-      expect(archiveTurnBudget(await store.listRecords(), 2).detail).toContain(
-        "no baseline turn",
-      );
-      // A missing usage block is likewise unmeasured.
+      // A missing usage block is likewise skipped.
       const noUsage: RecordEnd = {};
       await store.appendRecord(
         architectStart({ iteration: 1, round: 3 }),
         noUsage,
       );
-      expect(archiveTurnBudget(await store.listRecords(), 2).status).toBe(
-        "no-baseline-turn",
+      expect(archiveTurnBudget(await store.listRecords(), 2)).toMatchObject({
+        status: "no-baseline-turn",
+        cachedInputTokens: null,
+        iteration: null,
+        seq: null,
+        detail: "no baseline turn",
+      });
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("skips a crashed zero-usage record and measures the earlier turn", async () => {
+    const root = makeTmp("factory-archive-budget-crash-");
+    try {
+      const store = createFolderStore(path.join(root, "goal"), undefined, {});
+      await store.ensureLayout();
+      const earlier = await store.appendRecord(architectStart(), {
+        usage: usage({ cacheRead: 1_000 }),
+        packBytes: 111,
+      });
+      // The latest architect record crashed with zero usage (i4 seq 562,
+      // exit 130): skipped.
+      await store.appendRecord(architectStart({ iteration: 2 }), {
+        stop: { kind: "infra", cause: "crash" },
+        usage: usage(),
+        packBytes: 222,
+      });
+      const records = await store.listRecords();
+      expect(archiveTurnBudget(records, 3)).toMatchObject({
+        status: "accept",
+        cachedInputTokens: 1_000,
+        iteration: 1,
+        seq: earlier.seq,
+      });
+      // The pack fallback reads the measured turn, not the crashed one.
+      const report = await archiveTerminalTasks(store, 3);
+      expect(report.turnBudget).toMatchObject({
+        status: "accept",
+        cachedInputTokens: 1_000,
+        iteration: 1,
+        seq: earlier.seq,
+      });
+      expect(report.packBytes).toBe(111);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+    // Only crashed records: no usable turn to measure.
+    const crashed = makeTmp("factory-archive-budget-crashed-");
+    try {
+      const crashedStore = createFolderStore(
+        path.join(crashed, "goal"),
+        undefined,
+        {},
       );
+      await crashedStore.ensureLayout();
+      await crashedStore.appendRecord(architectStart(), {
+        stop: { kind: "infra", cause: "crash" },
+        usage: usage({ cacheRead: 5_000 }),
+        packBytes: 222,
+      });
+      await crashedStore.appendRecord(architectStart({ iteration: 2 }), {
+        stop: { kind: "infra", cause: "crash" },
+        usage: usage({ tokensReported: false }),
+      });
+      await crashedStore.appendRecord(architectStart({ iteration: 3 }), {
+        stop: { kind: "infra", cause: "crash" },
+        usage: usage(),
+      });
+      expect(
+        archiveTurnBudget(await crashedStore.listRecords(), 4),
+      ).toMatchObject({
+        status: "no-baseline-turn",
+        cachedInputTokens: null,
+        iteration: null,
+        seq: null,
+        detail: "no baseline turn",
+      });
+      const report = await archiveTerminalTasks(crashedStore, 4);
+      expect(report.turnBudget.detail).toBe("no baseline turn");
+      expect(report.packBytes).toBeNull();
+    } finally {
+      fs.rmSync(crashed, { recursive: true, force: true });
+    }
+  });
+
+  it("skips a crashed record even when it reported usage", async () => {
+    const root = makeTmp("factory-archive-budget-crash-usage-");
+    try {
+      const store = createFolderStore(path.join(root, "goal"), undefined, {});
+      await store.ensureLayout();
+      const earlier = await store.appendRecord(architectStart(), {
+        usage: usage({ cacheRead: 1_000 }),
+        packBytes: 111,
+      });
+      // A crash stop marks an interrupted turn: salvaged counters measure nothing.
+      await store.appendRecord(architectStart({ iteration: 2 }), {
+        stop: { kind: "infra", cause: "crash" },
+        usage: usage({ cacheRead: 5_000 }),
+        packBytes: 222,
+      });
+      const records = await store.listRecords();
+      expect(archiveTurnBudget(records, 3)).toMatchObject({
+        status: "accept",
+        cachedInputTokens: 1_000,
+        iteration: 1,
+        seq: earlier.seq,
+      });
+      const report = await archiveTerminalTasks(store, 3);
+      expect(report.turnBudget).toMatchObject({
+        status: "accept",
+        cachedInputTokens: 1_000,
+        iteration: 1,
+        seq: earlier.seq,
+      });
+      expect(report.packBytes).toBe(111);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -179,12 +303,12 @@ describe("archive budget report", () => {
     }
   });
 
-  it("reads back a persisted report and null when none was written", async () => {
+  it("persists a report the operator reads back from its file", async () => {
     const root = makeTmp("factory-archive-budget-read-");
     try {
       const store = createFolderStore(path.join(root, "goal"), undefined, {});
       await store.ensureLayout();
-      expect(await readArchiveReport(store, 2)).toBeNull();
+      expect(await readPersistedReport(store, 2)).toBeNull();
       await store.appendRecord(architectStart(), {
         usage: usage({ cacheRead: BASELINE + 5 }),
       });
@@ -193,7 +317,7 @@ describe("archive budget report", () => {
         "archive/report-2.json",
         JSON.stringify(written, null, 2),
       );
-      expect(await readArchiveReport(store, 2)).toEqual(written);
+      expect(await readPersistedReport(store, 2)).toEqual(written);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -213,7 +337,7 @@ describe("archive budget at the boundary", () => {
         relaunch: false,
         iteration: 2,
       });
-      const report = await readArchiveReport(runtime.store, 2);
+      const report = await readPersistedReport(runtime.store, 2);
       expect(report?.turnBudget.status).toBe("reject");
       expect(report?.packBytes).toBe(512);
       await writeDigest(context);
@@ -239,7 +363,7 @@ describe("archive budget at the boundary", () => {
         iteration: 2,
       });
       expect(
-        (await readArchiveReport(runtime.store, 2))?.turnBudget.status,
+        (await readPersistedReport(runtime.store, 2))?.turnBudget.status,
       ).toBe("accept");
       await writeDigest(context);
       await writePack(context, { prepare: false });
@@ -258,7 +382,7 @@ describe("archive budget at the boundary", () => {
         relaunch: false,
         iteration: 1,
       });
-      const report = await readArchiveReport(runtime.store, 1);
+      const report = await readPersistedReport(runtime.store, 1);
       expect(report?.turnBudget.status).toBe("no-baseline-turn");
       expect(report?.turnBudget.detail).toBe("no baseline turn");
       await writeDigest(context);
