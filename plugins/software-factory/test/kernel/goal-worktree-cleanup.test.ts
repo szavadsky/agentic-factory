@@ -212,6 +212,59 @@ describe("landed goals drop their worktrees", () => {
     }
   }, 90_000);
 
+  it("a multi-commit squash landed before main advanced reads as landed; genuinely unlanded changes stay", async () => {
+    const { repo } = setupFlowRepo({ goal: "live" });
+    try {
+      addGoal(repo, "multi");
+      addGoal(repo, "partial");
+      const liveCheckout = goalCheckout(repo, "live");
+      const root = path.dirname(liveCheckout);
+      repo.createWorktree("factory/live", liveCheckout);
+      fs.writeFileSync(path.join(repo.dir, "mod.txt"), "v0\n");
+      fs.writeFileSync(path.join(repo.dir, "del.txt"), "gone soon\n");
+      repo.git(["add", "mod.txt", "del.txt"]);
+      repo.git(["commit", "-m", "seed files"]);
+      const multiCheckout = goalCheckout(repo, "multi");
+      const multiTask = path.join(root, "multi-tasks", "alpha");
+      const partialCheckout = goalCheckout(repo, "partial");
+      repo.createWorktree("factory/multi", multiCheckout);
+      repo.createWorktree("factory-task/multi/alpha", multiTask);
+      repo.createWorktree("factory/partial", partialCheckout);
+
+      commitIn(repo, multiCheckout, "mod.txt", "v1\n", "modify");
+      repo.git(["rm", "del.txt"], { cwd: multiCheckout });
+      repo.git(["commit", "-m", "delete"], { cwd: multiCheckout });
+      commitIn(repo, partialCheckout, "mod.txt", "v1\n", "modify");
+      commitIn(repo, partialCheckout, "extra.txt", "extra\n", "unlanded");
+
+      // Unrelated main commit after the fork, then a squash landing, then main moves on.
+      fs.writeFileSync(path.join(repo.dir, "unrelated.txt"), "u\n");
+      repo.git(["add", "unrelated.txt"]);
+      repo.git(["commit", "-m", "unrelated"]);
+      repo.git(["merge", "--squash", "factory/multi"]);
+      repo.git(["commit", "-m", "squash multi"]);
+      fs.writeFileSync(path.join(repo.dir, "mod.txt"), "v2\n");
+      repo.git(["add", "mod.txt"]);
+      repo.git(["commit", "-m", "main edits mod later"]);
+
+      expect(await isGoalBranchLanded(repo.dir, "factory/multi", "main")).toBe(
+        true,
+      );
+      expect(
+        await isGoalBranchLanded(repo.dir, "factory/partial", "main"),
+      ).toBe(false);
+
+      const { out } = await capturedStartup(repo, "live");
+      for (const wt of [multiCheckout, multiTask].map(canonicalPath)) {
+        expect(fs.existsSync(wt)).toBe(false);
+        expect(out).toContain(`removed worktree: ${wt}`);
+      }
+      expect(fs.existsSync(canonicalPath(partialCheckout))).toBe(true);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  }, 90_000);
+
   it("a dirty landed goal checkout is kept", async () => {
     const { repo } = setupFlowRepo({ goal: "live" });
     try {
