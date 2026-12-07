@@ -668,6 +668,7 @@
         "test/kernel/scenario7.test.ts",
         "test/kernel/slug-triage.test.ts",
         "test/kernel/spike-report-check.test.ts",
+        "test/kernel/spike-report-owner.test.ts",
         "test/kernel/task-catalogue-analysis.test.ts",
         "test/kernel/task-catalogue.test.ts",
         "test/kernel/waste-spike-proposals.test.ts"

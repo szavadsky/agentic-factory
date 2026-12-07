@@ -226,6 +226,7 @@ const rawStepRecordSchema = z
     commit: z.string().optional(),
     refMoves: z.array(refMoveSchema).optional(),
     report: z.string().optional(),
+    reportRepo: z.string().optional(),
     diff: z.string().optional(),
     checkoutWrites: z.array(z.string()).optional(),
     promptBytes: z.number().int().optional(),

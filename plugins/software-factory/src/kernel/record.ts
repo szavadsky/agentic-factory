@@ -243,7 +243,7 @@ export async function appendPark(
 
 export async function appendFinish(
   store: ArtifactStore,
-  repoDir: string,
+  repoDirs: readonly string[],
   meta: {
     iteration: number;
     slug: string;
@@ -254,26 +254,31 @@ export async function appendFinish(
   commit?: string,
 ): Promise<void> {
   // A spike's report has one copy: the one its commit carries. The record
-  // references `<commit>:<report path>`; nothing is copied into the goal.
-  const report =
+  // references `<commit>:<report path>` plus the checkout owning the commit;
+  // nothing is copied into the goal.
+  const finishReport =
     task.kind === "spike" && !task.nogit && commit
-      ? await spikeFinishReport(repoDir, task.slug, commit)
+      ? await spikeFinishReport(repoDirs, task.slug, commit)
       : undefined;
   await store.appendRecord(scriptMeta(meta.iteration, "finish", meta), {
     ok: true,
     commit,
-    ...(report ? { report } : {}),
+    ...(finishReport ?? {}),
   });
 }
 
-/** The finish record's report reference, once the commit is known to carry it. */
+/** The finish record's report reference plus its owning checkout, once a checkout is known to carry it. Scans in order; the first carrier wins. */
 async function spikeFinishReport(
-  repoDir: string,
+  repoDirs: readonly string[],
   slug: string,
   commit: string,
-): Promise<string | undefined> {
+): Promise<{ report: string; reportRepo: string } | undefined> {
   const ref = spikeReportRef(commit, slug);
-  return (await committedSpikeReport(repoDir, ref)) === null ? undefined : ref;
+  for (const repoDir of repoDirs) {
+    if ((await committedSpikeReport(repoDir, ref)) !== null)
+      return { report: ref, reportRepo: repoDir };
+  }
+  return undefined;
 }
 
 /** A task an explicit leave decision cancels; the slug stays spent. */

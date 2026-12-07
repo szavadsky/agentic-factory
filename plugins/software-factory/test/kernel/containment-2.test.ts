@@ -300,7 +300,7 @@ function registerAgentContainmentPart14(): void {
         .stdout.trim();
       await appendFinish(
         runtime.store,
-        runtime.paths.repoRoot,
+        [runtime.paths.goalCheckout],
         { iteration: 1, slug: "probe", round: 1 },
         probe,
         commit,
@@ -318,6 +318,7 @@ function registerAgentContainmentPart14(): void {
         (r) => r.slug === "probe" && r.step === "finish",
       )!;
       expect(finish.report).toBe(`${commit}:${spikeReportPath("probe")}`);
+      expect(finish.reportRepo).toBe(runtime.paths.goalCheckout);
       expect(
         fs.existsSync(
           path.join(runtime.store.goalDir, "finish/probe/report.md"),
