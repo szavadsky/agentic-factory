@@ -1518,3 +1518,7 @@ Run: pin 7f954c11f571, self-parallel.yaml. 1h04m. 1 merge: goal-worktree-squash-
 ## 2026-12-07 — bugreport3 i11: exit 0, GOAL DONE
 
 Run: pin 44eda514ec5d, self-parallel.yaml. 24m. Architect closed the last debt (zero-edit done vs fix-turn-no-progress) with no new tasks: 45 tasks, 43 merged + 2 finished (spikes), 0 pending, 0 parks. Totals: i1 27, i8 11, i9 5, i10 1 merges; i2-i7 killed by auth (x2) + exit-130 (x5, tool-volume killer found by spike i9); i6 operator-killed. All FI-102..FI-121 addressed, upstream #17-#21 closed. Next: denovo-delta fresh.
+
+## 2026-12-07 — denovo-delta fresh i1: exit 0, GOAL DONE (no dispatch)
+
+Run: pin c558c6635eb9, self-parallel.yaml. 20m. Fresh goal (wiped worktree/records/sessions/branch). Architect verified 51 of 53 re-seeded entries done at HEAD with file-level evidence; remaining 2 (test-cache-dep-tree, cache-key-hardening) superseded by debloat's measured removal of the suite-closure walker (541/547 overlap, accepted as cache direction, M4 done-whens retired). 3 intent slugs missing rows verified satisfied, rows added. 0 merges, 0 parks, 0 debt — stopped, not dispatched. Queue drained.
