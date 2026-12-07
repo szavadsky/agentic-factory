@@ -356,6 +356,16 @@ export function goalCheckout(repo: TmpRepo, goal: string): string {
   return resolveGoalPaths(loadConfigs(repo.dir), repo.dir, goal).goalCheckout;
 }
 
+export function addGoal(repo: TmpRepo, goal: string): void {
+  const goalDir = path.join(repo.dir, ".factory", "artifacts", goal);
+  fs.mkdirSync(goalDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(goalDir, "intent.md"),
+    `# Goal\n\n${goal}\n`,
+    "utf8",
+  );
+}
+
 export function cleanupFlowRepo(repo: TmpRepo): void {
   repo.cleanup();
 }

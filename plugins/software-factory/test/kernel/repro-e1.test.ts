@@ -28,7 +28,7 @@ import { makeTmp } from "../helpers/tmp.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
 import { task } from "./helpers.js";
-import { setupFlowRepo } from "./s2-helpers.js";
+import { addGoal, setupFlowRepo } from "./s2-helpers.js";
 
 /** Same construction as s2-helpers.makeRuntime, without the checkout recovery. */
 async function runtimeFor(repo: TmpRepo, goal: string): Promise<KernelRuntime> {
@@ -65,12 +65,6 @@ function worktreeList(repo: TmpRepo): string {
 
 function fake(): Record<string, Harness> {
   return { fake: withKernelRoleFallbacks(new FakeHarness({ id: "fake" })) };
-}
-
-function addIntent(repo: TmpRepo, goal: string): void {
-  const dir = path.join(repo.dir, ".factory/artifacts", goal);
-  fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, "intent.md"), `# Goal\n\n${goal}.\n`, "utf8");
 }
 
 function useSharedWorktreeRoot(repo: TmpRepo, shared: string): void {
@@ -164,7 +158,7 @@ async function goalBSLaunchLeavesGoalSCheckoutPart2(
 function registerE1ASecondGoalSRecoveryStaysInsideItsOwnGoalPart1(): void {
   it("goal B's launch leaves goal A's checkout and task worktree in the same repo alone", async () => {
     const { repo } = setupFlowRepo({ goal: "alpha" });
-    addIntent(repo, "beta");
+    addGoal(repo, "beta");
     try {
       const scope1 = await goalBSLaunchLeavesGoalSCheckoutPart1(repo);
       await goalBSLaunchLeavesGoalSCheckoutPart2(repo, scope1);
@@ -197,7 +191,7 @@ function acquireSharedRootLocks(
 async function runUnscriptedRecovery(
   two: ReturnType<typeof setupFlowRepo>,
 ): Promise<Error> {
-  addIntent(two.repo, "demo");
+  addGoal(two.repo, "demo");
   try {
     await runGoal({
       repo: two.repo.dir,
