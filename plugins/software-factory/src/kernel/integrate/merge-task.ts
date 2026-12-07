@@ -116,7 +116,7 @@ export async function mergeTask(
     if (task.nogit && !(await taskBranchAhead(runtime, task))) {
       await appendFinish(
         runtime.store,
-        runtime.paths.repoRoot,
+        runtime.repoPaths.map((p) => p.goalCheckout),
         taskMeta(task, state, iteration),
         task,
       );

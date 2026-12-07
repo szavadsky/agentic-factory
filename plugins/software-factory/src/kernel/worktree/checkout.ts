@@ -27,6 +27,7 @@ import {
 } from "./names.js";
 import { ensureSiblingGoalCheckouts } from "./sibling-checkout.js";
 import { sweepWorktrees } from "./sweep.js";
+import { pruneLandedAndLeftoverGoalWorktrees } from "./goal-leftover-prune.js";
 import type { MergeAttempt } from "./types.js";
 
 type RepoSetRuntime = Pick<KernelRuntime, "paths"> &
@@ -337,6 +338,8 @@ export async function prepareIntegrationCheckout(
   fs.mkdirSync(goalWorktreeRoot(runtime), { recursive: true });
   await removeMergeScratches(runtime);
   await sweepWorktrees(runtime);
+  // Startup drops other landed goals' worktrees and unregistered leftovers.
+  await pruneLandedAndLeftoverGoalWorktrees(runtime);
   await ensureIntegrationCheckout(runtime, goalCheckout, integrationBranch);
   await ensureSiblingGoalCheckouts(
     runtime.repoPaths ?? [],

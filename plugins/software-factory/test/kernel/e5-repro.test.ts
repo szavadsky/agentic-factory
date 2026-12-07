@@ -88,10 +88,14 @@ describe("E5 inverted — inherited red is matched per failing signature", () =>
           ctx.writeOutcome(done("fix attempt"));
           return fakeTurnResult(req);
         });
-        // A fix that changes nothing leaves the same red: the checks that follow
-        // decide, and the inherited-red rule parks it as a deterministic red.
+        // Two consecutive zero-edits fail without a second checks run: the
+        // same red is a deterministic red the fixes did not address.
         harness.script((req, ctx) => {
           ctx.writeOutcome(done("no change to make"));
+          return fakeTurnResult(req);
+        });
+        harness.script((req, ctx) => {
+          ctx.writeOutcome(done("still no change to make"));
           return fakeTurnResult(req);
         });
         scriptDecider(harness, { summary: "package red", verdict: "reject" });
@@ -133,7 +137,7 @@ describe("E5 inverted — inherited red is matched per failing signature", () =>
         expect(state.tasks.task!.status).toBe("parked");
         expect(causeText(state.tasks.task!.cause)).toContain("package red");
         // Reason Y is absent from base, so the first branch check is the task's own.
-        expect(checks).toHaveLength(3);
+        expect(checks).toHaveLength(2);
         expect(checks.every((r) => r.ok === false)).toBe(true);
         expect(checks[0]!.checks![0]!.name).toBe("package");
         expect(checks[0]!.checks![0]!.output).toContain("reason Y");

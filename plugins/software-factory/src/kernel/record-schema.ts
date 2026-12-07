@@ -81,8 +81,21 @@ const stopSchema = z.discriminatedUnion("kind", [
       "unavailable",
       "glitch",
       "protocol",
+      "killed",
     ]),
     details: z.string().optional(),
+    evidence: z
+      .object({
+        stderrTail: z.string(),
+        transcriptTail: z.array(z.string()),
+        provenance: z.object({
+          origin: z.literal("external"),
+          timeoutTier: z.literal("none"),
+          abortSignal: z.literal("not-fired"),
+          missing: z.array(z.string()),
+        }),
+      })
+      .optional(),
   }),
 ]);
 type _ExactStop = AssertTrue<
@@ -172,6 +185,7 @@ const cicdPipelineSchema = z.object({
   outcome: devPipelineOutcomeSchema,
   summary: z.string().min(1),
   worktree: z.string().min(1),
+  couldNotStart: z.literal(true).optional(),
 });
 
 const recordOwnerSchema = z.object({
@@ -225,6 +239,7 @@ const rawStepRecordSchema = z
     commit: z.string().optional(),
     refMoves: z.array(refMoveSchema).optional(),
     report: z.string().optional(),
+    reportRepo: z.string().optional(),
     diff: z.string().optional(),
     checkoutWrites: z.array(z.string()).optional(),
     promptBytes: z.number().int().optional(),

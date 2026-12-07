@@ -1,13 +1,16 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
+import path from "node:path";
 import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runPm } from "../../src/kernel/pm.js";
 import {
   carryDesign,
   DESIGN_HEADING,
+  designFileFindings,
   replaceTaskBody,
   resolveDesign,
+  tasksGoalDir,
 } from "../../src/kernel/task-design.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
 import { simpleTask } from "./e2e-helpers.js";
@@ -158,6 +161,32 @@ describe("design selectors", () => {
     expect(parsed.design).toEqual(["Design"]);
     expect(parseTaskFile(renderTaskFile(parsed), "alpha").design).toEqual([
       "Design",
+    ]);
+  });
+
+  it("maps live and archive tasks directories to their goal directory", async () => {
+    expect(tasksGoalDir("/goal/tasks")).toEqual({
+      goalDir: "/goal",
+      archived: false,
+    });
+    expect(tasksGoalDir("/goal/archive/tasks")).toEqual({
+      goalDir: "/goal",
+      archived: true,
+    });
+    const archivedTask = parseTaskFile(designTask("Missing"), "alpha");
+    expect(
+      await designFileFindings(
+        [archivedTask],
+        "/nonexistent/goal/archive/tasks",
+      ),
+    ).toEqual([]);
+    expect(
+      await designFileFindings(
+        [archivedTask],
+        path.join("/nonexistent/goal", "tasks"),
+      ),
+    ).toEqual([
+      'task "alpha" design selector "Missing" cannot resolve: plan.md is missing',
     ]);
   });
 });

@@ -272,7 +272,12 @@ export function next(
   const ready = Object.keys(state.tasks).filter((slug) => {
     if (running.has(slug)) return false;
     const task = state.tasks[slug]!;
-    if (state.cicdConcern && task.kind !== "spike") return false;
+    if (
+      state.cicdConcern &&
+      state.cicdConcern.blocking !== false &&
+      task.kind !== "spike"
+    )
+      return false;
     return !isTerminalStatus(task) && task.status === "ready";
   });
   ready.sort((a, b) =>

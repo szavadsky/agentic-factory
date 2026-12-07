@@ -2,7 +2,7 @@
 
 import type { SetupResult } from "../../core/checks/setup.js";
 import type { StatusEntry } from "../../core/git/status.js";
-import type { GitBackEnd, TaskTreeContext } from "../types.js";
+import type { GitBackEnd, KernelRuntime, TaskTreeContext } from "../types.js";
 
 export type MergeAttempt = { ok: true } | { ok: false; paths: string[] };
 
@@ -137,3 +137,9 @@ export interface TaskTreeSeam {
   backend: GitBackEnd;
   ctx: TaskTreeContext;
 }
+
+/** Runtime surface the goal-cleanup modules share. */
+export type CleanupRuntime = Pick<
+  KernelRuntime,
+  "paths" | "configs" | "repo" | "repos" | "repoPaths"
+>;

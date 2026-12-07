@@ -63,6 +63,7 @@ export interface SilenceProbeHost {
   resetNoProgress(waitMs?: number): void;
   abort(reason: TimeoutTier): void;
   extendAbort(waitMs: number): void;
+  reportDeadline(note: string | undefined): void;
 }
 
 /** The launched RPC state, or the failure that ends the turn. */

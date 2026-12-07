@@ -8,6 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { isENOENT } from "../core/fs.js";
+import { ARCHIVE_TASKS_REL } from "./context-archive.js";
 import { terminalFactFromRecords } from "./derive-task-facts.js";
 import { type PlanFile, resolvePlan } from "./plan-file.js";
 import { STATUS_REL_PATH } from "./status.js";
@@ -246,21 +247,47 @@ async function terminalDesignSlugs(
   return settled;
 }
 
+const ARCHIVE_PARENT = path.posix.dirname(ARCHIVE_TASKS_REL);
+const ARCHIVE_LEAF = path.posix.basename(ARCHIVE_TASKS_REL);
+
+/**
+ * Resolves a tasks directory to its goal directory and whether it holds
+ * archived originals (`<goal>/archive/tasks`). Archive originals are terminal
+ * by construction, so design-selector checks against live plans do not apply.
+ */
+export function tasksGoalDir(tasksDir: string): {
+  goalDir: string;
+  archived: boolean;
+} {
+  const normalized = path.normalize(tasksDir);
+  const parent = path.dirname(normalized);
+  if (
+    path.basename(normalized) === ARCHIVE_LEAF &&
+    path.basename(parent) === ARCHIVE_PARENT
+  ) {
+    return { goalDir: path.dirname(parent), archived: true };
+  }
+  return { goalDir: parent, archived: false };
+}
+
 /**
  * `factory validate`'s design check: every open task's selectors against the
  * plan beside its tasks directory. Merged, finished and cancelled tasks are
  * skipped, as the PM's own pass skips them: the PM may not edit them, so a
- * heading renamed after they settled is not their finding. Terminal state
- * comes from the status snapshot beside the tasks directory, plus
- * co-located records where a checkout keeps them; without either every
- * selector resolves. Findings carry the task slug; the caller prefixes the
- * directory.
+ * heading renamed after they settled is not their finding. Archived task
+ * originals (`<goal>/archive/tasks`) are terminal by construction and yield no
+ * design-selector findings, while schema validation still runs on them.
+ * Terminal state for live tasks comes from the status snapshot beside the
+ * tasks directory, plus co-located records where a checkout keeps them; without
+ * either every selector resolves. Findings carry the task slug; the caller
+ * prefixes the directory.
  */
 export async function designFileFindings(
   tasks: readonly TaskFile[],
   tasksDir: string,
 ): Promise<string[]> {
-  const goalDir = path.dirname(tasksDir);
+  const { goalDir, archived } = tasksGoalDir(tasksDir);
+  if (archived) return [];
   const terminal = await terminalDesignSlugs(goalDir, tasks);
   const plans = new Map<string, string | null>();
   const findings: string[] = [];

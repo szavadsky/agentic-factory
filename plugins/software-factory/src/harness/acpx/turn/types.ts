@@ -51,6 +51,8 @@ export interface PromptProcessResult {
   aborted: boolean;
   /** Local receipt time of the last non-empty stdout line; absent when none arrived. */
   lastEventAt?: string;
+  /** Last stdout lines, scrubbed, for the evidence of an abnormal exit. */
+  transcriptTail?: string[];
   /** Persisted stdout stream, once the process ran. */
   transcript?: string;
   /** First failure opening or writing the transcript; the caller raises it. */

@@ -4,6 +4,7 @@
  * productive turn earns. `handleStepResult` is the composition.
  */
 import { makeCause } from "./cause.js";
+import { reduceTask } from "./derive-task.js";
 import { parkCause } from "./flow-commit.js";
 import {
   checksDue,
@@ -280,6 +281,35 @@ async function adjudicateStepOutcome(
   }
 }
 
+/**
+ * Whether the reducer's empty-fix debounce owns this turn's outcome: the
+ * first consecutive zero-edit stays on its fix turn and the second fails
+ * with the empty-diff signal, so neither dispatches gates here. The
+ * reminder branch requires the streak, so an edited DAG fix landing on
+ * the next ready step still gates.
+ */
+function skipGatesForEmptyFix(
+  task: TaskFile,
+  flow: FlowDefinition,
+  prior: readonly StepRecord[],
+  record: StepRecord,
+): boolean {
+  const recs = [...prior.filter((r) => r.slug === task.slug), record];
+  const reduction = reduceTask(task, recs, flow);
+  if (
+    reduction.phase === "decide" &&
+    reduction.pendingSignal?.kind === "empty-diff"
+  )
+    return true;
+  return (
+    reduction.emptyFixStreak === 1 &&
+    reduction.gateFix === true &&
+    reduction.phase !== "checks" &&
+    !reduction.pendingSignal &&
+    !reduction.park
+  );
+}
+
 /** Gates run after a productive turn; QA may already have judged the same tree. */
 async function settleGates(
   runtime: KernelRuntime,
@@ -294,6 +324,7 @@ async function settleGates(
   outcome: StepRecord["outcome"],
 ): Promise<TaskActionResult> {
   if (!checksDue(flow, step.id)) return {};
+  if (skipGatesForEmptyFix(task, flow, prior, record)) return {};
   // Every check starts from a tree that includes the goal head, including the
   // gates a turn earns: a conflict hands the flow the one extra dev turn.
   if (await branchSyncDue(runtime, task)) {

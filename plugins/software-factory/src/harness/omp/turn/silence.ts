@@ -207,6 +207,7 @@ export class OmpTurnSilence {
       // Contractual: the policy never aborts today, but its word is final.
       this.replyNote = outcome.abort;
       this.replyTimeoutMs = this.host.timeouts().noProgressMs;
+      this.host.reportDeadline(this.replyNote);
       this.host.abort("no-progress");
       return;
     }
@@ -221,6 +222,7 @@ export class OmpTurnSilence {
         frames: 0,
       };
       this.replyNote = "probe delivered, awaiting reply";
+      this.host.reportDeadline(this.replyNote);
       this.host.resetNoProgress(outcome.wait);
       return;
     }
@@ -229,6 +231,7 @@ export class OmpTurnSilence {
     } else if (!this.steerCapable) {
       this.replyNote ??= "unprobeable: steer unsupported";
     }
+    this.host.reportDeadline(this.replyNote);
     this.host.resetNoProgress(outcome.wait);
   }
 
@@ -251,11 +254,13 @@ export class OmpTurnSilence {
     // Wire traffic is progress: only total silence aborts for no reply.
     if ((pending.text + pending.live).trim() || pending.frames > 0) {
       this.replyNote = "probe reply unparsed";
+      this.host.reportDeadline(this.replyNote);
       this.host.resetNoProgress();
       return;
     }
     this.replyNote = `probe delivered, no reply within ${pending.boundMs}ms`;
     this.replyTimeoutMs = pending.boundMs;
+    this.host.reportDeadline(this.replyNote);
     this.host.abort("no-progress");
   }
 }

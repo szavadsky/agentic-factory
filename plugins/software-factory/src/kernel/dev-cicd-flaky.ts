@@ -20,7 +20,7 @@ import {
   runDeclaredTestsGate,
   targetFileIdentity,
 } from "./dev-cicd-ledger.js";
-import type { ConcernRecovery } from "./dev-cicd-types.js";
+import type { ConcernRecovery, DevPipelineError } from "./dev-cicd-types.js";
 import {
   type GateFailureIdentity,
   resolveDevCicdGateName,
@@ -187,7 +187,7 @@ export async function recoverCicdConcern(
   worktree: string,
   timeoutSec: number,
   opts: { iteration?: number } = {},
-): Promise<ConcernRecovery | { error: string }> {
+): Promise<ConcernRecovery | DevPipelineError> {
   const gate = fastTestsGate(runtime);
   if (!gate && declaredTestsGate(runtime)) return noFastTestsGate(concern.kind);
   const gateName = devCicdGateName(runtime, concern);

@@ -18,6 +18,7 @@ import { stopDetails } from "../details.js";
 import {
   closeHarnessChild,
   HARNESS_KILL_GRACE_MS,
+  HARNESS_STDIN_SETTLE_MS,
   HARNESS_TERM_GRACE_MS,
   HARNESS_YIELD_GRACE_MS,
 } from "../exit.js";
@@ -254,15 +255,30 @@ export class OmpRpc {
     );
   }
 
-  /** Abort path: TERM/KILL via the shared exit path without closing stdin, so post-abort session queries still run. */
+  /**
+   * Abort path: post-abort session queries run during the yield grace minus the stdin settle, then the
+   * machine order closes stdin before SIGTERM/SIGKILL. The stdin settle is
+   * carved out of the yield grace so the total stays within yield + term + kill.
+   */
   async terminate(graceMs = HARNESS_YIELD_GRACE_MS): Promise<void> {
+    const queryWindow = new Promise<void>((resolve) => {
+      const timer = setTimeout(
+        resolve,
+        Math.max(0, graceMs - HARNESS_STDIN_SETTLE_MS),
+      );
+      void this.exited.then(() => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
+    await queryWindow;
     await closeHarnessChild(
       {
-        closeStdin: () => {},
+        closeStdin: () => this.child.stdin.end(),
         kill: (signal) => this.kill(signal),
         exited: this.exited,
       },
-      graceMs,
+      HARNESS_STDIN_SETTLE_MS,
       HARNESS_TERM_GRACE_MS,
       HARNESS_KILL_GRACE_MS,
     );

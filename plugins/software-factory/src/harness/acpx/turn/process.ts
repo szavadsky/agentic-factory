@@ -22,6 +22,7 @@ import {
   HARNESS_TERM_GRACE_MS,
   HARNESS_YIELD_GRACE_MS,
 } from "../../exit.js";
+import { scrubSecrets } from "../../details.js";
 import { onNoProgress } from "../../silence-probe.js";
 import type { HarnessProbe } from "../../silence-probe-types.js";
 import type {
@@ -36,6 +37,10 @@ import {
 } from "../transcript.js";
 import { MAX_STDERR_BYTES } from "./setup.js";
 import type { AcpxRuntime, PromptProcessResult } from "./types.js";
+
+/** Stdout lines kept as evidence, and each line's cut. */
+const TRANSCRIPT_TAIL_LINES = 5;
+const MAX_TAIL_LINE_CHARS = 400;
 
 /** Opens the transcript file, or reports why it could not be opened. */
 function openTranscript(path: string | undefined): {
@@ -63,6 +68,8 @@ class PromptProcessRun {
   private timeoutTier: TimeoutTier | undefined;
   /** The probe engagement the timeout details name, once no-progress fired on the unprobeable session. */
   private probeNote: string | undefined;
+  private turnStartMs = 0;
+  private abortDeadlineMs = 0;
   private yielded = false;
   private timedOut = false;
   private aborted = false;
@@ -77,6 +84,7 @@ class PromptProcessRun {
   private lastEventAt: string | undefined;
   private readonly decoder = new TextDecoder();
   private buffer = "";
+  private tail: string[] = [];
   private exitResolve: (() => void) | undefined;
   private readonly exited: Promise<void>;
 
@@ -92,6 +100,7 @@ class PromptProcessRun {
     private readonly resolve: (result: PromptProcessResult) => void,
     private readonly sessionName?: string,
     private readonly sandbox?: SandboxCommand,
+    private readonly onDeadline?: TurnRequest["onDeadline"],
   ) {
     this.opened = openTranscript(transcriptPath);
     this.transcript = this.opened.transcript;
@@ -115,6 +124,8 @@ class PromptProcessRun {
     this.signal?.addEventListener("abort", this.externalAbort, { once: true });
     if (!this.spawnChild()) return;
     if (this.timeouts.abortMs > 0) {
+      this.turnStartMs = Date.now();
+      this.abortDeadlineMs = this.turnStartMs + this.timeouts.abortMs;
       this.abortTimer = setTimeout(
         () => this.timeout("abort"),
         this.timeouts.abortMs,
@@ -187,6 +198,13 @@ class PromptProcessRun {
     });
   }
 
+  /** Keeps the last lines the child wrote, scrubbed and cut, for abnormal-exit evidence. */
+  private keepTail(line: string): void {
+    if (!line.trim()) return;
+    this.tail.push(scrubSecrets(line).slice(0, MAX_TAIL_LINE_CHARS));
+    if (this.tail.length > TRANSCRIPT_TAIL_LINES) this.tail.shift();
+  }
+
   private consumeLines(): void {
     while (true) {
       const index = this.buffer.indexOf("\n");
@@ -195,6 +213,7 @@ class PromptProcessRun {
       this.parser.feedLine(line);
       this.transcript?.line(line);
       this.lastEventAt = new Date().toISOString();
+      this.keepTail(line);
       this.buffer = this.buffer.slice(index + 1);
     }
     // A prompt result settled with no exit is a yield: the child must go
@@ -265,6 +284,7 @@ class PromptProcessRun {
         this.parser.feedLine(this.buffer);
         this.transcript?.line(this.buffer);
         this.lastEventAt = new Date().toISOString();
+        this.keepTail(this.buffer);
       }
       this.clearTimers();
       this.clearSignal();
@@ -277,6 +297,7 @@ class PromptProcessRun {
         probeNote: this.probeNote,
         aborted: this.aborted,
         lastEventAt: this.lastEventAt,
+        transcriptTail: this.tail,
         transcript: this.transcript?.path,
         transcriptError: this.transcript?.close(),
       };
@@ -398,13 +419,25 @@ class PromptProcessRun {
     if ("abort" in outcome) {
       // Contractual: the policy never aborts today, but its word is final.
       this.probeNote = outcome.abort;
+      this.reportDeadline();
       this.timeout("no-progress");
       return;
     }
     this.probeNote ??=
       "unprobeable: no-progress silence, acpx never answers mid-turn";
+    this.reportDeadline();
     this.resetNoProgress(outcome.wait);
   };
+
+  /** Reports the abort deadline and probe note so the kernel wall yields to the adapter. */
+  private reportDeadline(): void {
+    if (this.abortDeadlineMs <= 0) return;
+    if (this.timedOut || this.aborted || this.closed || this.yielded) return;
+    this.onDeadline?.({
+      deadlineMs: this.abortDeadlineMs,
+      note: this.probeNote,
+    });
+  }
 }
 
 /** One prompt process: stream stdout into the parser, enforce the three tier bounds. */
@@ -419,6 +452,7 @@ export function runPromptProcess(
   signal?: AbortSignal,
   sessionName?: string,
   sandbox?: SandboxCommand,
+  onDeadline?: TurnRequest["onDeadline"],
 ): Promise<PromptProcessResult> {
   if (signal?.aborted) {
     return Promise.resolve({
@@ -442,6 +476,7 @@ export function runPromptProcess(
       resolve,
       sessionName,
       sandbox,
+      onDeadline,
     ).start();
   });
 }

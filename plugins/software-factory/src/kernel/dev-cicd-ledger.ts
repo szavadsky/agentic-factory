@@ -4,6 +4,7 @@ import { namedTestFiles, worktreeTestFiles } from "./dev-cicd-flaky.js";
 import type {
   ConcernRecovery,
   DevPipelineBodyResult,
+  DevPipelineError,
 } from "./dev-cicd-types.js";
 import { ledgerEntryKey } from "./gate-identity-ledger-identities.js";
 import {
@@ -244,9 +245,10 @@ export function declaredTestsGate(
   );
 }
 
-export function noFastTestsGate(kind: CicdConcernKind): { error: string } {
+export function noFastTestsGate(kind: CicdConcernKind): DevPipelineError {
   return {
     error: `repo declares no fast tests gate to re-run the ${kind} CI/CD concern; its tests gate is slow-tier`,
+    couldNotStart: true,
   };
 }
 
@@ -266,13 +268,14 @@ export async function runDeclaredTestsGate(
   boundMs: number,
   gateName: string,
   opts: { iteration?: number } = {},
-): Promise<ConcernRecovery | { error: string }> {
+): Promise<ConcernRecovery | DevPipelineError> {
   const gate = fastTestsGate(runtime);
   if (!gate) {
     return declaredTestsGate(runtime)
       ? noFastTestsGate(concern.kind)
       : {
           error: `repo declares no tests gate to re-run the ${concern.kind} CI/CD concern; add a gate with id "tests" or a JUnit report`,
+          couldNotStart: true,
         };
   }
   const named = namedTestFiles(concern, worktree);
@@ -293,7 +296,10 @@ export async function runDeclaredTestsGate(
   const elapsedMs = performance.now() - startedAt;
   const infra = checks.find((check) => !check.ok && isInfraCheck(check));
   if (infra)
-    return { error: `tests gate "${gate.id}" could not run: ${infra.summary}` };
+    return {
+      error: `tests gate "${gate.id}" could not run: ${infra.summary}`,
+      couldNotStart: true,
+    };
   const red = checks.filter((check) => !check.ok);
   if (red.length === 0) {
     const wallMs = checkWallMs(checks[0]) ?? elapsedMs;

@@ -7,6 +7,7 @@ import { makeCause } from "./cause.js";
 import {
   DEV_PIPELINE_STEP,
   type DevPipelineBodyResult,
+  type DevPipelineError,
   type DevPipelineRunResult,
 } from "./dev-cicd-types.js";
 import { devCicdGateName, recoverCicdConcern } from "./dev-cicd-flaky.js";
@@ -101,12 +102,14 @@ function stepCicdConcern(
   ) {
     if (rec.cicdPipeline.outcome !== "architect design needed")
       return undefined;
+    const advisory = rec.cicdPipeline.couldNotStart === true;
     return {
       ...open,
       pipelineSeq: rec.seq,
       pipelineOutcome: rec.cicdPipeline.outcome,
       pipelineSummary: rec.cicdPipeline.summary,
       needsArchitect: true,
+      ...(advisory ? { blocking: false } : {}),
     };
   }
   return architectResolvesConcern(open, rec) ? undefined : open;
@@ -262,7 +265,7 @@ async function runPipelineCommands(
   worktree: string,
   env: Record<string, string>,
   timeoutSec: number,
-): Promise<{ outputs: string[] } | { error: string }> {
+): Promise<{ outputs: string[] } | DevPipelineError> {
   const outputs: string[] = [];
   for (const cmd of commands) {
     const res = await runProcess({
@@ -278,6 +281,12 @@ async function runPipelineCommands(
     if (res.code !== 0) {
       const detail =
         res.stderr.trim() || res.stdout.trim() || `exit ${res.code}`;
+      if (res.code === 126 || res.code === 127) {
+        return {
+          error: `devPipeline command could not start (${cmd}): ${detail}`,
+          couldNotStart: true,
+        };
+      }
       return { error: `devPipeline failed (${cmd}): ${detail}` };
     }
   }
@@ -292,7 +301,7 @@ async function runCustomDevPipeline(
   commands: readonly string[],
   outcomePath: string,
   timeoutSec: number,
-): Promise<DevPipelineBodyResult | { error: string }> {
+): Promise<DevPipelineBodyResult | DevPipelineError> {
   const gateName = devCicdGateName(runtime, concern);
   const candidateIdentities = customPipelineCandidates(
     gateName,
@@ -348,7 +357,9 @@ async function runCustomDevPipeline(
  * When `repo.devPipeline` is empty, the kernel re-runs the concern in the
  * raising worktree, confirms named tests by kind, and skips+repairs confirmed
  * files. A `devPipeline` outcome of `temporary workaround` naming existing
- * test files enters the same skip+repair path.
+ * test files enters the same skip+repair path. A pipeline that cannot start
+ * records an advisory architect-design-needed verdict (blocking: false)
+ * instead of failing, so the launch never deadlocks on it.
  */
 export async function runDevPipeline(
   runtime: KernelRuntime,
@@ -370,6 +381,31 @@ export async function runDevPipeline(
     });
     return { record, ok: false, error: message };
   };
+  const finishAdvisory = async (
+    detail: string,
+  ): Promise<DevPipelineRunResult> => {
+    // Nothing ran, so no identities were confirmed: the ledger stays
+    // untouched and the architect consult carries the unrunnable detail.
+    const record = await turn.finish({
+      ok: true,
+      wallMs: Math.max(0, Date.now() - startedAt),
+      cicdPipeline: {
+        concernSeq: concern.concernSeq,
+        kind: concern.kind,
+        outcome: "architect design needed",
+        summary: `dev-pipeline could not run: ${detail}`,
+        worktree,
+        couldNotStart: true,
+      },
+    });
+    return { record, ok: true, outcome: "architect design needed" };
+  };
+  const finishFailed = (
+    result: DevPipelineError,
+  ): Promise<DevPipelineRunResult> =>
+    result.couldNotStart === true
+      ? finishAdvisory(result.error)
+      : finishError(result.error);
 
   let worktree: string;
   try {
@@ -398,7 +434,7 @@ export async function runDevPipeline(
         timeoutSec,
         { iteration },
       );
-      if ("error" in recovered) return finishError(recovered.error);
+      if ("error" in recovered) return finishFailed(recovered);
       body = {
         outcome: recovered.outcome,
         summary: recovered.summary,
@@ -417,7 +453,7 @@ export async function runDevPipeline(
         turn.outcomePath,
         timeoutSec,
       );
-      if ("error" in custom) return finishError(custom.error);
+      if ("error" in custom) return finishFailed(custom);
       body = custom;
     }
 
