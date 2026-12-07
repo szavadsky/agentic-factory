@@ -1514,3 +1514,7 @@ Spike verdict: the exit-130 killer is TOOL-CALL VOLUME per turn, deterministic: 
 ## 2026-12-07 — bugreport3 i10: exit 3 (iteration-limit), 1 merge
 
 Run: pin 7f954c11f571, self-parallel.yaml. 1h04m. 1 merge: goal-worktree-squash-tree (multi-commit squash detection via touched-file blob comparison — covers the normal landing shape). Architect closed claude-kill pinning debts as accepted (spike served its purpose; opus-bound/strace probes beyond goal intent). Register: 45 tasks, 43 merged + 2 finished, 0 pending, 0 parks, 1 open debt (zero-edit done close-out vs fix-turn-no-progress). Goal nearly done — verifying completion after landing.
+
+## 2026-12-07 — bugreport3 i11: exit 0, GOAL DONE
+
+Run: pin 44eda514ec5d, self-parallel.yaml. 24m. Architect closed the last debt (zero-edit done vs fix-turn-no-progress) with no new tasks: 45 tasks, 43 merged + 2 finished (spikes), 0 pending, 0 parks. Totals: i1 27, i8 11, i9 5, i10 1 merges; i2-i7 killed by auth (x2) + exit-130 (x5, tool-volume killer found by spike i9); i6 operator-killed. All FI-102..FI-121 addressed, upstream #17-#21 closed. Next: denovo-delta fresh.
