@@ -265,6 +265,7 @@
         "test/kernel/scenario8.test.ts",
         "test/kernel/scenario9.test.ts",
         "test/kernel/scratch-staging.test.ts",
+        "test/kernel/schema-validation-archive.test.ts",
         "test/kernel/schema-validation-declared-outcome.test.ts",
         "test/kernel/schema-validation.test.ts",
         "test/kernel/section.test.ts",
