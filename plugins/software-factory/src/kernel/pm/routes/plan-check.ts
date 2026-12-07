@@ -42,6 +42,7 @@ import {
   amendsUsed,
   cancelRoutes,
   decisionFindings,
+  heldSlugs,
   planCheckDecision,
 } from "../validation.js";
 import { concernTexts } from "../concern-fold.js";
@@ -107,7 +108,7 @@ async function validatePlanCheckTurn(
   findings.push(...scan.findings);
   if (parseFindings.length === 0) {
     findings.push(
-      ...planCheckWriteFindings(
+      ...(await planCheckWriteFindings(
         runtime,
         opts,
         taskSnapshot,
@@ -117,7 +118,7 @@ async function validatePlanCheckTurn(
         scan.actionOf,
         used,
         citedTexts,
-      ),
+      )),
     );
   }
   return [...new Set(findings)];
@@ -173,7 +174,7 @@ function scanPlanCheckRoutes(
 }
 
 /** Provenance and decision checks over the task files the turn wrote. */
-function planCheckWriteFindings(
+async function planCheckWriteFindings(
   runtime: KernelRuntime,
   opts: { iteration: number; state: State; followUps: PlanCheckFollowUp[] },
   taskSnapshot: Map<string, string>,
@@ -183,7 +184,7 @@ function planCheckWriteFindings(
   actionOf: ReadonlyMap<string, PlanCheckRouteEntry["action"]>,
   used: ReadonlyMap<string, number>,
   citedTexts: ReadonlyMap<string, string>,
-): string[] {
+): Promise<string[]> {
   const bySlug = new Map(tasks.map((task) => [task.slug, task]));
   const depFix = depFixFindings(runtime, opts, taskSnapshot, texts, followUpOf);
   const decisionOf = planCheckDecisionOf(opts.followUps, actionOf);
@@ -241,6 +242,7 @@ function planCheckWriteFindings(
       fixed: depFix.depFixed,
       amendsUsed: used,
       parkAmends: runtime.limits.parkAmends ?? DEFAULT_PARK_AMENDS,
+      held: await heldSlugs(runtime),
     }),
   ];
 }
