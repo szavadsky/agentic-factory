@@ -389,6 +389,7 @@
         "test/kernel/flow-review-spikes.test.ts",
         "test/kernel/flow-review.test.ts",
         "test/kernel/flow.test.ts",
+        "test/kernel/flow-dag-gate-fix.test.ts",
         "test/kernel/harness-exit-lifecycle.test.ts",
         "test/kernel/hold-read-pure.test.ts",
         "test/kernel/intent-change.test.ts",

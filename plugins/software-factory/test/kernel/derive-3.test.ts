@@ -130,8 +130,9 @@ function registerDerivePart21(): void {
       implement(10, 2, { tree: "tree-2", commit: "c2", base: "c0" }),
     ];
     const deferred = derive(tasks, prefix);
-    expect(deferred.tasks.a!.phase).toBe("checks");
+    expect(deferred.tasks.a!.phase).toBe("implement");
     expect(deferred.tasks.a!.park).toBeUndefined();
+    expect(deferred.tasks.a!.pendingSignal).toBeUndefined();
 
     const state = derive(tasks, [...prefix, redCheck(11)]);
     expect(state.tasks.a!.phase).toBe("decide");
@@ -197,8 +198,9 @@ function registerDerivePart23(): void {
       implement(5, 1, { tree: "tree-1", commit: "c1", base: "c0" }),
     ];
     const deferred = derive(tasks, prefix);
-    expect(deferred.tasks.a!.phase).toBe("checks");
+    expect(deferred.tasks.a!.phase).toBe("implement");
     expect(deferred.tasks.a!.park).toBeUndefined();
+    expect(deferred.tasks.a!.pendingSignal).toBeUndefined();
 
     const state = derive(tasks, [...prefix, redCheck(6)]);
     expect(state.tasks.a!.phase).toBe("decide");

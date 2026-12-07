@@ -31,6 +31,8 @@ export interface TaskReduction {
   park?: Cause;
   gateFix?: boolean;
   gateLastCall?: boolean;
+  /** Consecutive zero-edit gate fixes awaiting their second; the gate skip's reminder guard. */
+  emptyFixStreak?: number;
   cleanlinessRevision?: boolean;
   cleanlinessJustified?: boolean;
   /** Decide calls this revision already ended. */
@@ -42,10 +44,10 @@ export interface PendingChecks {
   nextIndex: number;
   mergeAfter: boolean;
   /**
-   * An empty gate-fix turn whose park awaits these checks: green carries on,
-   * an identical red parks, a changed set loops the fix. Riding pendingChecks
-   * keeps the deferral with the turn it settles: a review, merge or newer
-   * turn clears both together, so a stale deferral can never mis-park.
+   * An empty fix whose park awaits these checks: green carries on, an
+   * identical red parks, a changed set loops the fix. A gate-fix reminder
+   * keeps it for a stray run to settle while the phase stays on the fix
+   * turn; a cleanliness deferral dispatches the checks as today.
    */
   emptyFix?: { step: string; round: number };
 }
@@ -88,6 +90,14 @@ export interface ReduceState {
   gateFailure?: string;
   /** Sorted actionable failing names behind the current gate fix. */
   gateRed?: string[];
+  /** Consecutive zero-edit gate fixes on an unchanged fingerprint. */
+  emptyFixStreak: number;
+  /** Tree snapshot behind the empty-fix streak. */
+  emptyFixTree?: string;
+  /** Gate snapshot behind the empty-fix streak. */
+  emptyFixGate?: string[];
+  /** Failure snapshot behind the empty-fix streak. */
+  emptyFixFailure?: string;
   cleanlinessRevision: boolean;
   cleanlinessRevised: boolean;
   cleanlinessJustified: boolean;
@@ -129,5 +139,5 @@ export interface ReduceState {
   validateHasFindings: boolean;
 }
 
-/** A gate fix that changed nothing and defers to the checks that follow it. */
+/** An empty fix that defers to the checks that follow it. */
 export type DeferredFix = { step: string; round: number };

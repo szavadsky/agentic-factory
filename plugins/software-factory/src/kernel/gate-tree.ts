@@ -121,9 +121,8 @@ export function judgedTesterChecks(
 /**
  * The latest green task-checks run for `slug`/`tree`. The key is the tree, not
  * the commit: the squash commit always differs from the task tip. Only a green
- * verdict is reused — a red one re-runs because the empty-fix deferral reads
- * the following run to tell a deterministic red from a gate that flaked red
- * once and clears on its next run.
+ * verdict is reused — a red one re-runs after an edited fix, while consecutive
+ * zero-edit fixes debounce before checks dispatch without a second run.
  */
 export function judgedTaskChecks(
   records: readonly StepRecord[],

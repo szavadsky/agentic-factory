@@ -98,11 +98,15 @@ function applyRecord(
   }
 }
 
-/** The phase pending work names, the park last: a park never rides a signal. */
+/**
+ * The phase pending work names, the park last: a park never rides a signal.
+ * A zero-edit gate fix keeps its pending checks for a stray run to settle,
+ * but the phase stays on the reminder's fix turn so no second run dispatches.
+ */
 function settlePhase(state: ReduceState): TaskPhase {
   if (state.park) return "parked";
   if (state.pendingSignal) return "decide";
-  if (state.pendingChecks) return "checks";
+  if (state.pendingChecks && state.emptyFixStreak === 0) return "checks";
   return state.phase;
 }
 
@@ -131,6 +135,7 @@ function finishReduction(
     decideCalls: state.decideCalls,
     commit: state.commit,
     park: terminal ? undefined : state.park,
+    emptyFixStreak: terminal ? undefined : state.emptyFixStreak || undefined,
     gateFix: terminal ? undefined : state.gateFix || undefined,
     gateLastCall: terminal
       ? undefined

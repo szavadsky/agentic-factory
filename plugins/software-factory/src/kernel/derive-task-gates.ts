@@ -1,6 +1,6 @@
 /**
- * The script-record rules of a reduction: task checks (the flake and empty-fix
- * deferrals, the gate fix ceiling), merge outcomes (gate fix, the one resolve
+ * The script-record rules of a reduction: task checks (the flake and
+ * cleanliness deferrals, the gate fix ceiling), merge outcomes (gate fix, the one resolve
  * turn, terminal parks), and crashes on non-agent steps. They mutate the
  * reduction state and never read the task file beyond its kind.
  */
@@ -22,7 +22,10 @@ import type {
   ReduceContext,
   ReduceState,
 } from "./derive-types.js";
-import { raisePendingSignal } from "./derive-task-state.js";
+import {
+  clearEmptyFixStreak,
+  raisePendingSignal,
+} from "./derive-task-state.js";
 import { attributedFailures, isInfraCheck } from "./gates.js";
 import { isDecideStep } from "./pending-signal.js";
 import { isRecoveryCrash } from "./recovery-seal.js";
@@ -37,6 +40,7 @@ export function advancePendingChecks(
   state.cleanlinessRevision = false;
   state.gateFix = false;
   state.gateLastCall = false;
+  clearEmptyFixStreak(state);
   state.stepIndex = pending.nextIndex;
   state.phase = pending.mergeAfter
     ? phaseAfter(context.flow, context.steps.length, context.task.kind)
@@ -53,6 +57,7 @@ function handleCleanlinessRevision(
   state.cleanlinessRedLines = cleanlinessLines(red);
   state.gateFix = false;
   state.gateLastCall = false;
+  clearEmptyFixStreak(state);
   state.gateFailure = failingChecksText(red);
   state.gateRed = failingNames(red);
   state.stepIndex = 0;
@@ -119,7 +124,8 @@ function settleRedChecks(
 ): void {
   const deferred = pending.emptyFix;
   // An accepted red was held above; a red reaching here was not accepted, so
-  // an empty fix that repeats it is a deterministic red.
+  // an empty cleanliness fix that repeats it is a deterministic red. Gate
+  // fixes debounce before checks dispatch and never ride pendingChecks.
   if (
     deferred &&
     (state.gateRed === undefined || sameFailingSet(red, state.gateRed))
@@ -139,8 +145,10 @@ function settleRedChecks(
       },
       { kind: "past-step", index: context.flowIndex.get(deferred.step) ?? 0 },
     );
+    clearEmptyFixStreak(state);
     return;
   }
+  clearEmptyFixStreak(state);
   state.gateFixCount += 1;
   if (state.gateFixCount > checksFixLimit(context.flow)) {
     // The fix rounds are spent and the task checks are still red: the branch
@@ -186,6 +194,7 @@ export function applyMerge(
     state.gateFix = false;
     state.gateLastCall = false;
     state.mergeFix = false;
+    clearEmptyFixStreak(state);
     state.pendingChecks = null;
     state.phase = "done";
     return;
@@ -216,6 +225,7 @@ function applyMergeGates(
 ): void {
   state.gateFixCount += 1;
   state.gatesFailures += 1;
+  clearEmptyFixStreak(state);
   if (
     state.gatesFailures === 1 &&
     state.gateFixCount <= checksFixLimit(context.flow)
@@ -225,7 +235,7 @@ function applyMergeGates(
     state.mergeFix = true;
     state.gateFailure = redChecksText(rec);
     // No matched names (old records without checks) leaves no baseline: the
-    // deferred comparison then signals on any red.
+    // second consecutive zero-edit then signals on any red.
     const names = [...mergeGateNames(rec)].sort();
     state.gateRed = names.length > 0 ? names : undefined;
     // The fix answers the red gates, not the last review: no verdict awaits it.
@@ -384,6 +394,7 @@ export function applySyncConflict(
   }
   state.gateFix = true;
   state.gateLastCall = false;
+  clearEmptyFixStreak(state);
   state.gateFailure = cause.detail;
   state.gateRed = undefined;
   state.mergeFix = false;

@@ -216,13 +216,14 @@ function registerDerivePart51(): void {
     expect(looped.tasks.a!.round).toBe(1);
     expect(looped.tasks.a!.gateFix).toBe(true);
 
-    // The empty fix waits for the checks that run next instead of parking.
+    // The first zero-edit earns one more fix turn with no checks dispatched.
     const deferred = derive(tasks, [
       ...prefix,
       implement(3, 1, { tree: "tree-1", commit: "c1", base: "c0" }),
     ]);
-    expect(deferred.tasks.a!.phase).toBe("checks");
+    expect(deferred.tasks.a!.phase).toBe("implement");
     expect(deferred.tasks.a!.park).toBeUndefined();
+    expect(deferred.tasks.a!.pendingSignal).toBeUndefined();
 
     const state = derive(tasks, [
       ...prefix,

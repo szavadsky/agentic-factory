@@ -314,7 +314,7 @@ function registerCarryExemption(): void {
 }
 
 function registerGateDeferralExemption(): void {
-  it("raises no signal for an empty gate fix deferred to its next checks", () => {
+  it("raises no signal for the first zero-edit gate fix, which earns one more turn", () => {
     const reduction = reduceTask(
       task("a"),
       [
@@ -324,7 +324,7 @@ function registerGateDeferralExemption(): void {
       ],
       FLOW,
     );
-    expect(reduction.phase).toBe("checks");
+    expect(reduction.phase).toBe("implement");
     expect(reduction.pendingSignal).toBeUndefined();
   });
 }

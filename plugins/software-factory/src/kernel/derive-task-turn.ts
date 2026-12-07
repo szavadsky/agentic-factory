@@ -13,7 +13,11 @@ import type {
   ReduceContext,
   ReduceState,
 } from "./derive-types.js";
-import { raisePendingSignal, routeResolve } from "./derive-task-state.js";
+import {
+  clearEmptyFixStreak,
+  raisePendingSignal,
+  routeResolve,
+} from "./derive-task-state.js";
 import {
   applyAdjudicator,
   applyAnswer,
@@ -202,9 +206,10 @@ function takeCreationAdvance(
 }
 
 /**
- * The repeated-tree fingerprint. A reply-only fix, the review judging it, and
- * a deferred empty gate fix all repeat a tree by design, so they skip it and
- * the round budget bounds the loop instead.
+ * The repeated-tree fingerprint. A reply-only fix, the review judging it, a
+ * zero-edit gate fix awaiting its reminder outcome, and a zero-edit on an
+ * already-green tree all repeat a tree by design, so they skip it and the
+ * round budget bounds the loop instead.
  */
 function trackFingerprint(
   context: ReduceContext,
@@ -224,8 +229,10 @@ function trackFingerprint(
     !isVerdictStep(answeredStep) &&
     replyCount > 0 &&
     committedNothing(context.task, rec, priorTree);
-  // A turn that raises the empty-diff signal or defers to its following checks
-  // is not a no-progress repeat: the decider or those checks own its outcome.
+  // A turn that raises the empty-diff signal, earns the empty-fix reminder,
+  // or defers to its following checks is not a no-progress repeat: the
+  // decider, the next fix turn or those checks own its outcome. A zero-edit
+  // on an already-green tree is not a no-progress round either.
   const empty =
     answeredStep === undefined
       ? { kind: "none" as const }
@@ -238,9 +245,15 @@ function trackFingerprint(
           carriedWork,
           replyCount,
         );
+  const greenExempt =
+    state.gateFix &&
+    rec.tree !== undefined &&
+    rec.tree === state.lastChecksTree &&
+    committedNothing(context.task, rec, priorTree);
   const fp =
     answeredReview ||
     empty.kind !== "none" ||
+    greenExempt ||
     (isVerdictStep(answeredStep) && state.replyOnlyFix)
       ? null
       : stepFingerprint(context.task.kind, rec, state.lastTree);
@@ -296,6 +309,7 @@ function restoreSyncSignal(
   state.syncSignal = undefined;
   state.gateFix = false;
   state.gateLastCall = false;
+  clearEmptyFixStreak(state);
 }
 
 /** A counted turn's step rules: stop statuses, empty diff, then its step kind. */
@@ -347,10 +361,10 @@ function applyFlowStepTurn(
 }
 
 /**
- * An empty commit raises its no-progress signal unless it answers a `changes`
- * review with replies, carries a continuation's kept work, or defers to the
- * checks that follow an empty gate fix. The turn stops at the signal either
- * way: a signal is never a productive turn's advance.
+ * An empty commit either stops the turn (a signal, or the first zero-edit
+ * gate fix that earns one more fix turn with no checks run) or, for a
+ * cleanliness revision, defers to the checks that follow it. A stopped turn
+ * never advances: a signal is never a productive turn's advance.
  */
 function settleEmptyDiff(
   context: ReduceContext,
@@ -371,21 +385,60 @@ function settleEmptyDiff(
     replyCount,
   );
   if (empty.kind === "signal") {
+    clearEmptyFixStreak(state);
+    state.pendingChecks = null;
     raiseSignal(context, state, rec, empty.evidence);
+    return { deferred: null, stopped: true };
+  }
+  if (empty.kind === "reminder") {
+    state.emptyFixStreak = 1;
+    state.emptyFixTree = rec.tree;
+    state.emptyFixGate = state.gateRed ? [...state.gateRed] : [];
+    state.emptyFixFailure = state.gateFailure;
+    const fixIdx = context.flowIndex.get(rec.step) ?? 0;
+    state.pendingChecks = {
+      nextIndex: fixIdx + 1,
+      mergeAfter: state.mergeFix,
+      emptyFix: { step: rec.step, round: rec.round },
+    };
+    state.stepIndex = 0;
+    state.phase = context.firstStep;
     return { deferred: null, stopped: true };
   }
   if (empty.kind === "deferred")
     return { deferred: { step: rec.step, round: rec.round }, stopped: false };
+  clearEmptyFixStreak(state);
   return { deferred: null, stopped: false };
 }
 
 type EmptyDiff =
   | { kind: "none" }
   | { kind: "deferred" }
+  | { kind: "reminder" }
   | { kind: "signal"; evidence: string };
 
+/** Whether this zero-edit repeats the streak's tree and failing gate fingerprint. */
+function sameEmptyFix(state: ReduceState, rec: StepRecord): boolean {
+  if (state.emptyFixTree !== rec.tree) return false;
+  const cur = state.gateRed ?? [];
+  const prev = state.emptyFixGate ?? [];
+  if (cur.length !== prev.length) return false;
+  for (let i = 0; i < cur.length; i += 1) {
+    if (cur[i] !== prev[i]) return false;
+  }
+  return (state.emptyFixFailure ?? "") === (state.gateFailure ?? "");
+}
+
+/** The deterministic-red evidence a second consecutive zero-edit carries. */
+function emptyFixEvidence(state: ReduceState, rec: StepRecord): string {
+  return state.gateFailure !== undefined
+    ? `${rec.step} r${rec.round} committed no changes after red checks: ${state.gateFailure}`
+    : `${rec.step} r${rec.round} committed no changes`;
+}
+
 /**
- * What an empty productive turn means: nothing, a fix that defers to its
+ * What an empty productive turn means: nothing, a first zero-edit gate fix
+ * that earns one more fix turn, a cleanliness fix that defers to its
  * following checks, or the signal the decider answers.
  */
 function classifyEmptyDiff(
@@ -404,7 +457,15 @@ function classifyEmptyDiff(
     (state.changesPending && replyCount > 0)
   )
     return { kind: "none" };
-  if (carriedWork !== false && (state.gateFix || state.cleanlinessRevision))
+  if (carriedWork !== false && state.gateFix) {
+    if (rec.tree !== undefined && rec.tree === state.lastChecksTree)
+      return { kind: "none" };
+    if (state.emptyFixStreak > 0 && sameEmptyFix(state, rec)) {
+      return { kind: "signal", evidence: emptyFixEvidence(state, rec) };
+    }
+    return { kind: "reminder" };
+  }
+  if (carriedWork !== false && state.cleanlinessRevision)
     return { kind: "deferred" };
   return {
     kind: "signal",
