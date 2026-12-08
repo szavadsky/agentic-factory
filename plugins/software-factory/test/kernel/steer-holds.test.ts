@@ -240,8 +240,9 @@ function registerMidRunSteerHoldsPart2(): void {
         expect(dispatch.reason).toBe("boundary");
         expect(state.tasks.alpha!.status).toBe("parked");
         expect(state.tasks.alpha!.cause).toEqual({
-          kind: "review-rejected",
-          detail: "the branch committed no changes",
+          kind: "empty-diff",
+          detail:
+            "implement r1 committed no changes; the decider rejected: the branch committed no changes",
         });
         expect(
           records.filter((r) => r.slug === "alpha" && r.step === "park"),
@@ -249,8 +250,9 @@ function registerMidRunSteerHoldsPart2(): void {
         expect(
           records.find((r) => r.slug === "alpha" && r.step === "park")?.cause,
         ).toEqual({
-          kind: "review-rejected",
-          detail: "the branch committed no changes",
+          kind: "empty-diff",
+          detail:
+            "implement r1 committed no changes; the decider rejected: the branch committed no changes",
         });
         expect(
           records.some((r) => r.slug === "alpha" && r.step === "merge"),

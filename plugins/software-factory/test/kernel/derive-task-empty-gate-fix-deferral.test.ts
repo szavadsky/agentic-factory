@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { DEFAULT_FLOWS, reduceTask } from "../../src/kernel/derive-task.js";
 import type { StepRecord } from "../../src/kernel/types.js";
-import { implement, review } from "./derive-builders.js";
+import { decide, implement, review } from "./derive-builders.js";
 import { cause, script, task } from "./helpers.js";
 
 function emptyGateFixDeferralPart1() {
@@ -193,6 +193,27 @@ function emptyGateFixDeferralPart4(
       evidence:
         "implement r1 committed no changes after red checks: unit (exit 1)",
     });
+  });
+
+  it("the decider's reject parks the empty-diff signal as empty-diff", () => {
+    const flow = DEFAULT_FLOWS["implement-review"]!;
+    const reduction = reduceTask(
+      task("a"),
+      [
+        implement(1, 1, { tree: "tree-1", commit: "c1", base: "c0" }),
+        failedChecks(2, ["unit"], ["lint"]),
+        implement(3, 1, { tree: "tree-1", commit: "c1", base: "c0" }),
+        failedChecks(4, ["unit"], ["lint"]),
+        decide(5, "reject"),
+      ],
+      flow,
+    );
+    expect(reduction.park).toEqual({
+      kind: "empty-diff",
+      detail:
+        "implement r1 committed no changes after red checks: unit (exit 1); the decider rejected: decided reject",
+    });
+    expect(reduction.phase).toBe("parked");
   });
 
   it("a changed red set after an empty gate fix loops the fix", () => {
