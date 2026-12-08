@@ -1,6 +1,6 @@
 /**
  * The one platform seam: process state, group signals, the shell, repo paths
- * and the sandbox wrapper. `linux.ts` and `darwin.ts` implement it; no other
+ * and the sandbox wrapper. `linux.ts`, `darwin.ts` and `windows.ts` implement it; no other
  * module checks the platform or names the host primitives.
  */
 

@@ -2,9 +2,8 @@
 # is also the layer's commented example — each key says why this repo sets it,
 # so a new repo can copy the shape and change the reasons.
 
-# tasks fork from and merge back into this branch; this repo integrates on its
-# own long-lived branch, not upstream main
-baseBranch: factory-v3
+# tasks fork from and merge back into this branch; main is the integration branch
+baseBranch: main
 # goal directories live here, inside the repo but gitignored by the backend
 artifactRoot: .factory/artifacts
 # the project layout, selected by backend name and its native layout file;

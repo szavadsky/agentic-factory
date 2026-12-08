@@ -325,7 +325,8 @@ describe("host driver selection", () => {
     const probe = primitives({ exec: () => "  1     0     1\n" });
     expect(createOs("linux", probe).shell("x").executable).toBe("bash");
     expect(createOs("darwin", probe).shell("x").executable).toBe("/bin/bash");
-    expect(() => createOs("win32", probe)).toThrow(/WSL/);
+    expect(createOs("win32", probe).shell("x")).toEqual({ executable: "sh", args: ["-c", "x"] });
+    expect(() => createOs("sunos", probe)).toThrow(/Linux, macOS and Windows/);
   });
 });
 

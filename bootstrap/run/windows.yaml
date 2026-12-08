@@ -1,0 +1,211 @@
+# Windows dogfood: the Linux subscription map minus OpenRouter-free, on the
+# legs present on this machine. Claude (architect opus, one max sonnet
+# escalation) via claude-code and omp; Go workhorses (muse-spark 1.3 max,
+# deepseek v4.1) across omp, pi and opencode; free deepseek v4.1 only on the
+# opencode harness; task implementer on agy hydrogen. base.yaml supplies the
+# omp/opencode bindings, limits, session store and worktree root.
+extends: base.yaml
+aliases:
+  architect:
+    harness: claude-code
+    model: opus
+    effort: xhigh
+    subscription: claude
+    timeouts:
+      abortMs: 14400000 # 4h: cap single turns below the 6h default
+    fallbacks:
+      - model: sonnet
+        effort: high
+        sharesPool: true # same Claude subscription, different model
+      - harness: omp
+        model: anthropic/claude-opus-5-5
+        effort: xhigh
+        sharesPool: true # omp Opus bills to the same Claude subscription
+  pm:
+    harness: omp
+    model: opencode-go/deepseek-v4.1-flash
+    effort: max
+    subscription: opencode-go
+    fallbacks:
+      - harness: opencode
+        model: opencode/deepseek-v4.1-flash-free
+        subscription: opencode-free
+  digest:
+    harness: opencode
+    model: opencode/deepseek-v4.1-flash-free
+    effort: null
+    subscription: opencode-free
+    fallbacks:
+      - model: opencode-go/deepseek-v4.1-flash
+        subscription: opencode-go
+  intent:
+    harness: opencode
+    model: opencode/deepseek-v4.1-flash-free
+    subscription: opencode-free
+    fallbacks:
+      - model: opencode-go/deepseek-v4.1-flash
+        subscription: opencode-go
+  implementer:
+    harness: agy
+    model: gemini-4-hydrogen
+    effort: high
+    subscription: antigravity
+    timeouts:
+      abortMs: 14400000 # 4h: cap suite-heavy turns below the 6h default
+    fallbacks:
+      - harness: omp
+        model: opencode-go/deepseek-v4.1-flash
+        effort: max
+        subscription: opencode-go
+  implementer-b:
+    harness: pi
+    model: opencode-go/muse-spark-1.3-contributor
+    effort: max
+    subscription: opencode-go
+    fallbacks:
+      - harness: omp
+        model: opencode-go/deepseek-v4.1-flash
+        effort: max
+        subscription: opencode-go
+  researcher:
+    harness: omp
+    model: opencode-go/muse-spark-1.3-contributor
+    effort: max
+    subscription: opencode-go
+    fallbacks:
+      - harness: pi
+        model: opencode-go/deepseek-v4.1-flash
+        effort: max
+        subscription: opencode-go
+  reviewer:
+    harness: pi
+    model: opencode-go/deepseek-v4.1-flash
+    effort: max
+    subscription: opencode-go
+    timeouts:
+      abortMs: 14400000 # 4 h: same rule as implementer
+    fallbacks:
+      - harness: omp
+        model: opencode-go/muse-spark-1.3-contributor
+        effort: max
+        subscription: opencode-go
+  qa:
+    harness: opencode
+    model: opencode-go/deepseek-v4.1-flash
+    effort: max
+    subscription: opencode-go
+    timeouts:
+      abortMs: 14400000 # 4 h: same rule as implementer
+    fallbacks:
+      - model: opencode/deepseek-v4.1-flash-free
+        subscription: opencode-free
+  plan-reviewer:
+    harness: opencode
+    model: opencode/deepseek-v4.1-flash-free
+    subscription: opencode-free
+    timeouts:
+      abortMs: 14400000 # 4 h: same rule as implementer
+    fallbacks:
+      - harness: omp
+        model: opencode-go/deepseek-v4.1-flash
+        effort: max
+        subscription: opencode-go
+  plan-checker:
+    harness: opencode
+    model: opencode/deepseek-v4.1-flash-free
+    subscription: opencode-free
+    timeouts:
+      abortMs: 14400000 # 4 h: same rule as implementer
+    fallbacks:
+      - harness: omp
+        model: opencode-go/deepseek-v4.1-flash
+        effort: max
+        subscription: opencode-go
+  escalation:
+    effort: max
+    subscription: claude
+    timeouts:
+      abortMs: 14400000 # 4 h: fix turns run suites too
+    fallbacks:
+      - model: opencode-go/muse-spark-1.3-contributor
+        effort: max
+        subscription: opencode-go # the Muse account, not the Claude pool
+  steward:
+    harness: opencode
+    model: opencode/deepseek-v4.1-flash-free
+    subscription: opencode-free
+    fallbacks:
+      - harness: omp
+        model: opencode-go/deepseek-v4.1-flash
+        effort: max
+        subscription: opencode-go
+  pack-preparer:
+    harness: opencode
+    model: opencode/deepseek-v4.1-flash-free
+    subscription: opencode-free
+    fallbacks:
+      - harness: omp
+        model: opencode-go/deepseek-v4.1-flash
+        effort: max
+        subscription: opencode-go
+
+harnesses:
+  opencode:
+    # Built-in route: the raw `opencode acp` string is refused on Windows,
+    # and the built-in route works with the 1.19.6 data dir here.
+    acpx:
+      agent: opencode
+      raw: false
+  agy:
+    compaction: { enabled: false, reason: "/compact is sent to the model as a prompt and compacts nothing" }
+    acpx:
+      # Custom agent from ~/.acpx/config.json agents.agy argv (machine setup): raw strings are refused on Windows and the built-in antigravity route wants an absent agy_acp_server.exe.
+      agent: agy
+      stateDirs: [~/.gemini]
+      effort:
+        configId: thought_level
+        modelBases: { gemini-4-hydrogen: [low, medium, high, xhigh] }
+      usage: { cache: true }
+    options: { args: [--approve-all] }
+  pi:
+    compaction: { enabled: true }
+    acpx:
+      agent: pi
+      stateDirs: [~/.pi]
+      compact: true
+      effort: { configId: thought_level }
+      usage: { cache: true, command: "/session" }
+  # `/compact` is an adapter command here: the record carries a `Compact
+  # conversation` tool call, 16512 -> 3492 tokens at $0.00 reported
+  # (compaction-probe.md §1).
+  claude-code:
+    compaction: { enabled: true }
+    acpx:
+      agent: claude
+      stateDirs: [~/.claude]
+      compact: true
+      effort: { configId: effort }
+    options: { args: [--approve-all] }
+
+scouts:
+  model: opencode-go/deepseek-v4.1-flash
+  effort: max
+# Harness model id -> OpenRouter model id, only where matching cannot resolve.
+# OpenRouter spells the Claude point releases with a dot (5.5); omp and the
+# short aliases use a dash (5-5), so both spellings map to the dotted row.
+priceIds:
+  opus: anthropic/claude-opus-5.5
+  sonnet: anthropic/claude-sonnet-5.5
+  anthropic/claude-opus-5-5: anthropic/claude-opus-5.5
+  anthropic/claude-sonnet-5-5: anthropic/claude-sonnet-5.5
+  gemini-4-hydrogen: google/gemini-4-hydrogen
+
+semaphores:
+  - { name: opencode-go, max: 2 }
+  - { name: claude, max: 1 }
+  - { name: antigravity, max: 2 }
+  - { name: opencode-free, max: 1 }
+
+# No yaml-language-server on this Windows machine; turns keep the
+# validation command instead of the LSP surface.
+lsp: false

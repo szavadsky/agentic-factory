@@ -9,6 +9,7 @@ import nodeOs from "node:os";
 import { darwinOs } from "./darwin.js";
 import { linuxOs } from "./linux.js";
 import type { Os, OsPrimitives } from "./types.js";
+import { windowsOs } from "./windows.js";
 
 export type { Os, OsPrimitives, SandboxCommand } from "./types.js";
 
@@ -32,15 +33,16 @@ const hostPrimitives: OsPrimitives = {
   },
 };
 
-/** The driver for `platform`; the supported systems are Linux and macOS. */
+/** The driver for `platform`; the supported systems are Linux, macOS and Windows. */
 export function createOs(
   platform: NodeJS.Platform,
   primitives: OsPrimitives,
 ): Os {
   if (platform === "linux") return linuxOs(primitives);
   if (platform === "darwin") return darwinOs(primitives);
+  if (platform === "win32") return windowsOs(primitives);
   throw new Error(
-    `unsupported platform ${platform}: the factory runs on Linux, macOS and Windows through WSL`,
+    `unsupported platform ${platform}: the factory runs on Linux, macOS and Windows`,
   );
 }
 
