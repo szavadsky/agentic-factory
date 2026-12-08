@@ -6,7 +6,8 @@
 import { makeCause } from "./cause.js";
 import { advancePendingChecks } from "./derive-task-gates.js";
 import type { ReduceContext, ReduceState } from "./derive-types.js";
-import { applyAnswer, startFixRound } from "./derive-task-verdict.js";
+import { applyAnswer } from "./derive-task-verdict.js";
+import { startFixRound } from "./derive-task-reject.js";
 import { clearEmptyFixStreak } from "./derive-task-state.js";
 import { isLastDecideCall } from "./pending-signal.js";
 import type { CauseKind, StepRecord } from "./types.js";
