@@ -41,9 +41,10 @@ function positiveInt(text: string): number | undefined {
 }
 
 /** The CIM process table; empty when the query cannot run or parses to nothing. */
-function windowsProcessTable(
-  primitives: OsPrimitives,
-): { processes: OsProcess[]; creations: Map<number, string> } {
+function windowsProcessTable(primitives: OsPrimitives): {
+  processes: OsProcess[];
+  creations: Map<number, string>;
+} {
   const empty = { processes: [], creations: new Map<number, string>() };
   let output: string;
   try {

@@ -8,7 +8,7 @@ const TABLE =
   '"4","0","2026-12-07T19:16:40.0083900-05:00"\n' +
   '"1332","1852","2026-12-07T19:16:53.1234567-05:00"\n' +
   '"2076","1852",""\n' +
-  'not a row\n' +
+  "not a row\n" +
   '"xx","1","2026-12-07T19:16:53.1234567-05:00"\n';
 
 describe("Windows OS driver", () => {
@@ -52,9 +52,7 @@ describe("Windows OS driver", () => {
         },
       }),
     );
-    expect(os.processStartTime(1332)).toBe(
-      "2026-12-07T19:16:53.1234567-05:00",
-    );
+    expect(os.processStartTime(1332)).toBe("2026-12-07T19:16:53.1234567-05:00");
     expect(os.processStartTime(2076)).toBeUndefined();
     expect(os.processStartTime(9999)).toBeUndefined();
     expect(os.processStartTime(0)).toBeUndefined();
@@ -121,19 +119,20 @@ describe("Windows OS driver", () => {
       executable: "sh",
       args: ["-c", "echo hi"],
     });
-    expect(
-      os.sandboxBaseProblems({ binary: "bwrap", args: [] }),
-    ).toEqual([
+    expect(os.sandboxBaseProblems({ binary: "bwrap", args: [] })).toEqual([
       'sandbox binary "bwrap" is not supported on Windows: run without a sandbox',
     ]);
     expect(() =>
-      os.turnSandbox({ binary: "bwrap", args: [] }, {
-        cwd: "c",
-        outcomeDir: "o",
-        sessionDir: "s",
-        extraRw: [],
-        records: { root: "r", grant: false },
-      }),
+      os.turnSandbox(
+        { binary: "bwrap", args: [] },
+        {
+          cwd: "c",
+          outcomeDir: "o",
+          sessionDir: "s",
+          extraRw: [],
+          records: { root: "r", grant: false },
+        },
+      ),
     ).toThrow(/not supported on Windows/);
     expect(os.sandboxedSpec("/bin/echo", ["hi"])).toEqual({
       executable: "/bin/echo",
