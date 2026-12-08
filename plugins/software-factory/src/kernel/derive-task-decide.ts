@@ -23,6 +23,9 @@ const MECHANICAL_PARK_KINDS: ReadonlySet<CauseKind> = new Set([
   "overflow",
   "no-progress",
   "invalid-outcome",
+  "round-limit",
+  "change-requests-exhausted",
+  "empty-diff",
 ]);
 
 /** A refused stop or an agent's terminal status parks the task with its cause. */
