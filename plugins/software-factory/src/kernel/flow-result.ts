@@ -23,7 +23,11 @@ import type { TaskMeta } from "./flow-types.js";
 import { isDecideStep, isLastDecideCall } from "./pending-signal.js";
 import { qaReportOf } from "./qa.js";
 import { appendDebt, appendPark } from "./record.js";
-import { countRejectStrikes, strikeScopeFor } from "./reject-strikes.js";
+import {
+  countRejectStrikes,
+  shouldParkOnReject,
+  strikeScopeFor,
+} from "./reject-strikes.js";
 import { isLastReviewCall, launchCounts } from "./review.js";
 import type {
   FlowDefinition,
@@ -185,7 +189,7 @@ async function settleOutcome(
     return true;
   }
   if (step.adjudicate !== undefined) {
-    await adjudicateStepOutcome(runtime, meta, outcome, prior, record);
+    await adjudicateStepOutcome(runtime, step, meta, outcome, prior, record);
     return true;
   }
   return false;
@@ -238,8 +242,8 @@ async function parkUpscope(
   );
 }
 
-// Single-strike until settle learns the bound: the shared count keeps settle
-// and the reducer on one result when it lands.
+// Settle counts prior plus the current record through the shared predicate;
+// the reducer counts the same strikes over its owned window.
 function countSettleStrikes(
   prior: readonly StepRecord[],
   record: StepRecord,
@@ -260,7 +264,10 @@ async function reviewStepOutcome(
     step,
     launchCounts(state.launches, step.id).changeRequests,
   );
-  if (outcome?.verdict === "reject" && countSettleStrikes(prior, record) >= 1) {
+  if (
+    outcome?.verdict === "reject" &&
+    shouldParkOnReject(countSettleStrikes(prior, record), step)
+  ) {
     await appendPark(
       runtime.store,
       meta,
@@ -284,12 +291,16 @@ async function reviewStepOutcome(
 
 async function adjudicateStepOutcome(
   runtime: KernelRuntime,
+  step: FlowStep,
   meta: TaskMeta,
   outcome: StepRecord["outcome"],
   prior: readonly StepRecord[],
   record: StepRecord,
 ): Promise<void> {
-  if (outcome?.verdict === "reject" && countSettleStrikes(prior, record) >= 1) {
+  if (
+    outcome?.verdict === "reject" &&
+    shouldParkOnReject(countSettleStrikes(prior, record), step)
+  ) {
     await appendPark(
       runtime.store,
       meta,
