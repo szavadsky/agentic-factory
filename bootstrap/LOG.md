@@ -1526,3 +1526,7 @@ Run: pin c558c6635eb9, self-parallel.yaml. 20m. Fresh goal (wiped worktree/recor
 ## 2026-12-08 — bugreport4 i1: exit 3 (iteration-limit), 5 merges
 
 Run: pin d502695864ff, self-parallel.yaml. 3h09m. FI-122 reject-strike budget: reject-config, reject-predicate (shared revision-scoped module), reject-settle, reject-reducer (roundGrants replay, both validate paths budgeted), terminal-audit. 1 open debt: decide-reject drops kind/evidence (audit remover F1) → terminal-fixes + gates in i2. Clean run, no kills.
+
+## 2026-12-08 — bugreport4 i2: exit 3 (iteration-limit), 1 merge
+
+Run: pin a5a722f939b1, self-parallel.yaml. 70m. Merged decide-kind-routing (F1: decide-reject preserves mechanical signal kind/evidence). Left: gates final green + digest debt close-out → i3. Clean, no kills.
