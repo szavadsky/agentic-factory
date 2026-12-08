@@ -1534,3 +1534,7 @@ Run: pin a5a722f939b1, self-parallel.yaml. 70m. Merged decide-kind-routing (F1: 
 ## 2026-12-08 — bugreport4 i3: exit 3 (iteration-limit), 1 merge
 
 Run: pin 42135f3484d9, self-parallel.yaml. 39m. Merged kernel-gates (final gates green on final tree, leftover unused import removed). Left: digest debt close-out → i4. Clean, no kills.
+
+## 2026-12-08 — bugreport4 i4: exit 0, GOAL DONE
+
+Run: pin df5e2bf8ac61, self-parallel.yaml. 24m. Architect closed remaining debts with no new tasks: 7 merged, 0 pending, 0 parks, 0 debt. Totals: i1 5 (config/predicate/settle/reducer/audit), i2 1 (F1 decide-kind), i3 1 (gates). FI-122 fixed: per-step rejectStrikes (default 2), shared revision-scoped predicate, roundGrants replay, decide-kind preserved, terminal audit complete. Clean run throughout, no kills. Next: close upstream #22.
