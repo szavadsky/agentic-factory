@@ -1,6 +1,7 @@
 /**
  * The acceptance-step verdicts: how an approve advances, a `changes` hands off
- * to the adjudicator or the next fix round, and a reject parks.
+ * to the adjudicator or the next fix round, and a reject parks at the bound or
+ * starts the next fix round below it.
  */
 import { makeCause } from "./cause.js";
 import { phaseAfter } from "./derive-task-facts.js";
@@ -14,6 +15,7 @@ import {
   raisePendingSignal,
 } from "./derive-task-state.js";
 import { qaReportOf } from "./qa.js";
+import { applyReject, startFixRound } from "./derive-task-reject.js";
 import {
   adjudicationDue,
   changeRequestBound,
@@ -144,7 +146,8 @@ export function applyAdjudicator(
 }
 
 /**
- * Validate-review adjudication: approve advances, reject parks, and `changes`
+ * Validate-review adjudication: approve advances, a below-bound reject
+ * replays and an at-bound one parks, and `changes`
  * either rewinds the author (spending the author's bound, never a review
  * round) or proceeds when `iterateAuthor` is false or the bound is spent.
  * Once the bound is spent, surviving findings proceed as with
@@ -165,8 +168,7 @@ function applyValidateAdjudicator(
     return;
   }
   if (verdict === "reject") {
-    state.park = makeCause("review-rejected", outcome?.summary ?? "no summary");
-    state.phase = "parked";
+    applyReject(context, state, rec, step, outcome?.summary ?? "no summary");
     return;
   }
   if (verdict === "changes") {
@@ -189,7 +191,7 @@ function applyValidateAdjudicator(
   }
 }
 
-/** A review's verdict: approve advances, changes may hand off, reject parks. */
+/** A review's verdict: approve advances, changes may hand off, reject parks at the bound or replays below it. */
 export function applyReview(
   context: ReduceContext,
   state: ReduceState,
@@ -217,11 +219,12 @@ export function applyReview(
 }
 
 /**
- * One validate-run review: reject parks, every other verdict advances to the
- * next review. After the run's last review the kernel skips the adjudicator
- * when no review reported structured findings, else runs it once. Individual
- * verdicts never rewind and never touch the task verdict: the kernel acts
- * only on the adjudicator's outcome.
+ * One validate-run review: a below-bound reject rewinds to the next fix round,
+ * an at-bound one parks, and every other verdict advances to the next review.
+ * After the run's last review the kernel skips the adjudicator when no review
+ * reported structured findings, else runs it once. Non-reject verdicts never
+ * rewind and never touch the task verdict: the kernel acts only on the
+ * adjudicator's outcome.
  */
 function applyValidateReview(
   context: ReduceContext,
@@ -232,8 +235,13 @@ function applyValidateReview(
   validate: { run: number[]; adjudicator: number },
 ): void {
   if (outcome?.verdict === "reject") {
-    state.park = makeCause("review-rejected", outcome?.summary ?? "no summary");
-    state.phase = "parked";
+    applyReject(
+      context,
+      state,
+      rec,
+      context.steps[idx],
+      outcome?.summary ?? "no summary",
+    );
     return;
   }
   if (hasReviewFindings(outcome)) state.validateHasFindings = true;
@@ -299,8 +307,7 @@ function applyVerdict(
       applyChanges(context, state, rec, idx);
     }
   } else if (verdict === "reject") {
-    state.park = makeCause("review-rejected", summary);
-    state.phase = "parked";
+    applyReject(context, state, rec, step ?? context.steps[idx], summary);
   } else if (step?.adjudicate !== undefined) {
     state.park = makeCause(
       "invalid-outcome",
@@ -349,29 +356,6 @@ function applyChanges(
   state.fixSource = { round: state.round, step: rec.step };
   state.stepIndex = 0;
   state.phase = context.firstStep;
-}
-
-export function startFixRound(
-  context: ReduceContext,
-  state: ReduceState,
-  rec: StepRecord,
-): void {
-  state.validateHasFindings = false;
-  state.round = rec.round + 1;
-  state.stepIndex = 0;
-  state.gateFix = false;
-  state.gateLastCall = false;
-  clearEmptyFixStreak(state);
-  state.cleanlinessRevision = false;
-  state.cleanlinessJustified = false;
-  state.mergeFix = false;
-  state.phase = context.firstStep;
-  state.changesPending = true;
-  state.pendingChecks = null;
-  // A kernel step (decide) replays the whole flow, so it has no single fix source.
-  state.fixSource = context.flowIndex.has(rec.step)
-    ? { round: state.round, step: rec.step }
-    : undefined;
 }
 
 function phaseAfterStep(context: ReduceContext, index: number) {

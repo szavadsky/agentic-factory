@@ -243,14 +243,15 @@ function registerDerivePart5(): void {
 }
 
 function registerDerivePart6(): void {
-  it("derives a park request on a reject and keeps the cause", () => {
+  it("starts the next fix round on a reject below the strike bound", () => {
     const state = derive(
       [task("a")],
       [implement(1), doneCheck(2), review(3, "reject")],
     );
     expect(state.tasks.a!.status).toBe("ready");
-    expect(causeText(state.tasks.a!.park)).toContain("review-rejected");
-    expect(state.tasks.a!.phase).toBe("parked");
+    expect(state.tasks.a!.phase).toBe("implement");
+    expect(state.tasks.a!.round).toBe(2);
+    expect(state.tasks.a!.park).toBeUndefined();
   });
 }
 

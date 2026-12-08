@@ -20,6 +20,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { singleStrikeReviewFlows } from "./single-strike-flows.js";
 import { outcome } from "./test-env.js";
 
 const ALIASES = {
@@ -410,7 +411,11 @@ async function resumesDispatchProgressReRunsPart4(
 
 function registerPlanCheckerPart1(): void {
   it("resumes dispatch on progress and re-runs the checker after", async () => {
-    const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
+    // Single-strike review: the rejected task parks, as before the strike budget.
+    const { repo, goal } = setupFlowRepo({
+      process: { flows: singleStrikeReviewFlows() },
+      aliases: ALIASES,
+    });
     try {
       const scope1 = await resumesDispatchProgressReRunsPart1();
       const scope2 = await resumesDispatchProgressReRunsPart2(
@@ -426,7 +431,11 @@ function registerPlanCheckerPart1(): void {
   }, 60_000);
 
   it("consults the architect on an architect verdict and packs the evidence", async () => {
-    const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
+    // Single-strike review: the rejected task parks, as before the strike budget.
+    const { repo, goal } = setupFlowRepo({
+      process: { flows: singleStrikeReviewFlows() },
+      aliases: ALIASES,
+    });
     try {
       const scope1 = await consultsArchitectArchitectVerdictPart1(repo, goal);
       await consultsArchitectArchitectVerdictPart2(scope1);

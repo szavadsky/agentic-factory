@@ -116,6 +116,7 @@ export type {
   TurnSpec,
 } from "./types/flow.js";
 export type { SpawnRef } from "./record-types.js";
+export type { RejectStrikeScope } from "./types/reject-strikes.js";
 export type {
   ArtifactRef,
   ArtifactStore,

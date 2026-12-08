@@ -9,9 +9,10 @@ import { withKernelRoleFallbacks } from "./fake-defaults.js";
 import { cause, task } from "./helpers.js";
 import { makeRuntime, setupFlowRepo } from "./s2-helpers.js";
 
-export function stallSetup() {
+export function stallSetup(opts: { process?: Record<string, unknown> } = {}) {
   const { repo, goal } = setupFlowRepo({
     limits: {},
+    ...(opts.process !== undefined ? { process: opts.process } : {}),
   });
   const harness = withKernelRoleFallbacks(new FakeHarness({ id: "fake" }));
   return { repo, goal, harness };
