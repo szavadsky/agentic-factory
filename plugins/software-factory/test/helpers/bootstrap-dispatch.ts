@@ -104,6 +104,7 @@ export function seedRepo(): TmpRepo {
     "types.ts",
     "linux.ts",
     "darwin.ts",
+    "windows.ts",
   ]) {
     repo.writeFile(
       `plugins/software-factory/src/core/os/${rel}`,

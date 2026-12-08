@@ -90,6 +90,7 @@ function seedRepo(): TmpRepo {
     "src/core/os/types.ts",
     "src/core/os/linux.ts",
     "src/core/os/darwin.ts",
+    "src/core/os/windows.ts",
     "src/kernel/pins-root.ts",
   ]) {
     repo.writeFile(
