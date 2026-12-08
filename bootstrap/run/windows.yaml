@@ -156,6 +156,8 @@ harnesses:
     acpx:
       agent: opencode
       raw: false
+    # Unanswered permission prompts stall then kill turns (3 QA crashes); agy and claude-code already run this.
+    options: { args: [--approve-all] }
   agy:
     compaction: { enabled: false, reason: "/compact is sent to the model as a prompt and compacts nothing" }
     acpx:
