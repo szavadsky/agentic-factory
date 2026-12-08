@@ -23,6 +23,7 @@ import type { TaskMeta } from "./flow-types.js";
 import { isDecideStep, isLastDecideCall } from "./pending-signal.js";
 import { qaReportOf } from "./qa.js";
 import { appendDebt, appendPark } from "./record.js";
+import { countRejectStrikes, strikeScopeFor } from "./reject-strikes.js";
 import { isLastReviewCall, launchCounts } from "./review.js";
 import type {
   FlowDefinition,
@@ -108,7 +109,19 @@ export async function handleStepResult(
     );
     return fallback(results);
   }
-  if (await settleOutcome(runtime, task, step, flow, state, meta, outcome))
+  if (
+    await settleOutcome(
+      runtime,
+      task,
+      step,
+      flow,
+      state,
+      meta,
+      outcome,
+      prior,
+      record,
+    )
+  )
     return fallback(results);
   const gated = await settleGates(
     runtime,
@@ -135,6 +148,8 @@ async function settleOutcome(
   state: TaskState,
   meta: TaskMeta,
   outcome: StepRecord["outcome"],
+  prior: readonly StepRecord[],
+  record: StepRecord,
 ): Promise<boolean> {
   const status = outcome?.status;
   if (status === "upscope" || outcome?.upscope === "yes") {
@@ -166,11 +181,11 @@ async function settleOutcome(
   }
   if (step.qa) return qaStepOutcome(outcome);
   if (step.review) {
-    await reviewStepOutcome(runtime, step, state, meta, outcome);
+    await reviewStepOutcome(runtime, step, state, meta, outcome, prior, record);
     return true;
   }
   if (step.adjudicate !== undefined) {
-    await adjudicateStepOutcome(runtime, meta, outcome);
+    await adjudicateStepOutcome(runtime, meta, outcome, prior, record);
     return true;
   }
   return false;
@@ -223,18 +238,29 @@ async function parkUpscope(
   );
 }
 
+// Single-strike until settle learns the bound: the shared count keeps settle
+// and the reducer on one result when it lands.
+function countSettleStrikes(
+  prior: readonly StepRecord[],
+  record: StepRecord,
+): number {
+  return countRejectStrikes([...prior, record], strikeScopeFor(record));
+}
+
 async function reviewStepOutcome(
   runtime: KernelRuntime,
   step: FlowStep,
   state: TaskState,
   meta: TaskMeta,
   outcome: StepRecord["outcome"],
+  prior: readonly StepRecord[],
+  record: StepRecord,
 ): Promise<void> {
   const lastCall = isLastReviewCall(
     step,
     launchCounts(state.launches, step.id).changeRequests,
   );
-  if (outcome?.verdict === "reject") {
+  if (outcome?.verdict === "reject" && countSettleStrikes(prior, record) >= 1) {
     await appendPark(
       runtime.store,
       meta,
@@ -260,8 +286,10 @@ async function adjudicateStepOutcome(
   runtime: KernelRuntime,
   meta: TaskMeta,
   outcome: StepRecord["outcome"],
+  prior: readonly StepRecord[],
+  record: StepRecord,
 ): Promise<void> {
-  if (outcome?.verdict === "reject") {
+  if (outcome?.verdict === "reject" && countSettleStrikes(prior, record) >= 1) {
     await appendPark(
       runtime.store,
       meta,

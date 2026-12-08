@@ -35,8 +35,6 @@ const ALLOWLIST: Record<string, string> = {
     "bootstrap entrypoint scripts/bootstrap-dispatch.ts runs from the tree, not imported by production",
   "src/cli/commands/shakedown.ts":
     "bootstrap entrypoints scripts/shakedown-*.ts run from the tree, not imported by production",
-  "src/kernel/reject-strikes-default.ts":
-    "reject-budget default: no production importer until the strike predicate lands; remove when wired",
 };
 
 /** Matches `import … from "x"`, `export … from "x"`, including `import type`. */

@@ -14,6 +14,7 @@ import {
   raisePendingSignal,
 } from "./derive-task-state.js";
 import { qaReportOf } from "./qa.js";
+import { countRejectStrikes, strikeScopeFor } from "./reject-strikes.js";
 import {
   adjudicationDue,
   changeRequestBound,
@@ -143,6 +144,12 @@ export function applyAdjudicator(
   state.replyOnlyFix = false;
 }
 
+// Single-strike until the reducer learns the bound: the shared count keeps
+// settle and the reducer on one result when it lands.
+function countReduceStrikes(context: ReduceContext, rec: StepRecord): number {
+  return countRejectStrikes(context.owned, strikeScopeFor(rec, rec.seq));
+}
+
 /**
  * Validate-review adjudication: approve advances, reject parks, and `changes`
  * either rewinds the author (spending the author's bound, never a review
@@ -164,7 +171,7 @@ function applyValidateAdjudicator(
     advancePastStep(context, state, idx);
     return;
   }
-  if (verdict === "reject") {
+  if (verdict === "reject" && countReduceStrikes(context, rec) >= 1) {
     state.park = makeCause("review-rejected", outcome?.summary ?? "no summary");
     state.phase = "parked";
     return;
@@ -231,7 +238,7 @@ function applyValidateReview(
   idx: number,
   validate: { run: number[]; adjudicator: number },
 ): void {
-  if (outcome?.verdict === "reject") {
+  if (outcome?.verdict === "reject" && countReduceStrikes(context, rec) >= 1) {
     state.park = makeCause("review-rejected", outcome?.summary ?? "no summary");
     state.phase = "parked";
     return;
@@ -298,7 +305,7 @@ function applyVerdict(
     } else {
       applyChanges(context, state, rec, idx);
     }
-  } else if (verdict === "reject") {
+  } else if (verdict === "reject" && countReduceStrikes(context, rec) >= 1) {
     state.park = makeCause("review-rejected", summary);
     state.phase = "parked";
   } else if (step?.adjudicate !== undefined) {
