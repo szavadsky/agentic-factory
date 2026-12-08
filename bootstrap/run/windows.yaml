@@ -92,7 +92,7 @@ aliases:
   qa:
     harness: opencode
     model: opencode-go/deepseek-v4.1-flash
-    effort: max
+    # No effort: opencode rejects effort on model-less sessions and the factory sets it without --model (kernel fix steered; restore max with it).
     subscription: opencode-go
     timeouts:
       abortMs: 14400000 # 4 h: same rule as implementer
