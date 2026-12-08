@@ -160,21 +160,42 @@ function darwinSandboxBaseProblems(base: SandboxCommand): string[] {
  * Resolves `resolved` through any existing symlinked ancestor (such as `/tmp`
  * -> `/private/tmp` or `/var` -> `/private/var` on macOS) so Seatbelt `subpath`
  * rules match kernel-canonicalized paths even before subdirs are created.
+ * The profile only runs under `sandbox-exec` on macOS; on any other host the
+ * filesystem answers for a different path space, so the path stays as written.
  */
 function resolveSymlinks(resolved: string): string {
+  if (process.platform !== "darwin") return resolved;
   const tail: string[] = [];
   let cursor = resolved;
   while (true) {
     try {
       const real = fs.realpathSync(cursor);
-      return tail.length === 0 ? real : path.join(real, ...tail.reverse());
+      return tail.length === 0
+        ? real
+        : path.posix.join(real, ...tail.reverse());
     } catch {
-      const parent = path.dirname(cursor);
+      const parent = path.posix.dirname(cursor);
       if (parent === cursor) return resolved;
-      tail.push(path.basename(cursor));
+      tail.push(path.posix.basename(cursor));
       cursor = parent;
     }
   }
+}
+
+/**
+ * Absolute, duplicate-free turn directories in the profile's POSIX path
+ * space. A `sandbox-exec` profile is read on macOS, so host path rules (drive
+ * letters, backslash separators) never apply to the paths the run config
+ * carries.
+ */
+function normalizedPosixDirs(dirs: readonly string[]): string[] {
+  const unique = new Set<string>();
+  for (const dir of dirs) {
+    const trimmed = dir.trim();
+    if (!trimmed) continue;
+    unique.add(path.posix.resolve(expandHome(trimmed)));
+  }
+  return [...unique];
 }
 
 /** Both `resolved` and its canonical symlink target when they differ. */
@@ -270,30 +291,33 @@ function darwinSandboxApi(): Pick<
       if (problems.length > 0) {
         throw new Error(problems.join("; "));
       }
-      const rwDirs = normalizedDirs([
+      const rwDirs = normalizedPosixDirs([
         turn.cwd,
         turn.outcomeDir,
         turn.sessionDir,
-        nodeOs.tmpdir(),
         ...turn.extraRw,
       ]);
+      // The host temp root is not a config path: it is already absolute in the
+      // host's own path space.
+      const hostTmp = path.resolve(nodeOs.tmpdir());
+      if (!rwDirs.includes(hostTmp)) rwDirs.push(hostTmp);
       const recordsRoot = turn.records.root.trim()
-        ? path.resolve(expandHome(turn.records.root))
+        ? path.posix.resolve(expandHome(turn.records.root))
         : "";
       const outcomeDir = turn.outcomeDir.trim()
-        ? path.resolve(expandHome(turn.outcomeDir))
+        ? path.posix.resolve(expandHome(turn.outcomeDir))
         : "";
       const outcomeRel =
         recordsRoot === "" || outcomeDir === ""
           ? ""
-          : path.relative(
+          : path.posix.relative(
               resolveSymlinks(recordsRoot),
               resolveSymlinks(outcomeDir),
             );
       const outcomeInside =
         outcomeRel !== "" &&
         !outcomeRel.startsWith("..") &&
-        !path.isAbsolute(outcomeRel);
+        !path.posix.isAbsolute(outcomeRel);
       return {
         binary: base.binary.trim() || SANDBOX_EXEC,
         args: [

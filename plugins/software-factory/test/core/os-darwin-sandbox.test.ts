@@ -84,10 +84,12 @@ describe("macOS sandbox wrapper", () => {
       "/records/L1",
       "/tmp/session",
       "/tmp/extra",
-      nodeOs.tmpdir(),
     ]) {
       expect(profile).toContain(`(allow file-write* (subpath "${dir}"))`);
     }
+    expect(profile).toContain(
+      `(allow file-write* (subpath "${nodeOs.tmpdir().replace(/\\/g, "\\\\")}"))`,
+    );
     // Both the read deny and write deny precede the outcome dir re-allow.
     const readDeny = profile.indexOf('(deny file-read* (subpath "/records"))');
     const writeDeny = profile.indexOf(
