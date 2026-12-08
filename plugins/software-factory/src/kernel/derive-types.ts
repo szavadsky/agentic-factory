@@ -7,6 +7,7 @@ import type {
   PendingSignal,
   ReviewVerdict,
   StepLaunches,
+  StepRecord,
   TaskFile,
   TaskPhase,
   TaskStatus,
@@ -58,6 +59,8 @@ export interface ReduceContext {
   steps: FlowStep[];
   flowIndex: Map<string, number>;
   firstStep: string;
+  /** Revision-owned window the loop reduces; strike counts scope to the seq prefix. */
+  owned: readonly StepRecord[];
 }
 
 /**

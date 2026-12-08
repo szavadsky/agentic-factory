@@ -20,6 +20,10 @@ import {
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
+import {
+  singleStrikeReviewFlows,
+  singleStrikeSpikeFlows,
+} from "./single-strike-flows.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
@@ -127,7 +131,10 @@ async function parksEmptyDiffWhenKeptWorkAlreadyPart2(
 
 describe("continuation carry", () => {
   it("parks empty-diff when the kept work is already on the head", async () => {
-    const { repo, goal } = setupFlowRepo({});
+    // Single-strike review: alpha's reject parks, as before the strike budget.
+    const { repo, goal } = setupFlowRepo({
+      process: { flows: singleStrikeReviewFlows() },
+    });
     try {
       const scope1 = await parksEmptyDiffWhenKeptWorkAlreadyPart1(repo, goal);
       await parksEmptyDiffWhenKeptWorkAlreadyPart2(scope1);
@@ -219,6 +226,8 @@ describe("review last call", () => {
 
   it("parks a reject on the spike's only review and keeps its branch", async () => {
     await runDispatchScenario({
+      // Single-strike spike review: one reject parks, as before the strike budget.
+      repo: { process: { flows: singleStrikeSpikeFlows() } },
       tasks: [
         task("probe", { kind: "spike", flow: "spike", scope: ["finding.md"] }),
       ],

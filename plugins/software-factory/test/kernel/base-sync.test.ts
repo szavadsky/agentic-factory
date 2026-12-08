@@ -28,6 +28,7 @@ import {
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
+import { singleStrikeReviewFlows } from "./single-strike-flows.js";
 import { outcome } from "./test-env.js";
 
 describe("parked continuation syncs to the integration head", () => {
@@ -244,7 +245,10 @@ async function resolvesFirstTurnCreationConflictPart3(
 /** What the continuation's implement and review turns observe on the synced head. */
 function registerParkedContinuationSyncsToTheIntegrationHeadPart1(): void {
   it("sees a commit merged after the park and reviews from that head", async () => {
-    const { repo, goal } = setupFlowRepo({});
+    // Single-strike review: alpha's reject parks, as before the strike budget.
+    const { repo, goal } = setupFlowRepo({
+      process: { flows: singleStrikeReviewFlows() },
+    });
     try {
       const harness = new FakeHarness({ id: "fake" });
       parkAlpha(harness, "alpha.txt", "alpha\n");
@@ -399,7 +403,10 @@ function registerParkedContinuationSyncsToTheIntegrationHeadPart3(): void {
 
 function registerParkedContinuationSyncsToTheIntegrationHeadPart4(): void {
   it("resolves a first-turn creation conflict in the turn and proceeds to review", async () => {
-    const { repo, goal } = setupFlowRepo({});
+    // Single-strike review: alpha's reject parks, as before the strike budget.
+    const { repo, goal } = setupFlowRepo({
+      process: { flows: singleStrikeReviewFlows() },
+    });
     try {
       const scope1 = await resolvesFirstTurnCreationConflictPart1(repo, goal);
       const scope2 = await resolvesFirstTurnCreationConflictPart2(
@@ -414,7 +421,10 @@ function registerParkedContinuationSyncsToTheIntegrationHeadPart4(): void {
   }, 60_000);
 
   it("parks base-conflict when markers remain after the first resolve turn", async () => {
-    const { repo, goal } = setupFlowRepo({});
+    // Single-strike review: alpha's reject parks, as before the strike budget.
+    const { repo, goal } = setupFlowRepo({
+      process: { flows: singleStrikeReviewFlows() },
+    });
     try {
       const scope1 = await parksBaseConflictWhenMarkersRemainPart1(repo, goal);
       await parksBaseConflictWhenMarkersRemainPart2(repo, goal, scope1);
@@ -426,7 +436,10 @@ function registerParkedContinuationSyncsToTheIntegrationHeadPart4(): void {
 
 function registerParkedContinuationSyncsToTheIntegrationHeadPart5(): void {
   it("parks base-conflict when the first resolve turn leaves the conflict unmerged", async () => {
-    const { repo, goal } = setupFlowRepo({});
+    // Single-strike review: alpha's reject parks, as before the strike budget.
+    const { repo, goal } = setupFlowRepo({
+      process: { flows: singleStrikeReviewFlows() },
+    });
     try {
       const harness = new FakeHarness({ id: "fake" });
       parkAlpha(harness, "clash.txt", "alpha\n");

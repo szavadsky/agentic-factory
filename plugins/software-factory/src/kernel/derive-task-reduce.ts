@@ -163,14 +163,15 @@ export function reduceTask(
   flow: FlowDefinition,
 ): TaskReduction {
   const steps = agentSteps(flow);
+  const owned = records.slice(revisionStart(task.revision, records));
   const context: ReduceContext = {
     task,
     flow,
     steps,
     flowIndex: new Map(steps.map((step, i) => [step.id, i])),
     firstStep: steps[0]?.id ?? "done",
+    owned,
   };
-  const owned = records.slice(revisionStart(task.revision, records));
   // A revision bump keeps the branch and its work, so started reads the slug's whole history.
   const started = records.some((rec) => rec.actor === "agent");
   const terminal = terminalFactFromRecords(owned, task.slug, task.kind);

@@ -3,7 +3,11 @@ import { rec } from "./helpers.js";
 import { outcome } from "./test-env.js";
 
 /** The development flow with one adjudicator step after its review. */
-export function adjudicatedFlow(mode: "last" | "all", changeRequests = 2) {
+export function adjudicatedFlow(
+  mode: "last" | "all",
+  opts: { changeRequests?: number; adjudicateRejectStrikes?: number } = {},
+) {
+  const changeRequests = opts.changeRequests ?? 2;
   return {
     "implement-review": {
       steps: [
@@ -20,6 +24,9 @@ export function adjudicatedFlow(mode: "last" | "all", changeRequests = 2) {
           prompt: "adjudicator",
           alias: "reviewer",
           adjudicate: mode,
+          ...(opts.adjudicateRejectStrikes !== undefined
+            ? { rejectStrikes: opts.adjudicateRejectStrikes }
+            : {}),
         },
         { id: "resolve", prompt: "steward", alias: "steward" },
       ],

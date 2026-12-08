@@ -99,8 +99,10 @@ describe("review adjudication", () => {
   }, 60_000);
 
   it("parks a rejecting adjudicator and keeps the branch unmerged", async () => {
+    // Single-strike adjudication: one reject parks, as before the strike budget.
+    const flows = adjudicatedFlow("all", { adjudicateRejectStrikes: 1 });
     await runDispatchScenario({
-      repo: { process: { flows: adjudicatedFlow("all") } },
+      repo: { process: { flows } },
       tasks: [task("task", { scope: ["task.txt"] })],
       script: (harness) => {
         harness.script(

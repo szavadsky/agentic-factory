@@ -1522,3 +1522,7 @@ Run: pin 44eda514ec5d, self-parallel.yaml. 24m. Architect closed the last debt (
 ## 2026-12-07 — denovo-delta fresh i1: exit 0, GOAL DONE (no dispatch)
 
 Run: pin c558c6635eb9, self-parallel.yaml. 20m. Fresh goal (wiped worktree/records/sessions/branch). Architect verified 51 of 53 re-seeded entries done at HEAD with file-level evidence; remaining 2 (test-cache-dep-tree, cache-key-hardening) superseded by debloat's measured removal of the suite-closure walker (541/547 overlap, accepted as cache direction, M4 done-whens retired). 3 intent slugs missing rows verified satisfied, rows added. 0 merges, 0 parks, 0 debt — stopped, not dispatched. Queue drained.
+
+## 2026-12-08 — bugreport4 i1: exit 3 (iteration-limit), 5 merges
+
+Run: pin d502695864ff, self-parallel.yaml. 3h09m. FI-122 reject-strike budget: reject-config, reject-predicate (shared revision-scoped module), reject-settle, reject-reducer (roundGrants replay, both validate paths budgeted), terminal-audit. 1 open debt: decide-reject drops kind/evidence (audit remover F1) → terminal-fixes + gates in i2. Clean run, no kills.

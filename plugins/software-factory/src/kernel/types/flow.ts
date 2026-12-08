@@ -259,6 +259,12 @@ export interface FlowStep extends RepairSpec {
    */
   changeRequests?: number;
   /**
+   * Rejects this step's agent may issue before the task parks `review-rejected`
+   * (minimum one, absent means the default of two). Adjudicate steps take it
+   * too; inert on steps that never reject.
+   */
+  rejectStrikes?: number;
+  /**
    * Run-config aliases the step's later attempts run on after failure-kind
    * launches, in order: the first alternate after the first failure, the
    * second after the second, and the last one for every attempt beyond.
