@@ -204,14 +204,32 @@ function registerDecideAnswers(): void {
     expect(reduction.phase).toBe("checks");
   });
 
-  it("parks only through the decider's reject", () => {
+  it("parks only through the decider's reject, keeping the signal's kind and evidence", () => {
     const reduction = reduceTask(
       task("a"),
       [...resolvedOntoSpentQaRecords(), decide(8, "reject", 3)],
       RESOLVED_ONTO_SPENT_QA_FLOW,
     );
     expect(reduction.pendingSignal).toBeUndefined();
-    expect(causeText(reduction.park)).toContain("decided reject");
+    expect(reduction.park).toEqual({
+      kind: "change-requests-exhausted",
+      detail:
+        'after verdict "approve" (1 call); the decider rejected: decided reject',
+    });
+    expect(reduction.phase).toBe("parked");
+  });
+
+  it("parks the round-limit signal as round-limit when the decider rejects", () => {
+    const reduction = reduceTask(
+      task("a"),
+      [...resolvedOntoSpentCallsRecords(), decide(8, "reject", 3)],
+      RESOLVED_ONTO_SPENT_CALLS_FLOW,
+    );
+    expect(reduction.park).toEqual({
+      kind: "round-limit",
+      detail:
+        'after verdict "approve" (3 calls); the decider rejected: decided reject',
+    });
     expect(reduction.phase).toBe("parked");
   });
 

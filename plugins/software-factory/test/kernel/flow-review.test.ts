@@ -219,7 +219,7 @@ describe("empty diff", () => {
       assert: ({ dispatch, harness, records, repo, state }) => {
         expect(dispatch.reason).toBe("boundary");
         expect(state.tasks.task!.status).toBe("parked");
-        expect(state.tasks.task!.cause?.kind).toBe("review-rejected");
+        expect(state.tasks.task!.cause?.kind).toBe("empty-diff");
         // The implementer, its decider and the PM stall turn; no reviewer.
         expect(harness.calls.length).toBe(3);
         expect(
@@ -235,7 +235,7 @@ describe("empty diff", () => {
               r.step === "park" &&
               r.cause?.kind === "empty-diff",
           ),
-        ).toEqual([]);
+        ).toHaveLength(1);
         expect(
           repo.git(["show", "factory/demo:task.txt"], { allowFail: true }).code,
         ).not.toBe(0);
