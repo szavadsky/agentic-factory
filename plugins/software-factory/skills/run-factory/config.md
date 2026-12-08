@@ -299,6 +299,11 @@ hierarchy:
   names the sections the script pastes whole, and the boundary's `packprep`
   turn does not run for that flow, so the step must sit before the architect.
   The retry and follow-up behavior is in [kernel.md](kernel.md#flow-execution).
+- `rejectStrikes` (default 2, minimum 1; 0 is refused because never parking on
+  reject leaves no exit) is the number of review rejects a step may spend
+  before the task parks `review-rejected`; `1` parks on the first reject. It is
+  accepted on every flow step, including `adjudicate` steps (the adjudicator's
+  own rejects count on its step id), and is inert on steps that never reject.
 - `qa: true` makes the step an acceptance turn with its own verdict schema;
   `review: true` makes it a review turn. A `resolve` step runs only after a
   squash merge conflicts.
