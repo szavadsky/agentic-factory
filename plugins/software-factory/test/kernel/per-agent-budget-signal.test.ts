@@ -9,7 +9,7 @@ import type {
   Limits,
   StepRecord,
 } from "../../src/kernel/types.js";
-import { causeText, rec, script, task } from "./helpers.js";
+import { rec, script, task } from "./helpers.js";
 import { decide, implement, qaRecord, review } from "./derive-builders.js";
 
 /** A step fixture for the custom flows below; the prompt names its role. */
