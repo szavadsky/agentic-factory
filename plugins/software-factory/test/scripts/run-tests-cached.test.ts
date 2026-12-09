@@ -9,6 +9,7 @@ import {
 } from "../../scripts/run-tests-cached-core.js";
 import { loadSuites, type TestSuite } from "../../scripts/test-suites.js";
 import { purgeStaleEntries } from "../../scripts/turbo-cache.js";
+import { linkDir } from "../helpers/dir-link.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 const REAL = path.resolve(import.meta.dir, "../..");
@@ -28,10 +29,7 @@ function miniPackage(): string {
   for (const file of ["package.json", "bun.lock"]) {
     fs.copyFileSync(path.join(REAL, file), path.join(pkg, file));
   }
-  fs.symlinkSync(
-    path.join(REAL, "node_modules"),
-    path.join(pkg, "node_modules"),
-  );
+  linkDir(path.join(REAL, "node_modules"), path.join(pkg, "node_modules"));
   const files: Record<string, string> = {
     "config/test-suites.json": JSON.stringify({
       suites: [
