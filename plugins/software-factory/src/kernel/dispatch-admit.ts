@@ -97,7 +97,10 @@ export async function updateDrain(
     state.drain = launchBound;
     return;
   }
-  const elapsedMs = Date.now() - iterationStart(records, state.iteration);
+  // iterationStart falls back to Date.now() with no records yet, so reading it
+  // after the outer Date.now() could yield a negative elapsed: read the start first.
+  const iterationStartMs = iterationStart(records, state.iteration);
+  const elapsedMs = Date.now() - iterationStartMs;
   const iterationWallMs = state.runtime.limits.iterationWallMs;
   if (iterationWallMs !== undefined && elapsedMs >= iterationWallMs) {
     state.drain = makeCause(

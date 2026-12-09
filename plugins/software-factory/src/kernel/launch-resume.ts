@@ -72,7 +72,9 @@ async function budgetRefusal(
     }
   }
   if (limits.iterationWallMs !== undefined) {
-    const elapsed = Date.now() - iterationStart(records, iteration);
+    // Read the start first: iterationStart's empty-records fallback is itself a Date.now().
+    const start = iterationStart(records, iteration);
+    const elapsed = Date.now() - start;
     if (elapsed >= limits.iterationWallMs) {
       return `iteration wall budget spent (${elapsed}ms of ${limits.iterationWallMs}ms)`;
     }
