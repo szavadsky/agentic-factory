@@ -209,7 +209,7 @@ function acpxHarnessPromptResultPrecedencePart3(
     }
   }, 20_000);
 
-  it("waits a silent unprobeable turn under abort instead of dying at no-progress", async () => {
+  it("ends a silent unprobeable turn at the no-progress tier instead of waiting for abort", async () => {
     const stub = createAcpxStub({});
     try {
       const started = Date.now();
@@ -217,15 +217,15 @@ function acpxHarnessPromptResultPrecedencePart3(
         timeouts: { responseMs: 0, noProgressMs: 150, abortMs: 600 },
       });
       const elapsed = Date.now() - started;
-      // Several no-progress rounds passed without killing the session: the end
-      // is the abort tier, naming the unprobeable silence.
-      expect(elapsed).toBeGreaterThanOrEqual(500);
+      // Several no-progress rounds pass silently, then the third fire ends the
+      // turn naming the unprobeable silence.
+      expect(elapsed).toBeGreaterThanOrEqual(400);
       expect(elapsed).toBeLessThan(15_000);
       expect(result.stop).toEqual({
         kind: "infra",
         cause: "timeout",
         details:
-          "abort timeout 600ms exceeded (probe: unprobeable: no-progress silence, acpx never answers mid-turn)",
+          "no-progress timeout 150ms exceeded (probe: unprobeable: no-progress silence, acpx never answers mid-turn)",
       });
       // No probe prompt ever reached the fake: one setup plus the one prompt.
       expect(stub.invocations()).toHaveLength(2);
@@ -314,7 +314,8 @@ function registerAcpxHarnessPart23(): void {
       );
       expect(second.stop).toEqual({ kind: "done" });
       expect(second.text).toBe("ALPHA");
-      expect(second.session?.id).not.toBe(first.session!.id);
+      expect(first.session?.id).toBeDefined();
+      expect(second.session?.id).not.toBe(first.session?.id);
       expect(second.session?.cwd).toBe(elsewhere);
     } finally {
       stub.cleanup();

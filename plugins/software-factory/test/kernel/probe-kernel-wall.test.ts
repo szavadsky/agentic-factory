@@ -249,7 +249,7 @@ describe("probe kernel wall", () => {
     }
   }, 20_000);
 
-  it("an acpx silent turn ends at abort naming unprobeable", async () => {
+  it("an acpx silent turn ends at the no-progress tier naming unprobeable", async () => {
     const stub = createAcpxStub();
     const harness = new AcpxHarness({
       retention: "short",
@@ -266,7 +266,7 @@ describe("probe kernel wall", () => {
           model: { id: "fake-host/lamp-mini-free" },
           cwd,
           prompt: "wait [[mode:hang]]",
-          timeouts: { responseMs: 0, noProgressMs: 150, abortMs: 500 },
+          timeouts: { responseMs: 0, noProgressMs: 150, abortMs: 5_000 },
         },
         { graceMs: 50 },
       );
@@ -276,7 +276,7 @@ describe("probe kernel wall", () => {
       );
       const details =
         result.stop.kind === "infra" ? (result.stop.details ?? "") : "";
-      expect(details).toContain("abort timeout 500ms exceeded");
+      expect(details).toContain("no-progress timeout 150ms exceeded");
       expect(details).toContain("unprobeable");
     } finally {
       stub.cleanup();
