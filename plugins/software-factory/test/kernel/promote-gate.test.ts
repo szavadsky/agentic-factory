@@ -2,10 +2,11 @@ import { describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import { PIN_GATE_FILE, pinRefusal } from "../../src/kernel/preflight/pin.js";
+import { linkDir } from "../helpers/dir-link.js";
 import { gateAt } from "../helpers/pin-gate.js";
 import { treeFile } from "../helpers/run-configs.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 
 const PACKAGE_ROOT = path.resolve(import.meta.dir, "../..");
@@ -91,10 +92,9 @@ function fakeRepo(): TmpRepo {
   repo.commit("fake pin package");
   // Untracked, so the archive carries no dependencies; the bootstrap entry
   // still resolves the operator package's logger.
-  fs.symlinkSync(
+  linkDir(
     path.join(PACKAGE_ROOT, "node_modules"),
     path.join(repo.dir, "plugins/software-factory/node_modules"),
-    "dir",
   );
   return repo;
 }

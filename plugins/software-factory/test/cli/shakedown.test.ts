@@ -6,6 +6,7 @@ import {
   makeShakedownRepo,
   runShakedown,
 } from "../../src/cli/commands/shakedown.js";
+import { linkDir } from "../helpers/dir-link.js";
 import { treeFile } from "../helpers/run-configs.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
@@ -66,7 +67,7 @@ function fakePinDir(
     "utf8",
   );
   const current = path.join(pinRoot, "current");
-  fs.symlinkSync(build, current, "dir");
+  linkDir(build, current);
   return { pin: build, callsLog };
 }
 
@@ -109,10 +110,9 @@ function seedRepo(): TmpRepo {
   repo.commit("seed shakedown");
   // Untracked: the shell faces run the TypeScript commands from this tree,
   // which imports the package logger.
-  fs.symlinkSync(
+  linkDir(
     path.join(PACKAGE_ROOT, "node_modules"),
     path.join(repo.dir, "plugins/software-factory/node_modules"),
-    "dir",
   );
   return repo;
 }

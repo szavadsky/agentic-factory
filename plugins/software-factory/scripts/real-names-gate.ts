@@ -20,7 +20,7 @@ import path from "node:path";
 import { walkFiles } from "../src/core/files.js";
 import { escapeRegExp } from "../src/core/text.js";
 
-const OMP_ADAPTER = path.join("src", "harness", "omp");
+const OMP_ADAPTER = "src/harness/omp";
 
 /** Operator-owned markers: absolute roots and the worktree layer. */
 const OPERATOR_MARKERS = ["/home/", "~/.local", "worktreeRoot:"];
@@ -69,6 +69,10 @@ function patternFor(names: string[]): RegExp {
   );
 }
 
+function reportPath(root: string, file: string): string {
+  return path.relative(root, file).split(path.sep).join("/");
+}
+
 function scanFile(pkg: string, file: string, pattern: RegExp): number {
   if (isExcluded(path.relative(pkg, file))) return 0;
   let hits = 0;
@@ -76,7 +80,7 @@ function scanFile(pkg: string, file: string, pattern: RegExp): number {
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] ?? "";
     if (pattern.test(line)) {
-      console.error(`${path.relative(pkg, file)}:${i + 1}: ${line.trim()}`);
+      console.error(`${reportPath(pkg, file)}:${i + 1}: ${line.trim()}`);
       hits++;
     }
   }
@@ -144,7 +148,7 @@ function scanPlugin(pkg: string, raw: RealNames): number {
       const operator =
         isSkill && OPERATOR_MARKERS.some((m) => text.includes(m));
       if (!operator && !pattern.test(text)) continue;
-      console.error(`${path.relative(plugin, file)}:${number}: ${text.trim()}`);
+      console.error(`${reportPath(plugin, file)}:${number}: ${text.trim()}`);
       hits++;
     }
   }

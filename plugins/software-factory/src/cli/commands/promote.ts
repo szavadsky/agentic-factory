@@ -196,14 +196,18 @@ function currentBuild(pins: string): string | undefined {
   }
 }
 
-/** Links the build, replacing an existing `current` link. */
+/**
+ * Links the build, replacing an existing `current` link. A Windows directory
+ * symlink needs Developer Mode or admin rights (EPERM) while a junction needs
+ * neither, and the build path is absolute; POSIX ignores the type.
+ */
 function linkCurrent(build: string, pins: string): void {
   try {
     fs.unlinkSync(path.join(pins, "current"));
   } catch {
     // No previous link; symlinkSync below writes it.
   }
-  fs.symlinkSync(build, path.join(pins, "current"), "dir");
+  fs.symlinkSync(build, path.join(pins, "current"), "junction");
 }
 
 /** Drops the oldest pin builds beyond the kept count. */

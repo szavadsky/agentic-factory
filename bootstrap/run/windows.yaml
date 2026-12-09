@@ -38,12 +38,24 @@ aliases:
     fallbacks:
       - model: opencode-go/deepseek-v4.1-flash
         subscription: opencode-go
+      # Last: an acpx crash on a digest leg voids the turn with no live leg
+      # (00240, 00283); the omp leg every other alias carries.
+      - harness: omp
+        model: opencode-go/deepseek-v4.1-flash
+        effort: max
+        subscription: opencode-go
   intent:
     harness: opencode
     model: opencode/deepseek-v4.1-flash-free
     subscription: opencode-free
     fallbacks:
       - model: opencode-go/deepseek-v4.1-flash
+        subscription: opencode-go
+      # Last: an acpx crash on an intent leg voids the turn with no live leg
+      # (00263); the omp leg every other alias carries.
+      - harness: omp
+        model: opencode-go/deepseek-v4.1-flash
+        effort: max
         subscription: opencode-go
   implementer:
     harness: agy
@@ -99,6 +111,12 @@ aliases:
     fallbacks:
       - model: opencode/deepseek-v4.1-flash-free
         subscription: opencode-free
+      # Last: an acpx crash voids a QA round with no live leg (00252, 00267);
+      # opencode stays primary so the crash keeps reproducing for the spike.
+      - harness: omp
+        model: opencode-go/deepseek-v4.1-flash
+        effort: max
+        subscription: opencode-go
   plan-reviewer:
     harness: opencode
     model: opencode/deepseek-v4.1-flash-free
@@ -211,3 +229,10 @@ semaphores:
 # No yaml-language-server on this Windows machine; turns keep the
 # validation command instead of the LSP surface.
 lsp: false
+
+slowFastGate:
+  # `separate` holds every task while a slow gate is red; on Windows the slow
+  # suites cannot start before `bin-lookup`, so each `separate` launch idles
+  # (00284-00294). `steer` keeps the slow reds visible to the PM; `separate`
+  # returns with the goal that runs the slow suites on Windows.
+  mode: [off, steer]

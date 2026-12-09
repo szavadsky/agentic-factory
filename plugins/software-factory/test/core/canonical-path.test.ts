@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { canonicalPath } from "../../src/core/fs.js";
 import { pinBuildOf } from "../../src/kernel/preflight/pin.js";
+import { linkDir } from "../helpers/dir-link.js";
 
 function withLink(fn: (real: string, link: string) => void): void {
   const base = fs.realpathSync(
@@ -13,7 +14,7 @@ function withLink(fn: (real: string, link: string) => void): void {
     const real = path.join(base, "real");
     const link = path.join(base, "link");
     fs.mkdirSync(real);
-    fs.symlinkSync(real, link);
+    linkDir(real, link);
     fn(real, link);
   } finally {
     fs.rmSync(base, { recursive: true, force: true });
