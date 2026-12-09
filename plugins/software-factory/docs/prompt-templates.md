@@ -72,9 +72,31 @@ Placement: when the base contains the marker `{% addendum %}` (whitespace
 control variants such as `{%- addendum -%}` count), the joined addenda
 replace the marker; otherwise they are appended after the base text. A
 template with no addenda renders unchanged, marker or not. The lint gate
-fails an addendum whose base exists in no layer and a base carrying more
-than one marker. Addendum files are not templates themselves: the inventory,
-budgets and orphan checks ignore them.
+fails an addendum whose base exists in no layer in the shipped prompt trees
+(the package and the sibling self-improve prompts) and a base carrying more
+than one marker. A repo, run or process overlay's addendum whose base exists
+in no layer is a load error instead, as is a flat `*.md` file directly in an
+overlay layer dir. Addendum files are not templates themselves: the
+inventory, budgets and orphan checks ignore them.
+
+## Migrating from the flat layout
+
+Older prompt trees kept every template as a flat file at the root of
+`prompts/`. The loader no longer reads that layout; each file moves to the
+tree path that is its identity. The load error names the file and the
+mirrored path to move it to.
+
+- A role prompt `prompts/<name>.md` becomes `top/agent/<name>.md`; a kernel
+  message of the same name becomes `top/messages/<name>.md`. Keep one of the
+  two per layer: defining the same bare name under both folders in one layer
+  is an error.
+- A partial `prompts/<path>.md` becomes `include/<path>.md`, and its
+  `{% include %}` sites name it by that path without `.md`.
+- An addendum `prompts/<template>.addendum.md` moves beside its template as
+  `<template>.addendum.md` in the same layer.
+
+Overlays migrate the same way: `.factory/prompts/` mirrors the tree file for
+file rather than keeping copies at the root.
 
 ## Example
 

@@ -12,6 +12,7 @@ import {
   type ComputedPromptInclude,
   includeTagNames,
   parseComputedInclude,
+  registerAddendumTag,
 } from "../src/kernel/prompts.js";
 
 /** Markdown files in `prompts/` that document the templates instead of being one. */
@@ -223,12 +224,7 @@ export function readPromptInventory(promptsDir: string): PromptInventory {
     strictVariables: true,
     strictFilters: true,
   });
-  engine.registerTag("addendum", {
-    parse() {},
-    render() {
-      return "";
-    },
-  });
+  registerAddendumTag(engine);
   const files = walkMarkdown(root);
   const names = files.map((file) => fragmentName(root, file));
   const fragments = files.map((file, index) => {

@@ -87,6 +87,64 @@ function layerAddenda(layer: PromptLayer, identity: string): string[] {
   return texts;
 }
 
+/** The dir of the layer supplying `identity`'s base text; the first dir as fallback. */
+function supplyingDir(
+  layers: readonly PromptLayer[],
+  identity: string,
+): string | undefined {
+  const rank = layers.findIndex((layer) => layerSupplies(layer, identity));
+  const dir = rank < 0 ? undefined : layerDir(layers[rank]!);
+  return dir ?? layers.map(layerDir).find((candidate) => candidate !== undefined);
+}
+
+/** The base file a render of `identity` comes from, plus the addendum files stacked onto it. */
+function sourceOf(
+  layers: readonly PromptLayer[],
+  identity: string,
+): { filepath: string; addenda: string[] } {
+  const dir = supplyingDir(layers, identity);
+  const baseRank = layers.findIndex((layer) => layerSupplies(layer, identity));
+  const addenda: string[] = [];
+  for (let rank = baseRank; rank >= 0; rank -= 1) {
+    const layerDirName = layerDir(layers[rank]!);
+    if (layerDirName === undefined) continue;
+    const file = path.join(layerDirName, `${identity}.addendum.md`);
+    if (fs.existsSync(file)) addenda.push(file);
+  }
+  return {
+    filepath:
+      dir === undefined ? `${identity}.md` : path.join(dir, `${identity}.md`),
+    addenda,
+  };
+}
+
+/** An error naming the files whose merged text it came from. */
+function withSourceContext(
+  layers: readonly PromptLayer[],
+  identity: string,
+  error: unknown,
+): unknown {
+  if (!(error instanceof Error)) return error;
+  const { filepath, addenda } = sourceOf(layers, identity);
+  if (addenda.length === 0) return error;
+  return new Error(
+    `${error.message} (source: ${filepath}; addenda: ${addenda.join(", ")}; line numbers count the merged base and addendum text)`,
+  );
+}
+
+/**
+ * The fragment identity an error message names: a not-found prompt name as
+ * written, or a LiquidJS lookup failure mapped to its `include/` identity.
+ */
+function missingFragmentIdentity(message: string): string | undefined {
+  const notFound = /Prompt fragment "([^"]+)" not found/.exec(message)?.[1];
+  if (notFound !== undefined) return notFound;
+  const lookup = /Failed to lookup "([^"]+)"/.exec(message)?.[1];
+  if (lookup === undefined) return undefined;
+  const identity = normalizeIdentity(lookup);
+  return identity.startsWith("include/") ? identity : `include/${identity}`;
+}
+
 /**
  * The text a render sees for `identity`: the most specific layer's base text
  * with every addendum from that layer or a more specific one stacked least
@@ -107,7 +165,7 @@ function effectiveText(
   }
   if (addenda.length === 0) return base;
   const joined = addenda.join("\n\n");
-  if (ADDENDUM_MARKER.test(base)) return base.replace(ADDENDUM_MARKER, joined);
+  if (ADDENDUM_MARKER.test(base)) return base.replace(ADDENDUM_MARKER, () => joined);
   const trimmed = base.trimEnd();
   return trimmed ? `${trimmed}\n\n${joined}` : joined;
 }
@@ -151,12 +209,8 @@ function loadByIdentity(
   if (text === undefined) {
     throw new Error(`Prompt fragment "${identity}" not found`);
   }
-  const dir = layers.map(layerDir).find((d) => d !== undefined);
-  return {
-    text,
-    filepath: dir === undefined ? `${identity}.md` : path.join(dir, `${identity}.md`),
-    identity,
-  };
+  const { filepath } = sourceOf(layers, identity);
+  return { text, filepath, identity };
 }
 
 function loadFragment(
@@ -177,16 +231,35 @@ function identityFromPath(dirs: readonly string[], file: string): string | undef
   return undefined;
 }
 
-function createEngine(
-  layers: readonly PromptLayer[],
-): { engine: Liquid; fs: FS } {
+/** Registers the no-op `addendum` tag: a marker no addendum stack replaced renders nothing. */
+export function registerAddendumTag(engine: Liquid): void {
+  engine.registerTag("addendum", {
+    parse() {},
+    render() {
+      return "";
+    },
+  });
+}
+
+function createEngine(layers: readonly PromptLayer[]): Liquid {
   const dirs = layers.flatMap((layer) => {
     const dir = layerDir(layer);
     return dir === undefined ? [] : [dir];
   });
+  /** Whether `file` is the base file of the dir supplying its identity. */
+  const suppliesAt = (file: string, identity: string): boolean => {
+    const dir = supplyingDir(layers, identity);
+    return (
+      dir !== undefined &&
+      path.resolve(file) === path.join(dir, `${identity}.md`)
+    );
+  };
   const effective = (file: string): string | undefined => {
     const identity = identityFromPath(dirs, file);
-    return identity === undefined ? undefined : effectiveText(layers, identity);
+    if (identity === undefined) return undefined;
+    return suppliesAt(file, identity)
+      ? effectiveText(layers, identity)
+      : undefined;
   };
   const contains = (root: string, file: string): boolean => {
     if (file === root || file.startsWith(`${root}${path.sep}`)) return true;
@@ -218,13 +291,8 @@ function createEngine(
     lenientIf: true,
     fs: layered,
   });
-  // A marker no addendum stack replaced renders nothing.
-  engine.registerTag("addendum", {
-    render() {
-      return "";
-    },
-  });
-  return { engine, fs: layered };
+  registerAddendumTag(engine);
+  return engine;
 }
 
 /** A configured overlay directory; `~` and relative paths follow run-config paths. */
@@ -278,7 +346,7 @@ export function parseComputedInclude(
 
 /** The analyzer closures a prompt library renders and validates with. */
 function promptAnalyzer(
-  engine: ReturnType<typeof createEngine>["engine"],
+  engine: Liquid,
   layers: readonly PromptLayer[],
 ): {
   requiredVariables: (
@@ -295,7 +363,16 @@ function promptAnalyzer(
     const { text, filepath, identity } = loadFragment(layers, fragment);
     if (seen.has(identity)) return [];
     seen.add(identity);
-    const analysis = engine.parseAndAnalyzeSync(text, filepath);
+    let analysis: ReturnType<typeof engine.parseAndAnalyzeSync>;
+    try {
+      analysis = engine.parseAndAnalyzeSync(text, filepath);
+    } catch (error) {
+      const missing = missingFragmentIdentity((error as Error).message ?? "");
+      if (missing !== undefined) {
+        throw new Error(`Prompt fragment "${missing}" not found`);
+      }
+      throw withSourceContext(layers, identity, error);
+    }
     const names = new Set(Object.keys(analysis.globals));
     for (const computed of computedInLiteralGraph(identity, text)) {
       names.add(computed.variable);
@@ -429,6 +506,130 @@ export function defineLazyPromptVar(
   });
 }
 
+/** Drops a dir a more specific layer already carries, keeping the layer's texts and addenda. */
+function dedupeLayerDirs(layers: readonly PromptLayer[]): PromptLayer[] {
+  const seen = new Set<string>();
+  return layers.map((layer) => {
+    const dir = layerDir(layer);
+    if (dir === undefined) return layer;
+    if (seen.has(dir)) return { ...layer, dir: undefined };
+    seen.add(dir);
+    return layer;
+  });
+}
+
+/** The mirrored path a flat file's basename belongs at in the shipped tree. */
+function mirrorTarget(shippedDir: string, name: string): string | undefined {
+  for (const top of ["top/agent", "top/messages"]) {
+    const candidate = `${top}/${name}.md`;
+    if (fs.existsSync(path.join(shippedDir, candidate))) return candidate;
+  }
+  const matches: string[] = [];
+  const visit = (dir: string): void => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) visit(full);
+      else if (entry.name === `${name}.md`) {
+        matches.push(path.relative(shippedDir, full).split(path.sep).join("/"));
+      }
+    }
+  };
+  const includeDir = path.join(shippedDir, "include");
+  if (fs.existsSync(includeDir)) visit(includeDir);
+  return matches.sort()[0];
+}
+
+/** The identity a flat addendum file extends, or undefined for a plain template. */
+function flatAddendumIdentity(name: string): string | undefined {
+  return name.endsWith(".addendum.md")
+    ? name.slice(0, -".addendum.md".length)
+    : undefined;
+}
+
+/** Throws on a flat file under `dir`: the mirrored loader never reads it. */
+function checkFlatDir(
+  layers: readonly PromptLayer[],
+  shippedDir: string | undefined,
+  dir: string,
+): void {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (
+      !entry.isFile() ||
+      !entry.name.endsWith(".md") ||
+      entry.name === "README.md"
+    ) {
+      continue;
+    }
+    const file = path.join(dir, entry.name);
+    const addendum = flatAddendumIdentity(entry.name);
+    if (
+      addendum !== undefined &&
+      !layers.some((candidate) => layerSupplies(candidate, addendum))
+    ) {
+      throw new Error(
+        `prompt layout: orphan addendum "${file}" has no base template "${addendum}" in any layer`,
+      );
+    }
+    const identity = addendum ?? normalizeIdentity(entry.name);
+    const target =
+      shippedDir === undefined ? undefined : mirrorTarget(shippedDir, identity);
+    const move =
+      target === undefined
+        ? "move it under include/ mirroring the shipped prompts/include tree"
+        : `move it to ${target}`;
+    throw new Error(`prompt layout: flat file "${file}" is never read; ${move}`);
+  }
+}
+
+/** Every `*.addendum.md` file under `dir`, at any depth. */
+function walkAddendumFiles(dir: string): string[] {
+  const found: string[] = [];
+  const visit = (current: string): void => {
+    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+      const full = path.join(current, entry.name);
+      if (entry.isDirectory()) visit(full);
+      else if (entry.isFile() && entry.name.endsWith(".addendum.md")) {
+        found.push(full);
+      }
+    }
+  };
+  visit(dir);
+  return found;
+}
+
+/** Throws when an addendum under `dir` attaches to a base no layer supplies. */
+function checkOrphanAddenda(
+  layers: readonly PromptLayer[],
+  dir: string,
+): void {
+  for (const file of walkAddendumFiles(dir)) {
+    const relative = path.relative(dir, file).split(path.sep).join("/");
+    const identity = relative.slice(0, -".addendum.md".length);
+    if (!layers.some((layer) => layerSupplies(layer, identity))) {
+      throw new Error(
+        `prompt layout: orphan addendum "${file}" has no base template "${identity}" in any layer`,
+      );
+    }
+  }
+}
+
+/**
+ * Rejects files left in the pre-mirror layout: a `*.md` directly in a layer
+ * dir is never read, so a shadow would silently stop applying.
+ */
+function checkFlatLayerDirs(
+  layers: readonly PromptLayer[],
+  shippedDir: string | undefined,
+): void {
+  for (const layer of layers) {
+    const dir = layerDir(layer);
+    if (dir !== undefined && fs.existsSync(dir)) {
+      checkFlatDir(layers, shippedDir, dir);
+      checkOrphanAddenda(layers, dir);
+    }
+  }
+}
+
 /**
  * Loads and renders prompt templates through LiquidJS over `layers`, most
  * specific first. `defaults` are launch-wide variables merged under every
@@ -436,12 +637,16 @@ export function defineLazyPromptVar(
  * default still render.
  */
 function libraryFromLayers(
-  layers: readonly PromptLayer[],
+  rawLayers: readonly PromptLayer[],
   opts: {
     defaults?: Record<string, unknown>;
     env?: Record<string, string>;
   },
 ): PromptLibrary {
+  const shippedDir =
+    rawLayers.at(-1) === undefined ? undefined : layerDir(rawLayers.at(-1)!);
+  const layers = dedupeLayerDirs(rawLayers);
+  checkFlatLayerDirs(layers, shippedDir);
   const rootLayer: Record<string, unknown> = {};
   Object.defineProperties(
     rootLayer,
@@ -453,7 +658,7 @@ function libraryFromLayers(
     writable: true,
     value: opts.env ?? rootLayer.env ?? {},
   });
-  const { engine } = createEngine(layers);
+  const engine = createEngine(layers);
   const { requiredVariables, requireVars } = promptAnalyzer(engine, layers);
 
   const makeScope = (
@@ -477,12 +682,14 @@ function libraryFromLayers(
         return engine.renderFileSync(identity, merged);
       } catch (error) {
         const message = (error as Error).message ?? "";
-        if (message.includes("ENOENT")) {
-          const missing =
-            /Failed to lookup "([^"]+)"/.exec(message)?.[1] ?? fragment;
+        if (
+          message.includes("ENOENT") ||
+          message.includes("Failed to lookup")
+        ) {
+          const missing = missingFragmentIdentity(message) ?? fragment;
           throw new Error(`Prompt fragment "${missing}" not found`);
         }
-        throw error;
+        throw withSourceContext(layers, identity, error);
       }
     },
   });

@@ -272,6 +272,25 @@ describe("bootstrap-assignment unresolved tags", () => {
   }, 60_000);
 });
 
+describe("bootstrap-assignment missing fragments", () => {
+  it("names the missing fragment instead of claiming the template is absent", async () => {
+    const s = setup(AGENTD_OK);
+    try {
+      s.repo.writeFile(
+        ".factory/prompts/top/messages/bootstrap-assignment.md",
+        "{% include 'rules/nope' %}\n",
+      );
+      s.repo.commit("bad include prompt");
+      s.repo.git(["branch", "-f", "factory-v3", "HEAD"]);
+      await expect(runIt(s, [], { model: "custom/model" })).rejects.toThrow(
+        /names missing fragment "include\/rules\/nope"/,
+      );
+    } finally {
+      cleanupRun(s);
+    }
+  }, 60_000);
+});
+
 describe.skipIf(DISPATCH_SH === undefined)(
   "dispatch.sh, the one-line face",
   () => {

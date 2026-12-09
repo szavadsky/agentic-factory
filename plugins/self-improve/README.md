@@ -48,6 +48,8 @@ cp prompts/top/agent/status-review.md "$REPO/.factory/prompts/top/agent/status-r
 cp prompts/top/agent/codebase-review.md "$REPO/.factory/prompts/top/agent/codebase-review.md"
 ```
 
+An older flat install must move its files under `.factory/prompts/top/agent/`; the loader rejects a flat `*.md` and names the path to move it to.
+
 The overlay names the `assess` alias, so bind it in the self-run's run config —
 on a cheap model, never the architect's. Both reviews run on the architect's
 own alias: separate turns, but architect-level work. The run layer, worktree

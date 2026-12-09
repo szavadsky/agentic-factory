@@ -133,9 +133,12 @@ code.
   `bun scripts/lint.ts` fails on an unregistered reference or an unused entry.
 - Prompt files overlay per file, most specific first: the run config's
   `promptsDir`, the repo's `.factory/prompts/`, the process config's `promptsDir`,
-  the shipped `prompts/`; a file is named by its bare top name or its mirrored
-  path (`top/agent/…`, `include/rules/…`), and a relative `promptsDir` resolves
-  from the repo root. See [config.md](config.md#prompt-overrides-and-the-dry-run).
+  the shipped `prompts/`. Config and code name a top template by its bare name
+  (`implementer`, `resume`); overlay FILES must sit at the mirrored path under
+  that layer's dir: `top/agent/<name>.md`, `top/messages/<name>.md`, or
+  `include/<path>.md`. A flat file directly in a layer dir is a load error
+  naming the path to move it to. A relative `promptsDir` resolves from the
+  repo root. See [config.md](config.md#prompt-overrides-and-the-dry-run).
 - `<template>.addendum.md` stacks onto its template at the file's addendum marker
   or, without one, at its end; a full template file at a higher layer replaces
   the stack.

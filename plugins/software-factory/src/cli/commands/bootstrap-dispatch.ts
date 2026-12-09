@@ -10,9 +10,9 @@
  * Follow-up round in the same session (same context, same agent):
  * SESSION=<id> MESSAGE="..." dispatch.sh <assignment>.
  *
- * The assignment template renders through the layered prompt loader
- * (`loadPromptLibrary`) with the worktree's `.factory/prompts/` overlay over
- * its shipped prompts; the rest is node builtins plus local modules.
+ * The assignment template renders through the layered prompt loader, loaded
+ * lazily: the running package's shipped prompts under the worktree's
+ * `.factory/prompts/` overlay; the rest is node builtins plus local modules.
  */
 
 import fs from "node:fs";
@@ -24,7 +24,6 @@ import { envOr } from "../../core/env.js";
 import { parseJsonLine } from "../../core/json.js";
 import { logger } from "../../core/logger.js";
 import { hostOs } from "../../core/os/index.js";
-import { loadPromptLibrary } from "../../kernel/prompts.js";
 import { runSync } from "./promote.js";
 import type { DispatchOptions, LogSummary } from "./types.js";
 
@@ -137,20 +136,34 @@ export function parseTimeoutInterval(text: string): number | undefined {
   return ms === 0 ? undefined : Math.min(ms, MAX_TIMER_MS);
 }
 
-function assignmentMessage(name: string, wt: string): string {
+async function assignmentMessage(name: string, wt: string): Promise<string> {
+  const builtinDir = path.resolve(import.meta.dir, "../../../prompts");
+  const overrideDir = path.join(wt, ".factory/prompts");
   try {
+    const { loadPromptLibrary } = await import("../../kernel/prompts.js");
     const library = loadPromptLibrary({
-      builtinDir: path.join(wt, "plugins/software-factory/prompts"),
-      overrideDirs: [path.join(wt, ".factory/prompts")],
+      builtinDir,
+      overrideDirs: [overrideDir],
     });
     return library
       .render("bootstrap-assignment", { name, worktree: wt })
       .trim();
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    if (message.includes("not found")) {
+    const fragment = /Prompt fragment "([^"]+)" not found/.exec(message)?.[1];
+    if (
+      fragment === "bootstrap-assignment" ||
+      fragment === "top/agent/bootstrap-assignment" ||
+      fragment === "top/messages/bootstrap-assignment"
+    ) {
       throw new DispatchError(
-        `bootstrap-assignment prompt template not found at ${wt}/.factory/prompts/top/messages/bootstrap-assignment.md or ${wt}/plugins/software-factory/prompts/top/messages/bootstrap-assignment.md`,
+        `bootstrap-assignment prompt template not found at ${builtinDir}/top/messages/bootstrap-assignment.md or ${overrideDir}/top/messages/bootstrap-assignment.md`,
+        1,
+      );
+    }
+    if (fragment) {
+      throw new DispatchError(
+        `bootstrap-assignment prompt template names missing fragment "${fragment}"`,
         1,
       );
     }
@@ -270,7 +283,7 @@ export async function dispatchAssignment(
 
   // The shell's empty-means-unset rule: an empty MESSAGE falls back to the
   // rendered assignment template.
-  const message = env.MESSAGE ? env.MESSAGE : assignmentMessage(name, wt);
+  const message = env.MESSAGE ? env.MESSAGE : await assignmentMessage(name, wt);
   const status = await runHarness({
     name,
     model,

@@ -207,7 +207,7 @@ function orphanProblems(
   for (const fragment of inventory.fragments) {
     byName.set(fragment.name, fragment);
   }
-  const live = new Set(names.filter((name) => name.startsWith("top/")));
+  const live = new Set<string>();
   for (const root of roots) {
     for (const name of configReferences(root, names)) live.add(name);
     for (const name of sourceReferences(root, names, ["src", "test"]))

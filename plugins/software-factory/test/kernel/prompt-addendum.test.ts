@@ -55,6 +55,21 @@ describe("prompt addenda", () => {
     );
   });
 
+  it("inserts an addendum carrying $ patterns verbatim at the marker", () => {
+    writeUnder(
+      root,
+      "builtin/include/rules/widget.md",
+      "Before\n{% addendum %}\nAfter\n",
+    );
+    const addendum = "run: IFS=$'\n' read; echo $$ and $&";
+    writeUnder(root, "repo/include/rules/widget.addendum.md", addendum);
+
+    const lib = library([path.join(root, "repo")]);
+    expect(lib.render("include/rules/widget", {})).toBe(
+      `Before\n${addendum}\nAfter\n`,
+    );
+  });
+
   it("stacks addenda across layers least specific first", () => {
     writeUnder(root, "builtin/include/rules/widget.md", "Base");
     writeUnder(root, "repo/include/rules/widget.addendum.md", "Repo addendum");
@@ -63,6 +78,16 @@ describe("prompt addenda", () => {
     const lib = library([path.join(root, "run"), path.join(root, "repo")]);
     expect(lib.render("include/rules/widget", {})).toBe(
       "Base\n\nRepo addendum\n\nRun addendum",
+    );
+  });
+
+  it("stacks one addendum once when two layers resolve to the same dir", () => {
+    writeUnder(root, "builtin/include/rules/widget.md", "Base line one.\n");
+    writeUnder(root, "repo/include/rules/widget.addendum.md", "Repo addendum\n");
+
+    const repo = path.join(root, "repo");
+    expect(library([repo, repo]).render("include/rules/widget", {})).toBe(
+      "Base line one.\n\nRepo addendum\n",
     );
   });
 
@@ -114,6 +139,59 @@ describe("prompt addenda", () => {
     expect(promptProblems(root)).toContain(
       'prompt lint: orphan addendum "prompts/include/rules/ghost.addendum.md" has no base template "include/rules/ghost" in any layer',
     );
+  });
+
+  it("rejects a flat overlay file and names its mirrored target", () => {
+    writeUnder(root, "builtin/top/agent/implementer.md", "Shipped.\n");
+    writeUnder(root, "repo/implementer.md", "Stale shadow.\n");
+
+    expect(() => library([path.join(root, "repo")])).toThrow(
+      /flat file ".*repo\/implementer\.md" is never read; move it to top\/agent\/implementer\.md/,
+    );
+  });
+
+  it("rejects a flat orphan addendum in an overlay layer", () => {
+    writeUnder(root, "builtin/top/agent/role.md", "Shipped.\n");
+    writeUnder(root, "repo/ghost.addendum.md", "Nowhere to attach.\n");
+
+    expect(() => library([path.join(root, "repo")])).toThrow(
+      /orphan addendum ".*repo\/ghost\.addendum\.md" has no base template "ghost" in any layer/,
+    );
+  });
+
+  it("rejects a mirrored orphan addendum in an overlay layer", () => {
+    writeUnder(root, "builtin/top/agent/role.md", "Shipped.\n");
+    writeUnder(
+      root,
+      "repo/include/rules/ghost.addendum.md",
+      "Nowhere to attach.\n",
+    );
+
+    expect(() => library([path.join(root, "repo")])).toThrow(
+      /orphan addendum ".*repo\/include\/rules\/ghost\.addendum\.md" has no base template "include\/rules\/ghost" in any layer/,
+    );
+  });
+
+  it("names the supplying base file and the addendum file in a parse error", () => {
+    writeUnder(
+      root,
+      "builtin/include/rules/widget.md",
+      "Before\n{% addendum %}\nAfter\n",
+    );
+    writeUnder(root, "repo/include/rules/widget.addendum.md", "{% if x %}\n");
+
+    let message = "";
+    try {
+      library([path.join(root, "repo")]).render("include/rules/widget", {});
+    } catch (error) {
+      message = (error as Error).message;
+    }
+    const base = path.join(root, "builtin/include/rules/widget.md");
+    expect(message).toContain(base);
+    expect(message).toContain(
+      path.join(root, "repo/include/rules/widget.addendum.md"),
+    );
+    expect(fs.existsSync(base)).toBe(true);
   });
 
   it("flags a base carrying more than one addendum marker", () => {

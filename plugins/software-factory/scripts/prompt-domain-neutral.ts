@@ -6,6 +6,7 @@
 
 import path from "node:path";
 import { type FS, Liquid } from "liquidjs";
+import { registerAddendumTag } from "../src/kernel/prompts.js";
 import { type PromptFragment, reachable } from "./prompt-inventory.js";
 
 /**
@@ -48,7 +49,7 @@ function inventoryLiquid(byName: Map<string, PromptFragment>): Liquid {
     containsSync: () => true,
     contains: async () => true,
   };
-  return new Liquid({
+  const engine = new Liquid({
     root: ["/"],
     extname: ".md",
     strictVariables: false,
@@ -56,6 +57,8 @@ function inventoryLiquid(byName: Map<string, PromptFragment>): Liquid {
     partials: ["/include"],
     fs: fsAdapter,
   });
+  registerAddendumTag(engine);
+  return engine;
 }
 
 function fragmentSoftwareProblems(
