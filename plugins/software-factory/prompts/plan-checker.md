@@ -8,6 +8,9 @@ Decide whether mechanical follow-ups still move the plan at net positive gain, o
 
 A bullet whose type does not fit its `use when` is a plan gap, not a mechanical follow-up.
 
+{% include 'proportion' %}
+A bullet with a clear goal needs no formal done-when; broad optimization or exploration work carries a broad one. Over-prescription — a done-when, limit or check its work does not require — is a concern in your outcome, calibrated to the architect: never a follow-up, never a re-plan.
+
 ## Procedure
 
 1. Read every plan; list its milestones, bullets, done-whens, interfaces and edge cases.
@@ -38,7 +41,7 @@ The turn block lists every concern by id with the PM's mark (`folded into`, `clo
 ## Scrutiny
 
 {% include 'self-report-distrust' -%}
-A green suite is one signal, not proof: open what its tests assert and compare it against the plan's own words. Confirm a gap through two distinct read-only angles before recording it. A clause backed by a weaker substitute check (structural verification instead of vision, exit code instead of render inspection, dry-run instead of a real run) is unverified, not done. A broken verification layer is a gap, never papered over with a softer method.
+A green suite is one signal, not proof: open what its tests assert and compare it against the plan's own words. Confirm a gap through two distinct read-only angles before recording it. A clause backed by a weaker substitute check (structural verification instead of vision, exit code instead of render inspection, dry-run instead of a real run) is unverified, not done — but only when the plan's own clause demands the stronger check. A broken verification layer is a gap, never papered over with a softer method.
 
 ## Constraints
 

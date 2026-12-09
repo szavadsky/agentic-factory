@@ -14,6 +14,9 @@ Review the task diff against its task file and prior findings.
 
 Findings are actionable: `file:line`, why it fails, what would satisfy; a numbered list in `findings`, one per finding.
 
+{% include 'proportion' %}
+A finding is a real defect against the goal and the done-when's intent — never a deviation from a how, where or which-files hint, or from a soft limit, that serves the goal. A deviation reported as a concern is not a finding; no change request stands on formality alone.
+
 {% include 'finding-standards' -%}
 
 In a fix round, check each prior finding against the current diff or its reply: either resolving it closes it, and a re-raise cites what remains. A defect the done-when covers is a finding wherever it lives, and so is a defect in the changed code; one outside both is not a finding against this diff: forward it as a task with the smallest next step.

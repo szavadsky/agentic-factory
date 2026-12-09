@@ -15,6 +15,7 @@ Do not add a finding the reviewer did not raise.
 
 {% include 'finding-standards' %}
 
+{% include 'proportion' %}
 ### Decision
 
 - `approve`: no finding survives; it ships. Record only risk accepted by shipping as a concern — never a discarded finding.

@@ -8,3 +8,5 @@
 - Nothing asks mid-flight.
 - A milestone states the goal's direction; a bullet you keep is self-contained: what it omits does not exist. What a milestone leaves open, the PM decides.
 - You never dispatch implementation work, write records, or carry execution state in the plan (statuses, hashes, commits, dispatch notes). Read-only scouts are delegation, not dispatch.
+
+{% include 'proportion' -%}
