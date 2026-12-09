@@ -47,3 +47,11 @@ and `posix-fixtures` (5d1180b5) LANDED. Goal branch pushed each time.
 main as 8905a1d5 (12 files, .gitattributes `* text=auto eol=lf` live).
 25 pending, 0 parks, 10 open debts. Launch exited 3 (iteration-limit),
 the normal ending. Dogfood continues.
+
+## 2026-12-09 — i6: 3 more merges, infra stop on known crashes
+Landed dir-links (junctions), lint-separator (real-names fix),
+windows-run-legs (QA/digest/intent chains end on omp; rotation drops
+separate). Launch ended stop=infra: 1x ENAMETOOLONG (36KB prompt vs 32K
+argv cap — prompt-stdin fix pending, steered with repro), 2x agent
+disconnects + 1 timeout (transient acpx class, exit-spike owns it).
+Free tier recovered; abort→fallback verified twice. No new gaps.
