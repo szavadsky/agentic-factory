@@ -116,7 +116,7 @@ function proofRunYaml(repo: TmpRepo, dir: string): string {
     "harnesses:",
     "  fake:",
     "    acpx:",
-    `      agent: "${process.execPath} acp"`,
+    `      agent: ${JSON.stringify(`${process.execPath} acp`)}`,
     "      raw: true\n      compact: true",
     "    compaction: { enabled: true }",
     "aliases:",
@@ -125,8 +125,8 @@ function proofRunYaml(repo: TmpRepo, dir: string): string {
     ),
     "semaphores: [{ name: overall, max: 1 }]",
     "limits: { iterations: 1, overallSemaphore: overall }",
-    `worktreeRoot: "${path.join(dir, "wt")}"`,
-    `sessions: { dir: "${path.join(dir, "sessions")}", keepRuns: 2, retention: short }`,
+    `worktreeRoot: ${JSON.stringify(path.join(dir, "wt"))}`,
+    `sessions: { dir: ${JSON.stringify(path.join(dir, "sessions"))}, keepRuns: 2, retention: short }`,
     "",
   ].join("\n");
 }

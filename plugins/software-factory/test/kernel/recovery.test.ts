@@ -88,7 +88,11 @@ function recoverySealsRecordTest(): void {
       );
       const mode = (name: string): number =>
         fs.statSync(path.join(turn.dir, name)).mode & 0o777;
-      expect(mode("started.yaml")).toBe(0o644);
+      // Windows maps only the write bit: a fresh file reports 0o666, never 0o644.
+      // The sealed 0o444 assertions below still hold (the read-only attribute).
+      if (process.platform !== "win32") {
+        expect(mode("started.yaml")).toBe(0o644);
+      }
 
       expect(await recoverLaunch(runtime)).toBe(1);
 

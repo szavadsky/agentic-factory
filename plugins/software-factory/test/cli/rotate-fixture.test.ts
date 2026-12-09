@@ -95,6 +95,16 @@ function runShipped(
   });
 }
 
+/**
+ * The cwd as `sh` spells it: MSYS maps a Windows path to its own form, so the
+ * fake bun's `$PWD` and a native expectation would never agree.
+ */
+function shellPwd(cwd: string): string {
+  const res = spawnSync("sh", ["-c", "pwd"], { cwd, encoding: "utf8" });
+  if (res.status !== 0) throw new Error(`pwd failed in ${cwd}: ${res.stderr}`);
+  return res.stdout.trim();
+}
+
 async function quiet<T>(fn: () => Promise<T>): Promise<T> {
   const log = console.log;
   const err = console.error;
@@ -363,8 +373,8 @@ describe("rotate fixture multirepo", () => {
 
     // Self clone root and task parent: both invoke bun inside the self package.
     const expected = [
-      `${pkg} run typecheck`,
-      `${pkg} scripts/run-tests-cached.ts --suite fast`,
+      `${shellPwd(pkg)} run typecheck`,
+      `${shellPwd(pkg)} scripts/run-tests-cached.ts --suite fast`,
     ];
     for (const cwd of [path.join(dir, "self"), dir]) {
       fs.rmSync(fake.log, { force: true });
@@ -378,7 +388,7 @@ describe("rotate fixture multirepo", () => {
     fs.rmSync(fake.log, { force: true });
     expect(runShipped(setup, path.join(dir, "self"), fake).status).toBe(0);
     expect(fake.read()).toEqual([
-      `${path.join(dir, "self")} install --cwd plugins/software-factory --frozen-lockfile --silent`,
+      `${shellPwd(path.join(dir, "self"))} install --cwd plugins/software-factory --frozen-lockfile --silent`,
     ]);
     const failed = runShipped(setup, path.join(dir, "self"), fake, {
       FAKE_BUN_EXIT: "1",
