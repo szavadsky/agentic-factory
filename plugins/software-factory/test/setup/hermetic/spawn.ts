@@ -9,8 +9,39 @@ function spawnHint(name: string): string {
   );
 }
 
-const SHELLS = new Set(["sh", "bash", "dash", "zsh", "ksh"]);
-const SHORT_C_FLAG = /^-[a-zA-Z]*c[a-zA-Z]*$/;
+/**
+ * Shells a spawn family may wrap a command in, each with its own
+ * run-a-command flag. Windows `exec` goes through `cmd.exe`, PowerShell is its
+ * own shell: both hide a command line behind an interpreter as `sh -c` does,
+ * so the payload is scanned after the flag that introduces it.
+ */
+const POSIX_SHELLS = new Set(["sh", "bash", "dash", "zsh", "ksh"]);
+/** POSIX shells take `-c`, alone or bundled (`-lc`). */
+const POSIX_C_FLAG = /^-[a-z]*c[a-z]*$/i;
+
+const POWERSHELL_SHELLS = new Set([
+  "powershell",
+  "powershell.exe",
+  "pwsh",
+  "pwsh.exe",
+]);
+/**
+ * PowerShell runs a command after `-Command` or its `-c` alias only; other
+ * dash flags (`-NoProfile`, `-NonInteractive`) precede it.
+ */
+const POWERSHELL_COMMAND_FLAG = /^-(?:c|command)$/i;
+
+const CMD_SHELLS = new Set(["cmd", "cmd.exe"]);
+/** `cmd.exe` takes `/c` or `/k` to run a command line. */
+const CMD_SCRIPT_FLAG = /^\/[ck]$/i;
+
+/** The flag that introduces `base`'s command line, when `base` is a shell. */
+function shellFlag(base: string): RegExp | undefined {
+  if (POSIX_SHELLS.has(base)) return POSIX_C_FLAG;
+  if (POWERSHELL_SHELLS.has(base)) return POWERSHELL_COMMAND_FLAG;
+  if (CMD_SHELLS.has(base)) return CMD_SCRIPT_FLAG;
+  return undefined;
+}
 
 /** Refuses a harness token in a shell command line; quoted tmp paths with spaces excepted. */
 function scanShellPayload(payload: string, cwd: string): void {
@@ -21,15 +52,15 @@ function scanShellPayload(payload: string, cwd: string): void {
   }
 }
 
-/** Scans the payload after a shell's `-c` flag, when the command has one. */
-function scanShellCommands(cmds: string[], cwd: string): void {
+/** The command line after the shell's run-a-command flag, when it has one. */
+function shellPayload(base: string, cmds: string[]): string | undefined {
+  const flagPattern = shellFlag(base);
+  if (flagPattern === undefined) return undefined;
   for (let i = 1; i < cmds.length; i += 1) {
     const flag = cmds[i];
-    if (flag === undefined || !SHORT_C_FLAG.test(flag)) continue;
-    const payload = cmds[i + 1];
-    if (payload !== undefined) scanShellPayload(payload, cwd);
-    return;
+    if (flag !== undefined && flagPattern.test(flag)) return cmds[i + 1];
   }
+  return undefined;
 }
 
 /** The on-demand `bunx acpx` route: raw args only, never tokenized. */
@@ -44,13 +75,14 @@ function scanBunxArgs(exe: string, cmds: string[], cwd: string): void {
 function assertSpawnAllowed(cmds: string[], cwd: string): void {
   const exe = cmds[0];
   if (exe === undefined) return;
-  const base = path.basename(exe);
+  const base = path.basename(exe).toLowerCase();
   const name = harnessName(exe);
   if (name && !isTmpPath(exe, cwd)) {
     refuse("spawn", exe, spawnHint(name));
   }
-  if (SHELLS.has(base)) {
-    scanShellCommands(cmds, cwd);
+  if (shellFlag(base) !== undefined) {
+    const payload = shellPayload(base, cmds);
+    if (payload !== undefined) scanShellPayload(payload, cwd);
     return;
   }
   if (base === "bun" || base === "bunx") scanBunxArgs(exe, cmds, cwd);

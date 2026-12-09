@@ -2,7 +2,21 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { runProcess } from "../src/core/proc.js";
+import { waitDead } from "./helpers/process.js";
 import { makeTmp } from "./helpers/tmp.js";
+
+/**
+ * A Bun child running `script`: the one interpreter every host runs the suite
+ * on, where a POSIX `bash` or `sleep` is a host assumption.
+ */
+function bunChild(script: string): string[] {
+  return [process.execPath, "-e", script];
+}
+
+/** A child that reports TMPDIR, TMP and TEMP as JSON on every host. */
+const TMP_ENV_CMD = bunChild(
+  "process.stdout.write(JSON.stringify([process.env.TMPDIR, process.env.TMP, process.env.TEMP]))",
+);
 
 describe("Process runner & output capping (§5, §9)", () => {
   processRunnerOutputCapping59Part1();
@@ -74,11 +88,9 @@ function processRunnerOutputCapping59Part2() {
 
   it("caps large output via maxOutputBytes retaining head and tail with truncation marker", async () => {
     const res = await runProcess({
-      cmd: [
-        "bash",
-        "-lc",
-        'printf "HEAD_START_"; head -c 1000 /dev/zero | tr "\\0" "x"; printf "_TAIL_END"',
-      ],
+      cmd: bunChild(
+        'process.stdout.write("HEAD_START_" + "x".repeat(1000) + "_TAIL_END")',
+      ),
       cwd: process.cwd(),
       maxOutputBytes: 50,
     });
@@ -110,11 +122,9 @@ function processRunnerOutputCapping59Part3() {
     // 5 MiB of stdout exceeds the 1 MiB per-stream ring: the runner must
     // finish with capped output whose tail survives.
     const res = await runProcess({
-      cmd: [
-        "bash",
-        "-lc",
-        'head -c 5000000 /dev/zero | tr "\\0" "x"; echo; echo TAIL_SENTINEL',
-      ],
+      cmd: bunChild(
+        'process.stdout.write("x".repeat(5000000) + "\\nTAIL_SENTINEL\\n")',
+      ),
       cwd: process.cwd(),
       timeoutSec: 15,
     });
@@ -139,17 +149,45 @@ function processRunnerOutputCapping59Part4() {
     process.env.TEMP = path.join(tmp, "ignored-temp");
     try {
       const res = await runProcess({
-        cmd: ["bash", "-c", 'printf \'%s %s %s\' "$TMPDIR" "$TMP" "$TEMP"'],
+        cmd: TMP_ENV_CMD,
         cwd: process.cwd(),
       });
       expect(res.code).toBe(0);
-      expect(res.stdout).toBe(`${tmp} ${tmp} ${tmp}`);
+      expect(JSON.parse(res.stdout)).toEqual([tmp, tmp, tmp]);
     } finally {
       for (const key of ["TMPDIR", "TMP", "TEMP"] as const) {
         if (previous[key] === undefined) delete process.env[key];
         else process.env[key] = previous[key];
       }
-      fs.rmSync(tmp, { recursive: true, force: true });
+    }
+  });
+
+  it("lets an explicit caller TMP and TEMP beat the TMPDIR derivation", async () => {
+    const previousTmpdir = process.env.TMPDIR;
+    const factoryTmp = makeTmp("proc-factory-tmp-");
+    const callerTmp = makeTmp("proc-caller-tmp-");
+    const explicit = {
+      TMP: path.join(callerTmp, "explicit-tmp"),
+      TEMP: path.join(callerTmp, "explicit-temp"),
+    };
+    process.env.TMPDIR = factoryTmp;
+    try {
+      // Reversing the processEnv spread order lets the derivation overwrite
+      // the caller's explicit values, which the assertions below then catch.
+      const res = await runProcess({
+        cmd: TMP_ENV_CMD,
+        cwd: process.cwd(),
+        env: { TMPDIR: callerTmp, ...explicit },
+      });
+      expect(res.code).toBe(0);
+      expect(JSON.parse(res.stdout)).toEqual([
+        callerTmp,
+        explicit.TMP,
+        explicit.TEMP,
+      ]);
+    } finally {
+      if (previousTmpdir === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = previousTmpdir;
     }
   });
 
@@ -183,18 +221,24 @@ function processRunnerOutputCapping59Part4() {
 
   it("kills the child and reports aborted when the signal fires", async () => {
     const controller = new AbortController();
+    const pids: number[] = [];
     const pending = runProcess({
-      cmd: "sleep 30",
+      cmd: bunChild("setInterval(() => {}, 1000)"),
       cwd: process.cwd(),
       signal: controller.signal,
+      onSpawn: (pid) => pids.push(pid),
     });
     await new Promise((resolve) => setTimeout(resolve, 100));
     controller.abort();
     const res = await pending;
     expect(res.aborted).toBe(true);
     expect(res.timedOut).toBe(false);
-    expect(res.signal).toBe("SIGTERM");
-  });
+    // Windows has no signals: the killed child reports an exit code instead.
+    expect(res.signal).toBe(
+      process.platform === "win32" ? undefined : "SIGTERM",
+    );
+    expect(await waitDead(pids)).toEqual([]);
+  }, 20_000);
 }
 
 function processRunnerOutputCapping59Part5() {
