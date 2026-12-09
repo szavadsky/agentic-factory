@@ -200,6 +200,16 @@ export function repoInstances(
   );
 }
 
+function promptEnv(): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [name, value] of Object.entries(process.env)) {
+    if (name.startsWith("FACTORY_PROMPT_") && value !== undefined) {
+      env[name] = value;
+    }
+  }
+  return env;
+}
+
 async function buildRuntime(
   opts: RunGoalOptions,
   setup: LaunchSetup,
@@ -223,6 +233,7 @@ async function buildRuntime(
       aliases: configs.run.aliases,
       run: configs.run,
       repo: configs.repo,
+      env: promptEnv(),
     }),
     limits: toLimits(configs),
     exhaustedPools: await loadPoolResets(paths),

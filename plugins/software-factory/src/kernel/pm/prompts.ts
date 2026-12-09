@@ -14,7 +14,7 @@ import {
 } from "../mailbox.js";
 import { formatParkDefault } from "../park-route.js";
 import { formatPlanDiff, type PlanDocument } from "../plan-file.js";
-import type { PromptLibrary } from "../prompts.js";
+import { defineLazyPromptVar, type PromptLibrary } from "../prompts.js";
 import { doneWhen, materialHash } from "../task-material.js";
 import type {
   Cause,
@@ -67,21 +67,15 @@ export function pmTurnVars(
   opts: { iteration: number; state: State; scope?: PmScope },
   input: PmPromptInput,
 ): Record<string, string> {
-  return {
+  const vars: Record<string, string> = {
     iteration: String(opts.iteration),
     pm_mode: input.mode,
     epic: scopeEpic(opts.scope ?? { kind: "goal" }) ?? "",
     epic_scoped: scopeEpic(opts.scope ?? { kind: "goal" }) ? "true" : "false",
-    epics_attributable:
-      scopeEpic(opts.scope ?? { kind: "goal" }) === undefined &&
-      registeredEpicNames(runtime).size > 0
-        ? "true"
-        : "false",
     intent_path: runtime.store.pathOf({ area: "goal", rel: "intent.md" }),
     plans: input.planList,
     plan_diff: input.planDiff ?? "none",
     tasks_dir: runtime.store.tasks.dir,
-    existing_tasks: existingTasks(opts.state, input.tasks),
     repair: input.repair,
     steers: input.steers,
     holds_dir: holdsDir(runtime.store),
@@ -90,6 +84,9 @@ export function pmTurnVars(
     concerns: input.concerns,
     fold_validity_ask: FOLD_VALIDITY_ASK,
   };
+  defineLazyPromptVar(vars, "existing_tasks", () => existingTasks(opts.state, input.tasks));
+  defineLazyPromptVar(vars, "epics_attributable", () => scopeEpic(opts.scope ?? { kind: "goal" }) === undefined && registeredEpicNames(runtime).size > 0 ? "true" : "false");
+  return vars;
 }
 
 /** The plan diff since the last derived plan, or `none` on the first derive. */
@@ -135,7 +132,7 @@ function ladderNote(
   failure: string[],
 ): string {
   return prompts
-    .render("pm-ladder", {
+    .child({
       mode,
       escalated: rung.mandate.startsWith("escalated") ? "true" : "",
       retry: rung.mandate.endsWith("retry") ? "true" : "",
@@ -143,6 +140,7 @@ function ladderNote(
       model: target.model.id,
       findings: failure.map((reason) => `- ${reason}`).join("\n"),
     })
+    .render("pm-ladder")
     .trim();
 }
 
@@ -166,9 +164,8 @@ export function steerInjectionNote(
   steer: Steer,
 ): string {
   return prompts
-    .render("pm-steer-inject", {
-      steer: formatSteerTurn([steer]),
-    })
+    .child({ steer: formatSteerTurn([steer]) })
+    .render("pm-steer-inject")
     .trim();
 }
 

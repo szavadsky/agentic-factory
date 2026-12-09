@@ -98,9 +98,8 @@ export function standaloneUpscopeAsk(
 ): string {
   if (!isStandaloneTask(runtime, task)) return "";
   return runtime.prompts
-    .render("standalone-upscope", {
-      front_pack: frontPack(runtime, task, records) ?? "",
-    })
+    .child({ front_pack: frontPack(runtime, task, records) ?? "" })
+    .render("standalone-upscope")
     .trim();
 }
 

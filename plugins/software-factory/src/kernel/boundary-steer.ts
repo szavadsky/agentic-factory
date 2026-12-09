@@ -204,19 +204,21 @@ async function steeredConsult(
     steers: opts.steers.get(epic) ?? [],
     ...(opts.digestPath ? { digestPath: opts.digestPath } : {}),
   });
-  const prompt = runtime.prompts.render(target.prompt, {
-    turn,
-    pass: "direction",
-    iteration: String(opts.iteration),
-    epic,
-    intent_path: runtime.store.pathOf({ area: "goal", rel: "intent.md" }),
-    plan_path: plan.path,
-    parent_plan_path: opts.goalPlanFile.path,
-    checkout: runtime.paths.goalCheckout,
-    pack_path: runtime.store.pathOf({ area: "goal", rel: packRel }),
-    digest_path: opts.digestPath ?? "",
-    outcome_path: outcomePath,
-  });
+  const prompt = runtime.prompts
+    .child({
+      turn,
+      pass: "direction",
+      iteration: String(opts.iteration),
+      epic,
+      intent_path: runtime.store.pathOf({ area: "goal", rel: "intent.md" }),
+      plan_path: plan.path,
+      parent_plan_path: opts.goalPlanFile.path,
+      checkout: runtime.paths.goalCheckout,
+      pack_path: runtime.store.pathOf({ area: "goal", rel: packRel }),
+      digest_path: opts.digestPath ?? "",
+      outcome_path: outcomePath,
+    })
+    .render(target.prompt);
   return {
     epic,
     plan,
@@ -269,9 +271,7 @@ export async function steeredHosting(
     agents: [
       {
         name: SUBARCHITECT_AGENT,
-        markdown: runtime.prompts.render("subarchitect-agent", {
-          subagents: "steer",
-        }),
+        markdown: runtime.prompts.child({ subagents: "steer" }).render("subarchitect-agent"),
       },
     ],
     subarchitects: steeredSubarchitectRows(consults),

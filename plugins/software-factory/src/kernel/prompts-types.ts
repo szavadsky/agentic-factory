@@ -10,12 +10,17 @@ export interface ComputedPromptInclude {
 /** The prompt library a launch renders through. */
 
 export interface PromptLibrary {
-  render(fragment: string, vars: Record<string, string>): string;
+  render(fragment: string, vars?: Record<string, unknown>): string;
+  /**
+   * Creates a child library by layering `values` over this library's defaults.
+   * Layers are immutable and ordered: later values override earlier ones.
+   */
+  child(values: Record<string, unknown>): PromptLibrary;
   /** Variables the library supplies to every render; a caller never passes them. */
-  readonly defaults: Readonly<Record<string, string>>;
+  readonly defaults: Readonly<Record<string, unknown>>;
   /**
    * Variables a render needs; `vars` resolves a template's computed include
    * (`prefix{{ name }}suffix`) that static analysis cannot name on its own.
    */
-  placeholders(fragment: string, vars?: Record<string, string>): string[];
+  placeholders(fragment: string, vars?: Record<string, unknown>): string[];
 }

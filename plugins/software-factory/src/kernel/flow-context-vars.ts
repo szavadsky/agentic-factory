@@ -34,7 +34,7 @@ import { gateCommandsText } from "./infra.js";
 import { outcomeExampleVar } from "./outcome-example.js";
 import { flowStepOutcomeContract } from "./outcome.js";
 import { taskOutcomeSchema } from "./outcome-schemas.js";
-import { CHECK_HANDOFF_DEFAULTS, type PromptLibrary } from "./prompts.js";
+import { CHECK_HANDOFF_DEFAULTS, defineLazyPromptVar, type PromptLibrary } from "./prompts.js";
 import { formatAcceptanceFindings, formatReviewFindings } from "./record.js";
 import {
   agentSteps,
@@ -114,7 +114,7 @@ function readHandoff(
       (latest === checks || latest === mergeChecks) &&
       isLastChecksFixCall(flow, countRedGateRequests(records, task.slug)));
   if (isGateLastCall) {
-    const ask = prompts.render("gate-last-call", {}).trim();
+    const ask = prompts.render("gate-last-call").trim();
     findings = findings ? `${ask}\n\n${findings}` : ask;
   }
   return { review, acceptance, qaStep, checks, base, findings };
@@ -155,46 +155,50 @@ function commonVars(
     state?.pendingSignal?.kind,
     state?.pendingSignal?.evidence,
   );
-  return {
+  const vars: Record<string, string> = {
     task_path: runtime.store.tasks.path(task.slug),
     cleanliness_revision: state?.cleanlinessRevision ? "true" : "false",
     worktree,
     worktrees: repoWorktreesText(runtime, task.slug, repos),
-    // Spike, research and PoC turns deliver knowledge, not a cross-repo
-    // change, so they never read the multirepo cwd note.
     multirepo_note:
       task.kind === "development" && task.nogit !== true
         ? multirepoNote(runtime.configs.repo.gitBackEnd)
         : "",
-    // Where a spike commits its finding; empty for a development task and a
-    // `nogit` task, whose product lives outside git.
     report_path:
       task.kind === "spike" && !task.nogit ? spikeReportPath(task.slug) : "",
-    env_notes: formatEnvNotes(task.envNotes),
     setup_command: runtime.configs.repo.setup.join(" && ") || "none",
-    gate_commands: gateCommandsText(
-      runtime.store.goalDir,
-      runtime.configs.repo.gates,
-    ),
-    base_gates: formatBaseGates(handoff.base),
     findings: handoff.findings,
     pending_signal: state?.pendingSignal
       ? `${state.pendingSignal.kind}: ${state.pendingSignal.evidence}`
       : "",
-    // The decider's computed includes pick the pending signal's fragments.
     signal_key: signalKey,
-    checks_result: checks?.checks
-      ? formatFailingChecks(checks.checks) || "pass"
-      : CHECK_HANDOFF_DEFAULTS.checks_result,
     checks_tree: checks?.tree ?? CHECK_HANDOFF_DEFAULTS.checks_tree,
-    checks_log: checks
-      ? runtime.store.records.checksLog(checks)
-      : CHECK_HANDOFF_DEFAULTS.checks_log,
     round: String(round),
     base_hash: "",
     head_hash: "",
     milestone_limits: "",
   };
+  // Expensive facts stay lazy: a prompt computes only what it references.
+  defineLazyPromptVar(vars, "env_notes", () =>
+    formatEnvNotes(task.envNotes),
+  );
+  defineLazyPromptVar(vars, "gate_commands", () =>
+    gateCommandsText(runtime.store.goalDir, runtime.configs.repo.gates),
+  );
+  defineLazyPromptVar(vars, "base_gates", () =>
+    formatBaseGates(handoff.base),
+  );
+  defineLazyPromptVar(vars, "checks_result", () =>
+    checks?.checks
+      ? formatFailingChecks(checks.checks) || "pass"
+      : CHECK_HANDOFF_DEFAULTS.checks_result,
+  );
+  defineLazyPromptVar(vars, "checks_log", () =>
+    checks
+      ? runtime.store.records.checksLog(checks)
+      : CHECK_HANDOFF_DEFAULTS.checks_log,
+  );
+  return vars;
 }
 
 /** The round an acceptance prompt shows: its own change-bearing call, not the task's global round. */
@@ -235,65 +239,82 @@ export function promptVars(
   const step = stepId
     ? flow.steps.find((candidate) => candidate.id === stepId)
     : undefined;
-  const contract = flowStepOutcomeContract(
-    step,
-    task.kind,
-    taskOutcomeSchema(task, runtime.configs.process.taskTypes),
-  );
-  // Only a flow's last agent receives the standalone escalation ask; the
-  // reviewer is that agent in every built-in review flow, and a
-  // reviewer-less flow asks its implementer instead.
   const lastAgent =
     step !== undefined && agentSteps(flow).at(-1)?.id === step.id;
-  const upscopeAsk = lastAgent
-    ? standaloneUpscopeAsk(runtime, task, records)
-    : "";
-  const askFields = [
-    ...(upscopeAsk !== "" ? ["upscope"] : []),
-    ...contract.extraFields,
-    ...(task.kind === "development" &&
-    (step?.prompt ?? "implementer") === "implementer"
-      ? ["cicdConcern"]
-      : []),
-  ];
-  const validateOutcomes =
-    step !== undefined && isValidateAdjudicator(step) && stepId !== undefined
-      ? validateReviewOutcomes(records, task.slug, flow, stepId, round)
-      : "";
-  const handoffForVars =
-    validateOutcomes !== ""
-      ? { ...handoff, findings: validateOutcomes }
-      : handoff;
-  return {
-    ...commonVars(
-      runtime,
-      task,
-      worktree,
-      promptRound(flow, stepId, round, state),
-      handoffForVars,
-      state,
-      repos,
+  const vars: Record<string, string> = {};
+  Object.defineProperties(
+    vars,
+    Object.getOwnPropertyDescriptors(
+      commonVars(
+        runtime,
+        task,
+        worktree,
+        promptRound(flow, stepId, round, state),
+        handoff,
+        state,
+        repos,
+      ),
     ),
-    slow_gates: slowGatesText(runtime),
-    prior_findings: priorFindings(qaStep, acceptance, review),
-    prior_concerns: qaStep ? "" : authorConcerns(records, task.slug, flow),
-    fix_dispositions: fixDispositions(records, task.slug, flow, round, state),
-    front_pack: frontPack(runtime, task, records) ?? "",
-    // The standalone escalation ask for the flow's last agent; empty when
-    // this task is part of an architect plan.
-    upscope_ask: upscopeAsk,
-    // A relaunched or trivial turn overrides it with `resumeNote` before
-    // rendering the implement prompt.
-    resume_note: "",
-    // QA carries its own kernel schema; every other step delivers the task
-    // type's schema (a spike and a development task may differ even when the
-    // same role runs both). The example is narrowed to the fields this step
-    // delivers, so a bare done is never shown a verdict it cannot give.
-    outcome_schema: outcomeExampleVar(
+  );
+  vars.resume_note = "";
+  // The standalone escalation ask for the flow's last agent; empty when
+  // this task is part of an architect plan. QA/validate findings and the
+  // outcome example are deferred until a prompt (or its builder) reads them.
+  defineLazyPromptVar(vars, "upscope_ask", () =>
+    lastAgent ? standaloneUpscopeAsk(runtime, task, records) : "",
+  );
+  defineLazyPromptVar(vars, "findings", () => {
+    if (
+      step !== undefined &&
+      isValidateAdjudicator(step) &&
+      stepId !== undefined
+    ) {
+      const validateOutcomes = validateReviewOutcomes(
+        records,
+        task.slug,
+        flow,
+        stepId,
+        round,
+      );
+      if (validateOutcomes !== "") return validateOutcomes;
+    }
+    return handoff.findings;
+  });
+  defineLazyPromptVar(vars, "slow_gates", () => slowGatesText(runtime));
+  defineLazyPromptVar(vars, "prior_findings", () =>
+    priorFindings(qaStep, acceptance, review),
+  );
+  defineLazyPromptVar(vars, "prior_concerns", () =>
+    qaStep ? "" : authorConcerns(records, task.slug, flow),
+  );
+  defineLazyPromptVar(vars, "fix_dispositions", () =>
+    fixDispositions(records, task.slug, flow, round, state),
+  );
+  defineLazyPromptVar(vars, "front_pack", () =>
+    frontPack(runtime, task, records) ?? "",
+  );
+  // QA carries its own kernel schema; every other step delivers the task
+  // type's schema. The example is narrowed to the fields this step delivers.
+  defineLazyPromptVar(vars, "outcome_schema", () => {
+    const contract = flowStepOutcomeContract(
+      step,
+      task.kind,
+      taskOutcomeSchema(task, runtime.configs.process.taskTypes),
+    );
+    const askFields = [
+      ...(vars.upscope_ask !== "" ? ["upscope"] : []),
+      ...contract.extraFields,
+      ...(task.kind === "development" &&
+      (step?.prompt ?? "implementer") === "implementer"
+        ? ["cicdConcern"]
+        : []),
+    ];
+    return outcomeExampleVar(
       step?.prompt ?? "implementer",
       contract.expectation,
       contract.schema,
       askFields,
-    ),
-  };
+    );
+  });
+  return vars;
 }

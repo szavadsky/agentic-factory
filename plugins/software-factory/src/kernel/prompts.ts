@@ -77,6 +77,7 @@ function createEngine(
     extname: ".md",
     strictVariables: true,
     strictFilters: true,
+    lenientIf: true,
     fs: layered,
   });
   return { engine, fs: layered };
@@ -187,13 +188,13 @@ function promptAnalyzer(
 ): {
   requiredVariables: (
     fragment: string,
-    vars: Record<string, string>,
+    vars: Record<string, unknown>,
   ) => string[];
-  requireVars: (fragment: string, vars: Record<string, string>) => void;
+  requireVars: (fragment: string, vars: Record<string, unknown>) => void;
 } {
   const requiredVariables = (
     fragment: string,
-    vars: Record<string, string>,
+    vars: Record<string, unknown>,
     seen = new Set<string>(),
   ): string[] => {
     if (seen.has(fragment)) return [];
@@ -205,10 +206,11 @@ function promptAnalyzer(
       const computed = parseComputedInclude(included);
       if (computed === undefined) continue;
       names.add(computed.variable);
-      const value = vars[computed.variable];
+      const raw = vars[computed.variable];
       // A computed include the turn guards on an empty value renders no
       // fragment; the analyzer cannot see the branch, so it skips that case.
-      if (value === undefined || value === "") continue;
+      if (raw === undefined || raw === "") continue;
+      const value = typeof raw === "string" ? raw : String(raw);
       const concrete = `${computed.prefix}${value}${computed.suffix}`;
       for (const name of requiredVariables(concrete, vars, seen)) {
         names.add(name);
@@ -216,7 +218,7 @@ function promptAnalyzer(
     }
     return [...names];
   };
-  const requireVars = (fragment: string, vars: Record<string, string>) => {
+  const requireVars = (fragment: string, vars: Record<string, unknown>) => {
     const missing = requiredVariables(fragment, vars).filter(
       (v) => !(v in vars),
     );
@@ -231,16 +233,92 @@ function promptAnalyzer(
   return { requiredVariables, requireVars };
 }
 
+function mergedContext(
+  layers: readonly Record<string, unknown>[],
+  extra?: Record<string, unknown>,
+): Record<string, unknown> {
+  const ctx: Record<string, unknown> = {};
+  const all = extra === undefined ? layers : [...layers, extra];
+  for (const layer of all) {
+    const descs = Object.getOwnPropertyDescriptors(layer);
+    for (const key of Object.keys(descs)) {
+      const desc = descs[key]!;
+      if ("value" in desc) {
+        Object.defineProperty(ctx, key, {
+          enumerable: true, configurable: true, writable: true, value: desc.value,
+        });
+        continue;
+      }
+      const get = desc.get;
+      let done = false;
+      let memo: unknown;
+      Object.defineProperty(ctx, key, {
+        enumerable: true,
+        configurable: true,
+        get(): unknown {
+          if (get !== undefined && !done) { memo = get.call(layer); done = true; }
+          return memo;
+        },
+        set(next: unknown): void {
+          Object.defineProperty(ctx, key, {
+            enumerable: true, configurable: true, writable: true, value: next,
+          });
+        },
+      });
+    }
+  }
+  return ctx;
+}
+
+/**
+ * Defines a memoized lazy prompt variable: the first read computes the value,
+ * and a later assignment stores an override instead of recomputing it.
+ */
+export function defineLazyPromptVar(
+  vars: Record<string, unknown>,
+  key: string,
+  compute: () => unknown,
+): void {
+  let value: unknown;
+  let initialized = false;
+  Object.defineProperty(vars, key, {
+    configurable: true,
+    enumerable: true,
+    get(): unknown {
+      if (!initialized) {
+        value = compute();
+        initialized = true;
+      }
+      return value;
+    },
+    set(next: unknown): void {
+      value = next;
+      initialized = true;
+    },
+  });
+}
+
 export function loadPromptLibrary(opts: {
   builtinDir: string;
   overrideDirs?: string[];
   overrides?: Record<string, string>;
-  defaults?: Record<string, string>;
+  defaults?: Record<string, unknown>;
+  env?: Record<string, string>;
 }): PromptLibrary {
   const overrideDirs = opts.overrideDirs ?? [];
   const roots = [...overrideDirs, opts.builtinDir];
   const overrides = opts.overrides ?? {};
-  const defaults = opts.defaults ?? {};
+  const rootLayer: Record<string, unknown> = {};
+  Object.defineProperties(
+    rootLayer,
+    Object.getOwnPropertyDescriptors(opts.defaults ?? {}),
+  );
+  Object.defineProperty(rootLayer, "env", {
+    enumerable: true,
+    configurable: true,
+    writable: true,
+    value: opts.env ?? rootLayer.env ?? {},
+  });
   checkOverrides(overrides);
   const { engine, fs: layers } = createEngine(roots, overrides);
   const { requiredVariables, requireVars } = promptAnalyzer(
@@ -249,18 +327,25 @@ export function loadPromptLibrary(opts: {
     roots,
   );
 
-  return {
-    defaults,
+  const makeScope = (
+    scopeLayers: readonly Record<string, unknown>[],
+  ): PromptLibrary => ({
+    defaults: rootLayer,
+    child(values: Record<string, unknown>): PromptLibrary {
+      return makeScope([...scopeLayers, values]);
+    },
     placeholders(
       fragment: string,
-      vars: Record<string, string> = {},
+      vars: Record<string, unknown> = {},
     ): string[] {
-      return requiredVariables(fragment, { ...defaults, ...vars });
+      return requiredVariables(
+        fragment,
+        mergedContext(scopeLayers, vars),
+      );
     },
-
-    render(fragment: string, vars: Record<string, string>): string {
+    render(fragment: string, vars?: Record<string, unknown>): string {
       loadFragment(layers, roots, fragment);
-      const merged = { ...defaults, ...vars };
+      const merged = mergedContext(scopeLayers, vars);
       requireVars(fragment, merged);
       try {
         return engine.renderFileSync(fragment, merged);
@@ -272,7 +357,8 @@ export function loadPromptLibrary(opts: {
         throw error;
       }
     },
-  };
+  });
+  return makeScope([rootLayer]);
 }
 
 let builtinLibrary: PromptLibrary | undefined;
@@ -354,10 +440,11 @@ export function loadPrompts(
     aliases?: Record<string, unknown>;
     run?: RunConfig;
     repo?: RepoConfig;
+    env?: Record<string, string>;
   },
 ): PromptLibrary {
   const target = asLaunchTarget(targetOrRoot);
-  const { aliases, run, repo } = options ?? {};
+  const { aliases, run, repo, env } = options ?? {};
   const builtinDir = path.join(packageRoot, "prompts");
   const preset = run?.preset;
   const presetCalibration = preset
@@ -416,6 +503,7 @@ export function loadPrompts(
     builtinDir,
     overrideDirs,
     overrides,
+    env,
     // Round 1 has no fix to judge; promptVars overrides this with the current
     // fix round's dispositions wherever they exist.
     // A reviewer includes its author's `<role>-body` fragment; the diff
