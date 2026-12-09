@@ -405,10 +405,10 @@ function registerPromptsPromptLibraryPart1(): void {
     const lib = loadPromptLibrary({
       builtinDir: dir,
       overrides: {
-        reviewer: '{% include "{{ author }}-body" %}',
-        "implementer-body": "{{ body_var }}",
+        reviewer: '{% include "author/{{ author }}/body" %}',
+        "include/author/implementer/body": "{{ body_var }}",
         architect:
-          '{% if project_type != "" %}{% include "architect-{{ project_type }}" %}{% endif %}',
+          '{% if project_type != "" %}{% include "project-type/{{ project_type }}" %}{% endif %}',
       },
     });
     expect(lib.placeholders("reviewer")).toEqual(["author"]);
@@ -421,7 +421,7 @@ function registerPromptsPromptLibraryPart1(): void {
     ]);
     expect(() =>
       lib.placeholders("architect", { project_type: "software" }),
-    ).toThrow('Prompt fragment "architect-software" not found');
+    ).toThrow('Prompt fragment "include/project-type/software" not found');
   });
 
   it("lets the process config replace the calibration partial", () => {
@@ -432,14 +432,14 @@ function registerPromptsPromptLibraryPart1(): void {
       calibration: "CUSTOM CALIBRATION",
     } as ProcessConfig;
     const lib = loadPrompts(process, dir, { run: {} as RunConfig });
-    expect(lib.render("calibration", {})).toBe("CUSTOM CALIBRATION");
+    expect(lib.render("include/rules/calibration", {})).toBe("CUSTOM CALIBRATION");
     // Built-ins still render when the process config sets no calibration.
     const builtin = loadPrompts(
       { flows: {}, boundary: TEST_BOUNDARY, reminders: 1 } as ProcessConfig,
       dir,
       { run: {} as RunConfig },
     );
-    const builtinRender = builtin.render("calibration", {});
+    const builtinRender = builtin.render("include/rules/calibration", {});
     expect(builtinRender).not.toBe("CUSTOM CALIBRATION");
     expect(builtinRender.trim()).not.toBe("");
   });
@@ -535,10 +535,10 @@ function registerPromptsPromptLibraryPart2(): void {
 describe("prompts: PromptLibrary", () => {
   beforeEach(() => {
     dir = makeTmp("prompts-test-");
-    fs.mkdirSync(path.join(dir, "_shared"), { recursive: true });
+    fs.mkdirSync(path.join(dir, "include", "_shared"), { recursive: true });
     fs.mkdirSync(path.join(dir, "steps"), { recursive: true });
     fs.writeFileSync(
-      path.join(dir, "_shared", "containment.md"),
+      path.join(dir, "include", "_shared", "containment.md"),
       "Workspace Containment: stay inside the worktree.",
     );
     fs.writeFileSync(

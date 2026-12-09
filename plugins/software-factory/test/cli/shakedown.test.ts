@@ -73,29 +73,22 @@ function fakePinDir(
 function seedRepo(): TmpRepo {
   const repo = createTmpRepo();
   repo.writeFile(".gitignore", "node_modules\n");
-  for (const pkgRel of [
-    "scripts/shakedown-make-repo.ts",
-    "scripts/shakedown-run.ts",
-    "src/cli/commands/shakedown.ts",
-    "src/cli/commands/bootstrap-dispatch.ts",
-    "src/cli/commands/promote.ts",
-    "src/cli/commands/types.ts",
-    "src/core/env.ts",
-    "src/core/json.ts",
-    "src/core/seam-marker.ts",
-    "src/core/logger.ts",
-    "src/core/logger-types.ts",
-    "src/core/os/index.ts",
-    "src/core/os/shared.ts",
-    "src/core/os/types.ts",
-    "src/core/os/linux.ts",
-    "src/core/os/darwin.ts",
-    "src/core/os/windows.ts",
-    "src/kernel/pins-root.ts",
-  ]) {
-    repo.writeFile(
-      `plugins/software-factory/${pkgRel}`,
-      fs.readFileSync(path.join(PACKAGE_ROOT, pkgRel), "utf8"),
+  repo.writeFile(
+    "plugins/software-factory/scripts/shakedown-make-repo.ts",
+    fs.readFileSync(
+      path.join(PACKAGE_ROOT, "scripts/shakedown-make-repo.ts"),
+      "utf8",
+    ),
+  );
+  repo.writeFile(
+    "plugins/software-factory/scripts/shakedown-run.ts",
+    fs.readFileSync(path.join(PACKAGE_ROOT, "scripts/shakedown-run.ts"), "utf8"),
+  );
+  for (const dirRel of ["src", "prompts", "schemas"]) {
+    fs.cpSync(
+      path.join(PACKAGE_ROOT, dirRel),
+      path.join(repo.dir, "plugins/software-factory", dirRel),
+      { recursive: true },
     );
   }
   for (const [treeRel, file] of [
@@ -333,5 +326,5 @@ describe.skipIf(
       fs.rmSync(tmp, { recursive: true, force: true });
       fs.rmSync(bunDir, { recursive: true, force: true });
     }
-  });
+  }, 60_000);
 });

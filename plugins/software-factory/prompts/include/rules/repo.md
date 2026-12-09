@@ -1,0 +1,2 @@
+- Do not commit, amend, push, switch or create branches, or rebase; leave the work uncommitted.
+- Do not change anything outside {% if worktrees == '' %}the worktree{% else %}the listed worktrees{% endif %}; the outcome file is the only outside write.

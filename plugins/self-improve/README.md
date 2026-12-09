@@ -17,14 +17,14 @@ It ships seven things:
   run the adversarial architect-level status and codebase reviews first and
   the architect adjudicates each numbered finding of both in
   `statusReviewAnswers`, keyed by the review step id and the finding number.
-- `prompts/assess-run.md` — the previous-run assessment and the flow's pack
+- `prompts/top/agent/assess-run.md` — the previous-run assessment and the flow's pack
   preparer: friction, waste and interventions from the run that ended, written
   beside the context pack, with `packFullSections` naming what the architect
   reads whole.
-- `prompts/status-review.md` — the adversarial status reviewer: the previous
+- `prompts/top/agent/status-review.md` — the adversarial status reviewer: the previous
   architecture turn's status claims tested against the records and the plan,
   numbered so the architect can uphold or dismiss each one.
-- `prompts/codebase-review.md` — the adversarial codebase reviewer: the net
+- `prompts/top/agent/codebase-review.md` — the adversarial codebase reviewer: the net
   change since goal start tested for interfaces, edge cases, ArchClean,
   ArchCompact and ArchTest, numbered so the architect can uphold or dismiss
   each one.
@@ -41,11 +41,11 @@ Install the plugin with the harness's plugin manager, then copy the overlay and
 prompts into the repo the campaign runs on:
 
 ```bash
-mkdir -p "$REPO/.factory/prompts"
+mkdir -p "$REPO/.factory/prompts/top/agent"
 cp config/process.yaml "$REPO/.factory/process.yaml"
-cp prompts/assess-run.md "$REPO/.factory/prompts/assess-run.md"
-cp prompts/status-review.md "$REPO/.factory/prompts/status-review.md"
-cp prompts/codebase-review.md "$REPO/.factory/prompts/codebase-review.md"
+cp prompts/top/agent/assess-run.md "$REPO/.factory/prompts/top/agent/assess-run.md"
+cp prompts/top/agent/status-review.md "$REPO/.factory/prompts/top/agent/status-review.md"
+cp prompts/top/agent/codebase-review.md "$REPO/.factory/prompts/top/agent/codebase-review.md"
 ```
 
 The overlay names the `assess` alias, so bind it in the self-run's run config —

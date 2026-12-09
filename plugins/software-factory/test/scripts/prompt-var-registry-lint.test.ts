@@ -17,7 +17,9 @@ function rootWithPrompts(files: Record<string, string>): string {
   );
   fs.mkdirSync(path.join(root, "prompts"), { recursive: true });
   for (const [name, text] of Object.entries(files)) {
-    fs.writeFileSync(path.join(root, "prompts", name), text);
+    const target = path.join(root, "prompts", name);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.writeFileSync(target, text);
   }
   return root;
 }
@@ -44,7 +46,7 @@ describe("promptVarRegistryProblems", () => {
 
   it("flags a placeholder the registry does not define", () => {
     const root = rootWithPrompts({
-      "custom.md": "{{ intent_path }} {{ bogus_var }}\n",
+      "top/agent/custom.md": "{{ intent_path }} {{ bogus_var }}\n",
     });
     const problems = promptVarRegistryProblems(root);
     expect(problems).toContain(
@@ -56,7 +58,9 @@ describe("promptVarRegistryProblems", () => {
   });
 
   it("flags a registry entry no template references", () => {
-    const root = rootWithPrompts({ "custom.md": "{{ intent_path }}\n" });
+    const root = rootWithPrompts({
+      "top/agent/custom.md": "{{ intent_path }}\n",
+    });
     expect(promptVarRegistryProblems(root)).toContain(
       `${PREFIX} variable "steers" is registered but no template fragment references it`,
     );
@@ -64,7 +68,7 @@ describe("promptVarRegistryProblems", () => {
 
   it("flags a turn variable under a goal scope and allows it under turn", () => {
     const goalRoot = rootWithPrompts({
-      "entry.md":
+      "top/agent/entry.md":
         "{%- comment -%}scope: goal{%- endcomment -%}\n{{ summary }}\n",
     });
     expect(
@@ -72,11 +76,11 @@ describe("promptVarRegistryProblems", () => {
         problem.includes("declares scope"),
       ),
     ).toEqual([
-      `${PREFIX} entry template "entry" declares scope "goal" but uses variable "summary" from deeper scope "turn"`,
+      `${PREFIX} entry template "top/agent/entry" declares scope "goal" but uses variable "summary" from deeper scope "turn"`,
     ]);
 
     const turnRoot = rootWithPrompts({
-      "entry.md":
+      "top/agent/entry.md":
         "{%- comment -%}scope: turn{%- endcomment -%}\n{{ summary }}\n",
     });
     expect(
@@ -110,9 +114,9 @@ describe("registryProblems", () => {
 describe("usedPromptVariables", () => {
   it("follows a computed include to the fragment it can name", () => {
     const root = rootWithPrompts({
-      "reviewer.md": '{% include "{{ author }}-body" %}\n',
-      "implementer-body.md": "{{ body_var }}\n",
-      "architect-body.md": "{{ plan_var }}\n",
+      "top/agent/reviewer.md": '{% include "author/{{ author }}/body" %}\n',
+      "include/author/implementer/body.md": "{{ body_var }}\n",
+      "include/author/architect/body.md": "{{ plan_var }}\n",
     });
     const used = usedPromptVariables(path.join(root, "prompts"));
     expect(used.has("author")).toBe(true);

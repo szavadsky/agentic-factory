@@ -10,8 +10,9 @@
  * Follow-up round in the same session (same context, same agent):
  * SESSION=<id> MESSAGE="..." dispatch.sh <assignment>.
  *
- * The logger's loglevel sink is the only package import; everything else is
- * node builtins plus local modules.
+ * The assignment template renders through the layered prompt loader
+ * (`loadPromptLibrary`) with the worktree's `.factory/prompts/` overlay over
+ * its shipped prompts; the rest is node builtins plus local modules.
  */
 
 import fs from "node:fs";
@@ -23,6 +24,7 @@ import { envOr } from "../../core/env.js";
 import { parseJsonLine } from "../../core/json.js";
 import { logger } from "../../core/logger.js";
 import { hostOs } from "../../core/os/index.js";
+import { loadPromptLibrary } from "../../kernel/prompts.js";
 import { runSync } from "./promote.js";
 import type { DispatchOptions, LogSummary } from "./types.js";
 
@@ -135,34 +137,28 @@ export function parseTimeoutInterval(text: string): number | undefined {
   return ms === 0 ? undefined : Math.min(ms, MAX_TIMER_MS);
 }
 
-function bootstrapAssignmentTemplatePath(wt: string): string {
-  const override = path.join(wt, ".factory/prompts/bootstrap-assignment.md");
-  if (fs.existsSync(override)) return override;
-  const builtin = path.resolve(
-    import.meta.dir,
-    "../../../prompts/bootstrap-assignment.md",
-  );
-  if (fs.existsSync(builtin)) return builtin;
-  throw new DispatchError(
-    `bootstrap-assignment prompt template not found at ${override} or ${builtin}`,
-    1,
-  );
-}
-
 function assignmentMessage(name: string, wt: string): string {
-  const templatePath = bootstrapAssignmentTemplatePath(wt);
-  const template = fs.readFileSync(templatePath, "utf8");
-  const rendered = template
-    .replaceAll(/\{\{\s*name\s*\}\}/g, name)
-    .replaceAll(/\{\{\s*worktree\s*\}\}/g, wt)
-    .trim();
-  if (/\{\{|\{%/.test(rendered)) {
+  try {
+    const library = loadPromptLibrary({
+      builtinDir: path.join(wt, "plugins/software-factory/prompts"),
+      overrideDirs: [path.join(wt, ".factory/prompts")],
+    });
+    return library
+      .render("bootstrap-assignment", { name, worktree: wt })
+      .trim();
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    if (message.includes("not found")) {
+      throw new DispatchError(
+        `bootstrap-assignment prompt template not found at ${wt}/.factory/prompts/top/messages/bootstrap-assignment.md or ${wt}/plugins/software-factory/prompts/top/messages/bootstrap-assignment.md`,
+        1,
+      );
+    }
     throw new DispatchError(
-      `bootstrap-assignment template at ${templatePath} contains unresolved tags`,
+      `bootstrap-assignment template contains unresolved tags: ${message}`,
       1,
     );
   }
-  return rendered;
 }
 
 /** A failing child with its captured output on stderr, or undefined. */

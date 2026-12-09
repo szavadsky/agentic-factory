@@ -408,7 +408,7 @@ export function launchHarness(
 /** The configured step ran on the relaunch, before the architect, with its file. */
 
 const FIXTURE_SKILL =
-  '---\nname: run-fixture\ndescription: Fixture install.\n---\n\n```bash fixture-install\nmkdir -p "$REPO/.factory/prompts"\ncp "$PLUGIN/config/process.yaml" "$REPO/.factory/process.yaml"\ncp "$PLUGIN/prompts/fixture.md" "$REPO/.factory/prompts/fixture.md"\n```\n';
+  '---\nname: run-fixture\ndescription: Fixture install.\n---\n\n```bash fixture-install\nmkdir -p "$REPO/.factory/prompts/top/agent"\ncp "$PLUGIN/config/process.yaml" "$REPO/.factory/process.yaml"\ncp "$PLUGIN/prompts/top/agent/fixture.md" "$REPO/.factory/prompts/top/agent/fixture.md"\n```\n';
 
 /** A minimal plugin tree the install test owns: manifest, skill fence and install sources. */
 export function fixturePlugin(): { dir: string; skillFile: string } {
@@ -420,7 +420,7 @@ export function fixturePlugin(): { dir: string; skillFile: string } {
   );
   writeTmpFile(fixtureDir, "skills/run/SKILL.md", FIXTURE_SKILL);
   writeTmpFile(fixtureDir, "config/process.yaml", "# fixture overlay\n");
-  writeTmpFile(fixtureDir, "prompts/fixture.md", "# fixture prompt\n");
+  writeTmpFile(fixtureDir, "prompts/top/agent/fixture.md", "# fixture prompt\n");
   return {
     dir: fixtureDir,
     skillFile: path.join(fixtureDir, "skills/run/SKILL.md"),

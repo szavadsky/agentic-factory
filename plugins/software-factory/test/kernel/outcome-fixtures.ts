@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 /** Every fenced YAML block body, in order. */
 export function fencedYamlBlocks(text: string): string[] {
@@ -50,10 +51,24 @@ export function writeExamplePrompts(
   root: string,
   names: Iterable<string | undefined>,
 ): void {
-  const dir = path.join(root, ".factory", "prompts");
-  fs.mkdirSync(dir, { recursive: true });
+  const shipped = fileURLToPath(
+    new URL("../../prompts/top/messages", import.meta.url),
+  );
+  const messageNames = new Set(
+    fs.existsSync(shipped)
+      ? fs.readdirSync(shipped).map((entry) => path.parse(entry).name)
+      : [],
+  );
   for (const name of names) {
     if (name === undefined) continue;
+    const dir = path.join(
+      root,
+      ".factory",
+      "prompts",
+      "top",
+      messageNames.has(name) ? "messages" : "agent",
+    );
+    fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, `${name}.md`), "{{ outcome_schema }}\n");
   }
 }

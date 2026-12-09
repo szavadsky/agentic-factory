@@ -1,0 +1,1 @@
+Autonomy: take a reversible assumption, record it as a remarkable, continue. It never authorizes inventing intent; only reversible decisions in your remit. Never ask what the intent, pack, task or repo already answers. Only an `owner`-calibrated question blocks the goal; every question carries the default you would proceed with.

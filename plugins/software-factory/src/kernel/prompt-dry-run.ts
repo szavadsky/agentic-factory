@@ -90,6 +90,11 @@ function eachPromptOwner(
   for (const step of process.pm?.steps ?? []) visit(step);
 }
 
+/** Render target for names whose prompt is a shared partial rather than a standalone file. */
+const DRY_RUN_RENDER_TARGETS: Record<string, string> = {
+  "architect-subarchitects": "include/architect/subarchitects",
+};
+
 /**
  * Every prompt the config can render: flows, boundary turns, the architecture
  * flow, the PM flow, the hierarchy consult, the process repair default, and the
@@ -103,6 +108,7 @@ export function promptNamesForConfig(configs: ConfigBundle): string[] {
   names.add(configs.process.repairPrompt ?? "delivery-repair");
   // The flow renders the rescue ask, front type ask, and runtime fragments directly, not through a step's config key.
   names.add("rescue-turn");
+  // Renders the shared include/architect/subarchitects partial that subarchitect-host includes.
   names.add("architect-subarchitects");
   names.add("subarchitect-agent");
   names.add("subarchitect-host");
@@ -352,8 +358,9 @@ export function dryRunPrompts(
   const vars = sampleVars(configs, target, library);
   const repairAsks = repairPromptNames(configs);
   return promptNamesForConfig(configs).map((name) => {
+    const renderTarget = DRY_RUN_RENDER_TARGETS[name] ?? name;
     const promptVars: Record<string, string> = { ...vars };
-    for (const placeholder of library.placeholders(name)) {
+    for (const placeholder of library.placeholders(renderTarget)) {
       if (!(placeholder in promptVars) && !(placeholder in library.defaults))
         promptVars[placeholder] = `dry-run ${placeholder}`;
     }
@@ -373,7 +380,7 @@ export function dryRunPrompts(
     );
     return {
       name,
-      text: library.render(name, promptVars),
+      text: library.render(renderTarget, promptVars),
     };
   });
 }

@@ -229,6 +229,7 @@
         "test/kernel/progress.test.ts",
         "test/kernel/promote-gate.test.ts",
         "test/kernel/project-type-guard.test.ts",
+        "test/kernel/prompt-addendum.test.ts",
         "test/kernel/prompt-fragment-overrides.test.ts",
         "test/kernel/prompt-overlay-layers.test.ts",
         "test/kernel/prompts-snapshot-follow-ups.test.ts",
