@@ -1,3 +1,4 @@
+{%- comment -%}scope: turn{%- endcomment -%}
 {%- if escalated != "" -%}
 The PM ladder escalated to alias "{{ alias }}" (model "{{ model }}"). You hold a broader mandate: {% if mode == "plan" %}derive the task files from the plan again, and if the plan itself cannot be turned into tasks, answer "blocked" with one question for the architect in the summary.{% elsif mode == "steer" %}route the steers again from their text, and if a steer cannot be routed, send it to the architect with an empty hold.{% elsif mode == "stall" %}route the stalled slugs again from their records, and if a slug cannot continue, leave it parked with a reason for the architect.{% elsif mode == "concerns" %}judge the open concerns again from their brief, and forward a concern you cannot settle to the architect.{% else %}route the checker's follow-ups again from their brief, and if a slug cannot continue, leave it with a reason for the architect.{% endif %}
 {% endif -%}

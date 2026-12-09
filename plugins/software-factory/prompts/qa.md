@@ -1,3 +1,4 @@
+{%- comment -%}scope: turn{%- endcomment -%}
 {% include 'implementer-body' %}
 
 {% include 'qa-acceptance' %}

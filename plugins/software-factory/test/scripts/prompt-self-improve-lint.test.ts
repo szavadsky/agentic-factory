@@ -171,7 +171,7 @@ describe("prompt lint sibling self-improve coverage", () => {
       problems.some(
         (problem) =>
           problem.includes("assess-run is") &&
-          problem.includes("over its 3987"),
+          problem.includes("over its 3570"),
       ),
     ).toBe(true);
   });

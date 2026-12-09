@@ -192,19 +192,17 @@ function promptAnalyzer(
   ) => string[];
   requireVars: (fragment: string, vars: Record<string, unknown>) => void;
 } {
-  const requiredVariables = (
+  function requiredVariables(
     fragment: string,
     vars: Record<string, unknown>,
     seen = new Set<string>(),
-  ): string[] => {
+  ): string[] {
     if (seen.has(fragment)) return [];
     seen.add(fragment);
     const { text, filepath } = loadFragment(layers, roots, fragment);
     const analysis = engine.parseAndAnalyzeSync(text, filepath);
     const names = new Set(Object.keys(analysis.globals));
-    for (const included of includeTagNames(text)) {
-      const computed = parseComputedInclude(included);
-      if (computed === undefined) continue;
+    for (const computed of computedInLiteralGraph(fragment, text)) {
       names.add(computed.variable);
       const raw = vars[computed.variable];
       // A computed include the turn guards on an empty value renders no
@@ -217,7 +215,32 @@ function promptAnalyzer(
       }
     }
     return [...names];
-  };
+  }
+
+  function computedInLiteralGraph(
+    fragment: string,
+    text: string,
+  ): ComputedPromptInclude[] {
+    const seen = new Set<string>([fragment]);
+    const tagNames = new Set<string>();
+    const computed: ComputedPromptInclude[] = [];
+    function visit(current: string): void {
+      for (const included of includeTagNames(current)) {
+        if (tagNames.has(included)) continue;
+        tagNames.add(included);
+        const parsed = parseComputedInclude(included);
+        if (parsed !== undefined) {
+          computed.push(parsed);
+          continue;
+        }
+        if (included.includes("{{") || seen.has(included)) continue;
+        seen.add(included);
+        visit(loadFragment(layers, roots, included).text);
+      }
+    }
+    visit(text);
+    return computed;
+  }
   const requireVars = (fragment: string, vars: Record<string, unknown>) => {
     const missing = requiredVariables(fragment, vars).filter(
       (v) => !(v in vars),
@@ -245,7 +268,10 @@ function mergedContext(
       const desc = descs[key]!;
       if ("value" in desc) {
         Object.defineProperty(ctx, key, {
-          enumerable: true, configurable: true, writable: true, value: desc.value,
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: desc.value,
         });
         continue;
       }
@@ -256,12 +282,18 @@ function mergedContext(
         enumerable: true,
         configurable: true,
         get(): unknown {
-          if (get !== undefined && !done) { memo = get.call(layer); done = true; }
+          if (get !== undefined && !done) {
+            memo = get.call(layer);
+            done = true;
+          }
           return memo;
         },
         set(next: unknown): void {
           Object.defineProperty(ctx, key, {
-            enumerable: true, configurable: true, writable: true, value: next,
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: next,
           });
         },
       });
@@ -338,10 +370,7 @@ export function loadPromptLibrary(opts: {
       fragment: string,
       vars: Record<string, unknown> = {},
     ): string[] {
-      return requiredVariables(
-        fragment,
-        mergedContext(scopeLayers, vars),
-      );
+      return requiredVariables(fragment, mergedContext(scopeLayers, vars));
     },
     render(fragment: string, vars?: Record<string, unknown>): string {
       loadFragment(layers, roots, fragment);
@@ -352,7 +381,9 @@ export function loadPromptLibrary(opts: {
       } catch (error) {
         const message = (error as Error).message ?? "";
         if (message.includes("ENOENT")) {
-          throw new Error(`Prompt fragment "${fragment}" not found`);
+          const missing =
+            /Failed to lookup "([^"]+)"/.exec(message)?.[1] ?? fragment;
+          throw new Error(`Prompt fragment "${missing}" not found`);
         }
         throw error;
       }
@@ -420,6 +451,19 @@ const HIERARCHY_DEFAULTS = {
   depth: "1",
   saga_reminder: "",
 } as const;
+/** The `FACTORY_PROMPT_*` entries of `source`, the environment prompts render. */
+export function promptEnv(
+  source: Readonly<Record<string, string | undefined>> = process.env,
+): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(source)) {
+    if (key.startsWith("FACTORY_PROMPT_") && value !== undefined) {
+      env[key] = value;
+    }
+  }
+  return env;
+}
+
 /**
  * Templates live in the package `prompts/` dir. Every template can be overlaid
  * per file; the most specific layer wins: the run config's `promptsDir`, the
@@ -503,7 +547,8 @@ export function loadPrompts(
     builtinDir,
     overrideDirs,
     overrides,
-    env,
+    // An explicit env wins, including an empty object.
+    env: env ?? promptEnv(),
     // Round 1 has no fix to judge; promptVars overrides this with the current
     // fix round's dispositions wherever they exist.
     // A reviewer includes its author's `<role>-body` fragment; the diff

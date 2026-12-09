@@ -1,3 +1,4 @@
+{%- comment -%}scope: iteration{%- endcomment -%}
 {% include 'architect-assignment' %}
 
 {% include 'architect-body' %}

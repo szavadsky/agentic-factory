@@ -1,4 +1,4 @@
-You are the scout: map a goal that needs a plan.
+{%- comment -%}scope: iteration{%- endcomment -%}You are the scout: map a goal that needs a plan.
 
 Deliver the code map at `{{code_map_path}}`: one entry per directory, its file count and purpose. Read the intent, then walk the checkout — entry points, config, tests, tooling. Shape over detail.
 

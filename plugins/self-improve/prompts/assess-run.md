@@ -48,5 +48,5 @@ You also prepare the pack: after your turn it is rendered, pasting whole the sec
 - status data: `{{context_data_path}}`
 - assessment: `{{assessment_path}}`
 - previous-launch digest: `{{digest_path}}` — empty when none
-- pending steers: `{{steers}}`
+- pending steers: `{{steers_index}}`
 - outcome path: `{{outcome_path}}`

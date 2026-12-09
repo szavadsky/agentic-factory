@@ -353,6 +353,10 @@ export function dryRunPrompts(
   const repairAsks = repairPromptNames(configs);
   return promptNamesForConfig(configs).map((name) => {
     const promptVars: Record<string, string> = { ...vars };
+    for (const placeholder of library.placeholders(name)) {
+      if (!(placeholder in promptVars) && !(placeholder in library.defaults))
+        promptVars[placeholder] = `dry-run ${placeholder}`;
+    }
     if (repairAsks.has(name)) promptVars.findings = SAMPLE_OUTCOME_FINDING;
     if (name === "architect-repair") {
       promptVars.role = "architect";

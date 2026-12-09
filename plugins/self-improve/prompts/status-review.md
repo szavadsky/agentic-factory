@@ -40,5 +40,5 @@ You are the adversarial status reviewer: {% include 'adversarial-reviewer' %} Yo
 - goal checkout: `{{checkout}}`
 - context pack: `{{pack_path}}`
 - previous-launch digest: `{{digest_path}}` — empty when none
-- pending steers: `{{steers}}`
+- pending steers: `{{steers_index}}`
 - outcome path: `{{outcome_path}}`

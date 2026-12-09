@@ -1,3 +1,4 @@
+{%- comment -%}scope: iteration{%- endcomment -%}
 Evidence scout: distil the launch records into a digest. Facts only — no advice, no plan, no verdicts, no diagnosis past naming an observed pattern.
 
 ## Sources

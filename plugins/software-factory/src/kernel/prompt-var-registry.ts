@@ -539,7 +539,7 @@ export const PROMPT_VARS: readonly PromptVarDef[] = [
   },
   {
     name: "worktree",
-    level: "task",
+    level: "goal",
     meaning:
       "Path to the worktree this turn works in: the task worktree, or the goal checkout for a plan review.",
     sample: "/home/slava/aiexp/agentic-swarm/.factory/worktrees/dry-run",
@@ -650,7 +650,7 @@ export const PROMPT_VARS: readonly PromptVarDef[] = [
   },
   {
     name: "fold_validity_ask",
-    level: "turn",
+    level: "iteration",
     meaning:
       "The validity ask a folded task's brief carries after its concern text, supplied verbatim by the kernel.",
     sample: "dry-run fold_validity_ask",
@@ -746,7 +746,7 @@ export const PROMPT_VARS: readonly PromptVarDef[] = [
   },
   {
     name: "repair",
-    level: "turn",
+    level: "iteration",
     meaning:
       "The script validator's findings from the previous ask, empty on the first ask.",
     sample: "",
@@ -810,7 +810,7 @@ export const PROMPT_VARS: readonly PromptVarDef[] = [
     level: "turn",
     meaning:
       "Pending signal's key suffixing its `decider-signal-<key>` and `decider-verdict-<key>` fragments, empty when the turn has no signal.",
-    sample: "dry-run signal_key",
+    sample: "gates-task",
   },
   {
     name: "summary",

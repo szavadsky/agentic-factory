@@ -23,6 +23,27 @@ const NON_PROJECT_TYPE_ARCHITECT_FRAGMENTS = new Set([
 ]);
 
 /**
+ * Project types named by `architect-<type>.md` fragments.
+ *
+ * A trailing `.md` is optional. Names that are not architect fragments, have
+ * an empty type suffix, or belong to the architect prompt structure are
+ * ignored; duplicate types are collapsed and the result is sorted.
+ */
+export function projectTypesFromFragmentNames(
+  names: readonly string[],
+): string[] {
+  const types = new Set<string>();
+  for (const name of names) {
+    const stem = name.endsWith(".md") ? name.slice(0, -".md".length) : name;
+    if (!stem.startsWith(ARCHITECT_FRAGMENT_PREFIX)) continue;
+    const type = stem.slice(ARCHITECT_FRAGMENT_PREFIX.length);
+    if (!type || NON_PROJECT_TYPE_ARCHITECT_FRAGMENTS.has(type)) continue;
+    types.add(type);
+  }
+  return [...types].sort();
+}
+
+/**
  * Project types backed by a `prompts/architect-<type>.md` fragment in
  * `promptsDir` (today only `software`).
  */
@@ -30,16 +51,11 @@ export function validProjectTypes(
   promptsDir: string = path.join(packageRoot, "prompts"),
 ): string[] {
   if (!fs.existsSync(promptsDir)) return [];
-  const types: string[] = [];
-  for (const entry of fs.readdirSync(promptsDir, { withFileTypes: true })) {
-    if (!entry.isFile() || !entry.name.endsWith(".md")) continue;
-    const stem = entry.name.slice(0, -".md".length);
-    if (!stem.startsWith(ARCHITECT_FRAGMENT_PREFIX)) continue;
-    const type = stem.slice(ARCHITECT_FRAGMENT_PREFIX.length);
-    if (!type || NON_PROJECT_TYPE_ARCHITECT_FRAGMENTS.has(type)) continue;
-    types.push(type);
-  }
-  return types.sort();
+  const fragmentNames = fs
+    .readdirSync(promptsDir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".md"))
+    .map((entry) => entry.name);
+  return projectTypesFromFragmentNames(fragmentNames);
 }
 
 /**

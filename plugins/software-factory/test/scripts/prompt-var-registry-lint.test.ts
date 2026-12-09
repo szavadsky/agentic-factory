@@ -62,6 +62,30 @@ describe("promptVarRegistryProblems", () => {
     );
   });
 
+  it("flags a turn variable under a goal scope and allows it under turn", () => {
+    const goalRoot = rootWithPrompts({
+      "entry.md":
+        "{%- comment -%}scope: goal{%- endcomment -%}\n{{ summary }}\n",
+    });
+    expect(
+      promptVarRegistryProblems(goalRoot).filter((problem) =>
+        problem.includes("declares scope"),
+      ),
+    ).toEqual([
+      `${PREFIX} entry template "entry" declares scope "goal" but uses variable "summary" from deeper scope "turn"`,
+    ]);
+
+    const turnRoot = rootWithPrompts({
+      "entry.md":
+        "{%- comment -%}scope: turn{%- endcomment -%}\n{{ summary }}\n",
+    });
+    expect(
+      promptVarRegistryProblems(turnRoot).filter((problem) =>
+        problem.includes("declares scope"),
+      ),
+    ).toEqual([]);
+  });
+
   it("is silent on this package's own tree", () => {
     const root = path.resolve(import.meta.dir, "../..");
     expect(promptVarRegistryProblems(root)).toEqual([]);

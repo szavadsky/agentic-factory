@@ -3,6 +3,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { Liquid } from "liquidjs";
+import { DECIDER_FRAGMENT_KEYS } from "../src/kernel/decider-fragments.js";
+import {
+  projectTypesFromFragmentNames,
+  validProjectTypes,
+} from "../src/kernel/project-types.js";
 import {
   type ComputedPromptInclude,
   includeTagNames,
@@ -15,7 +20,12 @@ const DOC_FILES = new Set(["README.md"]);
 /** One computed include tag and the fragments its pattern can name. */
 export interface PromptVariants {
   include: ComputedPromptInclude;
-  /** Every fragment matching the pattern's prefix and suffix, in name order. */
+  /**
+   * Fragments matching the pattern's prefix and suffix, in name order. When
+   * the variable's domain is known (author, project_type, signal_key), only
+   * candidates whose variable value lies in that domain; unknown variables
+   * keep prefix matching.
+   */
   candidates: readonly string[];
 }
 
@@ -56,14 +66,41 @@ function matchesPattern(name: string, include: ComputedPromptInclude): boolean {
 export function promptVariants(
   text: string,
   names: readonly string[],
+  domains?: Readonly<Record<string, readonly string[]>>,
 ): PromptVariants[] {
+  const domainCache = new Map<string, readonly string[] | undefined>();
+  const domainFor = (variable: string): readonly string[] | undefined => {
+    if (domainCache.has(variable)) return domainCache.get(variable);
+    const override = domains?.[variable];
+    let domain: readonly string[] | undefined;
+    if (override !== undefined) domain = override;
+    else if (variable === "author") {
+      domain = names
+        .filter((name) => name.endsWith("-body"))
+        .map((name) => name.slice(0, -"-body".length));
+    } else if (variable === "signal_key") domain = DECIDER_FRAGMENT_KEYS;
+    else if (variable === "project_type") {
+      domain = projectTypesFromFragmentNames(names);
+    }
+    domainCache.set(variable, domain);
+    return domain;
+  };
   const variants: PromptVariants[] = [];
   for (const raw of includeTagNames(text)) {
     const include = parseComputedInclude(raw);
     if (include === undefined) continue;
+    const domain = domainFor(include.variable);
     variants.push({
       include,
-      candidates: names.filter((name) => matchesPattern(name, include)),
+      candidates: names.filter((name) => {
+        if (!matchesPattern(name, include)) return false;
+        if (domain === undefined) return true;
+        const value = name.slice(
+          include.prefix.length,
+          name.length - include.suffix.length,
+        );
+        return domain.includes(value);
+      }),
     });
   }
   return variants;
@@ -120,7 +157,8 @@ function walkMarkdown(dir: string): string[] {
 /**
  * Reads every template through the same strict parser the renderer uses.
  * Literal includes are structure; a computed include carries every fragment
- * its pattern can name, so a variant the turn picks stays live.
+ * its pattern can name, so a variant the turn picks stays live. Narrowed
+ * domains (the project types on disk) keep only renderable variants live.
  */
 export function readPromptInventory(promptsDir: string): PromptInventory {
   const root = path.resolve(promptsDir);
@@ -144,7 +182,9 @@ export function readPromptInventory(promptsDir: string): PromptInventory {
       file: path.relative(root, file).split(path.sep).join("/"),
       text,
       includes: [...new Set(raw.filter(isLiteralInclude))],
-      variants: promptVariants(text, names),
+      variants: promptVariants(text, names, {
+        project_type: validProjectTypes(root),
+      }),
     };
   });
   return { fragments };

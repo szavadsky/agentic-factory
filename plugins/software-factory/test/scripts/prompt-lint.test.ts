@@ -121,6 +121,37 @@ describe("prompt lint includes", () => {
 
     expect(promptProblems(root)).toEqual([]);
   });
+
+  it("flags fragments only a narrowed computed pattern would keep alive", () => {
+    write("prompts/architect.md", "{% include 'architect-body' %}\n");
+    write(
+      "prompts/architect-body.md",
+      '{% include "architect-{{ project_type }}" %}\n',
+    );
+    write("prompts/architect-scope.md", "The scope variant prompt.\n");
+    write("prompts/architect-software.md", "The software variant prompt.\n");
+    write(
+      "prompts/reviewer.md",
+      '{% include "review-{{ author }}" %}\n{% include "{{ author }}-body" %}\n',
+    );
+    write("prompts/implementer-body.md", "The implementer's body.\n");
+    write("prompts/review-implementer.md", "The implementer review prompt.\n");
+    write(
+      "prompts/review-implementer-last-call.md",
+      "The last-call review prompt.\n",
+    );
+    reference("architect", "reviewer");
+
+    const orphans = promptProblems(root).filter((problem) =>
+      problem.includes("orphan fragment"),
+    );
+    expect(orphans).toContain(
+      'prompt lint: orphan fragment "architect-scope" is not referenced by any prompt, config, src, or test',
+    );
+    expect(orphans).toContain(
+      'prompt lint: orphan fragment "review-implementer-last-call" is not referenced by any prompt, config, src, or test',
+    );
+  });
 });
 
 describe("prompt lint liveness", () => {

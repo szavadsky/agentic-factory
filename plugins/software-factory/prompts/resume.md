@@ -1,4 +1,4 @@
-{% if branch != "" %}
+{%- comment -%}scope: turn{%- endcomment -%}{% if branch != "" %}
 
 - branch: `{{ branch }}`
   {% endif %}

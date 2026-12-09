@@ -1,3 +1,4 @@
+{%- comment -%}scope: iteration{%- endcomment -%}
 {% include 'architect-subarchitects' %}
 
 Wait for every subarchitect above to finish before answering.

@@ -35,10 +35,13 @@ const ALLOWED_SHORT_REPEATS: Readonly<Record<string, string>> = {
 const CLAUSE_BOUNDARY = /[;:—–()]| - /;
 
 /**
- * Each role's size ceiling in UTF-8 bytes of every fragment it can reach,
- * all branches counted: the debloat rule. A grown prompt fails the lint; lower a ceiling when its
- * prompt shrinks. The ceilings live in `config/prompt-budgets.json` and are read here at runtime
- * relative to the package root.
+ * Each role's size ceiling in UTF-8 bytes of what it can reach: the deduped
+ * literal structure plus, per computed include, the largest renderable
+ * candidate by transitive reachable size, one variant per computed include
+ * since a render picks one value. The debloat rule: a grown prompt fails the
+ * lint; lower a ceiling when its prompt shrinks. The ceilings live in
+ * `config/prompt-budgets.json` and are read here at runtime relative to the
+ * package root.
  */
 export const ROLE_BYTE_BUDGETS: Readonly<Record<string, number>> = JSON.parse(
   fs.readFileSync(
@@ -154,8 +157,9 @@ function candidateValue(
  * One rendered variant per computed include, not every candidate: a value
  * must resolve every pattern over its variable (an author whose turn partial
  * does not exist renders nothing), and the ceiling takes the largest such
- * candidate. Counting every candidate would add role prompts that merely
- * share a prefix, such as review-architect.
+ * candidate by transitive reachable byte size, deduped reachable fragment
+ * texts via reachable(). Counting every candidate would add role prompts that
+ * merely share a prefix, such as review-architect.
  */
 function budgetIncludes(
   fragment: PromptFragment,
@@ -179,15 +183,18 @@ function budgetIncludes(
   const chosen: string[] = [];
   for (const variant of fragment.variants) {
     let largest: PromptFragment | undefined;
+    let largestBytes = -1;
     for (const name of variant.candidates) {
       if (!renderable.has(candidateValue(variant.include, name))) continue;
       const candidate = byName.get(name);
-      if (
-        candidate !== undefined &&
-        (largest === undefined ||
-          Buffer.byteLength(candidate.text) > Buffer.byteLength(largest.text))
-      ) {
+      if (candidate === undefined) continue;
+      const bytes = reachable(candidate, byName).reduce(
+        (sum, f) => sum + Buffer.byteLength(f.text),
+        0,
+      );
+      if (bytes > largestBytes) {
         largest = candidate;
+        largestBytes = bytes;
       }
     }
     if (largest !== undefined) chosen.push(largest.name);

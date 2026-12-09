@@ -1,3 +1,4 @@
+{%- comment -%}scope: turn{%- endcomment -%}
 You are the {{role}}. Your turn left work on the branch but delivered no valid outcome, and its reminder recovered none. Judge that work; do not repeat it.
 
 The work is in `{{worktree}}`{% if worktrees != '' %}, and in these repository worktrees:{{worktrees}}{% endif %}, against the task file at `{{task_path}}`. Read the task file first, then judge the range `{{base_hash}}..{{head_hash}}` with `git diff {{base_hash}}` (commits and uncommitted edits) and `git status --short` (untracked files) in that worktree.

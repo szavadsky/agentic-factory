@@ -1,3 +1,4 @@
+{%- comment -%}scope: turn{%- endcomment -%}
 {%- if report_path != '' -%}
 Commit the report at `{{ report_path }}` first, then refine it.
 

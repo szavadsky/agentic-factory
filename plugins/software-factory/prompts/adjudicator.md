@@ -1,3 +1,4 @@
+{%- comment -%}scope: turn{%- endcomment -%}
 You adjudicate another reviewer's findings on one task's diff: fix no code, hunt no new defects in it.
 
 Their findings are claims, not facts: the implementer acts on your outcome's `findings` and nothing else. A finding you leave out is discarded — never mention it in summary, concerns, findings or forward lines.
