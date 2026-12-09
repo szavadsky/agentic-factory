@@ -6,6 +6,7 @@ import yaml from "yaml";
 import { flowPromptFindings } from "../../src/cli/commands/validate-prompt-findings.js";
 import { schemaFindings } from "../../src/cli/commands/validate-files.js";
 import { type CliDeps, dispatch } from "../../src/cli/dispatch.js";
+import { hostOs } from "../../src/core/os/index.js";
 import {
   asLaunchTarget,
   loadConfigs,
@@ -46,6 +47,11 @@ function pluginDir(): string {
 
 const PLUGIN_DIR = pluginDir();
 
+/** The install fences are POSIX shell, so a Windows path joins them with `/`. */
+function shellPath(p: string): string {
+  return p.split(path.sep).join("/");
+}
+
 /** A fence's non-empty body lines, as the install test executes them. */
 function fence(text: string, tag: string): string[] {
   const block = new RegExp("```" + tag + "\\n([\\s\\S]*?)\\n```").exec(text);
@@ -63,9 +69,14 @@ function runInstallLines(
   lines: readonly string[],
 ): void {
   for (const line of lines) {
-    const result = spawnSync("bash", ["-c", line], {
+    const shell = hostOs().shell(line);
+    const result = spawnSync(shell.executable, shell.args, {
       cwd: pluginDir,
-      env: { ...process.env, PLUGIN: pluginDir, REPO: repoDir },
+      env: {
+        ...process.env,
+        PLUGIN: shellPath(pluginDir),
+        REPO: shellPath(repoDir),
+      },
       encoding: "utf8",
     });
     expect(`${line}: ${result.stderr}`).toBe(`${line}: `);

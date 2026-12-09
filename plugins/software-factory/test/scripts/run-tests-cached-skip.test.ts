@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { parseJunit } from "../../src/core/checks/junit.js";
+import { linkDir } from "../helpers/dir-link.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 const WRAPPER = path.join("scripts", "run-tests-cached.ts");
@@ -24,10 +25,7 @@ function fixturePackage(): string {
     });
   }
   fs.writeFileSync(path.join(dir, "bunfig.toml"), "[test]\n");
-  fs.symlinkSync(
-    path.join(PACKAGE, "node_modules"),
-    path.join(dir, "node_modules"),
-  );
+  linkDir(path.join(PACKAGE, "node_modules"), path.join(dir, "node_modules"));
   fs.mkdirSync(path.join(dir, "test"));
   for (const name of ["a", "b"]) {
     fs.writeFileSync(

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { dispatchAssignment } from "../../src/cli/commands/bootstrap-dispatch.js";
+import { linkDir } from "./dir-link.js";
 import { treeFile } from "./run-configs.js";
 import { makeTmp } from "./tmp.js";
 import { createTmpRepo, type TmpRepo } from "./tmp-repo.js";
@@ -83,10 +84,9 @@ export function seedRepo(): TmpRepo {
     fs.readFileSync(DISPATCH_SH as string, "utf8"),
   );
   repo.commit("seed");
-  fs.symlinkSync(
+  linkDir(
     path.join(PACKAGE_ROOT, "node_modules"),
     path.join(repo.dir, "plugins/software-factory/node_modules"),
-    "dir",
   );
   repo.createBranch("factory-v3");
   return repo;

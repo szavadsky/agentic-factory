@@ -16,18 +16,24 @@ const PLANTED = "FACTORY_PLANTED_SECRET";
 
 const FAKE_ACPX: AcpxConfig = { agent: "fake-agent" };
 
-/** Parses `env`/`printenv` output into name -> value. */
-function parseEnv(stdout: string): Record<string, string> {
-  const env: Record<string, string> = {};
-  for (const line of stdout.split("\n")) {
-    const at = line.indexOf("=");
-    if (at > 0) env[line.slice(0, at)] = line.slice(at + 1);
-  }
-  return env;
-}
-
 function readEnvFile(file: string): Record<string, string> {
   return JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, string>;
+}
+
+/**
+ * The child environment as JSON, dumped by the runtime itself: the one
+ * executable every host has.
+ */
+async function spawnedEnv(
+  options: { envAllowlist?: string[]; env?: Record<string, string> } = {},
+): Promise<Record<string, string>> {
+  const res = await runProcess({
+    cmd: [process.execPath, "-e", "console.log(JSON.stringify(process.env))"],
+    cwd: process.cwd(),
+    ...options,
+  });
+  if (res.code !== 0) throw new Error(`env dump failed: ${res.stderr}`);
+  return JSON.parse(res.stdout) as Record<string, string>;
 }
 
 /** A ready-speaking omp stand-in that dumps its environment and exits on stdin EOF. */
@@ -35,14 +41,12 @@ function fakeOmpBinary(dir: string, envFile: string): string {
   const binary = path.join(dir, "fake-omp.js");
   fs.writeFileSync(
     binary,
-    `#!/usr/bin/env bun
-import fs from "node:fs";
+    `import fs from "node:fs";
 fs.writeFileSync(${JSON.stringify(envFile)}, JSON.stringify(process.env));
 process.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1 }) + "\\n");
 process.stdin.resume();
 process.stdin.on("end", () => process.exit(0));
 `,
-    { mode: 0o755 },
   );
   return binary;
 }
@@ -177,11 +181,8 @@ function spawnedChildEnvironmentsPart1() {
   it("runProcess spawns with only the allowlisted environment", async () => {
     process.env[PLANTED] = "s3cret";
     try {
-      const res = await runProcess({ cmd: ["env"], cwd: process.cwd() });
+      const env = await spawnedEnv();
 
-      expect(res.code).toBe(0);
-      expect(res.stdout).not.toContain("s3cret");
-      const env = parseEnv(res.stdout);
       expect(env[PLANTED]).toBeUndefined();
       expect(env.PATH).toBe(process.env.PATH);
     } finally {
@@ -192,19 +193,11 @@ function spawnedChildEnvironmentsPart1() {
   it("runProcess inherits a name the config allows and a value the caller sets", async () => {
     process.env[PLANTED] = "inherited";
     try {
-      const allowed = await runProcess({
-        cmd: ["env"],
-        cwd: process.cwd(),
-        envAllowlist: [PLANTED],
-      });
-      expect(parseEnv(allowed.stdout)[PLANTED]).toBe("inherited");
+      const allowed = await spawnedEnv({ envAllowlist: [PLANTED] });
+      expect(allowed[PLANTED]).toBe("inherited");
 
-      const explicit = await runProcess({
-        cmd: ["env"],
-        cwd: process.cwd(),
-        env: { [PLANTED]: "explicit" },
-      });
-      expect(parseEnv(explicit.stdout)[PLANTED]).toBe("explicit");
+      const explicit = await spawnedEnv({ env: { [PLANTED]: "explicit" } });
+      expect(explicit[PLANTED]).toBe("explicit");
     } finally {
       delete process.env[PLANTED];
     }
@@ -218,7 +211,11 @@ function spawnedChildEnvironmentsPart2() {
     process.env[PLANTED] = "s3cret";
     try {
       const rpc = await OmpRpc.launch(
-        { binary: fakeOmpBinary(dir, envFile), args: [], cwd: dir },
+        {
+          binary: process.execPath,
+          args: [fakeOmpBinary(dir, envFile)],
+          cwd: dir,
+        },
         5_000,
       );
       await rpc.close();

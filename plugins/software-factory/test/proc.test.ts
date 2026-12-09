@@ -153,6 +153,34 @@ function processRunnerOutputCapping59Part4() {
     }
   });
 
+  it("derives TMP and TEMP from a caller-supplied TMPDIR for the child's os.tmpdir()", async () => {
+    const previousTmpdir = process.env.TMPDIR;
+    const factoryTmp = makeTmp("proc-factory-tmp-");
+    const callerTmp = makeTmp("proc-caller-tmp-");
+    process.env.TMPDIR = factoryTmp;
+    try {
+      async function childTmpdir(env?: Record<string, string>) {
+        const res = await runProcess({
+          cmd: [
+            process.execPath,
+            "-e",
+            "console.log(require('node:os').tmpdir())",
+          ],
+          cwd: process.cwd(),
+          env,
+        });
+        expect(res.code).toBe(0);
+        return res.stdout.trim();
+      }
+
+      expect(await childTmpdir()).toBe(factoryTmp);
+      expect(await childTmpdir({ TMPDIR: callerTmp })).toBe(callerTmp);
+    } finally {
+      if (previousTmpdir === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = previousTmpdir;
+    }
+  });
+
   it("kills the child and reports aborted when the signal fires", async () => {
     const controller = new AbortController();
     const pending = runProcess({

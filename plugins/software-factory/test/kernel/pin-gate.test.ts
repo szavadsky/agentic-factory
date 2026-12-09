@@ -3,7 +3,6 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import { writePinGate } from "../../src/cli/commands/promote.js";
 import { parseCliArgs } from "../../src/cli/dispatch.js";
@@ -18,8 +17,10 @@ import {
 import type { PinGate } from "../../src/kernel/preflight/types.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { StepRecord } from "../../src/kernel/types.js";
+import { linkDir } from "../helpers/dir-link.js";
 import { testPriceSource } from "../helpers/price-source.js";
-import { E2EGoal, cleanup, doneHarness, makeGoal } from "./e2e-helpers.js";
+import { makeTmp } from "../helpers/tmp.js";
+import { cleanup, doneHarness, type E2EGoal, makeGoal } from "./e2e-helpers.js";
 
 const PACKAGE_ROOT = path.resolve(import.meta.dir, "../..");
 const GREEN_AT = "2026-11-23T00:00:00.000Z";
@@ -78,10 +79,9 @@ function fakePin(pins: string, rev: string): string {
       recursive: true,
     });
   }
-  fs.symlinkSync(
+  linkDir(
     path.join(PACKAGE_ROOT, "node_modules"),
     path.join(pin, "node_modules"),
-    "dir",
   );
   return pin;
 }
@@ -264,7 +264,7 @@ describe("pin build detection", () => {
       const relocated = path.join(root, "relocated");
       const moved = path.join(relocated, REV);
       fs.mkdirSync(moved, { recursive: true });
-      fs.symlinkSync(moved, path.join(relocated, "current"), "dir");
+      linkDir(moved, path.join(relocated, "current"));
       expect(pinBuildOf(moved, path.join(root, "other-pins"))).toBe(moved);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });

@@ -1,13 +1,13 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import { preflight } from "../../src/kernel/preflight.js";
+import { makeTmp } from "../helpers/tmp.js";
 import {
-  RUN_HEAD_NO_HIGHEST,
-  SPLIT_HARNESSES,
   preflightFixture,
   preflightRefusal,
+  RUN_HEAD_NO_HIGHEST,
+  SPLIT_HARNESSES,
   splitHarnesses,
 } from "./preflight-helpers.js";
 
@@ -108,7 +108,13 @@ function preFlightArtifactLSPPart2(
   });
 }
 
-describe("pre-flight artifact LSP", () => {
+/**
+ * Fixture is POSIX only: it isolates PATH by writing `git` as a file symlink,
+ * which Windows refuses without Developer Mode or admin (EPERM), and
+ * `Bun.which` there resolves from the PATH the process started with, so the
+ * in-process override isolates nothing; the gate is platform-neutral.
+ */
+describe.skipIf(process.platform === "win32")("pre-flight artifact LSP", () => {
   const scope1 = preFlightArtifactLSPPart1();
   preFlightArtifactLSPPart2(scope1);
 });

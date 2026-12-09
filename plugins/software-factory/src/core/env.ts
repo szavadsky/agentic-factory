@@ -28,7 +28,8 @@ const BASE_ENV_NAMES: readonly string[] = [
   "LANG",
   "TZ",
   "TERM",
-  // Temp root; runProcess also derives TMP/TEMP from TMPDIR for the child.
+  // Temp root; runProcess derives TMP/TEMP from the effective TMPDIR
+  // (caller-supplied or the factory's).
   "TMPDIR",
   "TMP",
   "TEMP",

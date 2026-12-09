@@ -112,11 +112,17 @@ function commandSpec(
   return hostOs().sandboxedSpec(executable, args, sandbox);
 }
 
-/** The child environment: TMPDIR overrides plus the run config's allowlist. */
+/**
+ * The child environment: the effective TMPDIR's derived TMP/TEMP plus the run
+ * config's allowlist.
+ */
 function processEnv(options: RunProcessOptions): Record<string, string> {
-  const factoryTmp = process.env.TMPDIR;
-  const tmpEnv: Record<string, string> = factoryTmp
-    ? { TMPDIR: factoryTmp, TMP: factoryTmp, TEMP: factoryTmp }
+  // A caller's TMPDIR (a gate's `env`) replaces the factory's and gets the same
+  // TMP/TEMP derivation, because Windows `os.tmpdir()` reads TMP/TEMP, not
+  // TMPDIR; explicit caller TMP/TEMP still win over the derivation.
+  const tmpDir = options.env?.TMPDIR || process.env.TMPDIR;
+  const tmpEnv: Record<string, string> = tmpDir
+    ? { TMPDIR: tmpDir, TMP: tmpDir, TEMP: tmpDir }
     : {};
   return childEnv({
     allow: options.envAllowlist,
