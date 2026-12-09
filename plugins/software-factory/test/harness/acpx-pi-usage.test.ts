@@ -4,6 +4,7 @@ import type { AcpxConfig } from "../../src/harness/acpx/config.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
 import { request } from "./acpx-request.js";
 import { createAcpxStub } from "./acpx-stub.js";
+import type { AcpxInvocation } from "./acpx-stub-types.js";
 
 const PER_PROMPT = {
   input: 100,
@@ -116,25 +117,26 @@ function expectPiResumedUsage(
 
 /** Asserts both /session commands carried no model and the right session. */
 function expectPiSessionCommands(
-  calls: string[][],
+  records: AcpxInvocation[],
   firstSessionId: string,
   secondSessionId: string,
 ): void {
-  const commands = calls.filter((args) => args.at(-1) === "/session");
+  const commands = records.filter((record) => record.prompt === "/session");
   expect(commands).toHaveLength(2);
-  for (const [index, args] of commands.entries()) {
+  for (const [index, record] of commands.entries()) {
     // The usage command is the whole prompt: no model turn and no --model.
-    expect(args).not.toContain("--model");
-    expect(args.slice(args.indexOf("-s"))).toEqual([
+    expect(record.args).not.toContain("--model");
+    expect(record.args.slice(record.args.indexOf("-s"))).toEqual([
       "-s",
       index === 0 ? firstSessionId : secondSessionId,
-      "/session",
+      "-f",
+      "-",
     ]);
   }
   // The model saw exactly the two turn prompts, never /session.
-  expect(calls.filter((args) => args.at(-1)?.includes("[[text:"))).toHaveLength(
-    2,
-  );
+  expect(
+    records.filter((record) => record.prompt?.includes("[[text:")),
+  ).toHaveLength(2);
 }
 
 function registerAcpxHarnessPiUsageCommandPart1(): void {
@@ -164,7 +166,7 @@ function registerAcpxHarnessPiUsageCommandPart1(): void {
       );
       expectPiResumedUsage(second);
       expectPiSessionCommands(
-        stub.invocations(),
+        stub.records(),
         first.session!.id,
         second.session!.id,
       );
@@ -204,7 +206,7 @@ function registerAcpxHarnessPiUsageCommandPart2(): void {
       });
       expect(result.session?.cumulativeUsage).toBeUndefined();
       expect(
-        stub.invocations().some((args) => args.at(-1) === "/session"),
+        stub.records().some((record) => record.prompt === "/session"),
       ).toBe(true);
 
       // A later failed read must carry the ref's existing baseline forward,

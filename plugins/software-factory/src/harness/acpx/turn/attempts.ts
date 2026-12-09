@@ -147,7 +147,8 @@ function promptArgs(context: AcpxTurnContext): string[] {
   // acpx parses the agent subcommand with enablePositionalOptions, so a
   // global `--model` after it is `unknown option '--model'` (exit 2).
   // The raw route has no positional agent, but `--model` must still precede
-  // its `prompt` verb.
+  // its `prompt` verb. The prompt travels on stdin so Windows' command line
+  // cap cannot refuse it.
   const promptVerb = context.config.raw ? ["prompt"] : [];
   return [
     ...context.globals,
@@ -157,7 +158,8 @@ function promptArgs(context: AcpxTurnContext): string[] {
     ...promptVerb,
     "-s",
     context.name,
-    context.req.prompt,
+    "-f",
+    "-",
   ];
 }
 
@@ -279,6 +281,7 @@ export async function runPromptPhase(
     context.name,
     context.sandbox,
     context.req.onDeadline,
+    context.req.prompt,
   );
   if (processResult.transcriptError) {
     throw new Error(

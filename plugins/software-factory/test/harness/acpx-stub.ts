@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { removeAtFileEnd } from "../setup/tmp-cleanup.js";
 import { stubJsonOptions } from "./acpx-stub-script.js";
+import type { AcpxInvocation } from "./acpx-stub-types.js";
 
 /** Bound on the stub's startup wait, so a failed spawn reports instead of hanging. */
 const READY_TIMEOUT_MS = 30_000;
@@ -12,6 +13,7 @@ export interface AcpxStub {
   cleanup(): void;
   /** argv of every acpx invocation, in order. */
   invocations(): string[][];
+  records(): AcpxInvocation[];
   /** Named sessions still open in the stub's state directory. */
   sessionNames(): string[];
   /** Forgets a named record, like acpx's TTL or `sessions close`. */
@@ -136,11 +138,6 @@ const readyPath = ${JSON.stringify(readyPath)};
 const stateDir = ${JSON.stringify(stateDir)};
 const envFile = ${js.envFileJs};
 fs.mkdirSync(stateDir, { recursive: true });
-fs.appendFileSync(logPath, JSON.stringify(args) + "\\n");
-fs.writeFileSync(readyPath, "ready");
-
-// Synchronous: process.exit() right after an async pipe write can drop the frame.
-const emit = (frame) => fs.writeSync(1, JSON.stringify(frame) + "\\n");
 const flag = (names) => {
   for (const name of names) {
     const index = args.indexOf(name);
@@ -148,8 +145,11 @@ const flag = (names) => {
   }
   return undefined;
 };
+const promptFile = flag(["-f", "--file"]);
+const prompt = promptFile === "-" ? fs.readFileSync(0, "utf8") : (args[args.length - 1] ?? "");
+fs.appendFileSync(logPath, JSON.stringify(promptFile === "-" ? { args, prompt } : { args }) + "\\n"); fs.writeFileSync(readyPath, "ready");
+const emit = (frame) => fs.writeSync(1, JSON.stringify(frame) + "\\n"); // Synchronous: process.exit() right after an async pipe write can drop the frame.
 const session = flag(["-s", "--session"]);
-const prompt = args[args.length - 1] ?? "";
 const marker = (name) => {
   const match = new RegExp("\\\\[\\\\[" + name + ":([^\\\\]]*)\\\\]\\\\]").exec(prompt);
   return match ? match[1] : undefined;
@@ -454,6 +454,15 @@ process.exit(promptExitCode);
 
   fs.writeFileSync(binary, script, { mode: 0o755 });
 
+  const readRecords = (): AcpxInvocation[] =>
+    fs.existsSync(logPath)
+      ? fs
+          .readFileSync(logPath, "utf8")
+          .split("\n")
+          .filter(Boolean)
+          .map((line) => JSON.parse(line) as AcpxInvocation)
+      : [];
+
   const stub: AcpxStub = {
     binary,
     cleanup: () => {
@@ -482,14 +491,8 @@ process.exit(promptExitCode);
         await new Promise((resolve) => setTimeout(resolve, 10));
       }
     },
-    invocations: () => {
-      if (!fs.existsSync(logPath)) return [];
-      return fs
-        .readFileSync(logPath, "utf8")
-        .split("\n")
-        .filter(Boolean)
-        .map((line) => JSON.parse(line) as string[]);
-    },
+    invocations: () => readRecords().map((record) => record.args),
+    records: readRecords,
   };
 
   const unregisterCleanup = removeAtFileEnd(() => stub.cleanup());

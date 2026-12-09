@@ -410,11 +410,13 @@ function compactionCommandTests(): void {
         throw new Error("agent-a harness cannot compact");
       }
       await harness.compact(first.session);
-      const calls = stub.invocations();
+      const records = stub.records();
       expect(
-        calls.filter((args) => args.at(-1) === "/compact-now"),
+        records.filter((record) => record.prompt === "/compact-now"),
       ).not.toEqual([]);
-      expect(calls.filter((args) => args.at(-1) === "/compact")).toEqual([]);
+      expect(records.filter((record) => record.prompt === "/compact")).toEqual(
+        [],
+      );
     } finally {
       stub.cleanup();
       fs.rmSync(dir, { recursive: true, force: true });

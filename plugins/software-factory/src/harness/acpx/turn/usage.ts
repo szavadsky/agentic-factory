@@ -34,7 +34,7 @@ export async function runAcpxCommand(
   // The raw --agent route has no positional agent: the prompt verb follows the
   // selection. A positional agent takes `-s` and the command directly.
   const verb = config.raw ? ["prompt"] : [];
-  const args = [...globals, ...selection, ...verb, "-s", ref.id, command];
+  const args = [...globals, ...selection, ...verb, "-s", ref.id, "-f", "-"];
   const parser = new AcpxTranscriptParser(config.usage?.fields);
   const result = await runPromptProcess(
     runtime,
@@ -47,6 +47,8 @@ export async function runAcpxCommand(
     signal,
     undefined,
     sandbox,
+    undefined,
+    command,
   );
   return {
     summary: parser.result(),

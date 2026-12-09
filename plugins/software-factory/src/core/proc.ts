@@ -1,12 +1,11 @@
 import { spawn } from "node:child_process";
-import type { Writable } from "node:stream";
 import { createActiveTimer, detectSuspend, getClock } from "./clock.js";
 import { childEnv } from "./env.js";
 import { hostOs, type SandboxCommand } from "./os/index.js";
 import { registerChildGroup, unregisterChildGroup } from "./shutdown.js";
-import type { ProcessResult, RunProcessOptions } from "./types.js";
+import type { ProcessResult, RunProcessOptions, StdinPipe } from "./types.js";
 
-export type { ProcessResult, RunProcessOptions } from "./types.js";
+export type { ProcessResult, RunProcessOptions, StdinPipe } from "./types.js";
 
 /** Grace period after process exit (or timeout kill) for stdio to flush. */
 const STREAM_GRACE_MS = 100;
@@ -170,15 +169,12 @@ function unregisterGrouped(child: ReturnType<typeof spawn>): void {
   if (child.pid && child.pid > 0) unregisterChildGroup(child.pid);
 }
 
-/** The writable half of a child's stdin pipe. */
-type StdinPipe = Pick<Writable, "on" | "write" | "end">;
-
 /**
  * Feeds the optional stdin payload. Without one the pipe closes at once, so a
  * child that reads stdin sees EOF instead of blocking. A payload write is
  * best-effort: an early exit raises EPIPE on the pipe, which must not escape.
  */
-function writeStdin(
+export function writeStdin(
   stdin: StdinPipe | null | undefined,
   payload: string | undefined,
 ): void {

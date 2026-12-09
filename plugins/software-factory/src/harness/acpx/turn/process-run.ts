@@ -3,6 +3,7 @@
 import { spawn } from "node:child_process";
 import { childEnv } from "../../../core/env.js";
 import { hostOs, type SandboxCommand } from "../../../core/os/index.js";
+import { writeStdin } from "../../../core/proc.js";
 import { newSeamId } from "../../../core/seam-marker.js";
 import {
   captureSeamTree,
@@ -113,6 +114,7 @@ export class PromptProcessRun {
     private readonly sessionName?: string,
     private readonly sandbox?: SandboxCommand,
     private readonly onDeadline?: TurnRequest["onDeadline"],
+    private readonly prompt?: string,
   ) {
     this.opened = openTranscript(transcriptPath);
     this.transcript = this.opened.transcript;
@@ -135,6 +137,7 @@ export class PromptProcessRun {
     }
     this.signal?.addEventListener("abort", this.externalAbort, { once: true });
     if (!this.spawnChild()) return;
+    writeStdin(this.child?.stdin, this.prompt);
     if (this.timeouts.abortMs > 0) {
       this.turnStartMs = Date.now();
       this.abortDeadlineMs = this.turnStartMs + this.timeouts.abortMs;
@@ -172,7 +175,7 @@ export class PromptProcessRun {
       this.child = spawn(command.executable, command.args, {
         cwd: this.cwd,
         detached: true,
-        stdio: ["ignore", "pipe", "pipe"],
+        stdio: ["pipe", "pipe", "pipe"],
         env: childEnv({
           allow: this.runtime.envAllowlist,
           set: this.config.env,
@@ -361,10 +364,10 @@ export class PromptProcessRun {
     } catch {}
   }
 
-  /** The shared exit handle: stdin is ignored so only the term/kill states run. */
+  /** The shared exit handle: stdin closes so the child sees EOF before the term/kill states. */
   private exitHandle(): HarnessExitHandle {
     return {
-      closeStdin: () => {},
+      closeStdin: () => this.child?.stdin?.end(),
       kill: (signal) => this.killGroup(signal),
       exited: this.exited,
     };

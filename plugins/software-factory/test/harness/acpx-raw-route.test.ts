@@ -75,12 +75,15 @@ async function runsRawAgentSetsEffortRecordsUsagePart1(
     usage: { cache: true, cost: true },
   });
 
-  const calls = stub.invocations();
+  const records = stub.records();
+  const calls = records.map((record) => record.args);
   const create = calls.find(
     (args) => args.includes("sessions") && args.includes("new"),
   )!;
   const set = calls.find((args) => args.includes("set"))!;
-  const prompt = calls.find((args) => args.at(-1)?.includes("[[text:PONG]]"))!;
+  const prompt = records.find((record) =>
+    record.prompt?.includes("[[text:PONG]]"),
+  )!.args;
 
   return { result, create, set, prompt };
 }
@@ -112,7 +115,8 @@ async function runsRawAgentSetsEffortRecordsUsagePart2(
     "prompt",
     "-s",
     result.session!.id,
-    "Say [[text:PONG]]",
+    "-f",
+    "-",
   ]);
 }
 
@@ -177,19 +181,23 @@ function registerAcpxHarnessRawRoutePart2(): void {
         reasoningOut: 12,
       });
 
-      const calls = stub.invocations();
+      const records = stub.records();
+      const calls = records.map((record) => record.args);
       expect(
         calls.filter(
           (args) => args.includes("sessions") && args.includes("new"),
         ),
       ).toHaveLength(1);
-      const prompt = calls.filter((args) => args.at(-1)?.startsWith("second"));
+      const prompt = records.filter((record) =>
+        record.prompt?.startsWith("second"),
+      );
       expect(prompt).toHaveLength(1);
-      expect(prompt[0]!.slice(prompt[0]!.indexOf("prompt"))).toEqual([
+      expect(prompt[0]!.args.slice(prompt[0]!.args.indexOf("prompt"))).toEqual([
         "prompt",
         "-s",
         first.session!.id,
-        "second [[text:ALPHA]]",
+        "-f",
+        "-",
       ]);
     } finally {
       stub.cleanup();

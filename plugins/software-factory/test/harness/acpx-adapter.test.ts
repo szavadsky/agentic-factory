@@ -40,16 +40,20 @@ async function createsNamedPiSessionPassesModelPart1(
   expect(result.usage.costUsd).toBeUndefined();
   expect(result.usage.in).toBe(0);
 
-  const calls = stub.invocations();
+  const records = stub.records();
+  const calls = records.map((record) => record.args);
   const create = calls.find(
     (args) => args.includes("sessions") && args.includes("new"),
   )!;
   const set = calls.find((args) => args.includes("set"))!;
-  const prompt = calls.find((args) => args.at(-1)?.includes("[[text:PONG]]"))!;
+  const promptRecord = records.find((record) =>
+    record.prompt?.includes("[[text:PONG]]"),
+  )!;
+  const prompt = promptRecord.args;
 
   // The stub logs argv and never writes the outcome, so this is the path the
   // adapter actually handed the agent, not a file the stub invented.
-  expect(prompt.at(-1)).toContain(`outcome path: \`${outcomePath}\``);
+  expect(promptRecord.prompt).toContain(`outcome path: \`${outcomePath}\``);
 
   for (const args of [create, set, prompt]) {
     expect(args.indexOf("--format")).toBeLessThan(args.indexOf("agent-a"));

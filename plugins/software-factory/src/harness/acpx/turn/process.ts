@@ -20,6 +20,7 @@ export function runPromptProcess(
   sessionName?: string,
   sandbox?: SandboxCommand,
   onDeadline?: TurnRequest["onDeadline"],
+  prompt?: string,
 ): Promise<PromptProcessResult> {
   if (signal?.aborted) {
     return Promise.resolve({
@@ -44,6 +45,7 @@ export function runPromptProcess(
       sessionName,
       sandbox,
       onDeadline,
+      prompt,
     ).start();
   });
 }

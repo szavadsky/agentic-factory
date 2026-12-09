@@ -70,6 +70,7 @@
         "test/harness/acpx-turn-liveness.test.ts",
         "test/harness/acpx-pi-usage.test.ts",
         "test/harness/acpx-preflight.test.ts",
+        "test/harness/acpx-prompt-stdin.test.ts",
         "test/harness/acpx-raw-route.test.ts",
         "test/harness/acpx-transcript.test.ts",
         "test/harness/acpx-zero-usage-classification.test.ts",

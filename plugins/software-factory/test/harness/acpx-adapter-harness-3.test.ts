@@ -231,8 +231,8 @@ function acpxHarnessPromptResultPrecedencePart3(
       expect(stub.invocations()).toHaveLength(2);
       expect(
         stub
-          .invocations()
-          .filter((args) => args.at(-1)?.includes("[[mode:hang]]")),
+          .records()
+          .filter((record) => record.prompt?.includes("[[mode:hang]]")),
       ).toHaveLength(1);
     } finally {
       stub.cleanup();

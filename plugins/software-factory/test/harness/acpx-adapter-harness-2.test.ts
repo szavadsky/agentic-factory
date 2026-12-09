@@ -63,12 +63,15 @@ async function runsAgentCThroughAcpxSRawAgentRoutePart1(
   });
   expect(result.usage.costUsd).toBeUndefined();
 
-  const calls = stub.invocations();
+  const records = stub.records();
+  const calls = records.map((record) => record.args);
   const create = calls.find(
     (args) => args.includes("sessions") && args.includes("new"),
   )!;
   const set = calls.find((args) => args.includes("set"))!;
-  const prompt = calls.find((args) => args.at(-1)?.includes("[[text:PONG]]"))!;
+  const prompt = records.find((record) =>
+    record.prompt?.includes("[[text:PONG]]"),
+  )!.args;
 
   // The raw ACP agent is the resolved executable; it needs approve-all or
   // every shell command is denied.
@@ -109,7 +112,8 @@ async function runsAgentCThroughAcpxSRawAgentRoutePart2(
     "prompt",
     "-s",
     result.session!.id,
-    "Say [[text:PONG]]",
+    "-f",
+    "-",
   ]);
 }
 
@@ -178,21 +182,25 @@ function registerAcpxHarnessPart16(): void {
         effort: "high",
       });
 
-      const calls = stub.invocations();
+      const records = stub.records();
+      const calls = records.map((record) => record.args);
       expect(
         calls.filter(
           (args) => args.includes("sessions") && args.includes("new"),
         ),
       ).toHaveLength(1);
-      const resume = calls.filter((args) => args.at(-1)?.startsWith("second"));
+      const resume = records.filter((record) =>
+        record.prompt?.startsWith("second"),
+      );
       expect(resume).toHaveLength(1);
-      expect(resume[0]!.slice(resume[0]!.indexOf("prompt"))).toEqual([
+      expect(resume[0]!.args.slice(resume[0]!.args.indexOf("prompt"))).toEqual([
         "prompt",
         "-s",
         first.session!.id,
-        "second [[text:ALPHA]]",
+        "-f",
+        "-",
       ]);
-      expect(resume[0]![resume[0]!.indexOf("--cwd") + 1]).toBe(cwd);
+      expect(resume[0]!.args[resume[0]!.args.indexOf("--cwd") + 1]).toBe(cwd);
     } finally {
       stub.cleanup();
     }
@@ -278,8 +286,8 @@ function registerAcpxHarnessPart19(): void {
       expect(result.stop).toEqual({ kind: "done" });
       // The opaque wins over the instance config: agent-b ran.
       const prompt = stub
-        .invocations()
-        .find((args) => args.at(-1)?.includes("[[text:PONG]]"))!;
+        .records()
+        .find((record) => record.prompt?.includes("[[text:PONG]]"))!.args;
       expect(prompt).toContain("agent-b");
       expect(prompt).not.toContain("agent-a");
       const set = stub.invocations().find((args) => args.includes("set"))!;
@@ -320,8 +328,8 @@ function registerAcpxHarnessPart20(): void {
       expect(result.session?.harness).toBe("nova");
       expect(result.session?.id).toMatch(/^nova-/);
       const prompt = stub
-        .invocations()
-        .find((args) => args.at(-1)?.includes("[[text:PONG]]"))!;
+        .records()
+        .find((record) => record.prompt?.includes("[[text:PONG]]"))!.args;
       expect(prompt[prompt.indexOf("--model") + 1]).toBe(
         "fake-host/lamp-mini-free",
       );
