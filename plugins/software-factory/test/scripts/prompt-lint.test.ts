@@ -115,10 +115,7 @@ describe("prompt lint includes", () => {
   });
 
   it("keeps the reviewer's computed author partials alive", () => {
-    write(
-      "prompts/reviewer.md",
-      "{% assign author_body = author | append: '-body' %}{% include author_body %}\n",
-    );
+    write("prompts/reviewer.md", '{% include "{{ author }}-body" %}\n');
     write("prompts/implementer-body.md", "The author's body.\n");
     reference("reviewer");
 

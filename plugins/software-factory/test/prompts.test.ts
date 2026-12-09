@@ -401,6 +401,29 @@ function registerPromptsPromptLibraryPart1(): void {
     expect(() => lib.render("steps/missing", {})).toThrow("not found");
   });
 
+  it("resolves a computed include from a known variable and skips an empty one", () => {
+    const lib = loadPromptLibrary({
+      builtinDir: dir,
+      overrides: {
+        reviewer: '{% include "{{ author }}-body" %}',
+        "implementer-body": "{{ body_var }}",
+        architect:
+          '{% if project_type != "" %}{% include "architect-{{ project_type }}" %}{% endif %}',
+      },
+    });
+    expect(lib.placeholders("reviewer")).toEqual(["author"]);
+    expect(lib.placeholders("reviewer", { author: "implementer" })).toEqual([
+      "author",
+      "body_var",
+    ]);
+    expect(lib.placeholders("architect", { project_type: "" })).toEqual([
+      "project_type",
+    ]);
+    expect(() =>
+      lib.placeholders("architect", { project_type: "software" }),
+    ).toThrow('Prompt fragment "architect-software" not found');
+  });
+
   it("lets the process config replace the calibration partial", () => {
     const process = {
       flows: {},

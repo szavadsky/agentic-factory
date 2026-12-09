@@ -67,7 +67,7 @@ const PREFIX = "prompt variables lint:";
 
 describe("descriptorProblems", () => {
   const dir = promptsDirWith({
-    "review.md": "{% assign author_body = true %}{{ common }}\n",
+    "review.md": '{% include "{{ author }}-body" %}{{ common }}\n',
     "a-body.md": "{{ a_var }}\n",
     "b-body.md": "{{ b_var }}\n",
     "plain.md": "{{ x }}\n",
@@ -75,7 +75,7 @@ describe("descriptorProblems", () => {
   const review: PromptVariablesPage = {
     file: "review.md",
     prompt: "review",
-    variables: { common: "shared" },
+    variables: { common: "shared", author: "the reviewer variant's author" },
   };
   const authorA: PromptVariablesPage = {
     file: "a-body.md",

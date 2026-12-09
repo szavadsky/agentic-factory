@@ -19,8 +19,8 @@ import type {
   RepoConfig,
   RunConfig,
 } from "./types.js";
-import type { PromptLibrary } from "./prompts-types.js";
-export type { PromptLibrary } from "./prompts-types.js";
+import type { ComputedPromptInclude, PromptLibrary } from "./prompts-types.js";
+export type { ComputedPromptInclude, PromptLibrary } from "./prompts-types.js";
 
 /**
  * Prompt templates render through LiquidJS in strict mode: an unknown variable
@@ -149,31 +149,34 @@ function checkOverrides(overrides: Record<string, string>): void {
   }
 }
 
+/** Every quoted include tag name in `text`: literal and computed, in document order. */
+const INCLUDE_TAG = /\{%-?\s*include\s+(?:"([^"]*)"|'([^']*)')[^%]*%\}/g;
+
+export function includeTagNames(text: string): string[] {
+  const names: string[] = [];
+  for (const match of text.matchAll(INCLUDE_TAG)) {
+    const name = match[1] ?? match[2];
+    if (name !== undefined) names.push(name);
+  }
+  return names;
+}
+
 /**
- * `locals` are assigned inside the template (`{% assign %}`), so they are not
- * inputs the caller must pass. The reviewer assigns `author_body` and
- * `review_duties` to include its author's `<role>-body`, `review-<role>` duties
- * and `review-<role>-turn` inputs; Liquid cannot resolve those includes
- * statically, so the fragments they name are analyzed by the caller (a missing
- * one fails by name).
+ * Parses a computed include name: exactly one `{{ name }}` with a plain
+ * identifier and literal prefix and suffix. Filters, expressions, two
+ * variables or another brace pair are undefined; the prompt lint reports them.
  */
-export function dynamicPromptIncludes(
-  locals: Record<string, unknown>,
-  author: string | undefined,
-  projectType?: string,
-): string[] {
-  return [
-    ...(author !== undefined
-      ? [
-          ...(locals.author_body ? [`${author}-body`] : []),
-          ...(locals.review_duties ? [`review-${author}`] : []),
-          ...(locals.review_turn ? [`review-${author}-turn`] : []),
-        ]
-      : []),
-    ...(projectType && locals.project_type_fragment
-      ? [`architect-${projectType}`]
-      : []),
-  ];
+export function parseComputedInclude(
+  name: string,
+): ComputedPromptInclude | undefined {
+  if (!name.includes("{{")) return undefined;
+  const match = /^([^{}|]*)\{\{\s*([A-Za-z_]\w*)\s*\}\}([^{}|]*)$/.exec(name);
+  if (match === null) return undefined;
+  const [, prefix, variable, suffix] = match;
+  if (prefix === undefined || variable === undefined || suffix === undefined) {
+    return undefined;
+  }
+  return { name, prefix, variable, suffix };
 }
 
 /** The analyzer closures a prompt library renders and validates with. */
@@ -191,17 +194,25 @@ function promptAnalyzer(
   const requiredVariables = (
     fragment: string,
     vars: Record<string, string>,
+    seen = new Set<string>(),
   ): string[] => {
+    if (seen.has(fragment)) return [];
+    seen.add(fragment);
     const { text, filepath } = loadFragment(layers, roots, fragment);
     const analysis = engine.parseAndAnalyzeSync(text, filepath);
     const names = new Set(Object.keys(analysis.globals));
-    const dynamic = dynamicPromptIncludes(
-      analysis.locals,
-      vars.author,
-      vars.project_type,
-    );
-    for (const included of dynamic) {
-      for (const name of requiredVariables(included, vars)) names.add(name);
+    for (const included of includeTagNames(text)) {
+      const computed = parseComputedInclude(included);
+      if (computed === undefined) continue;
+      names.add(computed.variable);
+      const value = vars[computed.variable];
+      // A computed include the turn guards on an empty value renders no
+      // fragment; the analyzer cannot see the branch, so it skips that case.
+      if (value === undefined || value === "") continue;
+      const concrete = `${computed.prefix}${value}${computed.suffix}`;
+      for (const name of requiredVariables(concrete, vars, seen)) {
+        names.add(name);
+      }
     }
     return [...names];
   };

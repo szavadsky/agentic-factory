@@ -271,8 +271,7 @@ The decide turn's prompt: a mechanical signal (an empty diff, a spent round boun
 
 - `last_call` — `true` when this decide turn is the decider's last call: `changes` is refused
 - `pending_signal` — the raised signal as `<kind>: <evidence>`; the sentence the kernel would have parked with
-- `signal_fragment` — the pending signal's glossary-line fragment (`decider-signal-<key>`); empty without a signal
-- `verdict_fragment` — the pending signal's approve/changes verdict fragment (`decider-verdict-<key>`); empty without a signal
+- `signal_key` — the pending signal's key (its `decider-signal-<key>` and `decider-verdict-<key>` fragments' suffix); empty when the turn has no signal
 - `task_path` — path to the task file whose done-when the branch is judged against
 - `worktree` — path to the task worktree holding the branch
 - `worktrees` — every repo's task worktree as `<repo id>: <path>`, comma-separated; empty on a one-repo project

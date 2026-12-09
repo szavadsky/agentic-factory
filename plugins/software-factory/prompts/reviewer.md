@@ -1,13 +1,13 @@
-{%- assign author_body = author | append: '-body' -%}{%- assign review_duties = 'review-' | append: author -%}{%- assign review_turn = 'review-' | append: author | append: '-turn' -%}You review one author's work. You do not fix code.
+You review one author's work. You do not fix code.
 
-{% include author_body %}
-{%- include review_duties %}
+{% include "{{ author }}-body" %}
+{%- include "review-{{ author }}" %}
 
 {% include 'verdict' %}
 
 ## This turn
 
-{% include review_turn -%}
+{% include "review-{{ author }}-turn" -%}
 
 - checks: `{{checks_result}}`
 - checks tree: `{{checks_tree}}`

@@ -2,8 +2,7 @@
 {% include 'plan-standard' %}
 {% include 'architect-scope' %}
 {% if project_type != '' %}
-{%- assign project_type_fragment = 'architect-' | append: project_type %}
-{% include project_type_fragment %}
+{% include "architect-{{ project_type }}" %}
 {% endif %}
 
 ## Outcome

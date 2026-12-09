@@ -22,7 +22,7 @@ export const DECIDER_FRAGMENT_KEYS: readonly string[] = [
   "invalid-outcome",
 ];
 
-/** The template `signal_fragment`/`verdict_fragment` name for a signal, or "" when it renders none. */
+/** The pending signal's key, or "" when the turn renders no signal fragments. */
 export function deciderSignalKey(
   kind: CauseKind | undefined,
   evidence: string | undefined,
@@ -45,14 +45,4 @@ export function deciderSignalKey(
     default:
       return "";
   }
-}
-
-/** The glossary-line fragment for a signal key; "" renders no fragment. */
-export function deciderSignalFragment(key: string): string {
-  return key === "" ? "" : `decider-signal-${key}`;
-}
-
-/** The approve/changes verdict fragment for a signal key; "" renders none. */
-export function deciderVerdictFragment(key: string): string {
-  return key === "" ? "" : `decider-verdict-${key}`;
 }

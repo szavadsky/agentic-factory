@@ -157,6 +157,80 @@ function turnBlockProblems(role: string, owner: PromptFragment): string[] {
       ];
 }
 
+/** The value a candidate fragment fills into its computed include's name. */
+function candidateValue(
+  include: PromptFragment["variants"][number]["include"],
+  candidate: string,
+): string {
+  return candidate.slice(
+    include.prefix.length,
+    candidate.length - include.suffix.length,
+  );
+}
+
+/**
+ * One rendered variant per computed include, not every candidate: a value
+ * must resolve every pattern over its variable (an author whose turn partial
+ * does not exist renders nothing), and the ceiling takes the largest such
+ * candidate. Counting every candidate would add role prompts that merely
+ * share a prefix, such as review-architect.
+ */
+function budgetIncludes(
+  fragment: PromptFragment,
+  byName: Map<string, PromptFragment>,
+): string[] {
+  const values = new Set<string>();
+  for (const variant of fragment.variants) {
+    for (const candidate of variant.candidates) {
+      values.add(candidateValue(variant.include, candidate));
+    }
+  }
+  const renderable = new Set(
+    [...values].filter((value) =>
+      fragment.variants.every((variant) =>
+        variant.candidates.some(
+          (candidate) => candidateValue(variant.include, candidate) === value,
+        ),
+      ),
+    ),
+  );
+  const chosen: string[] = [];
+  for (const variant of fragment.variants) {
+    let largest: PromptFragment | undefined;
+    for (const name of variant.candidates) {
+      if (!renderable.has(candidateValue(variant.include, name))) continue;
+      const candidate = byName.get(name);
+      if (
+        candidate !== undefined &&
+        (largest === undefined ||
+          Buffer.byteLength(candidate.text) > Buffer.byteLength(largest.text))
+      ) {
+        largest = candidate;
+      }
+    }
+    if (largest !== undefined) chosen.push(largest.name);
+  }
+  return [...fragment.includes, ...chosen];
+}
+
+/** The fragments a role's byte budget counts: structure plus one variant each. */
+function budgetReachable(
+  root: PromptFragment,
+  byName: Map<string, PromptFragment>,
+): PromptFragment[] {
+  const seen = new Map<string, PromptFragment>();
+  const stack = [root];
+  for (let next = stack.pop(); next !== undefined; next = stack.pop()) {
+    if (seen.has(next.name)) continue;
+    seen.set(next.name, next);
+    for (const name of budgetIncludes(next, byName)) {
+      const child = byName.get(name);
+      if (child !== undefined) stack.push(child);
+    }
+  }
+  return [...seen.values()];
+}
+
 function budgetProblems(
   role: string,
   reach: readonly PromptFragment[],
@@ -387,7 +461,7 @@ export function structureProblems(
     problems.push(
       ...headingProblems(root.name, expand(root, byName)),
       ...turnBlockProblems(root.name, owner),
-      ...budgetProblems(root.name, reachable(root, byName), budgets),
+      ...budgetProblems(root.name, budgetReachable(root, byName), budgets),
     );
   }
   problems.push(

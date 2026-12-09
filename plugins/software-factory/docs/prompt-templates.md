@@ -5,10 +5,11 @@ assignments (the scope rule, calibration, the outcome contract, the code
 standard) are partials, so a role renders them instead of restating them.
 
 Templates run in strict mode: an unknown variable or filter is a render error.
-`{% include 'partial-name' %}` inlines `prompts/partial-name.md`; an
-`{% include variable %}` whose name is assigned in the template is resolved at
-render time (the reviewer chooses `<author>-body`, `review-<author>` and
-`review-<author>-turn` this way).
+`{% include 'partial-name' %}` inlines `prompts/partial-name.md`; a quoted name
+with one `{{ name }}` in it resolves from the turn's variable, so the role
+text can pick `<author>-body`, `review-<author>` and `review-<author>-turn`
+from `author`. The analyzer requires that variable and, when the turn knows
+its value, follows the partial it names.
 
 ## Layer precedence
 

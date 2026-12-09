@@ -1,18 +1,32 @@
 import { describe, expect, it } from "bun:test";
 import type { PromptFragment } from "../../scripts/prompt-inventory.js";
+import { promptVariants } from "../../scripts/prompt-inventory.js";
 import { structureProblems } from "../../scripts/prompt-structure-lint.js";
 
-function fragment(name: string, text: string): PromptFragment {
-  const includes = [...text.matchAll(/include\s+'([^']+)'/g)].map((m) => m[1]!);
-  return { name, file: `${name}.md`, text, includes };
+function fragment(
+  name: string,
+  text: string,
+  names: readonly string[],
+): PromptFragment {
+  const includes = [...text.matchAll(/include\s+'([^']+)'/g)]
+    .map((m) => m[1]!)
+    .filter((include) => !include.includes("{{"));
+  return {
+    name,
+    file: `${name}.md`,
+    text,
+    includes,
+    variants: promptVariants(text, names),
+  };
 }
 
 function problems(
   files: Record<string, string>,
   budgets: Record<string, number> = {},
 ): string[] {
+  const names = Object.keys(files);
   const fragments = Object.entries(files).map(([name, text]) =>
-    fragment(name, text),
+    fragment(name, text, names),
   );
   return structureProblems({ fragments }, budgets);
 }
@@ -238,7 +252,7 @@ describe("domain-neutral base prompt", () => {
         "{% include 'architect-bounds' %}{% include 'architect-body' %}",
       "architect-bounds": "## Bounds\n",
       "architect-body":
-        "## Turn order\n{% if project_type != '' %}{%- assign project_type_fragment = 'architect-' | append: project_type %}{% include project_type_fragment %}{% endif %}\n",
+        '## Turn order\n{% if project_type != "" %}{% include "architect-{{ project_type }}" %}{% endif %}\n',
       "architect-software": "## Software\n- Clean code and CI/CD.\n",
     });
     expect(found).toEqual([]);
@@ -282,7 +296,7 @@ describe("domain-neutral base prompt", () => {
 
     const unguardedDynamic = problems({
       "architect-body":
-        "## Turn order\n{%- assign project_type_fragment = 'architect-' | append: project_type %}{% include project_type_fragment %}\n",
+        '## Turn order\n{% include "architect-{{ project_type }}" %}\n',
       "architect-software": "## Software\n- Clean code.\n",
     });
     expect(unguardedDynamic).toEqual([

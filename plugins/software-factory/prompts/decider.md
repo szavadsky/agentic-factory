@@ -6,8 +6,8 @@ You decide one task's mechanical signal. The kernel stopped instead of parking a
 
 The branch, its checks and prior findings are the evidence. Read the task file and worktree before deciding; assume neither that the kernel's stop was wrong nor that it was right.
 
-{% if signal_fragment != '' -%}
-{% include signal_fragment %}
+{% if signal_key != '' -%}
+{% include "decider-signal-{{ signal_key }}" %}
 {%- endif %}
 
 ## Decision
@@ -21,8 +21,8 @@ Last call: no further change request is honored, and outcome validation refuses 
   {%- else -%}
   Answer `status: done` with one `verdict`:
 
-{% if verdict_fragment != '' -%}
-{% include verdict_fragment %}
+{% if signal_key != '' -%}
+{% include "decider-verdict-{{ signal_key }}" %}
 {%- endif %}
 Record any risk you accept as a concern.
 

@@ -14,7 +14,7 @@ import {
   type PromptVariablesPage,
   pageVariables,
 } from "../src/kernel/prompt-vars-pages.js";
-import { readPromptInventory } from "./prompt-inventory.js";
+import { includedNames, readPromptInventory } from "./prompt-inventory.js";
 
 interface PromptGroup {
   prompt: string;
@@ -82,7 +82,8 @@ function undocumentedProblems(promptsDir: string): string[] {
   for (let name = queue.pop(); name !== undefined; name = queue.pop()) {
     if (reached.has(name)) continue;
     reached.add(name);
-    queue.push(...(byName.get(name)?.includes ?? []));
+    const fragment = byName.get(name);
+    if (fragment !== undefined) queue.push(...includedNames(fragment));
   }
   return fragments
     .filter((fragment) => !reached.has(fragment.name))

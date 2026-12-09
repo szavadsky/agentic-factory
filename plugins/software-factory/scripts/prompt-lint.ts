@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import {
+  includedNames,
   type PromptFragment,
   type PromptInventory,
   readPromptInventory,
@@ -12,6 +13,10 @@ import {
   type PromptInventorySource,
 } from "./prompt-provenance-lint.js";
 import { TURN_HEADING, structureProblems } from "./prompt-structure-lint.js";
+import {
+  includeTagNames,
+  parseComputedInclude,
+} from "../src/kernel/prompts.js";
 import { walkFiles } from "../src/core/files.js";
 
 /** Shorter paragraphs are headings or list glue, not duplicated prose. */
@@ -201,7 +206,7 @@ function orphanProblems(
     if (name === undefined) continue;
     const fragment = byName.get(name);
     if (!fragment) continue;
-    for (const include of fragment.includes) {
+    for (const include of includedNames(fragment)) {
       if (!live.has(include)) {
         live.add(include);
         queue.push(include);
@@ -240,6 +245,39 @@ function missingSiblingProblem(
   return `prompt lint: sibling prompts missing at ${sibDir}; restore ${SIBLING_LABEL} so its coverage holds`;
 }
 
+/**
+ * A computed include must be exactly prefix{{ name }}suffix with a plain
+ * identifier, and its pattern must name at least one fragment.
+ */
+function computedIncludeProblems(inventory: PromptInventory): string[] {
+  const names = inventory.fragments.map((fragment) => fragment.name);
+  const problems: string[] = [];
+  for (const fragment of inventory.fragments) {
+    for (const name of includeTagNames(fragment.text)) {
+      if (!name.includes("{{")) continue;
+      const computed = parseComputedInclude(name);
+      if (computed === undefined) {
+        problems.push(
+          `prompt lint: ${fragment.file} has computed include "${name}" that is not prefix{{ name }}suffix with a plain identifier`,
+        );
+        continue;
+      }
+      const matched = names.some(
+        (candidate) =>
+          candidate.startsWith(computed.prefix) &&
+          candidate.endsWith(computed.suffix) &&
+          candidate.length > computed.prefix.length + computed.suffix.length,
+      );
+      if (!matched) {
+        problems.push(
+          `prompt lint: ${fragment.file} computed include "${name}" matches no fragment`,
+        );
+      }
+    }
+  }
+  return problems;
+}
+
 /** Every prompt problem the lint gate reports, in one list. */
 export function promptProblems(root: string): string[] {
   const promptsDir = path.join(root, "prompts");
@@ -273,6 +311,8 @@ export function promptProblems(root: string): string[] {
     ...(hasSib ? duplicateProblems(sibInventory) : []),
     ...structureProblems(factoryInventory),
     ...(hasSib ? structureProblems(sibInventory) : []),
+    ...computedIncludeProblems(factoryInventory),
+    ...(hasSib ? computedIncludeProblems(sibInventory) : []),
     ...provenanceProblems(provenance, root),
     ...orphanProblems(roots, merged),
   ];

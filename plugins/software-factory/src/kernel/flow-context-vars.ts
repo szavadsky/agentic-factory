@@ -10,11 +10,7 @@ import {
   preexistingRed,
   recordedBaseGates,
 } from "./baseline.js";
-import {
-  deciderSignalFragment,
-  deciderSignalKey,
-  deciderVerdictFragment,
-} from "./decider-fragments.js";
+import { deciderSignalKey } from "./decider-fragments.js";
 import { frontPack, standaloneUpscopeAsk } from "./flow-context-front.js";
 import { bySeq } from "./record.js";
 import {
@@ -185,8 +181,8 @@ function commonVars(
     pending_signal: state?.pendingSignal
       ? `${state.pendingSignal.kind}: ${state.pendingSignal.evidence}`
       : "",
-    signal_fragment: deciderSignalFragment(signalKey),
-    verdict_fragment: deciderVerdictFragment(signalKey),
+    // The decider's computed includes pick the pending signal's fragments.
+    signal_key: signalKey,
     checks_result: checks?.checks
       ? formatFailingChecks(checks.checks) || "pass"
       : CHECK_HANDOFF_DEFAULTS.checks_result,

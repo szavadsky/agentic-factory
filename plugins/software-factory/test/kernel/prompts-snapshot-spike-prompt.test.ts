@@ -8,8 +8,7 @@ import { rec, task } from "./helpers.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 
-const AUTHOR_REVIEWER = `{%- assign author_body = author | append: '-body' -%}{%- assign review_duties = 'review-' | append: author -%}{% include author_body %}
-{% include review_duties %}`;
+const AUTHOR_REVIEWER = `{% include "{{ author }}-body" %}\n{% include "review-{{ author }}" %}`;
 
 /** A fixture library: the reviewer includes whatever fragments its author names. */
 function fixtureLibrary(fragments: Record<string, string>) {
