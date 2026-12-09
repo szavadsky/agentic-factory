@@ -80,7 +80,7 @@ fs.writeFileSync(path.join(tmp, ".factory/prompts"), "x");
     writeTmpFile(
       root,
       "test/a.test.ts",
-      'const text = fs.readFileSync(new URL("../prompts/architect.md", import.meta.url), "utf8");\n',
+      'const text = fs.readFileSync(new URL("../prompts/top/agent/architect.md", import.meta.url), "utf8");\n',
     );
     writeTmpFile(
       root,

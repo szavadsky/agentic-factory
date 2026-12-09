@@ -3,9 +3,7 @@ import { builtinPrompts } from "../../src/kernel/prompts.js";
 import { promptVars } from "../../src/kernel/flow-context-vars.js";
 import {
   DECIDER_FRAGMENT_KEYS,
-  deciderSignalFragment,
   deciderSignalKey,
-  deciderVerdictFragment,
 } from "../../src/kernel/decider-fragments.js";
 import type {
   CauseKind,
@@ -57,11 +55,11 @@ function renderDecider(signal: PendingSignal | undefined): string {
 /** The glossary and verdict text the key's own fragments render. */
 function ownFragments(key: string): string[] {
   const lib = builtinPrompts();
-  const signal = lib.render(deciderSignalFragment(key), {}).trim();
-  const verdictFile = `decider-verdict-${key}`;
+  const signal = lib.render(`include/decider/signal/${key}`, {}).trim();
+  const verdictFile = `include/decider/verdict/${key}`;
   const verdict =
-    verdictFile === "decider-verdict-change-requests-exhausted"
-      ? lib.render("decider-verdict-round-limit", {}).trim()
+    verdictFile === "include/decider/verdict/change-requests-exhausted"
+      ? lib.render("include/decider/verdict/round-limit", {}).trim()
       : lib.render(verdictFile, {}).trim();
   return [signal, verdict];
 }

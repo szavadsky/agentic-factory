@@ -77,9 +77,11 @@ describe("saga reminder", () => {
   it("renders no reminder at the threshold and one past it", () => {
     const root = repoWithThreshold(20);
     try {
-      fs.mkdirSync(path.join(root, ".factory/prompts"), { recursive: true });
+      fs.mkdirSync(path.join(root, ".factory/prompts/top/messages"), {
+        recursive: true,
+      });
       fs.writeFileSync(
-        path.join(root, ".factory/prompts/saga-reminder.md"),
+        path.join(root, ".factory/prompts/top/messages/saga-reminder.md"),
         "{{ task_count }} tasks, past {{ threshold }}\n",
       );
       const prompts = loadPrompts(loadConfigs(root).process, root);

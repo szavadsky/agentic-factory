@@ -78,16 +78,18 @@ export async function buildVars(run: StepRun): Promise<void> {
         }
       : undefined);
   if (resolving) {
-    Object.assign(
+    Object.defineProperties(
       vars,
-      resolveVars(
-        runtime,
-        ensured.path,
-        ensured.branch,
-        resolving.head,
-        resolving.conflicts,
-        run.records,
-        ensured.repos,
+      Object.getOwnPropertyDescriptors(
+        resolveVars(
+          runtime,
+          ensured.path,
+          ensured.branch,
+          resolving.head,
+          resolving.conflicts,
+          run.records,
+          ensured.repos,
+        ),
       ),
     );
   }
@@ -306,8 +308,7 @@ async function branchHoldsWork(cwd: string, base: string): Promise<boolean> {
 function rescueAsk(run: StepRun) {
   return async (findings: readonly string[]): Promise<string | null> => {
     if (!(await branchHoldsWork(run.ensured.path, run.baseHash!))) return null;
-    return run.runtime.prompts.render("rescue-turn", {
-      ...run.vars!,
+    return run.runtime.prompts.child(run.vars!).render("rescue-turn", {
       role: run.target!.prompt,
       head_hash: await headSha(run.ensured.path),
       outcome_findings: findings.map((finding) => `- ${finding}`).join("\n"),

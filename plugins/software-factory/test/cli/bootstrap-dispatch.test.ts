@@ -182,12 +182,12 @@ describe("dispatch settings", () => {
 });
 
 describe("bootstrap-assignment template lookup", () => {
-  it("prefers .factory/prompts/bootstrap-assignment.md over the built-in template", async () => {
+  it("prefers .factory/prompts/top/messages/bootstrap-assignment.md over the built-in template", async () => {
     const s = setup(AGENTD_OK);
     const argvLog = path.join(s.root, "argv-override.txt");
     try {
       s.repo.writeFile(
-        ".factory/prompts/bootstrap-assignment.md",
+        ".factory/prompts/top/messages/bootstrap-assignment.md",
         "Override assignment {{name}} at {{worktree}}\n",
       );
       s.repo.commit("override prompt");
@@ -214,7 +214,7 @@ describe("bootstrap-assignment template errors", () => {
       fs.rmSync(
         path.join(
           s.repo.dir,
-          "plugins/software-factory/prompts/bootstrap-assignment.md",
+          "plugins/software-factory/prompts/top/messages/bootstrap-assignment.md",
         ),
       );
       s.repo.commit("drop builtin prompt");
@@ -258,13 +258,32 @@ describe("bootstrap-assignment unresolved tags", () => {
     const s = setup(AGENTD_OK);
     try {
       s.repo.writeFile(
-        ".factory/prompts/bootstrap-assignment.md",
+        ".factory/prompts/top/messages/bootstrap-assignment.md",
         "Override {{name}} with {{unknown_var}}\n",
       );
       s.repo.commit("bad override prompt");
       s.repo.git(["branch", "-f", "factory-v3", "HEAD"]);
       await expect(runIt(s, [], { model: "custom/model" })).rejects.toThrow(
         "contains unresolved tags",
+      );
+    } finally {
+      cleanupRun(s);
+    }
+  }, 60_000);
+});
+
+describe("bootstrap-assignment missing fragments", () => {
+  it("names the missing fragment instead of claiming the template is absent", async () => {
+    const s = setup(AGENTD_OK);
+    try {
+      s.repo.writeFile(
+        ".factory/prompts/top/messages/bootstrap-assignment.md",
+        "{% include 'rules/nope' %}\n",
+      );
+      s.repo.commit("bad include prompt");
+      s.repo.git(["branch", "-f", "factory-v3", "HEAD"]);
+      await expect(runIt(s, [], { model: "custom/model" })).rejects.toThrow(
+        /names missing fragment "include\/rules\/nope"/,
       );
     } finally {
       cleanupRun(s);

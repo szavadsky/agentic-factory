@@ -189,7 +189,7 @@ export interface SteeredConsult {
 export interface SteeredHosting {
   consults: SteeredConsult[];
   agents: { name: string; markdown: string }[];
-  /** Formatted `- epic ...` rows for the `architect-subarchitects` include. */
+  /** Formatted `- epic ...` rows for the `include/architect/subarchitects` partial. */
   subarchitects: string;
   /** Starts the IRC monitor; a child is steered when the registry admits it. */
   start(agents: LiveAgents): void;

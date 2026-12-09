@@ -43,7 +43,7 @@ afterEach(() => {
 });
 
 function writeOverride(name: string, body: string): void {
-  const dir = path.join(root, ".factory/prompts");
+  const dir = path.join(root, ".factory/prompts/top/messages");
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, `${name}.md`), body, "utf8");
 }

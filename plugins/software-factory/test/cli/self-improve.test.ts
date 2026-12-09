@@ -87,11 +87,11 @@ function runInstallLines(
 /** Installs the shipped overlay/prompts without reading the shipped manifest or skill. */
 function installPlugin(repoDir: string): void {
   runInstallLines(PLUGIN_DIR, repoDir, [
-    'mkdir -p "$REPO/.factory/prompts"',
+    'mkdir -p "$REPO/.factory/prompts/top/agent"',
     'cp "$PLUGIN/config/process.yaml" "$REPO/.factory/process.yaml"',
-    'cp "$PLUGIN/prompts/assess-run.md" "$REPO/.factory/prompts/assess-run.md"',
-    'cp "$PLUGIN/prompts/status-review.md" "$REPO/.factory/prompts/status-review.md"',
-    'cp "$PLUGIN/prompts/codebase-review.md" "$REPO/.factory/prompts/codebase-review.md"',
+    'cp "$PLUGIN/prompts/top/agent/assess-run.md" "$REPO/.factory/prompts/top/agent/assess-run.md"',
+    'cp "$PLUGIN/prompts/top/agent/status-review.md" "$REPO/.factory/prompts/top/agent/status-review.md"',
+    'cp "$PLUGIN/prompts/top/agent/codebase-review.md" "$REPO/.factory/prompts/top/agent/codebase-review.md"',
   ]);
 }
 
@@ -161,7 +161,7 @@ function installTest(): void {
       ).toContain("fixture overlay");
       expect(
         fs.readFileSync(
-          path.join(repo.dir, ".factory/prompts/fixture.md"),
+          path.join(repo.dir, ".factory/prompts/top/agent/fixture.md"),
           "utf8",
         ),
       ).toContain("fixture prompt");

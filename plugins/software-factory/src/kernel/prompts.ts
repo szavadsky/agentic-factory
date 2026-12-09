@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import { type FS, Liquid } from "liquidjs";
-import { readText } from "../core/records/io.js";
 import { BASE_GATES_NOT_RECORDED } from "./baseline.js";
 import { asLaunchTarget, packageRoot } from "./config.js";
 import { expandHome } from "./config/paths.js";
@@ -19,33 +18,257 @@ import type {
   RepoConfig,
   RunConfig,
 } from "./types.js";
-import type { PromptLibrary } from "./prompts-types.js";
-export type { PromptLibrary } from "./prompts-types.js";
+import type { ComputedPromptInclude, PromptLibrary } from "./prompts-types.js";
+export type { ComputedPromptInclude, PromptLibrary } from "./prompts-types.js";
 
 /**
  * Prompt templates render through LiquidJS in strict mode: an unknown variable
  * or filter is a render error. Templates live in the package `prompts/` dir
- * and are overlaid per file from the run, repo and process layers; an active
- * preset's calibration criteria append to the resolved calibration contract.
- * `loadPrompts` describes the order.
+ * under `top/agent/`, `top/messages/` and `include/`; every layer mirrors
+ * that tree. Bare top names resolve per layer to `top/agent/<name>.md` then
+ * `top/messages/<name>.md`; `{% include %}` names resolve relative to each
+ * layer's `include/` dir. Any template may carry `<template>.addendum.md`
+ * addenda in layers at or more specific than the layer supplying the base
+ * text, stacked least specific first at the base's `{% addendum %}` marker
+ * or appended to its end. `loadPrompts` describes the layer order.
  */
 
 function resolveWithExt(dir: string, file: string, ext: string): string {
   return path.resolve(dir, path.extname(file) ? file : file + ext);
 }
 
-function layeredFs(roots: string[], overrides: Record<string, string>): FS {
-  // In-memory partials shadow every root; one candidate path per root keeps
-  // the loader from ever falling through to disk for an overridden fragment.
-  const overrideFiles = new Map<string, string>();
-  for (const [name, content] of Object.entries(overrides)) {
-    for (const root of roots)
-      overrideFiles.set(resolveWithExt(root, name, ".md"), content);
+/** One overlay rank, most specific first: a mirrored prompts dir plus config text. */
+interface PromptLayer {
+  dir?: string;
+  /** Config text by full identity, e.g. `include/rules/calibration`. */
+  texts?: Record<string, string>;
+  /** In-memory addendum texts by identity, in stacking order within the layer. */
+  addenda?: Record<string, readonly string[]>;
+}
+
+/** The placement marker an addendum stack replaces (first occurrence only). */
+const ADDENDUM_MARKER = /\{%-?\s*addendum\s*-?%\}/;
+
+function normalizeIdentity(name: string): string {
+  return name.endsWith(".md") ? name.slice(0, -".md".length) : name;
+}
+
+/** An overrides key: bare names name a top agent template, slashes are identities. */
+function overrideIdentity(key: string): string {
+  return key.includes("/")
+    ? normalizeIdentity(key)
+    : `top/agent/${normalizeIdentity(key)}`;
+}
+
+function layerDir(layer: PromptLayer): string | undefined {
+  return layer.dir === undefined ? undefined : path.resolve(layer.dir);
+}
+
+function layerSupplies(layer: PromptLayer, identity: string): boolean {
+  if (layer.texts?.[identity] !== undefined) return true;
+  const dir = layerDir(layer);
+  return dir !== undefined && fs.existsSync(path.join(dir, `${identity}.md`));
+}
+
+function layerText(layer: PromptLayer, identity: string): string {
+  const text = layer.texts?.[identity];
+  if (text !== undefined) return text;
+  return fs.readFileSync(path.join(layerDir(layer)!, `${identity}.md`), "utf8");
+}
+
+function layerAddenda(layer: PromptLayer, identity: string): string[] {
+  const texts: string[] = [];
+  const dir = layerDir(layer);
+  if (dir !== undefined) {
+    const file = path.join(dir, `${identity}.addendum.md`);
+    if (fs.existsSync(file)) texts.push(fs.readFileSync(file, "utf8"));
   }
-  const exists = (file: string) =>
-    overrideFiles.has(file) || fs.existsSync(file);
+  texts.push(...(layer.addenda?.[identity] ?? []));
+  return texts;
+}
+
+/** The dir of the layer supplying `identity`'s base text; the first dir as fallback. */
+function supplyingDir(
+  layers: readonly PromptLayer[],
+  identity: string,
+): string | undefined {
+  const rank = layers.findIndex((layer) => layerSupplies(layer, identity));
+  const dir = rank < 0 ? undefined : layerDir(layers[rank]!);
+  return (
+    dir ?? layers.map(layerDir).find((candidate) => candidate !== undefined)
+  );
+}
+
+/** The base file a render of `identity` comes from, plus the addendum files stacked onto it. */
+function sourceOf(
+  layers: readonly PromptLayer[],
+  identity: string,
+): { filepath: string; addenda: string[] } {
+  const dir = supplyingDir(layers, identity);
+  const baseRank = layers.findIndex((layer) => layerSupplies(layer, identity));
+  const addenda: string[] = [];
+  for (let rank = baseRank; rank >= 0; rank -= 1) {
+    const layerDirName = layerDir(layers[rank]!);
+    if (layerDirName === undefined) continue;
+    const file = path.join(layerDirName, `${identity}.addendum.md`);
+    if (fs.existsSync(file)) addenda.push(file);
+  }
+  return {
+    filepath:
+      dir === undefined ? `${identity}.md` : path.join(dir, `${identity}.md`),
+    addenda,
+  };
+}
+
+/** An error naming the files whose merged text it came from. */
+function withSourceContext(
+  layers: readonly PromptLayer[],
+  identity: string,
+  error: unknown,
+): unknown {
+  if (!(error instanceof Error)) return error;
+  const { filepath, addenda } = sourceOf(layers, identity);
+  if (addenda.length === 0) return error;
+  return new Error(
+    `${error.message} (source: ${filepath}; addenda: ${addenda.join(", ")}; line numbers count the merged base and addendum text)`,
+  );
+}
+
+/**
+ * The fragment identity an error message names: a not-found prompt name as
+ * written, or a LiquidJS lookup failure mapped to its `include/` identity.
+ */
+function missingFragmentIdentity(message: string): string | undefined {
+  const notFound = /Prompt fragment "([^"]+)" not found/.exec(message)?.[1];
+  if (notFound !== undefined) return notFound;
+  const lookup = /Failed to lookup "([^"]+)"/.exec(message)?.[1];
+  if (lookup === undefined) return undefined;
+  const identity = normalizeIdentity(lookup);
+  return identity.startsWith("include/") ? identity : `include/${identity}`;
+}
+
+/**
+ * The text a render sees for `identity`: the most specific layer's base text
+ * with every addendum from that layer or a more specific one stacked least
+ * specific first. With no addenda the base text is unchanged; a base holding
+ * the `{% addendum %}` marker takes the joined addenda there, and any other
+ * base takes them appended after a blank line (an empty base takes them alone).
+ */
+function effectiveText(
+  layers: readonly PromptLayer[],
+  identity: string,
+): string | undefined {
+  const baseRank = layers.findIndex((layer) => layerSupplies(layer, identity));
+  if (baseRank < 0) return undefined;
+  const base = layerText(layers[baseRank]!, identity);
+  const addenda: string[] = [];
+  for (let rank = baseRank; rank >= 0; rank -= 1) {
+    addenda.push(...layerAddenda(layers[rank]!, identity));
+  }
+  if (addenda.length === 0) return base;
+  const joined = addenda.join("\n\n");
+  if (ADDENDUM_MARKER.test(base))
+    return base.replace(ADDENDUM_MARKER, () => joined);
+  const trimmed = base.trimEnd();
+  return trimmed ? `${trimmed}\n\n${joined}` : joined;
+}
+
+/**
+ * The identity `fragment` names: a slashed name is its own identity; a bare
+ * name is a top prompt, resolved per layer under `top/agent/` then
+ * `top/messages/`. One layer supplying both folders for a bare name is
+ * ambiguous and throws.
+ */
+function resolveIdentity(
+  layers: readonly PromptLayer[],
+  fragment: string,
+): string {
+  const name = normalizeIdentity(fragment);
+  if (name.includes("/")) {
+    if (layers.some((layer) => layerSupplies(layer, name))) return name;
+    throw new Error(`Prompt fragment "${fragment}" not found`);
+  }
+  for (const layer of layers) {
+    const agent = `top/agent/${name}`;
+    const messages = `top/messages/${name}`;
+    const inAgent = layerSupplies(layer, agent);
+    const inMessages = layerSupplies(layer, messages);
+    if (inAgent && inMessages) {
+      throw new Error(
+        `Prompt fragment "${name}" is ambiguous: defined in both top/agent/${name} and top/messages/${name} in the same prompt layer`,
+      );
+    }
+    if (inAgent) return agent;
+    if (inMessages) return messages;
+  }
+  throw new Error(`Prompt fragment "${fragment}" not found`);
+}
+
+function loadByIdentity(
+  layers: readonly PromptLayer[],
+  identity: string,
+): { text: string; filepath: string; identity: string } {
+  const text = effectiveText(layers, identity);
+  if (text === undefined) {
+    throw new Error(`Prompt fragment "${identity}" not found`);
+  }
+  const { filepath } = sourceOf(layers, identity);
+  return { text, filepath, identity };
+}
+
+function loadFragment(
+  layers: readonly PromptLayer[],
+  fragment: string,
+): { text: string; filepath: string; identity: string } {
+  return loadByIdentity(layers, resolveIdentity(layers, fragment));
+}
+
+/** The identity a candidate template path under a layer dir names, if any. */
+function identityFromPath(
+  dirs: readonly string[],
+  file: string,
+): string | undefined {
+  for (const dir of dirs) {
+    const rel = path.relative(dir, file);
+    if (rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel)) {
+      return normalizeIdentity(rel.split(path.sep).join("/"));
+    }
+  }
+  return undefined;
+}
+
+/** Registers the no-op `addendum` tag: a marker no addendum stack replaced renders nothing. */
+export function registerAddendumTag(engine: Liquid): void {
+  engine.registerTag("addendum", {
+    parse() {},
+    render() {
+      return "";
+    },
+  });
+}
+
+function createEngine(layers: readonly PromptLayer[]): Liquid {
+  const dirs = layers.flatMap((layer) => {
+    const dir = layerDir(layer);
+    return dir === undefined ? [] : [dir];
+  });
+  /** Whether `file` is the base file of the dir supplying its identity. */
+  const suppliesAt = (file: string, identity: string): boolean => {
+    const dir = supplyingDir(layers, identity);
+    return (
+      dir !== undefined &&
+      path.resolve(file) === path.join(dir, `${identity}.md`)
+    );
+  };
+  const effective = (file: string): string | undefined => {
+    const identity = identityFromPath(dirs, file);
+    if (identity === undefined) return undefined;
+    return suppliesAt(file, identity)
+      ? effectiveText(layers, identity)
+      : undefined;
+  };
   const contains = (root: string, file: string): boolean => {
-    if (overrideFiles.has(file)) return true;
+    if (file === root || file.startsWith(`${root}${path.sep}`)) return true;
     try {
       const rel = path.relative(fs.realpathSync(root), fs.realpathSync(file));
       return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
@@ -53,47 +276,29 @@ function layeredFs(roots: string[], overrides: Record<string, string>): FS {
       return false;
     }
   };
-  return {
+  const layered: FS = {
     sep: path.sep,
     dirname: (file) => path.dirname(file),
     resolve: resolveWithExt,
-    existsSync: exists,
-    readFileSync: (file) =>
-      overrideFiles.get(file) ?? fs.readFileSync(file, "utf8"),
-    exists: async (file) => exists(file),
-    readFile: async (file) => overrideFiles.get(file) ?? readText(file),
+    existsSync: (file) => effective(file) !== undefined || fs.existsSync(file),
+    readFileSync: (file) => effective(file) ?? fs.readFileSync(file, "utf8"),
+    exists: async (file) =>
+      effective(file) !== undefined || fs.existsSync(file),
+    readFile: async (file) => effective(file) ?? fs.readFileSync(file, "utf8"),
     containsSync: contains,
     contains: async (root, file) => contains(root, file),
   };
-}
-
-function createEngine(
-  roots: string[],
-  overrides: Record<string, string>,
-): { engine: Liquid; fs: FS } {
-  const layered = layeredFs(roots, overrides);
   const engine = new Liquid({
-    root: roots,
+    root: dirs,
+    partials: dirs.map((dir) => path.join(dir, "include")),
     extname: ".md",
     strictVariables: true,
     strictFilters: true,
+    lenientIf: true,
     fs: layered,
   });
-  return { engine, fs: layered };
-}
-
-function loadFragment(
-  layers: FS,
-  roots: string[],
-  fragment: string,
-): { text: string; filepath: string } {
-  for (const root of roots) {
-    const filepath = resolveWithExt(root, fragment, ".md");
-    if (layers.existsSync(filepath)) {
-      return { text: layers.readFileSync(filepath), filepath };
-    }
-  }
-  throw new Error(`Prompt fragment "${fragment}" not found`);
+  registerAddendumTag(engine);
+  return engine;
 }
 
 /** A configured overlay directory; `~` and relative paths follow run-config paths. */
@@ -106,40 +311,6 @@ function overlayDir(
     : path.resolve(repoRoot, expandHome(configured));
 }
 
-/** One overlay rank, most specific first: a directory and its config text. */
-interface PromptOverlayLayer {
-  dir?: string;
-  overrides: Record<string, string>;
-}
-
-/**
- * A lower layer's config text applies only when no higher layer supplies the
- * same fragment. A same-layer directory file loses to the layer's own text.
- */
-function higherLayerSupplies(
-  layers: readonly PromptOverlayLayer[],
-  rank: number,
-  name: string,
-): boolean {
-  return layers
-    .slice(0, rank)
-    .some(
-      (layer) =>
-        layer.overrides[name] !== undefined ||
-        (layer.dir !== undefined &&
-          fs.existsSync(resolveWithExt(layer.dir, name, ".md"))),
-    );
-}
-
-/**
- * Loads and renders prompt templates through LiquidJS. Lookup order (shadowing):
- * 1. In-memory `overrides`
- * 2. `overrideDirs` in order
- * 3. `builtinDir`
- *
- * `defaults` are launch-wide variables merged under every render's own vars:
- * an explicit var wins, so callers that do not know a default still render.
- */
 /** Rejects non-string override bodies before the engine sees them. */
 function checkOverrides(overrides: Record<string, string>): void {
   for (const [name, content] of Object.entries(overrides)) {
@@ -149,63 +320,110 @@ function checkOverrides(overrides: Record<string, string>): void {
   }
 }
 
+/** Every quoted include tag name in `text`: literal and computed, in document order. */
+const INCLUDE_TAG = /\{%-?\s*include\s+(?:"([^"]*)"|'([^']*)')[^%]*%\}/g;
+
+export function includeTagNames(text: string): string[] {
+  const names: string[] = [];
+  for (const match of text.matchAll(INCLUDE_TAG)) {
+    const name = match[1] ?? match[2];
+    if (name !== undefined) names.push(name);
+  }
+  return names;
+}
+
 /**
- * `locals` are assigned inside the template (`{% assign %}`), so they are not
- * inputs the caller must pass. The reviewer assigns `author_body` and
- * `review_duties` to include its author's `<role>-body`, `review-<role>` duties
- * and `review-<role>-turn` inputs; Liquid cannot resolve those includes
- * statically, so the fragments they name are analyzed by the caller (a missing
- * one fails by name).
+ * Parses a computed include name: exactly one `{{ name }}` with a plain
+ * identifier and literal prefix and suffix. Filters, expressions, two
+ * variables or another brace pair are undefined; the prompt lint reports them.
  */
-export function dynamicPromptIncludes(
-  locals: Record<string, unknown>,
-  author: string | undefined,
-  projectType?: string,
-): string[] {
-  return [
-    ...(author !== undefined
-      ? [
-          ...(locals.author_body ? [`${author}-body`] : []),
-          ...(locals.review_duties ? [`review-${author}`] : []),
-          ...(locals.review_turn ? [`review-${author}-turn`] : []),
-        ]
-      : []),
-    ...(projectType && locals.project_type_fragment
-      ? [`architect-${projectType}`]
-      : []),
-  ];
+export function parseComputedInclude(
+  name: string,
+): ComputedPromptInclude | undefined {
+  if (!name.includes("{{")) return undefined;
+  const match = /^([^{}|]*)\{\{\s*([A-Za-z_]\w*)\s*\}\}([^{}|]*)$/.exec(name);
+  if (match === null) return undefined;
+  const [, prefix, variable, suffix] = match;
+  if (prefix === undefined || variable === undefined || suffix === undefined) {
+    return undefined;
+  }
+  return { name, prefix, variable, suffix };
 }
 
 /** The analyzer closures a prompt library renders and validates with. */
 function promptAnalyzer(
-  engine: ReturnType<typeof createEngine>["engine"],
-  layers: ReturnType<typeof createEngine>["fs"],
-  roots: string[],
+  engine: Liquid,
+  layers: readonly PromptLayer[],
 ): {
   requiredVariables: (
     fragment: string,
-    vars: Record<string, string>,
+    vars: Record<string, unknown>,
   ) => string[];
-  requireVars: (fragment: string, vars: Record<string, string>) => void;
+  requireVars: (fragment: string, vars: Record<string, unknown>) => void;
 } {
-  const requiredVariables = (
+  function requiredVariables(
     fragment: string,
-    vars: Record<string, string>,
-  ): string[] => {
-    const { text, filepath } = loadFragment(layers, roots, fragment);
-    const analysis = engine.parseAndAnalyzeSync(text, filepath);
+    vars: Record<string, unknown>,
+    seen = new Set<string>(),
+  ): string[] {
+    const { text, filepath, identity } = loadFragment(layers, fragment);
+    if (seen.has(identity)) return [];
+    seen.add(identity);
+    let analysis: ReturnType<typeof engine.parseAndAnalyzeSync>;
+    try {
+      analysis = engine.parseAndAnalyzeSync(text, filepath);
+    } catch (error) {
+      const missing = missingFragmentIdentity((error as Error).message ?? "");
+      if (missing !== undefined) {
+        throw new Error(`Prompt fragment "${missing}" not found`);
+      }
+      throw withSourceContext(layers, identity, error);
+    }
     const names = new Set(Object.keys(analysis.globals));
-    const dynamic = dynamicPromptIncludes(
-      analysis.locals,
-      vars.author,
-      vars.project_type,
-    );
-    for (const included of dynamic) {
-      for (const name of requiredVariables(included, vars)) names.add(name);
+    for (const computed of computedInLiteralGraph(identity, text)) {
+      names.add(computed.variable);
+      const raw = vars[computed.variable];
+      // A computed include the turn guards on an empty value renders no
+      // fragment; the analyzer cannot see the branch, so it skips that case.
+      if (raw === undefined || raw === "") continue;
+      const value = typeof raw === "string" ? raw : String(raw);
+      const concrete = normalizeIdentity(
+        `${computed.prefix}${value}${computed.suffix}`,
+      );
+      for (const name of requiredVariables(`include/${concrete}`, vars, seen)) {
+        names.add(name);
+      }
     }
     return [...names];
-  };
-  const requireVars = (fragment: string, vars: Record<string, string>) => {
+  }
+
+  function computedInLiteralGraph(
+    identity: string,
+    text: string,
+  ): ComputedPromptInclude[] {
+    const seen = new Set<string>([identity]);
+    const tagNames = new Set<string>();
+    const computed: ComputedPromptInclude[] = [];
+    function visit(current: string): void {
+      for (const included of includeTagNames(current)) {
+        if (tagNames.has(included)) continue;
+        tagNames.add(included);
+        const parsed = parseComputedInclude(included);
+        if (parsed !== undefined) {
+          computed.push(parsed);
+          continue;
+        }
+        if (included.includes("{{") || included.includes("/../")) continue;
+        const child = `include/${normalizeIdentity(included)}`;
+        if (seen.has(child)) continue;
+        seen.add(child);
+        visit(loadByIdentity(layers, child).text);
+      }
+    }
+    visit(text);
+    return computed;
+  }
+  const requireVars = (fragment: string, vars: Record<string, unknown>) => {
     const missing = requiredVariables(fragment, vars).filter(
       (v) => !(v in vars),
     );
@@ -220,48 +438,291 @@ function promptAnalyzer(
   return { requiredVariables, requireVars };
 }
 
+function mergedContext(
+  layers: readonly Record<string, unknown>[],
+  extra?: Record<string, unknown>,
+): Record<string, unknown> {
+  const ctx: Record<string, unknown> = {};
+  const all = extra === undefined ? layers : [...layers, extra];
+  for (const layer of all) {
+    const descs = Object.getOwnPropertyDescriptors(layer);
+    for (const key of Object.keys(descs)) {
+      const desc = descs[key]!;
+      if ("value" in desc) {
+        Object.defineProperty(ctx, key, {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: desc.value,
+        });
+        continue;
+      }
+      const get = desc.get;
+      let done = false;
+      let memo: unknown;
+      Object.defineProperty(ctx, key, {
+        enumerable: true,
+        configurable: true,
+        get(): unknown {
+          if (get !== undefined && !done) {
+            memo = get.call(layer);
+            done = true;
+          }
+          return memo;
+        },
+        set(next: unknown): void {
+          Object.defineProperty(ctx, key, {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: next,
+          });
+        },
+      });
+    }
+  }
+  return ctx;
+}
+
+/**
+ * Defines a memoized lazy prompt variable: the first read computes the value,
+ * and a later assignment stores an override instead of recomputing it.
+ */
+export function defineLazyPromptVar(
+  vars: Record<string, unknown>,
+  key: string,
+  compute: () => unknown,
+): void {
+  let value: unknown;
+  let initialized = false;
+  Object.defineProperty(vars, key, {
+    configurable: true,
+    enumerable: true,
+    get(): unknown {
+      if (!initialized) {
+        value = compute();
+        initialized = true;
+      }
+      return value;
+    },
+    set(next: unknown): void {
+      value = next;
+      initialized = true;
+    },
+  });
+}
+
+/** Drops a dir a more specific layer already carries, keeping the layer's texts and addenda. */
+function dedupeLayerDirs(layers: readonly PromptLayer[]): PromptLayer[] {
+  const seen = new Set<string>();
+  return layers.map((layer) => {
+    const dir = layerDir(layer);
+    if (dir === undefined) return layer;
+    if (seen.has(dir)) return { ...layer, dir: undefined };
+    seen.add(dir);
+    return layer;
+  });
+}
+
+/** The mirrored path a flat file's basename belongs at in the shipped tree. */
+function mirrorTarget(shippedDir: string, name: string): string | undefined {
+  for (const top of ["top/agent", "top/messages"]) {
+    const candidate = `${top}/${name}.md`;
+    if (fs.existsSync(path.join(shippedDir, candidate))) return candidate;
+  }
+  const matches: string[] = [];
+  const visit = (dir: string): void => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) visit(full);
+      else if (entry.name === `${name}.md`) {
+        matches.push(path.relative(shippedDir, full).split(path.sep).join("/"));
+      }
+    }
+  };
+  const includeDir = path.join(shippedDir, "include");
+  if (fs.existsSync(includeDir)) visit(includeDir);
+  return matches.sort()[0];
+}
+
+/** The identity a flat addendum file extends, or undefined for a plain template. */
+function flatAddendumIdentity(name: string): string | undefined {
+  return name.endsWith(".addendum.md")
+    ? name.slice(0, -".addendum.md".length)
+    : undefined;
+}
+
+/** Throws on a flat file under `dir`: the mirrored loader never reads it. */
+function checkFlatDir(
+  layers: readonly PromptLayer[],
+  shippedDir: string | undefined,
+  dir: string,
+): void {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (
+      !entry.isFile() ||
+      !entry.name.endsWith(".md") ||
+      entry.name === "README.md"
+    ) {
+      continue;
+    }
+    const file = path.join(dir, entry.name);
+    const addendum = flatAddendumIdentity(entry.name);
+    if (
+      addendum !== undefined &&
+      !layers.some((candidate) => layerSupplies(candidate, addendum))
+    ) {
+      throw new Error(
+        `prompt layout: orphan addendum "${file}" has no base template "${addendum}" in any layer`,
+      );
+    }
+    const identity = addendum ?? normalizeIdentity(entry.name);
+    const target =
+      shippedDir === undefined ? undefined : mirrorTarget(shippedDir, identity);
+    const move =
+      target === undefined
+        ? "move it under include/ mirroring the shipped prompts/include tree"
+        : `move it to ${target}`;
+    throw new Error(
+      `prompt layout: flat file "${file}" is never read; ${move}`,
+    );
+  }
+}
+
+/** Every `*.addendum.md` file under `dir`, at any depth. */
+function walkAddendumFiles(dir: string): string[] {
+  const found: string[] = [];
+  const visit = (current: string): void => {
+    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+      const full = path.join(current, entry.name);
+      if (entry.isDirectory()) visit(full);
+      else if (entry.isFile() && entry.name.endsWith(".addendum.md")) {
+        found.push(full);
+      }
+    }
+  };
+  visit(dir);
+  return found;
+}
+
+/** Throws when an addendum under `dir` attaches to a base no layer supplies. */
+function checkOrphanAddenda(layers: readonly PromptLayer[], dir: string): void {
+  for (const file of walkAddendumFiles(dir)) {
+    const relative = path.relative(dir, file).split(path.sep).join("/");
+    const identity = relative.slice(0, -".addendum.md".length);
+    if (!layers.some((layer) => layerSupplies(layer, identity))) {
+      throw new Error(
+        `prompt layout: orphan addendum "${file}" has no base template "${identity}" in any layer`,
+      );
+    }
+  }
+}
+
+/**
+ * Rejects files left in the pre-mirror layout: a `*.md` directly in a layer
+ * dir is never read, so a shadow would silently stop applying.
+ */
+function checkFlatLayerDirs(
+  layers: readonly PromptLayer[],
+  shippedDir: string | undefined,
+): void {
+  for (const layer of layers) {
+    const dir = layerDir(layer);
+    if (dir !== undefined && fs.existsSync(dir)) {
+      checkFlatDir(layers, shippedDir, dir);
+      checkOrphanAddenda(layers, dir);
+    }
+  }
+}
+
+/**
+ * Loads and renders prompt templates through LiquidJS over `layers`, most
+ * specific first. `defaults` are launch-wide variables merged under every
+ * render's own vars: an explicit var wins, so callers that do not know a
+ * default still render.
+ */
+function libraryFromLayers(
+  rawLayers: readonly PromptLayer[],
+  opts: {
+    defaults?: Record<string, unknown>;
+    env?: Record<string, string>;
+  },
+): PromptLibrary {
+  const shippedDir =
+    rawLayers.at(-1) === undefined ? undefined : layerDir(rawLayers.at(-1)!);
+  const layers = dedupeLayerDirs(rawLayers);
+  checkFlatLayerDirs(layers, shippedDir);
+  const rootLayer: Record<string, unknown> = {};
+  Object.defineProperties(
+    rootLayer,
+    Object.getOwnPropertyDescriptors(opts.defaults ?? {}),
+  );
+  Object.defineProperty(rootLayer, "env", {
+    enumerable: true,
+    configurable: true,
+    writable: true,
+    value: opts.env ?? rootLayer.env ?? {},
+  });
+  const engine = createEngine(layers);
+  const { requiredVariables, requireVars } = promptAnalyzer(engine, layers);
+
+  const makeScope = (
+    scopeLayers: readonly Record<string, unknown>[],
+  ): PromptLibrary => ({
+    defaults: rootLayer,
+    child(values: Record<string, unknown>): PromptLibrary {
+      return makeScope([...scopeLayers, values]);
+    },
+    placeholders(
+      fragment: string,
+      vars: Record<string, unknown> = {},
+    ): string[] {
+      return requiredVariables(fragment, mergedContext(scopeLayers, vars));
+    },
+    render(fragment: string, vars?: Record<string, unknown>): string {
+      const { identity } = loadFragment(layers, fragment);
+      const merged = mergedContext(scopeLayers, vars);
+      requireVars(identity, merged);
+      try {
+        return engine.renderFileSync(identity, merged);
+      } catch (error) {
+        const message = (error as Error).message ?? "";
+        if (
+          message.includes("ENOENT") ||
+          message.includes("Failed to lookup")
+        ) {
+          const missing = missingFragmentIdentity(message) ?? fragment;
+          throw new Error(`Prompt fragment "${missing}" not found`);
+        }
+        throw withSourceContext(layers, identity, error);
+      }
+    },
+  });
+  return makeScope([rootLayer]);
+}
+
 export function loadPromptLibrary(opts: {
   builtinDir: string;
   overrideDirs?: string[];
   overrides?: Record<string, string>;
-  defaults?: Record<string, string>;
+  defaults?: Record<string, unknown>;
+  env?: Record<string, string>;
 }): PromptLibrary {
-  const overrideDirs = opts.overrideDirs ?? [];
-  const roots = [...overrideDirs, opts.builtinDir];
   const overrides = opts.overrides ?? {};
-  const defaults = opts.defaults ?? {};
   checkOverrides(overrides);
-  const { engine, fs: layers } = createEngine(roots, overrides);
-  const { requiredVariables, requireVars } = promptAnalyzer(
-    engine,
-    layers,
-    roots,
-  );
-
-  return {
-    defaults,
-    placeholders(
-      fragment: string,
-      vars: Record<string, string> = {},
-    ): string[] {
-      return requiredVariables(fragment, { ...defaults, ...vars });
-    },
-
-    render(fragment: string, vars: Record<string, string>): string {
-      loadFragment(layers, roots, fragment);
-      const merged = { ...defaults, ...vars };
-      requireVars(fragment, merged);
-      try {
-        return engine.renderFileSync(fragment, merged);
-      } catch (error) {
-        const message = (error as Error).message ?? "";
-        if (message.includes("ENOENT")) {
-          throw new Error(`Prompt fragment "${fragment}" not found`);
-        }
-        throw error;
-      }
-    },
-  };
+  const texts: Record<string, string> = {};
+  for (const [key, text] of Object.entries(overrides)) {
+    texts[overrideIdentity(key)] = text;
+  }
+  const layers: PromptLayer[] = [
+    ...(Object.keys(texts).length > 0 ? [{ texts }] : []),
+    ...(opts.overrideDirs ?? []).map((dir) => ({ dir })),
+    { dir: opts.builtinDir },
+  ];
+  return libraryFromLayers(layers, {
+    defaults: opts.defaults,
+    env: opts.env,
+  });
 }
 
 let builtinLibrary: PromptLibrary | undefined;
@@ -323,14 +784,32 @@ const HIERARCHY_DEFAULTS = {
   depth: "1",
   saga_reminder: "",
 } as const;
+/** The `FACTORY_PROMPT_*` entries of `source`, the environment prompts render. */
+export function promptEnv(
+  source: Readonly<Record<string, string | undefined>> = process.env,
+): Record<string, string> {
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(source)) {
+    if (key.startsWith("FACTORY_PROMPT_") && value !== undefined) {
+      env[key] = value;
+    }
+  }
+  return env;
+}
+
 /**
- * Templates live in the package `prompts/` dir. Every template can be overlaid
- * per file; the most specific layer wins: the run config's `promptsDir`, the
- * repo's `.factory/prompts/`, the process config's `promptsDir`, then the
- * shipped templates. Process calibration and the repo's `codingRules` replace
- * their fragment within their own layer, so a higher layer's file beats them;
- * an active preset's calibration criteria append to the resolved calibration.
- * Schema and config names render as
+ * Templates live in the package `prompts/` dir in a mirrored tree: top
+ * prompts under `top/agent/` and `top/messages/` (named everywhere in code
+ * and config by their bare name), partials under `include/`. Every template
+ * can be overlaid per file; the most specific layer wins: the run config's
+ * `promptsDir`, the repo's `.factory/prompts/`, the process config's
+ * `promptsDir`, then the shipped templates. Process calibration and the
+ * repo's `codingRules` are config text for their fragment within their own
+ * layer (`include/rules/calibration`, `include/rules/clean-code`), so a
+ * higher layer's file beats them; an active preset's calibration criteria
+ * are an in-memory addendum of the calibration partial at the run layer.
+ * `<template>.addendum.md` files in any layer stack onto the resolved base
+ * as described at the top of this module. Schema and config names render as
  * launch-wide defaults so turn code never passes them: the outcome and
  * task-frontmatter skeletons from the kernel schemas, task type names from the
  * process config, tier names from the run-config aliases, and the checks and
@@ -343,10 +822,11 @@ export function loadPrompts(
     aliases?: Record<string, unknown>;
     run?: RunConfig;
     repo?: RepoConfig;
+    env?: Record<string, string>;
   },
 ): PromptLibrary {
   const target = asLaunchTarget(targetOrRoot);
-  const { aliases, run, repo } = options ?? {};
+  const { aliases, run, repo, env } = options ?? {};
   const builtinDir = path.join(packageRoot, "prompts");
   const preset = run?.preset;
   const presetCalibration = preset
@@ -354,22 +834,25 @@ export function loadPrompts(
     : undefined;
 
   // Most specific first: run, repo/workspace, process, then the shipped templates.
-  const runLayer: PromptOverlayLayer = {
+  const runLayer: PromptLayer = {
     dir: overlayDir(target.root, run?.promptsDir),
-    overrides: {},
+    ...(presetCalibration
+      ? {
+          addenda: {
+            "include/rules/calibration": [presetCalibration],
+          },
+        }
+      : {}),
   };
-  const repoLayer: PromptOverlayLayer = {
+  const repoLayer: PromptLayer = {
     dir: path.join(target.configDir, "prompts"),
-    overrides: {},
   };
-  const processLayer: PromptOverlayLayer = {
+  const processLayer: PromptLayer = {
     dir: overlayDir(target.root, process.promptsDir),
-    overrides:
-      process.calibration === undefined
-        ? {}
-        : { calibration: process.calibration },
+    ...(process.calibration === undefined
+      ? {}
+      : { texts: { "include/rules/calibration": process.calibration } }),
   };
-  const layers = [runLayer, repoLayer, processLayer];
   if (repo?.codingRules !== undefined) {
     const codingRulesPath = path.resolve(target.root, repo.codingRules);
     if (!fs.existsSync(codingRulesPath)) {
@@ -377,75 +860,57 @@ export function loadPrompts(
         `coding rules file not found: ${repo.codingRules} (resolved to ${codingRulesPath})`,
       );
     }
-    repoLayer.overrides["clean-code"] = fs.readFileSync(
-      codingRulesPath,
-      "utf8",
-    );
+    repoLayer.texts = {
+      "include/rules/clean-code": fs.readFileSync(codingRulesPath, "utf8"),
+    };
   }
-  const overrideDirs = layers.flatMap((layer) =>
-    layer.dir === undefined ? [] : [layer.dir],
-  );
-  const overrides: Record<string, string> = {};
-  for (const [rank, layer] of layers.entries()) {
-    for (const [name, text] of Object.entries(layer.overrides)) {
-      if (!higherLayerSupplies(layers, rank, name)) overrides[name] = text;
-    }
-  }
-  if (presetCalibration) {
-    const roots = [...overrideDirs, builtinDir];
-    const base = (
-      overrides.calibration ??
-      loadFragment(layeredFs(roots, overrides), roots, "calibration").text
-    ).trimEnd();
-    overrides.calibration = base
-      ? `${base}\n\n${presetCalibration}`
-      : presetCalibration;
-  }
-  return loadPromptLibrary({
-    builtinDir,
-    overrideDirs,
-    overrides,
-    // Round 1 has no fix to judge; promptVars overrides this with the current
-    // fix round's dispositions wherever they exist.
-    // A reviewer includes its author's `<role>-body` fragment; the diff
-    // reviewer's author is the implementer unless the turn names another.
-    defaults: {
-      validate_cmd: validateCmd(),
-      author: DEFAULT_PROMPT_AUTHOR,
-      cleanliness_revision: "false",
-      // A one-repo project has no second worktree line; promptVars supplies the set.
-      worktrees: "",
-      // The multirepo cwd note; empty on a one-repo project.
-      multirepo_note: multirepoNote(repo?.gitBackEnd),
-      // A task with no environment notes renders none; promptVars supplies them per task.
-      env_notes: "",
-      prior_concerns: "",
-      // A task with no finished knowledge deps renders no findings; promptVars supplies them.
-      dep_findings: "",
-      // A task without a milestone or with a limit-free milestone renders no limits;
-      // buildVars supplies the milestone's limits line per task.
-      milestone_limits: "",
-      // No launch mode or no slow gate renders no QA slow-suite overlay.
-      slow_gates: "",
-      fix_dispositions: "",
-      // A render that knows no flow step asks no standalone escalation.
-      upscope_ask: "",
-      outcome_schema: outcomeExampleVar(DEFAULT_PROMPT_AUTHOR, "any"),
-      task_frontmatter: taskFrontmatterVar(),
-      task_types: taskTypesVar(process.taskTypes, process.taskTypeGroups),
-      tiers: tierNamesVar(aliases),
-      milestone_fields: milestoneFieldsVar(),
-      ...CHECK_HANDOFF_DEFAULTS,
-      // A render with no base record must never read as a clean base: the
-      // reviewer treats a "pre-existing" claim without a record as a finding.
-      base_gates: BASE_GATES_NOT_RECORDED,
-      ...HIERARCHY_DEFAULTS,
-      // Renderer default for the project type; empty when the process config
-      // does not declare one.
-      project_type: process.projectType ?? "",
-      // A render that knows no harness gets the generic launch text; the
-      // steered hierarchy supplies `steer` for its own block and definition.
-      subagents: "none",
+  return libraryFromLayers(
+    [runLayer, repoLayer, processLayer, { dir: builtinDir }],
+    {
+      // An explicit env wins, including an empty object.
+      env: env ?? promptEnv(),
+      // Round 1 has no fix to judge; promptVars overrides this with the current
+      // fix round's dispositions wherever they exist.
+      // A reviewer includes its author's body partial; the diff
+      // reviewer's author is the implementer unless the turn names another.
+      defaults: {
+        validate_cmd: validateCmd(),
+        author: DEFAULT_PROMPT_AUTHOR,
+        cleanliness_revision: "false",
+        // A one-repo project has no second worktree line; promptVars supplies the set.
+        worktrees: "",
+        // The multirepo cwd note; empty on a one-repo project.
+        multirepo_note: multirepoNote(repo?.gitBackEnd),
+        // A task with no environment notes renders none; promptVars supplies them per task.
+        env_notes: "",
+        prior_concerns: "",
+        // A task with no finished knowledge deps renders no findings; promptVars supplies them.
+        dep_findings: "",
+        // A task without a milestone or with a limit-free milestone renders no limits;
+        // buildVars supplies the milestone's limits line per task.
+        milestone_limits: "",
+        // No launch mode or no slow gate renders no QA slow-suite overlay.
+        slow_gates: "",
+        fix_dispositions: "",
+        // A render that knows no flow step asks no standalone escalation.
+        upscope_ask: "",
+        outcome_schema: outcomeExampleVar(DEFAULT_PROMPT_AUTHOR, "any"),
+        task_frontmatter: taskFrontmatterVar(),
+        task_types: taskTypesVar(process.taskTypes, process.taskTypeGroups),
+        tiers: tierNamesVar(aliases),
+        milestone_fields: milestoneFieldsVar(),
+        ...CHECK_HANDOFF_DEFAULTS,
+        // A render with no base record must never read as a clean base: the
+        // reviewer treats a "pre-existing" claim without a record as a finding.
+        base_gates: BASE_GATES_NOT_RECORDED,
+        ...HIERARCHY_DEFAULTS,
+        // Renderer default for the project type; empty when the process config
+        // does not declare one.
+        project_type: process.projectType ?? "",
+        // A render that knows no harness gets the generic launch text; the
+        // steered hierarchy supplies `steer` for its own block and definition.
+        subagents: "none",
+      },
     },
-  });
+  );
 }

@@ -70,7 +70,7 @@ describe("promptProseProblems", () => {
 });
 
 describe("promptProseProblems filtering and allowlist", () => {
-  it("ignores errors, causes, console output, schema descriptions, and variable docs", () => {
+  it("ignores errors, causes, console output, schema descriptions, and registry docs", () => {
     writeTmpFile(
       root,
       "src/kernel/safe.ts",
@@ -83,8 +83,8 @@ describe("promptProseProblems filtering and allowlist", () => {
     );
     writeTmpFile(
       root,
-      "src/kernel/prompt-vars-pages/custom.ts",
-      'export default { file: "custom.md", prompt: "custom", variables: { repair: "the validator findings from the previous ask; empty string on the first ask" } };\n',
+      "src/kernel/prompt-var-registry.ts",
+      'export const PROMPT_VARS = [{ name: "repair", level: "turn", meaning: "You are the repair turn.", sample: "" }];\n',
     );
 
     expect(promptProseProblems(root)).toEqual([]);

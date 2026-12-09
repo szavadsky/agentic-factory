@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import {
+  includedNames,
   type PromptFragment,
   type PromptInventory,
   readPromptInventory,
@@ -12,6 +13,10 @@ import {
   type PromptInventorySource,
 } from "./prompt-provenance-lint.js";
 import { TURN_HEADING, structureProblems } from "./prompt-structure-lint.js";
+import {
+  includeTagNames,
+  parseComputedInclude,
+} from "../src/kernel/prompts.js";
 import { walkFiles } from "../src/core/files.js";
 
 /** Shorter paragraphs are headings or list glue, not duplicated prose. */
@@ -148,7 +153,11 @@ function configReferences(root: string, names: readonly string[]): string[] {
     const text = fs.readFileSync(file, "utf8");
     for (const match of text.matchAll(PROMPT_KEY)) {
       const name = match[1];
-      if (name !== undefined && known.has(name)) found.add(name);
+      if (name === undefined) continue;
+      if (known.has(name)) found.add(name);
+      for (const candidate of [`top/agent/${name}`, `top/messages/${name}`]) {
+        if (known.has(candidate)) found.add(candidate);
+      }
     }
   }
   return [...found];
@@ -168,7 +177,15 @@ function sourceReferences(
     for (const file of files) {
       const text = fs.readFileSync(file, "utf8");
       for (const name of names) {
-        if (quotedReference(text, name)) found.add(name);
+        const bare = name.startsWith("top/")
+          ? name.slice(name.lastIndexOf("/") + 1)
+          : undefined;
+        if (
+          quotedReference(text, name) ||
+          (bare !== undefined && quotedReference(text, bare))
+        ) {
+          found.add(name);
+        }
       }
     }
   }
@@ -176,9 +193,10 @@ function sourceReferences(
 }
 
 /**
- * A fragment is live when a config, source or test names a template it is
- * reachable from; includes carry conditional branches and computed author
- * partials, so a runtime-only include is live.
+ * Liveness starts at entry templates and named references: every `top/`
+ * fragment, plus any template a config, source or test names. Includes carry
+ * conditional branches and computed author partials, so a runtime-only include
+ * is live.
  */
 function orphanProblems(
   roots: readonly string[],
@@ -190,6 +208,9 @@ function orphanProblems(
     byName.set(fragment.name, fragment);
   }
   const live = new Set<string>();
+  for (const name of names) {
+    if (name.startsWith("top/")) live.add(name);
+  }
   for (const root of roots) {
     for (const name of configReferences(root, names)) live.add(name);
     for (const name of sourceReferences(root, names, ["src", "test"]))
@@ -201,7 +222,7 @@ function orphanProblems(
     if (name === undefined) continue;
     const fragment = byName.get(name);
     if (!fragment) continue;
-    for (const include of fragment.includes) {
+    for (const include of includedNames(fragment)) {
       if (!live.has(include)) {
         live.add(include);
         queue.push(include);
@@ -217,7 +238,7 @@ function orphanProblems(
 }
 
 /** Sibling self-improve prompts beside this package's own. */
-function siblingPromptsDir(root: string): string {
+export function siblingPromptsDir(root: string): string {
   return path.join(path.dirname(path.resolve(root)), "self-improve", "prompts");
 }
 
@@ -240,13 +261,101 @@ function missingSiblingProblem(
   return `prompt lint: sibling prompts missing at ${sibDir}; restore ${SIBLING_LABEL} so its coverage holds`;
 }
 
+/**
+ * A computed include must be exactly prefix{{ name }}suffix with a plain
+ * identifier, and its pattern must name at least one fragment.
+ */
+function computedIncludeProblems(inventory: PromptInventory): string[] {
+  const names = inventory.fragments.map((fragment) => fragment.name);
+  const problems: string[] = [];
+  for (const fragment of inventory.fragments) {
+    for (const name of includeTagNames(fragment.text)) {
+      if (!name.includes("{{")) continue;
+      const computed = parseComputedInclude(name);
+      if (computed === undefined) {
+        problems.push(
+          `prompt lint: ${fragment.file} has computed include "${name}" that is not prefix{{ name }}suffix with a plain identifier`,
+        );
+        continue;
+      }
+      const matched = names.some((fragmentName) => {
+        const candidate = fragmentName.startsWith("include/")
+          ? fragmentName.slice("include/".length)
+          : fragmentName;
+        return (
+          candidate.startsWith(computed.prefix) &&
+          candidate.endsWith(computed.suffix) &&
+          candidate.length > computed.prefix.length + computed.suffix.length
+        );
+      });
+      if (!matched) {
+        problems.push(
+          `prompt lint: ${fragment.file} computed include "${name}" matches no fragment`,
+        );
+      }
+    }
+  }
+  return problems;
+}
+
+/** A bare top name defined under both `top/agent/` and `top/messages/` in one layer. */
+function duplicateTopProblems(inventory: PromptInventory): string[] {
+  const agents = new Set<string>();
+  const messages = new Set<string>();
+  for (const fragment of inventory.fragments) {
+    if (fragment.name.startsWith("top/agent/"))
+      agents.add(fragment.name.slice("top/agent/".length));
+    else if (fragment.name.startsWith("top/messages/"))
+      messages.add(fragment.name.slice("top/messages/".length));
+  }
+  return [...agents]
+    .filter((name) => messages.has(name))
+    .sort()
+    .map(
+      (name) =>
+        `prompt lint: top prompt "${name}" is defined in both top/agent/${name}.md and top/messages/${name}.md in one prompts layer`,
+    );
+}
+
+/** Addendum placement errors: a base in no layer, or more than one marker in a base. */
+function addendumProblems(sources: readonly PromptInventorySource[]): string[] {
+  const bases = new Set<string>();
+  for (const { inventory } of sources) {
+    for (const fragment of inventory.fragments) bases.add(fragment.name);
+  }
+  const problems: string[] = [];
+  for (const { label, inventory } of sources) {
+    for (const addendum of inventory.addenda ?? []) {
+      if (!bases.has(addendum.base)) {
+        problems.push(
+          `prompt lint: orphan addendum "${label}/${addendum.file}" has no base template "${addendum.base}" in any layer`,
+        );
+      }
+    }
+    for (const fragment of inventory.fragments) {
+      const markers =
+        fragment.text.match(/\{%-?\s*addendum\s*-?%\}/g)?.length ?? 0;
+      if (markers > 1) {
+        problems.push(
+          `prompt lint: ${label}/${fragment.file} has ${markers} {% addendum %} markers; a template may place its addenda at most once`,
+        );
+      }
+    }
+  }
+  return problems;
+}
+
 /** Every prompt problem the lint gate reports, in one list. */
-export function promptProblems(root: string): string[] {
+export function promptProblems(
+  root: string,
+  siblingDirOverride?: string,
+): string[] {
   const promptsDir = path.join(root, "prompts");
-  const sibDir = siblingPromptsDir(root);
+  const besideDir = siblingPromptsDir(root);
+  const sibDir = siblingDirOverride ?? besideDir;
   const hasFactory = fs.existsSync(promptsDir);
   const hasSib = fs.existsSync(sibDir);
-  const missingProblem = missingSiblingProblem(root, sibDir);
+  const missingProblem = missingSiblingProblem(root, besideDir);
   if (!hasFactory && !hasSib) {
     return missingProblem === undefined ? [] : [missingProblem];
   }
@@ -273,7 +382,12 @@ export function promptProblems(root: string): string[] {
     ...(hasSib ? duplicateProblems(sibInventory) : []),
     ...structureProblems(factoryInventory),
     ...(hasSib ? structureProblems(sibInventory) : []),
+    ...computedIncludeProblems(factoryInventory),
+    ...(hasSib ? computedIncludeProblems(sibInventory) : []),
     ...provenanceProblems(provenance, root),
+    ...(hasFactory ? duplicateTopProblems(factoryInventory) : []),
+    ...(hasSib ? duplicateTopProblems(sibInventory) : []),
+    ...addendumProblems(provenance),
     ...orphanProblems(roots, merged),
   ];
 }

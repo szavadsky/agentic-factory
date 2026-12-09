@@ -24,6 +24,7 @@ function inventoryOf(
       file,
       text,
       includes: [],
+      variants: [],
     })),
   };
 }

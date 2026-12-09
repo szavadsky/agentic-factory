@@ -37,22 +37,29 @@ describe("prompt overlay layers", () => {
   });
 
   it("overlays one file from each of the run, repo and process layers", () => {
-    write("run-prompts/front.md", "run-layer-marker\n");
-    write(".factory/prompts/task-size.md", "repo-layer-marker\n");
-    write("process-prompts/plan-read-only.md", "process-layer-marker\n");
+    write("run-prompts/top/agent/front.md", "run-layer-marker\n");
+    write(".factory/prompts/include/rules/task-size.md", "repo-layer-marker\n");
+    write(
+      "process-prompts/include/rules/plan-read-only.md",
+      "process-layer-marker\n",
+    );
 
     const prompts = library();
     expect(prompts.render("front", {})).toBe("run-layer-marker\n");
-    expect(prompts.render("task-size", {})).toBe("repo-layer-marker\n");
-    expect(prompts.render("plan-read-only", {})).toBe("process-layer-marker\n");
+    expect(prompts.render("include/rules/task-size", {})).toBe(
+      "repo-layer-marker\n",
+    );
+    expect(prompts.render("include/rules/plan-read-only", {})).toBe(
+      "process-layer-marker\n",
+    );
   });
 
   it("renders a run-overlaid template with partials from lower layers", () => {
     write(
-      "run-prompts/front.md",
-      "run-layer-marker\n{% include 'task-size' -%}\n",
+      "run-prompts/top/agent/front.md",
+      "run-layer-marker\n{% include 'rules/task-size' %}\n",
     );
-    write(".factory/prompts/task-size.md", "repo-layer-marker\n");
+    write(".factory/prompts/include/rules/task-size.md", "repo-layer-marker\n");
 
     const rendered = library().render("front", {});
     expect(rendered).toContain("run-layer-marker");
@@ -60,22 +67,36 @@ describe("prompt overlay layers", () => {
   });
 
   it("resolves a file overridden at every layer by the most specific layer", () => {
-    write(".factory/prompts/plan-read-only.md", "repo-layer-marker\n");
-    write("process-prompts/plan-read-only.md", "process-layer-marker\n");
-    write("run-prompts/plan-read-only.md", "run-layer-marker\n");
+    write(
+      ".factory/prompts/include/rules/plan-read-only.md",
+      "repo-layer-marker\n",
+    );
+    write(
+      "process-prompts/include/rules/plan-read-only.md",
+      "process-layer-marker\n",
+    );
+    write("run-prompts/include/rules/plan-read-only.md", "run-layer-marker\n");
 
-    expect(library().render("plan-read-only", {})).toBe("run-layer-marker\n");
+    expect(library().render("include/rules/plan-read-only", {})).toBe(
+      "run-layer-marker\n",
+    );
 
-    fs.rmSync(path.join(root, "run-prompts/plan-read-only.md"));
-    expect(library().render("plan-read-only", {})).toBe("repo-layer-marker\n");
+    fs.rmSync(path.join(root, "run-prompts/include/rules/plan-read-only.md"));
+    expect(library().render("include/rules/plan-read-only", {})).toBe(
+      "repo-layer-marker\n",
+    );
 
-    fs.rmSync(path.join(root, ".factory/prompts/plan-read-only.md"));
-    expect(library().render("plan-read-only", {})).toBe(
+    fs.rmSync(
+      path.join(root, ".factory/prompts/include/rules/plan-read-only.md"),
+    );
+    expect(library().render("include/rules/plan-read-only", {})).toBe(
       "process-layer-marker\n",
     );
 
-    fs.rmSync(path.join(root, "process-prompts/plan-read-only.md"));
-    const builtin = library().render("plan-read-only", {});
+    fs.rmSync(
+      path.join(root, "process-prompts/include/rules/plan-read-only.md"),
+    );
+    const builtin = library().render("include/rules/plan-read-only", {});
     expect(builtin).not.toContain("layer-marker");
     expect(builtin.trim().length).toBeGreaterThan(0);
   });
@@ -85,13 +106,21 @@ describe("prompt overlay layers", () => {
       ".factory/process.yaml",
       "promptsDir: process-prompts\ncalibration: process-calibration-text\n",
     );
-    write("process-prompts/calibration.md", "process-calibration-file\n");
-    expect(library().render("calibration", {})).toBe(
+    write(
+      "process-prompts/include/rules/calibration.md",
+      "process-calibration-file\n",
+    );
+    expect(library().render("include/rules/calibration", {})).toBe(
       "process-calibration-text",
     );
 
-    write(".factory/prompts/calibration.md", "repo-calibration-file\n");
-    expect(library().render("calibration", {})).toBe("repo-calibration-file\n");
+    write(
+      ".factory/prompts/include/rules/calibration.md",
+      "repo-calibration-file\n",
+    );
+    expect(library().render("include/rules/calibration", {})).toBe(
+      "repo-calibration-file\n",
+    );
   });
 
   it("appends the run's selected preset to the calibration resolved beneath it", () => {
@@ -100,14 +129,17 @@ describe("prompt overlay layers", () => {
       "promptsDir: process-prompts\npresets:\n  custom: { calibration: run-preset-calibration }\n",
     );
     write(".factory/run.yaml", "promptsDir: run-prompts\npreset: custom\n");
-    write(".factory/prompts/calibration.md", "repo-calibration-file\n");
+    write(
+      ".factory/prompts/include/rules/calibration.md",
+      "repo-calibration-file\n",
+    );
 
-    expect(library().render("calibration", {})).toBe(
+    expect(library().render("include/rules/calibration", {})).toBe(
       "repo-calibration-file\n\nrun-preset-calibration",
     );
 
-    write("run-prompts/calibration.md", "run-calibration-file\n");
-    expect(library().render("calibration", {})).toBe(
+    write("run-prompts/include/rules/calibration.md", "run-calibration-file\n");
+    expect(library().render("include/rules/calibration", {})).toBe(
       "run-calibration-file\n\nrun-preset-calibration",
     );
   });
