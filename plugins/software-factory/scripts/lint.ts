@@ -8,7 +8,7 @@ import { interfaceLintProblems } from "./interface-lint.js";
 import { pluginManifestProblems } from "./plugin-manifest.js";
 import { promptProblems } from "./prompt-lint.js";
 import { promptProseProblems } from "./prompt-prose-lint.js";
-import { promptVariablesProblems } from "./prompt-vars-lint.js";
+import { promptVarRegistryProblems } from "./prompt-var-registry-lint.js";
 import { shellLintProblems } from "./shell-lint.js";
 import { testPolicyProblems } from "./test-policy-lint.js";
 
@@ -30,7 +30,7 @@ export function lintGateProblems(root: string): string[] {
   return [
     ...promptProblems(root),
     ...promptProseProblems(root),
-    ...promptVariablesProblems(root),
+    ...promptVarRegistryProblems(root),
     ...duplicateHelperProblems(root),
     ...interfaceLintProblems(root),
     ...pluginManifestProblems(root),

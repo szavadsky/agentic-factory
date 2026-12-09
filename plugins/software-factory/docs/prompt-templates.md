@@ -47,9 +47,10 @@ turn's values:
 {{gate_commands}}
 ```
 
-The variables a template reads are listed once in
-[`prompts/VARIABLES.md`](../prompts/VARIABLES.md), rendered from the typed
-descriptor with `factory variables --out prompts/VARIABLES.md`.
+Variables are defined once in `src/kernel/prompt-var-registry.ts`, each with
+its name, level, meaning and sample. The lint gate fails a template that
+references an unregistered variable, and a registry entry no template
+references (`bun scripts/lint.ts`).
 
 ## See every render before a run
 

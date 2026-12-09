@@ -38,5 +38,5 @@ One digest, at most 80 lines, at the digest path: the cost-and-turn table, corre
 - goal directory: `{{goal_dir}}`
 - records: `{{records_dir}}`
 - transcripts: `{{transcripts_dir}}`
-- digest path: `{{digest_path}}`
+- digest path: `{{digest_out_path}}`
 - outcome path: `{{outcome_path}}`

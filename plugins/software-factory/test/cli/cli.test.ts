@@ -139,7 +139,6 @@ function registerCliDispatchPart1(): void {
         ],
       ],
       ["schemas", ["--out <dir>"]],
-      ["variables", ["--out <file>"]],
       ["prompts", ["--dry-run", "[--out <dir>]"]],
     ];
     for (const [command, expected] of cases) {

@@ -109,7 +109,7 @@ const ARCH_VARS = {
   checkout: "/wt",
   pack_path: "/g/pack.md",
   digest_path: "",
-  steers: "none",
+  steers_index: "none",
 };
 
 describe("wall-bounded streamed usage and attempts", () => {

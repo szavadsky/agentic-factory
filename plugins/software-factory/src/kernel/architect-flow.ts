@@ -119,7 +119,7 @@ function customStepVars(context: ConsultContext): Record<string, string> {
       rel: assessmentRelPath(context.iteration),
     }),
     digest_path: context.digestPath ?? "",
-    steers: formatSteers(context.forArchitect),
+    steers_index: formatSteers(context.forArchitect),
     depth: String(
       runtime.configs.process.hierarchy?.depth ?? DEFAULT_HIERARCHY_DEPTH,
     ),

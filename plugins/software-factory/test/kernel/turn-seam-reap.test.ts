@@ -61,7 +61,7 @@ const agentVars = {
   checkout: "/wt",
   pack_path: "/g/pack.md",
   digest_path: "",
-  steers: "none",
+  steers_index: "none",
 };
 
 /** A harness that leaves strays without reaping, proving the kernel backstop. */

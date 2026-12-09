@@ -10,7 +10,7 @@ import {
 } from "../src/kernel/prompts.js";
 
 /** Markdown files in `prompts/` that document the templates instead of being one. */
-const DOC_FILES = new Set(["README.md", "VARIABLES.md"]);
+const DOC_FILES = new Set(["README.md"]);
 
 /** One computed include tag and the fragments its pattern can name. */
 export interface PromptVariants {

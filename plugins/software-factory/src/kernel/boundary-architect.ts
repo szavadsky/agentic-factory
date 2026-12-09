@@ -88,7 +88,7 @@ async function architectTurn(
             rel: context.packRel!,
           }),
           digest_path: context.digestPath ?? "",
-          steers: formatSteers(context.forArchitect),
+          steers_index: formatSteers(context.forArchitect),
           depth: String(
             context.runtime.configs.process.hierarchy?.depth ??
               DEFAULT_HIERARCHY_DEPTH,

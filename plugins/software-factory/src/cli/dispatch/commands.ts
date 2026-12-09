@@ -21,7 +21,6 @@ import {
   dryRunPrompts,
   writePromptRenders,
 } from "../../kernel/prompt-dry-run.js";
-import { writePromptVariables } from "../../kernel/prompt-vars.js";
 import { writeKernelSchemas } from "../../kernel/schemas.js";
 import { renderSince } from "../../kernel/since-render.js";
 import { collectGoalStats } from "../../kernel/stats.js";
@@ -355,13 +354,6 @@ async function validateCommand(
   return 0;
 }
 
-function variablesCommand(parsed: ParsedArgs): number {
-  if (!parsed.out) throw new Error("variables requires --out <file>");
-  const written = writePromptVariables(parsed.out);
-  logger.info(`variables: ${written}`);
-  return 0;
-}
-
 function schemasCommand(parsed: ParsedArgs): number {
   if (!parsed.out) throw new Error("schemas requires --out <dir>");
   const written = writeKernelSchemas(parsed.out);
@@ -406,7 +398,6 @@ const COMMANDS: Record<string, CommandHandler> = {
   since: sinceCommand,
   steer: steerCommand,
   validate: validateCommand,
-  variables: variablesCommand,
   schemas: schemasCommand,
   prompts: promptsCommand,
   rotate: rotateCommand,

@@ -299,7 +299,7 @@ export async function writeLaunchDigest(
           goal_dir: runtime.store.pathOf({ area: "goal" }),
           records_dir: runtime.store.pathOf({ area: "records" }),
           transcripts_dir: runtime.paths.sessionsDir,
-          digest_path: digestPath,
+          digest_out_path: digestPath,
         },
         expectation: KERNEL_TURN_STEPS.digest,
         outcomeSchema: kernelStepOutcomeSchema("digest"),

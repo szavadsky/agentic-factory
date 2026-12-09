@@ -127,8 +127,8 @@ Turn variables go in the final `## This turn` block (cacheable stable prefix);
 schemas, task types and tiers are library renderer defaults, never passed by turn
 code.
 
-- `factory variables --out <file>` regenerates `prompts/VARIABLES.md` (per-prompt
-  variable reference).
+- Prompt variables are defined once in `src/kernel/prompt-var-registry.ts`;
+  `bun scripts/lint.ts` fails on an unregistered reference or an unused entry.
 - Prompt files overlay per file, most specific first: the run config's
   `promptsDir`, the repo's `.factory/prompts/`, the process config's `promptsDir`,
   the shipped `prompts/`; relative `promptsDir` resolves from the repo root. See

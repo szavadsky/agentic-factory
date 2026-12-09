@@ -252,7 +252,9 @@ function goalVars(goal: string): Record<string, string> {
     pack_path: path.join(goal, "pack.md"),
     assessment_path: path.join(goal, "iterations", "1", "assessment.md"),
     digest_path: "",
+    digest_out_path: "",
     steers: "none",
+    steers_index: "none",
     outcome_path: path.join(goal, "outcome.yaml"),
   };
 }

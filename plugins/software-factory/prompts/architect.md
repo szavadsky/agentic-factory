@@ -23,5 +23,5 @@ or status — and `dismissed` with the evidence refuting it.
 - goal checkout: `{{checkout}}`{% include 'multirepo-note' %}
 - context pack: `{{pack_path}}`
 - previous-launch digest: `{{digest_path}}` — empty on a first launch
-- pending steers: `{{steers}}`
+- pending steers: `{{steers_index}}`
 - outcome path: `{{outcome_path}}`
