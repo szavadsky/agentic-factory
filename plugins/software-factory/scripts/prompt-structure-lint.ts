@@ -5,6 +5,9 @@
  * sources, so it holds without a rendered prompt.
  */
 
+import fs from "node:fs";
+import path from "node:path";
+
 import { domainNeutralProblems } from "./prompt-domain-neutral.js";
 import {
   type PromptFragment,
@@ -34,36 +37,15 @@ const CLAUSE_BOUNDARY = /[;:—–()]| - /;
 /**
  * Each role's size ceiling in UTF-8 bytes of every fragment it can reach,
  * all branches counted: the debloat rule. A grown prompt fails the lint; lower a ceiling when its
- * prompt shrinks.
+ * prompt shrinks. The ceilings live in `config/prompt-budgets.json` and are read here at runtime
+ * relative to the package root.
  */
-export const ROLE_BYTE_BUDGETS: Readonly<Record<string, number>> = {
-  adjudicator: 11564,
-  architect: 18081,
-  "architect-review-return": 5682,
-  "browser-qa": 11668,
-  codereview: 4300,
-  decider: 8240,
-  digest: 4900,
-  front: 6200,
-  "front-type": 4900,
-  implementer: 10484,
-  infra: 6700,
-  intent: 4900,
-  "pack-preparer": 5200,
-  "plan-checker": 8479,
-  pm: 19221,
-  qa: 11174,
-  "review-architect": 17997,
-  reviewer: 13461,
-  scout: 4000,
-  steward: 5320,
-  tester: 4000,
-  subarchitect: 17329,
-  "subarchitect-host": 2000,
-  "assess-run": 3987,
-  "codebase-review": 3433,
-  "status-review": 2934,
-};
+export const ROLE_BYTE_BUDGETS: Readonly<Record<string, number>> = JSON.parse(
+  fs.readFileSync(
+    path.join(import.meta.dir, "..", "config", "prompt-budgets.json"),
+    "utf8",
+  ),
+) as Record<string, number>;
 
 function fragmentsByName(
   inventory: PromptInventory,
