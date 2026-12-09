@@ -420,7 +420,11 @@ export function fixturePlugin(): { dir: string; skillFile: string } {
   );
   writeTmpFile(fixtureDir, "skills/run/SKILL.md", FIXTURE_SKILL);
   writeTmpFile(fixtureDir, "config/process.yaml", "# fixture overlay\n");
-  writeTmpFile(fixtureDir, "prompts/top/agent/fixture.md", "# fixture prompt\n");
+  writeTmpFile(
+    fixtureDir,
+    "prompts/top/agent/fixture.md",
+    "# fixture prompt\n",
+  );
   return {
     dir: fixtureDir,
     skillFile: path.join(fixtureDir, "skills/run/SKILL.md"),

@@ -132,7 +132,11 @@ describe("prompt lint sibling self-improve coverage", () => {
 
   it("does not flag a paragraph shared between factory and sibling prompts", () => {
     const { fac, sib } = layout();
-    writeUnder(fac, "prompts/top/agent/role.md", `## Work\n\n${SHARED_PARAGRAPH}\n`);
+    writeUnder(
+      fac,
+      "prompts/top/agent/role.md",
+      `## Work\n\n${SHARED_PARAGRAPH}\n`,
+    );
     writeUnder(
       sib,
       "prompts/top/agent/assess-run.md",
@@ -148,7 +152,11 @@ describe("prompt lint sibling self-improve coverage", () => {
 
   it("flags a sibling orphan fragment", () => {
     const { fac, sib } = layout();
-    writeUnder(sib, "prompts/top/agent/assess-run.md", assessRun("Assess prose."));
+    writeUnder(
+      sib,
+      "prompts/top/agent/assess-run.md",
+      assessRun("Assess prose."),
+    );
     writeUnder(
       sib,
       "prompts/orphan.md",
@@ -163,7 +171,11 @@ describe("prompt lint sibling self-improve coverage", () => {
 
   it("flags a sibling role over its byte budget", () => {
     const { fac, sib } = layout();
-    writeUnder(sib, "prompts/top/agent/assess-run.md", assessRun("x".repeat(5000)));
+    writeUnder(
+      sib,
+      "prompts/top/agent/assess-run.md",
+      assessRun("x".repeat(5000)),
+    );
     writeUnder(sib, "config/process.yaml", "prompt: assess-run\n");
 
     const problems = promptProblems(fac);
@@ -309,8 +321,9 @@ describe("prompt lint sibling self-improve coverage", () => {
     expect(
       promptProblems(fac).some(
         (problem) =>
-          problem.includes("plugins/self-improve/prompts/top/agent/assess-run.md:3") &&
-          problem.includes("kernel runs"),
+          problem.includes(
+            "plugins/self-improve/prompts/top/agent/assess-run.md:3",
+          ) && problem.includes("kernel runs"),
       ),
     ).toBe(true);
   });

@@ -208,6 +208,9 @@ function orphanProblems(
     byName.set(fragment.name, fragment);
   }
   const live = new Set<string>();
+  for (const name of names) {
+    if (name.startsWith("top/")) live.add(name);
+  }
   for (const root of roots) {
     for (const name of configReferences(root, names)) live.add(name);
     for (const name of sourceReferences(root, names, ["src", "test"]))
@@ -235,7 +238,7 @@ function orphanProblems(
 }
 
 /** Sibling self-improve prompts beside this package's own. */
-function siblingPromptsDir(root: string): string {
+export function siblingPromptsDir(root: string): string {
   return path.join(path.dirname(path.resolve(root)), "self-improve", "prompts");
 }
 
@@ -315,9 +318,7 @@ function duplicateTopProblems(inventory: PromptInventory): string[] {
 }
 
 /** Addendum placement errors: a base in no layer, or more than one marker in a base. */
-function addendumProblems(
-  sources: readonly PromptInventorySource[],
-): string[] {
+function addendumProblems(sources: readonly PromptInventorySource[]): string[] {
   const bases = new Set<string>();
   for (const { inventory } of sources) {
     for (const fragment of inventory.fragments) bases.add(fragment.name);
@@ -345,12 +346,16 @@ function addendumProblems(
 }
 
 /** Every prompt problem the lint gate reports, in one list. */
-export function promptProblems(root: string): string[] {
+export function promptProblems(
+  root: string,
+  siblingDirOverride?: string,
+): string[] {
   const promptsDir = path.join(root, "prompts");
-  const sibDir = siblingPromptsDir(root);
+  const besideDir = siblingPromptsDir(root);
+  const sibDir = siblingDirOverride ?? besideDir;
   const hasFactory = fs.existsSync(promptsDir);
   const hasSib = fs.existsSync(sibDir);
-  const missingProblem = missingSiblingProblem(root, sibDir);
+  const missingProblem = missingSiblingProblem(root, besideDir);
   if (!hasFactory && !hasSib) {
     return missingProblem === undefined ? [] : [missingProblem];
   }

@@ -432,7 +432,9 @@ function registerPromptsPromptLibraryPart1(): void {
       calibration: "CUSTOM CALIBRATION",
     } as ProcessConfig;
     const lib = loadPrompts(process, dir, { run: {} as RunConfig });
-    expect(lib.render("include/rules/calibration", {})).toBe("CUSTOM CALIBRATION");
+    expect(lib.render("include/rules/calibration", {})).toBe(
+      "CUSTOM CALIBRATION",
+    );
     // Built-ins still render when the process config sets no calibration.
     const builtin = loadPrompts(
       { flows: {}, boundary: TEST_BOUNDARY, reminders: 1 } as ProcessConfig,
@@ -511,8 +513,7 @@ function registerPromptsPromptLibraryPart2(): void {
 
   it("an absent env key in an if renders without throwing", () => {
     const overrides = {
-      envtest:
-        "{% if env.FACTORY_PROMPT_MISSING %}YES{% else %}NO{% endif %}",
+      envtest: "{% if env.FACTORY_PROMPT_MISSING %}YES{% else %}NO{% endif %}",
     };
     expect(
       loadPromptLibrary({ builtinDir: dir, overrides, env: {} }).render(

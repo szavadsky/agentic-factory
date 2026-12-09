@@ -37,7 +37,9 @@ function presetsPart1() {
     } as RunConfig;
 
     const lib = loadPrompts(process, os.tmpdir(), { run });
-    expect(lib.render("include/rules/calibration", {})).toBe("DEFAULT\n\nCUSTOM");
+    expect(lib.render("include/rules/calibration", {})).toBe(
+      "DEFAULT\n\nCUSTOM",
+    );
 
     const withBuiltinBase = loadPrompts(
       {
@@ -182,7 +184,13 @@ function presetsPart4() {
 function presetsPart6() {
   it("preserves a repo calibration shadow under a preset's criteria", () => {
     const repoDir = makeTmp("factory-preset-shadow-");
-    const promptDir = path.join(repoDir, ".factory", "prompts", "include", "rules");
+    const promptDir = path.join(
+      repoDir,
+      ".factory",
+      "prompts",
+      "include",
+      "rules",
+    );
     fs.mkdirSync(promptDir, { recursive: true });
     fs.writeFileSync(
       path.join(promptDir, "calibration.md"),

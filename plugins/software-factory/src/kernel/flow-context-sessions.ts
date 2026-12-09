@@ -341,13 +341,15 @@ export function resumeNote(
   reason: ResumeReason,
   opts: ResumeNoteOptions = {},
 ): string {
-  const rendered = prompts.child({
-    reason,
-    branch: opts.branch ?? "",
-    worktree: opts.worktree ?? "",
-    worktrees: opts.worktrees ?? "",
-    session_cwd: opts.sessionCwd ?? "",
-  }).render("resume");
+  const rendered = prompts
+    .child({
+      reason,
+      branch: opts.branch ?? "",
+      worktree: opts.worktree ?? "",
+      worktrees: opts.worktrees ?? "",
+      session_cwd: opts.sessionCwd ?? "",
+    })
+    .render("resume");
   const lines = rendered
     .split("\n")
     .map((line) => line.trim())

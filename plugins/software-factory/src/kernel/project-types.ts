@@ -9,9 +9,7 @@ const PROJECT_TYPE_DIR = "project-type";
 /** The template identity in `name` without a trailing `.md`, slashes normalized. */
 function stemOf(name: string): string {
   const stem = name.endsWith(".md") ? name.slice(0, -".md".length) : name;
-  return stem.startsWith("include/")
-    ? stem.slice("include/".length)
-    : stem;
+  return stem.startsWith("include/") ? stem.slice("include/".length) : stem;
 }
 
 /**

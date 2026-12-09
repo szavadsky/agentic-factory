@@ -248,9 +248,12 @@ function testFreshWhenUnrecorded() {
       },
       tasks: [task("a", { flow: "just-implement", scope: ["a.txt"] })],
       script: (harness, { repo, goalDir }) => {
-        fs.mkdirSync(path.join(repo.dir, ".factory", "prompts", "top", "agent"), {
-          recursive: true,
-        });
+        fs.mkdirSync(
+          path.join(repo.dir, ".factory", "prompts", "top", "agent"),
+          {
+            recursive: true,
+          },
+        );
         fs.writeFileSync(
           path.join(
             repo.dir,

@@ -17,6 +17,7 @@ You implement one task{% if worktrees == '' %} in one worktree{% else %} across 
 ## Bounds
 
 {% include 'rules/repo' -%}
+
 - {% include 'rules/scope' -%}
 - Run only the tests for the files your change touches: a red you caused in them is yours to fix, and a red outside them you cannot explain is delivered as `done` with a concern, never `failed`.
 - Questions and doubts go into the outcome, not to the owner; use the calibration filter.

@@ -83,7 +83,11 @@ describe("prompt addenda", () => {
 
   it("stacks one addendum once when two layers resolve to the same dir", () => {
     writeUnder(root, "builtin/include/rules/widget.md", "Base line one.\n");
-    writeUnder(root, "repo/include/rules/widget.addendum.md", "Repo addendum\n");
+    writeUnder(
+      root,
+      "repo/include/rules/widget.addendum.md",
+      "Repo addendum\n",
+    );
 
     const repo = path.join(root, "repo");
     expect(library([repo, repo]).render("include/rules/widget", {})).toBe(
@@ -120,11 +124,9 @@ describe("prompt addenda", () => {
       "DEFAULT\n\nCUSTOM",
     );
 
-    const emptyBase = loadPrompts(
-      { ...process, calibration: "" },
-      root,
-      { run },
-    );
+    const emptyBase = loadPrompts({ ...process, calibration: "" }, root, {
+      run,
+    });
     expect(emptyBase.render("include/rules/calibration", {})).toBe("CUSTOM");
   });
 

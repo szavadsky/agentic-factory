@@ -447,8 +447,9 @@ function selfImproveProblems(byName: Map<string, PromptFragment>): string[] {
     problems.push(...reviewOutputProblems(role, fragment));
   }
   if (
-    byName.get("top/agent/assess-run")?.text.includes(CUT_PACK_RENDER_CLAUSE) ===
-    true
+    byName
+      .get("top/agent/assess-run")
+      ?.text.includes(CUT_PACK_RENDER_CLAUSE) === true
   ) {
     problems.push("assess-run repeats the cut pack-render clause");
   }

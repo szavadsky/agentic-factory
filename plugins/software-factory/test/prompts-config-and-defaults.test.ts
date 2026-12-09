@@ -308,7 +308,10 @@ function promptsSchemaDefaultsPart1() {
   }
 
   it("fills the outcome partial from the schema without turn vars", () => {
-    const rendered = libraryWithConfig({}).render("include/outcome/outcome", {});
+    const rendered = libraryWithConfig({}).render(
+      "include/outcome/outcome",
+      {},
+    );
     expect(rendered).toContain("status: done");
     expect(rendered).toContain("replies:");
     expect(rendered).not.toContain("status: done |");

@@ -65,10 +65,9 @@ async function prepareTurn(
       turnExtraOutcomeFields(spec),
     ),
   );
-  const prompt = runtime.prompts.child(spec.vars).render(
-    spec.target.prompt,
-    renderVars,
-  );
+  const prompt = runtime.prompts
+    .child(spec.vars)
+    .render(spec.target.prompt, renderVars);
   // The rendered step prompt is the cost driver; a repair ask is small and
   // replaces it in the same session, so the record carries the first ask.
   const promptBytes = Buffer.byteLength(prompt, "utf8");

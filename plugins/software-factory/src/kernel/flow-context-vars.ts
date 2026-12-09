@@ -34,7 +34,11 @@ import { gateCommandsText } from "./infra.js";
 import { outcomeExampleVar } from "./outcome-example.js";
 import { flowStepOutcomeContract } from "./outcome.js";
 import { taskOutcomeSchema } from "./outcome-schemas.js";
-import { CHECK_HANDOFF_DEFAULTS, defineLazyPromptVar, type PromptLibrary } from "./prompts.js";
+import {
+  CHECK_HANDOFF_DEFAULTS,
+  defineLazyPromptVar,
+  type PromptLibrary,
+} from "./prompts.js";
 import { formatAcceptanceFindings, formatReviewFindings } from "./record.js";
 import {
   agentSteps,
@@ -179,15 +183,11 @@ function commonVars(
     milestone_limits: "",
   };
   // Expensive facts stay lazy: a prompt computes only what it references.
-  defineLazyPromptVar(vars, "env_notes", () =>
-    formatEnvNotes(task.envNotes),
-  );
+  defineLazyPromptVar(vars, "env_notes", () => formatEnvNotes(task.envNotes));
   defineLazyPromptVar(vars, "gate_commands", () =>
     gateCommandsText(runtime.store.goalDir, runtime.configs.repo.gates),
   );
-  defineLazyPromptVar(vars, "base_gates", () =>
-    formatBaseGates(handoff.base),
-  );
+  defineLazyPromptVar(vars, "base_gates", () => formatBaseGates(handoff.base));
   defineLazyPromptVar(vars, "checks_result", () =>
     checks?.checks
       ? formatFailingChecks(checks.checks) || "pass"
@@ -290,8 +290,10 @@ export function promptVars(
   defineLazyPromptVar(vars, "fix_dispositions", () =>
     fixDispositions(records, task.slug, flow, round, state),
   );
-  defineLazyPromptVar(vars, "front_pack", () =>
-    frontPack(runtime, task, records) ?? "",
+  defineLazyPromptVar(
+    vars,
+    "front_pack",
+    () => frontPack(runtime, task, records) ?? "",
   );
   // QA carries its own kernel schema; every other step delivers the task
   // type's schema. The example is narrowed to the fields this step delivers.

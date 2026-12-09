@@ -94,7 +94,9 @@ function supplyingDir(
 ): string | undefined {
   const rank = layers.findIndex((layer) => layerSupplies(layer, identity));
   const dir = rank < 0 ? undefined : layerDir(layers[rank]!);
-  return dir ?? layers.map(layerDir).find((candidate) => candidate !== undefined);
+  return (
+    dir ?? layers.map(layerDir).find((candidate) => candidate !== undefined)
+  );
 }
 
 /** The base file a render of `identity` comes from, plus the addendum files stacked onto it. */
@@ -165,7 +167,8 @@ function effectiveText(
   }
   if (addenda.length === 0) return base;
   const joined = addenda.join("\n\n");
-  if (ADDENDUM_MARKER.test(base)) return base.replace(ADDENDUM_MARKER, () => joined);
+  if (ADDENDUM_MARKER.test(base))
+    return base.replace(ADDENDUM_MARKER, () => joined);
   const trimmed = base.trimEnd();
   return trimmed ? `${trimmed}\n\n${joined}` : joined;
 }
@@ -221,7 +224,10 @@ function loadFragment(
 }
 
 /** The identity a candidate template path under a layer dir names, if any. */
-function identityFromPath(dirs: readonly string[], file: string): string | undefined {
+function identityFromPath(
+  dirs: readonly string[],
+  file: string,
+): string | undefined {
   for (const dir of dirs) {
     const rel = path.relative(dir, file);
     if (rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel)) {
@@ -276,9 +282,9 @@ function createEngine(layers: readonly PromptLayer[]): Liquid {
     resolve: resolveWithExt,
     existsSync: (file) => effective(file) !== undefined || fs.existsSync(file),
     readFileSync: (file) => effective(file) ?? fs.readFileSync(file, "utf8"),
-    exists: async (file) => effective(file) !== undefined || fs.existsSync(file),
-    readFile: async (file) =>
-      effective(file) ?? fs.readFileSync(file, "utf8"),
+    exists: async (file) =>
+      effective(file) !== undefined || fs.existsSync(file),
+    readFile: async (file) => effective(file) ?? fs.readFileSync(file, "utf8"),
     containsSync: contains,
     contains: async (root, file) => contains(root, file),
   };
@@ -577,7 +583,9 @@ function checkFlatDir(
       target === undefined
         ? "move it under include/ mirroring the shipped prompts/include tree"
         : `move it to ${target}`;
-    throw new Error(`prompt layout: flat file "${file}" is never read; ${move}`);
+    throw new Error(
+      `prompt layout: flat file "${file}" is never read; ${move}`,
+    );
   }
 }
 
@@ -598,10 +606,7 @@ function walkAddendumFiles(dir: string): string[] {
 }
 
 /** Throws when an addendum under `dir` attaches to a base no layer supplies. */
-function checkOrphanAddenda(
-  layers: readonly PromptLayer[],
-  dir: string,
-): void {
+function checkOrphanAddenda(layers: readonly PromptLayer[], dir: string): void {
   for (const file of walkAddendumFiles(dir)) {
     const relative = path.relative(dir, file).split(path.sep).join("/");
     const identity = relative.slice(0, -".addendum.md".length);
@@ -859,50 +864,53 @@ export function loadPrompts(
       "include/rules/clean-code": fs.readFileSync(codingRulesPath, "utf8"),
     };
   }
-  return libraryFromLayers([runLayer, repoLayer, processLayer, { dir: builtinDir }], {
-    // An explicit env wins, including an empty object.
-    env: env ?? promptEnv(),
-    // Round 1 has no fix to judge; promptVars overrides this with the current
-    // fix round's dispositions wherever they exist.
-    // A reviewer includes its author's body partial; the diff
-    // reviewer's author is the implementer unless the turn names another.
-    defaults: {
-      validate_cmd: validateCmd(),
-      author: DEFAULT_PROMPT_AUTHOR,
-      cleanliness_revision: "false",
-      // A one-repo project has no second worktree line; promptVars supplies the set.
-      worktrees: "",
-      // The multirepo cwd note; empty on a one-repo project.
-      multirepo_note: multirepoNote(repo?.gitBackEnd),
-      // A task with no environment notes renders none; promptVars supplies them per task.
-      env_notes: "",
-      prior_concerns: "",
-      // A task with no finished knowledge deps renders no findings; promptVars supplies them.
-      dep_findings: "",
-      // A task without a milestone or with a limit-free milestone renders no limits;
-      // buildVars supplies the milestone's limits line per task.
-      milestone_limits: "",
-      // No launch mode or no slow gate renders no QA slow-suite overlay.
-      slow_gates: "",
-      fix_dispositions: "",
-      // A render that knows no flow step asks no standalone escalation.
-      upscope_ask: "",
-      outcome_schema: outcomeExampleVar(DEFAULT_PROMPT_AUTHOR, "any"),
-      task_frontmatter: taskFrontmatterVar(),
-      task_types: taskTypesVar(process.taskTypes, process.taskTypeGroups),
-      tiers: tierNamesVar(aliases),
-      milestone_fields: milestoneFieldsVar(),
-      ...CHECK_HANDOFF_DEFAULTS,
-      // A render with no base record must never read as a clean base: the
-      // reviewer treats a "pre-existing" claim without a record as a finding.
-      base_gates: BASE_GATES_NOT_RECORDED,
-      ...HIERARCHY_DEFAULTS,
-      // Renderer default for the project type; empty when the process config
-      // does not declare one.
-      project_type: process.projectType ?? "",
-      // A render that knows no harness gets the generic launch text; the
-      // steered hierarchy supplies `steer` for its own block and definition.
-      subagents: "none",
+  return libraryFromLayers(
+    [runLayer, repoLayer, processLayer, { dir: builtinDir }],
+    {
+      // An explicit env wins, including an empty object.
+      env: env ?? promptEnv(),
+      // Round 1 has no fix to judge; promptVars overrides this with the current
+      // fix round's dispositions wherever they exist.
+      // A reviewer includes its author's body partial; the diff
+      // reviewer's author is the implementer unless the turn names another.
+      defaults: {
+        validate_cmd: validateCmd(),
+        author: DEFAULT_PROMPT_AUTHOR,
+        cleanliness_revision: "false",
+        // A one-repo project has no second worktree line; promptVars supplies the set.
+        worktrees: "",
+        // The multirepo cwd note; empty on a one-repo project.
+        multirepo_note: multirepoNote(repo?.gitBackEnd),
+        // A task with no environment notes renders none; promptVars supplies them per task.
+        env_notes: "",
+        prior_concerns: "",
+        // A task with no finished knowledge deps renders no findings; promptVars supplies them.
+        dep_findings: "",
+        // A task without a milestone or with a limit-free milestone renders no limits;
+        // buildVars supplies the milestone's limits line per task.
+        milestone_limits: "",
+        // No launch mode or no slow gate renders no QA slow-suite overlay.
+        slow_gates: "",
+        fix_dispositions: "",
+        // A render that knows no flow step asks no standalone escalation.
+        upscope_ask: "",
+        outcome_schema: outcomeExampleVar(DEFAULT_PROMPT_AUTHOR, "any"),
+        task_frontmatter: taskFrontmatterVar(),
+        task_types: taskTypesVar(process.taskTypes, process.taskTypeGroups),
+        tiers: tierNamesVar(aliases),
+        milestone_fields: milestoneFieldsVar(),
+        ...CHECK_HANDOFF_DEFAULTS,
+        // A render with no base record must never read as a clean base: the
+        // reviewer treats a "pre-existing" claim without a record as a finding.
+        base_gates: BASE_GATES_NOT_RECORDED,
+        ...HIERARCHY_DEFAULTS,
+        // Renderer default for the project type; empty when the process config
+        // does not declare one.
+        project_type: process.projectType ?? "",
+        // A render that knows no harness gets the generic launch text; the
+        // steered hierarchy supplies `steer` for its own block and definition.
+        subagents: "none",
+      },
     },
-  });
+  );
 }

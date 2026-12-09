@@ -246,9 +246,7 @@ function declaredScope(text: string): string | undefined {
 }
 
 /** Entry templates: the `top/` fragments, and nothing else. */
-function entryTemplateNames(
-  fragments: readonly PromptFragment[],
-): Set<string> {
+function entryTemplateNames(fragments: readonly PromptFragment[]): Set<string> {
   return new Set(
     fragments
       .filter((fragment) => fragment.name.startsWith("top/"))

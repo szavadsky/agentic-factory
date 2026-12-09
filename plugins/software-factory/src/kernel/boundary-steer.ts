@@ -271,7 +271,9 @@ export async function steeredHosting(
     agents: [
       {
         name: SUBARCHITECT_AGENT,
-        markdown: runtime.prompts.child({ subagents: "steer" }).render("subarchitect-agent"),
+        markdown: runtime.prompts
+          .child({ subagents: "steer" })
+          .render("subarchitect-agent"),
       },
     ],
     subarchitects: steeredSubarchitectRows(consults),

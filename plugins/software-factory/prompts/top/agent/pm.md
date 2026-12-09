@@ -137,6 +137,7 @@ An owned concern leaves the architect pack while its task is open; cancel the ta
   {% endif %}
 
 {% include 'rules/proportion' %}
+
 ## Rules
 
 {% include 'rules/spike-report-general' %}

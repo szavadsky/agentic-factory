@@ -11,7 +11,9 @@ function fragment(
   const includes = [...text.matchAll(/include\s+'([^']+)'/g)]
     .map((m) => m[1]!)
     .filter((include) => !include.includes("{{"))
-    .map((include) => (names.includes(include) ? include : `include/${include}`));
+    .map((include) =>
+      names.includes(include) ? include : `include/${include}`,
+    );
   return {
     name,
     file: `${name}.md`,
@@ -210,7 +212,8 @@ describe("architect and subarchitect shared body", () => {
         "{% include 'architect/bounds' %}{% include 'author/architect/body' %}",
       "top/agent/subarchitect":
         "{% include 'architect/bounds' %}{% include 'author/architect/body' %}",
-      "include/architect/goal": '{% if depth == "2" %}\n### Architect register\n{% endif %}\n',
+      "include/architect/goal":
+        '{% if depth == "2" %}\n### Architect register\n{% endif %}\n',
     });
     expect(gated).toEqual([]);
     const open = problems({
@@ -219,7 +222,8 @@ describe("architect and subarchitect shared body", () => {
         "{% include 'architect/bounds' %}{% include 'author/architect/body' %}",
       "top/agent/subarchitect":
         "{% include 'architect/bounds' %}{% include 'author/architect/body' %}",
-      "include/architect/goal": '{% if depth == "2" %}x{% endif %}\n### Architect register\n',
+      "include/architect/goal":
+        '{% if depth == "2" %}x{% endif %}\n### Architect register\n',
     });
     expect(open).toEqual([
       "prompt structure: include/architect/goal.md renders the architect register outside a depth branch",
@@ -235,7 +239,8 @@ describe("domain-neutral base prompt", () => {
       "top/agent/subarchitect":
         "{% include 'architect/bounds' %}{% include 'author/architect/body' %}",
       "include/architect/bounds": "## Bounds\n",
-      "include/author/architect/body": "## Turn order\n- Check test runtimes in the pack.\n",
+      "include/author/architect/body":
+        "## Turn order\n- Check test runtimes in the pack.\n",
     });
     expect(found).toContain(
       'prompt structure: top/agent/architect carries software term "test runtime" in include/author/architect/body.md, outside the software fragment',
@@ -266,7 +271,8 @@ describe("domain-neutral base prompt", () => {
       "top/agent/subarchitect":
         "{% include 'architect/bounds' %}{% include 'author/architect/body' %}",
       "include/architect/bounds": "## Bounds\n",
-      "include/author/architect/body": "## Turn order\n{% include 'project-type/software' %}\n",
+      "include/author/architect/body":
+        "## Turn order\n{% include 'project-type/software' %}\n",
       "include/project-type/software": "## Software\n- Clean code and CI/CD.\n",
     });
     expect(found).toContain(
@@ -285,7 +291,8 @@ describe("domain-neutral base prompt", () => {
 
   it("flags a standalone architect-body with an unconditional software include or missing guard", () => {
     const unconditional = problems({
-      "include/author/architect/body": "## Turn order\n{% include 'project-type/software' %}\n",
+      "include/author/architect/body":
+        "## Turn order\n{% include 'project-type/software' %}\n",
       "include/project-type/software": "## Software\n- Clean code and CI/CD.\n",
     });
     expect(unconditional).toContain(

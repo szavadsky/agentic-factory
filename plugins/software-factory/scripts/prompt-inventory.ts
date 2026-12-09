@@ -237,9 +237,7 @@ export function readPromptInventory(promptsDir: string): PromptInventory {
       name: names[index] ?? fragmentName(root, file),
       file: path.relative(root, file).split(path.sep).join("/"),
       text,
-      includes: [
-        ...new Set(raw.filter(isLiteralInclude).map(includeIdentity)),
-      ],
+      includes: [...new Set(raw.filter(isLiteralInclude).map(includeIdentity))],
       variants: promptVariants(text, names, {
         project_type: validProjectTypes(root),
       }),

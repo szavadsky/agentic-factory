@@ -84,8 +84,15 @@ export function pmTurnVars(
     concerns: input.concerns,
     fold_validity_ask: FOLD_VALIDITY_ASK,
   };
-  defineLazyPromptVar(vars, "existing_tasks", () => existingTasks(opts.state, input.tasks));
-  defineLazyPromptVar(vars, "epics_attributable", () => scopeEpic(opts.scope ?? { kind: "goal" }) === undefined && registeredEpicNames(runtime).size > 0 ? "true" : "false");
+  defineLazyPromptVar(vars, "existing_tasks", () =>
+    existingTasks(opts.state, input.tasks),
+  );
+  defineLazyPromptVar(vars, "epics_attributable", () =>
+    scopeEpic(opts.scope ?? { kind: "goal" }) === undefined &&
+    registeredEpicNames(runtime).size > 0
+      ? "true"
+      : "false",
+  );
   return vars;
 }
 

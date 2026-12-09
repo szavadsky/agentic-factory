@@ -205,7 +205,10 @@ describe("factory prompts records paths", () => {
         "",
       ].join("\n"),
     );
-    write(".factory/prompts/top/agent/assess-run.md", "- records: `{{records_dir}}`\n");
+    write(
+      ".factory/prompts/top/agent/assess-run.md",
+      "- records: `{{records_dir}}`\n",
+    );
 
     const result = await runPrompts(["--dry-run", "--repo", root]);
 
@@ -222,7 +225,10 @@ describe("factory prompts records paths", () => {
 
 describe("factory prompts custom templates", () => {
   it("renders a custom template with a custom value", async () => {
-    write(".factory/prompts/top/agent/implementer.md", "custom {{custom_value}}\n");
+    write(
+      ".factory/prompts/top/agent/implementer.md",
+      "custom {{custom_value}}\n",
+    );
 
     const result = await runPrompts(["--dry-run", "--repo", root]);
 
@@ -308,8 +314,14 @@ describe("factory prompts config guide", () => {
     );
     write("rules/custom.md", CODING_RULES);
     write(".factory/process.yaml", "promptsDir: custom-prompts\n");
-    write("custom-prompts/include/rules/clean-code.md", "process dir clean-code\n");
-    write(".factory/prompts/include/rules/clean-code.md", "repo shadow clean-code\n");
+    write(
+      "custom-prompts/include/rules/clean-code.md",
+      "process dir clean-code\n",
+    );
+    write(
+      ".factory/prompts/include/rules/clean-code.md",
+      "repo shadow clean-code\n",
+    );
 
     const [stdoutRenders] = await runConfigGuide(root);
 

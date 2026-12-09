@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import { bootstrapRunProblems } from "./bootstrap-run-lint.js";
 import { ciWorkflowProblems } from "./ci-workflow-lint.js";
@@ -6,7 +7,7 @@ import { checkDocLinks } from "./doc-links.js";
 import { duplicateHelperProblems } from "./duplicate-helpers.js";
 import { interfaceLintProblems } from "./interface-lint.js";
 import { pluginManifestProblems } from "./plugin-manifest.js";
-import { promptProblems } from "./prompt-lint.js";
+import { promptProblems, siblingPromptsDir } from "./prompt-lint.js";
 import { promptProseProblems } from "./prompt-prose-lint.js";
 import { promptVarRegistryProblems } from "./prompt-var-registry-lint.js";
 import { shellLintProblems } from "./shell-lint.js";
@@ -24,11 +25,26 @@ function resolveShellTreeRoot(pkgRoot: string): string {
   return pkgRoot;
 }
 
+/**
+ * The tree-relative prompts dir for a bare gate export: the beside-package
+ * sibling is missing, `root` is a real package (not a test fixture), and the
+ * tree sibling exists.
+ */
+function bareExportSiblingDir(
+  root: string,
+  treeRoot: string,
+): string | undefined {
+  if (fs.existsSync(siblingPromptsDir(root))) return undefined;
+  if (!fs.existsSync(path.join(root, "package.json"))) return undefined;
+  const treeSibling = path.join(treeRoot, "plugins", "self-improve", "prompts");
+  return fs.existsSync(treeSibling) ? treeSibling : undefined;
+}
+
 /** Every problem the gate's own passes name for `root`. */
 export function lintGateProblems(root: string): string[] {
   const treeRoot = resolveShellTreeRoot(root);
   return [
-    ...promptProblems(root),
+    ...promptProblems(root, bareExportSiblingDir(root, treeRoot)),
     ...promptProseProblems(root),
     ...promptVarRegistryProblems(root),
     ...duplicateHelperProblems(root),
