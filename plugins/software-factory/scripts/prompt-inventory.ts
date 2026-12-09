@@ -49,8 +49,32 @@ export interface PromptFragment {
   variants: readonly PromptVariants[];
 }
 
+/** One addendum file and the identity it attaches to. */
+export interface PromptAddendum {
+  /** Identity the addendum attaches to. */
+  base: string;
+  /** Path relative to the prompts root, for diagnostics. */
+  file: string;
+}
+
 export interface PromptInventory {
   fragments: readonly PromptFragment[];
+  addenda?: readonly PromptAddendum[];
+}
+
+/** `name` without its leading `include/`. */
+function includeRelative(name: string): string {
+  return name.startsWith("include/") ? name.slice("include/".length) : name;
+}
+
+/** The identity `name` names, carrying the `include/` prefix. */
+function includeIdentity(name: string): string {
+  return name.startsWith("include/") ? name : `include/${name}`;
+}
+
+/** Whether `name` is an addendum file, which extends another fragment. */
+function isAddendumFile(name: string): boolean {
+  return name.endsWith(".addendum.md");
 }
 
 /** Whether `name` fills the variable span of `include`'s pattern. */
@@ -60,6 +84,18 @@ function matchesPattern(name: string, include: ComputedPromptInclude): boolean {
     name.endsWith(include.suffix) &&
     name.length > include.prefix.length + include.suffix.length
   );
+}
+
+/** The author names `names` can fill, in first-seen order. */
+function authorsFromNames(names: readonly string[]): string[] {
+  const authors = new Set<string>();
+  for (const name of names) {
+    const relative = includeRelative(name);
+    if (!relative.startsWith("author/")) continue;
+    const author = relative.slice("author/".length).split("/")[0];
+    if (author) authors.add(author);
+  }
+  return [...authors];
 }
 
 /** The computed include tags of `text` and their candidates among `names`. */
@@ -74,11 +110,8 @@ export function promptVariants(
     const override = domains?.[variable];
     let domain: readonly string[] | undefined;
     if (override !== undefined) domain = override;
-    else if (variable === "author") {
-      domain = names
-        .filter((name) => name.endsWith("-body"))
-        .map((name) => name.slice(0, -"-body".length));
-    } else if (variable === "signal_key") domain = DECIDER_FRAGMENT_KEYS;
+    else if (variable === "author") domain = authorsFromNames(names);
+    else if (variable === "signal_key") domain = DECIDER_FRAGMENT_KEYS;
     else if (variable === "project_type") {
       domain = projectTypesFromFragmentNames(names);
     }
@@ -93,11 +126,12 @@ export function promptVariants(
     variants.push({
       include,
       candidates: names.filter((name) => {
-        if (!matchesPattern(name, include)) return false;
+        const relative = includeRelative(name);
+        if (!matchesPattern(relative, include)) return false;
         if (domain === undefined) return true;
-        const value = name.slice(
+        const value = relative.slice(
           include.prefix.length,
-          name.length - include.suffix.length,
+          relative.length - include.suffix.length,
         );
         return domain.includes(value);
       }),
@@ -147,11 +181,31 @@ function walkMarkdown(dir: string): string[] {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) found.push(...walkMarkdown(full));
-    else if (entry.name.endsWith(".md") && !DOC_FILES.has(entry.name)) {
+    else if (
+      entry.name.endsWith(".md") &&
+      !DOC_FILES.has(entry.name) &&
+      !isAddendumFile(entry.name)
+    ) {
       found.push(full);
     }
   }
   return found.sort();
+}
+
+function walkAddenda(root: string): PromptAddendum[] {
+  const found: PromptAddendum[] = [];
+  const visit = (dir: string): void => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) visit(full);
+      else if (isAddendumFile(entry.name)) {
+        const file = path.relative(root, full).split(path.sep).join("/");
+        found.push({ base: file.slice(0, -".addendum.md".length), file });
+      }
+    }
+  };
+  visit(root);
+  return found.sort((a, b) => a.file.localeCompare(b.file));
 }
 
 /**
@@ -162,12 +216,18 @@ function walkMarkdown(dir: string): string[] {
  */
 export function readPromptInventory(promptsDir: string): PromptInventory {
   const root = path.resolve(promptsDir);
-  if (!fs.existsSync(root)) return { fragments: [] };
+  if (!fs.existsSync(root)) return { fragments: [], addenda: [] };
   const engine = new Liquid({
     root: [root],
     extname: ".md",
     strictVariables: true,
     strictFilters: true,
+  });
+  engine.registerTag("addendum", {
+    parse() {},
+    render() {
+      return "";
+    },
   });
   const files = walkMarkdown(root);
   const names = files.map((file) => fragmentName(root, file));
@@ -181,11 +241,13 @@ export function readPromptInventory(promptsDir: string): PromptInventory {
       name: names[index] ?? fragmentName(root, file),
       file: path.relative(root, file).split(path.sep).join("/"),
       text,
-      includes: [...new Set(raw.filter(isLiteralInclude))],
+      includes: [
+        ...new Set(raw.filter(isLiteralInclude).map(includeIdentity)),
+      ],
       variants: promptVariants(text, names, {
         project_type: validProjectTypes(root),
       }),
     };
   });
-  return { fragments };
+  return { fragments, addenda: walkAddenda(root) };
 }

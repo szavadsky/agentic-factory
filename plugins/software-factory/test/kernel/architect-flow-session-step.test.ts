@@ -179,9 +179,11 @@ async function runAuditFlow(audit: Outcome) {
       },
     },
   });
-  fs.mkdirSync(path.join(repo.dir, ".factory/prompts"), { recursive: true });
+  fs.mkdirSync(path.join(repo.dir, ".factory/prompts/top/agent"), {
+    recursive: true,
+  });
   fs.writeFileSync(
-    path.join(repo.dir, ".factory/prompts/auditstep.md"),
+    path.join(repo.dir, ".factory/prompts/top/agent/auditstep.md"),
     "Audit.\n",
     "utf8",
   );

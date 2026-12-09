@@ -70,8 +70,9 @@ function expand(
 ): string {
   const path = [...active, fragment.name];
   return fragment.text.replace(INCLUDE, (whole, name: string) => {
-    const child = byName.get(name);
-    if (child === undefined || path.includes(name)) return whole;
+    const resolved = byName.has(`include/${name}`) ? `include/${name}` : name;
+    const child = byName.get(resolved);
+    if (child === undefined || path.includes(resolved)) return whole;
     return expand(child, byName, path);
   });
 }
@@ -147,9 +148,12 @@ function candidateValue(
   include: PromptFragment["variants"][number]["include"],
   candidate: string,
 ): string {
-  return candidate.slice(
+  const relative = candidate.startsWith("include/")
+    ? candidate.slice("include/".length)
+    : candidate;
+  return relative.slice(
     include.prefix.length,
-    candidate.length - include.suffix.length,
+    relative.length - include.suffix.length,
   );
 }
 
@@ -225,7 +229,7 @@ function budgetProblems(
   reach: readonly PromptFragment[],
   budgets: Readonly<Record<string, number>>,
 ): string[] {
-  const budget = budgets[role];
+  const budget = budgets[role.split("/").pop() ?? role];
   if (budget === undefined) {
     return [`${role} carries ${TURN_HEADING} but has no byte budget`];
   }
@@ -312,11 +316,14 @@ function architectProblems(
   byName: Map<string, PromptFragment>,
   inventory: PromptInventory,
 ): string[] {
-  const architect = byName.get("architect");
-  const subarchitect = byName.get("subarchitect");
+  const architect = byName.get("top/agent/architect");
+  const subarchitect = byName.get("top/agent/subarchitect");
   if (architect === undefined || subarchitect === undefined) return [];
   const problems: string[] = [];
-  for (const shared of ["architect-bounds", "architect-body"]) {
+  for (const shared of [
+    "include/architect/bounds",
+    "include/author/architect/body",
+  ]) {
     for (const role of [architect, subarchitect]) {
       const names = reachable(role, byName).map((f) => f.name);
       if (!names.includes(shared)) {
@@ -345,8 +352,15 @@ function rulesSection(text: string): string {
   return rest.slice(0, end < 0 ? undefined : end).join("\n");
 }
 
-const SELF_IMPROVE_ROLES = ["assess-run", "codebase-review", "status-review"];
-const SELF_IMPROVE_REVIEWS = ["codebase-review", "status-review"];
+const SELF_IMPROVE_ROLES = [
+  "top/agent/assess-run",
+  "top/agent/codebase-review",
+  "top/agent/status-review",
+];
+const SELF_IMPROVE_REVIEWS = [
+  "top/agent/codebase-review",
+  "top/agent/status-review",
+];
 const GOAL_DIRECTORY_SENTENCE =
   "The goal directory is the directory holding the intent";
 const REVIEW_OUTPUT_LINES = [
@@ -365,12 +379,14 @@ function goalDirectoryProblems(
   fragment: PromptFragment,
 ): string[] {
   const problems: string[] = [];
-  if (!fragment.includes.includes("goal-directory")) {
-    problems.push(`${role} does not include the shared goal-directory`);
+  if (!fragment.includes.includes("include/rules/goal-directory")) {
+    problems.push(
+      `${role} does not include the shared include/rules/goal-directory`,
+    );
   }
   if (fragment.text.includes(GOAL_DIRECTORY_SENTENCE)) {
     problems.push(
-      `${role} repeats the shared goal-directory sentence instead of including goal-directory`,
+      `${role} repeats the shared goal-directory sentence instead of including include/rules/goal-directory`,
     );
   }
   return problems;
@@ -379,7 +395,7 @@ function goalDirectoryProblems(
 /** The cut Rules restatements of one role: phrases its intro already states. */
 function cutRulesProblems(role: string, rules: string): string[] {
   const phrases =
-    role === "assess-run"
+    role.split("/").pop() === "assess-run"
       ? CUT_RULES_PHRASES
       : [...CUT_RULES_PHRASES, "no verdict on the plan"];
   return phrases
@@ -393,13 +409,13 @@ function reviewOutputProblems(
   fragment: PromptFragment,
 ): string[] {
   const problems: string[] = [];
-  if (!fragment.includes.includes("review-output")) {
-    problems.push(`${role} does not include the shared review-output`);
+  if (!fragment.includes.includes("include/review/output")) {
+    problems.push(`${role} does not include the shared include/review/output`);
   }
   for (const line of REVIEW_OUTPUT_LINES) {
     if (fragment.text.includes(line)) {
       problems.push(
-        `${role} repeats a shared review-output line instead of including review-output: ${line}`,
+        `${role} repeats a shared review-output line instead of including include/review/output: ${line}`,
       );
     }
   }
@@ -408,9 +424,10 @@ function reviewOutputProblems(
 
 /**
  * The self-improve dedup holds through its shared fragments: the three roles
- * include `goal-directory` instead of repeating its sentence, both reviews
- * include `review-output` instead of repeating its four lines, and the cut
- * Rules restatements and pack-render clause stay cut. Direct includes, not
+ * include `include/rules/goal-directory` instead of repeating its sentence,
+ * both reviews include `include/review/output` instead of repeating its four
+ * lines, and the cut Rules restatements and pack-render clause stay cut.
+ * Direct includes, not
  * reachable ones: the shared fragments live in the factory prompts dir, which
  * a sibling-only inventory does not carry.
  */
@@ -430,7 +447,8 @@ function selfImproveProblems(byName: Map<string, PromptFragment>): string[] {
     problems.push(...reviewOutputProblems(role, fragment));
   }
   if (
-    byName.get("assess-run")?.text.includes(CUT_PACK_RENDER_CLAUSE) === true
+    byName.get("top/agent/assess-run")?.text.includes(CUT_PACK_RENDER_CLAUSE) ===
+    true
   ) {
     problems.push("assess-run repeats the cut pack-render clause");
   }

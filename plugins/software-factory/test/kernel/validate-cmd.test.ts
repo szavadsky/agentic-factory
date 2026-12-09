@@ -204,8 +204,9 @@ function validateCmdPart1() {
   it("fills every render as a default; an explicit var wins", () => {
     const dir = makeTmp("validate-cmd-");
     try {
+      fs.mkdirSync(path.join(dir, "top", "agent"), { recursive: true });
       fs.writeFileSync(
-        path.join(dir, "ask.md"),
+        path.join(dir, "top", "agent", "ask.md"),
         "run `{{validate_cmd}} <file>`\n",
       );
       const lib = loadPromptLibrary({

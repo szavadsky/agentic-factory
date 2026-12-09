@@ -59,8 +59,14 @@ function registerAgentFinalizeTest(): void {
     });
     await runtime.store.ensureLayout();
     const promptDir = path.join(repo.dir, "prompts");
-    fs.mkdirSync(promptDir, { recursive: true });
-    fs.writeFileSync(path.join(promptDir, "implementer.md"), "Do work", "utf8");
+    const implementerPrompt = path.join(
+      promptDir,
+      "top",
+      "agent",
+      "implementer.md",
+    );
+    fs.mkdirSync(path.dirname(implementerPrompt), { recursive: true });
+    fs.writeFileSync(implementerPrompt, "Do work", "utf8");
     runtime.configs.process.promptsDir = promptDir;
     const { loadPrompts } = await import("../../src/kernel/prompts.js");
     runtime.prompts = loadPrompts(runtime.configs.process, repo.dir, {});

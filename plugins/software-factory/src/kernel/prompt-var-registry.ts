@@ -809,7 +809,7 @@ export const PROMPT_VARS: readonly PromptVarDef[] = [
     name: "signal_key",
     level: "turn",
     meaning:
-      "Pending signal's key suffixing its `decider-signal-<key>` and `decider-verdict-<key>` fragments, empty when the turn has no signal.",
+      "Pending signal's key suffixing its `decider/signal/<key>` and `decider/verdict/<key>` fragments, empty when the turn has no signal.",
     sample: "gates-task",
   },
   {

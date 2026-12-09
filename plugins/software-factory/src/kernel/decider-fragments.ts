@@ -5,9 +5,9 @@
 import type { CauseKind } from "./types.js";
 
 /**
- * Every signal key with `decider-signal-<key>` and `decider-verdict-<key>`
- * fragments: the nine raised signals, with the two `gates` evidence shapes
- * split.
+ * Every signal key with `include/decider/signal/<key>` and
+ * `include/decider/verdict/<key>` fragments: the nine raised signals, with the
+ * two `gates` evidence shapes split.
  */
 export const DECIDER_FRAGMENT_KEYS: readonly string[] = [
   "empty-diff",

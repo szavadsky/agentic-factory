@@ -308,7 +308,7 @@ function promptsSchemaDefaultsPart1() {
   }
 
   it("fills the outcome partial from the schema without turn vars", () => {
-    const rendered = libraryWithConfig({}).render("outcome", {});
+    const rendered = libraryWithConfig({}).render("include/outcome/outcome", {});
     expect(rendered).toContain("status: done");
     expect(rendered).toContain("replies:");
     expect(rendered).not.toContain("status: done |");
@@ -325,7 +325,7 @@ function promptsSchemaDefaultsPart2(
   it("fills the task-frontmatter partial from schema and config", () => {
     const rendered = libraryWithConfig(TASK_TYPES, {
       escalation: {},
-    }).render("task-frontmatter", {});
+    }).render("include/rules/task-frontmatter", {});
     for (const value of [
       "work that lands after review",
       "a question only evidence answers",

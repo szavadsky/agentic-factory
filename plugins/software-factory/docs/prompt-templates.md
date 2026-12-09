@@ -1,20 +1,43 @@
 # Prompt templates
 
-Every role is one LiquidJS template under [`prompts/`](../prompts/). The shared
-assignments (the scope rule, calibration, the outcome contract, the code
-standard) are partials, so a role renders them instead of restating them.
+Every role is one LiquidJS template under [`prompts/`](../prompts/). The tree
+mirrors in every overlay layer:
+
+- `top/agent/<name>.md` — turn-opening role prompts (implementer, reviewer,
+  architect, …)
+- `top/messages/<name>.md` — standalone kernel messages (resume, repair and
+  ladder asks, pack sections, …)
+- `include/<path>.md` — partials included by those templates (rules, outcome
+  and review fragments, decider signal/verdict fragments, author bodies,
+  project-type fragments, …)
+
+Shared assignments (the scope rule, calibration, the outcome contract, the
+code standard) are partials under `include/`, so a role renders them instead
+of restating them.
+
+Code and config name top prompts by their bare name (`render("resume")`,
+`prompt: implementer`); the loader resolves a bare name per layer at
+`top/agent/<name>.md`, then `top/messages/<name>.md`. Defining the same bare
+name under both folders in one layer is an error. A fragment's full identity
+is its path relative to the prompts root without `.md` (for example
+`include/rules/clean-code`, `top/agent/implementer`).
 
 Templates run in strict mode: an unknown variable or filter is a render error.
-`{% include 'partial-name' %}` inlines `prompts/partial-name.md`; a quoted name
-with one `{{ name }}` in it resolves from the turn's variable, so the role
-text can pick `<author>-body`, `review-<author>` and `review-<author>-turn`
-from `author`. The analyzer requires that variable and, when the turn knows
-its value, follows the partial it names.
+`{% include 'rules/clean-code' %}` inlines `prompts/include/rules/clean-code.md`;
+a quoted name with one `{{ name }}` in it resolves from the turn's variable,
+so the text can pick `author/{{ author }}/body`, `author/{{ author }}/review`
+and `author/{{ author }}/review-turn` from `author`,
+`project-type/{{ project_type }}` from `project_type`, and the decider's
+`decider/signal/{{ signal_key }}` / `decider/verdict/{{ signal_key }}` from
+`signal_key`. The domains come from the tree: authors are the subfolders of
+`include/author/`, project types are the files of `include/project-type/`,
+and signal keys are the decider's fragment keys. The analyzer requires the
+variable and, when the turn knows its value, follows the partial it names.
 
 ## Layer precedence
 
 Every template, partials included, is overlaid per file. Lookup stops at the
-first layer with `<name>.md`; the most specific layer wins:
+first layer with the mirrored file; the most specific layer wins:
 
 1. the run config's `promptsDir`
 2. the repo's `.factory/prompts/`
@@ -24,19 +47,43 @@ first layer with `<name>.md`; the most specific layer wins:
 `promptsDir` is a field of the layer that owns it: the process config names the
 process layer's directory and the run config names the run layer's. Relative
 paths resolve from the repo root. Within one layer, configuration text wins
-over a same-named file in that layer's directory: process `calibration` replaces
-`calibration.md` and repo `codingRules` replaces `clean-code.md`; a higher
-layer's file still beats them. The run's selected `preset` appends its criteria
-to the resolved calibration rather than replacing it.
+over a same-named file in that layer's directory: process `calibration`
+replaces `include/rules/calibration.md` and repo `codingRules` replaces
+`include/rules/clean-code.md`; a higher layer's file still beats them. The
+run's selected `preset` is an in-memory addendum of the calibration partial
+at the run layer, so its criteria append to the resolved calibration rather
+than replacing it. A repo shadows a role at
+`.factory/prompts/top/agent/<name>.md` (or `top/messages/<name>.md` for a
+message prompt) and a partial at `.factory/prompts/include/<path>.md`.
+
+## Addenda
+
+Any template may carry addenda: `<template>.addendum.md` files beside it in
+any layer — for example `.factory/prompts/include/rules/clean-code.addendum.md`
+adds repo rules on top of the shipped clean-code text without replacing it.
+The base text is the most specific layer's template (config text counting as
+its layer's template, as above). Addenda from layers at or more specific
+than the base's layer stack, least specific first; a full replacement in a
+more specific layer drops every lower layer's addenda with its base. To
+replace a template outright, put the whole mirrored file in your layer
+instead of an addendum.
+
+Placement: when the base contains the marker `{% addendum %}` (whitespace
+control variants such as `{%- addendum -%}` count), the joined addenda
+replace the marker; otherwise they are appended after the base text. A
+template with no addenda renders unchanged, marker or not. The lint gate
+fails an addendum whose base exists in no layer and a base carrying more
+than one marker. Addendum files are not templates themselves: the inventory,
+budgets and orphan checks ignore them.
 
 ## Example
 
-`prompts/front.md` includes the shared task-size rule and then renders the
-turn's values:
+`prompts/top/agent/front.md` includes the shared task-size rule and then
+renders the turn's values:
 
 ```liquid
-{% include 'task-size' %}
-{% include 'plan-read-only' %}
+{% include 'rules/task-size' %}
+{% include 'rules/plan-read-only' %}
 
 ## This turn
 
@@ -64,8 +111,8 @@ config names (flows, boundary turns, the architecture flow, the hierarchy
 consult, the follow-up asks (resume, reminder, repair, last-call and rescue)
 and the steered-hierarchy blocks), and writes one
 `<name>.md` per render. Without `--out` the same renders go to stdout.
-A shadow in any layer or a calibration/`codingRules` change is visible here
-without launching a turn.
+A shadow in any layer, an addendum, or a calibration/`codingRules` change is
+visible here without launching a turn.
 
 The lint gate parses the same fragment inventory. It fails a fragment
 unreachable from any template a config, source or test names, and a paragraph

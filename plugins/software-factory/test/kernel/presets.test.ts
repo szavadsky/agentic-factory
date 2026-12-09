@@ -37,7 +37,7 @@ function presetsPart1() {
     } as RunConfig;
 
     const lib = loadPrompts(process, os.tmpdir(), { run });
-    expect(lib.render("calibration", {})).toBe("DEFAULT\n\nCUSTOM");
+    expect(lib.render("include/rules/calibration", {})).toBe("DEFAULT\n\nCUSTOM");
 
     const withBuiltinBase = loadPrompts(
       {
@@ -47,7 +47,7 @@ function presetsPart1() {
       os.tmpdir(),
       { run },
     );
-    const rendered = withBuiltinBase.render("calibration", {});
+    const rendered = withBuiltinBase.render("include/rules/calibration", {});
     expect(rendered.endsWith("\n\nCUSTOM")).toBe(true);
   });
 }
@@ -73,7 +73,7 @@ function presetsPart2() {
     } as RunConfig;
 
     const lib = loadPrompts(process, os.tmpdir(), { run });
-    expect(lib.render("calibration", {})).toBe("DEFAULT");
+    expect(lib.render("include/rules/calibration", {})).toBe("DEFAULT");
   });
 }
 
@@ -105,7 +105,7 @@ function presetsPart3() {
         preset,
       } as RunConfig;
       const lib = loadPrompts(process, os.tmpdir(), { run });
-      expect(lib.render("calibration", {})).toBe(expected);
+      expect(lib.render("include/rules/calibration", {})).toBe(expected);
     }
   });
 }
@@ -133,7 +133,7 @@ function presetsPart4() {
         preset: "any",
       } as RunConfig;
       const lib = loadPrompts(process, os.tmpdir(), { run });
-      expect(lib.render("calibration", {})).toBe("DEFAULT");
+      expect(lib.render("include/rules/calibration", {})).toBe("DEFAULT");
     }
 
     const builtinAlone = loadPrompts(
@@ -145,7 +145,7 @@ function presetsPart4() {
         reminders: 1,
       },
       os.tmpdir(),
-    ).render("calibration", {});
+    ).render("include/rules/calibration", {});
 
     for (const emptyEntry of [
       {},
@@ -174,7 +174,7 @@ function presetsPart4() {
         preset: "bare",
       } as RunConfig;
       const lib = loadPrompts(process, os.tmpdir(), { run });
-      expect(lib.render("calibration", {})).toBe(builtinAlone);
+      expect(lib.render("include/rules/calibration", {})).toBe(builtinAlone);
     }
   });
 }
@@ -182,7 +182,7 @@ function presetsPart4() {
 function presetsPart6() {
   it("preserves a repo calibration shadow under a preset's criteria", () => {
     const repoDir = makeTmp("factory-preset-shadow-");
-    const promptDir = path.join(repoDir, ".factory", "prompts");
+    const promptDir = path.join(repoDir, ".factory", "prompts", "include", "rules");
     fs.mkdirSync(promptDir, { recursive: true });
     fs.writeFileSync(
       path.join(promptDir, "calibration.md"),
@@ -200,7 +200,7 @@ function presetsPart6() {
       repoDir,
       { run: { preset: "custom" } as RunConfig },
     );
-    expect(lib.render("calibration", {})).toBe(
+    expect(lib.render("include/rules/calibration", {})).toBe(
       "SHADOW CALIBRATION\n\nCUSTOM CRITERIA",
     );
   });

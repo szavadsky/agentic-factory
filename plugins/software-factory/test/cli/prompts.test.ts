@@ -53,7 +53,7 @@ function write(relative: string, text: string): void {
 
 function shadowImplementer(): void {
   write(
-    ".factory/prompts/implementer.md",
+    ".factory/prompts/top/agent/implementer.md",
     "shadowed implementer for {{task_path}}\n",
   );
 }
@@ -205,7 +205,7 @@ describe("factory prompts records paths", () => {
         "",
       ].join("\n"),
     );
-    write(".factory/prompts/assess-run.md", "- records: `{{records_dir}}`\n");
+    write(".factory/prompts/top/agent/assess-run.md", "- records: `{{records_dir}}`\n");
 
     const result = await runPrompts(["--dry-run", "--repo", root]);
 
@@ -222,7 +222,7 @@ describe("factory prompts records paths", () => {
 
 describe("factory prompts custom templates", () => {
   it("renders a custom template with a custom value", async () => {
-    write(".factory/prompts/implementer.md", "custom {{custom_value}}\n");
+    write(".factory/prompts/top/agent/implementer.md", "custom {{custom_value}}\n");
 
     const result = await runPrompts(["--dry-run", "--repo", root]);
 
@@ -268,8 +268,8 @@ describe("factory prompts config guide", () => {
 
   it("runs each documented command and prefers the repo shadow over the process promptsDir", async () => {
     write(".factory/process.yaml", "promptsDir: custom-prompts\n");
-    write("custom-prompts/implementer.md", PROCESS_SHADOW);
-    write(".factory/prompts/implementer.md", REPO_SHADOW);
+    write("custom-prompts/top/agent/implementer.md", PROCESS_SHADOW);
+    write(".factory/prompts/top/agent/implementer.md", REPO_SHADOW);
 
     const [stdoutRenders, writtenRenders] = await runConfigGuide(root);
 
@@ -289,7 +289,7 @@ describe("factory prompts config guide", () => {
   });
 
   it("uses the automatic .factory/prompts shadow when no promptsDir is configured", async () => {
-    write(".factory/prompts/implementer.md", REPO_SHADOW);
+    write(".factory/prompts/top/agent/implementer.md", REPO_SHADOW);
 
     const [stdoutRenders] = await runConfigGuide(root);
 
@@ -308,8 +308,8 @@ describe("factory prompts config guide", () => {
     );
     write("rules/custom.md", CODING_RULES);
     write(".factory/process.yaml", "promptsDir: custom-prompts\n");
-    write("custom-prompts/clean-code.md", "process dir clean-code\n");
-    write(".factory/prompts/clean-code.md", "repo shadow clean-code\n");
+    write("custom-prompts/include/rules/clean-code.md", "process dir clean-code\n");
+    write(".factory/prompts/include/rules/clean-code.md", "repo shadow clean-code\n");
 
     const [stdoutRenders] = await runConfigGuide(root);
 

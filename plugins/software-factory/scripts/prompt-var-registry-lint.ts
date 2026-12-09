@@ -4,7 +4,8 @@
  * with a meaning, every entry is referenced by some template fragment, and
  * every placeholder a fragment references is registered. A pattern
  * variable's non-empty sample must resolve to an existing fragment. Entry
- * templates declare a first-line scope and use no variable deeper than it.
+ * templates (the `top/` templates) declare a first-line scope and use no
+ * variable deeper than it.
  */
 
 import fs from "node:fs";
@@ -14,8 +15,9 @@ import {
   PROMPT_VARS,
   type PromptVarDef,
 } from "../src/kernel/prompt-var-registry.js";
+import { projectTypesFromFragmentNames } from "../src/kernel/project-types.js";
 import { loadPromptLibrary } from "../src/kernel/prompts.js";
-import { includedNames, readPromptInventory } from "./prompt-inventory.js";
+import { readPromptInventory } from "./prompt-inventory.js";
 
 /** Registry-internal problems: a name registered twice, or an empty meaning. */
 export function registryProblems(
@@ -41,11 +43,16 @@ export function registryProblems(
   return problems;
 }
 
+/** `name` without its leading `include/`. */
+function stripIncludePrefix(name: string): string {
+  return name.startsWith("include/") ? name.slice("include/".length) : name;
+}
+
 /**
  * Values a computed include variable can take, enumerated from the template
- * inventory: every candidate its pattern names, every author with a
- * `<author>-body` fragment, every `architect-<suffix>` fragment's suffix,
- * every decider fragment key, and the empty value.
+ * inventory: every candidate its pattern names, every author with a partial
+ * under `include/author/<author>/`, every `include/project-type/<type>/`
+ * fragment's type, every decider fragment key, and the empty value.
  */
 function variantValues(
   fragmentNames: readonly string[],
@@ -62,12 +69,14 @@ function variantValues(
     for (const name of names) add(variable, name);
   }
   for (const name of fragmentNames) {
-    if (name.endsWith("-body")) {
-      add("author", name.slice(0, -"-body".length));
+    const relative = stripIncludePrefix(name);
+    if (relative.startsWith("author/")) {
+      const author = relative.slice("author/".length).split("/")[0];
+      if (author) add("author", author);
     }
-    if (name.startsWith("architect-")) {
-      add("project_type", name.slice("architect-".length));
-    }
+  }
+  for (const type of projectTypesFromFragmentNames(fragmentNames)) {
+    add("project_type", type);
   }
   for (const key of DECIDER_FRAGMENT_KEYS) add("signal_key", key);
   add("signal_key", "");
@@ -90,10 +99,11 @@ function candidateValues(
     for (const variant of fragment.variants) {
       const set = candidates.get(variant.include.variable) ?? new Set<string>();
       for (const candidate of variant.candidates) {
+        const relative = stripIncludePrefix(candidate);
         set.add(
-          candidate.slice(
+          relative.slice(
             variant.include.prefix.length,
-            candidate.length - variant.include.suffix.length,
+            relative.length - variant.include.suffix.length,
           ),
         );
       }
@@ -118,7 +128,9 @@ function variantAssignments(
     for (const value of values.get(variant.include.variable) ?? []) {
       if (value === "") continue;
       const resolves = fragment.variants.every((other) =>
-        byName.has(`${other.include.prefix}${value}${other.include.suffix}`),
+        byName.has(
+          `include/${other.include.prefix}${value}${other.include.suffix}`,
+        ),
       );
       if (!resolves) continue;
       assignments.push({ [variant.include.variable]: value });
@@ -195,7 +207,7 @@ export function sampleProblems(
       const byPattern =
         patterns.get(variable) ??
         new Map<string, { prefix: string; suffix: string }>();
-      byPattern.set(`${prefix}\u0000${suffix}`, { prefix, suffix });
+      byPattern.set(`${prefix}|${suffix}`, { prefix, suffix });
       patterns.set(variable, byPattern);
     }
   }
@@ -205,9 +217,9 @@ export function sampleProblems(
     if (!entry.sample) continue;
     for (const { prefix, suffix } of patterns.get(entry.name)?.values() ?? []) {
       const concrete = `${prefix}${entry.sample}${suffix}`.replace(/\.md$/, "");
-      if (byName.has(concrete)) continue;
+      if (byName.has(`include/${concrete}`)) continue;
       problems.push(
-        `prompt var registry lint: variable "${entry.name}" sample "${entry.sample}" does not resolve to a fragment for include pattern "${prefix}*${suffix}" (missing "${concrete}")`,
+        `prompt var registry lint: variable "${entry.name}" sample "${entry.sample}" does not resolve to a fragment for include pattern "${prefix}*${suffix}" (missing "include/${concrete}")`,
       );
     }
   }
@@ -227,77 +239,21 @@ const SCOPE_ORDER: Record<string, number> = {
 const SCOPE_DECLARATION =
   /\{%-?\s*comment\s*-%}\s*scope:\s*(\w+)\s*\{%-?\s*endcomment\s*-%}/;
 
-/** A prompt fragment named by a `.render(...)` call. */
-const RENDER_TARGET = /\.render\(\s*["']([^"']+)["']/g;
-
-/** A prompt fragment named by a `prompt:` setting. */
-const CONFIG_PROMPT = /prompt:\s*"?([A-Za-z0-9_.-]+)"?/g;
-
 /** The scope word an entry template declares on its first line, if any. */
 function declaredScope(text: string): string | undefined {
   const firstLine = text.split("\n", 1)[0] ?? "";
   return SCOPE_DECLARATION.exec(firstLine)?.[1];
 }
 
-/**
- * Every TypeScript file under `dir`, recursively. A missing directory has
- * none.
- */
-function walkTsFiles(dir: string): string[] {
-  if (!fs.existsSync(dir)) return [];
-  const files: string[] = [];
-  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-    const entryPath = path.join(dir, entry.name);
-    if (entry.isDirectory()) {
-      files.push(...walkTsFiles(entryPath));
-    } else if (entry.isFile() && entry.name.endsWith(".ts")) {
-      files.push(entryPath);
-    }
-  }
-  return files;
-}
-
-/**
- * Names of entry templates for `root`: fragments no fragment includes, every
- * fragment named by a `.render(...)` call in `src/kernel`, and every prompt
- * named by `config/process.yaml`, restricted to fragments that exist.
- */
+/** Entry templates: the `top/` fragments, and nothing else. */
 function entryTemplateNames(
-  root: string,
   fragments: readonly PromptFragment[],
 ): Set<string> {
-  const existing = new Set(fragments.map((fragment) => fragment.name));
-  const included = new Set(
-    fragments.flatMap((fragment) => includedNames(fragment)),
+  return new Set(
+    fragments
+      .filter((fragment) => fragment.name.startsWith("top/"))
+      .map((fragment) => fragment.name),
   );
-  const siblingPromptsDir = path.join(root, "..", "self-improve", "prompts");
-  if (fs.existsSync(siblingPromptsDir)) {
-    for (const name of readPromptInventory(siblingPromptsDir).fragments.flatMap(
-      (fragment) => includedNames(fragment),
-    )) {
-      included.add(name);
-    }
-  }
-  const entries = new Set<string>();
-  for (const fragment of fragments) {
-    if (!included.has(fragment.name)) entries.add(fragment.name);
-  }
-  for (const file of walkTsFiles(path.join(root, "src", "kernel"))) {
-    const text = fs.readFileSync(file, "utf8");
-    for (const match of text.matchAll(RENDER_TARGET)) {
-      const name = match[1];
-      if (name !== undefined && existing.has(name)) entries.add(name);
-    }
-  }
-  const processConfig = path.join(root, "config", "process.yaml");
-  if (fs.existsSync(processConfig)) {
-    const text = fs.readFileSync(processConfig, "utf8");
-    for (const match of text.matchAll(CONFIG_PROMPT)) {
-      const name = match[1];
-      if (name !== undefined && existing.has(name)) entries.add(name);
-    }
-  }
-  return entries;
 }
 
 /**
@@ -334,7 +290,7 @@ function entryScopeProblems(
     PROMPT_VARS.map((entry) => [entry.name, entry.level]),
   );
   const problems: string[] = [];
-  for (const name of [...entryTemplateNames(root, fragments)].sort()) {
+  for (const name of [...entryTemplateNames(fragments)].sort()) {
     const file = path.join(root, "prompts", `${name}.md`);
     if (!fs.existsSync(file)) continue;
     const scope = declaredScope(fs.readFileSync(file, "utf8"));
@@ -362,7 +318,7 @@ function entryScopeProblems(
     }
   }
   problems.push(
-    ...misplacedScopeProblems(entryTemplateNames(root, fragments), fragments),
+    ...misplacedScopeProblems(entryTemplateNames(fragments), fragments),
   );
   return problems;
 }

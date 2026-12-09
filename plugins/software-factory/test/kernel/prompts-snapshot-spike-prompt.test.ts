@@ -8,7 +8,7 @@ import { rec, task } from "./helpers.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 
-const AUTHOR_REVIEWER = `{% include "{{ author }}-body" %}\n{% include "review-{{ author }}" %}`;
+const AUTHOR_REVIEWER = `{% include "author/{{ author }}/body" %}\n{% include "author/{{ author }}/review" %}`;
 
 /** A fixture library: the reviewer includes whatever fragments its author names. */
 function fixtureLibrary(fragments: Record<string, string>) {
@@ -21,8 +21,8 @@ function fixtureLibrary(fragments: Record<string, string>) {
 function reviewerIncludesAuthorSBody() {
   it("renders the author's body, then its duties", () => {
     const lib = fixtureLibrary({
-      "alpha-body": "Alpha body.",
-      "review-alpha": "Alpha duties.",
+      "include/author/alpha/body": "Alpha body.",
+      "include/author/alpha/review": "Alpha duties.",
     });
     expect(lib.render("reviewer", { author: "alpha" })).toBe(
       "Alpha body.\nAlpha duties.",
@@ -30,16 +30,16 @@ function reviewerIncludesAuthorSBody() {
   });
 
   it("fails loudly when the author has no body", () => {
-    const lib = fixtureLibrary({ "review-nobody": "Duties." });
+    const lib = fixtureLibrary({ "include/author/nobody/review": "Duties." });
     expect(() => lib.render("reviewer", { author: "nobody" })).toThrow(
-      'Prompt fragment "nobody-body" not found',
+      'Prompt fragment "include/author/nobody/body" not found',
     );
   });
 
   it("fails loudly, by name, when the author has no duties", () => {
-    const lib = fixtureLibrary({ "nobody-body": "Body." });
+    const lib = fixtureLibrary({ "include/author/nobody/body": "Body." });
     expect(() => lib.render("reviewer", { author: "nobody" })).toThrow(
-      'Prompt fragment "review-nobody" not found',
+      'Prompt fragment "include/author/nobody/review" not found',
     );
   });
 }
