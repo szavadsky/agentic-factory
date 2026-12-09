@@ -1,63 +1,154 @@
 import { describe, expect, it } from "bun:test";
-import { windowsOs } from "../../src/core/os/windows.js";
+import { spawnSync } from "node:child_process";
+import { hostOs } from "../../src/core/os/index.js";
+import type { WindowsProcessRow } from "../../src/core/os/types.js";
+import {
+  cimStartToken,
+  readProcessTable,
+  windowsOs,
+} from "../../src/core/os/windows.js";
 import { errno, primitives } from "./os-test-helpers.js";
 
-const TABLE =
-  '"ProcessId","ParentProcessId","CreationDate"\n' +
-  '"0","0","2026-12-07T19:16:40.0083900-05:00"\n' +
-  '"4","0","2026-12-07T19:16:40.0083900-05:00"\n' +
-  '"1332","1852","2026-12-07T19:16:53.1234567-05:00"\n' +
-  '"2076","1852",""\n' +
-  "not a row\n" +
-  '"xx","1","2026-12-07T19:16:53.1234567-05:00"\n';
+/** 2026-12-07T19:16:53.8984440-05:00 (2026-12-08T00:16:53.898444Z). */
+const TICKS_1332 = 134_411_626_138_984_440n;
+/** The raw tick CIM floors to the same microsecond. */
+const TICKS_1332_RAW = TICKS_1332 + 9n;
+const TICKS_BOOT = 134_411_626_000_083_904n;
 
-describe("Windows OS driver", () => {
-  it("parses the CIM table with each process as its own group", () => {
-    const calls: Array<{ executable: string; args: readonly string[] }> = [];
-    const os = windowsOs(
-      primitives({
-        exec: (executable, args) => {
-          calls.push({ executable, args });
-          return TABLE;
-        },
-      }),
-    );
-    expect(os.processes()).toEqual([
-      { pid: 0, ppid: 0, pgid: 0 },
-      { pid: 4, ppid: 0, pgid: 4 },
-      { pid: 1332, ppid: 1852, pgid: 1332 },
-      { pid: 2076, ppid: 1852, pgid: 2076 },
-    ]);
-    expect(calls[0]?.executable).toBe("powershell.exe");
-    expect(calls[0]?.args.slice(0, 3)).toEqual([
+const ROWS: WindowsProcessRow[] = [
+  { pid: 0, ppid: 0, createTicks: TICKS_BOOT },
+  { pid: 4, ppid: 0, createTicks: TICKS_BOOT },
+  { pid: 1332, ppid: 1852, createTicks: TICKS_1332_RAW },
+  { pid: 1333, ppid: 1852, createTicks: TICKS_1332 },
+  { pid: 2076, ppid: 1852, createTicks: 0n },
+];
+
+/** CIM's own `CreationDate.ToString('o')` token for every live pid. */
+function cimTokens(): Map<number, string> {
+  const result = spawnSync(
+    "powershell.exe",
+    [
       "-NoProfile",
       "-NonInteractive",
       "-Command",
-    ]);
-    expect(calls[0]?.args[3]).toContain("Win32_Process");
-  });
-
-  it("reads an empty table when the query cannot run", () => {
-    const os = windowsOs(primitives());
-    expect(os.processes()).toEqual([]);
-  });
-
-  it("serves start times from one table and misses unknown pids", () => {
-    let queries = 0;
-    const os = windowsOs(
-      primitives({
-        exec: () => {
-          queries += 1;
-          return TABLE;
-        },
-      }),
+      "Get-CimInstance Win32_Process | Select-Object ProcessId," +
+        "@{n='CreationDate';e={if ($_.CreationDate) { $_.CreationDate.ToString('o') } else { '' }}} | " +
+        "ConvertTo-Csv -NoTypeInformation",
+    ],
+    { encoding: "utf8", timeout: 120_000, maxBuffer: 16 * 1024 * 1024 },
+  );
+  if (result.status !== 0) {
+    throw new Error(
+      `CIM process query failed: ${result.error?.message ?? result.stderr}`,
     );
-    expect(os.processStartTime(1332)).toBe("2026-12-07T19:16:53.1234567-05:00");
+  }
+  const tokens = new Map<number, string>();
+  for (const line of result.stdout.split("\n").slice(1)) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith('"') || !trimmed.endsWith('"')) continue;
+    const fields = trimmed.slice(1, -1).split('","');
+    const pid = Number(fields[0]);
+    const token = fields[1];
+    if (token === undefined || token === "") continue;
+    if (!Number.isSafeInteger(pid) || pid <= 0) continue;
+    tokens.set(pid, token);
+  }
+  return tokens;
+}
+
+describe("Windows OS driver", () => {
+  it("maps the native table to pid, ppid, own group and epoch-ms start", () => {
+    const os = windowsOs(primitives(), () => ROWS);
+    expect(os.processes()).toEqual([
+      { pid: 0, ppid: 0, pgid: 0, startedAt: 1_796_689_000_008 },
+      { pid: 4, ppid: 0, pgid: 4, startedAt: 1_796_689_000_008 },
+      { pid: 1332, ppid: 1852, pgid: 1332, startedAt: 1_796_689_013_898 },
+      { pid: 1333, ppid: 1852, pgid: 1333, startedAt: 1_796_689_013_898 },
+      { pid: 2076, ppid: 1852, pgid: 2076 },
+    ]);
+  });
+
+  it("keeps the CIM token: microseconds floored, seven digits, offset at the instant", () => {
+    expect(cimStartToken(TICKS_1332_RAW, -300)).toBe(
+      "2026-12-07T19:16:53.8984440-05:00",
+    );
+    expect(cimStartToken(TICKS_1332 + 10n, -300)).toBe(
+      "2026-12-07T19:16:53.8984450-05:00",
+    );
+    expect(cimStartToken(TICKS_1332, 330)).toBe(
+      "2026-12-08T05:46:53.8984440+05:30",
+    );
+  });
+
+  it("serves start times from the native source and misses unknown pids", () => {
+    let reads = 0;
+    const os = windowsOs(
+      primitives(),
+      () => {
+        reads += 1;
+        return ROWS;
+      },
+      () => -300,
+    );
+    const token = os.processStartTime(1332);
+    expect(token).toBe("2026-12-07T19:16:53.8984440-05:00");
+    // CIM floors the raw 100 ns tick to the microsecond.
+    expect(os.processStartTime(1333)).toBe(token);
     expect(os.processStartTime(2076)).toBeUndefined();
     expect(os.processStartTime(9999)).toBeUndefined();
     expect(os.processStartTime(0)).toBeUndefined();
-    expect(queries).toBe(1);
+    expect(reads).toBe(4);
   });
+
+  it("contains a failed table read and logs it once", () => {
+    const warnings: unknown[][] = [];
+    const original = console.warn;
+    console.warn = (...args: unknown[]) => void warnings.push(args);
+    try {
+      // 0xC0000001 as the signed i32 ntdll returns it; the driver formats it unsigned.
+      const os = windowsOs(primitives(), () =>
+        readProcessTable(() => -1073741823),
+      );
+      expect(os.processes()).toEqual([]);
+      expect(os.processStartTime(4321)).toBeUndefined();
+    } finally {
+      console.warn = original;
+    }
+    expect(warnings).toHaveLength(1);
+    expect(String(warnings[0]?.[0])).toContain("NTSTATUS 0xC0000001");
+  });
+
+  it("throws the production NTSTATUS the native read reports", () => {
+    expect(() => readProcessTable(() => -1073741823)).toThrow(
+      "NtQuerySystemInformation(SystemProcessInformation) failed with NTSTATUS 0xC0000001",
+    );
+  });
+
+  it.skipIf(process.platform !== "win32")(
+    "matches the CIM start-time token for live pids on this host",
+    () => {
+      const cim = cimTokens();
+      const native = hostOs().processes();
+      expect(native.length).toBeGreaterThan(0);
+      let compared = 0;
+      for (const process of native) {
+        if (compared >= 100) break;
+        const expected = cim.get(process.pid);
+        if (process.pid <= 0 || expected === undefined) continue;
+        const token = hostOs().processStartTime(process.pid);
+        // A pid that exited since the table snapshot has no token to compare.
+        if (token === undefined) continue;
+        if (token !== expected) {
+          throw new Error(
+            `pid ${process.pid}: native token ${token} != CIM token ${expected}`,
+          );
+        }
+        compared += 1;
+      }
+      expect(compared).toBeGreaterThan(50);
+    },
+    120_000,
+  );
 
   it("reads the boot id once and keeps failures absent", () => {
     let queries = 0;
