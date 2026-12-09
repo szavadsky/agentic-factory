@@ -49,6 +49,7 @@
         "test/core/os-darwin-sandbox.test.ts",
         "test/core/os-windows.test.ts",
         "test/core/os.test.ts",
+        "test/core/seam-end.test.ts",
         "test/env-allowlist.test.ts",
         "test/fake-harness.test.ts",
         "test/git-exec.test.ts",

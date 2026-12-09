@@ -53,3 +53,17 @@ export interface RunProcessOptions {
   /** Per-spawn sandbox wrapper; absent means unwrapped. */
   sandbox?: SandboxCommand;
 }
+
+/** The ended seam whose tree and strays `endSeam` reaps. */
+export interface EndedSeam {
+  /** Seam id carried in `FACTORY_SEAM` by this seam's processes. */
+  seamId: string;
+  /** Leader pid/pgid of the ended seam, when a child process was spawned. */
+  pid: number | undefined;
+  /** Process groups snapshotted before the leader was signalled. */
+  captured?: readonly number[];
+  /** Whether the seam ended abnormally (timeout, abort, signal, or spawn error). */
+  abnormal: boolean;
+  /** Idempotent release callback from `trackSeamGroup`. */
+  release?: () => void;
+}

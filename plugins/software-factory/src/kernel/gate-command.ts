@@ -8,9 +8,7 @@ import { type ProcessResult, runProcess } from "../core/proc.js";
 import { newSeamId } from "../core/seam-marker.js";
 import {
   captureSeamTree,
-  reapSeam,
-  reapSeamStrays,
-  reapSeamTree,
+  endSeam,
   trackSeamGroup,
 } from "../core/seam-processes.js";
 import { errorMessage } from "../core/text.js";
@@ -130,17 +128,17 @@ export function runGateCommand(
       });
       return run;
     } finally {
-      const abnormal =
-        run === undefined ||
-        run.timedOut ||
-        run.aborted ||
-        run.signal !== undefined;
-      if (abnormal && pgid !== undefined) {
-        await reapSeamTree(pgid, capturedTree);
-        await reapSeam(seamId);
-      }
-      release?.();
-      await reapSeamStrays();
+      await endSeam({
+        seamId,
+        pid: pgid,
+        captured: capturedTree,
+        abnormal:
+          run === undefined ||
+          run.timedOut ||
+          run.aborted ||
+          run.signal !== undefined,
+        release,
+      });
     }
   });
 }

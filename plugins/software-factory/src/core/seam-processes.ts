@@ -12,6 +12,7 @@ import { canonicalPath } from "./fs.js";
 import { hostOs } from "./os/index.js";
 import type { OsProcess } from "./os/types.js";
 import { currentLaunchId, parseSeamMarker } from "./seam-marker.js";
+import type { EndedSeam } from "./types.js";
 
 /** Grace between SIGTERM and SIGKILL on a reaped group. */
 const REAP_GRACE_MS = 200;
@@ -194,17 +195,22 @@ async function terminateGroups(groups: Iterable<number>): Promise<void> {
  * is no longer live. A live seam's members, unmarked helpers and the
  * factory's own group are never targets.
  */
-export async function reapSeamStrays(): Promise<void> {
-  await terminateGroups(strayGroups(hostOs().processes()));
+export async function reapSeamStrays(
+  processes: readonly OsProcess[] = hostOs().processes(),
+): Promise<void> {
+  await terminateGroups(strayGroups(processes));
 }
 
 /**
  * Kills every group with a member carrying `seamId`'s marker of this launch,
  * wherever its cwd is.
  */
-export async function reapSeam(seamId: string): Promise<void> {
+export async function reapSeam(
+  seamId: string,
+  processes: readonly OsProcess[] = hostOs().processes(),
+): Promise<void> {
   const groups = markedGroups(
-    hostOs().processes(),
+    processes,
     currentLaunchId(),
     (id) => id === seamId,
   );
@@ -235,11 +241,11 @@ export function captureSeamTree(pgid: number): number[] {
  * merging any `captured` groups snapshotted before the leader was signalled,
  * and sparing the factory's own group and any other live tracked seam groups.
  */
-export async function reapSeamTree(
+async function reapSeamTree(
   pgid: number,
+  processes: readonly OsProcess[],
   captured: readonly number[] = [],
 ): Promise<void> {
-  const processes = hostOs().processes();
   const groups = treeGroupsFor(pgid, processes);
   if (captured.length > 0) {
     const ownPgid = processes.find((proc) => proc.pid === process.pid)?.pgid;
@@ -255,6 +261,27 @@ export async function reapSeamTree(
     }
   }
   await terminateGroups(groups);
+}
+
+/**
+ * Runs the seam-end sequence in order: on an abnormal end with a live leader
+ * pid, kills the captured/descendant tree and any marked members of `seamId`,
+ * then always releases the seam's live tracking (so lingering members are not
+ * self-exempted) and sweeps any remaining strays.
+ * One process-table snapshot feeds the tree, marked and stray selection.
+ */
+export async function endSeam(seam: EndedSeam): Promise<void> {
+  let processes: readonly OsProcess[] | undefined;
+  try {
+    if (seam.abnormal && seam.pid !== undefined && seam.pid > 1) {
+      processes = hostOs().processes();
+      await reapSeamTree(seam.pid, processes, seam.captured);
+      await reapSeam(seam.seamId, processes);
+    }
+  } finally {
+    seam.release?.();
+    await reapSeamStrays(processes);
+  }
 }
 
 /**
