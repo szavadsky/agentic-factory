@@ -18,7 +18,10 @@ import {
   reapLaunchLedger,
   setLaunchLedgerPath,
 } from "../core/launch-ledger.js";
-import { repositoryId } from "../kernel/config.js";
+// Import from the subpath, not the config barrel: the barrel drags the whole
+// config graph (run/manifest/repos loaders and their schemas) into every
+// process importing the lock, while the subpath keeps only what repositoryId needs.
+import { repositoryId } from "../kernel/config/paths.js";
 import type {
   AcquireRunLockOptions,
   LockData,
