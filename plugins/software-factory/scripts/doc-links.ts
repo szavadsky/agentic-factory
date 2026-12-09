@@ -13,6 +13,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { walkFiles } from "../src/core/files.js";
+import { hostOs } from "../src/core/os/index.js";
 
 const TREE_SURFACES = ["README.md", "CONTRIBUTING.md", "docs"] as const;
 const PLUGIN_SURFACES = ["README.md", "skills", "docs"] as const;
@@ -167,7 +168,7 @@ export function checkDocLinks(
 ): string[] {
   return docLinkProblems(treeRoot, packageRoot).map(
     (problem) =>
-      `doc links: ${path.relative(treeRoot, problem.file)}: ${problem.link} (${problem.reason})`,
+      `doc links: ${hostOs().repoPath(path.relative(treeRoot, problem.file))}: ${problem.link} (${problem.reason})`,
   );
 }
 

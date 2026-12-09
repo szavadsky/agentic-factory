@@ -18,6 +18,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { walkFiles } from "../src/core/files.js";
+import { hostOs } from "../src/core/os/index.js";
 import { escapeRegExp } from "../src/core/text.js";
 
 const OMP_ADAPTER = "src/harness/omp";
@@ -53,7 +54,7 @@ function loadNames(raw: RealNames): string[] {
 }
 
 function isExcluded(rel: string): boolean {
-  const normalized = rel.split(path.sep).join("/");
+  const normalized = hostOs().repoPath(rel);
   if (normalized.startsWith(`${OMP_ADAPTER}/`)) return true;
   if (normalized.endsWith("config/real-names.json")) return true;
   if (normalized.endsWith("config/test-suites.json")) return true;
@@ -69,18 +70,15 @@ function patternFor(names: string[]): RegExp {
   );
 }
 
-function reportPath(root: string, file: string): string {
-  return path.relative(root, file).split(path.sep).join("/");
-}
-
 function scanFile(pkg: string, file: string, pattern: RegExp): number {
-  if (isExcluded(path.relative(pkg, file))) return 0;
+  const rel = path.relative(pkg, file);
+  if (isExcluded(rel)) return 0;
   let hits = 0;
   const lines = fs.readFileSync(file, "utf8").split("\n");
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] ?? "";
     if (pattern.test(line)) {
-      console.error(`${reportPath(pkg, file)}:${i + 1}: ${line.trim()}`);
+      console.error(`${hostOs().repoPath(rel)}:${i + 1}: ${line.trim()}`);
       hits++;
     }
   }
@@ -148,7 +146,9 @@ function scanPlugin(pkg: string, raw: RealNames): number {
       const operator =
         isSkill && OPERATOR_MARKERS.some((m) => text.includes(m));
       if (!operator && !pattern.test(text)) continue;
-      console.error(`${reportPath(plugin, file)}:${number}: ${text.trim()}`);
+      console.error(
+        `${hostOs().repoPath(path.relative(plugin, file))}:${number}: ${text.trim()}`,
+      );
       hits++;
     }
   }

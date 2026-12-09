@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { walkFiles } from "../src/core/files.js";
+import { hostOs } from "../src/core/os/index.js";
 
 const CONDITIONAL_WORDS = new Set(["if", "elif", "case", "[", "[[", "test"]);
 const LOOP_WORDS = new Set(["for", "while", "until", "select"]);
@@ -279,7 +280,7 @@ function trackedShellFiles(root: string): string[] {
 export function shellLintProblems(root: string): string[] {
   const problems: string[] = [];
   for (const file of trackedShellFiles(root)) {
-    const rel = path.relative(root, file).split(path.sep).join("/");
+    const rel = hostOs().repoPath(path.relative(root, file));
     const text = fs.readFileSync(file, "utf8");
     for (const issue of scanShellSource(text)) {
       problems.push(

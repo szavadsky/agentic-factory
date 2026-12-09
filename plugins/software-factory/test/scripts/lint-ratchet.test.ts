@@ -6,6 +6,7 @@ import { checkFileSize } from "../../scripts/check-file-size.js";
 import { interfaceLintProblems } from "../../scripts/interface-lint.js";
 import { runLintGate } from "../../scripts/lint.js";
 import { MANIFEST } from "../../scripts/plugin-manifest.js";
+import { hostOs } from "../../src/core/os/index.js";
 import { GATE_OUTPUT_CAP } from "../../src/kernel/gates.js";
 import { makeTmp } from "../helpers/tmp.js";
 
@@ -61,10 +62,10 @@ function expectThresholds(
   lineLimit: number,
   complexityLimit: number,
 ): void {
-  const long = `${dir}/long.ts`;
-  const complex = `${dir}/complex.ts`;
-  const okLong = `${dir}/ok-len.ts`;
-  const okComplex = `${dir}/ok-cplx.ts`;
+  const long = path.join(dir, "long.ts");
+  const complex = path.join(dir, "complex.ts");
+  const okLong = path.join(dir, "ok-len.ts");
+  const okComplex = path.join(dir, "ok-cplx.ts");
   const { status, output } = lintTempTree({
     [okLong]: straightLines(lineLimit),
     [okComplex]: sequentialIfs(complexityLimit),
@@ -329,7 +330,7 @@ function nestedDirs(dir: string): string[] {
     .flatMap((entry) => {
       const child = path.join(dir, entry.name);
       return [
-        path.relative(src, child).split(path.sep).join("/"),
+        hostOs().repoPath(path.relative(src, child)),
         ...nestedDirs(child),
       ];
     });

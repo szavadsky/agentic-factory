@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { Liquid, type Template } from "liquidjs";
+import { hostOs } from "../src/core/os/index.js";
 import { DECIDER_FRAGMENT_KEYS } from "../src/kernel/decider-fragments.js";
 import { validProjectTypes } from "../src/kernel/project-types.js";
 import {
@@ -51,7 +52,7 @@ export function reachable(
 }
 
 function fragmentName(promptsDir: string, file: string): string {
-  const relative = path.relative(promptsDir, file).split(path.sep).join("/");
+  const relative = hostOs().repoPath(path.relative(promptsDir, file));
   return relative.endsWith(".md") ? relative.slice(0, -".md".length) : relative;
 }
 
@@ -135,7 +136,7 @@ export function readPromptInventory(promptsDir: string): PromptInventory {
     }
     return {
       name: fragmentName(root, file),
-      file: path.relative(root, file).split(path.sep).join("/"),
+      file: hostOs().repoPath(path.relative(root, file)),
       text,
       includes: [...includes].sort(),
     };

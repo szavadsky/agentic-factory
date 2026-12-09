@@ -9,6 +9,7 @@ import {
   parseSource,
   type ParsedSource,
 } from "../scripts/ast.js";
+import { hostOs } from "../src/core/os/index.js";
 import { makeTmp } from "./helpers/tmp.js";
 
 const PACKAGE_ROOT = path.join(import.meta.dir, "..");
@@ -250,7 +251,7 @@ function escapes(
   const within = path.relative(ctx.root, target.value);
   if (within !== ".." && !within.startsWith(`..${path.sep}`)) return undefined;
   return {
-    file: path.relative(ctx.root, ctx.file),
+    file: hostOs().repoPath(path.relative(ctx.root, ctx.file)),
     line: lineOf(parsed, node.start),
     target: target.value,
   };

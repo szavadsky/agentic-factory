@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { hostOs } from "../src/core/os/index.js";
 
 const LIMIT = 500;
 
@@ -41,7 +42,7 @@ export function checkFileSize(root: string): FileSizeCheck {
   const oversized = files
     .map((file) => ({ file, lines: lineCount(file) }))
     .filter(({ lines }) => lines > LIMIT)
-    .map(({ file }) => path.relative(root, file).split(path.sep).join("/"))
+    .map(({ file }) => hostOs().repoPath(path.relative(root, file)))
     .sort();
   const allowed: Record<string, string> = JSON.parse(
     fs.readFileSync(allowlist, "utf8"),

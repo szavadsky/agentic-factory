@@ -13,6 +13,7 @@ import {
   type ParsedSource,
 } from "./ast.js";
 import { loadAllowlist } from "./allowlist.js";
+import { hostOs } from "../src/core/os/index.js";
 
 const ALLOWLIST_REL = "config/prompt-prose-allowlist.json";
 
@@ -200,7 +201,7 @@ export function promptProseProblems(root: string): string[] {
   const seenFiles = new Set<string>();
   const problems: string[] = [];
   for (const file of collectTsFiles(path.join(root, "src"))) {
-    const rel = path.relative(root, file).split(path.sep).join("/");
+    const rel = hostOs().repoPath(path.relative(root, file));
     const hits = proseViolations(file);
     if (hits.length === 0) continue;
     seenFiles.add(rel);
