@@ -53,7 +53,7 @@ function write(relative: string, text: string): void {
 
 function shadowImplementer(): void {
   write(
-    ".factory/prompts/top/agent/implementer.md",
+    ".factory/prompts/top/initial/implementer.md",
     "shadowed implementer for {{task_path}}\n",
   );
 }
@@ -206,7 +206,7 @@ describe("factory prompts records paths", () => {
       ].join("\n"),
     );
     write(
-      ".factory/prompts/top/agent/assess-run.md",
+      ".factory/prompts/top/initial/assess-run.md",
       "- records: `{{records_dir}}`\n",
     );
 
@@ -226,7 +226,7 @@ describe("factory prompts records paths", () => {
 describe("factory prompts custom templates", () => {
   it("renders a custom template with a custom value", async () => {
     write(
-      ".factory/prompts/top/agent/implementer.md",
+      ".factory/prompts/top/initial/implementer.md",
       "custom {{custom_value}}\n",
     );
 
@@ -274,8 +274,8 @@ describe("factory prompts config guide", () => {
 
   it("runs each documented command and prefers the repo shadow over the process promptsDir", async () => {
     write(".factory/process.yaml", "promptsDir: custom-prompts\n");
-    write("custom-prompts/top/agent/implementer.md", PROCESS_SHADOW);
-    write(".factory/prompts/top/agent/implementer.md", REPO_SHADOW);
+    write("custom-prompts/top/initial/implementer.md", PROCESS_SHADOW);
+    write(".factory/prompts/top/initial/implementer.md", REPO_SHADOW);
 
     const [stdoutRenders, writtenRenders] = await runConfigGuide(root);
 
@@ -295,7 +295,7 @@ describe("factory prompts config guide", () => {
   });
 
   it("uses the automatic .factory/prompts shadow when no promptsDir is configured", async () => {
-    write(".factory/prompts/top/agent/implementer.md", REPO_SHADOW);
+    write(".factory/prompts/top/initial/implementer.md", REPO_SHADOW);
 
     const [stdoutRenders] = await runConfigGuide(root);
 

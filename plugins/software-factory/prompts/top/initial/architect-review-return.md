@@ -20,18 +20,7 @@ The plan review raised technical concerns. This is your one turn on them; it is 
 
 {% include 'rules/calibration' %}
 
-## Output
-
-### Primary — plan `{{plan_path}}`
-
-Edited in place for the findings you accept.
-
-### Secondary — outcome
-
-{% include 'outcome/outcome' -%}
-- `planReviewMarks`: mark every finding, 1..{{finding_count}}. {% include 'architect/plan-review-marks' -%}
-- No `decision` and no `verdict` this turn.
-
+{% include 'output/architect-review-return' %}
 ## This turn
 
 - iteration: `{{iteration}}`

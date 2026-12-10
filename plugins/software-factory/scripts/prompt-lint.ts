@@ -156,7 +156,7 @@ function configReferences(root: string, names: readonly string[]): string[] {
       const name = match[1];
       if (name === undefined) continue;
       if (known.has(name)) found.add(name);
-      for (const candidate of [`top/agent/${name}`, `top/messages/${name}`]) {
+      for (const candidate of [`top/initial/${name}`, `top/messages/${name}`]) {
         if (known.has(candidate)) found.add(candidate);
       }
     }
@@ -193,30 +193,57 @@ function sourceReferences(
   return [...found];
 }
 
-/**
- * Liveness starts at entry templates and named references: every `top/`
- * fragment, plus any template a config, source or test names. Includes carry
- * conditional branches and computed author partials, so a runtime-only include
- * is live.
- */
-function orphanProblems(
-  roots: readonly string[],
-  inventory: PromptInventory,
-): string[] {
-  const names = inventory.fragments.map((fragment) => fragment.name);
-  const byName = new Map<string, PromptFragment>();
-  for (const fragment of inventory.fragments) {
-    byName.set(fragment.name, fragment);
-  }
-  const live = new Set<string>();
+/** Bare names under `top/initial/` and `top/messages/`. */
+function entryNames(names: readonly string[]): Set<string> {
+  const entries = new Set<string>();
   for (const name of names) {
-    if (name.startsWith("top/")) live.add(name);
+    if (name.startsWith("top/initial/"))
+      entries.add(name.slice("top/initial/".length));
+    else if (name.startsWith("top/messages/"))
+      entries.add(name.slice("top/messages/".length));
   }
+  return entries;
+}
+
+/**
+ * Every `top/` name, dropping `top/resumed/` names with no `top/initial/` or
+ * `top/messages/` entry counterpart.
+ */
+function topLiveSeeds(names: readonly string[]): Set<string> {
+  const entries = entryNames(names);
+  const seeds = new Set<string>();
+  for (const name of names) {
+    if (!name.startsWith("top/")) continue;
+    if (
+      name.startsWith("top/resumed/") &&
+      !entries.has(name.slice("top/resumed/".length))
+    )
+      continue;
+    seeds.add(name);
+  }
+  return seeds;
+}
+
+/** Templates a config, source or test names, across every root. */
+function referencedNames(
+  roots: readonly string[],
+  names: readonly string[],
+): Set<string> {
+  const found = new Set<string>();
   for (const root of roots) {
-    for (const name of configReferences(root, names)) live.add(name);
+    for (const name of configReferences(root, names)) found.add(name);
     for (const name of sourceReferences(root, names, ["src", "test"]))
-      live.add(name);
+      found.add(name);
   }
+  return found;
+}
+
+/** Breadth-first closure of includes reachable from the seeds. */
+function liveClosure(
+  seeds: Iterable<string>,
+  byName: ReadonlyMap<string, PromptFragment>,
+): Set<string> {
+  const live = new Set(seeds);
   const queue = [...live];
   for (let i = 0; i < queue.length; i += 1) {
     const name = queue[i];
@@ -230,6 +257,31 @@ function orphanProblems(
       }
     }
   }
+  return live;
+}
+
+/**
+ * Liveness starts at entry templates and named references: every `top/`
+ * fragment, plus any template a config, source or test names. A
+ * `top/resumed/` fragment is only an entry when a `top/initial/` or
+ * `top/messages/` fragment of the same name exists. Includes carry
+ * conditional branches and computed author partials, so a runtime-only include
+ * is live.
+ */
+function orphanProblems(
+  roots: readonly string[],
+  inventory: PromptInventory,
+): string[] {
+  const names = inventory.fragments.map((fragment) => fragment.name);
+  const byName = new Map<string, PromptFragment>();
+  for (const fragment of inventory.fragments) {
+    byName.set(fragment.name, fragment);
+  }
+  const seeds = new Set([
+    ...topLiveSeeds(names),
+    ...referencedNames(roots, names),
+  ]);
+  const live = liveClosure(seeds, byName);
   return inventory.fragments
     .filter((fragment) => !live.has(fragment.name))
     .map(
@@ -324,23 +376,33 @@ function schemaReferenceProblems(inventory: PromptInventory): string[] {
   return problems;
 }
 
-/** A bare top name defined under both `top/agent/` and `top/messages/` in one layer. */
+/** A bare top name defined under both `top/initial/` and `top/messages/`, or a resumed name with no entry counterpart, in one layer. */
 function duplicateTopProblems(inventory: PromptInventory): string[] {
-  const agents = new Set<string>();
+  const initial = new Set<string>();
   const messages = new Set<string>();
+  const resumed = new Set<string>();
   for (const fragment of inventory.fragments) {
-    if (fragment.name.startsWith("top/agent/"))
-      agents.add(fragment.name.slice("top/agent/".length));
+    if (fragment.name.startsWith("top/initial/"))
+      initial.add(fragment.name.slice("top/initial/".length));
     else if (fragment.name.startsWith("top/messages/"))
       messages.add(fragment.name.slice("top/messages/".length));
+    else if (fragment.name.startsWith("top/resumed/"))
+      resumed.add(fragment.name.slice("top/resumed/".length));
   }
-  return [...agents]
-    .filter((name) => messages.has(name))
-    .sort()
-    .map(
-      (name) =>
-        `prompt lint: top prompt "${name}" is defined in both top/agent/${name}.md and top/messages/${name}.md in one prompts layer`,
+  const problems: string[] = [];
+  for (const name of [...initial].filter((name) => messages.has(name)).sort()) {
+    problems.push(
+      `prompt lint: top prompt "${name}" is defined in both top/initial/${name}.md and top/messages/${name}.md in one prompts layer`,
     );
+  }
+  for (const name of [...resumed]
+    .filter((name) => !initial.has(name) && !messages.has(name))
+    .sort()) {
+    problems.push(
+      `prompt lint: top prompt "${name}" is defined in top/resumed/${name}.md with no top/initial/${name}.md or top/messages/${name}.md counterpart in one prompts layer`,
+    );
+  }
+  return problems;
 }
 
 /** Addendum placement errors: a base in no layer, or more than one marker in a base. */

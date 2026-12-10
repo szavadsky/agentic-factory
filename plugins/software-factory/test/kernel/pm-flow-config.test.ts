@@ -32,16 +32,16 @@ const POSTAUDIT = { id: "postaudit", prompt: "postaudit", alias: "pm" };
 const DERIVE = { id: "derive" };
 
 function writePmFlowPrompts(repoDir: string): void {
-  fs.mkdirSync(path.join(repoDir, ".factory/prompts/top/agent"), {
+  fs.mkdirSync(path.join(repoDir, ".factory/prompts/top/initial"), {
     recursive: true,
   });
   fs.writeFileSync(
-    path.join(repoDir, ".factory/prompts/top/agent/preassess.md"),
+    path.join(repoDir, ".factory/prompts/top/initial/preassess.md"),
     "Assess the run before the derive turn.\n",
     "utf8",
   );
   fs.writeFileSync(
-    path.join(repoDir, ".factory/prompts/top/agent/postaudit.md"),
+    path.join(repoDir, ".factory/prompts/top/initial/postaudit.md"),
     "Audit the tasks the derive turn wrote:\n{{existing_tasks}}\n",
     "utf8",
   );

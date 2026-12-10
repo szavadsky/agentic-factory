@@ -1,8 +1,4 @@
-{%- comment -%}scope: iteration{%- endcomment -%}{% include 'architect/assignment' %}
-{% include 'architect/goal' %}
-{% include 'author/architect/body' %}
-
-{{ saga_reminder }}## Output
+## Output
 
 ### Primary
 
@@ -38,14 +34,3 @@ On a new scope's first turn (`turn` = `first`) create it if missing.
   {%- if depth == "2" %}
 - `epicConsults`: the subarchitect-owned epics needing new direction in the top-down pass after your turn; an epic left out keeps its plan. Omit the field to consult all active epics.
   {%- endif %}
-
-## This turn
-
-- turn: `{{turn}}`
-- iteration: `{{iteration}}`
-- intent: `{{intent_path}}`
-- plan: `{{plan_path}}`
-- goal checkout: `{{checkout}}`{% include 'rules/multirepo-note' %}
-- context pack: `{{pack_path}}`
-- previous-launch digest: `{{digest_path}}` — empty on a first launch
-- pending steers: `{{steers_index}}`

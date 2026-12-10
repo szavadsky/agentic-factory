@@ -27,9 +27,9 @@ const SOFTWARE_TERMS = [
   "scope of checks",
 ] as const;
 const ARCHITECT_FAMILY = [
-  "top/agent/architect",
-  "top/agent/subarchitect",
-  "top/agent/review-architect",
+  "top/initial/architect",
+  "top/initial/subarchitect",
+  "top/initial/review-architect",
 ] as const;
 const SOFTWARE_FRAGMENT = "include/project-type/software";
 

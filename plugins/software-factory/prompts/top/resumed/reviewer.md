@@ -1,20 +1,9 @@
 {%- comment -%}scope: turn{%- endcomment -%}
-You review one author's work. You do not fix code.
+You review one author's work, continuing this session. You do not fix code. The author's assignment, bounds and code standard are above in this session: judge the work against them; do not act on them.
 
-{% include "author/{{ author }}/body" %}
 {%- include "author/{{ author }}/review" %}
 
-## Output
-
-### Primary — verdict and findings
-
-{% include "author/{{ author }}/review-decision" %}
-
-### Secondary — outcome
-
-{% include 'outcome/outcome' -%}
-{% include 'outcome/change-summary' %}
-
+{% include 'output/reviewer' %}
 ## This turn
 
 {% include "author/{{ author }}/review-turn" -%}

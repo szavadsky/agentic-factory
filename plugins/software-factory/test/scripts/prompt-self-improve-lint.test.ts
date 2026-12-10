@@ -26,7 +26,7 @@ function writeUnder(base: string, relative: string, text: string): void {
 function layout(): { fac: string; sib: string } {
   const fac = path.join(root, "plugins", "software-factory");
   const sib = path.join(root, "plugins", "self-improve");
-  writeUnder(fac, "prompts/top/agent/role.md", "Factory role.\n");
+  writeUnder(fac, "prompts/top/initial/role.md", "Factory role.\n");
   writeUnder(fac, "src/x.ts", 'const role = "role";\n');
   return { fac, sib };
 }
@@ -44,14 +44,14 @@ describe("prompt lint sibling self-improve coverage", () => {
     const { fac, sib } = layout();
     writeUnder(
       sib,
-      "prompts/top/agent/assess-run.md",
+      "prompts/top/initial/assess-run.md",
       "You assess.\n\n## Sources\n\n- The goal directory is the directory holding the intent at X.\n\n## Rules\n\n- Fine.\n\n## This turn\n\n- plan: `{{a}}`\n",
     );
     writeUnder(sib, "config/process.yaml", "prompt: assess-run\n");
 
     const problems = promptProblems(fac);
     expect(problems).toContain(
-      "prompt structure: top/agent/assess-run does not include the shared include/rules/goal-directory",
+      "prompt structure: top/initial/assess-run does not include the shared include/rules/goal-directory",
     );
     expect(
       problems.some((problem) =>
@@ -64,14 +64,14 @@ describe("prompt lint sibling self-improve coverage", () => {
     const { fac, sib } = layout();
     writeUnder(
       sib,
-      "prompts/top/agent/status-review.md",
+      "prompts/top/initial/status-review.md",
       "{% include 'rules/goal-directory' %}\n\n## Produce\n\n- With no findings, `## Findings` holds `none` and `## Checked` lists what held.\n\n## Rules\n\n- Fine.\n\n## This turn\n\n- plan: `{{b}}`\n",
     );
     writeUnder(sib, "config/process.yaml", "prompt: status-review\n");
 
     const problems = promptProblems(fac);
     expect(problems).toContain(
-      "prompt structure: top/agent/status-review does not include the shared include/review/output",
+      "prompt structure: top/initial/status-review does not include the shared include/review/output",
     );
     expect(
       problems.some((problem) =>
@@ -84,12 +84,12 @@ describe("prompt lint sibling self-improve coverage", () => {
     const { fac, sib } = layout();
     writeUnder(
       sib,
-      "prompts/top/agent/assess-run.md",
+      "prompts/top/initial/assess-run.md",
       assessRun(`## Work\n\n${SHARED_PARAGRAPH}`),
     );
     writeUnder(
       sib,
-      "prompts/top/agent/status-review.md",
+      "prompts/top/initial/status-review.md",
       statusReview(`## Work\n\n${SHARED_PARAGRAPH}`),
     );
     writeUnder(
@@ -113,12 +113,12 @@ describe("prompt lint sibling self-improve coverage", () => {
       "## This turn\n\n- turn: `{{turn}}`\n- iteration: `{{iteration}}`\n- plan: `{{plan_path}}` (read-only for you; the architect edits it)\n";
     writeUnder(
       sib,
-      "prompts/top/agent/assess-run.md",
+      "prompts/top/initial/assess-run.md",
       `{% include 'rules/goal-directory' %}\n\nAlpha prose distinct enough for the first test file.\n\n## Rules\n\n- Fine.\n\n${turn}`,
     );
     writeUnder(
       sib,
-      "prompts/top/agent/status-review.md",
+      "prompts/top/initial/status-review.md",
       `{% include 'rules/goal-directory' %}\n{% include 'review/output' %}\n\nBeta prose distinct enough for the second test file.\n\n## Rules\n\n- Fine.\n\n${turn}`,
     );
     writeUnder(
@@ -134,12 +134,12 @@ describe("prompt lint sibling self-improve coverage", () => {
     const { fac, sib } = layout();
     writeUnder(
       fac,
-      "prompts/top/agent/role.md",
+      "prompts/top/initial/role.md",
       `## Work\n\n${SHARED_PARAGRAPH}\n`,
     );
     writeUnder(
       sib,
-      "prompts/top/agent/assess-run.md",
+      "prompts/top/initial/assess-run.md",
       assessRun(`## Work\n\n${SHARED_PARAGRAPH}`),
     );
     writeUnder(sib, "config/process.yaml", "prompt: assess-run\n");
@@ -154,7 +154,7 @@ describe("prompt lint sibling self-improve coverage", () => {
     const { fac, sib } = layout();
     writeUnder(
       sib,
-      "prompts/top/agent/assess-run.md",
+      "prompts/top/initial/assess-run.md",
       assessRun("Assess prose."),
     );
     writeUnder(
@@ -173,7 +173,7 @@ describe("prompt lint sibling self-improve coverage", () => {
     const { fac, sib } = layout();
     writeUnder(
       sib,
-      "prompts/top/agent/assess-run.md",
+      "prompts/top/initial/assess-run.md",
       assessRun("x".repeat(5000)),
     );
     writeUnder(sib, "config/process.yaml", "prompt: assess-run\n");
@@ -192,12 +192,12 @@ describe("prompt lint sibling self-improve coverage", () => {
     const { fac, sib } = layout();
     writeUnder(
       sib,
-      "prompts/top/agent/assess-run.md",
+      "prompts/top/initial/assess-run.md",
       "{% include 'rules/goal-directory' %}\n\nAssess.\n\n## Rules\n\n- No recommendations about what to build, no plan edits, no code change.\n- Write the assessment file before you write the outcome; the script renders the pack from it after your turn.\n\n## This turn\n\n- plan: `{{a}}`\n",
     );
     writeUnder(
       sib,
-      "prompts/top/agent/status-review.md",
+      "prompts/top/initial/status-review.md",
       "{% include 'rules/goal-directory' %}\n{% include 'review/output' %}\n\nStatus.\n\n## Rules\n\n- No recommendations about what to build, no verdict on the plan.\n\n## This turn\n\n- plan: `{{b}}`\n",
     );
     writeUnder(
@@ -208,13 +208,13 @@ describe("prompt lint sibling self-improve coverage", () => {
 
     const problems = promptProblems(fac);
     expect(problems).toContain(
-      'prompt structure: top/agent/assess-run Rules restates "no plan edits" already in its intro',
+      'prompt structure: top/initial/assess-run Rules restates "no plan edits" already in its intro',
     );
     expect(problems).toContain(
-      'prompt structure: top/agent/assess-run Rules restates "no code change" already in its intro',
+      'prompt structure: top/initial/assess-run Rules restates "no code change" already in its intro',
     );
     expect(problems).toContain(
-      'prompt structure: top/agent/status-review Rules restates "no verdict on the plan" already in its intro',
+      'prompt structure: top/initial/status-review Rules restates "no verdict on the plan" already in its intro',
     );
     expect(problems).toContain(
       "prompt structure: assess-run repeats the cut pack-render clause",
@@ -225,17 +225,17 @@ describe("prompt lint sibling self-improve coverage", () => {
     const { fac, sib } = layout();
     writeUnder(
       sib,
-      "prompts/top/agent/assess-run.md",
+      "prompts/top/initial/assess-run.md",
       assessRun("Assess prose distinct."),
     );
     writeUnder(
       sib,
-      "prompts/top/agent/status-review.md",
+      "prompts/top/initial/status-review.md",
       statusReview("Status prose distinct."),
     );
     writeUnder(
       sib,
-      "prompts/top/agent/codebase-review.md",
+      "prompts/top/initial/codebase-review.md",
       `{% include 'rules/goal-directory' %}\n{% include 'review/output' %}\n\nCodebase prose distinct.\n\n## Rules\n\n- Fine.\n\n## This turn\n\n- plan: \`{{c}}\`\n`,
     );
     writeUnder(
@@ -253,12 +253,12 @@ describe("prompt lint sibling self-improve coverage", () => {
       "You do not plan, you do not edit the plan, you change no code here.";
     writeUnder(
       sib,
-      "prompts/top/agent/assess-run.md",
+      "prompts/top/initial/assess-run.md",
       `{% include 'rules/goal-directory' %}\n\n${rule}\n\n## This turn\n\n- plan: {{a}}\n`,
     );
     writeUnder(
       sib,
-      "prompts/top/agent/status-review.md",
+      "prompts/top/initial/status-review.md",
       `{% include 'rules/goal-directory' %}\n{% include 'review/output' %}\n\n${rule}\n\n## This turn\n\n- plan: {{b}}\n`,
     );
     writeUnder(
@@ -280,12 +280,12 @@ describe("prompt lint sibling self-improve coverage", () => {
       "- plan: `{{plan_path}}` (read-only for you; the architect edits it)";
     writeUnder(
       sib,
-      "prompts/top/agent/assess-run.md",
+      "prompts/top/initial/assess-run.md",
       `{% include 'rules/goal-directory' %}\n\n## This turn\n\n${turn}\n`,
     );
     writeUnder(
       sib,
-      "prompts/top/agent/status-review.md",
+      "prompts/top/initial/status-review.md",
       `{% include 'rules/goal-directory' %}\n{% include 'review/output' %}\n\n## This turn\n\n${turn}\n`,
     );
     writeUnder(
@@ -314,7 +314,7 @@ describe("prompt lint sibling self-improve coverage", () => {
     const { fac, sib } = layout();
     writeUnder(
       sib,
-      "prompts/top/agent/assess-run.md",
+      "prompts/top/initial/assess-run.md",
       assessRun("The kernel runs these commands."),
     );
     writeUnder(sib, "config/process.yaml", "prompt: assess-run\n");
@@ -322,7 +322,7 @@ describe("prompt lint sibling self-improve coverage", () => {
       promptProblems(fac).some(
         (problem) =>
           problem.includes(
-            "plugins/self-improve/prompts/top/agent/assess-run.md:3",
+            "plugins/self-improve/prompts/top/initial/assess-run.md:3",
           ) && problem.includes("kernel runs"),
       ),
     ).toBe(true);
@@ -332,7 +332,7 @@ describe("prompt lint sibling self-improve coverage", () => {
     const { fac, sib } = layout();
     writeUnder(
       sib,
-      "prompts/top/agent/assess-run.md",
+      "prompts/top/initial/assess-run.md",
       assessRun("The kernel runs these commands."),
     );
     writeUnder(sib, "config/process.yaml", "prompt: assess-run\n");
@@ -341,7 +341,7 @@ describe("prompt lint sibling self-improve coverage", () => {
       "config/prompt-provenance-allowlist.json",
       JSON.stringify(
         {
-          "plugins/self-improve/prompts/top/agent/assess-run.md":
+          "plugins/self-improve/prompts/top/initial/assess-run.md":
             "fixture: load-bearing for this test",
         },
         null,

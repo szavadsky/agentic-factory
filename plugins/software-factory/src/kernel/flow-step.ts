@@ -272,6 +272,7 @@ async function chooseSession(
     return {};
   }
   run.session = resumed.session;
+  run.sessionForeign = resumed.foreign === true;
   run.turnCwd = run.session.cwd;
   return undefined;
 }

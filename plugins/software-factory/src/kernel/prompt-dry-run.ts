@@ -360,23 +360,27 @@ export function dryRunPrompts(
   });
   const vars = sampleVars(configs, target, library, goal);
   const repairAsks = repairPromptNames(configs);
-  return promptNamesForConfig(configs).map((name) => {
-    const renderTarget = DRY_RUN_RENDER_TARGETS[name] ?? name;
+  const renderOne = (
+    renderName: string,
+    bareName: string,
+    renderTarget: string,
+  ): PromptRender => {
     const promptVars: Record<string, string> = { ...vars };
     for (const placeholder of library.placeholders(renderTarget)) {
       if (!(placeholder in promptVars) && !(placeholder in library.defaults))
         promptVars[placeholder] = `dry-run ${placeholder}`;
     }
-    if (repairAsks.has(name)) promptVars.findings = SAMPLE_OUTCOME_FINDING;
-    if (name === "architect-repair") {
+    if (repairAsks.has(bareName))
+      promptVars.findings = SAMPLE_OUTCOME_FINDING;
+    if (bareName === "architect-repair") {
       promptVars.role = "architect";
       promptVars.deliverable = "plan edit or stop decision";
     }
-    const outcome = promptOutcome(configs, name);
+    const outcome = promptOutcome(configs, bareName);
     const contract = outcome?.contract;
     const expectation = contract?.expectation ?? "any";
     promptVars.outcome_schema = outcomeExampleVar(
-      outcome?.prompt ?? name,
+      outcome?.prompt ?? bareName,
       expectation,
       contract?.schema ?? outcomeSchema,
       contract?.extraFields,
@@ -385,11 +389,16 @@ export function dryRunPrompts(
       contract?.schema ?? outcomeSchema,
       goalSchemasDir(goal),
     );
-    return {
-      name,
-      text: library.render(renderTarget, promptVars),
-    };
-  });
+    return { name: renderName, text: library.render(renderTarget, promptVars) };
+  };
+  return [
+    ...promptNamesForConfig(configs).map((name) =>
+      renderOne(name, name, DRY_RUN_RENDER_TARGETS[name] ?? name),
+    ),
+    ...(library.resumedNames?.() ?? []).map((name) =>
+      renderOne("top/resumed/" + name, name, "top/resumed/" + name),
+    ),
+  ];
 }
 
 /** Writes one `<name>.md` per render under `outDir`; returns the file paths. */

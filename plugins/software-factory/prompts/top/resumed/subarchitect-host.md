@@ -1,18 +1,11 @@
 {%- comment -%}scope: iteration{%- endcomment -%}
+You are the subarchitect host, continuing this session.
+
 {% include 'architect/subarchitects' %}
 
 Wait for every subarchitect above to finish before answering.
 
-## Output
-
-### Primary — launched subarchitects
-
-Every row above launched in this session and finished; their epic plans are theirs, never yours.
-
-### Secondary — outcome
-
-{% include 'outcome/outcome' %}
-
+{% include 'output/subarchitect-host' %}
 ## This turn
 
 - iteration: `{{iteration}}`

@@ -71,6 +71,13 @@ export interface AgentTurnSpec {
   session?: SessionRef;
   /** A prior session the turn could not resume, so it starts fresh and its ask carries the resume fragment. */
   droppedSession?: SessionRef;
+  /**
+   * The session was started by another prompt and this turn's resumed
+   * template is not written for it, so every leg sends the initial variant.
+   * Producers mark known foreign reuse (trivial first implement on the front
+   * session).
+   */
+  foreignSession?: boolean;
   timeouts?: Timeouts;
   /** Outcome reminders after the first attempt; defaults to process `reminders`. */
   repairTurns?: number;
@@ -142,12 +149,20 @@ export interface ChainResult {
   served?: ServedUsage[];
 }
 
+/**
+ * The ask a leg sends: a plain string, or a function that selects the initial
+ * variant when `resumes` is false and the resumed variant when the leg
+ * actually resumes a session.
+ */
+export type ChainAsk = string | ((resumes: boolean) => string);
+
 export interface AgentTurnState {
   runtime: KernelRuntime;
   spec: AgentTurnSpec;
   started: TurnRecord;
   outcomePath: string;
   prompt: string;
+  promptFor: (resumes: boolean) => string;
   promptBytes: number;
   pack: Awaited<ReturnType<typeof measurePack>>;
   timeouts: Timeouts;
@@ -178,6 +193,7 @@ export interface AgentTurnState {
 
 export interface TurnPreparation {
   prompt: string;
+  promptFor: (resumes: boolean) => string;
   promptBytes: number;
   pack: Awaited<ReturnType<typeof measurePack>>;
   timeouts: Timeouts;
