@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { hostOs } from "../../../core/os/index.js";
 import { escapeRegExp } from "../../../core/text.js";
 import type {
   AcpxAgentExit,
@@ -290,13 +291,7 @@ function freshExit(
 }
 
 function isPidAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    // EPERM means the process exists but this one may not signal it.
-    return (error as NodeJS.ErrnoException | undefined)?.code === "EPERM";
-  }
+  return hostOs().isProcessAlive(pid);
 }
 
 function readJson(file: string): Record<string, unknown> | undefined {
