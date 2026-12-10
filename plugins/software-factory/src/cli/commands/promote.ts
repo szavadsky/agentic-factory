@@ -140,9 +140,13 @@ function archiveTo(
     if (err) logger.error(err);
     throw new PromoteError("archive failed", res.status ?? 1);
   }
-  const tar = spawnSync("tar", ["-x", "-C", dest], {
+  // Spawn tar with cwd=dest rather than `-C dest`: GNU tar parses a
+  // Windows drive-letter destination (e.g. `C:\...`) given to `-C` as a
+  // remote-host spec, so the extract fails on Windows. Running with cwd
+  // set avoids the `-C` argument entirely.
+  const tar = spawnSync("tar", ["-x"], {
     windowsHide: true,
-    cwd: repo,
+    cwd: dest,
     input: res.stdout,
     encoding: "utf8",
   });

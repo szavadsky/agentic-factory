@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { hostOs } from "../../src/core/os/index.js";
 import { PIN_GATE_FILE, pinRefusal } from "../../src/kernel/preflight/pin.js";
 import { linkDir } from "../helpers/dir-link.js";
 import { gateAt } from "../helpers/pin-gate.js";
@@ -104,8 +105,12 @@ function promote(
   pins: string,
   rev?: string,
 ): { code: number | null; stdout: string; stderr: string } {
+  // Bare `bash` on Windows is the WSL launcher, which strips backslashes
+  // from the script path and exits 127; hostOs().shell("") resolves Git's
+  // `sh` there (bash elsewhere) and only its executable is used, the script
+  // rides as argv
   const result = spawnSync(
-    "bash",
+    hostOs().shell("").executable,
     [path.join(repo.dir, "bootstrap", "promote.sh"), ...(rev ? [rev] : [])],
     {
       cwd: repo.dir,
