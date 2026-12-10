@@ -40,12 +40,20 @@ export function isLoopbackHostname(hostname: string): boolean {
 }
 
 /**
+ * The base name of a path or bare token, with any executable suffix dropped.
+ * On Windows a bare `acpx` resolves to `acpx.exe` through `PATH`.
+ */
+export function executableBase(token: string): string {
+  return path.basename(token).replace(EXECUTABLE_SUFFIX, "");
+}
+
+/**
  * The harness binary a path or bare token names, by exact basename, if any.
  * An executable suffix is dropped: on Windows a bare `acpx` resolves to
  * `acpx.exe` through `PATH`.
  */
 export function harnessName(token: string): string | undefined {
-  const name = path.basename(token).replace(EXECUTABLE_SUFFIX, "");
+  const name = executableBase(token);
   return HARNESS_BINARIES.has(name) ? name : undefined;
 }
 

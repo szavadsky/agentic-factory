@@ -1,6 +1,5 @@
-import path from "node:path";
+import { executableBase, harnessName, isTmpPath } from "./hosts.js";
 import { refuse } from "./violations.js";
-import { harnessName, isTmpPath } from "./hosts.js";
 
 function spawnHint(name: string): string {
   return (
@@ -19,19 +18,14 @@ const POSIX_SHELLS = new Set(["sh", "bash", "dash", "zsh", "ksh"]);
 /** POSIX shells take `-c`, alone or bundled (`-lc`). */
 const POSIX_C_FLAG = /^-[a-z]*c[a-z]*$/i;
 
-const POWERSHELL_SHELLS = new Set([
-  "powershell",
-  "powershell.exe",
-  "pwsh",
-  "pwsh.exe",
-]);
+const POWERSHELL_SHELLS = new Set(["powershell", "pwsh"]);
 /**
  * PowerShell runs a command after `-Command` or its `-c` alias only; other
  * dash flags (`-NoProfile`, `-NonInteractive`) precede it.
  */
 const POWERSHELL_COMMAND_FLAG = /^-(?:c|command)$/i;
 
-const CMD_SHELLS = new Set(["cmd", "cmd.exe"]);
+const CMD_SHELLS = new Set(["cmd"]);
 /** `cmd.exe` takes `/c` or `/k` to run a command line. */
 const CMD_SCRIPT_FLAG = /^\/[ck]$/i;
 
@@ -75,7 +69,7 @@ function scanBunxArgs(exe: string, cmds: string[], cwd: string): void {
 function assertSpawnAllowed(cmds: string[], cwd: string): void {
   const exe = cmds[0];
   if (exe === undefined) return;
-  const base = path.basename(exe).toLowerCase();
+  const base = executableBase(exe).toLowerCase();
   const name = harnessName(exe);
   if (name && !isTmpPath(exe, cwd)) {
     refuse("spawn", exe, spawnHint(name));

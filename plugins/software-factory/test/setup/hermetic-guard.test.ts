@@ -267,6 +267,24 @@ function refusalsPart3() {
     expect(drained.length).toBe(11);
     expect(new Set(drained.map((v) => v.kind))).toEqual(new Set(["spawn"]));
   });
+
+  it("refuses executable-suffixed shells and the bun family", () => {
+    expect(() => Bun.spawnSync([process.execPath, "x", "acpx"])).toThrow(
+      HermeticViolation,
+    );
+    expect(() => Bun.spawnSync(["bunx.exe", "acpx", "--version"])).toThrow(
+      HermeticViolation,
+    );
+    expect(() => Bun.spawnSync(["bash.exe", "-c", "acpx --version"])).toThrow(
+      HermeticViolation,
+    );
+    const drained = drainViolations();
+    expect(drained.map((v) => v.detail)).toEqual([
+      `${process.execPath} acpx`,
+      "bunx.exe acpx",
+      "acpx",
+    ]);
+  });
 }
 
 function refusalsPart4() {
