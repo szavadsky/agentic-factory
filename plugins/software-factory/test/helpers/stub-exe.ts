@@ -21,7 +21,11 @@ import path from "node:path";
  *
  * Compiled binaries are cached by script hash under the temp root, so each
  * distinct stub compiles once per machine no matter how many tests use it;
- * the compile itself runs hidden with piped stdio.
+ * the compile itself runs hidden with piped stdio. The copied `.exe` is
+ * flipped to the GUI subsystem so it never allocates a console window
+ * regardless of how a spawner launches it (proven: a console-subsystem child
+ * of a console-less parent opens a Terminal window; `windowsHide` and
+ * GUI-subsystem both prevent it).
  *
  * This module is the single seam for Bun upgrades: a Bun release that moves
  * the `--compile` flags changes only this file. Stub writers call
@@ -41,6 +45,7 @@ export function writeStubExecutable(
   const base = name.replace(/\.(?:[cm]?[jt]sx?|exe)$/i, "");
   const exe = path.join(dir, `${base}.exe`);
   fs.copyFileSync(compiledStub(script), exe);
+  flipToGuiSubsystem(exe);
   return exe;
 }
 
@@ -78,5 +83,29 @@ function compiledStub(script: string): string {
   } finally {
     fs.rmSync(source, { force: true });
     fs.rmSync(out, { force: true });
+  }
+}
+
+/**
+ * Flip a PE executable's subsystem from console (3) to GUI (2).
+ * PE32+ optional-header subsystem field, 3=CUI -> 2=GUI; piped/inherited
+ * stdio unaffected.
+ */
+function flipToGuiSubsystem(exe: string): void {
+  const fd = fs.openSync(exe, "r+");
+  try {
+    const peOffsetBuf = Buffer.alloc(4);
+    fs.readSync(fd, peOffsetBuf, 0, 4, 0x3c);
+    const pe = peOffsetBuf.readUInt32LE(0);
+    const magicBuf = Buffer.alloc(2);
+    fs.readSync(fd, magicBuf, 0, 2, pe + 24);
+    if (magicBuf.readUInt16LE(0) !== 0x20b) {
+      throw new Error("not a PE32+ executable");
+    }
+    const subsystemBuf = Buffer.alloc(2);
+    subsystemBuf.writeUInt16LE(2, 0);
+    fs.writeSync(fd, subsystemBuf, 0, 2, pe + 24 + 68);
+  } finally {
+    fs.closeSync(fd);
   }
 }

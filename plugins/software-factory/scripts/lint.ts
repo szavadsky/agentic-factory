@@ -16,6 +16,7 @@ function resolveShellTreeRoot(pkgRoot: string): string {
   const configured = process.env.FACTORY_TREE_ROOT;
   if (configured) return path.resolve(configured);
   const res = spawnSync("git", ["rev-parse", "--show-toplevel"], {
+    windowsHide: true,
     cwd: pkgRoot,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
@@ -62,6 +63,7 @@ export function runLintGate(root: string): LintGateResult {
 
   function runBinary(command: string, args: readonly string[]): number {
     const result = spawnSync(command, [...args], {
+      windowsHide: true,
       cwd: root,
       encoding: "utf8",
     });

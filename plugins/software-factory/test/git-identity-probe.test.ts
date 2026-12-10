@@ -166,6 +166,7 @@ function installSpawnCounter(): SpawnCounter {
       "const args = process.argv.slice(2);",
       `fs.appendFileSync(${JSON.stringify(logPath)}, args.join(" ") + "\\n");`,
       `const child = Bun.spawn([${JSON.stringify(gitPath)}, ...args], {`,
+      "  windowsHide: true,",
       '  stdin: "inherit",',
       '  stdout: "inherit",',
       '  stderr: "inherit",',

@@ -62,6 +62,7 @@ export function runSync(
   opts: { cwd: string; env?: NodeJS.ProcessEnv },
 ): RunResult {
   const res = spawnSync(cmd, [...args], {
+    windowsHide: true,
     cwd: opts.cwd,
     env: opts.env ?? process.env,
     encoding: "utf8",
@@ -128,6 +129,7 @@ function archiveTo(
   dest: string,
 ): void {
   const res = spawnSync("git", ["archive", rev, ...paths], {
+    windowsHide: true,
     cwd: repo,
     encoding: "buffer",
     maxBuffer: 128 * 1024 * 1024,
@@ -139,6 +141,7 @@ function archiveTo(
     throw new PromoteError("archive failed", res.status ?? 1);
   }
   const tar = spawnSync("tar", ["-x", "-C", dest], {
+    windowsHide: true,
     cwd: repo,
     input: res.stdout,
     encoding: "utf8",
