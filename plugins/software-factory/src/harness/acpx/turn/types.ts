@@ -77,8 +77,6 @@ export interface AcpxTurnContext {
   req: TurnRequest;
   model: ModelRef;
   wire: { id: string; effort?: string };
-  /** Global args plus the agent selection: the prefix of every acpx command. */
-  base: string[];
   globals: string[];
   selection: string[];
   resume: string | undefined;

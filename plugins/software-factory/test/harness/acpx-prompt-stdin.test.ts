@@ -3,10 +3,10 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import type { AcpxRunConfig } from "../../src/harness/acpx/config.js";
-import { runAcpxTurn } from "../../src/harness/acpx/turn.js";
+import { AcpxTranscriptParser } from "../../src/harness/acpx/transcript.js";
 import { runPromptProcess } from "../../src/harness/acpx/turn/process.js";
 import type { AcpxRuntime } from "../../src/harness/acpx/turn/types.js";
-import { AcpxTranscriptParser } from "../../src/harness/acpx/transcript.js";
+import { runAcpxTurn } from "../../src/harness/acpx/turn.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { request } from "./acpx-request.js";
 
@@ -98,15 +98,32 @@ function promptRecord(records: CanaryRecord[]): CanaryRecord {
   return record;
 }
 
+/** The one invocation whose argv satisfies `when`. */
+function invocation(
+  records: CanaryRecord[],
+  when: (args: string[]) => boolean,
+): CanaryRecord {
+  const record = records.find((entry) => when(entry.args));
+  if (!record) throw new Error("no matching canary invocation");
+  return record;
+}
+
 describe("acpx prompt travels on stdin", () => {
   it("pins `-f -` and keeps the prompt off the positional route's argv", async () => {
     const dir = makeTmp("acpx-prompt-stdin-pos-");
-    const { runtime, records } = canary(dir, { agent: "agent-a" });
+    const { runtime, records } = canary(dir, {
+      agent: "agent-a",
+      effort: { configId: "thought_level" },
+    });
     const prompt = "Say [[text:POSITIONAL]] and keep the prompt text off argv";
 
-    const result = await runAcpxTurn(runtime, request(dir, prompt), {
-      id: "fake-model",
-    });
+    const result = await runAcpxTurn(
+      runtime,
+      request(dir, prompt, { effort: "high" }),
+      {
+        id: "fake-model",
+      },
+    );
 
     expect(result.stop).toEqual({ kind: "done" });
     expect(result.text).toBe("POSITIONAL");
@@ -115,6 +132,20 @@ describe("acpx prompt travels on stdin", () => {
     expect(record.args.slice(-2)).toEqual(["-f", "-"]);
     expect(record.args).toContain("agent-a");
     expect(record.args.some((arg) => arg.includes("POSITIONAL"))).toBe(false);
+    const set = invocation(records(), (args) => args.includes("set"));
+    expect(set.args[set.args.indexOf("--model") + 1]).toBe("fake-model");
+    expect(set.args.indexOf("--model")).toBeLessThan(
+      set.args.indexOf("agent-a"),
+    );
+    expect(set.args.indexOf("--model")).toBeLessThan(set.args.indexOf("set"));
+    const create = invocation(
+      records(),
+      (args) => args.includes("sessions") && args.includes("new"),
+    );
+    expect(create.args[create.args.indexOf("--model") + 1]).toBe("fake-model");
+    expect(create.args.indexOf("--model")).toBeLessThan(
+      create.args.indexOf("agent-a"),
+    );
   });
 
   it("pins `-f -` and keeps the prompt off the raw route's argv", async () => {
@@ -122,12 +153,17 @@ describe("acpx prompt travels on stdin", () => {
     const { runtime, records } = canary(dir, {
       agent: "agent-a acp",
       raw: true,
+      effort: { configId: "thought_level" },
     });
     const prompt = "Say [[text:RAW]] and keep the prompt text off argv";
 
-    const result = await runAcpxTurn(runtime, request(dir, prompt), {
-      id: "fake-model",
-    });
+    const result = await runAcpxTurn(
+      runtime,
+      request(dir, prompt, { effort: "high" }),
+      {
+        id: "fake-model",
+      },
+    );
 
     expect(result.stop).toEqual({ kind: "done" });
     expect(result.text).toBe("RAW");
@@ -138,6 +174,17 @@ describe("acpx prompt travels on stdin", () => {
       record.args.indexOf("prompt"),
     );
     expect(record.args.some((arg) => arg.includes("RAW"))).toBe(false);
+    const set = invocation(records(), (args) => args.includes("set"));
+    expect(set.args[set.args.indexOf("--model") + 1]).toBe("fake-model");
+    expect(set.args.indexOf("--model")).toBeLessThan(set.args.indexOf("set"));
+    const create = invocation(
+      records(),
+      (args) => args.includes("sessions") && args.includes("new"),
+    );
+    expect(create.args[create.args.indexOf("--model") + 1]).toBe("fake-model");
+    expect(create.args.indexOf("--model")).toBeLessThan(
+      create.args.indexOf("sessions"),
+    );
   });
 
   it.skipIf(process.platform !== "win32")(

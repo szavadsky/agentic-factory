@@ -109,6 +109,11 @@ async function runsRawAgentSetsEffortRecordsUsagePart2(
     "effort",
     "high",
   ]);
+  // The set carries the model the prompt would: acpx resolves agent options
+  // only in a model context, and the raw route has no agent arg to hang it on.
+  expect(set[set.indexOf("--model") + 1]).toBe("vendor/mini-flash");
+  expect(set.indexOf("--model")).toBeLessThan(set.indexOf("set"));
+  expect(set.indexOf("--model")).toBeLessThan(set.indexOf("--agent"));
   expect(prompt[prompt.indexOf("--model") + 1]).toBe("vendor/mini-flash");
   expect(prompt.indexOf("--model")).toBeLessThan(prompt.indexOf("prompt"));
   expect(prompt.slice(prompt.indexOf("prompt"))).toEqual([

@@ -139,6 +139,7 @@ export type {
 } from "./types/records.js";
 export type {
   AliasConfig,
+  AliasTier,
   ArtifactBackend,
   ArtifactBackendConfig,
   ArtifactLocation,

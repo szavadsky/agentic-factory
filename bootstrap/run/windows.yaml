@@ -25,7 +25,7 @@ aliases:
   pm:
     harness: opencode
     model: opencode-go/muse-ember-1.1-free
-    effort: null # opencode rejects effort on model-less sessions, same as qa
+    effort: max
     subscription: opencode-go-free
     fallbacks:
       - harness: omp
@@ -106,7 +106,7 @@ aliases:
   qa:
     harness: opencode
     model: opencode-go/muse-ember-1.1-free
-    # No effort: opencode rejects effort on model-less sessions and the factory sets it without --model (kernel fix steered; restore max with it).
+    effort: max
     subscription: opencode-go-free
     timeouts:
       abortMs: 14400000 # 4 h: same rule as implementer

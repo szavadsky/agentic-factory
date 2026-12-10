@@ -67,13 +67,13 @@ async function createsNamedPiSessionPassesModelPart1(
     "high",
   ]);
 
-  return { result, prompt };
+  return { result, prompt, set };
 }
 
 async function createsNamedPiSessionPassesModelPart2(
   scope: Awaited<ReturnType<typeof createsNamedPiSessionPassesModelPart1>>,
 ) {
-  const { prompt, result } = scope;
+  const { prompt, result, set } = scope;
   expect(prompt).toContain("--model");
   expect(prompt[prompt.indexOf("--model") + 1]).toBe(
     "fake-host/lamp-mini-free",
@@ -82,6 +82,9 @@ async function createsNamedPiSessionPassesModelPart2(
   // --model after `agent-a` is `unknown option '--model'`, exit 2.
   expect(prompt.indexOf("--model")).toBeLessThan(prompt.indexOf("agent-a"));
   expect(prompt[prompt.indexOf("-s") + 1]).toBe(result.session!.id);
+  expect(set[set.indexOf("--model") + 1]).toBe("fake-host/lamp-mini-free");
+  expect(set.indexOf("--model")).toBeLessThan(set.indexOf("agent-a"));
+  expect(set.indexOf("--model")).toBeLessThan(set.indexOf("set"));
 }
 
 function registerAcpxHarnessPart1(): void {
