@@ -71,6 +71,12 @@ aliases:
         model: opencode-go/deepseek-v4.1-flash
         effort: max
         subscription: opencode-go
+      # Last: the omp leg every alias chain ends on (item 19); the pi leg
+      # above keeps implementer moving through an omp-harness outage.
+      - harness: omp
+        model: opencode-go/deepseek-v4.1-flash
+        effort: max
+        subscription: opencode-go
   implementer-b:
     harness: pi
     model: opencode-go/muse-ember-1.1-free
