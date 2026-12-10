@@ -573,6 +573,7 @@
         "test/kernel/quota-pool-probe.test.ts",
         "test/kernel/record-index.test.ts",
         "test/kernel/run-config-fixtures.test.ts",
+        "test/kernel/run-config-windows-chains.test.ts",
         "test/kernel/seam-marker-reap.test.ts",
         "test/kernel/seam-reap.test.ts",
         "test/kernel/semaphores-implicit.test.ts",
