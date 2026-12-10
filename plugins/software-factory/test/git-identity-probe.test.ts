@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { git } from "../src/core/git/exec.js";
+import { realGitPath } from "./helpers/real-git.js";
 import { writeStubExecutable } from "./helpers/stub-exe.js";
 import { makeTmp } from "./helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "./helpers/tmp-repo.js";
@@ -157,7 +158,7 @@ function installSpawnCounter(): SpawnCounter {
   createTmpRepo();
 
   const logPath = path.join(shimDir, "spawns.log");
-  const gitPath = realGit();
+  const gitPath = realGitPath();
   writeStubExecutable(
     shimDir,
     "git",
@@ -187,16 +188,4 @@ function installSpawnCounter(): SpawnCounter {
       process.env.PATH = originalPath;
     },
   };
-}
-
-function realGit(): string {
-  const suffixes = process.platform === "win32" ? [".exe"] : [""];
-  for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {
-    if (!dir) continue;
-    for (const suffix of suffixes) {
-      const candidate = path.join(dir, `git${suffix}`);
-      if (fs.existsSync(candidate)) return fs.realpathSync(candidate);
-    }
-  }
-  throw new Error("git executable not found on PATH");
 }
