@@ -92,10 +92,13 @@ function library() {
   );
 }
 
-/** First backtick-quoted `... bin/factory.ts validate` span, without `<file>`. */
+/**
+ * First backtick-quoted `... bin/factory.ts validate` span. The span may
+ * carry the outcome path after the command, which the extraction drops.
+ */
 function extractCommand(rendered: string): string {
   const match = rendered.match(
-    /`([^`]*?bin\/factory\.ts validate)(?: <file>)?`/,
+    /`([^`]*?bin\/factory\.ts validate)(?:\s+[^`]*)?`/,
   );
   if (!match) throw new Error("rendered prompt has no validate command");
   return match[1]!;
@@ -204,9 +207,9 @@ function validateCmdPart1() {
   it("fills every render as a default; an explicit var wins", () => {
     const dir = makeTmp("validate-cmd-");
     try {
-      fs.mkdirSync(path.join(dir, "top", "agent"), { recursive: true });
+      fs.mkdirSync(path.join(dir, "top", "initial"), { recursive: true });
       fs.writeFileSync(
-        path.join(dir, "top", "agent", "ask.md"),
+        path.join(dir, "top", "initial", "ask.md"),
         "run `{{validate_cmd}} <file>`\n",
       );
       const lib = loadPromptLibrary({

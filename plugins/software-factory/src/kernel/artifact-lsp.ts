@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { readYaml, writeTextAtomic } from "../core/records/io.js";
 import { packageRoot } from "./config.js";
+import { goalSchemasDir } from "./outcome-schemas.js";
 import { writeKernelSchemas } from "./schemas.js";
 import type { ArtifactLspFiles } from "./artifact-lsp-types.js";
 
@@ -42,7 +43,7 @@ export function artifactLspConfig(
   declaredOutcomes: string[] = [],
 ): Record<string, unknown> {
   const dir = path.resolve(goalDir);
-  const schemas = path.join(dir, "schemas");
+  const schemas = goalSchemasDir(dir);
   const yamlServer = yamlLspBinary() ?? YAML_LSP_BINARY;
   return {
     servers: {
@@ -98,7 +99,7 @@ export async function writeArtifactLsp(
   flowOutcomePaths: string[] = [],
 ): Promise<ArtifactLspFiles> {
   const dir = path.resolve(goalDir);
-  const schemas = writeKernelSchemas(path.join(dir, "schemas"));
+  const schemas = writeKernelSchemas(goalSchemasDir(dir));
   const config = artifactLspConfigPath(dir);
   // A declared outcome path is only knowable from its record's started.yaml;
   // scan the ones that exist at write time (a launch rewrites this config).

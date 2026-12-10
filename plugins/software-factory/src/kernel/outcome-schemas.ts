@@ -1,3 +1,4 @@
+import path from "node:path";
 import { z } from "zod";
 import type { KernelTurnStep } from "./outcome-types.js";
 import { qaReportSchema } from "./qa-types.js";
@@ -128,6 +129,61 @@ export const OUTCOME_SCHEMAS = {
   "plan-checker": planCheckerOutcomeSchema,
   "plan-review": planReviewStepOutcomeSchema,
 } as const;
+
+/**
+ * Every narrowed outcome schema a step can be contracted to, by contract
+ * name: the named `OUTCOME_SCHEMAS` entries plus the two kernel-turn schemas
+ * steps name directly. Written to disk as `outcome-<name>.schema.json`
+ * beside the generic `outcome.schema.json` so a prompt can name the file
+ * its step validates against.
+ */
+export const NARROWED_OUTCOME_SCHEMAS: Readonly<
+  Record<string, z.ZodType<Outcome>>
+> = {
+  ...Object.fromEntries(
+    Object.entries(OUTCOME_SCHEMAS).filter(([name]) => name !== "outcome"),
+  ),
+  packprep: packPreparerOutcomeSchema,
+  planreturn: planReturnOutcomeSchema,
+};
+
+/** The directory holding a goal's schema files. */
+export function goalSchemasDir(goalDir: string): string {
+  return path.join(goalDir, "schemas");
+}
+
+/**
+ * The schema file name for one outcome contract: the narrowed
+ * `outcome-<contract>.schema.json` when `schema` is a registered narrowed
+ * schema, else the generic `outcome.schema.json`.
+ */
+function outcomeSchemaFileName(schema: z.ZodType<Outcome>): string {
+  for (const [name, narrowed] of Object.entries(NARROWED_OUTCOME_SCHEMAS)) {
+    if (narrowed === schema) return `outcome-${name}.schema.json`;
+  }
+  return "outcome.schema.json";
+}
+
+/** The absolute path of `schema`'s file under `schemasDir`. */
+export function outcomeSchemaPathFor(
+  schema: z.ZodType<Outcome>,
+  schemasDir: string,
+): string {
+  return path.join(schemasDir, outcomeSchemaFileName(schema));
+}
+
+/**
+ * The path as a prompt value: absolute under the goal's `schemas` dir, empty
+ * on a synthetic runtime that carries no goal directory.
+ */
+export function outcomeSchemaPathForGoal(
+  schema: z.ZodType<Outcome>,
+  goalDir: string | undefined,
+): string {
+  return goalDir === undefined
+    ? ""
+    : outcomeSchemaPathFor(schema, goalSchemasDir(goalDir));
+}
 
 export function outcomeSchemaFor(name: string): z.ZodType<Outcome> | undefined {
   if (!Object.hasOwn(OUTCOME_SCHEMAS, name)) return undefined;

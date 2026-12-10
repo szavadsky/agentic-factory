@@ -3,7 +3,7 @@
 Every role is one LiquidJS template under [`prompts/`](../prompts/). The tree
 mirrors in every overlay layer:
 
-- `top/agent/<name>.md` — turn-opening role prompts (implementer, reviewer,
+- `top/initial/<name>.md` — turn-opening role prompts (implementer, reviewer,
   architect, …)
 - `top/messages/<name>.md` — standalone kernel messages (resume, repair and
   ladder asks, pack sections, …)
@@ -17,10 +17,10 @@ of restating them.
 
 Code and config name top prompts by their bare name (`render("resume")`,
 `prompt: implementer`); the loader resolves a bare name per layer at
-`top/agent/<name>.md`, then `top/messages/<name>.md`. Defining the same bare
+`top/initial/<name>.md`, then `top/messages/<name>.md`. Defining the same bare
 name under both folders in one layer is an error. A fragment's full identity
 is its path relative to the prompts root without `.md` (for example
-`include/rules/clean-code`, `top/agent/implementer`).
+`include/rules/clean-code`, `top/initial/implementer`).
 
 Templates run in strict mode: an unknown variable or filter is a render error.
 `{% include 'rules/clean-code' %}` inlines `prompts/include/rules/clean-code.md`;
@@ -53,7 +53,7 @@ replaces `include/rules/calibration.md` and repo `codingRules` replaces
 run's selected `preset` is an in-memory addendum of the calibration partial
 at the run layer, so its criteria append to the resolved calibration rather
 than replacing it. A repo shadows a role at
-`.factory/prompts/top/agent/<name>.md` (or `top/messages/<name>.md` for a
+`.factory/prompts/top/initial/<name>.md` (or `top/messages/<name>.md` for a
 message prompt) and a partial at `.factory/prompts/include/<path>.md`.
 
 ## Addenda
@@ -86,7 +86,7 @@ Older prompt trees kept every template as a flat file at the root of
 tree path that is its identity. The load error names the file and the
 mirrored path to move it to.
 
-- A role prompt `prompts/<name>.md` becomes `top/agent/<name>.md`; a kernel
+- A role prompt `prompts/<name>.md` becomes `top/initial/<name>.md`; a kernel
   message of the same name becomes `top/messages/<name>.md`. Keep one of the
   two per layer: defining the same bare name under both folders in one layer
   is an error.
@@ -100,7 +100,7 @@ file rather than keeping copies at the root.
 
 ## Example
 
-`prompts/top/agent/front.md` includes the shared task-size rule and then
+`prompts/top/initial/front.md` includes the shared task-size rule and then
 renders the turn's values:
 
 ```liquid
@@ -120,6 +120,14 @@ Variables are defined once in `src/kernel/prompt-var-registry.ts`, each with
 its name, level, meaning and sample. The lint gate fails a template that
 references an unregistered variable, and a registry entry no template
 references (`bun scripts/lint.ts`).
+
+Two variables point at the JSON Schemas the kernel writes into
+`<goal>/schemas` before the first turn: `schemas_dir` (goal level, the
+directory) and `outcome_schema_path` (iteration level, the file this step's outcome
+is validated against — its narrowed `outcome-<contract>.schema.json`, or the
+generic `outcome.schema.json` when the step has no narrowed contract). A
+template that names a file under `{{ schemas_dir }}/` must name one
+`factory schemas --out` writes; the lint gate rejects any other name.
 
 ## See every render before a run
 

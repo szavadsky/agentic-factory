@@ -129,7 +129,11 @@ async function retriesOnceDeNovoFullPromptChargesPart3(
   scope: Awaited<ReturnType<typeof retriesOnceDeNovoFullPromptChargesPart2>>,
 ) {
   const { fake, result, runtime, root } = scope;
-  expect(fake.calls[1]!.prompt).toBe(fake.calls[0]!.prompt);
+  expect(fake.calls[0]!.prompt).toContain("continuing this session");
+  expect(fake.calls[1]!.prompt).toContain(
+    "You implement one task in one worktree.",
+  );
+  expect(fake.calls[1]!.prompt).not.toBe(fake.calls[0]!.prompt);
   expect(result.record.stop).toEqual({ kind: "done" });
   expect(result.outcome?.status).toBe("done");
   expect(result.record.usage?.in).toBe(42);

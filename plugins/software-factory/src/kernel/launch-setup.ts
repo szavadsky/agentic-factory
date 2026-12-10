@@ -223,6 +223,7 @@ async function buildRuntime(
       aliases: configs.run.aliases,
       run: configs.run,
       repo: configs.repo,
+      goalDir: paths.goalDir,
     }),
     limits: toLimits(configs),
     exhaustedPools: await loadPoolResets(paths),

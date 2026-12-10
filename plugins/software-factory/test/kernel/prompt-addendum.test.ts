@@ -131,7 +131,7 @@ describe("prompt addenda", () => {
   });
 
   it("flags an addendum whose base exists in no layer", () => {
-    writeUnder(root, "prompts/top/agent/role.md", "A role prompt.\n");
+    writeUnder(root, "prompts/top/initial/role.md", "A role prompt.\n");
     writeUnder(
       root,
       "prompts/include/rules/ghost.addendum.md",
@@ -144,16 +144,16 @@ describe("prompt addenda", () => {
   });
 
   it("rejects a flat overlay file and names its mirrored target", () => {
-    writeUnder(root, "builtin/top/agent/implementer.md", "Shipped.\n");
+    writeUnder(root, "builtin/top/initial/implementer.md", "Shipped.\n");
     writeUnder(root, "repo/implementer.md", "Stale shadow.\n");
 
     expect(() => library([path.join(root, "repo")])).toThrow(
-      /flat file ".*repo\/implementer\.md" is never read; move it to top\/agent\/implementer\.md/,
+      /flat file ".*repo\/implementer\.md" is never read; move it to top\/initial\/implementer\.md/,
     );
   });
 
   it("rejects a flat orphan addendum in an overlay layer", () => {
-    writeUnder(root, "builtin/top/agent/role.md", "Shipped.\n");
+    writeUnder(root, "builtin/top/initial/role.md", "Shipped.\n");
     writeUnder(root, "repo/ghost.addendum.md", "Nowhere to attach.\n");
 
     expect(() => library([path.join(root, "repo")])).toThrow(
@@ -162,7 +162,7 @@ describe("prompt addenda", () => {
   });
 
   it("rejects a mirrored orphan addendum in an overlay layer", () => {
-    writeUnder(root, "builtin/top/agent/role.md", "Shipped.\n");
+    writeUnder(root, "builtin/top/initial/role.md", "Shipped.\n");
     writeUnder(
       root,
       "repo/include/rules/ghost.addendum.md",
@@ -199,12 +199,12 @@ describe("prompt addenda", () => {
   it("flags a base carrying more than one addendum marker", () => {
     writeUnder(
       root,
-      "prompts/top/agent/role.md",
+      "prompts/top/initial/role.md",
       "First {% addendum %} then {%- addendum -%} again.\n",
     );
 
     expect(promptProblems(root)).toContain(
-      "prompt lint: prompts/top/agent/role.md has 2 {% addendum %} markers; a template may place its addenda at most once",
+      "prompt lint: prompts/top/initial/role.md has 2 {% addendum %} markers; a template may place its addenda at most once",
     );
   });
 });

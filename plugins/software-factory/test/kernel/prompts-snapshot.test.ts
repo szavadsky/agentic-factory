@@ -9,7 +9,7 @@ import { processConfig } from "./helpers.js";
 /** A repo whose overlay supplies the only template the render reads. */
 function libraryWithTemplate(template: string) {
   const repo = makeTmp("factory-prompt-defaults-");
-  const dir = path.join(repo, ".factory", "prompts", "top", "agent");
+  const dir = path.join(repo, ".factory", "prompts", "top", "initial");
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, "handoff.md"), template);
   return loadPrompts(processConfig(), repo, { run: {} as RunConfig });

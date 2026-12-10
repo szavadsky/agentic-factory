@@ -9,6 +9,7 @@ import {
 import { classSchema } from "./flow-context.js";
 import { infraSchema } from "./infra.js";
 import { holdFileSchema } from "./mailbox.js";
+import { NARROWED_OUTCOME_SCHEMAS } from "./outcome-schemas.js";
 import { pinGateSchema } from "./preflight/pin.js";
 import { qaOutcomeSchema } from "./qa.js";
 import { statusSchema } from "./status-schema.js";
@@ -104,16 +105,38 @@ const kernelSchemas = {
 } satisfies Record<string, () => JsonNode>;
 
 /**
+ * Every `<name>.schema.json` `writeKernelSchemas` emits, in write order: the
+ * generic kernel schemas, then one file per narrowed outcome contract.
+ */
+export function kernelSchemaFileNames(): string[] {
+  return [
+    ...Object.keys(kernelSchemas).map((name) => `${name}.schema.json`),
+    ...Object.keys(NARROWED_OUTCOME_SCHEMAS).map(
+      (contract) => `outcome-${contract}.schema.json`,
+    ),
+  ];
+}
+
+/**
  * Writes one `<name>.schema.json` per kernel schema under `outDir` (created
- * when missing) and returns the written paths in registry order.
+ * when missing), followed by one `outcome-<contract>.schema.json` per
+ * narrowed outcome, and returns the written paths in that order.
  */
 export function writeKernelSchemas(outDir: string): string[] {
   const dir = path.resolve(outDir);
   fs.mkdirSync(dir, { recursive: true });
-  return Object.entries(kernelSchemas).map(([name, exported]) => {
+  const write = (name: string, schema: JsonNode): string => {
     const file = path.join(dir, `${name}.schema.json`);
-    const json = `${JSON.stringify(exported(), null, 2)}\n`;
+    const json = `${JSON.stringify(schema, null, 2)}\n`;
     fs.writeFileSync(file, json, "utf8");
     return file;
-  });
+  };
+  return [
+    ...Object.entries(kernelSchemas).map(([name, exported]) =>
+      write(name, exported()),
+    ),
+    ...Object.entries(NARROWED_OUTCOME_SCHEMAS).map(([contract, schema]) =>
+      write(`outcome-${contract}`, inputSchema(schema)),
+    ),
+  ];
 }

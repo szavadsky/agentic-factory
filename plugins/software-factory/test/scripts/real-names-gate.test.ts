@@ -135,7 +135,7 @@ describe("real-names gate self-improve plugin", () => {
   it("allows names and operator paths inside the skill's fences and harness names in prose", () => {
     const pkg = pluginFixture({
       "config/process.yaml": "flows: {}\n",
-      "prompts/top/agent/assess-run.md": "Assess the run.\n",
+      "prompts/top/initial/assess-run.md": "Assess the run.\n",
       [SKILL]:
         "Works with realharness.\n```bash\ncd /home/me # realmodel\n```\n",
     });
@@ -144,7 +144,7 @@ describe("real-names gate self-improve plugin", () => {
 
   it("flags a model name in a prompt, the process config or skill prose", () => {
     for (const [rel, content] of [
-      ["prompts/top/agent/assess-run.md", "Ask realmodel to assess.\n"],
+      ["prompts/top/initial/assess-run.md", "Ask realmodel to assess.\n"],
       ["config/process.yaml", "model: realmodel\n"],
       [SKILL, "Use realmodel here.\n"],
     ] as const) {

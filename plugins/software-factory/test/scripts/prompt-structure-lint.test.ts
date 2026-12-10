@@ -196,21 +196,21 @@ describe("architect and subarchitect shared body", () => {
   it("flags a role that stops including the shared body", () => {
     const found = problems({
       ...SHARED,
-      "top/agent/architect":
+      "top/initial/architect":
         "{% include 'architect/bounds' %}{% include 'author/architect/body' %}",
-      "top/agent/subarchitect": "{% include 'architect/bounds' %}",
+      "top/initial/subarchitect": "{% include 'architect/bounds' %}",
     });
     expect(found).toEqual([
-      "prompt structure: top/agent/subarchitect does not include the shared include/author/architect/body",
+      "prompt structure: top/initial/subarchitect does not include the shared include/author/architect/body",
     ]);
   });
 
   it("flags the architect register rendered outside a depth branch", () => {
     const gated = problems({
       ...SHARED,
-      "top/agent/architect":
+      "top/initial/architect":
         "{% include 'architect/bounds' %}{% include 'author/architect/body' %}",
-      "top/agent/subarchitect":
+      "top/initial/subarchitect":
         "{% include 'architect/bounds' %}{% include 'author/architect/body' %}",
       "include/architect/goal":
         '{% if depth == "2" %}\n### Architect register\n{% endif %}\n',
@@ -218,9 +218,9 @@ describe("architect and subarchitect shared body", () => {
     expect(gated).toEqual([]);
     const open = problems({
       ...SHARED,
-      "top/agent/architect":
+      "top/initial/architect":
         "{% include 'architect/bounds' %}{% include 'author/architect/body' %}",
-      "top/agent/subarchitect":
+      "top/initial/subarchitect":
         "{% include 'architect/bounds' %}{% include 'author/architect/body' %}",
       "include/architect/goal":
         '{% if depth == "2" %}x{% endif %}\n### Architect register\n',
@@ -234,27 +234,27 @@ describe("architect and subarchitect shared body", () => {
 describe("domain-neutral base prompt", () => {
   it("flags a software term outside the software fragment", () => {
     const found = problems({
-      "top/agent/architect":
+      "top/initial/architect":
         "{% include 'architect/bounds' %}{% include 'author/architect/body' %}",
-      "top/agent/subarchitect":
+      "top/initial/subarchitect":
         "{% include 'architect/bounds' %}{% include 'author/architect/body' %}",
       "include/architect/bounds": "## Bounds\n",
       "include/author/architect/body":
         "## Turn order\n- Check test runtimes in the pack.\n",
     });
     expect(found).toContain(
-      'prompt structure: top/agent/architect carries software term "test runtime" in include/author/architect/body.md, outside the software fragment',
+      'prompt structure: top/initial/architect carries software term "test runtime" in include/author/architect/body.md, outside the software fragment',
     );
     expect(found).toContain(
-      'prompt structure: top/agent/subarchitect carries software term "test runtime" in include/author/architect/body.md, outside the software fragment',
+      'prompt structure: top/initial/subarchitect carries software term "test runtime" in include/author/architect/body.md, outside the software fragment',
     );
   });
 
   it("allows software terms inside the software fragment", () => {
     const found = problems({
-      "top/agent/architect":
+      "top/initial/architect":
         "{% include 'architect/bounds' %}{% include 'author/architect/body' %}",
-      "top/agent/subarchitect":
+      "top/initial/subarchitect":
         "{% include 'architect/bounds' %}{% include 'author/architect/body' %}",
       "include/architect/bounds": "## Bounds\n",
       "include/author/architect/body":
@@ -266,9 +266,9 @@ describe("domain-neutral base prompt", () => {
 
   it("flags a synthetic architect-body that includes architect-software unconditionally", () => {
     const found = problems({
-      "top/agent/architect":
+      "top/initial/architect":
         "{% include 'architect/bounds' %}{% include 'author/architect/body' %}",
-      "top/agent/subarchitect":
+      "top/initial/subarchitect":
         "{% include 'architect/bounds' %}{% include 'author/architect/body' %}",
       "include/architect/bounds": "## Bounds\n",
       "include/author/architect/body":
@@ -276,16 +276,16 @@ describe("domain-neutral base prompt", () => {
       "include/project-type/software": "## Software\n- Clean code and CI/CD.\n",
     });
     expect(found).toContain(
-      'prompt structure: top/agent/architect renders software term "clean code" with empty project_type',
+      'prompt structure: top/initial/architect renders software term "clean code" with empty project_type',
     );
     expect(found).toContain(
-      'prompt structure: top/agent/architect renders software term "CI/CD" with empty project_type',
+      'prompt structure: top/initial/architect renders software term "CI/CD" with empty project_type',
     );
     expect(found).toContain(
-      'prompt structure: top/agent/subarchitect renders software term "clean code" with empty project_type',
+      'prompt structure: top/initial/subarchitect renders software term "clean code" with empty project_type',
     );
     expect(found).toContain(
-      'prompt structure: top/agent/subarchitect renders software term "CI/CD" with empty project_type',
+      'prompt structure: top/initial/subarchitect renders software term "CI/CD" with empty project_type',
     );
   });
 
@@ -327,9 +327,9 @@ describe("self-improve shared fragments", () => {
     expect(
       problems(
         {
-          "top/agent/assess-run": `{% include 'rules/goal-directory' %}\n\nAssess.\n\n${TURN_OK}`,
-          "top/agent/codebase-review": `{% include 'rules/goal-directory' %}\n{% include 'review/output' %}\n\nCodebase.\n\n${TURN_OK}`,
-          "top/agent/status-review": `{% include 'rules/goal-directory' %}\n{% include 'review/output' %}\n\nStatus.\n\n${TURN_OK}`,
+          "top/initial/assess-run": `{% include 'rules/goal-directory' %}\n\nAssess.\n\n${TURN_OK}`,
+          "top/initial/codebase-review": `{% include 'rules/goal-directory' %}\n{% include 'review/output' %}\n\nCodebase.\n\n${TURN_OK}`,
+          "top/initial/status-review": `{% include 'rules/goal-directory' %}\n{% include 'review/output' %}\n\nStatus.\n\n${TURN_OK}`,
         },
         BIG,
       ),
@@ -340,25 +340,25 @@ describe("self-improve shared fragments", () => {
     expect(
       problems(
         {
-          "top/agent/assess-run": `You assess.\n\nThe goal directory is the directory holding the intent at X.\n\n${TURN_OK}`,
+          "top/initial/assess-run": `You assess.\n\nThe goal directory is the directory holding the intent at X.\n\n${TURN_OK}`,
         },
         BIG,
       ),
     ).toEqual([
-      "prompt structure: top/agent/assess-run does not include the shared include/rules/goal-directory",
-      "prompt structure: top/agent/assess-run repeats the shared goal-directory sentence instead of including include/rules/goal-directory",
+      "prompt structure: top/initial/assess-run does not include the shared include/rules/goal-directory",
+      "prompt structure: top/initial/assess-run repeats the shared goal-directory sentence instead of including include/rules/goal-directory",
     ]);
   });
 
   it("flags a missing review-output include and a repeated line", () => {
     const found = problems(
       {
-        "top/agent/status-review": `{% include 'rules/goal-directory' %}\n\n- With no findings, \`## Findings\` holds \`none\` and \`## Checked\` lists what held.\n\n${TURN_OK}`,
+        "top/initial/status-review": `{% include 'rules/goal-directory' %}\n\n- With no findings, \`## Findings\` holds \`none\` and \`## Checked\` lists what held.\n\n${TURN_OK}`,
       },
       BIG,
     );
     expect(found[0]).toBe(
-      "prompt structure: top/agent/status-review does not include the shared include/review/output",
+      "prompt structure: top/initial/status-review does not include the shared include/review/output",
     );
     expect(
       found.some((problem) =>
@@ -370,19 +370,19 @@ describe("self-improve shared fragments", () => {
   it("flags Rules restatements and the cut pack-render clause", () => {
     const found = problems(
       {
-        "top/agent/assess-run": `{% include 'rules/goal-directory' %}\n\nAssess.\n\n## Rules\n\n- no plan edits, no code change.\n\n## This turn\n\n- plan: \`{{a}}\`\nWrite the file; the script renders the pack from it after your turn.\n`,
-        "top/agent/status-review": `{% include 'rules/goal-directory' %}\n{% include 'review/output' %}\n\nStatus.\n\n## Rules\n\n- no verdict on the plan.\n\n## This turn\n\n- plan: \`{{b}}\`\n`,
+        "top/initial/assess-run": `{% include 'rules/goal-directory' %}\n\nAssess.\n\n## Rules\n\n- no plan edits, no code change.\n\n## This turn\n\n- plan: \`{{a}}\`\nWrite the file; the script renders the pack from it after your turn.\n`,
+        "top/initial/status-review": `{% include 'rules/goal-directory' %}\n{% include 'review/output' %}\n\nStatus.\n\n## Rules\n\n- no verdict on the plan.\n\n## This turn\n\n- plan: \`{{b}}\`\n`,
       },
       BIG,
     );
     expect(found).toContain(
-      'prompt structure: top/agent/assess-run Rules restates "no plan edits" already in its intro',
+      'prompt structure: top/initial/assess-run Rules restates "no plan edits" already in its intro',
     );
     expect(found).toContain(
-      'prompt structure: top/agent/assess-run Rules restates "no code change" already in its intro',
+      'prompt structure: top/initial/assess-run Rules restates "no code change" already in its intro',
     );
     expect(found).toContain(
-      'prompt structure: top/agent/status-review Rules restates "no verdict on the plan" already in its intro',
+      'prompt structure: top/initial/status-review Rules restates "no verdict on the plan" already in its intro',
     );
     expect(found).toContain(
       "prompt structure: assess-run repeats the cut pack-render clause",
@@ -393,7 +393,7 @@ describe("self-improve shared fragments", () => {
     expect(
       problems(
         {
-          "top/agent/assess-run": `{% include 'rules/goal-directory' %}\n\nAn intro can say no plan edits are possible here.\n\n${TURN_OK}`,
+          "top/initial/assess-run": `{% include 'rules/goal-directory' %}\n\nAn intro can say no plan edits are possible here.\n\n${TURN_OK}`,
         },
         BIG,
       ),
@@ -406,8 +406,8 @@ describe("self-improve shared fragments", () => {
     expect(
       problems(
         {
-          "top/agent/assess-run": `{% include 'rules/goal-directory' %}\n\nIntro about one thing here now.\n\n## This turn\n\n${turnLine}\n`,
-          "top/agent/status-review": `{% include 'rules/goal-directory' %}\n{% include 'review/output' %}\n\nIntro about another thing here.\n\n## This turn\n\n${turnLine}\n`,
+          "top/initial/assess-run": `{% include 'rules/goal-directory' %}\n\nIntro about one thing here now.\n\n## This turn\n\n${turnLine}\n`,
+          "top/initial/status-review": `{% include 'rules/goal-directory' %}\n{% include 'review/output' %}\n\nIntro about another thing here.\n\n## This turn\n\n${turnLine}\n`,
         },
         BIG,
       ),

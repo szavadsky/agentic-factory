@@ -27,11 +27,11 @@ The operator never edits the plan, task files, prompts or kernel code (recovery 
 Install the plugin with the harness's plugin manager (Claude Code, omp and Codex read `.claude-plugin/plugin.json`; a SKILL.md-only harness still gets this runbook). Then copy the flow files in:
 
 ```bash self-improve-install
-mkdir -p "$REPO/.factory/prompts/top/agent"
+mkdir -p "$REPO/.factory/prompts/top/initial"
 cp "$PLUGIN/config/process.yaml" "$REPO/.factory/process.yaml"
-cp "$PLUGIN/prompts/top/agent/assess-run.md" "$REPO/.factory/prompts/top/agent/assess-run.md"
-cp "$PLUGIN/prompts/top/agent/status-review.md" "$REPO/.factory/prompts/top/agent/status-review.md"
-cp "$PLUGIN/prompts/top/agent/codebase-review.md" "$REPO/.factory/prompts/top/agent/codebase-review.md"
+cp "$PLUGIN/prompts/top/initial/assess-run.md" "$REPO/.factory/prompts/top/initial/assess-run.md"
+cp "$PLUGIN/prompts/top/initial/status-review.md" "$REPO/.factory/prompts/top/initial/status-review.md"
+cp "$PLUGIN/prompts/top/initial/codebase-review.md" "$REPO/.factory/prompts/top/initial/codebase-review.md"
 ```
 
 - `config/process.yaml` is a process-layer overlay: package default plus `architecture.flows` with the previous-run assessment first. `initial` consults add nothing; later consults (`concerns`, `iteration-done`, `steer`, `relaunch`) run `assess-run` before the architect. `assess-run` writes the assessment and the pack the architect reads (`preparesPack: true`, so no separate pack-preparer turn runs). Flows rotate by iteration parity: odd iterations add the adversarial architect-level `status-review` (tests the previous status claims) and `codebase-review` (net change since goal start: interfaces, edge cases, ArchClean/Compact/Test) between assessment and architect. The architect answers every numbered finding in `statusReviewAnswers`, keyed by review step id and finding number.

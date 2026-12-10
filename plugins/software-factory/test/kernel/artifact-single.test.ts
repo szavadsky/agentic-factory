@@ -48,6 +48,10 @@ function artifactTexts(goalDir: string): Array<{ rel: string; text: string }> {
   const walk = (dir: string): void => {
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name);
+      // Kernel-generated per-contract schema references under the goal root:
+      // identical shapes share content by construction, not iteration artifacts.
+      if (entry.isDirectory() && dir === goalDir && entry.name === "schemas")
+        continue;
       if (entry.isDirectory()) walk(full);
       else if (entry.isFile()) {
         const text = fs.readFileSync(full, "utf8");

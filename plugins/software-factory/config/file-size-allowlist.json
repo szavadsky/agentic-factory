@@ -1,8 +1,10 @@
 {
   "src/cli/dispatch/spec.ts": "split-dispatch-spec",
+  "src/kernel/agent/chain.ts": "split-chain",
   "src/kernel/launch-phases.ts": "split-launch-phases",
   "src/kernel/prompt-var-registry.ts": "split-prompt-var-registry",
   "src/kernel/prompts.ts": "split-prompts",
+  "test/cli/self-improve.test.ts": "split-self-improve-test",
   "test/harness/omp-silence-probe.test.ts": "split-omp-silence-probe",
   "test/kernel/saga-helpers.ts": "split-saga-helpers",
   "test/prompts.test.ts": "split-prompts-test"

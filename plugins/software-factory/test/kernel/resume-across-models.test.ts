@@ -332,7 +332,11 @@ describe("one resume rule for the chain and the trivial resume", () => {
             records,
             isFix,
           );
-          if (rule.resumes) expect(resumed).toEqual({ session: prior });
+          // first trivial turn resumes the front's session (foreign), a fix turn resumes its own (plain)
+          if (rule.resumes)
+            expect(resumed).toEqual(
+              isFix ? { session: prior } : { session: prior, foreign: true },
+            );
           else {
             if (!("cause" in resumed)) throw new Error("expected a cause");
             expect(resumed.cause.kind).toBe("resume");

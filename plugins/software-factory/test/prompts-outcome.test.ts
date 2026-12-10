@@ -55,7 +55,7 @@ describe("prompts: outcome repair examples", () => {
           ),
         );
         const blocks = outcomeBlocks(text!);
-        expect(blocks, `${name} examples`).toHaveLength(2);
+        expect(blocks, `${name} examples`).toHaveLength(1);
         for (const [index, block] of blocks.entries()) {
           const file = writeRecordOutcome(
             root,

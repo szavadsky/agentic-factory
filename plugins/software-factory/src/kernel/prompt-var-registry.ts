@@ -73,9 +73,9 @@ export const PROMPT_VARS: readonly PromptVarDef[] = [
     name: "outcome_schema",
     level: "launch",
     meaning:
-      "Outcome YAML examples rendered from the kernel outcome schema, narrowed to the fields this step delivers.",
+      "Outcome YAML example rendered from the kernel outcome schema, narrowed to the fields this step delivers.",
     sample:
-      "A complete outcome for this step:\n\n```yaml\nstatus: done\nsummary: |-\n  the requested work is complete and the gates pass\nconcerns:\n  - kind: debt\n    calibration: architect\n    text: |-\n      the retry path has no test without a live harness\n    evidence: |-\n      test/prompts.test.ts\ndebtClosed: []\nsteerAnswers:\n  - steer: s1\n    answer: |-\n      the API stays stable\nreplies:\n  - finding: 1\n    reply: |-\n      fixed in the code; the test covers it\n```\n\nThe same outcome as the last fenced YAML block of your final message is also valid:\n\n```yaml\nstatus: done\nsummary: |-\n  the requested work is complete and the gates pass\nconcerns:\n  - kind: debt\n    calibration: architect\n    text: |-\n      the retry path has no test without a live harness\n    evidence: |-\n      test/prompts.test.ts\ndebtClosed: []\nsteerAnswers:\n  - steer: s1\n    answer: |-\n      the API stays stable\nreplies:\n  - finding: 1\n    reply: |-\n      fixed in the code; the test covers it\n```",
+      "A complete outcome for this step:\n\n```yaml\nstatus: done\nsummary: |-\n  the requested work is complete and the gates pass\nconcerns:\n  - kind: debt\n    calibration: architect\n    text: |-\n      the retry path has no test without a live harness\n    evidence: |-\n      test/prompts.test.ts\ndebtClosed: []\nsteerAnswers:\n  - steer: s1\n    answer: |-\n      the API stays stable\nreplies:\n  - finding: 1\n    reply: |-\n      fixed in the code; the test covers it\n```",
   },
   {
     name: "project_type",
@@ -276,6 +276,14 @@ export const PROMPT_VARS: readonly PromptVarDef[] = [
     meaning: "Path to the kernel records root outside the goal directory.",
     sample:
       "/home/slava/aiexp/.factory-worktrees/agentic-swarm/agentic-swarm-20c98a06/.records/dry-run",
+  },
+  {
+    name: "schemas_dir",
+    level: "goal",
+    meaning:
+      "Directory holding the JSON Schema file for every kernel-owned artifact and each narrowed outcome contract.",
+    sample:
+      "/home/slava/aiexp/agentic-swarm/.factory/artifacts/dry-run/schemas",
   },
   {
     name: "tasks_dir",
@@ -722,6 +730,14 @@ export const PROMPT_VARS: readonly PromptVarDef[] = [
     meaning:
       "Surviving outcome findings the kernel passed to the hook, as `- ` bullet lines.",
     sample: "- sample outcome finding from the failed attempt",
+  },
+  {
+    name: "outcome_schema_path",
+    level: "iteration",
+    meaning:
+      "Absolute path of the JSON Schema file this turn's outcome is validated against: the step's narrowed `outcome-<contract>.schema.json`, or the generic `outcome.schema.json` when the step has no narrowed contract.",
+    sample:
+      "/home/slava/aiexp/agentic-swarm/.factory/artifacts/dry-run/schemas/outcome.schema.json",
   },
   {
     name: "pack_heading",

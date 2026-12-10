@@ -307,11 +307,10 @@ function promptsSchemaDefaultsPart1() {
     );
   }
 
-  it("fills the outcome partial from the schema without turn vars", () => {
-    const rendered = libraryWithConfig({}).render(
-      "include/outcome/outcome",
-      {},
-    );
+  it("fills the outcome partial from the schema with the outcome path", () => {
+    const rendered = libraryWithConfig({}).render("include/outcome/outcome", {
+      outcome_path: path.join(os.tmpdir(), "outcome.yaml"),
+    });
     expect(rendered).toContain("status: done");
     expect(rendered).toContain("replies:");
     expect(rendered).not.toContain("status: done |");

@@ -16,19 +16,10 @@ On a relaunch (`turn` = `relaunch`): review implementation debt and gaps from th
 
 ### 4. Delivery status
 
-Goal-level architect: keep `delivery-status.md` beside `plan.md` — one row per `[[Slug]]` (never `ctxOnly`), any non-empty subset of parts, `planned` naming `plan.md` task bullets or milestone slugs. Goal `done` fails while a row is planned/tbd or a milestone `awaits:`.
-
-```
-- <Slug> — satisfied: <artifacts> · planned: `<plan-slug>`… · tbd: <reason>
-- <Slug> — in <epic>: <status>
-```
-
-`tbd` is an open question to adjudicate (decide, or turn it into a task or spike), not a slug waiting on a task — that is `planned`. At `done`, every row becomes `satisfied` plus its key decisions.
-
-Saga: a moved slug keeps only its `in <epic>` summary row, full row in `epics/<epic>/delivery-status.md`; a full row for a moved slug or unknown epic is a finding, a missing row fails only goal `done`.
+Update the delivery status you own. Goal `done` fails while a row is planned/tbd or a milestone `awaits:`; a `tbd` row is an open question to adjudicate — decide it, or turn it into a task or spike.
 
 ### 5. Edit the plan
 
-Edit the one plan you own in place; on a new scope's first turn (`turn` = `first`), create it if missing. Never re-issue the plan whole for a schema, never let anyone else edit it in flight.
+Edit the one plan you own.
 
 Plan the road to completion as far as uncertainty allows, not one iteration's slice.

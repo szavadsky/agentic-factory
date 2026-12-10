@@ -5,6 +5,17 @@ const FILES = [
   "hold.schema.json",
   "infra.schema.json",
   "outcome.schema.json",
+  "outcome-adjudication.schema.json",
+  "outcome-architect.schema.json",
+  "outcome-general.schema.json",
+  "outcome-implement.schema.json",
+  "outcome-packprep.schema.json",
+  "outcome-plan-checker.schema.json",
+  "outcome-plan-review.schema.json",
+  "outcome-planreturn.schema.json",
+  "outcome-pm.schema.json",
+  "outcome-qa.schema.json",
+  "outcome-review.schema.json",
   "process.schema.json",
   "qa.schema.json",
   "record.schema.json",
@@ -20,5 +31,5 @@ const FILES = [
  * schema cannot land in one writer's output while another keeps the old set.
  */
 export function kernelSchemaFiles(): string[] {
-  return [...FILES];
+  return [...FILES].sort();
 }

@@ -11,7 +11,7 @@
       "src/**",
       "test/**",
       "prompts/**",
-      "!prompts/top/agent/subarchitect-agent.md",
+      "!prompts/top/initial/subarchitect-agent.md",
       "!prompts/include/rules/repo-worktrees.md",
       "!prompts/include/rules/worktree-git.md",
       "!prompts/include/review/fix-dispositions-round-one.md",

@@ -53,7 +53,7 @@ function write(relative: string, text: string): void {
 
 function shadowImplementer(): void {
   write(
-    ".factory/prompts/top/agent/implementer.md",
+    ".factory/prompts/top/initial/implementer.md",
     "shadowed implementer for {{task_path}}\n",
   );
 }
@@ -95,6 +95,23 @@ const CONFIGURED_PROMPTS = [
   "unfinished-turn",
 ];
 
+/** Bare names with a shipped `top/resumed/` variant; dry-run renders those too. */
+const RESUMED_PROMPTS = [
+  "architect",
+  "architect-review-return",
+  "browser-qa",
+  "codereview",
+  "decider",
+  "front-type",
+  "implementer",
+  "pm",
+  "qa",
+  "reviewer",
+  "steward",
+  "subarchitect",
+  "subarchitect-host",
+];
+
 beforeEach(() => {
   root = makeTmp("factory-prompts-test-");
 });
@@ -134,13 +151,16 @@ describe("factory prompts --dry-run", () => {
     expect(result.code).toBe(0);
     expect(result.err).toBe("");
     expect(fs.readdirSync(out).sort()).toEqual(
-      CONFIGURED_PROMPTS.map((name) => `${name}.md`).sort(),
+      [...CONFIGURED_PROMPTS.map((name) => `${name}.md`), "top"].sort(),
+    );
+    expect(fs.readdirSync(path.join(out, "top", "resumed")).sort()).toEqual(
+      RESUMED_PROMPTS.map((name) => `${name}.md`).sort(),
     );
     expect(fs.readFileSync(path.join(out, "implementer.md"), "utf8")).toContain(
       "shadowed implementer for ",
     );
     expect(result.out).toContain(
-      `prompts: ${CONFIGURED_PROMPTS.length} render(s)`,
+      `prompts: ${CONFIGURED_PROMPTS.length + RESUMED_PROMPTS.length} render(s)`,
     );
   });
 
@@ -206,7 +226,7 @@ describe("factory prompts records paths", () => {
       ].join("\n"),
     );
     write(
-      ".factory/prompts/top/agent/assess-run.md",
+      ".factory/prompts/top/initial/assess-run.md",
       "- records: `{{records_dir}}`\n",
     );
 
@@ -226,7 +246,7 @@ describe("factory prompts records paths", () => {
 describe("factory prompts custom templates", () => {
   it("renders a custom template with a custom value", async () => {
     write(
-      ".factory/prompts/top/agent/implementer.md",
+      ".factory/prompts/top/initial/implementer.md",
       "custom {{custom_value}}\n",
     );
 
@@ -274,8 +294,8 @@ describe("factory prompts config guide", () => {
 
   it("runs each documented command and prefers the repo shadow over the process promptsDir", async () => {
     write(".factory/process.yaml", "promptsDir: custom-prompts\n");
-    write("custom-prompts/top/agent/implementer.md", PROCESS_SHADOW);
-    write(".factory/prompts/top/agent/implementer.md", REPO_SHADOW);
+    write("custom-prompts/top/initial/implementer.md", PROCESS_SHADOW);
+    write(".factory/prompts/top/initial/implementer.md", REPO_SHADOW);
 
     const [stdoutRenders, writtenRenders] = await runConfigGuide(root);
 
@@ -283,11 +303,11 @@ describe("factory prompts config guide", () => {
     expect(stdoutRenders).toContain("repo shadow implementer for ");
     expect(stdoutRenders).not.toContain("process dir implementer for ");
     expect(writtenRenders).toContain(
-      `prompts: ${CONFIGURED_PROMPTS.length} render(s)`,
+      `prompts: ${CONFIGURED_PROMPTS.length + RESUMED_PROMPTS.length} render(s)`,
     );
     const out = path.join(root, RENDERS);
     expect(fs.readdirSync(out).sort()).toEqual(
-      CONFIGURED_PROMPTS.map((name) => `${name}.md`).sort(),
+      [...CONFIGURED_PROMPTS.map((name) => `${name}.md`), "top"].sort(),
     );
     expect(fs.readFileSync(path.join(out, "implementer.md"), "utf8")).toContain(
       "repo shadow implementer for ",
@@ -295,7 +315,7 @@ describe("factory prompts config guide", () => {
   });
 
   it("uses the automatic .factory/prompts shadow when no promptsDir is configured", async () => {
-    write(".factory/prompts/top/agent/implementer.md", REPO_SHADOW);
+    write(".factory/prompts/top/initial/implementer.md", REPO_SHADOW);
 
     const [stdoutRenders] = await runConfigGuide(root);
 

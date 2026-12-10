@@ -48,11 +48,11 @@ export async function goal(
       : {}),
   });
   if (options.pmSteps) {
-    fs.mkdirSync(path.join(repo.dir, ".factory/prompts/top/agent"), {
+    fs.mkdirSync(path.join(repo.dir, ".factory/prompts/top/initial"), {
       recursive: true,
     });
     fs.writeFileSync(
-      path.join(repo.dir, ".factory/prompts/top/agent/preassess.md"),
+      path.join(repo.dir, ".factory/prompts/top/initial/preassess.md"),
       "Assess the run before the derive turn.\n",
       "utf8",
     );

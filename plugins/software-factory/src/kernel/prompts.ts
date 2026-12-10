@@ -5,6 +5,7 @@ import { BASE_GATES_NOT_RECORDED } from "./baseline.js";
 import { asLaunchTarget, packageRoot } from "./config.js";
 import { expandHome } from "./config/paths.js";
 import { outcomeExampleVar } from "./outcome-example.js";
+import { goalSchemasDir, outcomeSchemaPathForGoal } from "./outcome-schemas.js";
 import {
   taskFrontmatterVar,
   taskTypesVar,
@@ -12,11 +13,12 @@ import {
   tierNamesVar,
 } from "./prompt-schema.js";
 import { multirepoNote } from "./prompt-worktrees.js";
-import type {
-  LaunchTarget,
-  ProcessConfig,
-  RepoConfig,
-  RunConfig,
+import {
+  outcomeSchema,
+  type LaunchTarget,
+  type ProcessConfig,
+  type RepoConfig,
+  type RunConfig,
 } from "./types.js";
 import type { ComputedPromptInclude, PromptLibrary } from "./prompts-types.js";
 export type { ComputedPromptInclude, PromptLibrary } from "./prompts-types.js";
@@ -24,9 +26,11 @@ export type { ComputedPromptInclude, PromptLibrary } from "./prompts-types.js";
 /**
  * Prompt templates render through LiquidJS in strict mode: an unknown variable
  * or filter is a render error. Templates live in the package `prompts/` dir
- * under `top/agent/`, `top/messages/` and `include/`; every layer mirrors
- * that tree. Bare top names resolve per layer to `top/agent/<name>.md` then
- * `top/messages/<name>.md`; `{% include %}` names resolve relative to each
+ * under `top/initial/`, `top/resumed/`, `top/messages/` and `include/`; every
+ * layer mirrors that tree. Bare top names resolve per layer to
+ * `top/initial/<name>.md` then `top/messages/<name>.md` (`top/resumed/`
+ * templates are named only by their full identity, which the turn selects when
+ * it resumes a session); `{% include %}` names resolve relative to each
  * layer's `include/` dir. Any template may carry `<template>.addendum.md`
  * addenda in layers at or more specific than the layer supplying the base
  * text, stacked least specific first at the base's `{% addendum %}` marker
@@ -44,6 +48,8 @@ interface PromptLayer {
   texts?: Record<string, string>;
   /** In-memory addendum texts by identity, in stacking order within the layer. */
   addenda?: Record<string, readonly string[]>;
+  /** True for the config-overrides layer, whose texts outrank shipped templates. */
+  overrides?: boolean;
 }
 
 /** The placement marker an addendum stack replaces (first occurrence only). */
@@ -53,11 +59,11 @@ function normalizeIdentity(name: string): string {
   return name.endsWith(".md") ? name.slice(0, -".md".length) : name;
 }
 
-/** An overrides key: bare names name a top agent template, slashes are identities. */
+/** An overrides key: bare names name a top initial template, slashes are identities. */
 function overrideIdentity(key: string): string {
   return key.includes("/")
     ? normalizeIdentity(key)
-    : `top/agent/${normalizeIdentity(key)}`;
+    : `top/initial/${normalizeIdentity(key)}`;
 }
 
 function layerDir(layer: PromptLayer): string | undefined {
@@ -85,6 +91,89 @@ function layerAddenda(layer: PromptLayer, identity: string): string[] {
   }
   texts.push(...(layer.addenda?.[identity] ?? []));
   return texts;
+}
+
+function layerHasAddendum(layer: PromptLayer, identity: string): boolean {
+  if ((layer.addenda?.[identity]?.length ?? 0) > 0) return true;
+  const dir = layerDir(layer);
+  return (
+    dir !== undefined &&
+    fs.existsSync(path.join(dir, `${identity}.addendum.md`))
+  );
+}
+
+/** The most specific layer rank supplying `top/initial/<name>` or its addendum, or -1. */
+function initialRankOf(layers: readonly PromptLayer[], name: string): number {
+  const identity = `top/initial/${name}`;
+  return layers.findIndex(
+    (layer) =>
+      layerSupplies(layer, identity) || layerHasAddendum(layer, identity),
+  );
+}
+
+/**
+ * The `top/resumed/` identity a bare `name` resolves to, or undefined: resumed
+ * wins only when its layer is at least as specific as the most specific layer
+ * supplying `top/initial/<name>` or its addendum, and no overrides layer
+ * supplies the initial.
+ */
+function resumedIdentityOf(
+  layers: readonly PromptLayer[],
+  name: string,
+): string | undefined {
+  const initial = `top/initial/${name}`;
+  if (
+    layers.some(
+      (layer) => layer.overrides === true && layerSupplies(layer, initial),
+    )
+  ) {
+    return undefined;
+  }
+  const resumed = `top/resumed/${name}`;
+  const rank = layers.findIndex((layer) => layerSupplies(layer, resumed));
+  if (rank < 0) return undefined;
+  const initialRank = initialRankOf(layers, name);
+  return initialRank < 0 || rank <= initialRank ? resumed : undefined;
+}
+
+/** The bare `top/resumed/` names `layer` supplies on disk, added to `into`. */
+function diskResumedNames(layer: PromptLayer, into: Set<string>): void {
+  const dir = layerDir(layer);
+  if (dir === undefined) return;
+  const resumedDir = path.join(dir, "top", "resumed");
+  if (!fs.existsSync(resumedDir)) return;
+  for (const entry of fs.readdirSync(resumedDir, {
+    withFileTypes: true,
+  })) {
+    if (
+      !entry.isFile() ||
+      !entry.name.endsWith(".md") ||
+      entry.name.endsWith(".addendum.md")
+    ) {
+      continue;
+    }
+    into.add(normalizeIdentity(entry.name));
+  }
+}
+
+/** The bare `top/resumed/` text identities in `layer`, added to `into`. */
+function textResumedNames(layer: PromptLayer, into: Set<string>): void {
+  const prefix = "top/resumed/";
+  for (const identity of Object.keys(layer.texts ?? {})) {
+    if (!identity.startsWith(prefix)) continue;
+    const name = normalizeIdentity(identity.slice(prefix.length));
+    if (name !== "" && !name.includes("/")) into.add(name);
+  }
+}
+
+/** The bare `top/resumed/` names any layer supplies, sorted. */
+function resumedNamesOf(layers: readonly PromptLayer[]): string[] {
+  const names = new Set<string>();
+  for (const layer of layers) {
+    diskResumedNames(layer, names);
+    textResumedNames(layer, names);
+  }
+  return [...names].sort();
 }
 
 /** The dir of the layer supplying `identity`'s base text; the first dir as fallback. */
@@ -175,7 +264,7 @@ function effectiveText(
 
 /**
  * The identity `fragment` names: a slashed name is its own identity; a bare
- * name is a top prompt, resolved per layer under `top/agent/` then
+ * name is a top prompt, resolved per layer under `top/initial/` then
  * `top/messages/`. One layer supplying both folders for a bare name is
  * ambiguous and throws.
  */
@@ -189,16 +278,16 @@ function resolveIdentity(
     throw new Error(`Prompt fragment "${fragment}" not found`);
   }
   for (const layer of layers) {
-    const agent = `top/agent/${name}`;
+    const initial = `top/initial/${name}`;
     const messages = `top/messages/${name}`;
-    const inAgent = layerSupplies(layer, agent);
+    const inInitial = layerSupplies(layer, initial);
     const inMessages = layerSupplies(layer, messages);
-    if (inAgent && inMessages) {
+    if (inInitial && inMessages) {
       throw new Error(
-        `Prompt fragment "${name}" is ambiguous: defined in both top/agent/${name} and top/messages/${name} in the same prompt layer`,
+        `Prompt fragment "${name}" is ambiguous: defined in both top/initial/${name} and top/messages/${name} in the same prompt layer`,
       );
     }
-    if (inAgent) return agent;
+    if (inInitial) return initial;
     if (inMessages) return messages;
   }
   throw new Error(`Prompt fragment "${fragment}" not found`);
@@ -221,6 +310,29 @@ function loadFragment(
   fragment: string,
 ): { text: string; filepath: string; identity: string } {
   return loadByIdentity(layers, resolveIdentity(layers, fragment));
+}
+
+/**
+ * The fragment a turn names first: a resumed turn uses a bare prompt's
+ * `top/resumed/` template when the library has one, and any other fragment is
+ * unchanged. A resumed template applies only when its layer is at least as
+ * specific as the layer supplying the initial template or its addendum, and no
+ * config override targets the initial template.
+ */
+export function firstAskFragment(
+  library: PromptLibrary,
+  prompt: string,
+  resumed: boolean,
+): string {
+  const name = normalizeIdentity(prompt);
+  if (resumed && !name.includes("/")) {
+    if (library.resumedIdentity !== undefined) {
+      return library.resumedIdentity(name) ?? prompt;
+    }
+    const identity = `top/resumed/${name}`;
+    if (library.has?.(identity) === true) return identity;
+  }
+  return prompt;
 }
 
 /** The identity a candidate template path under a layer dir names, if any. */
@@ -526,7 +638,7 @@ function dedupeLayerDirs(layers: readonly PromptLayer[]): PromptLayer[] {
 
 /** The mirrored path a flat file's basename belongs at in the shipped tree. */
 function mirrorTarget(shippedDir: string, name: string): string | undefined {
-  for (const top of ["top/agent", "top/messages"]) {
+  for (const top of ["top/initial", "top/resumed", "top/messages"]) {
     const candidate = `${top}/${name}.md`;
     if (fs.existsSync(path.join(shippedDir, candidate))) return candidate;
   }
@@ -618,6 +730,41 @@ function checkOrphanAddenda(layers: readonly PromptLayer[], dir: string): void {
   }
 }
 
+/** Every `*.md` file under `dir`, at any depth. */
+function walkMarkdownFiles(dir: string): string[] {
+  const found: string[] = [];
+  const visit = (current: string): void => {
+    for (const entry of fs.readdirSync(current, { withFileTypes: true })) {
+      const full = path.join(current, entry.name);
+      if (entry.isDirectory()) visit(full);
+      else if (entry.isFile() && entry.name.endsWith(".md")) found.push(full);
+    }
+  };
+  visit(dir);
+  return found;
+}
+
+/** Throws on files left under `top/agent/`: that tree is never read. */
+function checkStaleAgentDir(shippedDir: string | undefined, dir: string): void {
+  const agentDir = path.join(dir, "top", "agent");
+  if (!fs.existsSync(agentDir)) return;
+  for (const file of walkMarkdownFiles(agentDir).sort()) {
+    const base = path
+      .relative(agentDir, file)
+      .split(path.sep)
+      .join("/")
+      .slice(0, -".md".length);
+    const target =
+      shippedDir !== undefined &&
+      fs.existsSync(path.join(shippedDir, "top", "messages", `${base}.md`))
+        ? `top/messages/${base}.md`
+        : `top/initial/${base}.md`;
+    throw new Error(
+      `prompt layout: stale file "${file}" under "top/agent/" is never read; move it to ${target}`,
+    );
+  }
+}
+
 /**
  * Rejects files left in the pre-mirror layout: a `*.md` directly in a layer
  * dir is never read, so a shadow would silently stop applying.
@@ -629,6 +776,7 @@ function checkFlatLayerDirs(
   for (const layer of layers) {
     const dir = layerDir(layer);
     if (dir !== undefined && fs.existsSync(dir)) {
+      checkStaleAgentDir(shippedDir, dir);
       checkFlatDir(layers, shippedDir, dir);
       checkOrphanAddenda(layers, dir);
     }
@@ -673,6 +821,24 @@ function libraryFromLayers(
     child(values: Record<string, unknown>): PromptLibrary {
       return makeScope([...scopeLayers, values]);
     },
+    has(fragment: string): boolean {
+      const name = normalizeIdentity(fragment);
+      if (name.includes("/")) {
+        return layers.some((layer) => layerSupplies(layer, name));
+      }
+      return layers.some(
+        (layer) =>
+          layerSupplies(layer, `top/initial/${name}`) ||
+          layerSupplies(layer, `top/messages/${name}`),
+      );
+    },
+    resumedIdentity(fragment: string): string | undefined {
+      const name = normalizeIdentity(fragment);
+      return name.includes("/") ? undefined : resumedIdentityOf(layers, name);
+    },
+    resumedNames(): string[] {
+      return resumedNamesOf(layers);
+    },
     placeholders(
       fragment: string,
       vars: Record<string, unknown> = {},
@@ -715,7 +881,7 @@ export function loadPromptLibrary(opts: {
     texts[overrideIdentity(key)] = text;
   }
   const layers: PromptLayer[] = [
-    ...(Object.keys(texts).length > 0 ? [{ texts }] : []),
+    ...(Object.keys(texts).length > 0 ? [{ texts, overrides: true }] : []),
     ...(opts.overrideDirs ?? []).map((dir) => ({ dir })),
     { dir: opts.builtinDir },
   ];
@@ -799,8 +965,9 @@ export function promptEnv(
 
 /**
  * Templates live in the package `prompts/` dir in a mirrored tree: top
- * prompts under `top/agent/` and `top/messages/` (named everywhere in code
- * and config by their bare name), partials under `include/`. Every template
+ * prompts under `top/initial/`, `top/resumed/` and `top/messages/` (named
+ * everywhere in code and config by their bare name), partials under
+ * `include/`. Every template
  * can be overlaid per file; the most specific layer wins: the run config's
  * `promptsDir`, the repo's `.factory/prompts/`, the process config's
  * `promptsDir`, then the shipped templates. Process calibration and the
@@ -811,9 +978,11 @@ export function promptEnv(
  * `<template>.addendum.md` files in any layer stack onto the resolved base
  * as described at the top of this module. Schema and config names render as
  * launch-wide defaults so turn code never passes them: the outcome and
- * task-frontmatter skeletons from the kernel schemas, task type names from the
- * process config, tier names from the run-config aliases, and the checks and
- * base-gate handoffs for renders whose turn carries no record.
+ * task-frontmatter skeletons from the kernel schemas, the goal schema
+ * directory and default outcome schema path when a goal dir is given, task
+ * type names from the process config, tier names from the run-config aliases,
+ * and the checks and base-gate handoffs for renders whose turn carries no
+ * record.
  */
 export function loadPrompts(
   process: ProcessConfig,
@@ -823,10 +992,13 @@ export function loadPrompts(
     run?: RunConfig;
     repo?: RepoConfig;
     env?: Record<string, string>;
+    goalDir?: string;
   },
 ): PromptLibrary {
   const target = asLaunchTarget(targetOrRoot);
-  const { aliases, run, repo, env } = options ?? {};
+  const { aliases, run, repo, env, goalDir } = options ?? {};
+  const schemasDir =
+    goalDir === undefined ? undefined : goalSchemasDir(goalDir);
   const builtinDir = path.join(packageRoot, "prompts");
   const preset = run?.preset;
   const presetCalibration = preset
@@ -875,6 +1047,8 @@ export function loadPrompts(
       // reviewer's author is the implementer unless the turn names another.
       defaults: {
         validate_cmd: validateCmd(),
+        schemas_dir: schemasDir ?? "",
+        outcome_schema_path: outcomeSchemaPathForGoal(outcomeSchema, goalDir),
         author: DEFAULT_PROMPT_AUTHOR,
         cleanliness_revision: "false",
         // A one-repo project has no second worktree line; promptVars supplies the set.

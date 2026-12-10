@@ -41,7 +41,13 @@ import {
 } from "./chain-resume.js";
 import { turnWithTimeout } from "./turn-timeout.js";
 import { reapSeamStrays } from "../../core/seam-processes.js";
-import type { AgentTurnSpec, ChainResult, ChainState, Tier } from "./types.js";
+import type {
+  AgentTurnSpec,
+  ChainAsk,
+  ChainResult,
+  ChainState,
+  Tier,
+} from "./types.js";
 
 /**
  * Bound on the detector's one settle re-read of the outcome path: a tool
@@ -104,6 +110,11 @@ export function missingOutcomeFinding(
   return deliverable === "outcome"
     ? base
     : `${base} (missing deliverable: ${deliverable})`;
+}
+
+/** Resolves a chain ask: a plain string stands, a function decides on resume. */
+function askFor(ask: ChainAsk, resumes: boolean): string {
+  return typeof ask === "string" ? ask : ask(resumes);
 }
 
 /**
@@ -324,7 +335,7 @@ async function retryRefusedResume(
   runtime: KernelRuntime,
   spec: AgentTurnSpec,
   tier: Tier,
-  ask: string,
+  ask: ChainAsk,
   resumed: SessionRef | undefined,
   outcomePath: string,
   timeouts: Timeouts,
@@ -344,7 +355,7 @@ async function retryRefusedResume(
     spec,
     tier,
     call,
-    fallbackAsk(runtime.prompts, ask, true),
+    fallbackAsk(runtime.prompts, askFor(ask, false), true),
     undefined,
     outcomePath,
     timeouts,
@@ -370,7 +381,7 @@ export async function callChain(
   outcomePath: string,
   timeouts: Timeouts,
   fromIndex: number,
-  ask: string,
+  ask: ChainAsk,
   chainSession: SessionRef | undefined,
   droppedSession?: SessionRef,
 ): Promise<ChainResult> {
@@ -378,15 +389,14 @@ export async function callChain(
   let current = chainSession;
   // A later leg may resume the turn's prior session until some leg refuses it.
   let priorSession = chainSession ?? droppedSession;
-  const { startState, tierAsk: openingAsk } = await openChain(
+  const { startState, edited: openingEdited } = await openChain(
     runtime,
     spec,
     fromIndex,
-    ask,
     chainSession,
     droppedSession,
   );
-  let tierAsk = openingAsk;
+  let noteEdited = openingEdited;
   const state: ChainState = {
     attempts: [],
     served: [],
@@ -429,12 +439,17 @@ export async function callChain(
       priorSession,
       previousRefused,
     );
+    const legAsk = fallbackAsk(
+      runtime.prompts,
+      askFor(ask, resumed !== undefined),
+      noteEdited,
+    );
     result = await runTierCall(
       runtime,
       spec,
       tier,
       call,
-      tierAsk,
+      legAsk,
       resumed,
       outcomePath,
       timeouts,
@@ -479,11 +494,7 @@ export async function callChain(
       latchFailedTier(runtime, tier);
     }
     index += 1;
-    tierAsk = fallbackAsk(
-      runtime.prompts,
-      ask,
-      await worktreeEdited(spec.cwd, spec.meta.base, startState),
-    );
+    noteEdited = await worktreeEdited(spec.cwd, spec.meta.base, startState);
   }
   return chainOutcome(runtime, spec, state, index, result);
 }

@@ -37,7 +37,7 @@ describe("prompt overlay layers", () => {
   });
 
   it("overlays one file from each of the run, repo and process layers", () => {
-    write("run-prompts/top/agent/front.md", "run-layer-marker\n");
+    write("run-prompts/top/initial/front.md", "run-layer-marker\n");
     write(".factory/prompts/include/rules/task-size.md", "repo-layer-marker\n");
     write(
       "process-prompts/include/rules/plan-read-only.md",
@@ -56,7 +56,7 @@ describe("prompt overlay layers", () => {
 
   it("renders a run-overlaid template with partials from lower layers", () => {
     write(
-      "run-prompts/top/agent/front.md",
+      "run-prompts/top/initial/front.md",
       "run-layer-marker\n{% include 'rules/task-size' %}\n",
     );
     write(".factory/prompts/include/rules/task-size.md", "repo-layer-marker\n");

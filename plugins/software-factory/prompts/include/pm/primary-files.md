@@ -1,0 +1,3 @@
+- Task file `{{tasks_dir}}/<slug>.md`: `---` frontmatter plus a brief body; schema `{{ schemas_dir }}/task.schema.json`.
+- Hold file `{{holds_dir}}/<id>.yaml`: schema `{{ schemas_dir }}/hold.schema.json`.
+- Validate every new or amended task file and new hold file before ending the turn: `{{validate_cmd}} <file>`.
