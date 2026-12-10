@@ -22,7 +22,7 @@ import {
   HARNESS_YIELD_GRACE_MS,
 } from "../exit.js";
 import { OmpRpcExit, OmpRpcProtocol, OmpRpcTimeout } from "./errors.js";
-import type { OmpRpcOptions } from "./types.js";
+import { DEFAULT_READY_TIMEOUT_MS, type OmpRpcOptions } from "./types.js";
 
 export type { OmpRpcOptions } from "./types.js";
 
@@ -148,7 +148,7 @@ export class OmpRpc {
   /** Waits for the protocol ready frame; a launch failure surfaces stderr. */
   static async launch(
     opts: OmpRpcOptions,
-    readyTimeoutMs = 30_000,
+    readyTimeoutMs = DEFAULT_READY_TIMEOUT_MS,
   ): Promise<OmpRpc> {
     const rpc = new OmpRpc(opts);
     try {

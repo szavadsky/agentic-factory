@@ -176,6 +176,9 @@ export interface OmpHarnessOptions {
   lspConfig?: string;
 }
 
+/** Factory ready under parallel load peaked at 36.3s vs 8.3s quiet, breaching the old 30s; 60s gives ~65% headroom (omp-ready-spike). */
+export const DEFAULT_READY_TIMEOUT_MS = 60_000;
+
 export const OMP_ID = "omp";
 
 /** One `omp models --json` row the probe reads. */

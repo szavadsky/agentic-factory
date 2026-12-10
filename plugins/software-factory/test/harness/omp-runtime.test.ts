@@ -99,3 +99,19 @@ describe("omp transient agent definitions", () => {
     }
   });
 });
+
+describe("omp ready timeout", () => {
+  it("defaults to 60000", () => {
+    const runtime = new OmpRuntime({ sessionDir: "/tmp", retention: "short" });
+    expect(runtime.readyTimeoutMs).toBe(60_000);
+  });
+
+  it("allows an explicit override", () => {
+    const runtime = new OmpRuntime({
+      sessionDir: "/tmp",
+      retention: "short",
+      readyTimeoutMs: 5_000,
+    });
+    expect(runtime.readyTimeoutMs).toBe(5_000);
+  });
+});
