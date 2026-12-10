@@ -21,6 +21,12 @@ import { makeTmp } from "../helpers/tmp.js";
 
 const SRC = path.resolve(import.meta.dir, "../../src");
 
+/**
+ * Windows exposes neither a process's cwd nor its environment, so its
+ * `processes()` carries no `OsProcess.seam`: a marker reap finds nothing.
+ */
+const NO_SEAM = process.platform === "win32";
+
 // A freshly spawned bun process has to boot, import the TS sources and write
 // its pid file before the helper can see it; on cold or loaded machines that
 // routinely outlasts the helper's 5s default, so budget far more time.
@@ -192,45 +198,55 @@ describe("launch ledger reap", () => {
     expect(fs.existsSync(ledgerPath)).toBe(true);
   });
 
-  it("sweeps the dead launch's marked processes outside any goal dir, sparing other launches and unmarked helpers", async () => {
-    const outside = path.join(root, "elsewhere");
-    const goalCheckout = path.join(root, "wt", "demo-checkout");
-    fs.mkdirSync(outside, { recursive: true });
-    fs.mkdirSync(goalCheckout, { recursive: true });
+  it.skipIf(NO_SEAM)(
+    "sweeps the dead launch's marked processes outside any goal dir, sparing other launches and unmarked helpers",
+    async () => {
+      const outside = path.join(root, "elsewhere");
+      const goalCheckout = path.join(root, "wt", "demo-checkout");
+      fs.mkdirSync(outside, { recursive: true });
+      fs.mkdirSync(goalCheckout, { recursive: true });
 
-    const deadMarked = spawnSleepGroup(outside, "dead-launch:s1");
-    const otherLaunch = spawnSleepGroup(outside, "other-launch:s1");
-    const unmarkedHelper = spawnSleepGroup(goalCheckout);
-    groups.push(deadMarked, otherLaunch, unmarkedHelper);
-    await waitForMarkers([deadMarked, otherLaunch]);
+      const deadMarked = spawnSleepGroup(outside, "dead-launch:s1");
+      const otherLaunch = spawnSleepGroup(outside, "other-launch:s1");
+      const unmarkedHelper = spawnSleepGroup(goalCheckout);
+      groups.push(deadMarked, otherLaunch, unmarkedHelper);
+      await waitForMarkers([deadMarked, otherLaunch]);
 
-    await reapTakeoverBackstop("dead-launch");
+      await reapTakeoverBackstop("dead-launch");
 
-    expect(await waitDead([deadMarked])).toEqual([]);
-    expect(hostOs().isProcessAlive(otherLaunch)).toBe(true);
-    expect(hostOs().isProcessAlive(unmarkedHelper)).toBe(true);
-  });
+      expect(await waitDead([deadMarked])).toEqual([]);
+      expect(hostOs().isProcessAlive(otherLaunch)).toBe(true);
+      expect(hostOs().isProcessAlive(unmarkedHelper)).toBe(true);
+    },
+  );
 
-  it("sweeps nothing when the dead lock recorded no launch id", async () => {
-    const marked = spawnSleepGroup(root, "dead-launch:s1");
-    groups.push(marked);
-    await waitForMarkers([marked]);
+  it.skipIf(NO_SEAM)(
+    "sweeps nothing when the dead lock recorded no launch id",
+    async () => {
+      const marked = spawnSleepGroup(root, "dead-launch:s1");
+      groups.push(marked);
+      await waitForMarkers([marked]);
 
-    await reapTakeoverBackstop(undefined);
+      await reapTakeoverBackstop(undefined);
 
-    expect(hostOs().isProcessAlive(marked)).toBe(true);
-  });
+      expect(hostOs().isProcessAlive(marked)).toBe(true);
+    },
+  );
 
-  it("kills a SIGKILLed launch's marked escapee outside the goal dirs through acquireLaunchLock", async () => {
-    const goal = "marked-takeover";
-    const goalRuntimeDir = path.join(root, "wt", ".factory-runtime");
-    const pidFile = path.join(root, "escapee.pid");
-    const outside = path.join(root, "outside");
-    fs.mkdirSync(outside, { recursive: true });
-    const lockUrl = pathToFileURL(path.join(SRC, "cli/lock.ts")).href;
-    const envUrl = pathToFileURL(path.join(SRC, "core/env.ts")).href;
-    const inner = `cd ${outside}; echo $$ > ${pidFile}; exec sleep 30`;
-    const script = `(async () => {
+  // POSIX only: the escapee detaches through `perl -MPOSIX`'s setsid, and
+  // Windows exposes no seam marker for the marker-only takeover to find.
+  it.skipIf(NO_SEAM)(
+    "kills a SIGKILLed launch's marked escapee outside the goal dirs through acquireLaunchLock",
+    async () => {
+      const goal = "marked-takeover";
+      const goalRuntimeDir = path.join(root, "wt", ".factory-runtime");
+      const pidFile = path.join(root, "escapee.pid");
+      const outside = path.join(root, "outside");
+      fs.mkdirSync(outside, { recursive: true });
+      const lockUrl = pathToFileURL(path.join(SRC, "cli/lock.ts")).href;
+      const envUrl = pathToFileURL(path.join(SRC, "core/env.ts")).href;
+      const inner = `cd ${outside}; echo $$ > ${pidFile}; exec sleep 30`;
+      const script = `(async () => {
       const { spawn } = await import("node:child_process");
       const { acquireRunLock } = await import(${JSON.stringify(lockUrl)});
       const { childEnv } = await import(${JSON.stringify(envUrl)});
@@ -245,34 +261,36 @@ describe("launch ledger reap", () => {
       child.unref();
       setTimeout(() => {}, 30000);
     })().catch((err) => { console.error(err); process.exit(1); });`;
-    const launch = Bun.spawn([process.execPath, "-e", script], {
-      stdin: "ignore",
-      stdout: "ignore",
-      stderr: "inherit",
-    });
-    try {
-      const escapee = await waitForPid(pidFile, LAUNCH_STARTUP_MS);
-      groups.push(escapee);
-      launch.kill("SIGKILL");
-      expect(await waitDead([launch.pid])).toEqual([]);
-      expect(hostOs().isProcessAlive(escapee)).toBe(true);
-
-      const lock = await acquireLaunchLock(
-        { goal } as RunGoalOptions,
-        {
-          target: { root },
-          paths: { worktreeRoot: path.join(root, "wt") },
-        } as LaunchSetup,
-      );
-      handles.push(lock.lock);
-      expect(lock.lock.tookOver).toBe(true);
-      expect(await waitDead([escapee])).toEqual([]);
-    } finally {
+      const launch = Bun.spawn([process.execPath, "-e", script], {
+        stdin: "ignore",
+        stdout: "ignore",
+        stderr: "inherit",
+      });
       try {
+        const escapee = await waitForPid(pidFile, LAUNCH_STARTUP_MS);
+        groups.push(escapee);
         launch.kill("SIGKILL");
-      } catch {
-        // Already gone.
+        expect(await waitDead([launch.pid])).toEqual([]);
+        expect(hostOs().isProcessAlive(escapee)).toBe(true);
+
+        const lock = await acquireLaunchLock(
+          { goal } as RunGoalOptions,
+          {
+            target: { root },
+            paths: { worktreeRoot: path.join(root, "wt") },
+          } as LaunchSetup,
+        );
+        handles.push(lock.lock);
+        expect(lock.lock.tookOver).toBe(true);
+        expect(await waitDead([escapee])).toEqual([]);
+      } finally {
+        try {
+          launch.kill("SIGKILL");
+        } catch {
+          // Already gone.
+        }
       }
-    }
-  }, 30_000);
+    },
+    30_000,
+  );
 });

@@ -238,12 +238,11 @@ describe("pin gate override flag", () => {
 describe("pins root", () => {
   it("defaults to the shared pins dir and keeps explicit values literal", () => {
     const home = path.join(os.homedir(), ".local/share/factory/pins");
+    const explicit = path.resolve("srv", "factory", "pins");
     expect(pinsRoot({})).toBe(home);
     expect(pinsRoot({ FACTORY_PIN_ROOT: "" })).toBe(home);
     expect(pinsRoot({ FACTORY_PIN_ROOT: "  " })).toBe(path.resolve("  "));
-    expect(pinsRoot({ FACTORY_PIN_ROOT: "/srv/factory/pins" })).toBe(
-      "/srv/factory/pins",
-    );
+    expect(pinsRoot({ FACTORY_PIN_ROOT: explicit })).toBe(explicit);
   });
 });
 
