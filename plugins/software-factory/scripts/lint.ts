@@ -49,15 +49,53 @@ export interface LintGateResult {
 }
 
 /**
- * The lint gate. A red record keeps only the tail of the gate output
- * (`GATE_OUTPUT_CAP`), and the report's diagnostic cap can drop the errors
- * entirely, as the lint-ratchet merge-checks log did. The error-only pass
- * repeats them at the end, uncapped, so a capped tail holds them. It runs even
- * when the report is red: that red run is exactly when they must survive.
+ * The inputs to {@link assembleLintGate}: each tool run plus the gate's own
+ * problems, which the record appends last so a capped tail keeps them.
+ */
+export interface LintGateRun {
+  /** The biome report pass's exit code. */
+  report: number;
+  /** The error-only biome pass's exit code. */
+  errors: number;
+  /** Knip's exit code; `null` when a red pass stopped the gate first. */
+  knip: number | null;
+  /** Each tool's stdout and stderr, in print order. */
+  readonly toolOutput: string[];
+  /** The gate's own problems, one per line. */
+  readonly problems: string[];
+}
+
+/**
+ * The gate's record and verdict. The tools' output comes first and the gate's
+ * own problems last, so the record's capped tail (`GATE_OUTPUT_CAP`) keeps
+ * them. Exit codes are the tool passes' own: a red report or error pass wins,
+ * with `knip` `null` because it never ran; otherwise knip or any problem reds
+ * the gate.
+ */
+export function assembleLintGate(run: LintGateRun): LintGateResult {
+  const output =
+    run.toolOutput.join("") +
+    run.problems.map((problem) => `${problem}\n`).join("");
+  if (run.knip === null) {
+    return { code: run.report || run.errors, output };
+  }
+  return {
+    code: run.knip !== 0 || run.problems.length > 0 ? 1 : 0,
+    output,
+  };
+}
+
+/**
+ * The lint gate. The record keeps tool output first and the gate's own
+ * problems last, so a capped tail keeps the problems: a red record keeps only
+ * the tail of the gate output (`GATE_OUTPUT_CAP`). The error-only pass follows
+ * the report uncapped (the report's diagnostic cap can drop the errors
+ * entirely, as the lint-ratchet merge-checks log did) and runs even when the
+ * report is red: that red run is exactly when it must survive.
  */
 export function runLintGate(root: string): LintGateResult {
   const problems = lintGateProblems(root);
-  const output = problems.map((problem) => `${problem}\n`);
+  const toolOutput: string[] = [];
   const bin = path.join(root, "node_modules", ".bin");
 
   function runBinary(command: string, args: readonly string[]): number {
@@ -66,7 +104,7 @@ export function runLintGate(root: string): LintGateResult {
       encoding: "utf8",
     });
     if (result.error) throw result.error;
-    output.push(result.stdout ?? "", result.stderr ?? "");
+    toolOutput.push(result.stdout ?? "", result.stderr ?? "");
     return result.status ?? 1;
   }
 
@@ -78,14 +116,17 @@ export function runLintGate(root: string): LintGateResult {
     "--max-diagnostics=none",
   ]);
   if (report !== 0 || errors !== 0) {
-    return { code: report || errors, output: output.join("") };
+    return assembleLintGate({
+      report,
+      errors,
+      knip: null,
+      toolOutput,
+      problems,
+    });
   }
 
   const knip = runBinary(path.join(bin, "knip"), []);
-  return {
-    code: knip !== 0 || problems.length > 0 ? 1 : 0,
-    output: output.join(""),
-  };
+  return assembleLintGate({ report, errors, knip, toolOutput, problems });
 }
 
 if (import.meta.main) {

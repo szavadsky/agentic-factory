@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { checkFileSize } from "../../scripts/check-file-size.js";
 import { interfaceLintProblems } from "../../scripts/interface-lint.js";
-import { runLintGate } from "../../scripts/lint.js";
+import { assembleLintGate, runLintGate } from "../../scripts/lint.js";
 import { MANIFEST } from "../../scripts/plugin-manifest.js";
 import { hostOs } from "../../src/core/os/index.js";
 import { GATE_OUTPUT_CAP } from "../../src/kernel/gates.js";
@@ -159,7 +159,7 @@ describe("lint gate order", () => {
     fs.chmodSync(biome, 0o755);
   }
 
-  it("prints the errors last, so a record's capped tail holds them", () => {
+  it("prints the error-only pass after the report, so a capped tail can hold it", () => {
     const root = makeTmp("lint-order-");
     try {
       writeOrderFixture(root);
@@ -469,4 +469,31 @@ describe("interface lint in the lint gate", () => {
       `interface lint: src/${SCOPED_DIR}/run.ts:1`,
     );
   }, 20_000);
+});
+
+describe("lint gate record", () => {
+  const toolLine = `${"w".repeat(GATE_OUTPUT_CAP + 1)}\n`;
+  const problem =
+    'code lint: duplicated helper "split" in src/a.ts and src/b.ts (same body)';
+
+  function record(knip: number | null) {
+    const red = knip === null;
+    return assembleLintGate({
+      report: red ? 1 : 0,
+      errors: red ? 1 : 0,
+      knip,
+      toolOutput: [toolLine],
+      problems: [problem],
+    });
+  }
+  for (const [via, knip] of [
+    ["a red report", null],
+    ["knip", 0],
+  ] as const) {
+    it(`keeps a custom problem in the capped tail on ${via}`, () => {
+      const result = record(knip);
+      expect(result.code).toBe(1);
+      expect(result.output.slice(-GATE_OUTPUT_CAP)).toContain(problem);
+    });
+  }
 });
