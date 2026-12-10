@@ -121,6 +121,14 @@ its name, level, meaning and sample. The lint gate fails a template that
 references an unregistered variable, and a registry entry no template
 references (`bun scripts/lint.ts`).
 
+Two variables point at the JSON Schemas the kernel writes into
+`<goal>/schemas` before the first turn: `schemas_dir` (goal level, the
+directory) and `outcome_schema_path` (iteration level, the file this step's outcome
+is validated against — its narrowed `outcome-<contract>.schema.json`, or the
+generic `outcome.schema.json` when the step has no narrowed contract). A
+template that names a file under `{{ schemas_dir }}/` must name one
+`factory schemas --out` writes; the lint gate rejects any other name.
+
 ## See every render before a run
 
 ```bash

@@ -11,4 +11,3 @@
 - setup: `{{setup_command}}`
 - gates:
   {{gate_commands}}
-- outcome path: `{{outcome_path}}`

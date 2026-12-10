@@ -198,7 +198,7 @@ export function readPack(req: Parameters<FakeTurnHandler>[0]): string {
 
 /** The outcome path a steered consult names. */
 export function steeredOutcome(prompt: string): string {
-  const match = /- outcome path: `([^`]+)`/.exec(prompt);
+  const match = /- File `([^`]+)`: one YAML outcome per turn/.exec(prompt);
   if (!match?.[1]) throw new Error("steered consult names no outcome path");
   return match[1];
 }

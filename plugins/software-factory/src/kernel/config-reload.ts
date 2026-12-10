@@ -91,6 +91,7 @@ function reloadNow(runtime: KernelRuntime): void {
     aliases: configs.run.aliases,
     run: configs.run,
     repo: configs.repo,
+    goalDir: runtime.paths.goalDir,
   });
 }
 

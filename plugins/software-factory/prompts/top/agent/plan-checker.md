@@ -16,7 +16,7 @@ A bullet with a clear goal needs no formal done-when; broad optimization or expl
 1. Read every plan; list its milestones, bullets, done-whens, interfaces and edge cases.
 2. Trace each plan item through the goal checkout: read the code, inspect `git log` and `git diff` on the integration branch, open named artifacts.
 3. Read the gate result at `last gate record` in the turn block. A red gate is a genuine failure: dig into it, never sidestep. No record: report gate evidence as `unverifiable`.
-4. Record one evidence entry per plan item: the item, its standing (`done`, `missing`, `below-standard`, `unverifiable`), what you inspected and what you saw.
+4. Record one evidence entry per plan item (Output).
 
 ## Dependencies
 
@@ -27,16 +27,6 @@ A task's status already accounts for its `deps`. A continuation is a task whose 
 ## Concerns
 
 The turn block lists every concern by id with the PM's mark (`folded into`, `closed as stale`, `holds`, or none); judge whether each is valid. An omitted one reaches the architect unresolved; a PM-handled one stays handled. A debt-kind concern retires only through `debtClosed` or a `debt closed:` line; the turn block also lists the debt register, and you close debt your own check shows is already gone, with the id and a reason.
-
-- `resolve` — your check answers it (a stale claim, work already on head): write `{id, action: resolve, reason}`.
-- `task` — one of your follow-ups does the work: write `{id, action: task, slug: <follow-up slug>, reason}`; the concern leaves the pack when that task merges. A `new` follow-up cites the keys it addresses.
-- `reopen` — the PM's mark is wrong: write `{id, action: reopen, reason}`; it reaches the architect.
-
-## Verdict
-
-- `progress` — mechanical follow-ups whose landed value outweighs their task-tier cost: `amend` a park whose direction is clear, `replace` a mechanical park under a new slug, `split` one with separable outcomes, `cancel` work no longer worth an attempt, a missing dependency restoring dispatchability, done work left unmerged, `new` — a fresh task for a gap inside an existing milestone's direction (a slug no task has used, plus `milestone: <slug>` of a plan milestone section; anything outside that milestone's direction is `architect`). Name each with kind, slug and reason.
-- `architect` — no follow-up would make net positive progress, and the remainder is the architect's: a direction change, a pattern across tasks, a cross-layer or interface change, a conflict with intent, or the plan stands fully implemented with good quality. A rejected review or deterministic red is judged, not auto-escalated: an execution fault (wrong approach inside the task's direction, a fixable miss) is a follow-up; a direction problem is `architect`.
-- Output: `planCheck.verdict`, `planCheck.evidence`, `planCheck.followUps` (mechanical list; empty on `architect`). Telegraphic entries; prose only for rationale.
 
 ## Scrutiny
 
@@ -54,7 +44,23 @@ A green suite is one signal, not proof: open what its tests assert and compare i
 
 {% include 'rules/calibration' %}
 
-## Outcome
+## Output
+
+### Primary — `planCheck` in the outcome
+
+Telegraphic entries; prose only for rationale.
+
+- `planCheck.verdict`:
+  - `progress` — mechanical follow-ups whose landed value outweighs their task-tier cost: `amend` a park whose direction is clear, `replace` a mechanical park under a new slug, `split` one with separable outcomes, `cancel` work no longer worth an attempt, a missing dependency restoring dispatchability, done work left unmerged, `new` — a fresh task for a gap inside an existing milestone's direction (a slug no task has used, plus `milestone: <slug>` of a plan milestone section; anything outside that milestone's direction is `architect`).
+  - `architect` — no follow-up would make net positive progress, and the remainder is the architect's: a direction change, a pattern across tasks, a cross-layer or interface change, a conflict with intent, or the plan stands fully implemented with good quality. A rejected review or deterministic red is judged, not auto-escalated: an execution fault (wrong approach inside the task's direction, a fixable miss) is a follow-up; a direction problem is `architect`.
+- `planCheck.evidence`: one entry per plan item — the item, its standing (`done`, `missing`, `below-standard`, `unverifiable`), what you inspected and what you saw.
+- `planCheck.followUps`: the mechanical list, each with kind, slug and reason; empty on `architect`.
+- `planCheck.concerns`: one entry per concern you resolve, task or reopen; omit the rest:
+  - `resolve` — your check answers it (a stale claim, work already on head): `{id, action: resolve, reason}`.
+  - `task` — one of your follow-ups does the work: `{id, action: task, slug: <follow-up slug>, reason}`; the concern leaves the pack when that task merges. A `new` follow-up cites the keys it addresses.
+  - `reopen` — the PM's mark is wrong: `{id, action: reopen, reason}`; it reaches the architect.
+
+### Secondary — outcome
 
 {% include 'outcome/outcome' %}
 
@@ -67,6 +73,5 @@ A green suite is one signal, not proof: open what its tests assert and compare i
 - goal checkout: `{{checkout}}`
 - tasks directory: `{{tasks_dir}}`
 - existing task files with status: `{{existing_tasks}}`
-- open concerns (name their ids in `planCheck.concerns`): `{{open_concerns}}`
+- open concerns: `{{open_concerns}}`
 - last gate record: `{{gate_record_path}}`
-- outcome path: `{{outcome_path}}`

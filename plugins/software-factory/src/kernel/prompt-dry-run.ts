@@ -12,6 +12,7 @@ import {
   promptFlowStepOutcomeContract,
   type StepOutcomeContract,
 } from "./outcome.js";
+import { goalSchemasDir, outcomeSchemaPathFor } from "./outcome-schemas.js";
 
 import { loadPrompts } from "./prompts.js";
 import { PROMPT_VARS } from "./prompt-var-registry.js";
@@ -271,6 +272,7 @@ function pathVars(
     session_cwd: worktree,
     goal_dir: goal,
     records_dir: recordsDir,
+    schemas_dir: goalSchemasDir(goal),
     transcripts_dir: path.join(goal, "transcripts"),
     tasks_dir: path.join(goal, "tasks"),
     class_path: path.join(goal, "class.yaml"),
@@ -311,10 +313,9 @@ function sampleVars(
   configs: ConfigBundle,
   target: LaunchTarget,
   library: ReturnType<typeof loadPrompts>,
+  goal = path.join(resolveArtifactRoot(configs, target), "dry-run"),
 ): Record<string, string> {
-  const artifacts = resolveArtifactRoot(configs, target);
   const roots = resolveRoots(configs, target);
-  const goal = path.join(artifacts, "dry-run");
   const worktree = path.join(target.configDir, "worktrees", "dry-run");
   // Samples live in prompt-var-registry.ts; a variable with a launch default
   // keeps that config-derived default instead of the registry sample.
@@ -350,12 +351,14 @@ export function dryRunPrompts(
   targetOrRoot: LaunchTarget | string,
 ): PromptRender[] {
   const target = asLaunchTarget(targetOrRoot);
+  const goal = path.join(resolveArtifactRoot(configs, target), "dry-run");
   const library = loadPrompts(configs.process, target, {
     aliases: configs.run.aliases,
     run: configs.run,
     repo: configs.repo,
+    goalDir: goal,
   });
-  const vars = sampleVars(configs, target, library);
+  const vars = sampleVars(configs, target, library, goal);
   const repairAsks = repairPromptNames(configs);
   return promptNamesForConfig(configs).map((name) => {
     const renderTarget = DRY_RUN_RENDER_TARGETS[name] ?? name;
@@ -377,6 +380,10 @@ export function dryRunPrompts(
       expectation,
       contract?.schema ?? outcomeSchema,
       contract?.extraFields,
+    );
+    promptVars.outcome_schema_path = outcomeSchemaPathFor(
+      contract?.schema ?? outcomeSchema,
+      goalSchemasDir(goal),
     );
     return {
       name,

@@ -16,6 +16,7 @@ import {
   validateExpectation,
 } from "../outcome.js";
 import { outcomeExampleVar } from "../outcome-example.js";
+import { outcomeSchemaPathForGoal } from "../outcome-schemas.js";
 import { defineLazyPromptVar } from "../prompts.js";
 import type { KernelRuntime, RepairAsk, TurnRecord } from "../types.js";
 import { outcomeSchema, resolveTimeouts } from "../types.js";
@@ -63,6 +64,12 @@ async function prepareTurn(
       spec.expectation,
       spec.outcomeSchema ?? outcomeSchema,
       turnExtraOutcomeFields(spec),
+    ),
+  );
+  defineLazyPromptVar(renderVars, "outcome_schema_path", () =>
+    outcomeSchemaPathForGoal(
+      spec.outcomeSchema ?? outcomeSchema,
+      runtime.paths?.goalDir,
     ),
   );
   const prompt = runtime.prompts
@@ -342,6 +349,12 @@ function renderRepairPrompt(
       state.spec.expectation,
       state.spec.outcomeSchema ?? outcomeSchema,
       turnExtraOutcomeFields(state.spec),
+    ),
+  );
+  defineLazyPromptVar(vars, "outcome_schema_path", () =>
+    outcomeSchemaPathForGoal(
+      state.spec.outcomeSchema ?? outcomeSchema,
+      state.runtime.paths?.goalDir,
     ),
   );
   // The unfinished ask stands alone in a session that may not have survived:

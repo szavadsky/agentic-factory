@@ -16,20 +16,26 @@ You are the adversarial status reviewer: {% include 'review/adversarial-reviewer
 - The iteration summary and its concerns: a concern closed with no task, a park with a cause no record holds, a task called done with no review verdict.
 - The front's class and scope against the work the plan and task files name.
 
-## Produce
-
-- The review, at most 60 lines, at `status-review.md` beside the context pack (`iterations/{{iteration}}/` in the goal directory).
-- The review's sections:
-  - `## Checked`: the claims tested, one line each with its record or plan path.
-  - `## Findings`: numbered `1.`, `2.` — each names the claim, the path stating it, the record contradicting it, and what it shows. A claim no record supports is a finding, not a discount.
-  - `## Held`: claims you could not disprove, one line each, with what would settle them; `none` when every claim held.
-{% include 'review/output', pack_heading: 'Status review', review_label: 'status', review_id: 'statusreview' %}
-
 ## Rules
 
 - Every finding cites the claim and the contradicting record; a missing record is named as missing, never invented.
 - No recommendations about what to build.
 - Do not restate the assessment's friction or waste: this tests claims, not cost.
+
+## Output
+
+### Primary — review `status-review.md` beside the context pack (`iterations/{{iteration}}/` in the goal directory)
+
+Markdown, at most 60 lines, testing claims against the records; sections:
+
+- `## Checked`: the claims tested, one line each with its record or plan path.
+- `## Findings`: numbered `1.`, `2.` — each names the claim, the path stating it, the record contradicting it, and what it shows. A claim no record supports is a finding, not a discount.
+- `## Held`: claims you could not disprove, one line each, with what would settle them; `none` when every claim held.
+{% include 'review/output', pack_heading: 'Status review', review_label: 'status', review_id: 'statusreview' %}
+
+### Secondary — outcome
+
+{% include 'outcome/outcome' %}
 
 ## This turn
 
@@ -41,4 +47,3 @@ You are the adversarial status reviewer: {% include 'review/adversarial-reviewer
 - context pack: `{{pack_path}}`
 - previous-launch digest: `{{digest_path}}` — empty when none
 - pending steers: `{{steers_index}}`
-- outcome path: `{{outcome_path}}`

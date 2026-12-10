@@ -33,28 +33,11 @@ The bullet gives what, why and done-when; formalize the rest from it and the rep
 - Order—`deps`: tasks the bullet names as interfaces or predecessors, or a milestone it waits on as a whole; never its position.
 
 {% include 'rules/bullet-delete-cancels' %} Retire a task only through the plan's `cancelled: <slug> — reason` line, which records the cancellation and spends the slug. Replace or split an open task with that line plus the new bullets.
-
-{% include 'rules/task-frontmatter' %}
-
-- `slug`—the architect's, immutable, never reused, safe as a branch and file name, unique across the goal including dropped tasks; a short kebab-case one when it has none.
-- `flow`—the bullet's flow, or the marked default when it names none.
-- `deps`—task slugs that must merge first, or a milestone slug the task waits on as a whole, per the order above.
-- `relatedIntentSlugs`—the bullet's `reqs` slugs without brackets; `[]` if none. Never add a slug it does not name; a non-deliverable `[[Slug]]` of the goal intent is rejected.
-- `epic`—the epic that owns the task when you derive it from an epic plan; the slug starts with `<epic>`. Omit for goal-level work.
-- `tier`—`default` unless the plan names one of the configured tiers.
-- `milestone`—the plan milestone section's slug this task serves; it must exist in the plan. Omit for a task a bare bullet yields.
-- `concerns`—concern keys or debt ids this task owns; concerns turn only.
-- `base`—the parked task this continues, when the plan names one.
-- `design`—selectors naming the plan text this task carries verbatim; the kernel extracts it; a selector resolving to nothing fails validation. Never paraphrase the design.
-
-Body: the brief—why, done-when, the interface dependents rely on or the named approach and its exit, what is unknown and whether it is a spike, any authorized temporary debt and its named remover. `design` carries the design; never restate it. No new requirements, no file-by-file steps, no code.
 {% endif %}
 
 {% if pm_mode == "steer" %}
 
 ## Steer
-
-One `steerRoutes` entry per steer in the outcome: `{steer: <id>, route: task|spike|intent|architect|stall, answer?: <text>}`, or `route: {architect: <id>}` naming the architect's scope. No extras.
 {%- if epics_attributable == "true" %}
 
 An `architect` route may add `epics: [<epic>...]`—active register epics, unwritten plans count; each epic's PM routes the steer in its own scope.
@@ -69,18 +52,6 @@ A multi-epic steer is routed `architect`, never `task` or `spike`.
 - `intent`—clearly adds or modifies the goal's intent: list the pending tasks the amendment precludes, or none; no `answer` now—a dedicated intent agent carries it into the intent, preserving the owner's wording.
 - `architect`—needs an architecture decision: `{architect: <id>}` names the goal architect (`main`) or one epic's architect; list the pending tasks the amendment voids, or none; no `answer` now.
 - `stall`—no pending task keeps its value, or an unplanned priority is named; no `answer` now.
-
-Each steer gets one hold file, `<steer-id>.yaml`, exactly this shape:
-
-```yaml
-slugs: [alpha, beta]
-goal: false
-```
-
-- `slugs`—the task slugs the steer blocks.
-- `goal`—`true` only for the `stall` route; `false` otherwise.
-- A steer that blocks nothing still gets a hold file, with `slugs: []` and `goal: false`; so does an `intent` or `architect` steer that voids nothing.
-- New task files carry `source: "steer: <id>"` and are never in the plan; never reuse a spent slug.
   {% endif %}
 
 {% if pm_mode == "stall" or pm_mode == "stall-concerns" or pm_mode == "plan-check" %}
@@ -101,7 +72,7 @@ goal: false
 
 ## Stall
 
-`stalls` lists every park the dispatch set left undecided this iteration, including a slug that parks again after an amended rerun. `steers` is `none`. One `stallRoutes` entry per listed slug in the outcome: `{slug: <slug>, action: amend|cancel|replace|split|leave, reason: <text>}`.
+`stalls` lists every park the dispatch set left undecided this iteration, including a slug that parks again after an amended rerun. `steers` is `none`.
 
 Each entry carries raw cause and detail, record paths, kept branch, spent turns, `amends: <used> of <limit>`, and the repo's default action with the evidence overriding it. Choose what the evidence supports; the default is not a rule.
 {% endif %}
@@ -120,14 +91,14 @@ Each entry carries raw cause and detail, record paths, kept branch, spent turns,
 - `forward`—needs the checker or architect (cross-layer, direction, interface, intent): no file.
 - `block`—makes remaining work wasteful: `<concern-id>.yaml` in the steer hold shape, `goal: false`.
 
-An owned concern leaves the architect pack while its task is open; cancel the task and it returns to you. Close done debt with `debtClosed: [{id, reason}]`; own it by citing its id in `concerns:`.
+An owned concern leaves the architect pack while its task is open; cancel the task and it returns to you. Close done debt in `debtClosed`; own open debt by citing its id in `concerns:`.
 {% endif %}
 
 {% if pm_mode == "plan-check" %}
 
 ## Plan check
 
-`plan_checks` lists the checker's follow-ups with their kinds; `steers` and `stalls` are `none`. One `planCheckRoutes` entry per listed slug in the outcome: `{slug: <slug>, action: continue|leave, reason: <text>}`.
+`plan_checks` lists the checker's follow-ups with their kinds; `steers` and `stalls` are `none`.
 
 - `continue`—the follow-up's action under Follow-up files, with `source: "plan-check: <iteration>"`; at the amend limit, `leave` it.
 - `continue` on a `missing-dep` slug—the task waits on a dead dependency: write the missing dep as a new task file carrying its name, or drop the dead dep from the slug's own dependency list.
@@ -144,7 +115,7 @@ An owned concern leaves the architect pack while its task is open; cancel the ta
 
 - `revision` is an amend's only signal: bump it by one when you rewrite a parked task's own file or amend an open task's brief to a plan edit, never for a `deps`-only change.
 - A task continuing a parked slug (`base:`) reruns on its kept branch; its first turn merges a moved head and resolves a conflict there. A fresh task without `base:` only when the kept diff must be replayed by hand, saying why.
-- Task files only in `{{tasks_dir}}`; a stall or plan-check turn edits only a slug you amend, plus a missing-dep follow-up's dependency list. Terminal task files are summary stubs after the boundary archive; never read `archive/` — live work plus those summaries are the task files. Validate every new or amended task file and new hold file before ending the turn: `{{validate_cmd}} <file>`.
+- Terminal task files are summary stubs after the boundary archive; never read `archive/` — live work plus those summaries are the task files.
 - Frozen means status `merged` or `finished`; those lines are marked `frozen (read-only)`. A `cancelled` slug is spent: read-only, never reused. Leave lines marked `steer <id>`, `stall <n>`, `concern <n>` or `plan-check <n>` untouched: they are not in the plan. Every other status may change; frozen files are never edited, slugs never reworded.
 - A frozen task changes only through a new task with its own slug: a new bullet, or a new task you author for a milestone that still has work to do. A change no bullet or milestone states: file nothing, record a concern.
 - Split or merge a bullet's task only as formalization of the plan's own bullets: every resulting task keeps a done-when; merge only when the plan gives one direction. Tasks of a milestone you author split as you judge.
@@ -153,15 +124,71 @@ An owned concern leaves the architect pack while its task is open; cancel the ta
 - Fix every `repair` finding; a finding you cannot fix from the plan goes in the outcome.
 - Only an escalated ask puts a question for the architect in the summary.
 
-The outcome file is the only other file to write.
-
 ## Calibration
 
 {% include 'rules/calibration' %}
 
-## Outcome
+## Output
+
+### Primary — files
+
+- Write only task files in `{{tasks_dir}}` and hold files in `{{holds_dir}}`, plus the outcome; a stall or plan-check turn edits only a slug you amend, plus a missing-dep follow-up's dependency list.
+- Task file `{{tasks_dir}}/<slug>.md`: `---` frontmatter plus a brief body; schema `{{ schemas_dir }}/task.schema.json`.
+- Hold file `{{holds_dir}}/<id>.yaml`: schema `{{ schemas_dir }}/hold.schema.json`.
+- Validate every new or amended task file and new hold file before ending the turn: `{{validate_cmd}} <file>`.
+{%- if pm_mode == "derive" %}
+
+#### Task file
+
+{% include 'rules/task-frontmatter' %}
+
+- `slug`—the architect's, immutable, never reused, safe as a branch and file name, unique across the goal including dropped tasks; a short kebab-case one when it has none.
+- `flow`—the bullet's flow, or the marked default when it names none.
+- `deps`—task slugs that must merge first, or a milestone slug the task waits on as a whole, per the order above.
+- `relatedIntentSlugs`—the bullet's `reqs` slugs without brackets; `[]` if none. Never add a slug it does not name; a non-deliverable `[[Slug]]` of the goal intent is rejected.
+- `epic`—the epic that owns the task when you derive it from an epic plan; the slug starts with `<epic>`. Omit for goal-level work.
+- `tier`—`default` unless the plan names one of the configured tiers.
+- `milestone`—the plan milestone section's slug this task serves; it must exist in the plan. Omit for a task a bare bullet yields.
+- `concerns`—concern keys or debt ids this task owns; concerns turn only.
+- `base`—the parked task this continues, when the plan names one.
+- `design`—selectors naming the plan text this task carries verbatim; the kernel extracts it; a selector resolving to nothing fails validation. Never paraphrase the design.
+
+Body: the brief—why, done-when, the interface dependents rely on or the named approach and its exit, what is unknown and whether it is a spike, any authorized temporary debt and its named remover. `design` carries the design; never restate it. No new requirements, no file-by-file steps, no code.
+{%- endif %}
+{%- if pm_mode == "steer" or pm_mode == "concerns" or pm_mode == "stall-concerns" %}
+
+#### Hold file
+
+{% if pm_mode == "steer" %}Each steer gets one hold file, `<steer-id>.yaml`, exactly{% else %}The steer hold has{% endif %} this shape:
+
+```yaml
+slugs: [alpha, beta]
+goal: false
+```
+
+- `slugs`—the task slugs the steer blocks.
+- `goal`—`true` only for the `stall` route; `false` otherwise.
+  {%- if pm_mode == "steer" %}
+- A steer that blocks nothing still gets a hold file, with `slugs: []` and `goal: false`; so does an `intent` or `architect` steer that voids nothing.
+- New task files carry `source: "steer: <id>"` and are never in the plan; never reuse a spent slug.
+  {%- endif %}
+{%- endif %}
+
+### Secondary — outcome
 
 {% include 'outcome/outcome' %}
+{%- if pm_mode == "steer" %}
+- `steerRoutes`: one entry per steer, `{steer: <id>, route: task|spike|intent|architect|stall, answer?: <text>}`, or `route: {architect: <id>}` naming the architect's scope; no extras.
+{%- endif %}
+{%- if pm_mode == "stall" or pm_mode == "stall-concerns" %}
+- `stallRoutes`: one entry per listed slug, `{slug: <slug>, action: amend|cancel|replace|split|leave, reason: <text>}`.
+{%- endif %}
+{%- if pm_mode == "plan-check" %}
+- `planCheckRoutes`: per listed slug, `{slug: <slug>, action: continue|leave, reason: <text>}`.
+{%- endif %}
+{%- if pm_mode == "concerns" or pm_mode == "stall-concerns" %}
+- `debtClosed`: `[{id, reason}]` per done debt you close.
+{%- endif %}
 
 ## This turn
 
@@ -178,4 +205,3 @@ The outcome file is the only other file to write.
 - stalled parks: `{{stalls}}`
 - open concerns: `{{concerns}}`
 - checker follow-ups: `{{plan_checks}}`
-- outcome path: `{{outcome_path}}`

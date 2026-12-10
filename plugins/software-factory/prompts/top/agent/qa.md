@@ -3,4 +3,6 @@
 
 {% include 'turn/qa-acceptance' %}
 
+{% include 'turn/qa-output' %}
+
 {% include 'turn/qa' %}

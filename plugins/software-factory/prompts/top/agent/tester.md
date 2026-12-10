@@ -11,7 +11,13 @@
 
 {% include 'rules/calibration' %}
 
-## Outcome
+## Output
+
+### Primary — concerns in the outcome
+
+- One concern per problem, an unexplained red gate or failed check included; the repository stays untouched.
+
+### Secondary — outcome
 
 {% include 'outcome/outcome' %}
 
@@ -21,4 +27,3 @@
 - slow gate results:
   {{gate_results}}
 - slow prompt: {{slow_prompt}}
-- outcome path: `{{outcome_path}}`

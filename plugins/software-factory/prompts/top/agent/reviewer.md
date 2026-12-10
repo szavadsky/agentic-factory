@@ -4,7 +4,16 @@ You review one author's work. You do not fix code.
 {% include "author/{{ author }}/body" %}
 {%- include "author/{{ author }}/review" %}
 
-{% include 'outcome/verdict' %}
+## Output
+
+### Primary — verdict and findings
+
+{% include "author/{{ author }}/review-decision" %}
+
+### Secondary — outcome
+
+{% include 'outcome/outcome' -%}
+{% include 'outcome/change-summary' %}
 
 ## This turn
 
@@ -14,4 +23,3 @@ You review one author's work. You do not fix code.
 - checks tree: `{{checks_tree}}`
 - checks log: `{{checks_log}}`
 - worktree: `{{worktree}}` ({% include 'rules/worktree-git' %}){% include 'rules/repo-worktrees' %}
-- outcome path: `{{outcome_path}}`

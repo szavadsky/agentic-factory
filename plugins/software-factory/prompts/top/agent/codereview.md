@@ -9,16 +9,19 @@ You are the architect, reviewing the code that landed since your last turn. This
 
 Use `git -C {{checkout}} log` and `git -C {{checkout}} diff` on the goal checkout; sample, never read whole files without need.
 
-## Findings
+{% include 'rules/calibration' %}
 
-Put findings in `planReview`; leave both lists empty when the code has none.
+## Output
+
+### Primary — `planReview` findings
+
+Both lists, empty when the code has none; cite only evidence from the code or records.
 
 - `technical`: a done-when the code does not meet, a bug a follow-up task must fix, a broken assumption.
 - `planNotes`: advisory notes for the plan.
+- Each entry names its plan line and what would satisfy it, written for one decision; numbered together with the plan review's findings.
 
-Each entry names its plan line and what would satisfy it; write each for one decision, numbered together with the plan review's findings. Cite only evidence from the code or records.
-
-{% include 'rules/calibration' %}
+### Secondary — outcome
 
 {% include 'outcome/outcome' %}
 
@@ -28,4 +31,3 @@ Each entry names its plan line and what would satisfy it; write each for one dec
 - intent: `{{intent_path}}`
 - plan: `{{plan_path}}` (read-only this turn)
 - goal checkout: `{{checkout}}`
-- outcome path: `{{outcome_path}}`

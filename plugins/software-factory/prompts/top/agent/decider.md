@@ -10,7 +10,12 @@ The branch, its checks and prior findings are the evidence. Read the task file a
 {% include "decider/signal/{{ signal_key }}" %}
 {%- endif %}
 
-## Decision
+{% include 'review/finding-standards' %}
+{% include 'rules/calibration' %}
+
+## Output
+
+### Primary — verdict on the branch as it stands
 
 {% if last_call == "true" -%}
 Last call: no further change request is honored, and outcome validation refuses `changes`.
@@ -31,10 +36,8 @@ Record any risk you accept as a concern.
 - A `blocked`, `failed` or `upscope` status parks with that cause: use it only for a missing input or a direction decision.
   {%- endif %}
 
-The verdict applies to the branch as it stands.
+### Secondary — outcome
 
-{% include 'review/finding-standards' %}
-{% include 'rules/calibration' %}
 {% include 'outcome/outcome' %}
 
 ## This turn
@@ -47,4 +50,3 @@ The verdict applies to the branch as it stands.
 - checks: `{{checks_result}}`
 - checks tree: `{{checks_tree}}`
 - checks log: `{{checks_log}}`
-- outcome path: `{{outcome_path}}`

@@ -92,10 +92,13 @@ function library() {
   );
 }
 
-/** First backtick-quoted `... bin/factory.ts validate` span, without `<file>`. */
+/**
+ * First backtick-quoted `... bin/factory.ts validate` span. The span may
+ * carry the outcome path after the command, which the extraction drops.
+ */
 function extractCommand(rendered: string): string {
   const match = rendered.match(
-    /`([^`]*?bin\/factory\.ts validate)(?: <file>)?`/,
+    /`([^`]*?bin\/factory\.ts validate)(?:\s+[^`]*)?`/,
   );
   if (!match) throw new Error("rendered prompt has no validate command");
   return match[1]!;

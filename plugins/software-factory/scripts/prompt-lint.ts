@@ -17,6 +17,7 @@ import {
   includeTagNames,
   parseComputedInclude,
 } from "../src/kernel/prompts.js";
+import { kernelSchemaFileNames } from "../src/kernel/schemas.js";
 import { walkFiles } from "../src/core/files.js";
 
 /** Shorter paragraphs are headings or list glue, not duplicated prose. */
@@ -298,6 +299,31 @@ function computedIncludeProblems(inventory: PromptInventory): string[] {
   return problems;
 }
 
+/** `{{ schemas_dir }}/<name>.schema.json`, whitespace-tolerant on both sides of the slash. */
+const SCHEMA_FILE_REFERENCE =
+  /\{\{-?\s*schemas_dir\s*-?\}\}\s*\/\s*([A-Za-z0-9_.-]+\.schema\.json)/g;
+
+/**
+ * A template that names a schema file under `{{ schemas_dir }}` must name one
+ * the kernel writes: the generic artifacts plus every narrowed outcome
+ * contract.
+ */
+function schemaReferenceProblems(inventory: PromptInventory): string[] {
+  const written = new Set(kernelSchemaFileNames());
+  const problems: string[] = [];
+  for (const fragment of inventory.fragments) {
+    for (const match of fragment.text.matchAll(SCHEMA_FILE_REFERENCE)) {
+      const file = match[1];
+      if (file === undefined) continue;
+      if (written.has(file)) continue;
+      problems.push(
+        `prompt lint: ${fragment.file} names schema file "${file}" under schemas_dir, which the kernel does not write`,
+      );
+    }
+  }
+  return problems;
+}
+
 /** A bare top name defined under both `top/agent/` and `top/messages/` in one layer. */
 function duplicateTopProblems(inventory: PromptInventory): string[] {
   const agents = new Set<string>();
@@ -384,6 +410,8 @@ export function promptProblems(
     ...(hasSib ? structureProblems(sibInventory) : []),
     ...computedIncludeProblems(factoryInventory),
     ...(hasSib ? computedIncludeProblems(sibInventory) : []),
+    ...schemaReferenceProblems(factoryInventory),
+    ...(hasSib ? schemaReferenceProblems(sibInventory) : []),
     ...provenanceProblems(provenance, root),
     ...(hasFactory ? duplicateTopProblems(factoryInventory) : []),
     ...(hasSib ? duplicateTopProblems(sibInventory) : []),

@@ -19,20 +19,26 @@ You are the adversarial codebase reviewer: {% include 'review/adversarial-review
 - ArchTest: tests covering observable and non-trivial internal behavior; one that mirrors the implementation, asserts a mock, or only covers the happy path is a finding.
 - Scope is the goal: a pre-existing problem the net change does not touch is not a finding; an existing helper it should reuse is.
 
-## Produce
-
-- The review, at most 60 lines, at `codebase-review.md` beside the context pack (`iterations/{{iteration}}/` in the goal directory).
-- The review's sections:
-  - `## Checked`: the changed surfaces inspected, one line each with path; name the goal-start hash and head you diffed.
-  - `## Findings`: numbered `1.`, `2.` — each names the changed path and interface, what is wrong or missing, the diff line or test showing it, and what would settle it.
-  - `## Held`: changed surfaces you could not decide, one line each, with what would settle them; `none` when every surface held.
-{% include 'review/output', pack_heading: 'Codebase review', review_label: 'codebase', review_id: 'codebasereview' %}
-
 ## Rules
 
 - Every finding cites the changed path and the evidence; a missing test or unread diff is named as missing, never invented.
 - Do not restate the status review's claims or the assessment's friction and waste: this tests code, not the run.
 - No recommendations about what to build.
+
+## Output
+
+### Primary — review `codebase-review.md` beside the context pack (`iterations/{{iteration}}/` in the goal directory)
+
+Markdown, at most 60 lines, testing the net change since the goal started; sections:
+
+- `## Checked`: the changed surfaces inspected, one line each with path; name the goal-start hash and head you diffed.
+- `## Findings`: numbered `1.`, `2.` — each names the changed path and interface, what is wrong or missing, the diff line or test showing it, and what would settle it.
+- `## Held`: changed surfaces you could not decide, one line each, with what would settle them; `none` when every surface held.
+{% include 'review/output', pack_heading: 'Codebase review', review_label: 'codebase', review_id: 'codebasereview' %}
+
+### Secondary — outcome
+
+{% include 'outcome/outcome' %}
 
 ## This turn
 
@@ -44,4 +50,3 @@ You are the adversarial codebase reviewer: {% include 'review/adversarial-review
 - context pack: `{{pack_path}}`
 - previous-launch digest: `{{digest_path}}` — empty when none
 - pending steers: `{{steers_index}}`
-- outcome path: `{{outcome_path}}`

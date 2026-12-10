@@ -230,7 +230,7 @@ function overlayTest(): void {
 }
 
 function authorPromptTest(): void {
-  it("renders one Outcome section in the adjudicator and both reviewers", () => {
+  it("renders one Output section with one outcome contract in the adjudicator and both reviewers", () => {
     const repo = createTmpRepo();
     try {
       installPlugin(repo.dir);
@@ -243,7 +243,9 @@ function authorPromptTest(): void {
       for (const name of ["adjudicator", "status-review", "codebase-review"]) {
         const vars = library.placeholders(name).map((k) => [k, `x ${k}`]);
         const text = library.render(name, Object.fromEntries(vars));
-        expect(text.match(/^## Outcome$/gm), name).toHaveLength(1);
+        expect(text.match(/^## Output$/gm), name).toHaveLength(1);
+        expect(text.match(/^### Secondary — outcome$/gm), name).toHaveLength(1);
+        expect(text.match(/^## Outcome$/gm), name).toBeNull();
       }
     } finally {
       repo.cleanup();

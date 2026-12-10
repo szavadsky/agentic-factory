@@ -26,15 +26,20 @@ Read the steer beside the intent; edit the intent where it lands.
 - A steer adding or modifying no intent is not yours: change nothing, return `blocked` naming the steer.
 
 {% endif -%}
-Write the whole edited file at the intent path — prose, not a schema. Then deliver a `done` outcome: one line on the intent now.
-
 ## Calibration
 
 {% include 'rules/calibration' %}
 
-## Outcome
+## Output
 
-{% include 'outcome/outcome' %}
+### Primary — the intent `{{intent_path}}`
+
+The whole edited file, written in place — prose, not a schema.
+
+### Secondary — outcome
+
+{% include 'outcome/outcome' -%}
+- On success, `status: done`; `summary`: one line on the intent now.
 
 ## This turn
 
@@ -42,4 +47,3 @@ Write the whole edited file at the intent path — prose, not a schema. Then del
 - intent: `{{intent_path}}`
 - annotate: `{{annotate}}`
 - steer: `{{steer}}`
-- outcome path: `{{outcome_path}}`

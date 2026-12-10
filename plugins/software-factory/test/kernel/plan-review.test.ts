@@ -262,7 +262,7 @@ function scriptArchitectureFlowTurns(
   harness.script(
     (req, ctx) => {
       expect(req.prompt).toContain("## Bounds");
-      expect(req.prompt).toContain("## What the plan carries");
+      expect(req.prompt).toContain("## Plan format");
       expect(req.prompt).toContain("## Turn order");
       expect(req.prompt).toContain("planReview:");
       expect(req.prompt).toContain("planNotes:");

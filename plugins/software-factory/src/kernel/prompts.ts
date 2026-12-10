@@ -5,6 +5,7 @@ import { BASE_GATES_NOT_RECORDED } from "./baseline.js";
 import { asLaunchTarget, packageRoot } from "./config.js";
 import { expandHome } from "./config/paths.js";
 import { outcomeExampleVar } from "./outcome-example.js";
+import { goalSchemasDir, outcomeSchemaPathForGoal } from "./outcome-schemas.js";
 import {
   taskFrontmatterVar,
   taskTypesVar,
@@ -12,11 +13,12 @@ import {
   tierNamesVar,
 } from "./prompt-schema.js";
 import { multirepoNote } from "./prompt-worktrees.js";
-import type {
-  LaunchTarget,
-  ProcessConfig,
-  RepoConfig,
-  RunConfig,
+import {
+  outcomeSchema,
+  type LaunchTarget,
+  type ProcessConfig,
+  type RepoConfig,
+  type RunConfig,
 } from "./types.js";
 import type { ComputedPromptInclude, PromptLibrary } from "./prompts-types.js";
 export type { ComputedPromptInclude, PromptLibrary } from "./prompts-types.js";
@@ -811,9 +813,11 @@ export function promptEnv(
  * `<template>.addendum.md` files in any layer stack onto the resolved base
  * as described at the top of this module. Schema and config names render as
  * launch-wide defaults so turn code never passes them: the outcome and
- * task-frontmatter skeletons from the kernel schemas, task type names from the
- * process config, tier names from the run-config aliases, and the checks and
- * base-gate handoffs for renders whose turn carries no record.
+ * task-frontmatter skeletons from the kernel schemas, the goal schema
+ * directory and default outcome schema path when a goal dir is given, task
+ * type names from the process config, tier names from the run-config aliases,
+ * and the checks and base-gate handoffs for renders whose turn carries no
+ * record.
  */
 export function loadPrompts(
   process: ProcessConfig,
@@ -823,10 +827,13 @@ export function loadPrompts(
     run?: RunConfig;
     repo?: RepoConfig;
     env?: Record<string, string>;
+    goalDir?: string;
   },
 ): PromptLibrary {
   const target = asLaunchTarget(targetOrRoot);
-  const { aliases, run, repo, env } = options ?? {};
+  const { aliases, run, repo, env, goalDir } = options ?? {};
+  const schemasDir =
+    goalDir === undefined ? undefined : goalSchemasDir(goalDir);
   const builtinDir = path.join(packageRoot, "prompts");
   const preset = run?.preset;
   const presetCalibration = preset
@@ -875,6 +882,8 @@ export function loadPrompts(
       // reviewer's author is the implementer unless the turn names another.
       defaults: {
         validate_cmd: validateCmd(),
+        schemas_dir: schemasDir ?? "",
+        outcome_schema_path: outcomeSchemaPathForGoal(outcomeSchema, goalDir),
         author: DEFAULT_PROMPT_AUTHOR,
         cleanliness_revision: "false",
         // A one-repo project has no second worktree line; promptVars supplies the set.

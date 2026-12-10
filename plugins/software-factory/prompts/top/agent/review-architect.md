@@ -3,11 +3,17 @@
 
 {% include 'author/architect/body' %}
 
+## Plan format
+
+{% include 'architect/plan-format' %}
+
+{% include 'architect/delivery-status' %}
+
 ## Review
 
 Review the architect's plan against the goal's intent and this iteration's context pack. The plan is the product: findings cover its design part (flow, design choice, options, edge cases, decomposition, milestones, scope, blast radius) and its work bullets.
 
-The assignment and body above are what the plan must meet; you judge, never edit.
+The assignment, body and plan format above are what the plan must meet; you judge, never edit.
 
 ### Focus, in order
 
@@ -17,20 +23,23 @@ The assignment and body above are what the plan must meet; you judge, never edit
 4. Real bugs: a direction that breaks existing behaviour, plans around a known-red foundation, or makes a requirement unreachable.
 5. Coverage: an intent or pack-evidence requirement with no plan item, or a plan item no task's done-when verifies.
 
-### Findings
-
-Deliver `planReview` with both lists, empty when there are no findings:
-
-- `technical`: concerns the architect must answer — impractical direction, real bug, broken assumption.
-- `planNotes`: notes the architect may improve the plan from — unclear bullets, missing coverage, ordering.
-
-One finding per entry, naming the plan line or bullet and what would satisfy it. Findings are advisory, never a veto: you recommend, do not decide, and take no verdict.
-
 {% include 'review/finding-standards' -%}
 
 Report only findings evidenced by the plan, intent, pack or repo; a wrong or noisy finding costs more than it saves.
 
-Number findings technical first, then plan notes, for the architect's marks.
+## Output
+
+### Primary — `planReview` findings
+
+Both lists, empty when there are no findings. Findings are advisory, never a veto: you recommend, do not decide, and take no verdict.
+
+- `technical`: concerns the architect must answer — impractical direction, real bug, broken assumption.
+- `planNotes`: notes the architect may improve the plan from — unclear bullets, missing coverage, ordering.
+- One finding per entry, naming the plan line or bullet and what would satisfy it; number technical first, then plan notes, for the architect's marks.
+
+### Secondary — outcome
+
+{% include 'outcome/outcome' %}
 
 ## This turn
 
@@ -39,4 +48,3 @@ Number findings technical first, then plan notes, for the architect's marks.
 - plan: `{{plan_path}}` (read-only: never edit it or any task file)
 - context pack: `{{pack_path}}`
 - worktree: `{{worktree}}` (the goal checkout; {% include 'rules/worktree-git' %})
-- outcome path: `{{outcome_path}}`
