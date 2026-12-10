@@ -21,13 +21,13 @@ function repairConfigPart1() {
     });
     try {
       goal.repo.writeFile(
-        ".factory/prompts/widget-repair.md",
+        ".factory/prompts/top/messages/widget-repair.md",
         [
           "Ask for the {{deliverable}} at {{outcome_path}}.",
           "",
           "{{findings}}",
           "",
-          "{% include 'outcome' %}",
+          "{% include 'outcome/outcome' %}",
           "",
         ].join("\n"),
       );
@@ -61,8 +61,8 @@ function repairConfigPart2() {
     });
     try {
       goal.repo.writeFile(
-        ".factory/prompts/widget-repair.md",
-        "Ask for the {{deliverable}} at {{outcome_path}}.\n\n{{findings}}\n\n{% include 'outcome' %}\n",
+        ".factory/prompts/top/messages/widget-repair.md",
+        "Ask for the {{deliverable}} at {{outcome_path}}.\n\n{{findings}}\n\n{% include 'outcome/outcome' %}\n",
       );
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req) => fakeTurnResult(req, { text: "nothing" }));

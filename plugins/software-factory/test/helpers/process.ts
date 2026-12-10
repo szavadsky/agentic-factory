@@ -46,8 +46,11 @@ export async function waitDead(
 }
 
 /** Waits for a fake worker to record its first lingering pid. */
-export async function waitForPids(file: string): Promise<number[]> {
-  const deadline = Date.now() + 5000;
+export async function waitForPids(
+  file: string,
+  timeoutMs = 5_000,
+): Promise<number[]> {
+  const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const pids = readPids(file);
     if (pids.length > 0) return pids;
@@ -57,8 +60,11 @@ export async function waitForPids(file: string): Promise<number[]> {
 }
 
 /** Waits for a fake worker to record a single pid in `pidFile`. */
-export async function waitForPid(pidFile: string): Promise<number> {
-  const [pid] = await waitForPids(pidFile);
+export async function waitForPid(
+  pidFile: string,
+  timeoutMs = 5_000,
+): Promise<number> {
+  const [pid] = await waitForPids(pidFile, timeoutMs);
   if (pid === undefined) {
     throw new Error(`timed out waiting for pids in ${pidFile}`);
   }

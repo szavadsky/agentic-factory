@@ -14,6 +14,7 @@ import {
 } from "./outcome.js";
 
 import { loadPrompts } from "./prompts.js";
+import { PROMPT_VARS } from "./prompt-var-registry.js";
 import { resolveRoleAlias } from "./role-alias.js";
 import { sagaReminderVar } from "./saga-reminder.js";
 import { DEFAULT_HIERARCHY_DEPTH, outcomeSchema } from "./types.js";
@@ -89,6 +90,11 @@ function eachPromptOwner(
   for (const step of process.pm?.steps ?? []) visit(step);
 }
 
+/** Render target for names whose prompt is a shared partial rather than a standalone file. */
+const DRY_RUN_RENDER_TARGETS: Record<string, string> = {
+  "architect-subarchitects": "include/architect/subarchitects",
+};
+
 /**
  * Every prompt the config can render: flows, boundary turns, the architecture
  * flow, the PM flow, the hierarchy consult, the process repair default, and the
@@ -102,6 +108,7 @@ export function promptNamesForConfig(configs: ConfigBundle): string[] {
   names.add(configs.process.repairPrompt ?? "delivery-repair");
   // The flow renders the rescue ask, front type ask, and runtime fragments directly, not through a step's config key.
   names.add("rescue-turn");
+  // Renders the shared include/architect/subarchitects partial that subarchitect-host includes.
   names.add("architect-subarchitects");
   names.add("subarchitect-agent");
   names.add("subarchitect-host");
@@ -242,18 +249,36 @@ function promptOutcome(
   );
 }
 
-function goalVars(goal: string): Record<string, string> {
+/**
+ * Non-path samples live in prompt-var-registry.ts (PROMPT_VARS); this keeps
+ * only values computed from the launch target's artifacts/roots.
+ */
+function pathVars(
+  goal: string,
+  worktree: string,
+  recordsRoot: string,
+): Record<string, string> {
+  const recordsDir = path.join(recordsRoot, path.basename(goal));
   return {
-    turn: "boundary",
-    iteration: "1",
     intent_path: path.join(goal, "intent.md"),
     plan_path: path.join(goal, "plan.md"),
     checkout: path.join(goal, "checkout"),
     pack_path: path.join(goal, "pack.md"),
     assessment_path: path.join(goal, "iterations", "1", "assessment.md"),
-    digest_path: "",
-    steers: "none",
     outcome_path: path.join(goal, "outcome.yaml"),
+    task_path: path.join(goal, "tasks", "dry-run.md"),
+    worktree,
+    session_cwd: worktree,
+    goal_dir: goal,
+    records_dir: recordsDir,
+    transcripts_dir: path.join(goal, "transcripts"),
+    tasks_dir: path.join(goal, "tasks"),
+    class_path: path.join(goal, "class.yaml"),
+    plans: `- goal: ${path.join(goal, "plan.md")}`,
+    gate_record_path: path.join(recordsDir, "dry-run-checks"),
+    holds_dir: path.join(goal, "mailbox", "holds"),
+    parent_plan_path: path.join(goal, "plan.md"),
+    context_data_path: path.join(goal, "status.json"),
   };
 }
 
@@ -276,87 +301,6 @@ function sampledSubagents(configs: ConfigBundle): string {
 const SAMPLE_OUTCOME_FINDING =
   "- sample outcome finding from the failed attempt";
 
-function taskVars(
-  configs: ConfigBundle,
-  goal: string,
-  worktree: string,
-): Record<string, string> {
-  return {
-    outcome_findings: SAMPLE_OUTCOME_FINDING,
-    role: "implementer",
-    deliverable: "outcome",
-    findings: "1. sample finding from the previous acceptance round",
-    done_allowed: "true",
-    task_path: path.join(goal, "tasks", "dry-run.md"),
-    front_pack: "",
-    worktree,
-    worktrees: "",
-    resume_note: "",
-    setup_command: configs.repo.setup.join(" && ") || "none",
-    gate_commands:
-      configs.repo.gates
-        .map((gate) => `- ${gate.id}: ${gate.command}`)
-        .join("\n") || "none",
-    report_path: "",
-    last_call: "false",
-    base_hash: "0000000",
-    head_hash: "1111111",
-    round: "1",
-    max_rounds: "3",
-    prior_findings: "",
-    prior_concerns: "",
-    upscope_ask: "",
-  };
-}
-
-function recordVars(
-  configs: ConfigBundle,
-  goal: string,
-  recordsRoot: string,
-): Record<string, string> {
-  const recordsDir = path.join(recordsRoot, path.basename(goal));
-  return {
-    finding_count: "1",
-    technical_findings: "1. sample technical finding",
-    plan_notes: "none",
-    reviewers: configs.process.architecture.reviewers.join(", "),
-    subarchitects:
-      "- epic `dry-run` — agent `subarchitect`, name `subarchitect-1`",
-    launch_id: "dry-run",
-    goal_dir: goal,
-    records_dir: recordsDir,
-    transcripts_dir: path.join(goal, "transcripts"),
-    class_types: frontClassTypesVar(configs.process.taskTypes),
-    tasks_dir: path.join(goal, "tasks"),
-    class_path: path.join(goal, "class.yaml"),
-    plans: `- goal: ${path.join(goal, "plan.md")}`,
-    existing_tasks: "none",
-    gate_record_path: path.join(recordsDir, "dry-run-checks"),
-    repair: "",
-    concerns: "none",
-    holds_dir: path.join(goal, "mailbox", "holds"),
-    stalls: "none",
-    plan_checks: "none",
-    pm_mode: "derive",
-    branch: "factory-task/dry-run",
-    integration_head: "1111111",
-    conflicts: "none",
-    epic: "dry-run-epic",
-    parent_plan_path: path.join(goal, "plan.md"),
-    steer: "none",
-    context_data_path: path.join(goal, "status.json"),
-    digest: "# Launch digest\n\nNo findings.",
-    digest_rel: "iterations/1/digest.md",
-    task_count: String(SAGA_SAMPLE_TASKS),
-    threshold: String(configs.process.sagaTaskCount ?? 20),
-    mode: "plan",
-    escalated: "true",
-    retry: "true",
-    alias: "pm",
-    model: "dry-run-model",
-  };
-}
-
 /**
  * The dry-run's task count: past the package default `sagaTaskCount`, so the
  * sample architect render exercises the reminder.
@@ -372,13 +316,24 @@ function sampleVars(
   const roots = resolveRoots(configs, target);
   const goal = path.join(artifacts, "dry-run");
   const worktree = path.join(target.configDir, "worktrees", "dry-run");
+  // Samples live in prompt-var-registry.ts; a variable with a launch default
+  // keeps that config-derived default instead of the registry sample.
+  const samples: Record<string, string> = {};
+  for (const variable of PROMPT_VARS) {
+    if (!(variable.name in library.defaults))
+      samples[variable.name] = variable.sample;
+  }
   return {
-    ...goalVars(goal),
-    ...taskVars(configs, goal, worktree),
-    ...recordVars(configs, goal, roots.recordsRoot),
-    name: "dry-run",
-    reason: "relaunch",
-    session_cwd: worktree,
+    ...samples,
+    ...pathVars(goal, worktree, roots.recordsRoot),
+    setup_command: configs.repo.setup.join(" && ") || "none",
+    gate_commands:
+      configs.repo.gates
+        .map((gate) => `- ${gate.id}: ${gate.command}`)
+        .join("\n") || "none",
+    reviewers: configs.process.architecture.reviewers.join(", "),
+    class_types: frontClassTypesVar(configs.process.taskTypes),
+    threshold: String(configs.process.sagaTaskCount ?? 20),
     depth: String(configs.process.hierarchy?.depth ?? DEFAULT_HIERARCHY_DEPTH),
     subagents: sampledSubagents(configs),
     saga_reminder: sagaReminderVar(
@@ -403,11 +358,11 @@ export function dryRunPrompts(
   const vars = sampleVars(configs, target, library);
   const repairAsks = repairPromptNames(configs);
   return promptNamesForConfig(configs).map((name) => {
+    const renderTarget = DRY_RUN_RENDER_TARGETS[name] ?? name;
     const promptVars: Record<string, string> = { ...vars };
-    for (const placeholder of library.placeholders(name)) {
-      if (!(placeholder in promptVars) && !(placeholder in library.defaults)) {
+    for (const placeholder of library.placeholders(renderTarget)) {
+      if (!(placeholder in promptVars) && !(placeholder in library.defaults))
         promptVars[placeholder] = `dry-run ${placeholder}`;
-      }
     }
     if (repairAsks.has(name)) promptVars.findings = SAMPLE_OUTCOME_FINDING;
     if (name === "architect-repair") {
@@ -425,7 +380,7 @@ export function dryRunPrompts(
     );
     return {
       name,
-      text: library.render(name, promptVars),
+      text: library.render(renderTarget, promptVars),
     };
   });
 }

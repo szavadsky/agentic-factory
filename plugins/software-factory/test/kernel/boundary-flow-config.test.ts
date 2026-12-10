@@ -27,14 +27,16 @@ Nothing to dispatch yet; the plan is the architect's.
 `;
 
 function writeArchitectFlowPrompts(repoDir: string): void {
-  fs.mkdirSync(path.join(repoDir, ".factory/prompts"), { recursive: true });
+  fs.mkdirSync(path.join(repoDir, ".factory/prompts/top/agent"), {
+    recursive: true,
+  });
   fs.writeFileSync(
-    path.join(repoDir, ".factory/prompts/assess.md"),
+    path.join(repoDir, ".factory/prompts/top/agent/assess.md"),
     "Assess the previous run.\n",
     "utf8",
   );
   fs.writeFileSync(
-    path.join(repoDir, ".factory/prompts/secondreview.md"),
+    path.join(repoDir, ".factory/prompts/top/agent/secondreview.md"),
     "Review the plan once more.\n",
     "utf8",
   );

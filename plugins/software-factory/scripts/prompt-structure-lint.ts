@@ -5,6 +5,9 @@
  * sources, so it holds without a rendered prompt.
  */
 
+import fs from "node:fs";
+import path from "node:path";
+
 import { domainNeutralProblems } from "./prompt-domain-neutral.js";
 import {
   type PromptFragment,
@@ -32,38 +35,20 @@ const ALLOWED_SHORT_REPEATS: Readonly<Record<string, string>> = {
 const CLAUSE_BOUNDARY = /[;:—–()]| - /;
 
 /**
- * Each role's size ceiling in UTF-8 bytes of every fragment it can reach,
- * all branches counted: the debloat rule. A grown prompt fails the lint; lower a ceiling when its
- * prompt shrinks.
+ * Each role's size ceiling in UTF-8 bytes of what it can reach: the deduped
+ * literal structure plus, per computed include, the largest renderable
+ * candidate by transitive reachable size, one variant per computed include
+ * since a render picks one value. The debloat rule: a grown prompt fails the
+ * lint; lower a ceiling when its prompt shrinks. The ceilings live in
+ * `config/prompt-budgets.json` and are read here at runtime relative to the
+ * package root.
  */
-export const ROLE_BYTE_BUDGETS: Readonly<Record<string, number>> = {
-  adjudicator: 10828,
-  architect: 17343,
-  "architect-review-return": 5300,
-  "browser-qa": 11668,
-  codereview: 4300,
-  decider: 8240,
-  digest: 4900,
-  front: 6200,
-  "front-type": 4900,
-  implementer: 10484,
-  infra: 6700,
-  intent: 4900,
-  "pack-preparer": 5200,
-  "plan-checker": 7386,
-  pm: 18370,
-  qa: 11174,
-  "review-architect": 17101,
-  reviewer: 12451,
-  scout: 4000,
-  steward: 5320,
-  tester: 4000,
-  subarchitect: 16591,
-  "subarchitect-host": 2000,
-  "assess-run": 3987,
-  "codebase-review": 3433,
-  "status-review": 2934,
-};
+export const ROLE_BYTE_BUDGETS: Readonly<Record<string, number>> = JSON.parse(
+  fs.readFileSync(
+    path.join(import.meta.dir, "..", "config", "prompt-budgets.json"),
+    "utf8",
+  ),
+) as Record<string, number>;
 
 function fragmentsByName(
   inventory: PromptInventory,
@@ -85,8 +70,9 @@ function expand(
 ): string {
   const path = [...active, fragment.name];
   return fragment.text.replace(INCLUDE, (whole, name: string) => {
-    const child = byName.get(name);
-    if (child === undefined || path.includes(name)) return whole;
+    const resolved = byName.has(`include/${name}`) ? `include/${name}` : name;
+    const child = byName.get(resolved);
+    if (child === undefined || path.includes(resolved)) return whole;
     return expand(child, byName, path);
   });
 }
@@ -157,12 +143,93 @@ function turnBlockProblems(role: string, owner: PromptFragment): string[] {
       ];
 }
 
+/** The value a candidate fragment fills into its computed include's name. */
+function candidateValue(
+  include: PromptFragment["variants"][number]["include"],
+  candidate: string,
+): string {
+  const relative = candidate.startsWith("include/")
+    ? candidate.slice("include/".length)
+    : candidate;
+  return relative.slice(
+    include.prefix.length,
+    relative.length - include.suffix.length,
+  );
+}
+
+/**
+ * One rendered variant per computed include, not every candidate: a value
+ * must resolve every pattern over its variable (an author whose turn partial
+ * does not exist renders nothing), and the ceiling takes the largest such
+ * candidate by transitive reachable byte size, deduped reachable fragment
+ * texts via reachable(). Counting every candidate would add role prompts that
+ * merely share a prefix, such as review-architect.
+ */
+function budgetIncludes(
+  fragment: PromptFragment,
+  byName: Map<string, PromptFragment>,
+): string[] {
+  const values = new Set<string>();
+  for (const variant of fragment.variants) {
+    for (const candidate of variant.candidates) {
+      values.add(candidateValue(variant.include, candidate));
+    }
+  }
+  const renderable = new Set(
+    [...values].filter((value) =>
+      fragment.variants.every((variant) =>
+        variant.candidates.some(
+          (candidate) => candidateValue(variant.include, candidate) === value,
+        ),
+      ),
+    ),
+  );
+  const chosen: string[] = [];
+  for (const variant of fragment.variants) {
+    let largest: PromptFragment | undefined;
+    let largestBytes = -1;
+    for (const name of variant.candidates) {
+      if (!renderable.has(candidateValue(variant.include, name))) continue;
+      const candidate = byName.get(name);
+      if (candidate === undefined) continue;
+      const bytes = reachable(candidate, byName).reduce(
+        (sum, f) => sum + Buffer.byteLength(f.text),
+        0,
+      );
+      if (bytes > largestBytes) {
+        largest = candidate;
+        largestBytes = bytes;
+      }
+    }
+    if (largest !== undefined) chosen.push(largest.name);
+  }
+  return [...fragment.includes, ...chosen];
+}
+
+/** The fragments a role's byte budget counts: structure plus one variant each. */
+function budgetReachable(
+  root: PromptFragment,
+  byName: Map<string, PromptFragment>,
+): PromptFragment[] {
+  const seen = new Map<string, PromptFragment>();
+  const stack = [root];
+  for (let next = stack.pop(); next !== undefined; next = stack.pop()) {
+    if (seen.has(next.name)) continue;
+    seen.set(next.name, next);
+    for (const name of budgetIncludes(next, byName)) {
+      const child = byName.get(name);
+      if (child !== undefined) stack.push(child);
+    }
+  }
+  return [...seen.values()];
+}
+
 function budgetProblems(
   role: string,
   reach: readonly PromptFragment[],
   budgets: Readonly<Record<string, number>>,
 ): string[] {
-  const budget = budgets[role];
+  const budget = budgets[role.split("/").pop() ?? role];
   if (budget === undefined) {
     return [`${role} carries ${TURN_HEADING} but has no byte budget`];
   }
@@ -249,11 +316,14 @@ function architectProblems(
   byName: Map<string, PromptFragment>,
   inventory: PromptInventory,
 ): string[] {
-  const architect = byName.get("architect");
-  const subarchitect = byName.get("subarchitect");
+  const architect = byName.get("top/agent/architect");
+  const subarchitect = byName.get("top/agent/subarchitect");
   if (architect === undefined || subarchitect === undefined) return [];
   const problems: string[] = [];
-  for (const shared of ["architect-bounds", "architect-body"]) {
+  for (const shared of [
+    "include/architect/bounds",
+    "include/author/architect/body",
+  ]) {
     for (const role of [architect, subarchitect]) {
       const names = reachable(role, byName).map((f) => f.name);
       if (!names.includes(shared)) {
@@ -282,8 +352,15 @@ function rulesSection(text: string): string {
   return rest.slice(0, end < 0 ? undefined : end).join("\n");
 }
 
-const SELF_IMPROVE_ROLES = ["assess-run", "codebase-review", "status-review"];
-const SELF_IMPROVE_REVIEWS = ["codebase-review", "status-review"];
+const SELF_IMPROVE_ROLES = [
+  "top/agent/assess-run",
+  "top/agent/codebase-review",
+  "top/agent/status-review",
+];
+const SELF_IMPROVE_REVIEWS = [
+  "top/agent/codebase-review",
+  "top/agent/status-review",
+];
 const GOAL_DIRECTORY_SENTENCE =
   "The goal directory is the directory holding the intent";
 const REVIEW_OUTPUT_LINES = [
@@ -302,12 +379,14 @@ function goalDirectoryProblems(
   fragment: PromptFragment,
 ): string[] {
   const problems: string[] = [];
-  if (!fragment.includes.includes("goal-directory")) {
-    problems.push(`${role} does not include the shared goal-directory`);
+  if (!fragment.includes.includes("include/rules/goal-directory")) {
+    problems.push(
+      `${role} does not include the shared include/rules/goal-directory`,
+    );
   }
   if (fragment.text.includes(GOAL_DIRECTORY_SENTENCE)) {
     problems.push(
-      `${role} repeats the shared goal-directory sentence instead of including goal-directory`,
+      `${role} repeats the shared goal-directory sentence instead of including include/rules/goal-directory`,
     );
   }
   return problems;
@@ -316,7 +395,7 @@ function goalDirectoryProblems(
 /** The cut Rules restatements of one role: phrases its intro already states. */
 function cutRulesProblems(role: string, rules: string): string[] {
   const phrases =
-    role === "assess-run"
+    role.split("/").pop() === "assess-run"
       ? CUT_RULES_PHRASES
       : [...CUT_RULES_PHRASES, "no verdict on the plan"];
   return phrases
@@ -330,13 +409,13 @@ function reviewOutputProblems(
   fragment: PromptFragment,
 ): string[] {
   const problems: string[] = [];
-  if (!fragment.includes.includes("review-output")) {
-    problems.push(`${role} does not include the shared review-output`);
+  if (!fragment.includes.includes("include/review/output")) {
+    problems.push(`${role} does not include the shared include/review/output`);
   }
   for (const line of REVIEW_OUTPUT_LINES) {
     if (fragment.text.includes(line)) {
       problems.push(
-        `${role} repeats a shared review-output line instead of including review-output: ${line}`,
+        `${role} repeats a shared review-output line instead of including include/review/output: ${line}`,
       );
     }
   }
@@ -345,9 +424,10 @@ function reviewOutputProblems(
 
 /**
  * The self-improve dedup holds through its shared fragments: the three roles
- * include `goal-directory` instead of repeating its sentence, both reviews
- * include `review-output` instead of repeating its four lines, and the cut
- * Rules restatements and pack-render clause stay cut. Direct includes, not
+ * include `include/rules/goal-directory` instead of repeating its sentence,
+ * both reviews include `include/review/output` instead of repeating its four
+ * lines, and the cut Rules restatements and pack-render clause stay cut.
+ * Direct includes, not
  * reachable ones: the shared fragments live in the factory prompts dir, which
  * a sibling-only inventory does not carry.
  */
@@ -367,7 +447,9 @@ function selfImproveProblems(byName: Map<string, PromptFragment>): string[] {
     problems.push(...reviewOutputProblems(role, fragment));
   }
   if (
-    byName.get("assess-run")?.text.includes(CUT_PACK_RENDER_CLAUSE) === true
+    byName
+      .get("top/agent/assess-run")
+      ?.text.includes(CUT_PACK_RENDER_CLAUSE) === true
   ) {
     problems.push("assess-run repeats the cut pack-render clause");
   }
@@ -387,7 +469,7 @@ export function structureProblems(
     problems.push(
       ...headingProblems(root.name, expand(root, byName)),
       ...turnBlockProblems(root.name, owner),
-      ...budgetProblems(root.name, reachable(root, byName), budgets),
+      ...budgetProblems(root.name, budgetReachable(root, byName), budgets),
     );
   }
   problems.push(

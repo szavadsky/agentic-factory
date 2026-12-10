@@ -105,10 +105,10 @@ describe("prompt lint checks", () => {
 describe("prompt lint includes", () => {
   it("keeps an include behind a runtime condition alive", () => {
     write(
-      "prompts/role.md",
+      "prompts/top/agent/role.md",
       "{% if last_call == \"true\" %}{% include 'conditional' %}{% endif %}\n",
     );
-    write("prompts/conditional.md", "Only the last call reads this.\n");
+    write("prompts/include/conditional.md", "Only the last call reads this.\n");
     reference("role");
 
     expect(promptProblems(root)).toEqual([]);
@@ -116,13 +116,56 @@ describe("prompt lint includes", () => {
 
   it("keeps the reviewer's computed author partials alive", () => {
     write(
-      "prompts/reviewer.md",
-      "{% assign author_body = author | append: '-body' %}{% include author_body %}\n",
+      "prompts/top/agent/reviewer.md",
+      '{% include "author/{{ author }}/body" %}\n',
     );
-    write("prompts/implementer-body.md", "The author's body.\n");
+    write("prompts/include/author/implementer/body.md", "The author's body.\n");
     reference("reviewer");
 
     expect(promptProblems(root)).toEqual([]);
+  });
+
+  it("flags fragments only a narrowed computed pattern would keep alive", () => {
+    write(
+      "prompts/top/agent/architect.md",
+      "{% include 'author/architect/body' %}\n",
+    );
+    write(
+      "prompts/include/author/architect/body.md",
+      '{% include "project-type/{{ project_type }}" %}\n',
+    );
+    write("prompts/include/architect/scope.md", "The scope variant prompt.\n");
+    write(
+      "prompts/include/project-type/software.md",
+      "The software variant prompt.\n",
+    );
+    write(
+      "prompts/top/agent/reviewer.md",
+      '{% include "author/{{author}}/review" %}\n{% include "author/{{author}}/body" %}\n',
+    );
+    write(
+      "prompts/include/author/implementer/body.md",
+      "The implementer's body.\n",
+    );
+    write(
+      "prompts/include/author/implementer/review.md",
+      "The implementer review prompt.\n",
+    );
+    write(
+      "prompts/include/author/implementer/review-last-call.md",
+      "The last-call review prompt.\n",
+    );
+    reference("architect", "reviewer");
+
+    const orphans = promptProblems(root).filter((problem) =>
+      problem.includes("orphan fragment"),
+    );
+    expect(orphans).toContain(
+      'prompt lint: orphan fragment "include/architect/scope" is not referenced by any prompt, config, src, or test',
+    );
+    expect(orphans).toContain(
+      'prompt lint: orphan fragment "include/author/implementer/review-last-call" is not referenced by any prompt, config, src, or test',
+    );
   });
 });
 
@@ -361,10 +404,10 @@ describe("lint gate", () => {
       "---\nname: run-factory\ndescription: Run it.\n---\n",
     );
     write(
-      "prompts/role.md",
+      "prompts/top/agent/role.md",
       "{% if last_call == \"true\" %}{% include 'conditional' %}{% endif %}\n",
     );
-    write("prompts/conditional.md", "Only the last call reads this.\n");
+    write("prompts/include/conditional.md", "Only the last call reads this.\n");
     reference("role");
 
     const result = lintInProcess();

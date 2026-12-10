@@ -17,6 +17,12 @@ import { hostOs } from "../src/core/os/index.js";
 
 const ALLOWLIST_REL = "config/prompt-prose-allowlist.json";
 
+/**
+ * Reference data, not prompt prose: the registry's meanings describe values
+ * and its samples may be rendered fragments, never the kernel's own voice.
+ */
+const REGISTRY_REL = "src/kernel/prompt-var-registry.ts";
+
 const AGENT_PROSE_CUE =
   /\b(you are (the|an|a) |you hold a |your assignment|your verdict|carry it out|restated pm|never edit the plan|never invent intent|this is the last call|this is a standalone task|this is a fresh retry|the pm ladder|the previous launch was interrupted|resolve the conflict in the worktree|do not rebase|do not switch branches|weigh whether it is one plan|consider a saga|a steer arrived while|rewrite the outcome|route this evidence|route each pending|route every parked|route every follow-up|make the gates green)\b/i;
 
@@ -98,30 +104,9 @@ function isIgnoredSink(parsed: ParsedSource, node: Node): boolean {
   return false;
 }
 
-/**
- * A prompt-variable page's `variables` record documents each variable; its
- * meanings are reference prose, not text any turn renders.
- */
-function isVariableDoc(parsed: ParsedSource, node: Node): boolean {
-  if (!isPropertyAssignment(node)) return false;
-  const record = parsed.parent.get(node);
-  if (record?.type !== "ObjectExpression") return false;
-  const holder = parsed.parent.get(record);
-  if (holder?.type !== "Property" || propertyName(holder) !== "variables") {
-    return false;
-  }
-  const page = parsed.parent.get(holder);
-  return (
-    page?.type === "ObjectExpression" &&
-    page.properties.some(
-      (prop) => prop.type === "Property" && propertyName(prop) === "file",
-    )
-  );
-}
-
 function isPromptSinkAncestor(parsed: ParsedSource, node: Node): boolean {
   const prop = isPropertyAssignment(node) ? propertyName(node) : undefined;
-  if (prop !== undefined && !isVariableDoc(parsed, node)) {
+  if (prop !== undefined) {
     return (
       PROMPT_SINK_PROPS.has(prop) ||
       (prop === "message" && isHarnessCall(parsed, node))
@@ -171,6 +156,8 @@ function looksLikeAgentProse(text: string, inPromptSink: boolean): boolean {
 function proseViolations(
   file: string,
 ): Array<{ line: number; sample: string }> {
+  const rel = file.split(path.sep).join("/");
+  if (rel === REGISTRY_REL || rel.endsWith(`/${REGISTRY_REL}`)) return [];
   const parsed = parseSource(file, fs.readFileSync(file, "utf8"));
   const hits: Array<{ line: number; sample: string }> = [];
   function visit(node: Node): void {

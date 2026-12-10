@@ -98,13 +98,27 @@ describe("projectType guard", () => {
     expect(validProjectTypes()).toEqual(["software"]);
 
     const promptsDir = path.join(root, "prompts");
-    fs.mkdirSync(promptsDir, { recursive: true });
-    fs.writeFileSync(path.join(promptsDir, "architect-bounds.md"), "bounds\n");
-    fs.writeFileSync(path.join(promptsDir, "architect-body.md"), "body\n");
+    fs.mkdirSync(path.join(promptsDir, "include/architect"), {
+      recursive: true,
+    });
+    fs.mkdirSync(path.join(promptsDir, "include/author/architect"), {
+      recursive: true,
+    });
+    fs.writeFileSync(
+      path.join(promptsDir, "include/architect/bounds.md"),
+      "bounds\n",
+    );
+    fs.writeFileSync(
+      path.join(promptsDir, "include/author/architect/body.md"),
+      "body\n",
+    );
     expect(validProjectTypes(promptsDir)).toEqual([]);
 
+    fs.mkdirSync(path.join(promptsDir, "include/project-type"), {
+      recursive: true,
+    });
     fs.writeFileSync(
-      path.join(promptsDir, "architect-hardware.md"),
+      path.join(promptsDir, "include/project-type/hardware.md"),
       "hardware\n",
     );
     expect(validProjectTypes(promptsDir)).toEqual(["hardware"]);
@@ -133,10 +147,10 @@ describe("projectType guard", () => {
     }
   });
 
-  it("includes architect-<project_type> dynamically by project_type name", () => {
+  it("includes project-type/<project_type> dynamically by project_type name", () => {
     writeFile(
       root,
-      ".factory/prompts/architect-hardware.md",
+      ".factory/prompts/include/project-type/hardware.md",
       "## Hardware responsibilities\n- Verify timing closure.\n",
     );
     const configs = loadConfigs(root, {
@@ -146,7 +160,7 @@ describe("projectType guard", () => {
       { ...configs.process, projectType: "hardware" },
       root,
     );
-    const rendered = library.render("architect-body", {});
+    const rendered = library.render("include/author/architect/body", {});
     expect(rendered).toContain("## Hardware responsibilities");
     expect(rendered).toContain("Verify timing closure.");
     expect(rendered).not.toContain("## Software responsibilities");

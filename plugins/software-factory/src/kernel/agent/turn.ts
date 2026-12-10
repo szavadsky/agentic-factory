@@ -16,6 +16,7 @@ import {
   validateExpectation,
 } from "../outcome.js";
 import { outcomeExampleVar } from "../outcome-example.js";
+import { defineLazyPromptVar } from "../prompts.js";
 import type { KernelRuntime, RepairAsk, TurnRecord } from "../types.js";
 import { outcomeSchema, resolveTimeouts } from "../types.js";
 import {
@@ -51,18 +52,22 @@ async function prepareTurn(
   started: TurnRecord,
 ): Promise<TurnPreparation> {
   const { timeouts: aliasTimeouts } = spec.target;
-  const prompt = runtime.prompts.render(spec.target.prompt, {
-    ...spec.vars,
+  const renderVars: Record<string, unknown> = {
     outcome_path: started.outcomePath,
-    // The first ask and every repair show the same filled example, narrowed
-    // to the fields this step delivers.
-    outcome_schema: outcomeExampleVar(
+  };
+  // The first ask and every repair show the same filled example, narrowed
+  // to the fields this step delivers.
+  defineLazyPromptVar(renderVars, "outcome_schema", () =>
+    outcomeExampleVar(
       spec.target.prompt,
       spec.expectation,
       spec.outcomeSchema ?? outcomeSchema,
       turnExtraOutcomeFields(spec),
     ),
-  });
+  );
+  const prompt = runtime.prompts
+    .child(spec.vars)
+    .render(spec.target.prompt, renderVars);
   // The rendered step prompt is the cost driver; a repair ask is small and
   // replaces it in the same session, so the record carries the first ask.
   const promptBytes = Buffer.byteLength(prompt, "utf8");
@@ -322,27 +327,30 @@ function renderRepairPrompt(
   template: string,
   ask: RepairAsk,
 ): string {
-  const vars: Record<string, string> = {
+  const vars: Record<string, unknown> = {
     role: state.spec.target.prompt,
     deliverable: state.deliverable,
     done_allowed: state.spec.expectation === "any" ? "true" : "false",
     findings: state.findings.map((f) => `- ${f}`).join("\n"),
     outcome_path: state.outcomePath,
-    // The repair shows only the fields this turn can deliver, so a bare done
-    // is never asked for a verdict or decision.
-    outcome_schema: outcomeExampleVar(
+  };
+  // The repair shows only the fields this turn can deliver, so a bare done
+  // is never asked for a verdict or decision.
+  defineLazyPromptVar(vars, "outcome_schema", () =>
+    outcomeExampleVar(
       state.spec.target.prompt,
       state.spec.expectation,
       state.spec.outcomeSchema ?? outcomeSchema,
       turnExtraOutcomeFields(state.spec),
     ),
-  };
+  );
   // The unfinished ask stands alone in a session that may not have survived:
   // it names the task path and worktree the turn must work on.
-  return state.runtime.prompts.render(
-    template,
-    ask === "unfinished" ? { ...state.spec.vars, ...vars } : vars,
-  );
+  const scope =
+    ask === "unfinished"
+      ? state.runtime.prompts.child(state.spec.vars).child(vars)
+      : state.runtime.prompts.child(vars);
+  return scope.render(template);
 }
 
 /**

@@ -35,7 +35,7 @@ cleanliness:                                   # optional
 containment:                                   # optional; combined-parent walk ignores
   ignore: [reports, "*.local"]                 # extends defaults unless ignoreDefaults: false
   ignoreDefaults: true                         # false replaces defaults with ignore list only
-codingRules: .factory/prompts/coding-rules.md  # optional; replaces the factory default clean-code partial
+codingRules: .factory/prompts/coding-rules.md  # optional; replaces the factory default include/rules/clean-code partial
 parkRoutes:                                    # optional; the PM stall turn's per-cause default
   gates:                                       # keyed by the kernel's closed cause vocabulary
     action: amend                              # amend | cancel | replace | split | leave
@@ -105,10 +105,10 @@ commitMessageTemplate: 'ABCD {{taskSlug}}: {{taskShortDescription}}\n\n{{shortAg
   instead of parking the turn. Boundary turns keep recording `boundary-write`
   containment incidents for integration-checkout changes.
 - `codingRules` names a repo-relative Markdown file that replaces the factory
-  default `clean-code` partial in the implementer, QA, reviewer, steward and
-  adjudicator prompts. Absent renders the default; present replaces rather
-  than appends; a missing file is a config error, and the path cannot escape
-  the repo.
+  default `include/rules/clean-code` partial in the implementer, QA, reviewer,
+  steward and adjudicator prompts. Absent renders the default; present replaces
+  rather than appends; a missing file is a config error, and the path cannot
+  escape the repo.
 - Gates run once on the base; a red base is recorded and warned once, not fatal.
 - With no `gates` configured, the goal's `infra.yaml` (written by the shipped
   `infra` ingestion step) supplies the commands the task runs; a configured gate
@@ -569,12 +569,14 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   checkout; `sessions.dir` defaults to `<worktreeRoot>/.sessions`; `records.dir`
   defaults to `<worktreeRoot>/.records`. All three must stay outside the repo
   and writable, and `records.dir` must stay outside the goal and artifact trees.
-- `promptsDir` names the run layer's prompt overlay directory. Prompt lookup is
-  per file, most specific first: run `promptsDir`, `<repo>/.factory/prompts`,
-  process `promptsDir`, shipped `prompts/`. Relative paths resolve from the
-  repo root; within a layer, the process `calibration` and repo `codingRules`
-  text beat a same-named file in that layer and lose to a higher layer's file.
-  An active preset's `calibration` appends to the resolved calibration.
+- `promptsDir` names the run layer's prompt overlay directory. Every layer
+  mirrors the prompts tree (`top/agent/`, `top/messages/`, `include/`); top
+  prompts keep bare names in config, and lookup is per file, most specific
+  first: run `promptsDir`, `<repo>/.factory/prompts`, process `promptsDir`,
+  shipped `prompts/`. Relative paths resolve from the repo root. Within their
+  layers, process `calibration` text replaces `include/rules/calibration` and
+  repo `codingRules` replaces `include/rules/clean-code`. An active preset is a
+  run-layer addendum appending to the calibration.
 - Every child runs on a fixed base environment; proxy and TLS-trust variables
   (HTTP_PROXY, HTTPS_PROXY, NO_PROXY, ALL_PROXY and their lowercase variants,
   plus NODE_EXTRA_CA_CERTS, SSL_CERT_FILE, SSL_CERT_DIR) are in the base set;
@@ -585,6 +587,11 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
 
 ## Prompt overrides and the dry run
 
+Every layer mirrors the prompts tree: top prompts live at
+`top/agent/<name>.md` and `top/messages/<name>.md`, shared partials under
+`include/`. Config names top prompts bare (`implementer`), and a name in both
+`top/agent/` and `top/messages/` of one layer is an error.
+
 A prompt fragment resolves per file, most specific first:
 
 1. The run layer's `promptsDir`, resolved from the repo root. An active run
@@ -593,10 +600,10 @@ A prompt fragment resolves per file, most specific first:
    the preset adds only its criteria.
 2. `<repo>/.factory/prompts` — the automatic shadow directory; it needs no
    config, so shadowing one template never requires a process override. The
-   repo's `codingRules` text replaces the `clean-code` partial within this
+   repo's `codingRules` text replaces `include/rules/clean-code` within this
    layer.
 3. The process config's `promptsDir`, resolved from the repo root. Its
-   `calibration` text replaces the `calibration` partial within this layer.
+   `calibration` text replaces `include/rules/calibration` within this layer.
 4. The shipped `prompts/` directory in the package.
 
 Within a layer, declared text beats a same-named file; across layers, a higher
@@ -604,9 +611,16 @@ layer's file beats a lower layer's declared text; the run preset's calibration
 appends to the resolved text instead of competing with it.
 
 A fragment absent from a more specific layer falls through to the next, so a
-repo may shadow `implementer.md`, a shared partial such as `outcome.md`, or
-`calibration.md` and inherit the rest. `{% include %}` resolves through the
-same layers, so a shadow may include a shipped partial.
+repo may shadow `top/agent/implementer.md`, a shared partial such as
+`include/outcome/outcome.md`, or `include/rules/calibration.md` and inherit the rest.
+`{% include %}` resolves under each layer's `include/`, so a shadow may include
+a shipped partial.
+
+A `<template>.addendum.md` stacks at or above the base layer that supplies the
+template, inserted at the `{% addendum %}` marker or at the end when the
+template has none. A full mirrored file replaces the template and drops lower
+addenda. For example, `.factory/prompts/include/rules/clean-code.addendum.md`
+adds repo rules without replacing clean code.
 
 `factory prompts --dry-run` renders every prompt the loaded config names with
 representative turn values — flows, boundary turns, the architecture flow, the

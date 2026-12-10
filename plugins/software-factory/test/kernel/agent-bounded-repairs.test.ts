@@ -14,7 +14,7 @@ const vars = {
   checkout: "/wt",
   pack_path: "/g/pack.md",
   digest_path: "",
-  steers: "none",
+  steers_index: "none",
 };
 
 const implementerVars = {

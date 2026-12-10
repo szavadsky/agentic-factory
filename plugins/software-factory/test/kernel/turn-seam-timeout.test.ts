@@ -40,7 +40,7 @@ const agentVars = {
   checkout: "/wt",
   pack_path: "/g/pack.md",
   digest_path: "",
-  steers: "none",
+  steers_index: "none",
 };
 
 /** Matches acpx/omp: track group at spawn, kill on abort, reap only after close. */

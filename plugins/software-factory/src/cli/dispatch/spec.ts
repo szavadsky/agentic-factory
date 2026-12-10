@@ -285,8 +285,7 @@ const out: ValueOptionSpec = {
   type: "string",
   flag: "--out",
   value: "<path>",
-  description:
-    "Output directory for `schemas` and `prompts`, file for `variables`",
+  description: "Output directory for `schemas` and `prompts`",
   global: true,
   apply: (result, value) => {
     if (!value) throw new Error("--out requires a path");
@@ -595,15 +594,6 @@ artifact: task, outcome, qa, hold, class, infra, repo, run, process, gate,
 status and record. Creates the directory. Editors and the artifact LSP
 consume these files; the record schema is the shape factory records prints.
 Exit: 0 written, 1 error.`,
-  },
-  {
-    name: "variables",
-    summary: "Render prompts/VARIABLES.md from the typed descriptor",
-    options: [{ option: out, value: "<file>", required: true }],
-    description: `Renders the prompt-variable reference from the kernel's typed descriptor and
-writes it to <file>: one line per variable, no padded columns. The prompt tests
-compare the written file with the render and fail when they differ, so a
-variable change is one descriptor line plus this render. Exit: 0 written.`,
   },
   {
     name: "prompts",

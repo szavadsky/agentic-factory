@@ -26,7 +26,6 @@ bun bin/factory.ts records   --repo <path> --goal <name> [--run-config <file>]
 bun bin/factory.ts steer     --repo <path> --goal <name> <file | ->
 bun bin/factory.ts validate [--step <id>] [--run-config <file>] [<file>]
 bun bin/factory.ts schemas  --out <dir>
-bun bin/factory.ts variables --out <file>
 bun bin/factory.ts prompts  --dry-run --repo <path> [--out <dir>]
 ```
 
@@ -44,8 +43,9 @@ bun bin/factory.ts prompts  --dry-run --repo <path> [--out <dir>]
 | `validate` | Checks one schema-enforced file with the gate's validators: `tasks/*.md`, `class.yaml`, `outcome.yaml`, `outcome/*.yaml`, `mailbox/holds/*.yaml`, `repo.yaml`, `run.yaml`, `process.yaml`, `infra.yaml`. `--run-config` names the run config explicitly, including one not named `run.yaml`. A repo, process or run file also gets the non-model pre-flight checks (required aliases and chains, unregistered alias, fallback harnesses, quota pools, task types and trivial-flow follow-ups, portability edges, configured executables, writable roots outside the repo) — launches nothing. Exit 0 valid, 1 invalid or unknown kind. |
 | `records` | Queries the append-only step records by `--step`, `--role`, `--cause` kind and `--iteration`; prints YAML or a JSON array with `--json`. `--run-config` names the run layer whose records root records reads. Includes an unfinished record whose turn started but did not end. |
 | `schemas` | Writes every kernel schema as JSON Schema (`task`, `outcome`, `qa`, `hold`, `class`, `infra`, `repo`, `run`, `process`, `gate`, `status`, `record`) for editors and the artifact LSP. |
-| `variables` | Renders `prompts/VARIABLES.md` from the typed prompt-variable descriptor; the prompt tests fail when the committed file differs from the render. |
 | `prompts --dry-run` | Renders every prompt the loaded config names to stdout, or one file per render under `--out`, so shadows and config edits are visible before a run. |
+
+Prompt variables are defined once in `src/kernel/prompt-var-registry.ts` and the lint gate fails on unregistered references or unused entries. Prompts live in the mirrored `top/` + `include/` tree and overlay per mirrored file (see config.md prompt overrides).
 
 A launch from a pin also reads that pin's `gate.yaml`: an absent, invalid or
 red record refuses the run before any goal write, and

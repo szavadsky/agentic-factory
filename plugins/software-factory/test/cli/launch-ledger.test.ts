@@ -21,6 +21,11 @@ import { makeTmp } from "../helpers/tmp.js";
 
 const SRC = path.resolve(import.meta.dir, "../../src");
 
+// A freshly spawned bun process has to boot, import the TS sources and write
+// its pid file before the helper can see it; on cold or loaded machines that
+// routinely outlasts the helper's 5s default, so budget far more time.
+const LAUNCH_STARTUP_MS = 20_000;
+
 function spawnSleepGroup(cwd?: string, marker?: string): number {
   const child = spawn("sleep", ["30"], {
     detached: true,
@@ -108,8 +113,8 @@ describe("launch ledger reap", () => {
       stderr: "inherit",
     });
     try {
-      const childPid = await waitForPid(pidFile);
-      const memberPid = await waitForPid(memberFile);
+      const childPid = await waitForPid(pidFile, LAUNCH_STARTUP_MS);
+      const memberPid = await waitForPid(memberFile, LAUNCH_STARTUP_MS);
       groups.push(childPid, memberPid);
       const lockPath = getRunLockPath(root, task, { runtimeDir });
       const ledgerPath = launchLedgerPathForLock(lockPath);
@@ -137,7 +142,7 @@ describe("launch ledger reap", () => {
         // Already gone.
       }
     }
-  });
+  }, 30_000);
 
   it("leaves a reused pid with a different start time untouched on takeover", async () => {
     const task = "ledger-reused-pid-task";
@@ -246,7 +251,7 @@ describe("launch ledger reap", () => {
       stderr: "inherit",
     });
     try {
-      const escapee = await waitForPid(pidFile);
+      const escapee = await waitForPid(pidFile, LAUNCH_STARTUP_MS);
       groups.push(escapee);
       launch.kill("SIGKILL");
       expect(await waitDead([launch.pid])).toEqual([]);
@@ -269,5 +274,5 @@ describe("launch ledger reap", () => {
         // Already gone.
       }
     }
-  });
+  }, 30_000);
 });
