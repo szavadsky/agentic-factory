@@ -170,6 +170,19 @@ function unregisterGrouped(child: ReturnType<typeof spawn>): void {
 }
 
 /**
+ * Builds an error message for a spawn failure. Windows' Bun omits the errno
+ * token POSIX includes, so the code is prefixed when the message does not
+ * already carry it.
+ */
+export function spawnErrorMessage(err: Error): string {
+  const code = (err as NodeJS.ErrnoException).code;
+  if (code && !err.message.includes(code)) {
+    return `${code}: ${err.message}`;
+  }
+  return err.message;
+}
+
+/**
  * Feeds the optional stdin payload. Without one the pipe closes at once, so a
  * child that reads stdin sees EOF instead of blocking. A payload write is
  * best-effort: an early exit raises EPIPE on the pipe, which must not escape.
@@ -327,7 +340,7 @@ class ProcessRun {
     if (this.settled) return;
     this.settled = true;
     this.cleanup();
-    this.resolve(this.result({ code: 1, stderr: err.message }));
+    this.resolve(this.result({ code: 1, stderr: spawnErrorMessage(err) }));
   }
 
   private cleanup(): void {

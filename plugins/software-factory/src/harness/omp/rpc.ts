@@ -2,6 +2,7 @@ import { type ChildProcessWithoutNullStreams, spawn } from "node:child_process";
 import { childEnv } from "../../core/env.js";
 import { logger } from "../../core/logger.js";
 import { hostOs } from "../../core/os/index.js";
+import { spawnErrorMessage } from "../../core/proc.js";
 import { newSeamId } from "../../core/seam-marker.js";
 import {
   captureSeamTree,
@@ -101,23 +102,26 @@ export class OmpRpc {
         this.exitResult = { code, signal };
         if (this.pid > 0) unregisterChildGroup(this.pid);
         const abnormal = signal !== null && signal !== undefined;
+        // A loaded host can take longer for seam cleanup than a caller's frame
+        // timeout; the exit fact must win, so reject waiters before seam cleanup.
+        this.rejectWaiters(
+          new OmpRpcExit(
+            `omp RPC exited (code ${code ?? "null"}, signal ${signal ?? "none"})`,
+            code,
+            signal,
+            this.stderr(),
+          ),
+        );
         void this.finishSeam(abnormal).then(() => {
-          this.rejectWaiters(
-            new OmpRpcExit(
-              `omp RPC exited (code ${code ?? "null"}, signal ${signal ?? "none"})`,
-              code,
-              signal,
-              this.stderr(),
-            ),
-          );
           resolve({ code, signal });
         });
       };
       this.child.on("close", (code, signal) => finish(code, signal));
       this.child.on("error", (error) => {
-        this.stderrText = `${this.stderrText}\n${error.message}`.slice(
-          -this.maxStderrBytes,
-        );
+        this.stderrText =
+          `${this.stderrText}\n${spawnErrorMessage(error)}`.slice(
+            -this.maxStderrBytes,
+          );
         finish(null, null);
       });
     });
