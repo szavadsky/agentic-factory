@@ -67,6 +67,12 @@ aliases:
     timeouts:
       abortMs: 14400000 # 4h: cap suite-heavy turns below the 6h default
     fallbacks:
+      - harness: pi
+        model: opencode-go/deepseek-v4.1-flash
+        effort: xhigh
+        subscription: opencode-go
+      # Last: the omp leg every alias chain ends on (item 19); the pi leg
+      # above keeps implementer moving through an omp-harness outage.
       - harness: omp
         model: opencode-go/deepseek-v4.1-flash
         effort: max
