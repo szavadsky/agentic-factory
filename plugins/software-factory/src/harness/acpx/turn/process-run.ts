@@ -164,6 +164,7 @@ export class PromptProcessRun {
       this.child = spawn(command.executable, command.args, {
         cwd: this.cwd,
         detached: true,
+        windowsHide: true,
         stdio: ["pipe", "pipe", "pipe"],
         env: childEnv({
           allow: this.runtime.envAllowlist,

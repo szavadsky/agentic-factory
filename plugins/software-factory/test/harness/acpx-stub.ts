@@ -378,6 +378,7 @@ if (prompt === "/compact") {
 const nestedAgent = ${js.nestedAgentJs};
 if (nestedAgent) {
   const nested = spawnSync(nestedAgent.binary, nestedAgent.args ?? [], {
+    windowsHide: true,
     env: { ...process.env, ...(nestedAgent.env ?? {}) },
     stdio: "inherit",
   });
@@ -385,9 +386,7 @@ if (nestedAgent) {
     fs.writeSync(2, "nested agent spawn failed: " + String(nested.error) + "\\n");
     process.exit(1);
   }
-  if (nested.status !== 0) {
-    process.exit(nested.status ?? 1);
-  }
+  if (nested.status !== 0) process.exit(nested.status ?? 1);
 }
 
 if (promptDelayMs > 0) {

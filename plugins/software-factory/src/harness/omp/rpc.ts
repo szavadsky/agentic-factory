@@ -80,6 +80,7 @@ export class OmpRpc {
     this.child = spawn(command.executable, command.args, {
       cwd: opts.cwd,
       detached: true,
+      windowsHide: true,
       stdio: ["pipe", "pipe", "pipe"],
       env: childEnv({ allow: opts.envAllowlist, seam: this.seamId }),
     });

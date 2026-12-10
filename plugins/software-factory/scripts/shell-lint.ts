@@ -245,6 +245,7 @@ export function scanShellSource(text: string): ShellIssue[] {
 
 function isGitToplevel(dir: string): boolean {
   const res = spawnSync("git", ["rev-parse", "--show-toplevel"], {
+    windowsHide: true,
     cwd: dir,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
@@ -261,6 +262,7 @@ function trackedShellFiles(root: string): string[] {
   if (!fs.existsSync(root)) return [];
   if (isGitToplevel(root)) {
     const res = spawnSync("git", ["ls-files", "-z", "--", "*.sh"], {
+      windowsHide: true,
       cwd: root,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],

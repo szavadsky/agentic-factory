@@ -150,6 +150,7 @@ function spawnChild(
         cwd,
         env,
         detached: true, // creates new process group for clean group kills
+        windowsHide: true, // never surface a console window on Windows
         stdio: ["pipe", "pipe", "pipe"],
       }),
     };

@@ -74,6 +74,7 @@ function mustRun(
 ): void {
   if (opts.inherit) {
     const res = spawnSync(cmd, [...args], {
+      windowsHide: true,
       cwd: opts.cwd,
       env: opts.env,
       stdio: "inherit",
@@ -206,7 +207,7 @@ export function runShakedown(opts: ShakedownRunOptions): number {
       "--iterations",
       iterations,
     ],
-    { cwd: shakedownDir, env, stdio: "inherit" },
+    { windowsHide: true, cwd: shakedownDir, env, stdio: "inherit" },
   );
   if (runRes.error) throw new ShakedownError(runRes.error.message, 127);
   const code = runRes.status ?? 1;
@@ -214,7 +215,7 @@ export function runShakedown(opts: ShakedownRunOptions): number {
   spawnSync(
     "bun",
     ["run", factoryEntry, "status", "--repo", target, "--goal", "kv"],
-    { cwd: shakedownDir, env, stdio: "inherit" },
+    { windowsHide: true, cwd: shakedownDir, env, stdio: "inherit" },
   );
 
   logger.info(`target=${target} pin=${fs.realpathSync(pin)} run_exit=${code}`);
