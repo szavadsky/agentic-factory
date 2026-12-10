@@ -26,7 +26,7 @@ const ROLES: Record<string, Record<string, string>> = {
     checkout: "/worktrees/demo",
     pack_path: "/goal/iterations/3/context-pack.md",
     digest_path: "/goal/iterations/3/digest.md",
-    steers: "- s1 (mailbox/inbox/s1.md): keep the API stable",
+    steers_index: "- s1 (mailbox/inbox/s1.md): keep the API stable",
     outcome_path: "/goal/records/00042-i3-architect-r1/outcome.yaml",
   },
   front: {
@@ -79,7 +79,7 @@ const ROLES: Record<string, Record<string, string>> = {
     goal_dir: "/goal",
     records_dir: "/goal/records",
     transcripts_dir: "/sessions/demo/launch-2",
-    digest_path: "/goal/iterations/3/digest.md",
+    digest_out_path: "/goal/iterations/3/digest.md",
     outcome_path: "/goal/records/00044-i3-digest-r1/outcome.yaml",
   },
 };
@@ -204,8 +204,9 @@ function validateCmdPart1() {
   it("fills every render as a default; an explicit var wins", () => {
     const dir = makeTmp("validate-cmd-");
     try {
+      fs.mkdirSync(path.join(dir, "top", "agent"), { recursive: true });
       fs.writeFileSync(
-        path.join(dir, "ask.md"),
+        path.join(dir, "top", "agent", "ask.md"),
         "run `{{validate_cmd}} <file>`\n",
       );
       const lib = loadPromptLibrary({

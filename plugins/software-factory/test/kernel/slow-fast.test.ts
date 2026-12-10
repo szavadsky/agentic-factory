@@ -381,7 +381,9 @@ describe("QA slow-suite overlay", () => {
   /** The overlay partial as the machinery renders it for these slow gates. */
   function overlayFor(runtime: KernelRuntime): string {
     return builtinPrompts()
-      .render("qa-slow-overlay", { slow_gates: slowGatesText(runtime) })
+      .render("include/turn/qa-slow-overlay", {
+        slow_gates: slowGatesText(runtime),
+      })
       .trim();
   }
 
@@ -416,7 +418,9 @@ describe("QA slow-suite overlay", () => {
     expect(text).not.toContain("fixture-description");
     // The empty partial's own heading must not leak either.
     expect(text).not.toContain(
-      builtinPrompts().render("qa-slow-overlay", { slow_gates: "" }).trim(),
+      builtinPrompts()
+        .render("include/turn/qa-slow-overlay", { slow_gates: "" })
+        .trim(),
     );
   });
 
@@ -424,7 +428,9 @@ describe("QA slow-suite overlay", () => {
     const text = qaFromSlowGates(runtimeIn("steer", [gates[0]!]));
     expect(text).toBe(qaFromSlowGates(runtimeIn("off", [gates[0]!])));
     expect(text).not.toContain(
-      builtinPrompts().render("qa-slow-overlay", { slow_gates: "" }).trim(),
+      builtinPrompts()
+        .render("include/turn/qa-slow-overlay", { slow_gates: "" })
+        .trim(),
     );
   });
 

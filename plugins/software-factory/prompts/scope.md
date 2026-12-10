@@ -1,1 +1,0 @@
-The predicted area is not a fence: change what the done-when needs, wherever it lives, and list out-of-area files in the outcome summary. Fix every review finding the contract covers; judge out-of-area changes by the done-when, not location. `upscope` only for a different seam or a missing dependency. {% include 'plan-read-only' -%}

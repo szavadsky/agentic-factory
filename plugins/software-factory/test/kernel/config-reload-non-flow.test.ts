@@ -109,7 +109,7 @@ describe("config reload at target preparation", () => {
             checkout: "/wt",
             pack_path: "/g/pack.md",
             digest_path: "",
-            steers: "none",
+            steers_index: "none",
           },
           expectation: "architect",
         });

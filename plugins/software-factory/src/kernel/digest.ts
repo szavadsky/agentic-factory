@@ -299,7 +299,7 @@ export async function writeLaunchDigest(
           goal_dir: runtime.store.pathOf({ area: "goal" }),
           records_dir: runtime.store.pathOf({ area: "records" }),
           transcripts_dir: runtime.paths.sessionsDir,
-          digest_path: digestPath,
+          digest_out_path: digestPath,
         },
         expectation: KERNEL_TURN_STEPS.digest,
         outcomeSchema: kernelStepOutcomeSchema("digest"),
@@ -330,11 +330,12 @@ export async function postLaunchDigest(
   const digest = await runtime.store.iterations.read(iteration, "digest.md");
   if (digest === null) return null;
   const text = runtime.prompts
-    .render("digest-steer", {
+    .child({
       iteration: String(iteration),
       digest: digest.trim(),
       digest_rel: rel,
     })
+    .render("digest-steer")
     .trim();
   const hash = createHash("sha256").update(text).digest("hex").slice(0, 8);
   const id = `digest-${iteration}-${hash}`;

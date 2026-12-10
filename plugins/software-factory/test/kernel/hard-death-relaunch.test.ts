@@ -143,7 +143,7 @@ async function hardDeathRelaunch(
   prompt: string;
 }> {
   if (scope.configured) {
-    const dir = path.join(repo.dir, ".factory/prompts");
+    const dir = path.join(repo.dir, ".factory/prompts/top/messages");
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, "resume.md"), CONFIGURED_RESUME, "utf8");
   }

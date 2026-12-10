@@ -1,18 +1,35 @@
 import { describe, expect, it } from "bun:test";
 import type { PromptFragment } from "../../scripts/prompt-inventory.js";
+import { promptVariants } from "../../scripts/prompt-inventory.js";
 import { structureProblems } from "../../scripts/prompt-structure-lint.js";
 
-function fragment(name: string, text: string): PromptFragment {
-  const includes = [...text.matchAll(/include\s+'([^']+)'/g)].map((m) => m[1]!);
-  return { name, file: `${name}.md`, text, includes };
+function fragment(
+  name: string,
+  text: string,
+  names: readonly string[],
+): PromptFragment {
+  const includes = [...text.matchAll(/include\s+'([^']+)'/g)]
+    .map((m) => m[1]!)
+    .filter((include) => !include.includes("{{"))
+    .map((include) =>
+      names.includes(include) ? include : `include/${include}`,
+    );
+  return {
+    name,
+    file: `${name}.md`,
+    text,
+    includes,
+    variants: promptVariants(text, names),
+  };
 }
 
 function problems(
   files: Record<string, string>,
   budgets: Record<string, number> = {},
 ): string[] {
+  const names = Object.keys(files);
   const fragments = Object.entries(files).map(([name, text]) =>
-    fragment(name, text),
+    fragment(name, text, names),
   );
   return structureProblems({ fragments }, budgets);
 }
@@ -172,42 +189,44 @@ describe("single definitions", () => {
 
 describe("architect and subarchitect shared body", () => {
   const SHARED = {
-    "architect-bounds": "## Bounds\n",
-    "architect-body": "## Turn order\n",
+    "include/architect/bounds": "## Bounds\n",
+    "include/author/architect/body": "## Turn order\n",
   };
 
   it("flags a role that stops including the shared body", () => {
     const found = problems({
       ...SHARED,
-      architect:
-        "{% include 'architect-bounds' %}{% include 'architect-body' %}",
-      subarchitect: "{% include 'architect-bounds' %}",
+      "top/agent/architect":
+        "{% include 'architect/bounds' %}{% include 'author/architect/body' %}",
+      "top/agent/subarchitect": "{% include 'architect/bounds' %}",
     });
     expect(found).toEqual([
-      "prompt structure: subarchitect does not include the shared architect-body",
+      "prompt structure: top/agent/subarchitect does not include the shared include/author/architect/body",
     ]);
   });
 
   it("flags the architect register rendered outside a depth branch", () => {
     const gated = problems({
       ...SHARED,
-      architect:
-        "{% include 'architect-bounds' %}{% include 'architect-body' %}",
-      subarchitect:
-        "{% include 'architect-bounds' %}{% include 'architect-body' %}",
-      goal: '{% if depth == "2" %}\n### Architect register\n{% endif %}\n',
+      "top/agent/architect":
+        "{% include 'architect/bounds' %}{% include 'author/architect/body' %}",
+      "top/agent/subarchitect":
+        "{% include 'architect/bounds' %}{% include 'author/architect/body' %}",
+      "include/architect/goal":
+        '{% if depth == "2" %}\n### Architect register\n{% endif %}\n',
     });
     expect(gated).toEqual([]);
     const open = problems({
       ...SHARED,
-      architect:
-        "{% include 'architect-bounds' %}{% include 'architect-body' %}",
-      subarchitect:
-        "{% include 'architect-bounds' %}{% include 'architect-body' %}",
-      goal: '{% if depth == "2" %}x{% endif %}\n### Architect register\n',
+      "top/agent/architect":
+        "{% include 'architect/bounds' %}{% include 'author/architect/body' %}",
+      "top/agent/subarchitect":
+        "{% include 'architect/bounds' %}{% include 'author/architect/body' %}",
+      "include/architect/goal":
+        '{% if depth == "2" %}x{% endif %}\n### Architect register\n',
     });
     expect(open).toEqual([
-      "prompt structure: goal.md renders the architect register outside a depth branch",
+      "prompt structure: include/architect/goal.md renders the architect register outside a depth branch",
     ]);
   });
 });
@@ -215,79 +234,82 @@ describe("architect and subarchitect shared body", () => {
 describe("domain-neutral base prompt", () => {
   it("flags a software term outside the software fragment", () => {
     const found = problems({
-      architect:
-        "{% include 'architect-bounds' %}{% include 'architect-body' %}",
-      subarchitect:
-        "{% include 'architect-bounds' %}{% include 'architect-body' %}",
-      "architect-bounds": "## Bounds\n",
-      "architect-body": "## Turn order\n- Check test runtimes in the pack.\n",
+      "top/agent/architect":
+        "{% include 'architect/bounds' %}{% include 'author/architect/body' %}",
+      "top/agent/subarchitect":
+        "{% include 'architect/bounds' %}{% include 'author/architect/body' %}",
+      "include/architect/bounds": "## Bounds\n",
+      "include/author/architect/body":
+        "## Turn order\n- Check test runtimes in the pack.\n",
     });
     expect(found).toContain(
-      'prompt structure: architect carries software term "test runtime" in architect-body.md, outside the software fragment',
+      'prompt structure: top/agent/architect carries software term "test runtime" in include/author/architect/body.md, outside the software fragment',
     );
     expect(found).toContain(
-      'prompt structure: subarchitect carries software term "test runtime" in architect-body.md, outside the software fragment',
+      'prompt structure: top/agent/subarchitect carries software term "test runtime" in include/author/architect/body.md, outside the software fragment',
     );
   });
 
   it("allows software terms inside the software fragment", () => {
     const found = problems({
-      architect:
-        "{% include 'architect-bounds' %}{% include 'architect-body' %}",
-      subarchitect:
-        "{% include 'architect-bounds' %}{% include 'architect-body' %}",
-      "architect-bounds": "## Bounds\n",
-      "architect-body":
-        "## Turn order\n{% if project_type != '' %}{%- assign project_type_fragment = 'architect-' | append: project_type %}{% include project_type_fragment %}{% endif %}\n",
-      "architect-software": "## Software\n- Clean code and CI/CD.\n",
+      "top/agent/architect":
+        "{% include 'architect/bounds' %}{% include 'author/architect/body' %}",
+      "top/agent/subarchitect":
+        "{% include 'architect/bounds' %}{% include 'author/architect/body' %}",
+      "include/architect/bounds": "## Bounds\n",
+      "include/author/architect/body":
+        '## Turn order\n{% if project_type != "" %}{% include "project-type/{{ project_type }}" %}{% endif %}\n',
+      "include/project-type/software": "## Software\n- Clean code and CI/CD.\n",
     });
     expect(found).toEqual([]);
   });
 
   it("flags a synthetic architect-body that includes architect-software unconditionally", () => {
     const found = problems({
-      architect:
-        "{% include 'architect-bounds' %}{% include 'architect-body' %}",
-      subarchitect:
-        "{% include 'architect-bounds' %}{% include 'architect-body' %}",
-      "architect-bounds": "## Bounds\n",
-      "architect-body": "## Turn order\n{% include 'architect-software' %}\n",
-      "architect-software": "## Software\n- Clean code and CI/CD.\n",
+      "top/agent/architect":
+        "{% include 'architect/bounds' %}{% include 'author/architect/body' %}",
+      "top/agent/subarchitect":
+        "{% include 'architect/bounds' %}{% include 'author/architect/body' %}",
+      "include/architect/bounds": "## Bounds\n",
+      "include/author/architect/body":
+        "## Turn order\n{% include 'project-type/software' %}\n",
+      "include/project-type/software": "## Software\n- Clean code and CI/CD.\n",
     });
     expect(found).toContain(
-      'prompt structure: architect renders software term "clean code" with empty project_type',
+      'prompt structure: top/agent/architect renders software term "clean code" with empty project_type',
     );
     expect(found).toContain(
-      'prompt structure: architect renders software term "CI/CD" with empty project_type',
+      'prompt structure: top/agent/architect renders software term "CI/CD" with empty project_type',
     );
     expect(found).toContain(
-      'prompt structure: subarchitect renders software term "clean code" with empty project_type',
+      'prompt structure: top/agent/subarchitect renders software term "clean code" with empty project_type',
     );
     expect(found).toContain(
-      'prompt structure: subarchitect renders software term "CI/CD" with empty project_type',
+      'prompt structure: top/agent/subarchitect renders software term "CI/CD" with empty project_type',
     );
   });
 
   it("flags a standalone architect-body with an unconditional software include or missing guard", () => {
     const unconditional = problems({
-      "architect-body": "## Turn order\n{% include 'architect-software' %}\n",
-      "architect-software": "## Software\n- Clean code and CI/CD.\n",
+      "include/author/architect/body":
+        "## Turn order\n{% include 'project-type/software' %}\n",
+      "include/project-type/software": "## Software\n- Clean code and CI/CD.\n",
     });
     expect(unconditional).toContain(
-      'prompt structure: architect-body renders software term "clean code" with empty project_type',
+      'prompt structure: include/author/architect/body renders software term "clean code" with empty project_type',
     );
     expect(unconditional).toContain(
-      'prompt structure: architect-body renders software term "CI/CD" with empty project_type',
+      'prompt structure: include/author/architect/body renders software term "CI/CD" with empty project_type',
     );
 
     const unguardedDynamic = problems({
-      "architect-body":
-        "## Turn order\n{%- assign project_type_fragment = 'architect-' | append: project_type %}{% include project_type_fragment %}\n",
-      "architect-software": "## Software\n- Clean code.\n",
+      "include/author/architect/body":
+        '## Turn order\n{% include "project-type/{{ project_type }}" %}\n',
+      "include/project-type/software": "## Software\n- Clean code.\n",
     });
     expect(unguardedDynamic).toEqual([
       expect.stringContaining(
-        "prompt structure: architect-body failed to render with empty project_type:",
+        "prompt structure: include/author/architect/body failed to render with empty project_type:",
       ),
     ]);
   });
@@ -305,9 +327,9 @@ describe("self-improve shared fragments", () => {
     expect(
       problems(
         {
-          "assess-run": `{% include 'goal-directory' %}\n\nAssess.\n\n${TURN_OK}`,
-          "codebase-review": `{% include 'goal-directory' %}\n{% include 'review-output' %}\n\nCodebase.\n\n${TURN_OK}`,
-          "status-review": `{% include 'goal-directory' %}\n{% include 'review-output' %}\n\nStatus.\n\n${TURN_OK}`,
+          "top/agent/assess-run": `{% include 'rules/goal-directory' %}\n\nAssess.\n\n${TURN_OK}`,
+          "top/agent/codebase-review": `{% include 'rules/goal-directory' %}\n{% include 'review/output' %}\n\nCodebase.\n\n${TURN_OK}`,
+          "top/agent/status-review": `{% include 'rules/goal-directory' %}\n{% include 'review/output' %}\n\nStatus.\n\n${TURN_OK}`,
         },
         BIG,
       ),
@@ -318,25 +340,25 @@ describe("self-improve shared fragments", () => {
     expect(
       problems(
         {
-          "assess-run": `You assess.\n\nThe goal directory is the directory holding the intent at X.\n\n${TURN_OK}`,
+          "top/agent/assess-run": `You assess.\n\nThe goal directory is the directory holding the intent at X.\n\n${TURN_OK}`,
         },
         BIG,
       ),
     ).toEqual([
-      "prompt structure: assess-run does not include the shared goal-directory",
-      "prompt structure: assess-run repeats the shared goal-directory sentence instead of including goal-directory",
+      "prompt structure: top/agent/assess-run does not include the shared include/rules/goal-directory",
+      "prompt structure: top/agent/assess-run repeats the shared goal-directory sentence instead of including include/rules/goal-directory",
     ]);
   });
 
   it("flags a missing review-output include and a repeated line", () => {
     const found = problems(
       {
-        "status-review": `{% include 'goal-directory' %}\n\n- With no findings, \`## Findings\` holds \`none\` and \`## Checked\` lists what held.\n\n${TURN_OK}`,
+        "top/agent/status-review": `{% include 'rules/goal-directory' %}\n\n- With no findings, \`## Findings\` holds \`none\` and \`## Checked\` lists what held.\n\n${TURN_OK}`,
       },
       BIG,
     );
     expect(found[0]).toBe(
-      "prompt structure: status-review does not include the shared review-output",
+      "prompt structure: top/agent/status-review does not include the shared include/review/output",
     );
     expect(
       found.some((problem) =>
@@ -348,19 +370,19 @@ describe("self-improve shared fragments", () => {
   it("flags Rules restatements and the cut pack-render clause", () => {
     const found = problems(
       {
-        "assess-run": `{% include 'goal-directory' %}\n\nAssess.\n\n## Rules\n\n- no plan edits, no code change.\n\n## This turn\n\n- plan: \`{{a}}\`\nWrite the file; the script renders the pack from it after your turn.\n`,
-        "status-review": `{% include 'goal-directory' %}\n{% include 'review-output' %}\n\nStatus.\n\n## Rules\n\n- no verdict on the plan.\n\n## This turn\n\n- plan: \`{{b}}\`\n`,
+        "top/agent/assess-run": `{% include 'rules/goal-directory' %}\n\nAssess.\n\n## Rules\n\n- no plan edits, no code change.\n\n## This turn\n\n- plan: \`{{a}}\`\nWrite the file; the script renders the pack from it after your turn.\n`,
+        "top/agent/status-review": `{% include 'rules/goal-directory' %}\n{% include 'review/output' %}\n\nStatus.\n\n## Rules\n\n- no verdict on the plan.\n\n## This turn\n\n- plan: \`{{b}}\`\n`,
       },
       BIG,
     );
     expect(found).toContain(
-      'prompt structure: assess-run Rules restates "no plan edits" already in its intro',
+      'prompt structure: top/agent/assess-run Rules restates "no plan edits" already in its intro',
     );
     expect(found).toContain(
-      'prompt structure: assess-run Rules restates "no code change" already in its intro',
+      'prompt structure: top/agent/assess-run Rules restates "no code change" already in its intro',
     );
     expect(found).toContain(
-      'prompt structure: status-review Rules restates "no verdict on the plan" already in its intro',
+      'prompt structure: top/agent/status-review Rules restates "no verdict on the plan" already in its intro',
     );
     expect(found).toContain(
       "prompt structure: assess-run repeats the cut pack-render clause",
@@ -371,7 +393,7 @@ describe("self-improve shared fragments", () => {
     expect(
       problems(
         {
-          "assess-run": `{% include 'goal-directory' %}\n\nAn intro can say no plan edits are possible here.\n\n${TURN_OK}`,
+          "top/agent/assess-run": `{% include 'rules/goal-directory' %}\n\nAn intro can say no plan edits are possible here.\n\n${TURN_OK}`,
         },
         BIG,
       ),
@@ -384,8 +406,8 @@ describe("self-improve shared fragments", () => {
     expect(
       problems(
         {
-          "assess-run": `{% include 'goal-directory' %}\n\nIntro about one thing here now.\n\n## This turn\n\n${turnLine}\n`,
-          "status-review": `{% include 'goal-directory' %}\n{% include 'review-output' %}\n\nIntro about another thing here.\n\n## This turn\n\n${turnLine}\n`,
+          "top/agent/assess-run": `{% include 'rules/goal-directory' %}\n\nIntro about one thing here now.\n\n## This turn\n\n${turnLine}\n`,
+          "top/agent/status-review": `{% include 'rules/goal-directory' %}\n{% include 'review/output' %}\n\nIntro about another thing here.\n\n## This turn\n\n${turnLine}\n`,
         },
         BIG,
       ),

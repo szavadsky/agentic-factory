@@ -12,10 +12,6 @@ export const DISPATCH_ENTRY = path.join(
   PACKAGE_ROOT,
   "scripts/bootstrap-dispatch.ts",
 );
-export const DISPATCH_LOGIC = path.join(
-  PACKAGE_ROOT,
-  "src/cli/commands/bootstrap-dispatch.ts",
-);
 
 export const AGENTD_OK = `#!/bin/sh
 if [ -n "$FACTORY_ARGV_LOG" ]; then
@@ -68,60 +64,20 @@ export function seedRepo(): TmpRepo {
     "plugins/software-factory/scripts/bootstrap-dispatch.ts",
     fs.readFileSync(DISPATCH_ENTRY, "utf8"),
   );
-  repo.writeFile(
-    "plugins/software-factory/src/cli/commands/bootstrap-dispatch.ts",
-    fs.readFileSync(DISPATCH_LOGIC, "utf8"),
+  fs.cpSync(
+    path.join(PACKAGE_ROOT, "src"),
+    path.join(repo.dir, "plugins/software-factory/src"),
+    { recursive: true },
   );
-  // The dispatch logic shares promote.ts's runSync; a bare fake repo has to
-  // carry that module too.
-  repo.writeFile(
-    "plugins/software-factory/src/cli/commands/promote.ts",
-    fs.readFileSync(
-      path.join(PACKAGE_ROOT, "src/cli/commands/promote.ts"),
-      "utf8",
-    ),
+  fs.cpSync(
+    path.join(PACKAGE_ROOT, "prompts"),
+    path.join(repo.dir, "plugins/software-factory/prompts"),
+    { recursive: true },
   );
-  repo.writeFile(
-    "plugins/software-factory/src/core/env.ts",
-    fs.readFileSync(path.join(PACKAGE_ROOT, "src/core/env.ts"), "utf8"),
-  );
-  repo.writeFile(
-    "plugins/software-factory/src/core/seam-marker.ts",
-    fs.readFileSync(path.join(PACKAGE_ROOT, "src/core/seam-marker.ts"), "utf8"),
-  );
-  repo.writeFile(
-    "plugins/software-factory/src/core/json.ts",
-    fs.readFileSync(path.join(PACKAGE_ROOT, "src/core/json.ts"), "utf8"),
-  );
-  for (const rel of ["src/core/logger.ts", "src/core/logger-types.ts"]) {
-    repo.writeFile(
-      `plugins/software-factory/${rel}`,
-      fs.readFileSync(path.join(PACKAGE_ROOT, rel), "utf8"),
-    );
-  }
-  for (const rel of [
-    "index.ts",
-    "shared.ts",
-    "types.ts",
-    "linux.ts",
-    "darwin.ts",
-    "windows.ts",
-  ]) {
-    repo.writeFile(
-      `plugins/software-factory/src/core/os/${rel}`,
-      fs.readFileSync(path.join(PACKAGE_ROOT, "src/core/os", rel), "utf8"),
-    );
-  }
-  repo.writeFile(
-    "plugins/software-factory/src/kernel/pins-root.ts",
-    fs.readFileSync(path.join(PACKAGE_ROOT, "src/kernel/pins-root.ts"), "utf8"),
-  );
-  repo.writeFile(
-    "plugins/software-factory/prompts/bootstrap-assignment.md",
-    fs.readFileSync(
-      path.join(PACKAGE_ROOT, "prompts/bootstrap-assignment.md"),
-      "utf8",
-    ),
+  fs.cpSync(
+    path.join(PACKAGE_ROOT, "schemas"),
+    path.join(repo.dir, "plugins/software-factory/schemas"),
+    { recursive: true },
   );
   repo.writeFile(
     "bootstrap/dispatch.sh",

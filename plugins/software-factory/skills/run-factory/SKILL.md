@@ -120,26 +120,35 @@ bun bin/factory.ts status --repo "$REPO" --goal demo --json
 
 ## 6. Prompt templating
 
-Role prompts: LiquidJS templates over `prompts/*.md` fragments; `{{ name }}`
-interpolates one value, `{% include 'partial-name' %}` inlines
-`prompts/partial-name.md`; strict mode errors on an unknown variable or filter.
+Role prompts: LiquidJS templates over `prompts/*.md` fragments in a mirrored
+tree: `top/agent/` and `top/messages/` hold top-level templates, `include/`
+holds fragments; `{{ name }}` interpolates one value,
+`{% include 'rules/clean-code' %}` inlines `prompts/include/rules/clean-code.md`;
+strict mode errors on an unknown variable or filter.
 Turn variables go in the final `## This turn` block (cacheable stable prefix);
 schemas, task types and tiers are library renderer defaults, never passed by turn
 code.
 
-- `factory variables --out <file>` regenerates `prompts/VARIABLES.md` (per-prompt
-  variable reference).
+- Prompt variables are defined once in `src/kernel/prompt-var-registry.ts`;
+  `bun scripts/lint.ts` fails on an unregistered reference or an unused entry.
 - Prompt files overlay per file, most specific first: the run config's
   `promptsDir`, the repo's `.factory/prompts/`, the process config's `promptsDir`,
-  the shipped `prompts/`; relative `promptsDir` resolves from the repo root. See
-  [config.md](config.md#prompt-overrides-and-the-dry-run).
+  the shipped `prompts/`. Config and code name a top template by its bare name
+  (`implementer`, `resume`); overlay FILES must sit at the mirrored path under
+  that layer's dir: `top/agent/<name>.md`, `top/messages/<name>.md`, or
+  `include/<path>.md`. A flat file directly in a layer dir is a load error
+  naming the path to move it to. A relative `promptsDir` resolves from the
+  repo root. See [config.md](config.md#prompt-overrides-and-the-dry-run).
+- `<template>.addendum.md` stacks onto its template at the file's addendum marker
+  or, without one, at its end; a full template file at a higher layer replaces
+  the stack.
 - `factory prompts --dry-run [--repo <path>] [--out <dir>]` renders every prompt
   the loaded config names without launching a turn, showing a shadow, calibration
   or `codingRules` edit before a launch.
-- `calibration` is the default partial; the process config's `calibration`
-  replaces it, the run's `preset` appends its criteria to it, template
-  unchanged. Repo `codingRules` replaces `clean-code` likewise; a higher-layer
-  file beats either.
-- Shared fragments (`scope`, `plan-read-only`, `task-size`, `outcome`,
-  `task-frontmatter`, `clean-code`, `finding-standards`) are included by every
-  prompt that needs them.
+- `include/rules/calibration` is the default partial; the process config's
+  `calibration` replaces it, and the run's `preset` adds its criteria as a
+  run-layer addendum, template unchanged. Repo `codingRules` replaces
+  `include/rules/clean-code` likewise; a higher-layer file beats either.
+- Shared fragments (`rules/scope`, `rules/plan-read-only`, `rules/task-size`,
+  `outcome/outcome`, `rules/task-frontmatter`, `rules/clean-code`,
+  `review/finding-standards`) are included by every prompt that needs them.

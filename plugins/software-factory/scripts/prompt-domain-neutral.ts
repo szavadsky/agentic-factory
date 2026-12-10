@@ -6,12 +6,13 @@
 
 import path from "node:path";
 import { type FS, Liquid } from "liquidjs";
+import { registerAddendumTag } from "../src/kernel/prompts.js";
 import { type PromptFragment, reachable } from "./prompt-inventory.js";
 
 /**
- * Software terms that may only appear in the software project-type fragment:
- * a render with empty `project_type` is domain-neutral, so the architect
- * family's fragments outside `architect-software` and its empty-`project_type`
+ * Software terms that may only appear in the `include/project-type/software`
+ * fragment: a render with empty `project_type` is domain-neutral, so the
+ * architect family's fragments outside it and its empty-`project_type`
  * renders carry none of them.
  */
 const SOFTWARE_TERMS = [
@@ -26,11 +27,11 @@ const SOFTWARE_TERMS = [
   "scope of checks",
 ] as const;
 const ARCHITECT_FAMILY = [
-  "architect",
-  "subarchitect",
-  "review-architect",
+  "top/agent/architect",
+  "top/agent/subarchitect",
+  "top/agent/review-architect",
 ] as const;
-const SOFTWARE_FRAGMENT = "architect-software";
+const SOFTWARE_FRAGMENT = "include/project-type/software";
 
 function inventoryLiquid(byName: Map<string, PromptFragment>): Liquid {
   const resolve = (dir: string, file: string, ext: string): string =>
@@ -48,13 +49,16 @@ function inventoryLiquid(byName: Map<string, PromptFragment>): Liquid {
     containsSync: () => true,
     contains: async () => true,
   };
-  return new Liquid({
+  const engine = new Liquid({
     root: ["/"],
     extname: ".md",
     strictVariables: false,
     strictFilters: true,
+    partials: ["/include"],
     fs: fsAdapter,
   });
+  registerAddendumTag(engine);
+  return engine;
 }
 
 function fragmentSoftwareProblems(
@@ -119,8 +123,8 @@ export function domainNeutralProblems(
   const targets =
     roles.length > 0
       ? roles
-      : byName.has("architect-body")
-        ? ["architect-body"]
+      : byName.has("include/author/architect/body")
+        ? ["include/author/architect/body"]
         : [];
   if (targets.length === 0) return [];
   const engine = inventoryLiquid(byName);

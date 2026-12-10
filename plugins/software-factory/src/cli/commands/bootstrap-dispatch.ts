@@ -10,8 +10,9 @@
  * Follow-up round in the same session (same context, same agent):
  * SESSION=<id> MESSAGE="..." dispatch.sh <assignment>.
  *
- * The logger's loglevel sink is the only package import; everything else is
- * node builtins plus local modules.
+ * The assignment template renders through the layered prompt loader, loaded
+ * lazily: the running package's shipped prompts under the worktree's
+ * `.factory/prompts/` overlay; the rest is node builtins plus local modules.
  */
 
 import fs from "node:fs";
@@ -135,34 +136,42 @@ export function parseTimeoutInterval(text: string): number | undefined {
   return ms === 0 ? undefined : Math.min(ms, MAX_TIMER_MS);
 }
 
-function bootstrapAssignmentTemplatePath(wt: string): string {
-  const override = path.join(wt, ".factory/prompts/bootstrap-assignment.md");
-  if (fs.existsSync(override)) return override;
-  const builtin = path.resolve(
-    import.meta.dir,
-    "../../../prompts/bootstrap-assignment.md",
-  );
-  if (fs.existsSync(builtin)) return builtin;
-  throw new DispatchError(
-    `bootstrap-assignment prompt template not found at ${override} or ${builtin}`,
-    1,
-  );
-}
-
-function assignmentMessage(name: string, wt: string): string {
-  const templatePath = bootstrapAssignmentTemplatePath(wt);
-  const template = fs.readFileSync(templatePath, "utf8");
-  const rendered = template
-    .replaceAll(/\{\{\s*name\s*\}\}/g, name)
-    .replaceAll(/\{\{\s*worktree\s*\}\}/g, wt)
-    .trim();
-  if (/\{\{|\{%/.test(rendered)) {
+async function assignmentMessage(name: string, wt: string): Promise<string> {
+  const builtinDir = path.resolve(import.meta.dir, "../../../prompts");
+  const overrideDir = path.join(wt, ".factory/prompts");
+  try {
+    const { loadPromptLibrary } = await import("../../kernel/prompts.js");
+    const library = loadPromptLibrary({
+      builtinDir,
+      overrideDirs: [overrideDir],
+    });
+    return library
+      .render("bootstrap-assignment", { name, worktree: wt })
+      .trim();
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    const fragment = /Prompt fragment "([^"]+)" not found/.exec(message)?.[1];
+    if (
+      fragment === "bootstrap-assignment" ||
+      fragment === "top/agent/bootstrap-assignment" ||
+      fragment === "top/messages/bootstrap-assignment"
+    ) {
+      throw new DispatchError(
+        `bootstrap-assignment prompt template not found at ${builtinDir}/top/messages/bootstrap-assignment.md or ${overrideDir}/top/messages/bootstrap-assignment.md`,
+        1,
+      );
+    }
+    if (fragment) {
+      throw new DispatchError(
+        `bootstrap-assignment prompt template names missing fragment "${fragment}"`,
+        1,
+      );
+    }
     throw new DispatchError(
-      `bootstrap-assignment template at ${templatePath} contains unresolved tags`,
+      `bootstrap-assignment template contains unresolved tags: ${message}`,
       1,
     );
   }
-  return rendered;
 }
 
 /** A failing child with its captured output on stderr, or undefined. */
@@ -274,7 +283,7 @@ export async function dispatchAssignment(
 
   // The shell's empty-means-unset rule: an empty MESSAGE falls back to the
   // rendered assignment template.
-  const message = env.MESSAGE ? env.MESSAGE : assignmentMessage(name, wt);
+  const message = env.MESSAGE ? env.MESSAGE : await assignmentMessage(name, wt);
   const status = await runHarness({
     name,
     model,

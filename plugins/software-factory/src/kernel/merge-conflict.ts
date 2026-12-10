@@ -14,7 +14,7 @@ import type {
   ResolvePreparation,
 } from "./merge-conflict-types.js";
 import { repoWorktreesText } from "./prompt-worktrees.js";
-import type { PromptLibrary } from "./prompts.js";
+import { defineLazyPromptVar, type PromptLibrary } from "./prompts.js";
 import { commitTaskRepos } from "./flow-commit.js";
 import { gateScratchDirs } from "./gate-command.js";
 import { scriptMeta } from "./record.js";
@@ -49,10 +49,8 @@ export function mergeConflictAsk(
 ): string {
   const named = paths.join(", ") || "git reported no unmerged paths";
   return prompts
-    .render("merge-conflict", {
-      integration_head: head.slice(0, 10),
-      conflicts: named,
-    })
+    .child({ integration_head: head.slice(0, 10), conflicts: named })
+    .render("merge-conflict")
     .trim();
 }
 export async function mergeHeadSha(cwd: string): Promise<string | null> {
@@ -88,7 +86,7 @@ export function resolveVars(
   gateLogPath?: string,
 ): Record<string, string> {
   const base = recordedBaseGates(records);
-  return {
+  const vars: Record<string, string> = {
     worktree,
     worktrees: repoWorktreesText(
       runtime,
@@ -99,12 +97,12 @@ export function resolveVars(
     integration_head: head,
     conflicts: conflicts.join(", ") || "none",
     gate_log_path: gateLogPath ?? "none",
-    gate_commands: gateCommandsText(
-      runtime.store.goalDir,
-      runtime.configs.repo.gates,
-    ),
-    base_gates: formatBaseGates(base),
   };
+  defineLazyPromptVar(vars, "gate_commands", () =>
+    gateCommandsText(runtime.store.goalDir, runtime.configs.repo.gates),
+  );
+  defineLazyPromptVar(vars, "base_gates", () => formatBaseGates(base));
+  return vars;
 }
 
 /**
