@@ -274,6 +274,8 @@ function externalKill(): void {
         expect(raced.code).toBe(1);
         expect(raced.signal).toBeNull();
         expect(stop).toMatchObject({ kind: "infra", cause: "crash" });
+        if (stop.kind !== "infra") throw new Error("expected an infra stop");
+        expect(stop.details).toContain(`cli pid ${leaderPid}`);
       } else {
         expect(stop).toEqual({ kind: "cancelled" });
       }
@@ -446,6 +448,11 @@ function selfKilledTurn(): void {
           kind: "infra",
           cause: "crash",
         });
+        const persistedCrash = persisted?.attempts?.[0]?.stop;
+        if (persistedCrash?.kind !== "infra") {
+          throw new Error("expected a persisted infra stop");
+        }
+        expect(persistedCrash.details).toContain(`cli pid ${leaderPid}`);
         expect(persisted?.stop).toEqual({ kind: "done" });
       } else {
         // POSIX SIGTERM without a result is the caller's cancellation; the

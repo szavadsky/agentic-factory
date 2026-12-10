@@ -306,7 +306,8 @@ function acpxHarnessRawRouteCrashPart2() {
       );
       const result = await agentTurn(binary, dir);
       const details = detailsOf(result.stop);
-      expect(details).toBe("exit 1, signal none");
+      expect(details).toContain("exit 1, signal none");
+      expect(details).toContain("cli pid ");
       expect(details).not.toContain("agent connected");
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });

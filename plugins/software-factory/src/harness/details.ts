@@ -1,7 +1,7 @@
 import type { Stop } from "./types.js";
 
 /** Longest detail text retained; truncation adds one leading `…`. */
-const MAX_DETAILS_CHARS = 500;
+export const MAX_DETAILS_CHARS = 500;
 
 /** acpx's startup banner names the session and says nothing about a stop. */
 const ACPX_BANNER =

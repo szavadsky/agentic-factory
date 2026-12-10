@@ -85,11 +85,11 @@ function acpxHarnessPromptResultPrecedencePart2(
     });
     try {
       const result = await turnOn(stub, "Say [[text:INCOMPLETE]]");
-      expect(result.stop).toEqual({
-        kind: "infra",
-        cause: "crash",
-        details: "exit 5, signal none",
-      });
+      expect(result.stop).toMatchObject({ kind: "infra", cause: "crash" });
+      if (result.stop.kind !== "infra")
+        throw new Error("expected an infra stop");
+      expect(result.stop.details).toContain("exit 5, signal none");
+      expect(result.stop.details).toContain("cli pid ");
     } finally {
       stub.cleanup();
     }

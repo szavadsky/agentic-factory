@@ -61,6 +61,64 @@ export interface AcpxTurnSummary {
   adapterError?: AcpxError;
 }
 
+/** One process the prompt depends on, found in acpx's own state. */
+export interface AcpxProcessFact {
+  pid: number;
+  /** Whether the pid was running at the sample. */
+  alive: boolean;
+}
+
+/** The detached process serving the session's queue. */
+export interface AcpxQueueOwnerFact extends AcpxProcessFact {
+  /** The last heartbeat the owner wrote into its lock, ISO. */
+  heartbeatAt?: string;
+}
+
+/** The agent process the session record names. */
+export interface AcpxAgentFact extends AcpxProcessFact {
+  /** When the session record says this agent started, ISO. */
+  startedAt?: string;
+}
+
+/** The agent's last exit the session record carries. */
+export interface AcpxAgentExit {
+  code?: number;
+  signal?: string;
+  at?: string;
+  reason?: string;
+}
+
+/**
+ * The CLI, queue owner and agent behind one prompt at one instant. A dead
+ * tree-kill leaves the owner's lock and the session record frozen, so their
+ * liveness and heartbeat are what names the first death.
+ */
+export interface AcpxProcessSample {
+  /** Sample time, ISO. */
+  at: string;
+  /** The spawned acpx CLI, the child whose exit the factory observes. */
+  cliPid: number;
+  queueOwner?: AcpxQueueOwnerFact;
+  /** Why the queue owner cannot be named, e.g. "no lock". */
+  queueOwnerNote?: string;
+  agent?: AcpxAgentFact;
+  agentExit?: AcpxAgentExit;
+  /** Why the agent cannot be named, e.g. "no session record". */
+  agentNote?: string;
+}
+
+/** One sample plus the record it read, so the exit sample need not rescan. */
+export interface AcpxProcessSampleResult {
+  sample: AcpxProcessSample;
+  recordId?: string;
+}
+
+/** The prompt's processes when it started and when its exit was observed. */
+export interface AcpxProcessTrace {
+  start: AcpxProcessSample;
+  end: AcpxProcessSample;
+}
+
 /** One slash command's parsed transcript plus the process facts behind it. */
 export interface AcpxCommandResult {
   /** Parsed `--format json` transcript; `errors` carries the ACP error frames. */
@@ -94,4 +152,6 @@ export interface AcpxTurnClassificationInput {
   stderr?: string;
   /** Last stdout lines, kept as evidence of what the turn was doing when it died. */
   transcriptTail?: string[];
+  /** Process facts at prompt start and exit; crash details name their liveness. */
+  attribution?: AcpxProcessTrace;
 }

@@ -219,6 +219,19 @@ export class AcpxTranscriptFile {
   }
 }
 
+/** Opens a turn's transcript file, or reports why it could not be opened. */
+export function openAcpxTranscript(path: string | undefined): {
+  transcript?: AcpxTranscriptFile;
+  error?: Error;
+} {
+  if (!path) return {};
+  try {
+    return { transcript: new AcpxTranscriptFile(path) };
+  } catch (error) {
+    return { error: error instanceof Error ? error : new Error(String(error)) };
+  }
+}
+
 /**
  * Parser for acpx's `--format json` stdout: a raw ACP JSON-RPC transcript, not
  * an acpx event stream. Requests and responses share ids, so the prompt result

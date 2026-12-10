@@ -184,6 +184,7 @@ export function classifyProcess(
           : timeouts?.abortMs,
     probeNote: processResult.probeNote,
     stderr: processResult.stderr,
+    attribution: processResult.attribution,
     transcriptTail: processResult.transcriptTail,
   });
 }

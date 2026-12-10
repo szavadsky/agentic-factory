@@ -13,7 +13,11 @@ import type {
   Usage,
 } from "../../types.js";
 import type { AcpxRunConfig } from "../config.js";
-import type { AcpxCommand, AcpxTurnSummary } from "../types.js";
+import type {
+  AcpxCommand,
+  AcpxProcessTrace,
+  AcpxTurnSummary,
+} from "../types.js";
 
 export interface AcpxRuntime {
   id: string;
@@ -57,6 +61,8 @@ export interface PromptProcessResult {
   transcript?: string;
   /** First failure opening or writing the transcript; the caller raises it. */
   transcriptError?: Error;
+  /** The CLI, queue-owner and agent at prompt start and exit, when the prompt ran under a named session. */
+  attribution?: AcpxProcessTrace;
 }
 
 /** Whether one attempt finished the turn or must retry de novo. */

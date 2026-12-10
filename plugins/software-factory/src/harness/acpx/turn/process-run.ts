@@ -31,11 +31,13 @@ import type {
 } from "../../types.js";
 import type { AcpxRunConfig } from "../config.js";
 import {
-  AcpxTranscriptFile,
+  type AcpxTranscriptFile,
   type AcpxTranscriptParser,
+  openAcpxTranscript,
 } from "../transcript.js";
 import { MAX_STDERR_BYTES } from "./setup.js";
 import type { AcpxRuntime, PromptProcessResult } from "./types.js";
+import { AcpxProcessTracer } from "./trace.js";
 
 /** Stdout lines kept as evidence, and each line's cut. */
 const TRANSCRIPT_TAIL_LINES = 5;
@@ -46,24 +48,9 @@ const UNPROBEABLE_SILENCE_FIRES = 3;
 /** Grace after the leader exits for stdio close before a surviving descendant is assumed to hold the pipes. */
 const EXIT_CLOSE_SETTLE_MS = 500;
 
-/** Opens the transcript file, or reports why it could not be opened. */
-function openTranscript(path: string | undefined): {
-  transcript?: AcpxTranscriptFile;
-  error?: Error;
-} {
-  if (!path) return {};
-  try {
-    return { transcript: new AcpxTranscriptFile(path) };
-  } catch (error) {
-    return {
-      error: error instanceof Error ? error : new Error(String(error)),
-    };
-  }
-}
-
 /** One prompt run's state, wired to the promise it resolves. */
 export class PromptProcessRun {
-  private readonly opened: ReturnType<typeof openTranscript>;
+  private readonly opened: ReturnType<typeof openAcpxTranscript>;
   private readonly transcript: AcpxTranscriptFile | undefined;
   private stderr = "";
   private responseTimer: ReturnType<typeof setTimeout> | undefined;
@@ -100,6 +87,7 @@ export class PromptProcessRun {
   private tail: string[] = [];
   private exitResolve: (() => void) | undefined;
   private readonly exited: Promise<void>;
+  private readonly tracer: AcpxProcessTracer;
 
   constructor(
     private readonly runtime: AcpxRuntime,
@@ -116,11 +104,12 @@ export class PromptProcessRun {
     private readonly onDeadline?: TurnRequest["onDeadline"],
     private readonly prompt?: string,
   ) {
-    this.opened = openTranscript(transcriptPath);
+    this.opened = openAcpxTranscript(transcriptPath);
     this.transcript = this.opened.transcript;
     this.exited = new Promise<void>((resolve) => {
       this.exitResolve = resolve;
     });
+    this.tracer = new AcpxProcessTracer(sessionName);
   }
 
   public start(): void {
@@ -202,6 +191,7 @@ export class PromptProcessRun {
       this.seamRelease = trackSeamGroup(this.cwd, this.pid, this.seamId);
       if (this.sessionName) {
         this.runtime.activePids?.set(this.sessionName, this.pid);
+        this.tracer.start(this.pid);
       }
     }
     return true;
@@ -320,6 +310,12 @@ export class PromptProcessRun {
     this.clearSignal();
     const code = outcome?.code ?? null;
     const signal = outcome?.signal ?? null;
+    const attributionTrace = this.tracer.end(
+      this.pid,
+      this.parser,
+      this.timedOut,
+      this.aborted,
+    );
     const result: PromptProcessResult = {
       code,
       signal,
@@ -332,6 +328,7 @@ export class PromptProcessRun {
       transcriptTail: this.tail,
       transcript: this.transcript?.path,
       transcriptError: this.transcript?.close(),
+      ...(attributionTrace ? { attribution: attributionTrace } : {}),
     };
     if (!streamsClosed) {
       // A descendant holds the inherited write ends, so `close` is withheld.
