@@ -136,34 +136,42 @@ function resumedIdentityOf(
   return initialRank < 0 || rank <= initialRank ? resumed : undefined;
 }
 
+/** The bare `top/resumed/` names `layer` supplies on disk, added to `into`. */
+function diskResumedNames(layer: PromptLayer, into: Set<string>): void {
+  const dir = layerDir(layer);
+  if (dir === undefined) return;
+  const resumedDir = path.join(dir, "top", "resumed");
+  if (!fs.existsSync(resumedDir)) return;
+  for (const entry of fs.readdirSync(resumedDir, {
+    withFileTypes: true,
+  })) {
+    if (
+      !entry.isFile() ||
+      !entry.name.endsWith(".md") ||
+      entry.name.endsWith(".addendum.md")
+    ) {
+      continue;
+    }
+    into.add(normalizeIdentity(entry.name));
+  }
+}
+
+/** The bare `top/resumed/` text identities in `layer`, added to `into`. */
+function textResumedNames(layer: PromptLayer, into: Set<string>): void {
+  const prefix = "top/resumed/";
+  for (const identity of Object.keys(layer.texts ?? {})) {
+    if (!identity.startsWith(prefix)) continue;
+    const name = normalizeIdentity(identity.slice(prefix.length));
+    if (name !== "" && !name.includes("/")) into.add(name);
+  }
+}
+
 /** The bare `top/resumed/` names any layer supplies, sorted. */
 function resumedNamesOf(layers: readonly PromptLayer[]): string[] {
   const names = new Set<string>();
-  const prefix = "top/resumed/";
   for (const layer of layers) {
-    const dir = layerDir(layer);
-    if (dir !== undefined) {
-      const resumedDir = path.join(dir, "top", "resumed");
-      if (fs.existsSync(resumedDir)) {
-        for (const entry of fs.readdirSync(resumedDir, {
-          withFileTypes: true,
-        })) {
-          if (
-            !entry.isFile() ||
-            !entry.name.endsWith(".md") ||
-            entry.name.endsWith(".addendum.md")
-          ) {
-            continue;
-          }
-          names.add(normalizeIdentity(entry.name));
-        }
-      }
-    }
-    for (const identity of Object.keys(layer.texts ?? {})) {
-      if (!identity.startsWith(prefix)) continue;
-      const name = normalizeIdentity(identity.slice(prefix.length));
-      if (name !== "" && !name.includes("/")) names.add(name);
-    }
+    diskResumedNames(layer, names);
+    textResumedNames(layer, names);
   }
   return [...names].sort();
 }

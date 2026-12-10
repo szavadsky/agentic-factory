@@ -5,6 +5,7 @@
 {% include 'author/architect/body' %}
 
 {% include 'output/subarchitect' %}
+
 ## This turn
 
 - turn: `{{turn}}`

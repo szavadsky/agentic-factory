@@ -26,6 +26,7 @@ Read the steer beside the intent; edit the intent where it lands.
 - A steer adding or modifying no intent is not yours: change nothing, return `blocked` naming the steer.
 
 {% endif -%}
+
 ## Calibration
 
 {% include 'rules/calibration' %}
@@ -39,6 +40,7 @@ The whole edited file, written in place — prose, not a schema.
 ### Secondary — outcome
 
 {% include 'outcome/outcome' -%}
+
 - On success, `status: done`; `summary`: one line on the intent now.
 
 ## This turn

@@ -62,7 +62,7 @@ function registerAgentFinalizeTest(): void {
     const implementerPrompt = path.join(
       promptDir,
       "top",
-      "agent",
+      "initial",
       "implementer.md",
     );
     fs.mkdirSync(path.dirname(implementerPrompt), { recursive: true });

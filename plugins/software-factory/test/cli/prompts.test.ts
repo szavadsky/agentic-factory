@@ -95,6 +95,23 @@ const CONFIGURED_PROMPTS = [
   "unfinished-turn",
 ];
 
+/** Bare names with a shipped `top/resumed/` variant; dry-run renders those too. */
+const RESUMED_PROMPTS = [
+  "architect",
+  "architect-review-return",
+  "browser-qa",
+  "codereview",
+  "decider",
+  "front-type",
+  "implementer",
+  "pm",
+  "qa",
+  "reviewer",
+  "steward",
+  "subarchitect",
+  "subarchitect-host",
+];
+
 beforeEach(() => {
   root = makeTmp("factory-prompts-test-");
 });
@@ -134,13 +151,16 @@ describe("factory prompts --dry-run", () => {
     expect(result.code).toBe(0);
     expect(result.err).toBe("");
     expect(fs.readdirSync(out).sort()).toEqual(
-      CONFIGURED_PROMPTS.map((name) => `${name}.md`).sort(),
+      [...CONFIGURED_PROMPTS.map((name) => `${name}.md`), "top"].sort(),
+    );
+    expect(fs.readdirSync(path.join(out, "top", "resumed")).sort()).toEqual(
+      RESUMED_PROMPTS.map((name) => `${name}.md`).sort(),
     );
     expect(fs.readFileSync(path.join(out, "implementer.md"), "utf8")).toContain(
       "shadowed implementer for ",
     );
     expect(result.out).toContain(
-      `prompts: ${CONFIGURED_PROMPTS.length} render(s)`,
+      `prompts: ${CONFIGURED_PROMPTS.length + RESUMED_PROMPTS.length} render(s)`,
     );
   });
 
@@ -283,11 +303,11 @@ describe("factory prompts config guide", () => {
     expect(stdoutRenders).toContain("repo shadow implementer for ");
     expect(stdoutRenders).not.toContain("process dir implementer for ");
     expect(writtenRenders).toContain(
-      `prompts: ${CONFIGURED_PROMPTS.length} render(s)`,
+      `prompts: ${CONFIGURED_PROMPTS.length + RESUMED_PROMPTS.length} render(s)`,
     );
     const out = path.join(root, RENDERS);
     expect(fs.readdirSync(out).sort()).toEqual(
-      CONFIGURED_PROMPTS.map((name) => `${name}.md`).sort(),
+      [...CONFIGURED_PROMPTS.map((name) => `${name}.md`), "top"].sort(),
     );
     expect(fs.readFileSync(path.join(out, "implementer.md"), "utf8")).toContain(
       "repo shadow implementer for ",

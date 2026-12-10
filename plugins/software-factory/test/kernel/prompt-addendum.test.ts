@@ -148,7 +148,7 @@ describe("prompt addenda", () => {
     writeUnder(root, "repo/implementer.md", "Stale shadow.\n");
 
     expect(() => library([path.join(root, "repo")])).toThrow(
-      /flat file ".*repo\/implementer\.md" is never read; move it to top\/agent\/implementer\.md/,
+      /flat file ".*repo\/implementer\.md" is never read; move it to top\/initial\/implementer\.md/,
     );
   });
 

@@ -39,7 +39,9 @@ export interface CompactionReview {
 }
 
 /** The session a trivial implement turn resumes, or why the task parks instead. */
-export type TrivialResume = { session: SessionRef; foreign?: boolean } | { cause: Cause };
+export type TrivialResume =
+  | { session: SessionRef; foreign?: boolean }
+  | { cause: Cause };
 
 /** Why a turn is rendered the resume fragment. */
 export type ResumeReason = "relaunch" | "fallback" | "trivial";

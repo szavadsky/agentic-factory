@@ -17,7 +17,7 @@ On a new scope's first turn (`turn` = `first`) create it if missing.
 
 - A row may end `| after `<epic>,…``: those epics run first; absent is bottom.
 - `opened i<N>` = iteration first seen; close with `closed i<N>: <reason>` only when no non-terminal task remains; closed names never reopen.
-{%- endif %}
+  {%- endif %}
 
 #### Delivery status `delivery-status.md` beside the plan
 
@@ -26,6 +26,7 @@ On a new scope's first turn (`turn` = `first`) create it if missing.
 ### Secondary — outcome
 
 {% include 'outcome/outcome' -%}
+
 - `summary`: the goal's paragraph in the iteration summary.
 - `decision`: `done`, `blocked` or `continue`, per the stop decision; `continue` names the next thing worth dispatching.
 - `steerAnswers`: one `{steer, answer}` entry per pending steer, citing its id; silence is not an answer.

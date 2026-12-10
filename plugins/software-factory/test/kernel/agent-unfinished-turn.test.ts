@@ -5,7 +5,10 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
 import { outcomeExampleVar } from "../../src/kernel/outcome-example.js";
-import { goalSchemasDir, outcomeSchemaPathFor } from "../../src/kernel/outcome-schemas.js";
+import {
+  goalSchemasDir,
+  outcomeSchemaPathFor,
+} from "../../src/kernel/outcome-schemas.js";
 import { type KernelRuntime, outcomeSchema } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { implementerTurn } from "./e2e-helpers.js";

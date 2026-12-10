@@ -23,7 +23,7 @@
 - Lean: no file-by-file steps, code bodies, line counts, test lists or restated repo conventions; edge cases and decomposition live in the design part.
 - Amend: rewording the bullet of an open task amends its task file in place (`revision` bumped by the PM): a task nobody started is re-derived, a started one keeps its branch and sees the amendment at its next turn.
 - Cancel: {% include 'rules/bullet-delete-cancels' %} Retire only with an explicit `cancelled: <slug> — reason` line, which never reaches dependents the cancel does not touch; replace or split one with that line plus the new bullets.
-- Merged: a merged bullet is history, the plan carries open work only — collapse it to `` - `<slug>` — merged. ``, dropping its what, why, done-when, interface and unknown; a milestone whose every task merged keeps only its heading, ending ` — merged`.
+- Merged: a merged bullet is history, the plan carries open work only — collapse it to ``- `<slug>` — merged.``, dropping its what, why, done-when, interface and unknown; a milestone whose every task merged keeps only its heading, ending ` — merged`.
 
 Edit it in place; never re-issue it whole for a schema, and never let anyone else edit it in flight.
 

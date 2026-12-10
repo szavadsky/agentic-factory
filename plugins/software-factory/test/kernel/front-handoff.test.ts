@@ -212,7 +212,7 @@ function registerTrivialSessionResumePart1(): void {
 
       expect(
         await trivialResumeSession(runtime, taskFile, records, false),
-      ).toEqual({ session: frontSession });
+      ).toEqual({ session: frontSession, foreign: true });
       expect(
         await trivialResumeSession(runtime, taskFile, records, true),
       ).toEqual({ session: implementSession });

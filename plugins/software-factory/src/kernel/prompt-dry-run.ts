@@ -370,8 +370,7 @@ export function dryRunPrompts(
       if (!(placeholder in promptVars) && !(placeholder in library.defaults))
         promptVars[placeholder] = `dry-run ${placeholder}`;
     }
-    if (repairAsks.has(bareName))
-      promptVars.findings = SAMPLE_OUTCOME_FINDING;
+    if (repairAsks.has(bareName)) promptVars.findings = SAMPLE_OUTCOME_FINDING;
     if (bareName === "architect-repair") {
       promptVars.role = "architect";
       promptVars.deliverable = "plan edit or stop decision";

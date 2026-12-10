@@ -1,9 +1,6 @@
 {%- comment -%}scope: iteration{%- endcomment -%}
-{% include 'architect/subarchitects' %}
+{% include 'architect/subarchitect-host' %}
 
-Wait for every subarchitect above to finish before answering.
-
-{% include 'output/subarchitect-host' %}
 ## This turn
 
 - iteration: `{{iteration}}`

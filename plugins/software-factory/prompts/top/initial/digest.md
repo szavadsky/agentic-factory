@@ -33,6 +33,7 @@ Markdown, at most 80 lines. No previous launch, or no records: write `no previou
 ### Secondary — outcome
 
 {% include 'outcome/outcome' -%}
+
 - `summary`: one paragraph pointing at the digest, written after it.
 
 ## This turn

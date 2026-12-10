@@ -14,6 +14,7 @@
 {% endif %}
 
 {% include 'output/implementer' %}
+
 ## This turn
 
 - task: `{{task_path}}`

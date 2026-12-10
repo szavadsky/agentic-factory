@@ -104,7 +104,15 @@ async function prepareTurn(
     spec.meta.step === "subarchitect" ? "subarchitect" : "architect";
   const planBefore =
     spec.expectation === "architect" ? snapshotPlan(spec.vars.plan_path) : null;
-  return { prompt, promptFor, promptBytes, pack, timeouts, planWho, planBefore };
+  return {
+    prompt,
+    promptFor,
+    promptBytes,
+    pack,
+    timeouts,
+    planWho,
+    planBefore,
+  };
 }
 
 export async function startTurnState(

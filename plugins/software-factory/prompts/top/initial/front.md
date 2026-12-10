@@ -26,8 +26,8 @@ Write only these and the outcome. {% include 'rules/never-change-checkout' %} Va
 #### Class file `{{class_path}}` — schema `{{ schemas_dir }}/class.schema.json`
 
 ```yaml
-class: trivial        # or: task | bigger
-slug: the task slug   # trivial and task only
+class: trivial # or: task | bigger
+slug: the task slug # trivial and task only
 ```
 
 #### Task file in `{{tasks_dir}}` — schema `{{ schemas_dir }}/task.schema.json`

@@ -249,7 +249,7 @@ function testFreshWhenUnrecorded() {
       tasks: [task("a", { flow: "just-implement", scope: ["a.txt"] })],
       script: (harness, { repo, goalDir }) => {
         fs.mkdirSync(
-          path.join(repo.dir, ".factory", "prompts", "top", "agent"),
+          path.join(repo.dir, ".factory", "prompts", "top", "initial"),
           {
             recursive: true,
           },
@@ -260,7 +260,7 @@ function testFreshWhenUnrecorded() {
             ".factory",
             "prompts",
             "top",
-            "agent",
+            "initial",
             "infra-custom.md",
           ),
           "Custom infra for {{incident_evidence}}\nCurrent:\n{{current_infra}}\nPath: {{infra_path}}\n",

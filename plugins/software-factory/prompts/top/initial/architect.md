@@ -3,6 +3,7 @@
 {% include 'author/architect/body' %}
 
 {{ saga_reminder }}{% include 'output/architect' %}
+
 ## This turn
 
 - turn: `{{turn}}`
