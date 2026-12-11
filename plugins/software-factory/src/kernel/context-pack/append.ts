@@ -139,8 +139,7 @@ function epicStatusLine(name: string, input: ContextPackInput): string {
   const open = epic.tasks.filter((slug) =>
     openEpicTask(input.state.tasks[slug]),
   ).length;
-  const total = epic.tasks.length;
-  return `- \`${name}\`: ${epic.done ? "done" : "open"} — subarchitect ${epic.decision ?? "no turn"}; ${open} of ${total} ${total === 1 ? "task" : "tasks"} open${epicSummarySuffix(name, input)}`;
+  return `- \`${name}\`: ${epic.done ? "done" : "open"} — subarchitect ${epic.decision ?? "no turn"}; ${open} open ${open === 1 ? "task" : "tasks"}${epicSummarySuffix(name, input)}`;
 }
 
 /** The status table and the epic rollup. */
@@ -156,11 +155,18 @@ export function appendTaskStatus(
     "| slug | status | kind | round | turns | deps | commit |",
     "|---|---|---|---|---|---|---|",
   );
-  for (const row of rows)
+  const open = rows.filter(
+    (row) =>
+      row.status === "pending" ||
+      row.status === "ready" ||
+      row.status === "running" ||
+      (row.status === "parked" && !row.supersededBy),
+  );
+  for (const row of open)
     lines.push(
       `| ${row.slug} | ${row.status} | ${row.kind} | ${row.round} | ${row.turns} | ${(deps.get(row.slug) ?? []).join(",") || "-"} | ${short(row.commit)} |`,
     );
-  if (rows.length === 0) lines.push("| (none yet) | | | | | | |");
+  if (open.length === 0) lines.push("| (none yet) | | | | | | |");
   const epicNames = Object.keys(input.state.epics)
     .filter((name) => input.epic === undefined || name === input.epic)
     .sort();
@@ -364,7 +370,7 @@ export function appendCodeMap(
   lines.push("", sectionHeading("codeMap", prompts));
   if (input.scope) {
     const open = view.groups.open.length;
-    lines.push(formatScope(input.scope, open, input.tasks.length));
+    lines.push(formatScope(input.scope, open));
   }
   lines.push(...input.codeMap.map((entry) => `- ${entry}`));
 }

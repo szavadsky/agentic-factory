@@ -227,7 +227,7 @@ describe("pack park section", () => {
     });
 
     expect(pack).toContain(
-      "- `auth`: done — subarchitect no turn; 0 of 2 tasks open",
+      "- `auth`: done — subarchitect no turn; 0 open tasks",
     );
   });
 

@@ -90,13 +90,9 @@ export function codeMapRoots(codeMap: readonly string[]): string[] {
   return [...roots].sort();
 }
 
-/** The scope line: files and lines per kind under the roots, then open and total plan tasks. */
-export function formatScope(
-  scope: CodeScope,
-  openTasks: number,
-  totalTasks: number,
-): string {
+/** The scope line: files and lines per kind under the roots, then open plan tasks. */
+export function formatScope(scope: CodeScope, openTasks: number): string {
   const kind = (label: string, files: number, lines: number): string =>
     `${files} ${label} file${files === 1 ? "" : "s"} (${lines} lines)`;
-  return `Scope: ${kind("source", scope.sourceFiles, scope.sourceLines)}, ${kind("test", scope.testFiles, scope.testLines)} under ${scope.roots.map((root) => `${root}/`).join(", ")}; ${openTasks} open of ${totalTasks} plan tasks`;
+  return `Scope: ${kind("source", scope.sourceFiles, scope.sourceLines)}, ${kind("test", scope.testFiles, scope.testLines)} under ${scope.roots.map((root) => `${root}/`).join(", ")}; ${openTasks} open plan task${openTasks === 1 ? "" : "s"}`;
 }
