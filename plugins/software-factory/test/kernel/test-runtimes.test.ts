@@ -345,7 +345,6 @@ describe("testRuntimeComparison", () => {
 
   it.each([
     ["workers", { workers: 4 }],
-    ["file count", { fileCount: 153 }],
     ["suite", { suite: "orchestration" }],
   ])("refuses a delta when the pair differs only in %s", (_field, override) => {
     const goalStartConditions = {

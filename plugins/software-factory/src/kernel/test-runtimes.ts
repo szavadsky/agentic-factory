@@ -8,7 +8,7 @@
  */
 
 import type { CheckResult } from "../core/checks/types.js";
-import { isTestRunConditions } from "./run-conditions.js";
+import { isTestRunConditions, sameRunConditions } from "./run-conditions.js";
 import type { TestRunConditions } from "./run-conditions-types.js";
 import { GATE_WALL_MS_DETAIL, SUITE_BUDGET_MS } from "./test-runtimes-types.js";
 import type {
@@ -101,19 +101,10 @@ const UNKNOWN_CONDITIONS: TestRunConditions = {
   suite: null,
 };
 
-function sameConditions(a: TestRunConditions, b: TestRunConditions): boolean {
-  return (
-    a.cache === b.cache &&
-    a.workers === b.workers &&
-    a.fileCount === b.fileCount &&
-    a.suite === b.suite
-  );
-}
-
 /**
  * The conditions of one record's merged map: the shared conditions when every
- * check agrees, an all-unknown map when they do not, so a mixed record never
- * matches a single run.
+ * check agrees exactly (file count included), an all-unknown map when they do
+ * not, so a mixed record never matches a single run.
  */
 function mergedConditions(
   collected: readonly TestRunConditions[],
@@ -121,7 +112,11 @@ function mergedConditions(
   const first = collected[0];
   if (
     first &&
-    collected.every((conditions) => sameConditions(conditions, first))
+    collected.every(
+      (conditions) =>
+        conditions.fileCount === first.fileCount &&
+        sameRunConditions(conditions, first),
+    )
   ) {
     return first;
   }
@@ -461,7 +456,7 @@ export function testRuntimeComparison(
       suiteWalls: walls,
     };
   }
-  if (!sameConditions(goalStart.conditions, current.conditions)) {
+  if (!sameRunConditions(goalStart.conditions, current.conditions)) {
     return {
       goalStart,
       current,

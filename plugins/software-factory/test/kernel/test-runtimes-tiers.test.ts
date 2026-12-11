@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { renderContextPack } from "../../src/kernel/context-pack.js";
+import type { TestRunConditions } from "../../src/kernel/run-conditions-types.js";
 import {
   checkTestRuntimes,
   recordTestRuntimes,
@@ -199,5 +200,98 @@ describe("tester tier comparison", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
+  });
+});
+
+describe("comparison run conditions", () => {
+  const conditions: TestRunConditions = {
+    cache: "miss",
+    workers: 10,
+    fileCount: 259,
+    suite: "fast",
+  };
+
+  function conditionChecks(
+    testRuntimes: Record<string, number>,
+    testRunConditions: TestRunConditions,
+  ) {
+    return [
+      {
+        name: "tests",
+        ok: true,
+        summary: "pass",
+        output: "",
+        fingerprint: "fp",
+        details: { testRuntimes, testRunConditions },
+      },
+    ];
+  }
+
+  it("compares a pair whose file sets differ when cache, workers and suite match", () => {
+    const records = [
+      script(1, {
+        iteration: 0,
+        step: "baseline",
+        checks: conditionChecks(
+          { "a.test.ts > a": 100, "removed.test.ts > removed": 50 },
+          conditions,
+        ),
+      }),
+      script(2, {
+        iteration: 1,
+        slug: "t1",
+        step: "merge-checks",
+        checks: conditionChecks(
+          { "a.test.ts > a": 140, "added.test.ts > added": 60 },
+          { ...conditions, fileCount: 261 },
+        ),
+      }),
+    ];
+
+    const comparison = testRuntimeComparison(records);
+    expect(comparison?.noComparison).toBeUndefined();
+    expect(comparison?.sharedTestCount).toBe(1);
+    expect(comparison?.sharedGoalStartMs).toBe(100);
+    expect(comparison?.sharedCurrentMs).toBe(140);
+    expect(comparison?.onlyGoalStartCount).toBe(1);
+    expect(comparison?.onlyCurrentCount).toBe(1);
+    expect(comparison?.deltaMs).toBe(40);
+  });
+
+  it("refuses a comparison when a merge-checks record merged differing file sets", () => {
+    const records = [
+      script(1, {
+        iteration: 0,
+        step: "baseline",
+        checks: conditionChecks({ "a.test.ts > a": 100 }, conditions),
+      }),
+      script(2, {
+        iteration: 1,
+        slug: "t1",
+        step: "merge-checks",
+        checks: [
+          ...conditionChecks({ "a.test.ts > a": 140 }, conditions),
+          ...conditionChecks(
+            { "b.test.ts > b": 60 },
+            { ...conditions, fileCount: 261 },
+          ),
+        ],
+      }),
+    ];
+
+    const unknown: TestRunConditions = {
+      cache: "unknown",
+      workers: null,
+      fileCount: 0,
+      suite: null,
+    };
+    expect(recordTestRuntimes(records[1]!)?.conditions).toEqual(unknown);
+    const comparison = testRuntimeComparison(records);
+    expect(comparison?.noComparison).toEqual({
+      reason: "conditions-differ",
+      goalStart: conditions,
+      current: unknown,
+    });
+    expect(comparison?.deltaMs).toBeNull();
   });
 });
