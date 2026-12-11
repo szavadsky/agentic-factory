@@ -269,6 +269,7 @@
         "test/kernel/run-log.test.ts",
         "test/kernel/saga-delivery-move.test.ts",
         "test/kernel/saga-plan.test.ts",
+        "test/kernel/scale-fixture.test.ts",
         "test/kernel/scenario-dag.test.ts",
         "test/kernel/scenario5.test.ts",
         "test/kernel/scenario6.test.ts",

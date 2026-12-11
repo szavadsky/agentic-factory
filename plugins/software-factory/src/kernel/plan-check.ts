@@ -220,7 +220,7 @@ async function checkHolds(store: ArtifactStore): Promise<readonly Hold[]> {
 }
 
 /** The template variables of one plan-checker turn. */
-function planCheckVars(
+export function planCheckVars(
   runtime: KernelRuntime,
   opts: { iteration: number; state: State; epic?: string },
   plans: ReturnType<KernelRuntime["store"]["plans"]["existing"]>,
