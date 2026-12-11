@@ -12,9 +12,9 @@ import type {
   SilenceProbeOutcome,
 } from "./silence-probe-types.js";
 import {
-  timeoutTierDetails,
   type TimeoutTier,
   type TurnRequest,
+  timeoutTierDetails,
 } from "./types.js";
 
 /**
@@ -55,8 +55,9 @@ export const DEFAULT_SILENCE_PROBE: SilenceProbeExchange = {
 
 /**
  * The no-progress decision: probe only when the harness can answer now; any
- * silence the harness cannot answer counts as a declared wait bounded by the
- * abort tier — a healthy tool is never killed for an unanswerable probe. A
+ * silence the harness cannot answer counts as a declared wait the adapter
+ * re-arms, ending only at its own repeated-silence bound (acpx) or the abort
+ * tier; an unanswerable probe never decides the turn itself. A
  * delivered probe waits the response tier for the reply (the silence bound
  * when the response tier is disabled); the adapter parses the following turn
  * text and settles the reply.

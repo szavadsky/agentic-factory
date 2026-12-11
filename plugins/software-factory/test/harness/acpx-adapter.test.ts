@@ -40,16 +40,20 @@ async function createsNamedPiSessionPassesModelPart1(
   expect(result.usage.costUsd).toBeUndefined();
   expect(result.usage.in).toBe(0);
 
-  const calls = stub.invocations();
+  const records = stub.records();
+  const calls = records.map((record) => record.args);
   const create = calls.find(
     (args) => args.includes("sessions") && args.includes("new"),
   )!;
   const set = calls.find((args) => args.includes("set"))!;
-  const prompt = calls.find((args) => args.at(-1)?.includes("[[text:PONG]]"))!;
+  const promptRecord = records.find((record) =>
+    record.prompt?.includes("[[text:PONG]]"),
+  )!;
+  const prompt = promptRecord.args;
 
   // The stub logs argv and never writes the outcome, so this is the path the
   // adapter actually handed the agent, not a file the stub invented.
-  expect(prompt.at(-1)).toContain(`outcome path: \`${outcomePath}\``);
+  expect(promptRecord.prompt).toContain(`outcome path: \`${outcomePath}\``);
 
   for (const args of [create, set, prompt]) {
     expect(args.indexOf("--format")).toBeLessThan(args.indexOf("agent-a"));
@@ -63,13 +67,13 @@ async function createsNamedPiSessionPassesModelPart1(
     "high",
   ]);
 
-  return { result, prompt };
+  return { result, prompt, set };
 }
 
 async function createsNamedPiSessionPassesModelPart2(
   scope: Awaited<ReturnType<typeof createsNamedPiSessionPassesModelPart1>>,
 ) {
-  const { prompt, result } = scope;
+  const { prompt, result, set } = scope;
   expect(prompt).toContain("--model");
   expect(prompt[prompt.indexOf("--model") + 1]).toBe(
     "fake-host/lamp-mini-free",
@@ -78,6 +82,9 @@ async function createsNamedPiSessionPassesModelPart2(
   // --model after `agent-a` is `unknown option '--model'`, exit 2.
   expect(prompt.indexOf("--model")).toBeLessThan(prompt.indexOf("agent-a"));
   expect(prompt[prompt.indexOf("-s") + 1]).toBe(result.session!.id);
+  expect(set[set.indexOf("--model") + 1]).toBe("fake-host/lamp-mini-free");
+  expect(set.indexOf("--model")).toBeLessThan(set.indexOf("agent-a"));
+  expect(set.indexOf("--model")).toBeLessThan(set.indexOf("set"));
 }
 
 function registerAcpxHarnessPart1(): void {

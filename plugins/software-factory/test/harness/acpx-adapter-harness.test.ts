@@ -5,6 +5,7 @@ import { AcpxHarness } from "../../src/harness/acpx/harness.js";
 import { priceUsage } from "../../src/kernel/pricing.js";
 import { request } from "./acpx-request.js";
 import { createAcpxStub } from "./acpx-stub.js";
+import type { AcpxInvocation } from "./acpx-stub-types.js";
 
 const AGENT_B_PRICE = {
   input: 0.15,
@@ -73,7 +74,9 @@ async function retriesDeNovoWhenResumedSessionSPart1(
     "high",
   ]);
 
-  const prompts = calls.filter((args) => args.at(-1)?.startsWith("second"));
+  const prompts = stub
+    .records()
+    .filter((record) => record.prompt?.startsWith("second"));
   expect(prompts).toHaveLength(1);
 
   return { second, prompts };
@@ -83,7 +86,9 @@ async function retriesDeNovoWhenResumedSessionSPart2(
   scope: Awaited<ReturnType<typeof retriesDeNovoWhenResumedSessionSPart1>>,
 ) {
   const { prompts, second } = scope;
-  expect(prompts[0]![prompts[0]!.indexOf("-s") + 1]).toBe(second.session!.id);
+  expect(prompts[0]!.args[prompts[0]!.args.indexOf("-s") + 1]).toBe(
+    second.session!.id,
+  );
 }
 
 function registerAcpxHarnessPart10(): void {
@@ -126,16 +131,18 @@ function registerAcpxHarnessPart10(): void {
           (args) => args.includes("sessions") && args.includes("new"),
         ),
       ).toHaveLength(2);
-      const prompts = calls.filter((args) => args.at(-1)?.startsWith("second"));
+      const prompts = stub
+        .records()
+        .filter((record) => record.prompt?.startsWith("second"));
       expect(prompts).toHaveLength(2);
-      expect(prompts[0]![prompts[0]!.indexOf("-s") + 1]).toBe(
+      expect(prompts[0]!.args[prompts[0]!.args.indexOf("-s") + 1]).toBe(
         first.session!.id,
       );
-      expect(prompts[1]![prompts[1]!.indexOf("-s") + 1]).toBe(
+      expect(prompts[1]!.args[prompts[1]!.args.indexOf("-s") + 1]).toBe(
         second.session!.id,
       );
       // The de-novo start carries the same task input.
-      expect(prompts[1]!.at(-1)).toBe(prompts[0]!.at(-1));
+      expect(prompts[1]!.prompt).toBe(prompts[0]!.prompt);
     } finally {
       stub.cleanup();
     }
@@ -164,7 +171,7 @@ function registerAcpxHarnessPart11(): void {
 /** Asserts the second NO_SESSION answer ends the turn after one de-novo retry. */
 function expectNoSessionRetry(
   second: Awaited<ReturnType<AcpxHarness["turn"]>>,
-  calls: string[][],
+  records: AcpxInvocation[],
   firstSessionId: string,
 ): void {
   // Bun's toMatchObject mutates a received object when a matcher is nested,
@@ -188,13 +195,18 @@ function expectNoSessionRetry(
   // One de-novo retry: the dead-record set, one new session, then the prompt
   // that also answers NO_SESSION must end the turn, not start another retry.
   expect(
-    calls.filter((args) => args.includes("sessions") && args.includes("new")),
+    records.filter(
+      (record) =>
+        record.args.includes("sessions") && record.args.includes("new"),
+    ),
   ).toHaveLength(2);
-  const prompts = calls.filter((args) =>
-    args.at(-1)?.includes("[[mode:no_session]]"),
+  const prompts = records.filter((record) =>
+    record.prompt?.includes("[[mode:no_session]]"),
   );
   expect(prompts).toHaveLength(1);
-  expect(prompts[0]![prompts[0]!.indexOf("-s") + 1]).not.toBe(firstSessionId);
+  expect(prompts[0]!.args[prompts[0]!.args.indexOf("-s") + 1]).not.toBe(
+    firstSessionId,
+  );
 }
 
 function registerAcpxHarnessPart12(): void {
@@ -221,7 +233,7 @@ function registerAcpxHarnessPart12(): void {
         }),
       );
 
-      expectNoSessionRetry(second, stub.invocations(), first.session!.id);
+      expectNoSessionRetry(second, stub.records(), first.session!.id);
     } finally {
       stub.cleanup();
     }

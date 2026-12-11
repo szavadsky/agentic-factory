@@ -3,6 +3,7 @@
  * kernel/architecture boundary targets resolved from process config.
  */
 import type { Harness, ModelRef, SessionRef } from "../harness/types.js";
+import { aliasTiers } from "./alias-tiers.js";
 import { reloadConfigsIfChanged } from "./config-reload.js";
 import type { ResolvedTier, TurnTarget } from "./flow-types.js";
 import { poolExhausted } from "./quota-pools.js";
@@ -10,7 +11,6 @@ import { resolveRoleAlias } from "./role-alias.js";
 import type {
   AdmittedTier,
   BoundaryStep,
-  FallbackModelConfig,
   KernelRuntime,
   RepairSpec,
   TurnSpec,
@@ -124,34 +124,10 @@ export function admittedTarget(
   };
 }
 
-/**
- * Whether a literal fallback runs on a harness or model other than the given
- * primary. An unnamed harness is the primary's, so only the model can differ.
- */
-export function fallbackChangesPrimary(
-  fallback: Pick<FallbackModelConfig, "harness" | "model">,
-  primary: { harness: string; model: string },
-): boolean {
-  return (
-    fallback.model !== primary.model ||
-    (fallback.harness !== undefined && fallback.harness !== primary.harness)
-  );
-}
-
-/**
- * The pool a literal fallback draws on: its own subscription, the alias's when
- * it keeps the primary's harness and model or declares `sharesPool`, and none
- * (so the key is harness+model) when it changes either without declaring.
- */
-export function fallbackTierSubscription(
-  fallback: FallbackModelConfig,
-  aliasSubscription: string | undefined,
-  changesPrimary: boolean,
-): string | undefined {
-  if (fallback.subscription !== undefined) return fallback.subscription;
-  if (changesPrimary && fallback.sharesPool !== true) return undefined;
-  return aliasSubscription;
-}
+export {
+  fallbackChangesPrimary,
+  fallbackTierSubscription,
+} from "./alias-tiers.js";
 
 /**
  * Names an alias whose every tier is exhausted, with each dead pool and the
@@ -307,63 +283,6 @@ function pushTier(
 }
 
 /**
- * Appends one alias's ladder to `out`: its primary, then each fallback in
- * order. A literal fallback carries its own effort and, when it keeps the
- * primary's harness and model or declares `sharesPool`, its subscription to
- * this alias's; one that changes either without declaring draws on no
- * subscription and is keyed `harness+model`. A fallback that names another
- * alias contributes that alias's whole ladder, so each of its tiers keeps the
- * named alias's own defaults and quota pools. An alias already on `path` is a
- * cycle, refused at pre-flight and never walked twice here.
- */
-function collectTiers(
-  runtime: KernelRuntime,
-  aliasName: string,
-  path: readonly string[],
-  out: ChainTiers,
-): void {
-  const alias = runtime.configs.run.aliases[aliasName]!;
-  pushTier(
-    runtime,
-    out,
-    aliasName,
-    alias.harness,
-    alias.model,
-    alias.effort,
-    alias.subscription,
-  );
-  for (const fallback of alias.fallbacks ?? []) {
-    if ("alias" in fallback) {
-      const target = fallback.alias;
-      if (!runtime.configs.run.aliases[target])
-        throw new Error(
-          `fallback alias "${target}" names no run-config alias (needed by alias "${aliasName}")`,
-        );
-      if (path.includes(target))
-        throw new Error(
-          `fallback alias chain forms a cycle: ${[...path, target].join(" -> ")}`,
-        );
-      collectTiers(runtime, target, [...path, target], out);
-      continue;
-    }
-    const tierHarness = fallback.harness ?? alias.harness;
-    const changesPrimary = fallbackChangesPrimary(fallback, {
-      harness: alias.harness,
-      model: alias.model,
-    });
-    pushTier(
-      runtime,
-      out,
-      aliasName,
-      tierHarness,
-      fallback.model,
-      fallback.effort,
-      fallbackTierSubscription(fallback, alias.subscription, changesPrimary),
-    );
-  }
-}
-
-/**
  * The alias's full fallback chain, primary first, deduplicated by harness,
  * model and effort. A fallback names a model on another harness, or another
  * alias whose ladder is reused as-is.
@@ -373,7 +292,17 @@ function resolveChain(
   aliasName: string,
 ): ResolvedTier[] {
   const out: ChainTiers = { seen: new Set(), tiers: [] };
-  collectTiers(runtime, aliasName, [aliasName], out);
+  for (const leg of aliasTiers(runtime.configs.run.aliases, aliasName)) {
+    pushTier(
+      runtime,
+      out,
+      leg.alias,
+      leg.harness,
+      leg.model,
+      leg.effort,
+      leg.subscription,
+    );
+  }
   if (out.tiers.length === 0)
     throw new Error(
       `alias "${aliasName}" has no live tier after dead-auth filtering`,

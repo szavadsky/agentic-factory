@@ -105,12 +105,23 @@ export async function createSession(
   const failure = await runSetup(
     context.runtime,
     context.config,
-    [...context.base, "sessions", "new", "--name", context.name],
+    [...modelArgs(context), "sessions", "new", "--name", context.name],
     context.req.cwd,
     context.req.signal,
     context.sandbox,
   );
   return failure ? setupOutcome(context, failure, canRetryDeNovo) : undefined;
+}
+
+/**
+ * The `--model` prefix every acpx command shares: the session creation, the effort set and the prompt. acpx parses the
+ * agent subcommand with enablePositionalOptions, so a global `--model` after
+ * it is `unknown option '--model'` (exit 2). The raw route has no positional
+ * agent, but `--model` must still precede the verb it serves. Creation carries
+ * it because acpx resolves effort options only for a session that knows its model.
+ */
+function modelArgs(context: AcpxTurnContext): string[] {
+  return [...context.globals, "--model", context.wire.id, ...context.selection];
 }
 
 /** Applies the requested effort to the session, when the model names one. */
@@ -129,8 +140,8 @@ export async function applyEffort(
   // The raw --agent route has no agent command to hang the session flag on,
   // so `-s` follows the top-level subcommand; a positional agent takes it first.
   const set = context.config.raw
-    ? [...context.base, "set", "-s", context.name, configId, effort]
-    : [...context.base, "-s", context.name, "set", configId, effort];
+    ? [...modelArgs(context), "set", "-s", context.name, configId, effort]
+    : [...modelArgs(context), "-s", context.name, "set", configId, effort];
   const failure = await runSetup(
     context.runtime,
     context.config,
@@ -147,18 +158,10 @@ function promptArgs(context: AcpxTurnContext): string[] {
   // acpx parses the agent subcommand with enablePositionalOptions, so a
   // global `--model` after it is `unknown option '--model'` (exit 2).
   // The raw route has no positional agent, but `--model` must still precede
-  // its `prompt` verb.
+  // its `prompt` verb. The prompt travels on stdin so Windows' command line
+  // cap cannot refuse it.
   const promptVerb = context.config.raw ? ["prompt"] : [];
-  return [
-    ...context.globals,
-    "--model",
-    context.wire.id,
-    ...context.selection,
-    ...promptVerb,
-    "-s",
-    context.name,
-    context.req.prompt,
-  ];
+  return [...modelArgs(context), ...promptVerb, "-s", context.name, "-f", "-"];
 }
 
 /** The stop one prompt process reached, from its transcript and process facts. */
@@ -182,6 +185,7 @@ export function classifyProcess(
           : timeouts?.abortMs,
     probeNote: processResult.probeNote,
     stderr: processResult.stderr,
+    attribution: processResult.attribution,
     transcriptTail: processResult.transcriptTail,
   });
 }
@@ -279,6 +283,7 @@ export async function runPromptPhase(
     context.name,
     context.sandbox,
     context.req.onDeadline,
+    context.req.prompt,
   );
   if (processResult.transcriptError) {
     throw new Error(

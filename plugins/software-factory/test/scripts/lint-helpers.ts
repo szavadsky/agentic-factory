@@ -1,12 +1,10 @@
-import fs from "node:fs";
 import path from "node:path";
+import { writeStubExecutable } from "../helpers/stub-exe.js";
 
 /** Exit-0 biome and knip stand-ins, so a lint-gate test runs only its checks. */
 export function stubTools(root: string): void {
+  const bin = path.join(root, "node_modules", ".bin");
   for (const tool of ["biome", "knip"]) {
-    const file = path.join(root, "node_modules", ".bin", tool);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, "#!/usr/bin/env bash\nexit 0\n");
-    fs.chmodSync(file, 0o755);
+    writeStubExecutable(bin, tool, "process.exit(0);");
   }
 }

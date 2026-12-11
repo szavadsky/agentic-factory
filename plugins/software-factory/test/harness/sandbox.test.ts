@@ -385,7 +385,9 @@ describe("per-turn harness and probe wrapping", () => {
             const home = os.homedir();
             const acpxBind = `--bind ${path.join(home, ".acpx")} ${path.join(home, ".acpx")}`;
             expect(lines.every((line) => line.includes(acpxBind))).toBe(true);
-            expect(lines.some((line) => line.includes("/session"))).toBe(true);
+            expect(
+              stub.records().some((record) => record.prompt === "/session"),
+            ).toBe(true);
             expect(lines.some((line) => line.includes("preflight"))).toBe(true);
           } finally {
             stub.cleanup();

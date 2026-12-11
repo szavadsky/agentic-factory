@@ -62,6 +62,7 @@ export function runSync(
   opts: { cwd: string; env?: NodeJS.ProcessEnv },
 ): RunResult {
   const res = spawnSync(cmd, [...args], {
+    windowsHide: true,
     cwd: opts.cwd,
     env: opts.env ?? process.env,
     encoding: "utf8",
@@ -128,6 +129,7 @@ function archiveTo(
   dest: string,
 ): void {
   const res = spawnSync("git", ["archive", rev, ...paths], {
+    windowsHide: true,
     cwd: repo,
     encoding: "buffer",
     maxBuffer: 128 * 1024 * 1024,
@@ -138,8 +140,13 @@ function archiveTo(
     if (err) logger.error(err);
     throw new PromoteError("archive failed", res.status ?? 1);
   }
-  const tar = spawnSync("tar", ["-x", "-C", dest], {
-    cwd: repo,
+  // Spawn tar with cwd=dest rather than `-C dest`: GNU tar parses a
+  // Windows drive-letter destination (e.g. `C:\...`) given to `-C` as a
+  // remote-host spec, so the extract fails on Windows. Running with cwd
+  // set avoids the `-C` argument entirely.
+  const tar = spawnSync("tar", ["-x"], {
+    windowsHide: true,
+    cwd: dest,
     input: res.stdout,
     encoding: "utf8",
   });

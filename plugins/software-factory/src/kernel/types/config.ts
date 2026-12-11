@@ -265,6 +265,16 @@ export interface AliasConfig {
   timeouts?: PartialTimeouts;
 }
 
+/** One config-level leg of an alias ladder. */
+export interface AliasTier {
+  /** The alias whose ladder named this leg; a fallback alias keeps its own name. */
+  alias: string;
+  harness: string;
+  model: string;
+  effort?: string;
+  subscription?: string;
+}
+
 /** One harness entry's compaction policy; disabling it records why. */
 export interface HarnessCompactionConfig {
   enabled: boolean;

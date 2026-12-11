@@ -9,6 +9,8 @@ export interface OsProcess {
   pid: number;
   ppid: number;
   pgid: number;
+  /** The creation instant in epoch ms when the host reports it; Windows reads it from the native table. */
+  startedAt?: number;
   cwd?: string;
   /** The `FACTORY_SEAM` value in its environment; absent when unmarked or unreadable. */
   seam?: string;
@@ -32,6 +34,17 @@ export interface OsPrimitives {
   /** A utility's stdout; throws only when it cannot be executed. */
   exec(executable: string, args: readonly string[]): string;
 }
+
+/** One row the Windows table yields, with the raw creation FILETIME ntdll reports. */
+export interface WindowsProcessRow {
+  pid: number;
+  ppid: number;
+  /** Creation time: 100 ns ticks since 1601-01-01 UTC; 0 when not reported. */
+  createTicks: bigint;
+}
+
+/** Reads the Windows process table; tests inject rows instead of ntdll. */
+export type WindowsProcessReader = () => WindowsProcessRow[];
 
 /** An executable and argv for one shell command string. */
 export interface ShellSpec {

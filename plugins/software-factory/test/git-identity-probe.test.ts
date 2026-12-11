@@ -2,6 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { git } from "../src/core/git/exec.js";
+import { realGitPath } from "./helpers/real-git.js";
+import { writeStubExecutable } from "./helpers/stub-exe.js";
 import { makeTmp } from "./helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "./helpers/tmp-repo.js";
 
@@ -25,7 +27,7 @@ let counter: SpawnCounter;
 describe("repo identity probe", () => {
   beforeAll(() => {
     counter = installSpawnCounter();
-  });
+  }, 120_000);
 
   afterAll(() => {
     counter.restore();
@@ -38,7 +40,7 @@ describe("repo identity probe", () => {
     await commitThroughEngine(repo, "missing email");
 
     expect(await lastAuthor(repo), "fallback").toBe(FALLBACK_IDENTITY);
-  });
+  }, 120_000);
 
   it("falls back when a key is empty", async () => {
     const repo = createTmpRepo();
@@ -47,7 +49,7 @@ describe("repo identity probe", () => {
     await commitThroughEngine(repo, "empty name");
 
     expect(await lastAuthor(repo), "fallback").toBe(FALLBACK_IDENTITY);
-  });
+  }, 120_000);
 
   it("reads the last value per key", async () => {
     const repo = createTmpRepo();
@@ -67,7 +69,7 @@ describe("repo identity probe", () => {
     expect(await lastAuthor(repo), "last values").toBe(
       "Final Name <final@example.test>",
     );
-  });
+  }, 120_000);
 
   it("falls back when the last value per key is empty", async () => {
     const repo = createTmpRepo();
@@ -77,7 +79,7 @@ describe("repo identity probe", () => {
     await commitThroughEngine(repo, "last value empty");
 
     expect(await lastAuthor(repo), "fallback").toBe(FALLBACK_IDENTITY);
-  });
+  }, 120_000);
 
   it("skips the probe when the caller supplies full identity env", async () => {
     const repo = createTmpRepo();
@@ -104,7 +106,7 @@ describe("repo identity probe", () => {
       (await git(repo.dir, ["log", "-1", "--format=%cn <%ce>"])).stdout,
       "caller committer",
     ).toBe("Caller Committer <committer@caller.test>");
-  });
+  }, 120_000);
 
   it("probes once per fresh cwd and reuses the cache", async () => {
     const first = createTmpRepo();
@@ -118,7 +120,7 @@ describe("repo identity probe", () => {
       await git(dir, ["rev-parse", "--abbrev-ref", "HEAD"]);
       expect(probeSpawns(counter.read()), "cached cwd").toHaveLength(1);
     }
-  });
+  }, 120_000);
 });
 
 async function commitThroughEngine(
@@ -145,15 +147,33 @@ function probeSpawns(spawns: string[]): string[] {
 
 /**
  * Puts a recording `git` ahead of the real one so the probe's spawns can be
- * counted; each shim line carries the arguments the child received.
+ * counted; each shim line carries the arguments the child received. The shim
+ * is a real executable on every host: a shebang script is unspawnable on
+ * Windows and a bare `git` there resolves only to `git.exe`.
  */
 function installSpawnCounter(): SpawnCounter {
   const shimDir = makeTmp("factory-git-shim-");
+  // Build the shared template repo before the shim shadows `git`: fixture
+  // setup is not a spawn under test, and its git calls would pay the shim.
+  createTmpRepo();
+
   const logPath = path.join(shimDir, "spawns.log");
-  fs.writeFileSync(
-    path.join(shimDir, "git"),
-    `#!/bin/sh\nprintf '%s\\n' "$*" >> '${logPath}'\nexec '${realGit()}' "$@"\n`,
-    { mode: 0o755 },
+  const gitPath = realGitPath();
+  writeStubExecutable(
+    shimDir,
+    "git",
+    [
+      'import fs from "node:fs";',
+      "const args = process.argv.slice(2);",
+      `fs.appendFileSync(${JSON.stringify(logPath)}, args.join(" ") + "\\n");`,
+      `const child = Bun.spawn([${JSON.stringify(gitPath)}, ...args], {`,
+      "  windowsHide: true,",
+      '  stdin: "inherit",',
+      '  stdout: "inherit",',
+      '  stderr: "inherit",',
+      "});",
+      "process.exit(await child.exited);",
+    ].join("\n"),
   );
   const originalPath = process.env.PATH ?? "";
   process.env.PATH = `${shimDir}${path.delimiter}${originalPath}`;
@@ -169,12 +189,4 @@ function installSpawnCounter(): SpawnCounter {
       process.env.PATH = originalPath;
     },
   };
-}
-
-function realGit(): string {
-  for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {
-    const candidate = path.join(dir, "git");
-    if (fs.existsSync(candidate)) return fs.realpathSync(candidate);
-  }
-  throw new Error("git executable not found on PATH");
 }

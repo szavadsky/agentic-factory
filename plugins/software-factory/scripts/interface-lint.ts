@@ -9,6 +9,7 @@ import path from "node:path";
 import type { Node } from "oxc-parser";
 import { lineOf, parseSource } from "./ast.js";
 import { walkFiles } from "../src/core/files.js";
+import { hostOs } from "../src/core/os/index.js";
 
 /** One exported type declaration: where it starts and what it declares. */
 interface TypeDeclaration {
@@ -69,7 +70,7 @@ export function interfaceLintProblems(root: string): string[] {
     (file) => file.endsWith(".ts") && !file.endsWith(".d.ts"),
   );
   for (const file of files) {
-    const rel = path.relative(root, file).split(path.sep).join("/");
+    const rel = hostOs().repoPath(path.relative(root, file));
     if (isTypeModule(rel)) continue;
     for (const { line, keyword, name } of declaredTypes(file)) {
       problems.push(

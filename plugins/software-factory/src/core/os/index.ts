@@ -24,6 +24,7 @@ const hostPrimitives: OsPrimitives = {
   setPriority: (niceness) => nodeOs.setPriority(0, niceness),
   exec: (executable, args) => {
     const result = spawnSync(executable, [...args], {
+      windowsHide: true,
       encoding: "utf8",
       timeout: 5_000,
       maxBuffer: 16 * 1024 * 1024,

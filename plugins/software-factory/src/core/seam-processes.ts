@@ -12,12 +12,19 @@ import { canonicalPath } from "./fs.js";
 import { hostOs } from "./os/index.js";
 import type { OsProcess } from "./os/types.js";
 import { currentLaunchId, parseSeamMarker } from "./seam-marker.js";
+import type { EndedSeam } from "./types.js";
 
 /** Grace between SIGTERM and SIGKILL on a reaped group. */
 const REAP_GRACE_MS = 200;
 
 /** Poll step while waiting for a SIGTERM'd group to exit within the grace. */
 const REAP_POLL_MS = 20;
+
+/** Longest the settled stray sweep keeps re-snapshotting after a seam ends. */
+const REAP_SETTLE_MS = 2_000;
+
+/** Poll step between fresh snapshots while a reaped leader is still alive. */
+const REAP_SETTLE_POLL_MS = 25;
 
 interface SeamEntry {
   dir: string;
@@ -194,17 +201,22 @@ async function terminateGroups(groups: Iterable<number>): Promise<void> {
  * is no longer live. A live seam's members, unmarked helpers and the
  * factory's own group are never targets.
  */
-export async function reapSeamStrays(): Promise<void> {
-  await terminateGroups(strayGroups(hostOs().processes()));
+export async function reapSeamStrays(
+  processes: readonly OsProcess[] = hostOs().processes(),
+): Promise<void> {
+  await terminateGroups(strayGroups(processes));
 }
 
 /**
  * Kills every group with a member carrying `seamId`'s marker of this launch,
  * wherever its cwd is.
  */
-export async function reapSeam(seamId: string): Promise<void> {
+export async function reapSeam(
+  seamId: string,
+  processes: readonly OsProcess[] = hostOs().processes(),
+): Promise<void> {
   const groups = markedGroups(
-    hostOs().processes(),
+    processes,
     currentLaunchId(),
     (id) => id === seamId,
   );
@@ -235,11 +247,11 @@ export function captureSeamTree(pgid: number): number[] {
  * merging any `captured` groups snapshotted before the leader was signalled,
  * and sparing the factory's own group and any other live tracked seam groups.
  */
-export async function reapSeamTree(
+async function reapSeamTree(
   pgid: number,
+  processes: readonly OsProcess[],
   captured: readonly number[] = [],
 ): Promise<void> {
-  const processes = hostOs().processes();
   const groups = treeGroupsFor(pgid, processes);
   if (captured.length > 0) {
     const ownPgid = processes.find((proc) => proc.pid === process.pid)?.pgid;
@@ -255,6 +267,86 @@ export async function reapSeamTree(
     }
   }
   await terminateGroups(groups);
+}
+
+/**
+ * Groups to kill in a settle snapshot: the strays plus the leader's tree,
+ * keeping only pgids that still have a member in the snapshot.
+ */
+function settleGroups(
+  processes: readonly OsProcess[],
+  leaderPid: number | undefined,
+): Set<number> {
+  const groups = strayGroups(processes);
+  if (leaderPid !== undefined && leaderPid > 1) {
+    for (const group of treeGroupsFor(leaderPid, processes)) {
+      groups.add(group);
+    }
+  }
+  // Drop groups with no member left in this snapshot: treeGroupsFor adds the
+  // leader's pgid even when that group is already extinct.
+  const present = new Set(processes.map((proc) => proc.pgid));
+  for (const group of groups) {
+    if (!present.has(group)) groups.delete(group);
+  }
+  return groups;
+}
+
+/** Whether the ending seam's leader still has a process in this snapshot. */
+function leaderPresent(
+  processes: readonly OsProcess[],
+  leaderPid: number | undefined,
+): boolean {
+  if (leaderPid === undefined || leaderPid <= 1) return false;
+  return processes.some((proc) => proc.pid === leaderPid);
+}
+
+/**
+ * Reaps strays after a seam ends, settling the process table: each iteration
+ * takes a fresh snapshot, kills the stray groups plus the ending seam's leader
+ * tree, and repeats until a snapshot finds nothing left to kill. Returns once
+ * the leader is absent from a clean snapshot or the settle deadline passes,
+ * polling while the leader is still alive.
+ */
+async function reapSeamStraysSettled(seam: EndedSeam): Promise<void> {
+  const deadline = Date.now() + REAP_SETTLE_MS;
+  for (;;) {
+    const processes = hostOs().processes();
+    const groups = settleGroups(processes, seam.pid);
+    if (groups.size > 0) {
+      await terminateGroups(groups);
+      if (Date.now() >= deadline) return;
+      continue;
+    }
+    if (!leaderPresent(processes, seam.pid) || Date.now() >= deadline) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, REAP_SETTLE_POLL_MS));
+  }
+}
+
+/**
+ * Runs the seam-end sequence in order: on an abnormal end with a live leader
+ * pid, kills the captured/descendant tree and any marked members of `seamId`,
+ * then always releases the seam's live tracking (so lingering members are not
+ * self-exempted) and sweeps any remaining strays. An abnormal end sweeps on a
+ * settling loop of fresh snapshots; a normal end sweeps once.
+ */
+export async function endSeam(seam: EndedSeam): Promise<void> {
+  try {
+    if (seam.abnormal && seam.pid !== undefined && seam.pid > 1) {
+      const processes = hostOs().processes();
+      await reapSeamTree(seam.pid, processes, seam.captured);
+      await reapSeam(seam.seamId, processes);
+    }
+  } finally {
+    seam.release?.();
+    if (seam.abnormal) {
+      await reapSeamStraysSettled(seam);
+    } else {
+      await reapSeamStrays();
+    }
+  }
 }
 
 /**
