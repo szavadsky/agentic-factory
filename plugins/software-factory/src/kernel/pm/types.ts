@@ -119,7 +119,13 @@ export type PlanCheckPmResult =
       findings: string[];
     }
   /** A rung ended on an infra stop; the writes are rolled back for the boundary. */
-  | { status: "infra"; continued: []; left: string[] }
+  | {
+      status: "infra";
+      continued: [];
+      left: string[];
+      /** The rung's outage stop, propagated by the caller. */
+      stop: { cause: string; details?: string };
+    }
   /** Every tier failed both of its turns; the boundary reads the attempts. */
   | { status: "exhausted"; continued: []; left: string[] };
 

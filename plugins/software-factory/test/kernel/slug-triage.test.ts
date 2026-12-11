@@ -254,7 +254,7 @@ describe("slug triage turn", () => {
       const result = await triageIntentSlugs(runtime, 1);
 
       expect(result?.blocked).toBe(false);
-      expect(result?.cause).toContain("no outcome");
+      expect(result?.cause).toContain("stopped on infrastructure");
       expect(result?.stopCause).toBe("auth");
     } finally {
       cleanupFlowRepo(repo);

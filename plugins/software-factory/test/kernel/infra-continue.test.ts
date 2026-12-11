@@ -197,8 +197,8 @@ async function runsStewardStallPMPlanCheckBeforePart1(
     },
   });
 
-  // Auth is fatal: no backoff, and the fault names the stop only after the
-  // wave's recovery ran.
+  // Auth is an outage: it earns the redispatch backoff, and the fault names
+  // the stop only after the wave's recovery ran.
   expect(result.reason).toBe("infra");
 
   return { harness, runtime, sleeps, result };
@@ -212,7 +212,7 @@ async function runsStewardStallPMPlanCheckBeforePart2(
     kind: "boundary",
     detail: "alpha: auth: invalid api key",
   });
-  expect(sleeps).toEqual([]);
+  expect(sleeps).toEqual([1_000, 2_000]);
 
   const records = await runtime.store.listRecords();
   expect(

@@ -11,6 +11,7 @@ import { formatCause, makeCause } from "../cause.js";
 import { gateScratchDirs } from "../gate-command.js";
 import { boundaryTarget, compactSession } from "../flow-context.js";
 import { abortMerge, resolveVars, settleMergeTurn } from "../merge-conflict.js";
+import { classifyTurn, outageStopOf } from "../outage-retry.js";
 import { KERNEL_TURN_STEPS } from "../outcome.js";
 import { kernelStepOutcomeSchema } from "../outcome-schemas.js";
 import { materialHash } from "../task-material.js";
@@ -257,14 +258,23 @@ async function finishStewardAttempt(
     };
   }
   const stop = result.record.stop;
-  if (stop?.kind === "infra") {
+  const classified = classifyTurn(result);
+  const infraStop =
+    outageStopOf(classified) ??
+    (stop?.kind === "infra"
+      ? {
+          cause: stop.cause,
+          ...(stop.details ? { details: stop.details } : {}),
+        }
+      : undefined);
+  if (infraStop) {
     await abortMerge(wtPath);
     return {
       ok: false,
       infra: {
         kind: "infra",
-        cause: stop.cause,
-        ...(stop.details ? { details: stop.details } : {}),
+        cause: infraStop.cause,
+        ...(infraStop.details ? { details: infraStop.details } : {}),
       },
       agentTurn: true,
     };

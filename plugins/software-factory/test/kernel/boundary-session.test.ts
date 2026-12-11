@@ -84,7 +84,7 @@ const PLAN_REVIEW_ALIASES = {
 };
 
 describe("plan review session hygiene", () => {
-  it("starts every plan review fresh, discards its writes, and never blocks on its failure", async () => {
+  it("starts every plan review fresh, discards its writes, and stops the consult on an outage", async () => {
     const { repo, goal } = setupFlowRepo({ aliases: PLAN_REVIEW_ALIASES });
     try {
       const scope1 = await startsEveryPlanReviewFreshDiscardsPart1(repo, goal);
@@ -177,7 +177,8 @@ async function startsEveryPlanReviewFreshDiscardsPart2(
     relaunch: false,
     iteration: 2,
   });
-  expect(second.decision).toBe("continue");
+  expect(second.decision).toBe("blocked");
+  expect(second.stop?.cause).toBe("quota");
   // The first review left a session on the same alias and cwd; the second
   // still starts de novo.
   expect(reviewSessions).toEqual([undefined, undefined]);
@@ -205,7 +206,7 @@ async function startsEveryPlanReviewFreshDiscardsPart3(
   const { records } = scope;
   expect(
     records.some((record) => record.step === "pm" && record.iteration === 2),
-  ).toBe(true);
+  ).toBe(false);
 }
 
 function deliveryGuardPart1() {

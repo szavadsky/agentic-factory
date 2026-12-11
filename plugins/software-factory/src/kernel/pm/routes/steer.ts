@@ -35,6 +35,7 @@ import {
   steerScopeOf,
 } from "../scope.js";
 import type {
+  PmInfraStop,
   PmRungStep,
   PmScope,
   PmTurnSetup,
@@ -342,10 +343,10 @@ async function carryAcceptedIntents(
   iteration: number,
   claim: ReadonlyMap<string, Steer>,
   accepted: NonNullable<Outcome["steerRoutes"]>,
-): Promise<void> {
+): Promise<Awaited<ReturnType<typeof carryIntentSteers>> | undefined> {
   const intentRoutes = accepted.filter((entry) => entry.route === "intent");
-  if (intentRoutes.length === 0) return;
-  await carryIntentSteers(runtime, {
+  if (intentRoutes.length === 0) return undefined;
+  return carryIntentSteers(runtime, {
     iteration,
     steers: intentRoutes.flatMap((entry) => {
       const steer = claim.get(entry.steer);
@@ -423,7 +424,20 @@ async function acceptSteerRoutes(
     routes,
     round,
   );
-  await carryAcceptedIntents(runtime, opts.iteration, claim, accepted);
+  const carryStop = await carryAcceptedIntents(
+    runtime,
+    opts.iteration,
+    claim,
+    accepted,
+  );
+  if (carryStop) {
+    const stop: PmInfraStop = {
+      kind: "infra",
+      cause: carryStop.cause as PmInfraStop["cause"],
+      ...(carryStop.details ? { details: carryStop.details } : {}),
+    };
+    return { status: "infra", stop };
+  }
   const attributed = await deliverAttributedSteers(
     runtime,
     opts,

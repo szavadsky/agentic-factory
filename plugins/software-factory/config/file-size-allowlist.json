@@ -8,6 +8,8 @@
   "test/cli/self-improve.test.ts": "split-self-improve-test",
   "test/harness/acpx-turn-liveness.test.ts": "split-acpx-turn-liveness",
   "test/harness/omp-silence-probe.test.ts": "split-omp-silence-probe",
+  "test/kernel/merge-conflict-parks.test.ts": "split-merge-conflict-parks-test",
   "test/kernel/saga-helpers.ts": "split-saga-helpers",
+  "test/kernel/turn-outage-retry.test.ts": "split-turn-outage-retry-test",
   "test/prompts.test.ts": "split-prompts-test"
 }

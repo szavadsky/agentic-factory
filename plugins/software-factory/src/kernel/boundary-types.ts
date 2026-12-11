@@ -92,6 +92,8 @@ export interface ConsultContext {
   pmAnswers: string[];
   /** Pending steers the intent agent carried (or failed to carry) before this pack. */
   intentChanges?: IntentChange[];
+  /** An orchestration step's exhausted outage; the consult ends on it as infra instead of proceeding. */
+  infraStop?: { cause: string; details?: string };
   digestPath?: string;
   packRel?: string;
   /** This boundary's archive report; the pack routes its turn-budget reject. */

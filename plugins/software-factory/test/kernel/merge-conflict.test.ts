@@ -35,16 +35,18 @@ function registerMergeConflictsPart1(): void {
       const harness = new FakeHarness({ id: "fake" });
       scriptConflict(harness);
       scriptResolveLeavesConflict(harness);
-      harness.script((req) =>
-        fakeTurnResult(req, {
-          stop: {
-            kind: "infra",
-            cause: "auth",
-            details:
-              "provider.no-route Model unavailable: local-host/missing-free",
-          },
-        }),
-      );
+      for (let attempt = 0; attempt < 3; attempt += 1) {
+        harness.script((req) =>
+          fakeTurnResult(req, {
+            stop: {
+              kind: "infra",
+              cause: "auth",
+              details:
+                "provider.no-route Model unavailable: local-host/missing-free",
+            },
+          }),
+        );
+      }
       // The dead leg leaves the conflict parked, so the wave-end stall PM
       // still decides it before the launch reports the fault.
       scriptStallLeave(harness, ["task"]);

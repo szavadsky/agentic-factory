@@ -1,18 +1,18 @@
 /**
  * The one fault classifier for wait-and-retry sites: dispatch's wave end and
  * the launch loop both ask here whether an infrastructure fault is worth
- * waiting out. Outages (provider-side capacity and credential trouble) wait
- * unbounded; kernel/script exceptions (crashes, timeouts, overflows and other
- * deterministic stops) are bounded per slug by `INFRA_CRASH_LIMIT`, then the
- * slug parks with evidence instead of looping on the operator's wait.
+ * waiting out. This classifier and the harness retry share the one outage
+ * policy (`isOutageCause` in harness/fallback.ts): outages wait unbounded at a
+ * wait-and-retry site, kernel/script exceptions are crash-class bounded per
+ * slug by `INFRA_CRASH_LIMIT`, and then the slug parks with evidence instead
+ * of looping on the operator's wait.
  *
- * This is not the in-wave backoff policy (`isTransientInfraCause`): a short
- * backoff only repays quota/rate/network, while a wait-and-retry pause also
- * outlasts an auth outage — and a pool reset, which is why `unavailable`
- * (every tier exhausted, with stored resets) counts as an outage here.
+ * The single policy is defined once in the harness and applied here and at
+ * immediate retries alike.
  */
 import { logger } from "../core/logger.js";
 import { errorMessage } from "../core/text.js";
+import { isOutageCause } from "../harness/fallback.js";
 import type { BoundaryResult } from "./boundary-types.js";
 import { makeCause } from "./cause.js";
 import type { DispatchState, InfraFault } from "./dispatch-types.js";
@@ -31,16 +31,8 @@ export const INFRA_CRASH_LIMIT = 2;
  * unbounded; a crash is bounded per slug, then parked.
  */
 export function classifyInfraFault(cause: string): "outage" | "crash" {
-  switch (cause.split(":")[0]?.trim() ?? "") {
-    case "quota":
-    case "rate":
-    case "network":
-    case "auth":
-    case "unavailable":
-      return "outage";
-    default:
-      return "crash";
-  }
+  const head = cause.split(":")[0]?.trim() ?? "";
+  return isOutageCause(head) ? "outage" : "crash";
 }
 
 /**

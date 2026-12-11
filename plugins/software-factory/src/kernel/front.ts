@@ -1,6 +1,6 @@
 import type { SessionRef } from "../harness/types.js";
 import { runAgentTurn } from "./agent.js";
-import { formatStop } from "./cause.js";
+import { formatStop, infraCause } from "./cause.js";
 import {
   type FrontClass,
   FrontClassError,
@@ -26,6 +26,11 @@ import { runBoundaryTurn } from "./integration-lock.js";
 import { triageIntentSlugs } from "./intent.js";
 import { hasStopFile } from "./launch-bounds.js";
 import { scanInbox } from "./mailbox.js";
+import {
+  classifyTurn,
+  outageStopOf,
+  runWithOutageRetry,
+} from "./outage-retry.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
 import { kernelStepOutcomeSchema } from "./outcome-schemas.js";
 import {
@@ -270,16 +275,18 @@ async function runFrontTurn(
     runtime,
     { iteration: opts.iteration, step: "front" },
     () =>
-      runAgentTurn(runtime, {
-        target,
-        cwd: runtime.paths.goalCheckout,
-        meta: { iteration: opts.iteration, step: "front", round: 1 },
-        vars,
-        ...(session ? { session } : {}),
-        expectation: KERNEL_TURN_STEPS.front,
-        outcomeSchema: kernelStepOutcomeSchema("front"),
-        validate: () => frontTypeFindings(runtime),
-      }),
+      runWithOutageRetry(runtime, () =>
+        runAgentTurn(runtime, {
+          target,
+          cwd: runtime.paths.goalCheckout,
+          meta: { iteration: opts.iteration, step: "front", round: 1 },
+          vars,
+          ...(session ? { session } : {}),
+          expectation: KERNEL_TURN_STEPS.front,
+          outcomeSchema: kernelStepOutcomeSchema("front"),
+          validate: () => frontTypeFindings(runtime),
+        }),
+      ),
   );
 }
 
@@ -287,8 +294,17 @@ async function runFrontTurn(
 function frontTurnFailure(
   result: Awaited<ReturnType<typeof runAgentTurn>>,
 ): FrontResult | undefined {
+  const stop = result.record.stop;
+  const classified = classifyTurn(result);
+  const outage = outageStopOf(classified);
+  if (outage) {
+    return {
+      action: "infra",
+      cause: `front turn stopped on infrastructure: ${infraCause(outage)}`,
+      stopCause: outage.cause,
+    };
+  }
   if (!result.outcome) {
-    const stop = result.record.stop;
     return {
       action: "infra",
       cause: `front turn produced no outcome (${formatStop(result.record.stop)})`,

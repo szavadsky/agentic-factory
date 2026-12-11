@@ -8,6 +8,7 @@ import type { CacheTtl, Harness } from "../../harness/types.js";
 import type { PriceSource } from "../openrouter.js";
 import type { PromptLibrary } from "../prompts.js";
 import type { PoolReset } from "../quota-pools.js";
+import type { DrainController } from "../signals.js";
 import type {
   ArchitectureConfig,
   BoundaryStep,
@@ -75,10 +76,7 @@ export interface GateConfig {
    * number falls back to `GATE_TIMEOUT_SEC`; it never disables the timeout.
    */
   timeoutSec?: number;
-  /**
-   * A red from this gate is recorded and shown, never blocking. Absent or
-   * false gates the tree.
-   */
+  /** A red from this gate is recorded and shown, never blocking. Absent or false gates the tree. */
   advisory?: boolean;
   /** Absent is `fast`; a `slow` gate never runs on task checks, merge checks or baseline. */
   tier?: "fast" | "slow";
@@ -194,10 +192,7 @@ export interface ProcessConfig {
   taskTypeGroups?: Record<string, TaskTypeGroup>;
   /** Named semaphores this layer declares: flow-step and agent limits. */
   semaphores?: SemaphoreDeclaration[];
-  /**
-   * Step ids whose sandboxed turns read the kernel records root read-only;
-   * every other turn sees no records under it.
-   */
+  /** Step ids whose sandboxed turns read the kernel records root read-only; every other turn sees no records under it. */
   recordsGrant?: string[];
   /** Each kernel boundary step's prompt and alias; pre-flight requires these aliases. */
   boundary: Record<BoundaryStep, TurnSpec>;
@@ -496,4 +491,10 @@ export interface KernelRuntime {
   slowFastMode?: SlowFastMode;
   /** Launch-bound clock; defaults to Date.now. */
   now?: () => number;
+  /** Infra wait-and-retry sleep seam; absent sleeps on real timers. */
+  sleep?: (ms: number) => Promise<void>;
+  /** Drain source interrupting step-level infra waits; absent never interrupts. */
+  signals?: DrainController;
+  /** Launch start bounding step-level infra waits. */
+  launchStartedAt?: number;
 }

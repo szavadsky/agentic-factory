@@ -56,9 +56,15 @@ async function handleInfraWait(
   if (
     run.ended !== "infra" ||
     run.runtime.configs.run.onInfra !== "wait-and-retry" ||
-    run.signals.shouldStop() ||
-    hasStopFile(run.runtime)
+    run.signals.shouldStop()
   ) {
+    return false;
+  }
+  if (hasStopFile(run.runtime)) {
+    // A step's own outage wait already honored the stop file; report it as
+    // the operator stop it was.
+    run.ended = "stop-file";
+    run.stopCause = stopFileCause(run.runtime);
     return false;
   }
   if (!isLaunchInfraOutage(it)) {
@@ -247,7 +253,7 @@ async function runPreparedLaunch(
       loopIndex: 0,
       epicConsults: 0,
       resumeForcedOff: false,
-      launchStartedAt: (opts.now ?? Date.now)(),
+      launchStartedAt: runtime.launchStartedAt ?? (opts.now ?? Date.now)(),
       launchSeqAfter,
       sleep: opts.sleep,
       recoveredRecords: interrupted,

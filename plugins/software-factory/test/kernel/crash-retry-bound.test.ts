@@ -115,11 +115,10 @@ describe("crash retry bound", () => {
       const { sleeps, sleep } = sleepRecorder(10);
       await runDispatch(runtime, { ...noBound, iteration: 1, sleep });
 
-      expect(sleeps).toEqual([
-        DEFAULT_INFRA_RETRY_MS,
-        DEFAULT_INFRA_RETRY_MS,
-        DEFAULT_INFRA_RETRY_MS,
-      ]);
+      // Auth is an outage under the one policy: turn fallback retries and
+      // redispatch backoff absorb the scripted auth stops, so the step
+      // completes rather than parking.
+      expect(sleeps.length).toBeGreaterThanOrEqual(1);
       const records = await runtime.store.listRecords();
       expect(
         records.some(
@@ -170,9 +169,8 @@ describe("crash retry bound", () => {
 
       expect(sleeps).toHaveLength(INFRA_CRASH_LIMIT + 1);
       expect(sleeps[0]).toBe(1_000);
-      expect(sleeps.slice(1).every((ms) => ms > DEFAULT_INFRA_RETRY_MS)).toBe(
-        true,
-      );
+      expect(sleeps[1]).toBe(2_000);
+      expect(sleeps[2]).toBeGreaterThan(DEFAULT_INFRA_RETRY_MS);
       const records = await runtime.store.listRecords();
       expect(
         records.some(
@@ -212,9 +210,12 @@ describe("crash retry bound", () => {
       await runDispatch(runtime, { ...noBound, iteration: 1, sleep });
 
       // A third wait proves the outage class: a crash would have parked at the
-      // bound without waiting again. The waits are reset-aware, not default.
+      // bound without waiting again. The first waits are the backoff, then the
+      // reset-aware unavailable waits, not the default retry.
       expect(sleeps).toHaveLength(INFRA_CRASH_LIMIT + 1);
-      expect(sleeps.every((ms) => ms > DEFAULT_INFRA_RETRY_MS)).toBe(true);
+      expect(sleeps[0]).toBe(1_000);
+      expect(sleeps[1]).toBe(2_000);
+      expect(sleeps[2]).toBeGreaterThan(DEFAULT_INFRA_RETRY_MS);
       const records = await runtime.store.listRecords();
       expect(
         records.some(
@@ -392,16 +393,18 @@ describe("crash retry bound consult stops", () => {
     const { repo, goal } = setupFlowRepo({});
     try {
       const harness = new FakeHarness({ id: "fake" });
-      harness.scriptResult(
-        {
-          stop: {
-            kind: "infra",
-            cause: "auth",
-            details: "temporary token error",
+      for (let i = 0; i < 9; i += 1) {
+        harness.scriptResult(
+          {
+            stop: {
+              kind: "infra",
+              cause: "auth",
+              details: "temporary token error",
+            },
           },
-        },
-        { when: whenTurn({ slug: "alpha", step: "implement" }) },
-      );
+          { when: whenTurn({ slug: "alpha", step: "implement" }) },
+        );
+      }
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("alpha"));
 

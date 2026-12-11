@@ -5,7 +5,8 @@
  * lives in `dispatch-infra-wait.ts`.
  */
 import { errorMessage } from "../core/text.js";
-import { formatCause, makeCause } from "./cause.js";
+import { isOutageCause } from "../harness/fallback.js";
+import { formatCause, infraCause, makeCause } from "./cause.js";
 import { openConcernIds } from "./context-pack/misc.js";
 import { derive } from "./derive.js";
 import { runEpicCheckStage } from "./dispatch-epic-check.js";
@@ -153,6 +154,21 @@ async function runKeptLandStage(
   return "continue";
 }
 
+/** A checker that stopped on infrastructure ends the wave as an infra stop. */
+async function checkerInfraWave(
+  state: DispatchState,
+  stop: { cause: string; details?: string },
+  label: string,
+): Promise<DispatchResult> {
+  return waveResult(state, "infra", await freshTurns(state), {
+    cause: makeCause(
+      "infra",
+      `${label} stopped on infrastructure: ${infraCause(stop)}`,
+    ),
+    infraOutage: isOutageCause(stop.cause),
+  });
+}
+
 /** A task-tier checker verifies the plan; `progress` resumes dispatch in this iteration. */
 async function runPlanCheckStage(
   state: DispatchState,
@@ -194,11 +210,14 @@ async function runPlanCheckStage(
         state.drain ??= planCheckCause(state);
     }
     state.planCheckVerdict = round.turn.verdict;
+    if (round.infra)
+      return checkerInfraWave(state, round.infra, "plan checker");
     if (round.continued.length > 0) return "continue";
   } else if (openWork(snapshot).length > 0) {
     state.planCheckVerdict = checked.at(-1)?.outcome?.planCheck?.verdict;
   }
-  await runEpicCheckStage(state);
+  const stop = await runEpicCheckStage(state);
+  if (stop) return checkerInfraWave(state, stop, "epic plan checker");
   return undefined;
 }
 

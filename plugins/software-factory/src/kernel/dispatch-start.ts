@@ -6,7 +6,7 @@
 import type { Release } from "../core/semaphores-types.js";
 import { logger } from "../core/logger.js";
 import { errorMessage } from "../core/text.js";
-import { isTransientInfraCause } from "../harness/fallback.js";
+import { isOutageCause } from "../harness/fallback.js";
 import { makeCause } from "./cause.js";
 import { classifyInfraFault } from "./fault-class.js";
 import type { DispatchState, InfraFault, TurnHold } from "./dispatch-types.js";
@@ -76,9 +76,9 @@ async function recordCrash(
 }
 
 /**
- * Records one fault for its slug. A transient cause earns the next backoff;
- * once every delay is spent, or for auth/crash/timeout/overflow, the slug is
- * frozen for the launch. The backoff index resets when the fault class
+ * Records one fault for its slug. An outage cause earns the next backoff;
+ * once every delay is spent, or for a crash-class cause, the slug is frozen
+ * for the launch. The backoff index resets when the fault class
  * changes; crash waits are counted per slug on the dispatch state instead,
  * so an interleaved outage or a successful settle cannot zero the bound.
  */
@@ -98,9 +98,7 @@ export function noteInfra(
     cause: details ? `${cause}: ${details}` : cause,
     retries,
     due: false,
-    retry:
-      isTransientInfraCause(cause) &&
-      retries < INFRA_REDISPATCH_DELAYS_MS.length,
+    retry: isOutageCause(cause) && retries < INFRA_REDISPATCH_DELAYS_MS.length,
   };
   state.infra.set(slug, fault);
 }

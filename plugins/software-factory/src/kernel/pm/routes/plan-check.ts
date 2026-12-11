@@ -3,6 +3,7 @@ import { makeCause } from "../../cause.js";
 import { DEFAULT_PARK_AMENDS } from "../../config.js";
 import { boundaryTarget } from "../../flow-context.js";
 import { planCheckProvenance } from "../../mailbox.js";
+import { classifyTurn, outageStopOf } from "../../outage-retry.js";
 import { scriptMeta } from "../../record.js";
 import type {
   KernelRuntime,
@@ -298,9 +299,7 @@ function planCheckProvenanceFindings(
  *
  * Accepted routes commit to a `plan-check-routes` script record after their
  * cancels; a failed rung's routes die with its rollback. A turn that exhausts
- * the ladder or stops on infra falls back to the boundary as today: the writes
- * are rolled back, the attempt is recorded so the round counts once, and the
- * evidence still reaches the architect through the pack.
+ * the ladder or stops on infra propagates the outage; dispatch resumes.
  *
  * The untouched graph is validated once before rung 1: a rung fails only on
  * findings its turn introduced, because a pre-existing finding is not the PM's
@@ -396,7 +395,8 @@ async function rejectPlanCheckRung(
     setup.snapshot,
     scopeEpic(opts.scope ?? { kind: "goal" }),
   );
-  if (result.record.stop?.kind !== "infra") return undefined;
+  const stop = outageStopOf(classifyTurn(result));
+  if (!stop) return undefined;
   await recordPlanCheckFailure(
     runtime,
     opts.iteration,
@@ -404,7 +404,7 @@ async function rejectPlanCheckRung(
     round,
   );
   const left = [...new Set(opts.followUps.map((item) => item.slug))].sort();
-  return { status: "infra", continued: [], left };
+  return { status: "infra", stop, continued: [], left };
 }
 
 /** Commits the accepted routes and returns what dispatch resumes or leaves. */

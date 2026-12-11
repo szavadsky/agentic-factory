@@ -290,6 +290,10 @@ async function reviewOnePlan(
           }),
       )
     : { findings: undefined, reviewers: [] as string[] };
+  if (review.infra) {
+    context.infraStop = review.infra;
+    return;
+  }
   const kernel = entry.reviewPlan
     ? await planBulletEditFindings(
         runtime,
@@ -317,7 +321,7 @@ async function reviewOnePlan(
   ) {
     return;
   }
-  await runBoundaryTurn(
+  const returnStop = await runBoundaryTurn(
     runtime,
     { iteration: context.iteration, step: PLAN_RETURN_STEP },
     () =>
@@ -331,6 +335,7 @@ async function reviewOnePlan(
         ...(entry.architect ? { architect: entry.architect } : {}),
       }),
   );
+  if (returnStop) context.infraStop = returnStop;
 }
 
 /**
@@ -360,7 +365,7 @@ export async function reviewChangedPlans(
     ordered.push({ plan: context.plan, reviewPlan: goalChanged });
   }
   for (const entry of ordered) {
-    if (hasStopFile(context.runtime)) break;
+    if (hasStopFile(context.runtime) || context.infraStop) break;
     await reviewOnePlan(context, entry);
   }
 }

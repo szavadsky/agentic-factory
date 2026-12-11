@@ -505,9 +505,15 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   `iterationUsd`, `subscriptionUse`, `turnMinutes`, `iterationMinutes`,
   `infraRetrySeconds`, `steerDebounceSeconds`, `minTmpFreeBytes`. `onInfra`
   (`stop` default, or `wait-and-retry`) and `stopFile` (default `<goal>/STOP`)
-  configure launch infra handling and the graceful stop file. Known
-  limitation: `wallMinutes` sets both the launch wall and the iteration wall
-  (`iterationMinutes` overrides only the iteration wall).
+  configure launch infra handling and the graceful stop file. An outage is a
+  harness-reported quota, rate, network, auth or unavailable stop: in
+  `wait-and-retry` mode every orchestration step (plan checker and its PM, plan
+  review, pack preparer, intent carry, epic checker, steward, front) waits out
+  the infra pause and reruns the same turn, so the step's result is the rerun's;
+  a step that never ran keeps its infra record and ends the launch resumably
+  instead of recording done. Known limitation: `wallMinutes` sets both the
+  launch wall and the iteration wall (`iterationMinutes` overrides only the
+  iteration wall).
 - `slowFastGate` sets the per-launch slow/fast mode: `mode` is `off`, `steer`
   or `separate`, or a list of them that rotates so each launch takes the entry
   after the last recorded one (each mode once); `slow.prompt` is the slow tier's prompt; `maxSeparateIterations` (default 3) caps how many iterations an open tester concern holds non-fix work in `separate`, after which the hold lifts and an architect concern is raised. A task names the concerns it fixes with `fixes: [<concern id>]`. Each

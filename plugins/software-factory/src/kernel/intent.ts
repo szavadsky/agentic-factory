@@ -3,6 +3,7 @@ import path from "node:path";
 import { commitAll } from "../core/git/commit.js";
 import { git } from "../core/git/exec.js";
 import { porcelainStatus } from "../core/git/status.js";
+import { isOutageCause } from "../harness/fallback.js";
 import { type AgentTurnResult, runAgentTurn } from "./agent.js";
 import type { IntentChange } from "./context-pack.js";
 import { boundaryTarget } from "./flow-context.js";
@@ -17,6 +18,12 @@ import {
 } from "./intent-slugs.js";
 import type { IntentSourceFile } from "./intent-slugs-types.js";
 import { formatSteerTurn, type Steer } from "./mailbox.js";
+import {
+  classifyTurn,
+  outageStopOf,
+  runWithOutageRetry,
+  type OutageStop,
+} from "./outage-retry.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
 import { kernelStepOutcomeSchema } from "./outcome-schemas.js";
 import { recordDirName } from "./store.js";
@@ -332,30 +339,32 @@ async function runIntentTurn(
     label: request.slug ?? "front triage",
     ...(annotate ? { annotate } : {}),
   };
-  return await runAgentTurn(runtime, {
-    target: boundaryTarget(runtime, INTENT_STEP),
-    cwd: runtime.paths.goalCheckout,
-    meta: {
-      iteration,
-      ...(request.slug ? { slug: request.slug } : {}),
-      step: INTENT_STEP,
-      round: 1,
-      // The source path is declared before the turn so a task settling beside
-      // it reads the edit and its commit as the intent turn's, not its own.
-      ...(source ? { checkoutWrites: [source.rel] } : {}),
-    },
-    vars: {
-      iteration: String(iteration),
-      intent_path: file,
-      steer: request.steer,
-      annotate: annotate ? "true" : "false",
-      triage_note: request.triageNote?.(before) ?? "",
-    },
-    expectation: KERNEL_TURN_STEPS.intent,
-    outcomeSchema: kernelStepOutcomeSchema("intent"),
-    validate: (outcome) => intentFindings(runtime, turn, outcome),
-    settle: async (_record, outcome) => settleIntent(runtime, turn, outcome),
-  });
+  return await runWithOutageRetry(runtime, () =>
+    runAgentTurn(runtime, {
+      target: boundaryTarget(runtime, INTENT_STEP),
+      cwd: runtime.paths.goalCheckout,
+      meta: {
+        iteration,
+        ...(request.slug ? { slug: request.slug } : {}),
+        step: INTENT_STEP,
+        round: 1,
+        // The source path is declared before the turn so a task settling beside
+        // it reads the edit and its commit as the intent turn's, not its own.
+        ...(source ? { checkoutWrites: [source.rel] } : {}),
+      },
+      vars: {
+        iteration: String(iteration),
+        intent_path: file,
+        steer: request.steer,
+        annotate: annotate ? "true" : "false",
+        triage_note: request.triageNote?.(before) ?? "",
+      },
+      expectation: KERNEL_TURN_STEPS.intent,
+      outcomeSchema: kernelStepOutcomeSchema("intent"),
+      validate: (outcome) => intentFindings(runtime, turn, outcome),
+      settle: async (_record, outcome) => settleIntent(runtime, turn, outcome),
+    }),
+  );
 }
 
 /**
@@ -380,6 +389,14 @@ export async function triageIntentSlugs(
   if (result === undefined || result.outcome?.status === "done")
     return undefined;
   const outcome = result.outcome;
+  const classified = classifyTurn(result);
+  if (classified.kind === "outage") {
+    return {
+      cause: `slug triage stopped on infrastructure: ${classified.details ? `${classified.cause}: ${classified.details}` : classified.cause}`,
+      blocked: false,
+      stopCause: classified.cause,
+    };
+  }
   return {
     cause: outcome
       ? `slug triage ended ${outcome.status}: ${outcome.summary}`
@@ -396,6 +413,11 @@ export async function triageIntentSlugs(
  * steer: the steer PM calls this when it commits the route, and a boundary
  * calls it only for a route no record answers yet, so a crash between the two
  * is repaired without a second edit.
+ *
+ * A steer whose latest record delivered an outcome is left alone. A record
+ * that ended in an outage stop carries no outcome, so its turn is retried;
+ * the first outage stop is returned so the caller reports infrastructure
+ * instead of treating the steer as carried.
  */
 export async function carryIntentSteers(
   runtime: KernelRuntime,
@@ -405,17 +427,27 @@ export async function carryIntentSteers(
     routes: Map<string, { route: SteerRoute }>;
     records: readonly StepRecord[];
   },
-): Promise<void> {
+): Promise<OutageStop | undefined> {
   for (const steer of opts.steers) {
     if (opts.routes.get(steer.id)?.route !== INTENT_STEP) continue;
-    // One attempt per steer: an attempt that delivered nothing is reported
-    // to the architect, never retried blindly.
-    if (latestIntentRecord(opts.records, steer.id) !== undefined) continue;
-    await runIntentTurn(runtime, opts.iteration, {
+    const latest = latestIntentRecord(opts.records, steer.id);
+    // One attempt per steer: an attempt that delivered an outcome is reported
+    // to the architect, never retried blindly. An outage stop carries no
+    // outcome, so that steer's turn is retried.
+    if (latest?.outcome !== undefined) continue;
+    if (
+      latest !== undefined &&
+      !(latest.stop?.kind === "infra" && isOutageCause(latest.stop.cause))
+    )
+      continue;
+    const result = await runIntentTurn(runtime, opts.iteration, {
       slug: steer.id,
       steer: formatSteerTurn([steer]),
     });
+    if (result !== undefined && classifyTurn(result).kind === "outage")
+      return outageStopOf(classifyTurn(result));
   }
+  return undefined;
 }
 
 function intentFailureText(record: StepRecord): string {

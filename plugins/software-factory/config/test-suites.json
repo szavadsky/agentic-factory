@@ -316,6 +316,7 @@
         "test/kernel/tier-fallback-assess-first.test.ts",
         "test/kernel/timer-windows.test.ts",
         "test/kernel/tmp-headroom.test.ts",
+        "test/kernel/turn-outage-retry.test.ts",
         "test/kernel/validate-cmd.test.ts",
         "test/kernel/waste-accounting.test.ts",
         "test/kernel/waste-quota.test.ts",

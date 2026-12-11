@@ -1,7 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import {
+  FakeHarness,
+  fakeTurnIdentity,
+  fakeTurnResult,
+} from "../../src/harness/fake/index.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import {
@@ -32,10 +36,12 @@ function registerInfraStopDetailsPart1(): void {
     await runDispatchScenario({
       tasks: [task("task", { scope: ["task.txt"] })],
       script: (harness) => {
-        withKernelRoleFallbacks(harness).script((req) =>
-          fakeTurnResult(req, {
-            stop: { kind: "infra", cause: "auth", details: NO_ROUTE },
-          }),
+        withKernelRoleFallbacks(harness).script(
+          (req) =>
+            fakeTurnResult(req, {
+              stop: { kind: "infra", cause: "auth", details: NO_ROUTE },
+            }),
+          { fallback: true },
         );
       },
       assert: ({ dispatch, records }) => {
@@ -60,8 +66,10 @@ function registerInfraStopDetailsPart2(): void {
     await runDispatchScenario({
       tasks: [task("task", { scope: ["task.txt"] })],
       script: (harness) => {
-        withKernelRoleFallbacks(harness).script((req) =>
-          fakeTurnResult(req, { stop: { kind: "infra", cause: "auth" } }),
+        withKernelRoleFallbacks(harness).script(
+          (req) =>
+            fakeTurnResult(req, { stop: { kind: "infra", cause: "auth" } }),
+          { fallback: true },
         );
       },
       assert: ({ dispatch }) => {
@@ -118,10 +126,15 @@ function registerInfraStopDetailsPart4(): void {
         ctx.writeOutcome(outcome({ summary: "filed alpha" }));
         return fakeTurnResult(req);
       });
-      harness.script((req) =>
-        fakeTurnResult(req, {
-          stop: { kind: "infra", cause: "auth", details: NO_ROUTE },
-        }),
+      harness.script(
+        (req) =>
+          fakeTurnResult(req, {
+            stop: { kind: "infra", cause: "auth", details: NO_ROUTE },
+          }),
+        {
+          when: (req) => fakeTurnIdentity(req).step === "implement",
+          fallback: true,
+        },
       );
 
       const result = await runGoal({

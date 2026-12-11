@@ -207,6 +207,7 @@ async function buildRuntime(
   harnesses: Record<string, Harness>,
   checked: PreflightResult,
   slowFastMode: SlowFastMode,
+  signals: DrainController,
 ): Promise<KernelRuntime> {
   const { target, configs, paths, repoPaths } = setup;
   const repos = repoInstances(repoPaths, configs.repo.identity);
@@ -232,6 +233,9 @@ async function buildRuntime(
     priceSource: opts.priceSource,
     slowFastMode,
     now: opts.now,
+    sleep: opts.sleep,
+    signals,
+    launchStartedAt: (opts.now ?? Date.now)(),
     stopFile: resolveStopFile(
       target.root,
       paths.goalDir,
@@ -395,6 +399,7 @@ async function prepareRun(
       harnesses,
       checked,
       slowFastMode,
+      signals,
     );
     return {
       setup,
