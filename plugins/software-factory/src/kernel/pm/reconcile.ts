@@ -24,6 +24,7 @@ import type {
   TaskStatus,
   TaskTypeDefinition,
 } from "../types.js";
+import { reclaimTaskTree } from "../worktree.js";
 import { designTaskFiles } from "./design.js";
 import { pmRuleFinding } from "./rules.js";
 import type { PlanSnapshot, TurnSnapshot } from "./types.js";
@@ -443,6 +444,7 @@ export async function cancelPlanNamed(
         { iteration, slug, round: task.round, architect: task.epic },
         makeCause("note", reason),
       );
+      await reclaimTaskTree(runtime, slug);
     }
   }
 }

@@ -3,7 +3,13 @@
 import type { SetupResult } from "../../core/checks/setup.js";
 import type { StatusEntry } from "../../core/git/status.js";
 import type { BaseFallback } from "../record-types.js";
-import type { GitBackEnd, KernelRuntime, TaskTreeContext } from "../types.js";
+import type {
+  GitBackEnd,
+  KernelRuntime,
+  State,
+  StepRecord,
+  TaskTreeContext,
+} from "../types.js";
 
 export type MergeAttempt = { ok: true } | { ok: false; paths: string[] };
 
@@ -155,6 +161,18 @@ export interface TaskTreeSeam {
   backend: GitBackEnd;
   ctx: TaskTreeContext;
 }
+
+/** Runtime surface the sweep and reclaim modules share. */
+export type SweepRuntime = Pick<
+  KernelRuntime,
+  "paths" | "configs" | "repo" | "repos" | "repoPaths" | "store"
+> &
+  Partial<Pick<KernelRuntime, "target">>;
+
+/** State slice the sweep reads: the tasks, the goal and the step records. */
+export type SweepState = Pick<State, "tasks" | "goal"> & {
+  records: readonly StepRecord[];
+};
 
 /** Runtime surface the goal-cleanup modules share. */
 export type CleanupRuntime = Pick<

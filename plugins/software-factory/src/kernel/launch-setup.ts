@@ -43,6 +43,10 @@ import {
   tmpHeadroom,
 } from "./preflight.js";
 import { loadPrompts } from "./prompts.js";
+import {
+  createLaunchScratchRoot,
+  removeLaunchScratchRoot,
+} from "./launch-scratch.js";
 import { loadPoolResets } from "./quota-pools.js";
 import { scriptMeta } from "./record.js";
 import { recoverLaunch } from "./recovery.js";
@@ -346,6 +350,7 @@ async function prepareRun(
   // signal during pre-flight drains through the normal cleanup path.
   const { signals, uninstall, lock } = await acquireLaunchLock(opts, setup);
   let closeRunLog: (() => void) | undefined;
+  let scratchDir: string | undefined;
   try {
     const files = setup.configs.files ?? configFilePaths(setup.target);
     const earlyFindings = [
@@ -361,6 +366,11 @@ async function prepareRun(
       opts.goal,
       setup.configs.run.sessions.keepRuns,
       { repo: setup.target.root },
+    );
+    scratchDir = createLaunchScratchRoot(
+      setup.paths.worktreeRoot,
+      opts.goal,
+      sessions.launchId,
     );
     // The goal exists, so the launch's own file may: one log per launch, opened
     // before any line can print. A mistyped goal never reaches this file.
@@ -409,11 +419,13 @@ async function prepareRun(
       uninstall,
       lock,
       closeRunLog: closeRunLog!,
+      scratchDir: scratchDir!,
       slowFastMode,
     };
   } catch (err) {
     logger.info("[factory] launch ended");
     closeRunLog?.();
+    if (scratchDir) removeLaunchScratchRoot(scratchDir);
     lock.release();
     uninstall?.();
     throw err;

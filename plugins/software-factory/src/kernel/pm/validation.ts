@@ -4,6 +4,7 @@ import { readHolds, scanInbox } from "../mailbox.js";
 import { appendCancel } from "../record.js";
 import { doneWhen } from "../task-material.js";
 import { parseTaskFile } from "../tasks.js";
+import { reclaimTaskTree } from "../worktree.js";
 import type {
   ArtifactStore,
   KernelRuntime,
@@ -487,5 +488,6 @@ export async function cancelRoutes(
       },
       makeCause("note", cause),
     );
+    await reclaimTaskTree(runtime, slug);
   }
 }

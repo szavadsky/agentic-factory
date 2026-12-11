@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { parseJsonLine } from "../../core/json.js";
+import { makeLaunchScratchDir } from "../../core/launch-scratch.js";
 import { runProcess } from "../../core/proc.js";
 import { scrubSecrets } from "../details.js";
 import type { AuthProbe, ModelProbe, ModelRef } from "../types.js";
@@ -320,9 +320,7 @@ export async function probeAcpxAuth(
   model: ModelRef,
 ): Promise<AuthProbe> {
   const selection = acpxModel(config, model);
-  const cwd = await fs.promises.mkdtemp(
-    path.join(os.tmpdir(), "preflight-acpx-auth-"),
-  );
+  const cwd = makeLaunchScratchDir("preflight-acpx-auth-");
   const context: ProbeContext = {
     runtime,
     config,
@@ -386,9 +384,7 @@ export async function probeAcpxModel(
   model: ModelRef,
 ): Promise<ModelProbe> {
   const selection = acpxModel(config, model);
-  const cwd = await fs.promises.mkdtemp(
-    path.join(os.tmpdir(), "preflight-acpx-"),
-  );
+  const cwd = makeLaunchScratchDir("preflight-acpx-");
   const context: ProbeContext = {
     runtime,
     config,

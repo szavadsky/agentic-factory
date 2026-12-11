@@ -20,6 +20,7 @@ import { safeSummary } from "./launch-facts.js";
 import { prepareIteration, runIteration } from "./launch-phases.js";
 import { steersWaiting } from "./launch-resume.js";
 import type { GoalRun, IterationRun } from "./launch-run.js";
+import { removeLaunchScratchRoot } from "./launch-scratch.js";
 import { prepareLaunch, recoverOrInfra } from "./launch-setup.js";
 import type { PreparedLaunch } from "./launch-setup.js";
 import { drainHeldNotes } from "./mailbox.js";
@@ -272,6 +273,7 @@ async function runPreparedLaunch(
     await sweepWorktrees(runtime);
     return result;
   } finally {
+    removeLaunchScratchRoot(prepared.scratchDir);
     // Terminal line through the tee before it closes; a killed launch never gets it.
     logger.info("[factory] launch ended");
     closeRunLog();

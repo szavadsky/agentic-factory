@@ -20,6 +20,7 @@ import type { Action, KernelRuntime, TaskFile, TaskState } from "./types.js";
 import {
   branchExists,
   headSha,
+  reclaimTaskTree,
   taskBranchName,
   taskRepoWorktrees,
 } from "./worktree.js";
@@ -114,6 +115,7 @@ export async function executeTaskAction(
       task,
       state.commit,
     );
+    await reclaimTaskTree(runtime, task.slug);
     return {};
   }
   if (action.kind === "park") {

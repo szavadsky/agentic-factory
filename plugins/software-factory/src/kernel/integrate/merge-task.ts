@@ -10,7 +10,7 @@ import { taskMeta } from "../flow-meta.js";
 import { appendFinish, finishWithInfraError, scriptMeta } from "../record.js";
 import { taskArchitect } from "../tasks.js";
 import type { KernelRuntime, TaskFile, TaskState } from "../types.js";
-import { removeMergeScratches } from "../worktree.js";
+import { reclaimTaskTree, removeMergeScratches } from "../worktree.js";
 import { IntegrationMovedError, refMoveAndSync } from "./merge.js";
 import {
   recoverOpenMerge,
@@ -105,9 +105,13 @@ export async function mergeTask(
         (r) => r.slug === task.slug && r.step === "merge" && r.ok === true,
       )
     ) {
+      // Terminal fact landed (or already had): reclaim the tree mid-run; the
+      // guard in reclaimTaskTree keeps parked/open-turn trees.
+      await reclaimTaskTree(runtime, task.slug);
       return {};
     }
     if (await recoverOpenMerge(runtime, task, records, iteration, round)) {
+      await reclaimTaskTree(runtime, task.slug);
       return {};
     }
 
@@ -120,6 +124,7 @@ export async function mergeTask(
         taskMeta(task, state, iteration),
         task,
       );
+      await reclaimTaskTree(runtime, task.slug);
       return {};
     }
     const landing = await squashTaskBranches(
@@ -151,6 +156,7 @@ export async function mergeTask(
       return checked.cancelled ? { cancelled: true } : { infra: checked.infra };
     }
     await landMergedTask(runtime, task, iteration, round, landing, checked);
+    await reclaimTaskTree(runtime, task.slug);
     return {};
   });
 }

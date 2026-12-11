@@ -14,6 +14,8 @@ export interface LaunchSetup {
 
 export interface PreparedLaunch {
   setup: LaunchSetup;
+  /** This launch's kernel scratch root, removed at launch end. */
+  scratchDir: string;
   store: KernelRuntime["store"];
   runtime: KernelRuntime;
   signals: DrainController;

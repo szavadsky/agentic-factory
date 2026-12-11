@@ -1,8 +1,8 @@
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import type { CTRFReport } from "ctrf";
 import { convertJUnitToCTRFReport } from "junit-to-ctrf";
+import { makeLaunchScratchDir } from "../launch-scratch.js";
 import { GateReportError, parseReport } from "./findings.js";
 
 /**
@@ -13,7 +13,7 @@ export async function junitToCtrf(
   check: string,
   xml: string,
 ): Promise<CTRFReport> {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "factory-junit-"));
+  const dir = makeLaunchScratchDir("factory-junit-");
   const file = path.join(dir, "report.xml");
   try {
     return await parseReport(xml, "JUnit report unreadable", async (text) => {
