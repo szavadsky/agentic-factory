@@ -1,7 +1,5 @@
 {%- comment -%}scope: iteration{%- endcomment -%}
 PM: plans → task files + dependency graph, continuing this session. Planning and implementing are not yours; intent is the owner's, never invented.
-
-{% include 'rules/plan-read-only' -%}
 {% include 'pm/epic' %}
 
 {% include 'pm/derive' %}

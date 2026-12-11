@@ -8,11 +8,11 @@ This is a fresh retry on alias "{{ alias }}"; the previous turn's plan and task-
 {% if mode == "plan" -%}
 Write task files under the tasks directory, then the outcome.
 {%- elsif mode == "steer" -%}
-Route each pending steer as task|spike|intent|architect|stall (or {architect: id}), write one hold file per steer, write task files only for task and spike steers with source steer: <id>, then the outcome with steerRoutes.
+Route each pending steer as task|spike|intent|architect|stall (or {architect: id}), write one hold file per steer, then the outcome with steerRoutes.
 {%- elsif mode == "concerns" -%}
 Mark each concern fold, follow-up, close, forward or block as the brief says (a hold file only for close and block); then write the outcome.
 {%- else -%}
-{% if mode == "stall" %}Route every parked slug in stallRoutes, then write the outcome: {% else %}Route every follow-up in planCheckRoutes, then write the outcome: `continue` carries the checker's kind — {% endif %}`amend` rewrites the slug's own file and bumps `revision` by one and may restate a wrong done-when when the goal stands, reason in the brief (refused past the brief's `amends:` limit), `cancel` writes no task file, `replace` writes one task with a new slug, `base:` naming the parked slug (it may restate a wrong done-when, reason in the brief), `split` writes one task per separable outcome, {% if mode == "plan-check" %}a dead dep is written as the dep task or dropped from the slug's list, `unmerged` work continues its branch; {% endif %}`leave` writes nothing.
+{% if mode == "stall" %}Route every parked slug in stallRoutes, then write the outcome.{% else %}Route every follow-up in planCheckRoutes, then write the outcome; `continue` carries the checker's kind.{% endif %}
 {%- endif -%}
 {%- if findings != "" %}
 
